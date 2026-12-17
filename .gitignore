@@ -1,6 +1,9 @@
 # Built binaries and release output.
 /dist/
 /build/
+# What `go build ./cmd/dcimsum` leaves at the top of the repository.
+/dcimsum
+/dcimsum.exe
 # The web app's dependencies and build output; the Go binary embeds the build.
 /web/node_modules/
 /web/dist/
