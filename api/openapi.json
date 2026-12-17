@@ -2462,6 +2462,7 @@
             "type": "string"
           },
           "power_budget_w": {
+            "description": "In watts; 0 says the rack has none.",
             "format": "int64",
             "type": "integer"
           },
@@ -2473,6 +2474,7 @@
             "type": "integer"
           },
           "row_label": {
+            "description": "Left out, as are rotation, width, depth, height, status and power budget, a rack there already keeps its own, and a new rack gets none, 0, 600, 1200, 42, active and none.",
             "type": "string"
           },
           "site": {
@@ -2591,6 +2593,7 @@
             "type": "string"
           },
           "tile_mm": {
+            "description": "Left out, a room there already keeps its tiles, and a new one gets 600 mm.",
             "format": "int64",
             "type": "integer"
           },
@@ -3938,7 +3941,7 @@
           "power_budget_w": {
             "description": "Power the rack may draw, in watts; null when nobody has said.",
             "format": "int64",
-            "minimum": 0,
+            "minimum": 1,
             "type": [
               "integer",
               "null"
@@ -4057,7 +4060,7 @@
           "power_budget_w": {
             "description": "Power the rack may draw, in watts; null when nobody has said.",
             "format": "int64",
-            "minimum": 0,
+            "minimum": 1,
             "type": [
               "integer",
               "null"

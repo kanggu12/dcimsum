@@ -70,9 +70,6 @@ func TestLiveNetBox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := KeepFloor(ctx, s, s.Read(), again.Document); err != nil {
-		t.Fatal(err)
-	}
 	res = run(t, s, again.Document, Options{Mode: "update"})
 	for entity, c := range res.Counts {
 		if c.Created+c.Updated != 0 {

@@ -54,7 +54,7 @@ type Room struct {
 	Name        string `json:"name"`
 	WidthMM     int64  `json:"width_mm,omitempty" doc:"The room's size. Left out, a new room starts at 12 by 9 metres and grows to hold the racks put in it, and a room there already keeps its size."`
 	DepthMM     int64  `json:"depth_mm,omitempty"`
-	TileMM      int64  `json:"tile_mm,omitempty"`
+	TileMM      int64  `json:"tile_mm,omitempty" doc:"Left out, a room there already keeps its tiles, and a new one gets 600 mm."`
 	Description string `json:"description,omitempty"`
 }
 
@@ -85,15 +85,15 @@ type Rack struct {
 	Site         string     `json:"site,omitempty"`
 	Room         string     `json:"room,omitempty"`
 	Name         string     `json:"name"`
-	RowLabel     string     `json:"row_label,omitempty"`
+	RowLabel     *string    `json:"row_label,omitempty" doc:"Left out, as are rotation, width, depth, height, status and power budget, a rack there already keeps its own, and a new rack gets none, 0, 600, 1200, 42, active and none."`
 	XMM          *int64     `json:"x_mm,omitempty" doc:"Where the rack stands. Left out, a new rack goes in the next free place of a row behind the room's racks, and a rack there already stays where it is."`
 	YMM          *int64     `json:"y_mm,omitempty"`
-	Rotation     int64      `json:"rotation,omitempty"`
+	Rotation     *int64     `json:"rotation,omitempty"`
 	WidthMM      int64      `json:"width_mm,omitempty"`
 	DepthMM      int64      `json:"depth_mm,omitempty"`
 	HeightU      int64      `json:"height_u,omitempty"`
 	Status       string     `json:"status,omitempty"`
-	PowerBudgetW *int64     `json:"power_budget_w,omitempty"`
+	PowerBudgetW *int64     `json:"power_budget_w,omitempty" doc:"In watts; 0 says the rack has none."`
 	Description  string     `json:"description,omitempty"`
 	Tags         model.Tags `json:"tags,omitempty"`
 }

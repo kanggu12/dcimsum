@@ -126,7 +126,7 @@ CREATE TABLE racks (
   depth_mm       INTEGER NOT NULL DEFAULT 1200 CHECK (depth_mm BETWEEN 100 AND 3000),
   height_u       INTEGER NOT NULL DEFAULT 42 CHECK (height_u BETWEEN 1 AND 100),
   status         TEXT    NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'planned', 'staged', 'offline', 'decommissioning', 'failed')),
-  power_budget_w INTEGER CHECK (power_budget_w IS NULL OR power_budget_w >= 0),
+  power_budget_w INTEGER CHECK (power_budget_w IS NULL OR power_budget_w > 0),
   description    TEXT    NOT NULL DEFAULT '',
   tags           TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(tags) AND json_type(tags) = 'array'),
   version        INTEGER NOT NULL DEFAULT 1,

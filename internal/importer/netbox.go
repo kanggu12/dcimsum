@@ -63,8 +63,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-
-	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // NetBoxSource is where a NetBox is and how to read it.
@@ -1146,48 +1144,4 @@ func (c *converter) reservations() {
 		}
 		c.doc.Reservations = append(c.doc.Reservations, out)
 	}
-}
-
-// KeepFloor fits a NetBox file to what is stored, before it is applied. A file that leaves out a
-// rack's place keeps a stored rack where it stands, but its other floor fields are the file's:
-// left out, an update would turn every stored rack back to 600 by 1200 mm, square to the room,
-// with no row label and no power budget, and every room back to 600 mm tiles. NetBox knows none
-// of these, so for what is stored they are taken from dcimsum, and a second read of a NetBox
-// does not undo what people drew.
-func KeepFloor(ctx context.Context, st *store.Store, q store.Querier, d *Document) error {
-	for i := range d.Rooms {
-		r := &d.Rooms[i]
-		id, err := st.RoomIDByName(ctx, q, r.Site, r.Name)
-		if errors.Is(err, store.ErrNotFound) {
-			// A new room starts with dcimsum's tiles.
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		stored, err := st.GetRoom(ctx, q, id)
-		if err != nil {
-			return err
-		}
-		r.TileMM = stored.TileMM
-	}
-	for i := range d.Racks {
-		k := &d.Racks[i]
-		id, err := st.RackIDByName(ctx, q, k.Site, k.Room, k.Name)
-		if errors.Is(err, store.ErrNotFound) {
-			// A new rack is placed by the import, at the common size.
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		stored, err := st.GetRack(ctx, q, id)
-		if err != nil {
-			return err
-		}
-		// What only dcimsum knows stays as it is; the place is kept by the import itself.
-		k.Rotation, k.WidthMM, k.DepthMM = stored.Rotation, stored.WidthMM, stored.DepthMM
-		k.RowLabel, k.PowerBudgetW = stored.RowLabel, stored.PowerBudgetW
-	}
-	return nil
 }

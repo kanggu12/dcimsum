@@ -290,6 +290,41 @@ func TestHandWrittenFile(t *testing.T) {
 	if res := run(t, s, d, Options{Mode: "update"}); !res.Applied || res.Counts["rack"].Unchanged != 14 || res.Counts["room"].Unchanged != 1 {
 		t.Fatalf("%s", asJSON(t, res))
 	}
+	// Someone draws R01: turned, labelled, wider and budgeted, in 500 mm tiles. The same file read
+	// again as an update leaves all of it; a file that says them changes them, a budget of 0
+	// saying there is none.
+	label, turn, none := "A", int64(90), int64(0)
+	drawn := &Document{Format: Format, Version: Version, Rooms: []Room{{Name: "Hall A", TileMM: 500}},
+		Racks: []Rack{{Name: "R01", RowLabel: &label, Rotation: &turn, WidthMM: 800, PowerBudgetW: ptr(int64(5000))}}}
+	if res := run(t, s, drawn, Options{Mode: "update"}); !res.Applied || res.Counts["rack"].Updated != 1 || res.Counts["room"].Updated != 1 {
+		t.Fatalf("%s", asJSON(t, res))
+	}
+	if res := run(t, s, d, Options{Mode: "update"}); !res.Applied || res.Counts["rack"].Unchanged != 14 || res.Counts["room"].Unchanged != 1 {
+		t.Fatalf("the file without the drawing undid it: %s", asJSON(t, res))
+	}
+	r01 := func() Rack {
+		for _, k := range export(t, s).Racks {
+			if k.Name == "R01" {
+				return k
+			}
+		}
+		t.Fatal("no R01")
+		return Rack{}
+	}
+	if k := r01(); *k.RowLabel != "A" || *k.Rotation != 90 || k.WidthMM != 800 || k.PowerBudgetW == nil || *k.PowerBudgetW != 5000 {
+		t.Fatalf("%+v", k)
+	}
+	if export(t, s).Rooms[0].TileMM != 500 {
+		t.Fatal("the room's tiles")
+	}
+	empty := ""
+	drawn.Racks[0].RowLabel, drawn.Racks[0].Rotation, drawn.Racks[0].PowerBudgetW = &empty, &none, &none
+	if res := run(t, s, drawn, Options{Mode: "update"}); !res.Applied {
+		t.Fatalf("%s", asJSON(t, res))
+	}
+	if k := r01(); *k.RowLabel != "" || *k.Rotation != 0 || *k.PowerBudgetW != 0 {
+		t.Fatalf("said in the file: %+v", k)
+	}
 	// A rack added later to the room that exists goes behind the others, and the room grows.
 	res := run(t, s, &Document{Format: Format, Version: Version, Racks: []Rack{{Name: "R99"}}}, Options{})
 	if !res.Applied || res.Counts["rack"].Created != 1 {

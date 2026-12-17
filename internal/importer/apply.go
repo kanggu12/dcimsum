@@ -279,16 +279,20 @@ func (a *applier) rooms(d *Document) error {
 		in := model.RoomInput{SiteID: siteID, Name: r.Name, WidthMM: r.WidthMM, DepthMM: r.DepthMM, TileMM: orInt(r.TileMM, 600), Description: r.Description}
 		sized := r.WidthMM > 0 && r.DepthMM > 0
 		if !sized {
-			// No size given: a room there already keeps its own, a new one starts at the common
-			// size and grows to hold its racks.
+			// No size given: a new room starts at the common size and grows to hold its racks.
 			in.WidthMM, in.DepthMM = orInt(r.WidthMM, 12000), orInt(r.DepthMM, 9000)
-			if id, err := a.st.RoomIDByName(a.ctx, a.tx, r.Site, r.Name); err == nil {
-				v, err := a.st.GetRoom(a.ctx, a.tx, id)
-				if err != nil {
-					return err
-				}
+		}
+		if id, err := a.st.RoomIDByName(a.ctx, a.tx, r.Site, r.Name); err == nil {
+			// A room there already keeps the size and tiles the file leaves out: they are what
+			// people drew, and a file from a source that does not know them must not undo it.
+			v, err := a.st.GetRoom(a.ctx, a.tx, id)
+			if err != nil {
+				return err
+			}
+			if !sized {
 				in.WidthMM, in.DepthMM = orInt(r.WidthMM, v.WidthMM), orInt(r.DepthMM, v.DepthMM)
 			}
+			in.TileMM = orInt(r.TileMM, v.TileMM)
 		}
 		id, did, err := a.put("room", key,
 			func() (int64, error) { return a.st.RoomIDByName(a.ctx, a.tx, r.Site, r.Name) },
@@ -404,20 +408,40 @@ func (a *applier) racks(d *Document) error {
 		if err != nil || roomID == 0 {
 			return err
 		}
-		in := model.RackInput{RoomID: roomID, Name: k.Name, RowLabel: k.RowLabel, Rotation: k.Rotation,
+		// What the file leaves out takes the common values for a new rack. A rack there already
+		// keeps its own: they are what people drew, and a file from a source that does not know
+		// them (a sheet, NetBox) must not undo it.
+		in := model.RackInput{RoomID: roomID, Name: k.Name, RowLabel: deref(k.RowLabel), Rotation: deref(k.Rotation),
 			WidthMM: orInt(k.WidthMM, 600), DepthMM: orInt(k.DepthMM, 1200), HeightU: orInt(k.HeightU, 42),
-			Status: orStr(k.Status, "active"), PowerBudgetW: k.PowerBudgetW, Description: k.Description, Tags: orTags(k.Tags)}
-		if k.XMM != nil && k.YMM != nil {
-			in.XMM, in.YMM = *k.XMM, *k.YMM
-		} else if id, err := a.st.RackIDByName(a.ctx, a.tx, k.Site, k.Room, k.Name); err == nil {
-			// No place given: a rack there already stays where it stands.
-			v, err := a.st.GetRack(a.ctx, a.tx, id)
+			Status: orStr(k.Status, "active"), PowerBudgetW: budget(k.PowerBudgetW), Description: k.Description, Tags: orTags(k.Tags)}
+		stored, err := a.st.RackIDByName(a.ctx, a.tx, k.Site, k.Room, k.Name)
+		switch {
+		case err == nil:
+			v, err := a.st.GetRack(a.ctx, a.tx, stored)
 			if err != nil {
 				return err
 			}
 			in.XMM, in.YMM = v.XMM, v.YMM
-		} else if in.XMM, in.YMM, err = a.slot(roomID); err != nil {
+			if k.RowLabel == nil {
+				in.RowLabel = v.RowLabel
+			}
+			if k.Rotation == nil {
+				in.Rotation = v.Rotation
+			}
+			if k.PowerBudgetW == nil {
+				in.PowerBudgetW = v.PowerBudgetW
+			}
+			in.WidthMM, in.DepthMM, in.HeightU = orInt(k.WidthMM, v.WidthMM), orInt(k.DepthMM, v.DepthMM), orInt(k.HeightU, v.HeightU)
+			in.Status = orStr(k.Status, v.Status)
+		case !errors.Is(err, store.ErrNotFound):
 			return err
+		}
+		if k.XMM != nil && k.YMM != nil {
+			in.XMM, in.YMM = *k.XMM, *k.YMM
+		} else if errors.Is(err, store.ErrNotFound) {
+			if in.XMM, in.YMM, err = a.slot(roomID); err != nil {
+				return err
+			}
 		}
 		_, _, err = a.put("rack", key,
 			func() (int64, error) { return a.st.RackIDByName(a.ctx, a.tx, k.Site, k.Room, k.Name) },
@@ -1100,4 +1124,21 @@ func orTags(t model.Tags) model.Tags {
 		return model.Tags{}
 	}
 	return t
+}
+
+// deref is what p points at, or the zero value for nil.
+func deref[T any](p *T) T {
+	var v T
+	if p != nil {
+		v = *p
+	}
+	return v
+}
+
+// budget is a file's power budget for the store: 0 says the rack has none.
+func budget(w *int64) *int64 {
+	if w == nil || *w == 0 {
+		return nil
+	}
+	return w
 }

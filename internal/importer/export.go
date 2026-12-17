@@ -66,9 +66,15 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	for _, k := range racks {
 		p := roomOf[k.RoomID]
 		rackOf[k.ID] = rackPlace{p.site, p.room, k.Name}
-		d.Racks = append(d.Racks, Rack{Site: p.site, Room: p.room, Name: k.Name, RowLabel: k.RowLabel, XMM: &k.XMM, YMM: &k.YMM,
-			Rotation: k.Rotation, WidthMM: k.WidthMM, DepthMM: k.DepthMM, HeightU: k.HeightU, Status: k.Status,
-			PowerBudgetW: k.PowerBudgetW, Description: k.Description, Tags: k.Tags})
+		// Every floor field is written, a power budget of none as 0: a file read back into an
+		// installation that has the rack sets each of them, where one left out would be kept.
+		budget := k.PowerBudgetW
+		if budget == nil {
+			budget = new(int64)
+		}
+		d.Racks = append(d.Racks, Rack{Site: p.site, Room: p.room, Name: k.Name, RowLabel: &k.RowLabel, XMM: &k.XMM, YMM: &k.YMM,
+			Rotation: &k.Rotation, WidthMM: k.WidthMM, DepthMM: k.DepthMM, HeightU: k.HeightU, Status: k.Status,
+			PowerBudgetW: budget, Description: k.Description, Tags: k.Tags})
 	}
 
 	creds, err := st.ListCredentials(ctx, q)

@@ -207,7 +207,7 @@ type RackInput struct {
 	DepthMM      int64  `db:"depth_mm" json:"depth_mm,omitempty" minimum:"100" maximum:"3000" default:"1200"`
 	HeightU      int64  `db:"height_u" json:"height_u,omitempty" minimum:"1" maximum:"100" default:"42"`
 	Status       string `db:"status" json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed" default:"active"`
-	PowerBudgetW *int64 `db:"power_budget_w" json:"power_budget_w" required:"false" minimum:"0" doc:"Power the rack may draw, in watts; null when nobody has said."`
+	PowerBudgetW *int64 `db:"power_budget_w" json:"power_budget_w" required:"false" minimum:"1" doc:"Power the rack may draw, in watts; null when nobody has said."`
 	Description  string `db:"description" json:"description,omitempty" maxLength:"2000"`
 	Tags         Tags   `db:"tags" json:"tags,omitempty" nullable:"false" maxItems:"50"`
 }

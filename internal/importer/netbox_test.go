@@ -446,7 +446,7 @@ func TestNetBoxWords(t *testing.T) {
 // A second read keeps what people drew in dcimsum: a rack moved, turned and given a power budget
 // stays so, its room keeps its tiles, and a rack new to a room goes in a row behind the racks
 // there.
-func TestNetBoxKeepFloor(t *testing.T) {
+func TestNetBoxKeepsTheFloor(t *testing.T) {
 	ctx := context.Background()
 	s := openStore(t)
 	first, _ := readFixture(t)
@@ -484,10 +484,8 @@ func TestNetBoxKeepFloor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// NetBox has no floor plan, so the file leaves the floor out, and the import keeps it.
 	again, _ := readFixture(t)
-	if err := KeepFloor(ctx, s, s.Read(), again.Document); err != nil {
-		t.Fatal(err)
-	}
 	res := run(t, s, again.Document, Options{Mode: "update"})
 	if !res.Applied || res.Counts["rack"].Created != 1 || res.Counts["rack"].Updated != 0 || res.Counts["room"].Updated != 0 {
 		t.Fatalf("%s", asJSON(t, res))
@@ -496,7 +494,7 @@ func TestNetBoxKeepFloor(t *testing.T) {
 	for _, k := range out.Racks {
 		switch k.Site + "/" + k.Name {
 		case "DM-Akron/Comms closet":
-			if *k.XMM != 4800 || *k.YMM != 3000 || k.Rotation != 90 || k.WidthMM != 800 || k.RowLabel != "A" || k.PowerBudgetW == nil || *k.PowerBudgetW != 5000 {
+			if *k.XMM != 4800 || *k.YMM != 3000 || *k.Rotation != 90 || k.WidthMM != 800 || *k.RowLabel != "A" || k.PowerBudgetW == nil || *k.PowerBudgetW != 5000 {
 				t.Fatalf("the drawn rack: %+v", k)
 			}
 		case "Grinnells Lab/Bench rack":

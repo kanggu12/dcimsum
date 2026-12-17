@@ -64,10 +64,6 @@ func (s *Server) registerNetBox(api huma.API) {
 			}
 			return nil, s.fail(ctx, err)
 		}
-		// NetBox has no floor plan: what people drew in dcimsum stays as it is.
-		if err := importer.KeepFloor(ctx, s.store, s.store.Read(), read.Document); err != nil {
-			return nil, s.fail(ctx, err)
-		}
 		out := NetBoxResult{Version: read.Version, Read: read.Counts, LeftOut: []importer.Problem{}, Notes: read.Notes}
 		// Without skip_problems, what NetBox has that cannot come over stops the import like any
 		// other problem, and the rest is still worked out so that every problem shows at once.
