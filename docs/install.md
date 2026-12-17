@@ -50,8 +50,12 @@ Then start it with `dcimsum serve`, and open the link it prints ([the first star
 In PowerShell:
 
 ```powershell
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 irm https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-windows-installer.ps1 | iex
 ```
+
+The first line turns on TLS 1.2, which GitHub needs and Windows PowerShell 5.1 leaves off on an older Windows; in a new
+window, run it before the command below too.
 
 The script downloads the zip for the processor, checks it against the release's checksums, puts `dcimsum.exe` in
 `%LOCALAPPDATA%\Programs\dcimsum` and adds that folder to the user's PATH, and to the PATH of the terminal it ran in. A

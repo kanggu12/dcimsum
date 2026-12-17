@@ -173,7 +173,8 @@ quick_start() {
   cp "$inst/linux-installer.sh" "$q/"
   {
     echo "export DCIMSUM_BASE_URL=$base DCIMSUM_LISTEN=127.0.0.1:0"
-    sed -n '/^# Linux (x64 or arm64)$/,/^```$/p' "$readme" | sed '$d' |
+    # The code block under the line that names Linux.
+    awk '/^Linux, x64 or arm64:$/ { l = 1; next } l && /^```/ { if (b) exit; b = 1; next } b' "$readme" |
       sed "s|https://github.com/kanggu12/dcimsum/releases/download/[^ ]*-linux-installer.sh|file://$q/linux-installer.sh|"
   } >"$q/lines"
   grep -q "^curl -fsSL file://$q/linux-installer.sh | sh\$" "$q/lines" || fail "the README has no Linux install line: $(cat "$q/lines")"

@@ -37,28 +37,33 @@ installs nothing on the machines it reads.
 
 Paste the lines for your system: they install dcimsum and start it.
 
+Linux, x64 or arm64:
+
 ```bash
-# Linux (x64 or arm64)
 curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v0.1.0/dcimsum-0.1.0-linux-installer.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
 dcimsum serve
 ```
 
+macOS, Apple silicon or Intel:
+
 ```bash
-# macOS (Apple silicon or Intel)
 curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v0.1.0/dcimsum-0.1.0-macos-installer.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
 dcimsum serve
 ```
 
+Windows, in PowerShell:
+
 ```powershell
-# Windows (PowerShell)
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 irm https://github.com/kanggu12/dcimsum/releases/download/v0.1.0/dcimsum-0.1.0-windows-installer.ps1 | iex
 dcimsum serve
 ```
 
+Docker, with the data in a volume:
+
 ```bash
-# Docker, with the data in a volume
 docker run -d --name dcimsum -p 8740:8740 -v dcimsum-data:/data ghcr.io/kanggu12/dcimsum:0.1.0
 docker logs dcimsum
 ```
