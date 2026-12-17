@@ -2,7 +2,7 @@
 // way a person would, fills in a made-up data centre through the API, and photographs the pages
 // at several widths, in both themes and both languages. The names and addresses are invented
 // (192.0.2.0/24 and 198.51.100.0/24 are the documentation ranges).
-import { readFileSync, mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { chromium } from "playwright";
 
 const base = "http://127.0.0.1:8740";
@@ -154,7 +154,29 @@ for (let i = 0; i < 3; i++) {
 await setupCtx.storageState({ path: "/w/state.json" });
 await setupCtx.close();
 
-// The pages, at each width, theme and language.
+// The pages, at each width, theme and language. Each area of the app has its file in pages/,
+// which may add data of its own first (seed) and then photographs its pages (run).
+const areas = [];
+for (const f of readdirSync("/w/pages").filter((f) => f.endsWith(".mjs")).sort()) {
+  if (process.env.AREAS && !process.env.AREAS.split(",").some((a) => f.startsWith(a))) continue;
+  areas.push({ name: f.replace(/\.mjs$/, ""), ...(await import(`/w/pages/${f}`)) });
+}
+const ids = { site: site.id, hall: hall.id, racks: racks.map((r) => r.id), roles };
+const seedCtx = await browser.newContext({ storageState: "/w/state.json" });
+const seedPage = await seedCtx.newPage();
+const seedMe = await (await seedPage.request.get(base + "/api/v1/auth/me")).json();
+const api = async (method, path, body, headers = {}) => {
+  const r = await seedPage.request.fetch(base + "/api/v1" + path, {
+    method,
+    headers: { "X-CSRF-Token": seedMe.csrf, "Content-Type": "application/json", ...headers },
+    data: body,
+  });
+  if (!r.ok()) throw new Error(`${method} ${path}: ${r.status()} ${await r.text()}`);
+  return r.status() === 204 ? null : r.json();
+};
+for (const a of areas) if (a.seed) await a.seed({ api, ids });
+await seedCtx.close();
+
 const widths = (process.env.WIDTHS || "360,1280,1440").split(",").map(Number);
 for (const theme of ["light", "dark"]) {
   for (const locale of ["en", "ko"]) {
@@ -167,35 +189,15 @@ for (const theme of ["light", "dark"]) {
         storageState: "/w/state.json",
       });
       const page = await ctx.newPage();
-      // The account's own choice would win over the browser's; clear it so the browser's shows.
+      // The account's own choice would win over the browser's; set it to this round's.
       const st = await (await page.request.get(base + "/api/v1/auth/me")).json();
       await page.request.put(base + "/api/v1/auth/prefs", {
         headers: { "X-CSRF-Token": st.csrf, "Content-Type": "application/json", "If-Match": `"${st.user.version}"` },
         data: { display_name: st.user.display_name, locale, theme },
       });
       const tag = `${width}-${theme}-${locale}`;
-      await page.goto(base + "/");
-      await page.locator("main h1").waitFor();
-      await shot(page, `overview-${tag}`, true);
-      await page.goto(base + "/devices");
-      await page.locator("table tbody tr").first().waitFor();
-      await shot(page, `devices-${tag}`);
-      if (width >= 1000) {
-        await page.locator("table tbody tr").nth(3).click();
-        await shot(page, `devices-peek-${tag}`);
-        await page.keyboard.press("Escape");
-        await page.locator("table tbody tr input[type=checkbox]").nth(1).check();
-        await page.locator("table tbody tr input[type=checkbox]").nth(2).check();
-        await shot(page, `devices-selected-${tag}`);
-        await page.locator("table tbody tr input[type=checkbox]").nth(1).uncheck();
-        await page.locator("table tbody tr input[type=checkbox]").nth(2).uncheck();
-        await page.getByRole("button", { name: locale === "ko" ? "장비 추가" : "Add device" }).first().click();
-        await shot(page, `devices-add-${tag}`);
-        await page.keyboard.press("Escape");
-        await page.keyboard.press("/");
-        await page.keyboard.type("gpu0");
-        await shot(page, `search-${tag}`);
-        await page.keyboard.press("Escape");
+      for (const a of areas) {
+        await a.run({ page, base, ids, width, theme, locale, ko: locale === "ko", shot: (name, full) => shot(page, `${name}-${tag}`, full) });
       }
       await ctx.close();
     }
