@@ -20,6 +20,12 @@ import (
 // collections with, and a function that stops it and waits for the runs it started.
 func startCollection(ctx context.Context, c *config.Config, st *store.Store, v *vault.Vault, jm *jobs.Manager,
 	ev *events.Broker, sc *settings.Cache, log *slog.Logger) (api.Collector, func()) {
+	// --no-collect: nothing is collected, on the schedule or by hand. A copy of a database
+	// opened to look at must not reach out to the devices it lists.
+	if c.NoCollect {
+		log.Info("collection is off (--no-collect)")
+		return nil, func() {}
+	}
 	// The manager reads its settings as whole numbers, again at every use, so that a change on
 	// the settings page takes effect without a restart; the on-off switch is 1 or 0.
 	setting := func(key string, def int) int {
