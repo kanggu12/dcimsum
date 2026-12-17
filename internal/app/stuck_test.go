@@ -20,6 +20,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
@@ -88,8 +89,10 @@ func TestStopWithAStuckDevice(t *testing.T) {
 	defer jm.Shutdown(context.Background())
 	host, port := stuckServer(t)
 	var dev int64
-	err = st.Write(ctx, func(tx *sql.Tx) error {
-		cred, err := st.CreateCredential(ctx, tx, &model.CredentialInput{Name: "ops", Kind: "ssh_password", Username: "u", Sudo: "none"})
+	// Set up as the system: a device whose address nobody confirmed is not reached at all.
+	setup := store.AsSystem(ctx, "test")
+	err = st.Write(setup, func(tx *sql.Tx) error {
+		cred, err := st.CreateCredential(setup, tx, &model.CredentialInput{Name: "ops", Kind: "ssh_password", Username: "u", Sudo: "none"})
 		if err != nil {
 			return err
 		}
@@ -97,15 +100,15 @@ func TestStopWithAStuckDevice(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if err := st.SetCredentialSecret(ctx, tx, cred, sealed); err != nil {
+		if err := st.SetCredentialSecret(setup, tx, cred, sealed); err != nil {
 			return err
 		}
 		in := model.DeviceInput{Name: "stuck", Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bay: "full",
 			HostIP: &host, SSHPort: int64(port), BMCProtocol: "none", BMCTLS: "pin", CollectEnabled: true, Tags: model.Tags{}}
-		if dev, err = st.CreateDevice(ctx, tx, &in, false); err != nil {
+		if dev, err = st.CreateDevice(setup, tx, &in, false); err != nil {
 			return err
 		}
-		return st.SetDeviceCredential(ctx, tx, dev, "ssh", cred)
+		return st.SetDeviceCredential(setup, tx, dev, "ssh", cred)
 	})
 	if err != nil {
 		t.Fatal(err)
