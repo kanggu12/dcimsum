@@ -2788,6 +2788,82 @@
         ],
         "type": "object"
       },
+      "JobRun": {
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "duration_ms": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "error_class": {
+            "type": "string"
+          },
+          "error_detail": {
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "job_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "outcome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "enum": [
+              "ssh",
+              "redfish",
+              "ipmi"
+            ],
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sudo_used": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "device_name",
+          "id",
+          "device_id",
+          "source",
+          "job_id",
+          "started_at",
+          "finished_at",
+          "outcome",
+          "error_class",
+          "error_detail",
+          "sudo_used",
+          "duration_ms"
+        ],
+        "type": "object"
+      },
       "JobStartedBody": {
         "additionalProperties": false,
         "properties": {
@@ -3493,6 +3569,26 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/Job"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageJobRun": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JobRun"
             },
             "type": "array"
           },
@@ -8605,6 +8701,90 @@
           }
         ],
         "summary": "Stop a running job",
+        "tags": [
+          "System"
+        ]
+      }
+    },
+    "/jobs/{id}/runs": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listJobRuns",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the runs that failed.",
+            "explode": false,
+            "in": "query",
+            "name": "failed",
+            "schema": {
+              "description": "Only the runs that failed.",
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageJobRun"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "What a job did on each device, the newest first",
         "tags": [
           "System"
         ]
