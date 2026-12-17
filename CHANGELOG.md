@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
+versions follow [semantic versioning](https://semver.org/): a release that adds something raises the minor number, one
+that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
+date when the release is tagged.
+
+## [Unreleased]
+
+## [0.1.0]
+
+The first release of dcimsum: a console for server rooms in one binary, which keeps where every device stands and
+reads from the devices themselves what each one is.
+
+### Added
+
+- Sites, server rooms drawn to scale, racks, devices, cables, networks and reserved addresses, edited in the web
+  pages and through a REST API described by OpenAPI 3.1. Two people editing the same thing at once are told, instead
+  of one overwriting the other.
+- A room plan to place racks and room objects in, and the front and back of each rack.
+- Collection over SSH, through chains of jump hosts, with host keys pinned on first use: hardware, operating system,
+  disks, network interfaces and LLDP neighbors, also without root.
+- Collection from BMCs over Redfish, with the certificate pinned, or IPMI: power state, sensors, the event log and
+  the inventory.
+- Differences between what was recorded and what was collected, per device and in one list.
+- Credentials kept encrypted, chosen for each device by rules, and access paths of jump hosts.
+- Import from a dcimsum file, from CSV or XLSX lists of devices, and from a NetBox through its API; export to a
+  dcimsum file.
+- Users with the roles viewer, operator and admin, API tokens, and an audit log of every change.
+- A first run in the browser with a setup link that the start prints, and an example installation to try.
+- `dcimsum backup` while the server runs, `dcimsum admin reset-password`, and commands that talk to a server: `login`,
+  `devices`, `collect`, `export`, `import`, `import-netbox`.
+- The web pages in English and Korean, with fonts built in, for a server room without internet access.
+- Release archives for Linux, macOS and Windows on x64 and arm64, install scripts, and a container image for Linux.
