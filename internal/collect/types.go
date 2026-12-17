@@ -36,8 +36,8 @@ const (
 	Permission = "permission"
 	// NotConfigured: something needed is not set (no address, no credential).
 	NotConfigured = "not_configured"
-	// ReachUnconfirmed: someone who is not an admin changed how the device is reached, and no
-	// admin has confirmed it yet; nothing was sent to the device.
+	// ReachUnconfirmed: someone who is not an admin changed how the device is reached, or which
+	// credential it gets, and no admin has confirmed it yet; nothing was sent to the device.
 	ReachUnconfirmed = "reach_unconfirmed"
 	// Unsupported: the device does not speak this way of collecting (no Redfish, no IPMI).
 	Unsupported = "unsupported"

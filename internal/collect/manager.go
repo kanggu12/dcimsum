@@ -568,15 +568,16 @@ func (m *Manager) finish(ctx context.Context, runID, device int64, source string
 	}
 }
 
-// unconfirmed is the failure of a run on a device whose way of being reached waits for an
-// admin. It is checked before any credential is opened, and the run is stored with it, on the
-// schedule too: a device that is quietly never collected looks like one that is.
+// unconfirmed is the failure of a run on a device whose way of being reached, or the credential
+// it gets, waits for an admin. It is checked before any credential is opened, and the run is
+// stored with it, on the schedule too: a device that is quietly never collected looks like one
+// that is.
 func unconfirmed(d *model.Device) error {
 	who := d.ReachChangedBy
 	if who == "" {
 		who = "someone who is not an admin"
 	}
-	return Errorf(ReachUnconfirmed, "%s changed how %s is reached, and no admin has confirmed it yet; no credential is sent to it until one does", who, d.Name)
+	return Errorf(ReachUnconfirmed, "%s changed how %s is reached or which credential it gets, and no admin has confirmed it yet; no credential is sent to it until one does", who, d.Name)
 }
 
 // runSSH collects from a device over SSH.

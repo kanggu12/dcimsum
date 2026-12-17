@@ -496,12 +496,27 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	if err != nil {
 		return err
 	}
+	// Which credentials it got before, when the write could give it another one unconfirmed:
+	// a write by someone who is not an admin, of a device left with an address to send to. An
+	// admin's write is the admin choosing, and is not compared. Measured: an operator's edit of
+	// 5,000 devices in one write takes 2.2 s with the comparison, 1.0 s without.
+	var creds map[string]int64
+	if before != nil && !confirms(ctx) && reachOf(in).any() {
+		if creds, err = s.credentialsOf(ctx, tx, id); err != nil {
+			return err
+		}
+	}
 	err = updateRow(ctx, tx, "devices", id, version, in, func() (any, error) { return s.GetDevice(ctx, tx, id) })
 	if err != nil {
 		return err
 	}
 	if before != nil {
 		if err := noteReach(ctx, tx, id, before, reachOf(in)); err != nil {
+			return err
+		}
+	}
+	if creds != nil {
+		if _, err := s.noteCredentials(ctx, tx, id, creds); err != nil {
 			return err
 		}
 	}

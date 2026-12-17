@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -272,7 +273,49 @@ func (s *Store) UpdateRack(ctx context.Context, tx *sql.Tx, id, version int64, i
 	if top.Valid && top.Int64 > in.HeightU {
 		return &FieldError{Code: "too_short", Field: "height_u", Detail: fmt.Sprintf("devices are mounted up to unit %d", top.Int64)}
 	}
-	return updateRow(ctx, tx, "racks", id, version, in, func() (any, error) { return s.GetRack(ctx, tx, id) })
+	// A rack taken to another room takes its devices there, and a credential rule may pick by
+	// room: someone who is not an admin moving it is a write of each device in it, judged the
+	// same way (see Writer).
+	moved, err := s.roomChange(ctx, tx, id, in.RoomID)
+	if err != nil {
+		return err
+	}
+	if err := updateRow(ctx, tx, "racks", id, version, in, func() (any, error) { return s.GetRack(ctx, tx, id) }); err != nil {
+		return err
+	}
+	for dev, before := range moved {
+		marked, err := s.noteCredentials(ctx, tx, dev, before)
+		if err != nil {
+			return err
+		}
+		if !marked {
+			continue
+		}
+		// The device row changes here and in no other write: its version counts up, so that a
+		// confirmation made from a page that read it before the move is refused.
+		if _, err := tx.ExecContext(ctx, "UPDATE devices SET version = version + 1, updated_at = ? WHERE id = ?", model.Now(), dev); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// roomChange is the credentials of the devices in a rack before it is moved to room, when
+// someone who is not an admin moves it to another room than it is in; nil otherwise.
+func (s *Store) roomChange(ctx context.Context, tx *sql.Tx, rack, room int64) (map[int64]map[string]int64, error) {
+	if confirms(ctx) {
+		return nil, nil
+	}
+	var now int64
+	err := tx.QueryRowContext(ctx, "SELECT room_id FROM racks WHERE id = ?", rack).Scan(&now)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && now == room) {
+		// No such rack (the update says so), or it stays in its room.
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.rackCredentials(ctx, tx, rack)
 }
 
 // DeleteRack deletes a rack that has no devices in it.

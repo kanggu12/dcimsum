@@ -291,7 +291,8 @@ func (s *Server) registerDevices(api huma.API) {
 // registerReach declares the confirmation of how devices are reached. Collection sends the
 // secrets of the credentials to a device's addresses, so a device whose addresses, ports, jump
 // hosts or BMC way someone who is not an admin changed gets nothing until an admin confirms
-// the change here (or makes one of their own).
+// the change here (or makes one of their own). The same holds for a change of what the
+// credential rules pick by (tags, role, room, name) that gives a device another credential.
 func (s *Server) registerReach(api huma.API) {
 	type ConfirmInput struct {
 		Body struct {
@@ -304,6 +305,7 @@ func (s *Server) registerReach(api huma.API) {
 		}
 	}
 	co := op("confirmDeviceReach", http.MethodPost, "/devices/reach/confirm", admin, "Confirm how devices are reached, so that collection sends them credentials again", "Devices")
+	co.Description += " A device waits for this when someone who is not an admin changed its addresses, or changed its tags, role, room or name so that it gets another credential."
 	co.Description += " All the devices are confirmed or none; a device at another version than the one named is a version_conflict with it as it is now."
 	huma.Register(api, co, func(ctx context.Context, in *ConfirmInput) (*ConfirmOutput, error) {
 		var out ConfirmOutput

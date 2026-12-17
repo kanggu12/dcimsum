@@ -10,10 +10,13 @@ import (
 )
 
 // Writer is who a write to the devices is made for. It decides one thing: whether a change to
-// how a device is reached is confirmed. Collection sends credentials, passwords included, to
-// the addresses a device names, so an address that someone who is not an admin chose gets
-// nothing until an admin confirms it; otherwise an operator could point a device at a machine
-// of their own and read an admin's password off the wire.
+// how a device is reached, or to which credential it gets, is confirmed. Collection sends
+// credentials, passwords included, to the addresses a device names, so an address that someone
+// who is not an admin chose gets nothing until an admin confirms it; otherwise an operator could
+// point a device at a machine of their own and read an admin's password off the wire. The
+// credential rules pick by fields an operator may change (tags, role, room, name), so a write
+// of those that gives a device another credential waits the same way: otherwise an operator
+// could have the strongest password sent to a confirmed device that is a machine of their own.
 type Writer struct {
 	// Name is who made the change, as the audit log names them; a device that waits for a
 	// confirmation shows it.
@@ -117,6 +120,76 @@ func noteReach(ctx context.Context, tx *sql.Tx, id int64, before *reach, after r
 	}
 	_, err := tx.ExecContext(ctx, "UPDATE devices SET reach_unconfirmed = 1, reach_changed_by = ? WHERE id = ?", w.Name, id)
 	return err
+}
+
+// confirms tells whether ctx's writes are confirmed as they are made: an admin's, or dcimsum's.
+func confirms(ctx context.Context) bool {
+	w, ok := writerOf(ctx)
+	return ok && w.Admin
+}
+
+// credentialsOf is the credential a device gets for each purpose, by id. A write is judged on
+// it alone: which secret would go to the device, not which rule gave it.
+func (s *Store) credentialsOf(ctx context.Context, q querier, id int64) (map[string]int64, error) {
+	resolved, err := s.ResolveCredentials(ctx, q, id)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]int64, len(resolved))
+	for purpose, c := range resolved {
+		out[purpose] = c.CredentialID
+	}
+	return out, nil
+}
+
+// noteCredentials marks a device after a write that someone who is not an admin made, when the
+// write gave it a credential for a purpose that it did not get before. before is what
+// credentialsOf said before the write. A purpose left with no credential sends nothing and is
+// not counted. It tells whether the device was marked.
+func (s *Store) noteCredentials(ctx context.Context, tx *sql.Tx, id int64, before map[string]int64) (bool, error) {
+	after, err := s.credentialsOf(ctx, tx, id)
+	if err != nil {
+		return false, err
+	}
+	for purpose, cred := range after {
+		// Ids start at 1, so a purpose that had none (0) and now has one differs too.
+		if before[purpose] != cred {
+			who, _ := writerOf(ctx)
+			_, err := tx.ExecContext(ctx, "UPDATE devices SET reach_unconfirmed = 1, reach_changed_by = ? WHERE id = ?", who.Name, id)
+			return true, err
+		}
+	}
+	return false, nil
+}
+
+// rackCredentials is credentialsOf for each device in a rack that has an address: the devices
+// a move of the rack to another room could give another credential. Those without an address
+// have nothing it could be sent to.
+func (s *Store) rackCredentials(ctx context.Context, tx *sql.Tx, rack int64) (map[int64]map[string]int64, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM devices WHERE rack_id = ?
+		AND (trim(coalesce(host_ip, '')) <> '' OR trim(coalesce(bmc_address, '')) <> '')`, rack)
+	if err != nil {
+		return nil, err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	out := make(map[int64]map[string]int64, len(ids))
+	for _, id := range ids {
+		if out[id], err = s.credentialsOf(ctx, tx, id); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // ErrNotAdmin is a confirmation of how a device is reached asked for by someone who is not an

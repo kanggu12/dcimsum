@@ -280,10 +280,12 @@ type Device struct {
 	Meta
 	DeviceInput
 	// ReachUnconfirmed says that someone who is not an admin chose how the device is reached
-	// (host_ip, ssh_port, access_path_id or a BMC field) and no admin has confirmed it since.
-	// Collection sends no credential to the device until an admin does: whoever chooses the
-	// address gets what is sent to it. It is not part of DeviceInput, so no write sets it.
-	ReachUnconfirmed bool `db:"reach_unconfirmed" json:"reach_unconfirmed" doc:"Someone who is not an admin changed how the device is reached, and no admin has confirmed it: collection sends the device no credential until one does, with confirmDeviceReach or a change of their own."`
+	// (host_ip, ssh_port, access_path_id or a BMC field), or changed a field a credential rule
+	// picks by (tags, role, room, name) so that the device gets another credential, and no admin
+	// has confirmed it since. Collection sends no credential to the device until an admin does:
+	// whoever chooses the address, or the credential, gets what is sent to it. It is not part
+	// of DeviceInput, so no write sets it.
+	ReachUnconfirmed bool `db:"reach_unconfirmed" json:"reach_unconfirmed" doc:"Someone who is not an admin changed how the device is reached, or which credential it gets, and no admin has confirmed it: collection sends the device no credential until one does, with confirmDeviceReach or a change of their own."`
 	// ReachChangedBy is who made that change, as the audit log names them.
 	ReachChangedBy string `db:"reach_changed_by" json:"reach_changed_by" doc:"Who made the change that waits; empty when none does."`
 	RoleName       string `db:"-" json:"role_name"`
