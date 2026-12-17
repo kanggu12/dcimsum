@@ -150,3 +150,64 @@ func TestFlagsAfterNames(t *testing.T) {
 		}
 	}
 }
+
+// Each command's -h is its help, with the words it takes as well as its flags, and the
+// commands that take nothing refuse a word after them instead of passing over it.
+func TestEveryCommandsHelp(t *testing.T) {
+	// The words each command's help starts with; serve's comes from the config package.
+	for _, c := range []struct {
+		args []string
+		line string
+	}{
+		{[]string{"serve", "-h"}, "Usage: dcimsum serve [flags]"},
+		{[]string{"backup", "-h"}, "Usage: dcimsum backup [flags]"},
+		{[]string{"admin", "reset-password", "-h"}, "Usage: dcimsum admin reset-password USER [flags]"},
+		{[]string{"admin", "forget-secrets", "-h"}, "Usage: dcimsum admin forget-secrets [flags]"},
+		{[]string{"login", "-h"}, "Usage: dcimsum login URL [flags]"},
+		{[]string{"logout", "-h"}, "Usage: dcimsum logout [flags]"},
+		{[]string{"devices", "-h"}, "Usage: dcimsum devices [TEXT] [flags]"},
+		{[]string{"collect", "-h"}, "Usage: dcimsum collect NAME... | --all [flags]"},
+		{[]string{"export", "-h"}, "Usage: dcimsum export [flags]"},
+		{[]string{"import", "-h"}, "Usage: dcimsum import FILE [flags]"},
+		{[]string{"import-netbox", "-h"}, "Usage: dcimsum import-netbox URL [flags]"},
+		{[]string{"remove-example", "-h"}, "Usage: dcimsum remove-example [flags]"},
+		{[]string{"version", "-h"}, "Usage: dcimsum version"},
+		{[]string{"openapi", "--help"}, "Usage: dcimsum openapi"},
+	} {
+		var out, errOut strings.Builder
+		code := run(c.args, strings.NewReader(""), &out, &errOut)
+		// Help is not a mistake: it ends well, and says no "dcimsum:" error.
+		if code != 0 || strings.Contains(errOut.String(), "dcimsum:") {
+			t.Errorf("%q: exit %d, %q", c.args, code, errOut.String())
+		}
+		if !strings.HasPrefix(errOut.String(), c.line+"\n") {
+			t.Errorf("%q: the help starts %q, not %q", c.args, firstLine(errOut.String()), c.line)
+		}
+	}
+	// admin on its own has no flags: its help is the admin part of the usage, as "dcimsum -h"
+	// writes the usage, on standard output.
+	for _, h := range []string{"-h", "--help", "help"} {
+		var out, errOut strings.Builder
+		if code := run([]string{"admin", h}, strings.NewReader(""), &out, &errOut); code != 0 || errOut.Len() > 0 {
+			t.Errorf("admin %s: exit %d, %q", h, code, errOut.String())
+		}
+		if !strings.Contains(out.String(), "dcimsum admin reset-password USER") || !strings.Contains(out.String(), "dcimsum admin forget-secrets") {
+			t.Errorf("admin %s wrote %q", h, out.String())
+		}
+	}
+	// A word after version or openapi was passed over, and the command did something else
+	// than was asked; now it is refused, and nothing is printed on standard output.
+	for _, cmd := range []string{"version", "openapi"} {
+		var out, errOut strings.Builder
+		code := run([]string{cmd, "--json"}, strings.NewReader(""), &out, &errOut)
+		if code == 0 || out.Len() > 0 || !strings.Contains(errOut.String(), `"--json" is one more word`) {
+			t.Errorf("%s --json: exit %d, out %d bytes, %q", cmd, code, out.Len(), errOut.String())
+		}
+	}
+}
+
+// firstLine is the line a text starts with, for a message.
+func firstLine(s string) string {
+	line, _, _ := strings.Cut(s, "\n")
+	return line
+}

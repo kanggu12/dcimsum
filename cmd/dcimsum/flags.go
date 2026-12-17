@@ -41,10 +41,41 @@ func parseFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 			flags = append(flags, args[i])
 		}
 	}
+	// The help of the command names its words as well as its flags. NewFlagSet sets a Usage of
+	// its own, so there is no unset one to tell apart: no command sets another.
+	fs.Usage = func() { printUsage(fs) }
 	if err := fs.Parse(flags); err != nil {
 		return nil, err
 	}
 	return rest, nil
+}
+
+// synopsis is the words each command takes besides its flags, as the usage writes them; flag
+// prints only the flags, and "Usage of dcimsum import:" did not say that it takes a file.
+var synopsis = map[string]string{
+	"dcimsum login":                "URL",
+	"dcimsum logout":               "",
+	"dcimsum devices":              "[TEXT]",
+	"dcimsum collect":              "NAME... | --all",
+	"dcimsum export":               "",
+	"dcimsum import":               "FILE",
+	"dcimsum import-netbox":        "URL",
+	"dcimsum remove-example":       "",
+	"dcimsum backup":               "",
+	"dcimsum admin reset-password": "USER",
+	"dcimsum admin forget-secrets": "",
+}
+
+// printUsage writes "Usage: dcimsum import FILE [flags]" and the flags under it, where flag
+// writes its help: standard error.
+func printUsage(fs *flag.FlagSet) {
+	line := fs.Name()
+	// A command missing from the table still gets its name and flags.
+	if words := synopsis[fs.Name()]; words != "" {
+		line += " " + words
+	}
+	fmt.Fprintf(fs.Output(), "Usage: %s [flags]\n\nFlags:\n", line)
+	fs.PrintDefaults()
 }
 
 // isBoolFlag is whether f stands alone, like --json, rather than taking the next argument.

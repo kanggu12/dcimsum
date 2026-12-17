@@ -111,6 +111,12 @@ func Parse(args []string, env []string, out io.Writer) (*Config, error) {
 	c := &Config{}
 	fs := flag.NewFlagSet("dcimsum serve", flag.ContinueOnError)
 	fs.SetOutput(out)
+	// The same first line as the other commands' help, with the variables that stand in for
+	// the flags after them.
+	fs.Usage = func() {
+		fmt.Fprint(out, "Usage: dcimsum serve [flags]\n\nFlags (each also DCIMSUM_ and its name in capitals, as DCIMSUM_PUBLIC_URL):\n")
+		fs.PrintDefaults()
+	}
 	var proxies string
 	fs.StringVar(&c.Data, "data", DefaultData(), "folder for the database, the secret key and backups")
 	fs.StringVar(&c.Listen, "listen", ":8740", "address to serve on")

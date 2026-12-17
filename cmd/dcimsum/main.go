@@ -101,12 +101,17 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "remove-example":
 		err = removeExampleCmd(args[1:], stdout, stderr)
 	case "openapi":
-		var b []byte
-		if b, err = api.Describe(); err == nil {
-			_, err = stdout.Write(b)
+		// A word after it is a mistake, not a part to print: say so rather than print it all.
+		if err = noWords(args, stderr); err == nil {
+			var b []byte
+			if b, err = api.Describe(); err == nil {
+				_, err = stdout.Write(b)
+			}
 		}
 	case "version", "--version", "-v":
-		fmt.Fprintln(stdout, "dcimsum", version.String())
+		if err = noWords(args, stderr); err == nil {
+			fmt.Fprintln(stdout, "dcimsum", version.String())
+		}
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 	default:
@@ -260,14 +265,42 @@ func forgetSecrets(args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
+// noWords is nil when a command that takes nothing, like version, was given nothing after it.
+// -h is the help, which for these is a line of the usage.
+func noWords(args []string, stderr io.Writer) error {
+	if len(args) < 2 {
+		return nil
+	}
+	switch args[1] {
+	case "-h", "-help", "--help":
+		fmt.Fprintf(stderr, "Usage: dcimsum %s\n", args[0])
+		return flag.ErrHelp
+	}
+	return fmt.Errorf("%s takes nothing after it; %q is one more word (dcimsum help lists the commands)", args[0], args[1])
+}
+
+// adminUsage is the part of the usage on admin, for "dcimsum admin -h".
+const adminUsage = `Usage:
+  dcimsum admin reset-password USER [--data DIR]
+                                        set a user's password; it is read from the terminal or stdin
+  dcimsum admin forget-secrets [--data DIR]
+                                        empty every credential's stored secret, when the secret key
+                                        they were sealed with is lost; with the server stopped
+`
+
 // adminCmd is the admin commands that work on the data folder directly, for when nobody can
 // sign in.
 func adminCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) > 0 && args[0] == "forget-secrets" {
 		return forgetSecrets(args[1:], stdout, stderr)
 	}
+	// Help asked for is the help, as "dcimsum -h" is, not a mistake.
+	if len(args) > 0 && (args[0] == "-h" || args[0] == "-help" || args[0] == "--help" || args[0] == "help") {
+		fmt.Fprint(stdout, adminUsage)
+		return nil
+	}
 	if len(args) == 0 || args[0] != "reset-password" {
-		return errors.New("admin takes: reset-password USER, or forget-secrets")
+		return errors.New("admin takes: reset-password USER, or forget-secrets (dcimsum admin -h says more)")
 	}
 	fs := flag.NewFlagSet("dcimsum admin reset-password", flag.ContinueOnError)
 	fs.SetOutput(stderr)
