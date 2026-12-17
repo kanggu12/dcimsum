@@ -37,6 +37,10 @@ export async function seed({ api }) {
   const tor1 = by("sw-a1-tor");
   const tor2 = by("sw-a2-tor");
   Object.assign(at, { gpu: gpu.id, drifted: drifted.id, failed: failed.id, never: never.id });
+  // cn015's sign-in credential, refused three times in a row, so that the schedule stopped
+  // using it there.
+  const ops = await api("POST", "/credentials", { name: "ops-ssh", kind: "ssh_password", username: "ops", secret: "made-up" });
+  await api("PUT", `/devices/${failed.id}/credentials/ssh`, { credential_id: ops.id });
 
   const now = Date.now();
   const db = new DatabaseSync("/w/data/dcimsum.db");
@@ -212,6 +216,7 @@ export async function seed({ api }) {
   // The rest of the done job, and the start of the running one.
   for (const d of doneIDs) if (!special.includes(d)) runAt(d, "ssh", now - 6 * HOUR + 20000 + (d % 7) * 1000, 3000 + (d % 5) * 400, "ok", doneJob);
   for (const [i, d] of hallIDs.filter((d) => !special.includes(d)).slice(0, 18).entries()) runAt(d, "redfish", now - 38_000 + i * 2000, 1500 + (d % 4) * 300, i === 5 ? "failed" : "ok", runningJob, i === 5 ? "timeout" : "", i === 5 ? "redfish: GET /redfish/v1/Systems: context deadline exceeded" : "");
+  q("INSERT INTO auth_strikes (device_id, credential_id, failures, last_at) VALUES (?, ?, 3, ?)").run(failed.id, ops.id, now - 6 * HOUR + 15000);
   db.exec("COMMIT");
   db.close();
 
@@ -275,6 +280,9 @@ export async function run({ page, base, width, ko, shot }) {
   // "collect now" of this server, which does not collect.
   await go(`/devices/${at.failed}/hardware`);
   await shot("device-failed");
+  await go(`/devices/${at.failed}`, "main table");
+  await page.locator("main .dot-bad").first().waitFor();
+  await shot("device-paused");
   await go(`/devices/${at.drifted}`, "main table");
   await shot("device-drifted");
   await go(`/devices/${at.never}`);

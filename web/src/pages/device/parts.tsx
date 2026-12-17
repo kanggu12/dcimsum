@@ -192,7 +192,7 @@ export function CollectState({ source, runs, compact }: { source: "ssh" | "bmc" 
       tone = "dot-bad";
       body = run && (
         <>
-          {run.error_detail && <span className="mono block break-all text-ink-2">{run.error_detail}</span>}
+          {run.error_detail && <span className="mono block [overflow-wrap:anywhere] text-ink-2">{run.error_detail}</span>}
           <Since at={run.finished_at} className="text-ink-3" />
         </>
       );

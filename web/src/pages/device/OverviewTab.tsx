@@ -227,7 +227,7 @@ function Collection() {
           <Since at={at} className="text-ink-3" />
           {source === "bmc" && run && run.source !== "ssh" && <span className="text-ink-3">{run.source === "redfish" ? "Redfish" : "IPMI"}</span>}
         </span>
-        {outcome === "failed" && run?.error_detail && <span className="mono break-all text-ink-2">{run.error_detail}</span>}
+        {outcome === "failed" && run?.error_detail && <span className="mono [overflow-wrap:anywhere] text-ink-2">{run.error_detail}</span>}
       </span>
     );
   };
