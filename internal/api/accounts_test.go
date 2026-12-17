@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -66,6 +67,31 @@ func TestNewPasswordRevokesTokens(t *testing.T) {
 	for _, it := range a.do("GET", "/tokens?all=true", nil).want(t, 200).body["items"].([]any) {
 		if it.(map[string]any)["revoked_at"] == nil {
 			t.Fatalf("a token is still live: %v", it)
+		}
+	}
+}
+
+// The bulk edit's audit entry names every device it changed, as each was before and after.
+func TestBulkAuditNamesEachDevice(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	var items []map[string]any
+	for _, n := range []string{"web1", "web2"} {
+		d := a.do("POST", "/devices", map[string]any{"name": n, "kind": "server"}).want(t, 201)
+		items = append(items, map[string]any{"id": d.body["id"], "version": d.body["version"]})
+	}
+	a.do("POST", "/devices/bulk", map[string]any{"items": items, "set": map[string]any{"collect_enabled": false}}).want(t, 200)
+	id := a.do("GET", "/audit?limit=1", nil).want(t, 200).body["items"].([]any)[0].(map[string]any)["id"]
+	full := a.do("GET", fmt.Sprintf("/audit/%v", id), nil).want(t, 200)
+	before, _ := full.body["before"].([]any)
+	after, _ := full.body["after"].([]any)
+	if len(before) != 2 || len(after) != 2 {
+		t.Fatalf("the entry does not list the devices: %s", full.raw)
+	}
+	for i, n := range []string{"web1", "web2"} {
+		b, a := before[i].(map[string]any), after[i].(map[string]any)
+		if b["name"] != n || b["id"] != items[i]["id"] || b["collect_enabled"] != true || a["collect_enabled"] != false {
+			t.Fatalf("device %d: before %v after %v", i, b, a)
 		}
 	}
 }

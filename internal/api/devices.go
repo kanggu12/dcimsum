@@ -467,7 +467,14 @@ func (s *Server) registerBulk(api huma.API) {
 					// check the real run would.
 					return errDry
 				}
-				return s.audit(ctx, tx, &edit{Action: "bulk", Entity: "device", Summary: itoa(len(out.Body.Items)) + " devices", After: in.Body.Set})
+				// Each device as it was and as it is, as the save of a plan records its moves: which
+				// devices changed, and from what, is told by the entry alone.
+				var before, after []any
+				var changed []model.Device
+				for _, r := range out.Body.Items {
+					before, after, changed = append(before, r.Before), append(after, r.After), append(changed, r.After)
+				}
+				return s.audit(ctx, tx, &edit{Action: "bulk", Entity: "device", Summary: deviceNames(changed), Before: before, After: after})
 			})
 			if err != nil && !errors.Is(err, errDry) {
 				return nil, s.fail(ctx, err)
