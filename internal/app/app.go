@@ -52,7 +52,7 @@ func Logger(c *config.Config, w io.Writer) *slog.Logger {
 // Run serves until ctx ends, then stops in order: no new requests, running jobs canceled and
 // waited for, the database closed.
 func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer) error {
-	if err := os.MkdirAll(c.Data, 0o700); err != nil {
+	if err := makeDataFolder(c.Data); err != nil {
 		return fmt.Errorf("making the data folder: %w", err)
 	}
 	st, err := store.Open(ctx, filepath.Join(c.Data, dbFile))

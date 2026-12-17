@@ -150,12 +150,11 @@ The code is also in /var/lib/dcimsum/setup-code.
 ```
 
 The link opens the setup with the code filled in: only someone with the code can make the first admin. On another
-machine, open it with the server's address in place of `localhost`, or set `--public-url` and the link has it. The
-code can also be typed by hand, from a console with no clipboard: it has no letters that look alike, and case, dashes
-and spaces do not count. The
-setup then asks for the admin's name and password, a name and time zone for the installation, and whether to start
-empty or with the example installation, which `dcimsum remove-example` takes away again. Once the admin is made, the
-code file is gone and a restart prints no link.
+machine, open it with the server's address in place of `localhost`, or set `--public-url` and the link has it. The code
+can also be typed by hand, from a console with no clipboard: it has no letters that look alike, and case, dashes and
+spaces do not count. The setup then asks for the admin's name and password, a name and time zone for the installation,
+and whether to start empty or with the example installation, which `dcimsum remove-example` takes away again. Once the
+admin is made, the code file is gone and a restart prints no link.
 
 Where the data is kept when `--data` is not given:
 
@@ -169,8 +168,9 @@ Where the data is kept when `--data` is not given:
 | The container image | `/data` |
 
 The folder holds the database `dcimsum.db`, the key `secret.key` that the stored credentials are encrypted with, and
-`backups/`. A forgotten password is set again with `dcimsum admin reset-password USER --data FOLDER`, with the server
-running or not.
+`backups/`. A folder the server makes is for the account it runs as: mode 0700, or on Windows full control for that
+account, SYSTEM and the administrators and nobody else. A folder that is already there keeps the permissions it has. A
+forgotten password is set again with `dcimsum admin reset-password USER --data FOLDER`, with the server running or not.
 
 ## Settings
 
