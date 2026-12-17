@@ -687,3 +687,44 @@ func TestNetBoxUnitsFromTheTop(t *testing.T) {
 		t.Fatalf("%s", asJSON(t, res.Problems))
 	}
 }
+
+// A "next" link that has no path of its own, an opaque one ("x:@host/...") or one that does not
+// start with a slash ("@host/..."), is refused, and the token goes nowhere but the address given.
+// Glued after that address as text, either named another host, which got the token.
+func TestNetBoxNextLinkStaysOnTheAddress(t *testing.T) {
+	nb := netboxtest.Serve(t)
+	var mu sync.Mutex
+	var sent []string
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		sent = append(sent, r.Header.Get("Authorization"))
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"count":1,"next":null,"results":[]}`))
+	}))
+	t.Cleanup(other.Close)
+	host := strings.TrimPrefix(other.URL, "http://")
+	for _, next := range []string{"x:@" + host + "/api/dcim/sites/?offset=1", "@" + host + "/api/dcim/sites/?offset=1"} {
+		front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/dcim/sites/" && r.URL.Query().Get("offset") == "" {
+				w.Header().Set("Content-Type", "application/json")
+				body, _ := json.Marshal(map[string]any{"count": 2, "next": next, "results": []any{map[string]any{"id": 1, "name": "s1"}}})
+				w.Write(body)
+				return
+			}
+			nb.Config.Handler.ServeHTTP(w, r)
+		}))
+		_, err := ReadNetBox(context.Background(), NetBoxSource{URL: front.URL, Token: netboxtest.Token, PageSize: netboxtest.PageSize})
+		front.Close()
+		mu.Lock()
+		got := len(sent)
+		mu.Unlock()
+		if got > 0 {
+			t.Fatalf("next %q: the other host got the token %d times", next, got)
+		}
+		var ne *NetBoxError
+		if !errors.As(err, &ne) || ne.Field != "url" || !strings.Contains(err.Error(), "next page link") {
+			t.Fatalf("next %q: %v", next, err)
+		}
+	}
+}

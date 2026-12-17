@@ -143,9 +143,10 @@ func ReadNetBox(ctx context.Context, src NetBoxSource) (*NetBoxRead, error) {
 
 // netboxClient talks to one NetBox.
 type netboxClient struct {
-	// origin is the scheme and host every request goes to, and prefix the path NetBox is served
-	// under ("" or "/netbox").
+	// origin is the scheme and host every request goes to, as text for messages and as base
+	// for the requests, and prefix the path NetBox is served under ("" or "/netbox").
 	origin string
+	base   url.URL
 	prefix string
 	auth   string
 	page   int
@@ -188,7 +189,7 @@ func newNetBoxClient(src NetBoxSource) (*netboxClient, error) {
 		page = netboxPageSize
 	}
 	origin := u.Scheme + "://" + u.Host
-	return &netboxClient{origin: origin, prefix: prefix, auth: auth, page: page,
+	return &netboxClient{origin: origin, base: url.URL{Scheme: u.Scheme, Host: u.Host}, prefix: prefix, auth: auth, page: page,
 		http: &http.Client{Transport: tr, Timeout: timeout, CheckRedirect: sameOrigin}}, nil
 }
 
@@ -222,7 +223,15 @@ func (c *netboxClient) where() string { return c.origin + c.prefix }
 
 // get reads one answer of the API, at a path and query under the origin, into out.
 func (c *netboxClient) get(ctx context.Context, uri string, out any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.origin+uri, nil)
+	// The address is put together field by field, the scheme and host always the origin's:
+	// glued on as text, a uri of "@host/..." made the origin the user name of another host.
+	ref, err := url.Parse(uri)
+	if err != nil {
+		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("%s is not an address a request can go to: %v", c.where(), err)}
+	}
+	u := c.base
+	u.Path, u.RawPath, u.RawQuery = ref.Path, ref.RawPath, ref.RawQuery
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("%s is not an address a request can go to: %v", c.where(), err)}
 	}
@@ -318,7 +327,9 @@ func list[T any](ctx context.Context, c *netboxClient, path, fields string) ([]T
 			break
 		}
 		next, err := url.Parse(*page.Next)
-		if err != nil {
+		// The link must have a path from the root: an opaque link ("x:@host/...") has none, and
+		// its request URI is whatever follows the colon.
+		if err != nil || next.Opaque != "" || !strings.HasPrefix(next.Path, "/") {
 			return nil, &NetBoxError{Field: "url", Msg: fmt.Sprintf("NetBox at %s gave a next page link that is not an address: %q", c.where(), *page.Next)}
 		}
 		uri = next.RequestURI()
