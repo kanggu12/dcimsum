@@ -1,0 +1,649 @@
+// Import and export: a few tiles, each for one way in or out, and a stepped sheet at the
+// window's edge for the ways in. A spreadsheet goes file, columns, check; a dcimsum file goes
+// file, check. Every import is checked first (a dry run on the server) and stores all or nothing,
+// so the last step shows exactly what was or would be done, row by row where something is wrong.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Download, FileUp } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
+import { useNavigate } from "react-router";
+import { api, call, type S } from "../api/client";
+import { PageHead, useProblemText } from "../components/Bits";
+import { Combo, Field, Segmented, Toggle } from "../components/Fields";
+import { can } from "../components/Header";
+import { Confirm, Sheet, useToast } from "../components/Layer";
+import { useT } from "../i18n";
+
+type Result = S["ImportResult"];
+type Preview = S["TablePreview"];
+type Mode = "create" | "update";
+
+// The kinds of things in the order an import goes through them, for listing counts.
+const entities = ["site", "room", "room_object", "role", "rack", "credential", "access_path", "credential_rule", "device", "cable", "prefix", "reservation"];
+
+export default function Transfer({ me }: { me: S["Me"] }) {
+  const { t } = useT();
+  const [open, setOpen] = useState<"" | "sheet" | "file">("");
+  const admin = can(me, "admin");
+  return (
+    <>
+      <PageHead title={t("transfer.title")} />
+      <div className="grid gap-3 md:grid-cols-2">
+        <Tile title={t("transfer.sheet.title")} body={t("transfer.sheet.body")}>
+          <button className="btn btn-primary" onClick={() => setOpen("sheet")}>
+            <FileUp size={15} />
+            {t("transfer.sheet.open")}
+          </button>
+        </Tile>
+        <Tile title={t("transfer.export.title")} body={t("transfer.export.body")}>
+          {/* A plain link: the browser saves the answer under the name the server gives it. */}
+          <a className="btn" href="/api/v1/export" download>
+            <Download size={15} />
+            {t("transfer.export.open")}
+          </a>
+        </Tile>
+        {admin && (
+          <Tile title={t("transfer.file.title")} body={t("transfer.file.body")}>
+            <button className="btn" onClick={() => setOpen("file")}>
+              <FileUp size={15} />
+              {t("transfer.file.open")}
+            </button>
+          </Tile>
+        )}
+        {admin && <ExampleTile />}
+      </div>
+      {open === "sheet" && <SheetImport onClose={() => setOpen("")} />}
+      {open === "file" && <FileImport onClose={() => setOpen("")} />}
+    </>
+  );
+}
+
+function Tile({ title, body, children }: { title: string; body: ReactNode; children: ReactNode }) {
+  return (
+    <section className="panel flex flex-col gap-3 px-5 pt-4 pb-5">
+      <h2>{title}</h2>
+      <p className="flex-1 text-ink-2">{body}</p>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </section>
+  );
+}
+
+// The example tile shows only while something of the example is still there.
+function ExampleTile() {
+  const { t } = useT();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const problem = useProblemText();
+  const [asking, setAsking] = useState(false);
+  const [left, setLeft] = useState<Result | null>(null);
+  const example = useQuery({ queryKey: ["example"], queryFn: () => call(api.GET("/example")), retry: false });
+  const counts = example.data?.counts ?? {};
+  if (!example.data || Object.keys(counts).length === 0) return null;
+  const n = (k: string) => counts[k]?.deleted ?? 0;
+  const remove = async () => {
+    try {
+      const res = await call(api.POST("/example/remove"));
+      if (!res.applied) {
+        // Something of the person's own is in the way: nothing was deleted, and the tile
+        // lists what is in the way.
+        setLeft(res);
+        toast(t("transfer.example.in_way", { n: res.problems.length }), "bad");
+        return;
+      }
+      setLeft(null);
+      await qc.invalidateQueries();
+      toast(t("transfer.example.done"));
+    } catch (e) {
+      toast(problem(e), "bad");
+    }
+  };
+  return (
+    <Tile title={t("transfer.example.title")} body={t("transfer.example.body", { devices: n("device"), racks: n("rack"), cables: n("cable") })}>
+      <button className="btn btn-danger" onClick={() => setAsking(true)}>
+        {t("transfer.example.remove")}
+      </button>
+      {left && <Problems problems={left.problems} />}
+      {asking && (
+        <Confirm
+          title={t("transfer.example.confirm")}
+          body={t("transfer.example.confirm.body")}
+          action={t("transfer.example.remove")}
+          onConfirm={remove}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </Tile>
+  );
+}
+
+// Steps is where a wizard is: the names of its steps, the done ones ticked.
+function Steps({ names, at }: { names: string[]; at: number }) {
+  return (
+    <ol className="mb-5 flex items-center gap-3">
+      {names.map((name, i) => (
+        <li key={name} className="flex items-center gap-2">
+          {i > 0 && <span className="h-px w-6 bg-[var(--line-2)]" />}
+          <span
+            className={`grid h-5 w-5 place-items-center rounded-full border text-xs ${
+              i < at ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--panel)]" : i === at ? "border-[var(--ink)]" : "border-line-2 text-ink-3"
+            }`}
+          >
+            {i < at ? <Check size={12} /> : i + 1}
+          </span>
+          <span className={i === at ? "font-semibold" : "text-ink-2"}>{name}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+// Pick is a drop area with a button: a file dropped on it, or chosen, is handed over.
+function Pick({ accept, onFile, busy, error }: { accept: string; onFile: (f: File) => void; busy: boolean; error?: string }) {
+  const { t } = useT();
+  const input = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  return (
+    <div>
+      <div
+        className={`flex flex-col items-center gap-3 rounded-xs border border-dashed px-6 py-10 text-center transition-colors duration-150 ${
+          over ? "border-[var(--accent)] bg-[var(--hover)]" : "border-line-2"
+        }`}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          const f = e.dataTransfer.files[0];
+          if (f) onFile(f);
+        }}
+      >
+        <FileUp size={22} className="text-ink-3" />
+        <div className="text-ink-2">{t("transfer.pick.drop")}</div>
+        <button className="btn" disabled={busy} onClick={() => input.current?.click()}>
+          {busy ? t("transfer.pick.reading") : t("transfer.pick.choose")}
+        </button>
+        <input
+          ref={input}
+          type="file"
+          accept={accept}
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) onFile(f);
+            e.target.value = "";
+          }}
+        />
+      </div>
+      {error && (
+        <div className="error-text mt-2" role="alert">
+          {error}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// base64 is a file's bytes as the API takes them, read in pieces so that a large sheet does
+// not overflow the call stack.
+async function base64(f: File): Promise<string> {
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+function SheetImport({ onClose }: { onClose: () => void }) {
+  const { t } = useT();
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const problem = useProblemText();
+  const [step, setStep] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [file, setFile] = useState<{ name: string; data: string } | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [sheet, setSheet] = useState("");
+  const [mapping, setMapping] = useState<Record<string, number>>({});
+  const [mode, setMode] = useState<Mode>("create");
+  const [missing, setMissing] = useState(false);
+  const [site, setSite] = useState("");
+  const [room, setRoom] = useState("");
+  const [result, setResult] = useState<Result | null>(null);
+  const [checked, setChecked] = useState(false);
+  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
+  const roomList = rooms.data?.items ?? [];
+
+  // read sends the file (and the sheet of a workbook) and gets the columns and the guess.
+  const read = async (name: string, data: string, sheetName = "") => {
+    setBusy(true);
+    setError("");
+    try {
+      const out = await call(api.POST("/import/table", { body: { filename: name, file: data, sheet: sheetName || undefined, mode: "create" } }));
+      setFile({ name, data });
+      setPreview(out.preview);
+      setSheet(out.preview.sheet ?? "");
+      setMapping(out.preview.guess ?? {});
+      setResult(null);
+      setStep(1);
+    } catch (e) {
+      setError(problem(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  // run checks (dry) or imports with the mapping and the options.
+  const run = async (dry: boolean) => {
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    try {
+      const out = await call(
+        api.POST("/import/table", {
+          body: {
+            filename: file.name,
+            file: file.data,
+            sheet: sheet || undefined,
+            mapping,
+            mode,
+            dry_run: dry,
+            create_missing: missing,
+            site: site.trim() || undefined,
+            room: room.trim() || undefined,
+          },
+        }),
+      );
+      setResult(out.result ?? null);
+      setChecked(dry && !!out.result && out.result.problems.length === 0);
+      if (out.result?.applied) {
+        await qc.invalidateQueries();
+        setStep(3);
+      }
+    } catch (e) {
+      setError(problem(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const names = [t("transfer.step.file"), t("transfer.step.columns"), t("transfer.step.check")];
+  const cols = preview?.columns ?? [];
+  // The first value under a column, to show what a choice would read.
+  const sample = (c: number) => preview?.rows.find((r) => (r?.[c] ?? "") !== "")?.[c] ?? "";
+  const options = [{ value: -1, label: <span className="text-ink-3">{t("transfer.columns.none")}</span>, text: "" }, ...cols.map((c, i) => ({ value: i, label: c || t("transfer.columns.unnamed", { n: i + 1 }), text: c }))];
+  const footer =
+    step === 1 ? (
+      <>
+        <button className="btn" onClick={() => setStep(0)}>
+          {t("action.back")}
+        </button>
+        <button className="btn btn-primary" disabled={mapping.name === undefined} onClick={() => setStep(2)}>
+          {t("action.next")}
+        </button>
+      </>
+    ) : step === 2 ? (
+      <>
+        <button className="btn" onClick={() => setStep(1)}>
+          {t("action.back")}
+        </button>
+        <button className="btn" disabled={busy} onClick={() => run(true)}>
+          {t("transfer.check")}
+        </button>
+        <button className="btn btn-primary" disabled={busy || !checked} onClick={() => run(false)}>
+          {t("transfer.import")}
+        </button>
+      </>
+    ) : step === 3 ? (
+      <>
+        <button className="btn" onClick={() => nav("/devices")}>
+          {t("transfer.open_devices")}
+        </button>
+        <button className="btn btn-primary" onClick={onClose}>
+          {t("action.done")}
+        </button>
+      </>
+    ) : undefined;
+
+  return (
+    <Sheet title={t("transfer.sheet.title")} subtitle={file?.name} onClose={onClose} footer={footer} width={step === 1 ? 640 : 560}>
+      <Steps names={names} at={Math.min(step, 2) + (step === 3 ? 1 : 0)} />
+      {step === 0 && <Pick accept=".csv,.tsv,.txt,.xlsx" busy={busy} error={error} onFile={async (f) => read(f.name, await base64(f))} />}
+      {step === 1 && preview && (
+        <div className="flex flex-col gap-4">
+          <p className="text-ink-2">{t("transfer.columns.lead", { n: preview.row_count })}</p>
+          {(preview.sheets?.length ?? 0) > 1 && file && (
+            <Field label={t("transfer.columns.sheet")}>
+              {(id) => (
+                <Combo
+                  id={id}
+                  value={sheet}
+                  options={(preview.sheets ?? []).map((s) => ({ value: s, label: s }))}
+                  onChange={(s) => read(file.name, file.data, s)}
+                  disabled={busy}
+                />
+              )}
+            </Field>
+          )}
+          <table className="table">
+            <thead>
+              <tr>
+                <th className="w-[34%]">{t("transfer.columns.field")}</th>
+                <th>{t("transfer.columns.column")}</th>
+                <th className="w-[30%]">{t("transfer.columns.sample")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {preview.fields.map((f) => {
+                const c = mapping[f];
+                return (
+                  <tr key={f}>
+                    <td>
+                      {t(`transfer.field.${f}`)}
+                      {f === "name" && <span className="ml-1 text-bad">*</span>}
+                    </td>
+                    <td className="py-1">
+                      <Combo
+                        value={c ?? -1}
+                        options={options}
+                        invalid={f === "name" && c === undefined}
+                        onChange={(v) => {
+                          const next = { ...mapping };
+                          // A column fills one field: taking it here takes it from another.
+                          for (const [k, col] of Object.entries(next)) if (col === v) delete next[k];
+                          if (v === -1) delete next[f];
+                          else next[f] = v;
+                          setMapping(next);
+                          setChecked(false);
+                        }}
+                      />
+                    </td>
+                    <td className="mono truncate text-ink-2">{c === undefined ? "" : sample(c)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {mapping.name === undefined && <div className="error-text">{t("transfer.columns.need_name")}</div>}
+        </div>
+      )}
+      {step === 2 && (
+        <div className="flex flex-col gap-5">
+          <Options mode={mode} setMode={(m) => (setMode(m), setChecked(false))} missing={missing} setMissing={(v) => (setMissing(v), setChecked(false))} />
+          {/* The room for rows that name a rack but no room: one of the rooms there are, or,
+              with none yet, the names of the site and room to make. */}
+          {roomList.length > 0 ? (
+            <Field label={t("transfer.place.room")} hint={t("transfer.place.hint")}>
+              {(id) => (
+                <Combo
+                  id={id}
+                  value={`${site}\u0001${room}`}
+                  options={[
+                    { value: "\u0001", label: <span className="text-ink-2">{t("transfer.place.as_rows")}</span>, text: "" },
+                    ...roomList.map((r) => ({ value: `${r.site_name}\u0001${r.name}`, label: r.name, text: `${r.site_name} ${r.name}`, hint: r.site_name })),
+                  ]}
+                  onChange={(v) => {
+                    const [s, r] = v.split("\u0001");
+                    setSite(s ?? "");
+                    setRoom(r ?? "");
+                    setChecked(false);
+                  }}
+                />
+              )}
+            </Field>
+          ) : (
+            missing && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label={t("transfer.place.new_site")} hint={t("transfer.place.new_hint")}>
+                  {(id) => <input id={id} className="field" value={site} onChange={(e) => (setSite(e.target.value), setChecked(false))} />}
+                </Field>
+                <Field label={t("transfer.place.new_room")}>
+                  {(id) => <input id={id} className="field" value={room} onChange={(e) => (setRoom(e.target.value), setChecked(false))} />}
+                </Field>
+              </div>
+            )
+          )}
+          {error && (
+            <div className="error-text" role="alert">
+              {error}
+            </div>
+          )}
+          {result ? <Outcome result={result} /> : <p className="text-ink-2">{t("transfer.check.lead")}</p>}
+        </div>
+      )}
+      {step === 3 && result && <Outcome result={result} />}
+    </Sheet>
+  );
+}
+
+function Options({ mode, setMode, missing, setMissing }: { mode: Mode; setMode: (m: Mode) => void; missing: boolean; setMissing: (v: boolean) => void }) {
+  const { t } = useT();
+  return (
+    <>
+      <Field label={t("transfer.mode")}>
+        {() => (
+          <Segmented
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: "create", label: t("transfer.mode.create") },
+              { value: "update", label: t("transfer.mode.update") },
+            ]}
+          />
+        )}
+      </Field>
+      <Toggle checked={missing} onChange={setMissing} label={t("transfer.missing")} />
+    </>
+  );
+}
+
+// Outcome is what an import did or would do: a line of counts, then every problem.
+function Outcome({ result }: { result: Result }) {
+  const { t } = useT();
+  const rows = entities.filter((e) => result.counts[e]).map((e) => [e, result.counts[e]!] as const);
+  const problems = result.problems ?? [];
+  return (
+    <div className="flex flex-col gap-4">
+      <div className={`flex items-center gap-2 ${problems.length ? "text-bad" : result.applied ? "text-ok" : ""}`}>
+        <span className={`dot ${problems.length ? "dot-bad" : "dot-ok"}`} />
+        {problems.length
+          ? t("transfer.outcome.problems", { n: problems.length })
+          : result.applied
+            ? t("transfer.outcome.done")
+            : t("transfer.outcome.ready")}
+      </div>
+      {rows.length > 0 && (
+        <table className="table">
+          <thead>
+            <tr>
+              <th />
+              <th className="text-right">{t("transfer.count.created")}</th>
+              <th className="text-right">{t("transfer.count.updated")}</th>
+              <th className="text-right">{t("transfer.count.unchanged")}</th>
+              <th className="text-right">{t("transfer.count.skipped")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([e, c]) => (
+              <tr key={e}>
+                <td>{t(`transfer.entity.${e}`)}</td>
+                <td className="mono text-right">{c.created || ""}</td>
+                <td className="mono text-right">{c.updated || ""}</td>
+                <td className="mono text-right text-ink-2">{c.unchanged || ""}</td>
+                <td className="mono text-right text-ink-2">{c.skipped || ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {problems.length > 0 && <Problems problems={problems} />}
+    </div>
+  );
+}
+
+// The page's own words for a problem, by its code; the server's English is kept under it where
+// it carries what the words cannot (which value, what is in the way).
+function useProblemWords() {
+  const { t } = useT();
+  return (p: S["ImportProblem"]): { text: string; detail?: string } => {
+    const own = (key: string) => (t(key) === key ? "" : t(key));
+    switch (p.code) {
+      case "required":
+        // No name given and none there: the row needs one.
+        if (p.field === "room" || p.field === "site") return { text: t(`transfer.problem.no_${p.field}`) };
+        return { text: p.message };
+      case "not_found":
+        return { text: p.field ? t("transfer.problem.no_such") : t("error.not_found") };
+      case "ambiguous":
+        return { text: p.field === "room" || p.field === "site" ? t(`transfer.problem.which_${p.field}`) : t("transfer.problem.ambiguous") };
+      case "in_use": {
+        // "...: device cn02, device my-box" names what is in the way.
+        const names = p.message.includes(": ") ? p.message.slice(p.message.indexOf(": ") + 2) : "";
+        return { text: t("error.in_use"), detail: names || undefined };
+      }
+      default: {
+        const words = own(`error.${p.code}`);
+        if (!words) return { text: p.message };
+        return { text: words, detail: p.code === "invalid" ? p.message : undefined };
+      }
+    }
+  };
+}
+
+function Problems({ problems }: { problems: S["ImportProblem"][] }) {
+  const { t } = useT();
+  const words = useProblemWords();
+  return (
+    <table className="table">
+      <thead>
+        <tr>
+          <th className="w-[34%]">{t("transfer.problem.where")}</th>
+          <th>{t("transfer.problem.what")}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {problems.map((p, i) => (
+          <tr key={i} className="[&>td]:py-1.5 [&>td]:break-words [&>td]:whitespace-normal">
+            <td className="align-top">
+              <div>{p.key || t(`transfer.entity.${p.entity}`)}</div>
+              {/* The field, in the page's words when it is one of a sheet's. */}
+              {p.field && <div className="text-xs text-ink-3">{t(`transfer.field.${p.field}`) === `transfer.field.${p.field}` ? p.field : t(`transfer.field.${p.field}`)}</div>}
+            </td>
+            <td className="align-top">
+              {(() => {
+                const w = words(p);
+                return (
+                  <>
+                    <div>{w.text}</div>
+                    {w.detail && <div className="mono text-xs text-ink-3">{w.detail}</div>}
+                  </>
+                );
+              })()}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+// A dcimsum file: read in the browser first, to say what is in it before anything is sent.
+function FileImport({ onClose }: { onClose: () => void }) {
+  const { t } = useT();
+  const qc = useQueryClient();
+  const problem = useProblemText();
+  const [step, setStep] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [doc, setDoc] = useState<{ name: string; body: S["ImportDocument"] } | null>(null);
+  const [mode, setMode] = useState<Mode>("create");
+  const [missing, setMissing] = useState(false);
+  const [result, setResult] = useState<Result | null>(null);
+  const [checked, setChecked] = useState(false);
+
+  const read = async (f: File) => {
+    setError("");
+    try {
+      const body = JSON.parse(await f.text()) as S["ImportDocument"];
+      if (body?.format !== "dcimsum") throw new Error(t("transfer.file.not_ours"));
+      setDoc({ name: f.name, body });
+      setResult(null);
+      setStep(1);
+    } catch (e) {
+      setError(e instanceof SyntaxError ? t("transfer.file.not_json") : (e as Error).message);
+    }
+  };
+  const run = async (dry: boolean) => {
+    if (!doc) return;
+    setBusy(true);
+    setError("");
+    try {
+      const out = await call(api.POST("/import", { params: { query: { mode, dry_run: dry, create_missing: missing } }, body: doc.body }));
+      setResult(out);
+      setChecked(dry && out.problems.length === 0);
+      if (out.applied) {
+        await qc.invalidateQueries();
+        setStep(2);
+      }
+    } catch (e) {
+      setError(problem(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  // What the file holds, by kind, for the line under its name.
+  const holds = doc
+    ? (
+        [
+          ["sites", doc.body.sites],
+          ["rooms", doc.body.rooms],
+          ["racks", doc.body.racks],
+          ["devices", doc.body.devices],
+          ["cables", doc.body.cables],
+          ["prefixes", doc.body.prefixes],
+          ["credentials", doc.body.credentials],
+        ] as const
+      )
+        .filter(([, v]) => (v?.length ?? 0) > 0)
+        .map(([k, v]) => t(`transfer.holds.${k}`, { n: v!.length }))
+        .join(", ")
+    : "";
+  const footer =
+    step === 1 ? (
+      <>
+        <button className="btn" onClick={() => setStep(0)}>
+          {t("action.back")}
+        </button>
+        <button className="btn" disabled={busy} onClick={() => run(true)}>
+          {t("transfer.check")}
+        </button>
+        <button className="btn btn-primary" disabled={busy || !checked} onClick={() => run(false)}>
+          {t("transfer.import")}
+        </button>
+      </>
+    ) : step === 2 ? (
+      <button className="btn btn-primary" onClick={onClose}>
+        {t("action.done")}
+      </button>
+    ) : undefined;
+  return (
+    <Sheet title={t("transfer.file.title")} subtitle={doc?.name} onClose={onClose} footer={footer}>
+      <Steps names={[t("transfer.step.file"), t("transfer.step.check")]} at={step} />
+      {step === 0 && <Pick accept=".json,application/json" busy={busy} error={error} onFile={read} />}
+      {step >= 1 && doc && (
+        <div className="flex flex-col gap-5">
+          <p className="text-ink-2">{holds || t("transfer.holds.nothing")}</p>
+          {step === 1 && (
+            <Options mode={mode} setMode={(m) => (setMode(m), setChecked(false))} missing={missing} setMissing={(v) => (setMissing(v), setChecked(false))} />
+          )}
+          {error && (
+            <div className="error-text" role="alert">
+              {error}
+            </div>
+          )}
+          {result ? <Outcome result={result} /> : <p className="text-ink-2">{t("transfer.check.lead")}</p>}
+        </div>
+      )}
+    </Sheet>
+  );
+}

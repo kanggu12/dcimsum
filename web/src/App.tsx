@@ -29,6 +29,7 @@ const Audit = lazy(() => import("./pages/Audit"));
 const Users = lazy(() => import("./pages/Users"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Account = lazy(() => import("./pages/Account"));
+const Transfer = lazy(() => import("./pages/Transfer"));
 
 export function App() {
   const info = useInfo();
@@ -119,6 +120,7 @@ function Shell({ me }: { me: S["Me"] }) {
             <Route path="/jobs/:id" element={<Jobs me={me} />} />
             {can(me, "operator") && <Route path="/access/*" element={<Access me={me} />} />}
             {can(me, "operator") && <Route path="/audit" element={<Audit me={me} />} />}
+            {can(me, "operator") && <Route path="/import" element={<Transfer me={me} />} />}
             {can(me, "admin") && <Route path="/users" element={<Users me={me} />} />}
             {can(me, "admin") && <Route path="/settings/*" element={<Settings me={me} />} />}
             <Route path="/account/*" element={<Account me={me} />} />

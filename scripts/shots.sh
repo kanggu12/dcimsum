@@ -33,7 +33,14 @@ tar -c -C "$work" dcimsum shots.mjs pages | docker run --rm -i \
     mkdir /w && cd /w && tar -x
     npm init -y >/dev/null 2>&1 && npm install --no-audit --no-fund playwright@1.60.0 >&2
     ./dcimsum serve --data /w/data --listen 127.0.0.1:8740 --log-level warn >/w/server.log 2>&1 &
-    node shots.mjs >&2 || { cat /w/server.log >&2; exit 1; }
+    # On a failure the pictures taken so far still come back, with a FAILED mark beside them,
+    # so that the page the walk stopped on can be looked at.
+    mkdir -p /w/shots
+    node shots.mjs >&2 || { cat /w/server.log >&2; touch /w/shots/FAILED; }
     tar -c -C /w/shots .
   ' | tar -x -C "$out"
+if [ -e "$out/FAILED" ]; then
+  echo "shots: FAILED after $(($(ls "$out" | wc -l) - 1)) pictures in $out" >&2
+  exit 1
+fi
 echo "shots: $(ls "$out" | wc -l) pictures in $out" >&2
