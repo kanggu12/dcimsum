@@ -246,7 +246,9 @@ function Tokens({ me }: { me: S["Me"] }) {
                       <td className="hidden md:table-cell">{k.expires_at ? formatTime(ctx, k.expires_at) : <span className="text-ink-3">{t("account.no_end")}</span>}</td>
                       <td className="text-right">
                         {!k.revoked_at && (
-                          <button className="btn btn-sm" onClick={() => setRevoking(k)}>
+                          // Quiet, as every action in a row is: a framed button in a 34 px
+                          // row puts its edges a few pixels from the rules.
+                          <button className="btn btn-quiet btn-sm" onClick={() => setRevoking(k)}>
                             {t("account.revoke")}
                           </button>
                         )}
