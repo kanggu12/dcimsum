@@ -1,0 +1,20 @@
+# The event log of the pretend IPMI BMC, one system event record (type 02) per line, in hex: time
+# (4 bytes, least significant first), generator (the BMC, 20 00), event message revision 04,
+# sensor type, sensor number, direction and reading type (bit 7 set for a deassertion), and three
+# bytes of event data. start.sh numbers the records from 1 and writes them where ipmi_sim keeps
+# its log.
+
+# 2026-12-01 08:00:00 UTC: the system was powered up (system boot, sensor-specific, offset 0).
+02 80 7e 0e 6b 20 00 04 1d 09 6f 00 ff ff
+# 2026-12-03 14:20:05 UTC: Inlet Temp went over its warning line (offset 7), read 39 against 38.
+02 95 7a 11 6b 20 00 04 01 01 01 57 27 26
+# 2026-12-03 14:31:40 UTC: and came back under it.
+02 4c 7d 11 6b 20 00 04 01 01 81 57 25 26
+# 2026-12-07 02:12:33 UTC: FAN2 went under its warning line (offset 0), read 12 against 15.
+02 11 16 16 6b 20 00 04 04 05 01 50 0c 0f
+# 2026-12-09 11:45:00 UTC: a correctable memory error (memory, sensor-specific, offset 0).
+02 3c 3f 19 6b 20 00 04 0c 0a 6f 00 ff ff
+# 2026-12-10 06:30:12 UTC: power supply 2 failed (power supply, sensor-specific, offset 1).
+02 f4 46 1a 6b 20 00 04 08 0b 6f 01 ff ff
+# 2026-12-12 21:05:51 UTC: the 12V rail went under its critical line (offset 2), 10.74 V.
+02 2f b7 1d 6b 20 00 04 02 07 01 52 b3 b4

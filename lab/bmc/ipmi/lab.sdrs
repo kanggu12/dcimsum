@@ -1,0 +1,286 @@
+# The sensor data records of the pretend IPMI BMC, compiled with sdrcomp when the image is built.
+# They say what each sensor is: its name, kind, unit and how to turn its raw byte into a value
+# (value = m * raw * 10^r_exp). The readings and thresholds are set in lab.emu.
+
+# The BMC itself.
+sdr type 18
+	device_slave_address	0x20
+	device_channel_number	0
+	chassis			true
+	ipmb_event_gen		false
+	ipmb_event_recv		false
+	fru_inventory		true
+	sel			true
+	sdr			true
+	sensor			true
+	entity_id		system_board
+	entity_instance		1
+	id_string		"Lab BMC"
+endsdr
+
+# The watchdog; ipmi_sim wants it as sensor 0.
+sdr type 3
+	sensor_owner_id		0x20
+	sensor_owner_lun	0
+	channel_number		0
+	sensor_number		0
+	entity_id		system_board
+	entity_instance		1
+	sensor_type		Watchdog_2
+	event_reading_type_code	0x6f
+	id_string		"Watchdog"
+endsdr
+
+# Air at the front of the server. Entity 0x37 is "air inlet", which is how a reader finds the
+# inlet temperature without guessing from the name.
+sdr type 1
+	sensor_owner_id		0x20
+	sensor_owner_lun	0
+	channel_number		0
+	sensor_number		1
+	entity_id		0x37
+	entity_instance		1
+	init_scanning		true
+	init_sensor_type	true
+	default_sensor_scan_on	true
+	sensor_threshold_access	readable
+	sensor_type		Temperature
+	event_reading_type_code	1
+	unr_thrsh_readable	true
+	uc_thrsh_readable	true
+	unc_thrsh_readable	true
+	lc_thrsh_readable	true
+	lnc_thrsh_readable	true
+	analog_data_format	unsigned
+	base_unit		degrees_C
+	linearization		linear
+	m			1
+	b			0
+	r_exp			0
+	b_exp			0
+	sensor_maximum		255
+	sensor_minimum		0
+	unr_thresh		45
+	uc_thresh		42
+	unc_thresh		38
+	lc_thresh		3
+	lnc_thresh		5
+	id_string		"Inlet Temp"
+endsdr
+
+sdr type 1
+	sensor_owner_id		0x20
+	sensor_owner_lun	0
+	channel_number		0
+	sensor_number		2
+	entity_id		processor
+	entity_instance		1
+	init_scanning		true
+	init_sensor_type	true
+	default_sensor_scan_on	true
+	sensor_threshold_access	readable
+	sensor_type		Temperature
+	event_reading_type_code	1
+	unr_thrsh_readable	true
+	uc_thrsh_readable	true
+	unc_thrsh_readable	true
+	analog_data_format	unsigned
+	base_unit		degrees_C
+	linearization		linear
+	m			1
+	b			0
+	r_exp			0
+	b_exp			0
+	sensor_maximum		255
+	sensor_minimum		0
+	unr_thresh		95
+	uc_thresh		90
+	unc_thresh		85
+	id_string		"CPU1 Temp"
+endsdr
+
+sdr type 1
+	sensor_owner_id		0x20
+	sensor_owner_lun	0
+	channel_number		0
+	sensor_number		3
+	entity_id		processor
+	entity_instance		2
+	init_scanning		true
+	init_sensor_type	true
+	default_sensor_scan_on	true
+	sensor_threshold_access	readable
+	sensor_type		Temperature
+	event_reading_type_code	1
+	unr_thrsh_readable	true
+	uc_thrsh_readable	true
+	unc_thrsh_readable	true
+	analog_data_format	unsigned
+	base_unit		degrees_C
+	linearization		linear
+	m			1
+	b			0
+	r_exp			0
+	b_exp			0
+	sensor_maximum		255
+	sensor_minimum		0
+	unr_thresh		95
+	uc_thresh		90
+	unc_thresh		85
+	id_string		"CPU2 Temp"
+endsdr
+
+# Fans count in steps of 100 RPM, as many BMCs do to fit RPM into one byte.
+sdr type 1
+	sensor_owner_id		0x20
+	sensor_owner_lun	0
+	channel_number		0
+	sensor_number		4
+	entity_id		fan_cooling_device
+	entity_instance		1
+	init_scanning		true
+	init_sensor_type	true
+	default_sensor_scan_on	true
+	sensor_threshold_access	readable
+	sensor_type		Fan
+	event_reading_type_code	1
+	lnr_thrsh_readable	true
+	lc_thrsh_readable	true
+	lnc_thrsh_readable	true
+	analog_data_format	unsigned
+	base_unit		RPM
+	linearization		linear
+	m			100
+	b			0
+	r_exp			0
+	b_exp			0
+	sensor_maximum		255
+	sensor_minimum		0
+	lnr_thresh		5
+	lc_thresh		10
+	lnc_thresh		15
+	id_string		"FAN1"
+endsdr
+
+sdr type 1
+	sensor_owner_id		0x20
+	sensor_owner_lun	0
+	channel_number		0
+	sensor_number		5
+	entity_id		fan_cooling_device
+	entity_instance		2
+	init_scanning		true
+	init_sensor_type	true
+	default_sensor_scan_on	true
+	sensor_threshold_access	readable
+	sensor_type		Fan
+	event_reading_type_code	1
+	lnr_thrsh_readable	true
+	lc_thrsh_readable	true
+	lnc_thrsh_readable	true
+	analog_data_format	unsigned
+	base_unit		RPM
+	linearization		linear
+	m			100
+	b			0
+	r_exp			0
+	b_exp			0
+	sensor_maximum		255
+	sensor_minimum		0
+	lnr_thresh		5
+	lc_thresh		10
+	lnc_thresh		15
+	id_string		"FAN2"
+endsdr
+
+# What the whole server draws, in steps of 4 W.
+sdr type 1
+	sensor_owner_id		0x20
+	sensor_owner_lun	0
+	channel_number		0
+	sensor_number		6
+	entity_id		system_board
+	entity_instance		1
+	init_scanning		true
+	init_sensor_type	true
+	default_sensor_scan_on	true
+	sensor_threshold_access	readable
+	sensor_type		Current
+	event_reading_type_code	1
+	uc_thrsh_readable	true
+	unc_thrsh_readable	true
+	analog_data_format	unsigned
+	base_unit		Watts
+	linearization		linear
+	m			4
+	b			0
+	r_exp			0
+	b_exp			0
+	sensor_maximum		255
+	sensor_minimum		0
+	uc_thresh		225
+	unc_thresh		200
+	id_string		"Pwr Consumption"
+endsdr
+
+# The 12 V rail, in steps of 0.06 V.
+sdr type 1
+	sensor_owner_id		0x20
+	sensor_owner_lun	0
+	channel_number		0
+	sensor_number		7
+	entity_id		system_board
+	entity_instance		1
+	init_scanning		true
+	init_sensor_type	true
+	default_sensor_scan_on	true
+	sensor_threshold_access	readable
+	sensor_type		Voltage
+	event_reading_type_code	1
+	uc_thrsh_readable	true
+	unc_thrsh_readable	true
+	lc_thrsh_readable	true
+	lnc_thrsh_readable	true
+	analog_data_format	unsigned
+	base_unit		Volts
+	linearization		linear
+	m			6
+	b			0
+	r_exp			-2
+	b_exp			0
+	sensor_maximum		255
+	sensor_minimum		0
+	uc_thresh		220
+	unc_thresh		210
+	lc_thresh		180
+	lnc_thresh		190
+	id_string		"12V"
+endsdr
+
+# The current a power supply gives, in steps of 0.1 A.
+sdr type 1
+	sensor_owner_id		0x20
+	sensor_owner_lun	0
+	channel_number		0
+	sensor_number		8
+	entity_id		power_supply
+	entity_instance		1
+	init_scanning		true
+	init_sensor_type	true
+	default_sensor_scan_on	true
+	sensor_threshold_access	readable
+	sensor_type		Current
+	event_reading_type_code	1
+	uc_thrsh_readable	true
+	analog_data_format	unsigned
+	base_unit		Amps
+	linearization		linear
+	m			1
+	b			0
+	r_exp			-1
+	b_exp			0
+	sensor_maximum		255
+	sensor_minimum		0
+	uc_thresh		250
+	id_string		"PS1 Curr Out"
+endsdr

@@ -1,0 +1,23 @@
+#!/bin/sh
+# Chassis power for ipmi_sim: "chassis-control <mc> get power" prints "power:<0|1>". The state
+# comes from LAB_POWER (1 when unset), so a second pretend BMC can be off. Every "set" (power on,
+# off, cycle, reset, boot device) is refused: the lab is read-only, and dcimsum only reads.
+set -u
+shift
+op=${1-}
+[ $# -gt 0 ] && shift
+case $op in
+get)
+  for parm in "$@"; do
+    case $parm in
+    power) echo "power:${LAB_POWER:-1}" ;;
+    boot) echo "boot:default" ;;
+    *) echo "Invalid parameter: $parm"; exit 1 ;;
+    esac
+  done
+  ;;
+*)
+  echo "This lab BMC is read-only"
+  exit 1
+  ;;
+esac

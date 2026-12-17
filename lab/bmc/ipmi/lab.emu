@@ -1,0 +1,67 @@
+# The pretend IPMI BMC, in ipmi_sim's command language (see ipmi_sim_cmd(5)): one management
+# controller with sensors, FRU data and a few events in its log. All numbers are hexadecimal
+# unless they are readings, which are the raw bytes the SDRs in lab.sdrs turn into values.
+
+mc_setbmc 0x20
+
+# The BMC: device id 0, no device SDRs, revision 3, firmware 2.81 (the minor part is BCD), IPMI
+# 2.0 with every function, then the simulator's own manufacturer and product ids. persist_sdr
+# keeps the SDR repository in the state folder, where the image puts the compiled lab.sdrs.
+mc_add 0x20 0 no-device-sdrs 0x03 2 0x81 0x9f 0x1291 0xf02 persist_sdr
+# Room for 1000 events; 0x0a says the log supports delete and reserve, as most BMCs' do.
+sel_enable 0x20 1000 0x0a
+
+# Watchdog: event-only, and it must be sensor 0.
+sensor_add 0x20 0 0 0x23 0x6f event-only
+
+# Threshold sensors (reading type 01). Each gets a reading and its thresholds; the threshold
+# bits read UNR UC UNC LNR LC LNC from left to right, as do the values after them.
+
+# Inlet Temp: 24 C, warnings from 38 C.
+sensor_add 0x20 0 1 0x01 0x01
+sensor_set_threshold 0x20 0 1 readable 111011 45 42 38 0 3 5
+sensor_set_value 0x20 0 1 24 0
+
+# CPU1 Temp: 52 C.
+sensor_add 0x20 0 2 0x01 0x01
+sensor_set_threshold 0x20 0 2 readable 111000 95 90 85 0 0 0
+sensor_set_value 0x20 0 2 52 0
+
+# CPU2 Temp: 49 C.
+sensor_add 0x20 0 3 0x01 0x01
+sensor_set_threshold 0x20 0 3 readable 111000 95 90 85 0 0 0
+sensor_set_value 0x20 0 3 49 0
+
+# FAN1: 7200 RPM.
+sensor_add 0x20 0 4 0x04 0x01
+sensor_set_threshold 0x20 0 4 readable 000111 0 0 0 5 10 15
+sensor_set_value 0x20 0 4 72 0
+
+# FAN2: 1200 RPM, under its 1500 RPM warning line, so one sensor reads as a warning.
+sensor_add 0x20 0 5 0x04 0x01
+sensor_set_threshold 0x20 0 5 readable 000111 0 0 0 5 10 15
+sensor_set_value 0x20 0 5 12 0
+
+# Pwr Consumption: 280 W.
+sensor_add 0x20 0 6 0x03 0x01
+sensor_set_threshold 0x20 0 6 readable 011000 0 225 200 0 0 0
+sensor_set_value 0x20 0 6 70 0
+
+# 12V: 12.00 V.
+sensor_add 0x20 0 7 0x02 0x01
+sensor_set_threshold 0x20 0 7 readable 011011 0 220 210 0 180 190
+sensor_set_value 0x20 0 7 200 0
+
+# PS1 Curr Out: 2.3 A.
+sensor_add 0x20 0 8 0x03 0x01
+sensor_set_threshold 0x20 0 8 readable 010000 0 250 0 0 0 0
+sensor_set_value 0x20 0 8 23 0
+
+# FRU device 0, the server itself: 256 bytes written by fru.py when the image was built.
+mc_add_fru_data 0x20 0 256 file 0 "/etc/ipmi-lab/fru.bin"
+
+# The event log is not added here: an event added with sel_add gets the simulator's clock as its
+# time, which starts near 1970. start.sh writes lab.sel into the state folder instead, with the
+# times the events say.
+
+mc_enable 0x20

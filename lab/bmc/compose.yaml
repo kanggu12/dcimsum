@@ -1,4 +1,24 @@
-# Filled in with the services of this side of the lab.
+# The BMC side of the lab: pretend BMCs to read over Redfish and IPMI. lab/README.md lists them
+# with their addresses and accounts.
+#
+# The Redfish BMCs serve public mockups of the DMTF (the Redfish standards body), fixed at one
+# commit of its Redfish-Publications repository (see redfish/Dockerfile). Each has its own
+# self-signed certificate, made when its image is built.
+#
+#   bmc-rf1    public-rackmount1, a 1U rack server, Contoso 3500, serial 437XR1138R2. Has both
+#              the older Chassis Thermal and Power resources and the newer ThermalSubsystem,
+#              PowerSubsystem, EnvironmentMetrics and Sensors.
+#   bmc-rf2    public-liquid-cooled-server, Contoso 3500, serial 437XR1138R2 as the DMTF
+#              published it (the same as bmc-rf1). Only the newer resources. Serves on 8443.
+#   bmc-rf3    public-catfish, a small BMC, CatfishManufacturer YellowCat1000, serial
+#              2M220100SL. Only the older resources. On the internal network only: it is
+#              reached through the jump host of lab/ssh.
+#   bmc-ipmi1  OpenIPMI's ipmi_sim, a Lab Systems LS-1U-2, serial LSX24000117 (FRU product
+#              serial). IPMI 2.0 only, no Redfish.
+#
+# Demo data that wants a serial that matches can record 437XR1138R2 for bmc-rf1, 2M220100SL for
+# bmc-rf3 or LSX24000117 for bmc-ipmi1; any other value there is a mismatch.
+
 networks:
   mgmt:
     name: dcimsum-lab-mgmt
@@ -6,4 +26,54 @@ networks:
   internal:
     name: dcimsum-lab-internal
     external: true
-services: {}
+
+# The account of the Redfish BMCs, lab-only and made up.
+x-redfish-env: &redfish-env
+  LAB_USER: labadmin
+  LAB_PASSWORD: Lab-Redfish-Pass1
+
+services:
+  bmc-rf1:
+    build:
+      context: redfish
+      args:
+        MOCKUP: public-rackmount1
+        NAME: bmc-rf1
+    # An image per BMC, so that each keeps its own certificate.
+    image: dcimsum-lab-bmc-rf1
+    hostname: bmc-rf1
+    environment: *redfish-env
+    networks: [mgmt]
+
+  bmc-rf2:
+    build:
+      context: redfish
+      args:
+        MOCKUP: public-liquid-cooled-server
+        NAME: bmc-rf2
+    image: dcimsum-lab-bmc-rf2
+    hostname: bmc-rf2
+    environment:
+      <<: *redfish-env
+      # Some BMCs serve Redfish on a port of their own; this one is reached as bmc-rf2:8443.
+      LAB_PORT: "8443"
+    networks: [mgmt]
+
+  bmc-rf3:
+    build:
+      context: redfish
+      args:
+        MOCKUP: public-catfish
+        NAME: bmc-rf3
+    image: dcimsum-lab-bmc-rf3
+    hostname: bmc-rf3
+    environment: *redfish-env
+    networks: [internal]
+
+  bmc-ipmi1:
+    build: ipmi
+    image: dcimsum-lab-bmc-ipmi1
+    hostname: bmc-ipmi1
+    # ipmi_sim keeps its event log and SDRs here; a tmpfs starts each run from the image's.
+    tmpfs: [/run/ipmi-sim]
+    networks: [mgmt]

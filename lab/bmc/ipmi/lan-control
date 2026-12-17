@@ -1,0 +1,48 @@
+#!/bin/sh
+# The LAN configuration for ipmi_sim: "lan-control <dev> get <parm>..." prints "<parm>:<value>"
+# for the BMC's own address, mask and MAC, read from the container's interface. Changes are
+# refused: the lab is read-only.
+set -u
+dev=$1
+shift
+op=${1-}
+[ $# -gt 0 ] && shift
+# "10.1.2.3/24" of the interface, or nothing.
+cidr=$(ip -4 -o addr show dev "$dev" 2>/dev/null | awk '{print $4; exit}')
+# The mask of a prefix length, as a.b.c.d.
+mask() {
+  n=$1 out="" i=0
+  while [ $i -lt 4 ]; do
+    if [ "$n" -ge 8 ]; then b=255; n=$((n - 8)); else b=$((256 - (1 << (8 - n)))); [ "$n" -eq 0 ] && b=0; n=0; fi
+    out="$out${out:+.}$b"
+    i=$((i + 1))
+  done
+  echo "$out"
+}
+case $op in
+get)
+  for parm in "$@"; do
+    case $parm in
+    ip_addr) val=${cidr%/*}; val=${val:-0.0.0.0} ;;
+    ip_addr_src) val=static ;;
+    mac_addr) val=$(cat "/sys/class/net/$dev/address" 2>/dev/null || echo 00:00:00:00:00:00) ;;
+    subnet_mask) if [ -n "$cidr" ]; then val=$(mask "${cidr#*/}"); else val=0.0.0.0; fi ;;
+    default_gw_ip_addr) val=$(ip -4 route show default dev "$dev" 2>/dev/null | awk '{print $3; exit}'); val=${val:-0.0.0.0} ;;
+    default_gw_mac_addr | backup_gw_mac_addr) val=00:00:00:00:00:00 ;;
+    backup_gw_ip_addr) val=0.0.0.0 ;;
+    *) echo "Invalid parameter: $parm"; exit 1 ;;
+    esac
+    echo "$parm:$val"
+  done
+  ;;
+check)
+  # Only ip_addr_src is ever checked; static and dhcp are the two answers ipmi_sim knows.
+  [ "${1-}" = ip_addr_src ] && { [ "${2-}" = static ] || [ "${2-}" = dhcp ]; } && exit 0
+  echo "Invalid value"
+  exit 1
+  ;;
+*)
+  echo "This lab BMC is read-only"
+  exit 1
+  ;;
+esac
