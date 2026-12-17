@@ -1,0 +1,192 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # The release workflow runs all of CI before it builds a release.
+  workflow_call:
+  # By hand, from the Actions tab or `gh workflow run ci.yml`.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: lint and tests on ${{ matrix.os == 'ubuntu-latest' && 'x64' || 'arm64' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          # The newest patch of the Go release go.mod names: it carries the standard library's
+          # security fixes.
+          go-version: "1.26.x"
+          check-latest: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # The Node.js of scripts/web.sh.
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # Not every runner image has it.
+      - name: shellcheck
+        run: command -v shellcheck || { sudo apt-get update && sudo apt-get install -y shellcheck; }
+      # The API description is compared with what the server declares by a Go test.
+      - name: gofmt, go mod tidy, vet, staticcheck, shellcheck, go test -race, web type check and tests
+        run: make check
+      - name: known vulnerabilities in the code the program reaches
+        run: make vuln
+
+  platforms:
+    name: tests on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.26.x"
+          check-latest: true
+      - run: go vet ./...
+      # Without the web pages: the tests serve the API, and the pages are the same on every
+      # system.
+      - run: go test -count=1 ./...
+
+  ssh:
+    name: SSH against real OpenSSH servers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The script starts a jump host and a device behind it in containers, and runs the tests
+      # in a third.
+      - name: scripts/sshtest.sh
+        run: sh scripts/sshtest.sh
+
+  docs:
+    name: third-party notices
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.26.x"
+          check-latest: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # The notices ship with every release: they must list what it is built from now.
+      - name: third-party notices are current
+        run: make notices && git diff --exit-code docs/THIRD_PARTY_NOTICES.md
+
+  build:
+    name: release build
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.26.x"
+          check-latest: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # The Go that builds is the one of go.mod's toolchain line, or a newer patch: an older one
+      # lacks the standard library's security fixes.
+      - name: Go is not older than go.mod's toolchain line
+        run: |
+          want=$(sed -n 's/^toolchain go//p' go.mod)
+          got=$(go env GOVERSION | sed 's/^go//')
+          printf '%s\n%s\n' "$want" "$got" | sort -V -C || { echo "go$got is older than go$want"; exit 1; }
+      # The image of each platform is built as the release builds it; the arm64 one needs no
+      # emulation to build, since only the build machine runs a command.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          # The goreleaser of the release workflow and `make snapshot`: the file names a release
+          # gets are checked with the one that gives them.
+          version: v2.19.0
+          args: release --snapshot --clean --config .github/goreleaser.yaml
+      # The install script the snapshot carries, against the snapshot's files as a release lays
+      # them out, on a full disk too.
+      - name: the snapshot's install script installs the snapshot
+        run: |
+          mkdir "$RUNNER_TEMP/small"
+          sudo mount -t tmpfs -o "size=48m,uid=$(id -u)" tmpfs "$RUNNER_TEMP/small"
+          SMALL="$RUNNER_TEMP/small" sh test/installers.sh dist build/installers
+      # The image as people start it: the setup link in its log, the API answering, the data in
+      # the volume for the user it runs as.
+      - name: the snapshot's image starts and prints its setup link
+        run: |
+          # A snapshot builds no manifest: each platform's image has its name as a suffix.
+          image=$(docker images --filter 'reference=ghcr.io/kanggu12/dcimsum:*-amd64' --format '{{.Repository}}:{{.Tag}}' | head -n 1)
+          test -n "$image"
+          docker run -d --name dcimsum -p 127.0.0.1:8740:8740 -v dcimsum-data:/data "$image"
+          for _ in $(seq 50); do curl -fsS http://127.0.0.1:8740/api/v1/health >/dev/null 2>&1 && break; sleep 0.2; done
+          docker logs dcimsum 2>&1 | tee log.txt
+          grep -q '/setup?code=' log.txt
+          curl -fsS http://127.0.0.1:8740/api/v1/info | tee info.json
+          v=$(sed -n 's/^release="\(.*\)"$/\1/p' build/installers/linux-installer.sh)
+          grep -qF "\"version\":\"$v\"" info.json
+          docker stop dcimsum
+          test "$(docker inspect -f '{{.State.ExitCode}}' dcimsum)" = 0
+          docker run --rm -v dcimsum-data:/data --entrypoint /usr/local/bin/dcimsum "$image" backup --data /data
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: snapshot
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*-checksums.txt
+            build/installers/
+          retention-days: 7
+
+  installers:
+    name: the snapshot's installer on ${{ matrix.name }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            shell: sh
+          - name: Windows in PowerShell 7
+            os: windows-latest
+            shell: pwsh
+          - name: Windows in Windows PowerShell 5.1
+            os: windows-latest
+            shell: powershell
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: snapshot
+      - name: install.sh
+        if: matrix.shell == 'sh'
+        run: sh test/installers.sh dist build/installers
+      - name: install.ps1
+        if: matrix.shell == 'pwsh'
+        shell: pwsh
+        run: ./test/installers.ps1 dist build/installers
+      - name: install.ps1
+        if: matrix.shell == 'powershell'
+        shell: powershell
+        run: ./test/installers.ps1 dist build/installers
