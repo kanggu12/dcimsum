@@ -148,7 +148,10 @@ func (s *Store) FinishRun(ctx context.Context, tx *sql.Tx, runID, deviceID int64
 }
 
 // saveObservation writes the facts, history, missing list, indexes and raw output of a run.
-func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID int64, source string, obs *Observation, now model.Millis) error {
+// source is the run's (ssh, redfish or ipmi); what it saw is kept under facts.SourceOf it, and
+// the raw output, whose form differs by protocol, under the run's own.
+func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID int64, runSource string, obs *Observation, now model.Millis) error {
+	source := facts.SourceOf(runSource)
 	// What is stored now, to compare with.
 	old := map[string]string{}
 	rows, err := tx.QueryContext(ctx, "SELECT key, value FROM facts WHERE device_id = ? AND source = ?", deviceID, source)
@@ -272,7 +275,7 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO raw_outputs (device_id, source, run_id, at, data) VALUES (?, ?, ?, ?, ?)
 			ON CONFLICT (device_id, source) DO UPDATE SET run_id = excluded.run_id, at = excluded.at, data = excluded.data`,
-			deviceID, source, runID, now, buf.Bytes()); err != nil {
+			deviceID, runSource, runID, now, buf.Bytes()); err != nil {
 			return err
 		}
 	}

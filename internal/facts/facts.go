@@ -93,6 +93,16 @@ func All() []Fact {
 	return out
 }
 
+// SourceOf is the source a run's facts are kept under: ssh, or bmc for a BMC read over Redfish
+// or IPMI. Both protocols report the same keys, so a BMC that moves from one to the other keeps
+// its history, and a complete read of either deletes what the BMC no longer reports.
+func SourceOf(runSource string) string {
+	if runSource == "ssh" {
+		return "ssh"
+	}
+	return "bmc"
+}
+
 // OwnedBy tells whether a key belongs to a source: bmc.* facts come from the BMC, the rest from
 // SSH. A run deletes facts of its own source that it did not report, never another's.
 func OwnedBy(source, key string) bool {
