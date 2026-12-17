@@ -608,6 +608,10 @@ func TestOverview(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Units 1-2, 2-3, 2-3: three distinct units of 42.
+	never, n, err := s.ListDevices(ctx, s.Read(), DeviceFilter{Never: true, Limit: 10})
+	if err != nil || n != 4 || len(never) != 4 {
+		t.Fatalf("never collected: %d %v", n, err)
+	}
 	if o.Devices != 4 || o.ByStatus["active"] != 3 || o.ByStatus["planned"] != 1 || o.ByStatus["failed"] != 0 ||
 		o.Unplaced != 1 || o.UnitsUsed != 3 || o.UnitsTotal != 42 || o.Power["unknown"] != 4 || o.NeverCollected != 4 {
 		t.Fatalf("%+v", o)

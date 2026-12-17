@@ -5908,6 +5908,16 @@
             }
           },
           {
+            "description": "Only devices set to be collected that never were.",
+            "explode": false,
+            "in": "query",
+            "name": "never",
+            "schema": {
+              "description": "Only devices set to be collected that never were.",
+              "type": "boolean"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "power",

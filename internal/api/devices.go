@@ -24,6 +24,7 @@ type DevicesInput struct {
 	Tag      string   `query:"tag" maxLength:"100"`
 	Drift    bool     `query:"drift" doc:"Only devices whose record disagrees with what collection saw."`
 	Failing  bool     `query:"failing" doc:"Only devices whose last collection failed."`
+	Never    bool     `query:"never" doc:"Only devices set to be collected that never were."`
 	Power    string   `query:"power" enum:",on,off,unknown"`
 	Unplaced bool     `query:"unplaced" doc:"Only devices in no rack."`
 	IDs      []int64  `query:"id" doc:"Only these devices."`
@@ -66,7 +67,7 @@ func (s *Server) registerDevices(api huma.API) {
 	huma.Register(api, op("listDevices", http.MethodGet, "/devices", viewer, "List devices", "Devices"),
 		func(ctx context.Context, in *DevicesInput) (*List[model.Device], error) {
 			f := store.DeviceFilter{Q: in.Q, Status: in.Status, Kind: in.Kind, RoleID: in.Role, RoomID: in.Room, RackID: in.Rack,
-				Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Power: in.Power, Unplaced: in.Unplaced, IDs: in.IDs,
+				Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Never: in.Never, Power: in.Power, Unplaced: in.Unplaced, IDs: in.IDs,
 				Sort: in.Sort, Limit: in.Limit, Offset: in.Offset}
 			items, total, err := s.store.ListDevices(ctx, s.store.Read(), f)
 			if err != nil {

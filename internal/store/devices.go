@@ -15,15 +15,17 @@ import (
 type DeviceFilter struct {
 	// Q is words to find in the name, addresses, serials, asset tag, description, tags and the
 	// hostname and serial collection saw.
-	Q        string
-	Status   []string
-	Kind     []string
-	RoleID   int64
-	RoomID   int64
-	RackID   int64
-	Tag      string
-	Drift    bool
-	Failing  bool
+	Q       string
+	Status  []string
+	Kind    []string
+	RoleID  int64
+	RoomID  int64
+	RackID  int64
+	Tag     string
+	Drift   bool
+	Failing bool
+	// Never is devices that are set to be collected and never were.
+	Never    bool
 	Power    string
 	Unplaced bool
 	IDs      []int64
@@ -104,6 +106,9 @@ func (f DeviceFilter) where() (string, []any) {
 		// The newest run of any source failed.
 		conds = append(conds, `EXISTS (SELECT 1 FROM runs u WHERE u.device_id = d.id AND u.outcome = 'failed'
 			AND u.id = (SELECT max(id) FROM runs v WHERE v.device_id = d.id AND v.source = u.source))`)
+	}
+	if f.Never {
+		conds = append(conds, "d.collect_enabled = 1 AND NOT EXISTS (SELECT 1 FROM runs n WHERE n.device_id = d.id)")
 	}
 	switch f.Power {
 	case "on", "off":
