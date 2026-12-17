@@ -2,8 +2,9 @@
 // way a person would, fills in a made-up data centre through the API, and photographs the pages
 // at several widths, in both themes and both languages. The names and addresses are invented
 // (192.0.2.0/24 and 198.51.100.0/24 are the documentation ranges).
-import { mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { measure } from "./measure.mjs";
 
 const base = "http://127.0.0.1:8740";
 const filter = process.env.FILTER || "";
@@ -20,17 +21,93 @@ async function waitUp() {
   throw new Error("the server did not start");
 }
 
+// Findings of the layout checks (measure.mjs) that are meant, each with its reason. An entry
+// leaves out the findings of its check whose text matches what (and whose picture matches shot,
+// when given).
+const ALLOW = [];
+
 const browser = await chromium.launch();
 let shots = 0;
+const measured = [];
 async function shot(page, name, full = false) {
   if (filter && !name.includes(filter)) return;
   // Let the motion that shows a change settle first.
   await page.waitForTimeout(650);
   await page.screenshot({ path: `/w/shots/${name}.png`, fullPage: full });
   shots++;
+  measured.push({ shot: name, ...(await measureAll(page)) });
+}
+
+// measureAll measures the window where it is, then, on a page taller than the window, a window
+// further down at a time (what is below the fold is a state of its own), and scrolls back.
+async function measureAll(page) {
+  await page.evaluate(() => document.fonts.ready);
+  const first = await page.evaluate(measure);
+  const { tall, top } = await page.evaluate(() => ({ tall: document.documentElement.scrollHeight, top: window.scrollY }));
+  const steps = [];
+  for (let y = top + first.height - 120; y < tall - first.height / 3 && steps.length < 6; y += first.height - 120) steps.push(y);
+  const out = { findings: first.findings, sizes: first.sizes, scrolls: first.scrolls, width: first.width };
+  const seen = new Set(first.findings.map((f) => f.check + "|" + f.what + "|" + f.detail));
+  for (const y of steps) {
+    await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), y);
+    await page.waitForTimeout(60);
+    const m = await page.evaluate(measure);
+    for (const f of m.findings) {
+      const k = f.check + "|" + f.what + "|" + f.detail;
+      if (!seen.has(k)) (seen.add(k), out.findings.push({ ...f, scrolled: y }));
+    }
+    out.scrolls.push(...m.scrolls);
+  }
+  if (steps.length) await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), top);
+  return out;
+}
+
+// The checks first find the faults planted in defects.html, and nothing in its right parts,
+// in both themes: a check that cannot do that would pass the pages for nothing.
+async function selftest() {
+  const css = [...(await (await fetch(base + "/")).text()).matchAll(/<link[^>]+rel="stylesheet"[^>]*>/g)].map((m) => m[0]).join("\n");
+  const html = readFileSync(new URL("./defects.html", import.meta.url), "utf8").replace("</head>", css + "\n</head>");
+  const report = [];
+  for (const theme of ["light", "dark"]) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 1600 }, colorScheme: theme });
+    const page = await ctx.newPage();
+    // Served from the app's own address, so that its stylesheet and fonts load as they do there.
+    await page.route(base + "/selftest", (r) => r.fulfill({ contentType: "text/html", body: html }));
+    await page.goto(base + "/selftest");
+    await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+    await page.evaluate(() => document.fonts.ready);
+    const planted = await page.evaluate(() => [...document.querySelectorAll("[id^=d-]")].map((e) => e.id).filter((id) => id !== "d-scrim"));
+    const expect = { "d-pagex": "page-x", "d-scrollx": "scroll-x", "d-spill": "spill", "d-clip": "clip", "d-clip-field": "clip", "d-covered": "covered", "d-layer": "layer", "d-glass": "glass", "d-near-a": "near", "d-near-b": "near", "d-near-in": "near", "d-label": "label", "d-label-x": "label", "d-pad": "pad", "d-row": "row", "d-hole": "hole" };
+    const named = (f, id) => (f.what + " " + f.detail).includes("#" + id);
+    const one = await page.evaluate(measure);
+    const problems = [];
+    for (const id of planted) {
+      if (!expect[id]) problems.push(`${id} has no expected check`);
+      else if (!one.findings.some((f) => f.check === expect[id] && named(f, id))) problems.push(`${expect[id]} missed #${id}`);
+    }
+    for (const f of one.findings) if (!planted.some((id) => named(f, id))) problems.push(`found in a right part: ${f.check} ${f.what}: ${f.detail}`);
+    // The second pass: a dialog on a light shade. Only the shade is a fault there (with the
+    // page that still scrolls sideways): what is under it is not read.
+    await page.evaluate(() => (document.getElementById("d-scrim").style.display = "flex"));
+    const two = await page.evaluate(measure);
+    if (!two.findings.some((f) => f.check === "scrim")) problems.push("scrim missed #d-scrim");
+    for (const f of two.findings) if (f.check !== "scrim" && f.check !== "page-x") problems.push(`found under the shade: ${f.check} ${f.what}: ${f.detail}`);
+    report.push({ theme, findings: one.findings, shaded: two.findings, problems });
+    await ctx.close();
+  }
+  writeFileSync("/w/shots/selftest.json", JSON.stringify(report, null, 2));
+  const problems = report.flatMap((r) => r.problems.map((p) => `${r.theme}: ${p}`));
+  if (problems.length) throw new Error("the layout checks failed their own test:\n  " + problems.join("\n  "));
+  console.log(`selftest: ${report.map((r) => `${r.theme} ${r.findings.length} planted faults found`).join(", ")}, none in the right parts`);
 }
 
 await waitUp();
+await selftest();
+// SELFTEST=only stops here: for work on the checks themselves.
+if (process.env.SELFTEST === "only") {
+  await browser.close();
+  process.exit(0);
+}
 
 // The first run, in English and light, at a laptop's width.
 const setupCtx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US", colorScheme: "light", timezoneId: "Asia/Seoul" });
@@ -179,12 +256,15 @@ const api = async (method, path, body, headers = {}) => {
 for (const a of areas) if (a.seed) await a.seed({ api, ids });
 await seedCtx.close();
 
-const widths = (process.env.WIDTHS || "360,1280,1440").split(",").map(Number);
+// A phone, the narrowest tablet, a tablet on its side, a laptop, a desktop, and a 4K screen at
+// 150% (each with a window of the height such a screen gives).
+const heights = { 360: 780, 744: 1000, 1024: 768, 1280: 800, 1440: 900, 2560: 1300 };
+const widths = (process.env.WIDTHS || "360,744,1024,1280,1440,2560").split(",").map(Number);
 for (const theme of ["light", "dark"]) {
   for (const locale of ["en", "ko"]) {
     for (const width of widths) {
       const ctx = await browser.newContext({
-        viewport: { width, height: width < 600 ? 780 : 900 },
+        viewport: { width, height: heights[width] ?? (width < 600 ? 780 : 900) },
         locale: locale === "ko" ? "ko-KR" : "en-US",
         colorScheme: theme,
         timezoneId: "Asia/Seoul",
@@ -199,7 +279,9 @@ for (const theme of ["light", "dark"]) {
       });
       const tag = `${width}-${theme}-${locale}`;
       for (const a of areas) {
-        await a.run({ page, base, ids, width, theme, locale, ko: locale === "ko", shot: (name, full) => shot(page, `${name}-${tag}`, full) });
+        // fault adds what a page's own test of a layer found to its last picture.
+        const fault = (check, what, detail) => measured.at(-1)?.findings.push({ check, what, detail, n: 1 });
+        await a.run({ page, base, ids, width, theme, locale, ko: locale === "ko", shot: (name, full) => shot(page, `${name}-${tag}`, full), fault });
       }
       await ctx.close();
     }
@@ -222,3 +304,56 @@ for (const theme of ["light", "dark"]) {
 
 await browser.close();
 console.log(`shots: ${shots} taken`);
+report();
+
+// report writes measure.json (every finding, with the pictures it was in) and fails the run on
+// any finding ALLOW does not name. Buttons of one kind are also compared across all pictures:
+// one height and one side padding for each.
+function report() {
+  const allowed = (f, shot) => ALLOW.find((a) => a.check === f.check && a.what.test(f.what + " " + f.detail) && (!a.shot || a.shot.test(shot)));
+  const totals = {};
+  const allowedTotals = {};
+  const faults = [];
+  const kinds = new Map();
+  for (const m of measured) {
+    for (const f of m.findings) {
+      const a = allowed(f, m.shot);
+      if (a) {
+        allowedTotals[f.check] = (allowedTotals[f.check] || 0) + 1;
+        f.allowed = a.why;
+        continue;
+      }
+      totals[f.check] = (totals[f.check] || 0) + 1;
+      faults.push({ shot: m.shot, ...f });
+    }
+    for (const z of m.sizes) {
+      if (!kinds.has(z.kind)) kinds.set(z.kind, new Map());
+      const k = `${z.height} px tall, padding ${z.side}`;
+      const at = kinds.get(z.kind);
+      if (!at.has(k)) at.set(k, []);
+      if (at.get(k).length < 3) at.get(k).push(`${m.shot}: ${z.what}`);
+    }
+  }
+  const sizes = {};
+  for (const [kind, at] of kinds) {
+    sizes[kind] = Object.fromEntries(at);
+    if (at.size > 1) {
+      const f = { check: "size", what: kind, detail: `${at.size} sizes: ${[...at.keys()].join("; ")}`, n: 1, examples: Object.fromEntries(at) };
+      if (allowed(f, "")) allowedTotals.size = (allowedTotals.size || 0) + 1;
+      else ((totals.size = (totals.size || 0) + 1), faults.push({ shot: "(all)", ...f }));
+    }
+  }
+  const scrolls = {};
+  for (const m of measured) for (const x of m.scrolls) (scrolls[x.what] ??= new Set()).add(m.width);
+  writeFileSync(
+    "/w/shots/measure.json",
+    JSON.stringify({ totals, allowed: allowedTotals, faults, sizes, scrolls: Object.fromEntries(Object.entries(scrolls).map(([k, v]) => [k, [...v].sort((a, b) => a - b)])), shots: measured }, null, 1),
+  );
+  const line = (t) => Object.entries(t).map(([k, v]) => `${k} ${v}`).join(", ") || "none";
+  console.log(`measure: ${measured.length} pictures; faults: ${line(totals)}; allowed: ${line(allowedTotals)}`);
+  for (const f of faults.slice(0, 40)) console.log(`  ${f.shot}: ${f.check} ${f.what}: ${f.detail}${f.n > 1 ? ` (${f.n} times)` : ""}`);
+  if (faults.length) {
+    console.log(`measure: ${faults.length} faults, all in /w/shots/measure.json`);
+    process.exitCode = 1;
+  }
+}

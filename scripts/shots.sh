@@ -8,7 +8,11 @@
 #   scripts/shots.sh OUT_DIR [filter]     filter is a substring of the shot names to keep
 #
 # AREAS=plan,rack takes only the pages of those files in test/ui/pages; WIDTHS=360,1280 only
-# those widths.
+# those widths. SELFTEST=only runs the test of the checks and stops.
+#
+# Each picture is also measured (test/ui/measure.mjs, after a test of the checks on
+# test/ui/defects.html), and the findings come back in measure.json. The run fails on a finding
+# that ALLOW in test/ui/shots.mjs does not name with its reason.
 #
 # Run scripts/web.sh build first: the binary embeds whatever is in internal/webui/dist.
 set -eu
@@ -22,12 +26,12 @@ trap 'rm -rf "$work"' EXIT
 ALSO=internal/webui/dist scripts/throwaway.sh sh -c \
   'CGO_ENABLED=0 go build -trimpath -o /tmp/dcimsum ./cmd/dcimsum >&2 && cat /tmp/dcimsum' > "$work/dcimsum"
 chmod +x "$work/dcimsum"
-cp test/ui/shots.mjs "$work/"
+cp test/ui/shots.mjs test/ui/measure.mjs test/ui/defects.html "$work/"
 cp -R test/ui/pages "$work/pages"
 
-tar -c -C "$work" dcimsum shots.mjs pages | docker run --rm -i \
+tar -c -C "$work" dcimsum shots.mjs measure.mjs defects.html pages | docker run --rm -i \
   --security-opt no-new-privileges --memory 4g --pids-limit 4096 --ipc=host \
-  -v dcimsum-npm-cache:/root/.npm -e DCIMSUM_THROWAWAY=1 -e FILTER="${2-}" -e AREAS="${AREAS-}" -e WIDTHS="${WIDTHS-}" \
+  -v dcimsum-npm-cache:/root/.npm -e DCIMSUM_THROWAWAY=1 -e FILTER="${2-}" -e AREAS="${AREAS-}" -e WIDTHS="${WIDTHS-}" -e SELFTEST="${SELFTEST-}" \
   mcr.microsoft.com/playwright:v1.60.0-noble sh -c '
     set -e
     mkdir /w && cd /w && tar -x

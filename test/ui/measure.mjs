@@ -1,0 +1,724 @@
+// Layout checks for the web pages. test/ui/shots.mjs runs measure() in the page after each
+// picture (page.evaluate(measure)) and gathers what it finds; scripts/shots.sh fails on any
+// finding that ALLOW in shots.mjs does not name with its reason. test/ui/defects.html holds one
+// planted fault for each check beside parts that are right, and shots.mjs measures it first: a
+// check that misses its fault, or finds one in a right part, stops the run before any picture.
+//
+// What is looked for is what a person reads as a fault and a picture seen at a glance hides:
+//   page-x    the page scrolls sideways
+//   scroll-x  a box that scrolls sideways and is not a pane or in one (a table scrolls inside
+//             its pane, nowhere else)
+//   spill     a box or words sticking out of the drawn box they are in
+//   clip      words cut by the edge of a box, with no "..." at the cut; a field's text wider
+//             than the field
+//   covered   words with another box over them
+//   layer     a floating layer (toast, menu, band) lying across the edge of a box under it;
+//             a box wholly under the layer, one that holds the layer, and what passes under a
+//             bar at the window's edge are left out
+//   glass     a floating layer over the page whose glass is too thin to read on (blur under
+//             12 px or a face under .5)
+//   scrim     the shade behind a dialog, sheet or menu too light (under .6 black when dark)
+//   near      two parallel edges 1 to 9 px apart; panes side by side on a wide window 1 to 11.
+//             Left out: the parts of one control, buttons of one group 6 to 8 px apart (or
+//             touching), and a tag or small control 4 px or more from the lines over and
+//             under it
+//   label     the words of a button, tag or key more than 0.5 px off the middle of its frame,
+//             up or down (the capitals, or the Korean ink, against the frame inside its
+//             border), or the content of a centred button off its middle sideways
+//   pad       a pane whose padding is not the same on its four sides (the words' capitals at
+//             the top and baseline at the foot; sides with content flush on the edge left out)
+//   row       panes on one row of unequal height
+//   hole      a grid of panes with empty cells on one side of its last row
+// It also returns facts compared across pictures afterwards: the height and side padding of
+// each kind of button (sizes), and the boxes that scroll sideways (scrolls).
+//
+// Drawings (svg, and what carries data-drawing: the rack elevation) are left out: their parts
+// stand where the thing they show puts them.
+export function measure() {
+  const W = document.documentElement.clientWidth;
+  const H = window.innerHeight;
+  const wideWindow = W >= 1024;
+  const findings = [];
+  const keys = new Map();
+  const sizes = [];
+  const scrolls = [];
+
+  // ---- naming, for the report
+  const short = (e) => {
+    if (!e || e.nodeType !== 1) return String(e);
+    let s = e.tagName.toLowerCase();
+    if (e.id) s += "#" + e.id;
+    // Tailwind's variant and arbitrary classes (hover:..., w-[...]) say little here.
+    const cls = typeof e.className === "string" ? e.className.trim().split(/\s+/).filter((c) => c && !/[:[\]/()]/.test(c)) : [];
+    if (cls.length) s += "." + cls.slice(0, 4).join(".");
+    const role = e.getAttribute("role");
+    if (role) s += `[role=${role}]`;
+    return s;
+  };
+  const path = (e) => {
+    const p = e && e.parentElement;
+    return (p && p !== document.body ? short(p) + " > " : "") + short(e);
+  };
+  const said = (e) => ((e && (e.innerText || e.textContent)) || "").trim().replace(/\s+/g, " ").slice(0, 40);
+  // One finding per fault: the same pair in fifty rows of a table is one line with a count.
+  const add = (check, what, detail, x, y) => {
+    const key = check + "|" + what + "|" + detail;
+    const had = keys.get(key);
+    if (had) {
+      had.n++;
+      return;
+    }
+    const f = { check, what, detail, n: 1 };
+    if (x !== undefined) f.at = [Math.round(x), Math.round(y + window.scrollY)];
+    keys.set(key, f);
+    findings.push(f);
+  };
+
+  // ---- styles and colours
+  const styles = new Map();
+  const cs = (e) => {
+    let s = styles.get(e);
+    if (!s) styles.set(e, (s = getComputedStyle(e)));
+    return s;
+  };
+  const px = (v) => parseFloat(v) || 0;
+  // Any CSS colour (oklch, color-mix, color()) as sRGB and alpha, read back from a canvas.
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = 1;
+  const cx = cv.getContext("2d", { willReadFrequently: true });
+  const colours = new Map();
+  const rgba = (c) => {
+    if (!c || c === "transparent" || c === "none") return [0, 0, 0, 0];
+    let v = colours.get(c);
+    if (v) return v;
+    cx.clearRect(0, 0, 1, 1);
+    cx.fillStyle = "rgba(0, 0, 0, 0)";
+    cx.fillStyle = c;
+    cx.fillRect(0, 0, 1, 1);
+    const d = cx.getImageData(0, 0, 1, 1).data;
+    v = [d[0], d[1], d[2], d[3] / 255];
+    colours.set(c, v);
+    return v;
+  };
+  const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3]));
+  const far = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
+  // A line or face is seen when it differs from what is behind it by this much in a channel
+  // (the hairlines here differ by 15 or more; a hover wash by 10).
+  const SEEN = 6;
+  const desk = rgba(cs(document.documentElement).backgroundColor);
+  const faces = new Map();
+  // faceOf is the colour an element shows, laid over its parent's (glass taken as its tint).
+  const faceOf = (e) => {
+    if (!e || e === document.documentElement) return desk.slice(0, 3);
+    let f = faces.get(e);
+    if (f) return f;
+    f = over(rgba(cs(e).backgroundColor), faceOf(e.parentElement));
+    faces.set(e, f);
+    return f;
+  };
+  const alphaOf = (e) => rgba(cs(e).backgroundColor)[3];
+
+  // ---- what is seen
+  const shownCache = new Map();
+  const shown = (e) => {
+    if (!e || e === document.documentElement || e === document.body) return true;
+    let v = shownCache.get(e);
+    if (v !== undefined) return v;
+    const s = cs(e);
+    v = s.display !== "none" && s.visibility !== "hidden" && s.visibility !== "collapse" && px(s.opacity) > 0.02 && shown(e.parentElement);
+    if (v && e.parentElement && e.parentElement.tagName === "DETAILS" && !e.parentElement.open && e.tagName !== "SUMMARY") v = false;
+    shownCache.set(e, v);
+    return v;
+  };
+  // (A meter drawn as a few boxes is one picture too: role=img says so.)
+  const DRAWING = "svg, [data-drawing], [role=img]";
+  const drawing = (e) => !!e.closest(DRAWING);
+  const fixedish = (e) => cs(e).position === "fixed";
+  // Where an element can be seen: inside every box around it that hides or scrolls what is
+  // past its edges, and inside the window. A fixed element leaves the boxes around it.
+  const windows = new Map();
+  const VIEW = { l: 0, t: 0, r: W, b: H, sx: null, sy: null };
+  const windowOf = (e) => {
+    if (!e || e === document.documentElement || e === document.body) return VIEW;
+    let w = windows.get(e);
+    if (w) return w;
+    if (fixedish(e)) w = VIEW;
+    else w = windowOf(e.parentElement);
+    const s = cs(e);
+    const x = s.overflowX !== "visible";
+    const y = s.overflowY !== "visible";
+    if (x || y) {
+      const r = e.getBoundingClientRect();
+      const bl = px(s.borderLeftWidth);
+      const bt = px(s.borderTopWidth);
+      w = {
+        l: x ? Math.max(w.l, r.left + bl) : w.l,
+        r: x ? Math.min(w.r, r.left + bl + e.clientWidth) : w.r,
+        t: y ? Math.max(w.t, r.top + bt) : w.t,
+        b: y ? Math.min(w.b, r.top + bt + e.clientHeight) : w.b,
+        sx: x && s.overflowX !== "hidden" && s.overflowX !== "clip" && e.scrollWidth > e.clientWidth + 1 ? e : w.sx,
+        sy: y && s.overflowY !== "hidden" && s.overflowY !== "clip" && e.scrollHeight > e.clientHeight + 1 ? e : w.sy,
+      };
+    }
+    windows.set(e, w);
+    return w;
+  };
+  const cut = (r, w) => ({ left: Math.max(r.left, w.l), right: Math.min(r.right, w.r), top: Math.max(r.top, w.t), bottom: Math.min(r.bottom, w.b) });
+  const area = (r) => Math.max(0, r.right - r.left) * Math.max(0, r.bottom - r.top);
+  const inside = (a, b, slack = 0.5) => a.left >= b.left - slack && a.right <= b.right + slack && a.top >= b.top - slack && a.bottom <= b.bottom + slack;
+  const meets = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+
+  // Hit testing must see every box, also those that let clicks through (the toast's frame).
+  const pe = document.createElement("style");
+  pe.textContent = "*, *::before, *::after { pointer-events: auto !important; }";
+  document.head.append(pe);
+
+  const all = [...document.body.querySelectorAll("*")].filter((e) => !["SCRIPT", "STYLE", "LINK", "META", "TEMPLATE", "NOSCRIPT"].includes(e.tagName));
+  const live = all.filter((e) => shown(e) && !drawing(e.parentElement || e));
+
+  // ---- drawn: a box shows a face of its own or a border, else it is only a frame for others
+  const drawnSides = (e) => {
+    const s = cs(e);
+    const behind = faceOf(e.parentElement);
+    const mine = faceOf(e);
+    const face = far(mine, behind) >= SEEN;
+    const sides = {};
+    for (const [k, K] of [["top", "Top"], ["bottom", "Bottom"], ["left", "Left"], ["right", "Right"]]) {
+      const w = px(s["border" + K + "Width"]);
+      const line = w > 0 && s["border" + K + "Style"] !== "none" && s["border" + K + "Style"] !== "hidden" && far(over(rgba(s["border" + K + "Color"]), behind), behind) >= SEEN;
+      sides[k] = { face, line, w: line ? w : 0 };
+    }
+    // A shadow with no blur that only drops a line under or over the box (the 1px ground)
+    // makes that edge one pixel thicker.
+    if (s.boxShadow !== "none") {
+      for (const one of s.boxShadow.split(/,(?![^(]*\))/)) {
+        if (/inset/.test(one)) continue;
+        const nums = one.replace(/(?:rgba?|oklch|oklab|color|hsla?)\([^)]*\)/g, "").trim().split(/\s+/).map(px);
+        const [x, y, blur = 0, spread = 0] = nums;
+        if (x || blur > 0.5 || spread || !y || Math.abs(y) > 3) continue;
+        const c = (one.match(/(?:rgba?|oklch|oklab|color|hsla?)\([^)]*\)/) || ["transparent"])[0];
+        if (far(over(rgba(c), behind), behind) < SEEN) continue;
+        const k = y > 0 ? "bottom" : "top";
+        sides[k] = { ...sides[k], line: true, shadow: Math.abs(y) };
+      }
+    }
+    return sides;
+  };
+  const isDrawn = (sides) => Object.values(sides).some((v) => v.face || v.line);
+  const round = (e, r) => {
+    const s = cs(e);
+    return px(s.borderTopLeftRadius) >= Math.min(r.width, r.height) / 2 - 0.5 && Math.min(r.width, r.height) > 0;
+  };
+  const CONTROL = ".btn, button, input, select, textarea, .field, .switch, .check, [role=switch], [role=tab], [role=option], [role=radio], kbd, .tag, summary";
+  const control = (e) => e.closest(CONTROL);
+  // A pane: a drawn box with a border on every side, big enough to hold a group of things.
+  const paneCache = new Map();
+  const pane = (e) => {
+    let v = paneCache.get(e);
+    if (v !== undefined) return v;
+    v = false;
+    if (!control(e) && !["TR", "TD", "TH", "TABLE", "TBODY", "THEAD", "LI"].includes(e.tagName)) {
+      const r = e.getBoundingClientRect();
+      if (r.width >= 120 && r.height >= 40) {
+        const d = drawnSides(e);
+        v = ["top", "bottom", "left", "right"].every((k) => d[k].line) || (d.top.face && e.classList.contains("panel"));
+      }
+    }
+    paneCache.set(e, v);
+    return v;
+  };
+
+  // ---- layers: what floats over the page (fixed, or placed with a z-index, or glass)
+  const layerRoots = [];
+  for (const e of live) {
+    const s = cs(e);
+    const z = parseInt(s.zIndex, 10);
+    const glass = s.backdropFilter && s.backdropFilter !== "none";
+    let kind = null;
+    if (s.position === "fixed") kind = "fixed";
+    else if (s.position === "sticky" && !e.closest("table")) kind = "sticky";
+    else if (s.position === "absolute" && ((z >= 20 && !Number.isNaN(z)) || glass)) kind = "absolute";
+    if (kind) layerRoots.push({ el: e, kind });
+  }
+  // A layer's pieces are what of it is drawn: the root when it has a face or edge, else its
+  // drawn children (a stack of toasts in a frame that has none).
+  const layers = [];
+  for (const L of layerRoots) {
+    // (A shade is a piece however little it darkens: on a dark page black differs little.)
+    const lr = L.el.getBoundingClientRect();
+    const shade = alphaOf(L.el) > 0.05 && lr.width >= W - 1 && lr.height >= H * 0.6;
+    const pieces = shade || isDrawn(drawnSides(L.el)) || (cs(L.el).backdropFilter || "none") !== "none" ? [L.el] : [...L.el.children].filter((c) => shown(c) && isDrawn(drawnSides(c)));
+    for (const p of pieces) {
+      const r = p.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      const vis = cut(r, VIEW);
+      if (area(vis) < 1) continue;
+      // A bar runs across the whole window at its top or foot: what scrolls passes under it.
+      const bar = r.width >= W - 1 && (r.top <= 0.5 || r.bottom >= H - 0.5) && r.height <= 140;
+      // A scrim shades the window behind a dialog, sheet or menu.
+      const scrim = r.width >= W - 1 && r.height >= H * 0.6 && alphaOf(p) > 0.05 && alphaOf(p) < 0.95;
+      layers.push({ root: L.el, el: p, kind: L.kind, rect: vis, bar, scrim });
+    }
+  }
+  const bars = layers.filter((l) => l.bar);
+  // The first element at a point that paints something there: a face, glass, a picture, a
+  // field, or words of its own. A frame with nothing of its own lets what is under it show.
+  const paints = (h, x, y) => {
+    if (!shown(h)) return false;
+    const s = cs(h);
+    if (alphaOf(h) > 0.05 || (s.backdropFilter && s.backdropFilter !== "none")) return true;
+    if (["IMG", "CANVAS", "VIDEO", "INPUT", "TEXTAREA", "SELECT", "svg"].includes(h.tagName)) return true;
+    if (h.closest("svg")) return true;
+    for (const n of h.childNodes) {
+      if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+      const rg = document.createRange();
+      rg.selectNodeContents(n);
+      for (const r of rg.getClientRects()) if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
+    }
+    return false;
+  };
+  const topAt = (x, y) => {
+    for (const h of document.elementsFromPoint(x, y)) {
+      if (h === pe) continue;
+      if (paints(h, x, y)) return h;
+    }
+    return null;
+  };
+  // An element is under a layer when one that is not around it covers all that is seen of it
+  // and is the top at its middle: a page behind a dialog's or sheet's shade, for one.
+  const underCache = new Map();
+  const visibleRect = (e) => {
+    const r = cut(e.getBoundingClientRect(), windowOf(e.parentElement || e));
+    if (fixedish(e)) return r;
+    // What passes under a bar is not seen there.
+    for (const b of bars) {
+      if (b.root.contains(e) || e.contains(b.root)) continue;
+      if (b.rect.top <= 0.5) r.top = Math.max(r.top, b.rect.bottom);
+      else r.bottom = Math.min(r.bottom, b.rect.top);
+    }
+    return r;
+  };
+  const under = (e) => {
+    let v = underCache.get(e);
+    if (v !== undefined) return v;
+    v = null;
+    const r = visibleRect(e);
+    if (area(r) >= 1) {
+      for (const l of layers) {
+        if (l.root.contains(e) || e.contains(l.root) || l.bar) continue;
+        if (!inside(r, l.rect)) continue;
+        const top = topAt((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+        if (top && l.root.contains(top)) {
+          v = l;
+          break;
+        }
+      }
+    }
+    underCache.set(e, v);
+    return v;
+  };
+  const dimmed = (e) => {
+    for (let p = e; p && p !== document.body; p = p.parentElement) if (under(p)) return true;
+    return false;
+  };
+
+  // ---- page-x and scroll-x
+  if (document.documentElement.scrollWidth > W + 0.5) {
+    // The box that reaches furthest, of those no box around them cuts at the side.
+    const wide = live.filter((e) => !fixedish(e) && e.getBoundingClientRect().right > W + 0.5 && windowOf(e.parentElement).r >= W - 0.5).sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right);
+    add("page-x", wide[0] ? path(wide[0]) : "html", `the page is ${document.documentElement.scrollWidth} px wide in a ${W} px window`);
+  }
+  for (const e of live) {
+    const s = cs(e);
+    if (!(s.overflowX === "auto" || s.overflowX === "scroll") || e.scrollWidth <= e.clientWidth + 1 || dimmed(e)) continue;
+    scrolls.push({ what: path(e), width: e.clientWidth, content: e.scrollWidth });
+    let p = e;
+    while (p && p !== document.body && !pane(p) && !p.classList.contains("panel")) p = p.parentElement;
+    if (!p || p === document.body) add("scroll-x", path(e), `scrolls sideways (${e.scrollWidth} px in ${e.clientWidth}) outside any pane`);
+  }
+
+  // ---- the words: every line of text, with the box it belongs to
+  const lines = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const host = n.parentElement;
+    if (!host || !n.textContent.trim() || !shown(host) || drawing(host) || host.closest("script, style, textarea, select, option, [aria-hidden=true]")) continue;
+    if (rgba(cs(host).color)[3] < 0.05) continue;
+    const text = n.textContent;
+    const rg = document.createRange();
+    rg.setStart(n, text.length - text.trimStart().length);
+    rg.setEnd(n, text.trimEnd().length);
+    for (const r of rg.getClientRects()) {
+      if (r.width < 2 || r.height < 2) continue;
+      lines.push({ node: n, host, r });
+    }
+  }
+
+  // ---- clip: words cut by an edge, with no "..." there
+  for (const l of lines) {
+    if (dimmed(l.host)) continue;
+    // Once a box scrolls the words or ends them with "...", the boxes further out are not
+    // where they are cut: that side is done.
+    let doneX = false;
+    let doneY = false;
+    for (let a = l.host; a && a !== document.body; a = a.parentElement) {
+      const s = cs(a);
+      const x = s.overflowX !== "visible" && !doneX;
+      const y = s.overflowY !== "visible" && !doneY;
+      if (x || y) {
+        const r = a.getBoundingClientRect();
+        const box = { left: r.left + px(s.borderLeftWidth), top: r.top + px(s.borderTopWidth) };
+        box.right = box.left + a.clientWidth;
+        box.bottom = box.top + a.clientHeight;
+        const over = (lo, hi, rlo, rhi) => (rlo < lo - 0.5 || rhi > hi + 0.5) && rhi > lo + 1 && rlo < hi - 1;
+        if (x && over(box.left, box.right, l.r.left, l.r.right)) {
+          const scrolls = s.overflowX !== "hidden" && s.overflowX !== "clip" && a.scrollWidth > a.clientWidth + 1;
+          if (!scrolls && s.textOverflow !== "ellipsis") add("clip", path(l.host), `"${said(l.host)}" is cut at the side by ${short(a)}`, l.r.left, l.r.top);
+          doneX = true;
+        }
+        if (y && over(box.top, box.bottom, l.r.top + 2, l.r.bottom - 2)) {
+          const scrolls = s.overflowY !== "hidden" && s.overflowY !== "clip" && a.scrollHeight > a.clientHeight + 1;
+          if (!scrolls && s.webkitLineClamp === "none") add("clip", path(l.host), `"${said(l.host)}" is cut at the top or foot by ${short(a)}`, l.r.left, l.r.top);
+          doneY = true;
+        }
+        // Words wholly outside a box that hides them are not seen at all.
+        if ((x && (l.r.right <= box.left || l.r.left >= box.right)) || (y && (l.r.bottom <= box.top || l.r.top >= box.bottom))) break;
+      }
+      if (fixedish(a)) break;
+    }
+  }
+  // A field's words (what is typed, or the example in it) wider than the field.
+  for (const f of live.filter((e) => e.matches("input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]), textarea"))) {
+    if (dimmed(f)) continue;
+    const s = cs(f);
+    const room = f.clientWidth - px(s.paddingLeft) - px(s.paddingRight);
+    const words = f.value || f.placeholder;
+    if (!words || f.tagName === "TEXTAREA") continue;
+    cx.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    const need = cx.measureText(words).width;
+    if (need > room + 1) add("clip", path(f), `"${words.slice(0, 40)}" needs ${Math.round(need)} px in a field with ${Math.round(room)}`);
+  }
+
+  // ---- covered: words with another box over them
+  for (const l of lines) {
+    if (dimmed(l.host)) continue;
+    const w = windowOf(l.host);
+    const y = (l.r.top + l.r.bottom) / 2;
+    if (y < w.t || y > w.b || y < 0 || y > H) continue;
+    for (const x of [l.r.left + 2, (l.r.left + l.r.right) / 2, l.r.right - 2]) {
+      if (x < w.l || x > w.r || x < 0 || x > W) continue;
+      const hit = topAt(x, y);
+      if (!hit || hit === l.host || l.host.contains(hit) || hit.contains(l.host)) continue;
+      // What scrolls passes under a bar at the window's edge, and a page under a dialog's
+      // shade is not read: neither is a fault here.
+      const lay = layers.find((L) => L.root.contains(hit));
+      if (lay && !lay.root.contains(l.host) && (lay.bar || inside(l.host.getBoundingClientRect(), lay.rect))) continue;
+      if (lay && lay.kind === "sticky" && !lay.root.contains(l.host)) continue;
+      add("covered", path(l.host), `"${said(l.host)}" is under ${path(hit)}`, x, y);
+      break;
+    }
+  }
+
+  // ---- spill: a box or words out of the drawn box they are in
+  const drawnParent = (e) => {
+    for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
+      if (fixedish(p) && !isDrawn(drawnSides(p))) return null;
+      const s = cs(p);
+      // A box that hides or scrolls what is past it: the clip check sees the rest.
+      if (s.overflowX !== "visible" || s.overflowY !== "visible") return null;
+      if (isDrawn(drawnSides(p)) && !control(p) || pane(p)) return p;
+      if (s.position === "fixed" || s.position === "absolute") return null;
+    }
+    return null;
+  };
+  for (const e of live) {
+    if (dimmed(e) || drawing(e) || ["TR", "TD", "TH", "TBODY", "THEAD"].includes(e.tagName)) continue;
+    const s = cs(e);
+    if (s.position === "absolute" || s.position === "fixed") continue;
+    const r = e.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) continue;
+    if (!isDrawn(drawnSides(e)) && !control(e)) continue;
+    const p = drawnParent(e);
+    if (!p) continue;
+    const pr = p.getBoundingClientRect();
+    const by = Math.max(pr.left - r.left, r.right - pr.right, pr.top - r.top, r.bottom - pr.bottom);
+    if (by > 0.75) add("spill", path(e), `sticks ${by.toFixed(1)} px out of ${short(p)}`, r.left, r.top);
+  }
+  for (const l of lines) {
+    if (dimmed(l.host) || control(l.host)) continue;
+    const p = isDrawn(drawnSides(l.host)) ? l.host : drawnParent(l.host);
+    if (!p || p.closest(CONTROL) !== control(l.host)) continue;
+    const pr = p.getBoundingClientRect();
+    const by = Math.max(pr.left - l.r.left, l.r.right - pr.right);
+    if (by > 0.75) add("spill", path(l.host), `"${said(l.host)}" runs ${by.toFixed(1)} px out of ${short(p)}`, l.r.left, l.r.top);
+  }
+  // A layer that runs out of the window.
+  for (const L of layers) {
+    const r = L.el.getBoundingClientRect();
+    if (L.bar || L.scrim) continue;
+    const by = Math.max(-r.left, r.right - W, -r.top, r.bottom - H);
+    if (by > 0.75) add("spill", path(L.el), `runs ${by.toFixed(1)} px out of the window`, r.left, r.top);
+  }
+
+  // ---- layer, glass, scrim
+  const boxes = live.filter((e) => !control(e.parentElement || e) && isDrawn(drawnSides(e)));
+  for (const L of layers) {
+    if (L.bar || L.scrim) continue;
+    for (const B of boxes) {
+      if (L.root.contains(B) || B.contains(L.root)) continue;
+      const vr = visibleRect(B);
+      if (area(vr) < 1 || !meets(vr, L.rect) || inside(vr, L.rect)) continue;
+      const br = B.getBoundingClientRect();
+      // A box that holds the layer where it is seen (the bar a toast sits in).
+      if (inside(L.rect, cut(br, VIEW))) continue;
+      if (dimmed(B)) continue;
+      // The layer is over the box where they meet, not under it.
+      const m = cut(vr, { l: L.rect.left, r: L.rect.right, t: L.rect.top, b: L.rect.bottom });
+      const top = topAt((m.left + m.right) / 2, (m.top + m.bottom) / 2);
+      if (!top || !L.root.contains(top)) continue;
+      add("layer", path(L.el), `lies across the edge of ${path(B)} "${said(B)}"`, m.left, m.top);
+    }
+  }
+  const dark = (desk[0] + desk[1] + desk[2]) / 3 < 128;
+  for (const L of layers) {
+    const s = cs(L.el);
+    const a = alphaOf(L.el);
+    if (L.scrim) {
+      const c = rgba(s.backgroundColor);
+      const least = dark ? 0.6 : 0.3;
+      if (c[0] + c[1] + c[2] < 60 && a < least - 0.005) add("scrim", path(L.el), `shade is ${a.toFixed(2)} black, ${least} at least`);
+      continue;
+    }
+    const glass = s.backdropFilter && s.backdropFilter !== "none";
+    if (!glass || dimmed(L.el)) continue;
+    // Only glass with the page passing under it: a toast on the bar has the bar's glass under.
+    const onBar = bars.some((b) => b.el !== L.el && inside(L.rect, b.rect));
+    if (onBar) continue;
+    const blur = px((/blur\(([^)]*)\)/.exec(s.backdropFilter) || [])[1]);
+    if (a < 0.5 || blur < 12) add("glass", path(L.el), `glass is ${a.toFixed(2)} with ${blur} px blur, .5 and 12 at least`);
+  }
+
+  // ---- near: parallel edges 1 to 9 px apart (panes on a wide window: 1 to 11)
+  const edges = [];
+  const push = (way, a, b, s, e, el, part) => {
+    const w = windowOf(el.parentElement || el);
+    const [lo, hi, from, to] = way === "h" ? [w.l, w.r, w.t, w.b] : [w.t, w.b, w.l, w.r];
+    s = Math.max(s, lo, 0);
+    e = Math.min(e, hi, way === "h" ? W : H);
+    if (e - s < 20 || b < Math.max(from, 0) - 0.5 || a > Math.min(to, way === "h" ? H : W) + 0.5) return;
+    edges.push({ way, a, b, s, e, el, part });
+  };
+  for (const e of live) {
+    if (["TD", "TH", "THEAD", "TBODY", "TABLE"].includes(e.tagName) || drawing(e) || dimmed(e)) continue;
+    const r = e.getBoundingClientRect();
+    if (r.width < 8 || r.height < 1) continue;
+    if (e.tagName === "TR") {
+      // A row's rule is drawn by its cells: one line from the first ruled cell to the last.
+      const cells = [...e.children].filter((c) => c.getBoundingClientRect().width > 0);
+      const behind = faceOf(e);
+      const ruled = cells.filter((c) => px(cs(c).borderBottomWidth) > 0 && far(over(rgba(cs(c).borderBottomColor), behind), behind) >= SEEN);
+      if (ruled.length) push("h", r.bottom - 1, r.bottom, ruled[0].getBoundingClientRect().left, ruled[ruled.length - 1].getBoundingClientRect().right, e, "rule");
+      if (far(faceOf(e), faceOf(e.parentElement)) >= SEEN) {
+        push("h", r.top, r.top, r.left, r.right, e, "top");
+        push("h", r.bottom, r.bottom, r.left, r.right, e, "foot");
+      }
+      continue;
+    }
+    if (round(e, r)) continue;
+    const d = drawnSides(e);
+    if (!isDrawn(d)) continue;
+    if (d.top.face || d.top.line) push("h", r.top, r.top + d.top.w, r.left, r.right, e, "top");
+    if (d.bottom.face || d.bottom.line) push("h", r.bottom - d.bottom.w, r.bottom + (d.bottom.shadow || 0), r.left, r.right, e, "foot");
+    if (d.left.face || d.left.line) push("v", r.left, r.left + d.left.w, r.top, r.bottom, e, "left");
+    if (d.right.face || d.right.line) push("v", r.right - d.right.w, r.right, r.top, r.bottom, e, "right");
+  }
+  const SMALL = ".tag, kbd, .btn-sm, .check, .switch, [role=switch], .dot";
+  const small = (e) => e.closest(SMALL) || (control(e) && e.getBoundingClientRect().height <= 30 ? control(e) : null);
+  for (const way of ["h", "v"]) {
+    const list = edges.filter((x) => x.way === way).sort((p, q) => p.a - q.a);
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      for (let j = i + 1; j < list.length && list[j].a - p.b < 12; j++) {
+        const q = list[j];
+        const gap = q.a - p.b;
+        if (gap < 0.75 || p.el === q.el) continue;
+        if (Math.min(p.e, q.e) - Math.max(p.s, q.s) < 20) continue;
+        const panes = pane(p.el) && pane(q.el) && !p.el.contains(q.el) && !q.el.contains(p.el);
+        const least = panes && wideWindow ? 12 : 10;
+        if (gap >= least - 0.25) continue;
+        const cp = control(p.el);
+        const cq = control(q.el);
+        if (cp && cp === cq) continue;
+        // Buttons of one group: 6 to 8 px between them, or touching.
+        if (cp && cq && !cp.contains(cq) && !cq.contains(cp) && (gap <= 2.25 || (gap >= 5.75 && gap <= 8.25))) continue;
+        // A tag or a small control in a line, 4 px or more from the lines over and under it.
+        if (way === "h" && (small(p.el) || small(q.el)) && gap >= 3.75) continue;
+        // What scrolls in a box passes that box's edges, and what stands beside it.
+        const sp = windowOf(p.el.parentElement);
+        const sq = windowOf(q.el.parentElement);
+        if (way === "h" && sp.sy !== sq.sy) continue;
+        if (way === "v" && sp.sx !== sq.sx) continue;
+        // A layer over the page: the layer check sees how it stands to what is under it.
+        const lp = layerRoots.find((L) => L.el.contains(p.el) && L.kind !== "sticky");
+        const lq = layerRoots.find((L) => L.el.contains(q.el) && L.kind !== "sticky");
+        if ((lp && lp.el) !== (lq && lq.el)) continue;
+        const at = way === "h" ? [Math.max(p.s, q.s), p.a] : [p.a, Math.max(p.s, q.s)];
+        add("near", `${path(p.el)} (${p.part}) / ${path(q.el)} (${q.part})`, `${gap.toFixed(gap % 1 ? 1 : 0)} px apart`, at[0], at[1]);
+      }
+    }
+  }
+
+  // ---- label: the words in the middle of their frame
+  const inks = new Map();
+  const ink = (s, text) => {
+    const font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    const hangul = /[\uac00-\ud7a3]/.test(text);
+    const key = font + (hangul ? "|" + text : "");
+    let v = inks.get(key);
+    if (v) return v;
+    cx.font = font;
+    // Korean is read by its syllables' ink; Latin by its capitals (descenders hang below).
+    const m = cx.measureText(hangul ? text.replace(/[^\uac00-\ud7a3]/g, "") : "H");
+    v = hangul ? { up: m.actualBoundingBoxAscent, down: m.actualBoundingBoxDescent } : { up: m.actualBoundingBoxAscent, down: 0 };
+    // The face's own ascent and descent: a line's box is as tall as they are.
+    v.asc = m.fontBoundingBoxAscent;
+    v.desc = m.fontBoundingBoxDescent;
+    inks.set(key, v);
+    return v;
+  };
+  const LABEL = ".btn, .tag, kbd, [data-label]";
+  for (const e of live.filter((x) => x.matches(LABEL))) {
+    if (dimmed(e) || drawing(e)) continue;
+    const r = e.getBoundingClientRect();
+    if (r.height > 48 || r.height < 12 || r.width < 8) continue;
+    const s = cs(e);
+    // The first line of words in it, and where its baseline lies (a probe set on it).
+    const tw = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    let n = tw.nextNode();
+    while (n && (!n.textContent.trim() || !shown(n.parentElement) || rgba(cs(n.parentElement).color)[3] < 0.05)) n = tw.nextNode();
+    if (n) {
+      const rg = document.createRange();
+      rg.selectNodeContents(n);
+      const rects = rg.getClientRects();
+      if (rects.length === 1) {
+        const wrap = document.createElement("span");
+        const probe = document.createElement("span");
+        probe.style.cssText = "display:inline-block;width:0;height:0;margin:0;padding:0;border:0;vertical-align:baseline";
+        n.before(wrap);
+        wrap.append(probe, n);
+        const base = probe.getBoundingClientRect().bottom;
+        wrap.before(n);
+        wrap.remove();
+        const k = ink(cs(n.parentElement), n.textContent.trim());
+        const mid = base - (k.up - k.down) / 2;
+        const frame = (r.top + px(s.borderTopWidth) + r.bottom - px(s.borderBottomWidth)) / 2;
+        const off = mid - frame;
+        if (Math.abs(off) > 0.5) add("label", path(e), `"${said(e)}" sits ${Math.abs(off).toFixed(1)} px ${off > 0 ? "low" : "high"}`, r.left, r.top);
+      }
+    }
+    // Sideways, for a centred button: what it holds against its frame.
+    if (e.matches(".btn") && s.justifyContent === "center" && e.scrollWidth <= e.clientWidth + 1) {
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const c of e.querySelectorAll("*")) {
+        if (!shown(c) || cs(c).position === "absolute") continue;
+        const cr = c.getBoundingClientRect();
+        if (cr.width < 1) continue;
+        lo = Math.min(lo, cr.left);
+        hi = Math.max(hi, cr.right);
+      }
+      const tw2 = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+      for (let t = tw2.nextNode(); t; t = tw2.nextNode()) {
+        if (!t.textContent.trim() || !shown(t.parentElement)) continue;
+        const rg = document.createRange();
+        rg.setStart(t, t.textContent.length - t.textContent.trimStart().length);
+        rg.setEnd(t, t.textContent.trimEnd().length);
+        for (const tr of rg.getClientRects()) {
+          lo = Math.min(lo, tr.left);
+          hi = Math.max(hi, tr.right);
+        }
+      }
+      if (lo < hi) {
+        const left = lo - (r.left + px(s.borderLeftWidth));
+        const right = r.right - px(s.borderRightWidth) - hi;
+        const off = (left - right) / 2;
+        if (Math.abs(off) > 1 && Math.min(left, right) >= -0.5) add("label", path(e), `"${said(e)}" sits ${Math.abs(off).toFixed(1)} px to the ${off > 0 ? "right" : "left"}`, r.left, r.top);
+      }
+    }
+    // The size of each kind of button, compared across all pictures afterwards.
+    if (e.matches(".btn")) {
+      const kind = ["btn", ...[...e.classList].filter((c) => /^btn-/.test(c)).sort()].join(".");
+      sizes.push({ kind, height: Math.round(r.height * 10) / 10, side: s.paddingLeft + " " + s.paddingRight, what: said(e) || short(e) });
+    }
+  }
+
+  // ---- pad, row and hole: how panes hold their content and stand beside one another
+  for (const p of live.filter((e) => pane(e))) {
+    if (dimmed(p) || drawing(p) || layerRoots.some((L) => L.el === p)) continue;
+    const r = p.getBoundingClientRect();
+    if (r.bottom > H || r.top < 0) continue;
+    const s = cs(p);
+    const box = { left: r.left + px(s.borderLeftWidth), right: r.right - px(s.borderRightWidth), top: r.top + px(s.borderTopWidth), bottom: r.bottom - px(s.borderBottomWidth) };
+    const ext = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    // Boxes drawn in it reach to their edges; words to their capitals and baseline.
+    const kids = [...p.querySelectorAll("*")].filter((c) => shown(c) && !drawing(c.parentElement || c) && (isDrawn(drawnSides(c)) || c.matches("svg, [role=img]")));
+    for (const c of kids) {
+      if (kids.some((k) => k !== c && k.contains(c))) continue;
+      const cr = c.getBoundingClientRect();
+      ext.left = Math.min(ext.left, cr.left);
+      ext.right = Math.max(ext.right, cr.right);
+      ext.top = Math.min(ext.top, cr.top);
+      ext.bottom = Math.max(ext.bottom, cr.bottom);
+    }
+    for (const l of lines) {
+      if (!p.contains(l.host) || kids.some((k) => k.contains(l.host))) continue;
+      const k = ink(cs(l.host), "H");
+      const base = l.r.top + (l.r.height - k.asc - k.desc) / 2 + k.asc;
+      ext.left = Math.min(ext.left, l.r.left);
+      ext.top = Math.min(ext.top, base - k.up);
+      ext.bottom = Math.max(ext.bottom, base);
+      // Words set to the left end where they end; only words set to the right reach a side.
+      if (cs(l.host).textAlign === "right" || cs(l.host).textAlign === "end") ext.right = Math.max(ext.right, l.r.right);
+    }
+    if (ext.left === Infinity) continue;
+    // A pane stretched to the height of one beside it has its room at the foot.
+    const mate = [...(p.parentElement?.children ?? [])].some((c) => c !== p && pane(c) && Math.abs(c.getBoundingClientRect().top - r.top) <= 1 && Math.abs(c.getBoundingClientRect().height - r.height) <= 1);
+    const pads = { top: ext.top - box.top, bottom: mate ? null : box.bottom - ext.bottom, left: ext.left - box.left, right: ext.right === -Infinity ? null : box.right - ext.right };
+    const real = Object.entries(pads).filter(([, v]) => v !== null && v > 1.5);
+    if (real.length < 2) continue;
+    const vals = real.map(([, v]) => v);
+    if (Math.max(...vals) - Math.min(...vals) > 3) add("pad", path(p), `padding ${real.map(([k, v]) => k + " " + Math.round(v)).join(", ")}`, r.left, r.top);
+  }
+  for (const parent of live) {
+    if (dimmed(parent) || drawing(parent)) continue;
+    const kids = [...parent.children].filter((c) => shown(c) && pane(c));
+    if (kids.length < 2) continue;
+    const rows = new Map();
+    for (const c of kids) {
+      const top = Math.round(c.getBoundingClientRect().top);
+      const key = [...rows.keys()].find((k) => Math.abs(k - top) <= 1) ?? top;
+      if (!rows.has(key)) rows.set(key, []);
+      rows.get(key).push(c);
+    }
+    for (const row of rows.values()) {
+      if (row.length < 2) continue;
+      const hs = row.map((c) => c.getBoundingClientRect().height);
+      if (Math.max(...hs) - Math.min(...hs) > 1.5) add("row", path(parent), `panes on one row are ${hs.map((h) => Math.round(h)).join(", ")} px tall`, row[0].getBoundingClientRect().left, row[0].getBoundingClientRect().top);
+    }
+    const s = cs(parent);
+    if (s.display === "grid" || s.display === "inline-grid") {
+      const cols = s.gridTemplateColumns.split(/\s+/).filter((x) => /px$/.test(x)).length;
+      if (cols >= 2 && kids.length >= 2) {
+        const pr = parent.getBoundingClientRect();
+        const lastTop = Math.max(...kids.map((c) => c.getBoundingClientRect().top));
+        const last = kids.filter((c) => Math.abs(c.getBoundingClientRect().top - lastTop) <= 1);
+        const right = Math.max(...last.map((c) => c.getBoundingClientRect().right));
+        const colW = pr.width / cols;
+        if (pr.right - px(s.paddingRight) - right > colW * 0.5) add("hole", path(parent), `the last row of ${cols} columns has ${Math.round((pr.right - right) / colW)} empty`, right, lastTop);
+      }
+    }
+  }
+
+  pe.remove();
+  return { findings, sizes, scrolls, width: W, height: H };
+}

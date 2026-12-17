@@ -1,0 +1,165 @@
+<!doctype html>
+<!-- The layout checks' own test (test/ui/measure.mjs). The left column plants one fault for each
+     check, on the element named in data-expect; the right column holds parts that are right,
+     and none of them may be reported. shots.mjs loads this with the app's own stylesheet, at a
+     1280 px window, in both themes, before it takes any picture. Styles are written here rather
+     than taken from Tailwind, which builds only the classes the app uses. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>layout checks</title>
+    <style>
+      body { margin: 0; padding: 72px 24px 24px; }
+      .cols { display: flex; gap: 48px; }
+      .col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 32px; }
+      .sec { position: relative; }
+      .note { color: var(--ink-3); }
+    </style>
+  </head>
+  <body>
+    <!-- A bar across the top of the window, as the app's header is, with a toast in it. -->
+    <div id="ok-bar" class="glass" style="position: fixed; top: 0; left: 0; right: 0; height: 48px; z-index: 30; border-width: 0 0 1px 0; display: flex; align-items: center; padding: 0 16px">
+      <span>dcimsum</span>
+    </div>
+    <div id="ok-toast" style="position: fixed; top: 0; left: 400px; width: 360px; height: 48px; z-index: 70; display: flex; align-items: center; gap: 10px; padding: 0 16px; background: var(--glass-strong); backdrop-filter: blur(24px)">
+      <span class="dot dot-ok"></span><span>Saved the cable.</span>
+    </div>
+
+    <!-- A box wider than the window: the page scrolls sideways. -->
+    <div id="d-pagex" style="width: calc(100vw + 40px); height: 1px"></div>
+
+    <div class="cols">
+      <div class="col" id="planted">
+        <div class="sec">
+          <div id="d-scrollx" style="overflow-x: auto; width: 300px">
+            <div style="width: 600px">A strip that scrolls sideways outside any pane.</div>
+          </div>
+        </div>
+
+        <div class="sec">
+          <div class="panel" style="padding: 15px 20px 20px; width: 360px">
+            <div>A pane with a button out of its edge.</div>
+            <button id="d-spill" class="btn" style="margin-left: 300px; margin-top: 8px">Collect now</button>
+          </div>
+        </div>
+
+        <div class="sec">
+          <div id="d-clip" style="width: 160px; overflow: hidden; white-space: nowrap">Words cut at the side with no mark at the cut</div>
+          <input id="d-clip-field" class="field" style="width: 140px; margin-top: 12px" placeholder="Name, address, serial or MAC" />
+        </div>
+
+        <div class="sec">
+          <div style="position: relative; height: 24px">
+            <span id="d-covered">Words with a box over them</span>
+            <div style="position: absolute; left: 60px; top: 0; width: 80px; height: 24px; background: var(--ink-3)"></div>
+          </div>
+        </div>
+
+        <div class="sec" style="height: 120px">
+          <div class="panel" style="padding: 15px 20px; width: 360px">A pane a toast lies across, with words enough to run on to a second line and a third, under the toast.</div>
+          <div id="d-layer" style="position: absolute; top: 60px; left: 200px; width: 260px; height: 40px; z-index: 70; background: var(--glass-strong); backdrop-filter: blur(24px); border: 1px solid var(--glass-line)"></div>
+        </div>
+
+        <div class="sec" style="height: 60px">
+          <div id="d-glass" style="position: absolute; top: 0; left: 0; width: 200px; height: 50px; z-index: 50; background: rgb(255 255 255 / 0.3); backdrop-filter: blur(8px)"></div>
+        </div>
+
+        <div class="sec" style="display: flex; gap: 6px">
+          <div id="d-near-a" class="panel" style="padding: 15px 20px; width: 200px; height: 80px">One pane.</div>
+          <div id="d-near-b" class="panel" style="padding: 15px 20px; width: 200px; height: 80px">Another, 6 px away.</div>
+        </div>
+
+        <div class="sec">
+          <div class="panel" style="padding: 4px; width: 300px">
+            <div id="d-near-in" style="border: 1px solid var(--line-2); padding: 12px 16px">A box 4 px inside a pane.</div>
+          </div>
+        </div>
+
+        <div class="sec" style="display: flex; gap: 24px; align-items: center">
+          <button id="d-label" class="btn" style="padding-top: 5px">Sits low</button>
+          <button id="d-label-x" class="btn" style="padding: 0 6px 0 22px">Off to the side</button>
+        </div>
+
+        <div class="sec">
+          <div id="d-pad" class="panel" style="padding: 30px 20px 6px; width: 360px">
+            <div>A pane with more room over its words than under them.</div>
+          </div>
+        </div>
+
+        <div class="sec" id="d-row" style="display: flex; gap: 16px; align-items: flex-start">
+          <div class="panel" style="padding: 15px 20px; width: 200px">Short pane.</div>
+          <div class="panel" style="padding: 15px 20px; width: 200px">A taller pane beside it, with more words in it.</div>
+        </div>
+
+        <div class="sec" id="d-hole" style="display: grid; grid-template-columns: repeat(3, 140px); gap: 16px">
+          <div class="panel" style="padding: 15px 20px">One</div>
+          <div class="panel" style="padding: 15px 20px">Two</div>
+        </div>
+      </div>
+
+      <div class="col" id="right">
+        <div class="sec">
+          <div class="panel" id="ok-pane" style="padding: 15px 20px 20px">
+            <h2>A pane</h2>
+            <p class="note" style="margin-top: 4px">Its padding is one on all four sides, the words measured by their capitals and baseline.</p>
+            <div style="display: flex; gap: 8px; margin-top: 12px; justify-content: flex-end">
+              <button class="btn" id="ok-btn">Cancel</button>
+              <button class="btn btn-primary" id="ok-btn-primary">Save</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="sec">
+          <div class="panel" id="ok-table" style="overflow: hidden">
+            <div style="overflow-x: auto">
+              <table class="table" style="min-width: 900px">
+                <thead><tr><th>Name</th><th>Address</th><th>Tags</th><th class="num">Drift</th></tr></thead>
+                <tbody>
+                  <tr><td>gpu002</td><td class="mono">198.51.100.2</td><td><span class="tag">gpu</span></td><td class="num"><span class="tag tag-warn mono">3</span></td></tr>
+                  <tr><td>cn013</td><td class="mono">198.51.100.13</td><td><span class="tag">cpu</span></td><td class="num"><button class="btn btn-sm">Open</button></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="sec" style="display: flex; gap: 8px; align-items: center">
+          <button class="btn" id="ok-group-a">Edit</button>
+          <button class="btn" id="ok-group-b">장비 추가</button>
+          <button class="btn btn-icon" id="ok-icon" aria-label="close">
+            <svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" /></svg>
+          </button>
+          <span class="tag" id="ok-tag">planned</span>
+          <span class="tag" id="ok-tag-ko">예정</span>
+          <kbd id="ok-kbd">/</kbd>
+        </div>
+
+        <div class="sec" id="ok-row" style="display: flex; gap: 16px">
+          <div class="panel" style="padding: 15px 20px; flex: 1">Short pane.</div>
+          <div class="panel" style="padding: 15px 20px; flex: 1">A taller pane beside it, with more words in it to wrap.</div>
+        </div>
+
+        <div class="sec" id="ok-grid" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px">
+          <div class="panel" style="padding: 15px 20px">One</div>
+          <div class="panel" style="padding: 15px 20px">Two</div>
+        </div>
+
+        <div class="sec">
+          <div id="ok-ellipsis" style="width: 160px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">Words cut with a mark at the cut</div>
+          <input class="field" id="ok-field" style="width: 240px; margin-top: 12px" placeholder="Find a device" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Shown for the second pass only: a dialog on a shade too light to read it on. -->
+    <div id="d-scrim" style="display: none; position: fixed; inset: 0; z-index: 90; background: rgb(0 0 0 / 0.2); align-items: center; justify-content: center">
+      <div class="panel" style="width: 400px; padding: 15px 20px 20px">
+        <h2>Delete the rack?</h2>
+        <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px">
+          <button class="btn">Cancel</button>
+          <button class="btn btn-primary btn-danger">Delete</button>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
