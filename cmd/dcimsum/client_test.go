@@ -278,3 +278,39 @@ func TestCollectAllTakesWhatTheScheduleTakes(t *testing.T) {
 		t.Fatalf("collect cn-new2 asked for %v", ids)
 	}
 }
+
+// A saved sign-in that is already there, readable by others, is not where the new token goes:
+// os.WriteFile keeps the mode of a file that exists, and the token was left 0644.
+func TestLoginSavesTheTokenForTheUserOnly(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no mode bits; the user's own AppData keeps the file from others")
+	}
+	ownConfig(t)
+	t.Setenv("DCIMSUM_SERVER", "")
+	t.Setenv("DCIMSUM_TOKEN", "")
+	url := server(t)
+	p, _ := clientConfigPath()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(p, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, errs, code := cli(t, "correct horse battery\n", "login", "--user", "admin", url); code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	fi, err := os.Stat(p)
+	if err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("the saved sign-in with a token in it: %v %v", fi.Mode(), err)
+	}
+	if b, _ := os.ReadFile(p); !strings.Contains(string(b), `"token": "dcs_`) {
+		t.Fatalf("no token saved: %s", b)
+	}
+	// Nothing is left beside it.
+	if left, _ := os.ReadDir(filepath.Dir(p)); len(left) != 1 {
+		t.Fatalf("files beside the saved sign-in: %v", left)
+	}
+}

@@ -209,11 +209,32 @@ func login(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return err
 	}
 	b, _ := json.MarshalIndent(clientConfig{Server: strings.TrimSuffix(c.base, "/api/v1"), Token: made.Text, TokenID: made.Token.ID}, "", "  ")
-	if err := os.WriteFile(p, b, 0o600); err != nil {
+	if err := saveClientConfig(p, b); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "Signed in as %s (%s). The token is saved in %s.\n", *username, me.Role, p)
 	return nil
+}
+
+// saveClientConfig writes the saved sign-in readable by its user only. os.WriteFile keeps the
+// mode of a file that is there, so a token went into a file others could read: the new file is
+// made beside it by CreateTemp, which makes it 0600, and moved over the old one whole.
+func saveClientConfig(p string, b []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(p), ".client-*.json")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	// Gone after the move; on a failure before it, nothing half written stays.
+	defer os.Remove(tmp)
+	if _, err := f.Write(b); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
 }
 
 // readSignInPassword reads a password once without showing it on a terminal, or a line from a
