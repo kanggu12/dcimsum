@@ -1,0 +1,49 @@
+# The lab
+
+Pretend equipment for the tests and for trying dcimsum out without a data centre. It runs in
+Docker on this machine only, on two networks of its own:
+
+- `dcimsum-lab-mgmt`, the management network the dcimsum server is on
+- `dcimsum-lab-internal`, which only the jump host can reach
+
+```sh
+scripts/lab.sh up     # build and start it, wait until every device is healthy
+scripts/lab.sh ps     # list what runs
+scripts/lab.sh down   # stop it and delete its containers, volumes and networks
+```
+
+## Devices
+
+Names resolve on the lab networks. All accounts are made up and only exist in the lab.
+
+| Name | Network | Speaks | Account | What it is |
+| --- | --- | --- | --- | --- |
+| `jump` | mgmt, internal | SSH 22 | `jump` / `Lab-Jump-Pass1` | The jump host to the internal network |
+| `bmc-rf1` | mgmt | Redfish, HTTPS 443 | `labadmin` / `Lab-Redfish-Pass1` | DMTF mockup public-rackmount1: Contoso 3500, serial 437XR1138R2, older and newer Redfish resources |
+| `bmc-rf2` | mgmt | Redfish, HTTPS 8443 | `labadmin` / `Lab-Redfish-Pass1` | DMTF mockup public-liquid-cooled-server: Contoso 3500, serial 437XR1138R2, newer resources only |
+| `bmc-rf3` | internal | Redfish, HTTPS 443 | `labadmin` / `Lab-Redfish-Pass1` | DMTF mockup public-catfish: CatfishManufacturer YellowCat1000, serial 2M220100SL, older resources only |
+| `bmc-ipmi1` | mgmt | IPMI 2.0, UDP 623 | `labadmin` / `Lab-Ipmi-Pass1` | OpenIPMI ipmi_sim: Lab Systems LS-1U-2, serial LSX24000117, 8 sensors, 7 events |
+
+Each Redfish BMC has its own self-signed certificate, made when its image is built. The
+Redfish ones serve the public mockups of the DMTF (the Redfish standards body) at one fixed
+commit, behind a small wrapper that adds sessions and logins (`bmc/redfish/serve.py`). They do
+not change anything: every write is refused. `bmc-rf1` and `bmc-rf2` have the same serial,
+since the DMTF published both mockups with it.
+
+`bmc-ipmi1` answers IPMI only. Its sensors, FRU and event log are set in `bmc/ipmi`: FAN2 runs
+under its warning line, so its health is a warning.
+
+## Tests against the lab
+
+The tests that need the lab have the build tag `lab`. They run in a throwaway container on the
+mgmt network:
+
+```sh
+scripts/lab.sh up
+NET=dcimsum-lab-mgmt scripts/throwaway.sh go test -tags lab -count=1 ./internal/hw/...
+scripts/lab.sh down
+```
+
+The unit tests of `internal/hw` play back answers recorded from these BMCs, so they run without
+the lab. To record them again after a change to the lab, see `TestLabRecordFixtures` in
+`internal/hw/record_lab_test.go`.
