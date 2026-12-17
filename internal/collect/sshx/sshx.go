@@ -262,6 +262,23 @@ func (w *capWriter) bytes() ([]byte, bool) {
 	return bytes.Clone(w.buf.Bytes()), w.over
 }
 
+// hideSecret takes the password and the line that set it out of what the device's shell said,
+// before it goes into the run's error, which every user can read: a shell that refuses commands
+// may print each line it was given, and stdin carries the password for sudo.
+func hideSecret(msg, password string) string {
+	lines := strings.Split(msg, "\n")
+	for i, l := range lines {
+		if j := strings.Index(l, "DCIMSUM_PW="); j >= 0 {
+			lines[i] = l[:j] + "DCIMSUM_PW=[hidden]"
+		}
+	}
+	msg = strings.Join(lines, "\n")
+	if password != "" {
+		msg = strings.ReplaceAll(msg, password, "[hidden]")
+	}
+	return msg
+}
+
 // nonce is a random word for one run.
 func nonce() string {
 	b := make([]byte, 8)
@@ -307,7 +324,7 @@ func runProbe(ctx context.Context, client *ssh.Client, t collect.SSHTarget) (*co
 			return nil, classify(ctx.Err(), stageRun)
 		}
 		msg, _ := stderr.bytes()
-		detail := strings.TrimSpace(string(msg))
+		detail := strings.TrimSpace(hideSecret(string(msg), t.Auth.Password))
 		if len(detail) > 500 {
 			detail = detail[:500]
 		}
