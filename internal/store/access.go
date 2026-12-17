@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net"
 	"path"
@@ -482,17 +483,33 @@ func (s *Store) OfferHostKey(ctx context.Context, tx *sql.Tx, id int64, fingerpr
 }
 
 // AcceptHostKey makes the offered key the trusted one.
-func (s *Store) AcceptHostKey(ctx context.Context, tx *sql.Tx, id int64) error {
+// seen is the offered fingerprint the admin looked at: a host that offers yet another key by
+// the time they accept is not trusted on their word for the earlier one.
+func (s *Store) AcceptHostKey(ctx context.Context, tx *sql.Tx, id int64, seen string) error {
 	res, err := tx.ExecContext(ctx, `UPDATE host_keys SET public_key = offered_key, fingerprint = offered_fingerprint, state = 'trusted',
 		offered_key = NULL, offered_fingerprint = NULL, offered_at = NULL, first_seen_at = ?, last_seen_at = ?
-		WHERE id = ? AND state = 'changed' AND offered_key IS NOT NULL`, model.Now(), model.Now(), id)
+		WHERE id = ? AND state = 'changed' AND offered_key IS NOT NULL AND offered_fingerprint = ?`, model.Now(), model.Now(), id, seen)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return &FieldError{Code: "not_changed", Detail: "no other key is waiting for this host"}
+		return notAccepted(ctx, tx, "host_keys", id, "no other key is waiting for this host", "the host offers another key than the one you saw; look at it again")
 	}
 	return nil
+}
+
+// notAccepted says why an accept changed nothing: no offer is waiting, or the one waiting is
+// not the one the admin saw. table is one of the two trust tables, never a value from outside.
+func notAccepted(ctx context.Context, tx *sql.Tx, table string, id int64, none, other string) error {
+	var waiting sql.NullString
+	err := tx.QueryRowContext(ctx, "SELECT offered_fingerprint FROM "+table+" WHERE id = ? AND state = 'changed'", id).Scan(&waiting)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if waiting.Valid {
+		return &FieldError{Code: "offer_changed", Field: "fingerprint", Detail: other}
+	}
+	return &FieldError{Code: "not_changed", Detail: none}
 }
 
 // DeleteHostKey forgets a key: the next connection trusts whatever key the host shows.
@@ -543,15 +560,16 @@ func (s *Store) OfferTLSPin(ctx context.Context, tx *sql.Tx, id int64, fingerpri
 }
 
 // AcceptTLSPin makes the offered certificate the trusted one.
-func (s *Store) AcceptTLSPin(ctx context.Context, tx *sql.Tx, id int64) error {
+// seen is the offered fingerprint the admin looked at, as for AcceptHostKey.
+func (s *Store) AcceptTLSPin(ctx context.Context, tx *sql.Tx, id int64, seen string) error {
 	res, err := tx.ExecContext(ctx, `UPDATE tls_pins SET fingerprint = offered_fingerprint, subject = offered_subject, state = 'trusted',
 		offered_fingerprint = NULL, offered_subject = NULL, offered_at = NULL, first_seen_at = ?, last_seen_at = ?
-		WHERE id = ? AND state = 'changed' AND offered_fingerprint IS NOT NULL`, model.Now(), model.Now(), id)
+		WHERE id = ? AND state = 'changed' AND offered_fingerprint = ?`, model.Now(), model.Now(), id, seen)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return &FieldError{Code: "not_changed", Detail: "no other certificate is waiting for this BMC"}
+		return notAccepted(ctx, tx, "tls_pins", id, "no other certificate is waiting for this BMC", "the BMC offers another certificate than the one you saw; look at it again")
 	}
 	return nil
 }

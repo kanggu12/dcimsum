@@ -207,20 +207,29 @@ func (s *Server) registerAccess(api huma.API) {
 		}, s.store.AcceptTLSPin, s.store.DeleteTLSPin)
 }
 
+// AcceptInput is an accept of the offer an admin looked at.
+type AcceptInput struct {
+	ID   int64 `path:"id" minimum:"1"`
+	Body struct {
+		Fingerprint string `json:"fingerprint" minLength:"1" doc:"The offered fingerprint that was looked at. When the address offers another one by now, nothing is trusted and the answer is 409 offer_changed."`
+	}
+}
+
 // trustOps declares accepting an offered key or certificate, and forgetting one (the next one
 // seen is then trusted, for a host that was rebuilt on purpose).
 func (s *Server) trustOps(api huma.API, entity, noun, path string,
 	get func(ctx context.Context, tx *sql.Tx, id int64) (any, string, error),
-	accept, forget func(ctx context.Context, tx *sql.Tx, id int64) error) {
+	accept func(ctx context.Context, tx *sql.Tx, id int64, seen string) error,
+	forget func(ctx context.Context, tx *sql.Tx, id int64) error) {
 	ac := op("accept"+noun, http.MethodPost, path+"/{id}/accept", admin, "Trust the new key or certificate offered at an address", "Access")
 	ac.DefaultStatus = http.StatusNoContent
-	huma.Register(api, ac, func(ctx context.Context, in *IDInput) (*Empty, error) {
+	huma.Register(api, ac, func(ctx context.Context, in *AcceptInput) (*Empty, error) {
 		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
 			before, name, err := get(ctx, tx, in.ID)
 			if err != nil {
 				return nil, err
 			}
-			if err := accept(ctx, tx, in.ID); err != nil {
+			if err := accept(ctx, tx, in.ID, in.Body.Fingerprint); err != nil {
 				return nil, err
 			}
 			after, _, err := get(ctx, tx, in.ID)

@@ -1,6 +1,20 @@
 {
   "components": {
     "schemas": {
+      "AcceptInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "description": "The offered fingerprint that was looked at. When the address offers another one by now, nothing is trusted and the answer is 409 offer_changed.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint"
+        ],
+        "type": "object"
+      },
       "AccessPath": {
         "additionalProperties": false,
         "properties": {
@@ -8363,6 +8377,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptInputBody"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "204": {
             "description": "No Content"
@@ -11409,6 +11433,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptInputBody"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "204": {
             "description": "No Content"

@@ -183,7 +183,7 @@ func (s *Server) fail(ctx context.Context, err error) error {
 		// right is a request to fix.
 		status := http.StatusUnprocessableEntity
 		switch fe.Code {
-		case "taken", "overlap":
+		case "taken", "overlap", "offer_changed":
 			status = http.StatusConflict
 		}
 		p := problem(status, fe.Code, fe.Detail)

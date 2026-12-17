@@ -65,8 +65,10 @@ export function Keys({ me, hostKeys, pins }: { me: S["Me"]; hostKeys: ListQ<S["H
           onConfirm={async () => {
             const id = act.key.id;
             if (act.what === "accept") {
-              if (act.kind === "host_key") await call(api.POST("/host-keys/{id}/accept", { params: { path: { id } } }));
-              else await call(api.POST("/tls-pins/{id}/accept", { params: { path: { id } } }));
+              // The offer shown here: when the address offers another by now, the server refuses.
+              const body = { fingerprint: act.key.offered_fingerprint ?? "" };
+              if (act.kind === "host_key") await call(api.POST("/host-keys/{id}/accept", { params: { path: { id } }, body }));
+              else await call(api.POST("/tls-pins/{id}/accept", { params: { path: { id } }, body }));
               toast(t("access.keys.accepted", { where: where(act.key) }));
             } else {
               if (act.kind === "host_key") await call(api.DELETE("/host-keys/{id}", { params: { path: { id } } }));
