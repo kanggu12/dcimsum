@@ -13,6 +13,20 @@ import (
 // ErrNotFound is for a thing that is not there.
 var ErrNotFound = errors.New("not found")
 
+// DiskFull is whether err is SQLite finding no space left on the disk of the database (or its
+// journal), with any of its extended codes.
+func DiskFull(err error) bool {
+	var se *sqlite.Error
+	return errors.As(err, &se) && se.Code()&0xff == sqlite3.SQLITE_FULL
+}
+
+// Locked is whether err is the database being held by another program for longer than the
+// wait for it: someone writing to the file with another tool, or a stuck backup.
+func Locked(err error) bool {
+	var se *sqlite.Error
+	return errors.As(err, &se) && (se.Code()&0xff == sqlite3.SQLITE_BUSY || se.Code()&0xff == sqlite3.SQLITE_LOCKED)
+}
+
 // VersionError is for a change made from a version that is not the stored one any more: someone
 // else saved in between. Current is the thing as it is now, for the client to show and merge.
 type VersionError struct {

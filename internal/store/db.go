@@ -125,9 +125,22 @@ func (s *Store) Write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 // Read is the pool for reads outside a write.
 func (s *Store) Read() *sql.DB { return s.r }
 
+// LowSpace is how little free space on the database's disk counts as full for the health
+// check: SQLite needs room for its journal before a write lands, and below this a burst of
+// writes or a collection run would fail part way.
+const LowSpace = 32 << 20
+
+// ErrLowSpace is Writable's answer when the disk has less than LowSpace free.
+var ErrLowSpace = errors.New("the disk the database is on is almost full")
+
 // Writable tells whether a write can go through now: the health check asks, so that a database
-// that cannot be written (a full disk) shows as a fault, not as a server that answers "ok".
+// that cannot be written (a full disk) shows as a fault, not as a server that answers "ok". The
+// disk must have room, and a test write that changes nothing must go through: the write alone
+// passes on a full disk as long as the journal has room it reuses.
 func (s *Store) Writable(ctx context.Context) error {
+	if free, err := s.freeBytes(); err == nil && free < LowSpace {
+		return fmt.Errorf("%w: %d bytes free", ErrLowSpace, free)
+	}
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO meta (key, value) VALUES ('health_probe', strftime('%s','now'))
 			ON CONFLICT (key) DO UPDATE SET value = excluded.value`)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/kanggu12/dcimsum/internal/auth"
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
@@ -156,6 +157,19 @@ func (s *Server) fail(ctx context.Context, err error) error {
 	}
 	if errors.Is(err, store.ErrNotFound) {
 		return problem(http.StatusNotFound, "not_found", "There is no such thing; it may have been deleted.")
+	}
+	if errors.Is(err, auth.ErrBusy) {
+		return busy()
+	}
+	if store.DiskFull(err) {
+		s.log.Error("the disk of the data folder is full", "error", err)
+		return problem(http.StatusInsufficientStorage, "disk_full", "The disk the database is on is full, so nothing was saved. Writes work again once there is space on it.")
+	}
+	if store.Locked(err) {
+		s.log.Error("the database is held by another program", "error", err)
+		p := problem(http.StatusServiceUnavailable, "locked", "The database is held by another program, so nothing was saved. Try again in a moment.")
+		p.retryAfter = 5
+		return p
 	}
 	var ve *store.VersionError
 	if errors.As(err, &ve) {

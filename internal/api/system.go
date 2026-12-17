@@ -31,7 +31,8 @@ type Info struct {
 // Health says whether the server can do its work, for monitoring and for load balancers.
 type Health struct {
 	Status string `json:"status" enum:"ok,failing"`
-	// Database says whether the database takes writes: a full disk shows here first.
+	// Database says whether the database takes writes: "ok", "disk almost full" (under 32 MiB
+	// free on its disk) or "does not take writes". A full disk shows here first.
 	Database string `json:"database"`
 }
 
@@ -64,9 +65,10 @@ func (s *Server) registerSystem(api huma.API) {
 			out := &HealthOutput{Status: http.StatusOK, Body: Health{Status: "ok", Database: "ok"}}
 			// A write that changes nothing proves the disk takes writes and the database is not
 			// locked; a read alone would pass on a full disk.
-			wctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			defer cancel()
-			if err := s.store.Writable(wctx); err != nil {
+			if err := s.writable(ctx); errors.Is(err, store.ErrLowSpace) {
+				s.log.Warn("health check: the disk of the data folder is almost full", "error", err)
+				out.Status, out.Body = http.StatusServiceUnavailable, Health{Status: "failing", Database: "disk almost full"}
+			} else if err != nil {
 				s.log.Warn("health check: the database does not take writes", "error", err)
 				out.Status, out.Body = http.StatusServiceUnavailable, Health{Status: "failing", Database: "does not take writes"}
 			}
@@ -198,4 +200,19 @@ func (s *Server) registerSystem(api huma.API) {
 			}
 		}
 	})
+}
+
+// writable is whether the database takes writes, from a test write at most once a second; the
+// callers in between get the answer of the last one.
+func (s *Server) writable(ctx context.Context) error {
+	s.healthMu.Lock()
+	defer s.healthMu.Unlock()
+	if time.Since(s.healthAt) < time.Second {
+		return s.healthErr
+	}
+	wctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	s.healthErr = s.store.Writable(wctx)
+	s.healthAt = time.Now()
+	return s.healthErr
 }

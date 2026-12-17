@@ -87,6 +87,11 @@ type Server struct {
 	// second does not write to the database ten times a second.
 	touchMu sync.Mutex
 	touched map[int64]time.Time
+	// health is the last answer of the health check's test write and when it was made: the
+	// check is open to anyone, and a flood of it must not become a flood of writes.
+	healthMu  sync.Mutex
+	healthAt  time.Time
+	healthErr error
 }
 
 // New makes the API and returns its handler, to be served under /api/v1.
