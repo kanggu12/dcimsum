@@ -1,13 +1,15 @@
 // The header bar: frosted glass over the page, 48px. The mark and the installation's name with
 // the version beside it, the menu as underlined words, device search, and the account menu.
-// Toasts show in it (Layer.tsx), in the room it leaves free.
+// The bar holds words and icons only. Its two menus open as sheets under it, and toasts show in
+// it (Layer.tsx), in the room it leaves free.
 import { Check, ChevronDown, LogOut, Menu, Search, WifiOff } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { NavLink, useNavigate } from "react-router";
+import { createPortal } from "react-dom";
+import { NavLink, useLocation, useNavigate } from "react-router";
 import { api, call, type S } from "../api/client";
 import { queryClient, useInfo } from "../api/queries";
 import { useT, type Locale } from "../i18n";
-import { useToastSlot } from "./Layer";
+import { useEscape, useToastSlot } from "./Layer";
 import { Logo } from "./Logo";
 
 type Item = { to: string; key: string; role?: "operator" | "admin" };
@@ -31,41 +33,65 @@ const more: Item[] = [
 const rank = { viewer: 0, operator: 1, admin: 2 };
 export const can = (me: S["Me"] | null | undefined, role: "viewer" | "operator" | "admin") => !!me && rank[me.role] >= rank[role];
 
-// Popover is a small opaque menu under a button; it closes on a click outside or Escape.
-function Popover({ button, children, align = "right" }: { button: (open: boolean, toggle: () => void) => ReactNode; children: (close: () => void) => ReactNode; align?: "left" | "right" }) {
+// MenuSheet is a menu of the bar. It opens as a sheet from under the bar to the foot of the
+// window, a column at the right edge (across the whole window on a phone), over a shade. A
+// drop-down under the button would lie across the edges of the panes below it; a sheet has
+// nothing of the page across its edges. Both menus open at the same edge, so a menu is always
+// found in one place. It is put at the end of <body>: inside the sticky bar it would be drawn
+// under the shade, whatever its own z-index.
+function MenuSheet({
+  label,
+  button,
+  children,
+}: {
+  label: string;
+  button: (open: boolean, toggle: () => void) => ReactNode;
+  children: (close: () => void) => ReactNode;
+}) {
   const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const close = () => setOpen(false);
+  useEscape(close, open);
+  // Going to another page closes it: the person went where they chose.
+  const { pathname } = useLocation();
+  useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
     if (!open) return;
-    const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    window.addEventListener("mousedown", away);
-    window.addEventListener("keydown", esc);
-    return () => {
-      window.removeEventListener("mousedown", away);
-      window.removeEventListener("keydown", esc);
-    };
+    // The keyboard starts in the menu, and goes back to the button after.
+    const opener = document.activeElement as HTMLElement | null;
+    sheet.current?.querySelector<HTMLElement>("button, a")?.focus({ preventScroll: true });
+    return () => opener?.focus?.({ preventScroll: true });
   }, [open]);
   return (
-    <div ref={box} className="relative">
+    <>
       {button(open, () => setOpen((o) => !o))}
-      {open && (
-        <div
-          className={`panel absolute top-[calc(100%+6px)] z-50 min-w-[220px] py-1 [animation:pop-in_120ms_ease-out] ${align === "right" ? "right-0" : "left-0"}`}
-          style={{ boxShadow: "var(--shadow)" }}
-        >
-          {children(() => setOpen(false))}
-        </div>
-      )}
-    </div>
+      {open &&
+        createPortal(
+          <>
+            <div className="fixed inset-x-0 top-12 bottom-0 z-40 bg-[var(--scrim)] [animation:fade-in_150ms]" onMouseDown={close} />
+            <div
+              ref={sheet}
+              role="dialog"
+              aria-label={label}
+              className="fixed top-12 right-0 bottom-0 z-50 flex w-full flex-col overflow-y-auto border-line bg-panel [animation:menu-in_160ms_ease-out] sm:w-[320px] sm:border-l"
+              style={{ boxShadow: "var(--shadow)" }}
+            >
+              {children(close)}
+            </div>
+          </>,
+          document.body,
+        )}
+    </>
   );
 }
 
-function MenuRow({ children, onClick, checked, to }: { children: ReactNode; onClick?: () => void; checked?: boolean; to?: string }) {
+// A row of a menu: as wide as the sheet, so its wash meets the sheet's edges.
+function MenuRow({ children, onClick, checked, to, current }: { children: ReactNode; onClick?: () => void; checked?: boolean; to?: string; current?: boolean }) {
   const nav = useNavigate();
   return (
     <button
-      className="flex h-8 w-full items-center gap-2 px-3 text-left hover:bg-[var(--hover)]"
+      className={`flex h-9 w-full flex-none items-center gap-2.5 px-5 text-left transition-colors duration-150 hover:bg-[var(--hover)] ${current ? "bg-[var(--hover)] font-semibold text-ink" : ""}`}
+      aria-current={current ? "page" : undefined}
       onClick={() => {
         onClick?.();
         if (to) nav(to);
@@ -77,13 +103,26 @@ function MenuRow({ children, onClick, checked, to }: { children: ReactNode; onCl
   );
 }
 
-const MenuTitle = ({ children }: { children: ReactNode }) => <div className="px-3 pt-2 pb-1 text-xs text-ink-3">{children}</div>;
-const MenuLine = () => <div className="my-1 border-t border-line" />;
+const MenuTitle = ({ children }: { children: ReactNode }) => <div className="px-5 pt-3 pb-1 text-xs text-ink-3">{children}</div>;
+const MenuLine = () => <div className="my-2 flex-none border-t border-line" />;
 
 export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean; onSearch: () => void }) {
   const { t, locale } = useT();
   const info = useInfo().data;
+  const { pathname } = useLocation();
   const items = more.filter((i) => !i.role || can(me, i.role));
+  const isCurrent = (to: string) => (to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(to + "/"));
+
+  // Where toasts may go: the bar's free room, between the name and the account button.
+  const bar = useRef<HTMLElement>(null);
+  const free = useRef<HTMLDivElement>(null);
+  const first = useRef<HTMLAnchorElement>(null);
+  const last = useRef<HTMLDivElement>(null);
+  const setSlot = useToastSlot();
+  useLayoutEffect(() => {
+    if (bar.current && free.current && first.current && last.current) setSlot({ bar: bar.current, free: free.current, first: first.current, last: last.current });
+    return () => setSlot(null);
+  }, [setSlot]);
 
   const prefs = async (p: Partial<S["PrefsInputBody"]>) => {
     const u = me.user;
@@ -104,21 +143,18 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
     queryClient.setQueryData(["me"], null);
   };
 
-  // Where toasts may go: the bar's free room, between the name and the account button.
-  const bar = useRef<HTMLElement>(null);
-  const free = useRef<HTMLDivElement>(null);
-  const first = useRef<HTMLAnchorElement>(null);
-  const last = useRef<HTMLDivElement>(null);
-  const setSlot = useToastSlot();
-  useLayoutEffect(() => {
-    if (bar.current && free.current && first.current && last.current) setSlot({ bar: bar.current, free: free.current, first: first.current, last: last.current });
-    return () => setSlot(null);
-  }, [setSlot]);
-
   const link = ({ isActive }: { isActive: boolean }) =>
     `relative flex h-12 items-center px-0.5 transition-colors duration-150 ${
       isActive ? "text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[var(--ink)]" : "text-ink-2 hover:text-ink"
     }`;
+  // A button of the bar is as tall as the bar: its wash, when lit, meets the bar's edges.
+  const barButton = (open: boolean) => `flex h-12 flex-none items-center transition-colors duration-150 hover:bg-[var(--hover)] ${open ? "bg-[var(--hover)] text-ink" : ""}`;
+  const pages = (list: Item[], close: () => void) =>
+    list.map((i) => (
+      <MenuRow key={i.to} to={i.to} onClick={close} current={isCurrent(i.to)}>
+        {t(i.key)}
+      </MenuRow>
+    ));
 
   return (
     <header ref={bar} className="glass sticky top-0 z-30 h-12 border-x-0 border-t-0">
@@ -136,31 +172,37 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
             </NavLink>
           ))}
           {items.length > 0 && (
-            <Popover
-              align="left"
+            <MenuSheet
+              label={t("nav.more")}
               button={(open, toggle) => (
                 <button className={`flex h-12 items-center gap-1 ${open ? "text-ink" : "text-ink-2 hover:text-ink"}`} onClick={toggle} aria-expanded={open}>
                   {t("nav.more")} <ChevronDown size={14} />
                 </button>
               )}
             >
-              {(close) => items.map((i) => <MenuRow key={i.to} to={i.to} onClick={close}>{t(i.key)}</MenuRow>)}
-            </Popover>
+              {(close) => <div className="flex flex-col py-2">{pages(items, close)}</div>}
+            </MenuSheet>
           )}
         </nav>
 
         {/* Below a wide screen the menu folds into one button. */}
-        <div className="xl:hidden" data-toast-hide="wide">
-          <Popover
-            align="left"
+        <div className="-ml-2 xl:hidden" data-toast-hide="wide">
+          <MenuSheet
+            label={t("nav.more")}
             button={(open, toggle) => (
-              <button className="btn btn-quiet btn-icon" onClick={toggle} aria-expanded={open} aria-label={t("nav.more")}>
+              <button className={`${barButton(open)} w-10 justify-center`} onClick={toggle} aria-expanded={open} aria-label={t("nav.more")}>
                 <Menu size={16} />
               </button>
             )}
           >
-            {(close) => [...main, ...items].map((i) => <MenuRow key={i.to} to={i.to} onClick={close}>{t(i.key)}</MenuRow>)}
-          </Popover>
+            {(close) => (
+              <div className="flex flex-col py-2">
+                {pages(main, close)}
+                {items.length > 0 && <MenuLine />}
+                {pages(items, close)}
+              </div>
+            )}
+          </MenuSheet>
         </div>
 
         <div ref={free} className="min-w-0 flex-1 self-stretch" />
@@ -171,69 +213,72 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
           </span>
         )}
 
-        <button
-          className="field hidden h-8 w-[240px] items-center gap-2 text-left text-ink-3 md:flex"
-          onClick={onSearch}
-          aria-label={t("nav.search")}
-          data-toast-hide="wide"
-        >
+        {/* Search is words and an icon in the bar, as everything in it is. */}
+        <button className={`${barButton(false)} hidden gap-2 px-2 text-ink-3 hover:text-ink md:flex`} onClick={onSearch} aria-label={t("nav.search")} data-toast-hide="wide">
           <Search size={14} />
-          <span className="flex-1 truncate">{t("nav.search")}</span>
+          <span>{t("nav.search")}</span>
           <kbd>/</kbd>
         </button>
-        <button className="btn btn-quiet btn-icon md:hidden" onClick={onSearch} aria-label={t("nav.search")} data-toast-hide="wide">
+        <button className={`${barButton(false)} w-10 justify-center md:hidden`} onClick={onSearch} aria-label={t("nav.search")} data-toast-hide="wide">
           <Search size={16} />
         </button>
 
-        <div ref={last} className="flex-none">
-        <Popover
-          button={(open, toggle) => (
-            <button className="flex h-8 items-center gap-2 rounded-xs px-1.5 hover:bg-[var(--hover)]" onClick={toggle} aria-expanded={open} aria-label={t("menu.account")}>
-              <span className="grid h-6 w-6 place-items-center rounded-full bg-[var(--ink)] text-xs font-semibold text-[var(--panel)]">
-                {(me.user.display_name || me.user.username).slice(0, 1).toUpperCase()}
-              </span>
-              <span className="hidden max-w-[140px] truncate lg:inline">{me.user.display_name || me.user.username}</span>
-            </button>
-          )}
-        >
-          {(close) => (
-            <>
-              <div className="px-3 py-2">
-                <div className="font-semibold">{me.user.display_name || me.user.username}</div>
-                <div className="mt-0.5 flex items-center gap-2 text-ink-3">
-                  <span className="mono">{me.user.username}</span>
-                  <span className="tag">{t(`role.${me.role}`)}</span>
-                </div>
-              </div>
-              <MenuLine />
-              <MenuTitle>{t("menu.theme")}</MenuTitle>
-              {(["", "light", "dark"] as const).map((th) => (
-                <MenuRow key={th} checked={me.user.theme === th} onClick={() => prefs({ theme: th })}>
-                  {t(`menu.theme.${th || "system"}`)}
-                </MenuRow>
-              ))}
-              <MenuTitle>{t("menu.language")}</MenuTitle>
-              {(["en", "ko"] as const).map((l) => (
-                <MenuRow key={l} checked={locale === l} onClick={() => prefs({ locale: l })}>
-                  {l === "en" ? "English" : "한국어"}
-                </MenuRow>
-              ))}
-              <MenuLine />
-              {me.via === "session" && (
-                <>
-                  <MenuRow to="/account" onClick={close}>{t("menu.password")}</MenuRow>
-                  <MenuRow to="/account/tokens" onClick={close}>{t("menu.tokens")}</MenuRow>
-                  <MenuLine />
-                </>
-              )}
-              <MenuRow onClick={signOut}>
-                <span className="flex items-center gap-2">
-                  <LogOut size={14} /> {t("menu.signout")}
+        {/* The account button's wash runs to the end of the bar's row, so its edge is the
+            bar's own: 8 px short of it would read as a second edge beside the first. */}
+        <div ref={last} className="-mr-4 flex-none lg:-mr-6">
+          <MenuSheet
+            label={t("menu.account")}
+            button={(open, toggle) => (
+              <button className={`${barButton(open)} gap-2 px-4 lg:px-6`} onClick={toggle} aria-expanded={open} aria-label={t("menu.account")}>
+                <span className="grid h-6 w-6 place-items-center rounded-full bg-[var(--ink)] text-xs font-semibold text-[var(--panel)]">
+                  {(me.user.display_name || me.user.username).slice(0, 1).toUpperCase()}
                 </span>
-              </MenuRow>
-            </>
-          )}
-        </Popover>
+                <span className="hidden max-w-[140px] truncate lg:inline">{me.user.display_name || me.user.username}</span>
+              </button>
+            )}
+          >
+            {(close) => (
+              <div className="flex flex-col pb-2">
+                <div className="px-5 pt-4 pb-2">
+                  <div className="font-semibold">{me.user.display_name || me.user.username}</div>
+                  <div className="mt-1 flex items-center gap-2 text-ink-3">
+                    <span className="mono">{me.user.username}</span>
+                    <span className="tag">{t(`role.${me.role}`)}</span>
+                  </div>
+                </div>
+                <MenuLine />
+                <MenuTitle>{t("menu.theme")}</MenuTitle>
+                {(["", "light", "dark"] as const).map((th) => (
+                  <MenuRow key={th} checked={me.user.theme === th} onClick={() => prefs({ theme: th })}>
+                    {t(`menu.theme.${th || "system"}`)}
+                  </MenuRow>
+                ))}
+                <MenuTitle>{t("menu.language")}</MenuTitle>
+                {(["en", "ko"] as const).map((l) => (
+                  <MenuRow key={l} checked={locale === l} onClick={() => prefs({ locale: l })}>
+                    {l === "en" ? "English" : "한국어"}
+                  </MenuRow>
+                ))}
+                <MenuLine />
+                {me.via === "session" && (
+                  <>
+                    <MenuRow to="/account" onClick={close}>
+                      {t("menu.password")}
+                    </MenuRow>
+                    <MenuRow to="/account/tokens" onClick={close}>
+                      {t("menu.tokens")}
+                    </MenuRow>
+                    <MenuLine />
+                  </>
+                )}
+                <MenuRow onClick={signOut}>
+                  <span className="flex items-center gap-2">
+                    <LogOut size={14} /> {t("menu.signout")}
+                  </span>
+                </MenuRow>
+              </div>
+            )}
+          </MenuSheet>
         </div>
       </div>
     </header>

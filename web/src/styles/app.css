@@ -76,7 +76,8 @@
   --shadow: 0 1px 0 rgb(0 0 0 / 0.3), 0 10px 30px rgb(0 0 0 / 0.45);
   --ground: 0 1px 0 rgb(0 0 0 / 0.35);
   --dot: rgb(255 255 255 / 0.06);
-  --scrim: rgb(0 0 0 / 0.55);
+  /* Dark enough that what waits behind a dialog or menu reads as waiting: .55 did not. */
+  --scrim: rgb(0 0 0 / 0.6);
   /* On a dark desk colours are lighter, not dimmer. */
   --ok: oklch(0.76 0.14 150);
   --ok-dot: oklch(0.7 0.16 150);
@@ -616,6 +617,16 @@
   animation: flash 1.2s ease-out 1;
 }
 @keyframes sheet-in {
+  from {
+    transform: translateX(16px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes menu-in {
   from {
     transform: translateX(16px);
     opacity: 0;

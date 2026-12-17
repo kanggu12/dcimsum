@@ -38,10 +38,12 @@ export async function run({ page, base, width, ko, shot, fault }) {
     if (!r.ok) fault("hit", name, `the middle of the layer (${Math.round(r.x)}, ${Math.round(r.y)}) is ${r.top}, not the layer`);
   };
 
-  // The page menu.
+  // The page menu: a sheet from under the bar, at the left edge, where its button is.
   await page.goto(base + "/devices");
   await page.locator("main table tbody tr").first().waitFor();
   await page.getByRole("button", { name: L("More", "더 보기"), exact: true }).click();
+  await page.getByRole("dialog", { name: L("More", "더 보기") }).waitFor();
+  await page.mouse.move(1, 1);
   await shot("menu-pages");
   await hit(L("Audit log", "감사 기록"), "page menu");
   await page.getByText(L("Audit log", "감사 기록"), { exact: true }).click();
@@ -51,6 +53,8 @@ export async function run({ page, base, width, ko, shot, fault }) {
   await page.goto(base + "/devices");
   await page.locator("main table tbody tr").first().waitFor();
   await page.getByRole("button", { name: L("Your account", "내 계정") }).click();
+  await page.getByRole("dialog", { name: L("Your account", "내 계정") }).waitFor();
+  await page.mouse.move(1, 1);
   await shot("menu-account");
   await hit(L("Change password", "비밀번호 바꾸기"), "account menu");
   await page.getByText(L("Change password", "비밀번호 바꾸기"), { exact: true }).click();
