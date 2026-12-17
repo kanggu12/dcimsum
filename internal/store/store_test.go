@@ -547,3 +547,40 @@ func TestPrefixUse(t *testing.T) {
 		t.Fatalf("use: %d %d size %d", ps[0].Used, ps[1].Used, ps[0].Size)
 	}
 }
+
+// TestTakenNamesTheField: a name in use is reported on the field, so that the form marks the
+// right box.
+func TestTakenNamesTheField(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	write(t, s, func(tx *sql.Tx) error { _, err := s.CreateSite(ctx, tx, &model.SiteInput{Name: "Main"}); return err })
+	err := s.Write(ctx, func(tx *sql.Tx) error { _, err := s.CreateSite(ctx, tx, &model.SiteInput{Name: "MAIN"}); return err })
+	var fe *FieldError
+	if !errors.As(err, &fe) || fe.Code != "taken" || fe.Field != "name" {
+		t.Fatalf("got %#v", err)
+	}
+}
+
+func TestBackup(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	fixture(t, s)
+	dest := filepath.Join(t.TempDir(), "copy.db")
+	if err := s.Backup(ctx, dest); err != nil {
+		t.Fatal(err)
+	}
+	// The copy opens as a database of its own with the same things in it.
+	c, err := Open(ctx, dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	sites, err := c.ListSites(ctx, c.Read())
+	if err != nil || len(sites) != 1 || sites[0].Name != "Main" {
+		t.Fatalf("copy: %v, %v", sites, err)
+	}
+	// A backup does not overwrite.
+	if err := s.Backup(ctx, dest); err == nil {
+		t.Fatal("a backup overwrote a file")
+	}
+}

@@ -27,6 +27,10 @@ type querier interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
+// Querier is a transaction or the read pool, for callers outside this package that read either
+// way: inside a write, reads must go through its transaction to see its own changes.
+type Querier = querier
+
 // Store is the database.
 type Store struct {
 	path string
@@ -123,4 +127,26 @@ func (s *Store) Writable(ctx context.Context) error {
 			ON CONFLICT (key) DO UPDATE SET value = excluded.value`)
 		return err
 	})
+}
+
+// Backup writes a consistent copy of the database to dest, while the server goes on working: a
+// copy of the file itself, taken while it is written, can be torn. VACUUM INTO reads in one
+// transaction, which in WAL mode does not hold writers back. It runs on a connection of its own
+// so that the one writer is not held for the time of the copy.
+func (s *Store) Backup(ctx context.Context, dest string) error {
+	if _, err := os.Stat(dest); err == nil {
+		return fmt.Errorf("%s exists; a backup does not overwrite a file", dest)
+	}
+	db, err := sql.Open("sqlite", dsn(s.path, false))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", dest); err != nil {
+		os.Remove(dest)
+		return err
+	}
+	// The copy holds credentials (sealed) and the inventory: as private as the database.
+	return os.Chmod(dest, 0o600)
 }

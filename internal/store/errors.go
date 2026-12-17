@@ -51,7 +51,9 @@ type Ref struct {
 // uniqueColumns reads the table and columns from SQLite's message for a broken UNIQUE
 // constraint: "UNIQUE constraint failed: devices.host_ip". This is SQLite's own fixed text in
 // English, not a translated message, so reading it is reliable.
-var uniqueColumns = regexp.MustCompile(`constraint failed: ([\w.]+(?:, [\w.]+)*)`)
+// The driver's message starts with its own "constraint failed: " before SQLite's "UNIQUE
+// constraint failed: table.column", so the match is anchored on SQLite's words.
+var uniqueColumns = regexp.MustCompile(`(?:UNIQUE|PRIMARY KEY) constraint failed: ([\w.]+(?:, [\w.]+)*)`)
 
 // mapError turns SQLite's constraint errors into FieldErrors that say which field is wrong.
 // Other errors come through as they are.

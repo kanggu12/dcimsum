@@ -24,6 +24,13 @@ func (s *Store) UserByName(ctx context.Context, q querier, username string) (*mo
 	return queryOne[model.User](ctx, q, selectFrom[model.User]("users")+" WHERE username = ?", username)
 }
 
+// CountUsers counts the users; none means the installation is not set up yet.
+func (s *Store) CountUsers(ctx context.Context, q querier) (int64, error) {
+	var n int64
+	err := q.QueryRowContext(ctx, "SELECT count(*) FROM users").Scan(&n)
+	return n, err
+}
+
 // CountAdmins counts the admins who can sign in, so that the last one cannot be removed.
 func (s *Store) CountAdmins(ctx context.Context, q querier) (int64, error) {
 	var n int64
