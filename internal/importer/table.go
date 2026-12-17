@@ -269,6 +269,14 @@ func GuessMapping(columns []string) Mapping {
 			}
 		}
 	}
+	// A list kept by host name alone names its devices by it: with no name column, the host
+	// name column is the name. (A sheet with both keeps them apart.)
+	if _, ok := m["name"]; !ok {
+		if c, ok := m["hostname"]; ok {
+			m["name"] = c
+			delete(m, "hostname")
+		}
+	}
 	return m
 }
 

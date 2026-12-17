@@ -44,6 +44,22 @@ func TestReadKoreanCSV(t *testing.T) {
 	}
 }
 
+// A list kept by host name alone: the host name column names the devices. With a name column
+// as well, the two stay apart.
+func TestGuessHostNameAsName(t *testing.T) {
+	m := GuessMapping([]string{"호스트명", "랙", "관리 IP"})
+	if c, ok := m["name"]; !ok || c != 0 {
+		t.Fatalf("%v", m)
+	}
+	if _, ok := m["hostname"]; ok {
+		t.Fatalf("%v", m)
+	}
+	m = GuessMapping([]string{"장비명", "호스트명"})
+	if m["name"] != 0 || m["hostname"] != 1 {
+		t.Fatalf("%v", m)
+	}
+}
+
 // UTF-8 with the mark Excel puts first, separated by semicolons the way a German Excel writes it.
 func TestReadSemicolonCSVWithBOM(t *testing.T) {
 	data := []byte("\xef\xbb\xbfName;IP Address;Tags\nweb1;\"198.51.100.7\";\"a; b, c\"\n")

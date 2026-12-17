@@ -2448,6 +2448,7 @@
             "type": "integer"
           },
           "x_mm": {
+            "description": "Where the rack stands. Left out, a new rack goes in the next free place of a row behind the room's racks, and a rack there already stays where it is.",
             "format": "int64",
             "type": "integer"
           },
@@ -2457,9 +2458,7 @@
           }
         },
         "required": [
-          "name",
-          "x_mm",
-          "y_mm"
+          "name"
         ],
         "type": "object"
       },
@@ -2549,14 +2548,13 @@
             "type": "integer"
           },
           "width_mm": {
+            "description": "The room's size. Left out, a new room starts at 12 by 9 metres and grows to hold the racks put in it, and a room there already keeps its size.",
             "format": "int64",
             "type": "integer"
           }
         },
         "required": [
-          "name",
-          "width_mm",
-          "depth_mm"
+          "name"
         ],
         "type": "object"
       },

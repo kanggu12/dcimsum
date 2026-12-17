@@ -66,7 +66,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	for _, k := range racks {
 		p := roomOf[k.RoomID]
 		rackOf[k.ID] = rackPlace{p.site, p.room, k.Name}
-		d.Racks = append(d.Racks, Rack{Site: p.site, Room: p.room, Name: k.Name, RowLabel: k.RowLabel, XMM: k.XMM, YMM: k.YMM,
+		d.Racks = append(d.Racks, Rack{Site: p.site, Room: p.room, Name: k.Name, RowLabel: k.RowLabel, XMM: &k.XMM, YMM: &k.YMM,
 			Rotation: k.Rotation, WidthMM: k.WidthMM, DepthMM: k.DepthMM, HeightU: k.HeightU, Status: k.Status,
 			PowerBudgetW: k.PowerBudgetW, Description: k.Description, Tags: k.Tags})
 	}

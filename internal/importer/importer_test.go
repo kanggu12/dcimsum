@@ -95,8 +95,8 @@ func sample() *Document {
 		RoomObjects: []RoomObject{{Site: "North", Room: "Hall A", Kind: "cooling", Label: "CRAH 1", XMM: 0, YMM: 0, WMM: 1200, DMM: 900}},
 		Roles:       []Role{{Name: "Compute", Color: "#336699"}},
 		Racks: []Rack{
-			{Site: "North", Room: "Hall A", Name: "A01", XMM: 1200, YMM: 1800},
-			{Site: "South", Room: "Hall A", Name: "A01", XMM: 600, YMM: 600, HeightU: 48, Tags: []string{"lab"}},
+			{Site: "North", Room: "Hall A", Name: "A01", XMM: ptr(int64(1200)), YMM: ptr(int64(1800))},
+			{Site: "South", Room: "Hall A", Name: "A01", XMM: ptr(int64(600)), YMM: ptr(int64(600)), HeightU: 48, Tags: []string{"lab"}},
 		},
 		Credentials: []Credential{
 			{Name: "ops", Kind: "ssh_password", Username: "ops", Secret: "a password", Sudo: "nopasswd"},
@@ -252,13 +252,54 @@ func TestCreateMissing(t *testing.T) {
 	out := export(t, s)
 	room := out.Rooms[0]
 	for _, k := range out.Racks {
-		if k.XMM+k.WidthMM > room.WidthMM || k.YMM+k.DepthMM > room.DepthMM {
-			t.Fatalf("rack %s at %d,%d is outside the room %dx%d", k.Name, k.XMM, k.YMM, room.WidthMM, room.DepthMM)
+		if *k.XMM+k.WidthMM > room.WidthMM || *k.YMM+k.DepthMM > room.DepthMM {
+			t.Fatalf("rack %s at %d,%d is outside the room %dx%d", k.Name, *k.XMM, *k.YMM, room.WidthMM, room.DepthMM)
 		}
 	}
 	// Ten to a row: the eleventh starts the next row.
-	if out.Racks[10].YMM == out.Racks[0].YMM {
+	if *out.Racks[10].YMM == *out.Racks[0].YMM {
 		t.Fatalf("%s", asJSON(t, out.Racks))
+	}
+}
+
+// A file written by hand may leave out where racks stand and how big rooms are: new racks are
+// placed in rows and new rooms grow to hold them; a rack or room there already keeps its own.
+// With more than one room, a rack that names none is a problem that says so.
+func TestHandWrittenFile(t *testing.T) {
+	s := openStore(t)
+	d := &Document{Format: Format, Version: Version, Sites: []Site{{Name: "North"}}, Rooms: []Room{{Name: "Hall A"}}}
+	for i := range 14 {
+		d.Racks = append(d.Racks, Rack{Name: fmt.Sprintf("R%02d", i+1)})
+	}
+	if res := run(t, s, d, Options{}); !res.Applied {
+		t.Fatalf("%s", asJSON(t, res))
+	}
+	out := export(t, s)
+	room := out.Rooms[0]
+	if room.WidthMM < 12000 || room.DepthMM < 9000 {
+		t.Fatalf("%+v", room)
+	}
+	seen := map[[2]int64]bool{}
+	for _, k := range out.Racks {
+		if *k.XMM+k.WidthMM > room.WidthMM || *k.YMM+k.DepthMM > room.DepthMM || seen[[2]int64{*k.XMM, *k.YMM}] {
+			t.Fatalf("rack %s at %d,%d in a room %dx%d", k.Name, *k.XMM, *k.YMM, room.WidthMM, room.DepthMM)
+		}
+		seen[[2]int64{*k.XMM, *k.YMM}] = true
+	}
+	// Again, as an update: nothing moves.
+	if res := run(t, s, d, Options{Mode: "update"}); !res.Applied || res.Counts["rack"].Unchanged != 14 || res.Counts["room"].Unchanged != 1 {
+		t.Fatalf("%s", asJSON(t, res))
+	}
+	// A rack added later to the room that exists goes behind the others, and the room grows.
+	res := run(t, s, &Document{Format: Format, Version: Version, Racks: []Rack{{Name: "R99"}}}, Options{})
+	if !res.Applied || res.Counts["rack"].Created != 1 {
+		t.Fatalf("%s", asJSON(t, res))
+	}
+	// With a second room, a rack that names no room is a problem naming the room as the field.
+	run(t, s, &Document{Format: Format, Version: Version, Rooms: []Room{{Name: "Hall B"}}}, Options{})
+	res = run(t, s, &Document{Format: Format, Version: Version, Racks: []Rack{{Name: "X01"}}}, Options{})
+	if res.Applied || len(res.Problems) != 1 || res.Problems[0].Code != "ambiguous" || res.Problems[0].Field != "room" {
+		t.Fatalf("%s", asJSON(t, res))
 	}
 }
 

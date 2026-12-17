@@ -110,7 +110,8 @@ type applier struct {
 	res  *Result
 	// placed tracks, per room, where the next rack made for a missing name goes.
 	placed map[int64]*slots
-	// madeRooms are the rooms this import made for missing names; they grow to hold their racks.
+	// madeRooms are the rooms that grow to hold their racks: those this import made without a
+	// size (true), and rooms there already that it placed racks in by itself (false).
 	madeRooms map[int64]bool
 }
 
@@ -239,9 +240,13 @@ func (a *applier) sites(d *Document) error {
 func (a *applier) siteID(entity, key, name string) (int64, error) {
 	if name == "" {
 		id, err := idOfOnly(a.ctx, a.tx, "SELECT id FROM sites")
-		if err != nil {
-			a.problem(entity, key, "site", "not_found", "name the site: there is not exactly one")
-			return 0, nil
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			a.problem(entity, key, "site", "required", "there is no site yet: name one")
+		case errors.Is(err, store.ErrAmbiguous):
+			a.problem(entity, key, "site", "ambiguous", "there is more than one site: name one")
+		case err != nil:
+			return 0, err
 		}
 		return id, nil
 	}
@@ -272,7 +277,20 @@ func (a *applier) rooms(d *Document) error {
 			return err
 		}
 		in := model.RoomInput{SiteID: siteID, Name: r.Name, WidthMM: r.WidthMM, DepthMM: r.DepthMM, TileMM: orInt(r.TileMM, 600), Description: r.Description}
-		_, _, err = a.put("room", key,
+		sized := r.WidthMM > 0 && r.DepthMM > 0
+		if !sized {
+			// No size given: a room there already keeps its own, a new one starts at the common
+			// size and grows to hold its racks.
+			in.WidthMM, in.DepthMM = orInt(r.WidthMM, 12000), orInt(r.DepthMM, 9000)
+			if id, err := a.st.RoomIDByName(a.ctx, a.tx, r.Site, r.Name); err == nil {
+				v, err := a.st.GetRoom(a.ctx, a.tx, id)
+				if err != nil {
+					return err
+				}
+				in.WidthMM, in.DepthMM = orInt(r.WidthMM, v.WidthMM), orInt(r.DepthMM, v.DepthMM)
+			}
+		}
+		id, did, err := a.put("room", key,
 			func() (int64, error) { return a.st.RoomIDByName(a.ctx, a.tx, r.Site, r.Name) },
 			func() (int64, error) { return a.st.CreateRoom(a.ctx, a.tx, &in) },
 			func(id int64) (int64, any, error) {
@@ -285,6 +303,9 @@ func (a *applier) rooms(d *Document) error {
 			func(id, version int64) error { return a.st.UpdateRoom(a.ctx, a.tx, id, version, &in) }, in)
 		if err != nil {
 			return err
+		}
+		if !sized && did == created {
+			a.madeRooms[id] = true
 		}
 	}
 	return nil
@@ -299,9 +320,13 @@ func (a *applier) roomID(entity, key, site, room string) (int64, error) {
 			q, args = "SELECT r.id FROM rooms r JOIN sites s ON s.id = r.site_id WHERE s.name = ?", []any{site}
 		}
 		id, err := idOfOnly(a.ctx, a.tx, q, args...)
-		if err != nil {
-			a.problem(entity, key, "room", "not_found", "name the room: there is not exactly one")
-			return 0, nil
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			a.problem(entity, key, "room", "required", "there is no room yet: name one")
+		case errors.Is(err, store.ErrAmbiguous):
+			a.problem(entity, key, "room", "ambiguous", "there is more than one room: name one")
+		case err != nil:
+			return 0, err
 		}
 		return id, nil
 	}
@@ -379,9 +404,21 @@ func (a *applier) racks(d *Document) error {
 		if err != nil || roomID == 0 {
 			return err
 		}
-		in := model.RackInput{RoomID: roomID, Name: k.Name, RowLabel: k.RowLabel, XMM: k.XMM, YMM: k.YMM, Rotation: k.Rotation,
+		in := model.RackInput{RoomID: roomID, Name: k.Name, RowLabel: k.RowLabel, Rotation: k.Rotation,
 			WidthMM: orInt(k.WidthMM, 600), DepthMM: orInt(k.DepthMM, 1200), HeightU: orInt(k.HeightU, 42),
 			Status: orStr(k.Status, "active"), PowerBudgetW: k.PowerBudgetW, Description: k.Description, Tags: orTags(k.Tags)}
+		if k.XMM != nil && k.YMM != nil {
+			in.XMM, in.YMM = *k.XMM, *k.YMM
+		} else if id, err := a.st.RackIDByName(a.ctx, a.tx, k.Site, k.Room, k.Name); err == nil {
+			// No place given: a rack there already stays where it stands.
+			v, err := a.st.GetRack(a.ctx, a.tx, id)
+			if err != nil {
+				return err
+			}
+			in.XMM, in.YMM = v.XMM, v.YMM
+		} else if in.XMM, in.YMM, err = a.slot(roomID); err != nil {
+			return err
+		}
 		_, _, err = a.put("rack", key,
 			func() (int64, error) { return a.st.RackIDByName(a.ctx, a.tx, k.Site, k.Room, k.Name) },
 			func() (int64, error) { return a.st.CreateRack(a.ctx, a.tx, &in) },
@@ -407,6 +444,29 @@ type slots struct {
 	n     int64
 }
 
+// slot is the next free place for a rack this import places itself: rows of ten, behind every
+// rack already in the room. The room is then grown to hold it, if it has to.
+func (a *applier) slot(roomID int64) (x, y int64, err error) {
+	sl := a.placed[roomID]
+	if sl == nil {
+		var maxY sql.NullInt64
+		if err := a.tx.QueryRowContext(a.ctx, "SELECT max(y_mm + depth_mm) FROM racks WHERE room_id = ?", roomID).Scan(&maxY); err != nil {
+			return 0, 0, err
+		}
+		sl = &slots{baseY: 1200}
+		if maxY.Valid {
+			sl.baseY = maxY.Int64 + 1200
+		}
+		a.placed[roomID] = sl
+	}
+	x, y = 1200+(sl.n%10)*600, sl.baseY+(sl.n/10)*2400
+	sl.n++
+	if _, ok := a.madeRooms[roomID]; !ok {
+		a.madeRooms[roomID] = false
+	}
+	return x, y, nil
+}
+
 // rackID finds a rack by whatever of its place is given, or makes it in the room when missing
 // names may be made.
 func (a *applier) rackID(entity, key, site, room, rack string) (int64, error) {
@@ -416,22 +476,12 @@ func (a *applier) rackID(entity, key, site, room, rack string) (int64, error) {
 		if err != nil || roomID == 0 {
 			return 0, err
 		}
-		sl := a.placed[roomID]
-		if sl == nil {
-			// Behind every rack already in the room.
-			var maxY sql.NullInt64
-			if err := a.tx.QueryRowContext(a.ctx, "SELECT max(y_mm + depth_mm) FROM racks WHERE room_id = ?", roomID).Scan(&maxY); err != nil {
-				return 0, err
-			}
-			sl = &slots{baseY: 1200}
-			if maxY.Valid {
-				sl.baseY = maxY.Int64 + 1200
-			}
-			a.placed[roomID] = sl
+		x, y, err := a.slot(roomID)
+		if err != nil {
+			return 0, err
 		}
-		in := model.RackInput{RoomID: roomID, Name: rack, XMM: 1200 + (sl.n%10)*600, YMM: sl.baseY + (sl.n/10)*2400,
+		in := model.RackInput{RoomID: roomID, Name: rack, XMM: x, YMM: y,
 			WidthMM: 600, DepthMM: 1200, HeightU: 42, Status: "active", Tags: model.Tags{}}
-		sl.n++
 		if !a.valid("rack", rack, &in) {
 			return 0, nil
 		}
@@ -450,7 +500,7 @@ func (a *applier) rackID(entity, key, site, room, rack string) (int64, error) {
 
 // growRooms makes the rooms this import made big enough for the racks it put in them.
 func (a *applier) growRooms() error {
-	for id := range a.madeRooms {
+	for id, made := range a.madeRooms {
 		r, err := a.st.GetRoom(a.ctx, a.tx, id)
 		if err != nil {
 			return err
@@ -464,6 +514,13 @@ func (a *applier) growRooms() error {
 		if in != r.RoomInput {
 			if err := a.st.UpdateRoom(a.ctx, a.tx, id, r.Version, &in); err != nil {
 				return err
+			}
+			// A room that was there already changed: say so, in the counts and the log.
+			if !made {
+				a.count("room").Updated++
+				if err := a.env.Audit(a.tx, "room", "update", id, r.Name, r.RoomInput, in); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -991,10 +1048,13 @@ func idOfOnly(ctx context.Context, tx *sql.Tx, query string, args ...any) (int64
 	if err := rows.Err(); err != nil {
 		return 0, err
 	}
-	if len(ids) != 1 {
+	switch len(ids) {
+	case 0:
 		return 0, store.ErrNotFound
+	case 1:
+		return ids[0], nil
 	}
-	return ids[0], nil
+	return 0, store.ErrAmbiguous
 }
 
 func codeOf(err error) string {

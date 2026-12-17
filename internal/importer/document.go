@@ -52,8 +52,8 @@ type Room struct {
 	// Site may be left out when there is only one.
 	Site        string `json:"site,omitempty"`
 	Name        string `json:"name"`
-	WidthMM     int64  `json:"width_mm"`
-	DepthMM     int64  `json:"depth_mm"`
+	WidthMM     int64  `json:"width_mm,omitempty" doc:"The room's size. Left out, a new room starts at 12 by 9 metres and grows to hold the racks put in it, and a room there already keeps its size."`
+	DepthMM     int64  `json:"depth_mm,omitempty"`
 	TileMM      int64  `json:"tile_mm,omitempty"`
 	Description string `json:"description,omitempty"`
 }
@@ -86,8 +86,8 @@ type Rack struct {
 	Room         string     `json:"room,omitempty"`
 	Name         string     `json:"name"`
 	RowLabel     string     `json:"row_label,omitempty"`
-	XMM          int64      `json:"x_mm"`
-	YMM          int64      `json:"y_mm"`
+	XMM          *int64     `json:"x_mm,omitempty" doc:"Where the rack stands. Left out, a new rack goes in the next free place of a row behind the room's racks, and a rack there already stays where it is."`
+	YMM          *int64     `json:"y_mm,omitempty"`
 	Rotation     int64      `json:"rotation,omitempty"`
 	WidthMM      int64      `json:"width_mm,omitempty"`
 	DepthMM      int64      `json:"depth_mm,omitempty"`
