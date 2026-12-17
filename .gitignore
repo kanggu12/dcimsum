@@ -16,3 +16,5 @@
 .DS_Store
 # A data folder made by running the server from the repository.
 /data/
+# Generated from api/openapi.json by every build.
+/web/src/api/schema.d.ts

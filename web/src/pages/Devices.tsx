@@ -1,0 +1,425 @@
+// The device list: a dense table with its filters in the address bar (a filtered list can be
+// sent as a link), sorting by column, paging, and actions on a selection. A row opens a quick
+// look on the right; the name opens the device's page.
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowDown, ArrowUp, Plus, RefreshCw, Search, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { ApiError, api, call, type S } from "../api/client";
+import { Empty, ErrorNote, PageHead, Pager, PowerDot, Status, StatusDot, useProblemText } from "../components/Bits";
+import { DeviceForm } from "../components/DeviceForm";
+import { Combo, useDebounced } from "../components/Fields";
+import { can } from "../components/Header";
+import { Sheet, useToast } from "../components/Layer";
+import { ago, formatTime, useT } from "../i18n";
+import { bytes, lastSeen } from "../lib/format";
+
+const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
+const kinds = ["server", "switch", "storage", "pdu", "patch_panel", "other"] as const;
+type Status = (typeof statuses)[number];
+type Kind = (typeof kinds)[number];
+const PAGE = 50;
+
+export function Devices({ me }: { me: S["Me"] }) {
+  const { t } = useT();
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const problem = useProblemText();
+  const [params, setParams] = useSearchParams();
+  const [text, setText] = useState(params.get("q") ?? "");
+  const q = useDebounced(text.trim(), 250);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [peek, setPeek] = useState<S["Device"] | null>(null);
+  const [adding, setAdding] = useState(false);
+
+  // The filters live in the address bar.
+  const get = (k: string) => params.get(k) ?? "";
+  const status = get("status") as Status | "";
+  const kind = get("kind") as Kind | "";
+  const room = Number(get("room")) || 0;
+  const power = get("power") as "" | "on" | "off" | "unknown";
+  // "Show" narrows to one kind of trouble; it is one of these at a time.
+  const show = (["drift", "failing", "never", "unplaced"] as const).find((k) => get(k) === "1") ?? "";
+  const flags = { drift: show === "drift", failing: show === "failing", never: show === "never", unplaced: show === "unplaced" };
+  const sort = get("sort") || "name";
+  const offset = Number(get("offset")) || 0;
+  const update = (changes: Record<string, string | number | null>, keepPage = false) => {
+    const next = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(changes)) {
+      if (v === null || v === "" || v === 0 || v === "0") next.delete(k);
+      else next.set(k, String(v));
+    }
+    if (!keepPage) next.delete("offset");
+    setParams(next, { replace: true });
+  };
+  useEffect(() => {
+    if (q !== get("q")) update({ q });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
+
+  const query = {
+    q: q || undefined,
+    status: status ? [status] : undefined,
+    kind: kind ? [kind] : undefined,
+    room: room || undefined,
+    power: power || undefined,
+    drift: flags.drift || undefined,
+    failing: flags.failing || undefined,
+    never: flags.never || undefined,
+    unplaced: flags.unplaced || undefined,
+    sort,
+    limit: PAGE,
+    offset,
+  };
+  const list = useQuery({
+    queryKey: ["devices", query],
+    queryFn: () => call(api.GET("/devices", { params: { query } })),
+    placeholderData: keepPreviousData,
+  });
+  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
+  const items = list.data?.items ?? [];
+  const total = list.data?.total ?? 0;
+  const filtered = !!(q || status || kind || room || power || flags.drift || flags.failing || flags.never || flags.unplaced);
+
+  // A selection is of devices on the page being looked at; another page or filter starts again.
+  useEffect(() => setSelected(new Set()), [params]);
+  const allOnPage = items.length > 0 && items.every((d) => selected.has(d.id));
+  const toggle = (id: number) =>
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
+  const collect = useMutation({
+    mutationFn: (ids: number[]) => call(api.POST("/collect", { body: { device_ids: ids } })),
+    onSuccess: (_, ids) => {
+      toast(t("devices.collect.started", { n: ids.length }));
+      qc.invalidateQueries({ queryKey: ["jobs"] });
+    },
+    onError: (e) => toast(e instanceof ApiError && e.status === 503 ? t("devices.collect.off") : problem(e), "bad"),
+  });
+  const bulk = useMutation({
+    mutationFn: (set: S["BulkSet"]) =>
+      call(api.POST("/devices/bulk", { body: { items: items.filter((d) => selected.has(d.id)).map((d) => ({ id: d.id, version: d.version })), set } })),
+    onSuccess: (r) => {
+      toast(t("devices.bulk.done", { n: r.items.length }));
+      setSelected(new Set());
+      qc.invalidateQueries({ queryKey: ["devices"] });
+      qc.invalidateQueries({ queryKey: ["overview"] });
+    },
+    onError: (e) => toast(problem(e), "bad"),
+  });
+
+  const operator = can(me, "operator");
+  const sortBy = (col: string) => update({ sort: sort === col ? `-${col}` : col });
+  const Th = ({ col, children, className = "" }: { col?: string; children?: React.ReactNode; className?: string }) => {
+    const on = col && (sort === col || sort === `-${col}`);
+    return (
+      <th className={className} aria-sort={on ? (sort.startsWith("-") ? "descending" : "ascending") : undefined}>
+        {col ? (
+          <button className={`inline-flex items-center gap-1 ${on ? "text-ink" : "hover:text-ink"}`} onClick={() => sortBy(col)}>
+            {children}
+            {on && (sort.startsWith("-") ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
+          </button>
+        ) : (
+          children
+        )}
+      </th>
+    );
+  };
+
+  const roomOptions = useMemo(
+    () => [{ value: 0, label: t("devices.any_room") }, ...(rooms.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))],
+    [rooms.data, t],
+  );
+
+  return (
+    <>
+      <PageHead
+        title={t("devices.title")}
+        facts={list.data && <span>{t("devices.count", { n: total })}</span>}
+        actions={
+          operator && (
+            <button className="btn btn-primary" onClick={() => setAdding(true)}>
+              <Plus size={15} /> {t("devices.add")}
+            </button>
+          )
+        }
+      />
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-[320px]">
+          <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
+          <input className="field pl-8" placeholder={t("devices.search")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("devices.search")} />
+        </div>
+        <div className="w-[150px]">
+          <Combo
+            value={status}
+            onChange={(v) => update({ status: v })}
+            options={[{ value: "" as Status | "", label: t("devices.any_status") }, ...statuses.map((s) => ({ value: s as Status | "", label: <Status status={s} />, text: t(`status.${s}`) }))]}
+          />
+        </div>
+        <div className="w-[140px]">
+          <Combo value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as Kind | "", label: t("devices.any_kind") }, ...kinds.map((k) => ({ value: k as Kind | "", label: t(`kind.${k}`) }))]} />
+        </div>
+        {roomOptions.length > 2 && (
+          <div className="w-[160px]">
+            <Combo value={room} onChange={(v) => update({ room: v })} options={roomOptions} />
+          </div>
+        )}
+        <div className="w-[130px]">
+          <Combo
+            value={power}
+            onChange={(v) => update({ power: v })}
+            options={[
+              { value: "" as const, label: t("devices.any_power") },
+              { value: "on" as const, label: t("power.on") },
+              { value: "off" as const, label: t("power.off") },
+              { value: "unknown" as const, label: t("power.unknown") },
+            ]}
+          />
+        </div>
+        <div className="w-[170px]">
+          <Combo
+            value={show}
+            onChange={(v) => update({ drift: null, failing: null, never: null, unplaced: null, ...(v ? { [v]: "1" } : {}) })}
+            options={[
+              { value: "" as typeof show, label: t("devices.show_all") },
+              ...(["failing", "drift", "never", "unplaced"] as const).map((k) => ({ value: k as typeof show, label: t(`devices.only_${k}`) })),
+            ]}
+          />
+        </div>
+        {filtered && (
+          <button
+            className="btn btn-quiet"
+            onClick={() => {
+              setText("");
+              setParams(new URLSearchParams(sort !== "name" ? { sort } : {}), { replace: true });
+            }}
+          >
+            <X size={14} /> {t("devices.clear_filters")}
+          </button>
+        )}
+      </div>
+
+      {list.error ? (
+        <ErrorNote error={list.error} retry={() => list.refetch()} />
+      ) : (
+        <div className="panel overflow-hidden">
+          <div className="max-h-[calc(100dvh-236px)] overflow-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th className="w-[36px] !pr-0">
+                    <input
+                      type="checkbox"
+                      className="check"
+                      ref={(el) => {
+                        if (el) el.indeterminate = selected.size > 0 && !allOnPage;
+                      }}
+                      checked={allOnPage}
+                      onChange={() => setSelected(allOnPage ? new Set() : new Set(items.map((d) => d.id)))}
+                      aria-label={t("devices.select_all")}
+                    />
+                  </th>
+                  <Th col="name">{t("devices.col.name")}</Th>
+                  <Th col="kind" className="hidden md:table-cell">
+                    {t("devices.col.kind")}
+                  </Th>
+                  <Th col="rack">{t("devices.col.place")}</Th>
+                  <Th col="host_ip" className="hidden lg:table-cell">
+                    {t("devices.col.ip")}
+                  </Th>
+                  <Th className="hidden xl:table-cell">{t("devices.col.model")}</Th>
+                  <Th className="w-[60px] text-center">{t("devices.col.power")}</Th>
+                  <Th className="hidden sm:table-cell">{t("devices.col.seen")}</Th>
+                  <Th className="num w-[64px]">{t("devices.col.drift")}</Th>
+                </tr>
+              </thead>
+              <tbody className={list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}>
+                {items.map((d) => {
+                  const seen = lastSeen(d);
+                  return (
+                    <tr key={d.id} aria-selected={selected.has(d.id)} onClick={() => setPeek(d)} className="cursor-default">
+                      <td className="!pr-0" onClick={(e) => e.stopPropagation()}>
+                        <input type="checkbox" className="check" checked={selected.has(d.id)} onChange={() => toggle(d.id)} aria-label={t("devices.select", { name: d.name })} />
+                      </td>
+                      <td>
+                        <span className="flex items-center gap-2.5">
+                          <StatusDot status={d.status} />
+                          <Link to={`/devices/${d.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
+                            {d.name}
+                          </Link>
+                          {d.role_name && <span className="hidden text-ink-3 2xl:inline">{d.role_name}</span>}
+                        </span>
+                      </td>
+                      <td className="hidden text-ink-2 md:table-cell">{t(`kind.${d.kind}`)}</td>
+                      <td>
+                        {d.rack_name ? (
+                          <span className="mono">
+                            {d.rack_name}
+                            {d.position_u ? <span className="text-ink-3"> U{d.position_u}</span> : null}
+                          </span>
+                        ) : (
+                          <span className="text-ink-3">{t("device.no_rack")}</span>
+                        )}
+                      </td>
+                      <td className="mono hidden lg:table-cell">{d.host_ip}</td>
+                      <td className="hidden max-w-[260px] truncate text-ink-2 xl:table-cell">{d.observed.model || d.recorded_model}</td>
+                      <td className="text-center">
+                        <PowerDot state={d.observed.power_state} />
+                      </td>
+                      <td className="hidden sm:table-cell">
+                        {!d.collect_enabled ? (
+                          <span className="text-ink-3">{t("devices.not_collected")}</span>
+                        ) : seen.failed ? (
+                          <span className="text-bad" title={seen.error}>
+                            {t("devices.failed")}
+                          </span>
+                        ) : seen.at ? (
+                          <span className="text-ink-2" title={seen.at}>
+                            <TimeAgo iso={seen.at} />
+                          </span>
+                        ) : (
+                          <span className="text-ink-3">{t("devices.never")}</span>
+                        )}
+                      </td>
+                      <td className="num">{d.drift_count > 0 && <span className="tag tag-warn mono">{d.drift_count}</span>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {list.data && items.length === 0 && (
+              <Empty
+                title={filtered ? t("devices.none_match") : t("devices.none")}
+                action={
+                  filtered ? undefined : operator ? (
+                    <button className="btn btn-primary" onClick={() => setAdding(true)}>
+                      <Plus size={15} /> {t("devices.add")}
+                    </button>
+                  ) : undefined
+                }
+              />
+            )}
+          </div>
+          {total > PAGE && (
+            <div className="flex justify-end border-t border-line px-3 py-2">
+              <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o }, true)} />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* With devices selected, their actions float at the bottom of the window. */}
+      {selected.size > 0 && (
+        <div className="glass fixed bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-xs py-2 pr-2 pl-4 [animation:pop-in_150ms_ease-out]">
+          <span className="mr-2 font-medium">{t("devices.selected", { n: selected.size })}</span>
+          {operator && (
+            <>
+              <button className="btn" disabled={collect.isPending} onClick={() => collect.mutate([...selected])}>
+                <RefreshCw size={14} /> {t("devices.collect_now")}
+              </button>
+              <div className="w-[170px]">
+                <Combo<Status | "">
+                  value=""
+                  placeholder={t("devices.set_status")}
+                  onChange={(v) => v && bulk.mutate({ status: v })}
+                  options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))}
+                />
+              </div>
+            </>
+          )}
+          <button className="btn btn-quiet btn-icon" onClick={() => setSelected(new Set())} aria-label={t("action.clear")} title={t("action.clear")}>
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
+      {peek && <QuickLook device={peek} me={me} onClose={() => setPeek(null)} onOpen={() => nav(`/devices/${peek.id}`)} />}
+      {adding && <DeviceForm onClose={() => setAdding(false)} onSaved={(id) => nav(`/devices/${id}`)} />}
+    </>
+  );
+}
+
+function TimeAgo({ iso }: { iso: string }) {
+  const ctx = useT();
+  return <>{ago(ctx, iso)}</>;
+}
+
+// QuickLook is a device at a glance, without leaving the list.
+function QuickLook({ device, me, onClose, onOpen }: { device: S["Device"]; me: S["Me"]; onClose: () => void; onOpen: () => void }) {
+  const ctx = useT();
+  const { t } = ctx;
+  const [editing, setEditing] = useState(false);
+  // The list's row may be older than the device; the sheet shows the newest.
+  const fresh = useQuery({ queryKey: ["device", device.id], queryFn: () => call(api.GET("/devices/{id}", { params: { path: { id: device.id } } })) });
+  const d = fresh.data ?? device;
+  const o = d.observed;
+  const rows: [string, React.ReactNode][] = [
+    [t("device.status"), <Status status={d.status} />],
+    [t("device.location"), d.rack_name ? `${d.room_name} / ${d.rack_name}${d.position_u ? ` U${d.position_u}` : ""}` : t("device.no_rack")],
+    [t("device.host_ip"), d.host_ip && <span className="mono">{d.host_ip}</span>],
+    [t("device.bmc_address"), d.bmc_address && <span className="mono">{d.bmc_address}</span>],
+    [t("device.model"), [o.manufacturer || d.recorded_manufacturer, o.model || d.recorded_model].filter(Boolean).join(" ")],
+    [t("device.serial"), (o.serial || d.recorded_serial) && <span className="mono">{o.serial || d.recorded_serial}</span>],
+    [t("device.os"), o.os],
+    [t("device.cpu"), o.cpu],
+    [t("device.memory"), o.memory_bytes ? bytes(o.memory_bytes) : ""],
+    [t("device.inlet"), o.inlet_c != null ? `${o.inlet_c} °C` : ""],
+    [t("device.watts"), o.power_watts != null ? `${o.power_watts} W` : ""],
+    [t("device.last_ssh"), o.last_ssh_at ? <CollectedAt at={o.last_ssh_at} outcome={o.last_ssh} error={o.last_ssh_error} /> : ""],
+    [t("device.last_bmc"), o.last_bmc_at ? <CollectedAt at={o.last_bmc_at} outcome={o.last_bmc} error={o.last_bmc_error} /> : ""],
+  ];
+  if (editing) return <DeviceForm device={d} onClose={() => setEditing(false)} />;
+  return (
+    <Sheet
+      title={d.name}
+      subtitle={[t(`kind.${d.kind}`), d.role_name].filter(Boolean).join(", ")}
+      onClose={onClose}
+      width={440}
+      footer={
+        <>
+          {can(me, "operator") && (
+            <button className="btn" onClick={() => setEditing(true)}>
+              {t("action.edit")}
+            </button>
+          )}
+          <button className="btn btn-primary" onClick={onOpen}>
+            {t("devices.open")}
+          </button>
+        </>
+      }
+    >
+      <dl className="grid grid-cols-[minmax(120px,auto)_1fr] gap-x-4 gap-y-2.5">
+        {rows
+          .filter(([, v]) => v)
+          .map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-ink-3">{k}</dt>
+              <dd className="min-w-0 break-words">{v}</dd>
+            </div>
+          ))}
+      </dl>
+      {d.drift_count > 0 && (
+        <Link to={`/devices/${d.id}/hardware`} className="mt-5 flex items-center gap-2 rounded-xs border border-line px-3 py-2 hover:bg-[var(--hover)]">
+          <span className="tag tag-warn mono">{d.drift_count}</span>
+          {t("nav.drift")}
+        </Link>
+      )}
+    </Sheet>
+  );
+}
+
+function CollectedAt({ at, outcome, error }: { at: string; outcome: string; error: string }) {
+  const ctx = useT();
+  return (
+    <span className={outcome === "failed" ? "text-bad" : ""} title={error || undefined}>
+      {formatTime(ctx, at)}
+      {outcome === "failed" && error ? ` (${error})` : ""}
+    </span>
+  );
+}

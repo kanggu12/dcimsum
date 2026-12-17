@@ -1,0 +1,64 @@
+// The API client, typed from api/openapi.json: a path or field the server does not have is a
+// type error here, not a 404 in a browser. The earlier tool's hand-written client drifted from
+// its server one field at a time.
+import createClient, { type Middleware } from "openapi-fetch";
+import type { components, paths } from "./schema";
+
+export type S = components["schemas"];
+
+// The session's CSRF value, sent with every write; it comes from sign-in and /auth/me.
+let csrf = "";
+export function setCsrf(value: string) {
+  csrf = value;
+}
+
+const withCsrf: Middleware = {
+  onRequest({ request }) {
+    if (csrf && request.method !== "GET" && request.method !== "HEAD") {
+      request.headers.set("X-CSRF-Token", csrf);
+    }
+    return request;
+  },
+};
+
+export const api = createClient<paths>({ baseUrl: "/api/v1" });
+api.use(withCsrf);
+
+// A problem the server answered with (RFC 9457 and a code). Pages decide by status and code.
+export type Problem = S["Problem"];
+
+export class ApiError extends Error {
+  status: number;
+  problem: Problem;
+  constructor(status: number, problem: Problem) {
+    super(problem.detail || `HTTP ${status}`);
+    this.status = status;
+    this.problem = problem;
+  }
+  get code() {
+    return this.problem.code;
+  }
+  // field is the message for one field of the request, for the form to show beside it.
+  field(name: string) {
+    return this.problem.fields?.find((f) => f.field === name);
+  }
+}
+
+// call turns an openapi-fetch answer into its data, or throws an ApiError.
+export async function call<T>(p: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
+  let r;
+  try {
+    r = await p;
+  } catch {
+    // No answer at all: the server is down or the network is.
+    throw new ApiError(0, { status: 0, title: "", code: "offline", detail: "dcimsum does not answer." } as Problem);
+  }
+  if (r.response.ok) return r.data as T;
+  const problem = (r.error && typeof r.error === "object" ? r.error : { detail: String(r.error ?? "") }) as Problem;
+  throw new ApiError(r.response.status, { ...problem, code: problem.code || "internal" });
+}
+
+// ifMatch is the header that names the version a change is made from.
+export function ifMatch(version: number) {
+  return { "If-Match": `"${version}"` };
+}

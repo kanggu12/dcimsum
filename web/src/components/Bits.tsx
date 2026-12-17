@@ -1,0 +1,156 @@
+// Small parts shared by the pages: status lights, the page head, the pager, error notes.
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import type { ReactNode } from "react";
+import { Link } from "react-router";
+import { ApiError } from "../api/client";
+import { useT } from "../i18n";
+
+// The light each device status shows, like the LED on a front panel.
+export function StatusDot({ status }: { status: string }) {
+  const { t } = useT();
+  return <span className={`dot led-${status}`} title={t(`status.${status}`)} role="img" aria-label={t(`status.${status}`)} />;
+}
+
+export function Status({ status }: { status: string }) {
+  const { t } = useT();
+  return (
+    <span className="inline-flex items-center gap-2">
+      <StatusDot status={status} />
+      {t(`status.${status}`)}
+    </span>
+  );
+}
+
+// PowerDot is what the BMC said last: on (green), off (grey ring) or unknown (nothing).
+export function PowerDot({ state }: { state?: string }) {
+  const { t } = useT();
+  if (state === "on") return <span className="dot dot-ok" title={t("power.on")} />;
+  if (state === "off") return <span className="dot border border-line-2 bg-transparent" title={t("power.off")} />;
+  return <span className="dot opacity-0" />;
+}
+
+// PageHead is a page's title, a line of facts, and the page's actions on the right.
+export function PageHead({ title, facts, actions }: { title: ReactNode; facts?: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-end gap-x-6 gap-y-3 pt-6 pb-4">
+      <div className="min-w-0 flex-1">
+        <h1>{title}</h1>
+        {facts && <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-ink-2">{facts}</div>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+// Pager is "13-24 of 181" and the previous and next buttons around "2 / 16", in one group.
+export function Pager({ offset, limit, total, onChange }: { offset: number; limit: number; total: number; onChange: (offset: number) => void }) {
+  const { t } = useT();
+  if (total <= limit) return null;
+  const page = Math.floor(offset / limit) + 1;
+  const pages = Math.ceil(total / limit);
+  return (
+    <div className="flex items-center gap-3 text-ink-2">
+      <span>{t("pager.range", { from: offset + 1, to: Math.min(total, offset + limit), total })}</span>
+      <div className="flex items-center">
+        <button className="btn btn-sm btn-icon" disabled={page <= 1} onClick={() => onChange(offset - limit)} aria-label={t("pager.prev")} title={t("pager.prev")}>
+          <ChevronLeft size={14} />
+        </button>
+        <span className="mono px-2" title={t("pager.page", { page, pages })}>
+          {page} / {pages}
+        </span>
+        <button className="btn btn-sm btn-icon" disabled={page >= pages} onClick={() => onChange(offset + limit)} aria-label={t("pager.next")} title={t("pager.next")}>
+          <ChevronRight size={14} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// problemText is what to tell a person about an error: the page's own words for its code,
+// with what is in the way when the server named it.
+export function useProblemText() {
+  const { t } = useT();
+  return (err: unknown): string => {
+    if (!(err instanceof ApiError)) return t("error.internal");
+    const key = `error.${err.code}`;
+    const text = t(key);
+    // A code without words of its own falls back to the server's English detail.
+    return text === key ? err.problem.detail || t("error.internal") : text;
+  };
+}
+
+// ErrorNote shows an error where the thing would have been, with a way to try again.
+export function ErrorNote({ error, retry }: { error: unknown; retry?: () => void }) {
+  const { t } = useT();
+  const text = useProblemText()(error);
+  const blockers = error instanceof ApiError ? error.problem.blockers : undefined;
+  return (
+    <div className="flex items-start gap-3 rounded-xs border border-line bg-panel px-4 py-3">
+      <span className="dot dot-bad mt-1.5" />
+      <div className="min-w-0 flex-1">
+        <div>{text}</div>
+        {blockers && blockers.length > 0 && <Blockers blockers={blockers} />}
+      </div>
+      {retry && (
+        <button className="btn btn-sm" onClick={retry}>
+          {t("action.retry")}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// Blockers lists what is in the way, each a link to it.
+export function Blockers({ blockers }: { blockers: { entity: string; id: number; name: string }[] }) {
+  const { t } = useT();
+  const href = (b: { entity: string; id: number }) =>
+    b.entity === "device" ? `/devices/${b.id}` : b.entity === "rack" ? `/racks/${b.id}` : b.entity === "room" ? `/plan/${b.id}` : undefined;
+  return (
+    <div className="mt-1 text-ink-2">
+      {t("error.in_use.blockers")}{" "}
+      {blockers.map((b, i) => {
+        const h = href(b);
+        return (
+          <span key={`${b.entity}${b.id}`}>
+            {i > 0 && ", "}
+            {h ? (
+              <Link className="underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]" to={h}>
+                {b.name}
+              </Link>
+            ) : (
+              b.name
+            )}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+// Empty is what a list shows with nothing in it: what to do next, not a lesson.
+export function Empty({ title, action }: { title: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
+      <div className="text-ink-2">{title}</div>
+      {action}
+    </div>
+  );
+}
+
+// Bar is a share of a whole, drawn; the number is written beside it.
+export function Bar({ parts, total }: { parts: { value: number; className: string; label: string }[]; total: number }) {
+  return (
+    <div className="flex h-2 w-full overflow-hidden rounded-xs bg-[var(--hover)]">
+      {parts.map((p) =>
+        p.value > 0 ? (
+          <div
+            key={p.label}
+            title={`${p.label}: ${p.value}`}
+            className={`${p.className} h-full origin-left [animation:grow_500ms_ease-out]`}
+            style={{ width: `${(100 * p.value) / Math.max(1, total)}%` }}
+          />
+        ) : null,
+      )}
+    </div>
+  );
+}

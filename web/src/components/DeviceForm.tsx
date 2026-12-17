@@ -1,0 +1,311 @@
+// The device form, in a side sheet: used to add a device and to edit one. Sections follow what
+// a person fills in order: what it is, where it is, how dcimsum reaches it, and what is on the
+// label.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { ApiError, api, call, ifMatch, type S } from "../api/client";
+import { useT } from "../i18n";
+import { ErrorNote, Status } from "./Bits";
+import { Combo, Field, Segmented, TagInput, Toggle, type Option } from "./Fields";
+import { Dialog, Sheet, useToast } from "./Layer";
+
+type In = S["DeviceInput"];
+const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
+const kinds = ["server", "switch", "storage", "pdu", "patch_panel", "other"] as const;
+
+export const blankDevice = (): In => ({
+  name: "",
+  kind: "server",
+  status: "active",
+  role_id: null,
+  tags: [],
+  description: "",
+  rack_id: null,
+  position_u: null,
+  height_u: 1,
+  face: "front",
+  full_depth: true,
+  bay: "full",
+  host_ip: null,
+  ssh_port: 22,
+  access_path_id: null,
+  bmc_address: null,
+  bmc_protocol: "auto",
+  bmc_tls: "pin",
+  bmc_access_path_id: null,
+  collect_enabled: true,
+  collect_interval_min: null,
+  recorded_manufacturer: "",
+  recorded_model: "",
+  recorded_serial: "",
+  recorded_hostname: "",
+  asset_tag: "",
+});
+
+export function inputOf(d: S["Device"]): In {
+  const b = blankDevice();
+  const out = { ...b } as Record<string, unknown>;
+  for (const k of Object.keys(b)) out[k] = (d as unknown as Record<string, unknown>)[k] ?? (b as unknown as Record<string, unknown>)[k];
+  return out as In;
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="border-b border-line pb-5 last:border-b-0 [&+&]:pt-5">
+      <h2 className="mb-3">{title}</h2>
+      <div className="grid grid-cols-2 gap-x-4 gap-y-4">{children}</div>
+    </section>
+  );
+}
+
+export function DeviceForm({ device, onClose, onSaved }: { device?: S["Device"]; onClose: () => void; onSaved?: (id: number) => void }) {
+  const { t } = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [f, setF] = useState<In>(() => (device ? inputOf(device) : blankDevice()));
+  const [err, setErr] = useState<ApiError | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [force, setForce] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  // The version the change is made from; "keep my changes" after a conflict moves it to the
+  // newest one, so the next save replaces that.
+  const [base, setBase] = useState(device?.version ?? 0);
+  const dirty = JSON.stringify(f) !== JSON.stringify(device ? inputOf(device) : blankDevice());
+  const [leaving, setLeaving] = useState(false);
+
+  const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) });
+  const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
+  const paths = useQuery({ queryKey: ["access-paths"], queryFn: () => call(api.GET("/access-paths")) });
+
+  const set = <K extends keyof In>(k: K, v: In[K]) => setF((x) => ({ ...x, [k]: v }));
+  const text = (k: keyof In) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => set(k, e.target.value as never);
+  const nullable = (k: keyof In) => (e: React.ChangeEvent<HTMLInputElement>) => set(k, (e.target.value.trim() || null) as never);
+  const num = (k: keyof In) => (e: React.ChangeEvent<HTMLInputElement>) => set(k, (e.target.value === "" ? null : Number(e.target.value)) as never);
+  const fe = (name: string) => {
+    const p = err?.field(name);
+    if (!p) return undefined;
+    const key = `error.${p.code}`;
+    const w = t(key);
+    return w === key ? p.message : w;
+  };
+
+  const rackOptions: Option<number | null>[] = [
+    { value: null, label: t("device.no_rack") },
+    ...(racks.data?.items ?? []).map((r) => ({ value: r.id, label: `${r.name}`, text: `${r.name} ${r.room_name}`, hint: r.room_name })),
+  ];
+  const roleOptions: Option<number | null>[] = [{ value: null, label: t("device.no_role") }, ...(roles.data?.items ?? []).map((r) => ({ value: r.id, label: r.name }))];
+  const pathOptions: Option<number | null>[] = [{ value: null, label: t("device.direct") }, ...(paths.data?.items ?? []).map((p) => ({ value: p.id, label: p.name }))];
+
+  const save = async (from = base) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const body = { ...f, name: f.name.trim(), position_u: f.rack_id ? f.position_u : null };
+      let id: number;
+      if (device) {
+        await call(api.PUT("/devices/{id}", { params: { path: { id: device.id }, query: { force } }, body, headers: ifMatch(from) }));
+        id = device.id;
+        toast(t("device.saved"));
+      } else {
+        const d = await call(api.POST("/devices", { params: { query: { force } }, body }));
+        id = d.id;
+        toast(t("device.created"));
+      }
+      qc.invalidateQueries({ queryKey: ["devices"] });
+      qc.invalidateQueries({ queryKey: ["device", id] });
+      qc.invalidateQueries({ queryKey: ["racks"] });
+      qc.invalidateQueries({ queryKey: ["overview"] });
+      onSaved?.(id);
+      onClose();
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "version_conflict") setConflict(true);
+      setErr(e instanceof ApiError ? e : null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const close = () => (dirty ? setLeaving(true) : onClose());
+  const overlap = err?.problem.fields?.some((x) => x.code === "overlap");
+  const general = err && !err.problem.fields?.length && err.code !== "version_conflict" ? err : null;
+
+  return (
+    <Sheet
+      title={device ? device.name : t("devices.add")}
+      onClose={close}
+      width={560}
+      footer={
+        <>
+          {overlap && <Toggle checked={force} onChange={setForce} label={t("device.force")} />}
+          <span className="flex-1" />
+          <button className="btn" onClick={close}>
+            {t("action.cancel")}
+          </button>
+          <button className="btn btn-primary" disabled={busy || !f.name.trim()} onClick={() => save()}>
+            {busy ? t("action.saving") : device ? t("action.save") : t("action.create")}
+          </button>
+        </>
+      }
+    >
+      {general && (
+        <div className="mb-4">
+          <ErrorNote error={general} />
+        </div>
+      )}
+      <Section title={t("device.section.identity")}>
+        <Field label={t("device.name")} error={fe("name")} className="col-span-2">
+          {(id) => <input id={id} className="field" autoFocus={!device} value={f.name} onChange={text("name")} aria-invalid={!!fe("name")} />}
+        </Field>
+        <Field label={t("device.kind")}>
+          {(id) => <Combo id={id} value={f.kind} onChange={(v) => set("kind", v)} options={kinds.map((k) => ({ value: k, label: t(`kind.${k}`) }))} />}
+        </Field>
+        <Field label={t("device.status")}>
+          {(id) => <Combo id={id} value={f.status} onChange={(v) => set("status", v)} options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))} />}
+        </Field>
+        <Field label={t("device.role")}>
+          {(id) => <Combo id={id} value={f.role_id ?? null} onChange={(v) => set("role_id", v)} options={roleOptions} />}
+        </Field>
+        <Field label={t("device.tags")} hint={t("device.tags.hint")}>
+          {(id) => <TagInput id={id} value={f.tags ?? []} onChange={(v) => set("tags", v)} />}
+        </Field>
+      </Section>
+
+      <Section title={t("device.section.place")}>
+        <Field label={t("device.rack")} className="col-span-2">
+          {(id) => <Combo id={id} value={f.rack_id ?? null} onChange={(v) => set("rack_id", v)} options={rackOptions} />}
+        </Field>
+        <Field label={t("device.position")} error={fe("position_u")}>
+          {(id) => (
+            <input id={id} className="field mono" type="number" min={1} disabled={!f.rack_id} value={f.position_u ?? ""} onChange={num("position_u")} aria-invalid={!!fe("position_u")} />
+          )}
+        </Field>
+        <Field label={t("device.height")} error={fe("height_u")}>
+          {(id) => (
+            <div className="flex items-center gap-2">
+              <input id={id} className="field mono" type="number" min={0} max={60} value={f.height_u} onChange={(e) => set("height_u", Number(e.target.value))} />
+              <span className="text-ink-3">{t("device.height.unit")}</span>
+            </div>
+          )}
+        </Field>
+        <Field label={t("device.face")}>
+          {() => <Segmented value={f.face} onChange={(v) => set("face", v)} options={(["front", "rear"] as const).map((v) => ({ value: v, label: t(`device.face.${v}`) }))} />}
+        </Field>
+        <Field label={t("device.bay")}>
+          {() => <Segmented value={f.bay} onChange={(v) => set("bay", v)} options={(["full", "left", "right"] as const).map((v) => ({ value: v, label: t(`device.bay.${v}`) }))} />}
+        </Field>
+        <Field label={t("device.full_depth")} hint={t("device.full_depth.hint")} className="col-span-2">
+          {(id) => <Toggle id={id} checked={f.full_depth} onChange={(v) => set("full_depth", v)} />}
+        </Field>
+      </Section>
+
+      <Section title={t("device.section.collect")}>
+        <Field label={t("device.collect_enabled")} className="col-span-2">
+          {(id) => <Toggle id={id} checked={f.collect_enabled} onChange={(v) => set("collect_enabled", v)} />}
+        </Field>
+        <Field label={t("device.host_ip")} hint={t("device.host_ip.hint")} error={fe("host_ip")}>
+          {(id) => <input id={id} className="field mono" spellCheck={false} value={f.host_ip ?? ""} onChange={nullable("host_ip")} aria-invalid={!!fe("host_ip")} />}
+        </Field>
+        <Field label={t("device.ssh_port")} error={fe("ssh_port")}>
+          {(id) => <input id={id} className="field mono" type="number" min={1} max={65535} value={f.ssh_port} onChange={(e) => set("ssh_port", Number(e.target.value))} />}
+        </Field>
+        <Field label={t("device.access_path")} className="col-span-2">
+          {(id) => <Combo id={id} value={f.access_path_id ?? null} onChange={(v) => set("access_path_id", v)} options={pathOptions} />}
+        </Field>
+        <Field label={t("device.bmc_address")} error={fe("bmc_address")}>
+          {(id) => <input id={id} className="field mono" spellCheck={false} value={f.bmc_address ?? ""} onChange={nullable("bmc_address")} aria-invalid={!!fe("bmc_address")} />}
+        </Field>
+        <Field label={t("device.bmc_protocol")}>
+          {(id) => (
+            <Combo
+              id={id}
+              value={f.bmc_protocol}
+              onChange={(v) => set("bmc_protocol", v)}
+              options={[
+                { value: "auto", label: t("device.bmc_protocol.auto") },
+                { value: "redfish", label: "Redfish" },
+                { value: "ipmi", label: "IPMI" },
+                { value: "none", label: t("device.bmc_protocol.none") },
+              ]}
+            />
+          )}
+        </Field>
+        <Field label={t("device.bmc_tls")}>
+          {(id) => <Combo id={id} value={f.bmc_tls} onChange={(v) => set("bmc_tls", v)} options={(["pin", "verify", "insecure"] as const).map((v) => ({ value: v, label: t(`device.bmc_tls.${v}`) }))} />}
+        </Field>
+        <Field label={t("device.interval")}>
+          {(id) => (
+            <div className="flex items-center gap-2">
+              <input id={id} className="field mono" type="number" min={5} placeholder={t("device.interval.default")} value={f.collect_interval_min ?? ""} onChange={num("collect_interval_min")} />
+              <span className="text-ink-3">{t("device.interval.min")}</span>
+            </div>
+          )}
+        </Field>
+      </Section>
+
+      <Section title={t("device.section.record")}>
+        <Field label={t("device.manufacturer")}>{(id) => <input id={id} className="field" value={f.recorded_manufacturer ?? ""} onChange={text("recorded_manufacturer")} />}</Field>
+        <Field label={t("device.model")}>{(id) => <input id={id} className="field" value={f.recorded_model ?? ""} onChange={text("recorded_model")} />}</Field>
+        <Field label={t("device.serial")}>{(id) => <input id={id} className="field mono" value={f.recorded_serial ?? ""} onChange={text("recorded_serial")} />}</Field>
+        <Field label={t("device.hostname")}>{(id) => <input id={id} className="field mono" value={f.recorded_hostname ?? ""} onChange={text("recorded_hostname")} />}</Field>
+        <Field label={t("device.asset_tag")}>{(id) => <input id={id} className="field mono" value={f.asset_tag ?? ""} onChange={text("asset_tag")} />}</Field>
+        <Field label={t("device.description")} className="col-span-2">
+          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={text("description")} />}
+        </Field>
+      </Section>
+
+      {leaving && (
+        <Dialog
+          title={t("unsaved.title")}
+          onClose={() => setLeaving(false)}
+          actions={
+            <>
+              <button className="btn" onClick={() => setLeaving(false)} autoFocus>
+                {t("unsaved.stay")}
+              </button>
+              <button className="btn btn-primary btn-danger" onClick={onClose}>
+                {t("unsaved.leave")}
+              </button>
+            </>
+          }
+        >
+          {t("unsaved.body")}
+        </Dialog>
+      )}
+      {conflict && (
+        <Dialog
+          title={t("conflict.title")}
+          onClose={() => setConflict(false)}
+          actions={
+            <>
+              <button
+                className="btn"
+                onClick={() => {
+                  qc.invalidateQueries({ queryKey: ["device", device?.id] });
+                  onClose();
+                }}
+              >
+                {t("action.take_theirs")}
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={async () => {
+                  // Keep what was typed, on top of the newest version.
+                  const cur = err?.problem.current as S["Device"] | undefined;
+                  setConflict(false);
+                  if (cur) {
+                    setBase(cur.version);
+                    await save(cur.version);
+                  }
+                }}
+              >
+                {t("action.keep_mine")}
+              </button>
+            </>
+          }
+        >
+          {t("conflict.body")}
+        </Dialog>
+      )}
+    </Sheet>
+  );
+}

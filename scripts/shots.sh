@@ -1,0 +1,35 @@
+#!/bin/sh
+# Take screenshots of the web app as a person meets it: build the binary with the embedded
+# pages, start it with an empty data folder in a throwaway container, walk through the first
+# run in a real browser, fill in some data through the API, and photograph the pages at the
+# widths, themes and languages asked for. Nothing of this machine is mounted; the pictures come
+# back as a tar on stdout.
+#
+#   scripts/shots.sh OUT_DIR [filter]     filter is a substring of the shot names to keep
+#
+# Run scripts/web.sh build first: the binary embeds whatever is in internal/webui/dist.
+set -eu
+cd "$(dirname "$0")/.."
+out=${1:?usage: scripts/shots.sh OUT_DIR [filter]}
+mkdir -p "$out"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# The binary, built in a throwaway Go container and passed back on stdout.
+ALSO=internal/webui/dist scripts/throwaway.sh sh -c \
+  'CGO_ENABLED=0 go build -trimpath -o /tmp/dcimsum ./cmd/dcimsum >&2 && cat /tmp/dcimsum' > "$work/dcimsum"
+chmod +x "$work/dcimsum"
+cp test/ui/shots.mjs "$work/"
+
+tar -c -C "$work" dcimsum shots.mjs | docker run --rm -i \
+  --security-opt no-new-privileges --memory 4g --pids-limit 4096 --ipc=host \
+  -v dcimsum-npm-cache:/root/.npm -e DCIMSUM_THROWAWAY=1 -e FILTER="${2-}" \
+  mcr.microsoft.com/playwright:v1.60.0-noble sh -c '
+    set -e
+    mkdir /w && cd /w && tar -x
+    npm init -y >/dev/null 2>&1 && npm install --no-audit --no-fund playwright@1.60.0 >&2
+    ./dcimsum serve --data /w/data --listen 127.0.0.1:8740 --log-level warn >/w/server.log 2>&1 &
+    node shots.mjs >&2 || { cat /w/server.log >&2; exit 1; }
+    tar -c -C /w/shots .
+  ' | tar -x -C "$out"
+echo "shots: $(ls "$out" | wc -l) pictures in $out" >&2

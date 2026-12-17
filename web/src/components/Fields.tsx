@@ -1,0 +1,289 @@
+// Form parts. One look for every field; the browser's own select is not used anywhere.
+import { Check, ChevronDown, X } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useT } from "../i18n";
+
+// Field is a label, the control, and a hint or an error under it.
+export function Field({
+  label,
+  hint,
+  error,
+  optional,
+  children,
+  className = "",
+}: {
+  label: ReactNode;
+  hint?: ReactNode;
+  error?: string;
+  optional?: boolean;
+  children: (id: string) => ReactNode;
+  className?: string;
+}) {
+  const id = useId();
+  const { t } = useT();
+  return (
+    <div className={className}>
+      <label className="label" htmlFor={id}>
+        {label}
+        {optional && <span className="ml-1.5 font-normal text-ink-3">{t("optional")}</span>}
+      </label>
+      {children(id)}
+      {error ? <div className="error-text">{error}</div> : hint ? <div className="hint">{hint}</div> : null}
+    </div>
+  );
+}
+
+// Option is one choice of a Combo.
+export type Option<V> = { value: V; label: ReactNode; text?: string; hint?: ReactNode };
+
+// Combo is the dropdown: a button with the chosen label, and an opaque list under it that
+// works with the keyboard (arrows, Enter, Escape, typing a letter).
+export function Combo<V extends string | number | null>({
+  id,
+  value,
+  options,
+  onChange,
+  placeholder,
+  disabled,
+  className = "",
+  invalid,
+}: {
+  id?: string;
+  value: V;
+  options: Option<V>[];
+  onChange: (v: V) => void;
+  placeholder?: string;
+  disabled?: boolean;
+  className?: string;
+  invalid?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const [filter, setFilter] = useState("");
+  const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: 0, top: 0, width: 0, up: false });
+  const chosen = options.find((o) => o.value === value);
+  // A long list (time zones, racks) gets a filter field at its top.
+  const searchable = options.length > 12;
+  const shown = useMemo(() => {
+    const f = filter.trim().toLowerCase();
+    if (!f) return options;
+    return options.filter((o) => (o.text ?? String(o.label)).toLowerCase().includes(f));
+  }, [options, filter]);
+
+  useLayoutEffect(() => {
+    if (!open || !button.current) return;
+    const r = button.current.getBoundingClientRect();
+    // The list opens upwards when there is no room under the button.
+    const up = window.innerHeight - r.bottom < 260 && r.top > 260;
+    setPos({ left: r.left, top: up ? r.top - 4 : r.bottom + 4, width: r.width, up });
+    setActive(Math.max(0, options.findIndex((o) => o.value === value)));
+    setFilter("");
+  }, [open, options, value]);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (!list.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const away = () => setOpen(false);
+    window.addEventListener("mousedown", close);
+    window.addEventListener("resize", away);
+    window.addEventListener("scroll", away, true);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("resize", away);
+      window.removeEventListener("scroll", away, true);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    list.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [active, open]);
+
+  const pick = (i: number) => {
+    const o = shown[i];
+    if (o) onChange(o.value);
+    setOpen(false);
+    button.current?.focus();
+  };
+  const onKey = (e: React.KeyboardEvent) => {
+    if (!open && (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      setOpen(true);
+      return;
+    }
+    if (!open) return;
+    if (e.key === "ArrowDown") setActive((a) => Math.min(shown.length - 1, a + 1));
+    else if (e.key === "ArrowUp") setActive((a) => Math.max(0, a - 1));
+    else if (e.key === "Enter") pick(active);
+    else if (e.key === "Escape") {
+      setOpen(false);
+      button.current?.focus();
+    } else if (searchable) return;
+    else if (e.key.length === 1) {
+      const i = options.findIndex((o) => (o.text ?? String(o.label)).toLowerCase().startsWith(e.key.toLowerCase()));
+      if (i >= 0) setActive(i);
+      return;
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  return (
+    <>
+      <button
+        id={id}
+        ref={button}
+        type="button"
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-invalid={invalid || undefined}
+        className={`field flex items-center gap-2 text-left ${className}`}
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={onKey}
+      >
+        <span className={`min-w-0 flex-1 truncate ${chosen ? "" : "text-ink-3"}`}>{chosen ? chosen.label : placeholder}</span>
+        <ChevronDown size={14} className="flex-none text-ink-3" />
+      </button>
+      {open &&
+        createPortal(
+          <div
+            ref={list}
+            role="listbox"
+            className="panel fixed z-[80] flex max-h-[300px] flex-col [animation:pop-in_120ms_ease-out]"
+            style={{
+              left: pos.left,
+              top: pos.up ? undefined : pos.top,
+              bottom: pos.up ? window.innerHeight - pos.top : undefined,
+              minWidth: pos.width,
+              boxShadow: "var(--shadow)",
+            }}
+          >
+            {searchable && (
+              <div className="border-b border-line p-1.5">
+                <input
+                  autoFocus
+                  className="field h-7"
+                  value={filter}
+                  onChange={(e) => {
+                    setFilter(e.target.value);
+                    setActive(0);
+                  }}
+                  onKeyDown={onKey}
+                />
+              </div>
+            )}
+            <div className="min-h-0 flex-1 overflow-y-auto py-1">
+            {shown.map((o, i) => (
+              <div
+                key={String(o.value)}
+                data-i={i}
+                role="option"
+                aria-selected={o.value === value}
+                className={`flex h-8 cursor-default items-center gap-2 px-2.5 ${i === active ? "bg-[var(--hover)]" : ""}`}
+                onMouseEnter={() => setActive(i)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick(i)}
+              >
+                <Check size={14} className={o.value === value ? "text-accent" : "invisible"} />
+                <span className="flex-1 truncate">{o.label}</span>
+                {o.hint && <span className="text-xs text-ink-3">{o.hint}</span>}
+              </div>
+            ))}
+            </div>
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
+// Toggle is an on/off switch.
+export function Toggle({ checked, onChange, label, id }: { checked: boolean; onChange: (v: boolean) => void; label?: ReactNode; id?: string }) {
+  return (
+    <label className="inline-flex cursor-pointer items-center gap-2 select-none">
+      <button id={id} type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className="switch" />
+      {label && <span>{label}</span>}
+    </label>
+  );
+}
+
+// TagInput edits a list of short words: Enter or a comma adds one, Backspace on an empty field
+// takes the last one away.
+export function TagInput({ id, value, onChange, placeholder }: { id?: string; value: string[]; onChange: (v: string[]) => void; placeholder?: string }) {
+  const [text, setText] = useState("");
+  const add = () => {
+    const tags = text
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (tags.length) onChange([...value, ...tags.filter((x) => !value.includes(x))]);
+    setText("");
+  };
+  return (
+    <div className="field flex h-auto min-h-[30px] flex-wrap items-center gap-1 py-[4px]" onClick={(e) => (e.currentTarget.querySelector("input") as HTMLInputElement)?.focus()}>
+      {value.map((tag) => (
+        <span key={tag} className="tag gap-1">
+          {tag}
+          <button type="button" className="text-ink-3 hover:text-ink" onClick={() => onChange(value.filter((x) => x !== tag))} aria-label={`- ${tag}`}>
+            <X size={12} />
+          </button>
+        </span>
+      ))}
+      <input
+        id={id}
+        className="min-w-[80px] flex-1 bg-transparent outline-none placeholder:text-ink-3"
+        value={text}
+        placeholder={value.length ? "" : placeholder}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={add}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === ",") {
+            e.preventDefault();
+            add();
+          } else if (e.key === "Backspace" && !text && value.length) onChange(value.slice(0, -1));
+        }}
+      />
+    </div>
+  );
+}
+
+// Segmented picks one of a few, all visible: the chosen one has the underline.
+export function Segmented<V extends string>({ value, options, onChange }: { value: V; options: Option<V>[]; onChange: (v: V) => void }) {
+  return (
+    <div className="inline-flex items-center gap-3" role="radiogroup">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={o.value === value}
+          onClick={() => onChange(o.value)}
+          className={`h-7 border-b-2 px-0.5 transition-colors duration-150 ${o.value === value ? "border-[var(--ink)] text-ink" : "border-transparent text-ink-3 hover:text-ink-2"}`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// useDebounced is v, settled for ms: a search box does not query on every key.
+export function useDebounced<T>(v: T, ms = 250): T {
+  const [d, setD] = useState(v);
+  useEffect(() => {
+    const t = setTimeout(() => setD(v), ms);
+    return () => clearTimeout(t);
+  }, [v, ms]);
+  return d;
+}
+
+// useOptions memoises a list of options built from data.
+export function useOptions<V>(build: () => Option<V>[], deps: unknown[]) {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(build, deps);
+}

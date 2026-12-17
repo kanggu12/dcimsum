@@ -1,0 +1,7 @@
+// Every area's words. A new page adds its file here.
+import common from "./common";
+import start from "./start";
+import devices from "./devices";
+import overview from "./overview";
+
+export const areas: { en: Record<string, string>; ko: Record<string, string> }[] = [common, start, devices, overview];
