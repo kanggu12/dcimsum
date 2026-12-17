@@ -1,0 +1,175 @@
+// Package settings is the list of what an admin can set for the whole installation, with each
+// setting's type, default and limits, and a cache that the rest of the server reads them from.
+//
+// Settings live in the database, not in a file, so that they are changed on the Settings page
+// and kept in backups; what must be known before the database opens (the data folder, the
+// address to listen on) is in the server's flags instead.
+package settings
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"sync/atomic"
+	"time"
+
+	"github.com/kanggu12/dcimsum/internal/store"
+)
+
+// Setting describes one setting.
+type Setting struct {
+	Key  string `json:"key"`
+	Type string `json:"type" enum:"integer,string,bool"`
+	// Default is the value when nobody has set one.
+	Default any `json:"default"`
+	// Min and Max bound an integer.
+	Min int64  `json:"min,omitempty"`
+	Max int64  `json:"max,omitempty"`
+	Doc string `json:"doc"`
+}
+
+// Catalog is every setting. A key that is not here cannot be set.
+var Catalog = []Setting{
+	{Key: "install.name", Type: "string", Default: "dcimsum", Doc: "The name of this installation, shown at the top of every page."},
+	{Key: "install.timezone", Type: "string", Default: "UTC", Doc: "The time zone times are shown in, as an IANA name like Asia/Seoul."},
+	{Key: "collect.enabled", Type: "bool", Default: true, Doc: "Collect from devices on a schedule. Collecting by hand works either way."},
+	{Key: "collect.ssh_interval_min", Type: "integer", Default: int64(360), Min: 5, Max: 10080, Doc: "Minutes between collections over SSH, for devices that do not set their own."},
+	{Key: "collect.bmc_status_interval_min", Type: "integer", Default: int64(5), Min: 1, Max: 1440, Doc: "Minutes between reads of power state and sensors from BMCs."},
+	{Key: "collect.bmc_full_interval_min", Type: "integer", Default: int64(1440), Min: 60, Max: 10080, Doc: "Minutes between full reads of BMCs (inventory, firmware, event log)."},
+	{Key: "collect.ssh_concurrency", Type: "integer", Default: int64(16), Min: 1, Max: 256, Doc: "Devices collected over SSH at the same time."},
+	{Key: "collect.bmc_concurrency", Type: "integer", Default: int64(32), Min: 1, Max: 512, Doc: "BMCs read at the same time."},
+	{Key: "retention.fact_changes_days", Type: "integer", Default: int64(365), Min: 7, Max: 3650, Doc: "Days the history of changed facts is kept."},
+	{Key: "retention.runs_days", Type: "integer", Default: int64(90), Min: 7, Max: 3650, Doc: "Days the record of collection runs is kept."},
+	{Key: "retention.audit_days", Type: "integer", Default: int64(730), Min: 30, Max: 3650, Doc: "Days the audit log is kept."},
+	{Key: "auth.session_days", Type: "integer", Default: int64(7), Min: 1, Max: 90, Doc: "Days a sign-in lasts without being used."},
+}
+
+// Lookup is the setting with a key.
+func Lookup(key string) (Setting, bool) {
+	for _, s := range Catalog {
+		if s.Key == key {
+			return s, true
+		}
+	}
+	return Setting{}, false
+}
+
+// Check reads a value sent for a setting and says what is wrong with it. The value comes back
+// as it is stored: JSON text.
+func Check(key string, value json.RawMessage) (string, error) {
+	s, ok := Lookup(key)
+	if !ok {
+		return "", fmt.Errorf("there is no setting %q", key)
+	}
+	switch s.Type {
+	case "integer":
+		var n int64
+		if err := json.Unmarshal(value, &n); err != nil {
+			return "", fmt.Errorf("%s is a whole number", key)
+		}
+		if n < s.Min || n > s.Max {
+			return "", fmt.Errorf("%s is from %d to %d", key, s.Min, s.Max)
+		}
+		return strconv.FormatInt(n, 10), nil
+	case "bool":
+		var b bool
+		if err := json.Unmarshal(value, &b); err != nil {
+			return "", fmt.Errorf("%s is true or false", key)
+		}
+		return strconv.FormatBool(b), nil
+	default:
+		var str string
+		if err := json.Unmarshal(value, &str); err != nil {
+			return "", fmt.Errorf("%s is text", key)
+		}
+		if len(str) > 200 {
+			return "", fmt.Errorf("%s is at most 200 characters", key)
+		}
+		if key == "install.timezone" {
+			if _, err := time.LoadLocation(str); err != nil || str == "" {
+				return "", fmt.Errorf("%s is not a time zone this server knows", str)
+			}
+		}
+		if key == "install.name" && str == "" {
+			return "", fmt.Errorf("%s cannot be empty", key)
+		}
+		b, _ := json.Marshal(str)
+		return string(b), nil
+	}
+}
+
+// Cache holds the settings as last read, for the parts of the server that read them often (the
+// collection schedule reads them every minute). Reload after every change.
+type Cache struct {
+	store *store.Store
+	vals  atomic.Pointer[map[string]string]
+}
+
+// NewCache makes a cache and reads the settings into it.
+func NewCache(ctx context.Context, s *store.Store) (*Cache, error) {
+	c := &Cache{store: s}
+	return c, c.Reload(ctx)
+}
+
+// Reload reads the settings again.
+func (c *Cache) Reload(ctx context.Context) error {
+	m, err := c.store.GetSettings(ctx, c.store.Read())
+	if err != nil {
+		return err
+	}
+	c.vals.Store(&m)
+	return nil
+}
+
+// raw is the stored JSON of a setting, or "" when it is not set.
+func (c *Cache) raw(key string) string {
+	if m := c.vals.Load(); m != nil {
+		return (*m)[key]
+	}
+	return ""
+}
+
+// Value is a setting's value, its default when it is not set or is stored wrong.
+func (c *Cache) Value(key string) any {
+	s, ok := Lookup(key)
+	if !ok {
+		return nil
+	}
+	raw := c.raw(key)
+	if raw == "" {
+		return s.Default
+	}
+	if _, err := Check(key, json.RawMessage(raw)); err != nil {
+		// A value stored by an older version with other limits falls back to the default
+		// rather than stopping the server.
+		return s.Default
+	}
+	var v any
+	json.Unmarshal([]byte(raw), &v)
+	if f, ok := v.(float64); ok {
+		return int64(f)
+	}
+	return v
+}
+
+// Int is an integer setting. def is used for a key that is not in the catalog, so that a part
+// of the server that asks for a setting this version does not have still works.
+func (c *Cache) Int(key string, def int) int {
+	if v, ok := c.Value(key).(int64); ok {
+		return int(v)
+	}
+	return def
+}
+
+// String is a text setting.
+func (c *Cache) String(key string) string {
+	v, _ := c.Value(key).(string)
+	return v
+}
+
+// Bool is a true-or-false setting.
+func (c *Cache) Bool(key string) bool {
+	v, _ := c.Value(key).(bool)
+	return v
+}
