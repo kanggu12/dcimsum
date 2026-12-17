@@ -77,3 +77,25 @@ func TestKeyFromEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSecretRoundTrip(t *testing.T) {
+	v, err := Load(filepath.Join(t.TempDir(), "secret.key"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := v.SealSecret(7, Secret{Secret: "key", Passphrase: "words"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := v.OpenSecret(7, sealed)
+	if err != nil || got.Secret != "key" || got.Passphrase != "words" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	// Under another credential's id it does not open.
+	if _, err := v.OpenSecret(8, sealed); err == nil {
+		t.Fatal("a secret opened under another id")
+	}
+	if got, err := v.OpenSecret(7, nil); err != nil || got.Secret != "" {
+		t.Fatalf("an empty secret: %+v, %v", got, err)
+	}
+}

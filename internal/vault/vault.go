@@ -13,6 +13,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -125,4 +126,38 @@ func (v *Vault) Open(id int64, sealed []byte) ([]byte, error) {
 		return nil, ErrKeyMismatch
 	}
 	return plain, nil
+}
+
+// Secret is what a credential keeps sealed: the password or private key, and for a key that is
+// itself encrypted, its passphrase. They are sealed together so that one cannot be swapped for
+// another credential's.
+type Secret struct {
+	// Secret is the password, the private key in PEM, or the SNMP community.
+	Secret string `json:"secret"`
+	// Passphrase opens an encrypted private key; empty for anything else.
+	Passphrase string `json:"passphrase,omitempty"`
+}
+
+// SealSecret seals a credential's secret for storing.
+func (v *Vault) SealSecret(id int64, s Secret) ([]byte, error) {
+	b, err := json.Marshal(s)
+	if err != nil {
+		return nil, err
+	}
+	return v.Seal(id, b)
+}
+
+// OpenSecret opens a stored secret. An empty stored value is a credential with no secret yet,
+// which is an empty Secret, not an error.
+func (v *Vault) OpenSecret(id int64, sealed []byte) (Secret, error) {
+	var s Secret
+	if len(sealed) == 0 {
+		return s, nil
+	}
+	b, err := v.Open(id, sealed)
+	if err != nil {
+		return s, err
+	}
+	err = json.Unmarshal(b, &s)
+	return s, err
 }
