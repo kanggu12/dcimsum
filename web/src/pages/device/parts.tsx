@@ -1,0 +1,243 @@
+// Parts the tabs of a device page share: what the page knows about the device, the queries of
+// what collection saw, the sections of a tab, and what a tab says when there is nothing to show.
+import { useQuery } from "@tanstack/react-query";
+import { RefreshCw } from "lucide-react";
+import { createContext, useContext, type ReactNode } from "react";
+import { Link } from "react-router";
+import { api, call, type S } from "../../api/client";
+import { ago, formatTime, useT } from "../../i18n";
+
+// What every tab of the page may need: the device, who is looking, and the page's actions.
+export type DeviceCtx = {
+  device: S["Device"];
+  me: S["Me"];
+  operator: boolean;
+  // collect starts a collection of this device; collecting is true while one runs.
+  collect: () => void;
+  collecting: boolean;
+  // collectOff is set when the server said it does not collect at all.
+  collectOff: boolean;
+  edit: () => void;
+  // enableCollect turns collection of this device on, for a device that has it off.
+  enableCollect: () => void;
+};
+const Ctx = createContext<DeviceCtx | null>(null);
+export const DeviceProvider = Ctx.Provider;
+export function useDevice(): DeviceCtx {
+  const c = useContext(Ctx);
+  if (!c) throw new Error("useDevice outside a device page");
+  return c;
+}
+
+// The queries of a device. Their keys start with "device", so an event about the device fetches
+// them again with the device itself.
+export function useFacts(id: number) {
+  return useQuery({ queryKey: ["device", id, "facts"], queryFn: () => call(api.GET("/devices/{id}/facts", { params: { path: { id } } })) });
+}
+export function useRuns(id: number) {
+  return useQuery({ queryKey: ["device", id, "runs"], queryFn: () => call(api.GET("/devices/{id}/runs", { params: { path: { id }, query: { limit: 100 } } })) });
+}
+
+// Section is one part of a tab: its title on the left on a wide screen, above on a narrow one.
+// Sections follow each other in one panel, a hairline between them.
+export function Section({ title, extra, children, id }: { title: ReactNode; extra?: ReactNode; children: ReactNode; id?: string }) {
+  return (
+    <section id={id} className="border-t border-line px-4 py-4 first:border-t-0 sm:px-5 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-6">
+      <div className="mb-3 lg:mb-0">
+        <h2>{title}</h2>
+        {extra && <div className="mt-0.5 text-ink-3">{extra}</div>}
+      </div>
+      <div className="min-w-0">{children}</div>
+    </section>
+  );
+}
+
+// Pairs is a list of names and values, in as many columns as the width allows.
+export function Pairs({ items, wide }: { items: { key: string; label: ReactNode; value: ReactNode; title?: string }[]; wide?: boolean }) {
+  return (
+    <dl className={`grid gap-x-8 gap-y-2 ${wide ? "md:grid-cols-2 2xl:grid-cols-3" : ""}`}>
+      {items.map((it) => (
+        <div key={it.key} className="grid grid-cols-[minmax(110px,32%)_minmax(0,1fr)] items-baseline gap-3">
+          <dt className="text-ink-3">{it.label}</dt>
+          <dd className="min-w-0 break-words" title={it.title}>
+            {it.value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+// Outcome is the result of a run as a light and a word.
+export function Outcome({ outcome, className = "" }: { outcome: string | null | undefined; className?: string }) {
+  const { t } = useT();
+  const o = outcome || "running";
+  const dot = o === "ok" ? "dot-ok" : o === "partial" ? "dot-warn" : o === "failed" ? "dot-bad" : "dot-info";
+  return (
+    <span className={`inline-flex items-center gap-2 ${className}`}>
+      <span className={`dot ${dot}`} />
+      {t(`collect.outcome.${o}`)}
+    </span>
+  );
+}
+
+// errorText is a failure's class in words; a class without words shows as it is.
+export function useErrorText() {
+  const { t } = useT();
+  return (cls: string) => {
+    if (!cls) return "";
+    const k = `collect.error.${cls}`;
+    const v = t(k);
+    return v === k ? cls : v;
+  };
+}
+
+// The classes of failure that a person fixes on the access pages, not on the device.
+const accessClasses = new Set(["auth", "not_configured", "permission", "host_key_changed", "tls_pin_changed"]);
+
+// Since is a time as "3 h ago", with the clock time on hover.
+export function Since({ at, className = "" }: { at: string | null | undefined; className?: string }) {
+  const ctx = useT();
+  if (!at) return null;
+  return (
+    <time dateTime={at} title={formatTime(ctx, at, "long")} className={className}>
+      {ago(ctx, at)}
+    </time>
+  );
+}
+
+// lastRun is the newest finished run of a source ("ssh", or "bmc" for Redfish and IPMI).
+export function lastRun(runs: S["Run"][] | undefined, source: "ssh" | "bmc") {
+  return runs?.find((r) => (source === "ssh" ? r.source === "ssh" : r.source !== "ssh") && r.finished_at);
+}
+
+// The state of collection of one source of a device, as the empty state of a tab tells it.
+export type CollectStateKind = "off" | "no_address" | "no_bmc" | "never" | "failed" | "ok";
+
+export function collectState(d: S["Device"], source: "ssh" | "bmc" | "any"): CollectStateKind {
+  if (!d.collect_enabled) return "off";
+  const o = d.observed;
+  const hasSSH = !!d.host_ip;
+  const hasBMC = !!d.bmc_address && d.bmc_protocol !== "none";
+  if (source === "ssh" && !hasSSH) return "no_address";
+  if (source === "bmc" && !hasBMC) return "no_bmc";
+  if (source === "any" && !hasSSH && !hasBMC) return "no_address";
+  if (source === "any") {
+    // The operating system gives most of what a tab of everything shows: its failure is the
+    // reason the tab is empty even when the BMC answered.
+    if (!o.last_ssh_at && !o.last_bmc_at) return "never";
+    if (o.last_ssh_at && o.last_ssh === "failed") return "failed";
+    if (!o.last_ssh_at && o.last_bmc === "failed") return "failed";
+    return "ok";
+  }
+  const [outcome, at] = source === "ssh" ? [o.last_ssh, o.last_ssh_at] : [o.last_bmc, o.last_bmc_at];
+  if (!at) return "never";
+  return outcome === "failed" ? "failed" : "ok";
+}
+
+// CollectState is what a tab shows when collection has nothing for it: never collected, not
+// collected at all, nothing to reach the device by, or the last try failed and why. Each says
+// what to do next.
+export function CollectState({ source, runs, compact }: { source: "ssh" | "bmc" | "any"; runs?: S["Run"][]; compact?: boolean }) {
+  const { t } = useT();
+  const { device: d, operator, collect, collecting, collectOff, edit, enableCollect } = useDevice();
+  const errorText = useErrorText();
+  const state = collectState(d, source);
+  const run = source === "any" ? lastRun(runs, "ssh") ?? lastRun(runs, "bmc") : lastRun(runs, source);
+  const cls = run?.error_class || (source === "bmc" ? d.observed.last_bmc_error : d.observed.last_ssh_error || d.observed.last_bmc_error);
+
+  let title: ReactNode;
+  let body: ReactNode = null;
+  let tone = "dot-info";
+  const actions: ReactNode[] = [];
+  const collectButton = operator && (
+    <button key="collect" className="btn" disabled={collecting || collectOff} onClick={collect}>
+      <RefreshCw size={14} /> {collecting ? t("detail.collecting") : t("detail.collect")}
+    </button>
+  );
+  const accessLink = operator && (
+    <Link key="access" to="/access" className="btn btn-quiet">
+      {t("detail.state.access")}
+    </Link>
+  );
+  switch (state) {
+    case "off":
+      title = t("detail.state.off");
+      tone = "";
+      if (operator)
+        actions.push(
+          <button key="on" className="btn" onClick={enableCollect}>
+            {t("detail.state.turn_on")}
+          </button>,
+        );
+      break;
+    case "no_address":
+    case "no_bmc":
+      title = t(`detail.state.${state}${source === "any" ? "_any" : ""}`);
+      tone = "";
+      if (operator)
+        actions.push(
+          <button key="edit" className="btn" onClick={edit}>
+            {t("action.edit")}
+          </button>,
+        );
+      break;
+    case "never":
+      title = t("detail.state.never");
+      body = t(`detail.state.never.${source}`);
+      actions.push(collectButton, accessLink);
+      break;
+    case "failed":
+      title = t("detail.state.failed", { reason: errorText(cls) });
+      tone = "dot-bad";
+      body = run && (
+        <>
+          {run.error_detail && <span className="mono block break-all text-ink-2">{run.error_detail}</span>}
+          <Since at={run.finished_at} className="text-ink-3" />
+        </>
+      );
+      actions.push(collectButton);
+      if (accessClasses.has(cls)) actions.push(accessLink);
+      break;
+    default:
+      title = t("detail.state.nothing");
+  }
+  if (collectOff && (state === "never" || state === "failed")) body = t("detail.state.server_off");
+  // Compact is the state inside a section of a tab that has other sections: it lines up with
+  // them instead of standing in the middle.
+  return (
+    <div className={compact ? "flex flex-col items-start gap-3" : "flex flex-col items-center gap-3 px-6 py-14 text-center"}>
+      <div className="flex max-w-[60ch] items-start gap-2.5 text-left">
+        {tone && <span className={`dot ${tone} mt-1.5`} />}
+        <div>
+          <div className="font-medium">{title}</div>
+          {body && <div className="mt-1 text-ink-2">{body}</div>}
+        </div>
+      </div>
+      {actions.some(Boolean) && <div className={`flex flex-wrap gap-2 ${compact ? "" : "justify-center"}`}>{actions}</div>}
+    </div>
+  );
+}
+
+// StaleNote is the line above values that are older than the last try: the newest run failed,
+// so what is shown is what an earlier run saw.
+export function StaleNote({ source, runs }: { source: "ssh" | "bmc"; runs?: S["Run"][] }) {
+  const { t } = useT();
+  const errorText = useErrorText();
+  const { device: d } = useDevice();
+  const failed = source === "ssh" ? d.observed.last_ssh === "failed" : d.observed.last_bmc === "failed";
+  if (!failed) return null;
+  const run = lastRun(runs, source);
+  const cls = run?.error_class || (source === "ssh" ? d.observed.last_ssh_error : d.observed.last_bmc_error);
+  return (
+    <div className="flex items-start gap-2.5 border-b border-line px-4 py-2.5 sm:px-5">
+      <span className="dot dot-bad mt-1.5" />
+      <span className="min-w-0 flex-1 text-ink-2">
+        {t(`detail.stale.${source}`, { reason: errorText(cls) })} <Since at={run?.finished_at ?? (source === "ssh" ? d.observed.last_ssh_at : d.observed.last_bmc_at)} className="text-ink-3" />
+      </span>
+    </div>
+  );
+}
+
+// Dash is the mark of a value that is not there, quieter than the values around it.
+export const Dash = () => <span className="text-ink-3">-</span>;

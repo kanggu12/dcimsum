@@ -1,0 +1,114 @@
+// The hardware and BMC tabs: facts by their group in the catalog, with the empty state of
+// collection when there are none yet.
+import type { ReactNode } from "react";
+import { ErrorNote } from "../../components/Bits";
+import { useT } from "../../i18n";
+import { driftByFact } from "../../lib/drift";
+import { hardwareGroups, toneOf, useCatalog, valueText, withUnit } from "../../lib/facts";
+import { FactSections, Toned } from "./Facts";
+import { CollectState, Outcome, Since, StaleNote, useDevice, useFacts, useRuns } from "./parts";
+
+// useTabData is what a tab of facts waits for: the facts, the runs and the catalog.
+function useTabData() {
+  const { device } = useDevice();
+  const facts = useFacts(device.id);
+  const runs = useRuns(device.id);
+  const catalog = useCatalog();
+  const error = facts.error || catalog.error;
+  const retry = () => (facts.refetch(), catalog.refetch());
+  return { facts: facts.data, runs: runs.data?.items, catalog: catalog.data, error, retry };
+}
+
+export function HardwareTab() {
+  const { facts, runs, catalog, error, retry } = useTabData();
+  if (error) return <ErrorNote error={error} retry={retry} />;
+  if (!facts || !catalog) return null;
+  const groups = new Set<string>(hardwareGroups);
+  const keys = new Set(catalog.filter((c) => groups.has(c.group)).map((c) => c.key));
+  const any = facts.facts.some((f) => keys.has(f.key)) || facts.missing.some((m) => keys.has(m.key));
+  return (
+    <div className="panel">
+      {!any ? (
+        <CollectState source="any" runs={runs} />
+      ) : (
+        <>
+          <StaleNote source="ssh" runs={runs} />
+          <FactSections groups={hardwareGroups} data={facts} catalog={catalog} drift={driftByFact(facts.drift, facts.facts)} />
+        </>
+      )}
+    </div>
+  );
+}
+
+// The BMC facts the top of the tab shows by name; the rest are drawn from the catalog.
+const headline = new Set(["bmc.power_state", "bmc.inlet_temp_c", "bmc.power_watts", "bmc.health"]);
+
+export function BmcTab() {
+  const { t, locale } = useT();
+  const { device: d } = useDevice();
+  const { facts, runs, catalog, error, retry } = useTabData();
+  if (error) return <ErrorNote error={error} retry={retry} />;
+  if (!facts || !catalog) return null;
+  const value = (k: string) => facts.facts.find((f) => f.key === k)?.value;
+  const any = facts.facts.some((f) => f.key.startsWith("bmc.")) || facts.missing.some((m) => m.key.startsWith("bmc."));
+  if (!any) {
+    return (
+      <div className="panel">
+        <CollectState source="bmc" runs={runs} />
+      </div>
+    );
+  }
+  // The BMC's health words (ok, warning, critical) in the page's language.
+  const power = value("bmc.power_state");
+  const inlet = value("bmc.inlet_temp_c");
+  const watts = value("bmc.power_watts");
+  const health = value("bmc.health");
+  const cells: [string, ReactNode][] = [
+    [
+      t("fact.bmc.power_state"),
+      power === "on" || power === "off" ? (
+        <span className="inline-flex items-center gap-2">
+          <span className={`dot ${power === "on" ? "dot-ok" : ""}`} />
+          {t(`power.${power}`)}
+        </span>
+      ) : (
+        <span className="text-ink-3">{t("power.unknown")}</span>
+      ),
+    ],
+    [t("fact.bmc.inlet_temp_c"), typeof inlet === "number" ? withUnit(locale, inlet, "celsius") : <span className="text-ink-3">-</span>],
+    [t("fact.bmc.power_watts"), typeof watts === "number" ? withUnit(locale, watts, "watts") : <span className="text-ink-3">-</span>],
+    [
+      t("fact.bmc.health"),
+      typeof health === "string" && health ? (
+        <Toned tone={toneOf("health", health)}>{valueText(health, "string", undefined, locale, t)}</Toned>
+      ) : (
+        <span className="text-ink-3">-</span>
+      ),
+    ],
+    [
+      t("device.last_bmc"),
+      d.observed.last_bmc_at ? (
+        <span className="flex flex-wrap items-center gap-x-2 text-[13px] font-normal">
+          <Outcome outcome={d.observed.last_bmc} />
+          <Since at={d.observed.last_bmc_at} className="text-ink-3" />
+        </span>
+      ) : (
+        <span className="text-[13px] font-normal text-ink-3">{t("detail.never")}</span>
+      ),
+    ],
+  ];
+  return (
+    <div className="panel">
+      <StaleNote source="bmc" runs={runs} />
+      <dl className="grid grid-cols-2 gap-px border-b border-line bg-[var(--line)] sm:grid-cols-5">
+        {cells.map(([label, v], i) => (
+          <div key={label} className={`bg-panel px-4 py-3 sm:px-5 ${i === cells.length - 1 ? "col-span-2 sm:col-span-1" : ""}`}>
+            <dt className="text-ink-3">{label}</dt>
+            <dd className="mt-1 text-[20px] leading-[28px] font-semibold tracking-tight tabular-nums">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <FactSections groups={["bmc"]} data={facts} catalog={catalog} skip={headline} splitTables />
+    </div>
+  );
+}

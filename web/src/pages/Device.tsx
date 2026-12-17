@@ -1,7 +1,279 @@
-// Placeholder until the page is built.
-import type { S } from "../api/client";
-import { PageHead } from "../components/Bits";
+// A device's own page: its name, lights and place at the top with what can be done to it, and
+// tabs for what it is (record beside what collection saw), its hardware, network, BMC, history
+// and the raw output collection read.
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight, RefreshCw, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link, Navigate, NavLink, useNavigate, useParams } from "react-router";
+import { ApiError, api, call, ifMatch, type S } from "../api/client";
+import { ErrorNote, PageHead, PowerDot, StatusDot, useProblemText } from "../components/Bits";
+import { DeviceForm, inputOf } from "../components/DeviceForm";
+import { Toggle } from "../components/Fields";
+import { can } from "../components/Header";
+import { Confirm, useToast } from "../components/Layer";
+import { useT } from "../i18n";
+import { BmcTab, HardwareTab } from "./device/FactTabs";
+import { HistoryTab } from "./device/HistoryTab";
+import { NetworkTab } from "./device/NetworkTab";
+import { OverviewTab } from "./device/OverviewTab";
+import { RawTab } from "./device/RawTab";
+import { DeviceProvider } from "./device/parts";
 
-export default function Device(_: { me: S["Me"] }) {
-  return <PageHead title="Device" />;
+const tabs = ["overview", "hardware", "network", "bmc", "history", "raw"] as const;
+type Tab = (typeof tabs)[number];
+
+// The states in which a job has stopped working.
+const ended = new Set(["done", "failed", "canceled", "interrupted"]);
+
+// The page starts afresh for each device: a collection followed on one is not shown on the next.
+export default function DevicePage({ me }: { me: S["Me"] }) {
+  const { id } = useParams();
+  return <DeviceView key={id} me={me} />;
+}
+
+function DeviceView({ me }: { me: S["Me"] }) {
+  const { t } = useT();
+  const params = useParams();
+  const id = Number(params.id);
+  const tab = (params.tab ?? "overview") as Tab;
+  const operator = can(me, "operator");
+  const qc = useQueryClient();
+  const toast = useToast();
+  const problem = useProblemText();
+  const nav = useNavigate();
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [jobID, setJobID] = useState<number | null>(null);
+  const [collectOff, setCollectOff] = useState(false);
+
+  const device = useQuery({
+    queryKey: ["device", id],
+    queryFn: () => call(api.GET("/devices/{id}", { params: { path: { id } } })),
+    enabled: id > 0,
+  });
+  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
+
+  // A collection started here is followed by its job, which events keep up to date.
+  const job = useQuery({
+    queryKey: ["job", jobID],
+    queryFn: () => call(api.GET("/jobs/{id}", { params: { path: { id: jobID! } } })),
+    enabled: jobID !== null,
+  });
+  const jobState = job.data?.state;
+  useEffect(() => {
+    if (!jobState || !ended.has(jobState)) return;
+    // Done: what it saw is fetched again, and the button can be pressed again.
+    qc.invalidateQueries({ queryKey: ["device", id] });
+    toast(jobState === "done" ? t("detail.collect.done") : t(`detail.collect.${jobState}`), jobState === "done" ? "ok" : "bad");
+    setJobID(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobState]);
+
+  const collect = useMutation({
+    mutationFn: () => call(api.POST("/collect", { body: { device_ids: [id] } })),
+    onSuccess: (r) => {
+      setJobID(r.job_id);
+      toast(t("detail.collect.started"));
+    },
+    onError: (e) => {
+      // 503 is a server that does not collect at all; the page then says so where it matters.
+      if (e instanceof ApiError && e.status === 503) {
+        setCollectOff(true);
+        toast(t("devices.collect.off"), "bad");
+      } else toast(problem(e), "bad");
+    },
+  });
+
+  const enable = useMutation({
+    mutationFn: (d: S["Device"]) => call(api.PUT("/devices/{id}", { params: { path: { id: d.id } }, body: { ...inputOf(d), collect_enabled: true }, headers: ifMatch(d.version) })),
+    onSuccess: (d) => {
+      qc.setQueryData(["device", id], d);
+      qc.invalidateQueries({ queryKey: ["devices"] });
+      toast(t("detail.collect.enabled"));
+    },
+    onError: (e) => {
+      // Someone saved the device in between: the page shows the newest, and nothing changed.
+      qc.invalidateQueries({ queryKey: ["device", id] });
+      toast(problem(e), "bad");
+    },
+  });
+
+  if (!(id > 0)) return <Navigate to="/devices" replace />;
+  if (device.error) {
+    return (
+      <div className="pt-6">
+        <ErrorNote error={device.error} retry={() => device.refetch()} />
+      </div>
+    );
+  }
+  const d = device.data;
+  if (!d) return null;
+  if (!tabs.includes(tab) || (tab === "raw" && !operator)) return <Navigate to={`/devices/${id}`} replace />;
+
+  const room = rooms.data?.items.find((r) => r.id === d.room_id);
+  const top = d.position_u != null && d.height_u > 1 ? d.position_u + d.height_u - 1 : null;
+  const units = d.position_u != null ? (top ? `U${d.position_u}-${top}` : `U${d.position_u}`) : "";
+
+  return (
+    <DeviceProvider
+      value={{
+        device: d,
+        me,
+        operator,
+        collect: () => collect.mutate(),
+        collecting: collect.isPending || jobID !== null,
+        collectOff,
+        edit: () => setEditing(true),
+        enableCollect: () => enable.mutate(d),
+      }}
+    >
+      <PageHead
+        title={
+          <span className="flex min-w-0 items-center gap-3" title={t(`status.${d.status}`)}>
+            <StatusDot status={d.status} />
+            <span className="truncate">{d.name}</span>
+          </span>
+        }
+        facts={
+          <>
+            <nav aria-label={t("detail.place")} className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+              {d.rack_id ? (
+                <>
+                  {room?.site_name && (
+                    <>
+                      <span>{room.site_name}</span>
+                      <ChevronRight size={13} className="text-ink-3" />
+                    </>
+                  )}
+                  {d.room_id && (
+                    <>
+                      <Link to={`/plan/${d.room_id}`} className="hover:text-ink hover:underline">
+                        {d.room_name}
+                      </Link>
+                      <ChevronRight size={13} className="text-ink-3" />
+                    </>
+                  )}
+                  <Link to={`/racks/${d.rack_id}`} className="mono text-ink hover:underline">
+                    {d.rack_name}
+                  </Link>
+                  {units && <span className="mono">{units}</span>}
+                </>
+              ) : (
+                <span className="text-ink-3">{t("device.no_rack")}</span>
+              )}
+            </nav>
+            {/* The light by the name is the status; the word is here. Power is what the BMC said. */}
+            <span>{t(`status.${d.status}`)}</span>
+            {(d.observed.power_state === "on" || d.observed.power_state === "off") && (
+              <span className="inline-flex items-center gap-2">
+                <PowerDot state={d.observed.power_state} />
+                {t(`detail.power.${d.observed.power_state}`)}
+              </span>
+            )}
+            <span>{[t(`kind.${d.kind}`), d.role_name].filter(Boolean).join(", ")}</span>
+          </>
+        }
+        actions={
+          operator && (
+            <>
+              <button className="btn" disabled={collect.isPending || jobID !== null || collectOff} onClick={() => collect.mutate()}>
+                <RefreshCw size={14} /> {jobID !== null ? t("detail.collecting") : t("detail.collect")}
+              </button>
+              <button className="btn" onClick={() => setEditing(true)}>
+                {t("action.edit")}
+              </button>
+              <button className="btn btn-quiet btn-danger" onClick={() => setDeleting(true)}>
+                <Trash2 size={14} /> {t("action.delete")}
+              </button>
+            </>
+          )
+        }
+      />
+
+      <nav className="mb-4 flex gap-5 overflow-x-auto border-b border-line" aria-label={t("detail.tabs")}>
+        {tabs
+          .filter((x) => x !== "raw" || operator)
+          .map((x) => (
+            <NavLink
+              key={x}
+              to={x === "overview" ? `/devices/${id}` : `/devices/${id}/${x}`}
+              end
+              className={({ isActive }) =>
+                `-mb-px flex h-9 flex-none items-center gap-1.5 border-b-2 px-0.5 transition-colors duration-150 ${
+                  isActive ? "border-[var(--ink)] text-ink" : "border-transparent text-ink-2 hover:text-ink"
+                }`
+              }
+            >
+              {t(`detail.tab.${x}`)}
+              {x === "overview" && d.drift_count > 0 && <span className="tag tag-warn mono h-[18px] px-1">{d.drift_count}</span>}
+            </NavLink>
+          ))}
+      </nav>
+
+      {tab === "overview" && <OverviewTab />}
+      {tab === "hardware" && <HardwareTab />}
+      {tab === "network" && <NetworkTab />}
+      {tab === "bmc" && <BmcTab />}
+      {tab === "history" && <HistoryTab />}
+      {tab === "raw" && <RawTab />}
+
+      {editing && <DeviceForm device={d} onClose={() => setEditing(false)} />}
+      {deleting && <DeleteDevice device={d} onClose={() => setDeleting(false)} onDeleted={() => nav("/devices", { replace: true })} />}
+    </DeviceProvider>
+  );
+}
+
+// DeleteDevice asks for the device's name before deleting it, and whether its cables go too.
+// A device with cables is not deleted without them: the server says which cables are in the way.
+function DeleteDevice({ device: d, onClose, onDeleted }: { device: S["Device"]; onClose: () => void; onDeleted: () => void }) {
+  const { t } = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [withCables, setWithCables] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const cables = useQuery({
+    queryKey: ["cables", { device_id: d.id }],
+    queryFn: () => call(api.GET("/cables", { params: { query: { device_id: d.id, limit: 1000 } } })),
+  });
+  const n = cables.data?.total ?? 0;
+  const blocked = err instanceof ApiError && err.code === "in_use" && !withCables ? (err.problem.blockers ?? []) : null;
+  return (
+    <Confirm
+      title={t("detail.delete.title", { name: d.name })}
+      action={t("action.delete")}
+      name={d.name}
+      onClose={onClose}
+      onConfirm={async () => {
+        setErr(null);
+        try {
+          await call(api.DELETE("/devices/{id}", { params: { path: { id: d.id }, query: { with_cables: withCables } }, headers: ifMatch(d.version) }));
+        } catch (e) {
+          setErr(e);
+          throw e;
+        }
+        toast(t("detail.delete.done", { name: d.name }));
+        qc.removeQueries({ queryKey: ["device", d.id] });
+        qc.invalidateQueries({ queryKey: ["devices"] });
+        qc.invalidateQueries({ queryKey: ["overview"] });
+        onDeleted();
+      }}
+      body={
+        <div className="flex flex-col gap-3">
+          <p>{t("detail.delete.body")}</p>
+          {n > 0 && <Toggle checked={withCables} onChange={setWithCables} label={t("detail.delete.cables", { n })} />}
+          {blocked ? (
+            // Cables in the way: say which, and that the switch above takes them along.
+            <div className="flex items-start gap-2.5">
+              <span className="dot dot-bad mt-1.5" />
+              <span>
+                {t("detail.delete.blocked")} <span className="text-ink-2">{blocked.map((b) => b.name).join(", ")}</span>
+              </span>
+            </div>
+          ) : (
+            err != null && <ErrorNote error={err} />
+          )}
+        </div>
+      }
+    />
+  );
 }

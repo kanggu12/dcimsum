@@ -1,0 +1,325 @@
+// The first tab of a device: what was recorded beside what collection saw, where the two
+// disagree, how collection of it goes, and the notes people keep on it.
+import { useQuery } from "@tanstack/react-query";
+import { Fragment, type ReactNode } from "react";
+import { Link } from "react-router";
+import { api, call, type S } from "../../api/client";
+import { ErrorNote } from "../../components/Bits";
+import { formatTime, useT } from "../../i18n";
+import { bytes } from "../../lib/format";
+import { driftWhat } from "../../lib/drift";
+import { duration, isData, rowsOf } from "../../lib/facts";
+import { CollectState, collectState, Dash, Outcome, Since, useDevice, useErrorText, useFacts, useRuns, lastRun } from "./parts";
+
+// Addresses a machine always has, which say nothing about where it is reached.
+const local = (a: string) => a.startsWith("127.") || a === "::1" || a.toLowerCase().startsWith("fe80:");
+
+// seenAddresses are the addresses collection saw on the interfaces, without their prefix length.
+export function seenAddresses(facts: S["DeviceFacts"] | undefined): string[] {
+  const iface = facts?.facts.find((f) => f.key === "net.interfaces");
+  const out: string[] = [];
+  for (const r of rowsOf(iface?.value)) {
+    const list = Array.isArray(r.addresses) ? r.addresses : [];
+    for (const a of list) {
+      const addr = String(a).split("/")[0] ?? "";
+      if (addr && !local(addr) && !out.includes(addr)) out.push(addr);
+    }
+  }
+  return out;
+}
+
+// emptyWhy tells whether the table has to say why its seen side is empty or stale.
+const emptyWhy = (d: S["Device"]) => ["never", "failed", "no_address"].includes(collectState(d, "any"));
+
+export function OverviewTab() {
+  const { t } = useT();
+  const { device: d } = useDevice();
+  const facts = useFacts(d.id);
+  const runs = useRuns(d.id);
+  const o = d.observed;
+  const drift = facts.data?.drift ?? [];
+  const find = (kind: string, field: string) => drift.find((x) => x.kind === kind && x.field === field);
+  const bmcIP = facts.data?.facts.find((f) => f.key === "bmc.ip")?.value;
+
+  // The host address, against the addresses the system has.
+  const addrs = seenAddresses(facts.data);
+  const others = addrs.filter((a) => a !== d.host_ip);
+  const addressSeen = addrs.length ? (
+    <span title={addrs.join(", ")}>
+      <span className="mono">{d.host_ip && addrs.includes(d.host_ip) ? d.host_ip : others.slice(0, 2).join(", ")}</span>
+      {d.host_ip && addrs.includes(d.host_ip) && others.length > 0 && <span className="ml-1.5 text-ink-3">{t("detail.more", { n: others.length })}</span>}
+    </span>
+  ) : d.host_ip && o.last_ssh_at && o.last_ssh !== "failed" ? (
+    // No list of addresses was read, but the system answered on its host address.
+    <span className="mono">{d.host_ip}</span>
+  ) : null;
+
+  const rows: { key: string; label: string; rec: ReactNode; seen: ReactNode; drift?: S["DriftItem"]; mono?: boolean }[] = [
+    { key: "manufacturer", label: t("device.manufacturer"), rec: d.recorded_manufacturer, seen: o.manufacturer, drift: find("identity", "manufacturer") },
+    { key: "model", label: t("device.model"), rec: d.recorded_model, seen: o.model, drift: find("identity", "model") },
+    { key: "serial", label: t("device.serial"), rec: d.recorded_serial, seen: o.serial, drift: find("identity", "serial"), mono: true },
+    { key: "hostname", label: t("device.hostname"), rec: d.recorded_hostname, seen: o.hostname, drift: find("hostname", "hostname"), mono: true },
+    {
+      key: "address",
+      label: t("device.host_ip"),
+      rec: d.host_ip && (
+        <span className="mono">
+          {d.host_ip}
+          {d.ssh_port !== 22 && <span className="text-ink-3">:{d.ssh_port}</span>}
+        </span>
+      ),
+      seen: addressSeen,
+      drift: find("address", "host_ip"),
+    },
+    {
+      key: "bmc",
+      label: t("device.bmc_address"),
+      rec: d.bmc_protocol === "none" ? <span className="text-ink-3">{t("device.bmc_protocol.none")}</span> : d.bmc_address && <span className="mono">{d.bmc_address}</span>,
+      seen: typeof bmcIP === "string" && bmcIP ? <span className="mono">{bmcIP}</span> : null,
+    },
+  ];
+
+  const seenOnly: [string, ReactNode][] = [
+    [t("device.os"), o.os],
+    [t("device.cpu"), o.cpu],
+    [t("device.memory"), o.memory_bytes ? bytes(o.memory_bytes) : ""],
+  ];
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(300px,2fr)] xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)]">
+      <div className="flex min-w-0 flex-col gap-4">
+        <section className={`panel ${drift.length ? "" : "flex-1"}`}>
+          <h2 className="px-4 pt-4 pb-2 sm:px-5">{t("detail.compare")}</h2>
+          {facts.error && (
+            <div className="px-4 pb-3 sm:px-5">
+              <ErrorNote error={facts.error} retry={() => facts.refetch()} />
+            </div>
+          )}
+          {/* Why the seen side is empty, and what to do about it. */}
+          {emptyWhy(d) && (
+            <div className="border-t border-line px-4 py-3 sm:px-5">
+              <CollectState source="any" runs={runs.data?.items} compact />
+            </div>
+          )}
+          {/* On a phone each name goes on a line of its own above its two values, so that the
+              values keep the width an address needs. */}
+          <table className="w-full table-fixed border-t border-line">
+            <thead>
+              <tr className="text-left text-ink-2">
+                <th className="hidden w-[24%] py-2 pr-3 pl-5 font-[550] sm:table-cell" />
+                <th className="py-2 pr-3 pl-4 font-[550] sm:pl-0">{t("detail.recorded")}</th>
+                <th className="py-2 pr-4 font-[550] sm:pr-5">{t("detail.seen")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                ...rows,
+                ...seenOnly.map(([label, v]) => ({ key: label, label, rec: null, seen: v || null, drift: undefined, mono: false })),
+              ].map((r) => {
+                const bg = r.drift ? "bg-[color-mix(in_oklab,var(--warn-dot),transparent_91%)]" : "";
+                return (
+                  <Fragment key={r.key}>
+                    <tr className={`border-t border-line sm:hidden ${bg}`}>
+                      <td colSpan={2} className="px-4 pt-2 text-ink-3">
+                        {r.label}
+                      </td>
+                    </tr>
+                    <tr className={`align-top sm:border-t sm:border-line ${bg}`}>
+                      <td className="hidden py-2 pr-3 pl-5 text-ink-3 sm:table-cell">{r.label}</td>
+                      <td className={`pt-0.5 pr-3 pb-2 pl-4 break-words sm:pt-2 sm:pl-0 ${r.mono && r.rec ? "mono" : ""}`}>{r.rec || <Dash />}</td>
+                      <td className="pt-0.5 pr-4 pb-2 break-words sm:pt-2 sm:pr-5">
+                        {r.drift ? (
+                          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className={`text-warn ${r.mono || isData(r.drift.observed) ? "mono" : ""}`}>{r.drift.observed}</span>
+                            <span className="tag tag-warn">{t("detail.differs")}</span>
+                          </span>
+                        ) : r.seen ? (
+                          <span className={r.mono ? "mono" : ""}>{r.seen}</span>
+                        ) : (
+                          <Dash />
+                        )}
+                      </td>
+                    </tr>
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+        {drift.length > 0 && <Differences items={drift} />}
+      </div>
+      <div className="flex min-w-0 flex-col gap-4">
+        <Collection />
+        <About />
+      </div>
+    </div>
+  );
+}
+
+// Differences lists every disagreement of the device, each with where to look at it.
+function Differences({ items }: { items: S["DriftItem"][] }) {
+  const { t } = useT();
+  const { device: d } = useDevice();
+  return (
+    <section className="panel flex-1">
+      <div className="flex items-center gap-2.5 px-4 pt-4 pb-2 sm:px-5">
+        <span className="dot dot-warn" />
+        <h2 className="flex-1">{t("detail.differences", { n: items.length })}</h2>
+      </div>
+      <ul>
+        {items.map((x) => {
+          const tab = x.kind === "identity" || x.kind === "hostname" ? "hardware" : "network";
+          return (
+            <li key={`${x.kind}-${x.field}`} className="border-t border-line">
+              <Link to={`/devices/${d.id}/${tab}`} className="grid gap-x-4 gap-y-0.5 px-4 py-2.5 hover:bg-[var(--hover)] sm:grid-cols-[minmax(0,1fr)_auto] sm:px-5">
+                <span className="min-w-0">
+                  <span className="font-medium">{driftWhat(t, x)}</span>
+                  <span className="mt-0.5 block break-words text-ink-2">
+                    {x.recorded && (
+                      <>
+                        {t("detail.recorded")} <span className="mono text-ink">{x.recorded}</span>
+                        <span className="mx-2 text-ink-3">/</span>
+                      </>
+                    )}
+                    {t("detail.seen")} <span className="mono text-warn">{x.observed}</span>
+                  </span>
+                </span>
+                <Since at={x.since} className="text-ink-3" />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+// Collection is how collecting from the device goes: the last try of each way, how often, by
+// which path and credential, and the button to collect now.
+function Collection() {
+  const { t, locale } = useT();
+  const { device: d, operator, collectOff, enableCollect } = useDevice();
+  const errorText = useErrorText();
+  const runs = useRuns(d.id);
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => call(api.GET("/settings")) });
+  // Which credential each way uses is for operators: the API does not tell viewers.
+  const creds = useQuery({
+    queryKey: ["device", d.id, "credentials"],
+    queryFn: () => call(api.GET("/devices/{id}/credentials", { params: { path: { id: d.id } } })),
+    enabled: operator,
+  });
+  const o = d.observed;
+  const every = d.collect_interval_min ?? (settings.data?.items.find((s) => s.key === "collect.ssh_interval_min")?.value as number | undefined);
+
+  const line = (source: "ssh" | "bmc") => {
+    const has = source === "ssh" ? !!d.host_ip : !!d.bmc_address && d.bmc_protocol !== "none";
+    if (!has) return <span className="text-ink-3">{t(source === "ssh" ? "detail.no_host_ip" : "detail.no_bmc")}</span>;
+    const at = source === "ssh" ? o.last_ssh_at : o.last_bmc_at;
+    const outcome = source === "ssh" ? o.last_ssh : o.last_bmc;
+    const cls = source === "ssh" ? o.last_ssh_error : o.last_bmc_error;
+    if (!at) return <span className="text-ink-3">{t("detail.never")}</span>;
+    const run = lastRun(runs.data?.items, source);
+    return (
+      <span className="flex flex-col gap-0.5">
+        <span className="flex flex-wrap items-center gap-x-2">
+          <Outcome outcome={outcome} className={outcome === "failed" ? "text-bad" : ""} />
+          {outcome === "failed" && cls && <span className="text-bad">{errorText(cls)}</span>}
+          <Since at={at} className="text-ink-3" />
+          {source === "bmc" && run && run.source !== "ssh" && <span className="text-ink-3">{run.source === "redfish" ? "Redfish" : "IPMI"}</span>}
+        </span>
+        {outcome === "failed" && run?.error_detail && <span className="mono break-all text-ink-2">{run.error_detail}</span>}
+      </span>
+    );
+  };
+  const cred = (purpose: string) => {
+    const c = creds.data?.items.find((x) => x.purpose === purpose);
+    if (!c || !c.name) return <span className="text-ink-3">{t("detail.no_credential")}</span>;
+    return (
+      <span>
+        {c.name} <span className="text-ink-3">{t(c.via === "device" ? "detail.cred.device" : "detail.cred.rule")}</span>
+      </span>
+    );
+  };
+
+  return (
+    <section className="panel">
+      <h2 className="px-4 pt-4 pb-2 sm:px-5">{t("detail.collection")}</h2>
+      {!d.collect_enabled ? (
+        <div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3 sm:px-5">
+          <span className="flex-1 text-ink-2">{t("detail.state.off")}</span>
+          {operator && (
+            <button className="btn btn-sm" onClick={enableCollect}>
+              {t("detail.state.turn_on")}
+            </button>
+          )}
+        </div>
+      ) : (
+        <dl className="grid grid-cols-[minmax(96px,auto)_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-3 sm:px-5">
+          <dt className="text-ink-3">{t("collect.source.ssh")}</dt>
+          <dd className="min-w-0">{line("ssh")}</dd>
+          <dt className="text-ink-3">{t("collect.source.bmc")}</dt>
+          <dd className="min-w-0">{line("bmc")}</dd>
+          <dt className="text-ink-3">{t("detail.every")}</dt>
+          <dd>
+            {every ? duration(locale, every * 60) : <Dash />}
+            {d.collect_interval_min == null && <span className="ml-1.5 text-ink-3">{t("detail.every.default")}</span>}
+          </dd>
+          <dt className="text-ink-3">{t("device.access_path")}</dt>
+          <dd>{d.access_path_name || t("device.direct")}</dd>
+          {operator && (
+            <>
+              <dt className="text-ink-3">{t("detail.credentials")}</dt>
+              <dd className="grid grid-cols-[40px_minmax(0,1fr)] gap-y-0.5">
+                <span className="text-ink-2">SSH</span>
+                {cred("ssh")}
+                {d.bmc_protocol !== "none" && (
+                  <>
+                    <span className="text-ink-2">BMC</span>
+                    {cred("bmc")}
+                  </>
+                )}
+              </dd>
+            </>
+          )}
+        </dl>
+      )}
+      {/* Said once: beside the table when that says why the seen side is empty, else here. */}
+      {collectOff && !emptyWhy(d) && <p className="border-t border-line px-4 py-2.5 text-ink-2 sm:px-5">{t("detail.state.server_off")}</p>}
+    </section>
+  );
+}
+
+// About is what people wrote about the device beyond what it is: role, tags, asset tag, notes.
+function About() {
+  const ctx = useT();
+  const { t } = ctx;
+  const { device: d } = useDevice();
+  const place = [t(`device.face.${d.face}`), d.full_depth ? t("device.full_depth") : "", d.bay !== "full" ? t(`device.bay.${d.bay}`) : "", d.height_u ? `${d.height_u} U` : ""].filter(Boolean).join(", ");
+  return (
+    <section className="panel flex-1">
+      <h2 className="px-4 pt-4 pb-2 sm:px-5">{t("detail.about")}</h2>
+      <dl className="grid grid-cols-[minmax(96px,auto)_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-3 sm:px-5">
+        <dt className="text-ink-3">{t("device.kind")}</dt>
+        <dd>{t(`kind.${d.kind}`)}</dd>
+        <dt className="text-ink-3">{t("device.role")}</dt>
+        <dd>{d.role_name || <Dash />}</dd>
+        <dt className="text-ink-3">{t("device.tags")}</dt>
+        <dd className="flex flex-wrap gap-1">{d.tags?.length ? d.tags.map((x) => <span key={x} className="tag">{x}</span>) : <Dash />}</dd>
+        <dt className="text-ink-3">{t("device.asset_tag")}</dt>
+        <dd className={d.asset_tag ? "mono" : ""}>{d.asset_tag || <Dash />}</dd>
+        {d.rack_id && (
+          <>
+            <dt className="text-ink-3">{t("detail.mounting")}</dt>
+            <dd>{place}</dd>
+          </>
+        )}
+        <dt className="text-ink-3">{t("device.description")}</dt>
+        <dd className="break-words whitespace-pre-wrap">{d.description || <Dash />}</dd>
+        <dt className="text-ink-3">{t("detail.edited")}</dt>
+        <dd title={formatTime(ctx, d.updated_at, "long")}>
+          <Since at={d.updated_at} />
+        </dd>
+      </dl>
+    </section>
+  );
+}
