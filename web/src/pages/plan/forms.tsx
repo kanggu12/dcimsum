@@ -1,0 +1,689 @@
+// The forms of the places: site, room, rack and floor object, each in a sheet at the right edge.
+// They share one way of saving: a change names the version it was made from, a conflict asks
+// whether to keep one's own values or take the newer ones, and a field the server refused shows
+// its message under the field.
+import { useQueryClient } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { ApiError, api, call, ifMatch, type S } from "../../api/client";
+import { ErrorNote, Status } from "../../components/Bits";
+import { Combo, Field, TagInput, type Option } from "../../components/Fields";
+import { can } from "../../components/Header";
+import { Confirm, Dialog, Sheet, useToast } from "../../components/Layer";
+import { useT } from "../../i18n";
+
+export const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
+export const objectKinds = ["cooling", "ups", "door", "column", "wall", "zone", "label", "other"] as const;
+export type ObjectKind = (typeof objectKinds)[number];
+
+// The size a new floor object starts with, in millimetres: a cooling unit and a UPS cabinet of a
+// common size, a door leaf, a building column, a stretch of wall, an aisle, a label.
+export const objectSizes: Record<ObjectKind, { w: number; d: number }> = {
+  cooling: { w: 1800, d: 900 },
+  ups: { w: 1200, d: 800 },
+  door: { w: 900, d: 900 },
+  column: { w: 600, d: 600 },
+  wall: { w: 3000, d: 200 },
+  zone: { w: 4800, d: 1200 },
+  label: { w: 1800, d: 600 },
+  other: { w: 600, d: 600 },
+};
+
+// useSave runs a save and keeps what went wrong for the form: the error, and whether it was a
+// version conflict, for the dialog that asks what to keep.
+function useSave() {
+  const [err, setErr] = useState<ApiError | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await fn();
+    } catch (e) {
+      const a = e instanceof ApiError ? e : new ApiError(0, { status: 0, title: "", detail: "", code: "internal" } as S["Problem"]);
+      if (a.code === "version_conflict") setConflict(true);
+      setErr(a);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { err, busy, conflict, setConflict, run };
+}
+
+// fieldError is the words for a field the server refused, in the page's language when it has
+// them.
+function useFieldError(err: ApiError | null) {
+  const { t } = useT();
+  return (name: string) => {
+    const p = err?.field(name);
+    if (!p) return undefined;
+    const w = t(`error.${p.code}`);
+    return w === `error.${p.code}` ? p.message : w;
+  };
+}
+
+// FormSheet is the frame every place form shares: the sheet, its buttons, the error that
+// belongs to no field, the question before closing with changes, and the conflict dialog.
+function FormSheet({
+  title,
+  subtitle,
+  creating,
+  dirty,
+  busy,
+  canSave,
+  err,
+  conflict,
+  onSave,
+  onKeepMine,
+  onTakeTheirs,
+  onClose,
+  onDelete,
+  children,
+}: {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  creating: boolean;
+  dirty: boolean;
+  busy: boolean;
+  canSave: boolean;
+  err: ApiError | null;
+  conflict: boolean;
+  onSave: () => void;
+  onKeepMine: () => void;
+  onTakeTheirs: () => void;
+  onClose: () => void;
+  onDelete?: () => void;
+  children: ReactNode;
+}) {
+  const { t } = useT();
+  const [leaving, setLeaving] = useState(false);
+  const close = () => (dirty ? setLeaving(true) : onClose());
+  const general = err && !err.problem.fields?.length && err.code !== "version_conflict" ? err : null;
+  return (
+    <Sheet
+      title={title}
+      subtitle={subtitle}
+      onClose={close}
+      width={480}
+      footer={
+        <>
+          {onDelete && (
+            <button className="btn btn-danger" onClick={onDelete}>
+              {t("action.delete")}
+            </button>
+          )}
+          <span className="flex-1" />
+          <button className="btn" onClick={close}>
+            {t("action.cancel")}
+          </button>
+          <button className="btn btn-primary" disabled={busy || !canSave} onClick={onSave}>
+            {busy ? t("action.saving") : creating ? t("action.create") : t("action.save")}
+          </button>
+        </>
+      }
+    >
+      {general && (
+        <div className="mb-4">
+          <ErrorNote error={general} />
+        </div>
+      )}
+      <form
+        className="grid grid-cols-2 gap-x-4 gap-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (canSave && !busy) onSave();
+        }}
+      >
+        {children}
+        {/* Enter in a field saves, as in any form. */}
+        <button type="submit" hidden />
+      </form>
+      {leaving && (
+        <Dialog
+          title={t("unsaved.title")}
+          onClose={() => setLeaving(false)}
+          actions={
+            <>
+              <button className="btn" onClick={() => setLeaving(false)} autoFocus>
+                {t("unsaved.stay")}
+              </button>
+              <button className="btn btn-primary btn-danger" onClick={onClose}>
+                {t("unsaved.leave")}
+              </button>
+            </>
+          }
+        >
+          {t("unsaved.body")}
+        </Dialog>
+      )}
+      {conflict && (
+        <Dialog
+          title={t("conflict.title")}
+          onClose={onTakeTheirs}
+          actions={
+            <>
+              <button className="btn" onClick={onTakeTheirs}>
+                {t("action.take_theirs")}
+              </button>
+              <button className="btn btn-primary" onClick={onKeepMine}>
+                {t("action.keep_mine")}
+              </button>
+            </>
+          }
+        >
+          {t("conflict.body")}
+        </Dialog>
+      )}
+    </Sheet>
+  );
+}
+
+// NumberIn is a number field with its unit written after it.
+function NumberIn({
+  id,
+  value,
+  onChange,
+  unit,
+  min,
+  max,
+  step,
+  invalid,
+  placeholder,
+}: {
+  id: string;
+  value: number | null;
+  onChange: (v: number | null) => void;
+  unit: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  invalid?: boolean;
+  placeholder?: string;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <input
+        id={id}
+        className="field mono"
+        type="number"
+        inputMode="decimal"
+        min={min}
+        max={max}
+        step={step}
+        placeholder={placeholder}
+        value={value ?? ""}
+        aria-invalid={invalid || undefined}
+        onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
+      />
+      <span className="w-6 flex-none text-ink-3">{unit}</span>
+    </div>
+  );
+}
+
+// metres shows millimetres as metres with at most two decimals, for the room's size fields.
+export const metres = (mm: number) => Math.round(mm / 10) / 100;
+
+// Sites
+
+export function SiteForm({ me, site, onClose, onSaved }: { me: S["Me"]; site?: S["Site"]; onClose: () => void; onSaved?: (s: S["Site"]) => void }) {
+  const { t } = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const start: S["SiteInput"] = { name: site?.name ?? "", description: site?.description ?? "" };
+  const [f, setF] = useState(start);
+  const [base, setBase] = useState(site?.version ?? 0);
+  const [deleting, setDeleting] = useState(false);
+  const s = useSave();
+  const fe = useFieldError(s.err);
+  const save = (from = base) =>
+    s.run(async () => {
+      const body = { ...f, name: f.name.trim() };
+      const out = site
+        ? await call(api.PUT("/sites/{id}", { params: { path: { id: site.id } }, body, headers: ifMatch(from) }))
+        : await call(api.POST("/sites", { body }));
+      qc.invalidateQueries({ queryKey: ["sites"] });
+      qc.invalidateQueries({ queryKey: ["rooms"] });
+      toast(site ? t("toast.saved") : t("plan.site.created", { name: out.name }));
+      onSaved?.(out);
+      onClose();
+    });
+  return (
+    <>
+      <FormSheet
+        title={site ? site.name : t("plan.site.add")}
+        creating={!site}
+        dirty={JSON.stringify(f) !== JSON.stringify(start)}
+        busy={s.busy}
+        canSave={!!f.name.trim()}
+        err={s.err}
+        conflict={s.conflict}
+        onSave={() => save()}
+        onKeepMine={() => {
+          const cur = s.err?.problem.current as S["Site"] | undefined;
+          s.setConflict(false);
+          if (cur) {
+            setBase(cur.version);
+            save(cur.version);
+          }
+        }}
+        onTakeTheirs={() => {
+          qc.invalidateQueries({ queryKey: ["sites"] });
+          onClose();
+        }}
+        onClose={onClose}
+        onDelete={site && can(me, "admin") ? () => setDeleting(true) : undefined}
+      >
+        <Field label={t("plan.site.name")} error={fe("name")} className="col-span-2">
+          {(id) => (
+            <input id={id} className="field" autoFocus={!site} value={f.name} placeholder={t("plan.site.name.example")} onChange={(e) => setF({ ...f, name: e.target.value })} />
+          )}
+        </Field>
+        <Field label={t("plan.notes")} optional className="col-span-2">
+          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={(e) => setF({ ...f, description: e.target.value })} />}
+        </Field>
+      </FormSheet>
+      {deleting && site && (
+        <Confirm
+          title={t("plan.site.delete", { name: site.name })}
+          body={t("plan.site.delete.body")}
+          action={t("action.delete")}
+          name={site.name}
+          onClose={() => setDeleting(false)}
+          onConfirm={async () => {
+            await call(api.DELETE("/sites/{id}", { params: { path: { id: site.id } }, headers: ifMatch(site.version) }));
+            qc.invalidateQueries({ queryKey: ["sites"] });
+            toast(t("toast.deleted"));
+            onClose();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+// Rooms
+
+export function RoomForm({
+  me,
+  room,
+  sites,
+  siteId,
+  onClose,
+  onSaved,
+  onDeleted,
+}: {
+  me: S["Me"];
+  room?: S["Room"];
+  sites: S["Site"][];
+  siteId?: number;
+  onClose: () => void;
+  onSaved?: (r: S["Room"]) => void;
+  onDeleted?: () => void;
+}) {
+  const { t } = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  // Width and depth are typed in metres, as rooms are measured; the API keeps millimetres.
+  const start = {
+    site_id: room?.site_id ?? siteId ?? sites[0]?.id ?? 0,
+    name: room?.name ?? "",
+    width: room ? metres(room.width_mm) : 12 as number | null,
+    depth: room ? metres(room.depth_mm) : 9 as number | null,
+    tile_mm: room?.tile_mm ?? (600 as number | null),
+    description: room?.description ?? "",
+  };
+  const [f, setF] = useState(start);
+  const [base, setBase] = useState(room?.version ?? 0);
+  const [deleting, setDeleting] = useState(false);
+  const s = useSave();
+  const fe = useFieldError(s.err);
+  const ok = !!f.name.trim() && !!f.site_id && (f.width ?? 0) >= 1 && (f.depth ?? 0) >= 1 && (f.tile_mm ?? 0) >= 100;
+  const save = (from = base) =>
+    s.run(async () => {
+      const body: S["RoomInput"] = {
+        site_id: f.site_id,
+        name: f.name.trim(),
+        width_mm: Math.round((f.width ?? 0) * 1000),
+        depth_mm: Math.round((f.depth ?? 0) * 1000),
+        tile_mm: f.tile_mm ?? 600,
+        description: f.description,
+      };
+      const out = room
+        ? await call(api.PUT("/rooms/{id}", { params: { path: { id: room.id } }, body, headers: ifMatch(from) }))
+        : await call(api.POST("/rooms", { body }));
+      qc.invalidateQueries({ queryKey: ["rooms"] });
+      qc.invalidateQueries({ queryKey: ["room", out.id] });
+      qc.invalidateQueries({ queryKey: ["sites"] });
+      toast(room ? t("toast.saved") : t("plan.room.created", { name: out.name }));
+      onSaved?.(out);
+      onClose();
+    });
+  const siteOptions: Option<number>[] = sites.map((x) => ({ value: x.id, label: x.name }));
+  return (
+    <>
+      <FormSheet
+        title={room ? room.name : t("plan.room.add")}
+        subtitle={room?.site_name}
+        creating={!room}
+        dirty={JSON.stringify(f) !== JSON.stringify(start)}
+        busy={s.busy}
+        canSave={ok}
+        err={s.err}
+        conflict={s.conflict}
+        onSave={() => save()}
+        onKeepMine={() => {
+          const cur = s.err?.problem.current as S["Room"] | undefined;
+          s.setConflict(false);
+          if (cur) {
+            setBase(cur.version);
+            save(cur.version);
+          }
+        }}
+        onTakeTheirs={() => {
+          qc.invalidateQueries({ queryKey: ["rooms"] });
+          if (room) qc.invalidateQueries({ queryKey: ["room", room.id] });
+          onClose();
+        }}
+        onClose={onClose}
+        onDelete={room && can(me, "admin") ? () => setDeleting(true) : undefined}
+      >
+        <Field label={t("plan.room.name")} error={fe("name")} className="col-span-2">
+          {(id) => (
+            <input id={id} className="field" autoFocus={!room} value={f.name} placeholder={t("plan.room.name.example")} onChange={(e) => setF({ ...f, name: e.target.value })} />
+          )}
+        </Field>
+        <Field label={t("plan.room.site")} error={fe("site_id")} className="col-span-2">
+          {(id) => <Combo id={id} value={f.site_id} onChange={(v) => setF({ ...f, site_id: v })} options={siteOptions} />}
+        </Field>
+        <Field label={t("plan.room.width")} error={fe("width_mm")}>
+          {(id) => <NumberIn id={id} unit="m" min={1} step={0.1} value={f.width} onChange={(v) => setF({ ...f, width: v })} invalid={!!fe("width_mm")} />}
+        </Field>
+        <Field label={t("plan.room.depth")} error={fe("depth_mm")}>
+          {(id) => <NumberIn id={id} unit="m" min={1} step={0.1} value={f.depth} onChange={(v) => setF({ ...f, depth: v })} invalid={!!fe("depth_mm")} />}
+        </Field>
+        <Field label={t("plan.room.tile")} hint={t("plan.room.tile.hint")} error={fe("tile_mm")}>
+          {(id) => <NumberIn id={id} unit="mm" min={100} max={5000} step={10} value={f.tile_mm} onChange={(v) => setF({ ...f, tile_mm: v })} invalid={!!fe("tile_mm")} />}
+        </Field>
+        <div />
+        <Field label={t("plan.notes")} optional className="col-span-2">
+          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={(e) => setF({ ...f, description: e.target.value })} />}
+        </Field>
+      </FormSheet>
+      {deleting && room && (
+        <Confirm
+          title={t("plan.room.delete", { name: room.name })}
+          body={t("plan.room.delete.body")}
+          action={t("action.delete")}
+          name={room.name}
+          onClose={() => setDeleting(false)}
+          onConfirm={async () => {
+            await call(api.DELETE("/rooms/{id}", { params: { path: { id: room.id } }, headers: ifMatch(room.version) }));
+            qc.invalidateQueries({ queryKey: ["rooms"] });
+            qc.invalidateQueries({ queryKey: ["sites"] });
+            toast(t("toast.deleted"));
+            onDeleted?.();
+            onClose();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+// Racks
+
+// nextName guesses the name of the next rack after one: the number at its end goes up by one,
+// with the same width ("A08" to "A09"). Without a number there is no guess.
+export function nextName(name: string, taken: Set<string>): string {
+  const m = /^(.*?)(\d+)$/.exec(name);
+  if (!m) return "";
+  let n = Number(m[2]);
+  for (let i = 0; i < 1000; i++) {
+    n++;
+    const next = m[1] + String(n).padStart(m[2]!.length, "0");
+    if (!taken.has(next.toLowerCase())) return next;
+  }
+  return "";
+}
+
+export function RackForm({
+  me,
+  rack,
+  create,
+  onClose,
+  onSaved,
+  onDeleted,
+}: {
+  me: S["Me"];
+  rack?: S["Rack"];
+  // create is the new rack's starting values: room, place and the sizes of its neighbour.
+  create?: S["RackInput"];
+  onClose: () => void;
+  onSaved?: (r: S["Rack"]) => void;
+  onDeleted?: () => void;
+}) {
+  const { t } = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const from: S["RackInput"] = rack
+    ? {
+        room_id: rack.room_id,
+        name: rack.name,
+        row_label: rack.row_label ?? "",
+        x_mm: rack.x_mm,
+        y_mm: rack.y_mm,
+        rotation: rack.rotation ?? 0,
+        width_mm: rack.width_mm,
+        depth_mm: rack.depth_mm,
+        height_u: rack.height_u,
+        status: rack.status,
+        power_budget_w: rack.power_budget_w ?? null,
+        description: rack.description ?? "",
+        tags: rack.tags ?? [],
+      }
+    : create!;
+  const [f, setF] = useState(from);
+  const [base, setBase] = useState(rack?.version ?? 0);
+  const [deleting, setDeleting] = useState(false);
+  const s = useSave();
+  const fe = useFieldError(s.err);
+  const set = <K extends keyof S["RackInput"]>(k: K, v: S["RackInput"][K]) => setF((x) => ({ ...x, [k]: v }));
+  const ok = !!f.name.trim() && f.width_mm >= 100 && f.depth_mm >= 100 && f.height_u >= 1;
+  const save = (from = base, cur?: S["Rack"]) =>
+    s.run(async () => {
+      // The place on the floor is the stored one: moves are saved with the plan, all at once.
+      const body = { ...f, name: f.name.trim(), ...(cur ? { x_mm: cur.x_mm, y_mm: cur.y_mm, rotation: cur.rotation ?? 0 } : {}) };
+      const out = rack
+        ? await call(api.PUT("/racks/{id}", { params: { path: { id: rack.id } }, body, headers: ifMatch(from) }))
+        : await call(api.POST("/racks", { body }));
+      qc.invalidateQueries({ queryKey: ["racks"] });
+      qc.invalidateQueries({ queryKey: ["rack", out.id] });
+      qc.invalidateQueries({ queryKey: ["rooms"] });
+      toast(rack ? t("toast.saved") : t("plan.rack.created", { name: out.name }));
+      onSaved?.(out);
+      onClose();
+    });
+  const statusOptions: Option<S["RackInput"]["status"]>[] = statuses.map((x) => ({ value: x, label: <Status status={x} />, text: t(`status.${x}`) }));
+  return (
+    <>
+      <FormSheet
+        title={rack ? rack.name : t("plan.rack.add")}
+        subtitle={rack?.room_name}
+        creating={!rack}
+        dirty={JSON.stringify(f) !== JSON.stringify(from)}
+        busy={s.busy}
+        canSave={ok}
+        err={s.err}
+        conflict={s.conflict}
+        onSave={() => save()}
+        onKeepMine={() => {
+          const cur = s.err?.problem.current as S["Rack"] | undefined;
+          s.setConflict(false);
+          if (cur) {
+            setBase(cur.version);
+            save(cur.version, cur);
+          }
+        }}
+        onTakeTheirs={() => {
+          qc.invalidateQueries({ queryKey: ["racks"] });
+          if (rack) qc.invalidateQueries({ queryKey: ["rack", rack.id] });
+          onClose();
+        }}
+        onClose={onClose}
+        onDelete={rack && can(me, "operator") ? () => setDeleting(true) : undefined}
+      >
+        <Field label={t("plan.rack.name")} error={fe("name")}>
+          {(id) => <input id={id} className="field mono" autoFocus={!rack} value={f.name} onChange={(e) => set("name", e.target.value)} aria-invalid={!!fe("name")} />}
+        </Field>
+        <Field label={t("plan.rack.row")} optional error={fe("row_label")}>
+          {(id) => <input id={id} className="field mono" value={f.row_label ?? ""} onChange={(e) => set("row_label", e.target.value)} />}
+        </Field>
+        <Field label={t("plan.rack.status")} className="col-span-2">
+          {(id) => <Combo id={id} value={f.status} onChange={(v) => set("status", v)} options={statusOptions} />}
+        </Field>
+        <Field label={t("plan.rack.width")} error={fe("width_mm")}>
+          {(id) => <NumberIn id={id} unit="mm" min={100} max={3000} step={10} value={f.width_mm} onChange={(v) => set("width_mm", v ?? 0)} invalid={!!fe("width_mm")} />}
+        </Field>
+        <Field label={t("plan.rack.depth")} error={fe("depth_mm")}>
+          {(id) => <NumberIn id={id} unit="mm" min={100} max={3000} step={10} value={f.depth_mm} onChange={(v) => set("depth_mm", v ?? 0)} invalid={!!fe("depth_mm")} />}
+        </Field>
+        <Field label={t("plan.rack.height")} error={fe("height_u")}>
+          {(id) => <NumberIn id={id} unit="U" min={1} max={100} value={f.height_u} onChange={(v) => set("height_u", v ?? 0)} invalid={!!fe("height_u")} />}
+        </Field>
+        <Field label={t("plan.rack.budget")} optional hint={t("plan.rack.budget.hint")} error={fe("power_budget_w")}>
+          {(id) => <NumberIn id={id} unit="W" min={0} step={100} value={f.power_budget_w ?? null} onChange={(v) => set("power_budget_w", v)} invalid={!!fe("power_budget_w")} />}
+        </Field>
+        <Field label={t("device.tags")} hint={t("device.tags.hint")} className="col-span-2">
+          {(id) => <TagInput id={id} value={f.tags ?? []} onChange={(v) => set("tags", v)} />}
+        </Field>
+        <Field label={t("plan.notes")} optional className="col-span-2">
+          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={(e) => set("description", e.target.value)} />}
+        </Field>
+      </FormSheet>
+      {deleting && rack && <DeleteRack rack={rack} onClose={() => setDeleting(false)} onDeleted={() => (onDeleted?.(), onClose())} />}
+    </>
+  );
+}
+
+// DeleteRack asks for the rack's name before deleting it. A rack with devices is refused by the
+// server, which names them; the dialog shows them as links.
+export function DeleteRack({ rack, onClose, onDeleted }: { rack: S["Rack"]; onClose: () => void; onDeleted?: () => void }) {
+  const { t } = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  return (
+    <Confirm
+      title={t("plan.rack.delete", { name: rack.name })}
+      body={rack.devices > 0 ? t("plan.rack.delete.full", { n: rack.devices }) : t("plan.rack.delete.body")}
+      action={t("action.delete")}
+      name={rack.name}
+      onClose={onClose}
+      onConfirm={async () => {
+        await call(api.DELETE("/racks/{id}", { params: { path: { id: rack.id } }, headers: ifMatch(rack.version) }));
+        qc.invalidateQueries({ queryKey: ["racks"] });
+        qc.invalidateQueries({ queryKey: ["rooms"] });
+        toast(t("plan.rack.deleted", { name: rack.name }));
+        onDeleted?.();
+      }}
+    />
+  );
+}
+
+// Floor objects
+
+export function ObjectForm({
+  object,
+  create,
+  onClose,
+  onSaved,
+  onDelete,
+}: {
+  object?: S["RoomObject"];
+  create?: S["RoomObjectInput"];
+  onClose: () => void;
+  onSaved?: (o: S["RoomObject"]) => void;
+  onDelete?: () => void;
+}) {
+  const { t } = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const from: S["RoomObjectInput"] = object
+    ? {
+        room_id: object.room_id,
+        kind: object.kind,
+        label: object.label ?? "",
+        x_mm: object.x_mm,
+        y_mm: object.y_mm,
+        w_mm: object.w_mm,
+        d_mm: object.d_mm,
+        rotation: object.rotation ?? 0,
+      }
+    : create!;
+  const [f, setF] = useState(from);
+  const [base, setBase] = useState(object?.version ?? 0);
+  const s = useSave();
+  const fe = useFieldError(s.err);
+  const ok = f.w_mm >= 1 && f.d_mm >= 1;
+  const save = (from = base, cur?: S["RoomObject"]) =>
+    s.run(async () => {
+      const body = { ...f, label: (f.label ?? "").trim(), ...(cur ? { x_mm: cur.x_mm, y_mm: cur.y_mm, rotation: cur.rotation ?? 0 } : {}) };
+      const out = object
+        ? await call(api.PUT("/room-objects/{id}", { params: { path: { id: object.id } }, body, headers: ifMatch(from) }))
+        : await call(api.POST("/room-objects", { body }));
+      qc.invalidateQueries({ queryKey: ["room-objects"] });
+      toast(object ? t("toast.saved") : t("toast.created"));
+      onSaved?.(out);
+      onClose();
+    });
+  const kindOptions: Option<ObjectKind>[] = objectKinds.map((k) => ({ value: k, label: t(`plan.obj.${k}`) }));
+  return (
+    <FormSheet
+      title={object ? object.label || t(`plan.obj.${object.kind}`) : t("plan.obj.add")}
+      creating={!object}
+      dirty={JSON.stringify(f) !== JSON.stringify(from)}
+      busy={s.busy}
+      canSave={ok}
+      err={s.err}
+      conflict={s.conflict}
+      onSave={() => save()}
+      onKeepMine={() => {
+        const cur = s.err?.problem.current as S["RoomObject"] | undefined;
+        s.setConflict(false);
+        if (cur) {
+          setBase(cur.version);
+          save(cur.version, cur);
+        }
+      }}
+      onTakeTheirs={() => {
+        qc.invalidateQueries({ queryKey: ["room-objects"] });
+        onClose();
+      }}
+      onClose={onClose}
+      onDelete={object ? onDelete : undefined}
+    >
+      <Field label={t("plan.obj.kind")}>
+        {(id) => (
+          <Combo
+            id={id}
+            value={f.kind}
+            onChange={(k) =>
+              // A new object of another kind takes that kind's usual size; an existing one keeps
+              // the size it was given.
+              setF((x) => ({ ...x, kind: k, ...(object ? {} : { w_mm: objectSizes[k].w, d_mm: objectSizes[k].d }) }))
+            }
+            options={kindOptions}
+          />
+        )}
+      </Field>
+      <Field label={t("plan.obj.name")} optional error={fe("label")}>
+        {(id) => <input id={id} className="field" autoFocus value={f.label ?? ""} placeholder={t(`plan.obj.${f.kind}.example`)} onChange={(e) => setF({ ...f, label: e.target.value })} />}
+      </Field>
+      <Field label={t("plan.obj.width")} error={fe("w_mm")}>
+        {(id) => <NumberIn id={id} unit="mm" min={1} step={10} value={f.w_mm} onChange={(v) => setF({ ...f, w_mm: v ?? 0 })} invalid={!!fe("w_mm")} />}
+      </Field>
+      <Field label={t("plan.obj.depth")} error={fe("d_mm")}>
+        {(id) => <NumberIn id={id} unit="mm" min={1} step={10} value={f.d_mm} onChange={(v) => setF({ ...f, d_mm: v ?? 0 })} invalid={!!fe("d_mm")} />}
+      </Field>
+    </FormSheet>
+  );
+}

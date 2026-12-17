@@ -1,0 +1,1030 @@
+// The plan of one room, the page the app is built around. It fills the window under the header:
+// the room on its paper, a floating toolbar at the top left, the legend of what the racks are
+// painted by at the bottom left, a minimap at the bottom right, a strip of shortcuts along the
+// bottom, and a side panel on the right for what is picked.
+//
+// Looking is the default. An operator turns editing on to move, turn, add and delete racks and
+// floor objects. Moves and turns stay on the page, with undo and redo, until Save sends them all
+// at once (POST /rooms/{id}/layout): all are saved or none, each checked against the version it
+// was made from. Adding and deleting a rack or object is saved at once, as a form is.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft, Maximize, Minus, Plus, Redo2, RotateCw, Trash2, Undo2 } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Link, useBlocker, useSearchParams, type BlockerFunction } from "react-router";
+import { ApiError, api, call, ifMatch, type S } from "../../api/client";
+import { ErrorNote, useProblemText } from "../../components/Bits";
+import { Combo } from "../../components/Fields";
+import { can } from "../../components/Header";
+import { Confirm, Dialog, useToast } from "../../components/Layer";
+import { formatTime, useT } from "../../i18n";
+import {
+  atCorner,
+  clamp,
+  fit,
+  footprint,
+  freeSpot,
+  overlaps,
+  snapGroup,
+  toFloor,
+  turnGroup,
+  zoomAt,
+  type Box,
+  type Pos,
+  type View,
+} from "../../lib/floor";
+import { Drawing, Minimap, nameOf, type Item } from "./Drawing";
+import { DeleteRack, ObjectForm, RackForm, RoomForm, nextName, objectSizes } from "./forms";
+import { legend, look, paints, rackStats, type Paint } from "./paint";
+import { SidePanel } from "./Panel";
+
+// Entry is one item moved on the page: the version it was moved from, where the server had it
+// then, and where it is now.
+type Entry = { entity: "rack" | "room_object"; id: number; version: number; base: Pos; pos: Pos };
+type Moves = Record<string, Entry>;
+type History = { past: Moves[]; now: Moves; future: Moves[] };
+const fresh: History = { past: [], now: {}, future: [] };
+
+// A conflict of a save: something moved here was changed by someone else meanwhile.
+export type Conflict = { entity: string; id: number; current: { version: number; x_mm: number; y_mm: number; rotation?: number; name?: string; label?: string; kind?: string; updated_at?: string } };
+
+type Gesture =
+  | { kind: "pan"; x0: number; y0: number; tx: number; ty: number; tap: string | null; moved: boolean }
+  | { kind: "move"; x0: number; y0: number; keys: string[]; lead: string; start: Record<string, Pos>; moved: boolean; shift: boolean; tap: string }
+  | { kind: "box"; x0: number; y0: number; x1: number; y1: number; add: boolean; base: Set<string>; moved: boolean }
+  | { kind: "pinch"; d0: number; s0: View; mx: number; my: number };
+
+const same = (a: Pos, b: Pos) => Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && a.rotation === b.rotation;
+const PANEL = 360;
+
+export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
+  const { t } = useT();
+  const toast = useToast();
+  const problem = useProblemText();
+  const qc = useQueryClient();
+  const operator = can(me, "operator");
+  const [params, setParams] = useSearchParams();
+
+  const roomQ = useQuery({ queryKey: ["room", roomId], queryFn: () => call(api.GET("/rooms/{id}", { params: { path: { id: roomId } } })) });
+  const racksQ = useQuery({ queryKey: ["racks", { room: roomId }], queryFn: () => call(api.GET("/racks", { params: { query: { room_id: roomId } } })) });
+  const objsQ = useQuery({ queryKey: ["room-objects", roomId], queryFn: () => call(api.GET("/room-objects", { params: { query: { room_id: roomId } } })) });
+  // Every device in the room, for what the racks are painted by and the panel's elevation.
+  const devsQ = useQuery({
+    queryKey: ["devices", { room: roomId, limit: 5000 }],
+    queryFn: () => call(api.GET("/devices", { params: { query: { room: roomId, limit: 5000 } } })),
+  });
+  const rolesQ = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
+
+  const room = roomQ.data;
+  const racks = useMemo(() => racksQ.data?.items ?? [], [racksQ.data]);
+  const objects = useMemo(() => objsQ.data?.items ?? [], [objsQ.data]);
+  const devices = useMemo(() => devsQ.data?.items ?? [], [devsQ.data]);
+  const roles = useMemo(() => rolesQ.data?.items ?? [], [rolesQ.data]);
+
+  const items = useMemo<Item[]>(
+    () => [
+      ...objects.map((o) => ({
+        key: `room_object:${o.id}`,
+        entity: "room_object" as const,
+        id: o.id,
+        version: o.version,
+        pos: { x: o.x_mm, y: o.y_mm, rotation: o.rotation ?? 0 },
+        size: { w: o.w_mm, d: o.d_mm },
+        obj: o,
+      })),
+      ...racks.map((r) => ({
+        key: `rack:${r.id}`,
+        entity: "rack" as const,
+        id: r.id,
+        version: r.version,
+        pos: { x: r.x_mm, y: r.y_mm, rotation: r.rotation ?? 0 },
+        size: { w: r.width_mm, d: r.depth_mm },
+        rack: r,
+      })),
+    ],
+    [racks, objects],
+  );
+  const byKey = useMemo(() => new Map(items.map((i) => [i.key, i])), [items]);
+
+  // Editing, the picked items and the moves.
+  const [editing, setEditing] = useState(() => operator && params.get("edit") === "1");
+  const [selected, setSelected] = useState<Set<string>>(() => {
+    const r = Number(params.get("rack"));
+    return new Set(r ? [`rack:${r}`] : []);
+  });
+  const [hist, setHist] = useState<History>(fresh);
+  const [preview, setPreview] = useState<Record<string, Pos> | null>(null);
+  const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [paint, setPaint] = useState<Paint>(() => {
+    const p = localStorage.getItem("dcimsum.paint") as Paint | null;
+    return p && (paints as readonly string[]).includes(p) ? p : "health";
+  });
+  const [saving, setSaving] = useState(false);
+  const [conflicts, setConflicts] = useState<Conflict[] | null>(null);
+  const [form, setForm] = useState<
+    | { kind: "rack"; rack?: S["Rack"]; create?: S["RackInput"] }
+    | { kind: "object"; object?: S["RoomObject"]; create?: S["RoomObjectInput"] }
+    | { kind: "room" }
+    | null
+  >(null);
+  const [deleting, setDeleting] = useState<Item[] | null>(null);
+  const [leavingEdit, setLeavingEdit] = useState(false);
+  // The sites, for the room's form only.
+  const sitesQ = useQuery({ queryKey: ["sites"], queryFn: () => call(api.GET("/sites")), enabled: form?.kind === "room" });
+
+  const posOf = useCallback((i: Item) => preview?.[i.key] ?? hist.now[i.key]?.pos ?? i.pos, [preview, hist.now]);
+  const changes = Object.values(hist.now).filter((e) => byKey.has(`${e.entity}:${e.id}`) && !same(e.pos, e.base));
+  const dirty = changes.length > 0;
+
+  // The size of the drawing area, and the view: fitted to the room when it is first known.
+  const area = useRef<HTMLDivElement>(null);
+  const svg = useRef<SVGSVGElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [view, setView] = useState<View | null>(null);
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    setSize({ w: el.clientWidth, h: el.clientHeight });
+    return () => ro.disconnect();
+  }, [room]);
+  const roomBox: Box | null = room ? { x: 0, y: 0, w: room.width_mm, d: room.depth_mm } : null;
+  const narrow = size.w > 0 && size.w < 640;
+  // The view that shows the whole room, leaving room for the toolbar above the paper and the
+  // legend and shortcut strip below it. The zoom shown in the toolbar is relative to it.
+  const fitted = useMemo(() => {
+    if (!room || !size.w) return null;
+    // The toolbar takes two lines on a phone while editing.
+    const top = narrow && editing ? 124 : 76;
+    const bottom = narrow ? 120 : 104;
+    const v = fit({ x: 0, y: 0, w: room.width_mm, d: room.depth_mm }, size.w, Math.max(120, size.h - top - bottom), narrow ? 28 : 56);
+    // On a phone the paper sits just under the toolbar, since a picked rack's sheet rises
+    // over the lower half; on a wider screen it is centred.
+    return { ...v, ty: narrow ? top + 28 : v.ty + top };
+  }, [room, size.w, size.h, narrow, editing]);
+  const fitView = useCallback(() => fitted && setView(fitted), [fitted]);
+  useEffect(() => {
+    if (view || !room || !size.w || !racksQ.data) return;
+    const first = [...selected][0];
+    const it = first ? byKey.get(first) : undefined;
+    if (it) {
+      // Opened at a rack: centre on it, close enough to read the names around it.
+      const b = footprint(it.pos, it.size);
+      const s = clamp(Math.min(size.w / 9000, size.h / 7000), 0.03, 0.2);
+      setView({ s, tx: (size.w - (selected.size ? PANEL : 0)) / 2 - (b.x + b.w / 2) * s, ty: size.h / 2 - (b.y + b.d / 2) * s });
+    } else fitView();
+  }, [view, room, size.w, size.h, racksQ.data, byKey, selected, fitView]);
+
+  // The address keeps the picked rack and editing, so a link or a reload opens the same.
+  useEffect(() => {
+    const keys = [...selected];
+    const rack = keys.length === 1 && keys[0]!.startsWith("rack:") ? keys[0]!.slice(5) : "";
+    const next = new URLSearchParams(params);
+    if (rack) next.set("rack", rack);
+    else next.delete("rack");
+    if (editing) next.set("edit", "1");
+    else next.delete("edit");
+    if (next.toString() !== params.toString()) setParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, editing]);
+
+  // Items deleted elsewhere drop out of the selection.
+  useEffect(() => {
+    if ([...selected].some((k) => !byKey.has(k)) && racksQ.data && objsQ.data) setSelected(new Set([...selected].filter((k) => byKey.has(k))));
+  }, [byKey, selected, racksQ.data, objsQ.data]);
+
+  // Leaving with moves not saved asks first, inside the app and when the tab is closed.
+  const blocks = useCallback<BlockerFunction>(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname, [dirty]);
+  const blocker = useBlocker(blocks);
+  useEffect(() => {
+    if (!dirty) return;
+    const stop = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", stop);
+    return () => window.removeEventListener("beforeunload", stop);
+  }, [dirty]);
+
+  // commit records a new set of positions as one step that undo takes back.
+  const commit = useCallback(
+    (moves: Record<string, Pos>) => {
+      setHist((h) => {
+        const now: Moves = { ...h.now };
+        for (const [key, pos] of Object.entries(moves)) {
+          const it = byKey.get(key);
+          if (!it) continue;
+          const e = now[key] ?? { entity: it.entity, id: it.id, version: it.version, base: it.pos, pos: it.pos };
+          now[key] = { ...e, pos: { x: Math.round(pos.x), y: Math.round(pos.y), rotation: pos.rotation } };
+        }
+        return { past: [...h.past.slice(-99), h.now], now, future: [] };
+      });
+    },
+    [byKey],
+  );
+  const undo = () => setHist((h) => (h.past.length ? { past: h.past.slice(0, -1), now: h.past[h.past.length - 1]!, future: [h.now, ...h.future] } : h));
+  const redo = () => setHist((h) => (h.future.length ? { past: [...h.past, h.now], now: h.future[0]!, future: h.future.slice(1) } : h));
+
+  // Snapping is to half a floor tile, the grid racks are set out on.
+  const grid = (room?.tile_mm || 600) / 2;
+
+  const turnSelection = () => {
+    const list = [...selected].map((k) => byKey.get(k)).filter((i): i is Item => !!i);
+    if (!list.length) return;
+    const turnedPos = turnGroup(list.map((i) => ({ pos: posOf(i), size: i.size })));
+    commit(Object.fromEntries(list.map((i, n) => [i.key, turnedPos[n]!])));
+  };
+  const nudge = (dx: number, dy: number) => {
+    const list = [...selected].map((k) => byKey.get(k)).filter((i): i is Item => !!i);
+    if (!list.length) return;
+    commit(Object.fromEntries(list.map((i) => [i.key, { ...posOf(i), x: posOf(i).x + dx, y: posOf(i).y + dy }])));
+  };
+
+  // Racks that stand on another rack or on a solid floor object are outlined in red.
+  const clashes = useMemo(() => {
+    const solid = items.filter((i) => i.rack || (i.obj && ["cooling", "ups", "column", "wall", "other"].includes(i.obj.kind)));
+    const boxes = solid.map((i) => ({ i, b: footprint(posOf(i), i.size) }));
+    const out = new Set<string>();
+    for (let a = 0; a < boxes.length; a++) {
+      for (let b = a + 1; b < boxes.length; b++) {
+        const A = boxes[a]!;
+        const B = boxes[b]!;
+        if (!A.i.rack && !B.i.rack) continue;
+        if (overlaps(A.b, B.b)) {
+          if (A.i.rack) out.add(A.i.key);
+          if (B.i.rack) out.add(B.i.key);
+        }
+      }
+    }
+    return out;
+  }, [items, posOf]);
+
+  const stats = useMemo(() => rackStats(devices), [devices]);
+  const looks = useMemo(() => new Map(racks.map((r) => [r.id, look(paint, r, stats.get(r.id), roles)])), [racks, paint, stats, roles]);
+  const legendRows = useMemo(() => legend(paint, racks, stats, roles, t), [paint, racks, stats, roles, t]);
+
+  // Pointer gestures on the drawing.
+  const gesture = useRef<Gesture | null>(null);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const space = useRef(false);
+  const local = (e: { clientX: number; clientY: number }) => {
+    const r = svg.current!.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const keyAt = (target: EventTarget | null) => ((target as Element | null)?.closest?.("[data-key]") as Element | null)?.getAttribute("data-key") ?? null;
+
+  const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!view) return;
+    const p = local(e);
+    pointers.current.set(e.pointerId, p);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    if (pointers.current.size === 2) {
+      // Two fingers: pinch to zoom, about the point between them.
+      const [a, b] = [...pointers.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
+      gesture.current = { kind: "pinch", d0: Math.hypot(a.x - b.x, a.y - b.y), s0: view, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+      setPreview(null);
+      setMarquee(null);
+      return;
+    }
+    const key = keyAt(e.target);
+    const panning = e.button === 1 || space.current || !editing;
+    if (panning) {
+      gesture.current = { kind: "pan", x0: p.x, y0: p.y, tx: view.tx, ty: view.ty, tap: key, moved: false };
+      return;
+    }
+    if (e.button !== 0) return;
+    if (key) {
+      let sel = selected;
+      if (e.shiftKey) {
+        sel = new Set(selected);
+        if (sel.has(key)) sel.delete(key);
+        else sel.add(key);
+      } else if (!selected.has(key)) sel = new Set([key]);
+      setSelected(sel);
+      const keys = sel.has(key) ? [...sel] : [];
+      const start = Object.fromEntries(keys.map((k) => [k, posOf(byKey.get(k)!)]));
+      gesture.current = { kind: "move", x0: p.x, y0: p.y, keys, lead: key, start, moved: false, shift: e.shiftKey, tap: key };
+      return;
+    }
+    gesture.current = { kind: "box", x0: p.x, y0: p.y, x1: p.x, y1: p.y, add: e.shiftKey, base: e.shiftKey ? new Set(selected) : new Set(), moved: false };
+  };
+
+  const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const g = gesture.current;
+    if (!g || !view || !pointers.current.has(e.pointerId)) return;
+    const p = local(e);
+    pointers.current.set(e.pointerId, p);
+    if (g.kind === "pinch") {
+      const [a, b] = [...pointers.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
+      if (!a || !b) return;
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      setView(zoomAt(g.s0, d / Math.max(1, g.d0), g.mx, g.my));
+      return;
+    }
+    const dx = p.x - g.x0;
+    const dy = p.y - g.y0;
+    const far = Math.hypot(dx, dy) > 3;
+    if (g.kind === "pan") {
+      if (!g.moved && !far) return;
+      g.moved = true;
+      setView({ s: view.s, tx: g.tx + dx, ty: g.ty + dy });
+    } else if (g.kind === "move") {
+      if ((!g.moved && !far) || !g.keys.length) return;
+      g.moved = true;
+      let mx = dx / view.s;
+      let my = dy / view.s;
+      const lead = byKey.get(g.lead);
+      if (lead && !e.altKey) {
+        // Snap by the item taken hold of; the others keep their places relative to it.
+        const s0 = g.start[g.lead]!;
+        const off = snapGroup({ pos: { ...s0, x: s0.x + mx, y: s0.y + my }, size: lead.size }, grid);
+        mx += off.dx;
+        my += off.dy;
+      }
+      setPreview(Object.fromEntries(g.keys.map((k) => [k, { ...g.start[k]!, x: g.start[k]!.x + mx, y: g.start[k]!.y + my }])));
+    } else if (g.kind === "box") {
+      g.x1 = p.x;
+      g.y1 = p.y;
+      if (!g.moved && !far) return;
+      g.moved = true;
+      const r = { x: Math.min(g.x0, g.x1), y: Math.min(g.y0, g.y1), w: Math.abs(g.x1 - g.x0), h: Math.abs(g.y1 - g.y0) };
+      setMarquee(r);
+      const a = toFloor(view, r.x, r.y);
+      const fb = { x: a.x, y: a.y, w: r.w / view.s, d: r.h / view.s };
+      const hit = items.filter((i) => overlaps(footprint(posOf(i), i.size), fb)).map((i) => i.key);
+      setSelected(new Set([...g.base, ...hit]));
+    }
+  };
+
+  const onPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    pointers.current.delete(e.pointerId);
+    const g = gesture.current;
+    if (!g) return;
+    if (g.kind === "pinch") {
+      // The remaining finger, if any, starts nothing new until it is lifted.
+      if (pointers.current.size === 0) gesture.current = null;
+      return;
+    }
+    gesture.current = null;
+    if (g.kind === "pan" && !g.moved) {
+      // A press without a drag picks what is under it, or clears the pick on bare paper.
+      setSelected(g.tap ? new Set([g.tap]) : new Set());
+    } else if (g.kind === "move") {
+      if (g.moved && preview) commit(preview);
+      else if (!g.shift && !g.moved) setSelected(new Set([g.tap]));
+      setPreview(null);
+    } else if (g.kind === "box") {
+      if (!g.moved && !g.add) setSelected(new Set());
+      setMarquee(null);
+    }
+  };
+
+  // The wheel zooms about the pointer; it is a native listener, as React's is passive.
+  useEffect(() => {
+    const el = svg.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      // A pinch on a trackpad arrives as a wheel with ctrl; its steps are small, so they count more.
+      const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
+      setView((v) => (v ? zoomAt(v, f, e.clientX - r.left, e.clientY - r.top) : v));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+    // The drawing appears once the view is known, so the listener waits for it.
+  }, [room, size.w, view === null]);
+
+  const zoomBy = (f: number) => setView((v) => (v ? zoomAt(v, f, size.w / 2, size.h / 2) : v));
+
+  // save sends every move in one request; list is given when the moves were just remade, as
+  // after a conflict, before the state holding them is read again.
+  const save = async (list: Entry[] = changes) => {
+    if (!list.length || saving) return;
+    setSaving(true);
+    try {
+      const moves = list.map((e) => ({ entity: e.entity, id: e.id, version: e.version, x_mm: e.pos.x, y_mm: e.pos.y, rotation: e.pos.rotation as 0 | 90 | 180 | 270 }));
+      const out = await call(api.POST("/rooms/{id}/layout", { params: { path: { id: roomId } }, body: { moves } }));
+      // The answer is the room's racks and objects as saved: shown at once, before the event
+      // that tells every page arrives.
+      qc.setQueryData(["racks", { room: roomId }], { items: out.racks, total: out.racks.length });
+      qc.setQueryData(["room-objects", roomId], { items: out.objects, total: out.objects.length });
+      qc.invalidateQueries({ queryKey: ["racks"], exact: true });
+      setHist(fresh);
+      toast(t("plan.saved", { n: moves.length }));
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "version_conflict" && Array.isArray(e.problem.current)) setConflicts(e.problem.current as Conflict[]);
+      else toast(problem(e), "bad");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const discard = () => {
+    setHist(fresh);
+    setPreview(null);
+  };
+
+  const removeSelection = () => {
+    const list = [...selected].map((k) => byKey.get(k)).filter((i): i is Item => !!i);
+    if (list.length) setDeleting(list);
+  };
+
+  const addRack = () => {
+    if (!room || !view) return;
+    // A new rack is like the one picked, or the last one: same size, row and turn, the next
+    // name. It goes beside the picked one along its row, else in the middle of the screen,
+    // on the nearest free spot.
+    const picked = [...selected].map((k) => byKey.get(k)?.rack).find((r) => !!r);
+    const like = picked ?? [...racks].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).at(-1);
+    const rotation = like?.rotation ?? 0;
+    const sz = { w: like?.width_mm ?? 600, d: like?.depth_mm ?? 1200 };
+    const turnedSz = rotation === 90 || rotation === 270 ? { w: sz.d, d: sz.w } : sz;
+    let cx: number;
+    let cy: number;
+    if (picked) {
+      const it = byKey.get(`rack:${picked.id}`)!;
+      const b = footprint(posOf(it), it.size);
+      const alongX = rotation === 0 || rotation === 180;
+      cx = alongX ? b.x + b.w * 1.5 : b.x + b.w / 2;
+      cy = alongX ? b.y + b.d / 2 : b.y + b.d * 1.5;
+    } else {
+      const c = toFloor(view, (size.w - (selected.size ? PANEL : 0)) / 2, size.h / 2);
+      cx = c.x;
+      cy = c.y;
+    }
+    const taken = items.filter((i) => i.rack || (i.obj && i.obj.kind !== "zone" && i.obj.kind !== "label")).map((i) => footprint(posOf(i), i.size));
+    const spot = freeSpot(turnedSz, cx, cy, roomBox!, taken, grid) ?? { x: 0, y: 0, rotation: 0 };
+    const stored = atCorner({ x: 0, y: 0, rotation }, sz, spot.x, spot.y);
+    const names = new Set(racks.map((r) => r.name.toLowerCase()));
+    setForm({
+      kind: "rack",
+      create: {
+        room_id: roomId,
+        name: like ? nextName(like.name, names) : "",
+        row_label: like?.row_label ?? "",
+        x_mm: Math.round(stored.x),
+        y_mm: Math.round(stored.y),
+        rotation: rotation as 0 | 90 | 180 | 270,
+        width_mm: sz.w,
+        depth_mm: sz.d,
+        height_u: like?.height_u ?? 42,
+        status: "active",
+        power_budget_w: like?.power_budget_w ?? null,
+        description: "",
+        tags: [],
+      },
+    });
+  };
+
+  const addObject = () => {
+    if (!room || !view) return;
+    const c = toFloor(view, (size.w - (selected.size ? PANEL : 0)) / 2, size.h / 2);
+    const sz = objectSizes.cooling;
+    const taken = items.filter((i) => i.rack || (i.obj && i.obj.kind !== "zone" && i.obj.kind !== "label")).map((i) => footprint(posOf(i), i.size));
+    const spot = freeSpot(sz, c.x, c.y, roomBox!, taken, grid) ?? { x: 0, y: 0, rotation: 0 };
+    setForm({ kind: "object", create: { room_id: roomId, kind: "cooling", label: "", x_mm: spot.x, y_mm: spot.y, w_mm: sz.w, d_mm: sz.d, rotation: 0 } });
+  };
+
+  // Keys. Nothing here when typing in a field or when a dialog or sheet is open over the plan.
+  useEffect(() => {
+    const typing = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.("input, textarea, [contenteditable], [role=listbox]");
+    const overlay = () => !!document.querySelector('[aria-modal="true"]');
+    const down = (e: KeyboardEvent) => {
+      if (typing(e.target) || overlay()) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const k = e.key.toLowerCase();
+      if (e.key === " " && !(e.target as HTMLElement)?.closest?.("button, a")) {
+        space.current = true;
+        e.preventDefault();
+        return;
+      }
+      if (mod && k === "s") {
+        e.preventDefault();
+        if (editing) save();
+        return;
+      }
+      if (!mod && (k === "f" || k === "0")) return fitView();
+      if (!mod && (k === "+" || k === "=")) return zoomBy(1.25);
+      if (!mod && (k === "-" || k === "_")) return zoomBy(0.8);
+      if (k === "escape") return setSelected(new Set());
+      if (!mod && k === "e" && operator) {
+        if (editing && dirty) setLeavingEdit(true);
+        else setEditing(!editing);
+        return;
+      }
+      if (!editing) return;
+      if (mod && k === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (mod && k === "y") {
+        e.preventDefault();
+        redo();
+        return;
+      }
+      if (mod && k === "a") {
+        e.preventDefault();
+        setSelected(new Set(items.map((i) => i.key)));
+        return;
+      }
+      if (!mod && k === "r") return turnSelection();
+      if (k === "delete" || k === "backspace") {
+        e.preventDefault();
+        return removeSelection();
+      }
+      const arrows: Record<string, [number, number]> = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] };
+      const a = arrows[k];
+      if (a && selected.size) {
+        e.preventDefault();
+        // Arrows step half a tile; with Alt, 10 mm, for what does not sit on the grid.
+        const step = e.altKey ? 10 : grid;
+        nudge(a[0] * step, a[1] * step);
+      }
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.key === " ") space.current = false;
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  });
+
+  // rebase moves an item's unsaved move onto the version its own form just saved, so that the
+  // edit of its name does not make its move a conflict with itself.
+  const rebase = (key: string, was: number, now: number) => {
+    setHist((h) => {
+      const e = h.now[key];
+      if (!e || e.version !== was) return h;
+      return { ...h, now: { ...h.now, [key]: { ...e, version: now } } };
+    });
+  };
+
+  const loadError = roomQ.error || racksQ.error || objsQ.error;
+  if (loadError) {
+    return (
+      <div className="pt-6">
+        <ErrorNote error={loadError} retry={() => (roomQ.refetch(), racksQ.refetch(), objsQ.refetch())} />
+        <Link to="/plan" className="btn mt-4">
+          <ChevronLeft size={14} /> {t("plan.rooms.back")}
+        </Link>
+      </div>
+    );
+  }
+
+  const picked = [...selected].map((k) => byKey.get(k)).filter((i): i is Item => !!i);
+  const panelOpen = picked.length > 0 || (editing && dirty);
+  const miniBoxes = items.map((i) => ({ key: i.key, box: footprint(posOf(i), i.size), rack: !!i.rack, selected: selected.has(i.key) }));
+  // The minimap is for finding one's way in a room bigger than the screen: with the whole
+  // room in view it would only repeat the plan, so it is not shown.
+  const showMini =
+    !!room && !!view && !narrow && (view.tx < 0 || view.ty < 64 || view.tx + room.width_mm * view.s > size.w || view.ty + room.depth_mm * view.s > size.h - 48);
+  const sep = <span className="mx-1 h-5 w-px flex-none bg-[var(--glass-line)]" aria-hidden="true" />;
+  // The edit tools, put in one line or two by the width.
+  const adds = (
+    <>
+      <button className="btn" onClick={addRack}>
+        <Plus size={14} /> {t(narrow ? "plan.rack.add_short" : "plan.rack.add")}
+      </button>
+      <button className="btn" onClick={addObject}>
+        <Plus size={14} /> {t(narrow ? "plan.obj.add_short" : "plan.obj.add")}
+      </button>
+    </>
+  );
+  const history = (
+    <>
+      <button className="btn btn-quiet btn-icon" disabled={!hist.past.length} onClick={undo} title={t("plan.undo")} aria-label={t("plan.undo")}>
+        <Undo2 size={15} />
+      </button>
+      <button className="btn btn-quiet btn-icon" disabled={!hist.future.length} onClick={redo} title={t("plan.redo")} aria-label={t("plan.redo")}>
+        <Redo2 size={15} />
+      </button>
+    </>
+  );
+  const picks = (
+    <>
+      <button className="btn btn-quiet btn-icon" disabled={!selected.size} onClick={turnSelection} title={t("plan.turn")} aria-label={t("plan.turn")}>
+        <RotateCw size={15} />
+      </button>
+      <button className="btn btn-quiet btn-icon" disabled={!selected.size} onClick={removeSelection} title={t("action.delete")} aria-label={t("action.delete")}>
+        <Trash2 size={15} />
+      </button>
+    </>
+  );
+  const roomButton = (
+    <button className="btn btn-quiet" onClick={() => setForm({ kind: "room" })}>
+      {t("plan.room.settings")}
+    </button>
+  );
+  const done = (
+    <button className="btn btn-primary" onClick={() => (dirty ? setLeavingEdit(true) : setEditing(false))}>
+      {t("action.done")}
+    </button>
+  );
+
+  return (
+    <div className="fixed inset-x-0 top-12 bottom-0 flex">
+      <div ref={area} className="relative min-w-0 flex-1 overflow-hidden" tabIndex={-1}>
+        {room && view && size.w > 0 && (
+          <Drawing
+            room={room}
+            view={view}
+            width={size.w}
+            height={size.h}
+            items={items}
+            posOf={posOf}
+            looks={looks}
+            selected={selected}
+            clashes={clashes}
+            editing={editing}
+            marquee={marquee}
+            svgRef={svg}
+            handlers={{ onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp }}
+          />
+        )}
+
+        {/* The toolbar: where this is, zoom, and the edit tools. */}
+        <div className="glass absolute top-3 left-3 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-1 rounded-xs p-1.5">
+          <Link to="/plan" className="btn btn-quiet btn-icon" title={t("plan.rooms.back")} aria-label={t("plan.rooms.back")}>
+            <ChevronLeft size={16} />
+          </Link>
+          <div className="mr-2 min-w-0 leading-tight">
+            <h1 className="truncate text-[15px] leading-5">{room?.name}</h1>
+            <div className="truncate text-xs text-ink-3">{room && t("plan.room.size", { w: metresOf(room.width_mm), d: metresOf(room.depth_mm) })}</div>
+          </div>
+          {sep}
+          {/* Zooming by buttons is for a mouse; on a phone two fingers do it. */}
+          {!narrow && (
+            <>
+              <button className="btn btn-quiet btn-icon" onClick={() => zoomBy(0.8)} title={t("plan.zoom_out")} aria-label={t("plan.zoom_out")}>
+                <Minus size={15} />
+              </button>
+              <span className="mono w-11 text-center text-ink-2" title={t("plan.zoom")}>
+                {view && fitted ? `${Math.round((100 * view.s) / fitted.s)}%` : ""}
+              </span>
+              <button className="btn btn-quiet btn-icon" onClick={() => zoomBy(1.25)} title={t("plan.zoom_in")} aria-label={t("plan.zoom_in")}>
+                <Plus size={15} />
+              </button>
+            </>
+          )}
+          <button className={`btn btn-quiet ${narrow ? "btn-icon" : ""}`} onClick={fitView} title={t("plan.fit")} aria-label={t("plan.fit")}>
+            <Maximize size={14} /> {!narrow && t("plan.fit")}
+          </button>
+          {operator && !editing && (
+            <>
+              {sep}
+              <button className="btn" onClick={() => setEditing(true)}>
+                {t("plan.edit")}
+              </button>
+            </>
+          )}
+          {editing &&
+            (narrow ? (
+              // On a phone the tools take two lines: the history and Done beside the name,
+              // the rest below, so no line ends in a separator.
+              <>
+                {history}
+                {sep}
+                {done}
+                <div className="h-0 basis-full" />
+                {adds}
+                {picks}
+                {sep}
+                {roomButton}
+              </>
+            ) : (
+              <>
+                {sep}
+                {adds}
+                {sep}
+                {history}
+                {picks}
+                {sep}
+                {roomButton}
+                {done}
+              </>
+            ))}
+        </div>
+
+        {/* What the racks are painted by, in words: one bar along the bottom left. */}
+        {room && (
+          <div
+            className={`glass absolute left-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xs py-1.5 pr-3 pl-2 ${narrow ? "bottom-3" : "bottom-12"}`}
+            style={{ maxWidth: `calc(100% - ${showMini ? 236 : 24}px)` }}
+          >
+            <div className="flex items-center gap-2">
+              <span className="pl-1 text-ink-2">{t("plan.paint")}</span>
+              <div className="w-[164px]">
+                <Combo
+                  value={paint}
+                  onChange={(v) => {
+                    setPaint(v);
+                    localStorage.setItem("dcimsum.paint", v);
+                  }}
+                  options={paints.map((p) => ({ value: p, label: t(`plan.paint.by.${p}`) }))}
+                />
+              </div>
+            </div>
+            {legendRows.map((r) => (
+              <span key={r.key} className="flex items-center gap-1.5 whitespace-nowrap">
+                <svg width={18} height={12} aria-hidden="true" className="flex-none">
+                  <rect x={0.5} y={0.5} width={17} height={11} style={{ fill: r.fill, stroke: "var(--ink-3)", strokeDasharray: r.dashed ? "3 2" : undefined }} />
+                  {r.gauge && <rect x={1} y={5} width={16} height={6} style={{ fill: r.gauge }} />}
+                  <line x1={1} y1={10.5} x2={17} y2={10.5} style={{ stroke: "var(--ink)", strokeWidth: 2 }} />
+                </svg>
+                <span className="text-ink-2">{r.label}</span>
+                <span className="mono text-ink-3">{r.count}</span>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* The whole room, small, with the part on screen. */}
+        {room && view && showMini && (
+          <div className="glass absolute right-3 bottom-12 rounded-xs p-2">
+            <Minimap
+              room={room}
+              boxes={miniBoxes}
+              view={view}
+              width={size.w}
+              height={size.h}
+              onJump={(x, y) => setView((v) => (v ? { ...v, tx: size.w / 2 - x * v.s, ty: size.h / 2 - y * v.s } : v))}
+            />
+          </div>
+        )}
+
+        {/* Shortcuts, along the bottom. */}
+        {!narrow && (
+          // Entries wrap onto a second line that is cut off, so on a narrower window the last
+          // ones drop out whole rather than being cut through a word; the list runs from the
+          // most used.
+          <div className="glass absolute inset-x-0 bottom-0 flex h-9 flex-wrap content-start items-center gap-x-5 overflow-hidden border-x-0 border-b-0 px-4 text-xs whitespace-nowrap text-ink-2">
+            {/* Each entry is the keys pressed together, then what they do. */}
+            {(editing
+              ? ([
+                  [[t("plan.keys.click")], t("plan.keys.pick")],
+                  [[t("plan.keys.drag")], t("plan.keys.box_or_move")],
+                  [["Shift"], t("plan.keys.more")],
+                  [["Ctrl", "Z"], t("plan.undo")],
+                  [["R"], t("plan.turn")],
+                  [[t("plan.keys.arrows")], t("plan.keys.nudge")],
+                  [["Del"], t("action.delete")],
+                  [["Alt"], t("plan.keys.no_snap")],
+                  [["Ctrl", "S"], t("action.save")],
+                  [["Ctrl", "Shift", "Z"], t("plan.redo")],
+                  [["Space"], t("plan.keys.pan")],
+                ] as [string[], string][])
+              : ([
+                  [[t("plan.keys.drag")], t("plan.keys.pan")],
+                  [[t("plan.keys.wheel")], t("plan.zoom")],
+                  [["F"], t("plan.fit")],
+                  [[t("plan.keys.click")], t("plan.keys.pick")],
+                  ...(operator ? ([[["E"], t("plan.edit")]] as [string[], string][]) : []),
+                ] as [string[], string][])
+            ).map(([keys, what]) => (
+              <span key={keys.join("+") + what} className="flex h-9 items-center gap-1">
+                {keys.map((k) => (
+                  <kbd key={k}>{k}</kbd>
+                ))}
+                <span className="ml-0.5">{what}</span>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {panelOpen && room && (
+        <SidePanel
+          me={me}
+          narrow={narrow}
+          width={PANEL}
+          editing={editing}
+          picked={picked}
+          stats={stats}
+          devices={devices}
+          changes={changes.map((c) => byKey.get(`${c.entity}:${c.id}`)!).filter(Boolean)}
+          saving={saving}
+          onSave={() => void save()}
+          onDiscard={discard}
+          onClose={() => setSelected(new Set())}
+          onTurn={turnSelection}
+          onDelete={removeSelection}
+          onEditRack={(rack) => setForm({ kind: "rack", rack })}
+          onEditObject={(object) => setForm({ kind: "object", object })}
+          onPick={(key) => setSelected(new Set([key]))}
+        />
+      )}
+
+      {form?.kind === "rack" && (
+        <RackForm
+          me={me}
+          rack={form.rack}
+          create={form.create}
+          onClose={() => setForm(null)}
+          onSaved={(r) => {
+            if (!form.rack) setSelected(new Set([`rack:${r.id}`]));
+            else rebase(`rack:${r.id}`, form.rack.version, r.version);
+          }}
+          onDeleted={() => setSelected(new Set())}
+        />
+      )}
+      {form?.kind === "object" && (
+        <ObjectForm
+          object={form.object}
+          create={form.create}
+          onClose={() => setForm(null)}
+          onSaved={(o) => {
+            if (!form.object) setSelected(new Set([`room_object:${o.id}`]));
+            else rebase(`room_object:${o.id}`, form.object.version, o.version);
+          }}
+          onDelete={form.object ? () => (setDeleting([byKey.get(`room_object:${form.object!.id}`)!]), setForm(null)) : undefined}
+        />
+      )}
+      {form?.kind === "room" && room && sitesQ.data && <RoomForm me={me} room={room} sites={sitesQ.data.items} onClose={() => setForm(null)} />}
+
+      {deleting && deleting.length === 1 && deleting[0]!.rack ? (
+        <DeleteRack rack={deleting[0]!.rack} onClose={() => setDeleting(null)} onDeleted={() => setSelected(new Set())} />
+      ) : deleting ? (
+        <Confirm
+          title={deleting.length === 1 ? t("plan.delete.one", { name: nameOf(deleting[0]!, t) }) : t("plan.delete.many", { n: deleting.length })}
+          body={deleting.length > 1 ? deleting.map((i) => nameOf(i, t)).join(", ") : undefined}
+          action={t("action.delete")}
+          onClose={() => setDeleting(null)}
+          onConfirm={async () => {
+            // One at a time; the first refusal stops the rest and is shown in the dialog.
+            for (const i of deleting) {
+              if (i.rack) await call(api.DELETE("/racks/{id}", { params: { path: { id: i.id } }, headers: ifMatch(i.version) }));
+              else await call(api.DELETE("/room-objects/{id}", { params: { path: { id: i.id } }, headers: ifMatch(i.version) }));
+              setSelected((s) => new Set([...s].filter((k) => k !== i.key)));
+              qc.invalidateQueries({ queryKey: [i.rack ? "racks" : "room-objects"] });
+            }
+            toast(t("toast.deleted"));
+          }}
+        />
+      ) : null}
+
+      {conflicts && room && (
+        <ConflictDialog
+          roomId={roomId}
+          conflicts={conflicts}
+          byKey={byKey}
+          onTheirs={() => {
+            // Their version wins for what clashed; the other moves stay to be saved.
+            setHist((h) => {
+              const now = { ...h.now };
+              for (const c of conflicts) delete now[`${c.entity}:${c.id}`];
+              return { past: [], now, future: [] };
+            });
+            setConflicts(null);
+            qc.invalidateQueries({ queryKey: ["racks", { room: roomId }] });
+            qc.invalidateQueries({ queryKey: ["room-objects", roomId] });
+          }}
+          onMine={() => {
+            // Keep the moves, now made over the newest versions, and save them at once.
+            const now = { ...hist.now };
+            for (const c of conflicts) {
+              const k = `${c.entity}:${c.id}`;
+              const e = now[k];
+              if (e) now[k] = { ...e, version: c.current.version, base: { x: c.current.x_mm, y: c.current.y_mm, rotation: c.current.rotation ?? 0 } };
+            }
+            setHist({ past: [], now, future: [] });
+            setConflicts(null);
+            void save(Object.values(now).filter((e) => byKey.has(`${e.entity}:${e.id}`) && !same(e.pos, e.base)));
+          }}
+        />
+      )}
+
+      {blocker.state === "blocked" && (
+        <Dialog
+          title={t("plan.unsaved.title", { n: changes.length })}
+          onClose={() => blocker.reset()}
+          actions={
+            <>
+              <button className="btn" onClick={() => blocker.reset()} autoFocus>
+                {t("unsaved.stay")}
+              </button>
+              <button className="btn btn-primary btn-danger" onClick={() => blocker.proceed()}>
+                {t("plan.unsaved.drop")}
+              </button>
+            </>
+          }
+        >
+          {t("plan.unsaved.body")}
+        </Dialog>
+      )}
+      {leavingEdit && (
+        <Dialog
+          title={t("plan.unsaved.title", { n: changes.length })}
+          onClose={() => setLeavingEdit(false)}
+          actions={
+            <>
+              <button
+                className="btn btn-danger"
+                onClick={() => {
+                  discard();
+                  setEditing(false);
+                  setLeavingEdit(false);
+                }}
+              >
+                {t("plan.unsaved.drop")}
+              </button>
+              <button
+                className="btn btn-primary"
+                autoFocus
+                onClick={async () => {
+                  setLeavingEdit(false);
+                  await save();
+                  setEditing(false);
+                }}
+              >
+                {t("action.save")}
+              </button>
+            </>
+          }
+        >
+          {t("plan.unsaved.body")}
+        </Dialog>
+      )}
+    </div>
+  );
+
+
+}
+
+const metresOf = (mm: number) => Math.round(mm / 10) / 100;
+
+
+// ConflictDialog names what someone else changed among the things moved, and who did it, from
+// the audit log; then the person takes theirs or keeps their own moves.
+function ConflictDialog({
+  roomId,
+  conflicts,
+  byKey,
+  onTheirs,
+  onMine,
+}: {
+  roomId: number;
+  conflicts: Conflict[];
+  byKey: Map<string, Item>;
+  onTheirs: () => void;
+  onMine: () => void;
+}) {
+  const { t } = useT();
+  const ctx = useT();
+  // Who changed each: the newest audit entry of the thing itself, or of a plan save of the
+  // room, which records its moves under the room.
+  const who = useQuery({
+    queryKey: ["audit", "layout-conflict", roomId, conflicts.map((c) => `${c.entity}:${c.id}:${c.current.version}`).join(",")],
+    queryFn: async () => {
+      const roomLog = await call(api.GET("/audit", { params: { query: { entity: "room", entity_id: roomId, limit: 1 } } }));
+      const out: Record<string, { actor: string; at: string } | undefined> = {};
+      for (const c of conflicts.slice(0, 10)) {
+        const own = await call(api.GET("/audit", { params: { query: { entity: c.entity, entity_id: c.id, limit: 1 } } }));
+        const a = own.items[0];
+        const b = roomLog.items[0];
+        const newest = a && b ? (a.at > b.at ? a : b) : (a ?? b);
+        out[`${c.entity}:${c.id}`] = newest ? { actor: newest.actor, at: newest.at } : undefined;
+      }
+      return out;
+    },
+    retry: false,
+  });
+  return (
+    <Dialog
+      title={t("plan.conflict.title", { n: conflicts.length })}
+      onClose={onTheirs}
+      actions={
+        <>
+          <button className="btn" onClick={onTheirs}>
+            {t("plan.conflict.theirs")}
+          </button>
+          <button className="btn btn-primary" onClick={onMine}>
+            {t("plan.conflict.mine")}
+          </button>
+        </>
+      }
+    >
+      <p>{t("plan.conflict.body")}</p>
+      <ul className="mt-3 flex max-h-[220px] flex-col gap-1.5 overflow-y-auto">
+        {conflicts.map((c) => {
+          const it = byKey.get(`${c.entity}:${c.id}`);
+          const name = it ? nameOf(it, t) : (c.current.name ?? c.current.label ?? String(c.id));
+          const w = who.data?.[`${c.entity}:${c.id}`];
+          return (
+            <li key={`${c.entity}:${c.id}`} className="flex items-baseline gap-3">
+              <span className="mono font-medium text-ink">{name}</span>
+              <span className="min-w-0 flex-1 truncate text-ink-3">{w ? t("plan.conflict.by", { who: w.actor, when: formatTime(ctx, w.at) }) : ""}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </Dialog>
+  );
+}
+
+

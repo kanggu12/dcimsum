@@ -4,5 +4,6 @@ import start from "./start";
 import devices from "./devices";
 import overview from "./overview";
 import transfer from "./transfer";
+import plan from "./plan";
 
-export const areas: { en: Record<string, string>; ko: Record<string, string> }[] = [common, start, devices, overview, transfer];
+export const areas: { en: Record<string, string>; ko: Record<string, string> }[] = [common, start, devices, overview, transfer, plan];

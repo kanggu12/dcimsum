@@ -1,0 +1,225 @@
+// A rack face drawn as it stands: the unit scale (unit 1 at the bottom), the devices as plates
+// as tall as they are, half-width devices in their half, the far end of full-depth devices seen
+// from the other face, free units hatched, and overlaps outlined in red. Big on the rack's page,
+// where a plate can be dragged to another unit and a free unit opens the form to add a device
+// there; small and still in the plan's side panel.
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import type { S } from "../api/client";
+import { useT } from "../i18n";
+import { plateRect, type Face, type Plate, type RackFit } from "../lib/rackfit";
+import { PowerDot, StatusDot } from "./Bits";
+
+type Drag = { id: number; startY: number; du: number; moved: boolean };
+
+export function Elevation({
+  height,
+  fit,
+  devices,
+  face,
+  uh,
+  compact = false,
+  scale = "left",
+  pending,
+  onPick,
+  onAdd,
+  onMove,
+}: {
+  height: number;
+  fit: RackFit;
+  devices: Map<number, S["Device"]>;
+  face: Face;
+  // uh is the height of one unit in pixels.
+  uh: number;
+  // compact is the small drawing: names only where they fit, nothing to press.
+  compact?: boolean;
+  scale?: "left" | "right" | "none";
+  // pending is a device being moved, drawn where it is going until the server answers.
+  pending?: { id: number; position: number } | null;
+  onPick?: (d: S["Device"]) => void;
+  onAdd?: (u: number, face: Face) => void;
+  onMove?: (d: S["Device"], position: number) => void;
+}) {
+  const { t } = useT();
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const [hover, setHover] = useState<number | null>(null);
+  const dragRef = useRef<Drag | null>(null);
+  const plates = fit[face];
+  const free = fit.free[face];
+  const h = height * uh;
+  // Unit numbers on every unit when there is room, else every fifth.
+  const every = uh >= 13 ? 1 : 5;
+
+  const down = (e: ReactPointerEvent, p: Plate) => {
+    if (compact || e.button !== 0) return;
+    const d: Drag = { id: p.id, startY: e.clientY, du: 0, moved: false };
+    dragRef.current = d;
+    setDrag(d);
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const move = (e: ReactPointerEvent, p: Plate) => {
+    const d = dragRef.current;
+    if (!d || d.id !== p.id || !onMove || !p.mounted) return;
+    const dy = e.clientY - d.startY;
+    // A few pixels of wobble on a click is not a move.
+    const moved = d.moved || Math.abs(dy) > 4;
+    // Down the screen is down the rack: lower units.
+    let du = Math.round(-dy / uh);
+    du = Math.max(1 - p.bottom, Math.min(height - p.top, du));
+    if (du !== d.du || moved !== d.moved) {
+      const next = { ...d, du, moved };
+      dragRef.current = next;
+      setDrag(next);
+    }
+  };
+  const up = (p: Plate) => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    setDrag(null);
+    if (!d || d.id !== p.id) return;
+    const dev = devices.get(p.id);
+    if (!dev) return;
+    if (d.moved && d.du !== 0 && onMove && p.mounted && dev.position_u != null) onMove(dev, dev.position_u + d.du);
+    else if (!d.moved) onPick?.(dev);
+  };
+
+  const scaleCol = scale !== "none" && (
+    <div className="relative w-7 flex-none select-none" style={{ height: h }} aria-hidden="true">
+      {Array.from({ length: height }, (_, i) => height - i).map((u) =>
+        u === 1 || u % every === 0 ? (
+          <div
+            key={u}
+            className={`mono absolute inset-x-0 text-[10.5px] leading-none text-ink-3 ${scale === "left" ? "pr-1.5 text-right" : "pl-1.5 text-left"}`}
+            style={{ top: (height - u) * uh + uh / 2 - 5 }}
+          >
+            {u}
+          </div>
+        ) : null,
+      )}
+    </div>
+  );
+
+  return (
+    <div className="flex items-start">
+      {scale === "left" && scaleCol}
+      <div
+        className="relative min-w-0 flex-1 rounded-xs border border-line-2 bg-panel"
+        style={{ boxShadow: "var(--ground)" }}
+        onPointerLeave={() => setHover(null)}
+      >
+        {/* The rails: a strip each side, as on a real frame; between them the units. */}
+        <div
+          className="relative mx-[6px] border-x border-line"
+          style={{
+            height: h,
+            // Free units: a faint hatch, with a hairline between units.
+            backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${uh - 1}px, var(--line) ${uh - 1}px ${uh}px), repeating-linear-gradient(135deg, color-mix(in oklab, var(--ink-3) 14%, transparent) 0 1px, transparent 1px 6px)`,
+          }}
+        >
+          {onAdd &&
+            !compact &&
+            [...free].map((u) => (
+              <button
+                key={`free-${u}`}
+                type="button"
+                className={`absolute inset-x-0 flex items-center gap-2 px-2 text-left text-xs transition-colors duration-100 ${hover === u ? "bg-[var(--accent-soft)] text-accent" : "text-transparent"}`}
+                style={{ top: (height - u) * uh, height: uh }}
+                onPointerEnter={() => setHover(u)}
+                onFocus={() => setHover(u)}
+                onBlur={() => setHover(null)}
+                onClick={() => onAdd(u, face)}
+                aria-label={t("rack.add_at", { u })}
+              >
+                <span className="mono">+ U{u}</span>
+                <span>{t("rack.add_here")}</span>
+              </button>
+            ))}
+          {plates.map((p) => {
+            const d = devices.get(p.id);
+            if (!d) return null;
+            const r = plateRect(p, height, uh, 100);
+            const moving = drag?.id === p.id && drag.moved && p.mounted;
+            const shift = moving ? drag!.du : pending?.id === p.id ? pending.position - (d.position_u ?? 0) : 0;
+            const top = r.y - shift * uh;
+            const tall = r.h >= uh * 2;
+            const named = !compact || r.h >= 11;
+            const tone = p.overlap || p.above ? "border-[var(--bad-dot)] border-[1.5px]" : p.mounted ? "border-line-2" : "border-dashed border-line-2";
+            return (
+              <div
+                key={`${p.id}-${p.mounted}`}
+                role={compact ? undefined : "button"}
+                tabIndex={compact ? undefined : 0}
+                title={
+                  p.overlap
+                    ? t("rack.overlap_with", { name: d.name })
+                    : p.above
+                      ? t("rack.above", { name: d.name })
+                      : p.mounted
+                        ? d.name
+                        : t("rack.from_behind", { name: d.name })
+                }
+                className={`absolute flex overflow-hidden rounded-[1px] border ${tone} ${
+                  p.mounted ? "bg-[var(--panel)]" : "bg-[color-mix(in_oklab,var(--panel)_55%,transparent)]"
+                } ${compact ? "" : "cursor-grab hover:border-[color-mix(in_oklab,var(--line-2),var(--ink)_30%)] focus-visible:outline-2"} ${
+                  moving ? "z-10 cursor-grabbing outline-2 outline-[var(--accent)]" : ""
+                } ${pending?.id === p.id ? "opacity-70" : ""}`}
+                style={{
+                  left: `${r.x}%`,
+                  width: `${r.w}%`,
+                  top: top + 1,
+                  height: r.h - 1,
+                  boxShadow: p.mounted ? "var(--ground)" : undefined,
+                  // Half-hidden: the far end of a device is behind the one mounted on this face.
+                }}
+                onPointerDown={(e) => down(e, p)}
+                onPointerMove={(e) => move(e, p)}
+                onPointerUp={() => up(p)}
+                onPointerCancel={() => (dragRef.current = null, setDrag(null))}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !compact) onPick?.(d);
+                }}
+              >
+                {named && (
+                  <div className={`flex min-w-0 flex-1 gap-2 ${compact ? "items-center px-1" : "px-2"} ${tall && !compact ? "items-start pt-[3px]" : "items-center"}`}>
+                    {p.mounted && !compact && (
+                      <span className="flex h-4 flex-none items-center">
+                        <StatusDot status={d.status} />
+                      </span>
+                    )}
+                    {compact && p.mounted && <span className={`dot led-${d.status} !h-[6px] !w-[6px]`} />}
+                    <div className="min-w-0 flex-1">
+                      <div className={`truncate ${compact ? "text-[11px] leading-[14px]" : "leading-4 font-medium"} ${p.mounted ? "" : "text-ink-3"}`}>{d.name}</div>
+                      {tall && !compact && r.h >= uh * 2 && p.mounted && (
+                        <div className="truncate text-xs leading-4 text-ink-3">{d.observed.model || d.recorded_model}</div>
+                      )}
+                    </div>
+                    {p.mounted && !compact && r.w > 40 && (
+                      <span className="flex h-4 flex-none items-center gap-2">
+                        <PowerDot state={d.observed.power_state} />
+                        <span className="mono w-8 text-right text-[11px] text-ink-3">U{d.position_u}</span>
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {drag?.moved &&
+            (() => {
+              const p = plates.find((x) => x.id === drag.id && x.mounted);
+              const d = p && devices.get(p.id);
+              if (!p || !d) return null;
+              return (
+                <div
+                  className="mono pointer-events-none absolute right-1 z-20 rounded-xs bg-[var(--ink)] px-1.5 text-[11px] leading-5 text-[var(--panel)]"
+                  style={{ top: (height - p.top - drag.du) * uh + 2 }}
+                >
+                  U{(d.position_u ?? 0) + drag.du}
+                </div>
+              );
+            })()}
+        </div>
+      </div>
+      {scale === "right" && scaleCol}
+    </div>
+  );
+}
