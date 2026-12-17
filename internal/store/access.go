@@ -117,12 +117,7 @@ func (s *Store) DeleteCredential(ctx context.Context, tx *sql.Tx, id, version in
 	if err != nil {
 		return err
 	}
-	// A rule has no name; it is named by what it does, with a role or a room by its name.
-	rules, err := refs(ctx, tx, "credential_rule", `SELECT r.id, r.purpose || ' ' || CASE r.match
-			WHEN 'all' THEN 'all'
-			WHEN 'role' THEN 'role ' || ifnull((SELECT name FROM device_roles WHERE id = CAST(r.value AS INTEGER)), r.value)
-			WHEN 'room' THEN 'room ' || ifnull((SELECT name FROM rooms WHERE id = CAST(r.value AS INTEGER)), r.value)
-			ELSE r.match || ' ' || r.value END
+	rules, err := refs(ctx, tx, "credential_rule", `SELECT r.id, `+ruleLabel+`
 		FROM credential_rules r WHERE r.credential_id = ? ORDER BY r.purpose, r.priority DESC, r.id`, id)
 	if err != nil {
 		return err
@@ -165,15 +160,41 @@ func (s *Store) GetCredentialRule(ctx context.Context, q querier, id int64) (*mo
 	return v, err
 }
 
-// checkRule makes sure a rule's value means something for its kind of match.
-func checkRule(in *model.CredentialRuleInput) error {
+// ruleLabel names a rule r in SQL: a rule has no name, so it is named by what it does, with a
+// role or a room by its name.
+const ruleLabel = `r.purpose || ' ' || CASE r.match
+	WHEN 'all' THEN 'all'
+	WHEN 'role' THEN 'role ' || ifnull((SELECT name FROM device_roles WHERE id = CAST(r.value AS INTEGER)), r.value)
+	WHEN 'room' THEN 'room ' || ifnull((SELECT name FROM rooms WHERE id = CAST(r.value AS INTEGER)), r.value)
+	ELSE r.match || ' ' || r.value END`
+
+// rulesNaming are the rules that match on a role or a room (match) by its id.
+func rulesNaming(ctx context.Context, q querier, match string, id int64) ([]Ref, error) {
+	return refs(ctx, q, "credential_rule", `SELECT r.id, `+ruleLabel+`
+		FROM credential_rules r WHERE r.match = ? AND CAST(r.value AS INTEGER) = ? ORDER BY r.purpose, r.priority DESC, r.id`, match, id)
+}
+
+// checkRule makes sure a rule's value means something for its kind of match, and that the role
+// or room it names is there.
+func checkRule(ctx context.Context, tx *sql.Tx, in *model.CredentialRuleInput) error {
 	bad := func(d string) error { return &FieldError{Code: "invalid", Field: "value", Detail: d} }
 	switch in.Match {
 	case "all":
 		in.Value = ""
 	case "role", "room":
-		if n, err := strconv.ParseInt(in.Value, 10, 64); err != nil || n < 1 {
+		n, err := strconv.ParseInt(in.Value, 10, 64)
+		if err != nil || n < 1 {
 			return bad("the value is the id of the " + in.Match)
+		}
+		// Kept as the number reads, so that 007 and 7 are one rule's value.
+		in.Value = strconv.FormatInt(n, 10)
+		table := map[string]string{"role": "device_roles", "room": "rooms"}[in.Match]
+		var one int
+		switch err := tx.QueryRowContext(ctx, "SELECT 1 FROM "+table+" WHERE id = ?", n).Scan(&one); {
+		case errors.Is(err, sql.ErrNoRows):
+			return &FieldError{Code: "not_found", Field: "value", Detail: fmt.Sprintf("there is no %s with id %d", in.Match, n)}
+		case err != nil:
+			return err
 		}
 	case "tag", "name_glob":
 		if strings.TrimSpace(in.Value) == "" {
@@ -194,7 +215,7 @@ func checkRule(in *model.CredentialRuleInput) error {
 
 // CreateCredentialRule adds a rule.
 func (s *Store) CreateCredentialRule(ctx context.Context, tx *sql.Tx, in *model.CredentialRuleInput) (int64, error) {
-	if err := checkRule(in); err != nil {
+	if err := checkRule(ctx, tx, in); err != nil {
 		return 0, err
 	}
 	if err := mustExist(ctx, tx, "credentials", &in.CredentialID, "credential_id"); err != nil {
@@ -205,7 +226,7 @@ func (s *Store) CreateCredentialRule(ctx context.Context, tx *sql.Tx, in *model.
 
 // UpdateCredentialRule replaces a rule if it is still at version.
 func (s *Store) UpdateCredentialRule(ctx context.Context, tx *sql.Tx, id, version int64, in *model.CredentialRuleInput) error {
-	if err := checkRule(in); err != nil {
+	if err := checkRule(ctx, tx, in); err != nil {
 		return err
 	}
 	if err := mustExist(ctx, tx, "credentials", &in.CredentialID, "credential_id"); err != nil {
