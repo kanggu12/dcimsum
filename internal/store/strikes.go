@@ -50,3 +50,30 @@ func (s *Store) AuthPaused(ctx context.Context, q querier, device int64, credent
 		strings.Repeat(", ?", len(credentials)-1)+")", args...).Scan(&n)
 	return n > 0, err
 }
+
+// PausedCredential is a credential that failed limit times in a row on a device.
+type PausedCredential struct {
+	CredentialID int64        `json:"credential_id"`
+	Name         string       `json:"name"`
+	Failures     int          `json:"failures"`
+	LastAt       model.Millis `json:"last_at"`
+}
+
+// PausedCredentials are the credentials that failed at least limit times in a row on a device.
+func (s *Store) PausedCredentials(ctx context.Context, q querier, device int64, limit int) ([]PausedCredential, error) {
+	rows, err := q.QueryContext(ctx, `SELECT a.credential_id, c.name, a.failures, a.last_at FROM auth_strikes a
+		JOIN credentials c ON c.id = a.credential_id WHERE a.device_id = ? AND a.failures >= ? ORDER BY c.name`, device, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []PausedCredential{}
+	for rows.Next() {
+		var p PausedCredential
+		if err := rows.Scan(&p.CredentialID, &p.Name, &p.Failures, &p.LastAt); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}

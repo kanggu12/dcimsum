@@ -125,6 +125,7 @@ export function Confirm({
   action,
   name,
   danger = true,
+  ownError = false,
   onConfirm,
   onClose,
 }: {
@@ -133,6 +134,8 @@ export function Confirm({
   action: string;
   name?: string;
   danger?: boolean;
+  // ownError: the body says what went wrong itself, so the dialog only stays open.
+  ownError?: boolean;
   onConfirm: () => Promise<unknown> | void;
   onClose: () => void;
 }) {
@@ -171,7 +174,7 @@ export function Confirm({
       }
     >
       {body}
-      {error != null && (
+      {error != null && !ownError && (
         <div className="mt-3">
           <ProblemLine error={error} />
         </div>

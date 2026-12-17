@@ -242,6 +242,7 @@ function DeleteDevice({ device: d, onClose, onDeleted }: { device: S["Device"]; 
       title={t("detail.delete.title", { name: d.name })}
       action={t("action.delete")}
       name={d.name}
+      ownError
       onClose={onClose}
       onConfirm={async () => {
         setErr(null);

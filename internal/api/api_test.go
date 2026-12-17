@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -470,5 +471,36 @@ func TestOpenAPIIsCurrent(t *testing.T) {
 	}
 	if !bytes.Equal(got, want) {
 		t.Fatal("api/openapi.json is not what the server declares; write it again with scripts/gen-api.sh")
+	}
+}
+
+// A credential refused three times in a row on a device is listed as paused there, for the
+// device page to say why the schedule stopped.
+func TestPausedCredentials(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	cred := a.do("POST", "/credentials", map[string]any{"name": "ops", "kind": "ssh_password", "username": "ops", "secret": "pw"}).want(t, 201)
+	dev := a.do("POST", "/devices", map[string]any{"name": "node", "kind": "server", "host_ip": "192.0.2.10"}).want(t, 201)
+	id, cid := int64(dev.body["id"].(float64)), int64(cred.body["id"].(float64))
+	path := fmt.Sprintf("/devices/%d/credentials", id)
+	strike := func() {
+		err := e.st.Write(context.Background(), func(tx *sql.Tx) error {
+			_, err := e.st.AddAuthStrike(context.Background(), tx, id, cid)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	strike()
+	strike()
+	if r := a.do("GET", path, nil).want(t, 200); len(r.body["paused"].([]any)) != 0 {
+		t.Fatalf("paused after two: %s", r.raw)
+	}
+	strike()
+	r := a.do("GET", path, nil).want(t, 200)
+	p := r.body["paused"].([]any)
+	if len(p) != 1 || p[0].(map[string]any)["name"] != "ops" || p[0].(map[string]any)["failures"].(float64) != 3 {
+		t.Fatalf("paused: %s", r.raw)
 	}
 }

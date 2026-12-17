@@ -32,7 +32,9 @@ tar -c -C "$work" dcimsum shots.mjs pages | docker run --rm -i \
     set -e
     mkdir /w && cd /w && tar -x
     npm init -y >/dev/null 2>&1 && npm install --no-audit --no-fund playwright@1.60.0 >&2
-    ./dcimsum serve --data /w/data --listen 127.0.0.1:8740 --log-level warn >/w/server.log 2>&1 &
+    # No collection: the pictures show what the pages planted, and a scheduled run that cannot
+    # reach the made-up devices would change it halfway through.
+    ./dcimsum serve --data /w/data --listen 127.0.0.1:8740 --log-level warn --no-collect >/w/server.log 2>&1 &
     # On a failure the pictures taken so far still come back, with a FAILED mark beside them,
     # so that the page the walk stopped on can be looked at.
     mkdir -p /w/shots

@@ -283,6 +283,15 @@ function Collection() {
           )}
         </dl>
       )}
+      {/* A credential refused three times in a row is not tried again by the schedule, so that a
+          wrong password does not lock the account; collecting now tries it again. */}
+      {d.collect_enabled &&
+        creds.data?.paused.map((p) => (
+          <p key={p.credential_id} className="flex items-start gap-2.5 border-t border-line px-4 py-2.5 sm:px-5">
+            <span className="dot dot-bad mt-1.5" />
+            <span>{t("detail.paused", { name: p.name, n: p.failures })}</span>
+          </p>
+        ))}
       {/* Said once: beside the table when that says why the seen side is empty, else here. */}
       {collectOff && !emptyWhy(d) && <p className="border-t border-line px-4 py-2.5 text-ink-2 sm:px-5">{t("detail.state.server_off")}</p>}
     </section>

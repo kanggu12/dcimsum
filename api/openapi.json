@@ -3803,6 +3803,33 @@
         ],
         "type": "object"
       },
+      "PausedCredential": {
+        "additionalProperties": false,
+        "properties": {
+          "credential_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failures": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "credential_id",
+          "name",
+          "failures",
+          "last_at"
+        ],
+        "type": "object"
+      },
       "Prefix": {
         "additionalProperties": false,
         "properties": {
@@ -4292,10 +4319,18 @@
               "$ref": "#/components/schemas/ResolvedCredential"
             },
             "type": "array"
+          },
+          "paused": {
+            "description": "Credentials, the device's own or a jump host's on the way, that the schedule stopped using on this device after sign-ins were refused this many times in a row. Collecting now tries them again.",
+            "items": {
+              "$ref": "#/components/schemas/PausedCredential"
+            },
+            "type": "array"
           }
         },
         "required": [
-          "items"
+          "items",
+          "paused"
         ],
         "type": "object"
       },

@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"golang.org/x/crypto/ssh"
 
+	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/vault"
@@ -124,7 +125,8 @@ func (s *Server) registerAccess(api huma.API) {
 
 	type ResolvedOutput struct {
 		Body struct {
-			Items []store.ResolvedCredential `json:"items" nullable:"false"`
+			Items  []store.ResolvedCredential `json:"items" nullable:"false"`
+			Paused []store.PausedCredential   `json:"paused" nullable:"false" doc:"Credentials, the device's own or a jump host's on the way, that the schedule stopped using on this device after sign-ins were refused this many times in a row. Collecting now tries them again."`
 		}
 	}
 	huma.Register(api, op("getDeviceCredentials", http.MethodGet, "/devices/{id}/credentials", operator, "Which credential each way of collecting uses for a device, and why", "Access"),
@@ -139,6 +141,9 @@ func (s *Server) registerAccess(api huma.API) {
 				out.Body.Items = append(out.Body.Items, r)
 			}
 			sort.Slice(out.Body.Items, func(i, j int) bool { return out.Body.Items[i].Purpose < out.Body.Items[j].Purpose })
+			if out.Body.Paused, err = s.store.PausedCredentials(ctx, s.store.Read(), in.ID, collect.AuthStrikes); err != nil {
+				return nil, s.fail(ctx, err)
+			}
 			return out, nil
 		})
 
