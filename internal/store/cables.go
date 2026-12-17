@@ -374,7 +374,7 @@ func AddressesInUse(ctx context.Context, q querier) (map[string][]AddressUser, e
 			}
 		}
 	}
-	if err := rows.Close(); err != nil {
+	if err := closeRows(rows); err != nil {
 		return nil, err
 	}
 	rows, err = q.QueryContext(ctx, `SELECT o.device_id, d.name, o.interface, o.address FROM observed_addresses o JOIN devices d ON d.id = o.device_id WHERE o.address <> ''`)
@@ -406,7 +406,7 @@ func AddressesInUse(ctx context.Context, q querier) (map[string][]AddressUser, e
 			out[a] = append(out[a], u)
 		}
 	}
-	if err := rows.Close(); err != nil {
+	if err := closeRows(rows); err != nil {
 		return nil, err
 	}
 	rows, err = q.QueryContext(ctx, `SELECT r.address, r.name, ifnull(r.device_id, 0), ifnull(d.name, '') FROM ip_reservations r LEFT JOIN devices d ON d.id = r.device_id`)

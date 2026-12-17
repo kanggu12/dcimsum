@@ -258,7 +258,7 @@ func (s *Store) ResolveCredentials(ctx context.Context, q querier, deviceID int6
 		r.Via = "device"
 		out[r.Purpose] = r
 	}
-	if err := rows.Close(); err != nil {
+	if err := closeRows(rows); err != nil {
 		return nil, err
 	}
 	rules, err := s.ListCredentialRules(ctx, q)
@@ -363,7 +363,7 @@ func fillAccessPaths(ctx context.Context, q querier, paths []model.AccessPath) e
 			paths[i].Hops = append(paths[i].Hops, h)
 		}
 	}
-	if err := rows.Close(); err != nil {
+	if err := closeRows(rows); err != nil {
 		return err
 	}
 	counts, err := countBy(ctx, q, `SELECT p, count(*) FROM (SELECT access_path_id p FROM devices WHERE access_path_id IS NOT NULL

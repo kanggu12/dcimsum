@@ -162,7 +162,7 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 		}
 		old[k] = v
 	}
-	if err := rows.Close(); err != nil {
+	if err := closeRows(rows); err != nil {
 		return err
 	}
 	keys := make([]string, 0, len(obs.Facts))
@@ -420,7 +420,7 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		}
 		facts[k] = json.RawMessage(v)
 	}
-	if err := rows.Close(); err != nil {
+	if err := closeRows(rows); err != nil {
 		return err
 	}
 	o := drift.Observed{
@@ -450,7 +450,7 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 			}
 			o.Addresses = append(o.Addresses, a)
 		}
-		if err := rows.Close(); err != nil {
+		if err := closeRows(rows); err != nil {
 			return err
 		}
 		rows, err = tx.QueryContext(ctx, "SELECT local_port, system_name, port_id, port_descr FROM observed_neighbors WHERE device_id = ?", deviceID)
@@ -465,7 +465,7 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 			}
 			o.Neighbors = append(o.Neighbors, n)
 		}
-		if err := rows.Close(); err != nil {
+		if err := closeRows(rows); err != nil {
 			return err
 		}
 	}
@@ -492,7 +492,7 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		}
 		r.Cables = append(r.Cables, c)
 	}
-	if err := rows.Close(); err != nil {
+	if err := closeRows(rows); err != nil {
 		return err
 	}
 	items := drift.Compute(r, o)
@@ -511,7 +511,7 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		}
 		since[[2]string{k, f}] = at
 	}
-	if err := rows.Close(); err != nil {
+	if err := closeRows(rows); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM drift_items WHERE device_id = ?", deviceID); err != nil {

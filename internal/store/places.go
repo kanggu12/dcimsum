@@ -205,7 +205,7 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 			}
 		}
 	}
-	if err := rows.Close(); err != nil {
+	if err := closeRows(rows); err != nil {
 		return err
 	}
 	for i := range racks {

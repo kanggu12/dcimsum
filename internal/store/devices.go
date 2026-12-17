@@ -223,7 +223,7 @@ func fillDevices(ctx context.Context, q querier, devs []model.Device) error {
 		}
 		places[id] = p
 	}
-	if err := rows.Close(); err != nil {
+	if err := closeRows(rows); err != nil {
 		return err
 	}
 	for i := range devs {
@@ -266,7 +266,7 @@ func fillDevices(ctx context.Context, q querier, devs []model.Device) error {
 		}
 		facts[id][k] = json.RawMessage(v)
 	}
-	if err := rows.Close(); err != nil {
+	if err := closeRows(rows); err != nil {
 		return err
 	}
 	for id, f := range facts {
@@ -311,7 +311,7 @@ func fillDevices(ctx context.Context, q querier, devs []model.Device) error {
 			g.LastBMC, g.LastBMCAt, g.LastBMCError = outcome.String, &when, class
 		}
 	}
-	if err := rows.Close(); err != nil {
+	if err := closeRows(rows); err != nil {
 		return err
 	}
 	drift, err := countBy(ctx, q, "SELECT device_id, count(*) FROM drift_items WHERE device_id IN "+in+" GROUP BY device_id", ids...)

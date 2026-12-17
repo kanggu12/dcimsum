@@ -156,3 +156,14 @@ func (s *Store) Backup(ctx context.Context, dest string) error {
 	// The copy holds credentials (sealed) and the inventory: as private as the database.
 	return os.Chmod(dest, 0o600)
 }
+
+// closeRows ends a read of rows and says what stopped it: the error that ended the loop early,
+// or else Close's. Close alone does not report a read that broke off halfway, and a half list
+// taken for the whole one is written back as if the rest were gone.
+func closeRows(rows *sql.Rows) error {
+	err := rows.Err()
+	if cerr := rows.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
