@@ -169,6 +169,11 @@ var tableFiles = []tableFile{
 			}
 		}
 	}},
+	// The end record counts parts in 16 bits: 524,288 more parts than it says, about what a
+	// request can carry, look like 5.
+	{name: "524,288 parts more than the end record says", refused: "parts", file: func(t *testing.T) []byte {
+		return withEmptyRecords(t, 8<<16)
+	}},
 	// The most a sheet may unpack to, all of it empty cells: the time a reader needs to go
 	// through what it lets in.
 	{name: "60 MiB of empty cells", rows: 0, make: func(t *testing.T, z *zip.Writer) {

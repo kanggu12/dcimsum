@@ -61,6 +61,13 @@ func readXLSX(ctx context.Context, data []byte, sheet string) (*Table, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the file is not a workbook that can be read: %w", err)
 	}
+	// The end record counts parts in 16 bits, and the zip reader reads every record there is
+	// and compares only those bits: 65,536 more parts than the count said get here. Their
+	// records are made by now, but no part is read: a 23 MB file of 524,293 records, about what
+	// a request can carry, takes 120 MiB to refuse here.
+	if len(zr.File) > maxParts {
+		return nil, fmt.Errorf("the workbook has more than %d parts, more than this server reads", maxParts)
+	}
 	x := &xlsx{ctx: ctx, zr: zr, rows: &rows{ctx: ctx}}
 	book, err := x.workbookPart()
 	if err != nil {
@@ -108,17 +115,23 @@ func readXLSX(ctx context.Context, data []byte, sheet string) (*Table, error) {
 }
 
 // partCount is how many parts the zip says it has, read from its end record the way the zip
-// reader finds it: the last record whose comment fits in the file. A zip64 file, which keeps
-// the count elsewhere, says false: a workbook small enough to send needs none of it.
+// reader finds it: the last record in the last 65 KiB of the file, whose comment must fit in
+// the file and may have bytes after it. A zip64 file, which keeps the count elsewhere, says
+// false: a workbook small enough to send needs none of it.
 func partCount(data []byte) (int, bool) {
 	const endLen = 22
-	for i := len(data) - endLen; i >= 0 && i >= len(data)-endLen-0xffff; i-- {
+	// The zip reader looks back this far, a little more than the longest comment: a record
+	// further back is no end record to it.
+	from := max(len(data)-65<<10, 0)
+	for i := len(data) - endLen; i >= from; i-- {
 		if !bytes.Equal(data[i:i+4], []byte("PK\x05\x06")) {
 			continue
 		}
 		end := data[i : i+endLen]
 		if i+endLen+int(binary.LittleEndian.Uint16(end[20:22])) > len(data) {
-			continue
+			// The comment runs past the end: the zip reader looks no further back and says
+			// the file is no zip.
+			return 0, true
 		}
 		n := binary.LittleEndian.Uint16(end[10:12])
 		size, offset := binary.LittleEndian.Uint32(end[12:16]), binary.LittleEndian.Uint32(end[16:20])
