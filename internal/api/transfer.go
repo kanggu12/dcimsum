@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
@@ -121,6 +122,33 @@ func (s *Server) registerTransfer(api huma.API) {
 		return &struct{ Body *importer.Result }{Body: res}, nil
 	})
 
+	// The example a first run can start with, and taking it out again. Reading says what taking
+	// it out would delete; nothing when it is not there.
+	huma.Register(api, op("getExample", http.MethodGet, "/example", admin,
+		"What removing the example installation would delete", "Transfer"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body *importer.Result }, error) {
+			if len(s.cfg.Example) == 0 {
+				return nil, problem(http.StatusNotFound, "not_found", "This build has no example data.")
+			}
+			res, err := s.runRemove(ctx, true)
+			if err != nil {
+				return nil, err
+			}
+			return &struct{ Body *importer.Result }{Body: res}, nil
+		})
+	huma.Register(api, op("removeExample", http.MethodPost, "/example/remove", admin,
+		"Delete the example installation: all of it or, when something of your own is in the way, none of it", "Transfer"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body *importer.Result }, error) {
+			if len(s.cfg.Example) == 0 {
+				return nil, problem(http.StatusNotFound, "not_found", "This build has no example data.")
+			}
+			res, err := s.runRemove(ctx, false)
+			if err != nil {
+				return nil, err
+			}
+			return &struct{ Body *importer.Result }{Body: res}, nil
+		})
+
 	tbl := op("importTable", http.MethodPost, "/import/table", operator,
 		"Read a spreadsheet of devices (CSV or XLSX), and with a mapping take its rows in", "Transfer")
 	tbl.MaxBodyBytes = maxTableBytes
@@ -150,22 +178,40 @@ func (s *Server) registerTransfer(api huma.API) {
 	})
 }
 
+// runRemove takes out what the example file names, or with dryRun says what that would take.
+func (s *Server) runRemove(ctx context.Context, dryRun bool) (*importer.Result, error) {
+	var d importer.Document
+	if err := json.Unmarshal(s.cfg.Example, &d); err != nil {
+		return nil, s.fail(ctx, err)
+	}
+	var res *importer.Result
+	err := s.store.Write(ctx, func(tx *sql.Tx) error {
+		var err error
+		if res, err = importer.Remove(ctx, s.importEnv(ctx, "example removed"), tx, &d); err != nil {
+			return err
+		}
+		if dryRun {
+			res.Applied = false
+		}
+		if !res.Applied {
+			return errNotApplied
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, errNotApplied) {
+		return nil, s.fail(ctx, err)
+	}
+	if res.Applied {
+		s.events.Publish(events.Event{Type: "resync"})
+	}
+	return res, nil
+}
+
 // runImport applies d in one write. The write is kept only when there is no problem (with the
 // problems found before, in reading a sheet) and it is not a dry run; then open pages are told
 // to fetch everything again.
 func (s *Server) runImport(ctx context.Context, d *importer.Document, opts importer.Options, before []importer.Problem) (*importer.Result, error) {
-	env := importer.Env{
-		Store: s.store,
-		CheckSecret: func(kind, secret, passphrase string) error {
-			return checkSecret(&model.CredentialInput{Kind: kind, Secret: secret, Passphrase: passphrase})
-		},
-		Seal: func(id int64, secret, passphrase string) ([]byte, error) {
-			return s.vault.SealSecret(id, vault.Secret{Secret: secret, Passphrase: passphrase})
-		},
-		Audit: func(tx *sql.Tx, entity, action string, id int64, summary string, before, after any) error {
-			return s.audit(ctx, tx, &edit{Action: action, Entity: entity, ID: id, Summary: "import: " + summary, Before: before, After: after})
-		},
-	}
+	env := s.importEnv(ctx, "import")
 	if len(before) > 0 {
 		// A sheet with rows that cannot be read stores nothing, but the rest is still worked
 		// out, so that every problem shows at once.
@@ -224,4 +270,21 @@ func errText(err error) string {
 	}
 	r[0] = unicode.ToUpper(r[0])
 	return string(r) + "."
+}
+
+// importEnv is what an import or a removal needs from the server: checking and sealing
+// secrets, and the audit log, with who asked; what says which of the two made the entry.
+func (s *Server) importEnv(ctx context.Context, what string) importer.Env {
+	return importer.Env{
+		Store: s.store,
+		CheckSecret: func(kind, secret, passphrase string) error {
+			return checkSecret(&model.CredentialInput{Kind: kind, Secret: secret, Passphrase: passphrase})
+		},
+		Seal: func(id int64, secret, passphrase string) ([]byte, error) {
+			return s.vault.SealSecret(id, vault.Secret{Secret: secret, Passphrase: passphrase})
+		},
+		Audit: func(tx *sql.Tx, entity, action string, id int64, summary string, before, after any) error {
+			return s.audit(ctx, tx, &edit{Action: action, Entity: entity, ID: id, Summary: what + ": " + summary, Before: before, After: after})
+		},
+	}
 }

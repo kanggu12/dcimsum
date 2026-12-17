@@ -149,3 +149,42 @@ func TestImportTable(t *testing.T) {
 	viewer := e.user(a, "vic", "viewer")
 	viewer.do("POST", "/import/table", map[string]any{"filename": "list.csv", "file": []byte(csv)}).want(t, 403)
 }
+
+// The example comes out again whole, and an admin sees first what that would delete.
+func TestRemoveExample(t *testing.T) {
+	e := newEnv(t)
+	e.srv.cfg.Example = examples.Example
+	c := e.client()
+	r := c.do("POST", "/setup/admin", map[string]any{"code": testCode, "username": "admin", "password": "correct horse battery"}).want(t, 200)
+	c.csrf = r.body["csrf"].(string)
+	c.do("PUT", "/setup/install", map[string]any{"name": "Lab", "timezone": "UTC"}).want(t, 200)
+	c.do("POST", "/setup/finish", map[string]any{"start": "example"}).want(t, 200)
+
+	op := e.user(c, "olga", "operator")
+	op.do("GET", "/example", nil).want(t, 403)
+	op.do("POST", "/example/remove", nil).want(t, 403)
+
+	r = c.do("GET", "/example", nil).want(t, 200)
+	counts := r.body["counts"].(map[string]any)
+	if r.body["applied"] != false || counts["device"].(map[string]any)["deleted"].(float64) < 100 {
+		t.Fatalf("%s", r.raw)
+	}
+	if n := e.do(c, "/overview")["devices"].(float64); n < 100 {
+		t.Fatalf("looking deleted %v devices", n)
+	}
+	r = c.do("POST", "/example/remove", nil).want(t, 200)
+	if r.body["applied"] != true {
+		t.Fatalf("%s", r.raw)
+	}
+	if ov := e.do(c, "/overview"); ov["devices"].(float64) != 0 || ov["racks"].(float64) != 0 {
+		t.Fatalf("%v", ov)
+	}
+	// The audit log says it was the removal.
+	if a := c.do("GET", "/audit?limit=5", nil).want(t, 200); !strings.Contains(string(a.raw), "example removed: ") {
+		t.Fatalf("%s", a.raw)
+	}
+	// Nothing left: nothing to delete.
+	if r := c.do("GET", "/example", nil).want(t, 200); len(r.body["counts"].(map[string]any)) != 0 {
+		t.Fatalf("%s", r.raw)
+	}
+}

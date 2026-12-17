@@ -448,7 +448,7 @@ func exportCmd(args []string, stdout, stderr io.Writer) error {
 type importResult struct {
 	Applied bool `json:"applied"`
 	Counts  map[string]struct {
-		Created, Updated, Unchanged, Skipped int
+		Created, Updated, Unchanged, Skipped, Deleted int
 	} `json:"counts"`
 	Problems []struct {
 		Entity, Key, Field, Code, Message string
@@ -589,6 +589,53 @@ func printImport(w io.Writer, r *importResult, dry bool) error {
 		fmt.Fprintln(w, "A dry run: nothing was stored.")
 	default:
 		fmt.Fprintln(w, "Stored.")
+	}
+	return nil
+}
+
+// removeExampleCmd takes the example installation out again, or says what that would delete.
+func removeExampleCmd(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum remove-example", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dry := fs.Bool("dry-run", false, "say what would be deleted and delete nothing")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	var res importResult
+	if *dry {
+		_, err = c.do(http.MethodGet, "/example", nil, &res)
+	} else {
+		_, err = c.do(http.MethodPost, "/example/remove", nil, &res)
+	}
+	if err != nil {
+		return err
+	}
+	if len(res.Counts) == 0 && len(res.Problems) == 0 {
+		fmt.Fprintln(stdout, "There is nothing of the example left.")
+		return nil
+	}
+	kinds := make([]string, 0, len(res.Counts))
+	for k := range res.Counts {
+		kinds = append(kinds, k)
+	}
+	sort.Strings(kinds)
+	for _, k := range kinds {
+		fmt.Fprintf(stdout, "%-16s %d\n", k, res.Counts[k].Deleted)
+	}
+	for _, p := range res.Problems {
+		fmt.Fprintf(stdout, "%s %s: %s\n", p.Entity, p.Key, p.Message)
+	}
+	switch {
+	case len(res.Problems) > 0:
+		return fmt.Errorf("%d things are in the way; nothing was deleted", len(res.Problems))
+	case *dry:
+		fmt.Fprintln(stdout, "A dry run: nothing was deleted.")
+	default:
+		fmt.Fprintln(stdout, "The example is deleted.")
 	}
 	return nil
 }

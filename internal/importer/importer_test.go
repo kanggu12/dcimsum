@@ -269,3 +269,76 @@ func TestFormatIsChecked(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A removal takes out what a document named, and nothing else; something of someone's own in
+// the way stops all of it and is named.
+func TestRemove(t *testing.T) {
+	s := openStore(t)
+	run(t, s, sample(), Options{})
+	// Someone's own site, and their own device in one of the document's racks, cabled to one of
+	// the document's devices.
+	mine := &Document{Format: Format, Version: Version, Sites: []Site{{Name: "Mine"}},
+		Devices: []Device{{Name: "my-box", Site: "North", Room: "Hall A", Rack: "A01", PositionU: ptr(int64(20))}},
+		Cables:  []Cable{{A: End{"my-box", "eth0"}, B: End{"cn02", "eth9"}}}}
+	if res := run(t, s, mine, Options{}); !res.Applied {
+		t.Fatalf("%s", asJSON(t, res))
+	}
+	remove := func() *Result {
+		var audits int
+		var res *Result
+		err := s.Write(context.Background(), func(tx *sql.Tx) error {
+			var err error
+			if res, err = Remove(context.Background(), env(s, &audits), tx, sample()); err != nil {
+				return err
+			}
+			if !res.Applied {
+				return errRollback
+			}
+			return nil
+		})
+		if err != nil && !errors.Is(err, errRollback) {
+			t.Fatal(err)
+		}
+		return res
+	}
+	res := remove()
+	if res.Applied || len(res.Problems) == 0 {
+		t.Fatalf("removed with someone's device in the way: %s", asJSON(t, res))
+	}
+	text := asJSON(t, res.Problems)
+	if !strings.Contains(text, "cn02") || !strings.Contains(text, "North/Hall A/A01") {
+		t.Fatalf("%s", text)
+	}
+	if n := len(export(t, s).Devices); n != 5 {
+		t.Fatalf("a refused removal deleted something: %d devices left", n)
+	}
+	// Out of the way, it all goes, and only that.
+	write := func(fn func(tx *sql.Tx) error) {
+		if err := s.Write(context.Background(), fn); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(func(tx *sql.Tx) error {
+		id, err := s.DeviceIDByName(context.Background(), tx, "my-box")
+		if err != nil {
+			return err
+		}
+		d, err := s.GetDevice(context.Background(), tx, id)
+		if err != nil {
+			return err
+		}
+		return s.DeleteDevice(context.Background(), tx, id, d.Version, true)
+	})
+	res = remove()
+	if !res.Applied || res.Counts["device"].Deleted != 4 || res.Counts["site"].Deleted != 2 {
+		t.Fatalf("%s", asJSON(t, res))
+	}
+	out := export(t, s)
+	if len(out.Sites) != 1 || out.Sites[0].Name != "Mine" || len(out.Devices)+len(out.Racks)+len(out.Credentials)+len(out.Roles) != 0 {
+		t.Fatalf("%s", asJSON(t, out))
+	}
+	// Again: nothing left to remove, and that is not a problem.
+	if res := remove(); !res.Applied || len(res.Counts) != 0 {
+		t.Fatalf("%s", asJSON(t, res))
+	}
+}

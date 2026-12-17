@@ -146,6 +146,20 @@ func TestClientCommands(t *testing.T) {
 		t.Fatalf("%d %s", code, errs)
 	}
 
+	// The example the server started with: first what would go, then all of it. The device the
+	// sheet above would have added was a dry run, so nothing is in the way.
+	out, errs, code = cli(t, "", "remove-example", "--dry-run")
+	if code != 0 || !strings.Contains(out, "A dry run") || !strings.Contains(out, "device") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	out, errs, code = cli(t, "", "remove-example")
+	if code != 0 || !strings.Contains(out, "The example is deleted.") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	if out, _, code := cli(t, "", "remove-example"); code != 0 || !strings.Contains(out, "nothing of the example left") {
+		t.Fatalf("%d %s", code, out)
+	}
+
 	// Signing out revokes the token: the same token no longer works.
 	b, _ := os.ReadFile(p)
 	var cfg clientConfig
