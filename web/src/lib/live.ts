@@ -55,6 +55,8 @@ export function useLive(qc: QueryClient, enabled: boolean, onConnection: (up: bo
           // A job that collected changes devices; their own events follow.
         } else if (e.entity) {
           for (const k of affects[e.entity] ?? [e.entity + "s"]) pending.add(k);
+          // Every change writes an audit entry, whatever it changed.
+          pending.add("audit");
         }
         schedule();
       };
