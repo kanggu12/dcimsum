@@ -788,8 +788,11 @@ func (c *converter) racks() {
 		}
 	}
 	for site, n := range unplaced {
-		c.note(fmt.Sprintf("site %s (id %d)", c.siteName[site], site),
-			fmt.Sprintf("%d racks have no location and the site has not exactly one; they are in a room called %s", n, mainRoom))
+		what := fmt.Sprintf("%d racks have no location, and the site has not exactly one location; they are", n)
+		if n == 1 {
+			what = "1 rack has no location, and the site has not exactly one location; it is"
+		}
+		c.note(fmt.Sprintf("site %s (id %d)", c.siteName[site], site), fmt.Sprintf("%s in a room called %s", what, mainRoom))
 	}
 	// Notes in the order of the sites, not of a map.
 	sort.SliceStable(c.out.Notes, func(i, j int) bool { return c.out.Notes[i].Key < c.out.Notes[j].Key })
