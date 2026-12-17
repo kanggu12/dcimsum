@@ -1,0 +1,141 @@
+#!/bin/sh
+# Install dcimsum on Linux or macOS from a GitHub release. Windows takes the release's
+# windows-installer.ps1. Each release carries this script under the name of each system, the
+# same script in both, with the release written in here and below, and installs that release
+# for the system it runs on:
+#
+#   curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-linux-installer.sh | sh
+#   curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-macos-installer.sh | sh
+#
+# It installs the binary only: it starts nothing and registers no service. docs/install.md
+# shows how to run it as one.
+#
+# Settings, all optional:
+#   DCIMSUM_VERSION   release to install (default: the release this script came with; this
+#                     copy in the repository installs the latest)
+#   DCIMSUM_BIN_DIR   where the binary goes (default: /usr/local/bin for root, else
+#                     ~/.local/bin)
+#   DCIMSUM_BASE_URL  where releases are downloaded from (mirrors, tests)
+set -eu
+
+# The release this script installs. scripts/installers.sh writes it into the copy each release
+# carries; empty here, so a run from the repository installs the latest.
+release=""
+
+repo=kanggu12/dcimsum
+base=${DCIMSUM_BASE_URL:-https://github.com/$repo/releases/download}
+# From GitHub, HTTPS only, redirects too, and TLS 1.2 or newer: a downgrade on the way cannot
+# hand over another binary with its own checksums. A mirror named in DCIMSUM_BASE_URL is taken
+# as given.
+secure="--proto =https --proto-redir =https --tlsv1.2"
+[ -n "${DCIMSUM_BASE_URL:-}" ] && from="" || from=$secure
+
+say() { printf '%s\n' "$*"; }
+fail() {
+  printf 'dcimsum install: %s\n' "$*" >&2
+  exit 1
+}
+
+# root installs for everyone, as a service would run it; anyone else for themselves. Without
+# HOME (a bare container, a service) there is no ~/.local/bin to fall back on.
+if [ -n "${DCIMSUM_BIN_DIR:-}" ]; then
+  bin_dir=$DCIMSUM_BIN_DIR
+elif [ "$(id -u)" = 0 ]; then
+  bin_dir=/usr/local/bin
+elif [ -n "${HOME:-}" ]; then
+  bin_dir=$HOME/.local/bin
+else
+  fail "set DCIMSUM_BIN_DIR or HOME"
+fi
+
+# Linux and macOS take this script; Windows takes windows-installer.ps1. The words are those of
+# the release's file names: macos, and x64 for what uname -m calls x86_64, arm64 for arm64 and
+# for Linux's aarch64.
+case "$(uname -s)" in
+  Linux) os=linux ;;
+  Darwin) os=macos ;;
+  *) fail "no release for $(uname -s): on Windows, use the release's windows-installer.ps1" ;;
+esac
+case "$(uname -m)" in
+  x86_64 | amd64) arch=x64 ;;
+  aarch64 | arm64) arch=arm64 ;;
+  *) fail "no release for $(uname -m); with Go and Node.js, build from source as CONTRIBUTING.md says" ;;
+esac
+# A terminal that runs translated by Rosetta on an Apple silicon Mac says x86_64; the Mac can run
+# the arm64 build, which needs no translation.
+if [ "$os" = macos ] && [ "$arch" = x64 ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" = 1 ]; then
+  arch=arm64
+fi
+command -v curl >/dev/null 2>&1 || fail "curl is needed"
+command -v tar >/dev/null 2>&1 || fail "tar is needed"
+
+# The release asked for, else the one this script came with, else the latest: where
+# github.com/<repo>/releases/latest redirects.
+version=${DCIMSUM_VERSION:-$release}
+if [ -z "$version" ]; then
+  # shellcheck disable=SC2086 # the options are words of their own
+  url=$(curl $secure -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$repo/releases/latest") ||
+    fail "could not find the latest release; on a network that cannot reach GitHub, set DCIMSUM_BASE_URL and DCIMSUM_VERSION"
+  # A release redirects to its tag. With none published yet, GitHub lands on the list of
+  # releases instead, whose last word is not a version.
+  case "$url" in
+    */releases/tag/?*) version=${url##*/} ;;
+    *) fail "no release published yet; set DCIMSUM_VERSION or build from source" ;;
+  esac
+fi
+case "$version" in
+  v*) ;;
+  *) version=v$version ;;
+esac
+# A version goes into a URL and a file name: anything but a version is refused here.
+case "$version" in
+  *[!A-Za-z0-9.+-]*) fail "not a release: $version" ;;
+esac
+
+# Every file of a release starts with the name and the version, without its v, and the archive
+# holds a folder of the same name: dcimsum-0.1.0-linux-x64.
+name="dcimsum-${version#v}-$os-$arch"
+archive="$name.tar.gz"
+sums="dcimsum-${version#v}-checksums.txt"
+tmp=$(mktemp -d)
+# The new binary is written under this name first, beside the one it replaces.
+new="$bin_dir/.dcimsum.$$"
+# The download goes away however the script ends, and a binary that is not whole. A signal also
+# stops the install there, with the status a shell gives for it.
+trap 'rm -rf "$tmp"; rm -f "$new"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+say "downloading $archive"
+# shellcheck disable=SC2086 # the options are words of their own
+curl $from -fsSL "$base/$version/$archive" -o "$tmp/$archive" || fail "could not download $archive"
+# shellcheck disable=SC2086
+curl $from -fsSL "$base/$version/$sums" -o "$tmp/$sums" || fail "could not download $sums"
+
+# Refuse a download whose checksum does not match the release's list.
+want=$(grep " $archive\$" "$tmp/$sums" | cut -d' ' -f1)
+[ -n "$want" ] || fail "$archive is not in $sums"
+if command -v sha256sum >/dev/null 2>&1; then
+  got=$(sha256sum "$tmp/$archive" | cut -d' ' -f1)
+else
+  got=$(shasum -a 256 "$tmp/$archive" | cut -d' ' -f1)
+fi
+[ "$got" = "$want" ] || fail "checksum mismatch for $archive"
+
+# Only the binary, out of the archive's folder.
+tar -xzf "$tmp/$archive" -C "$tmp" "$name/dcimsum" || fail "$archive holds no $name/dcimsum"
+mkdir -p "$bin_dir" || fail "could not make $bin_dir"
+# mv would put it into a folder of that name, and say nothing.
+[ ! -d "$bin_dir/dcimsum" ] || fail "$bin_dir/dcimsum is a folder; set DCIMSUM_BIN_DIR to install somewhere else"
+# On a full disk this fails, and the dcimsum that is there stays as it was. The rename that
+# follows is within one folder, so the old binary is replaced whole or not at all; a server
+# that runs it goes on with the old one until it is started again.
+install -m 0755 "$tmp/$name/dcimsum" "$new" || fail "could not write to $bin_dir"
+mv -f "$new" "$bin_dir/dcimsum" || fail "could not write $bin_dir/dcimsum"
+say "installed $bin_dir/dcimsum ($("$bin_dir/dcimsum" version))"
+
+# Tell people when the binary is not on their PATH yet.
+case ":$PATH:" in
+  *":$bin_dir:"*) say "start it with: dcimsum serve" ;;
+  *) say "add $bin_dir to your PATH to run dcimsum by name, or start it with: $bin_dir/dcimsum serve" ;;
+esac
