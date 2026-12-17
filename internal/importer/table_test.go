@@ -1,0 +1,132 @@
+package importer
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"github.com/xuri/excelize/v2"
+	"golang.org/x/text/encoding/korean"
+)
+
+// A Korean sheet as Excel on a Korean Windows saves it ("CSV", code page 949), with a blank
+// row in the middle and blank rows at the end.
+func TestReadKoreanCSV(t *testing.T) {
+	text := "장비명,랙 번호,위치(U),시리얼 번호,상태,비고\r\ncn01,A01,U12,S1,운영,\r\n,,,,,\r\ncn02,A01,14,S2,고장,팬 교체\r\n,,,,,\r\n"
+	encoded, err := korean.EUCKR.NewEncoder().Bytes([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tbl, err := ReadTable("목록.csv", encoded, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tbl.Columns[0] != "장비명" || len(tbl.Rows) != 3 || tbl.FirstRow != 2 {
+		t.Fatalf("%+v", tbl)
+	}
+	m := GuessMapping(tbl.Columns)
+	want := Mapping{"name": 0, "rack": 1, "position_u": 2, "serial": 3, "status": 4, "description": 5}
+	for f, c := range want {
+		if m[f] != c {
+			t.Fatalf("mapping %v, want %v", m, want)
+		}
+	}
+	d, problems := FromTable(tbl, m, Place{})
+	if len(problems) != 0 || len(d.Devices) != 2 {
+		t.Fatalf("%+v %+v", d.Devices, problems)
+	}
+	a, b := d.Devices[0], d.Devices[1]
+	if *a.PositionU != 12 || a.Status != "active" || a.Has["description"] || !a.Has["rack"] {
+		t.Fatalf("%+v", a)
+	}
+	if b.Status != "failed" || b.Description != "팬 교체" {
+		t.Fatalf("%+v", b)
+	}
+}
+
+// UTF-8 with the mark Excel puts first, separated by semicolons the way a German Excel writes it.
+func TestReadSemicolonCSVWithBOM(t *testing.T) {
+	data := []byte("\xef\xbb\xbfName;IP Address;Tags\nweb1;\"198.51.100.7\";\"a; b, c\"\n")
+	tbl, err := ReadTable("x.csv", data, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(tbl.Columns, "|") != "Name|IP Address|Tags" {
+		t.Fatalf("%q", tbl.Columns)
+	}
+	d, _ := FromTable(tbl, GuessMapping(tbl.Columns), Place{})
+	if v := d.Devices[0]; v.HostIP != "198.51.100.7" || strings.Join(v.Tags, "|") != "a|b|c" {
+		t.Fatalf("%+v", v)
+	}
+}
+
+func TestReadXLSX(t *testing.T) {
+	f := excelize.NewFile()
+	defer f.Close()
+	if _, err := f.NewSheet("Servers"); err != nil {
+		t.Fatal(err)
+	}
+	rows := [][]any{{}, {"Hostname", "Device", "Rack", "U", "Height", "Vendor", "Type"}, {"cn01.example", "cn01", "B02", 7, "2U", "Acme", "Server"}}
+	for i, r := range rows {
+		cell, _ := excelize.CoordinatesToCellName(1, i+1)
+		if err := f.SetSheetRow("Servers", cell, &r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var buf bytes.Buffer
+	if err := f.Write(&buf); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadTable("x.xlsx", buf.Bytes(), "Nope"); err == nil {
+		t.Fatal("read a sheet that is not there")
+	}
+	tbl, err := ReadTable("x.xlsx", buf.Bytes(), "Servers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The names are on the second row, so the first device is on the third.
+	if tbl.FirstRow != 3 || strings.Join(tbl.Sheets, ",") != "Sheet1,Servers" {
+		t.Fatalf("%+v", tbl)
+	}
+	m := GuessMapping(tbl.Columns)
+	// "Hostname" is the host name; "Device" is the name.
+	if m["name"] != 1 || m["hostname"] != 0 || m["height_u"] != 4 || m["manufacturer"] != 5 || m["kind"] != 6 {
+		t.Fatalf("%v", m)
+	}
+	d, problems := FromTable(tbl, m, Place{})
+	if len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	if v := d.Devices[0]; v.Name != "cn01" || *v.PositionU != 7 || *v.HeightU != 2 || v.Kind != "server" || v.Hostname != "cn01.example" {
+		t.Fatalf("%+v", v)
+	}
+}
+
+// Each cell that cannot be read is a problem with its row, and the other rows still come through.
+func TestTableProblems(t *testing.T) {
+	tbl := &Table{Columns: []string{"name", "status", "u"}, FirstRow: 2, Rows: [][]string{
+		{"a", "sleeping", "1"}, {"", "active", "2"}, {"c", "active", "top"}, {"d", "", ""},
+	}}
+	d, problems := FromTable(tbl, GuessMapping(tbl.Columns), Place{})
+	if len(problems) != 3 || problems[0].Key != "row 2" || problems[1].Key != "row 3" || problems[2].Field != "position_u" {
+		t.Fatalf("%+v", problems)
+	}
+	if len(d.Devices) != 3 || d.Devices[2].Has["status"] {
+		t.Fatalf("%+v", d.Devices)
+	}
+	if _, problems := FromTable(tbl, Mapping{"status": 1}, Place{}); len(problems) != 1 || problems[0].Field != "name" {
+		t.Fatalf("%+v", problems)
+	}
+}
+
+func TestReadRefusesOtherFiles(t *testing.T) {
+	if _, err := ReadTable("old.xls", []byte{0xd0, 0xcf, 0x11, 0xe0}, ""); err == nil || !strings.Contains(err.Error(), ".xlsx") {
+		t.Fatal(err)
+	}
+	if _, err := ReadTable("empty.csv", []byte("\n,,\n"), ""); err != ErrNoTable {
+		t.Fatal(err)
+	}
+	if _, err := ReadTable("bin.csv", []byte{0xff, 0xfe, 0x00, 0x01, 0x80, 0x81}, ""); err == nil {
+		t.Fatal("read bytes that are no text")
+	}
+}
