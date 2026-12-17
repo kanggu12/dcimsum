@@ -161,6 +161,8 @@ type requestInfo struct {
 	ID        string
 	IP        string
 	UserAgent string
+	// TLS says the request came over TLS to dcimsum itself.
+	TLS bool
 }
 
 // requestMeta gives every request an id, sent back in X-Request-ID and written in the audit
@@ -168,7 +170,7 @@ type requestInfo struct {
 func (s *Server) requestMeta(ctx huma.Context, next func(huma.Context)) {
 	b := make([]byte, 8)
 	rand.Read(b)
-	ri := &requestInfo{ID: hex.EncodeToString(b), IP: s.clientIP(ctx), UserAgent: ctx.Header("User-Agent")}
+	ri := &requestInfo{ID: hex.EncodeToString(b), IP: s.clientIP(ctx), UserAgent: ctx.Header("User-Agent"), TLS: ctx.TLS() != nil}
 	ctx.SetHeader("X-Request-ID", ri.ID)
 	// Answers depend on who asks; a shared cache must not hand one person's page to another.
 	ctx.SetHeader("Cache-Control", "no-store")

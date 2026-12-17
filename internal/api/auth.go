@@ -40,7 +40,7 @@ func (s *Server) identify(hctx huma.Context) (*auth.Principal, error) {
 		// The session lives on, and so must the cookie: the browser would otherwise drop it
 		// on the day the sign-in was made plus its life, in the middle of being used. An
 		// operation that sets the cookie itself (signing out) replaces this.
-		renewed := s.cookie(c.Value, maxAge)
+		renewed := s.cookie(ctx, c.Value, maxAge)
 		hctx.AppendHeader("Set-Cookie", renewed.String())
 	}
 	return p, err
@@ -141,9 +141,11 @@ func (s *Server) maxSessionAge() time.Duration {
 }
 
 // cookie makes the session cookie. HttpOnly keeps it from scripts; SameSite=Lax keeps it from
-// most requests other sites make; Secure when dcimsum is served over https.
-func (s *Server) cookie(value string, maxAge int) http.Cookie {
-	secure := false
+// most requests other sites make; Secure when dcimsum is served over https: by a proxy in front
+// (the public URL says https) or by dcimsum itself (--tls-cert), where there may be no public
+// URL and a cookie without Secure would also go out over plain http to the same host.
+func (s *Server) cookie(ctx context.Context, value string, maxAge int) http.Cookie {
+	secure := request(ctx).TLS
 	if u, err := url.Parse(s.cfg.PublicURL); err == nil && u.Scheme == "https" {
 		secure = true
 	}
@@ -166,7 +168,7 @@ func (s *Server) startSession(ctx context.Context, tx *sql.Tx, u *model.User) (h
 	if err := s.store.NoteLogin(ctx, tx, u.ID); err != nil {
 		return http.Cookie{}, "", err
 	}
-	return s.cookie(value, int(life.Seconds())), csrf, nil
+	return s.cookie(ctx, value, int(life.Seconds())), csrf, nil
 }
 
 // truncate cuts text to n bytes.
@@ -265,7 +267,7 @@ func (s *Server) registerAuth(api huma.API) {
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
-		return &LogoutOutput{SetCookie: s.cookie("", -1)}, nil
+		return &LogoutOutput{SetCookie: s.cookie(ctx, "", -1)}, nil
 	})
 
 	huma.Register(api, op("getMe", http.MethodGet, "/auth/me", viewer, "Who is signed in", "Sign-in"),

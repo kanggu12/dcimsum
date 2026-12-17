@@ -3,6 +3,8 @@ package api
 import (
 	"database/sql"
 	"fmt"
+	"net/http/cookiejar"
+	"net/http/httptest"
 	"net/netip"
 	"strings"
 	"testing"
@@ -190,5 +192,36 @@ func TestForwardedFor(t *testing.T) {
 	a.do("POST", "/sites", map[string]any{"name": "from-the-proxy"}).want(t, 201)
 	if got := a.do("GET", "/audit?limit=1", nil).want(t, 200).body["items"].([]any)[0].(map[string]any)["ip"]; got != "127.0.0.1" {
 		t.Errorf("without X-Forwarded-For the audit log says %v", got)
+	}
+}
+
+// Served over TLS by dcimsum itself, the session cookie is sent only over TLS, with or without
+// a public URL.
+func TestCookieSecureOverTLS(t *testing.T) {
+	e := newEnv(t)
+	ts := httptest.NewTLSServer(e.ts.Config.Handler)
+	defer ts.Close()
+	e.ts = ts
+	c := e.client()
+	c.http = ts.Client()
+	c.http.Jar, _ = cookiejar.New(nil)
+	r := c.do("POST", "/setup/admin", map[string]any{"code": testCode, "username": "admin", "password": "correct horse battery"}).want(t, 200)
+	if ck := sessionCookie(r); !strings.Contains(ck, "Secure") {
+		t.Fatalf("the cookie over TLS is not Secure: %q", ck)
+	}
+	r = c.do("POST", "/auth/login", map[string]any{"username": "admin", "password": "correct horse battery"}).want(t, 200)
+	if ck := sessionCookie(r); !strings.Contains(ck, "Secure") {
+		t.Fatalf("the sign-in cookie over TLS is not Secure: %q", ck)
+	}
+	// Plain http: Secure only when the public URL says a proxy in front serves https.
+	e = newEnv(t)
+	e.setup()
+	login := map[string]any{"username": "admin", "password": "correct horse battery"}
+	if ck := sessionCookie(e.client().do("POST", "/auth/login", login).want(t, 200)); strings.Contains(ck, "Secure") {
+		t.Fatalf("a cookie over plain http is Secure: %q", ck)
+	}
+	e.srv.cfg.PublicURL = "https://dcimsum.example"
+	if ck := sessionCookie(e.client().do("POST", "/auth/login", login).want(t, 200)); !strings.Contains(ck, "Secure") {
+		t.Fatalf("behind an https proxy the cookie is not Secure: %q", ck)
 	}
 }
