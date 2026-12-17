@@ -28,7 +28,9 @@ export const api = createClient<paths>({ baseUrl: "/api/v1", querySerializer: { 
 api.use(withCsrf);
 
 // A problem the server answered with (RFC 9457 and a code). Pages decide by status and code.
-export type Problem = S["Problem"];
+// The server lists its codes in the API description; "offline" is this client's own, for a
+// request that got no answer at all.
+export type Problem = Omit<S["Problem"], "code"> & { code: S["Problem"]["code"] | "offline" };
 
 export class ApiError extends Error {
   status: number;

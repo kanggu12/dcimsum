@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+// The API description the client is generated from: it lists every code a problem can carry,
+// and the server's own test keeps that list to the codes the server really sends.
+import spec from "../../../api/openapi.json?raw";
 import { areas } from "./areas";
 import { translate } from "./index";
 
@@ -24,5 +27,25 @@ describe("words", () => {
     expect(translate("en", "devices.count", { n: 1 })).toBe("1 device");
     expect(translate("en", "devices.count", { n: 1200 })).toBe("1,200 devices");
     expect(translate("ko", "devices.count", { n: 3 })).toBe("장비 3대");
+  });
+});
+
+describe("problem words", () => {
+  const codes: string[] = JSON.parse(spec).components.schemas.Problem.properties.code.enum;
+  // The words of each code, from every area: a page shows error.<code>, and a code without
+  // words falls back to the server's English detail.
+  const words = new Set(areas.flatMap((a) => Object.keys(a.en)).filter((k) => /^error\.[a-z_]+$/.test(k)));
+  it("reads the codes from the API description", () => {
+    // Far fewer than there are would mean the description changed shape and nothing is checked.
+    expect(codes.length).toBeGreaterThan(20);
+  });
+  it("has words for every code the server sends", () => {
+    const missing = codes.filter((c) => !words.has(`error.${c}`));
+    expect(missing).toEqual([]);
+  });
+  it("has no words for a code nothing sends", () => {
+    // "offline" is the client's own: a request that got no answer at all.
+    const stale = [...words].map((k) => k.slice("error.".length)).filter((c) => c !== "offline" && !codes.includes(c));
+    expect(stale).toEqual([]);
   });
 });
