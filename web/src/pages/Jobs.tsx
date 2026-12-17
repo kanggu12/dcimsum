@@ -1,7 +1,448 @@
-// Placeholder until the page is built.
-import type { S } from "../api/client";
-import { PageHead } from "../components/Bits";
+// Jobs: long work, such as collecting from many devices, that goes on after the page that
+// started it. The list shows each job's state and progress as events move it on; a job's page
+// shows what was asked, how each device went and what the job said at the end.
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight, Square } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Link, useParams } from "react-router";
+import { api, call, type S } from "../api/client";
+import { Empty, ErrorNote, PageHead, Pager, useProblemText } from "../components/Bits";
+import { Toggle } from "../components/Fields";
+import { can } from "../components/Header";
+import { JobProgress, JobState, jobEnded, useJobKind } from "../components/Job";
+import { Confirm, useToast } from "../components/Layer";
+import { formatTime, useT } from "../i18n";
+import { duration, humanize, isData } from "../lib/facts";
+import { Outcome, Pairs, Section, useErrorText } from "./device/parts";
 
-export default function Jobs(_: { me: S["Me"] }) {
-  return <PageHead title="Jobs" />;
+export default function Jobs({ me }: { me: S["Me"] }) {
+  const { id } = useParams();
+  return id ? <JobPage id={Number(id)} me={me} /> : <JobList me={me} />;
+}
+
+// took is how long a job ran, or has been running.
+function took(locale: "en" | "ko", j: { started_at: string | null; finished_at: string | null }): string {
+  if (!j.started_at || !j.finished_at) return "";
+  return duration(locale, Math.max(0, (Date.parse(j.finished_at) - Date.parse(j.started_at)) / 1000));
+}
+
+// useCancel stops a job, after asking.
+function useCancel() {
+  const { t } = useT();
+  const toast = useToast();
+  const problem = useProblemText();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => call(api.POST("/jobs/{id}/cancel", { params: { path: { id } } })),
+    onSuccess: (_, id) => {
+      toast(t("job.stopping"));
+      qc.invalidateQueries({ queryKey: ["job", id] });
+      qc.invalidateQueries({ queryKey: ["jobs"] });
+    },
+    onError: (e) => toast(problem(e), "bad"),
+  });
+}
+
+function JobList({ me }: { me: S["Me"] }) {
+  const ctx = useT();
+  const { t, locale } = ctx;
+  const kind = useJobKind();
+  const operator = can(me, "operator");
+  const [stopping, setStopping] = useState<S["Job"] | null>(null);
+  const cancel = useCancel();
+  // The newest jobs; events about jobs fetch the list again, so progress moves without a reload.
+  const jobs = useQuery({ queryKey: ["jobs", { limit: 100 }], queryFn: () => call(api.GET("/jobs", { params: { query: { limit: 100 } } })) });
+  const items = jobs.data?.items ?? [];
+  const running = items.filter((j) => !jobEnded(j.state)).length;
+  return (
+    <>
+      <PageHead
+        title={t("jobs.title")}
+        facts={
+          jobs.data &&
+          items.length > 0 && (
+            <>
+              <span>{items.length >= 100 ? t("jobs.newest", { n: items.length }) : t("jobs.count", { n: items.length })}</span>
+              {running > 0 && <span>{t("jobs.running", { n: running })}</span>}
+            </>
+          )
+        }
+      />
+      {jobs.error ? (
+        <ErrorNote error={jobs.error} retry={() => jobs.refetch()} />
+      ) : (
+        <div className="panel overflow-hidden">
+          {items.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>{t("jobs.col.job")}</th>
+                    <th>{t("jobs.col.state")}</th>
+                    <th className="w-[34%]">{t("jobs.col.progress")}</th>
+                    <th className="num">{t("jobs.col.failed")}</th>
+                    <th className="hidden md:table-cell">{t("jobs.col.by")}</th>
+                    <th className="hidden lg:table-cell">{t("jobs.col.started")}</th>
+                    <th className="hidden lg:table-cell">{t("jobs.col.ended")}</th>
+                    <th className="num hidden sm:table-cell">{t("jobs.col.took")}</th>
+                    {operator && <th className="w-[60px]" />}
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((j) => (
+                    <tr key={j.id}>
+                      <td>
+                        <Link to={`/jobs/${j.id}`} className="font-medium hover:underline">
+                          {kind(j.kind)}
+                        </Link>
+                        <span className="mono ml-2 text-ink-3">#{j.id}</span>
+                      </td>
+                      <td>
+                        <JobState state={j.state} />
+                      </td>
+                      <td>
+                        <JobProgress job={j} />
+                      </td>
+                      <td className={`num tabular-nums ${j.failed > 0 ? "text-bad" : "text-ink-3"}`}>{j.failed}</td>
+                      <td className="hidden text-ink-2 md:table-cell">{j.actor || t("jobs.by_server")}</td>
+                      <td className="hidden tabular-nums lg:table-cell">{formatTime(ctx, j.started_at || j.created_at)}</td>
+                      <td className="hidden tabular-nums lg:table-cell">{formatTime(ctx, j.finished_at)}</td>
+                      <td className="num hidden tabular-nums sm:table-cell">{took(locale, j)}</td>
+                      {operator && (
+                        <td className="text-right">
+                          {!jobEnded(j.state) && (
+                            <button className="btn btn-quiet btn-sm" onClick={() => setStopping(j)}>
+                              <Square size={12} /> {t("job.stop")}
+                            </button>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {jobs.data && items.length === 0 && (
+            <Empty
+              title={t("jobs.none")}
+              action={
+                operator ? (
+                  <Link to="/devices" className="btn">
+                    {t("jobs.to_devices")}
+                  </Link>
+                ) : undefined
+              }
+            />
+          )}
+        </div>
+      )}
+      {stopping && (
+        <Confirm
+          title={t("job.stop.title", { job: `${kind(stopping.kind)} #${stopping.id}` })}
+          body={t("job.stop.body")}
+          action={t("job.stop")}
+          onClose={() => setStopping(null)}
+          onConfirm={() => cancel.mutateAsync(stopping.id)}
+        />
+      )}
+    </>
+  );
+}
+
+const RUNS = 50;
+
+function JobPage({ id, me }: { id: number; me: S["Me"] }) {
+  const ctx = useT();
+  const { t, locale } = ctx;
+  const kind = useJobKind();
+  const errorText = useErrorText();
+  const operator = can(me, "operator");
+  const cancel = useCancel();
+  const [stopping, setStopping] = useState(false);
+  const [failedOnly, setFailedOnly] = useState(false);
+  const [offset, setOffset] = useState(0);
+  // The job itself; events replace it in the cache as it moves on.
+  const job = useQuery({ queryKey: ["job", id], queryFn: () => call(api.GET("/jobs/{id}", { params: { path: { id } } })) });
+  const runQuery = { failed: failedOnly || undefined, limit: RUNS, offset };
+  const runs = useQuery({
+    queryKey: ["jobs", "runs", id, runQuery],
+    queryFn: () => call(api.GET("/jobs/{id}/runs", { params: { path: { id }, query: runQuery } })),
+    placeholderData: keepPreviousData,
+  });
+  const j = job.data;
+  const params = (j?.params && typeof j.params === "object" ? j.params : {}) as Record<string, unknown>;
+  const deviceIDs = Array.isArray(params.device_ids) ? (params.device_ids as number[]) : [];
+  // The names of the first devices asked for; a job of ten thousand devices is told by count.
+  const shownIDs = deviceIDs.slice(0, 30);
+  const names = useQuery({
+    queryKey: ["devices", { id: shownIDs }],
+    // The API reads a list as one comma-separated value (id=1,2,3), as its description says.
+    queryFn: () => call(api.GET("/devices", { params: { query: { id: shownIDs, limit: shownIDs.length } }, querySerializer: { array: { style: "form", explode: false } } })),
+    enabled: shownIDs.length > 0,
+  });
+
+  if (job.error) {
+    return (
+      <>
+        <PageHead title={<JobsCrumb />} />
+        <ErrorNote error={job.error} retry={() => job.refetch()} />
+      </>
+    );
+  }
+  if (!j) return null;
+  const summary = j.summary && typeof j.summary === "object" && Object.keys(j.summary as object).length > 0 ? (j.summary as Record<string, unknown>) : null;
+  const sources = Array.isArray(params.sources) ? (params.sources as string[]) : [];
+  const rest = Object.entries(params).filter(([k]) => k !== "device_ids" && k !== "sources");
+  const runItems = runs.data?.items ?? [];
+
+  return (
+    <>
+      <PageHead
+        title={
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+            <JobsCrumb />
+            <span>{kind(j.kind)}</span>
+            <span className="mono text-[17px] font-normal text-ink-3">#{j.id}</span>
+          </span>
+        }
+        facts={
+          <>
+            <JobState state={j.state} />
+            <span>{t("job.by", { who: j.actor || t("jobs.by_server") })}</span>
+            <span className="tabular-nums">{formatTime(ctx, j.started_at || j.created_at, "long")}</span>
+          </>
+        }
+        actions={
+          operator &&
+          !jobEnded(j.state) && (
+            <button className="btn" onClick={() => setStopping(true)}>
+              <Square size={13} /> {t("job.stop")}
+            </button>
+          )
+        }
+      />
+      <div className="panel">
+        <Section title={t("job.progress.title")}>
+          <JobProgress job={j} wide />
+          <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-1">
+            <div className="flex gap-2">
+              <dt className="text-ink-3">{t("jobs.col.started")}</dt>
+              <dd className="tabular-nums">{formatTime(ctx, j.started_at, "long") || "-"}</dd>
+            </div>
+            {j.finished_at && (
+              <>
+                <div className="flex gap-2">
+                  <dt className="text-ink-3">{t("jobs.col.ended")}</dt>
+                  <dd className="tabular-nums">{formatTime(ctx, j.finished_at, "long")}</dd>
+                </div>
+                <div className="flex gap-2">
+                  <dt className="text-ink-3">{t("jobs.col.took")}</dt>
+                  <dd className="tabular-nums">{took(locale, j)}</dd>
+                </div>
+              </>
+            )}
+          </dl>
+        </Section>
+
+        {(deviceIDs.length > 0 || sources.length > 0 || rest.length > 0) && (
+          <Section title={t("job.asked")}>
+            <Pairs
+              items={[
+                ...(deviceIDs.length > 0
+                  ? [
+                      {
+                        key: "devices",
+                        label: t("job.devices", { n: deviceIDs.length }),
+                        value: (
+                          <span className="flex flex-wrap gap-x-3 gap-y-1">
+                            {shownIDs.map((d) => {
+                              const n = names.data?.items.find((x) => x.id === d);
+                              return n ? (
+                                <Link key={d} to={`/devices/${d}`} className="hover:underline">
+                                  {n.name}
+                                </Link>
+                              ) : (
+                                <span key={d} className="mono text-ink-3">
+                                  #{d}
+                                </span>
+                              );
+                            })}
+                            {deviceIDs.length > shownIDs.length && <span className="text-ink-3">{t("detail.more", { n: deviceIDs.length - shownIDs.length })}</span>}
+                          </span>
+                        ),
+                      },
+                    ]
+                  : []),
+                ...(sources.length > 0
+                  ? [{ key: "sources", label: t("job.sources"), value: sources.map((s) => t(s === "ssh" ? "collect.source.ssh" : s === "bmc" ? "collect.source.bmc" : s)).join(", ") }]
+                  : []),
+                ...rest.map(([k, v]) => ({ key: k, label: humanize(k), value: <Plain v={v} /> })),
+              ]}
+            />
+          </Section>
+        )}
+
+        <Section
+          title={t("job.results")}
+          extra={runs.data ? t("job.results.count", { n: runs.data.total }) : undefined}
+        >
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <Toggle
+              checked={failedOnly}
+              onChange={(v) => {
+                setFailedOnly(v);
+                setOffset(0);
+              }}
+              label={t("job.only_failed")}
+            />
+            <span className="flex-1" />
+            {runs.data && <Pager offset={offset} limit={RUNS} total={runs.data.total} onChange={setOffset} />}
+          </div>
+          {runs.error ? (
+            <ErrorNote error={runs.error} retry={() => runs.refetch()} />
+          ) : runs.data && runItems.length === 0 ? (
+            <p className="text-ink-2">{failedOnly ? t("job.no_failed") : t("job.no_runs")}</p>
+          ) : (
+            <div className="-mx-2.5 overflow-x-auto">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>{t("job.col.device")}</th>
+                    <th>{t("detail.history.way")}</th>
+                    <th>{t("detail.history.result")}</th>
+                    <th className="num">{t("detail.history.took")}</th>
+                    <th>{t("detail.history.error")}</th>
+                  </tr>
+                </thead>
+                <tbody className={runs.isPlaceholderData ? "opacity-60" : ""}>
+                  {runItems.map((r) => (
+                    <tr key={r.id}>
+                      <td>
+                        <Link to={`/devices/${r.device_id}`} className="font-medium hover:underline">
+                          {r.device_name}
+                        </Link>
+                      </td>
+                      <td>{r.source === "ssh" ? "SSH" : r.source === "redfish" ? "Redfish" : "IPMI"}</td>
+                      <td>
+                        <Outcome outcome={r.outcome} />
+                      </td>
+                      <td className="num tabular-nums">{r.duration_ms != null ? duration(locale, r.duration_ms / 1000) : ""}</td>
+                      <td className="max-w-[480px] truncate" title={r.error_detail || undefined}>
+                        {r.error_class && <span className={r.outcome === "failed" ? "text-bad" : "text-ink-2"}>{errorText(r.error_class)}</span>}
+                        {r.error_detail && <span className="mono ml-2 text-ink-3">{r.error_detail}</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Section>
+
+        {summary && (
+          <Section title={t("job.summary")}>
+            <Summary value={summary} />
+          </Section>
+        )}
+      </div>
+      {stopping && (
+        <Confirm
+          title={t("job.stop.title", { job: `${kind(j.kind)} #${j.id}` })}
+          body={t("job.stop.body")}
+          action={t("job.stop")}
+          onClose={() => setStopping(false)}
+          onConfirm={() => cancel.mutateAsync(j.id)}
+        />
+      )}
+    </>
+  );
+}
+
+function JobsCrumb() {
+  const { t } = useT();
+  return (
+    <>
+      <Link to="/jobs" className="font-normal text-ink-3 hover:text-ink">
+        {t("jobs.title")}
+      </Link>
+      <ChevronRight size={16} className="text-ink-3" />
+    </>
+  );
+}
+
+// Plain writes any JSON value for a person: text as it is, numbers and identifiers in the data
+// face, lists joined.
+function Plain({ v }: { v: unknown }) {
+  const { t } = useT();
+  if (v === null || v === undefined || v === "") return <span className="text-ink-3">-</span>;
+  if (typeof v === "boolean") return <>{v ? t("yes") : t("no")}</>;
+  if (Array.isArray(v) && v.every((x) => typeof x !== "object")) return <span className={v.every(isData) ? "mono" : ""}>{v.join(", ")}</span>;
+  if (typeof v === "object") return <span className="mono break-all text-ink-2">{JSON.stringify(v)}</span>;
+  return <span className={isData(v) ? "mono" : ""}>{String(v)}</span>;
+}
+
+// Summary is what a job wrote when it ended. Its shape is the kind's own, so it is drawn by
+// shape: an error first, plain values as names and values, lists of records as tables.
+function Summary({ value }: { value: Record<string, unknown> }) {
+  const { t } = useT();
+  const entries = Object.entries(value);
+  const error = typeof value.error === "string" ? value.error : "";
+  const plain = entries.filter(([k, v]) => k !== "error" && !(Array.isArray(v) && v.some((x) => typeof x === "object" && x !== null)));
+  const tables = entries.filter(([, v]) => Array.isArray(v) && v.some((x) => typeof x === "object" && x !== null)) as [string, Record<string, unknown>[]][];
+  return (
+    <div className="flex flex-col gap-4">
+      {error && (
+        <div className="flex items-start gap-2.5">
+          <span className="dot dot-bad mt-1.5" />
+          <span className="text-bad">
+            {t("job.error")}: <span className="mono">{error}</span>
+          </span>
+        </div>
+      )}
+      {plain.length > 0 && <Pairs items={plain.map(([k, v]) => ({ key: k, label: humanize(k), value: <Plain v={v} /> }))} />}
+      {tables.map(([k, rows]) => {
+        const cols = [...new Set(rows.flatMap((r) => (r && typeof r === "object" ? Object.keys(r) : [])))];
+        return (
+          <div key={k}>
+            <h3 className="mb-2 font-semibold">{humanize(k)}</h3>
+            <div className="-mx-2.5 overflow-x-auto">
+              <table className="table">
+                <thead>
+                  <tr>
+                    {cols.map((c) => (
+                      <th key={c}>{humanize(c)}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r, i) => (
+                    <tr key={i}>
+                      {cols.map((c) => (
+                        <td key={c}>{cell(r, c)}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// cell writes one value of a summary table; a device's id links to it, by name when the row
+// has one.
+function cell(r: Record<string, unknown>, c: string): ReactNode {
+  const v = r[c];
+  if (c === "device_id" && typeof v === "number") {
+    return (
+      <Link to={`/devices/${v}`} className="hover:underline">
+        {typeof r.device_name === "string" && r.device_name ? r.device_name : `#${v}`}
+      </Link>
+    );
+  }
+  return <Plain v={v} />;
 }

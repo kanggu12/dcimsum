@@ -9,6 +9,7 @@ import admin from "./admin";
 import device from "./device";
 import facts from "./facts";
 import drift from "./drift";
+import jobs from "./jobs";
 
 export const areas: { en: Record<string, string>; ko: Record<string, string> }[] = [
   common,
@@ -21,4 +22,5 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   device,
   facts,
   drift,
+  jobs,
 ];
