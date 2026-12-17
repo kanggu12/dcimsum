@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"strconv"
 	"testing"
 
@@ -77,4 +78,66 @@ func TestRulesKeepTheirRoleAndRoom(t *testing.T) {
 		return s.DeleteRoom(ctx, tx, empty, rm.Version)
 	})
 	_ = room
+}
+
+// A unit is a unit of the rack: one near the largest number made the top unit wrap around, and
+// the device went in, after which its rack could not be read.
+func TestPositionInRange(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, _, rack := fixture(t, s)
+	for _, pos := range []int64{math.MaxInt64, math.MaxInt64 - 1, 101, 43, 0, -1, math.MinInt64} {
+		in := device("far")
+		in.RackID, in.PositionU, in.HeightU = &rack, ptr(pos), 2
+		var field *FieldError
+		err := s.Write(ctx, func(tx *sql.Tx) error { _, err := s.CreateDevice(ctx, tx, &in, false); return err })
+		if !errors.As(err, &field) || field.Field != "position_u" {
+			t.Fatalf("unit %d: %v", pos, err)
+		}
+	}
+	// The schema says so too, for a write that does not come through here.
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE racks SET height_u = 100 WHERE id = ?", rack)
+		if err != nil {
+			return err
+		}
+		in := device("top")
+		in.RackID, in.PositionU, in.HeightU = &rack, ptr(int64(100)), 1
+		id, err := s.CreateDevice(ctx, tx, &in, false)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec("UPDATE devices SET position_u = 101 WHERE id = ?", id); err == nil {
+			t.Fatal("the schema took unit 101")
+		}
+		return nil
+	})
+	if _, err := s.GetRack(ctx, s.Read(), rack); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A device of no height at the top unit keeps its rack from going below that unit: it was
+// counted one unit lower, the rack was made shorter, and the device could not be saved again.
+func TestZeroHeightDeviceAtTheTop(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, _, rack := fixture(t, s)
+	var id int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		in := device("pdu")
+		in.RackID, in.PositionU, in.HeightU = &rack, ptr(int64(42)), 0
+		id, err = s.CreateDevice(ctx, tx, &in, false)
+		return err
+	})
+	k, _ := s.GetRack(ctx, s.Read(), rack)
+	in := k.RackInput
+	in.HeightU = 41
+	var field *FieldError
+	err := s.Write(ctx, func(tx *sql.Tx) error { return s.UpdateRack(ctx, tx, rack, k.Version, &in) })
+	if !errors.As(err, &field) || field.Code != "too_short" {
+		t.Fatalf("made shorter than its 0U device: %v", err)
+	}
+	d, _ := s.GetDevice(ctx, s.Read(), id)
+	write(t, s, func(tx *sql.Tx) error { return s.UpdateDevice(ctx, tx, d.ID, d.Version, &d.DeviceInput, false) })
 }

@@ -1138,6 +1138,7 @@
           },
           "position_u": {
             "format": "int64",
+            "maximum": 100,
             "minimum": 1,
             "type": [
               "integer",
@@ -1415,6 +1416,7 @@
           },
           "position_u": {
             "format": "int64",
+            "maximum": 100,
             "minimum": 1,
             "type": [
               "integer",

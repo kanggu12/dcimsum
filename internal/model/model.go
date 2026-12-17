@@ -248,7 +248,7 @@ type DeviceInput struct {
 	RackID *int64 `db:"rack_id" json:"rack_id" required:"false" minimum:"1"`
 	// PositionU is the lowest unit the device takes in its rack; null when it is in the rack but
 	// not in a unit (a vertical PDU, or one not placed yet).
-	PositionU *int64 `db:"position_u" json:"position_u" required:"false" minimum:"1"`
+	PositionU *int64 `db:"position_u" json:"position_u" required:"false" minimum:"1" maximum:"100"`
 	HeightU   int64  `db:"height_u" json:"height_u,omitempty" minimum:"0" maximum:"100" default:"1"`
 	Face      string `db:"face" json:"face,omitempty" enum:"front,rear" default:"front"`
 	FullDepth bool   `db:"full_depth" json:"full_depth" required:"false" doc:"Takes the unit on both faces of the rack. Left out, true."`

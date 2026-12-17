@@ -193,7 +193,7 @@ CREATE TABLE devices (
   status                TEXT    NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'planned', 'staged', 'offline', 'decommissioning', 'failed')),
   -- Where it is mounted. position_u is the lowest unit it takes, as NetBox counts.
   rack_id               INTEGER REFERENCES racks (id) ON DELETE RESTRICT,
-  position_u            INTEGER CHECK (position_u IS NULL OR position_u >= 1),
+  position_u            INTEGER CHECK (position_u IS NULL OR position_u BETWEEN 1 AND 100),
   height_u              INTEGER NOT NULL DEFAULT 1 CHECK (height_u BETWEEN 0 AND 100),
   face                  TEXT    NOT NULL DEFAULT 'front' CHECK (face IN ('front', 'rear')),
   full_depth            INTEGER NOT NULL DEFAULT 1 CHECK (full_depth IN (0, 1)),

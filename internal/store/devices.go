@@ -375,6 +375,19 @@ func Overlaps(a, b Placement) bool {
 	return true
 }
 
+// maxHeightU is the most units a rack or a device has, as the API takes them.
+const maxHeightU = 100
+
+// TopUnit is the highest unit a device at position, height units high, reaches. A device of no
+// height (a vertical PDU) is mounted at a unit and reaches it: a rack is not made shorter than
+// that unit, as the device could not be saved again.
+func TopUnit(position, height int64) int64 {
+	return position + max(height, 1) - 1
+}
+
+// topUnitSQL is TopUnit in SQL, for a device row.
+const topUnitSQL = "position_u + max(height_u, 1) - 1"
+
 // checkPlacement makes sure the device fits in its rack: inside the rack's units, and, unless
 // force is set, not in space another device takes. Inside a write it sees the rack as it is now,
 // and no other write can change the rack before this one commits.
@@ -390,8 +403,15 @@ func checkPlacement(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceI
 	if err != nil {
 		return err
 	}
-	top := *in.PositionU + max(in.HeightU, 1) - 1
-	if top > height {
+	// The unit and the height are checked before they are added: a unit near the largest
+	// number wrapped around to a negative top, which passed.
+	if *in.PositionU < 1 || *in.PositionU > height {
+		return &FieldError{Code: "out_of_rack", Field: "position_u", Detail: fmt.Sprintf("the rack has units 1 to %d; %d is not one of them", height, *in.PositionU)}
+	}
+	if in.HeightU < 0 || in.HeightU > maxHeightU {
+		return &FieldError{Code: "invalid", Field: "height_u", Detail: fmt.Sprintf("a device is 0 to %d units high", maxHeightU)}
+	}
+	if top := TopUnit(*in.PositionU, in.HeightU); top > height {
 		return &FieldError{Code: "out_of_rack", Field: "position_u", Detail: fmt.Sprintf("the rack has %d units; the device would reach unit %d", height, top)}
 	}
 	if force {

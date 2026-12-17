@@ -266,7 +266,7 @@ func (s *Store) UpdateRack(ctx context.Context, tx *sql.Tx, id, version int64, i
 		return err
 	}
 	var top sql.NullInt64
-	err := tx.QueryRowContext(ctx, `SELECT max(position_u + height_u - 1) FROM devices WHERE rack_id = ? AND position_u IS NOT NULL`, id).Scan(&top)
+	err := tx.QueryRowContext(ctx, `SELECT max(`+topUnitSQL+`) FROM devices WHERE rack_id = ? AND position_u IS NOT NULL`, id).Scan(&top)
 	if err != nil {
 		return err
 	}
