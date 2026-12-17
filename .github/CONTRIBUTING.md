@@ -50,6 +50,8 @@ scripts/throwaway.sh sh test/smoke.sh       # a new server's first run, through 
 scripts/sshtest.sh                          # collection against real OpenSSH servers, through a jump host
 scripts/wintest.sh                          # the Windows build of the tests, under Wine
 scripts/web.sh check                        # type-check and test the web app
+scripts/e2e.sh                              # the first run to a collection, in a browser, against the lab
+scripts/load.sh                             # bursts, a full disk and a crash, on a machine with 1 GiB
 ```
 
 The tests that need the lab or a NetBox are built with the tags `lab` and `netbox`; the first lines of each such test
