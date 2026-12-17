@@ -182,20 +182,27 @@ func sameSerial(a, b string) bool { return squash(a) == squash(b) }
 // vendorWords are words in company names that say nothing about which company it is.
 var vendorWords = []string{"inc", "incorporated", "corp", "corporation", "co", "company", "ltd", "limited", "llc", "gmbh", "ag", "sa", "plc", "computer", "computers", "technology", "technologies", "international", "enterprise", "development", "lp"}
 
-// vendorKey is a company name without those words: "Dell Inc." is "dell", "Hewlett Packard
-// Enterprise" is "hewlettpackard".
-func vendorKey(s string) string {
-	words := strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+// words is a name in lower case cut at everything that is not a letter or a digit.
+func words(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
 		return !((r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r > 127)
 	})
+}
+
+// vendorWordsOf is a company name's words without those that say nothing about which company.
+func vendorWordsOf(s string) []string {
 	var keep []string
-	for _, w := range words {
+	for _, w := range words(s) {
 		if !slices.Contains(vendorWords, w) {
 			keep = append(keep, w)
 		}
 	}
-	return strings.Join(keep, "")
+	return keep
 }
+
+// vendorKey is a company name without those words: "Dell Inc." is "dell", "Hewlett Packard
+// Enterprise" is "hewlettpackard".
+func vendorKey(s string) string { return strings.Join(vendorWordsOf(s), "") }
 
 // vendorAliases are names one company goes by, keyed as vendorKey makes them.
 var vendorAliases = map[string]string{
@@ -208,11 +215,17 @@ var vendorAliases = map[string]string{
 	"nvidia": "nvidia", "mellanox": "nvidia",
 }
 
-// sameVendor compares company names: the same after dropping "Inc." and the like, or one the
-// start of the other ("Dell" and "Dell EMC"), or two names of one company.
+// sameVendor compares company names: the same after dropping "Inc." and the like, or the words
+// of one the first words of the other ("Dell" and "Dell EMC", not "AS" and "ASUSTeK"), or two
+// names of one company.
 func sameVendor(a, b string) bool {
-	ka, kb := vendorKey(a), vendorKey(b)
-	if ka == kb || strings.HasPrefix(ka, kb) || strings.HasPrefix(kb, ka) {
+	wa, wb := vendorWordsOf(a), vendorWordsOf(b)
+	// A name that is only such words ("Computer Corp") names no company to compare with.
+	if len(wa) == 0 || len(wb) == 0 {
+		return squash(a) == squash(b)
+	}
+	ka, kb := strings.Join(wa, ""), strings.Join(wb, "")
+	if ka == kb || startsWith(wa, wb) || startsWith(wb, wa) {
 		return true
 	}
 	aa, oka := vendorAliases[ka]
@@ -220,11 +233,34 @@ func sameVendor(a, b string) bool {
 	return oka && okb && aa == ab
 }
 
+// startsWith tells whether the words of long begin with those of short.
+func startsWith(long, short []string) bool {
+	return len(short) <= len(long) && slices.Equal(long[:len(short)], short)
+}
+
 // sameModel compares model names loosely: firmware often puts the vendor in front ("PowerEdge
-// R650" against "Dell PowerEdge R650") or a generation after.
+// R650" against "Dell PowerEdge R650") or a generation after. The words of one must be whole
+// words of the other in a row, so that "R650" is not "R6505".
 func sameModel(a, b string) bool {
-	sa, sb := squash(a), squash(b)
-	return sa == sb || strings.Contains(sa, sb) || strings.Contains(sb, sa)
+	// The same letters and digits, written with or without dashes and spaces.
+	if squash(a) == squash(b) {
+		return true
+	}
+	wa, wb := words(a), words(b)
+	return inARow(wa, wb) || inARow(wb, wa)
+}
+
+// inARow tells whether the words of short are words of long, next to each other and in order.
+func inARow(long, short []string) bool {
+	if len(short) == 0 {
+		return false
+	}
+	for i := 0; i+len(short) <= len(long); i++ {
+		if slices.Equal(long[i:i+len(short)], short) {
+			return true
+		}
+	}
+	return false
 }
 
 // shortHost is a hostname up to its first dot, lowered.
@@ -234,15 +270,40 @@ func shortHost(s string) string {
 }
 
 // sameHost compares a recorded hostname with the system's, on the short name when either side
-// has no domain.
+// has no domain. When both have a domain, one must be the other or the other with more of its
+// domain ("leaf-01.mgmt" and "leaf-01.mgmt.example.net"), so that web1 in one domain is not web1
+// in another, even when the system's short hostname is plain web1. A system that calls itself
+// localhost says nothing about its name.
 func sameHost(rec, host, fqdn string) bool {
 	r := strings.ToLower(strings.TrimSpace(rec))
+	var seen, withDomain []string
 	for _, o := range []string{host, fqdn} {
 		o = strings.ToLower(strings.TrimSpace(o))
-		if o == "" {
+		// Nothing, or the name every unnamed system has.
+		if o == "" || shortHost(o) == "localhost" {
 			continue
 		}
-		if r == o || shortHost(r) == shortHost(o) {
+		seen = append(seen, o)
+		if strings.Contains(o, ".") {
+			withDomain = append(withDomain, o)
+		}
+	}
+	// Only localhost was seen: nothing to disagree with.
+	if len(seen) == 0 {
+		return true
+	}
+	if strings.Contains(r, ".") && len(withDomain) > 0 {
+		// Both with a domain: the same, or one with more of the domain than the other.
+		for _, o := range withDomain {
+			if r == o || strings.HasPrefix(o, r+".") || strings.HasPrefix(r, o+".") {
+				return true
+			}
+		}
+		return false
+	}
+	// One side without a domain: the short names.
+	for _, o := range seen {
+		if shortHost(r) == shortHost(o) {
 			return true
 		}
 	}
