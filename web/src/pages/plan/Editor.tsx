@@ -671,8 +671,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           />
         )}
 
-        {/* The toolbar: where this is, zoom, and the edit tools. */}
-        <div className="glass absolute top-3 left-3 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-1 rounded-xs p-1.5">
+        {/* The toolbar: where this is, zoom, and the edit tools. Framed buttons stand 10 px in
+            from its edges and 6 px from each other: closer, two edges read as a double line. */}
+        <div className="glass absolute top-3 left-3 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-1.5 rounded-xs p-2.5">
           <Link to="/plan" className="btn btn-quiet btn-icon" title={t("plan.rooms.back")} aria-label={t("plan.rooms.back")}>
             <ChevronLeft size={16} />
           </Link>
@@ -737,7 +738,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         {/* What the racks are painted by, in words: one bar along the bottom left. */}
         {room && (
           <div
-            className={`glass absolute left-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xs py-1.5 pr-3 pl-2 ${narrow ? "bottom-3" : "bottom-12"}`}
+            className={`glass absolute left-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xs py-2.5 pr-3 pl-2 ${narrow ? "bottom-3" : "bottom-12"}`}
             style={{ maxWidth: `calc(100% - ${showMini ? 236 : 24}px)` }}
           >
             <div className="flex items-center gap-2">
