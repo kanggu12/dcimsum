@@ -129,6 +129,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerAccess(api)
 	s.registerTransfer(api)
 	s.registerAdmin(api)
+	s.registerNetBox(api)
 	return s, mux
 }
 

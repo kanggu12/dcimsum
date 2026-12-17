@@ -2373,6 +2373,23 @@
         ],
         "type": "object"
       },
+      "ImportNote": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "description": "The NetBox object, as rack Bench rack (id 43).",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "message"
+        ],
+        "type": "object"
+      },
       "ImportPrefix": {
         "additionalProperties": false,
         "properties": {
@@ -2922,6 +2939,96 @@
           "user",
           "role",
           "via"
+        ],
+        "type": "object"
+      },
+      "NetBoxInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "create_missing": {
+            "description": "Make the sites, rooms, racks and roles that things name but that neither NetBox nor this installation has.",
+            "type": "boolean"
+          },
+          "dry_run": {
+            "description": "Read NetBox and work it all out, and store nothing: the answer says what would happen.",
+            "type": "boolean"
+          },
+          "insecure_tls": {
+            "description": "Read a NetBox whose TLS certificate cannot be verified, such as a self-signed one.",
+            "type": "boolean"
+          },
+          "mode": {
+            "default": "create",
+            "description": "create adds what is new and leaves what exists alone; update also changes what exists to what NetBox has.",
+            "enum": [
+              "create",
+              "update"
+            ],
+            "type": "string"
+          },
+          "skip_problems": {
+            "description": "Leave out the NetBox objects that cannot be carried over, and take in the rest. Without it, any such object stops the import.",
+            "type": "boolean"
+          },
+          "token": {
+            "description": "A NetBox API token of a user who can read DCIM and IPAM. A v2 token (nbt_...) is sent as Bearer, an older one as Token. It is used for this read only and not stored.",
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string",
+            "writeOnly": true
+          },
+          "url": {
+            "description": "The NetBox's address, as its pages open: https://netbox.example.net.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "token"
+        ],
+        "type": "object"
+      },
+      "NetBoxResult": {
+        "additionalProperties": false,
+        "properties": {
+          "left_out": {
+            "description": "With skip_problems, the NetBox objects left out and why. Without it they are among result.problems, and stop the import.",
+            "items": {
+              "$ref": "#/components/schemas/ImportProblem"
+            },
+            "type": "array"
+          },
+          "netbox_version": {
+            "description": "The version NetBox reported.",
+            "type": "string"
+          },
+          "notes": {
+            "description": "What was carried over with a change, such as a half unit counted as a whole one.",
+            "items": {
+              "$ref": "#/components/schemas/ImportNote"
+            },
+            "type": "array"
+          },
+          "read": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "How many objects of each kind NetBox has: sites, locations, racks, device_roles, device_types, devices, cables, prefixes, ip_addresses.",
+            "type": "object"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ImportResult"
+          }
+        },
+        "required": [
+          "netbox_version",
+          "read",
+          "left_out",
+          "notes",
+          "result"
         ],
         "type": "object"
       },
@@ -8213,6 +8320,56 @@
           }
         ],
         "summary": "Take in a dcimsum file: all of it or, on any problem, none of it",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/import/netbox": {
+      "post": {
+        "description": "Needs the admin role. One read, not a sync: collection then shows where NetBox's record and the devices disagree. Things are matched by name. Every problem is listed at once, and with any problem nothing is stored.",
+        "operationId": "importNetBox",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetBoxInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetBoxResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Read a NetBox once and take in its sites, racks, devices, cables and address plan",
         "tags": [
           "Transfer"
         ]
