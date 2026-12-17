@@ -13,6 +13,10 @@ import (
 	"strconv"
 	"sync/atomic"
 	"time"
+	// The time zones go into the binary: Windows has no zone files that Go reads, and a release
+	// binary does not know where Go was installed when it was built, so without them a Windows
+	// server knew no zone but UTC.
+	_ "time/tzdata"
 
 	"github.com/kanggu12/dcimsum/internal/store"
 )
@@ -88,8 +92,11 @@ func Check(key string, value json.RawMessage) (string, error) {
 			return "", fmt.Errorf("%s is at most 200 characters", key)
 		}
 		if key == "install.timezone" {
-			if _, err := time.LoadLocation(str); err != nil || str == "" {
-				return "", fmt.Errorf("%s is not a time zone this server knows", str)
+			// "Local" is whatever zone the machine the server runs on has, not a zone: the same
+			// setting would show other times after a move to another machine, or in a backup
+			// read elsewhere.
+			if _, err := time.LoadLocation(str); err != nil || str == "" || str == "Local" {
+				return "", fmt.Errorf("%q is not a time zone this server knows", str)
 			}
 		}
 		if key == "install.name" && str == "" {
