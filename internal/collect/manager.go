@@ -54,6 +54,11 @@ const (
 // so that stopping the server never waits for a device.
 const StopWait = 10 * time.Second
 
+// fullRetry is how soon a full BMC read that read nothing is tried again. Counting it as done
+// left a new device whose first full read met a BMC that was away for a moment without an
+// inventory for a whole interval (a day by default).
+const fullRetry = 30 * time.Minute
+
 // AuthStrikes is how many auth failures in a row pause a device and credential. A device that
 // keeps refusing a credential would otherwise be asked every few minutes for ever, and the
 // account locked by the device's own rules (pam_faillock, a BMC's lockout).
@@ -98,7 +103,8 @@ type Manager struct {
 	// started is when the schedule last started a run, so that a device whose runs fail before
 	// they are stored is not started again at every tick.
 	started map[runKey]time.Time
-	// lastFull is when a device's BMC was last read in full.
+	// lastFull is when a device's BMC was last read in full, or for a full read that failed, a
+	// time that makes the next one due fullRetry after it.
 	lastFull map[int64]time.Time
 
 	cancel context.CancelFunc
@@ -268,9 +274,6 @@ func (m *Manager) fullDue(d *model.Device, now time.Time) bool {
 func (m *Manager) launch(ctx context.Context, id int64, source string, full bool, now time.Time) {
 	m.mu.Lock()
 	m.started[runKey{id, source}] = now
-	if full {
-		m.lastFull[id] = now
-	}
 	m.mu.Unlock()
 	m.wg.Add(1)
 	go func() {
@@ -418,7 +421,25 @@ func (m *Manager) collectOne(ctx context.Context, id int64, source string, full 
 	if source == SourceSSH {
 		return m.runSSH(ctx, d, jobID, manual)
 	}
-	return m.runBMC(ctx, d, full, jobID, manual)
+	began := m.now()
+	out := m.runBMC(ctx, d, full, jobID, manual)
+	if full {
+		m.noteFull(id, began, out == OutcomeOK || out == OutcomePartial)
+	}
+	return out
+}
+
+// noteFull keeps when a full read of a device's BMC began: the next one is an interval later
+// when it read something, and fullRetry later when it did not.
+func (m *Manager) noteFull(id int64, began time.Time, worked bool) {
+	interval := m.minutes(SettingBMCFullInterval, DefaultBMCFullInterval)
+	at := began
+	if !worked {
+		at = began.Add(min(fullRetry, interval) - interval)
+	}
+	m.mu.Lock()
+	m.lastFull[id] = at
+	m.mu.Unlock()
 }
 
 // hasWay tells whether a device has what a source needs to start: a host address for SSH, a
