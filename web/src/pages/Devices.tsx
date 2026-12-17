@@ -154,27 +154,29 @@ export function Devices({ me }: { me: S["Me"] }) {
         }
       />
 
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-[320px]">
+      {/* On a phone the filters are a grid of two columns under the search, a last one alone
+          on its row taking both, so their edges line up with the search's. */}
+      <div className="mb-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center [&>:last-child:nth-child(even)]:col-span-2">
+        <div className="relative col-span-2 sm:w-[320px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           <input className="field pl-8" placeholder={t("devices.search")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("devices.search")} />
         </div>
-        <div className="w-[150px]">
+        <div className="sm:w-[150px]">
           <Combo
             value={status}
             onChange={(v) => update({ status: v })}
             options={[{ value: "" as Status | "", label: t("devices.any_status") }, ...statuses.map((s) => ({ value: s as Status | "", label: <Status status={s} />, text: t(`status.${s}`) }))]}
           />
         </div>
-        <div className="w-[140px]">
+        <div className="sm:w-[140px]">
           <Combo value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as Kind | "", label: t("devices.any_kind") }, ...kinds.map((k) => ({ value: k as Kind | "", label: t(`kind.${k}`) }))]} />
         </div>
         {roomOptions.length > 2 && (
-          <div className="w-[160px]">
+          <div className="sm:w-[160px]">
             <Combo value={room} onChange={(v) => update({ room: v })} options={roomOptions} />
           </div>
         )}
-        <div className="w-[130px]">
+        <div className="sm:w-[130px]">
           <Combo
             value={power}
             onChange={(v) => update({ power: v })}
@@ -186,7 +188,7 @@ export function Devices({ me }: { me: S["Me"] }) {
             ]}
           />
         </div>
-        <div className="w-[170px]">
+        <div className="sm:w-[170px]">
           <Combo
             value={show}
             onChange={(v) => update({ drift: null, failing: null, never: null, unplaced: null, ...(v ? { [v]: "1" } : {}) })}
