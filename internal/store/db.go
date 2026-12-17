@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver: SQLite in Go, no C compiler needed
 )
@@ -38,6 +39,9 @@ type Store struct {
 	path string
 	w    *sql.DB
 	r    *sql.DB
+	// writing is how many writes of this server hold the writer now: while one does, the
+	// database is taking writes.
+	writing atomic.Int32
 }
 
 // dsn is the address of the database file with the settings every connection needs.
@@ -142,6 +146,9 @@ func (s *Store) Write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	if err != nil {
 		return err
 	}
+	// The write holds the writer from here to its end, the deferred Rollback included.
+	s.writing.Add(1)
+	defer s.writing.Add(-1)
 	// Rollback after Commit does nothing; after an error or a panic it undoes the work.
 	defer tx.Rollback()
 	if err := fn(tx); err != nil {
@@ -168,6 +175,11 @@ var ErrLowSpace = errors.New("the disk the database is on is almost full")
 func (s *Store) Writable(ctx context.Context) error {
 	if free, err := s.freeBytes(); err == nil && free < LowSpace {
 		return fmt.Errorf("%w: %d bytes free", ErrLowSpace, free)
+	}
+	// A write of this server holds the writer, so the database took it. A test write would wait
+	// behind it, and a long import or clean-up would show as a database that takes no writes.
+	if s.writing.Load() > 0 {
+		return nil
 	}
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO meta (key, value) VALUES ('health_probe', strftime('%s','now'))
