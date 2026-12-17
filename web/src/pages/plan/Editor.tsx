@@ -163,6 +163,18 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     return { ...v, ty: narrow ? top + 28 : v.ty + top };
   }, [room, size.w, size.h, narrow, editing]);
   const fitView = useCallback(() => fitted && setView(fitted), [fitted]);
+  // When the toolbar grows or shrinks (on a phone, entering editing adds a line) and the plan
+  // is still as fitted, it moves with it, so the toolbar does not cover the rulers. Only that:
+  // when the side panel narrows the area the plan stays put, under the rack just clicked.
+  const lastFit = useRef<View | null>(null);
+  useEffect(() => {
+    const was = lastFit.current;
+    lastFit.current = fitted;
+    if (!fitted || !was || !view) return;
+    const atFit = view.s === was.s && view.tx === was.tx && view.ty === was.ty;
+    if (atFit && was.s === fitted.s && was.tx === fitted.tx && was.ty !== fitted.ty) setView(fitted);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fitted]);
   useEffect(() => {
     if (view || !room || !size.w || !racksQ.data) return;
     const first = [...selected][0];
