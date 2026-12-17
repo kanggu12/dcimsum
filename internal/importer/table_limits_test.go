@@ -230,6 +230,10 @@ var tableFiles = []tableFile{
 	{name: "a CSV header of 400,000 names", refused: "cells", file: func(t *testing.T) []byte {
 		return []byte(strings.Repeat("a,", 399999) + "a\nx\n")
 	}},
+	// A value further right than the columns read is refused with its place, not dropped.
+	{name: "a CSV row with a value in column 513", refused: "past column", file: func(t *testing.T) []byte {
+		return []byte("name\nn1" + strings.Repeat(",", MaxColumns) + "far\n")
+	}},
 	{name: "100,000 short CSV rows under 512 names", rows: 100000, file: func(t *testing.T) []byte {
 		var b bytes.Buffer
 		for i := range 512 {
