@@ -1,0 +1,94 @@
+// Package hw reads BMCs: over Redfish where the BMC has it, else over IPMI. It is the BMC side
+// of collection; the collect package calls it through collect.BMCReader.
+package hw
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+
+	"github.com/kanggu12/dcimsum/internal/collect"
+	"github.com/kanggu12/dcimsum/internal/hw/bmc"
+	"github.com/kanggu12/dcimsum/internal/hw/ipmi"
+	"github.com/kanggu12/dcimsum/internal/hw/redfish"
+)
+
+// Reader picks the protocol for each BMC and reads it.
+type Reader struct {
+	log     *slog.Logger
+	redfish *redfish.Reader
+	ipmi    *ipmi.Reader
+}
+
+// New makes a reader that logs to log.
+func New(log *slog.Logger) collect.BMCReader {
+	return NewReader(log)
+}
+
+// NewReader is New with the concrete type, for callers that set the readers' test hooks.
+func NewReader(log *slog.Logger) *Reader {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	return &Reader{log: log, redfish: redfish.New(log), ipmi: ipmi.New(log)}
+}
+
+// Redfish and IPMI are the two readers, for tests that watch them.
+func (r *Reader) Redfish() *redfish.Reader { return r.redfish }
+
+// IPMI is the IPMI reader.
+func (r *Reader) IPMI() *ipmi.Reader { return r.ipmi }
+
+// Read reads a BMC with the protocol the target asks for. In auto mode Redfish comes first,
+// and IPMI only when no Redfish service is there: a refused password or a changed certificate
+// on Redfish is the answer, and trying IPMI after it would only add a failed login.
+func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.BMCScope) (string, *collect.Result, error) {
+	switch t.Protocol {
+	case "redfish":
+		res, err := r.redfish.Read(ctx, t, scope)
+		return "redfish", res, err
+	case "ipmi":
+		res, err := r.ipmi.Read(ctx, t, scope)
+		return "ipmi", res, err
+	case "", "auto":
+		// Below.
+	default:
+		return "", nil, collect.Errorf(collect.NotConfigured, "unknown BMC protocol %q", t.Protocol)
+	}
+	res, err := r.redfish.Read(ctx, t, scope)
+	if err == nil || !errors.Is(err, redfish.ErrNoService) {
+		return "redfish", res, err
+	}
+	r.log.Debug("no Redfish on a BMC, trying IPMI", "device", t.Name, "err", err)
+	res, ierr := r.ipmi.Read(ctx, t, scope)
+	if ierr == nil {
+		return "ipmi", res, nil
+	}
+	if collect.ClassOf(ierr) != collect.Unreachable && !errors.Is(ierr, ipmi.ErrNoJumpHost) {
+		// IPMI answered (refused the password, the cipher suites, or stopped half way): its
+		// failure is the one that counts.
+		return "ipmi", nil, ierr
+	}
+	// Neither answered. The Redfish failure leads, as Redfish is what auto mode looks for
+	// first, and the detail says what IPMI did.
+	rf := &collect.Error{Class: collect.Unreachable, Detail: err.Error()}
+	errors.As(err, &rf)
+	detail := ierr.Error()
+	var ip *collect.Error
+	if errors.As(ierr, &ip) && ip.Detail != "" {
+		detail = ip.Detail
+	}
+	cause := rf.Err
+	if cause == nil {
+		cause = err
+	}
+	return "redfish", nil, &collect.Error{Class: rf.Class, Detail: rf.Detail + "; IPMI: " + detail, Err: cause}
+}
+
+// Keys are the facts a read of a scope reports or notes as missing. A status read covers the
+// machine's state only; the manager must not take the inventory facts that a status read
+// leaves out as gone.
+func Keys(scope collect.BMCScope) []string { return bmc.Keys(scope) }
+
+// Owns tells whether a read of a scope is responsible for a fact.
+func Owns(scope collect.BMCScope, key string) bool { return bmc.Owns(scope, key) }
