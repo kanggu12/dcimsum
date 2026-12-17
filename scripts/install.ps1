@@ -149,11 +149,14 @@
       # through .NET sends that message.
       [Environment]::SetEnvironmentVariable('DCIMSUM_INSTALLING', '1', 'User')
       [Environment]::SetEnvironmentVariable('DCIMSUM_INSTALLING', $null, 'User')
-      Write-Host "added $binDir to your PATH; in a new terminal, start it with: dcimsum serve"
-      return
+      Write-Host "added $binDir to your PATH"
     }
   } finally {
     $key.Close()
   }
+  # The terminal the installer ran in gets the folder too: iex runs the script in the caller's
+  # process, so the command works there right away, not only in terminals opened later.
+  $here = @($env:Path -split ';' | Where-Object { $_ -and $_.TrimEnd('\') -eq $binDir.TrimEnd('\') })
+  if ($here.Count -eq 0) { $env:Path = (@(@($env:Path -split ';' | Where-Object { $_ }) + $binDir) -join ';') }
   Write-Host 'start it with: dcimsum serve'
 }

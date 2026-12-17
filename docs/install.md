@@ -51,15 +51,16 @@ irm https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-w
 ```
 
 The script downloads the zip for the processor, checks it against the release's checksums, puts `dcimsum.exe` in
-`%LOCALAPPDATA%\Programs\dcimsum` and adds that folder to the user's PATH. A dcimsum.exe that a running server uses is
-moved aside and removed by the next install. It takes `DCIMSUM_VERSION`, `DCIMSUM_BIN_DIR` and `DCIMSUM_BASE_URL` as the
-script for Linux does, and `DCIMSUM_NO_PATH=1` to leave the PATH as it is:
+`%LOCALAPPDATA%\Programs\dcimsum` and adds that folder to the user's PATH, and to the PATH of the terminal it ran in. A
+dcimsum.exe that a running server uses is moved aside and removed by the next install. It takes `DCIMSUM_VERSION`,
+`DCIMSUM_BIN_DIR` and `DCIMSUM_BASE_URL` as the script for Linux does, and `DCIMSUM_NO_PATH=1` to leave the PATH as it
+is:
 
 ```powershell
 $env:DCIMSUM_NO_PATH = '1'; irm https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-windows-installer.ps1 | iex
 ```
 
-In a new terminal, start it with `dcimsum serve`. Its data is in `%LOCALAPPDATA%\dcimsum`.
+Then start it with `dcimsum serve`. Its data is in `%LOCALAPPDATA%\dcimsum`.
 
 ## From an archive
 

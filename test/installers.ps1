@@ -80,6 +80,7 @@ if ($onWindows -and [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTUR
   throw 'installers.ps1 runs on an x64 Windows'
 }
 $userPath = if ($onWindows) { [Environment]::GetEnvironmentVariable('Path', 'User') } else { $null }
+$processPath = $env:Path
 $server = $null
 try {
   # 2. It installs the release it came with.
@@ -147,10 +148,16 @@ try {
     $entries = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_.TrimEnd('\') -eq $bin.TrimEnd('\') })
     if ($entries.Count -ne 1) { Fail "the user's PATH has the folder $($entries.Count) times" }
     Write-Host 'ok   adds the folder to the user''s PATH once'
+    # 8. The terminal the installer ran in finds the command by name, once.
+    $here = @($env:Path -split ';' | Where-Object { $_.TrimEnd('\') -eq $bin.TrimEnd('\') })
+    if ($here.Count -ne 1) { Fail "this terminal's PATH has the folder $($here.Count) times" }
+    if (-not (Get-Command dcimsum -ErrorAction SilentlyContinue)) { Fail 'dcimsum is not found by name in this terminal' }
+    Write-Host 'ok   the command works in the terminal it was installed from'
   }
 } finally {
   if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
   if ($onWindows) { [Environment]::SetEnvironmentVariable('Path', $userPath, 'User') }
+  $env:Path = $processPath
   Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }
 Write-Host "installers: all passed for $v"
