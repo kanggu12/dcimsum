@@ -1006,6 +1006,9 @@ func (a *applier) cables(d *Document) error {
 
 func (a *applier) prefixes(d *Document) error {
 	for _, p := range d.Prefixes {
+		// Found and compared as it is stored: 10.0.0.1/24 is 10.0.0.0/24, and 2001:DB8::/64 is
+		// 2001:db8::/64.
+		p.CIDR = store.CanonicalCIDR(p.CIDR)
 		in := model.PrefixInput{CIDR: p.CIDR, Name: p.Name, VLAN: p.VLAN, Description: p.Description}
 		if p.Site != "" {
 			sid, err := a.siteID("prefix", p.CIDR, p.Site)
@@ -1037,6 +1040,8 @@ func (a *applier) prefixes(d *Document) error {
 
 func (a *applier) reservations(d *Document) error {
 	for _, r := range d.Reservations {
+		// Found and compared as it is stored: 2001:DB8::1 is 2001:db8::1.
+		r.Address = store.CanonicalAddress(r.Address)
 		in := model.IPReservationInput{Address: r.Address, Name: r.Name, Description: r.Description}
 		if r.Device != "" {
 			id := a.deviceID("reservation", r.Address, "device", r.Device)

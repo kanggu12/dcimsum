@@ -85,12 +85,14 @@ func (s *Store) AccessPathIDByName(ctx context.Context, q querier, name string) 
 
 // PrefixIDByCIDR finds a network.
 func (s *Store) PrefixIDByCIDR(ctx context.Context, q querier, cidr string) (int64, error) {
-	return idBy(ctx, q, "SELECT id FROM prefixes WHERE cidr = ?", cidr)
+	// By the form it is stored in, whatever form it is written in.
+	return idBy(ctx, q, "SELECT id FROM prefixes WHERE cidr = ?", CanonicalCIDR(cidr))
 }
 
 // ReservationIDByAddress finds a reservation.
 func (s *Store) ReservationIDByAddress(ctx context.Context, q querier, address string) (int64, error) {
-	return idBy(ctx, q, "SELECT id FROM ip_reservations WHERE address = ?", address)
+	// By the form it is stored in, whatever form it is written in.
+	return idBy(ctx, q, "SELECT id FROM ip_reservations WHERE address = ?", CanonicalAddress(address))
 }
 
 // CableIDByEnd finds the cable plugged into a device's port.

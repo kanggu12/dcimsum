@@ -34,3 +34,30 @@ func TestEveryProblemListed(t *testing.T) {
 		t.Fatalf("%d problems with floor objects of 2: %+v", objects, r.Problems)
 	}
 }
+
+// A network or an address written another way than it is stored is the same one: found, not
+// taken, in both modes.
+func TestSameAddressWrittenAnotherWay(t *testing.T) {
+	s := openStore(t)
+	base := &Document{Format: Format, Version: Version,
+		Prefixes:     []Prefix{{CIDR: "10.0.0.0/24", Name: "a"}, {CIDR: "2001:db8::/64", Name: "v6"}},
+		Reservations: []Reservation{{Address: "2001:db8::1", Name: "gw"}}}
+	if r := run(t, s, base, Options{}); !r.Applied {
+		t.Fatalf("%+v", r.Problems)
+	}
+	again := &Document{Format: Format, Version: Version,
+		Prefixes:     []Prefix{{CIDR: "10.0.0.1/24", Name: "a"}, {CIDR: "2001:DB8::/64", Name: "v6"}},
+		Reservations: []Reservation{{Address: "2001:DB8::1", Name: "gw"}}}
+	for _, mode := range []string{"create", "update"} {
+		r := run(t, s, again, Options{Mode: mode})
+		if !r.Applied || len(r.Problems) != 0 {
+			t.Fatalf("%s: %+v", mode, r.Problems)
+		}
+		for _, entity := range []string{"prefix", "reservation"} {
+			c := r.Counts[entity]
+			if c == nil || c.Created != 0 || c.Updated != 0 {
+				t.Fatalf("%s: %s %+v", mode, entity, c)
+			}
+		}
+	}
+}

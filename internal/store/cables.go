@@ -296,6 +296,26 @@ func fillPrefixes(ctx context.Context, q querier, prefixes []model.Prefix) error
 	return nil
 }
 
+// CanonicalCIDR is a network as it is stored (10.0.0.5/24 is 10.0.0.0/24, 2001:DB8::/64 is
+// 2001:db8::/64), or s as it is when it is no network: for finding one by what someone wrote.
+func CanonicalCIDR(s string) string {
+	p, err := netip.ParsePrefix(strings.TrimSpace(s))
+	if err != nil {
+		return s
+	}
+	return p.Masked().String()
+}
+
+// CanonicalAddress is an address as it is stored (2001:DB8::1 is 2001:db8::1, ::ffff:10.0.0.1
+// is 10.0.0.1), or s as it is when it is no address.
+func CanonicalAddress(s string) string {
+	a, err := netip.ParseAddr(strings.TrimSpace(s))
+	if err != nil {
+		return s
+	}
+	return a.Unmap().String()
+}
+
 // normCIDR makes a network canonical (10.0.0.5/24 is 10.0.0.0/24) or says why it cannot.
 func normCIDR(in *model.PrefixInput) error {
 	p, err := netip.ParsePrefix(strings.TrimSpace(in.CIDR))
