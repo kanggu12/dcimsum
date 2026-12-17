@@ -661,3 +661,68 @@ func TestVolatileFactsKeepNoHistory(t *testing.T) {
 		t.Fatalf("a sensor going critical is history: %d changes", len(changes))
 	}
 }
+
+// Clean-up keeps each device's last finished run of each source, however old: without it a
+// device collected long ago showed as never collected, and its addresses were not compared.
+func TestPruneKeepsTheLastRuns(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	var a, b int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		if a, err = s.CreateDevice(ctx, tx, ptr(device("a")), false); err != nil {
+			return err
+		}
+		b, err = s.CreateDevice(ctx, tx, ptr(device("b")), false)
+		return err
+	})
+	run := func(dev int64, source, outcome string) {
+		t.Helper()
+		write(t, s, func(tx *sql.Tx) error {
+			id, err := s.StartRun(ctx, tx, dev, source, nil)
+			if err != nil {
+				return err
+			}
+			var obs *Observation
+			if outcome != "failed" {
+				obs = &Observation{Facts: map[string]any{source + ".seen": outcome}}
+			}
+			return s.FinishRun(ctx, tx, id, dev, source, obs, outcome, "", "", 10)
+		})
+	}
+	run(a, "ssh", "failed")
+	run(a, "ssh", "ok")
+	run(a, "redfish", "ok")
+	run(a, "ipmi", "failed")
+	run(b, "ssh", "failed")
+	before, err := s.GetOverview(ctx, s.Read())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Every run is older than the cut-off.
+	write(t, s, func(tx *sql.Tx) error { return s.Prune(ctx, tx, 0, model.Now()+3600_000, 0) })
+	after, err := s.GetOverview(ctx, s.Read())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.NeverCollected != 0 || after.Failing != before.Failing || before.Failing != 2 {
+		t.Fatalf("before %+v, after %+v", before, after)
+	}
+	d, _ := s.GetDevice(ctx, s.Read(), a)
+	if d.Observed.LastSSH != "ok" || d.Observed.LastBMC != "failed" {
+		t.Fatalf("%+v", d.Observed)
+	}
+	runs, err := s.ListRuns(ctx, s.Read(), a, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kept []string
+	for _, r := range runs {
+		kept = append(kept, r.Source+" "+*r.Outcome)
+	}
+	if !slices.Equal(kept, []string{"ipmi failed", "redfish ok", "ssh ok"}) {
+		t.Fatalf("runs of a: %v", kept)
+	}
+	if runs, _ := s.ListRuns(ctx, s.Read(), b, 0); len(runs) != 1 {
+		t.Fatalf("runs of b: %d", len(runs))
+	}
+}

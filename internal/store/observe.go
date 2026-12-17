@@ -570,14 +570,19 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 // Retention
 
 // Prune deletes history older than the cut-off times: changes of facts, runs and audit entries,
-// and finished jobs. It never deletes current facts.
+// and finished jobs. It never deletes current facts, nor a device's last finished run of each
+// source: the device list, the overview and drift read the last run, and without it a device
+// collected long ago showed as never collected, and its addresses were no longer compared.
 func (s *Store) Prune(ctx context.Context, tx *sql.Tx, changesBefore, runsBefore, auditBefore model.Millis) error {
 	for _, q := range []struct {
 		sql string
 		at  model.Millis
 	}{
 		{"DELETE FROM fact_changes WHERE at < ?", changesBefore},
-		{"DELETE FROM runs WHERE finished_at IS NOT NULL AND finished_at < ?", runsBefore},
+		// The last finished run is kept by source, not by SSH and BMC: the failing count looks
+		// at the last run of each source.
+		{`DELETE FROM runs WHERE finished_at IS NOT NULL AND finished_at < ?
+			AND id NOT IN (SELECT max(id) FROM runs WHERE finished_at IS NOT NULL GROUP BY device_id, source)`, runsBefore},
 		{"DELETE FROM jobs WHERE finished_at IS NOT NULL AND finished_at < ?", runsBefore},
 		{"DELETE FROM audit WHERE at < ?", auditBefore},
 	} {
