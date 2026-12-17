@@ -52,18 +52,47 @@ add_to_path() {
   # ~/.profile is read by every sh-like shell that logs in, and by the desktops of Debian and
   # Ubuntu when they start. bash reads ~/.bash_profile instead when there is one, and only
   # ~/.bashrc in a terminal opened on a desktop. zsh, the shell of macOS, reads none of them;
-  # it reads ~/.zshenv every time it starts, logged in or not.
+  # it reads ~/.zshenv every time it starts, and ~/.zprofile last when it logs in, after
+  # /etc/zprofile, which on Alpine sets PATH anew and on macOS moves this folder to the end.
   files=.profile
   [ ! -e "$HOME/.bash_profile" ] || files="$files .bash_profile"
   case ${SHELL:-} in
     */bash) files="$files .bashrc" ;;
-    */zsh) files="$files .zshenv" ;;
+    */zsh) files="$files .zshenv .zprofile" ;;
   esac
   for f in $files; do
     grep -qsxF "$line" "$HOME/$f" && continue
     printf '\n# dcimsum\n%s\n' "$line" >>"$HOME/$f" || continue
     printf ' ~/%s' "$f"
   done
+  # fish and csh read none of the files above, and say it their own way. fish reads every file
+  # in conf.d; tcsh reads ~/.tcshrc when there is one, and ~/.cshrc otherwise.
+  case ${SHELL:-} in
+    */fish)
+      f=.config/fish/conf.d/dcimsum.fish
+      line="contains -- \"$1\" \$PATH; or set -gx PATH \"$1\" \$PATH"
+      ;;
+    */csh | */tcsh)
+      f=.cshrc
+      [ ! -e "$HOME/.tcshrc" ] || f=.tcshrc
+      line="echo \":\${PATH}:\" | grep -qF \":$1:\" || setenv PATH \"$1:\${PATH}\""
+      ;;
+    *) return 0 ;;
+  esac
+  grep -qsxF "$line" "$HOME/$f" && return 0
+  mkdir -p "$(dirname "$HOME/$f")" 2>/dev/null
+  printf '\n# dcimsum\n%s\n' "$line" >>"$HOME/$f" || return 0
+  printf ' ~/%s' "$f"
+}
+
+# path_now is the command that puts a folder on the PATH of the terminal the script runs in,
+# in the language of the user's shell.
+path_now() {
+  # shellcheck disable=SC2016 # $PATH is for the user's shell to expand, not this one
+  case ${SHELL:-} in
+    */csh | */tcsh) printf 'setenv PATH "%s:${PATH}"' "$1" ;;
+    *) printf 'export PATH="%s:$PATH"' "$1" ;;
+  esac
 }
 
 # Everything that acts is in this function, called on the last line: a download cut short
@@ -190,7 +219,7 @@ install_dcimsum() {
   [ -z "$dir" ] || wrote=$(add_to_path "$dir")
   if [ -n "$wrote" ]; then
     say "added $bin_dir to the PATH in$wrote, for terminals opened from now on"
-    say "in this terminal, first: export PATH=\"$dir:\$PATH\""
+    say "in this terminal, first: $(path_now "$dir")"
     say "start it with: dcimsum serve"
   else
     # Quoted, so that a folder with a space in it can be pasted as it is printed.

@@ -53,9 +53,12 @@ archives:
       {{ .ProjectName }}-{{ .Version }}-{{ if eq .Os "darwin" }}macos{{ else }}{{ .Os }}{{ end }}-{{ if eq .Arch "amd64" }}x64{{ else }}{{ .Arch }}{{ end }}
     wrap_in_directory: true
     # Every file in an archive has the commit's time: a checkout gives files the time it ran,
-    # and the same commit then made other archives.
+    # and the same commit then made other archives. And one owner, root (uid and gid 0): a tar
+    # keeps the numbers of the user who built it otherwise.
     builds_info: &info
       mtime: "{{ .CommitDate }}"
+      owner: root
+      group: root
     files:
       - src: LICENSE
         info: *info
