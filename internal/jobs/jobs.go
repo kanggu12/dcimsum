@@ -25,6 +25,9 @@ type Manager struct {
 	wg     sync.WaitGroup
 	mu     sync.Mutex
 	cancel map[int64]context.CancelFunc
+	// closed is set by Shutdown under mu: a Start after it is refused, and one before it has
+	// counted itself in wg, so that Shutdown waits for it.
+	closed bool
 }
 
 // New makes a manager. Jobs that were running when the server last stopped are marked
@@ -69,9 +72,22 @@ var ErrStopping = errors.New("the server is shutting down")
 // Start records a job and runs fn for it in the background. fn's error, or a panic in it, ends
 // the job as failed; a cancel ends it as canceled.
 func (m *Manager) Start(ctx context.Context, spec Spec, fn func(ctx context.Context, j *Job) (summary any, err error)) (int64, error) {
-	if m.base.Err() != nil {
+	// Counted in before anything is written, under the lock Shutdown takes: a job is either
+	// refused or waited for, never started after Shutdown returned.
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
 		return 0, ErrStopping
 	}
+	m.wg.Add(1)
+	m.mu.Unlock()
+	running := false
+	defer func() {
+		// Not started (the job could not be written): no goroutine will count it out.
+		if !running {
+			m.wg.Done()
+		}
+	}()
 	var id int64
 	err := m.store.Write(ctx, func(tx *sql.Tx) (err error) {
 		id, err = m.store.CreateJob(ctx, tx, spec.Kind, spec.UserID, spec.Actor, spec.Total, spec.Params)
@@ -85,7 +101,8 @@ func (m *Manager) Start(ctx context.Context, spec Spec, fn func(ctx context.Cont
 	m.cancel[id] = cancel
 	m.mu.Unlock()
 	j := &Job{ID: id, m: m}
-	m.wg.Add(1)
+	// The goroutine counts the job out of wg.
+	running = true
 	go func() {
 		defer m.wg.Done()
 		defer cancel()
@@ -178,6 +195,9 @@ func (m *Manager) Running() int {
 
 // Shutdown cancels every job and waits for them to end, or for ctx.
 func (m *Manager) Shutdown(ctx context.Context) {
+	m.mu.Lock()
+	m.closed = true
+	m.mu.Unlock()
 	m.stop()
 	done := make(chan struct{})
 	go func() { m.wg.Wait(); close(done) }()
