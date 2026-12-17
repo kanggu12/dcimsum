@@ -7,6 +7,8 @@
 -- has not finished).
 --
 -- Tables are STRICT so that a value of the wrong type is refused instead of kept as text.
+-- Ids count up and are never used again after a delete (AUTOINCREMENT), so that a link, an
+-- audit entry or a record of what the example made never comes to point at another thing.
 
 -- Facts about this database itself: the setup state and the id of this installation.
 CREATE TABLE meta (
@@ -14,9 +16,19 @@ CREATE TABLE meta (
   value TEXT NOT NULL
 ) STRICT;
 
+-- What the example installation created, by kind and id, so that taking the example out again
+-- deletes exactly that: never a thing someone made later under the same name. Ids are never
+-- used twice (every table with an id counts up with AUTOINCREMENT), so a recorded id cannot
+-- come to mean another thing.
+CREATE TABLE example_items (
+  entity TEXT    NOT NULL,
+  id     INTEGER NOT NULL,
+  PRIMARY KEY (entity, id)
+) STRICT, WITHOUT ROWID;
+
 -- People who sign in. The role decides what they may do; a token never gets more than it.
 CREATE TABLE users (
-  id            INTEGER PRIMARY KEY,
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
   username      TEXT    NOT NULL COLLATE NOCASE UNIQUE,
   display_name  TEXT    NOT NULL DEFAULT '',
   password_hash TEXT    NOT NULL,
@@ -45,7 +57,7 @@ CREATE INDEX sessions_user ON sessions (user_id);
 
 -- Tokens for scripts and the command line. The prefix finds the row, the hash proves the secret.
 CREATE TABLE tokens (
-  id           INTEGER PRIMARY KEY,
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id      INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
   name         TEXT    NOT NULL,
   prefix       TEXT    NOT NULL UNIQUE,
@@ -60,7 +72,7 @@ CREATE INDEX tokens_user ON tokens (user_id);
 
 -- Where things are: a site has server rooms, a room has racks and other floor objects.
 CREATE TABLE sites (
-  id          INTEGER PRIMARY KEY,
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
   name        TEXT    NOT NULL COLLATE NOCASE UNIQUE,
   description TEXT    NOT NULL DEFAULT '',
   version     INTEGER NOT NULL DEFAULT 1,
@@ -69,7 +81,7 @@ CREATE TABLE sites (
 ) STRICT;
 
 CREATE TABLE rooms (
-  id          INTEGER PRIMARY KEY,
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
   site_id     INTEGER NOT NULL REFERENCES sites (id) ON DELETE RESTRICT,
   name        TEXT    NOT NULL COLLATE NOCASE,
   -- The floor in millimetres, and the raised-floor tile the plan's grid is drawn in.
@@ -85,7 +97,7 @@ CREATE TABLE rooms (
 
 -- What else stands on a floor: cooling units, UPS, doors, columns, walls, aisle zones, labels.
 CREATE TABLE room_objects (
-  id         INTEGER PRIMARY KEY,
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
   room_id    INTEGER NOT NULL REFERENCES rooms (id) ON DELETE CASCADE,
   kind       TEXT    NOT NULL CHECK (kind IN ('cooling', 'ups', 'door', 'column', 'wall', 'zone', 'label', 'other')),
   label      TEXT    NOT NULL DEFAULT '',
@@ -103,7 +115,7 @@ CREATE INDEX room_objects_room ON room_objects (room_id);
 -- Racks stand on a floor at a place in millimetres, with the front facing the way rotation says
 -- (0 = the front faces down the plan, to larger y).
 CREATE TABLE racks (
-  id             INTEGER PRIMARY KEY,
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
   room_id        INTEGER NOT NULL REFERENCES rooms (id) ON DELETE RESTRICT,
   name           TEXT    NOT NULL COLLATE NOCASE,
   row_label      TEXT    NOT NULL DEFAULT '',
@@ -125,7 +137,7 @@ CREATE TABLE racks (
 
 -- What a device is for, in the words of the people who run it: "GPU node", "login node".
 CREATE TABLE device_roles (
-  id          INTEGER PRIMARY KEY,
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
   name        TEXT    NOT NULL COLLATE NOCASE UNIQUE,
   color       TEXT    NOT NULL DEFAULT '',
   description TEXT    NOT NULL DEFAULT '',
@@ -137,7 +149,7 @@ CREATE TABLE device_roles (
 -- How to reach a device that is not reachable straight from this server: hosts to go through,
 -- in order. Each hop signs in with a credential from the vault.
 CREATE TABLE access_paths (
-  id          INTEGER PRIMARY KEY,
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
   name        TEXT    NOT NULL COLLATE NOCASE UNIQUE,
   description TEXT    NOT NULL DEFAULT '',
   version     INTEGER NOT NULL DEFAULT 1,
@@ -148,7 +160,7 @@ CREATE TABLE access_paths (
 -- Secrets for SSH, BMCs and SNMP. The secret is sealed with the key in the data folder; the
 -- database alone does not open it.
 CREATE TABLE credentials (
-  id           INTEGER PRIMARY KEY,
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
   name         TEXT    NOT NULL COLLATE NOCASE UNIQUE,
   kind         TEXT    NOT NULL CHECK (kind IN ('ssh_password', 'ssh_key', 'bmc', 'snmp_v2c', 'snmp_v3')),
   username     TEXT    NOT NULL DEFAULT '',
@@ -174,7 +186,7 @@ CREATE TABLE access_path_hops (
 CREATE INDEX access_path_hops_credential ON access_path_hops (credential_id);
 
 CREATE TABLE devices (
-  id                    INTEGER PRIMARY KEY,
+  id                    INTEGER PRIMARY KEY AUTOINCREMENT,
   name                  TEXT    NOT NULL COLLATE NOCASE UNIQUE,
   kind                  TEXT    NOT NULL CHECK (kind IN ('server', 'switch', 'storage', 'pdu', 'patch_panel', 'other')),
   role_id               INTEGER REFERENCES device_roles (id) ON DELETE RESTRICT,
@@ -230,7 +242,7 @@ CREATE INDEX device_credentials_credential ON device_credentials (credential_id)
 -- Rules that give many devices a credential at once: every device, those of a role, with a tag,
 -- in a room, with a name that matches a pattern, or with an address in a network.
 CREATE TABLE credential_rules (
-  id            INTEGER PRIMARY KEY,
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
   credential_id INTEGER NOT NULL REFERENCES credentials (id) ON DELETE CASCADE,
   purpose       TEXT    NOT NULL CHECK (purpose IN ('ssh', 'bmc', 'snmp')),
   match         TEXT    NOT NULL CHECK (match IN ('all', 'role', 'tag', 'room', 'name_glob', 'cidr')),
@@ -244,7 +256,7 @@ CREATE TABLE credential_rules (
 -- SSH host keys, kept the first time a host is seen. A different key later stops collection
 -- until an admin accepts it; the key offered is kept beside the trusted one.
 CREATE TABLE host_keys (
-  id                  INTEGER PRIMARY KEY,
+  id                  INTEGER PRIMARY KEY AUTOINCREMENT,
   address             TEXT    NOT NULL,
   port                INTEGER NOT NULL,
   key_type            TEXT    NOT NULL,
@@ -261,7 +273,7 @@ CREATE TABLE host_keys (
 
 -- The same for the certificates of BMCs whose devices say bmc_tls = 'pin'.
 CREATE TABLE tls_pins (
-  id                  INTEGER PRIMARY KEY,
+  id                  INTEGER PRIMARY KEY AUTOINCREMENT,
   address             TEXT    NOT NULL,
   port                INTEGER NOT NULL,
   fingerprint         TEXT    NOT NULL,
@@ -278,7 +290,7 @@ CREATE TABLE tls_pins (
 -- Cables. Each has two ends, and a port of a device can be the end of one cable only: the
 -- unique index on cable_ends says so where no code can forget it.
 CREATE TABLE cables (
-  id          INTEGER PRIMARY KEY,
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
   kind        TEXT    NOT NULL DEFAULT 'copper' CHECK (kind IN ('copper', 'fiber', 'dac', 'aoc', 'infiniband', 'power', 'other')),
   status      TEXT    NOT NULL DEFAULT 'connected' CHECK (status IN ('planned', 'connected', 'decommissioning')),
   length_m    REAL    CHECK (length_m IS NULL OR length_m > 0),
@@ -302,7 +314,7 @@ CREATE TABLE cable_ends (
 -- Address plans. What is in use is worked out from devices and collection; reservations are
 -- what a person sets aside by hand.
 CREATE TABLE prefixes (
-  id          INTEGER PRIMARY KEY,
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
   cidr        TEXT    NOT NULL UNIQUE,
   name        TEXT    NOT NULL DEFAULT '',
   vlan        INTEGER CHECK (vlan IS NULL OR vlan BETWEEN 1 AND 4094),
@@ -314,7 +326,7 @@ CREATE TABLE prefixes (
 ) STRICT;
 
 CREATE TABLE ip_reservations (
-  id          INTEGER PRIMARY KEY,
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
   address     TEXT    NOT NULL UNIQUE,
   name        TEXT    NOT NULL DEFAULT '',
   description TEXT    NOT NULL DEFAULT '',
@@ -327,7 +339,7 @@ CREATE TABLE ip_reservations (
 -- Long work (collecting from many devices) is a job: it outlives the request that started it,
 -- and a restart marks what was running as interrupted instead of leaving it "running" forever.
 CREATE TABLE jobs (
-  id          INTEGER PRIMARY KEY,
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
   kind        TEXT    NOT NULL,
   state       TEXT    NOT NULL CHECK (state IN ('queued', 'running', 'done', 'failed', 'canceled', 'interrupted')),
   created_by  INTEGER REFERENCES users (id) ON DELETE SET NULL,
@@ -344,7 +356,7 @@ CREATE TABLE jobs (
 
 -- One collection from one device by one way (SSH, Redfish or IPMI).
 CREATE TABLE runs (
-  id           INTEGER PRIMARY KEY,
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
   device_id    INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
   source       TEXT    NOT NULL CHECK (source IN ('ssh', 'redfish', 'ipmi')),
   job_id       INTEGER REFERENCES jobs (id) ON DELETE SET NULL,
@@ -374,7 +386,7 @@ CREATE TABLE facts (
 
 -- The history: only what changed, not every value of every run.
 CREATE TABLE fact_changes (
-  id        INTEGER PRIMARY KEY,
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
   device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
   key       TEXT    NOT NULL,
   old_value TEXT    CHECK (old_value IS NULL OR json_valid(old_value)),
@@ -443,7 +455,7 @@ CREATE TABLE drift_items (
 
 -- Every change anyone made, with the row before and after.
 CREATE TABLE audit (
-  id         INTEGER PRIMARY KEY,
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
   at         INTEGER NOT NULL,
   user_id    INTEGER REFERENCES users (id) ON DELETE SET NULL,
   token_id   INTEGER REFERENCES tokens (id) ON DELETE SET NULL,

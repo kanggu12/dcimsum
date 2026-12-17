@@ -188,3 +188,26 @@ func TestRemoveExample(t *testing.T) {
 		t.Fatalf("%s", r.raw)
 	}
 }
+
+// An installation that started empty has no example to delete, even when its own things carry
+// the example's names: removal goes by what the example recorded of itself, never by name.
+func TestRemoveExampleLeavesNamesakes(t *testing.T) {
+	e := newEnv(t)
+	e.srv.cfg.Example = examples.Example
+	c := e.client()
+	r := c.do("POST", "/setup/admin", map[string]any{"code": testCode, "username": "admin", "password": "correct horse battery"}).want(t, 200)
+	c.csrf = r.body["csrf"].(string)
+	c.do("PUT", "/setup/install", map[string]any{"name": "Lab", "timezone": "UTC"}).want(t, 200)
+	c.do("POST", "/setup/finish", map[string]any{"start": "empty"}).want(t, 200)
+	// The example's own site and device names, made by hand.
+	c.do("POST", "/sites", map[string]any{"name": "Example campus"}).want(t, 201)
+	c.do("POST", "/devices", map[string]any{"name": "leaf-a01", "kind": "switch"}).want(t, 201)
+
+	if r := c.do("GET", "/example", nil).want(t, 200); len(r.body["counts"].(map[string]any)) != 0 {
+		t.Fatalf("an empty start offers an example to delete: %s", r.raw)
+	}
+	c.do("POST", "/example/remove", nil).want(t, 200)
+	if ov := e.do(c, "/overview"); ov["devices"].(float64) != 1 {
+		t.Fatalf("deleting the example took someone's own device: %v", ov)
+	}
+}

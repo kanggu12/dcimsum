@@ -63,7 +63,19 @@ func (s *Server) loadExample(ctx context.Context) error {
 	if err := json.Unmarshal(s.cfg.Example, &d); err != nil {
 		return fmt.Errorf("the example data: %w", err)
 	}
-	res, err := s.runImport(ctx, &d, importer.Options{Mode: "create"}, nil)
+	// Everything the example creates is recorded by id as it is made, in the same write, so
+	// that "delete the example" later takes exactly that.
+	env := s.importEnv(ctx, "example")
+	audit := env.Audit
+	env.Audit = func(tx *sql.Tx, entity, action string, id int64, summary string, before, after any) error {
+		if action == "create" {
+			if err := s.store.AddExampleItem(ctx, tx, entity, id); err != nil {
+				return err
+			}
+		}
+		return audit(tx, entity, action, id, summary, before, after)
+	}
+	res, err := s.runImportWith(ctx, env, &d, importer.Options{Mode: "create"}, nil)
 	if err != nil {
 		return err
 	}

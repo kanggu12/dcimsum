@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
@@ -180,14 +179,18 @@ func (s *Server) registerTransfer(api huma.API) {
 
 // runRemove takes out what the example file names, or with dryRun says what that would take.
 func (s *Server) runRemove(ctx context.Context, dryRun bool) (*importer.Result, error) {
-	var d importer.Document
-	if err := json.Unmarshal(s.cfg.Example, &d); err != nil {
-		return nil, s.fail(ctx, err)
-	}
 	var res *importer.Result
 	err := s.store.Write(ctx, func(tx *sql.Tx) error {
-		var err error
-		if res, err = importer.Remove(ctx, s.importEnv(ctx, "example removed"), tx, &d); err != nil {
+		// Only what the example itself created goes, by id, never by name.
+		recorded, err := s.store.ExampleItems(ctx, tx)
+		if err != nil {
+			return err
+		}
+		items := make([]importer.Item, len(recorded))
+		for i, it := range recorded {
+			items[i] = importer.Item{Entity: it.Entity, ID: it.ID}
+		}
+		if res, err = importer.Remove(ctx, s.importEnv(ctx, "example removed"), tx, items); err != nil {
 			return err
 		}
 		if dryRun {
@@ -196,7 +199,7 @@ func (s *Server) runRemove(ctx context.Context, dryRun bool) (*importer.Result, 
 		if !res.Applied {
 			return errNotApplied
 		}
-		return nil
+		return s.store.ClearExampleItems(ctx, tx)
 	})
 	if err != nil && !errors.Is(err, errNotApplied) {
 		return nil, s.fail(ctx, err)
@@ -211,7 +214,10 @@ func (s *Server) runRemove(ctx context.Context, dryRun bool) (*importer.Result, 
 // problems found before, in reading a sheet) and it is not a dry run; then open pages are told
 // to fetch everything again.
 func (s *Server) runImport(ctx context.Context, d *importer.Document, opts importer.Options, before []importer.Problem) (*importer.Result, error) {
-	env := s.importEnv(ctx, "import")
+	return s.runImportWith(ctx, s.importEnv(ctx, "import"), d, opts, before)
+}
+
+func (s *Server) runImportWith(ctx context.Context, env importer.Env, d *importer.Document, opts importer.Options, before []importer.Problem) (*importer.Result, error) {
 	if len(before) > 0 {
 		// A sheet with rows that cannot be read stores nothing, but the rest is still worked
 		// out, so that every problem shows at once.
