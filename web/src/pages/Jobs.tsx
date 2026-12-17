@@ -178,7 +178,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
   const names = useQuery({
     queryKey: ["devices", { id: shownIDs }],
     // The API reads a list as one comma-separated value (id=1,2,3), as its description says.
-    queryFn: () => call(api.GET("/devices", { params: { query: { id: shownIDs, limit: shownIDs.length } }, querySerializer: { array: { style: "form", explode: false } } })),
+    queryFn: () => call(api.GET("/devices", { params: { query: { id: shownIDs, limit: shownIDs.length } } })),
     enabled: shownIDs.length > 0,
   });
 
