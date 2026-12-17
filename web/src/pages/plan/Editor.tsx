@@ -137,19 +137,30 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
 
   // The size of the drawing area, and the view: fitted to the room when it is first known.
   const area = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  const [frameW, setFrameW] = useState(0);
   const [view, setView] = useState<View | null>(null);
   useLayoutEffect(() => {
     const el = area.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    const all = frame.current;
+    if (!el || !all) return;
+    const measure = () => {
+      setSize({ w: el.clientWidth, h: el.clientHeight });
+      setFrameW(all.clientWidth);
+    };
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    setSize({ w: el.clientWidth, h: el.clientHeight });
+    ro.observe(all);
+    measure();
     return () => ro.disconnect();
   }, [room]);
   const roomBox: Box | null = room ? { x: 0, y: 0, w: room.width_mm, d: room.depth_mm } : null;
-  const narrow = size.w > 0 && size.w < 640;
+  // The phone's layout (the panel rising from the foot) wherever the side panel would leave the
+  // drawing under 640 px. Judged by the whole editor, not the drawing: the drawing narrows when
+  // the side panel opens, and judging by it flipped the layout back and forth on a tablet.
+  const narrow = frameW > 0 && frameW < 640 + PANEL;
   // The view that shows the whole room, leaving room for the toolbar above the paper and the
   // legend and shortcut strip below it. The zoom shown in the toolbar is relative to it.
   const fitted = useMemo(() => {
@@ -640,7 +651,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   );
 
   return (
-    <div className="fixed inset-x-0 top-12 bottom-0 flex">
+    <div ref={frame} className="fixed inset-x-0 top-12 bottom-0 flex">
       <div ref={area} className="relative min-w-0 flex-1 overflow-hidden" tabIndex={-1}>
         {room && view && size.w > 0 && (
           <Drawing
