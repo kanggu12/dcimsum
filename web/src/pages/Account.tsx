@@ -358,7 +358,7 @@ function Reveal({ made, onClose }: { made: S["TokenWithText"]; onClose: () => vo
       setCopied(true);
     } catch {
       // Without clipboard access (plain http), the field is selected for Ctrl+C instead.
-      (document.getElementById("token-text") as HTMLInputElement | null)?.select();
+      (document.getElementById("token-text") as HTMLTextAreaElement | null)?.select();
     }
   };
   return (
@@ -373,8 +373,18 @@ function Reveal({ made, onClose }: { made: S["TokenWithText"]; onClose: () => vo
       }
     >
       <p>{t("account.reveal.body")}</p>
-      <div className="mt-3 flex items-center gap-2">
-        <input id="token-text" className="field mono" readOnly value={made.text} onFocus={(e) => e.target.select()} aria-label={t("account.reveal.title", { name: made.token.name })} />
+      {/* The whole token in sight, over two lines if it needs them: a one-line field showed
+          less than half of it. */}
+      <div className="mt-3 flex items-start gap-2">
+        <textarea
+          id="token-text"
+          className="field mono resize-none [word-break:break-all]"
+          rows={2}
+          readOnly
+          value={made.text}
+          onFocus={(e) => e.target.select()}
+          aria-label={t("account.reveal.title", { name: made.token.name })}
+        />
         <button className="btn flex-none" onClick={copy} autoFocus>
           {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? t("action.copied") : t("action.copy")}
         </button>
