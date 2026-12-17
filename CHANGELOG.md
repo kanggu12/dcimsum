@@ -23,7 +23,9 @@ reads from the devices themselves what each one is.
 - Collection from BMCs over Redfish, with the certificate pinned, or IPMI: power state, sensors, the event log and
   the inventory.
 - Differences between what was recorded and what was collected, per device and in one list.
-- Credentials kept encrypted, chosen for each device by rules, and access paths of jump hosts.
+- Credentials kept encrypted, chosen for each device by rules, and access paths of jump hosts. A credential goes only
+  where an admin set or confirmed: when someone else changes how a device is reached, or which credential it gets,
+  collection sends it nothing until an admin confirms the change.
 - Import from a dcimsum file, from CSV or XLSX lists of devices, and from a NetBox through its API; export to a
   dcimsum file.
 - Users with the roles viewer, operator and admin, API tokens, and an audit log of every change.
