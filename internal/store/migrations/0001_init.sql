@@ -330,7 +330,8 @@ CREATE TABLE cable_ends (
   cable_id  INTEGER NOT NULL REFERENCES cables (id) ON DELETE CASCADE,
   side      TEXT    NOT NULL CHECK (side IN ('a', 'b')),
   device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE RESTRICT,
-  port      TEXT    NOT NULL CHECK (port <> ''),
+  -- eth0 and ETH0 are one port: devices and switches do not tell them apart.
+  port      TEXT    NOT NULL COLLATE NOCASE CHECK (port <> ''),
   PRIMARY KEY (cable_id, side),
   UNIQUE (device_id, port)
 ) STRICT;

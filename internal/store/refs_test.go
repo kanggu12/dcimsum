@@ -141,3 +141,30 @@ func TestZeroHeightDeviceAtTheTop(t *testing.T) {
 	d, _ := s.GetDevice(ctx, s.Read(), id)
 	write(t, s, func(tx *sql.Tx) error { return s.UpdateDevice(ctx, tx, d.ID, d.Version, &d.DeviceInput, false) })
 }
+
+// Two cables cannot take one port written in other letters: eth0 and ETH0 are one port.
+func TestPortNamesIgnoreCase(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, _, rack := fixture(t, s)
+	var a, b int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		for i, id := range []*int64{&a, &b} {
+			in := device([]string{"a", "b"}[i])
+			in.RackID, in.PositionU, in.HeightU = &rack, ptr(int64(i+1)), 1
+			if *id, err = s.CreateDevice(ctx, tx, &in, false); err != nil {
+				return err
+			}
+		}
+		_, err = s.CreateCable(ctx, tx, &model.CableInput{Kind: "copper", Status: "connected", A: model.CableEnd{DeviceID: a, Port: "eth0"}, B: model.CableEnd{DeviceID: b, Port: "eth0"}})
+		return err
+	})
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		_, err := s.CreateCable(ctx, tx, &model.CableInput{Kind: "copper", Status: "connected", A: model.CableEnd{DeviceID: a, Port: "ETH0"}, B: model.CableEnd{DeviceID: b, Port: "Eth1"}})
+		return err
+	})
+	var field *FieldError
+	if !errors.As(err, &field) || field.Code != "taken" || field.Field != "a.port" {
+		t.Fatalf("a second cable on eth0 as ETH0: %v", err)
+	}
+}
