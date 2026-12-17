@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"path"
 	"strconv"
 	"strings"
@@ -315,14 +316,28 @@ func RuleMatches(r model.CredentialRuleInput, d *model.Device) bool {
 		if addr == nil {
 			return false
 		}
-		host := *addr
-		if h, _, err := net.SplitHostPort(host); err == nil {
-			host = h
-		}
-		ip := net.ParseIP(host)
+		ip := net.ParseIP(addressHost(*addr))
 		return ip != nil && n.Contains(ip)
 	}
 	return false
+}
+
+// addressHost is the host part of an address as a device form takes it: an address, an address
+// and port, or for a BMC a URL ("https://[2001:db8::5]:8443/").
+func addressHost(s string) string {
+	s = strings.TrimSpace(s)
+	if strings.Contains(s, "://") {
+		// A URL: its host, without the brackets of an IPv6 address.
+		if u, err := url.Parse(s); err == nil {
+			return u.Hostname()
+		}
+		return ""
+	}
+	if h, _, err := net.SplitHostPort(s); err == nil {
+		return h
+	}
+	// An IPv6 address in brackets without a port.
+	return strings.TrimSuffix(strings.TrimPrefix(s, "["), "]")
 }
 
 // Access paths
