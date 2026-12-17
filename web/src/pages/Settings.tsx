@@ -91,13 +91,14 @@ function Tiles() {
           </>
         }
       />
-      {/* The last tile spans what is left of its row, so that no row has a hole. */}
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      {/* The last tile spans what is left of its row, so that no row has a hole. Tiles have
+          20 px all round: the Edit button at the top, the last line's baseline at the foot. */}
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {groups.map(([g, items]) => (
           <Link
             key={g}
             to={`/settings/${g}`}
-            className="panel group flex flex-col px-5 pt-4 pb-5 transition-colors duration-150 hover:border-[var(--line-2)]"
+            className="panel group flex flex-col px-5 pt-5 pb-[15px] transition-colors duration-150 hover:border-[var(--line-2)]"
           >
             <div className="mb-3 flex items-center gap-3">
               <h2 className="flex-1">{word(`settings.group.${g}`, g)}</h2>
@@ -115,7 +116,7 @@ function Tiles() {
         ))}
         <Link
           to="/import"
-          className={`panel flex flex-col px-5 pt-4 pb-5 transition-colors duration-150 hover:border-[var(--line-2)] ${spanLast(groups.length + 1)}`}
+          className={`panel flex flex-col px-5 pt-5 pb-[15px] transition-colors duration-150 hover:border-[var(--line-2)] ${spanLast(groups.length + 1)}`}
         >
           <div className="mb-3 flex items-center gap-3">
             <h2 className="flex-1">{t("settings.group.import")}</h2>
