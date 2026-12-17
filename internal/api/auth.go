@@ -301,13 +301,22 @@ func (s *Server) registerAuth(api huma.API) {
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
+		// Wrong current passwords wait as wrong sign-ins do, counted by user whatever the
+		// session or address they come from.
+		if wait := s.guesses.Wait(u.Username, ""); wait > 0 {
+			return nil, tooManyGuesses(wait)
+		}
 		right, err := auth.VerifyPassword(u.PasswordHash, in.Body.Current)
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
 		if !right {
+			if wait := s.guesses.Fail(u.Username, ""); wait > 0 {
+				return nil, tooManyGuesses(wait)
+			}
 			return nil, fieldProblem("current", "wrong", "The current password is wrong.")
 		}
+		s.guesses.Succeed(u.Username, "")
 		hash, err := auth.HashPassword(in.Body.New)
 		if err != nil {
 			return nil, s.fail(ctx, err)
@@ -451,6 +460,13 @@ func tooMany(wait time.Duration) *Problem {
 	secs := int(wait.Seconds() + 0.999)
 	p := problem(http.StatusTooManyRequests, "too_many_attempts", "Too many failed sign-ins; try again in "+itoa(secs)+" seconds.")
 	p.retryAfter = secs
+	return p
+}
+
+// tooManyGuesses is the answer to a current password tried too soon after wrong ones.
+func tooManyGuesses(wait time.Duration) *Problem {
+	p := tooMany(wait)
+	p.Detail = "Too many wrong current passwords; try again in " + itoa(p.retryAfter) + " seconds."
 	return p
 }
 

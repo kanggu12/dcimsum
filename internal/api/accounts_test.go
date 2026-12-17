@@ -146,3 +146,22 @@ func setSessions(t *testing.T, e *env, column string, at time.Time) {
 		t.Fatal(err)
 	}
 }
+
+// Guessing the current password from a stolen session waits like guessing at the sign-in.
+func TestCurrentPasswordGuessesWait(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	v := e.user(a, "val", "viewer")
+	codes := map[int]int{}
+	for i := range 6 {
+		codes[v.do("PUT", "/auth/password", map[string]any{"current": fmt.Sprintf("guess number %d", i), "new": "whatever long one"}).status]++
+	}
+	if codes[429] == 0 {
+		t.Fatalf("six wrong current passwords: %v", codes)
+	}
+	// The right one waits its turn too.
+	r := v.do("PUT", "/auth/password", map[string]any{"current": "a long password", "new": "whatever long one"}).want(t, 429, "too_many_attempts")
+	if r.header.Get("Retry-After") == "" {
+		t.Fatal("no Retry-After")
+	}
+}

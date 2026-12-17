@@ -79,6 +79,9 @@ type Server struct {
 	settings *settings.Cache
 	log      *slog.Logger
 	limiter  *auth.Limiter
+	// guesses slows down guessing the current password when changing it, by user: a stolen
+	// session must not be a way to find out the password itself at the speed of the hash.
+	guesses *auth.Limiter
 	api      huma.API
 	// mu guards setupCode, which is cleared when the first admin is made.
 	mu        sync.Mutex
@@ -98,7 +101,7 @@ type Server struct {
 func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s := &Server{
 		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector,
-		settings: d.Settings, log: d.Log, limiter: auth.NewLimiter(), setupCode: cfg.SetupCode,
+		settings: d.Settings, log: d.Log, limiter: auth.NewLimiter(), guesses: auth.NewLimiter(), setupCode: cfg.SetupCode,
 		touched: map[int64]time.Time{},
 	}
 	mux := http.NewServeMux()
