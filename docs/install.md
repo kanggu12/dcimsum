@@ -203,8 +203,9 @@ variable. A variable or flag that dcimsum does not know stops the start with a m
 | | `DCIMSUM_SECRET_KEY` | | The credentials' key in base64, instead of `secret.key` in the data folder. |
 
 What the server keeps, and for how long, is set on its Settings page or through `PUT /api/v1/settings`. By default it
-deletes the history of collected values after 365 days, the record of collection runs after 90 and the audit log after
-730. Backups are not deleted: old ones stay in `backups/` until you remove them.
+deletes the history of collected values after 365 days, the record of collection runs after 90 (keeping the last run of
+each device and way) and the audit log after 730. Backups are not deleted: old ones stay in `backups/` until you remove
+them.
 
 ## Behind a reverse proxy
 
@@ -262,12 +263,21 @@ The files are read at the start; a renewed certificate takes a restart. The sign
 dcimsum backup --data /var/lib/dcimsum
 ```
 
-writes a copy of the database to `backups/dcimsum-<time>.db` in the data folder, with mode 0600, also while the server
-runs, and prints its path; `--out FILE` writes it elsewhere. The copy holds the credentials encrypted with
-`secret.key`, which is not in the copy: keep the key apart from the backups, since a restore needs it too, the one in
-the data folder or the one in `DCIMSUM_SECRET_KEY`. A server refuses to start with a key that does not open the
-database's credentials. When the key is lost, stop the server and run `dcimsum admin forget-secrets --data FOLDER`:
-it empties the stored secrets, keeping the credentials' names and users, and the server starts with a new key; the
+writes a copy of the database to `backups/dcimsum-<time>.db` in the data folder (`-2`, `-3` after the time for more in
+the same second), with mode 0600, also while the server runs, and prints its path; `--out FILE` writes it elsewhere.
+The copy holds the credentials encrypted with `secret.key`, which is not in the copy: keep the key apart from the
+backups, since a restore needs it too, the one in the data folder or the one in `DCIMSUM_SECRET_KEY`. A server refuses
+to start with a key that does not open the database's credentials. When the key is lost, stop the server and run
+`dcimsum admin forget-secrets --data FOLDER` as the user the server runs as, so that the new key is that user's; for
+the service:
+
+```sh
+sudo systemctl stop dcimsum
+sudo -u dcimsum /usr/local/bin/dcimsum admin forget-secrets --data /var/lib/dcimsum
+sudo systemctl start dcimsum
+```
+
+It empties the stored secrets, keeping the credentials' names and users, and the server starts with a new key; the
 secrets are then typed again on the access page. It does not run while a server uses the folder, which holds a lock
 on `dcimsum.lock` there as long as it runs.
 
@@ -311,10 +321,10 @@ sudo rm -rf /var/lib/dcimsum
 sudo userdel dcimsum
 ```
 
-Without it, remove the binary (`~/.local/bin/dcimsum` or `/usr/local/bin/dcimsum`), the lines under `# dcimsum` in the
-shells' start-up files named in [Linux and macOS](#linux-and-macos), and the data folder. The command line keeps its sign-in in `dcimsum/client.json` in the
-user's configuration folder (`~/.config` on Linux, `~/Library/Application Support` on macOS, `%APPDATA%` on
-Windows); `dcimsum logout` revokes the token and removes it.
+Without it, remove the binary (`~/.local/bin/dcimsum` or `/usr/local/bin/dcimsum`), the lines under `# dcimsum` in
+the shells' start-up files named in [Linux and macOS](#linux-and-macos), and the data folder. The command line keeps
+its sign-in in `dcimsum/client.json` in the user's configuration folder (`~/.config` on Linux,
+`~/Library/Application Support` on macOS, `%APPDATA%` on Windows); `dcimsum logout` revokes the token and removes it.
 
 Windows: remove `%LOCALAPPDATA%\Programs\dcimsum` and `%LOCALAPPDATA%\dcimsum`, and the first folder from the user's
 PATH in the system settings (Environment Variables).

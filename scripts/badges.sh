@@ -37,8 +37,13 @@ badge runs-on "runs%20on-Linux%2C%20macOS%20and%20Windows-555"
 # macOS takes the word after -i as the ending of a backup file, so "-i -E" made a README.md-E
 # and read the expressions without -E, and nothing was replaced.
 edit_readme() {
-  sed "$@" README.md >README.md.tmp
-  mv README.md.tmp README.md
+  edit_file README.md "$@"
+}
+edit_file() {
+  f=$1
+  shift
+  sed "$@" "$f" >"$f.tmp"
+  mv "$f.tmp" "$f"
 }
 
 # The README's alt text says the same, for a reader without images.
@@ -50,4 +55,6 @@ edit_readme -E \
   -e "s|dcimsum/releases/download/v[0-9]+\.[0-9]+\.[0-9]+/|dcimsum/releases/download/v$version/|g" \
   -e "s|dcimsum-[0-9]+\.[0-9]+\.[0-9]+-|dcimsum-$version-|g" \
   -e "s|ghcr\.io/kanggu12/dcimsum:[0-9]+\.[0-9]+\.[0-9]+|ghcr.io/kanggu12/dcimsum:$version|g"
+# The lab's guide starts the image of a release too.
+edit_file lab/README.md -E -e "s|ghcr\.io/kanggu12/dcimsum:[0-9]+\.[0-9]+\.[0-9]+|ghcr.io/kanggu12/dcimsum:$version|g"
 echo "wrote $dir: release v$version; the README's install commands name v$version"
