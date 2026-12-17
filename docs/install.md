@@ -77,9 +77,11 @@ sudo install -m 0755 dcimsum-X.Y.Z-linux-x64/dcimsum /usr/local/bin/dcimsum
 dcimsum version
 ```
 
-On macOS, `shasum -a 256 --check --ignore-missing dcimsum-X.Y.Z-checksums.txt` checks it. The archive also holds the
-license, the third-party notices, the changelog and, for Linux, `dcimsum.service` for systemd. The Windows zips hold
-`dcimsum.exe`.
+On macOS, `shasum -a 256 --check --ignore-missing dcimsum-X.Y.Z-checksums.txt` checks it. A browser marks what it
+downloads, and macOS then refuses to run the binary, which is not signed;
+`xattr -dr com.apple.quarantine dcimsum-X.Y.Z-macos-arm64` takes the mark off the unpacked folder (curl leaves none).
+The archive also holds the license, the third-party notices, the changelog and, for Linux, `dcimsum.service` for
+systemd. The Windows zips hold `dcimsum.exe`.
 
 ## Container
 
