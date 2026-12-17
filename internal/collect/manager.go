@@ -34,6 +34,8 @@ const (
 	SettingBMCConcurrency = "collect.bmc_concurrency"
 	// SettingTimeout is the seconds one device's run may take, all of it.
 	SettingTimeout = "collect.timeout_sec"
+	// SettingEnabled turns the schedule on (1) or off (0); collecting by hand works either way.
+	SettingEnabled = "collect.enabled"
 )
 
 // Defaults of the settings.
@@ -134,6 +136,14 @@ func (m *Manager) HostKeys() *HostKeyStore { return m.keys }
 // TLSPins is the certificate check the manager uses.
 func (m *Manager) TLSPins() *TLSPinStore { return m.pins }
 
+// SetLog sends the manager's log lines to l (the server's log) instead of the default one. Call
+// it before Start.
+func (m *Manager) SetLog(l *slog.Logger) {
+	if l != nil {
+		m.log = l
+	}
+}
+
 // Start starts the schedule. Stop ends it and waits for the runs it started.
 func (m *Manager) Start(ctx context.Context) {
 	ctx, m.cancel = context.WithCancel(ctx)
@@ -176,6 +186,9 @@ func (m *Manager) sshInterval(d *model.Device) time.Duration {
 
 // schedule starts the runs that are due.
 func (m *Manager) schedule(ctx context.Context) {
+	if m.setting(SettingEnabled, 1) == 0 {
+		return
+	}
 	devs, _, err := m.store.ListDevices(ctx, m.store.Read(), store.DeviceFilter{})
 	if err != nil {
 		if ctx.Err() == nil {

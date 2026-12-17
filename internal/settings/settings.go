@@ -39,6 +39,7 @@ var Catalog = []Setting{
 	{Key: "collect.bmc_full_interval_min", Type: "integer", Default: int64(1440), Min: 60, Max: 10080, Doc: "Minutes between full reads of BMCs (inventory, firmware, event log)."},
 	{Key: "collect.ssh_concurrency", Type: "integer", Default: int64(16), Min: 1, Max: 256, Doc: "Devices collected over SSH at the same time."},
 	{Key: "collect.bmc_concurrency", Type: "integer", Default: int64(32), Min: 1, Max: 512, Doc: "BMCs read at the same time."},
+	{Key: "collect.timeout_sec", Type: "integer", Default: int64(90), Min: 10, Max: 3600, Doc: "Seconds one device's collection may take, all of it, before it is given up."},
 	{Key: "retention.fact_changes_days", Type: "integer", Default: int64(365), Min: 7, Max: 3650, Doc: "Days the history of changed facts is kept."},
 	{Key: "retention.runs_days", Type: "integer", Default: int64(90), Min: 7, Max: 3650, Doc: "Days the record of collection runs is kept."},
 	{Key: "retention.audit_days", Type: "integer", Default: int64(730), Min: 30, Max: 3650, Doc: "Days the audit log is kept."},

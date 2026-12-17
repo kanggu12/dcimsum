@@ -5,17 +5,34 @@ import (
 	"log/slog"
 
 	"github.com/kanggu12/dcimsum/internal/api"
+	"github.com/kanggu12/dcimsum/internal/collect"
+	"github.com/kanggu12/dcimsum/internal/collect/sshx"
 	"github.com/kanggu12/dcimsum/internal/config"
 	"github.com/kanggu12/dcimsum/internal/events"
+	"github.com/kanggu12/dcimsum/internal/hw"
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
-// startCollection starts collecting from devices and returns what the API starts collections
-// with, and a function that stops it. Collection is not part of this build yet.
+// startCollection starts collecting from devices on the schedule and returns what the API starts
+// collections with, and a function that stops it and waits for the runs it started.
 func startCollection(ctx context.Context, c *config.Config, st *store.Store, v *vault.Vault, jm *jobs.Manager,
 	ev *events.Broker, sc *settings.Cache, log *slog.Logger) (api.Collector, func()) {
-	return nil, func() {}
+	// The manager reads its settings as whole numbers, again at every use, so that a change on
+	// the settings page takes effect without a restart; the on-off switch is 1 or 0.
+	setting := func(key string, def int) int {
+		if key == collect.SettingEnabled {
+			if sc.Bool(key) {
+				return 1
+			}
+			return 0
+		}
+		return sc.Int(key, def)
+	}
+	m := collect.New(st, v, jm, ev, sshx.New(), hw.New(log), setting)
+	m.SetLog(log)
+	m.Start(ctx)
+	return m, m.Stop
 }

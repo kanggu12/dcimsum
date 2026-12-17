@@ -506,6 +506,17 @@ func TestSchedule(t *testing.T) {
 		}
 		return n
 	}
+	// With the schedule turned off on the settings page, nothing starts by itself.
+	e.setMu.Lock()
+	e.set[SettingEnabled] = 0
+	e.setMu.Unlock()
+	tick()
+	if n := names(); len(n) != 0 {
+		t.Fatalf("collected with the schedule off: %v", n)
+	}
+	e.setMu.Lock()
+	delete(e.set, SettingEnabled)
+	e.setMu.Unlock()
 	tick()
 	if n := names(); n["due"] != 1 || n["fast"] != 1 || n["off"] != 0 || n["planned"] != 0 {
 		t.Fatalf("first tick %v", n)
