@@ -78,6 +78,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"raw_outputs":        "gzip'ed blobs, read by RawOutput",
 		"settings":           "key and JSON value only",
 		"example_items":      "kind and id only, read by ExampleItems",
+		"auth_strikes":       "counts only, read by AuthPaused",
 	}
 	rows, err := s.Read().QueryContext(ctx, "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
 	if err != nil {

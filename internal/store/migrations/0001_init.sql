@@ -295,6 +295,18 @@ CREATE TABLE tls_pins (
 
 -- Cables. Each has two ends, and a port of a device can be the end of one cable only: the
 -- unique index on cable_ends says so where no code can forget it.
+-- Sign-in failures in a row of a credential on a device (the device's own or a jump host's on
+-- the way to it). At three the schedule stops using it there, so that a wrong password does not
+-- lock the account; it is kept here so that a restart does not start the count again. A sign-in
+-- that works, or "collect now", clears it.
+CREATE TABLE auth_strikes (
+  device_id     INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  credential_id INTEGER NOT NULL REFERENCES credentials (id) ON DELETE CASCADE,
+  failures      INTEGER NOT NULL,
+  last_at       INTEGER NOT NULL,
+  PRIMARY KEY (device_id, credential_id)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE cables (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   kind        TEXT    NOT NULL DEFAULT 'copper' CHECK (kind IN ('copper', 'fiber', 'dac', 'aoc', 'infiniband', 'power', 'other')),

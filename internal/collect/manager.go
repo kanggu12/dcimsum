@@ -94,9 +94,6 @@ type Manager struct {
 	started map[runKey]time.Time
 	// lastFull is when a device's BMC was last read in full.
 	lastFull map[int64]time.Time
-	// strikes are auth failures in a row; paused are the pairs that reached AuthStrikes.
-	strikes map[pair]int
-	paused  map[pair]bool
 
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
@@ -106,11 +103,6 @@ type Manager struct {
 type runKey struct {
 	device int64
 	source string
-}
-
-// pair is a device and a credential it signs in with.
-type pair struct {
-	device, credential int64
 }
 
 // New makes a manager. settings gives a setting's value, or def when it is not set; nil uses
@@ -126,7 +118,6 @@ func New(s *store.Store, v *vault.Vault, j *jobs.Manager, ev *events.Broker, ssh
 		// Once a minute: the shortest interval is the BMC status read's five minutes.
 		tick: time.Minute, now: time.Now,
 		running: map[runKey]chan struct{}{}, started: map[runKey]time.Time{}, lastFull: map[int64]time.Time{},
-		strikes: map[pair]int{}, paused: map[pair]bool{},
 	}
 }
 
@@ -297,14 +288,17 @@ func (m *Manager) CollectNow(ctx context.Context, deviceIDs []int64, sources []s
 	if len(ids) == 0 {
 		return 0, errors.New("collect: no devices")
 	}
-	m.mu.Lock()
-	for p := range m.strikes {
-		if seen[p.device] {
-			delete(m.strikes, p)
-			delete(m.paused, p)
+	// Asking now forgets the devices' sign-in failures, kept in the store across restarts.
+	if err := m.store.Write(ctx, func(tx *sql.Tx) error {
+		for _, id := range ids {
+			if err := m.store.ClearAuthStrikes(ctx, tx, id, nil); err != nil {
+				return err
+			}
 		}
+		return nil
+	}); err != nil {
+		return 0, err
 	}
-	m.mu.Unlock()
 	if f, ok := m.ssh.(FailureForgetter); ok && seenSource[SourceSSH] {
 		f.ForgetFailures()
 	}
@@ -398,32 +392,29 @@ func (m *Manager) budget(ctx context.Context) (context.Context, context.CancelFu
 	return context.WithTimeout(ctx, time.Duration(max(m.setting(SettingTimeout, DefaultTimeout), 1))*time.Second)
 }
 
-// isPaused tells whether a device signs in with a paused credential.
+// isPaused tells whether a device signs in with a paused credential: its own, or a jump host's
+// on the way. The count is in the store, so a restart does not start it again. If the store
+// cannot say, the run is not started: a guess the other way could lock an account.
 func (m *Manager) isPaused(device, cred int64, hops []int64) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.paused[pair{device, cred}] {
+	creds := append([]int64{cred}, hops...)
+	paused, err := m.store.AuthPaused(context.Background(), m.store.Read(), device, creds, AuthStrikes)
+	if err != nil {
+		m.log.Error("reading sign-in failures", "device", device, "error", err)
 		return true
 	}
-	for _, h := range hops {
-		if m.paused[pair{device, h}] {
-			return true
-		}
-	}
-	return false
+	return paused
 }
 
 // countAuth keeps the auth failures in a row. A run that signed in clears them; a device that
 // could not be reached says nothing about its credential, so it neither counts nor clears.
 func (m *Manager) countAuth(device int64, err error, signedIn bool, cred int64, hops []int64) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	ctx := context.Background()
 	if signedIn {
-		delete(m.strikes, pair{device, cred})
-		delete(m.paused, pair{device, cred})
-		for _, h := range hops {
-			delete(m.strikes, pair{device, h})
-			delete(m.paused, pair{device, h})
+		werr := m.store.Write(ctx, func(tx *sql.Tx) error {
+			return m.store.ClearAuthStrikes(ctx, tx, device, append([]int64{cred}, hops...))
+		})
+		if werr != nil {
+			m.log.Error("clearing sign-in failures", "device", device, "error", werr)
 		}
 		return
 	}
@@ -436,11 +427,17 @@ func (m *Manager) countAuth(device int64, err error, signedIn bool, cred int64, 
 	if errors.As(err, &he) && he.Hop >= 0 && he.Hop < len(hops) {
 		who = hops[he.Hop]
 	}
-	p := pair{device, who}
-	m.strikes[p]++
-	if m.strikes[p] >= AuthStrikes {
-		m.paused[p] = true
-		m.log.Warn("a credential is paused for a device after repeated auth failures", "device", device, "credential", who, "failures", m.strikes[p])
+	var n int
+	werr := m.store.Write(ctx, func(tx *sql.Tx) (err error) {
+		n, err = m.store.AddAuthStrike(ctx, tx, device, who)
+		return err
+	})
+	if werr != nil {
+		m.log.Error("counting a sign-in failure", "device", device, "error", werr)
+		return
+	}
+	if n == AuthStrikes {
+		m.log.Warn("a credential is paused for a device after repeated auth failures", "device", device, "credential", who, "failures", n)
 	}
 }
 

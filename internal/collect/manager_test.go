@@ -392,6 +392,13 @@ func TestAuthStrikes(t *testing.T) {
 	if !e.m.isPaused(behind, 0, []int64{jc}) || e.m.isPaused(behind, c, nil) {
 		t.Fatal("the jump host's credential is not the one paused")
 	}
+	// A restart keeps the pause: a new manager on the same store does not try the refused
+	// credential again by itself.
+	again := New(e.s, e.v, nil, nil, e.ssh, e.bmc, nil)
+	again.log = e.m.log
+	if out := again.collectOne(e.ctx, behind, SourceSSH, false, nil, false); out != OutcomeSkipped {
+		t.Fatalf("after a restart the paused credential ran: %s", out)
+	}
 }
 
 // TestPartial: a run that returns facts and an error is partial, and its facts are stored.
