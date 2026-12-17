@@ -198,7 +198,7 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 			return err
 		}
 	}
-	// Keys this source owns that it did not report are gone (a disk was taken out) — but only
+	// Keys this source owns that it did not report are gone (a disk was taken out), but only
 	// after a full run, and not when the key is missing for a reason (a fact needing root on a
 	// run without sudo is not gone, it was not looked at).
 	if !obs.Partial && obs.Owned != nil {

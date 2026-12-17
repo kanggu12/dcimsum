@@ -1,0 +1,177 @@
+// Package collect finds out what devices are: it reaches them over SSH and through their BMCs,
+// reads what they say, and stores it as facts beside what people recorded.
+//
+// This file is the boundary between the parts: the SSH side (sshx, probe, parse) and the BMC
+// side (hw/redfish, hw/ipmi) both return a Result, and both report failures as an *Error whose
+// Class says what kind of failure it was. The manager in this package decides what to collect
+// when, resolves where and with what to connect, and stores the results.
+package collect
+
+import (
+	"context"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"net"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// Classes of failure. A class is what the pages show and what the manager acts on: an
+// unreachable device does not count against its credential, an auth failure does.
+const (
+	// Unreachable: no route, refused, or nothing answered in time at the network level.
+	Unreachable = "unreachable"
+	// AuthFailed: the device answered and refused the credential.
+	AuthFailed = "auth"
+	// HostKeyChanged: the SSH host key differs from the one trusted for this address.
+	HostKeyChanged = "host_key_changed"
+	// TLSPinChanged: the BMC's certificate differs from the one trusted for this address.
+	TLSPinChanged = "tls_pin_changed"
+	// Timeout: connected, but the work did not finish in its time.
+	Timeout = "timeout"
+	// Protocol: the device answered something that is not what the protocol says.
+	Protocol = "protocol"
+	// Permission: signed in, but sudo was refused.
+	Permission = "permission"
+	// NotConfigured: something needed is not set (no address, no credential).
+	NotConfigured = "not_configured"
+	// Unsupported: the device does not speak this way of collecting (no Redfish, no IPMI).
+	Unsupported = "unsupported"
+	// Internal: a fault of dcimsum's own.
+	Internal = "internal"
+)
+
+// Error is a failure with its class.
+type Error struct {
+	Class  string
+	Detail string
+	Err    error
+}
+
+func (e *Error) Error() string {
+	if e.Err != nil && e.Detail != "" {
+		return e.Detail + ": " + e.Err.Error()
+	}
+	if e.Err != nil {
+		return e.Err.Error()
+	}
+	return e.Detail
+}
+
+func (e *Error) Unwrap() error { return e.Err }
+
+// Errorf makes an *Error of a class.
+func Errorf(class, format string, args ...any) *Error {
+	return &Error{Class: class, Detail: fmt.Sprintf(format, args...)}
+}
+
+// ClassOf is the class of an error, Internal for one that has none.
+func ClassOf(err error) string {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Class
+	}
+	return Internal
+}
+
+// Result is what one way of collecting saw on one device.
+type Result struct {
+	// Facts are values by key, as the facts catalog names and types them.
+	Facts map[string]any
+	// Missing are the facts that could not be read, with why: needs_root, not_installed,
+	// unsupported or error.
+	Missing map[string]string
+	// Partial says that some sections could not be read at all (a timeout on one command):
+	// facts the run did not report are then kept as they were instead of deleted.
+	Partial bool
+	// Addresses and Neighbors are the interfaces' addresses and what LLDP saw, for search, the
+	// address plans and the network picture.
+	Addresses []model.ObservedAddress
+	Neighbors []model.ObservedNeighbor
+	// Raw is the raw output, kept for parsing again later. At most 8 MiB.
+	Raw []byte
+	// SudoUsed says that commands ran with sudo.
+	SudoUsed bool
+}
+
+// Auth is how to sign in: a username with a password, a private key, or both.
+type Auth struct {
+	Username   string
+	Password   string
+	PrivateKey []byte
+	Passphrase []byte
+}
+
+// Hop is a host to go through on the way to a device.
+type Hop struct {
+	Address string
+	Port    int
+	Auth    Auth
+}
+
+// SSHTarget is everything needed to collect from one device over SSH.
+type SSHTarget struct {
+	DeviceID int64
+	Name     string
+	Address  string
+	Port     int
+	// Hops are the hosts to go through, in order; none to connect straight.
+	Hops []Hop
+	Auth Auth
+	// Sudo is how sudo works for the account: none, nopasswd, or password (the account's own
+	// password, sent to sudo -S).
+	Sudo string
+}
+
+// HostKeys checks SSH host keys: the first key seen for an address and port is trusted and
+// kept, and a different one later is refused with an *Error of class HostKeyChanged (the new key
+// is kept aside for an admin to accept).
+type HostKeys interface {
+	Check(ctx context.Context, address string, port int, keyType string, key []byte) error
+}
+
+// TLSPins checks BMC certificates the same way, for devices whose bmc_tls is "pin".
+type TLSPins interface {
+	Check(ctx context.Context, address string, port int, cert *x509.Certificate) error
+}
+
+// Dialer opens TCP connections, straight or through an access path; the BMC side uses it to
+// reach a BMC that only a jump host can reach.
+type Dialer func(ctx context.Context, network, address string) (net.Conn, error)
+
+// BMCTarget is everything needed to read a device's BMC.
+type BMCTarget struct {
+	DeviceID int64
+	Name     string
+	// Address is the BMC's address as recorded: an IP or a name, maybe with :port, maybe as a
+	// URL.
+	Address  string
+	Protocol string // auto, redfish or ipmi
+	TLS      string // pin, verify or insecure
+	Username string
+	Password string
+	// Dial reaches the BMC; nil is a plain dial. IPMI over UDP cannot go through an SSH hop.
+	Dial Dialer
+	Pins TLSPins
+}
+
+// BMCScope says how much to read: Status is power state and sensors, cheap and often; Full adds
+// inventory, firmware and the event log.
+type BMCScope int
+
+const (
+	Status BMCScope = iota
+	Full
+)
+
+// SSHCollector collects from a device over SSH.
+type SSHCollector interface {
+	Collect(ctx context.Context, t SSHTarget, keys HostKeys) (*Result, error)
+}
+
+// BMCReader reads a device's BMC. The source it used (redfish or ipmi) comes back with the
+// result, so that the run is recorded under it.
+type BMCReader interface {
+	Read(ctx context.Context, t BMCTarget, scope BMCScope) (source string, r *Result, err error)
+}

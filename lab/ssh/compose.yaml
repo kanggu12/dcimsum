@@ -1,0 +1,9 @@
+# Filled in with the services of this side of the lab.
+networks:
+  mgmt:
+    name: dcimsum-lab-mgmt
+    external: true
+  internal:
+    name: dcimsum-lab-internal
+    external: true
+services: {}

@@ -1,0 +1,188 @@
+// Package jobs runs long work outside the request that asks for it. The earlier tool started a
+// console under the request's context and the console died half a second after the page got its
+// answer; here a job has a context of its own that only Cancel or Shutdown ends.
+package jobs
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/kanggu12/dcimsum/internal/events"
+	"github.com/kanggu12/dcimsum/internal/store"
+)
+
+// Manager starts, tracks and stops jobs.
+type Manager struct {
+	store  *store.Store
+	events *events.Broker
+	log    *slog.Logger
+	base   context.Context
+	stop   context.CancelFunc
+	wg     sync.WaitGroup
+	mu     sync.Mutex
+	cancel map[int64]context.CancelFunc
+}
+
+// New makes a manager. Jobs that were running when the server last stopped are marked
+// interrupted here: nothing works on them any more.
+func New(ctx context.Context, s *store.Store, ev *events.Broker, log *slog.Logger) (*Manager, error) {
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		n, err := s.InterruptJobs(ctx, tx)
+		if n > 0 {
+			log.Info("jobs that were running when the server stopped are marked interrupted", "count", n)
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	base, stop := context.WithCancel(context.Background())
+	return &Manager{store: s, events: ev, log: log, base: base, stop: stop, cancel: map[int64]context.CancelFunc{}}, nil
+}
+
+// Job is a running job, for its work to report progress.
+type Job struct {
+	ID int64
+	m  *Manager
+	mu sync.Mutex
+	// last is when progress was last published; a job with a thousand items does not send a
+	// thousand events a second to every page.
+	last time.Time
+}
+
+// Spec is what to start.
+type Spec struct {
+	Kind   string
+	UserID *int64
+	Actor  string
+	Total  int64
+	Params any
+}
+
+// ErrStopping is for a job asked for while the server is shutting down.
+var ErrStopping = errors.New("the server is shutting down")
+
+// Start records a job and runs fn for it in the background. fn's error, or a panic in it, ends
+// the job as failed; a cancel ends it as canceled.
+func (m *Manager) Start(ctx context.Context, spec Spec, fn func(ctx context.Context, j *Job) (summary any, err error)) (int64, error) {
+	if m.base.Err() != nil {
+		return 0, ErrStopping
+	}
+	var id int64
+	err := m.store.Write(ctx, func(tx *sql.Tx) (err error) {
+		id, err = m.store.CreateJob(ctx, tx, spec.Kind, spec.UserID, spec.Actor, spec.Total, spec.Params)
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	jctx, cancel := context.WithCancel(m.base)
+	m.mu.Lock()
+	m.cancel[id] = cancel
+	m.mu.Unlock()
+	j := &Job{ID: id, m: m}
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		defer cancel()
+		defer func() {
+			m.mu.Lock()
+			delete(m.cancel, id)
+			m.mu.Unlock()
+		}()
+		m.update(func(tx *sql.Tx) error { return m.store.StartJob(jctx, tx, id) })
+		summary, err := run(jctx, j, fn)
+		state := "done"
+		switch {
+		case jctx.Err() != nil:
+			state = "canceled"
+		case err != nil:
+			state = "failed"
+			m.log.Warn("job failed", "job", id, "kind", spec.Kind, "error", err)
+			summary = map[string]string{"error": err.Error()}
+		}
+		// The end is written with a context of its own: the job's own may be canceled.
+		m.update(func(tx *sql.Tx) error { return m.store.FinishJob(context.Background(), tx, id, state, summary) })
+		m.publish(id)
+	}()
+	m.publish(id)
+	return id, nil
+}
+
+// run calls fn and turns a panic into an error, so that one bad device cannot end the server.
+func run(ctx context.Context, j *Job, fn func(ctx context.Context, j *Job) (any, error)) (summary any, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = errors.New("the job stopped on an internal fault")
+			j.m.log.Error("job panicked", "job", j.ID, "panic", r)
+		}
+	}()
+	return fn(ctx, j)
+}
+
+// update writes a change to the job and tells the pages.
+func (m *Manager) update(fn func(tx *sql.Tx) error) {
+	if err := m.store.Write(context.Background(), fn); err != nil {
+		m.log.Error("writing a job's state", "error", err)
+	}
+}
+
+// publish sends the job as it is now to the pages.
+func (m *Manager) publish(id int64) {
+	j, err := m.store.GetJob(context.Background(), m.store.Read(), id)
+	if err != nil {
+		return
+	}
+	m.events.Publish(events.Event{Type: "job", ID: id, Job: j})
+}
+
+// Step counts one item done, failed or not.
+func (j *Job) Step(failed bool) {
+	j.m.update(func(tx *sql.Tx) error { return j.m.store.ProgressJob(context.Background(), tx, j.ID, failed) })
+	j.mu.Lock()
+	due := time.Since(j.last) > 500*time.Millisecond
+	if due {
+		j.last = time.Now()
+	}
+	j.mu.Unlock()
+	if due {
+		j.m.publish(j.ID)
+	}
+}
+
+// Cancel stops a running job. A job that is not running is ErrNotRunning.
+func (m *Manager) Cancel(id int64) error {
+	m.mu.Lock()
+	cancel, ok := m.cancel[id]
+	m.mu.Unlock()
+	if !ok {
+		return ErrNotRunning
+	}
+	cancel()
+	return nil
+}
+
+// ErrNotRunning is for a cancel of a job that has ended or never was.
+var ErrNotRunning = errors.New("the job is not running")
+
+// Running counts the jobs at work.
+func (m *Manager) Running() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.cancel)
+}
+
+// Shutdown cancels every job and waits for them to end, or for ctx.
+func (m *Manager) Shutdown(ctx context.Context) {
+	m.stop()
+	done := make(chan struct{})
+	go func() { m.wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
+}

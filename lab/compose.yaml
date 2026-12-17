@@ -1,0 +1,10 @@
+# The lab: pretend equipment to collect from, for the tests and for trying dcimsum out without a
+# data centre. Start it with scripts/lab.sh up.
+#
+# Two networks, as many sites have them: "mgmt", which the dcimsum server is on, and "internal",
+# which only a jump host on both can reach. The networks are made by scripts/lab.sh, so that the
+# SSH side and the BMC side can each declare them in their own file.
+name: dcimsum-lab
+include:
+  - ssh/compose.yaml
+  - bmc/compose.yaml
