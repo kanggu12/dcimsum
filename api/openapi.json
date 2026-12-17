@@ -3992,7 +3992,7 @@
             ]
           },
           "code": {
-            "description": "What went wrong, for programs. One of: bad_request, invalid, unauthorized, forbidden, csrf, not_found, version_conflict, precondition_required, taken, in_use, overlap, out_of_rack, too_short, last_admin, setup_done, setup_code, too_many_attempts, bad_login, not_running, stopping, gone, internal.",
+            "description": "What went wrong, for programs. One of: bad_request, invalid, unauthorized, forbidden, csrf, not_found, version_conflict, precondition_required, taken, in_use, overlap, out_of_rack, too_short, last_admin, setup_done, setup_code, too_many_attempts, bad_login, busy, locked, disk_full, not_running, stopping, gone, internal.",
             "type": "string"
           },
           "current": {},
