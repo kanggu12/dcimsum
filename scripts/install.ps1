@@ -129,7 +129,9 @@
   }
 
   if ($env:DCIMSUM_NO_PATH -eq '1') {
-    Write-Host "start it with: $exe serve"
+    # As PowerShell takes it pasted: a path with a space in it, as in many user names, is one
+    # quoted word after &, and a quote in it is doubled.
+    Write-Host "start it with: & '$($exe.Replace("'", "''"))' serve"
     return
   }
   # The user's PATH gets the folder once, for terminals opened from now on. It is read and

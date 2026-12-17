@@ -131,8 +131,28 @@ try {
   if ($err -notmatch 'could not download dcimsum-0\.0\.1-windows-') { Fail "a release that is not there: $err" }
   Write-Host 'ok   names a release that is not there'
 
+  # 6. The start command it prints, for a folder with a space and a quote in it, is that path
+  # as PowerShell reads it pasted.
+  $odd = Join-Path $work "my bin's"
+  $saved = $env:DCIMSUM_BASE_URL, $env:DCIMSUM_BIN_DIR, $env:DCIMSUM_NO_PATH, $env:PROCESSOR_ARCHITECTURE
+  try {
+    $env:DCIMSUM_BASE_URL, $env:DCIMSUM_BIN_DIR, $env:DCIMSUM_NO_PATH, $env:PROCESSOR_ARCHITECTURE = $base, $odd, '1', $cpu
+    $said = Invoke-Expression $text 6>&1 | Out-String
+  } finally {
+    $env:DCIMSUM_BASE_URL, $env:DCIMSUM_BIN_DIR, $env:DCIMSUM_NO_PATH, $env:PROCESSOR_ARCHITECTURE = $saved
+  }
+  if ($said -notmatch '(?m)^start it with: (.+) serve\s*$') { Fail "no start command: $said" }
+  $cmd = $Matches[1]
+  $errors = $null
+  $ast = [System.Management.Automation.Language.Parser]::ParseInput($cmd, [ref]$null, [ref]$errors)
+  $call = $ast.EndBlock.Statements[0].PipelineElements[0]
+  if ($errors.Count -gt 0 -or $call.InvocationOperator -ne 'Ampersand' -or $call.CommandElements[0].Value -ne (Join-Path $odd 'dcimsum.exe')) {
+    Fail "the printed command is not the path: $cmd"
+  }
+  Write-Host 'ok   prints a start command that pastes as it is'
+
   if (-not $onWindows) {
-    # 6. Each processor gets its archive; Windows reads it from the machine's settings, so this
+    # 7. Each processor gets its archive; Windows reads it from the machine's settings, so this
     # runs where there are none.
     $arm = Join-Path $work 'arm'
     $err = Install @{ DCIMSUM_BASE_URL = $base; DCIMSUM_BIN_DIR = $arm; DCIMSUM_NO_PATH = '1'; PROCESSOR_ARCHITECTURE = 'ARM64' }
@@ -144,11 +164,11 @@ try {
   }
 
   if ($onWindows) {
-    # 7. The user's PATH has the folder once, after two installs.
+    # 8. The user's PATH has the folder once, after two installs.
     $entries = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_.TrimEnd('\') -eq $bin.TrimEnd('\') })
     if ($entries.Count -ne 1) { Fail "the user's PATH has the folder $($entries.Count) times" }
     Write-Host 'ok   adds the folder to the user''s PATH once'
-    # 8. The terminal the installer ran in finds the command by name, once.
+    # 9. The terminal the installer ran in finds the command by name, once.
     $here = @($env:Path -split ';' | Where-Object { $_.TrimEnd('\') -eq $bin.TrimEnd('\') })
     if ($here.Count -ne 1) { Fail "this terminal's PATH has the folder $($here.Count) times" }
     if (-not (Get-Command dcimsum -ErrorAction SilentlyContinue)) { Fail 'dcimsum is not found by name in this terminal' }
