@@ -132,11 +132,12 @@ Environment=DCIMSUM_PUBLIC_URL=https://dcim.example.com
 Environment=DCIMSUM_TRUSTED_PROXIES=127.0.0.1
 ```
 
-The commands that work on the data folder run as that user, so that the files they make stay its own:
+The commands that work on the data folder run as that user, so that the files they make stay its own. The binary
+goes by its whole path, since sudo on Red Hat systems does not look in `/usr/local/bin`:
 
 ```sh
-sudo -u dcimsum dcimsum backup --data /var/lib/dcimsum
-sudo -u dcimsum dcimsum admin reset-password admin --data /var/lib/dcimsum
+sudo -u dcimsum /usr/local/bin/dcimsum backup --data /var/lib/dcimsum
+sudo -u dcimsum /usr/local/bin/dcimsum admin reset-password admin --data /var/lib/dcimsum
 ```
 
 ## The first start
