@@ -143,13 +143,15 @@ prints a link with it:
 ```text
 Set up dcimsum by opening:
 
-    http://localhost:8740/setup?code=v_bh1OVpNyH_ol45gRXejJbg
+    http://localhost:8740/setup?code=k7m2-x9qd-4hrt-0bvn-c3ws
 
 The code is also in /var/lib/dcimsum/setup-code.
 ```
 
 The link opens the setup with the code filled in: only someone with the code can make the first admin. On another
 machine, open it with the server's address in place of `localhost`, or set `--public-url` and the link has it. The
+code can also be typed by hand, from a console with no clipboard: it has no letters that look alike, and case, dashes
+and spaces do not count. The
 setup then asks for the admin's name and password, a name and time zone for the installation, and whether to start
 empty or with the example installation, which `dcimsum remove-example` takes away again. Once the admin is made, the
 code file is gone and a restart prints no link.
@@ -244,7 +246,11 @@ dcimsum backup --data /var/lib/dcimsum
 
 writes a copy of the database to `backups/dcimsum-<time>.db` in the data folder, with mode 0600, also while the server
 runs, and prints its path; `--out FILE` writes it elsewhere. The copy holds the credentials encrypted with
-`secret.key`: a restore needs that key too, the one in the data folder or the one in `DCIMSUM_SECRET_KEY`.
+`secret.key`, which is not in the copy: keep the key apart from the backups, since a restore needs it too, the one in
+the data folder or the one in `DCIMSUM_SECRET_KEY`. A server refuses to start with a key that does not open the
+database's credentials. When the key is lost, `dcimsum admin forget-secrets --data FOLDER` empties the stored secrets,
+keeping the credentials' names and users, and the server starts with a new key; the secrets are then typed again on
+the access page.
 
 To restore, stop the server, put the copy in the place of `dcimsum.db`, remove the files SQLite kept beside the old
 one, and start it:
