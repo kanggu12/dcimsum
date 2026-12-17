@@ -28,12 +28,15 @@ curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-
 
 The script downloads the archive for the system and the processor, checks it against the release's checksums, and puts
 the binary in `~/.local/bin`, or in `/usr/local/bin` when run as root. It replaces a dcimsum that is there only once
-the new one is downloaded and checked, and leaves it as it was when the disk is full. It starts nothing.
+the new one is downloaded and checked, and leaves it as it was when the disk is full. It starts nothing. When the
+folder is not on the PATH, the script adds it in `~/.profile` and in `~/.bashrc` or `~/.zshenv`, for terminals opened
+from now on; in the terminal it ran in, `export PATH="$HOME/.local/bin:$PATH"` does it.
 
 | Variable | What it sets |
 |:---|:---|
 | `DCIMSUM_VERSION` | The release to install, instead of the one the script came with. |
 | `DCIMSUM_BIN_DIR` | The folder for the binary. |
+| `DCIMSUM_NO_PATH` | `1` leaves the shells' start-up files as they are. |
 | `DCIMSUM_BASE_URL` | Where to download from instead of GitHub: a mirror laid out as GitHub's releases are, `BASE/vX.Y.Z/dcimsum-X.Y.Z-linux-x64.tar.gz`. |
 
 ```sh

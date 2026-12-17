@@ -15,6 +15,7 @@
 #                     copy in the repository installs the latest)
 #   DCIMSUM_BIN_DIR   where the binary goes (default: /usr/local/bin for root, else
 #                     ~/.local/bin)
+#   DCIMSUM_NO_PATH   set to 1 to leave the shell's start-up files as they are
 #   DCIMSUM_BASE_URL  where releases are downloaded from (mirrors, tests)
 set -eu
 
@@ -34,6 +35,35 @@ say() { printf '%s\n' "$*"; }
 fail() {
   printf 'dcimsum install: %s\n' "$*" >&2
   exit 1
+}
+
+# quote writes a path so that a shell reads it back as one word, spaces and quotes included,
+# for a command printed to be pasted.
+quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+
+# add_to_path puts a folder, written as the shell reads it, on the PATH of the terminals opened
+# from now on, as the Windows installer does: a line in the start-up file of each shell that may
+# open one. The PATH of the terminal the script runs in is not the script's to change. The line
+# adds the folder only when it is missing, since one file may read another (Debian's ~/.profile
+# reads ~/.bashrc), and goes in once, however often the script runs. It prints the files it
+# wrote to.
+add_to_path() {
+  line="case \":\$PATH:\" in *\":$1:\"*) ;; *) export PATH=\"$1:\$PATH\" ;; esac"
+  # ~/.profile is read by every sh-like shell that logs in, and by the desktops of Debian and
+  # Ubuntu when they start. bash reads ~/.bash_profile instead when there is one, and only
+  # ~/.bashrc in a terminal opened on a desktop. zsh, the shell of macOS, reads none of them;
+  # it reads ~/.zshenv every time it starts, logged in or not.
+  files=.profile
+  [ ! -e "$HOME/.bash_profile" ] || files="$files .bash_profile"
+  case ${SHELL:-} in
+    */bash) files="$files .bashrc" ;;
+    */zsh) files="$files .zshenv" ;;
+  esac
+  for f in $files; do
+    grep -qsxF "$line" "$HOME/$f" && continue
+    printf '\n# dcimsum\n%s\n' "$line" >>"$HOME/$f" || continue
+    printf ' ~/%s' "$f"
+  done
 }
 
 # Everything that acts is in this function, called on the last line: a download cut short
@@ -137,11 +167,35 @@ install_dcimsum() {
   mv -f "$new" "$bin_dir/dcimsum" || fail "could not write $bin_dir/dcimsum"
   say "installed $bin_dir/dcimsum ($("$bin_dir/dcimsum" version))"
 
-  # Tell people when the binary is not on their PATH yet.
   case ":$PATH:" in
-    *":$bin_dir:"*) say "start it with: dcimsum serve" ;;
-    *) say "add $bin_dir to your PATH to run dcimsum by name, or start it with: $bin_dir/dcimsum serve" ;;
+    *":$bin_dir:"*)
+      say "start it with: dcimsum serve"
+      return 0
+      ;;
   esac
+  # Not on the PATH yet. A user's own folder goes on it in the shells' start-up files; root's
+  # /usr/local/bin is on it already. ~/.local/bin is written as $HOME/.local/bin, so that the
+  # line holds when the home moves; another folder as it is, unless a character in it would end
+  # the quotes it goes in.
+  dir=
+  if [ "$(id -u)" != 0 ] && [ "${DCIMSUM_NO_PATH:-}" != 1 ] && [ -n "${HOME:-}" ]; then
+    # shellcheck disable=SC2016 # $HOME is for the shell that reads the file to expand
+    case $bin_dir in
+      "$HOME/.local/bin") dir='$HOME/.local/bin' ;;
+      *[\"\\\$\`]*) ;;
+      *) dir=$bin_dir ;;
+    esac
+  fi
+  wrote=
+  [ -z "$dir" ] || wrote=$(add_to_path "$dir")
+  if [ -n "$wrote" ]; then
+    say "added $bin_dir to the PATH in$wrote, for terminals opened from now on"
+    say "in this terminal, first: export PATH=\"$dir:\$PATH\""
+    say "start it with: dcimsum serve"
+  else
+    # Quoted, so that a folder with a space in it can be pasted as it is printed.
+    say "start it with: $(quote "$bin_dir/dcimsum") serve"
+  fi
 }
 
 install_dcimsum

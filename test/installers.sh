@@ -145,4 +145,84 @@ while [ "$n" -le "$last" ]; do
 done
 echo "ok   a script cut short runs nothing"
 
+# 8. The start command the script prints is pasted as it is, also for a folder with a space.
+DCIMSUM_BASE_URL=$base DCIMSUM_BIN_DIR="$work/my bin" DCIMSUM_NO_PATH=1 sh "$inst/linux-installer.sh" >"$work/out" 2>&1 ||
+  { cat "$work/out"; fail "the install into a folder with a space"; }
+cmd=$(sed -n 's/^start it with: \(.*\) serve$/\1 version/p' "$work/out")
+[ -n "$cmd" ] || fail "no start command: $(cat "$work/out")"
+eval "$cmd" | grep -qx "dcimsum $v" || fail "the printed command does not run: $cmd"
+echo "ok   prints a start command that pastes as it is"
+
+# 9. The README's quick start, as a new user pastes it into the shell they log in with: the
+# lines of its Linux block, with the release's address pointed at the files here. Debian puts
+# ~/.local/bin on the PATH only when it is there at login, Alpine never, and "dcimsum serve"
+# was not found. Then a new terminal, logged in or opened on a desktop, finds dcimsum too. It
+# needs a user of its own: as root in a container, or with sudo on a CI runner.
+as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo -n "$@"; fi; }
+quick_start() {
+  user=$1
+  shell=$2
+  if command -v useradd >/dev/null 2>&1; then
+    as_root useradd -m -s "$shell" "$user"
+  else
+    as_root adduser -D -s "$shell" "$user"
+  fi
+  q=$work/$user
+  mkdir "$q"
+  # The release stands in for GitHub; the server listens where nothing else does.
+  cp "$inst/linux-installer.sh" "$q/"
+  {
+    echo "export DCIMSUM_BASE_URL=$base DCIMSUM_LISTEN=127.0.0.1:0"
+    sed -n '/^# Linux (x64 or arm64)$/,/^```$/p' "$readme" | sed '$d' |
+      sed "s|https://github.com/kanggu12/dcimsum/releases/download/[^ ]*-linux-installer.sh|file://$q/linux-installer.sh|"
+  } >"$q/lines"
+  grep -q "^curl -fsSL file://$q/linux-installer.sh | sh\$" "$q/lines" || fail "the README has no Linux install line: $(cat "$q/lines")"
+  grep -qx 'dcimsum serve' "$q/lines" || fail "the README's Linux block does not start the server: $(cat "$q/lines")"
+  chmod -R a+rX "$work"
+  as_root su -l "$user" <"$q/lines" >"$q/out" 2>&1 &
+  qpid=$!
+  for _ in $(seq 150); do
+    grep -q '/setup?code=' "$q/out" && break
+    kill -0 "$qpid" 2>/dev/null || break
+    sleep 0.1
+  done
+  # The server runs until it is stopped: every process of the user, found by its owner.
+  uid=$(id -u "$user")
+  for p in /proc/[0-9]*; do
+    [ "$(stat -c %u "$p" 2>/dev/null)" != "$uid" ] || as_root kill "${p#/proc/}" 2>/dev/null || true
+  done
+  wait "$qpid" || true
+  grep -q '/setup?code=' "$q/out" || fail "the quick start as $user ($shell) did not start dcimsum: $(cat "$q/out")"
+  # A new terminal. One logged in reads ~/.profile, or ~/.zshenv for zsh; one opened on a
+  # desktop, which has the PATH the desktop started with, reads ~/.bashrc or ~/.zshenv.
+  found=$(as_root su -l "$user" -c 'command -v dcimsum' 2>&1) || true
+  case $found in */.local/bin/dcimsum) ;; *) fail "a new login of $user ($shell) does not find dcimsum: $found" ;; esac
+  case $shell in
+    */bash | */zsh)
+      # shellcheck disable=SC2016 # expanded by the user's shell
+      found=$(as_root su -l "$user" -c 'env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin "$SHELL" -i -c "command -v dcimsum" </dev/null 2>/dev/null') || true
+      case $found in */.local/bin/dcimsum) ;; *) fail "a terminal $user ($shell) opens on a desktop does not find dcimsum: $found" ;; esac
+      ;;
+  esac
+  # Run again, the script adds no second line.
+  as_root su -l "$user" -c "DCIMSUM_BASE_URL=$base sh $q/linux-installer.sh" >"$q/out" 2>&1 || fail "the second install as $user: $(cat "$q/out")"
+  # shellcheck disable=SC2016 # expanded by the user's shell
+  lines=$(as_root su -l "$user" -c 'cat ~/.profile ~/.bashrc ~/.zshenv 2>/dev/null | grep -c "^# dcimsum\$"') || true
+  case $shell in */bash | */zsh) want=2 ;; *) want=1 ;; esac
+  [ "$lines" = "$want" ] || fail "after a second install $user ($shell) has $lines PATH lines, not $want"
+  echo "ok   the README's quick start as a new user with $shell, and a new terminal after"
+}
+readme=$(cd "$(dirname "$0")/.." && pwd)/README.md
+# The dcimsum the first install put in /usr/local/bin, when it ran as root, goes: the user's
+# shell would find it there, and only the one the quick start installs counts.
+[ "$def" != /usr/local/bin ] || rm -f /usr/local/bin/dcimsum
+if [ "$(uname -s)" != Linux ] || ! { [ "$(id -u)" = 0 ] || sudo -n true 2>/dev/null; }; then
+  echo "skip the README's quick start as a new user (Linux, as root or with sudo)"
+else
+  # The shell a new user gets: bash where useradd is (Debian, Ubuntu), BusyBox sh on Alpine;
+  # and zsh, the shell of macOS, where it is installed.
+  if command -v useradd >/dev/null 2>&1; then quick_start dcimsum-qs-bash /bin/bash; else quick_start dcimsum-qs-sh /bin/sh; fi
+  zsh=$(command -v zsh || true)
+  if [ -n "$zsh" ]; then quick_start dcimsum-qs-zsh "$zsh"; else echo "skip the quick start with zsh (not installed)"; fi
+fi
 echo "installers: all passed for $v"

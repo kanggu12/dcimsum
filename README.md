@@ -40,12 +40,14 @@ Paste the lines for your system: they install dcimsum and start it.
 ```bash
 # Linux (x64 or arm64)
 curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v0.1.0/dcimsum-0.1.0-linux-installer.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
 dcimsum serve
 ```
 
 ```bash
 # macOS (Apple silicon or Intel)
 curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v0.1.0/dcimsum-0.1.0-macos-installer.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
 dcimsum serve
 ```
 
@@ -64,8 +66,8 @@ docker logs dcimsum
 The first start prints a link with a setup code. Open it, make the admin account, and start empty or with an example
 data centre to look around in. To collect, add a credential and a rule on the Access page, give devices their
 addresses, and press Collect now. The script puts the binary in `/usr/local/bin` as root and in `~/.local/bin`
-otherwise, and prints the whole path when that folder is not on your PATH. [Installing dcimsum](docs/install.md) has
-the archives, a systemd service, a reverse proxy, backups and upgrades.
+otherwise, and puts that folder on the PATH of new terminals; the `export` line does it for the one you have open.
+[Installing dcimsum](docs/install.md) has the archives, a systemd service, a reverse proxy, backups and upgrades.
 
 ## What it does
 
