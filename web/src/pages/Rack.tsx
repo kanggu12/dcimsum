@@ -1,7 +1,238 @@
-// Placeholder until the page is built.
-import type { S } from "../api/client";
-import { PageHead } from "../components/Bits";
+// A rack's page: its front and rear side by side (one above the other on a narrow screen), the
+// devices in it listed beside them, and in the head what it holds: units, devices and power.
+// An operator adds a device by pressing a free unit, moves one by dragging it to another unit,
+// and edits or deletes the rack from its sheet.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight, Map as MapIcon, Plus } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import { ApiError, api, call, ifMatch, type S } from "../api/client";
+import { ErrorNote, PageHead, PowerDot, StatusDot } from "../components/Bits";
+import { DeviceForm, inputOf } from "../components/DeviceForm";
+import { Elevation } from "../components/Elevation";
+import { can } from "../components/Header";
+import { useToast } from "../components/Layer";
+import { useT } from "../i18n";
+import { fitRack, type Face } from "../lib/rackfit";
+import { RackForm } from "./plan/forms";
 
-export default function Rack(_: { me: S["Me"] }) {
-  return <PageHead title="Rack" />;
+// One unit drawn 22 pixels high: a 1U device holds a line of text and its lights.
+const UH = 22;
+
+export default function Rack({ me }: { me: S["Me"] }) {
+  const { t } = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const id = Number(useParams().id);
+  const operator = can(me, "operator");
+  const rackQ = useQuery({ queryKey: ["rack", id], queryFn: () => call(api.GET("/racks/{id}", { params: { path: { id } } })) });
+  const devsQ = useQuery({
+    queryKey: ["devices", { rack: id, limit: 5000 }],
+    queryFn: () => call(api.GET("/devices", { params: { query: { rack: id, limit: 5000, sort: "name" } } })),
+  });
+  const rack = rackQ.data;
+  const roomQ = useQuery({
+    queryKey: ["room", rack?.room_id],
+    queryFn: () => call(api.GET("/rooms/{id}", { params: { path: { id: rack!.room_id } } })),
+    enabled: !!rack,
+  });
+  const [adding, setAdding] = useState<{ u: number; face: Face } | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [pending, setPending] = useState<{ id: number; position: number } | null>(null);
+  const [moveError, setMoveError] = useState<unknown>(null);
+
+  const devices = useMemo(() => devsQ.data?.items ?? [], [devsQ.data]);
+  const fit = useMemo(() => fitRack(rack?.height_u ?? 42, devices), [rack?.height_u, devices]);
+  const byId = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices]);
+
+  if (rackQ.error) return <ErrorNote error={rackQ.error} retry={() => rackQ.refetch()} />;
+  if (!rack) return null;
+
+  // Moving a device is a change of the device: the whole device is sent, at the version shown.
+  // When the units are taken the server refuses with what is in them, and the device stays.
+  const move = async (d: S["Device"], position: number) => {
+    setMoveError(null);
+    setPending({ id: d.id, position });
+    try {
+      await call(api.PUT("/devices/{id}", { params: { path: { id: d.id } }, body: { ...inputOf(d), position_u: position }, headers: ifMatch(d.version) }));
+      await Promise.all([qc.invalidateQueries({ queryKey: ["devices"] }), qc.invalidateQueries({ queryKey: ["rack", id] })]);
+      toast(t("rack.moved", { name: d.name, u: position }));
+    } catch (e) {
+      setMoveError(e);
+      if (e instanceof ApiError && e.code === "version_conflict") qc.invalidateQueries({ queryKey: ["devices"] });
+    } finally {
+      setPending(null);
+    }
+  };
+
+  const watts = devices.reduce<number | null>((n, d) => (d.observed.power_watts != null ? (n ?? 0) + d.observed.power_watts : n), null);
+  const unitless = fit.unitless.map((x) => byId.get(x)).filter((d): d is S["Device"] => !!d);
+  // The list beside the drawing: highest unit first, as the rack reads from the top.
+  const listed = devices.filter((d) => d.position_u != null && d.height_u > 0).sort((a, b) => (b.position_u ?? 0) + b.height_u - ((a.position_u ?? 0) + a.height_u));
+  const overlapping = new Set([...fit.front, ...fit.rear].filter((p) => p.overlap || p.above).map((p) => p.id));
+  const pct = rack.height_u ? Math.round((100 * rack.used_u) / rack.height_u) : 0;
+
+  return (
+    <>
+      <nav className="flex items-center gap-1 pt-5 text-ink-3" aria-label={t("rack.where")}>
+        <Link to="/plan" className="hover:text-ink">
+          {t("nav.plan")}
+        </Link>
+        <ChevronRight size={13} />
+        {roomQ.data && <span>{roomQ.data.site_name}</span>}
+        {roomQ.data && <ChevronRight size={13} />}
+        <Link to={`/plan/${rack.room_id}?rack=${rack.id}`} className="hover:text-ink">
+          {rack.room_name}
+        </Link>
+      </nav>
+      <PageHead
+        title={
+          <span className="flex items-center gap-3">
+            <StatusDot status={rack.status} />
+            <span className="mono text-[20px]">{rack.name}</span>
+          </span>
+        }
+        facts={
+          <>
+            {rack.row_label && <span>{t("rack.row", { row: rack.row_label })}</span>}
+            <span className="flex items-center gap-2">
+              <span className="inline-block h-1.5 w-16 overflow-hidden rounded-xs bg-[var(--hover)]" aria-hidden="true">
+                <span className={`block h-full ${pct >= 90 ? "bg-[var(--warn-dot)]" : "bg-[var(--ink-2)]"}`} style={{ width: `${pct}%` }} />
+              </span>
+              <span className="mono">{t("rack.units", { used: rack.used_u, total: rack.height_u })}</span>
+            </span>
+            <span>{t("plan.racks.devices", { n: rack.devices })}</span>
+            {(watts != null || rack.power_budget_w) && (
+              <span className={`mono ${watts != null && rack.power_budget_w && watts > rack.power_budget_w ? "text-bad" : ""}`}>
+                {watts != null && rack.power_budget_w
+                  ? t("rack.power_of", { now: (watts / 1000).toFixed(1), budget: (rack.power_budget_w / 1000).toFixed(1) })
+                  : watts != null
+                    ? t("rack.power", { now: (watts / 1000).toFixed(1) })
+                    : t("plan.rack.budget_only", { kw: (rack.power_budget_w! / 1000).toFixed(1) })}
+              </span>
+            )}
+          </>
+        }
+        actions={
+          <>
+            <Link to={`/plan/${rack.room_id}?rack=${rack.id}`} className="btn">
+              <MapIcon size={14} /> {t("rack.on_plan")}
+            </Link>
+            {operator && (
+              <button className="btn" onClick={() => setEditing(true)}>
+                {t("rack.edit")}
+              </button>
+            )}
+            {operator && (
+              <button className="btn btn-primary" onClick={() => setAdding({ u: firstFree(fit.free.front, rack.height_u), face: "front" })}>
+                <Plus size={15} /> {t("devices.add")}
+              </button>
+            )}
+          </>
+        }
+      />
+
+      {moveError != null && (
+        <div className="mb-4">
+          <ErrorNote error={moveError} retry={() => setMoveError(null)} />
+        </div>
+      )}
+      {devsQ.error && (
+        <div className="mb-4">
+          <ErrorNote error={devsQ.error} retry={() => devsQ.refetch()} />
+        </div>
+      )}
+
+      <div className="grid items-start gap-x-6 gap-y-8 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
+        {(["front", "rear"] as const).map((face) => (
+          <section key={face} aria-label={t(`rack.${face}`)}>
+            <div className="mb-2 flex items-baseline gap-3 pl-7">
+              <h2>{t(`rack.${face}`)}</h2>
+              <span className="text-ink-3">{t("rack.free", { n: fit.free[face].size })}</span>
+            </div>
+            <Elevation
+              height={rack.height_u}
+              fit={fit}
+              devices={byId}
+              face={face}
+              uh={UH}
+              pending={pending}
+              onPick={(d) => nav(`/devices/${d.id}`)}
+              onAdd={operator ? (u, f) => setAdding({ u, face: f }) : undefined}
+              onMove={operator ? move : undefined}
+            />
+          </section>
+        ))}
+
+        <aside className="panel flex flex-col self-stretch lg:mt-[30px]" aria-label={t("rack.list")}>
+          <h2 className="px-4 pt-3 pb-2">{t("rack.list")}</h2>
+          {devices.length === 0 ? (
+            <p className="px-4 pb-4 text-ink-3">{t("rack.empty")}</p>
+          ) : (
+            <ul className="min-h-0 flex-1 overflow-y-auto pb-2">
+              {listed.map((d) => (
+                <DeviceRow key={d.id} d={d} warn={overlapping.has(d.id)} />
+              ))}
+              {unitless.length > 0 && (
+                <>
+                  <li className="px-4 pt-3 pb-1 text-ink-3">{t("rack.unitless")}</li>
+                  {unitless.map((d) => (
+                    <DeviceRow key={d.id} d={d} />
+                  ))}
+                </>
+              )}
+            </ul>
+          )}
+          <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-line px-4 py-3 text-xs text-ink-3">
+            <span className="flex items-center gap-1.5">
+              <span className="inline-block h-3 w-4 rounded-[1px] border border-dashed border-line-2" />
+              {t("rack.legend.behind")}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="inline-block h-3 w-4 rounded-[1px] border-[1.5px] border-[var(--bad-dot)]" />
+              {t("rack.legend.overlap")}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span
+                className="inline-block h-3 w-4 rounded-[1px] border border-line"
+                style={{ backgroundImage: "repeating-linear-gradient(135deg, color-mix(in oklab, var(--ink-3) 30%, transparent) 0 1px, transparent 1px 4px)" }}
+              />
+              {t("rack.legend.free")}
+            </span>
+          </div>
+        </aside>
+      </div>
+
+      {adding && (
+        <DeviceForm
+          initial={{ rack_id: rack.id, position_u: adding.u, face: adding.face, height_u: 1 }}
+          onClose={() => setAdding(null)}
+          onSaved={() => qc.invalidateQueries({ queryKey: ["rack", id] })}
+        />
+      )}
+      {editing && <RackForm me={me} rack={rack} onClose={() => setEditing(false)} onDeleted={() => nav(`/plan/${rack.room_id}`)} />}
+    </>
+  );
+}
+
+// firstFree is the lowest free unit, where "add device" in the head starts; the top unit when
+// the rack is full, for the person to change.
+function firstFree(free: Set<number>, height: number): number {
+  for (let u = 1; u <= height; u++) if (free.has(u)) return u;
+  return height;
+}
+
+function DeviceRow({ d, warn }: { d: S["Device"]; warn?: boolean }) {
+  const top = d.position_u != null ? d.position_u + Math.max(1, d.height_u) - 1 : null;
+  return (
+    <li>
+      <Link to={`/devices/${d.id}`} className="flex h-8 items-center gap-2.5 px-4 hover:bg-[var(--hover)]">
+        <StatusDot status={d.status} />
+        <span className={`min-w-0 flex-1 truncate ${warn ? "text-bad" : ""}`}>{d.name}</span>
+        <PowerDot state={d.observed.power_state} />
+        <span className="mono w-14 text-right text-ink-3">{d.position_u == null ? "" : top !== d.position_u ? `U${d.position_u}-${top}` : `U${d.position_u}`}</span>
+      </Link>
+    </li>
+  );
 }
