@@ -44,7 +44,11 @@ const (
 	// takes, at 4 bytes each at most. A field that takes less says so for its row.
 	maxCell = 128 << 10
 	// maxTableBytes is the most a sheet's text may take to keep, counting what Go keeps beside
-	// each string and row. A list of 100,000 devices in 15 short columns takes about 40 MB.
+	// each string and row. A list of 100,000 devices in 10 short columns fits, as CSV or XLSX.
+	// An XLSX counts a shared string where it is read and again in each cell that names it:
+	// what comes after takes each cell as its own text, and one long string named by a million
+	// cells would be a million long texts there. A list in 15 columns then fits to about
+	// 50,000 rows as XLSX.
 	maxTableBytes = 64 << 20
 	// stringCost and rowCost are what Go keeps beside a string and a row: the cost of an empty
 	// cell, so that a file of nothing but separators is counted for what it takes. The text of a

@@ -227,6 +227,11 @@ var tableFiles = []tableFile{
 	{name: "5,000 devices in 20 columns, as a spreadsheet program writes them", rows: 5000, file: func(t *testing.T) []byte {
 		return deviceWorkbook(t, 5000, 20)
 	}},
+	// As many rows as are read, in 10 columns: the most rows reach the limit of rows, not of
+	// the unpacked size or of the text.
+	{name: "100,000 devices in 10 columns, as a spreadsheet program writes them", rows: 100000, file: func(t *testing.T) []byte {
+		return deviceWorkbook(t, 100000, 10)
+	}},
 	// CSV: the reader splits a line into all its cells before anything can look at them, and a
 	// row was made as long as the names.
 	{name: "a CSV line of 12 million commas", refused: "cells", file: func(t *testing.T) []byte {
