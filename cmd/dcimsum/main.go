@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	iofs "io/fs"
 	"os"
 	"os/signal"
 	"os/user"
@@ -142,14 +143,29 @@ func dataFlag(fs *flag.FlagSet) *string {
 	return fs.String("data", def, "the data folder")
 }
 
-// openStore opens the database of a data folder that exists: these commands must not make a
-// new empty one in the wrong place.
+// openStore opens the database of a data folder that exists, for a command that writes to it:
+// these commands must not make a new empty one in the wrong place, and do not bring its schema
+// up to date (the server does, when it starts), so they refuse a database of another schema.
 func openStore(ctx context.Context, data string) (*store.Store, error) {
+	st, err := openAsIs(ctx, data)
+	if err != nil {
+		return nil, err
+	}
+	if err := st.CheckSchema(ctx); err != nil {
+		st.Close()
+		return nil, err
+	}
+	return st, nil
+}
+
+// openAsIs opens the database of a data folder that exists, as it is: a backup copies a
+// database of any schema and changes nothing in it.
+func openAsIs(ctx context.Context, data string) (*store.Store, error) {
 	path := filepath.Join(data, "dcimsum.db")
 	if _, err := os.Stat(path); err != nil {
 		return nil, fmt.Errorf("there is no dcimsum database in %s (give the data folder with --data)", data)
 	}
-	return store.Open(ctx, path)
+	return store.OpenAsIs(ctx, path)
 }
 
 // backup writes a copy of the database.
@@ -162,20 +178,31 @@ func backup(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	ctx := context.Background()
-	st, err := openStore(ctx, *data)
+	st, err := openAsIs(ctx, *data)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
 	dest := *out
-	if dest == "" {
+	if dest != "" {
+		err = st.Backup(ctx, dest)
+	} else {
 		dir := filepath.Join(*data, "backups")
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
-		dest = filepath.Join(dir, "dcimsum-"+time.Now().UTC().Format("20060102-150405")+".db")
+		// Named by the time; a second backup in the same second (a script that runs it twice)
+		// takes the next free name, -2, -3 and on, as a backup does not overwrite a file.
+		name := filepath.Join(dir, "dcimsum-"+time.Now().UTC().Format("20060102-150405"))
+		dest = name + ".db"
+		for n := 2; ; n++ {
+			if err = st.Backup(ctx, dest); !errors.Is(err, iofs.ErrExist) || n > 1000 {
+				break
+			}
+			dest = fmt.Sprintf("%s-%d.db", name, n)
+		}
 	}
-	if err := st.Backup(ctx, dest); err != nil {
+	if err != nil {
 		return err
 	}
 	fmt.Fprintln(stdout, dest)
