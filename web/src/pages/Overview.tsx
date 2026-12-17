@@ -33,7 +33,8 @@ export function Overview({ me }: { me: S["Me"] }) {
     return (
       <>
         <PageHead title={t("overview.title")} />
-        <div className="panel flex flex-col items-start gap-3 px-6 py-8 sm:px-8">
+        {/* The heading's capitals stand as far in as the buttons' foot: 5 px less over it. */}
+        <div className="panel flex flex-col items-start gap-3 px-6 pt-5 pb-6 sm:px-8 sm:pt-7 sm:pb-8">
           <h2>{t("overview.empty.title")}</h2>
           <p className="max-w-[60ch] text-ink-2">{t("overview.empty.body")}</p>
           {can(me, "operator") && (
@@ -72,10 +73,12 @@ export function Overview({ me }: { me: S["Me"] }) {
               {t("overview.calm")}
             </p>
           ) : (
-            <ul className="pb-2">
+            // Rows reach the foot of the pane, so a row's wash, when lit, meets the pane's edge;
+            // 52 px leaves the same room under the last row's mark as over the heading.
+            <ul>
               {attention.map(([n, key, to]) => (
                 <li key={key}>
-                  <Link to={to} className="group flex h-10 items-center gap-3 px-5 hover:bg-[var(--hover)]">
+                  <Link to={to} className="group flex h-[52px] items-center gap-3 px-5 hover:bg-[var(--hover)]">
                     <span className={`dot ${key === "overview.never" ? "dot-info" : key === "overview.drift" ? "dot-warn" : "dot-bad"}`} />
                     <span className="flex-1">{t(key, { n })}</span>
                     <ChevronRight size={15} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
@@ -91,7 +94,8 @@ export function Overview({ me }: { me: S["Me"] }) {
             total={d.devices}
             parts={statuses.map((s) => ({ key: s, value: d.by_status[s] ?? 0, label: t(`status.${s}`), className: fill[s]! }))}
           />
-          <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5">
+          {/* One column on a phone: two did not hold a long status and its count. */}
+          <ul className="mt-3 grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
             {statuses.map((s) => (
               <li key={s}>
                 <Link to={`/devices?status=${s}`} className="flex items-center gap-2 hover:text-ink">
@@ -173,13 +177,15 @@ export function Overview({ me }: { me: S["Me"] }) {
           {rooms.data && rooms.data.items.length === 0 ? (
             <p className="px-5 pb-4 text-ink-2">{t("overview.no_rooms")}</p>
           ) : (
-            <ul className="grid gap-px pb-2 sm:grid-cols-2 xl:grid-cols-3">
+            // As many columns as there are rooms, up to three: one room is a row across the
+            // pane, not a third of a row. Rows of one line, as tall as the rows above.
+            <ul className={`grid gap-px ${cols(rooms.data?.items.length ?? 0)}`}>
               {(rooms.data?.items ?? []).map((r) => (
                 <li key={r.id}>
-                  <Link to={`/plan/${r.id}`} className="group flex h-12 items-center gap-3 px-5 hover:bg-[var(--hover)]">
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{r.name}</span>
-                      <span className="block truncate text-xs text-ink-3">{r.site_name}</span>
+                  <Link to={`/plan/${r.id}`} className="group flex h-[52px] items-center gap-3 px-5 hover:bg-[var(--hover)]">
+                    <span className="min-w-0 flex-1 truncate">
+                      <span className="font-medium">{r.name}</span>
+                      <span className="ml-2 text-ink-3">{r.site_name}</span>
                     </span>
                     <span className="text-ink-2">{t("overview.room_racks", { n: r.racks })}</span>
                     <ChevronRight size={15} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
@@ -194,10 +200,13 @@ export function Overview({ me }: { me: S["Me"] }) {
   );
 }
 
+// cols is the grid of a list of n rooms: no more columns than rooms.
+const cols = (n: number) => (n >= 3 ? "sm:grid-cols-2 xl:grid-cols-3" : n === 2 ? "sm:grid-cols-2" : "");
+
 // Tile is one count with its breakdown: the name, the number, then what it is made of.
 function Tile({ title, figure, to, children, className = "" }: { title: string; figure: ReactNode; to: string; children: ReactNode; className?: string }) {
   return (
-    <section className={`panel flex flex-col px-5 pt-4 pb-5 ${className}`}>
+    <section className={`panel flex flex-col px-5 pt-4 pb-4 ${className}`}>
       <Link to={to} className="group flex items-center gap-1 text-ink-2 hover:text-ink">
         <h2 className="text-[13px] font-medium">{title}</h2>
         <ChevronRight size={14} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
