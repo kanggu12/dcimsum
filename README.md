@@ -119,8 +119,9 @@ already written down there.
 
 The server runs on Linux, macOS and Windows, on x64 and arm64, and as a container image for Linux. It collects from
 Linux machines over SSH, any distribution with `/bin/sh`, and from BMCs that speak Redfish or IPMI 2.0. The pages
-need a current Chrome, Edge, Firefox or Safari. To try collection without a data centre, `scripts/lab.sh up` starts
-pretend equipment in Docker: a jump host and BMCs that serve the DMTF's Redfish mockups and an IPMI simulator.
+need a current Chrome, Edge, Firefox or Safari. To try collection without a data centre, [the lab](lab/README.md)
+starts pretend equipment in Docker beside a server: a jump host and BMCs that serve the DMTF's Redfish mockups and an
+IPMI simulator.
 
 ## Documentation
 

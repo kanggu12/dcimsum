@@ -13,6 +13,27 @@ scripts/lab.sh ps     # list what runs
 scripts/lab.sh down   # stop it and delete its containers, volumes and networks
 ```
 
+## Try dcimsum against it
+
+The lab comes with the repository, and the server joins its management network, where the
+names below resolve:
+
+```sh
+git clone https://github.com/kanggu12/dcimsum && cd dcimsum
+scripts/lab.sh up
+docker run -d --name dcimsum-lab-server --network dcimsum-lab-mgmt -p 127.0.0.1:8740:8740 -v dcimsum-lab-data:/data ghcr.io/kanggu12/dcimsum
+docker logs dcimsum-lab-server
+```
+
+Open the link in the log and start empty. On the Access page, add the Redfish account below and
+a rule for it, give a device the BMC address `bmc-rf1`, and press Collect now. `bmc-rf3` is
+reached through an access path with `jump` as its hop. To take it all away:
+
+```sh
+docker rm -f dcimsum-lab-server && docker volume rm dcimsum-lab-data
+scripts/lab.sh down
+```
+
 ## Devices
 
 Names resolve on the lab networks. All accounts are made up and only exist in the lab.
