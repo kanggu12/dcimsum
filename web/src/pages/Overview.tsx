@@ -145,7 +145,9 @@ export function Overview({ me }: { me: S["Me"] }) {
               { key: "unknown", value: d.power.unknown ?? 0, label: t("power.unknown"), className: "bg-[var(--line-2)]" },
             ]}
           />
-          <ul className="mt-3 grid grid-cols-3 gap-x-4">
+          {/* One column on a phone, as the status legend: three did not hold "Unknown" and
+              its count. */}
+          <ul className="mt-3 grid gap-x-4 gap-y-1.5 sm:grid-cols-3">
             {(["on", "off", "unknown"] as const).map((p) => (
               <li key={p}>
                 <Link to={`/devices?power=${p}`} className="flex items-center gap-2 text-ink-2 hover:text-ink">
