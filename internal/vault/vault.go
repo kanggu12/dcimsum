@@ -161,3 +161,20 @@ func (v *Vault) OpenSecret(id int64, sealed []byte) (Secret, error) {
 	err = json.Unmarshal(b, &s)
 	return s, err
 }
+
+// checkText is what the key check seals. Credential ids start at 1, so the check, sealed for id
+// 0, can never be taken for a credential's secret or the other way round.
+var checkText = []byte("dcimsum secret key check")
+
+// MakeCheck seals a known text with this vault's key. Kept in the database, it lets a later start
+// tell whether its key is the one the database's secrets were sealed with, before any of them is
+// needed.
+func (v *Vault) MakeCheck() ([]byte, error) {
+	return v.Seal(0, checkText)
+}
+
+// Matches says whether check was made by MakeCheck with this vault's key.
+func (v *Vault) Matches(check []byte) bool {
+	plain, err := v.Open(0, check)
+	return err == nil && string(plain) == string(checkText)
+}

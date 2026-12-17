@@ -60,8 +60,22 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 		return err
 	}
 	defer st.Close()
-	v, err := vault.Load(filepath.Join(c.Data, keyFile), c.SecretKey)
+	keyPath := filepath.Join(c.Data, keyFile)
+	_, statErr := os.Stat(keyPath)
+	v, err := vault.Load(keyPath, c.SecretKey)
 	if err != nil {
+		return err
+	}
+	where := keyPath
+	if c.SecretKey != "" {
+		where = "DCIMSUM_SECRET_KEY"
+	}
+	if err := CheckKey(ctx, st, v, where); err != nil {
+		if c.SecretKey == "" && statErr != nil {
+			// The key was made just now and is not the database's: it goes again, so that the
+			// folder is as it was and the old key can be put back in its place.
+			os.Remove(keyPath)
+		}
 		return err
 	}
 	sc, err := settings.NewCache(ctx, st)

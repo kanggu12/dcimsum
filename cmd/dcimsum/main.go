@@ -26,6 +26,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/config"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/vault"
 	"github.com/kanggu12/dcimsum/internal/version"
 )
 
@@ -37,6 +38,9 @@ Usage:
                                         write a copy of the database, also while the server runs
   dcimsum admin reset-password USER [--data DIR]
                                         set a user's password; it is read from the terminal or stdin
+  dcimsum admin forget-secrets [--data DIR]
+                                        empty every credential's stored secret, when the secret key
+                                        they were sealed with is lost
   dcimsum openapi                       print the API description (OpenAPI 3.1)
   dcimsum version                       print the version
 
@@ -175,14 +179,60 @@ func backup(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	fmt.Fprintln(stdout, dest)
+	// The stored secrets open only with the key, which is a file of its own: said here, where the
+	// copy is made, and not on the day it is put back on a new server.
+	fmt.Fprintf(stderr, "The credentials' secrets in it open with %s, which is not in the copy.\n", filepath.Join(*data, "secret.key"))
+	return nil
+}
+
+// forgetSecrets empties every credential's stored secret and keeps a check for the key there is
+// now, so that a server whose secret key is lost starts again. The credentials stay, with their
+// names, kinds and users, and each needs its secret typed in again.
+func forgetSecrets(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum admin forget-secrets", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	data := dataFlag(fs)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	ctx := context.Background()
+	st, err := openStore(ctx, *data)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	// The key the server will start with: the one in the environment, or the file, made new
+	// when it is gone.
+	v, err := vault.Load(filepath.Join(*data, "secret.key"), os.Getenv("DCIMSUM_SECRET_KEY"))
+	if err != nil {
+		return err
+	}
+	var n int64
+	err = st.Write(ctx, func(tx *sql.Tx) (err error) {
+		if n, err = st.ForgetSecrets(ctx, tx); err != nil {
+			return err
+		}
+		if err := app.SaveKeyCheck(ctx, st, v, tx); err != nil {
+			return err
+		}
+		return st.AddAudit(ctx, tx, &model.AuditEntry{Action: "credential.forget_secrets", Entity: "credential",
+			Summary: fmt.Sprintf("%d secrets emptied", n), Actor: "command line (" + currentUser() + ")"})
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "%d credentials have no secret now; give each its secret again on the access page.\n", n)
 	return nil
 }
 
 // adminCmd is the admin commands that work on the data folder directly, for when nobody can
 // sign in.
 func adminCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	if len(args) > 0 && args[0] == "forget-secrets" {
+		return forgetSecrets(args[1:], stdout, stderr)
+	}
 	if len(args) == 0 || args[0] != "reset-password" {
-		return errors.New("admin takes: reset-password USER")
+		return errors.New("admin takes: reset-password USER, or forget-secrets")
 	}
 	fs := flag.NewFlagSet("dcimsum admin reset-password", flag.ContinueOnError)
 	fs.SetOutput(stderr)
