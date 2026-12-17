@@ -449,14 +449,16 @@ CREATE TABLE observed_neighbors (
 CREATE INDEX observed_neighbors_device ON observed_neighbors (device_id);
 
 -- The last raw output of each way of collecting, gzip'ed: a better parser can read it again
--- without going back to the device.
+-- without going back to the device. A BMC's status read every few minutes keeps its own (scope
+-- status), so that it does not replace what the full read saw.
 CREATE TABLE raw_outputs (
   device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
   source    TEXT    NOT NULL,
+  scope     TEXT    NOT NULL DEFAULT 'full' CHECK (scope IN ('full', 'status')),
   run_id    INTEGER NOT NULL,
   at        INTEGER NOT NULL,
   data      BLOB    NOT NULL,
-  PRIMARY KEY (device_id, source)
+  PRIMARY KEY (device_id, source, scope)
 ) STRICT;
 
 -- Where what a person recorded and what collection saw disagree, worked out again whenever

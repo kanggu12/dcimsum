@@ -495,6 +495,10 @@ func judge(res *Result, err error, source string, keepOthers bool) (string, *sto
 		Owned:     func(k string) bool { return facts.OwnedBy(source, k) },
 		Addresses: res.Addresses, Neighbors: res.Neighbors, Raw: res.Raw, SudoUsed: res.SudoUsed,
 	}
+	if keepOthers {
+		// Kept beside the full read's raw output, not over it.
+		obs.RawScope = "status"
+	}
 	return outcome, obs
 }
 

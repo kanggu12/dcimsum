@@ -7816,6 +7816,21 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "description": "For a BMC: the full read's output or the status read's. Without it, the full read's when there is one.",
+            "explode": false,
+            "in": "query",
+            "name": "scope",
+            "schema": {
+              "description": "For a BMC: the full read's output or the status read's. Without it, the full read's when there is one.",
+              "enum": [
+                "",
+                "full",
+                "status"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {

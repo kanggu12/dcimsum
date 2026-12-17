@@ -218,6 +218,7 @@ func (s *Server) registerDevices(api huma.API) {
 	type RawInput struct {
 		ID     int64  `path:"id" minimum:"1"`
 		Source string `path:"source" enum:"ssh,redfish,ipmi"`
+		Scope  string `query:"scope" enum:",full,status" doc:"For a BMC: the full read's output or the status read's. Without it, the full read's when there is one."`
 	}
 	type RawOutput struct {
 		ContentType  string `header:"Content-Type"`
@@ -227,7 +228,7 @@ func (s *Server) registerDevices(api huma.API) {
 	raw := op("getDeviceRaw", http.MethodGet, "/devices/{id}/raw/{source}", operator, "The raw output of a device's last collection", "Devices")
 	// Raw output can hold anything a command printed on the device, so it is not for viewers.
 	huma.Register(api, raw, func(ctx context.Context, in *RawInput) (*RawOutput, error) {
-		b, at, err := s.store.RawOutput(ctx, s.store.Read(), in.ID, in.Source)
+		b, at, err := s.store.RawOutput(ctx, s.store.Read(), in.ID, in.Source, in.Scope)
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}

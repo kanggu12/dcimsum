@@ -122,6 +122,10 @@ type Observation struct {
 	Neighbors []model.ObservedNeighbor
 	// Raw is the raw output, kept gzip'ed for parsing again later.
 	Raw []byte
+	// RawScope is "status" for the raw output of a BMC status read, kept beside the full
+	// read's so that the read every few minutes does not replace what the inventory read saw;
+	// empty for a full read.
+	RawScope string
 	// SudoUsed says sudo worked for the run.
 	SudoUsed bool
 }
@@ -230,8 +234,21 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 			}
 		}
 	}
-	// The missing list of this source is replaced by this run's.
-	if _, err := tx.ExecContext(ctx, "DELETE FROM fact_missing WHERE device_id = ? AND source = ?", deviceID, source); err != nil {
+	// The missing list of this source: a complete run's replaces it. A partial run (a BMC status
+	// read, or a run cut short) changes only the keys it reported, so that why the full read
+	// could not read the others stays.
+	if obs.Partial {
+		for k := range obs.Facts {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM fact_missing WHERE device_id = ? AND key = ?", deviceID, k); err != nil {
+				return err
+			}
+		}
+		for k := range obs.Missing {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM fact_missing WHERE device_id = ? AND key = ?", deviceID, k); err != nil {
+				return err
+			}
+		}
+	} else if _, err := tx.ExecContext(ctx, "DELETE FROM fact_missing WHERE device_id = ? AND source = ?", deviceID, source); err != nil {
 		return err
 	}
 	for k, why := range obs.Missing {
@@ -265,6 +282,10 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 		}
 	}
 	if len(obs.Raw) > 0 {
+		scope := obs.RawScope
+		if scope == "" {
+			scope = "full"
+		}
 		var buf bytes.Buffer
 		zw := gzip.NewWriter(&buf)
 		if _, err := zw.Write(obs.Raw); err != nil {
@@ -273,9 +294,9 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 		if err := zw.Close(); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO raw_outputs (device_id, source, run_id, at, data) VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT (device_id, source) DO UPDATE SET run_id = excluded.run_id, at = excluded.at, data = excluded.data`,
-			deviceID, runSource, runID, now, buf.Bytes()); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO raw_outputs (device_id, source, scope, run_id, at, data) VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT (device_id, source, scope) DO UPDATE SET run_id = excluded.run_id, at = excluded.at, data = excluded.data`,
+			deviceID, runSource, scope, runID, now, buf.Bytes()); err != nil {
 			return err
 		}
 	}
@@ -356,11 +377,14 @@ func (s *Store) ListFactChanges(ctx context.Context, q querier, deviceID, before
 	return queryAll[model.FactChange](ctx, q, query+" ORDER BY id DESC LIMIT "+itoa(limit), args...)
 }
 
-// RawOutput is the last raw output of a source on a device, unzipped.
-func (s *Store) RawOutput(ctx context.Context, q querier, deviceID int64, source string) ([]byte, model.Millis, error) {
+// RawOutput is the last raw output of a source on a device, unzipped: of the full read or of the
+// status read (scope full or status), or with no scope the full read's when there is one, as it
+// holds the most.
+func (s *Store) RawOutput(ctx context.Context, q querier, deviceID int64, source, scope string) ([]byte, model.Millis, error) {
 	var data []byte
 	var at model.Millis
-	err := q.QueryRowContext(ctx, "SELECT data, at FROM raw_outputs WHERE device_id = ? AND source = ?", deviceID, source).Scan(&data, &at)
+	err := q.QueryRowContext(ctx, `SELECT data, at FROM raw_outputs WHERE device_id = ? AND source = ? AND (? = '' OR scope = ?)
+		ORDER BY scope = 'full' DESC LIMIT 1`, deviceID, source, scope, scope).Scan(&data, &at)
 	if err == sql.ErrNoRows {
 		return nil, 0, ErrNotFound
 	}
