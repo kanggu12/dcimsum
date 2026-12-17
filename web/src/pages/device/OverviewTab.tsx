@@ -89,7 +89,9 @@ export function OverviewTab() {
     <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(300px,2fr)] xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)]">
       <div className="flex min-w-0 flex-col gap-4">
         <section className={`panel ${drift.length ? "" : "flex-1"}`}>
-          <h2 className="px-4 pt-4 pb-2 sm:px-5">{t("detail.compare")}</h2>
+          {/* Headings here sit 12 px down: their capitals then stand as far from the top as the
+              last row's words from the foot. */}
+          <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("detail.compare")}</h2>
           {facts.error && (
             <div className="px-4 pb-3 sm:px-5">
               <ErrorNote error={facts.error} retry={() => facts.refetch()} />
@@ -162,7 +164,7 @@ function Differences({ items }: { items: S["DriftItem"][] }) {
   const { device: d } = useDevice();
   return (
     <section className="panel flex-1">
-      <div className="flex items-center gap-2.5 px-4 pt-4 pb-2 sm:px-5">
+      <div className="flex items-center gap-2.5 px-4 pt-3 pb-2 sm:px-5">
         <span className="dot dot-warn" />
         <h2 className="flex-1">{t("detail.differences", { n: items.length })}</h2>
       </div>
@@ -243,7 +245,7 @@ function Collection() {
 
   return (
     <section className="panel">
-      <h2 className="px-4 pt-4 pb-2 sm:px-5">{t("detail.collection")}</h2>
+      <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("detail.collection")}</h2>
       {!d.collect_enabled ? (
         <div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3 sm:px-5">
           <span className="flex-1 text-ink-2">{t("detail.state.off")}</span>
@@ -312,7 +314,7 @@ function About() {
   const place = [t(`device.face.${d.face}`), d.full_depth ? t("device.full_depth") : "", d.bay !== "full" ? t(`device.bay.${d.bay}`) : "", d.height_u ? `${d.height_u} U` : ""].filter(Boolean).join(", ");
   return (
     <section className="panel flex-1">
-      <h2 className="px-4 pt-4 pb-2 sm:px-5">{t("detail.about")}</h2>
+      <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("detail.about")}</h2>
       <dl className="grid grid-cols-[minmax(96px,auto)_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-3 sm:px-5">
         <dt className="text-ink-3">{t("device.kind")}</dt>
         <dd>{t(`kind.${d.kind}`)}</dd>

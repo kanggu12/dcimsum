@@ -100,7 +100,8 @@ export function BmcTab() {
   return (
     <div className="panel">
       <StaleNote source="bmc" runs={runs} />
-      <dl className="grid grid-cols-2 gap-px border-b border-line bg-[var(--line)] sm:grid-cols-5">
+      {/* No rule of its own at the foot: the section under it starts with one. */}
+      <dl className="grid grid-cols-2 gap-px bg-[var(--line)] sm:grid-cols-5">
         {cells.map(([label, v], i) => (
           <div key={label} className={`bg-panel px-4 py-3 sm:px-5 ${i === cells.length - 1 ? "col-span-2 sm:col-span-1" : ""}`}>
             <dt className="text-ink-3">{label}</dt>
