@@ -18,7 +18,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
+	"sync/atomic"
 
 	"golang.org/x/crypto/argon2"
 
@@ -104,6 +106,50 @@ func CheckPassword(pw string) error {
 	return nil
 }
 
+// ErrBusy is the answer when more password checks wait than the server lets wait: the caller
+// is told to try again shortly, which the API says with 503 and Retry-After.
+var ErrBusy = errors.New("too many password checks at once; try again in a moment")
+
+// gate caps the password hashes that run at once. Each takes argonMemory, so a burst of
+// sign-ins, made up or real, would otherwise take as much memory as it has requests: 300 at
+// once took a machine with 1 GiB down. A few run, as many as the server has processors for (at
+// most 8); up to 64 more wait their turn, and the rest are turned away at once.
+var gate = newGate(min(max(2, runtime.GOMAXPROCS(0)), 8), 64)
+
+// passGate lets a bounded number of callers through at once and a bounded number wait.
+type passGate struct {
+	slots   chan struct{}
+	waiting atomic.Int64
+	queue   int64
+}
+
+func newGate(slots, queue int) *passGate {
+	return &passGate{slots: make(chan struct{}, slots), queue: int64(queue)}
+}
+
+// enter waits for a free place, or answers ErrBusy at once when the queue is full.
+func (g *passGate) enter() error {
+	if g.waiting.Add(1) > g.queue {
+		g.waiting.Add(-1)
+		return ErrBusy
+	}
+	g.slots <- struct{}{}
+	g.waiting.Add(-1)
+	return nil
+}
+
+// leave gives the place back.
+func (g *passGate) leave() { <-g.slots }
+
+// derive is argon2id through the gate.
+func derive(pw string, salt []byte, t, m uint32, p uint8, n uint32) ([]byte, error) {
+	if err := gate.enter(); err != nil {
+		return nil, err
+	}
+	defer gate.leave()
+	return argon2.IDKey([]byte(pw), salt, t, m, p, n), nil
+}
+
 // HashPassword hashes a password into the PHC string form that names its settings, so that
 // changing the settings later does not break the hashes made before.
 func HashPassword(pw string) (string, error) {
@@ -114,50 +160,59 @@ func HashPassword(pw string) (string, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
-	key := argon2.IDKey([]byte(pw), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
+	key, err := derive(pw, salt, argonTime, argonMemory, argonThreads, argonKeyLen)
+	if err != nil {
+		return "", err
+	}
 	b64 := base64.RawStdEncoding
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, argonMemory, argonTime, argonThreads,
 		b64.EncodeToString(salt), b64.EncodeToString(key)), nil
 }
 
 // VerifyPassword tells whether pw matches a hash HashPassword made, in time that does not tell
-// how much of it matched.
-func VerifyPassword(hash, pw string) bool {
+// how much of it matched. The error is ErrBusy only, when the check could not run.
+func VerifyPassword(hash, pw string) (bool, error) {
 	if len(pw) > MaxPassword {
-		return false
+		return false, nil
 	}
 	parts := strings.Split(hash, "$")
 	if len(parts) != 6 || parts[1] != "argon2id" {
-		return false
+		return false, nil
 	}
 	var m, t uint32
 	var p uint8
 	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &m, &t, &p); err != nil {
-		return false
+		return false, nil
 	}
 	// Settings from a hash are bounded, so a planted hash cannot make one check take minutes.
 	if m == 0 || m > 1<<20 || t == 0 || t > 10 || p == 0 || p > 16 {
-		return false
+		return false, nil
 	}
 	b64 := base64.RawStdEncoding
 	salt, err := b64.DecodeString(parts[4])
 	if err != nil {
-		return false
+		return false, nil
 	}
 	want, err := b64.DecodeString(parts[5])
 	if err != nil || len(want) == 0 {
-		return false
+		return false, nil
 	}
-	got := argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want)))
-	return subtle.ConstantTimeCompare(got, want) == 1
+	got, err := derive(pw, salt, t, m, p, uint32(len(want)))
+	if err != nil {
+		return false, err
+	}
+	return subtle.ConstantTimeCompare(got, want) == 1, nil
 }
 
 // dummyHash is checked against when a username is unknown, so that an unknown name takes as long
 // as a wrong password and the timing does not tell which names exist.
 var dummyHash, _ = HashPassword("this-password-is-never-used-for-anything")
 
-// VerifyNobody spends the time of one password check.
-func VerifyNobody(pw string) { VerifyPassword(dummyHash, pw) }
+// VerifyNobody spends the time of one password check. The error is ErrBusy only.
+func VerifyNobody(pw string) error {
+	_, err := VerifyPassword(dummyHash, pw)
+	return err
+}
 
 // Random is n random bytes as URL-safe text.
 func Random(n int) string {

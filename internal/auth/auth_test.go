@@ -15,10 +15,18 @@ func TestPasswordHash(t *testing.T) {
 	if !strings.HasPrefix(h, "$argon2id$v=19$m=19456,t=2,p=1$") {
 		t.Fatalf("hash form: %s", h)
 	}
-	if !VerifyPassword(h, "correct horse battery") {
+	verify := func(hash, pw string) bool {
+		t.Helper()
+		ok, err := VerifyPassword(hash, pw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if !verify(h, "correct horse battery") {
 		t.Fatal("the right password does not verify")
 	}
-	if VerifyPassword(h, "correct horse batterY") {
+	if verify(h, "correct horse batterY") {
 		t.Fatal("a wrong password verifies")
 	}
 	h2, _ := HashPassword("correct horse battery")
@@ -26,12 +34,44 @@ func TestPasswordHash(t *testing.T) {
 		t.Fatal("two hashes of one password are the same: no salt")
 	}
 	// A hash with absurd settings is refused, not computed.
-	if VerifyPassword("$argon2id$v=19$m=99999999,t=2,p=1$AAAA$AAAA", "x") {
+	if verify("$argon2id$v=19$m=99999999,t=2,p=1$AAAA$AAAA", "x") {
 		t.Fatal("a planted hash with huge memory was checked")
 	}
-	if VerifyPassword("", "") || VerifyPassword("plain", "plain") {
+	if verify("", "") || verify("plain", "plain") {
 		t.Fatal("a non-hash verifies")
 	}
+}
+
+// The gate lets its places through, keeps its queue waiting, and turns the rest away at once.
+func TestPassGate(t *testing.T) {
+	g := newGate(1, 1)
+	if err := g.enter(); err != nil {
+		t.Fatal(err)
+	}
+	// The second waits for the place.
+	entered := make(chan error, 1)
+	go func() { entered <- g.enter() }()
+	for g.waiting.Load() != 1 {
+		time.Sleep(time.Millisecond)
+	}
+	// The third finds the queue full.
+	start := time.Now()
+	if err := g.enter(); err != ErrBusy {
+		t.Fatalf("a third with the queue full: %v", err)
+	}
+	if time.Since(start) > 100*time.Millisecond {
+		t.Fatal("turning away took long")
+	}
+	select {
+	case <-entered:
+		t.Fatal("the second got in while the place was taken")
+	case <-time.After(50 * time.Millisecond):
+	}
+	g.leave()
+	if err := <-entered; err != nil {
+		t.Fatal(err)
+	}
+	g.leave()
 }
 
 func TestCheckPassword(t *testing.T) {

@@ -188,12 +188,20 @@ func (s *Server) registerAuth(api huma.API) {
 				return nil, tooMany(wait)
 			}
 			u, err := s.store.UserByName(ctx, s.store.Read(), name)
+			right := false
 			if err != nil {
 				// An unknown name costs as much time as a wrong password, so that timing does
 				// not tell which names exist.
-				auth.VerifyNobody(in.Body.Password)
+				if berr := auth.VerifyNobody(in.Body.Password); berr != nil {
+					return nil, busy()
+				}
+			} else {
+				var berr error
+				if right, berr = auth.VerifyPassword(u.PasswordHash, in.Body.Password); berr != nil {
+					return nil, busy()
+				}
 			}
-			if err != nil || !auth.VerifyPassword(u.PasswordHash, in.Body.Password) || u.Disabled {
+			if err != nil || !right || u.Disabled {
 				if wait := s.limiter.Fail(name, ip); wait > 0 {
 					return nil, tooMany(wait)
 				}
@@ -262,7 +270,11 @@ func (s *Server) registerAuth(api huma.API) {
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
-		if !auth.VerifyPassword(u.PasswordHash, in.Body.Current) {
+		right, err := auth.VerifyPassword(u.PasswordHash, in.Body.Current)
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		if !right {
 			return nil, fieldProblem("current", "wrong", "The current password is wrong.")
 		}
 		hash, err := auth.HashPassword(in.Body.New)
@@ -407,6 +419,14 @@ func tooMany(wait time.Duration) *Problem {
 	secs := int(wait.Seconds() + 0.999)
 	p := problem(http.StatusTooManyRequests, "too_many_attempts", "Too many failed sign-ins; try again in "+itoa(secs)+" seconds.")
 	p.retryAfter = secs
+	return p
+}
+
+// busy is the answer when too many password checks wait: the request was not looked at, and
+// can be sent again in a moment.
+func busy() *Problem {
+	p := problem(http.StatusServiceUnavailable, "busy", "The server is checking too many passwords at once; try again in a moment.")
+	p.retryAfter = 1
 	return p
 }
 

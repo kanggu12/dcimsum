@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/kanggu12/dcimsum/examples"
@@ -231,11 +232,22 @@ func maintain(ctx context.Context, st *store.Store, sc *settings.Cache, log *slo
 }
 
 // logRequests logs failed requests at warn and the rest at debug, with how long they took.
+// Requests turned away because the server is busy (503 with Retry-After) come in floods, so
+// they are counted and logged at most once every 10 seconds, with how many there were.
 func logRequests(log *slog.Logger, next http.Handler) http.Handler {
+	var turnedAway, lastNote atomic.Int64
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w, status: 200}
 		next.ServeHTTP(rec, r)
+		if rec.status == http.StatusServiceUnavailable && w.Header().Get("Retry-After") != "" {
+			turnedAway.Add(1)
+			now, last := time.Now().UnixNano(), lastNote.Load()
+			if now-last >= int64(10*time.Second) && lastNote.CompareAndSwap(last, now) {
+				log.Warn("requests turned away while the server was busy", "count", turnedAway.Swap(0), "path", r.URL.Path)
+			}
+			return
+		}
 		level := slog.LevelDebug
 		if rec.status >= 500 {
 			level = slog.LevelWarn
