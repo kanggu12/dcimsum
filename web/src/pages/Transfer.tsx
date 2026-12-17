@@ -1,12 +1,12 @@
 // Import and export: a few tiles, each for one way in or out, and a stepped sheet at the
 // window's edge for the ways in. A spreadsheet goes file, columns, check; a dcimsum file goes
-// file, check. Every import is checked first (a dry run on the server) and stores all or nothing,
+// file, check; a NetBox goes connect, check. Every import is checked first (a dry run on the server) and stores all or nothing,
 // so the last step shows exactly what was or would be done, row by row where something is wrong.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Download, FileUp } from "lucide-react";
+import { Check, Download, FileUp, Network } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
-import { api, call, type S } from "../api/client";
+import { ApiError, api, call, type S } from "../api/client";
 import { PageHead, useProblemText } from "../components/Bits";
 import { Combo, Field, Segmented, Toggle } from "../components/Fields";
 import { can } from "../components/Header";
@@ -22,7 +22,7 @@ const entities = ["site", "room", "room_object", "role", "rack", "credential", "
 
 export default function Transfer({ me }: { me: S["Me"] }) {
   const { t } = useT();
-  const [open, setOpen] = useState<"" | "sheet" | "file">("");
+  const [open, setOpen] = useState<"" | "sheet" | "file" | "netbox">("");
   const admin = can(me, "admin");
   return (
     <>
@@ -49,10 +49,19 @@ export default function Transfer({ me }: { me: S["Me"] }) {
             </button>
           </Tile>
         )}
+        {admin && (
+          <Tile title={t("transfer.netbox.title")} body={t("transfer.netbox.body")}>
+            <button className="btn" onClick={() => setOpen("netbox")}>
+              <Network size={15} />
+              {t("transfer.netbox.open")}
+            </button>
+          </Tile>
+        )}
         {admin && <ExampleTile />}
       </div>
       {open === "sheet" && <SheetImport onClose={() => setOpen("")} />}
       {open === "file" && <FileImport onClose={() => setOpen("")} />}
+      {open === "netbox" && <NetBoxImport onClose={() => setOpen("")} />}
     </>
   );
 }
@@ -642,6 +651,163 @@ function FileImport({ onClose }: { onClose: () => void }) {
             </div>
           )}
           {result ? <Outcome result={result} /> : <p className="text-ink-2">{t("transfer.check.lead")}</p>}
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+// A NetBox, read once over its API. The token stays in this sheet: it goes with each read and is
+// gone when the sheet closes. Every check reads NetBox again, so what is imported is what was
+// just checked.
+function NetBoxImport({ onClose }: { onClose: () => void }) {
+  const { t } = useT();
+  const qc = useQueryClient();
+  const problem = useProblemText();
+  const [step, setStep] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [url, setUrl] = useState("");
+  const [token, setToken] = useState("");
+  const [insecure, setInsecure] = useState(false);
+  const [mode, setMode] = useState<Mode>("create");
+  const [missing, setMissing] = useState(false);
+  const [skip, setSkip] = useState(false);
+  const [out, setOut] = useState<S["NetBoxResult"] | null>(null);
+  const [checked, setChecked] = useState(false);
+
+  const run = async (dry: boolean) => {
+    setBusy(true);
+    setError("");
+    setFields({});
+    try {
+      const res = await call(
+        api.POST("/import/netbox", {
+          body: { url: url.trim(), token: token.trim(), insecure_tls: insecure, mode, dry_run: dry, create_missing: missing, skip_problems: skip },
+        }),
+      );
+      setOut(res);
+      setChecked(dry && (res.result?.problems.length ?? 0) === 0);
+      setStep(res.result?.applied ? 2 : 1);
+      if (res.result?.applied) await qc.invalidateQueries();
+    } catch (e) {
+      // A wrong address or token is said under its field, on the first step.
+      const f = e instanceof ApiError ? (e.problem.fields ?? []) : [];
+      const at = Object.fromEntries(f.filter((x) => x.field === "url" || x.field === "token").map((x) => [x.field, x.message]));
+      if (Object.keys(at).length) {
+        setFields(at);
+        setStep(0);
+      } else setError(problem(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const again = () => setChecked(false);
+  // What NetBox has, by kind, for the line under the steps.
+  const has = out
+    ? (
+        [
+          ["sites", "sites"],
+          ["locations", "rooms"],
+          ["racks", "racks"],
+          ["devices", "devices"],
+          ["cables", "cables"],
+          ["prefixes", "prefixes"],
+          ["ip_addresses", "addresses"],
+        ] as const
+      )
+        .filter(([k]) => (out.read[k] ?? 0) > 0)
+        .map(([k, w]) => t(`transfer.holds.${w}`, { n: out.read[k] ?? 0 }))
+        .join(", ")
+    : "";
+  const footer =
+    step === 0 ? (
+      <button className="btn btn-primary" disabled={busy || !url.trim() || !token.trim()} onClick={() => run(true)}>
+        {t("transfer.netbox.read")}
+      </button>
+    ) : step === 1 ? (
+      <>
+        <button className="btn" disabled={busy} onClick={() => setStep(0)}>
+          {t("action.back")}
+        </button>
+        <button className="btn" disabled={busy} onClick={() => run(true)}>
+          {t("transfer.check")}
+        </button>
+        <button className="btn btn-primary" disabled={busy || !checked} onClick={() => run(false)}>
+          {t("transfer.import")}
+        </button>
+      </>
+    ) : (
+      <button className="btn btn-primary" onClick={onClose}>
+        {t("action.done")}
+      </button>
+    );
+  return (
+    <Sheet title={t("transfer.netbox.title")} subtitle={step > 0 ? url : undefined} onClose={onClose} footer={footer}>
+      <Steps names={[t("transfer.step.connect"), t("transfer.step.check")]} at={step} />
+      {step === 0 && (
+        <div className="flex flex-col gap-5">
+          <Field label={t("transfer.netbox.url")} hint={t("transfer.netbox.url.hint")} error={fields.url}>
+            {(id) => (
+              <input
+                id={id}
+                className="field mono"
+                type="url"
+                spellCheck={false}
+                placeholder="https://netbox.example.net"
+                value={url}
+                autoFocus
+                aria-invalid={!!fields.url}
+                onChange={(e) => setUrl(e.target.value)}
+              />
+            )}
+          </Field>
+          <Field label={t("transfer.netbox.token")} hint={t("transfer.netbox.token.hint")} error={fields.token}>
+            {(id) => <input id={id} className="field mono" type="password" autoComplete="off" aria-invalid={!!fields.token} value={token} onChange={(e) => setToken(e.target.value)} />}
+          </Field>
+          <Toggle checked={insecure} onChange={setInsecure} label={t("transfer.netbox.insecure")} />
+        </div>
+      )}
+      {step >= 1 && out && (
+        <div className="flex flex-col gap-5">
+          <p className="text-ink-2">{t("transfer.netbox.has", { version: out.netbox_version, what: has || t("transfer.netbox.empty") })}</p>
+          {step === 1 && (
+            <>
+              <Options mode={mode} setMode={(m) => (setMode(m), again())} missing={missing} setMissing={(v) => (setMissing(v), again())} />
+              <Toggle checked={skip} onChange={(v) => (setSkip(v), again())} label={t("transfer.netbox.skip")} />
+            </>
+          )}
+          {out.result && <Outcome result={out.result} />}
+          {out.left_out.length > 0 && (
+            <details className="flex flex-col gap-2">
+              <summary className="cursor-pointer text-ink-2">{t("transfer.netbox.left_out", { n: out.left_out.length })}</summary>
+              <div className="mt-2">
+                <Problems problems={out.left_out} />
+              </div>
+            </details>
+          )}
+          {out.notes.length > 0 && (
+            <details>
+              <summary className="cursor-pointer text-ink-2">{t("transfer.netbox.notes", { n: out.notes.length })}</summary>
+              <table className="table mt-2">
+                <tbody>
+                  {out.notes.map((n, i) => (
+                    <tr key={i} className="[&>td]:py-1.5 [&>td]:break-words [&>td]:whitespace-normal">
+                      <td className="w-[34%] align-top">{n.key}</td>
+                      <td className="mono align-top text-xs text-ink-2">{n.message}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
+          )}
+        </div>
+      )}
+      {busy && <p className="mt-4 text-ink-2">{t("transfer.netbox.reading")}</p>}
+      {error && (
+        <div className="error-text mt-4" role="alert">
+          {error}
         </div>
       )}
     </Sheet>

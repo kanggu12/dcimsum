@@ -58,4 +58,48 @@ export async function run({ page, base, width, ko, shot }) {
   await page.locator("aside .dot, aside [role=alert]").first().waitFor();
   await shot("import-file");
   await page.keyboard.press("Escape");
+
+  // A NetBox: the page's server has none to reach, so the answer is made up here, in the shape
+  // the server gives, and the browser receives it in place of a real read.
+  let reads = 0;
+  await page.route(/\/api\/v1\/import\/netbox$/, (route) => {
+    reads++;
+    const body = JSON.parse(route.request().postData() || "{}");
+    const skip = !!body.skip_problems;
+    const problems = [
+      { entity: "device", key: "device (no name) (id 51)", field: "name", code: "required", message: "NetBox has no name for this device" },
+      { entity: "cable", key: "cable #12 (id 12)", code: "invalid", message: "one end is a circuit termination, which dcimsum does not keep" },
+    ];
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        netbox_version: "4.7.7",
+        read: { sites: 3, locations: 4, racks: 12, device_roles: 6, device_types: 9, devices: 64, cables: 80, prefixes: 14, ip_addresses: 120 },
+        left_out: skip ? problems : [],
+        notes: [{ key: "device lab-shelf01 (id 77)", message: "it sits at unit 2.5, so it takes units 2 and 3" }],
+        result: {
+          applied: false,
+          dry_run: true,
+          counts: { site: { created: 3 }, room: { created: 4 }, rack: { created: 12 }, device: { created: skip ? 63 : 64 }, cable: { created: skip ? 79 : 80 } },
+          problems: skip ? [] : problems,
+        },
+      }),
+    });
+  });
+  await page.getByRole("button", { name: ko ? "NetBox 읽기" : "Read a NetBox" }).click();
+  await page.getByLabel(ko ? "주소" : "Address").fill("https://netbox.example.net");
+  await page.getByLabel(ko ? "API 토큰" : "API token").fill("nbt_example");
+  await shot("import-netbox");
+  await page.getByRole("button", { name: ko ? "읽기" : "Read", exact: true }).click();
+  await page.locator("aside .dot").first().waitFor();
+  await shot("import-netbox-problems");
+  await page.getByRole("switch").nth(1).click();
+  await page.getByRole("button", { name: ko ? "확인" : "Check" }).click();
+  await page.waitForTimeout(300);
+  await page.locator("aside summary").first().click();
+  await shot("import-netbox-ready");
+  await page.keyboard.press("Escape");
+  await page.unroute(/\/api\/v1\/import\/netbox$/);
+  if (reads !== 2) throw new Error(`NetBox read ${reads} times, not 2`);
 }
