@@ -1,0 +1,185 @@
+package collect
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
+)
+
+// sshTarget is a device's SSH target and the credentials it uses: the device's own, then one
+// per hop of its access path.
+type sshTarget struct {
+	target SSHTarget
+	// credential is the device's SSH credential; hopCredentials are the hops', in order.
+	credential     int64
+	hopCredentials []int64
+}
+
+// bmcTarget is a device's BMC target and its credential.
+type bmcTarget struct {
+	target         BMCTarget
+	credential     int64
+	hopCredentials []int64
+}
+
+// open reads a credential and its secret for a purpose. A credential of the wrong kind, without
+// a username or without a secret is a gap in the configuration, said in words a page can show.
+func (m *Manager) open(ctx context.Context, id int64, kinds ...string) (*model.Credential, Auth, error) {
+	q := m.store.Read()
+	c, err := m.store.GetCredential(ctx, q, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, Auth{}, Errorf(NotConfigured, "credential %d does not exist", id)
+	}
+	if err != nil {
+		return nil, Auth{}, &Error{Class: Internal, Detail: "reading a credential", Err: err}
+	}
+	ok := false
+	for _, k := range kinds {
+		ok = ok || c.Kind == k
+	}
+	if !ok {
+		return nil, Auth{}, Errorf(NotConfigured, "credential %s is a %s credential, not %s", c.Name, c.Kind, strings.Join(kinds, " or "))
+	}
+	if c.Username == "" {
+		return nil, Auth{}, Errorf(NotConfigured, "credential %s has no username", c.Name)
+	}
+	sealed, err := m.store.CredentialSecret(ctx, q, id)
+	if err != nil {
+		return nil, Auth{}, &Error{Class: Internal, Detail: "reading a credential's secret", Err: err}
+	}
+	sec, err := m.vault.OpenSecret(id, sealed)
+	if err != nil {
+		// Sealed with another key (a database moved without its key file): nothing collection
+		// can fix, and not the device's fault.
+		return nil, Auth{}, &Error{Class: Internal, Detail: "credential " + c.Name + " cannot be opened", Err: err}
+	}
+	if sec.Secret == "" {
+		return nil, Auth{}, Errorf(NotConfigured, "credential %s has no secret", c.Name)
+	}
+	a := Auth{Username: c.Username}
+	if c.Kind == "ssh_key" {
+		a.PrivateKey = []byte(sec.Secret)
+		if sec.Passphrase != "" {
+			a.Passphrase = []byte(sec.Passphrase)
+		}
+	} else {
+		a.Password = sec.Secret
+	}
+	return c, a, nil
+}
+
+// hops reads an access path's hosts with their credentials.
+func (m *Manager) hops(ctx context.Context, pathID int64) ([]Hop, []int64, error) {
+	p, err := m.store.GetAccessPath(ctx, m.store.Read(), pathID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil, Errorf(NotConfigured, "access path %d does not exist", pathID)
+	}
+	if err != nil {
+		return nil, nil, &Error{Class: Internal, Detail: "reading an access path", Err: err}
+	}
+	if len(p.Hops) == 0 {
+		return nil, nil, Errorf(NotConfigured, "access path %s has no hosts", p.Name)
+	}
+	var hops []Hop
+	var creds []int64
+	for i, h := range p.Hops {
+		_, a, err := m.open(ctx, h.CredentialID, "ssh_password", "ssh_key")
+		if err != nil {
+			// Say which host of the path lacks what.
+			var e *Error
+			if errors.As(err, &e) {
+				e.Detail = "access path " + p.Name + ", host " + h.Host + ": " + e.Detail
+			}
+			return nil, nil, &HopError{Hop: i, Address: h.Host, Err: err}
+		}
+		port := int(h.Port)
+		if port == 0 {
+			port = 22
+		}
+		hops = append(hops, Hop{Address: h.Host, Port: port, Auth: a})
+		creds = append(creds, h.CredentialID)
+	}
+	return hops, creds, nil
+}
+
+// resolveSSH works out how to reach a device over SSH: its address and port, the hosts to go
+// through, and the credential with its sudo mode.
+func (m *Manager) resolveSSH(ctx context.Context, d *model.Device) (*sshTarget, error) {
+	if d.HostIP == nil || strings.TrimSpace(*d.HostIP) == "" {
+		return nil, Errorf(NotConfigured, "%s has no host_ip to connect to", d.Name)
+	}
+	creds, err := m.store.ResolveCredentials(ctx, m.store.Read(), d.ID)
+	if err != nil {
+		return nil, &Error{Class: Internal, Detail: "resolving credentials", Err: err}
+	}
+	rc, ok := creds["ssh"]
+	if !ok {
+		return nil, Errorf(NotConfigured, "%s has no SSH credential: give it one, or add a rule that matches it", d.Name)
+	}
+	c, a, err := m.open(ctx, rc.CredentialID, "ssh_password", "ssh_key")
+	if err != nil {
+		return nil, err
+	}
+	port := int(d.SSHPort)
+	if port == 0 {
+		port = 22
+	}
+	t := &sshTarget{credential: rc.CredentialID}
+	t.target = SSHTarget{DeviceID: d.ID, Name: d.Name, Address: strings.TrimSpace(*d.HostIP), Port: port, Auth: a, Sudo: c.Sudo}
+	if t.target.Sudo == "" {
+		t.target.Sudo = "none"
+	}
+	if d.AccessPathID != nil {
+		t.target.Hops, t.hopCredentials, err = m.hops(ctx, *d.AccessPathID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return t, nil
+}
+
+// resolveBMC works out how to reach a device's BMC.
+func (m *Manager) resolveBMC(ctx context.Context, d *model.Device) (*bmcTarget, error) {
+	if d.BMCAddress == nil || strings.TrimSpace(*d.BMCAddress) == "" {
+		return nil, Errorf(NotConfigured, "%s has no bmc_address", d.Name)
+	}
+	creds, err := m.store.ResolveCredentials(ctx, m.store.Read(), d.ID)
+	if err != nil {
+		return nil, &Error{Class: Internal, Detail: "resolving credentials", Err: err}
+	}
+	rc, ok := creds["bmc"]
+	if !ok {
+		return nil, Errorf(NotConfigured, "%s has no BMC credential: give it one, or add a rule that matches it", d.Name)
+	}
+	_, a, err := m.open(ctx, rc.CredentialID, "bmc")
+	if err != nil {
+		return nil, err
+	}
+	protocol := d.BMCProtocol
+	if protocol == "" {
+		protocol = "auto"
+	}
+	tls := d.BMCTLS
+	if tls == "" {
+		tls = "pin"
+	}
+	t := &bmcTarget{credential: rc.CredentialID}
+	t.target = BMCTarget{DeviceID: d.ID, Name: d.Name, Address: strings.TrimSpace(*d.BMCAddress), Protocol: protocol, TLS: tls,
+		Username: a.Username, Password: a.Password, Pins: m.pins}
+	if d.BMCAccessPathID != nil {
+		hops, creds, err := m.hops(ctx, *d.BMCAccessPathID)
+		if err != nil {
+			return nil, err
+		}
+		tun, ok := m.ssh.(Tunneler)
+		if !ok {
+			return nil, Errorf(NotConfigured, "%s's BMC is behind jump hosts, and this server has no SSH side to go through them", d.Name)
+		}
+		t.target.Dial = tun.Dialer(hops, m.keys)
+		t.hopCredentials = creds
+	}
+	return t, nil
+}

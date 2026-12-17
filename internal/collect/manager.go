@@ -1,0 +1,634 @@
+package collect
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"hash/fnv"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/kanggu12/dcimsum/internal/events"
+	"github.com/kanggu12/dcimsum/internal/facts"
+	"github.com/kanggu12/dcimsum/internal/jobs"
+	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/vault"
+)
+
+// Settings the manager reads, with their defaults. They are read again at every use, so a
+// change on the settings page takes effect without a restart.
+const (
+	// SettingSSHInterval is the minutes between SSH collections of a device that does not set
+	// its own collect_interval_min.
+	SettingSSHInterval = "collect.ssh_interval_min"
+	// SettingBMCStatusInterval is the minutes between reads of BMC power state and sensors.
+	SettingBMCStatusInterval = "collect.bmc_status_interval_min"
+	// SettingBMCFullInterval is the minutes between full BMC reads (inventory, firmware, log).
+	SettingBMCFullInterval = "collect.bmc_full_interval_min"
+	// SettingSSHConcurrency and SettingBMCConcurrency are how many devices are collected from
+	// at once, over all jobs and the schedule.
+	SettingSSHConcurrency = "collect.ssh_concurrency"
+	SettingBMCConcurrency = "collect.bmc_concurrency"
+	// SettingTimeout is the seconds one device's run may take, all of it.
+	SettingTimeout = "collect.timeout_sec"
+)
+
+// Defaults of the settings.
+const (
+	DefaultSSHInterval       = 360
+	DefaultBMCStatusInterval = 5
+	DefaultBMCFullInterval   = 1440
+	DefaultSSHConcurrency    = 16
+	DefaultBMCConcurrency    = 32
+	DefaultTimeout           = 90
+)
+
+// AuthStrikes is how many auth failures in a row pause a device and credential. A device that
+// keeps refusing a credential would otherwise be asked every few minutes for ever, and the
+// account locked by the device's own rules (pam_faillock, a BMC's lockout).
+const AuthStrikes = 3
+
+// Outcomes of a run as the store keeps them, and "skipped" for a run that was not started.
+const (
+	OutcomeOK      = "ok"
+	OutcomePartial = "partial"
+	OutcomeFailed  = "failed"
+	OutcomeSkipped = "skipped"
+)
+
+// Sources a run can be asked for.
+const (
+	SourceSSH = "ssh"
+	SourceBMC = "bmc"
+)
+
+// Manager decides what to collect when, runs it, and stores what it saw.
+type Manager struct {
+	store   *store.Store
+	vault   *vault.Vault
+	jobs    *jobs.Manager
+	events  *events.Broker
+	ssh     SSHCollector
+	bmc     BMCReader
+	setting func(key string, def int) int
+	keys    *HostKeyStore
+	pins    *TLSPinStore
+	log     *slog.Logger
+
+	sshLimit *limiter
+	bmcLimit *limiter
+	// tick is how often the schedule is looked at; now is the clock. Tests change both.
+	tick time.Duration
+	now  func() time.Time
+
+	mu sync.Mutex
+	// running are the runs going on, by device and source; the channel closes when it ends.
+	running map[runKey]chan struct{}
+	// started is when the schedule last started a run, so that a device whose runs fail before
+	// they are stored is not started again at every tick.
+	started map[runKey]time.Time
+	// lastFull is when a device's BMC was last read in full.
+	lastFull map[int64]time.Time
+	// strikes are auth failures in a row; paused are the pairs that reached AuthStrikes.
+	strikes map[pair]int
+	paused  map[pair]bool
+
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+}
+
+// runKey is a device and a source: never two runs of the same at once.
+type runKey struct {
+	device int64
+	source string
+}
+
+// pair is a device and a credential it signs in with.
+type pair struct {
+	device, credential int64
+}
+
+// New makes a manager. settings gives a setting's value, or def when it is not set; nil uses
+// the defaults. ssh or bmc may be nil when this build cannot collect that way.
+func New(s *store.Store, v *vault.Vault, j *jobs.Manager, ev *events.Broker, ssh SSHCollector, bmc BMCReader, settings func(key string, def int) int) *Manager {
+	if settings == nil {
+		settings = func(_ string, def int) int { return def }
+	}
+	return &Manager{
+		store: s, vault: v, jobs: j, events: ev, ssh: ssh, bmc: bmc, setting: settings,
+		keys: NewHostKeys(s), pins: NewTLSPins(s), log: slog.Default(),
+		sshLimit: newLimiter(), bmcLimit: newLimiter(),
+		tick: 30 * time.Second, now: time.Now,
+		running: map[runKey]chan struct{}{}, started: map[runKey]time.Time{}, lastFull: map[int64]time.Time{},
+		strikes: map[pair]int{}, paused: map[pair]bool{},
+	}
+}
+
+// HostKeys is the host key check the manager uses, for the SSH side's other users.
+func (m *Manager) HostKeys() *HostKeyStore { return m.keys }
+
+// TLSPins is the certificate check the manager uses.
+func (m *Manager) TLSPins() *TLSPinStore { return m.pins }
+
+// Start starts the schedule. Stop ends it and waits for the runs it started.
+func (m *Manager) Start(ctx context.Context) {
+	ctx, m.cancel = context.WithCancel(ctx)
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		t := time.NewTicker(m.tick)
+		defer t.Stop()
+		for {
+			m.schedule(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
+}
+
+// Stop ends the schedule and waits for its runs to be stored.
+func (m *Manager) Stop() {
+	if m.cancel != nil {
+		m.cancel()
+	}
+	m.wg.Wait()
+}
+
+// minutes is a setting in minutes as a duration, at least one minute.
+func (m *Manager) minutes(key string, def int) time.Duration {
+	return time.Duration(max(m.setting(key, def), 1)) * time.Minute
+}
+
+// sshInterval is a device's time between SSH runs.
+func (m *Manager) sshInterval(d *model.Device) time.Duration {
+	if d.CollectIntervalMin != nil && *d.CollectIntervalMin > 0 {
+		return time.Duration(*d.CollectIntervalMin) * time.Minute
+	}
+	return m.minutes(SettingSSHInterval, DefaultSSHInterval)
+}
+
+// schedule starts the runs that are due.
+func (m *Manager) schedule(ctx context.Context) {
+	devs, _, err := m.store.ListDevices(ctx, m.store.Read(), store.DeviceFilter{})
+	if err != nil {
+		if ctx.Err() == nil {
+			m.log.Error("listing devices to collect", "error", err)
+		}
+		return
+	}
+	now := m.now()
+	for i := range devs {
+		d := &devs[i]
+		// A planned device is not there yet; a device with collection off is left alone.
+		if !d.CollectEnabled || d.Status == "planned" {
+			continue
+		}
+		if d.HostIP != nil && *d.HostIP != "" && m.due(runKey{d.ID, SourceSSH}, d.Observed.LastSSHAt, m.sshInterval(d), now) {
+			m.launch(ctx, d.ID, SourceSSH, false, now)
+		}
+		if d.BMCAddress != nil && *d.BMCAddress != "" && d.BMCProtocol != "none" && m.bmc != nil {
+			full := m.fullDue(d, now)
+			if full || m.due(runKey{d.ID, SourceBMC}, d.Observed.LastBMCAt, m.minutes(SettingBMCStatusInterval, DefaultBMCStatusInterval), now) {
+				m.launch(ctx, d.ID, SourceBMC, full, now)
+			}
+		}
+	}
+}
+
+// due tells whether a run is due: none is going on, and the last one (stored, or started by the
+// schedule) is an interval ago.
+func (m *Manager) due(k runKey, lastStored *model.Millis, interval time.Duration, now time.Time) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, busy := m.running[k]; busy {
+		return false
+	}
+	last := m.started[k]
+	if lastStored != nil && lastStored.Time().After(last) {
+		last = lastStored.Time()
+	}
+	return last.IsZero() || now.Sub(last) >= interval
+}
+
+// fullDue tells whether a device's BMC is due a full read. After a start nothing says when the
+// last one was: a device never read is read in full now, the others at a point of the interval
+// that their id gives, so that a restart does not read every BMC in full at once.
+func (m *Manager) fullDue(d *model.Device, now time.Time) bool {
+	interval := m.minutes(SettingBMCFullInterval, DefaultBMCFullInterval)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, busy := m.running[runKey{d.ID, SourceBMC}]; busy {
+		return false
+	}
+	last, ok := m.lastFull[d.ID]
+	if !ok {
+		if d.Observed.LastBMCAt == nil {
+			return true
+		}
+		h := fnv.New64a()
+		fmt.Fprint(h, d.ID)
+		last = now.Add(-time.Duration(h.Sum64() % uint64(interval)))
+		m.lastFull[d.ID] = last
+	}
+	return now.Sub(last) >= interval
+}
+
+// launch starts a scheduled run in the background.
+func (m *Manager) launch(ctx context.Context, id int64, source string, full bool, now time.Time) {
+	m.mu.Lock()
+	m.started[runKey{id, source}] = now
+	if full {
+		m.lastFull[id] = now
+	}
+	m.mu.Unlock()
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		m.collectOne(ctx, id, source, full, nil, false)
+	}()
+}
+
+// CollectNow collects from devices now, as a job, and returns the job's id. sources are "ssh"
+// and "bmc", both when empty. Asking again is how a person says a credential was fixed: the
+// device's paused credentials and the SSH side's remembered failures are forgotten first.
+func (m *Manager) CollectNow(ctx context.Context, deviceIDs []int64, sources []string, userID *int64, actor string) (int64, error) {
+	if len(sources) == 0 {
+		sources = []string{SourceSSH, SourceBMC}
+	}
+	seenSource := map[string]bool{}
+	var srcs []string
+	for _, s := range sources {
+		if s != SourceSSH && s != SourceBMC {
+			return 0, fmt.Errorf("collect: unknown source %q", s)
+		}
+		if !seenSource[s] {
+			seenSource[s] = true
+			srcs = append(srcs, s)
+		}
+	}
+	seen := map[int64]bool{}
+	var ids []int64
+	for _, id := range deviceIDs {
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return 0, errors.New("collect: no devices")
+	}
+	m.mu.Lock()
+	for p := range m.strikes {
+		if seen[p.device] {
+			delete(m.strikes, p)
+			delete(m.paused, p)
+		}
+	}
+	m.mu.Unlock()
+	if f, ok := m.ssh.(FailureForgetter); ok && seenSource[SourceSSH] {
+		f.ForgetFailures()
+	}
+	spec := jobs.Spec{Kind: "collect", UserID: userID, Actor: actor, Total: int64(len(ids)),
+		Params: map[string]any{"devices": ids, "sources": srcs}}
+	return m.jobs.Start(ctx, spec, func(ctx context.Context, j *jobs.Job) (any, error) {
+		var mu sync.Mutex
+		counts := map[string]int{OutcomeOK: 0, OutcomePartial: 0, OutcomeFailed: 0, OutcomeSkipped: 0}
+		var wg sync.WaitGroup
+		for _, id := range ids {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				failed := false
+				for _, s := range srcs {
+					// The BMC is read in full: a person asking wants everything.
+					out := m.collectOne(ctx, id, s, true, &j.ID, true)
+					failed = failed || out == OutcomeFailed
+					mu.Lock()
+					counts[out]++
+					mu.Unlock()
+				}
+				j.Step(failed)
+			}()
+		}
+		wg.Wait()
+		return counts, nil
+	})
+}
+
+// claim marks a run of a device and source as going on. wait says to wait for one going on to
+// end (a person asked); otherwise a busy device is skipped (the schedule will come back).
+func (m *Manager) claim(ctx context.Context, k runKey, wait bool) (func(), bool) {
+	for {
+		m.mu.Lock()
+		busy, ok := m.running[k]
+		if !ok {
+			done := make(chan struct{})
+			m.running[k] = done
+			m.mu.Unlock()
+			return func() {
+				m.mu.Lock()
+				delete(m.running, k)
+				m.mu.Unlock()
+				close(done)
+			}, true
+		}
+		m.mu.Unlock()
+		if !wait {
+			return nil, false
+		}
+		select {
+		case <-busy:
+		case <-ctx.Done():
+			return nil, false
+		}
+	}
+}
+
+// collectOne runs one source on one device and stores what it saw.
+func (m *Manager) collectOne(ctx context.Context, id int64, source string, full bool, jobID *int64, manual bool) string {
+	release, ok := m.claim(ctx, runKey{id, source}, manual)
+	if !ok {
+		return OutcomeSkipped
+	}
+	defer release()
+	lim, def, key := m.sshLimit, DefaultSSHConcurrency, SettingSSHConcurrency
+	if source == SourceBMC {
+		lim, def, key = m.bmcLimit, DefaultBMCConcurrency, SettingBMCConcurrency
+	}
+	if err := lim.acquire(ctx, func() int { return m.setting(key, def) }); err != nil {
+		return OutcomeSkipped
+	}
+	defer lim.release()
+	d, err := m.store.GetDevice(ctx, m.store.Read(), id)
+	if err != nil {
+		// Deleted since it was asked for: nothing to run, nowhere to store a run.
+		if !errors.Is(err, store.ErrNotFound) && ctx.Err() == nil {
+			m.log.Error("reading a device to collect", "device", id, "error", err)
+		}
+		return OutcomeFailed
+	}
+	if source == SourceSSH {
+		return m.runSSH(ctx, d, jobID, manual)
+	}
+	return m.runBMC(ctx, d, full, jobID, manual)
+}
+
+// budget is the context one device's run gets.
+func (m *Manager) budget(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, time.Duration(max(m.setting(SettingTimeout, DefaultTimeout), 1))*time.Second)
+}
+
+// isPaused tells whether a device signs in with a paused credential.
+func (m *Manager) isPaused(device, cred int64, hops []int64) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.paused[pair{device, cred}] {
+		return true
+	}
+	for _, h := range hops {
+		if m.paused[pair{device, h}] {
+			return true
+		}
+	}
+	return false
+}
+
+// countAuth keeps the auth failures in a row. A run that signed in clears them; a device that
+// could not be reached says nothing about its credential, so it neither counts nor clears.
+func (m *Manager) countAuth(device int64, err error, signedIn bool, cred int64, hops []int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if signedIn {
+		delete(m.strikes, pair{device, cred})
+		delete(m.paused, pair{device, cred})
+		for _, h := range hops {
+			delete(m.strikes, pair{device, h})
+			delete(m.paused, pair{device, h})
+		}
+		return
+	}
+	if ClassOf(err) != AuthFailed {
+		return
+	}
+	// The credential that was refused: a jump host's, or the device's own.
+	who := cred
+	var he *HopError
+	if errors.As(err, &he) && he.Hop >= 0 && he.Hop < len(hops) {
+		who = hops[he.Hop]
+	}
+	p := pair{device, who}
+	m.strikes[p]++
+	if m.strikes[p] >= AuthStrikes {
+		m.paused[p] = true
+		m.log.Warn("a credential is paused for a device after repeated auth failures", "device", device, "credential", who, "failures", m.strikes[p])
+	}
+}
+
+// judge turns what a run returned into its outcome and what to store. A run that returned
+// facts and an error (a timeout halfway) is partial: its facts are stored, and those it did not
+// get to are kept as they were.
+func judge(res *Result, err error, source string, keepOthers bool) (string, *store.Observation) {
+	if res == nil {
+		return OutcomeFailed, nil
+	}
+	outcome := OutcomeOK
+	if err != nil || res.Partial {
+		outcome = OutcomePartial
+	}
+	obs := &store.Observation{
+		Facts: res.Facts, Missing: res.Missing,
+		// A status read of a BMC does not read the inventory; marking it partial keeps the
+		// inventory's facts, which a complete run would delete as not seen.
+		Partial:   res.Partial || err != nil || keepOthers,
+		Owned:     func(k string) bool { return facts.OwnedBy(source, k) },
+		Addresses: res.Addresses, Neighbors: res.Neighbors, Raw: res.Raw, SudoUsed: res.SudoUsed,
+	}
+	return outcome, obs
+}
+
+// startRun opens a run.
+func (m *Manager) startRun(ctx context.Context, device int64, source string, jobID *int64) (int64, error) {
+	var id int64
+	err := m.store.Write(ctx, func(tx *sql.Tx) (err error) {
+		id, err = m.store.StartRun(ctx, tx, device, source, jobID)
+		return err
+	})
+	return id, err
+}
+
+// finish stores a run's end, notes the credentials as used when the run signed in, and tells
+// the pages. It is written even when the run's context was canceled: a run is never left open.
+func (m *Manager) finish(ctx context.Context, runID, device int64, source string, obs *store.Observation, outcome string, err error, start time.Time, used []int64) {
+	ctx = context.WithoutCancel(ctx)
+	class, detail := "", ""
+	if err != nil {
+		class, detail = ClassOf(err), err.Error()
+	}
+	werr := m.store.Write(ctx, func(tx *sql.Tx) error {
+		if err := m.store.FinishRun(ctx, tx, runID, device, source, obs, outcome, class, detail, time.Since(start).Milliseconds()); err != nil {
+			return err
+		}
+		for _, c := range used {
+			if err := m.store.TouchCredential(ctx, tx, c); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if werr != nil {
+		m.log.Error("storing a run", "device", device, "source", source, "error", werr)
+	}
+	if m.events != nil {
+		m.events.Changed("device", device)
+	}
+}
+
+// runSSH collects from a device over SSH.
+func (m *Manager) runSSH(ctx context.Context, d *model.Device, jobID *int64, manual bool) string {
+	start := time.Now()
+	t, rerr := m.resolveSSH(ctx, d)
+	if rerr == nil && !manual && m.isPaused(d.ID, t.credential, t.hopCredentials) {
+		return OutcomeSkipped
+	}
+	runID, err := m.startRun(ctx, d.ID, SourceSSH, jobID)
+	if err != nil {
+		m.log.Error("opening a run", "device", d.ID, "error", err)
+		return OutcomeFailed
+	}
+	if rerr == nil && m.ssh == nil {
+		rerr = Errorf(Unsupported, "this server cannot collect over SSH")
+	}
+	if rerr != nil {
+		m.finish(ctx, runID, d.ID, SourceSSH, nil, OutcomeFailed, rerr, start, nil)
+		return OutcomeFailed
+	}
+	rctx, cancel := m.budget(ctx)
+	res, cerr := m.ssh.Collect(rctx, t.target, m.keys)
+	cancel()
+	outcome, obs := judge(res, cerr, SourceSSH, false)
+	signedIn := res != nil
+	var used []int64
+	if signedIn {
+		used = append([]int64{t.credential}, t.hopCredentials...)
+	}
+	m.countAuth(d.ID, cerr, signedIn, t.credential, t.hopCredentials)
+	m.finish(ctx, runID, d.ID, SourceSSH, obs, outcome, cerr, start, used)
+	return outcome
+}
+
+// runBMC reads a device's BMC. With bmc_protocol auto the reader says which protocol answered,
+// and the run is opened under it once it is known.
+func (m *Manager) runBMC(ctx context.Context, d *model.Device, full bool, jobID *int64, manual bool) string {
+	if d.BMCProtocol == "none" {
+		return OutcomeSkipped
+	}
+	start := time.Now()
+	t, rerr := m.resolveBMC(ctx, d)
+	if rerr == nil && !manual && m.isPaused(d.ID, t.credential, t.hopCredentials) {
+		return OutcomeSkipped
+	}
+	if rerr == nil && m.bmc == nil {
+		rerr = Errorf(Unsupported, "this server cannot read BMCs")
+	}
+	source := ""
+	if d.BMCProtocol == "redfish" || d.BMCProtocol == "ipmi" {
+		source = d.BMCProtocol
+	}
+	var runID int64
+	open := func(src string) bool {
+		id, err := m.startRun(ctx, d.ID, src, jobID)
+		if err != nil {
+			m.log.Error("opening a run", "device", d.ID, "error", err)
+			return false
+		}
+		runID = id
+		return true
+	}
+	if source != "" && !open(source) {
+		return OutcomeFailed
+	}
+	if rerr != nil {
+		// With auto and nothing read, the run goes under Redfish, which auto tries first.
+		if source == "" && !open("redfish") {
+			return OutcomeFailed
+		}
+		m.finish(ctx, runID, d.ID, sourceOr(source), nil, OutcomeFailed, rerr, start, nil)
+		return OutcomeFailed
+	}
+	scope := Status
+	if full {
+		scope = Full
+	}
+	rctx, cancel := m.budget(ctx)
+	got, res, err := m.bmc.Read(rctx, t.target, scope)
+	cancel()
+	if source == "" {
+		source = sourceOr(got)
+		if !open(source) {
+			return OutcomeFailed
+		}
+	}
+	outcome, obs := judge(res, err, SourceBMC, !full)
+	signedIn := res != nil
+	var used []int64
+	if signedIn {
+		used = append([]int64{t.credential}, t.hopCredentials...)
+	}
+	m.countAuth(d.ID, err, signedIn, t.credential, t.hopCredentials)
+	m.finish(ctx, runID, d.ID, source, obs, outcome, err, start, used)
+	return outcome
+}
+
+// sourceOr is a BMC run's source: what the reader said, or Redfish.
+func sourceOr(s string) string {
+	if s == "redfish" || s == "ipmi" {
+		return s
+	}
+	return "redfish"
+}
+
+// limiter lets at most a number of runs go at once; the number is read at every wait, so a
+// changed setting applies to the next run.
+type limiter struct {
+	mu   sync.Mutex
+	used int
+	wake chan struct{}
+}
+
+func newLimiter() *limiter { return &limiter{wake: make(chan struct{})} }
+
+// acquire waits for a place.
+func (l *limiter) acquire(ctx context.Context, limit func() int) error {
+	for {
+		l.mu.Lock()
+		if l.used < max(limit(), 1) {
+			l.used++
+			l.mu.Unlock()
+			return nil
+		}
+		w := l.wake
+		l.mu.Unlock()
+		select {
+		case <-w:
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Second):
+			// The limit may have been raised meanwhile.
+		}
+	}
+}
+
+// release gives a place back and wakes those waiting.
+func (l *limiter) release() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.used--
+	close(l.wake)
+	l.wake = make(chan struct{})
+}
