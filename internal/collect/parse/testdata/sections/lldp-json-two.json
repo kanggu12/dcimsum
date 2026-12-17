@@ -1,0 +1,95 @@
+{
+  "lldp": {
+    "interface": [
+      {
+        "eth0": {
+          "via": "LLDP",
+          "rid": "1",
+          "age": "0 day, 00:01:09",
+          "chassis": {
+            "switch-b": {
+              "id": {
+                "type": "mac",
+                "value": "02:00:00:00:0b:01"
+              },
+              "descr": "Debian GNU/Linux 12 (bookworm) Linux 6.12.30-1-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.12.30-1 (2025-05-30) x86_64",
+              "mgmt-ip": "172.25.0.1",
+              "mgmt-iface": "5",
+              "capability": [
+                {
+                  "type": "Bridge",
+                  "enabled": false
+                },
+                {
+                  "type": "Router",
+                  "enabled": true
+                },
+                {
+                  "type": "Wlan",
+                  "enabled": false
+                },
+                {
+                  "type": "Station",
+                  "enabled": false
+                }
+              ]
+            }
+          },
+          "port": {
+            "id": {
+              "type": "mac",
+              "value": "02:00:00:00:0b:01"
+            },
+            "descr": "eth0",
+            "ttl": "120"
+          }
+        }
+      },
+      {
+        "eth1": {
+          "via": "LLDP",
+          "rid": "2",
+          "age": "0 day, 00:00:13",
+          "chassis": {
+            "switch-c": {
+              "id": {
+                "type": "mac",
+                "value": "02:00:00:00:0c:01"
+              },
+              "descr": "Debian GNU/Linux 12 (bookworm) Linux 6.12.30-1-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.12.30-1 (2025-05-30) x86_64",
+              "mgmt-ip": "172.26.0.2",
+              "mgmt-iface": "9",
+              "capability": [
+                {
+                  "type": "Bridge",
+                  "enabled": false
+                },
+                {
+                  "type": "Router",
+                  "enabled": true
+                },
+                {
+                  "type": "Wlan",
+                  "enabled": false
+                },
+                {
+                  "type": "Station",
+                  "enabled": false
+                }
+              ]
+            }
+          },
+          "port": {
+            "id": {
+              "type": "mac",
+              "value": "02:00:00:00:0c:01"
+            },
+            "descr": "eth0",
+            "ttl": "120"
+          }
+        }
+      }
+    ]
+  }
+}
+

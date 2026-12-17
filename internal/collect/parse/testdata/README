@@ -1,0 +1,95 @@
+Where these files come from
+===========================
+
+Every file here is the output of a real program. None was typed by hand except where this
+file says so. Every value that came from the machine the captures were made on was then
+replaced by a generic one: host names, MAC addresses and the time zone, and also the
+kernel, CPU, memory, disks, PCI devices and clock the programs saw through it. Each
+heading below says which values those are; the layout of every line is the program's own.
+
+probe/
+------
+
+Whole probe runs: the script internal/collect/probe builds (printed by
+internal/collect/probe/testdata/printscript.go with the nonce "fixture"), fed to "sh -s"
+in a throwaway container started with "docker run --rm" and a made-up host name and MAC
+address. The images had the tools the probe uses installed from their own package
+repositories.
+
+  rocky9.txt           rockylinux:9, as root. lldpd is not packaged for Rocky.
+  ubuntu2404.txt       ubuntu:24.04, as root.
+  debian12-lldp.txt    debian:12 with lldpd, as root, on a network with two other
+                       containers running lldpd, so lldpcli lists two neighbors.
+  debian12-sudo.txt    debian:12, as an ordinary user with "ALL=(ALL) ALL" in sudoers;
+                       the probe got the password and validated it with sudo -S.
+  debian12-user.txt    debian:12, as an ordinary user without sudo.
+  leap156.txt          opensuse/leap:15.6, as root. Its util-linux has no lsblk in the
+                       container image, so the probe fell back to /proc/partitions.
+  alpine3.txt          alpine:3 with util-linux, lscpu, iproute2, procps-ng, pciutils,
+                       dmidecode, lldpd and chrony, as root.
+  alpine3-busybox.txt  alpine:3 with nothing added: busybox's lsblk, ip, ps and netstat.
+
+Containers have no firmware tables and no systemd, so those sections show the errors the
+tools print there. Host names are probe-<image>; MAC addresses are 02:00:00:00:xx:xx; the
+LLDP neighbors are switch-b and switch-c.
+
+A container sees the kernel and hardware of the machine it runs on, so those values were
+replaced in every run by the same generic server: kernel 6.12.30-1-amd64; an AMD EPYC
+4564P (16 cores, 32 threads) as a KVM guest; MemTotal 131595904 kB, with the other
+/proc/meminfo lines scaled to it; two 960 GB SATA SSDs and two 8 TB SATA disks with
+made-up serials (in lsblk, /proc/partitions and df); an Intel I350 card and the chipset's
+SATA controller in lspci; a plain kernel command line; the uptime and the interface
+numbers of the host's side of each link.
+
+sections/
+---------
+
+Single sections, for the forms a whole run does not show.
+
+  lscpu-text-rocky9.txt, lsblk-pairs-rocky9.txt, ip-addr-text-rocky9.txt,
+  ss-old-rocky9.txt, netstat-rocky9.txt, lspci-mm-rocky9.txt
+      The fallback forms (lscpu without -J, lsblk -P, ip addr text, ss with its header,
+      netstat, lspci -mm), run in a rockylinux:9 container, with the same generic server
+      in place of the machine's own values.
+
+  lldp-json-one.json, lldp-json-two.json
+      lldpcli -f json (not json0) from the LLDP containers above, with one neighbor and
+      with two: the form changes shape with the count. The kernel in the system
+      descriptions is the generic one above.
+
+  services-systemd249.txt, timedatectl-show-systemd249.txt,
+  timedatectl-status-systemd249.txt, chrony-tracking-synced.txt
+      systemd and chrony cannot run in an unprivileged container, so these are read-only
+      commands run on a Linux machine with systemd 249 and a synchronized chronyd. The
+      unit list was replaced by the services of a typical Ubuntu server, the time zone set
+      to Etc/UTC, and the time source (an NTP server at 192.0.2.1, ntp1.example.net) and
+      its offsets made up.
+
+  nvidia-smi-1gpu.txt
+      nvidia-smi with the probe's query on a machine with one GPU. The header line is
+      nvidia-smi's; the values in the second line are those of a generic data-centre card.
+
+  dmidecode-ddr4-3.4.txt, dmidecode-ddr4-3.7.txt,
+  dmidecode-ddr5-3.4.txt, dmidecode-ddr5-3.7.txt
+      dmidecode 3.4 (debian:12) and 3.7 (alpine:3) reading the SMBIOS tables in smbios/
+      with --from-dump. 3.7 names type 0 "Platform Firmware" and writes GiB; 3.4 writes
+      "BIOS" and GB. The DDR5 tables carry the SMBIOS 3.3 fields (Volatile Size, Logical
+      Size) after the Size line.
+
+smbios/
+-------
+
+  gen.go writes ddr4.bin and ddr5.bin, SMBIOS 3 tables laid out as the SMBIOS reference
+  specification (DSP0134) gives them, for two typical servers: a two-socket Intel machine
+  with 16 of 24 DDR4 slots filled, and a two-socket AMD machine with 22 of 24 DDR5 slots
+  filled, one of them with a larger module, and slot names that repeat on every channel.
+  Run it with "go run gen.go <dir>"; dmidecode reads the result with --from-dump.
+
+Typed from documentation
+------------------------
+
+The tests also hold a few short outputs written from the tools' documented formats, for
+hardware no container has: ibstat (the layout infiniband-diags' ibstat.c prints), the
+files of /sys/class/infiniband (the kernel's sysfs ABI for InfiniBand), nvidia-smi with
+several GPUs (the CSV form of --query-gpu, as nvidia-smi --help-query-gpu documents it),
+and ls -ld lines for a PCI network card. Each such test says so.

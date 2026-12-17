@@ -1,0 +1,2 @@
+01:00.0 "Ethernet controller [0200]" "Intel Corporation [8086]" "I350 Gigabit Network Connection [1521]" -r01 "Intel Corporation [8086]" "Ethernet Server Adapter I350-T4 [0001]"
+0a:00.0 "SATA controller [0106]" "Advanced Micro Devices, Inc. [AMD] [1022]" "600 Series Chipset SATA Controller [43f6]" -r01 -p01 "Advanced Micro Devices, Inc. [AMD] [1022]" "Device [1062]"

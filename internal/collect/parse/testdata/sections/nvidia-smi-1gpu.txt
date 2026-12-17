@@ -1,0 +1,2 @@
+index, name, uuid, serial, pci.bus_id, memory.total [MiB], driver_version, vbios_version, power.limit [W], persistence_mode
+0, NVIDIA A100-SXM4-80GB, GPU-00000000-0000-0000-0000-000000000001, [N/A], 00000000:01:00.0, 81920, 550.127.08, 92.00.45.00.03, 400.00, Enabled
