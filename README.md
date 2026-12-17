@@ -107,8 +107,10 @@ A scheduler collects from each device on its own interval: every 6 hours over SS
 minutes and the rest of it once a day, by default. A collection run is a job that the pages follow as it goes. The
 first host key and the first BMC certificate seen at an address are trusted; a different one later stops collection
 from that address until an admin looks. A credential refused three times in a row is not tried again until someone
-collects by hand, so a wrong password cannot lock an account. The secrets of the credentials are encrypted with a key
-kept beside the database, and never come back out of the API.
+collects by hand, so a wrong password cannot lock an account. A credential goes only to an address an admin set or
+confirmed: when an operator changes how a device is reached, or which credential it gets, collection sends it nothing
+until an admin confirms. The secrets of the credentials are encrypted with a key kept beside the database, and never
+come back out of the API.
 
 ## How it compares
 
