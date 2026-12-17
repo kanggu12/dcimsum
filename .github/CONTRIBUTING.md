@@ -10,8 +10,8 @@
 ## How it fits together
 
 dcimsum is one Go binary, `cmd/dcimsum`: the server (`dcimsum serve`), the commands that work on its data folder
-(`backup`, `admin reset-password`, `remove-example`), and a command line client of its API (`login`, `get`, `import`
-and the rest). The server keeps everything in one SQLite file and serves the web pages from inside the binary.
+(`backup`, `admin reset-password`, `admin forget-secrets`), and a command line client of its API (`login`, `devices`,
+`import`, `remove-example` and the rest). The server keeps everything in one SQLite file and serves the web pages from inside the binary.
 
 | Folder | What it is |
 |:---|:---|
@@ -39,7 +39,8 @@ and the rest). The server keeps everything in one SQLite file and serves the web
 
 You need Docker; the scripts bring Go and Node.js in their containers. Every Go test and every run of the server goes
 through `scripts/throwaway.sh`, which runs a command on a copy of the repository in a container that is gone after: the
-server deletes old backups and the tests delete what they make, and a fault in either then reaches nothing but the copy.
+server writes in its data folder and the tests delete what they make, and a fault in either then reaches nothing but
+the copy.
 
 ```sh
 git clone https://github.com/kanggu12/dcimsum && cd dcimsum
@@ -50,12 +51,12 @@ scripts/throwaway.sh sh test/smoke.sh       # a new server's first run, through 
 scripts/sshtest.sh                          # collection against real OpenSSH servers, through a jump host
 scripts/wintest.sh                          # the Windows build of the tests, under Wine
 scripts/web.sh check                        # type-check and test the web app
-scripts/e2e.sh                              # the first run to a collection, in a browser, against the lab
+scripts/e2e.sh out                          # the first run to a collection, in a browser, against the lab
 scripts/load.sh                             # bursts, a full disk and a crash, on a machine with 1 GiB
 ```
 
-The tests that need the lab or a NetBox are built with the tags `lab` and `netbox`; the first lines of each such test
-file say how to run it, and [lab/README.md](../lab/README.md) how to start the lab.
+The tests that need the lab, real SSH servers or a NetBox are built with the tags `lab`, `ssh` and `netbox`; the first
+lines of each such test file say how to run it, and [lab/README.md](../lab/README.md) how to start the lab.
 
 `make check` runs everything CI checks: gofmt, `go mod tidy`, `go vet` and staticcheck for every system, shellcheck,
 the Go tests and the web app's. CI runs it on fresh machines. With Go, Node.js and shellcheck in a container of your

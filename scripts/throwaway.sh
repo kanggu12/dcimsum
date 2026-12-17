@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run a command on a copy of this repository, in a container that is gone after. Every Go test
-# and every run of the server goes through here: the server deletes old backups and the tests
-# delete what they make, and a fault in either then reaches the copy and nothing else.
+# and every run of the server goes through here: the server writes in its data folder and the
+# tests delete what they make, and a fault in either then reaches the copy and nothing else.
 #
 #   scripts/throwaway.sh                          the Go tests
 #   scripts/throwaway.sh go test ./internal/...   any other command
