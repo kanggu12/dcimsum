@@ -52,6 +52,10 @@ Talking to a server, from any machine that reaches it:
   dcimsum import FILE [--update] [--dry-run] [--create-missing]
                                         take in a dcimsum file, or a CSV or XLSX list of devices
                                         (with --sheet, --site, --room and --map field=column)
+  dcimsum import-netbox URL [--token T] [--update] [--dry-run] [--create-missing] [--insecure]
+                                        read a NetBox once and take in its sites, racks, devices,
+                                        cables and addresses (NETBOX_TOKEN for the token;
+                                        --skip-problems takes the rest when some cannot come over)
   dcimsum remove-example [--dry-run]    delete the example installation a first run started with
 
 DCIMSUM_SERVER and DCIMSUM_TOKEN stand in for a saved sign-in.
@@ -87,6 +91,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = exportCmd(args[1:], stdout, stderr)
 	case "import":
 		err = importCmd(args[1:], stdout, stderr)
+	case "import-netbox":
+		err = importNetBoxCmd(args[1:], stdout, stderr)
 	case "remove-example":
 		err = removeExampleCmd(args[1:], stdout, stderr)
 	case "openapi":
