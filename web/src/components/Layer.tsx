@@ -1,14 +1,14 @@
 // Layers that float over the page: the side sheet, the dialog and the toasts. They are put at
 // the end of <body>, so that no sticky bar or clipped pane can trap them under a scrim.
 import { X } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../i18n";
 import { ProblemLine } from "./Bits";
 
 // useEscape calls fn when Escape is pressed, for the top-most layer only.
 const escapeStack: (() => void)[] = [];
-function useEscape(fn: () => void, active = true) {
+export function useEscape(fn: () => void, active = true) {
   const ref = useRef(fn);
   ref.current = fn;
   useEffect(() => {
@@ -189,31 +189,140 @@ export function Confirm({
   );
 }
 
-// Toasts: short notes that something happened, under the header on the right.
-type Toast = { id: number; text: ReactNode; tone: "ok" | "bad" | "info" };
-const ToastCtx = createContext<(text: ReactNode, tone?: Toast["tone"]) => void>(() => {});
+// Toasts: short notes that something happened. They show in the header bar, where no part of
+// the page lies under them: in the bar's free room on a wide window; where that is too narrow,
+// over the menu and the search, which fade while it shows; on a phone, over all of the bar but
+// the account button. They are drawn over every shade, so an open confirmation or sheet does not
+// hide them. Before there is a bar (the first run, the sign-in) they take a band of their own
+// across the top of the window.
+type Action = { label: string; run: () => void };
+type Toast = { id: number; text: ReactNode; tone: "ok" | "bad" | "info"; action?: Action };
+type Push = (text: ReactNode, tone?: Toast["tone"], opts?: { action?: Action }) => void;
+const ToastCtx = createContext<Push>(() => {});
 export const useToast = () => useContext(ToastCtx);
 
+// ToastSlot is where in the header a toast may go: the bar, its free room, and the first and
+// last of what stays in sight (the name and the account button).
+export type ToastSlot = { bar: HTMLElement; free: HTMLElement; first: HTMLElement; last: HTMLElement };
+const SlotCtx = createContext<(slot: ToastSlot | null) => void>(() => {});
+export const useToastSlot = () => useContext(SlotCtx);
+
+// How a toast sits: in the free room, over the menu and search ("wide"), over all but the
+// account ("full", two lines at most), or in a band of its own.
+type Place = { left: number; width: number; mode: "free" | "wide" | "full" | "band" };
+
+// How long a note stays: a failure is the one that needs reading, and one with a button gives
+// time to press it.
+const stay = (t: Toast) => (t.action ? 10000 : t.tone === "bad" ? 8000 : 3500);
+
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  // The first is shown; the rest wait their turn.
+  const [queue, setQueue] = useState<Toast[]>([]);
+  const [slot, setSlot] = useState<ToastSlot | null>(null);
+  const [place, setPlace] = useState<Place | null>(null);
   const next = useRef(1);
-  const push = useCallback((text: ReactNode, tone: Toast["tone"] = "ok") => {
-    const id = next.current++;
-    setToasts((ts) => [...ts.slice(-3), { id, text, tone }]);
-    // A failure stays longer: it is the one that needs reading.
-    setTimeout(() => setToasts((ts) => ts.filter((x) => x.id !== id)), tone === "bad" ? 8000 : 3500);
+  const timer = useRef<number | undefined>(undefined);
+  const probe = useRef<HTMLDivElement>(null);
+  const push = useCallback<Push>((text, tone = "ok", opts) => {
+    const t: Toast = { id: next.current++, text, tone, action: opts?.action };
+    // A new note takes the place of the one showing, but a failure still showing is not pushed
+    // out by news that is not one: the news waits for it.
+    setQueue((q) => (q[0]?.tone === "bad" && tone !== "bad" ? [...q, t] : [t, ...q.slice(1)]));
   }, []);
+  const drop = useCallback((id: number) => setQueue((q) => q.filter((x) => x.id !== id)), []);
+  const current = queue[0];
+  const arm = useCallback(
+    (t: Toast, ms = stay(t)) => {
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => drop(t.id), ms);
+    },
+    [drop],
+  );
+  useEffect(() => {
+    if (current) arm(current);
+    return () => window.clearTimeout(timer.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current?.id]);
+
+  // Where the note goes: measured before it is painted, and again when the window or the bar
+  // changes (fonts that arrive late make the menu wider).
+  const fit = useCallback(() => {
+    const need = probe.current?.offsetWidth ?? 0;
+    const bar = slot?.bar.isConnected ? slot.bar : null;
+    if (!current || !slot || !bar) {
+      if (slot?.bar) delete slot.bar.dataset.toast;
+      setPlace(current ? { left: 0, width: window.innerWidth, mode: "band" } : null);
+      return;
+    }
+    const free = slot.free.getBoundingClientRect();
+    const first = slot.first.getBoundingClientRect();
+    const last = slot.last.getBoundingClientRect();
+    // The bar's content is a column of its own, centred on a wide window: its padding is where
+    // the bar's words start.
+    const row = bar.firstElementChild ?? bar;
+    const inner = row.getBoundingClientRect().left + (parseFloat(getComputedStyle(row).paddingLeft) || 16);
+    let p: Place;
+    // Each sits at the right end of its room, beside the account button, where the eye goes
+    // after pressing something; 16 px keeps it off what stays.
+    if (free.width >= need) p = { left: free.right - need, width: need, mode: "free" };
+    else if (last.left - 16 - (first.right + 16) >= need) p = { left: last.left - 16 - need, width: need, mode: "wide" };
+    else p = { left: inner, width: Math.max(0, last.left - 12 - inner), mode: "full" };
+    bar.dataset.toast = p.mode;
+    setPlace(p);
+  }, [current, slot]);
+  useLayoutEffect(fit, [fit]);
+  useEffect(() => {
+    window.addEventListener("resize", fit);
+    const ro = new ResizeObserver(() => fit());
+    if (slot) [slot.bar, slot.first, slot.last].forEach((e) => ro.observe(e));
+    document.fonts?.ready.then(fit);
+    return () => {
+      window.removeEventListener("resize", fit);
+      ro.disconnect();
+    };
+  }, [fit, slot]);
+
+  const body = (t: Toast) => (
+    <>
+      <span className={`dot ${t.tone === "ok" ? "dot-ok" : t.tone === "bad" ? "dot-bad" : "dot-info"}`} />
+      <span className="toast-text min-w-0">{t.text}</span>
+      {t.action && (
+        <button
+          className="btn btn-sm flex-none"
+          onClick={() => {
+            t.action!.run();
+            drop(t.id);
+          }}
+        >
+          {t.action.label}
+        </button>
+      )}
+    </>
+  );
   return (
     <ToastCtx.Provider value={push}>
-      {children}
+      <SlotCtx.Provider value={setSlot}>{children}</SlotCtx.Provider>
       {createPortal(
-        <div className="pointer-events-none fixed top-14 right-4 z-[70] flex w-[min(380px,calc(100vw-32px))] flex-col gap-2" aria-live="polite">
-          {toasts.map((x) => (
-            <div key={x.id} className="glass pointer-events-auto flex items-start gap-2.5 rounded-xs px-3.5 py-2.5 [animation:pop-in_160ms_ease-out]">
-              <span className={`dot mt-1.5 ${x.tone === "ok" ? "dot-ok" : x.tone === "bad" ? "dot-bad" : "dot-info"}`} />
-              <div className="min-w-0 flex-1">{x.text}</div>
+        <div role="status" aria-live="polite">
+          {current && place && (
+            <div
+              key={current.id}
+              className={`toast toast-row fixed top-0 z-[70] ${place.mode === "full" ? "toast-full" : ""} ${place.mode === "band" ? "toast-band" : ""}`}
+              style={{ left: place.left, width: place.width }}
+              // A note being read stays while the pointer is on it.
+              onMouseEnter={() => window.clearTimeout(timer.current)}
+              onMouseLeave={() => arm(current, 2000)}
+            >
+              {body(current)}
             </div>
-          ))}
+          )}
+          {/* The note at its own width, unseen, to find the room it needs. It comes
+              after the note, so that finding the note by its words finds the one in sight. */}
+          {current && (
+            <div ref={probe} aria-hidden className="toast-row invisible fixed top-0 left-0 whitespace-nowrap">
+              {body(current)}
+            </div>
+          )}
         </div>,
         document.body,
       )}

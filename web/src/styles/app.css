@@ -543,6 +543,52 @@
     background: color-mix(in oklab, var(--bad-dot), transparent 90%);
   }
 
+  /* A toast: a lit stretch of the header bar, as tall as the bar so that its edges meet the
+     bar's own, with the bar's line under it. It is glass as strong as the bar's band, as a dialog's
+     shade may lie between it and the bar. */
+  .toast-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 48px;
+    padding: 0 16px;
+  }
+  .toast {
+    background: var(--glass-strong);
+    backdrop-filter: blur(24px) saturate(1.8);
+    -webkit-backdrop-filter: blur(24px) saturate(1.8);
+    border-bottom: 1px solid var(--glass-line);
+    animation: fade-in 160ms ease-out;
+  }
+  .toast-text {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  /* On a phone the note may take two lines of the bar before it ends in "...". */
+  .toast-full .toast-text {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 18px;
+  }
+  /* Without a bar: a band of its own across the top. */
+  .toast-band {
+    box-shadow:
+      inset 0 1px 0 var(--glass-edge),
+      var(--shadow);
+  }
+  /* What of the bar a toast covers fades while it shows (Layer.tsx sets data-toast). */
+  [data-toast-hide] {
+    transition: opacity 150ms;
+  }
+  header[data-toast="wide"] [data-toast-hide="wide"],
+  header[data-toast="full"] [data-toast-hide] {
+    opacity: 0;
+    pointer-events: none;
+  }
+
   kbd {
     display: inline-flex;
     align-items: center;

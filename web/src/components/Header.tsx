@@ -1,11 +1,13 @@
 // The header bar: frosted glass over the page, 48px. The mark and the installation's name with
 // the version beside it, the menu as underlined words, device search, and the account menu.
+// Toasts show in it (Layer.tsx), in the room it leaves free.
 import { Check, ChevronDown, LogOut, Menu, Search, WifiOff } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router";
 import { api, call, type S } from "../api/client";
 import { queryClient, useInfo } from "../api/queries";
 import { useT, type Locale } from "../i18n";
+import { useToastSlot } from "./Layer";
 import { Logo } from "./Logo";
 
 type Item = { to: string; key: string; role?: "operator" | "admin" };
@@ -102,21 +104,32 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
     queryClient.setQueryData(["me"], null);
   };
 
+  // Where toasts may go: the bar's free room, between the name and the account button.
+  const bar = useRef<HTMLElement>(null);
+  const free = useRef<HTMLDivElement>(null);
+  const first = useRef<HTMLAnchorElement>(null);
+  const last = useRef<HTMLDivElement>(null);
+  const setSlot = useToastSlot();
+  useLayoutEffect(() => {
+    if (bar.current && free.current && first.current && last.current) setSlot({ bar: bar.current, free: free.current, first: first.current, last: last.current });
+    return () => setSlot(null);
+  }, [setSlot]);
+
   const link = ({ isActive }: { isActive: boolean }) =>
     `relative flex h-12 items-center px-0.5 transition-colors duration-150 ${
       isActive ? "text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[var(--ink)]" : "text-ink-2 hover:text-ink"
     }`;
 
   return (
-    <header className="glass sticky top-0 z-30 h-12 border-x-0 border-t-0">
+    <header ref={bar} className="glass sticky top-0 z-30 h-12 border-x-0 border-t-0">
       <div className="mx-auto flex h-full max-w-[1680px] items-center gap-5 px-4 lg:px-6">
-        <NavLink to="/" className="flex items-center gap-2 text-ink" title={info?.name}>
+        <NavLink ref={first} to="/" className="flex min-w-0 items-center gap-2 text-ink" title={info?.name} data-toast-hide="full">
           <Logo size={20} />
           <span className="max-w-[180px] truncate font-semibold tracking-tight">{info?.name || "dcimsum"}</span>
           <span className="mono text-xs text-ink-3">{info?.version}</span>
         </NavLink>
 
-        <nav className="hidden items-center gap-4 xl:flex">
+        <nav className="hidden items-center gap-4 xl:flex" data-toast-hide="wide">
           {main.map((i) => (
             <NavLink key={i.to} to={i.to} end={i.to === "/"} className={link}>
               {t(i.key)}
@@ -137,7 +150,7 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
         </nav>
 
         {/* Below a wide screen the menu folds into one button. */}
-        <div className="xl:hidden">
+        <div className="xl:hidden" data-toast-hide="wide">
           <Popover
             align="left"
             button={(open, toggle) => (
@@ -150,10 +163,10 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
           </Popover>
         </div>
 
-        <div className="flex-1" />
+        <div ref={free} className="min-w-0 flex-1 self-stretch" />
 
         {!online && (
-          <span className="flex items-center gap-1.5 text-warn" title={t("toast.offline")}>
+          <span className="flex items-center gap-1.5 text-warn" title={t("toast.offline")} data-toast-hide="wide">
             <WifiOff size={14} />
           </span>
         )}
@@ -162,15 +175,17 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
           className="field hidden h-8 w-[240px] items-center gap-2 text-left text-ink-3 md:flex"
           onClick={onSearch}
           aria-label={t("nav.search")}
+          data-toast-hide="wide"
         >
           <Search size={14} />
           <span className="flex-1 truncate">{t("nav.search")}</span>
           <kbd>/</kbd>
         </button>
-        <button className="btn btn-quiet btn-icon md:hidden" onClick={onSearch} aria-label={t("nav.search")}>
+        <button className="btn btn-quiet btn-icon md:hidden" onClick={onSearch} aria-label={t("nav.search")} data-toast-hide="wide">
           <Search size={16} />
         </button>
 
+        <div ref={last} className="flex-none">
         <Popover
           button={(open, toggle) => (
             <button className="flex h-8 items-center gap-2 rounded-xs px-1.5 hover:bg-[var(--hover)]" onClick={toggle} aria-expanded={open} aria-label={t("menu.account")}>
@@ -219,6 +234,7 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
             </>
           )}
         </Popover>
+        </div>
       </div>
     </header>
   );
