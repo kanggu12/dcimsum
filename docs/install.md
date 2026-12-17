@@ -1,0 +1,301 @@
+# Installing dcimsum
+
+dcimsum is one binary with its database and web pages built in. It runs on Linux, macOS and Windows, on x64 and
+arm64, and as a container image for Linux. Each release on GitHub carries an archive for each system, install scripts
+and a checksums file; the image is `ghcr.io/kanggu12/dcimsum`.
+
+- [Linux and macOS](#linux-and-macos)
+- [Windows](#windows)
+- [From an archive](#from-an-archive)
+- [Container](#container)
+- [As a systemd service](#as-a-systemd-service)
+- [The first start](#the-first-start)
+- [Settings](#settings)
+- [Behind a reverse proxy](#behind-a-reverse-proxy)
+- [HTTPS without a proxy](#https-without-a-proxy)
+- [Backup and restore](#backup-and-restore)
+- [Upgrade](#upgrade)
+- [Uninstall](#uninstall)
+
+In the commands below, `X.Y.Z` is the release, such as `0.1.0`.
+
+## Linux and macOS
+
+```sh
+curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-linux-installer.sh | sh
+curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-macos-installer.sh | sh
+```
+
+The script downloads the archive for the system and the processor, checks it against the release's checksums, and puts
+the binary in `~/.local/bin`, or in `/usr/local/bin` when run as root. It replaces a dcimsum that is there only once
+the new one is downloaded and checked, and leaves it as it was when the disk is full. It starts nothing.
+
+| Variable | What it sets |
+|:---|:---|
+| `DCIMSUM_VERSION` | The release to install, instead of the one the script came with. |
+| `DCIMSUM_BIN_DIR` | The folder for the binary. |
+| `DCIMSUM_BASE_URL` | Where to download from instead of GitHub: a mirror laid out as GitHub's releases are, `BASE/vX.Y.Z/dcimsum-X.Y.Z-linux-x64.tar.gz`. |
+
+```sh
+curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-linux-installer.sh | DCIMSUM_BIN_DIR=/opt/dcimsum/bin sh
+```
+
+Then start it with `dcimsum serve`, and open the link it prints ([the first start](#the-first-start)).
+
+## Windows
+
+In PowerShell:
+
+```powershell
+irm https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-windows-installer.ps1 | iex
+```
+
+The script downloads the zip for the processor, checks it against the release's checksums, puts `dcimsum.exe` in
+`%LOCALAPPDATA%\Programs\dcimsum` and adds that folder to the user's PATH. A dcimsum.exe that a running server uses is
+moved aside and removed by the next install. It takes `DCIMSUM_VERSION`, `DCIMSUM_BIN_DIR` and `DCIMSUM_BASE_URL` as the
+script for Linux does, and `DCIMSUM_NO_PATH=1` to leave the PATH as it is:
+
+```powershell
+$env:DCIMSUM_NO_PATH = '1'; irm https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-windows-installer.ps1 | iex
+```
+
+In a new terminal, start it with `dcimsum serve`. Its data is in `%LOCALAPPDATA%\dcimsum`.
+
+## From an archive
+
+Download the archive and the checksums file from the release, check one against the other, and put the binary where
+you like:
+
+```sh
+sha256sum --check --ignore-missing dcimsum-X.Y.Z-checksums.txt
+tar -xzf dcimsum-X.Y.Z-linux-x64.tar.gz
+sudo install -m 0755 dcimsum-X.Y.Z-linux-x64/dcimsum /usr/local/bin/dcimsum
+dcimsum version
+```
+
+On macOS, `shasum -a 256 --check --ignore-missing dcimsum-X.Y.Z-checksums.txt` checks it. The archive also holds the
+license, the third-party notices, the changelog and, for Linux, `dcimsum.service` for systemd. The Windows zips hold
+`dcimsum.exe`.
+
+## Container
+
+```sh
+docker run -d --name dcimsum -p 8740:8740 -v dcimsum-data:/data --restart unless-stopped ghcr.io/kanggu12/dcimsum:X.Y.Z
+docker logs dcimsum
+```
+
+The image is for x64 and arm64. The server runs as user 65532, not root, with its data in the volume at `/data`; a new
+volume gets that owner and mode 0700 from the image. `latest` is the newest release. The settings below go in as
+`-e DCIMSUM_...` variables. The same with Compose:
+
+```yaml
+services:
+  dcimsum:
+    image: ghcr.io/kanggu12/dcimsum:X.Y.Z
+    ports:
+      - "8740:8740"
+    volumes:
+      - data:/data
+    restart: unless-stopped
+volumes:
+  data:
+```
+
+The commands of the binary run in the container too, on a stopped server's volume as well:
+
+```sh
+docker run --rm -v dcimsum-data:/data --entrypoint /usr/local/bin/dcimsum ghcr.io/kanggu12/dcimsum:X.Y.Z backup --data /data
+```
+
+## As a systemd service
+
+The Linux archives hold `dcimsum.service`, which runs `/usr/local/bin/dcimsum serve --data /var/lib/dcimsum` as a
+system user of its own. systemd makes `/var/lib/dcimsum` for that user, closed to others.
+
+```sh
+sudo useradd --system --home-dir /var/lib/dcimsum --shell /usr/sbin/nologin dcimsum
+sudo install -m 0644 dcimsum-X.Y.Z-linux-x64/dcimsum.service /etc/systemd/system/dcimsum.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now dcimsum
+sudo journalctl -u dcimsum
+```
+
+Settings go on the `ExecStart` line as flags, or in a drop-in that `sudo systemctl edit dcimsum` opens:
+
+```ini
+[Service]
+Environment=DCIMSUM_PUBLIC_URL=https://dcim.example.com
+Environment=DCIMSUM_TRUSTED_PROXIES=127.0.0.1
+```
+
+The commands that work on the data folder run as that user, so that the files they make stay its own:
+
+```sh
+sudo -u dcimsum dcimsum backup --data /var/lib/dcimsum
+sudo -u dcimsum dcimsum admin reset-password admin --data /var/lib/dcimsum
+```
+
+## The first start
+
+An empty data folder starts the setup. The server makes a setup code, keeps it in `setup-code` in the data folder, and
+prints a link with it:
+
+```text
+Set up dcimsum by opening:
+
+    http://localhost:8740/setup?code=v_bh1OVpNyH_ol45gRXejJbg
+
+The code is also in /var/lib/dcimsum/setup-code.
+```
+
+The link opens the setup with the code filled in: only someone with the code can make the first admin. On another
+machine, open it with the server's address in place of `localhost`, or set `--public-url` and the link has it. The
+setup then asks for the admin's name and password, a name and time zone for the installation, and whether to start
+empty or with the example installation, which `dcimsum remove-example` takes away again. Once the admin is made, the
+code file is gone and a restart prints no link.
+
+Where the data is kept when `--data` is not given:
+
+| System | Folder |
+|:---|:---|
+| Linux, as root | `/var/lib/dcimsum` |
+| Linux, as a user | `$XDG_DATA_HOME/dcimsum`, by default `~/.local/share/dcimsum` |
+| macOS, as root | `/Library/Application Support/dcimsum` |
+| macOS, as a user | `~/Library/Application Support/dcimsum` |
+| Windows | `%LOCALAPPDATA%\dcimsum` |
+| The container image | `/data` |
+
+The folder holds the database `dcimsum.db`, the key `secret.key` that the stored credentials are encrypted with, and
+`backups/`. A forgotten password is set again with `dcimsum admin reset-password USER --data FOLDER`, with the server
+running or not.
+
+## Settings
+
+Each setting is a flag of `dcimsum serve`, or the environment variable of the same name. A flag wins over the
+variable. A variable or flag that dcimsum does not know stops the start with a message.
+
+| Flag | Variable | Default | What it sets |
+|:---|:---|:---|:---|
+| `--data` | `DCIMSUM_DATA` | see [above](#the-first-start) | The folder for the database, the key and backups. |
+| `--listen` | `DCIMSUM_LISTEN` | `:8740` | The address to serve on; `127.0.0.1:8740` for this machine only. |
+| `--public-url` | `DCIMSUM_PUBLIC_URL` | | The address people open, such as `https://dcim.example.com`, for links. When it is https, the sign-in cookie goes over https only. |
+| `--trusted-proxies` | `DCIMSUM_TRUSTED_PROXIES` | | Addresses or networks of reverse proxies, comma-separated, whose `X-Forwarded-For` names the client. |
+| `--tls-cert`, `--tls-key` | `DCIMSUM_TLS_CERT`, `DCIMSUM_TLS_KEY` | | A certificate and its key, to serve https itself. |
+| `--log-format` | `DCIMSUM_LOG_FORMAT` | `text` | `text` or `json`. |
+| `--log-level` | `DCIMSUM_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+| `--no-collect` | `DCIMSUM_NO_COLLECT` | `false` | Collect from no device, for a copy of a database. |
+| | `DCIMSUM_SECRET_KEY` | | The credentials' key in base64, instead of `secret.key` in the data folder. |
+
+## Behind a reverse proxy
+
+dcimsum serves at the root of its address. The proxy passes everything to it, and the event stream at
+`/api/v1/events`, which stays open while a page is, goes through as it comes. With nginx:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name dcim.example.com;
+    # ssl_certificate and ssl_certificate_key as for any site.
+    # A dcimsum file to import may be up to 64 MiB.
+    client_max_body_size 64m;
+    location / {
+        proxy_pass http://127.0.0.1:8740;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # The event stream stays open and each event goes on as it comes.
+        proxy_buffering off;
+    }
+}
+```
+
+With Caddy, which gets the certificate itself:
+
+```caddy
+dcim.example.com {
+    reverse_proxy 127.0.0.1:8740
+}
+```
+
+Then start dcimsum with the address people open and the proxy's address, so that links are right, the cookie is for
+https only, and the log and the audit show the client's address instead of the proxy's:
+
+```sh
+dcimsum serve --listen 127.0.0.1:8740 --public-url https://dcim.example.com --trusted-proxies 127.0.0.1
+```
+
+The server sends a comment on the event stream every 25 seconds, so that a proxy that closes quiet connections keeps
+it open.
+
+## HTTPS without a proxy
+
+```sh
+dcimsum serve --listen :8443 --tls-cert cert.pem --tls-key key.pem
+```
+
+The files are read at the start; a renewed certificate takes a restart.
+
+## Backup and restore
+
+```sh
+dcimsum backup --data /var/lib/dcimsum
+```
+
+writes a copy of the database to `backups/dcimsum-<time>.db` in the data folder, with mode 0600, also while the server
+runs, and prints its path; `--out FILE` writes it elsewhere. The copy holds the credentials encrypted with
+`secret.key`: a restore needs that key too, the one in the data folder or the one in `DCIMSUM_SECRET_KEY`.
+
+To restore, stop the server, put the copy in the place of `dcimsum.db`, remove the files SQLite kept beside the old
+one, and start it:
+
+```sh
+sudo systemctl stop dcimsum
+sudo -u dcimsum rm -f /var/lib/dcimsum/dcimsum.db-wal /var/lib/dcimsum/dcimsum.db-shm
+sudo -u dcimsum cp /var/lib/dcimsum/backups/dcimsum-20261218-030000.db /var/lib/dcimsum/dcimsum.db
+sudo systemctl start dcimsum
+```
+
+## Upgrade
+
+Run the install script of the new release, or put its binary in the place of the old one, and start the server again:
+
+```sh
+curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-linux-installer.sh | sudo sh
+sudo systemctl restart dcimsum
+```
+
+A running server goes on with the old binary until it is started again. The new version brings the database up to
+date when it starts. An older version does not open a database that a newer one brought up to date; going back takes a
+backup made before. With the image, pull the new tag and start a new container on the same volume:
+
+```sh
+docker pull ghcr.io/kanggu12/dcimsum:X.Y.Z
+docker rm -f dcimsum
+docker run -d --name dcimsum -p 8740:8740 -v dcimsum-data:/data --restart unless-stopped ghcr.io/kanggu12/dcimsum:X.Y.Z
+```
+
+## Uninstall
+
+Linux, with the service:
+
+```sh
+sudo systemctl disable --now dcimsum
+sudo rm /etc/systemd/system/dcimsum.service /usr/local/bin/dcimsum
+sudo rm -rf /var/lib/dcimsum
+sudo userdel dcimsum
+```
+
+Without it, remove the binary (`~/.local/bin/dcimsum` or `/usr/local/bin/dcimsum`) and the data folder. The command
+line keeps its sign-in in `dcimsum/client.json` in the user's configuration folder (`~/.config` on Linux, `~/Library/
+Application Support` on macOS, `%APPDATA%` on Windows); `dcimsum logout` revokes the token and removes it.
+
+Windows: remove `%LOCALAPPDATA%\Programs\dcimsum` and `%LOCALAPPDATA%\dcimsum`, and the first folder from the user's
+PATH in the system settings (Environment Variables).
+
+The container:
+
+```sh
+docker rm -f dcimsum
+docker volume rm dcimsum-data
+```
