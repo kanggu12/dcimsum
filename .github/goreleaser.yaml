@@ -36,7 +36,7 @@ builds:
     ldflags:
       - -s -w
       - -X github.com/kanggu12/dcimsum/internal/version.Version=v{{ .Version }}
-    # The files' times are the commit's, so that the same commit gives the same archives.
+    # The binary's time is the commit's, as is every other file's in the archives below.
     mod_timestamp: "{{ .CommitTimestamp }}"
   - <<: *build
     id: other
@@ -52,16 +52,25 @@ archives:
     name_template: >-
       {{ .ProjectName }}-{{ .Version }}-{{ if eq .Os "darwin" }}macos{{ else }}{{ .Os }}{{ end }}-{{ if eq .Arch "amd64" }}x64{{ else }}{{ .Arch }}{{ end }}
     wrap_in_directory: true
+    # Every file in an archive has the commit's time: a checkout gives files the time it ran,
+    # and the same commit then made other archives.
+    builds_info: &info
+      mtime: "{{ .CommitDate }}"
     files:
-      - LICENSE
-      - README.md
-      - CHANGELOG.md
+      - src: LICENSE
+        info: *info
+      - src: README.md
+        info: *info
+      - src: CHANGELOG.md
+        info: *info
       # Next to LICENSE in the archive, where people look for it.
       - src: docs/THIRD_PARTY_NOTICES.md
         dst: THIRD_PARTY_NOTICES.md
+        info: *info
       # The unit docs/install.md shows how to use.
       - src: docs/dcimsum.service
         dst: dcimsum.service
+        info: *info
   - <<: *archive
     id: other
     ids: [other]
@@ -70,11 +79,15 @@ archives:
       - goos: windows
         formats: [zip]
     files:
-      - LICENSE
-      - README.md
-      - CHANGELOG.md
+      - src: LICENSE
+        info: *info
+      - src: README.md
+        info: *info
+      - src: CHANGELOG.md
+        info: *info
       - src: docs/THIRD_PARTY_NOTICES.md
         dst: THIRD_PARTY_NOTICES.md
+        info: *info
 
 checksum:
   name_template: "{{ .ProjectName }}-{{ .Version }}-checksums.txt"
