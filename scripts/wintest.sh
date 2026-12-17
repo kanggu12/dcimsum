@@ -22,8 +22,9 @@ printf 'FROM golang:%s-trixie\nRUN apt-get update && apt-get install -y --no-ins
 # The script is expanded in the container, not here.
 # shellcheck disable=SC2016
 IMAGE=$image scripts/throwaway.sh sh -c '
-  # Wine prints much about what it emulates; the tests have their own output.
-  export WINEDEBUG=-all WINEPREFIX=/tmp/wine
+  # Wine prints much about what it emulates; the tests have their own output. Without a UTF-8
+  # locale Wine cannot name a file in anything but ASCII, which Windows can.
+  export WINEDEBUG=-all WINEPREFIX=/tmp/wine LANG=C.UTF-8
   # The first start makes the Wine prefix; done once here, it does not count against a test.
   wineboot -i >/dev/null 2>&1 || true
   mkdir /tmp/t

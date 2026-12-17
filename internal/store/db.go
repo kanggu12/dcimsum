@@ -11,10 +11,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver: SQLite in Go, no C compiler needed
 )
@@ -41,14 +43,16 @@ type Store struct {
 // dsn is the address of the database file with the settings every connection needs.
 func dsn(path string, readOnly bool) string {
 	q := url.Values{}
+	// A connection that finds the file locked (a backup reading it) waits instead of failing.
+	// First, as the pragmas run in order: setting the journal below takes a lock, and two
+	// processes opening a new database at once failed there at once.
+	q.Add("_pragma", "busy_timeout(10000)")
 	// Foreign keys are off in SQLite unless each connection turns them on.
 	q.Add("_pragma", "foreign_keys(1)")
 	// WAL lets reads go on while a write is in progress.
 	q.Add("_pragma", "journal_mode(WAL)")
 	// NORMAL in WAL mode loses at most the last commits on a power cut, never the file.
 	q.Add("_pragma", "synchronous(NORMAL)")
-	// A connection that finds the file locked (a backup reading it) waits instead of failing.
-	q.Add("_pragma", "busy_timeout(10000)")
 	if readOnly {
 		// The read pool cannot write by mistake.
 		q.Add("_pragma", "query_only(1)")
@@ -57,12 +61,34 @@ func dsn(path string, readOnly bool) string {
 		// write, so a transaction that reads and then writes cannot lose the lock half way.
 		q.Add("_txlock", "immediate")
 	}
-	return "file:" + filepath.ToSlash(path) + "?" + q.Encode()
+	return fileURI(path) + "?" + q.Encode()
+}
+
+// fileURI is a path as SQLite reads a file: URI. In one, % starts an escape, ? the parameters
+// and # a part that is dropped, so a data folder named "dcim #2" opened a file named "dcim "
+// without the settings above. Those three are escaped and the rest is left as it is: SQLite
+// takes any other character in a path as itself, a drive letter included (file:C:/data).
+func fileURI(path string) string {
+	return "file:" + strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23").Replace(filepath.ToSlash(path))
 }
 
 // Open opens the database at path, makes it if it is not there, and brings its schema up to
 // date.
 func Open(ctx context.Context, path string) (*Store, error) {
+	return openDB(ctx, path, true)
+}
+
+// OpenAsIs opens the database at path as it is, without bringing its schema up to date: for a
+// command that copies or checks it, which must leave a database of another version as it was.
+// The file must be there.
+func OpenAsIs(ctx context.Context, path string) (*Store, error) {
+	if _, err := os.Stat(path); err != nil {
+		return nil, err
+	}
+	return openDB(ctx, path, false)
+}
+
+func openDB(ctx context.Context, path string, migrate bool) (*Store, error) {
 	// The folder holds the database and the secret key; others on the machine should not read it.
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
@@ -83,9 +109,11 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	w.SetMaxIdleConns(1)
 	w.SetConnMaxLifetime(0)
 	s := &Store{path: path, w: w}
-	if err := s.migrate(ctx); err != nil {
-		w.Close()
-		return nil, fmt.Errorf("bringing the database up to date: %w", err)
+	if migrate {
+		if err := s.migrate(ctx); err != nil {
+			w.Close()
+			return nil, fmt.Errorf("bringing the database up to date: %w", err)
+		}
 	}
 	// The read pool is opened after the schema exists: a read connection cannot make it.
 	r, err := sql.Open("sqlite", dsn(path, true))
@@ -151,10 +179,39 @@ func (s *Store) Writable(ctx context.Context) error {
 // Backup writes a consistent copy of the database to dest, while the server goes on working: a
 // copy of the file itself, taken while it is written, can be torn. VACUUM INTO reads in one
 // transaction, which in WAL mode does not hold writers back. It runs on a connection of its own
-// so that the one writer is not held for the time of the copy.
+// so that the one writer is not held for the time of the copy. A dest that is there already is
+// left alone, with an error that is fs.ErrExist.
 func (s *Store) Backup(ctx context.Context, dest string) error {
-	if _, err := os.Stat(dest); err == nil {
-		return fmt.Errorf("%s exists; a backup does not overwrite a file", dest)
+	// The file is made first, empty, only by this call and only readable by its owner: the copy
+	// holds credentials (sealed) and the inventory. SQLite writes into an empty file and keeps
+	// its mode; made by SQLite, the file was readable by others until it was changed after.
+	f, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("%s exists; a backup does not overwrite a file: %w", dest, fs.ErrExist)
+	}
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(dest)
+		return err
+	}
+	// From here, a failure removes the file this call made, and only that one.
+	if err := s.vacuumInto(ctx, dest); err != nil {
+		os.Remove(dest)
+		return err
+	}
+	// The mode was set when the file was made, less the umask; this is for a umask that took
+	// nothing away from others, and does nothing on Windows.
+	return os.Chmod(dest, 0o600)
+}
+
+// vacuumInto writes the copy. The connection reads names as URIs, so dest goes as one: a name
+// that started with "file:" or held a ? was read as a URI with parameters.
+func (s *Store) vacuumInto(ctx context.Context, dest string) error {
+	abs, err := filepath.Abs(dest)
+	if err != nil {
+		return err
 	}
 	db, err := sql.Open("sqlite", dsn(s.path, false))
 	if err != nil {
@@ -162,12 +219,8 @@ func (s *Store) Backup(ctx context.Context, dest string) error {
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
-	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", dest); err != nil {
-		os.Remove(dest)
-		return err
-	}
-	// The copy holds credentials (sealed) and the inventory: as private as the database.
-	return os.Chmod(dest, 0o600)
+	_, err = db.ExecContext(ctx, "VACUUM INTO ?", fileURI(abs))
+	return err
 }
 
 // closeRows ends a read of rows and says what stopped it: the error that ended the loop early,
