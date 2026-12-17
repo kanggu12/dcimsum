@@ -1,7 +1,9 @@
 package api
 
 import (
+	"fmt"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 )
@@ -62,4 +64,24 @@ func TestCableKindFilter(t *testing.T) {
 		t.Fatalf("all cables: %s", r.raw)
 	}
 	a.do("GET", "/cables?kind=string", nil).want(t, 422)
+}
+
+// TestCredentialBlockersNameRules: a credential that rules still use names them by what they
+// do, with a role by its name, so the refusal can be read.
+func TestCredentialBlockersNameRules(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	role := a.do("POST", "/roles", map[string]any{"name": "GPU"}).want(t, 201)
+	cred := a.do("POST", "/credentials", map[string]any{"name": "root", "kind": "ssh_password", "username": "root", "secret": "pw"}).want(t, 201)
+	id := cred.body["id"].(float64)
+	a.do("POST", "/credential-rules", map[string]any{"purpose": "ssh", "match": "all", "credential_id": id}).want(t, 201)
+	a.do("POST", "/credential-rules", map[string]any{"purpose": "ssh", "match": "role", "value": fmt.Sprint(role.body["id"]), "credential_id": id, "priority": 5}).want(t, 201)
+	r := a.do("DELETE", fmt.Sprintf("/credentials/%v", id), nil, "If-Match", `"1"`).want(t, 409, "in_use")
+	var names []string
+	for _, b := range r.body["blockers"].([]any) {
+		names = append(names, b.(map[string]any)["name"].(string))
+	}
+	if strings.Join(names, "|") != "ssh role GPU|ssh all" {
+		t.Fatalf("blockers: %s", r.raw)
+	}
 }

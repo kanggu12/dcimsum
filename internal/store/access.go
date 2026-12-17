@@ -115,7 +115,13 @@ func (s *Store) DeleteCredential(ctx context.Context, tx *sql.Tx, id, version in
 	if err != nil {
 		return err
 	}
-	rules, err := refs(ctx, tx, "credential_rule", `SELECT id, match || ' ' || value FROM credential_rules WHERE credential_id = ?`, id)
+	// A rule has no name; it is named by what it does, with a role or a room by its name.
+	rules, err := refs(ctx, tx, "credential_rule", `SELECT r.id, r.purpose || ' ' || CASE r.match
+			WHEN 'all' THEN 'all'
+			WHEN 'role' THEN 'role ' || ifnull((SELECT name FROM device_roles WHERE id = CAST(r.value AS INTEGER)), r.value)
+			WHEN 'room' THEN 'room ' || ifnull((SELECT name FROM rooms WHERE id = CAST(r.value AS INTEGER)), r.value)
+			ELSE r.match || ' ' || r.value END
+		FROM credential_rules r WHERE r.credential_id = ? ORDER BY r.purpose, r.priority DESC, r.id`, id)
 	if err != nil {
 		return err
 	}
