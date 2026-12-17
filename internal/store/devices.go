@@ -187,9 +187,23 @@ var glanceKeys = []string{
 	"bmc.power_state", "bmc.power_watts", "bmc.inlet_temp_c",
 }
 
+// fillChunk is how many devices fillDevices looks up per query. Each device is a variable of
+// the query, and SQLite takes at most 32766 in one statement: the schedule lists every device.
+const fillChunk = 1000
+
 // fillDevices adds the names of what each device points at, a glance at what collection saw, and
 // how many disagreements it has.
 func fillDevices(ctx context.Context, q querier, devs []model.Device) error {
+	for start := 0; start < len(devs); start += fillChunk {
+		if err := fillSome(ctx, q, devs[start:min(start+fillChunk, len(devs))]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// fillSome is fillDevices for at most fillChunk devices.
+func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 	if len(devs) == 0 {
 		return nil
 	}
