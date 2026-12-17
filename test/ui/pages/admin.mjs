@@ -1,0 +1,338 @@
+// The pages that look after the installation: cables, addresses, access, the audit log, users,
+// settings and your own account, with their sheets, confirmations and refusals.
+//
+// Host keys, BMC certificates and LLDP findings come from collection, which these pictures do
+// not run, so those three lists are answered in the browser with made-up entries in the
+// documentation ranges. Everything else is real data put in through the API.
+import { createHash, generateKeyPairSync } from "node:crypto";
+
+// What seed made, for run to find again: both run in the same process.
+const made = { devices: {}, prefixes: {}, users: {} };
+
+export async function seed({ api, ids }) {
+  const list = await api("GET", "/devices?limit=1000&sort=name");
+  for (const d of list.items) made.devices[d.name] = d;
+  const dev = (name) => made.devices[name].id;
+
+  // Cables: each server of the first two racks to its top-of-rack switch, and the two switches
+  // to each other.
+  const names = Object.keys(made.devices);
+  const inRack = (rack) => names.filter((n) => made.devices[n].rack_id === rack && made.devices[n].kind === "server").sort();
+  const kinds = ["dac", "dac", "copper", "aoc"];
+  const colors = ["#2f6fb3", "#2f6fb3", "#d6a21c", "#9a4fb5"];
+  for (const [ri, rack] of ids.racks.slice(0, 2).entries()) {
+    const sw = `sw-a${ri + 1}-tor`;
+    for (const [i, n] of inRack(rack).entries()) {
+      await api("POST", "/cables", {
+        a: { device_id: dev(n), port: "eth0" },
+        b: { device_id: dev(sw), port: `Ethernet${i + 1}` },
+        kind: kinds[i % kinds.length],
+        color: colors[i % colors.length],
+        length_m: i % 3 === 0 ? 3 : 2,
+        label: `A0${ri + 1}-${String(i + 1).padStart(2, "0")}`,
+        status: i === 7 ? "planned" : i === 9 ? "decommissioning" : "connected",
+      });
+    }
+  }
+  for (const port of ["Ethernet49", "Ethernet50"]) {
+    await api("POST", "/cables", {
+      a: { device_id: dev("sw-a1-tor"), port },
+      b: { device_id: dev("sw-a2-tor"), port },
+      kind: "fiber",
+      color: "aqua",
+      length_m: 5,
+      label: `UP-${port.slice(-2)}`,
+      status: "connected",
+    });
+  }
+
+  // Networks, and reservations in them: one keeps an address for a device while another device
+  // has it, which is a conflict.
+  made.prefixes.bmc = await api("POST", "/prefixes", { cidr: "192.0.2.0/24", name: "BMC", vlan: 10, site_id: ids.site });
+  made.prefixes.hosts = await api("POST", "/prefixes", { cidr: "198.51.100.0/24", name: "Hosts", vlan: 20, site_id: ids.site });
+  made.prefixes.storage = await api("POST", "/prefixes", { cidr: "203.0.113.0/24", name: "Storage", vlan: 30, site_id: ids.site });
+  await api("POST", "/prefixes", { cidr: "2001:db8:20::/64", name: "Hosts v6", vlan: 20 });
+  await api("POST", "/reservations", { address: "192.0.2.250", name: "Spare switch", description: "For the next row" });
+  await api("POST", "/reservations", { address: "198.51.100.5", name: "Next GPU node", device_id: dev("spare-1") });
+  await api("POST", "/reservations", { address: "198.51.100.240", name: "Gateway", device_id: dev("sw-a1-tor") });
+
+  // Credentials of each kind, rules that hand them out, and two paths through jump hosts.
+  const key = generateKeyPairSync("ed25519", { privateKeyEncoding: { format: "pem", type: "pkcs8" }, publicKeyEncoding: { format: "pem", type: "spki" } }).privateKey;
+  const root = await api("POST", "/credentials", { name: "root on compute", kind: "ssh_password", username: "root", secret: "made-up-password-1", sudo: "none" });
+  const ops = await api("POST", "/credentials", { name: "ops key", kind: "ssh_key", username: "ops", secret: key, sudo: "nopasswd" });
+  const bmc = await api("POST", "/credentials", { name: "BMC admin", kind: "bmc", username: "ADMIN", secret: "made-up-password-2" });
+  const snmp = await api("POST", "/credentials", { name: "switch community", kind: "snmp_v2c", secret: "made-up-community" });
+  await api("POST", "/credentials", { name: "monitoring v3", kind: "snmp_v3", username: "monitor" });
+  await api("POST", "/credential-rules", { purpose: "ssh", match: "all", credential_id: root.id, priority: 0 });
+  await api("POST", "/credential-rules", { purpose: "ssh", match: "role", value: String(ids.roles.GPU), credential_id: ops.id, priority: 10 });
+  await api("POST", "/credential-rules", { purpose: "ssh", match: "name_glob", value: "cn0[0-4]*", credential_id: ops.id, priority: 5 });
+  await api("POST", "/credential-rules", { purpose: "bmc", match: "all", credential_id: bmc.id, priority: 0 });
+  await api("POST", "/credential-rules", { purpose: "snmp", match: "tag", value: "tor", credential_id: snmp.id, priority: 0 });
+  await api("POST", "/access-paths", { name: "Through the bastion", hops: [{ host: "192.0.2.240", port: 22, credential_id: ops.id }] });
+  await api("POST", "/access-paths", {
+    name: "Lab behind two hosts",
+    hops: [
+      { host: "192.0.2.240", port: 22, credential_id: ops.id },
+      { host: "198.51.100.250", port: 2222, credential_id: root.id },
+    ],
+  });
+
+  // People: an operator, a viewer who reads in Korean, and an account turned off.
+  made.users.riley = await api("POST", "/users", { username: "riley", display_name: "Riley Operator", password: "made-up-password-3", role: "operator" });
+  await api("POST", "/users", { username: "sam", display_name: "Sam Viewer", password: "made-up-password-4", role: "viewer", locale: "ko" });
+  const casey = await api("POST", "/users", { username: "casey", display_name: "Casey Contractor", password: "made-up-password-5", role: "viewer" });
+  await api("PUT", `/users/${casey.id}`, { display_name: casey.display_name, role: "viewer", disabled: true }, { "If-Match": `"${casey.version}"` });
+
+  // Tokens of the admin: two that work and one revoked.
+  await api("POST", "/tokens", { name: "Nightly export", scope: "viewer", expires_days: 90 });
+  await api("POST", "/tokens", { name: "Grafana", scope: "operator" });
+  const old = await api("POST", "/tokens", { name: "Old script", scope: "admin", expires_days: 30 });
+  await api("DELETE", `/tokens/${old.token.id}`);
+
+  // One setting changed from its default, besides the name and zone the first run set.
+  const st = await api("GET", "/settings");
+  await api("PUT", "/settings", { values: { "collect.ssh_interval_min": 60 } }, { "If-Match": `"${st.version}"` });
+}
+
+// Made-up keys and findings, as collection would report them.
+const fp = (s) => "SHA256:" + createHash("sha256").update(s).digest("base64").replace(/=+$/, "");
+const ago = (h) => new Date(Date.now() - h * 3600_000).toISOString();
+function hostKeys() {
+  const items = [];
+  for (let i = 2; i < 12; i++) {
+    const changed = i === 4 || i === 9;
+    items.push({
+      id: i,
+      address: `198.51.100.${i}`,
+      port: 22,
+      key_type: i % 3 ? "ssh-ed25519" : "ecdsa-sha2-nistp256",
+      fingerprint: fp(`host ${i}`),
+      first_seen_at: ago(24 * 40 + i),
+      last_seen_at: ago(changed ? 30 : 2),
+      state: changed ? "changed" : "trusted",
+      offered_fingerprint: changed ? fp(`host ${i} again`) : null,
+      offered_at: changed ? ago(i === 4 ? 3 : 26) : null,
+    });
+  }
+  return { items, total: items.length };
+}
+function tlsPins() {
+  const items = [];
+  for (let i = 2; i < 8; i++) {
+    const changed = i === 6;
+    items.push({
+      id: i,
+      address: `192.0.2.${i}`,
+      port: 443,
+      fingerprint: fp(`bmc ${i}`),
+      subject: `CN=bmc-${i}, O=Supermicro`,
+      first_seen_at: ago(24 * 40 + i),
+      last_seen_at: ago(changed ? 6 : 1),
+      state: changed ? "changed" : "trusted",
+      offered_fingerprint: changed ? fp(`bmc ${i} again`) : null,
+      offered_subject: changed ? `CN=bmc-${i}, O=Supermicro` : null,
+      offered_at: changed ? ago(5) : null,
+    });
+  }
+  return { items, total: items.length };
+}
+function drift() {
+  const sw = made.devices["sw-a1-tor"];
+  const items = [
+    { device_id: sw.id, device_name: sw.name, kind: "cable", field: "Ethernet3", recorded: "gpu010 eth0", observed: "gpu014 eth0", since: ago(20) },
+    { device_id: sw.id, device_name: sw.name, kind: "neighbor", field: "Ethernet40", recorded: "", observed: "cn077 eth1", since: ago(20) },
+  ];
+  return { items, total: items.length };
+}
+const json = (body) => (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+
+// The session's CSRF token, for the few changes made behind the page's back.
+async function csrf(page, base) {
+  return (await (await page.request.get(base + "/api/v1/auth/me")).json()).csrf;
+}
+
+export async function run({ page, base, width, ko, shot }) {
+  const wide = width >= 1000;
+  const h1 = () => page.locator("main h1").waitFor();
+  const rows = () => page.locator("main table tbody tr").first().waitFor();
+  const sheet = page.getByRole("dialog");
+  const dialog = page.getByRole("alertdialog");
+  const L = (en, k) => (ko ? k : en);
+
+  // Cables, with one that LLDP sees going elsewhere.
+  await page.route(/\/api\/v1\/drift(\?.*)?$/, json(drift()));
+  await page.goto(base + "/cables");
+  await rows();
+  await shot("cables");
+  if (wide) {
+    await page.locator("main table tbody tr", { hasText: "A01-03" }).click();
+    await sheet.waitFor();
+    await shot("cables-edit");
+    await page.keyboard.press("Escape");
+    await page.goto(base + "/cables?kind=fiber");
+    await rows();
+    await shot("cables-fiber");
+  }
+  await page.unroute(/\/api\/v1\/drift(\?.*)?$/);
+
+  // Addresses: the networks, one network's addresses with a conflict, and a reservation.
+  await page.goto(base + "/ip");
+  await rows();
+  await shot("ip");
+  await page.goto(base + `/ip/${made.prefixes.hosts.id}`);
+  await rows();
+  await shot("ip-prefix");
+  if (wide) {
+    await page.getByRole("button", { name: L("Reserve address", "주소 예약") }).click();
+    await sheet.waitFor();
+    await shot("ip-reserve");
+    await page.keyboard.press("Escape");
+    await page.goto(base + `/ip/${made.prefixes.storage.id}`);
+    await h1();
+    await shot("ip-prefix-empty");
+    await page.getByRole("button", { name: L("Edit network", "네트워크 편집") }).click();
+    await sheet.waitFor();
+    await shot("ip-edit");
+    await page.keyboard.press("Escape");
+  }
+
+  // Access: credentials, rules, paths and keys.
+  await page.goto(base + "/access/credentials");
+  await rows();
+  await shot("access-credentials");
+  if (wide) {
+    await page.locator("main table tbody tr", { hasText: "ops key" }).click();
+    await sheet.waitFor();
+    await shot("access-credential-edit");
+    await page.keyboard.press("Escape");
+    // A credential that rules and paths still use cannot go: the refusal says which.
+    await page.locator("main table tbody tr", { hasText: "root on compute" }).click();
+    await sheet.waitFor();
+    await sheet.getByRole("button", { name: L("Delete", "삭제") }).click();
+    await dialog.getByRole("textbox").fill("root on compute");
+    await dialog.getByRole("button", { name: L("Delete", "삭제") }).click();
+    await dialog.getByRole("alert").waitFor();
+    await shot("access-credential-in-use");
+    await dialog.getByRole("button", { name: L("Cancel", "취소") }).click();
+    await page.keyboard.press("Escape");
+  }
+  await page.goto(base + "/access/rules");
+  await rows();
+  await shot("access-rules");
+  if (wide) {
+    await page.locator("main table tbody tr", { hasText: "cn0[0-4]*" }).click();
+    await sheet.waitFor();
+    await shot("access-rule-edit");
+    await page.keyboard.press("Escape");
+  }
+  await page.goto(base + "/access/paths");
+  await rows();
+  await shot("access-paths");
+  if (wide) {
+    await page.locator("main table tbody tr", { hasText: "Lab behind two hosts" }).click();
+    await sheet.waitFor();
+    await shot("access-path-edit");
+    await page.keyboard.press("Escape");
+  }
+  await page.route(/\/api\/v1\/host-keys(\?.*)?$/, json(hostKeys()));
+  await page.route(/\/api\/v1\/tls-pins(\?.*)?$/, json(tlsPins()));
+  await page.goto(base + "/access/keys");
+  await rows();
+  await shot("access-keys", true);
+  if (wide) {
+    await page.getByRole("button", { name: L("Trust new key", "새 키 신뢰") }).first().click();
+    await dialog.waitFor();
+    await shot("access-keys-accept");
+    await page.keyboard.press("Escape");
+  }
+  await page.unroute(/\/api\/v1\/host-keys(\?.*)?$/);
+  await page.unroute(/\/api\/v1\/tls-pins(\?.*)?$/);
+
+  // The audit log, and one entry's changes.
+  await page.goto(base + "/audit");
+  await rows();
+  await shot("audit");
+  if (wide) {
+    // A change to a person, with fields before and after.
+    await page.locator("main table tbody tr", { hasText: "casey" }).filter({ has: page.getByRole("cell", { name: L("Changed", "바꿈"), exact: true }) }).click();
+    await sheet.waitFor();
+    await shot("audit-entry");
+    await page.keyboard.press("Escape");
+  }
+
+  // Users: the list, your own account refusing to be deleted, and an edit someone else beat.
+  await page.goto(base + "/users");
+  await rows();
+  await shot("users");
+  if (wide) {
+    await page.getByRole("button", { name: L("Add user", "사용자 추가") }).click();
+    await sheet.waitFor();
+    await shot("users-add");
+    await page.keyboard.press("Escape");
+    await page.locator("main table tbody tr", { hasText: "admin" }).first().click();
+    await sheet.waitFor();
+    await sheet.getByRole("button", { name: L("Delete", "삭제") }).click();
+    await dialog.getByRole("textbox").fill("admin");
+    await dialog.getByRole("button", { name: L("Delete", "삭제") }).click();
+    await dialog.getByRole("alert").waitFor();
+    await shot("users-delete-self");
+    await dialog.getByRole("button", { name: L("Cancel", "취소") }).click();
+    await page.keyboard.press("Escape");
+
+    await page.locator("main table tbody tr", { hasText: "riley" }).click();
+    await sheet.waitFor();
+    await sheet.getByLabel(L("Display name", "표시 이름")).fill("Riley O.");
+    // Someone saves the same user first.
+    const cur = await (await page.request.get(base + `/api/v1/users/${made.users.riley.id}`)).json();
+    await page.request.put(base + `/api/v1/users/${cur.id}`, {
+      headers: { "X-CSRF-Token": await csrf(page, base), "Content-Type": "application/json", "If-Match": `"${cur.version}"` },
+      data: { display_name: cur.display_name, role: cur.role, disabled: cur.disabled },
+    });
+    await sheet.getByRole("button", { name: L("Save", "저장") }).click();
+    await dialog.waitFor();
+    await shot("users-conflict");
+    await dialog.getByRole("button", { name: L("Use theirs", "상대 변경 받기") }).click();
+  }
+
+  // Settings: the tiles, and a value out of range.
+  await page.goto(base + "/settings");
+  await h1();
+  await shot("settings");
+  if (wide) {
+    await page.goto(base + "/settings/collect");
+    await sheet.waitFor();
+    await sheet.getByLabel(L("OS over SSH, every", "SSH OS 수집 주기")).fill("1");
+    await sheet.getByRole("button", { name: L("Save", "저장") }).click();
+    await sheet.locator('input[aria-invalid="true"]').waitFor();
+    await shot("settings-range");
+    await page.keyboard.press("Escape");
+    // Leaving with the change typed asks first.
+    await dialog.getByRole("button", { name: L("Leave", "나가기") }).click();
+  }
+
+  // Your account and your tokens, with a new token shown the one time it can be.
+  await page.goto(base + "/account");
+  await h1();
+  await shot("account");
+  await page.goto(base + "/account/tokens");
+  await rows();
+  await shot("account-tokens");
+  if (wide) {
+    // The token is made in the browser only, so that each picture's list stays the same.
+    await page.route(/\/api\/v1\/tokens$/, (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const body = route.request().postDataJSON();
+      const token = { id: 900, user_id: 1, username: "admin", name: body.name, prefix: "q7hx2mfa0c", scope: body.scope, created_at: new Date().toISOString(), last_used_at: null, expires_at: null, revoked_at: null };
+      return json({ token, text: "dcs_q7hx2mfa0c_" + createHash("sha256").update(body.name).digest("base64url").slice(0, 43) })(route);
+    });
+    await page.getByRole("button", { name: L("Make token", "토큰 만들기") }).first().click();
+    await sheet.waitFor();
+    await sheet.getByLabel(L("Name", "이름")).fill(L("Backup check", "백업 점검"));
+    await shot("account-token-make");
+    await sheet.getByRole("button", { name: L("Make", "만들기"), exact: true }).click();
+    await dialog.waitFor();
+    await shot("account-token-reveal");
+    await dialog.getByRole("button", { name: L("I have copied it", "복사했습니다") }).click();
+    await page.unroute(/\/api\/v1\/tokens$/);
+  }
+}
