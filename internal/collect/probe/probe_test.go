@@ -100,7 +100,7 @@ func shells(t *testing.T) [][]string {
 // TestQuote: a quoted word comes back as it was in every shell, whatever it holds.
 func TestQuote(t *testing.T) {
 	for _, sh := range shells(t) {
-		for _, s := range []string{"", "plain", "it's", `a"b`, "$(id) `id` $HOME \\ ; & | *", "'''", "ünï\tcode"} {
+		for _, s := range []string{"", "plain", "it's", `a"b`, "$(id) `id` $HOME \\ ; & | *", "'''", "\u00fcn\u00ef\tcode"} {
 			args := append(append([]string{}, sh[1:]...), "-c", `eval "X=$1"; printf %s "$X"`, "sh", quote(s))
 			got, err := exec.Command(sh[0], args...).Output()
 			if err != nil || string(got) != s {
