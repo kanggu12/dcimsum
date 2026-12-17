@@ -198,6 +198,33 @@
         ],
         "type": "object"
       },
+      "AuditActor": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "name",
+          "entries",
+          "last_at"
+        ],
+        "type": "object"
+      },
       "AuditEntry": {
         "additionalProperties": false,
         "properties": {
@@ -3110,6 +3137,26 @@
         ],
         "type": "object"
       },
+      "PageAuditActor": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuditActor"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PageAuditEntry": {
         "additionalProperties": false,
         "properties": {
@@ -5316,6 +5363,28 @@
             }
           },
           {
+            "description": "Only entries at or after this time.",
+            "explode": false,
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "description": "Only entries at or after this time.",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only entries before this time.",
+            "explode": false,
+            "in": "query",
+            "name": "until",
+            "schema": {
+              "description": "Only entries before this time.",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "limit",
@@ -5359,6 +5428,46 @@
           }
         ],
         "summary": "The audit log, newest first",
+        "tags": [
+          "System"
+        ]
+      }
+    },
+    "/audit/actors": {
+      "get": {
+        "description": "Needs the operator role.",
+        "operationId": "listAuditActors",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageAuditActor"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Everyone who has entries in the audit log",
         "tags": [
           "System"
         ]
@@ -5677,6 +5786,26 @@
               "format": "int64",
               "minimum": 0,
               "type": "integer"
+            }
+          },
+          {
+            "description": "Only cables of this kind.",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "description": "Only cables of this kind.",
+              "enum": [
+                "",
+                "copper",
+                "fiber",
+                "dac",
+                "aoc",
+                "infiniband",
+                "power",
+                "other"
+              ],
+              "type": "string"
             }
           },
           {

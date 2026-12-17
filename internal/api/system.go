@@ -114,11 +114,16 @@ func (s *Server) registerSystem(api huma.API) {
 		EntityID int64  `query:"entity_id" minimum:"0"`
 		UserID   int64  `query:"user_id" minimum:"0"`
 		Before   int64  `query:"before" minimum:"0" doc:"Only entries with an id below this, for the next page."`
-		Limit    int    `query:"limit" minimum:"1" maximum:"1000" default:"200"`
+		// Since and Until bound the time of the entries, so that "what changed last night" is
+		// one question, not paging back through a busy day.
+		Since time.Time `query:"since" doc:"Only entries at or after this time."`
+		Until time.Time `query:"until" doc:"Only entries before this time."`
+		Limit int       `query:"limit" minimum:"1" maximum:"1000" default:"200"`
 	}
 	huma.Register(api, op("listAudit", http.MethodGet, "/audit", operator, "The audit log, newest first", "System"),
 		func(ctx context.Context, in *AuditInput) (*List[model.AuditEntry], error) {
-			v, err := s.store.ListAudit(ctx, s.store.Read(), store.AuditFilter{Entity: in.Entity, EntityID: in.EntityID, UserID: in.UserID, Before: in.Before, Limit: in.Limit})
+			v, err := s.store.ListAudit(ctx, s.store.Read(), store.AuditFilter{Entity: in.Entity, EntityID: in.EntityID, UserID: in.UserID, Before: in.Before,
+				Since: millisOf(in.Since), Until: millisOf(in.Until), Limit: in.Limit})
 			return listOf(s, ctx, v, err)
 		})
 	huma.Register(api, op("getAudit", http.MethodGet, "/audit/{id}", operator, "One audit entry, with the thing before and after", "System"),

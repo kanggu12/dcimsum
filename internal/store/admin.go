@@ -1,0 +1,40 @@
+package store
+
+import (
+	"context"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// AuditActor is someone who has entries in the audit log, for the log's "who" filter.
+type AuditActor struct {
+	UserID int64 `json:"user_id"`
+	// Name is the user's name now, or the name the log last wrote for a user who was deleted.
+	Name string `json:"name"`
+	// Entries counts their entries; LastAt is the newest one.
+	Entries int64        `json:"entries"`
+	LastAt  model.Millis `json:"last_at"`
+}
+
+// ListAuditActors lists everyone who changed something, the most recent first. The users
+// list is for admins only, but operators read the audit log too and need to narrow it by
+// person; this names only the people the log already names.
+func (s *Store) ListAuditActors(ctx context.Context, q querier) ([]AuditActor, error) {
+	rows, err := q.QueryContext(ctx, `SELECT a.user_id, COALESCE(u.username, max(a.actor)), count(*), max(a.at)
+		FROM audit a LEFT JOIN users u ON u.id = a.user_id
+		WHERE a.user_id IS NOT NULL
+		GROUP BY a.user_id ORDER BY max(a.at) DESC, a.user_id`)
+	if err != nil {
+		return nil, err
+	}
+	out := []AuditActor{}
+	for rows.Next() {
+		var a AuditActor
+		if err := rows.Scan(&a.UserID, &a.Name, &a.Entries, &a.LastAt); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, closeRows(rows)
+}

@@ -18,6 +18,7 @@ import (
 // CableFilter narrows a cable list.
 type CableFilter struct {
 	DeviceID int64
+	Kind     string
 	Q        string
 	Limit    int
 	Offset   int
@@ -29,6 +30,9 @@ func (s *Store) ListCables(ctx context.Context, q querier, f CableFilter) ([]mod
 	var args []any
 	if f.DeviceID != 0 {
 		conds, args = append(conds, "c.id IN (SELECT cable_id FROM cable_ends WHERE device_id = ?)"), append(args, f.DeviceID)
+	}
+	if f.Kind != "" {
+		conds, args = append(conds, "c.kind = ?"), append(args, f.Kind)
 	}
 	for _, w := range strings.Fields(f.Q) {
 		like := "%" + likeEscape(w) + "%"

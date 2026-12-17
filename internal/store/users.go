@@ -281,7 +281,10 @@ type AuditFilter struct {
 	EntityID int64
 	UserID   int64
 	Before   int64
-	Limit    int
+	// Since and Until bound the time; 0 is no bound.
+	Since model.Millis
+	Until model.Millis
+	Limit int
 }
 
 // AddAudit records a change.
@@ -307,6 +310,12 @@ func (s *Store) ListAudit(ctx context.Context, q querier, f AuditFilter) ([]mode
 	}
 	if f.Before != 0 {
 		query, args = query+" AND id < ?", append(args, f.Before)
+	}
+	if f.Since != 0 {
+		query, args = query+" AND at >= ?", append(args, f.Since)
+	}
+	if f.Until != 0 {
+		query, args = query+" AND at < ?", append(args, f.Until)
 	}
 	limit := f.Limit
 	if limit <= 0 || limit > 500 {
