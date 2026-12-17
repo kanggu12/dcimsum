@@ -6,6 +6,7 @@ toolchain go1.26.12
 
 require (
 	github.com/danielgtaylor/huma/v2 v2.41.0
+	golang.org/x/crypto v0.59.0
 	modernc.org/sqlite v1.64.0
 )
 
