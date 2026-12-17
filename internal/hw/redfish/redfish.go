@@ -1,0 +1,276 @@
+// Package redfish reads a BMC over Redfish: the machine's power state and sensors, and in a
+// full read its inventory, the BMC itself and the event log.
+//
+// Each read opens one session and closes it whatever happens. BMCs have only a few session
+// slots, and the earlier tool locked BMCs by leaving sessions open until they timed out.
+package redfish
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/collect"
+	"github.com/kanggu12/dcimsum/internal/hw/bmc"
+	"github.com/stmcginnis/gofish"
+	"github.com/stmcginnis/gofish/schemas"
+)
+
+// Reader reads BMCs over Redfish. It holds no state between reads and is safe to share.
+type Reader struct {
+	log *slog.Logger
+	// Wrap, when set, wraps the HTTP transport of every read. Tests use it to watch and
+	// record the requests.
+	Wrap func(http.RoundTripper) http.RoundTripper
+}
+
+// New makes a reader that logs to log.
+func New(log *slog.Logger) *Reader {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	return &Reader{log: log}
+}
+
+// Read reads a BMC. A failure is an *collect.Error; one that wraps ErrNoService means no
+// Redfish service is at the address.
+func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.BMCScope) (*collect.Result, error) {
+	c, err := newConn(t, r.log, r.Wrap)
+	if err != nil {
+		return nil, err
+	}
+	// Whatever happens, no connection stays open after the read.
+	defer c.hc.CloseIdleConnections()
+	if err := c.probe(ctx); err != nil {
+		return nil, err
+	}
+	if err := c.login(ctx); err != nil {
+		return nil, err
+	}
+	// Deferred right after the login, before anything else can fail.
+	defer c.logout(ctx)
+	api, err := c.connect(ctx)
+	if err != nil {
+		return nil, classify(err, "reading the service root")
+	}
+	rd := &reading{c: c, api: api, res: bmc.NewResult()}
+	if err := rd.state(); err != nil {
+		return nil, err
+	}
+	if scope == collect.Full {
+		if err := rd.inventory(); err != nil {
+			return nil, err
+		}
+	}
+	bmc.Finish(rd.res, scope)
+	rd.res.Raw = c.raw.bytes()
+	return rd.res, nil
+}
+
+// connect makes the gofish client on the session (or basic auth) already set up.
+func (c *conn) connect(ctx context.Context) (*gofish.APIClient, error) {
+	cfg := gofish.ClientConfig{
+		Endpoint:   c.base.String(),
+		HTTPClient: c.hc,
+		// The transport is set up for this BMC already; gofish must not change it.
+		NoModifyTransport: true,
+		// One TLS connection for many requests instead of one each.
+		ReuseConnections: true,
+		// Few at a time: BMC web servers are small and fall over under a burst.
+		MaxConcurrentRequests: 4,
+		// Ask for whole collections in one request where the BMC can expand them; gofish
+		// falls back to one request per member where it cannot.
+		AutoExpand: true,
+	}
+	if c.token != "" {
+		cfg.Session = &gofish.Session{ID: c.session, Token: c.token}
+	} else {
+		cfg.Username, cfg.Password, cfg.BasicAuth = c.t.Username, c.t.Password, true
+	}
+	return gofish.ConnectContext(ctx, cfg)
+}
+
+// reading is the state of one read while it goes through the BMC's resources.
+type reading struct {
+	c       *conn
+	api     *gofish.APIClient
+	res     *collect.Result
+	system  *schemas.ComputerSystem
+	chassis *schemas.Chassis
+	links   chassisLinks
+	manager *schemas.Manager
+	sensors []sensor
+	// power is the older Power resource, read at most once.
+	power     *oldPower
+	powerRead bool
+}
+
+// chassisLinks are the chassis links the reader follows, read from the chassis JSON itself:
+// gofish keeps some of them private.
+type chassisLinks struct {
+	Thermal            link `json:"Thermal"`
+	Power              link `json:"Power"`
+	ThermalSubsystem   link `json:"ThermalSubsystem"`
+	PowerSubsystem     link `json:"PowerSubsystem"`
+	EnvironmentMetrics link `json:"EnvironmentMetrics"`
+	Sensors            link `json:"Sensors"`
+}
+
+// soft takes a failure to read one part. A failure that will stop every other part too
+// (refused credential, changed pin, a BMC that stopped answering) ends the read; any other
+// marks the result partial and the facts of that part as not read.
+func (rd *reading) soft(err error, what string, keys ...string) error {
+	if err == nil {
+		return nil
+	}
+	e := classify(err, what)
+	if fatal(e) {
+		return e
+	}
+	rd.res.Partial = true
+	for _, k := range keys {
+		rd.res.Missing[k] = "error"
+	}
+	rd.c.log.Info("part of a BMC could not be read", "device", rd.c.t.Name, "part", what, "err", e)
+	return nil
+}
+
+// getJSON reads a resource into v, for the resources gofish does not model fully.
+func (rd *reading) getJSON(uri string, v any) error {
+	resp, err := rd.api.Get(uri)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, v)
+}
+
+// state reads what a status read covers: power state, health, sensors, power draw and inlet
+// temperature.
+func (rd *reading) state() error {
+	systems, err := rd.api.Service.Systems()
+	if err := rd.soft(err, "reading the systems", "bmc.power_state", "bmc.health"); err != nil {
+		return err
+	}
+	rd.system = pickSystem(systems)
+	if rd.system != nil {
+		// The chassis the system is in holds its sensors.
+		list, err := rd.system.Chassis()
+		if err := rd.soft(err, "reading the system's chassis", "bmc.sensors"); err != nil {
+			return err
+		}
+		if len(list) > 0 {
+			rd.chassis = list[0]
+		}
+	}
+	if rd.chassis == nil {
+		// No link from the system: pick from all chassis.
+		list, err := rd.api.Service.Chassis()
+		if err := rd.soft(err, "reading the chassis", "bmc.sensors"); err != nil {
+			return err
+		}
+		rd.chassis = pickChassis(list)
+	}
+	if rd.chassis != nil {
+		// A chassis whose JSON cannot be read for links simply has none to follow.
+		_ = json.Unmarshal(rd.chassis.RawData, &rd.links)
+	}
+
+	// Power state: the system's, else the chassis'.
+	ps := ""
+	if rd.system != nil {
+		ps = string(rd.system.PowerState)
+	}
+	if ps == "" && rd.chassis != nil {
+		ps = string(rd.chassis.PowerState)
+	}
+	if ps != "" {
+		rd.res.Facts["bmc.power_state"] = powerWord(ps)
+	}
+
+	// Health: the worse of the system's and the chassis' rolled-up health.
+	h := ""
+	if rd.system != nil {
+		h = bmc.Worse(h, healthWord(rd.system.Status))
+	}
+	if rd.chassis != nil {
+		h = bmc.Worse(h, healthWord(rd.chassis.Status))
+	}
+	if h != "" {
+		rd.res.Facts["bmc.health"] = h
+	}
+
+	if err := rd.readSensors(); err != nil {
+		return err
+	}
+	if err := rd.readWatts(); err != nil {
+		return err
+	}
+	return rd.readInlet()
+}
+
+// pickSystem is the computer system the BMC manages: the physical one when it lists several.
+func pickSystem(list []*schemas.ComputerSystem) *schemas.ComputerSystem {
+	for _, s := range list {
+		if s.SystemType == schemas.PhysicalSystemType {
+			return s
+		}
+	}
+	if len(list) > 0 {
+		return list[0]
+	}
+	return nil
+}
+
+// pickChassis is the chassis with sensors, when nothing links the system to one.
+func pickChassis(list []*schemas.Chassis) *schemas.Chassis {
+	for _, ch := range list {
+		var l chassisLinks
+		if json.Unmarshal(ch.RawData, &l) == nil && (l.Sensors.ID != "" || l.Thermal.ID != "") {
+			return ch
+		}
+	}
+	if len(list) > 0 {
+		return list[0]
+	}
+	return nil
+}
+
+// powerWord is the power state as the pages use it: off, or on for every other state
+// (powering on or off, paused): the machine is not simply off then.
+func powerWord(s string) string {
+	if strings.EqualFold(s, "Off") {
+		return "off"
+	}
+	return "on"
+}
+
+// healthWord is a Redfish status as ok, warning or critical, preferring the rolled-up health
+// (which includes the parts) and empty when the BMC gives none.
+func healthWord(st schemas.Status) string {
+	h := st.HealthRollup
+	if h == "" {
+		h = st.Health
+	}
+	return healthOf(string(h))
+}
+
+// healthOf maps a Redfish Health value.
+func healthOf(h string) string {
+	switch strings.ToLower(h) {
+	case "ok":
+		return bmc.OK
+	case "warning":
+		return bmc.Warning
+	case "critical":
+		return bmc.Critical
+	}
+	return ""
+}
