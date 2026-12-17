@@ -39,6 +39,21 @@ Usage:
                                         set a user's password; it is read from the terminal or stdin
   dcimsum openapi                       print the API description (OpenAPI 3.1)
   dcimsum version                       print the version
+
+Talking to a server, from any machine that reaches it:
+  dcimsum login URL [--user NAME] [--days N]
+                                        sign in once; a token for this machine is saved
+  dcimsum logout                        revoke the token and forget it
+  dcimsum devices [TEXT] [--status S] [--json]
+                                        list devices, all of them or those that match TEXT
+  dcimsum collect NAME... | --all [--only ssh|bmc]
+                                        collect from devices now
+  dcimsum export [--out FILE]           write the inventory as a dcimsum file
+  dcimsum import FILE [--update] [--dry-run] [--create-missing]
+                                        take in a dcimsum file, or a CSV or XLSX list of devices
+                                        (with --sheet, --site, --room and --map field=column)
+
+DCIMSUM_SERVER and DCIMSUM_TOKEN stand in for a saved sign-in.
 `
 
 func main() {
@@ -59,6 +74,18 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = backup(args[1:], stdout, stderr)
 	case "admin":
 		err = adminCmd(args[1:], stdin, stdout, stderr)
+	case "login":
+		err = login(args[1:], stdin, stdout, stderr)
+	case "logout":
+		err = logout(stdout)
+	case "devices":
+		err = devicesCmd(args[1:], stdout, stderr)
+	case "collect":
+		err = collectCmd(args[1:], stdout, stderr)
+	case "export":
+		err = exportCmd(args[1:], stdout, stderr)
+	case "import":
+		err = importCmd(args[1:], stdout, stderr)
 	case "openapi":
 		var b []byte
 		if b, err = api.Describe(); err == nil {

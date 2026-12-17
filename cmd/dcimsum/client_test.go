@@ -1,0 +1,161 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/kanggu12/dcimsum/examples"
+	"github.com/kanggu12/dcimsum/internal/api"
+	"github.com/kanggu12/dcimsum/internal/events"
+	"github.com/kanggu12/dcimsum/internal/jobs"
+	"github.com/kanggu12/dcimsum/internal/settings"
+	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/vault"
+)
+
+const setupCode = "client-test-code-0123456789"
+
+// server is a set-up server with the example data, as dcimsum serve mounts the API.
+func server(t *testing.T) string {
+	t.Helper()
+	ctx := context.Background()
+	dir := t.TempDir()
+	st, err := store.Open(ctx, filepath.Join(dir, "dcimsum.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	v, err := vault.Load(filepath.Join(dir, "secret.key"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.DiscardHandler)
+	ev := events.New()
+	jm, err := jobs.New(ctx, st, ev, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, err := settings.NewCache(ctx, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, h := api.New(api.Config{Version: "test", SetupCode: setupCode, Example: examples.Example},
+		api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log})
+	mux := http.NewServeMux()
+	mux.Handle("/api/v1/", http.StripPrefix("/api/v1", h))
+	ts := httptest.NewServer(mux)
+	t.Cleanup(ts.Close)
+
+	c, err := newAPIClient(ts.URL, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var me struct {
+		CSRF string `json:"csrf"`
+	}
+	if _, err := c.do("POST", "/setup/admin", map[string]any{"code": setupCode, "username": "admin", "password": "correct horse battery"}, &me); err != nil {
+		t.Fatal(err)
+	}
+	c.csrf = me.CSRF
+	if _, err := c.do("PUT", "/setup/install", map[string]any{"name": "Lab", "timezone": "UTC"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.do("POST", "/setup/finish", map[string]any{"start": "example"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	return ts.URL
+}
+
+// cli runs the command line with stdin and gives back what it printed and its exit status.
+func cli(t *testing.T, stdin string, args ...string) (string, string, int) {
+	t.Helper()
+	var out, errb bytes.Buffer
+	code := run(args, strings.NewReader(stdin), &out, &errb)
+	return out.String(), errb.String(), code
+}
+
+func TestClientCommands(t *testing.T) {
+	// The saved sign-in goes in a folder of this test, not the user's.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("DCIMSUM_SERVER", "")
+	t.Setenv("DCIMSUM_TOKEN", "")
+	url := server(t)
+
+	if _, errs, code := cli(t, "", "devices"); code != 1 || !strings.Contains(errs, "not signed in") {
+		t.Fatalf("%d %s", code, errs)
+	}
+	if _, errs, code := cli(t, "wrong password\n", "login", "--user", "admin", url); code != 1 || !strings.Contains(errs, "dcimsum:") {
+		t.Fatalf("a wrong password signed in: %d %s", code, errs)
+	}
+	out, errs, code := cli(t, "correct horse battery\n", "login", "--user", "admin", url)
+	if code != 0 || !strings.Contains(out, "Signed in as admin (admin)") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	p, _ := clientConfigPath()
+	if fi, err := os.Stat(p); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("the saved sign-in: %v %v", fi, err)
+	}
+
+	out, errs, code = cli(t, "", "devices", "--status", "failed")
+	if code != 0 || !strings.Contains(out, "cn007") || !strings.Contains(errs, "1 devices") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	out, _, code = cli(t, "", "devices", "--json")
+	var list []map[string]any
+	if code != 0 || json.Unmarshal([]byte(out), &list) != nil || len(list) < 100 {
+		t.Fatalf("%d %.200s", code, out)
+	}
+
+	// Export, then import the same file: everything exists, so everything is skipped.
+	file := filepath.Join(t.TempDir(), "inventory.json")
+	if _, errs, code := cli(t, "", "export", "--out", file); code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	out, errs, code = cli(t, "", "import", file)
+	if code != 0 || !strings.Contains(out, "Stored.") || !strings.Contains(out, "device") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+
+	// A sheet that names a rack nobody has: refused with a non-zero status, then a dry run
+	// that makes it.
+	sheet := filepath.Join(t.TempDir(), "new.csv")
+	os.WriteFile(sheet, []byte("Hostname,Cabinet,U\nnew01,Z1,1\n"), 0o600)
+	out, errs, code = cli(t, "", "import", "--map", "name=Hostname", "--map", "rack=Cabinet", sheet)
+	if code != 1 || !strings.Contains(out, "rack") || !strings.Contains(errs, "nothing was stored") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	out, errs, code = cli(t, "", "import", "--map", "name=Hostname", "--map", "rack=Cabinet", "--create-missing", "--room", "Hall A", "--dry-run", sheet)
+	if code != 0 || !strings.Contains(out, "A dry run") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	if _, errs, code := cli(t, "", "import", "--map", "name=Nope", sheet); code != 1 || !strings.Contains(errs, "no column") {
+		t.Fatalf("%d %s", code, errs)
+	}
+
+	if _, errs, code := cli(t, "", "collect", "no-such-device"); code != 1 || !strings.Contains(errs, "no device") {
+		t.Fatalf("%d %s", code, errs)
+	}
+
+	// Signing out revokes the token: the same token no longer works.
+	b, _ := os.ReadFile(p)
+	var cfg clientConfig
+	json.Unmarshal(b, &cfg)
+	if out, _, code := cli(t, "", "logout"); code != 0 || !strings.Contains(out, "Signed out.") {
+		t.Fatalf("%d %s", code, out)
+	}
+	t.Setenv("DCIMSUM_SERVER", url)
+	t.Setenv("DCIMSUM_TOKEN", cfg.Token)
+	if _, errs, code := cli(t, "", "devices"); code != 1 || !strings.Contains(strings.ToLower(errs), "sign in") && !strings.Contains(errs, "token") {
+		t.Fatalf("a revoked token still works: %d %s", code, errs)
+	}
+}

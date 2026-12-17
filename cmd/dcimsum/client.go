@@ -1,0 +1,594 @@
+package main
+
+// The commands that talk to a running server over its API, the same API the web interface uses:
+// sign in once, then list devices, start a collection, export and import. They never open the
+// database themselves, so they work from any machine that can reach the server, with the
+// rights of the user who signed in.
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"golang.org/x/term"
+)
+
+// clientConfig is where the command line keeps the server and its token, in the user's
+// config folder, readable by the user only.
+type clientConfig struct {
+	Server  string `json:"server"`
+	Token   string `json:"token"`
+	TokenID int64  `json:"token_id"`
+}
+
+func clientConfigPath() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "dcimsum", "client.json"), nil
+}
+
+// loadClient reads the saved server and token; DCIMSUM_SERVER and DCIMSUM_TOKEN take their
+// place, so that a script can work without signing in.
+func loadClient() (*apiClient, error) {
+	var c clientConfig
+	if p, err := clientConfigPath(); err == nil {
+		if b, err := os.ReadFile(p); err == nil {
+			if err := json.Unmarshal(b, &c); err != nil {
+				return nil, fmt.Errorf("%s is not a saved sign-in: %w", p, err)
+			}
+		}
+	}
+	if s := os.Getenv("DCIMSUM_SERVER"); s != "" {
+		c.Server = s
+	}
+	if t := os.Getenv("DCIMSUM_TOKEN"); t != "" {
+		c.Token = t
+	}
+	if c.Server == "" || c.Token == "" {
+		return nil, errors.New("not signed in: run dcimsum login URL, or set DCIMSUM_SERVER and DCIMSUM_TOKEN")
+	}
+	return newAPIClient(c.Server, c.Token)
+}
+
+// apiClient makes API requests to one server.
+type apiClient struct {
+	base  string
+	token string
+	csrf  string
+	http  *http.Client
+}
+
+func newAPIClient(server, token string) (*apiClient, error) {
+	u, err := url.Parse(strings.TrimRight(server, "/"))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, fmt.Errorf("%q is not a server address like https://dcim.example.net", server)
+	}
+	jar, _ := cookiejar.New(nil)
+	return &apiClient{base: u.String() + "/api/v1", token: token, http: &http.Client{Jar: jar, Timeout: 5 * time.Minute}}, nil
+}
+
+// apiError is a Problem the server answered with.
+type apiError struct {
+	Status int    `json:"status"`
+	Detail string `json:"detail"`
+	Code   string `json:"code"`
+	Fields []struct {
+		Field   string `json:"field"`
+		Message string `json:"message"`
+	} `json:"fields"`
+}
+
+func (e *apiError) Error() string {
+	var b strings.Builder
+	b.WriteString(e.Detail)
+	for _, f := range e.Fields {
+		fmt.Fprintf(&b, "\n  %s: %s", f.Field, f.Message)
+	}
+	return b.String()
+}
+
+// do sends a request with a JSON body (when in is not nil) and reads a JSON answer into out
+// (when out is not nil). The answer's headers are returned.
+func (c *apiClient) do(method, path string, in, out any) (http.Header, error) {
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return nil, err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequest(method, c.base+path, body)
+	if err != nil {
+		return nil, err
+	}
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	if c.csrf != "" {
+		req.Header.Set("X-CSRF-Token", c.csrf)
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode >= 400 {
+		p := &apiError{Status: res.StatusCode}
+		if err := json.NewDecoder(res.Body).Decode(p); err != nil || p.Detail == "" {
+			p.Detail = res.Status
+		}
+		return res.Header, p
+	}
+	if out == nil {
+		return res.Header, nil
+	}
+	if w, ok := out.(io.Writer); ok {
+		_, err = io.Copy(w, res.Body)
+		return res.Header, err
+	}
+	return res.Header, json.NewDecoder(res.Body).Decode(out)
+}
+
+// login signs in with a username and password and makes a token for this machine, so that the
+// password is not kept anywhere.
+func login(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum login", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	username := fs.String("user", "", "the username (asked when not given)")
+	days := fs.Int64("days", 0, "how many days the token works; 0 for no end")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return errors.New("give the server's address: dcimsum login https://dcim.example.net")
+	}
+	c, err := newAPIClient(fs.Arg(0), "")
+	if err != nil {
+		return err
+	}
+	in := bufio.NewReader(stdin)
+	if *username == "" {
+		fmt.Fprint(stderr, "Username: ")
+		line, err := in.ReadString('\n')
+		if err != nil && line == "" {
+			return errors.New("no username given")
+		}
+		*username = strings.TrimSpace(line)
+	}
+	password, err := readSignInPassword(stdin, in, stderr)
+	if err != nil {
+		return err
+	}
+	var me struct {
+		CSRF string `json:"csrf"`
+		Role string `json:"role"`
+	}
+	if _, err := c.do(http.MethodPost, "/auth/login", map[string]string{"username": *username, "password": password}, &me); err != nil {
+		return err
+	}
+	c.csrf = me.CSRF
+	host, _ := os.Hostname()
+	var made struct {
+		Token struct {
+			ID int64 `json:"id"`
+		} `json:"token"`
+		Text string `json:"text"`
+	}
+	_, err = c.do(http.MethodPost, "/tokens", map[string]any{"name": "command line on " + host, "scope": me.Role, "expires_days": *days}, &made)
+	// The session was only for making the token.
+	c.do(http.MethodPost, "/auth/logout", nil, nil)
+	if err != nil {
+		return err
+	}
+	p, err := clientConfigPath()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(clientConfig{Server: strings.TrimSuffix(c.base, "/api/v1"), Token: made.Text, TokenID: made.Token.ID}, "", "  ")
+	if err := os.WriteFile(p, b, 0o600); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Signed in as %s (%s). The token is saved in %s.\n", *username, me.Role, p)
+	return nil
+}
+
+// readSignInPassword reads a password once without showing it on a terminal, or a line from a
+// pipe.
+func readSignInPassword(stdin io.Reader, in *bufio.Reader, stderr io.Writer) (string, error) {
+	if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+		fmt.Fprint(stderr, "Password: ")
+		b, err := term.ReadPassword(int(f.Fd()))
+		fmt.Fprintln(stderr)
+		return string(b), err
+	}
+	line, err := in.ReadString('\n')
+	if err != nil && line == "" {
+		return "", errors.New("no password given")
+	}
+	return strings.TrimRight(line, "\r\n"), nil
+}
+
+// logout revokes the saved token and forgets it.
+func logout(stdout io.Writer) error {
+	p, err := clientConfigPath()
+	if err != nil {
+		return err
+	}
+	b, err := os.ReadFile(p)
+	if errors.Is(err, os.ErrNotExist) {
+		fmt.Fprintln(stdout, "Not signed in.")
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var cfg clientConfig
+	if json.Unmarshal(b, &cfg) == nil && cfg.TokenID != 0 {
+		if c, err := newAPIClient(cfg.Server, cfg.Token); err == nil {
+			if _, err := c.do(http.MethodDelete, "/tokens/"+strconv.FormatInt(cfg.TokenID, 10), nil, nil); err != nil {
+				fmt.Fprintln(stdout, "The server did not revoke the token:", err)
+			}
+		}
+	}
+	if err := os.Remove(p); err != nil {
+		return err
+	}
+	fmt.Fprintln(stdout, "Signed out.")
+	return nil
+}
+
+// device is the part of a listed device the command line shows.
+type device struct {
+	ID       int64   `json:"id"`
+	Name     string  `json:"name"`
+	Kind     string  `json:"kind"`
+	Status   string  `json:"status"`
+	RackName string  `json:"rack_name"`
+	Position *int64  `json:"position_u"`
+	HostIP   *string `json:"host_ip"`
+	Drift    int64   `json:"drift_count"`
+	Observed struct {
+		PowerState string `json:"power_state"`
+		LastSSH    string `json:"last_ssh"`
+	} `json:"observed"`
+}
+
+// listDevices reads every page of a device list.
+func (c *apiClient) listDevices(query url.Values) ([]device, error) {
+	var all []device
+	for offset := 0; ; {
+		q := url.Values{}
+		for k, v := range query {
+			q[k] = v
+		}
+		q.Set("limit", "500")
+		q.Set("offset", strconv.Itoa(offset))
+		var page struct {
+			Items []device `json:"items"`
+			Total int      `json:"total"`
+		}
+		if _, err := c.do(http.MethodGet, "/devices?"+q.Encode(), nil, &page); err != nil {
+			return nil, err
+		}
+		all = append(all, page.Items...)
+		offset += len(page.Items)
+		if len(page.Items) == 0 || offset >= page.Total {
+			return all, nil
+		}
+	}
+}
+
+// devicesCmd lists devices as a table, or as JSON.
+func devicesCmd(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum devices", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	status := fs.String("status", "", "only devices with this status")
+	asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	q := url.Values{}
+	if fs.NArg() > 0 {
+		q.Set("q", strings.Join(fs.Args(), " "))
+	}
+	if *status != "" {
+		q.Set("status", *status)
+	}
+	list, err := c.listDevices(q)
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		if list == nil {
+			list = []device{}
+		}
+		return enc.Encode(list)
+	}
+	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "NAME\tKIND\tSTATUS\tRACK\tU\tHOST IP\tPOWER\tCOLLECTION\tDRIFT")
+	for _, d := range list {
+		u, ip, drift := "", "", ""
+		if d.Position != nil {
+			u = strconv.FormatInt(*d.Position, 10)
+		}
+		if d.HostIP != nil {
+			ip = *d.HostIP
+		}
+		if d.Drift > 0 {
+			drift = strconv.FormatInt(d.Drift, 10)
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", d.Name, d.Kind, d.Status, d.RackName, u, ip,
+			d.Observed.PowerState, d.Observed.LastSSH, drift)
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	fmt.Fprintf(stderr, "%d devices\n", len(list))
+	return nil
+}
+
+// collectCmd starts a collection from the named devices, or from all of them.
+func collectCmd(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum collect", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	all := fs.Bool("all", false, "collect from every device that collection is on for")
+	source := fs.String("only", "", "ssh or bmc; both when not given")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if !*all && fs.NArg() == 0 {
+		return errors.New("name the devices, or give --all")
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	list, err := c.listDevices(url.Values{})
+	if err != nil {
+		return err
+	}
+	byName := map[string]int64{}
+	for _, d := range list {
+		byName[d.Name] = d.ID
+	}
+	var ids []int64
+	if *all {
+		for _, d := range list {
+			ids = append(ids, d.ID)
+		}
+	}
+	for _, name := range fs.Args() {
+		id, ok := byName[name]
+		if !ok {
+			return fmt.Errorf("there is no device %q", name)
+		}
+		ids = append(ids, id)
+	}
+	body := map[string]any{"device_ids": ids}
+	if *source != "" {
+		body["sources"] = []string{*source}
+	}
+	var job struct {
+		JobID int64 `json:"job_id"`
+	}
+	if _, err := c.do(http.MethodPost, "/collect", body, &job); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Collecting from %d devices: job %d.\n", len(ids), job.JobID)
+	return nil
+}
+
+// exportCmd writes the inventory as a dcimsum file.
+func exportCmd(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum export", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	out := fs.String("out", "", "the file to write; standard output when not given")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	if *out == "" {
+		_, err := c.do(http.MethodGet, "/export", nil, stdout)
+		return err
+	}
+	// Written next to the file and moved over it, so that a cut connection leaves no half file.
+	tmp := *out + ".part"
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = c.do(http.MethodGet, "/export", nil, f)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, *out); err != nil {
+		return err
+	}
+	fmt.Fprintln(stderr, "Wrote", *out)
+	return nil
+}
+
+// importResult is what an import answered.
+type importResult struct {
+	Applied bool `json:"applied"`
+	Counts  map[string]struct {
+		Created, Updated, Unchanged, Skipped int
+	} `json:"counts"`
+	Problems []struct {
+		Entity, Key, Field, Code, Message string
+	} `json:"problems"`
+}
+
+// mapFlags is --map field=column, given more than once.
+type mapFlags []string
+
+func (m *mapFlags) String() string     { return strings.Join(*m, ",") }
+func (m *mapFlags) Set(v string) error { *m = append(*m, v); return nil }
+
+// importCmd takes in a dcimsum file, or a CSV or XLSX sheet of devices.
+func importCmd(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum import", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	update := fs.Bool("update", false, "also change what exists to what the file says")
+	dry := fs.Bool("dry-run", false, "say what would happen and store nothing")
+	missing := fs.Bool("create-missing", false, "make the sites, rooms, racks and roles the file names that do not exist")
+	sheet := fs.String("sheet", "", "the sheet of a workbook to read")
+	site := fs.String("site", "", "for a sheet: the site of racks in rows that name none")
+	room := fs.String("room", "", "for a sheet: the room of racks in rows that name none")
+	var maps mapFlags
+	fs.Var(&maps, "map", "for a sheet: field=column, the column (by name) that fills a field; more than once")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return errors.New("give one file: dcimsum import FILE")
+	}
+	file := fs.Arg(0)
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	mode := "create"
+	if *update {
+		mode = "update"
+	}
+	var res importResult
+	if strings.EqualFold(filepath.Ext(file), ".json") {
+		q := url.Values{"mode": {mode}, "dry_run": {strconv.FormatBool(*dry)}, "create_missing": {strconv.FormatBool(*missing)}}
+		var doc json.RawMessage = data
+		if _, err := c.do(http.MethodPost, "/import?"+q.Encode(), doc, &res); err != nil {
+			return err
+		}
+		return printImport(stdout, &res, *dry)
+	}
+	body := map[string]any{"filename": filepath.Base(file), "file": data, "sheet": *sheet}
+	var preview struct {
+		Preview struct {
+			Columns []string       `json:"columns"`
+			Guess   map[string]int `json:"guess"`
+		} `json:"preview"`
+	}
+	if _, err := c.do(http.MethodPost, "/import/table", body, &preview); err != nil {
+		return err
+	}
+	mapping := preview.Preview.Guess
+	for _, m := range maps {
+		field, column, ok := strings.Cut(m, "=")
+		if !ok {
+			return fmt.Errorf("--map %q: write it as field=column", m)
+		}
+		i := indexOf(preview.Preview.Columns, column)
+		if i < 0 {
+			return fmt.Errorf("--map %q: the sheet has no column %q; it has %s", m, column, strings.Join(preview.Preview.Columns, ", "))
+		}
+		mapping[field] = i
+	}
+	if _, ok := mapping["name"]; !ok {
+		return fmt.Errorf("no column is taken as the device names; give it with --map name=COLUMN (the columns are %s)",
+			strings.Join(preview.Preview.Columns, ", "))
+	}
+	printMapping(stderr, preview.Preview.Columns, mapping)
+	body["mapping"], body["mode"], body["dry_run"], body["create_missing"] = mapping, mode, *dry, *missing
+	body["site"], body["room"] = *site, *room
+	var out struct {
+		Result importResult `json:"result"`
+	}
+	if _, err := c.do(http.MethodPost, "/import/table", body, &out); err != nil {
+		return err
+	}
+	return printImport(stdout, &out.Result, *dry)
+}
+
+func indexOf(list []string, s string) int {
+	for i, v := range list {
+		if strings.EqualFold(v, s) {
+			return i
+		}
+	}
+	return -1
+}
+
+// printMapping says which column fills which field, so that a wrong guess is seen.
+func printMapping(w io.Writer, columns []string, m map[string]int) {
+	fields := make([]string, 0, len(m))
+	for f := range m {
+		fields = append(fields, f)
+	}
+	sort.Slice(fields, func(i, j int) bool { return m[fields[i]] < m[fields[j]] })
+	for _, f := range fields {
+		fmt.Fprintf(w, "  %-14s <- %s\n", f, columns[m[f]])
+	}
+}
+
+// printImport prints what an import did, and returns an error when it stored nothing because
+// of problems, so that a script sees it in the exit status.
+func printImport(w io.Writer, r *importResult, dry bool) error {
+	kinds := make([]string, 0, len(r.Counts))
+	for k := range r.Counts {
+		kinds = append(kinds, k)
+	}
+	sort.Strings(kinds)
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "\tCREATED\tUPDATED\tUNCHANGED\tSKIPPED")
+	for _, k := range kinds {
+		c := r.Counts[k]
+		fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\n", k, c.Created, c.Updated, c.Unchanged, c.Skipped)
+	}
+	tw.Flush()
+	for _, p := range r.Problems {
+		field := ""
+		if p.Field != "" {
+			field = " " + p.Field + ":"
+		}
+		fmt.Fprintf(w, "%s %s:%s %s\n", p.Entity, p.Key, field, p.Message)
+	}
+	switch {
+	case len(r.Problems) > 0:
+		return fmt.Errorf("%d problems; nothing was stored", len(r.Problems))
+	case dry:
+		fmt.Fprintln(w, "A dry run: nothing was stored.")
+	default:
+		fmt.Fprintln(w, "Stored.")
+	}
+	return nil
+}
