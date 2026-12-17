@@ -130,6 +130,11 @@ func (rd *reading) soft(err error, what string, keys ...string) error {
 	e := classify(err, what)
 	reason := "error"
 	switch {
+	case errors.Is(e, errForbidden) && !rd.c.proven.Load():
+		// No login proved the credential (a BMC without sessions gets the password with each
+		// request) and nothing signed with it was answered yet: some BMCs answer a wrong
+		// password with 403, and it counts as refused.
+		return collect.Errorf(collect.AuthFailed, "%s: the BMC refused the credential (403)", what)
 	case errors.Is(e, errForbidden):
 		// Signed in, and a 403 for this part: the account's role may not read it. The other
 		// parts are read, and the credential is not counted as refused (three refusals pause

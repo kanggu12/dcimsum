@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/collect"
@@ -54,7 +55,11 @@ type conn struct {
 	session string
 	// basic says the BMC has no session service and each request carries the password.
 	basic bool
-	root  serviceRoot
+	// proven says the BMC took the credential: a login opened a session, or a request signed
+	// with it was answered for a resource the service shows only to accounts. Under basic auth
+	// there is no login, and a 403 before this is the credential refused.
+	proven atomic.Bool
+	root   serviceRoot
 	// pins caches the pin check per certificate for this read: a read makes several TLS
 	// connections, and asking the store each time would only repeat the same answer.
 	pinMu sync.Mutex
@@ -135,7 +140,7 @@ func newConn(t collect.BMCTarget, log *slog.Logger, wrap func(http.RoundTripper)
 	}
 	// The raw log keeps what the BMC said, for parsing again later. Below it, nothing leaves
 	// for another place than the BMC.
-	c.raw = &rawLog{next: &sameOrigin{base: c.base, next: tr}}
+	c.raw = &rawLog{next: &proof{ok: &c.proven, next: &sameOrigin{base: c.base, next: tr}}}
 	var rt http.RoundTripper = c.raw
 	if wrap != nil {
 		// Tests watch the requests here.
@@ -169,6 +174,26 @@ type sameOrigin struct {
 	base *url.URL
 	next http.RoundTripper
 }
+
+// proof notes in ok that the BMC took the credential: an answer of 2xx to a request that carried
+// it, for a resource other than those a service shows to anyone (its root and the documents
+// describing it), where an answer says nothing of the credential.
+type proof struct {
+	ok   *atomic.Bool
+	next http.RoundTripper
+}
+
+func (p *proof) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := p.next.RoundTrip(req)
+	if err == nil && resp.StatusCode/100 == 2 && !openPaths[strings.TrimSuffix(req.URL.Path, "/")] &&
+		(req.Header.Get("Authorization") != "" || req.Header.Get("X-Auth-Token") != "") {
+		p.ok.Store(true)
+	}
+	return resp, err
+}
+
+// openPaths are the resources Redfish serves without a sign-in, without a trailing slash.
+var openPaths = map[string]bool{"/redfish": true, "/redfish/v1": true, "/redfish/v1/odata": true, "/redfish/v1/$metadata": true}
 
 // errOtherHost is the failure of a request that would have left the BMC.
 var errOtherHost = errors.New("the BMC linked to another host")
@@ -374,6 +399,7 @@ func (c *conn) login(ctx context.Context) error {
 	}
 	switch status {
 	case http.StatusOK, http.StatusCreated, http.StatusNoContent:
+		c.proven.Store(true)
 		c.token = hdr.Get("X-Auth-Token")
 		c.session = c.sessionPath(hdr.Get("Location"), data)
 		if c.token == "" {
