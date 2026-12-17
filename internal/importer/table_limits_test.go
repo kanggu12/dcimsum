@@ -201,6 +201,14 @@ var tableFiles = []tableFile{
 		repeated(t, z, "xl/worksheets/sheet1.xml", sheetHead+`<row><c t="inlineStr"><is><t>name</t></is></c></row>`,
 			[]byte("<row>"+strings.Repeat(`<c><v>1</v></c>`, 400)+"</row>"), 10000, sheetTail)
 	}},
+	// Shared strings are kept whether a cell names them or not: each is counted against the
+	// text of the sheet as it is read. Three million empty ones unpack to 15 MB, well under what
+	// a workbook may unpack to, and would take 72 MB to keep.
+	{name: "3 million empty shared strings", refused: "MB of text", make: func(t *testing.T, z *zip.Writer) {
+		workbook(t, z, "<si><t>name</t></si>"+strings.Repeat("<si/>", 3_000_000))
+		w, _ := z.Create("xl/worksheets/sheet1.xml")
+		io.WriteString(w, sheetHead+`<row><c t="s"><v>0</v></c></row>`+sheetTail)
+	}},
 	{name: "elements 100,000 deep", refused: "deep", make: func(t *testing.T, z *zip.Writer) {
 		workbook(t, z, "")
 		repeated(t, z, "xl/worksheets/sheet1.xml", sheetHead, []byte("<x>"), 100000, sheetTail)

@@ -137,7 +137,9 @@ type xlsx struct {
 	ctx      context.Context
 	zr       *zip.Reader
 	unpacked uint64
-	strings  []string
+	// strings are the shared strings in blocks of sharedBlock, and count how many there are.
+	strings [][]string
+	count   int
 	// long are the shared strings too long to keep, by number: a cell that names one is
 	// refused, and one that nobody names (on another sheet) does not stop the read.
 	long map[int]bool
@@ -145,6 +147,24 @@ type xlsx struct {
 	// serial typed as 00123 in a cell formatted 00000 is stored as 123. 0 is no such format.
 	zeros []int
 	rows  *rows
+}
+
+// sharedBlock is how many shared strings one block holds. The table is kept in blocks so that
+// it is never copied as it grows: one slice grown by append held its old and new arrays at
+// once, and 3 million empty strings, refused at the 64 MB of text they count as, took 217 MiB
+// on the way there, 252 MiB under Wine. In blocks of this size they take 71 MiB and 79 MiB.
+const sharedBlock = 1 << 14
+
+// addShared keeps the next shared string.
+func (x *xlsx) addShared(s string) {
+	if x.count%sharedBlock == 0 {
+		// A block is made whole (256 KB) so that it never moves; the list of blocks that does
+		// grow holds a few hundred at most.
+		x.strings = append(x.strings, make([]string, 0, sharedBlock))
+	}
+	last := len(x.strings) - 1
+	x.strings[last] = append(x.strings[last], s)
+	x.count++
 }
 
 // part finds a part by name. Part names are compared without case, and some programs write
@@ -342,13 +362,13 @@ func (x *xlsx) sharedStrings(f *zip.File) error {
 				if x.long == nil {
 					x.long = map[int]bool{}
 				}
-				x.long[len(x.strings)] = true
+				x.long[x.count] = true
 				s = ""
 			}
 			if err := x.rows.charge(textCost(s)); err != nil {
 				return err
 			}
-			x.strings = append(x.strings, s)
+			x.addShared(s)
 		}
 	}
 }
@@ -518,13 +538,13 @@ func (x *xlsx) value(kind, text, ref string, style int) (string, error) {
 			return "", nil
 		}
 		n, err := strconv.Atoi(strings.TrimSpace(text))
-		if err != nil || n < 0 || n >= len(x.strings) {
+		if err != nil || n < 0 || n >= x.count {
 			return "", fmt.Errorf("cell %s names shared string %s, which the workbook does not have", ref, short(text))
 		}
 		if x.long[n] {
 			return "", fmt.Errorf("cell %s holds more than %d KB of text", ref, maxCell>>10)
 		}
-		return x.strings[n], nil
+		return x.strings[n/sharedBlock][n%sharedBlock], nil
 	case "inlineStr", "str":
 		return unescapeX(text), nil
 	case "b":
