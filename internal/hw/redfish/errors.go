@@ -23,6 +23,12 @@ import (
 func classify(err error, what string) *collect.Error {
 	var ce *collect.Error
 	if errors.As(err, &ce) {
+		var he *collect.HopError
+		if errors.As(err, &he) {
+			// A jump host on the way failed. Its class stays, and so does the host: the
+			// manager counts a refused credential against the jump host's, not the BMC's.
+			return &collect.Error{Class: ce.Class, Detail: what, Err: err}
+		}
 		// Already classified: a pin that changed, or an access path that failed.
 		return ce
 	}
