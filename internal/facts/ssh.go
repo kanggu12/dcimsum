@@ -33,11 +33,12 @@ func init() {
 		Fact{Key: "bios.version", Type: String, Source: "ssh", Group: "system"},
 		Fact{Key: "bios.date", Type: String, Source: "ssh", Group: "system"},
 
-		// How long it has run and how busy it is.
-		Fact{Key: "uptime.seconds", Type: Integer, Unit: "seconds", Source: "ssh", Group: "system"},
-		Fact{Key: "load.avg_1m", Type: Number, Source: "ssh", Group: "system"},
-		Fact{Key: "load.avg_5m", Type: Number, Source: "ssh", Group: "system"},
-		Fact{Key: "load.avg_15m", Type: Number, Source: "ssh", Group: "system"},
+		// How long it has run and how busy it is. These move on every run: the latest is kept,
+		// not a history of every reading.
+		Fact{Key: "uptime.seconds", Type: Integer, Unit: "seconds", Source: "ssh", Group: "system", Volatile: true},
+		Fact{Key: "load.avg_1m", Type: Number, Source: "ssh", Group: "system", Volatile: true},
+		Fact{Key: "load.avg_5m", Type: Number, Source: "ssh", Group: "system", Volatile: true},
+		Fact{Key: "load.avg_15m", Type: Number, Source: "ssh", Group: "system", Volatile: true},
 
 		// Time keeping: a clock that drifts breaks logs, Kerberos and TLS long before anyone
 		// looks at it.
@@ -46,7 +47,7 @@ func init() {
 		Fact{Key: "time.timezone", Type: String, Source: "ssh", Group: "system"},
 		Fact{Key: "time.reference", Type: String, Source: "ssh", Group: "system"},
 		Fact{Key: "time.stratum", Type: Integer, Source: "ssh", Group: "system"},
-		Fact{Key: "time.offset_seconds", Type: Number, Unit: "seconds", Source: "ssh", Group: "system"},
+		Fact{Key: "time.offset_seconds", Type: Number, Unit: "seconds", Source: "ssh", Group: "system", Volatile: true},
 
 		// Every PCI function, the way lspci names it: the place to find a card that a page
 		// has no table for.
@@ -70,13 +71,15 @@ func init() {
 		}},
 		// The processes that use the most CPU and the most memory, the two lists merged. The
 		// earlier tool dropped this list to save time and its pages went blank; it stays.
-		Fact{Key: "processes.top", Type: Table, Source: "ssh", Group: "software", Identity: "pid", Columns: []Column{
+		// It is a moment's picture, so it keeps no history.
+		Fact{Key: "processes.top", Type: Table, Source: "ssh", Group: "software", Identity: "pid", Volatile: true, Columns: []Column{
 			num("pid"), str("user"), col("cpu_percent", Number, "percent"), col("mem_percent", Number, "percent"),
 			col("rss_bytes", Integer, "bytes"), col("elapsed_seconds", Integer, "seconds"), str("command"), str("args"),
 		}},
 		// endpoint is "tcp 0.0.0.0:22": protocol, address and port are only unique together.
 		Fact{Key: "ports.listening", Type: Table, Source: "ssh", Group: "software", Identity: "endpoint", Columns: []Column{
-			str("endpoint"), str("protocol"), str("address"), num("port"), str("process"), num("pid"),
+			// A restarted service has a new pid; that alone is not a change worth a history entry.
+			str("endpoint"), str("protocol"), str("address"), num("port"), str("process"), {Key: "pid", Type: Integer, Volatile: true},
 		}},
 		// entry is the file and the line as written: nothing shorter tells two entries apart.
 		Fact{Key: "cron.entries", Type: Table, Source: "ssh", Group: "software", Root: true, Identity: "entry", Columns: []Column{
@@ -118,8 +121,9 @@ func init() {
 			col("rotational", Bool, ""), str("transport"), str("wwn"), str("hctl"),
 		}},
 		Fact{Key: "storage.filesystems", Type: Table, Source: "ssh", Group: "storage", Identity: "mount", Columns: []Column{
-			str("mount"), str("source"), str("fstype"), col("size_bytes", Integer, "bytes"), col("used_bytes", Integer, "bytes"),
-			col("available_bytes", Integer, "bytes"),
+			// Used and free space move all the time; a new mount or a grown filesystem is the change.
+			str("mount"), str("source"), str("fstype"), col("size_bytes", Integer, "bytes"),
+			{Key: "used_bytes", Type: Integer, Unit: "bytes", Volatile: true}, {Key: "available_bytes", Type: Integer, Unit: "bytes", Volatile: true},
 		}},
 
 		// Network.
