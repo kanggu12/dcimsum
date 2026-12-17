@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import { atCorner, fit, footprint, freeSpot, frontEdge, snapGroup, toFloor, turnGroup, zoomAt } from "./floor";
+
+const rack = { w: 600, d: 1200 };
+
+describe("floor", () => {
+  it("turns a rack about its middle", () => {
+    expect(footprint({ x: 0, y: 0, rotation: 0 }, rack)).toEqual({ x: 0, y: 0, w: 600, d: 1200 });
+    expect(footprint({ x: 0, y: 0, rotation: 90 }, rack)).toEqual({ x: -300, y: 300, w: 1200, d: 600 });
+    expect(footprint({ x: 0, y: 0, rotation: 180 }, rack)).toEqual({ x: 0, y: 0, w: 600, d: 1200 });
+  });
+
+  it("finds the stored corner for a footprint corner", () => {
+    const p = atCorner({ x: 0, y: 0, rotation: 90 }, rack, 600, 600);
+    expect(footprint(p, rack)).toMatchObject({ x: 600, y: 600 });
+  });
+
+  it("puts the front where the rotation says", () => {
+    const b = { x: 0, y: 0, w: 10, d: 20 };
+    expect(frontEdge(b, 0)).toEqual([0, 20, 10, 20]);
+    expect(frontEdge(b, 90)).toEqual([0, 0, 0, 20]);
+    expect(frontEdge(b, 180)).toEqual([0, 0, 10, 0]);
+    expect(frontEdge(b, 270)).toEqual([10, 0, 10, 20]);
+  });
+
+  it("turns a row as a row", () => {
+    // Three racks side by side along x turn into three racks along y, still touching.
+    const row = [0, 600, 1200].map((x) => ({ pos: { x, y: 0, rotation: 0 }, size: rack }));
+    const out = turnGroup(row).map((p) => footprint(p, rack));
+    expect(out.every((b) => b.w === 1200 && b.d === 600)).toBe(true);
+    const ys = out.map((b) => b.y).sort((a, b) => a - b);
+    expect(ys[1]! - ys[0]!).toBe(600);
+    expect(ys[2]! - ys[1]!).toBe(600);
+    expect(new Set(out.map((b) => b.x)).size).toBe(1);
+    // Four turns bring every rack back.
+    let ps = row;
+    for (let i = 0; i < 4; i++) ps = turnGroup(ps).map((pos, j) => ({ pos, size: row[j]!.size }));
+    expect(ps.map((p) => p.pos)).toEqual(row.map((p) => p.pos));
+  });
+
+  it("snaps a group by its lead", () => {
+    expect(snapGroup({ pos: { x: 290, y: 610, rotation: 0 }, size: rack }, 300)).toEqual({ dx: 10, dy: -10 });
+  });
+
+  it("zooms about the pointer", () => {
+    const v = { s: 0.05, tx: 10, ty: 20 };
+    const before = toFloor(v, 200, 100);
+    const after = toFloor(zoomAt(v, 2, 200, 100), 200, 100);
+    expect(after.x).toBeCloseTo(before.x);
+    expect(after.y).toBeCloseTo(before.y);
+  });
+
+  it("fits a room in the window", () => {
+    const v = fit({ x: 0, y: 0, w: 12000, d: 9000 }, 1000, 800, 50);
+    expect(v.s).toBeCloseTo(0.075);
+    expect(v.tx).toBeCloseTo(50);
+  });
+
+  it("finds a free spot near the asked place", () => {
+    const room = { x: 0, y: 0, w: 3000, d: 3000 };
+    const taken = [{ x: 1200, y: 900, w: 600, d: 1200 }];
+    const p = freeSpot(rack, 1500, 1500, room, taken, 300)!;
+    const b = footprint(p, rack);
+    expect(b.x >= 0 && b.y >= 0 && b.x + b.w <= 3000 && b.y + b.d <= 3000).toBe(true);
+    expect(b.x + b.w <= 1200 || b.x >= 1800 || b.y + b.d <= 900 || b.y >= 2100).toBe(true);
+    expect(freeSpot(rack, 100, 100, { x: 0, y: 0, w: 500, d: 500 }, [], 300)).toBeNull();
+  });
+});

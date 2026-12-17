@@ -1,0 +1,165 @@
+// Geometry of a room's plan, in millimetres. Pure functions, so the editor's arithmetic can be
+// tested without a browser.
+//
+// A rack or floor object is stored as the corner with the smallest x and y before it is turned,
+// its size, and a turn of 0, 90, 180 or 270 degrees about its middle. Turns go clockwise as seen
+// on the plan (y grows down the screen, as in SVG). At 0 the front of a rack faces +y, towards
+// the bottom of the plan: a reader of the plan stands in front of it. At 90 it faces -x.
+
+export type Pos = { x: number; y: number; rotation: number };
+export type Size = { w: number; d: number };
+// Box is an upright rectangle on the floor: what an item covers once it is turned.
+export type Box = { x: number; y: number; w: number; d: number };
+
+// turned is whether a turn swaps an item's width and depth on the floor.
+export const turned = (rotation: number) => rotation === 90 || rotation === 270;
+
+// footprint is the box an item covers. Turns are quarter turns, so the box stays upright and
+// keeps the item's middle.
+export function footprint(p: Pos, s: Size): Box {
+  const w = turned(p.rotation) ? s.d : s.w;
+  const d = turned(p.rotation) ? s.w : s.d;
+  return { x: p.x + s.w / 2 - w / 2, y: p.y + s.d / 2 - d / 2, w, d };
+}
+
+// atCorner is the stored position that puts the corner of an item's footprint at (x, y).
+export function atCorner(p: Pos, s: Size, x: number, y: number): Pos {
+  const f = footprint(p, s);
+  return { x: p.x + (x - f.x), y: p.y + (y - f.y), rotation: p.rotation };
+}
+
+// snap rounds v to the nearest step.
+export function snap(v: number, step: number): number {
+  return Math.round(v / step) * step;
+}
+
+// overlaps is whether two boxes share some floor; boxes that only touch do not.
+export function overlaps(a: Box, b: Box): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.d && b.y < a.y + a.d;
+}
+
+// within is whether box a lies wholly inside box b.
+export function within(a: Box, b: Box): boolean {
+  return a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.d <= b.y + b.d;
+}
+
+// bounds is the smallest box around all the boxes; null when there are none.
+export function bounds(boxes: Box[]): Box | null {
+  if (boxes.length === 0) return null;
+  let x0 = Infinity,
+    y0 = Infinity,
+    x1 = -Infinity,
+    y1 = -Infinity;
+  for (const b of boxes) {
+    x0 = Math.min(x0, b.x);
+    y0 = Math.min(y0, b.y);
+    x1 = Math.max(x1, b.x + b.w);
+    y1 = Math.max(y1, b.y + b.d);
+  }
+  return { x: x0, y: y0, w: x1 - x0, d: y1 - y0 };
+}
+
+// turnGroup turns items a quarter clockwise together, about the middle of their bounds: a row
+// of racks turned with R stays a row. Each item's middle moves round the group's middle and
+// the item turns with it. One item turns in place.
+export function turnGroup(items: { pos: Pos; size: Size }[]): Pos[] {
+  const b = bounds(items.map((i) => footprint(i.pos, i.size)));
+  if (!b) return [];
+  const gx = b.x + b.w / 2;
+  const gy = b.y + b.d / 2;
+  return items.map(({ pos, size }) => {
+    const cx = pos.x + size.w / 2;
+    const cy = pos.y + size.d / 2;
+    // A clockwise quarter turn with y down takes (dx, dy) to (-dy, dx).
+    const nx = gx - (cy - gy);
+    const ny = gy + (cx - gx);
+    return { x: nx - size.w / 2, y: ny - size.d / 2, rotation: (pos.rotation + 90) % 360 };
+  });
+}
+
+// snapGroup moves a group so that its lead item's footprint corner sits on the grid, and the
+// others keep their places relative to it. Snapping each item on its own would pull a row of
+// racks of odd sizes apart.
+export function snapGroup(lead: { pos: Pos; size: Size }, step: number): { dx: number; dy: number } {
+  const f = footprint(lead.pos, lead.size);
+  return { dx: snap(f.x, step) - f.x, dy: snap(f.y, step) - f.y };
+}
+
+// View is how the plan is shown: s pixels per millimetre, and where the room's origin is on the
+// screen.
+export type View = { s: number; tx: number; ty: number };
+
+export const MIN_SCALE = 0.004;
+export const MAX_SCALE = 0.6;
+
+// fit is the view that shows the whole box in a viewport of w by h pixels, with a margin.
+export function fit(box: Box, w: number, h: number, margin = 48): View {
+  const s = clamp(Math.min((w - 2 * margin) / Math.max(box.w, 1), (h - 2 * margin) / Math.max(box.d, 1)), MIN_SCALE, MAX_SCALE);
+  return { s, tx: (w - box.w * s) / 2 - box.x * s, ty: (h - box.d * s) / 2 - box.y * s };
+}
+
+// zoomAt scales the view by f, keeping the floor point under the screen point (px, py) still.
+export function zoomAt(v: View, f: number, px: number, py: number): View {
+  const s = clamp(v.s * f, MIN_SCALE, MAX_SCALE);
+  const k = s / v.s;
+  return { s, tx: px - (px - v.tx) * k, ty: py - (py - v.ty) * k };
+}
+
+// toFloor turns a screen point into millimetres on the floor.
+export function toFloor(v: View, px: number, py: number): { x: number; y: number } {
+  return { x: (px - v.tx) / v.s, y: (py - v.ty) / v.s };
+}
+
+export function clamp(v: number, lo: number, hi: number): number {
+  return Math.min(hi, Math.max(lo, v));
+}
+
+// freeSpot finds where a new item of the given size can stand: the grid point nearest to
+// (x, y) whose footprint is inside the room and clear of everything in the way, searched in
+// growing rings. Null when the room is full.
+export function freeSpot(size: Size, x: number, y: number, room: Box, taken: Box[], step: number): Pos | null {
+  const ox = snap(x - size.w / 2, step);
+  const oy = snap(y - size.d / 2, step);
+  const fits = (px: number, py: number) => {
+    const b = { x: px, y: py, w: size.w, d: size.d };
+    return within(b, room) && !taken.some((t) => overlaps(b, t));
+  };
+  const rings = Math.ceil(Math.max(room.w, room.d) / step) + 1;
+  for (let r = 0; r <= rings; r++) {
+    for (let i = -r; i <= r; i++) {
+      for (const [dx, dy] of [
+        [i, -r],
+        [i, r],
+        [-r, i],
+        [r, i],
+      ] as const) {
+        const px = ox + dx * step;
+        const py = oy + dy * step;
+        if (fits(px, py)) return { x: px, y: py, rotation: 0 };
+      }
+    }
+  }
+  return null;
+}
+
+// frontEdge is the segment of a footprint on the front side of a rack turned by rotation.
+export function frontEdge(b: Box, rotation: number): [number, number, number, number] {
+  switch (rotation) {
+    case 90:
+      return [b.x, b.y, b.x, b.y + b.d];
+    case 180:
+      return [b.x, b.y, b.x + b.w, b.y];
+    case 270:
+      return [b.x + b.w, b.y, b.x + b.w, b.y + b.d];
+    default:
+      return [b.x, b.y + b.d, b.x + b.w, b.y + b.d];
+  }
+}
+
+// gridLines are the positions of lines every step across a length, from 0 up to and with the
+// end, for drawing the tiles and the metre lines.
+export function gridLines(length: number, step: number): number[] {
+  const out: number[] = [];
+  for (let v = 0; v <= length + 0.5; v += step) out.push(v);
+  return out;
+}
