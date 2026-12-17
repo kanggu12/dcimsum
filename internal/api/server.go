@@ -188,15 +188,47 @@ func (s *Server) clientIP(ctx huma.Context) string {
 	}
 	parts := strings.Split(ctx.Header("X-Forwarded-For"), ",")
 	for i := len(parts) - 1; i >= 0; i-- {
-		a, err := netip.ParseAddr(strings.TrimSpace(parts[i]))
-		if err != nil {
-			break
+		v := strings.TrimSpace(parts[i])
+		if v == "" {
+			continue
+		}
+		a, ok := forwardedAddr(v)
+		if !ok {
+			// A value that is no address, written by a proxy that is trusted (some write
+			// "unknown"): kept as it is. Falling back to the proxy's address would have
+			// everyone behind it share one place in the log and in the sign-in limiter, where
+			// one person's wrong passwords would lock a username for all.
+			return printable(v, 64)
 		}
 		if !s.trusted(a) {
 			return a.String()
 		}
 	}
 	return host
+}
+
+// forwardedAddr reads an address of X-Forwarded-For: plain, or with a port as some gateways
+// write it (203.0.113.5:5678, [2001:db8::7]:5678).
+func forwardedAddr(v string) (netip.Addr, bool) {
+	if a, err := netip.ParseAddr(strings.Trim(v, "[]")); err == nil {
+		return a.Unmap(), true
+	}
+	if ap, err := netip.ParseAddrPort(v); err == nil {
+		return ap.Addr().Unmap(), true
+	}
+	return netip.Addr{}, false
+}
+
+// printable is s with only printable ASCII, cut to n bytes, for text from a header that goes in
+// the log.
+func printable(s string, n int) string {
+	var b strings.Builder
+	for i := 0; i < len(s) && b.Len() < n; i++ {
+		if c := s[i]; c >= 0x20 && c < 0x7f {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
 }
 
 // trusted tells whether an address is one of the trusted proxies.

@@ -3,6 +3,7 @@ package api
 import (
 	"database/sql"
 	"fmt"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -163,5 +164,31 @@ func TestCurrentPasswordGuessesWait(t *testing.T) {
 	r := v.do("PUT", "/auth/password", map[string]any{"current": "a long password", "new": "whatever long one"}).want(t, 429, "too_many_attempts")
 	if r.header.Get("Retry-After") == "" {
 		t.Fatal("no Retry-After")
+	}
+}
+
+// Behind a trusted proxy, the address the proxy writes is read with or without a port, and a
+// value that is no address does not become the proxy's address.
+func TestForwardedFor(t *testing.T) {
+	e := newEnv(t)
+	e.srv.cfg.TrustedProxies = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}
+	a := e.setup()
+	for i, c := range []struct{ header, want string }{
+		{"203.0.113.5", "203.0.113.5"},
+		{"203.0.113.6:5678", "203.0.113.6"},
+		{"[2001:db8::7]:5678", "2001:db8::7"},
+		{"198.51.100.1, 203.0.113.8:80", "203.0.113.8"},
+		{"unknown", "unknown"},
+	} {
+		a.do("POST", "/sites", map[string]any{"name": "site" + itoa(i)}, "X-Forwarded-For", c.header).want(t, 201)
+		got := a.do("GET", "/audit?limit=1", nil).want(t, 200).body["items"].([]any)[0].(map[string]any)["ip"]
+		if got != c.want {
+			t.Errorf("X-Forwarded-For %q: the audit log says %v, want %s", c.header, got, c.want)
+		}
+	}
+	// Without the header, the request is the proxy's own.
+	a.do("POST", "/sites", map[string]any{"name": "from-the-proxy"}).want(t, 201)
+	if got := a.do("GET", "/audit?limit=1", nil).want(t, 200).body["items"].([]any)[0].(map[string]any)["ip"]; got != "127.0.0.1" {
+		t.Errorf("without X-Forwarded-For the audit log says %v", got)
 	}
 }
