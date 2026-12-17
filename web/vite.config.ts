@@ -13,6 +13,9 @@ export default defineConfig({
     // Source maps stay out of the binary: they would double its size for nobody.
     sourcemap: false,
     chunkSizeWarningLimit: 900,
+    // Fonts stay files: the server's Content-Security-Policy says font-src 'self', which refuses
+    // the data: URLs Vite would make of the smallest subsets.
+    assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined),
   },
   server: {
     proxy: { "/api": "http://127.0.0.1:8740" },
