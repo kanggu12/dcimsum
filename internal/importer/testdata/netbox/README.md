@@ -1,0 +1,24 @@
+# Recorded NetBox answers
+
+`answers.json` holds the answers a NetBox 4.7.7 (netbox-docker 5.1.2) gave to the requests the
+NetBox reader makes with a page size of 50: the status page and every page of each list, keyed by
+the path and the query (the query sorted). The NetBox's address in the answers was rewritten to
+`http://netbox.example`, and the status page's host name to `netbox`. Nothing else was changed.
+
+The data is NetBox's public demo data for 4.7 (netbox-demo-data, `sql/netbox-demo-v4.7.sql`,
+MIT license, see `LICENSE`), with a few objects added through NetBox's own API so that the answers
+also show what the demo data lacks. The added values are documentation examples (203.0.113.0/24):
+
+- the location "Server room" in DM-Akron, its only location;
+- the device types "ThinkSystem SR630" (1U) and "Half-U cable shelf" (0.5U);
+- the server dmi01-akron-srv01 in the rack Comms closet, unit 6, with a serial, an asset tag, a
+  tag, a primary IPv4 address, an out-of-band address, and a reserved address on another
+  interface;
+- the shelf dmi01-akron-shelf01 at unit 2.5, and the spare dmi01-akron-spare01 in no rack
+  (status inventory);
+- a cat6 cable of 3 m with a label and a colour from the server to dmi01-akron-sw01, and a planned
+  cable of 150 cm with two ends on each side;
+- the power panel "Panel A" with the feed "Feed A1", cabled to dmi01-akron-pdu01;
+- the network 203.0.113.0/24 in the global table (scoped to DM-Akron) and again in the VRF Alpha;
+- the rack "Bench rack" in Grinnells Lab, its units numbered from 3, with grin-bench-pdu01 at
+  unit 3.
