@@ -478,3 +478,41 @@ func TestReachConfirmation(t *testing.T) {
 		t.Fatalf("an operator's other change took the confirmation away: %s", got.raw)
 	}
 }
+
+// TestReachWaitingIsListedAndCounted: the devices that wait for an admin can be listed on their
+// own and are counted on the front page, so that an admin finds them without opening each
+// device; a confirmation takes a device off both.
+func TestReachWaitingIsListedAndCounted(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	o := e.user(a, "otto", "operator")
+	// Two the operator addressed, which wait, and one the admin did, which does not.
+	one := o.do("POST", "/devices", map[string]any{"name": "box-1", "kind": "server", "host_ip": "192.0.2.21"}).want(t, 201)
+	o.do("POST", "/devices", map[string]any{"name": "box-2", "kind": "server", "bmc_address": "192.0.2.22"}).want(t, 201)
+	a.do("POST", "/devices", map[string]any{"name": "box-3", "kind": "server", "host_ip": "192.0.2.23"}).want(t, 201)
+	names := func() []string {
+		var out []string
+		for _, it := range a.do("GET", "/devices?unconfirmed=true", nil).want(t, 200).body["items"].([]any) {
+			out = append(out, it.(map[string]any)["name"].(string))
+		}
+		return out
+	}
+	waiting := func() float64 { return a.do("GET", "/overview", nil).want(t, 200).body["reach_unconfirmed"].(float64) }
+	if got := names(); strings.Join(got, ",") != "box-1,box-2" {
+		t.Fatalf("waiting devices listed: %v, want box-1 and box-2", got)
+	}
+	if n := waiting(); n != 2 {
+		t.Fatalf("overview counts %v waiting devices, want 2", n)
+	}
+	// Without the filter every device is listed.
+	if n := a.do("GET", "/devices", nil).want(t, 200).body["total"].(float64); n != 3 {
+		t.Fatalf("the list without the filter has %v devices, want 3", n)
+	}
+	a.do("POST", "/devices/reach/confirm", map[string]any{"items": []any{map[string]any{"id": one.body["id"], "version": one.body["version"]}}}).want(t, 200)
+	if got := names(); strings.Join(got, ",") != "box-2" {
+		t.Fatalf("after the confirmation the waiting devices are %v, want box-2", got)
+	}
+	if n := waiting(); n != 1 {
+		t.Fatalf("after the confirmation overview counts %v waiting devices, want 1", n)
+	}
+}

@@ -18,22 +18,24 @@ import (
 
 // DevicesInput filters and sorts the device list.
 type DevicesInput struct {
-	Q        string   `query:"q" maxLength:"200" doc:"Text found in the name, addresses, serials, tags, description, or what collection saw (hostname, MAC, any interface address)."`
-	Status   []string `query:"status" enum:"active,planned,staged,offline,decommissioning,failed"`
-	Kind     []string `query:"kind" enum:"server,switch,storage,pdu,patch_panel,other"`
-	Role     int64    `query:"role" minimum:"0"`
-	Room     int64    `query:"room" minimum:"0"`
-	Rack     int64    `query:"rack" minimum:"0"`
-	Tag      string   `query:"tag" maxLength:"100"`
-	Drift    bool     `query:"drift" doc:"Only devices whose record disagrees with what collection saw."`
-	Failing  bool     `query:"failing" doc:"Only devices whose last collection failed."`
-	Never    bool     `query:"never" doc:"Only devices set to be collected that never were."`
-	Power    string   `query:"power" enum:",on,off,unknown"`
-	Unplaced bool     `query:"unplaced" doc:"Only devices in no rack."`
-	IDs      []int64  `query:"id" doc:"Only these devices."`
-	Sort     string   `query:"sort" doc:"A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip."`
-	Limit    int      `query:"limit" minimum:"1" maximum:"5000" default:"500"`
-	Offset   int      `query:"offset" minimum:"0"`
+	Q       string   `query:"q" maxLength:"200" doc:"Text found in the name, addresses, serials, tags, description, or what collection saw (hostname, MAC, any interface address)."`
+	Status  []string `query:"status" enum:"active,planned,staged,offline,decommissioning,failed"`
+	Kind    []string `query:"kind" enum:"server,switch,storage,pdu,patch_panel,other"`
+	Role    int64    `query:"role" minimum:"0"`
+	Room    int64    `query:"room" minimum:"0"`
+	Rack    int64    `query:"rack" minimum:"0"`
+	Tag     string   `query:"tag" maxLength:"100"`
+	Drift   bool     `query:"drift" doc:"Only devices whose record disagrees with what collection saw."`
+	Failing bool     `query:"failing" doc:"Only devices whose last collection failed."`
+	Never   bool     `query:"never" doc:"Only devices set to be collected that never were."`
+	// Unconfirmed is the list an admin works through: the devices collection sends nothing to.
+	Unconfirmed bool    `query:"unconfirmed" doc:"Only devices that wait for an admin to confirm how they are reached."`
+	Power       string  `query:"power" enum:",on,off,unknown"`
+	Unplaced    bool    `query:"unplaced" doc:"Only devices in no rack."`
+	IDs         []int64 `query:"id" doc:"Only these devices."`
+	Sort        string  `query:"sort" doc:"A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip."`
+	Limit       int     `query:"limit" minimum:"1" maximum:"5000" default:"500"`
+	Offset      int     `query:"offset" minimum:"0"`
 }
 
 // DeviceWriteInput is a new or replaced device.
@@ -88,7 +90,7 @@ func (s *Server) registerDevices(api huma.API) {
 	huma.Register(api, op("listDevices", http.MethodGet, "/devices", viewer, "List devices", "Devices"),
 		func(ctx context.Context, in *DevicesInput) (*List[model.Device], error) {
 			f := store.DeviceFilter{Q: in.Q, Status: in.Status, Kind: in.Kind, RoleID: in.Role, RoomID: in.Room, RackID: in.Rack,
-				Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Never: in.Never, Power: in.Power, Unplaced: in.Unplaced, IDs: in.IDs,
+				Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Never: in.Never, Unconfirmed: in.Unconfirmed, Power: in.Power, Unplaced: in.Unplaced, IDs: in.IDs,
 				Sort: in.Sort, Limit: in.Limit, Offset: in.Offset}
 			items, total, err := s.store.ListDevices(ctx, s.store.Read(), f)
 			if err != nil {

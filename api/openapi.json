@@ -3341,6 +3341,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "reach_unconfirmed": {
+            "format": "int64",
+            "type": "integer"
+          },
           "rooms": {
             "format": "int64",
             "type": "integer"
@@ -3371,7 +3375,8 @@
           "units_used",
           "units_total",
           "rooms",
-          "keys_changed"
+          "keys_changed",
+          "reach_unconfirmed"
         ],
         "type": "object"
       },
@@ -7171,6 +7176,16 @@
             "name": "never",
             "schema": {
               "description": "Only devices set to be collected that never were.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices that wait for an admin to confirm how they are reached.",
+            "explode": false,
+            "in": "query",
+            "name": "unconfirmed",
+            "schema": {
+              "description": "Only devices that wait for an admin to confirm how they are reached.",
               "type": "boolean"
             }
           },

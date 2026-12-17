@@ -28,6 +28,9 @@ type Overview struct {
 	Rooms      int64 `json:"rooms"`
 	// KeysChanged counts SSH host keys and BMC certificates that changed and wait for an admin.
 	KeysChanged int64 `json:"keys_changed"`
+	// ReachUnconfirmed counts devices whose way of being reached waits for an admin to confirm
+	// it: collection sends them nothing until then, so they belong with what needs a look.
+	ReachUnconfirmed int64 `json:"reach_unconfirmed"`
 }
 
 // GetOverview counts.
@@ -68,6 +71,7 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 			SELECT count(*) FROM (SELECT DISTINCT rack_id, n FROM u)`},
 		{&o.Rooms, "SELECT count(*) FROM rooms"},
 		{&o.KeysChanged, "SELECT (SELECT count(*) FROM host_keys WHERE state = 'changed') + (SELECT count(*) FROM tls_pins WHERE state = 'changed')"},
+		{&o.ReachUnconfirmed, "SELECT count(*) FROM devices WHERE reach_unconfirmed = 1"},
 	} {
 		if err := q.QueryRowContext(ctx, c.sql).Scan(c.dst); err != nil {
 			return nil, err

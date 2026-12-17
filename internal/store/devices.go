@@ -25,10 +25,12 @@ type DeviceFilter struct {
 	Drift   bool
 	Failing bool
 	// Never is devices that are set to be collected and never were.
-	Never    bool
-	Power    string
-	Unplaced bool
-	IDs      []int64
+	Never bool
+	// Unconfirmed is devices whose way of being reached waits for an admin to confirm it.
+	Unconfirmed bool
+	Power       string
+	Unplaced    bool
+	IDs         []int64
 	// Sort is a column name, with "-" in front for the other way.
 	Sort   string
 	Limit  int
@@ -109,6 +111,11 @@ func (f DeviceFilter) where() (string, []any) {
 	}
 	if f.Never {
 		conds = append(conds, "d.collect_enabled = 1 AND NOT EXISTS (SELECT 1 FROM runs n WHERE n.device_id = d.id)")
+	}
+	if f.Unconfirmed {
+		// The same mark the collection checks before it opens a credential, so that the list
+		// holds exactly the devices it sends nothing to.
+		conds = append(conds, "d.reach_unconfirmed = 1")
 	}
 	switch f.Power {
 	case "on", "off":
