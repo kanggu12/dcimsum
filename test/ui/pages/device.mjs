@@ -236,10 +236,25 @@ export async function seed({ api }) {
   await put(drifted, { recorded_hostname: "cn013", tags: ["cpu", "rocky"] });
   await put(moved, { tags: ["cpu"] });
   await put(partial, { tags: ["gpu", "h100"] });
-  const cable = (a, ap, b, bp, extra) => api("POST", "/cables", { a: { device_id: a.id, port: ap }, b: { device_id: b.id, port: bp }, kind: "dac", status: "connected", ...extra });
+  // The cables page's pictures plug every server of the first two racks into its switch, some
+  // into the ports used here. Those are unplugged first, so that both sets of pictures can be
+  // taken in one run.
+  const free = async (d, port) => {
+    const list = await api("GET", `/cables?device_id=${d.id}&limit=1000`);
+    for (const c of list.items) {
+      const here = (end) => end.device_id === d.id && end.port === port;
+      if (here(c.a) || here(c.b)) await api("DELETE", `/cables/${c.id}`, undefined, { "If-Match": `"${c.version}"` });
+    }
+  };
+  const cable = async (a, ap, b, bp, extra) => {
+    await free(a, ap);
+    await free(b, bp);
+    return api("POST", "/cables", { a: { device_id: a.id, port: ap }, b: { device_id: b.id, port: bp }, kind: "dac", status: "connected", ...extra });
+  };
   await cable(gpu, "eth0", tor1, "Ethernet1", { label: "A01-002-0", length_m: 2 });
   await cable(gpu, "eth1", tor1, "Ethernet2", { label: "A01-002-1", length_m: 2 });
-  await cable(gpu, "eth3", tor1, "Ethernet3", { status: "planned", kind: "fiber", color: "aqua" });
+  // Not Ethernet3: the cables page opens the cable that is plugged in there.
+  await cable(gpu, "eth3", tor1, "Ethernet44", { status: "planned", kind: "fiber", color: "aqua" });
   await cable(gpu, "ib0", tor2, "Ethernet40", { kind: "infiniband", label: "IB-A01-002", length_m: 5 });
   await cable(drifted, "eno1", tor2, "Ethernet13", { label: "A02-013-0", length_m: 3, kind: "copper" });
 }
