@@ -1,6 +1,6 @@
 // Form parts. One look for every field; the browser's own select is not used anywhere.
 import { Check, ChevronDown, X } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../i18n";
 
@@ -73,31 +73,45 @@ export function Combo<V extends string | number | null>({
     return options.filter((o) => (o.text ?? String(o.label)).toLowerCase().includes(f));
   }, [options, filter]);
 
-  useLayoutEffect(() => {
-    if (!open || !button.current) return;
+  // place puts the list under the button, or over it when there is no room under it; false
+  // when the button is out of sight.
+  const place = useCallback(() => {
+    if (!button.current) return false;
     const r = button.current.getBoundingClientRect();
-    // The list opens upwards when there is no room under the button.
+    if (r.bottom < 0 || r.top > window.innerHeight || r.width === 0) return false;
     const up = window.innerHeight - r.bottom < 260 && r.top > 260;
     setPos({ left: r.left, top: up ? r.top - 4 : r.bottom + 4, width: r.width, up });
+    return true;
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    place();
     setActive(Math.max(0, options.findIndex((o) => o.value === value)));
     setFilter("");
-  }, [open, options, value]);
+  }, [open, options, value, place]);
 
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => {
       if (!list.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false);
     };
-    const away = () => setOpen(false);
+    // When the page or a sheet scrolls, or the window changes size, the list follows its
+    // button, and closes only once the button is out of sight. Closing on any scroll closed it
+    // when a sheet settled its scroll just after the click, and when the list scrolled itself.
+    const follow = (e: Event) => {
+      if (list.current?.contains(e.target as Node)) return;
+      if (!place()) setOpen(false);
+    };
     window.addEventListener("mousedown", close);
-    window.addEventListener("resize", away);
-    window.addEventListener("scroll", away, true);
+    window.addEventListener("resize", follow);
+    window.addEventListener("scroll", follow, true);
     return () => {
       window.removeEventListener("mousedown", close);
-      window.removeEventListener("resize", away);
-      window.removeEventListener("scroll", away, true);
+      window.removeEventListener("resize", follow);
+      window.removeEventListener("scroll", follow, true);
     };
-  }, [open]);
+  }, [open, place]);
 
   useEffect(() => {
     list.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: "nearest" });
