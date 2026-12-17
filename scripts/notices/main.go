@@ -1,0 +1,385 @@
+// Command notices writes docs/THIRD_PARTY_NOTICES.md: the license of everything a release
+// build of dcimsum carries that is not dcimsum's own. That is the Go modules linked into the
+// binary on any of the systems it is released for, the Go standard library, and the npm
+// packages whose code or fonts are in the web pages the binary embeds. The release archives
+// carry the file next to the binary. Run it from the repository after changing dependencies,
+// with the web app's packages installed (npm ci in web/):
+//
+//	make notices
+//
+// It stops on a component without a license file or with a license it does not know, so that
+// a new dependency under other terms is looked at before it ships.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+)
+
+// out is the file written, relative to the repository.
+const out = "docs/THIRD_PARTY_NOTICES.md"
+
+// targets are the systems a release is built for: a module linked on one of them only, such as
+// go-ole on Windows, is in that release's binary.
+var targets = []string{"linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64", "windows/amd64", "windows/arm64"}
+
+// bundledTools are npm packages of the build whose own code ends up in the pages, with what of
+// theirs: the rest of the build tools only shape the code and leave nothing of theirs in it.
+var bundledTools = map[string]string{
+	// The generated stylesheet starts with Tailwind's base styles and keeps its banner.
+	"tailwindcss": "the base styles in the stylesheet",
+	// Vite adds its module preload helper to the entry script.
+	"vite": "the module preload helper in the entry script",
+}
+
+// ownPart marks where a bundled tool's license file goes on to the licenses of the packages in
+// its own published files, none of which is in the pages: the text is cut there.
+var ownPart = map[string]string{
+	"vite": "# Licenses of bundled dependencies",
+}
+
+// known are the licenses a component may have, by the SPDX names npm uses. Fonts come under
+// the SIL Open Font License, which allows embedding them in software.
+var known = []string{"MIT", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "ISC", "MPL-2.0", "OFL-1.1"}
+
+// component is one entry of the file.
+type component struct {
+	name, version, license, source, what string
+	text                                 []byte
+}
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "notices:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	// Run from anywhere in the repository: the paths below are relative to its top.
+	top, err := output("go", "list", "-m", "-f", "{{.Dir}}")
+	if err != nil {
+		return err
+	}
+	if err := os.Chdir(strings.TrimSpace(top)); err != nil {
+		return err
+	}
+	if err := testDataStaysOut(); err != nil {
+		return err
+	}
+	mods, err := goModules()
+	if err != nil {
+		return err
+	}
+	std, err := goStd()
+	if err != nil {
+		return err
+	}
+	npm, err := npmPackages()
+	if err != nil {
+		return err
+	}
+	var b bytes.Buffer
+	write(&b, mods, std, npm)
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		return err
+	}
+	// Written beside the file and moved over it, so that a failed run leaves the old one.
+	tmp := out + ".tmp"
+	if err := os.WriteFile(tmp, b.Bytes(), 0o644); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, out); err != nil {
+		return err
+	}
+	fmt.Printf("wrote %s (%d Go modules, %d npm packages)\n", out, len(mods), len(npm))
+	return nil
+}
+
+// testDataStaysOut checks that no file the binary embeds is test data: the recorded answers in
+// the testdata folders come under licenses of their own, kept next to them, and are not
+// distributed with the binary.
+func testDataStaysOut() error {
+	list, err := output("go", "list", "-deps", "-f", `{{$p := .ImportPath}}{{range .EmbedFiles}}{{$p}} {{.}}{{"\n"}}{{end}}`, "./cmd/dcimsum")
+	if err != nil {
+		return err
+	}
+	for _, line := range strings.Split(list, "\n") {
+		if strings.Contains(line, "testdata/") {
+			return fmt.Errorf("the binary embeds test data, which has a license of its own: %s", line)
+		}
+	}
+	return nil
+}
+
+// goModules lists the modules linked into the binary on any target, with their licenses.
+func goModules() ([]component, error) {
+	dirs := map[string]string{}
+	for _, t := range targets {
+		goos, goarch, _ := strings.Cut(t, "/")
+		cmd := exec.Command("go", "list", "-deps", "-f", "{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}", "./cmd/dcimsum")
+		// The list of a target, as a release build there links it.
+		cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0")
+		cmd.Stderr = os.Stderr
+		b, err := cmd.Output()
+		if err != nil {
+			return nil, fmt.Errorf("go list for %s: %w", t, err)
+		}
+		sc := bufio.NewScanner(bytes.NewReader(b))
+		for sc.Scan() {
+			f := strings.SplitN(sc.Text(), " ", 3)
+			if len(f) == 3 {
+				dirs[f[0]+" "+f[1]] = f[2]
+			}
+		}
+	}
+	keys := make([]string, 0, len(dirs))
+	for k := range dirs {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var mods []component
+	for _, k := range keys {
+		path, version, _ := strings.Cut(k, " ")
+		text, err := licenseText(dirs[k])
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		kind, err := kindOf(text)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		mods = append(mods, component{name: path, version: version, license: kind, source: "https://pkg.go.dev/" + path, text: text})
+	}
+	return mods, nil
+}
+
+// goStd is the Go standard library, at the Go that releases are built with: go.mod's toolchain
+// line, not the Go of this machine, so that the file reads the same wherever it is written.
+// The release build checks that its Go is not older.
+func goStd() (component, error) {
+	mod, err := os.ReadFile("go.mod")
+	if err != nil {
+		return component{}, err
+	}
+	version := ""
+	for _, line := range strings.Split(string(mod), "\n") {
+		if v, ok := strings.CutPrefix(line, "toolchain go"); ok {
+			version = strings.TrimSpace(v)
+		}
+	}
+	if version == "" {
+		return component{}, errors.New("go.mod has no toolchain line")
+	}
+	root, err := output("go", "env", "GOROOT")
+	if err != nil {
+		return component{}, err
+	}
+	text, err := os.ReadFile(filepath.Join(strings.TrimSpace(root), "LICENSE"))
+	if err != nil {
+		return component{}, err
+	}
+	kind, err := kindOf(text)
+	if err != nil {
+		return component{}, fmt.Errorf("the Go license: %w", err)
+	}
+	return component{name: "Go standard library", version: version, license: kind, source: "https://go.dev", text: text}, nil
+}
+
+// lockEntry is a package in web/package-lock.json.
+type lockEntry struct {
+	Version     string `json:"version"`
+	License     string `json:"license"`
+	Dev         bool   `json:"dev"`
+	DevOptional bool   `json:"devOptional"`
+}
+
+// npmPackages lists the npm packages in the built pages: every package the app depends on at
+// run time, as the lock file marks them (the ones not only for development), and the build
+// tools that put code of their own in. Their license files are read from web/node_modules.
+func npmPackages() ([]component, error) {
+	b, err := os.ReadFile("web/package-lock.json")
+	if err != nil {
+		return nil, err
+	}
+	var lock struct {
+		Packages map[string]lockEntry `json:"packages"`
+	}
+	if err := json.Unmarshal(b, &lock); err != nil {
+		return nil, fmt.Errorf("web/package-lock.json: %w", err)
+	}
+	var keys []string
+	for k, e := range lock.Packages {
+		// The app itself has the key "". A package in another's folder is another version of
+		// it for that package alone, and in the pages as well when that package is.
+		if !strings.HasPrefix(k, "node_modules/") {
+			continue
+		}
+		if (!e.Dev && !e.DevOptional) || bundledTools[npmName(k)] != "" {
+			keys = append(keys, k)
+		}
+	}
+	// By name, then version; one version in two folders is listed once.
+	sort.Slice(keys, func(i, j int) bool {
+		a, b := npmName(keys[i]), npmName(keys[j])
+		if a != b {
+			return a < b
+		}
+		return lock.Packages[keys[i]].Version < lock.Packages[keys[j]].Version
+	})
+	keys = slices.CompactFunc(keys, func(a, b string) bool {
+		return npmName(a) == npmName(b) && lock.Packages[a].Version == lock.Packages[b].Version
+	})
+	for tool := range bundledTools {
+		if _, ok := lock.Packages["node_modules/"+tool]; !ok {
+			return nil, fmt.Errorf("web/package-lock.json has no %s, which the pages are built with", tool)
+		}
+	}
+	var pkgs []component
+	for _, k := range keys {
+		e := lock.Packages[k]
+		name := npmName(k)
+		dir := filepath.Join("web", filepath.FromSlash(k))
+		if _, err := os.Stat(dir); err != nil {
+			return nil, fmt.Errorf("%s is not installed; run npm ci in web first", name)
+		}
+		text, err := licenseText(dir)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		if mark := ownPart[name]; mark != "" {
+			i := bytes.Index(text, []byte("\n"+mark))
+			// A license file laid out otherwise is looked at, not cut at a guess.
+			if i < 0 {
+				return nil, fmt.Errorf("%s: the license file no longer has %q", name, mark)
+			}
+			text = text[:i]
+		}
+		if !slices.Contains(known, e.License) {
+			return nil, fmt.Errorf("%s is under %q, which is not one of %s", name, e.License, strings.Join(known, ", "))
+		}
+		pkgs = append(pkgs, component{name: name, version: e.Version, license: e.License, source: "https://www.npmjs.com/package/" + name, what: bundledTools[name], text: text})
+	}
+	return pkgs, nil
+}
+
+// npmName is the name of the package at a path of the lock file: what follows its last
+// node_modules folder, @scope/name for a scoped one.
+func npmName(key string) string {
+	if i := strings.LastIndex(key, "node_modules/"); i >= 0 {
+		return key[i+len("node_modules/"):]
+	}
+	return key
+}
+
+// licenseText reads the license file of the package in dir: at its top, or in its dist folder,
+// where the Pretendard package keeps it beside the fonts.
+func licenseText(dir string) ([]byte, error) {
+	for _, d := range []string{dir, filepath.Join(dir, "dist")} {
+		entries, err := os.ReadDir(d)
+		if err != nil {
+			continue
+		}
+		// The names packages use, in the order they are looked for; the match ignores case.
+		for _, want := range []string{"license", "license.txt", "license.md", "licence", "licence.txt", "licence.md", "copying", "ofl.txt"} {
+			for _, e := range entries {
+				if !e.IsDir() && strings.EqualFold(e.Name(), want) {
+					return os.ReadFile(filepath.Join(d, e.Name()))
+				}
+			}
+		}
+	}
+	return nil, errors.New("no license file")
+}
+
+// kindOf names a Go module's license from words every copy of it carries; Go modules have no
+// field that says it.
+func kindOf(text []byte) (string, error) {
+	s := string(text)
+	switch {
+	case strings.Contains(s, "Apache License"):
+		return "Apache-2.0", nil
+	case strings.Contains(s, "Mozilla Public License"):
+		return "MPL-2.0", nil
+	case strings.Contains(s, "Permission is hereby granted, free of charge"):
+		return "MIT", nil
+	case strings.Contains(s, "Permission to use, copy, modify, and/or distribute"), strings.Contains(s, "Permission to use, copy, modify, and distribute"):
+		return "ISC", nil
+	case strings.Contains(s, "Neither the name"), strings.Contains(s, "names of its contributors may"):
+		return "BSD-3-Clause", nil
+	case strings.Contains(s, "Redistribution and use in source and binary forms"):
+		return "BSD-2-Clause", nil
+	}
+	return "", fmt.Errorf("a license that is not one of %s", strings.Join(known, ", "))
+}
+
+// write puts the file together: a table of everything, then each license in full.
+func write(b *bytes.Buffer, mods []component, std component, npm []component) {
+	p := func(format string, a ...any) { fmt.Fprintf(b, format+"\n", a...) }
+	p("# Third-party notices")
+	p("")
+	p("dcimsum's own code is under the MIT License ([LICENSE](../LICENSE)). The dcimsum binary is built from the Go")
+	p("modules and the Go standard library below, and embeds web pages built from the npm packages below, the fonts")
+	p("Pretendard and JetBrains Mono among them. Their licenses follow. `make notices` writes this file from what a")
+	p("release is built from.")
+	p("")
+	p("The recorded answers some tests read are under licenses of their own, kept beside them in the repository")
+	p("(`internal/hw/redfish/testdata`, `internal/importer/testdata/netbox`). They are not part of the binary.")
+	p("")
+	p("## In the binary")
+	p("")
+	p("| Component | Version | License | Source |")
+	p("|:---|:---:|:---:|:---|")
+	for _, m := range mods {
+		p("| `%s` | %s | %s | %s |", m.name, m.version, m.license, m.source)
+	}
+	p("| %s | %s | %s | %s |", std.name, std.version, std.license, std.source)
+	p("")
+	p("## In the web pages")
+	p("")
+	p("| Component | Version | License | Source |")
+	p("|:---|:---:|:---:|:---|")
+	for _, n := range npm {
+		name := "`" + n.name + "`"
+		if n.what != "" {
+			name += " (" + n.what + ")"
+		}
+		p("| %s | %s | %s | %s |", name, n.version, n.license, n.source)
+	}
+	p("")
+	p("## License texts")
+	for _, c := range slices.Concat(mods, []component{std}, npm) {
+		p("")
+		p("### %s %s", c.name, c.version)
+		p("")
+		// A fence longer than any run of backticks in the text, so that none ends it early.
+		fence := "```"
+		for strings.Contains(string(c.text), fence) {
+			fence += "`"
+		}
+		p("%stext", fence)
+		b.Write(bytes.TrimRight(bytes.ReplaceAll(c.text, []byte("\r\n"), []byte("\n")), "\n"))
+		p("")
+		p("%s", fence)
+	}
+}
+
+// output runs a command and gives back what it printed; its errors go to stderr.
+func output(name string, args ...string) (string, error) {
+	cmd := exec.Command(name, args...)
+	cmd.Stderr = os.Stderr
+	b, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("%s %s: %w", name, strings.Join(args, " "), err)
+	}
+	return string(b), nil
+}
