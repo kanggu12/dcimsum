@@ -3,7 +3,7 @@ package version
 
 import "runtime/debug"
 
-// Version is set by the release build with -ldflags "-X .../version.Version=0.1.0". A build
+// Version is set by the release build with -ldflags "-X .../version.Version=v0.1.0". A build
 // without it reports "dev" and the commit it was built from, when Go recorded one.
 var Version = ""
 

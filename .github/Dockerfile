@@ -1,0 +1,29 @@
+# The release image, built by goreleaser (.github/goreleaser.yaml) from the binaries it built:
+# its build context holds linux/amd64/dcimsum and linux/arm64/dcimsum, and nothing else.
+#
+#   docker run -d --name dcimsum -p 8740:8740 -v dcimsum-data:/data ghcr.io/kanggu12/dcimsum
+#   docker logs dcimsum        the link that sets it up
+#
+# The bases are pinned by digest, as the actions in the workflows are by commit: a release is
+# built from what was looked at.
+
+# The data folder, made on the machine that builds: the image below has no shell to make it.
+FROM --platform=$BUILDPLATFORM gcr.io/distroless/static-debian13:debug@sha256:a97e59debfbb00f104068c1de7d9c6d4163abc117d437d97797ba31b14e9ce9f AS data
+RUN ["/busybox/mkdir", "-p", "-m", "0700", "/out/data"]
+
+# No shell and no package manager, only CA certificates, time zones and a user without rights
+# (nonroot, 65532): the server is the one program in it.
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
+ARG TARGETPLATFORM
+# Owned by the user the server runs as and closed to others, so that a new volume mounted here
+# is too: Docker fills a new named volume from the folder it is mounted over, owner and mode
+# included. The folder is copied as an entry of /out: COPY of the folder itself would copy only
+# what is in it, into a new folder with mode 0755.
+COPY --from=data --chown=65532:65532 /out/ /
+COPY $TARGETPLATFORM/dcimsum /usr/local/bin/dcimsum
+ENV DCIMSUM_DATA=/data
+USER 65532:65532
+EXPOSE 8740
+VOLUME ["/data"]
+ENTRYPOINT ["/usr/local/bin/dcimsum"]
+CMD ["serve"]

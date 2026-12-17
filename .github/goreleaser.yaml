@@ -1,0 +1,126 @@
+# Release build: static binaries for Linux, macOS and Windows on x64 and arm64, their archives,
+# checksums and installers, and the container image for Linux.
+version: 2
+
+project_name: dcimsum
+
+# Every file a release carries is named dcimsum-X.Y.Z-..., the version without its v: the
+# archives go on with the system (linux, macos, windows) and the machine (x64, arm64), the
+# installers with the system each is for. The image is ghcr.io/kanggu12/dcimsum:X.Y.Z.
+
+# A snapshot (make snapshot, CI's release build) is named as the next minor release would be.
+snapshot:
+  version_template: "{{ incminor .Version }}-snapshot"
+
+before:
+  hooks:
+    # The web pages first: the binary embeds whatever internal/webui/dist holds, and without
+    # them it serves a page that says so.
+    - make web
+    # The installers with the release written in: each installs the release it came with, the
+    # one its name says.
+    - sh scripts/installers.sh v{{ .Version }} build/installers
+
+builds:
+  # Linux on its own, for the archives that carry the systemd unit and for the image.
+  - &build
+    id: linux
+    main: ./cmd/dcimsum
+    binary: dcimsum
+    env:
+      # Pure Go, SQLite included: one file that runs on any Linux, macOS or Windows.
+      - CGO_ENABLED=0
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w
+      - -X github.com/kanggu12/dcimsum/internal/version.Version=v{{ .Version }}
+    # The files' times are the commit's, so that the same commit gives the same archives.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+  - <<: *build
+    id: other
+    goos: [darwin, windows]
+
+archives:
+  # scripts/install.sh and install.ps1 download these exact names, and take the binary out of
+  # the folder of the same name each archive holds.
+  - &archive
+    id: linux
+    ids: [linux]
+    formats: [tar.gz]
+    name_template: >-
+      {{ .ProjectName }}-{{ .Version }}-{{ if eq .Os "darwin" }}macos{{ else }}{{ .Os }}{{ end }}-{{ if eq .Arch "amd64" }}x64{{ else }}{{ .Arch }}{{ end }}
+    wrap_in_directory: true
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+      # Next to LICENSE in the archive, where people look for it.
+      - src: docs/THIRD_PARTY_NOTICES.md
+        dst: THIRD_PARTY_NOTICES.md
+      # The unit docs/install.md shows how to use.
+      - src: docs/dcimsum.service
+        dst: dcimsum.service
+  - <<: *archive
+    id: other
+    ids: [other]
+    # Windows people open a zip; scripts/install.ps1 does too.
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+      - src: docs/THIRD_PARTY_NOTICES.md
+        dst: THIRD_PARTY_NOTICES.md
+
+checksum:
+  name_template: "{{ .ProjectName }}-{{ .Version }}-checksums.txt"
+  # The installers too: people pipe them into a shell, and the release's build provenance
+  # attests what the checksums file lists.
+  extra_files:
+    - glob: build/installers/linux-installer.sh
+      name_template: "{{ .ProjectName }}-{{ .Version }}-linux-installer.sh"
+    - glob: build/installers/macos-installer.sh
+      name_template: "{{ .ProjectName }}-{{ .Version }}-macos-installer.sh"
+    - glob: build/installers/windows-installer.ps1
+      name_template: "{{ .ProjectName }}-{{ .Version }}-windows-installer.ps1"
+
+dockers_v2:
+  - ids: [linux]
+    dockerfile: .github/Dockerfile
+    images:
+      - ghcr.io/kanggu12/dcimsum
+    tags:
+      - "{{ .Version }}"
+      # A release candidate does not become what people get without naming a version.
+      - "{{ if not .Prerelease }}latest{{ end }}"
+    platforms:
+      - linux/amd64
+      - linux/arm64
+    labels:
+      org.opencontainers.image.title: dcimsum
+      org.opencontainers.image.description: A console for server rooms
+      org.opencontainers.image.version: "{{ .Version }}"
+      org.opencontainers.image.revision: "{{ .FullCommit }}"
+      org.opencontainers.image.created: "{{ .CommitDate }}"
+      org.opencontainers.image.source: https://github.com/kanggu12/dcimsum
+      org.opencontainers.image.licenses: MIT
+
+# The release notes are the CHANGELOG.md section the release workflow passes with
+# --release-notes. The changelog must stay on for that: disabled, it drops them too.
+
+release:
+  # The notes come from CHANGELOG.md, written by hand for each release.
+  mode: replace
+  # The installers travel with the release, each with the release written in, so that the
+  # address of one names the release it installs.
+  extra_files:
+    - glob: build/installers/linux-installer.sh
+      name_template: "{{ .ProjectName }}-{{ .Version }}-linux-installer.sh"
+    - glob: build/installers/macos-installer.sh
+      name_template: "{{ .ProjectName }}-{{ .Version }}-macos-installer.sh"
+    - glob: build/installers/windows-installer.ps1
+      name_template: "{{ .ProjectName }}-{{ .Version }}-windows-installer.ps1"

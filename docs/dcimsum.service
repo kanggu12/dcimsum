@@ -1,0 +1,53 @@
+# dcimsum as a systemd service, run by a system user of its own. docs/install.md has the steps:
+#
+#   sudo useradd --system --home-dir /var/lib/dcimsum --shell /usr/sbin/nologin dcimsum
+#   sudo install -m 0644 dcimsum.service /etc/systemd/system/dcimsum.service
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now dcimsum
+#   sudo journalctl -u dcimsum        the link that sets it up
+#
+# Settings go on the ExecStart line as flags, or as DCIMSUM_ variables in a drop-in made with
+# `sudo systemctl edit dcimsum`, such as Environment=DCIMSUM_PUBLIC_URL=https://dcim.example.com.
+
+[Unit]
+Description=dcimsum, a console for server rooms
+Documentation=https://github.com/kanggu12/dcimsum/blob/main/docs/install.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=dcimsum
+Group=dcimsum
+ExecStart=/usr/local/bin/dcimsum serve --data /var/lib/dcimsum
+# systemd makes /var/lib/dcimsum for the user above, closed to others, and keeps it there.
+StateDirectory=dcimsum
+StateDirectoryMode=0700
+UMask=0077
+# The server ends running work and closes the database on SIGTERM, within 15 seconds.
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=5
+
+# The server only needs its data folder, the network and the files every program reads.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
