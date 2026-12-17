@@ -191,7 +191,7 @@ variable. A variable or flag that dcimsum does not know stops the start with a m
 |:---|:---|:---|:---|
 | `--data` | `DCIMSUM_DATA` | see [above](#the-first-start) | The folder for the database, the key and backups. |
 | `--listen` | `DCIMSUM_LISTEN` | `:8740` | The address to serve on; `127.0.0.1:8740` for this machine only. |
-| `--public-url` | `DCIMSUM_PUBLIC_URL` | | The address people open, such as `https://dcim.example.com`, for links. When it is https, the sign-in cookie goes over https only. |
+| `--public-url` | `DCIMSUM_PUBLIC_URL` | | The address people open, such as `https://dcim.example.com`, for links. When it is https, or dcimsum serves TLS itself, the sign-in cookie goes over https only. |
 | `--trusted-proxies` | `DCIMSUM_TRUSTED_PROXIES` | | Addresses or networks of reverse proxies, comma-separated, whose `X-Forwarded-For` names the client. |
 | `--tls-cert`, `--tls-key` | `DCIMSUM_TLS_CERT`, `DCIMSUM_TLS_KEY` | | A certificate and its key, to serve https itself. |
 | `--log-format` | `DCIMSUM_LOG_FORMAT` | `text` | `text` or `json`. |
@@ -251,7 +251,7 @@ it open.
 dcimsum serve --listen :8443 --tls-cert cert.pem --tls-key key.pem
 ```
 
-The files are read at the start; a renewed certificate takes a restart.
+The files are read at the start; a renewed certificate takes a restart. The sign-in cookie goes over https only.
 
 ## Backup and restore
 
