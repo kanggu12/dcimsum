@@ -280,8 +280,12 @@ func (a *applier) rooms(d *Document) error {
 	for _, r := range d.Rooms {
 		key := r.Site + "/" + r.Name
 		siteID, err := a.siteID("room", key, r.Site)
-		if err != nil || siteID == 0 {
+		if err != nil {
 			return err
+		}
+		// A room of a site that is not there is a problem noted; the other rooms go on.
+		if siteID == 0 {
+			continue
 		}
 		in := model.RoomInput{SiteID: siteID, Name: r.Name, WidthMM: r.WidthMM, DepthMM: r.DepthMM, TileMM: orInt(r.TileMM, 600), Description: r.Description}
 		sized := r.WidthMM > 0 && r.DepthMM > 0
@@ -412,8 +416,12 @@ func (a *applier) racks(d *Document) error {
 	for _, k := range d.Racks {
 		key := strings.Trim(k.Site+"/"+k.Room+"/"+k.Name, "/")
 		roomID, err := a.roomID("rack", key, k.Site, k.Room)
-		if err != nil || roomID == 0 {
+		if err != nil {
 			return err
+		}
+		// A rack of a room that is not there is a problem noted; the other racks go on.
+		if roomID == 0 {
+			continue
 		}
 		// What the file leaves out takes the common values for a new rack. A rack there already
 		// keeps its own: they are what people drew, and a file from a source that does not know
@@ -562,8 +570,12 @@ func (a *applier) roomObjects(d *Document) error {
 	for _, o := range d.RoomObjects {
 		key := fmt.Sprintf("%s/%s %s at %d,%d", o.Site, o.Room, o.Kind, o.XMM, o.YMM)
 		roomID, err := a.roomID("room_object", key, o.Site, o.Room)
-		if err != nil || roomID == 0 {
+		if err != nil {
 			return err
+		}
+		// An object of a room that is not there is a problem noted; the other objects go on.
+		if roomID == 0 {
+			continue
 		}
 		in := model.RoomObjectInput{RoomID: roomID, Kind: o.Kind, Label: o.Label, XMM: o.XMM, YMM: o.YMM, WMM: o.WMM, DMM: o.DMM, Rotation: o.Rotation}
 		// A floor object has no name; the same kind at the same place is the same object.
