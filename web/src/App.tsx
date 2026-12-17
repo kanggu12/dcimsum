@@ -2,7 +2,7 @@
 // wizard; with nobody signed in, the sign-in card; otherwise the header and the pages.
 import { useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router";
+import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useNavigate } from "react-router";
 import { ErrorNote } from "./components/Bits";
 import { Header, can } from "./components/Header";
 import { useToast } from "./components/Layer";
@@ -55,17 +55,27 @@ export function App() {
   } else if (!me.data) {
     body = <Login />;
   } else {
-    body = (
-      <BrowserRouter>
-        <Shell me={me.data} />
-      </BrowserRouter>
-    );
+    body = <RouterProvider router={routerOnce()} />;
   }
   return (
     <I18nProvider locale={locale} tz={info.data?.timezone || "UTC"}>
       {body}
     </I18nProvider>
   );
+}
+
+// The router is a data router, made once, so that a page with unsaved work can hold a
+// navigation and ask first (useBlocker works only in one). Its one route is the shell, whose own
+// <Routes> pick the page; the shell reads who is signed in from the query.
+let router: ReturnType<typeof createBrowserRouter> | undefined;
+function routerOnce() {
+  router ??= createBrowserRouter([{ path: "*", element: <SignedIn /> }]);
+  return router;
+}
+
+function SignedIn() {
+  const me = useMe().data;
+  return me ? <Shell me={me} /> : null;
 }
 
 function Shell({ me }: { me: S["Me"] }) {
