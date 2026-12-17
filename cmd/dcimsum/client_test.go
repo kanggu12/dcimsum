@@ -217,3 +217,64 @@ func TestClientCommands(t *testing.T) {
 		t.Fatalf("a revoked token still works: %d %s", code, errs)
 	}
 }
+
+// collect --all asks for the devices the schedule collects from, as its help says: collection on
+// and not planned. Collecting by hand also clears a credential's refusals, so asking for every
+// device would try a paused password on devices nobody meant to reach.
+func TestCollectAllTakesWhatTheScheduleTakes(t *testing.T) {
+	ownConfig(t)
+	t.Setenv("DCIMSUM_SERVER", "")
+	t.Setenv("DCIMSUM_TOKEN", "")
+	col := &fakeCollector{}
+	url := serverWith(t, col)
+	if _, errs, code := cli(t, "correct horse battery\n", "login", "--user", "admin", url); code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	c, err := loadClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Collection on for two active devices and a planned one; the example has it off for all.
+	var page struct {
+		Items []struct {
+			ID      int64  `json:"id"`
+			Name    string `json:"name"`
+			Version int64  `json:"version"`
+		} `json:"items"`
+	}
+	if _, err := c.do("GET", "/devices?limit=500", nil, &page); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"cn001": true, "cn002": true}
+	var items []map[string]int64
+	byID := map[int64]string{}
+	for _, d := range page.Items {
+		byID[d.ID] = d.Name
+		if want[d.Name] || d.Name == "cn-new1" {
+			items = append(items, map[string]int64{"id": d.ID, "version": d.Version})
+		}
+	}
+	if len(items) != 3 {
+		t.Fatalf("the example has %d of cn001, cn002 and cn-new1", len(items))
+	}
+	if _, err := c.do("POST", "/devices/bulk", map[string]any{"items": items, "set": map[string]any{"collect_enabled": true}}, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	out, errs, code := cli(t, "", "collect", "--all")
+	ids, _ := col.asked()
+	got := map[string]bool{}
+	for _, id := range ids {
+		got[byID[id]] = true
+	}
+	if code != 0 || len(ids) != 2 || !got["cn001"] || !got["cn002"] || !strings.Contains(out, "Collecting from 2 devices") {
+		t.Fatalf("collect --all: %d %s %s; asked for %d devices: %v", code, out, errs, len(ids), got)
+	}
+	// Named, a device is collected from whatever its settings: that is what naming it is for.
+	if _, errs, code := cli(t, "", "collect", "cn-new2"); code != 0 {
+		t.Fatalf("collect cn-new2: %d %s", code, errs)
+	}
+	if ids, _ := col.asked(); len(ids) != 1 || byID[ids[0]] != "cn-new2" {
+		t.Fatalf("collect cn-new2 asked for %v", ids)
+	}
+}

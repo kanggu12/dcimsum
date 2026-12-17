@@ -277,6 +277,8 @@ type device struct {
 	Position *int64  `json:"position_u"`
 	HostIP   *string `json:"host_ip"`
 	Drift    int64   `json:"drift_count"`
+	// Collect is whether the schedule collects from the device.
+	Collect  bool `json:"collect_enabled"`
 	Observed struct {
 		PowerState string `json:"power_state"`
 		LastSSH    string `json:"last_ssh"`
@@ -368,7 +370,7 @@ func devicesCmd(args []string, stdout, stderr io.Writer) error {
 func collectCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum collect", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	all := fs.Bool("all", false, "collect from every device that collection is on for")
+	all := fs.Bool("all", false, "collect from every device that collection is on for, but planned ones, as the schedule does")
 	source := fs.String("only", "", "ssh or bmc; both when not given")
 	names, err := parseFlags(fs, args)
 	if err != nil {
@@ -391,8 +393,16 @@ func collectCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	var ids []int64
 	if *all {
+		// The devices the schedule takes: a planned device is not there yet, and one with
+		// collection off is left alone. Collecting by hand also clears a credential's refusals,
+		// so a device left out here is not tried with a password that was paused.
 		for _, d := range list {
-			ids = append(ids, d.ID)
+			if d.Collect && d.Status != "planned" {
+				ids = append(ids, d.ID)
+			}
+		}
+		if len(ids) == 0 && len(names) == 0 {
+			return errors.New("collection is on for no device that is not planned")
 		}
 	}
 	for _, name := range names {
