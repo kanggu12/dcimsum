@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -122,15 +123,23 @@ func (s *Server) registerSystem(api huma.API) {
 		Until time.Time `query:"until" doc:"Only entries before this time."`
 		Limit int       `query:"limit" minimum:"1" maximum:"1000" default:"200"`
 	}
-	huma.Register(api, op("listAudit", http.MethodGet, "/audit", operator, "The audit log, newest first", "System"),
+	la := op("listAudit", http.MethodGet, "/audit", operator, "The audit log, newest first", "System")
+	la.Description += adminsOnlyAudit
+	huma.Register(api, la,
 		func(ctx context.Context, in *AuditInput) (*List[model.AuditEntry], error) {
 			v, err := s.store.ListAudit(ctx, s.store.Read(), store.AuditFilter{Entity: in.Entity, EntityID: in.EntityID, UserID: in.UserID, Before: in.Before,
-				Since: millisOf(in.Since), Until: millisOf(in.Until), Limit: in.Limit})
+				Since: millisOf(in.Since), Until: millisOf(in.Until), Limit: in.Limit, Hidden: hiddenAudit(ctx)})
 			return listOf(s, ctx, v, err)
 		})
-	huma.Register(api, op("getAudit", http.MethodGet, "/audit/{id}", operator, "One audit entry, with the thing before and after", "System"),
+	ga := op("getAudit", http.MethodGet, "/audit/{id}", operator, "One audit entry, with the thing before and after", "System")
+	ga.Description += adminsOnlyAudit
+	huma.Register(api, ga,
 		func(ctx context.Context, in *IDInput) (*struct{ Body *model.AuditEntry }, error) {
 			v, err := s.store.GetAudit(ctx, s.store.Read(), in.ID)
+			if err == nil && slices.Contains(hiddenAudit(ctx), v.Entity) {
+				// Not found, as an entry that does not exist: a refusal would say there is one.
+				err = store.ErrNotFound
+			}
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
@@ -227,6 +236,20 @@ func (s *Server) registerSystem(api huma.API) {
 			}
 		}
 	})
+}
+
+// adminsOnlyAudit is what the descriptions of the audit log say about the entries an operator
+// does not see.
+const adminsOnlyAudit = " Entries about users and tokens are for admins only."
+
+// hiddenAudit is the entities whose audit entries the request may not read. Who signs in and
+// when, the users there are and the tokens they made are for admins: an operator reads the log
+// of the inventory, and the users list itself is closed to them.
+func hiddenAudit(ctx context.Context) []string {
+	if principal(ctx).Can(admin) {
+		return nil
+	}
+	return []string{"user", "token"}
 }
 
 // writable is whether the database takes writes, from a test write at most once a second; the

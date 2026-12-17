@@ -289,3 +289,43 @@ func TestCancelJobIsAudited(t *testing.T) {
 		t.Fatalf("a cancel of a job that is not running left %d entries", n)
 	}
 }
+
+// An operator reads the audit log of the inventory, not the entries about users and tokens.
+func TestAuditHidesAccountsFromOperators(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	o := e.user(a, "otto", "operator")
+	a.do("POST", "/tokens", map[string]any{"name": "deploy-key", "scope": "admin"}).want(t, 201)
+	o.do("POST", "/sites", map[string]any{"name": "Main"}).want(t, 201)
+	seen := map[string]bool{}
+	for _, it := range o.do("GET", "/audit", nil).want(t, 200).body["items"].([]any) {
+		seen[it.(map[string]any)["entity"].(string)] = true
+	}
+	if seen["user"] || seen["token"] || !seen["site"] {
+		t.Fatalf("an operator sees entities %v", seen)
+	}
+	if n := len(o.do("GET", "/audit?entity=token", nil).want(t, 200).body["items"].([]any)); n != 0 {
+		t.Fatalf("an operator sees %d token entries", n)
+	}
+	var tokenEntry any
+	for _, it := range a.do("GET", "/audit?entity=token", nil).want(t, 200).body["items"].([]any) {
+		tokenEntry = it.(map[string]any)["id"]
+	}
+	o.do("GET", fmt.Sprintf("/audit/%v", tokenEntry), nil).want(t, 404)
+	a.do("GET", fmt.Sprintf("/audit/%v", tokenEntry), nil).want(t, 200)
+	// Someone whose only entry is a sign-in is not among the actors an operator sees.
+	e.user(a, "vera", "viewer")
+	actors := func(c *client) string {
+		var names []string
+		for _, it := range c.do("GET", "/audit/actors", nil).want(t, 200).body["items"].([]any) {
+			names = append(names, it.(map[string]any)["name"].(string))
+		}
+		return strings.Join(names, " ")
+	}
+	if got := actors(o); strings.Contains(got, "vera") {
+		t.Fatalf("an operator sees among the actors: %s", got)
+	}
+	if got := actors(a); !strings.Contains(got, "vera") {
+		t.Fatalf("an admin sees among the actors: %s", got)
+	}
+}

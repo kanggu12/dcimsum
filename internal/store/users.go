@@ -294,6 +294,8 @@ type AuditFilter struct {
 	Since model.Millis
 	Until model.Millis
 	Limit int
+	// Hidden lists entities whose entries are left out.
+	Hidden []string
 }
 
 // AddAudit records a change.
@@ -325,6 +327,9 @@ func (s *Store) ListAudit(ctx context.Context, q querier, f AuditFilter) ([]mode
 	}
 	if f.Until != 0 {
 		query, args = query+" AND at < ?", append(args, f.Until)
+	}
+	for _, e := range f.Hidden {
+		query, args = query+" AND entity <> ?", append(args, e)
 	}
 	limit := f.Limit
 	if limit <= 0 || limit > 500 {

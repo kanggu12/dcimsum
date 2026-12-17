@@ -18,12 +18,17 @@ type AuditActor struct {
 
 // ListAuditActors lists everyone who changed something, the most recent first. The users
 // list is for admins only, but operators read the audit log too and need to narrow it by
-// person; this names only the people the log already names.
-func (s *Store) ListAuditActors(ctx context.Context, q querier) ([]AuditActor, error) {
+// person; this names only the people the log already names. Entries of the hidden entities
+// are not counted, so that whoever may not read them does not learn of them here either.
+func (s *Store) ListAuditActors(ctx context.Context, q querier, hidden ...string) ([]AuditActor, error) {
+	where, args := "", []any{}
+	for _, e := range hidden {
+		where, args = where+" AND a.entity <> ?", append(args, e)
+	}
 	rows, err := q.QueryContext(ctx, `SELECT a.user_id, COALESCE(u.username, max(a.actor)), count(*), max(a.at)
 		FROM audit a LEFT JOIN users u ON u.id = a.user_id
-		WHERE a.user_id IS NOT NULL
-		GROUP BY a.user_id ORDER BY max(a.at) DESC, a.user_id`)
+		WHERE a.user_id IS NOT NULL`+where+`
+		GROUP BY a.user_id ORDER BY max(a.at) DESC, a.user_id`, args...)
 	if err != nil {
 		return nil, err
 	}
