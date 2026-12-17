@@ -64,6 +64,8 @@ type Env struct {
 	Seal        func(id int64, secret, passphrase string) ([]byte, error)
 	// Audit records one change in the audit log, in the same write.
 	Audit func(tx *sql.Tx, entity, action string, id int64, summary string, before, after any) error
+	// Finish, when set, runs at the end of an import that is to be kept, in the same write.
+	Finish func(tx *sql.Tx) error
 }
 
 // ErrUnknownFormat is a file that is not a dcimsum file, or of a version this build cannot read.
@@ -98,6 +100,11 @@ func Apply(ctx context.Context, env Env, tx *sql.Tx, d *Document, opts Options) 
 		return nil, err
 	}
 	a.res.Applied = len(a.res.Problems) == 0 && !opts.DryRun
+	if a.res.Applied && env.Finish != nil {
+		if err := env.Finish(tx); err != nil {
+			return nil, err
+		}
+	}
 	return a.res, nil
 }
 

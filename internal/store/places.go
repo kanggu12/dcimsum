@@ -131,15 +131,14 @@ func (s *Store) DeleteRoom(ctx context.Context, tx *sql.Tx, id, version int64) e
 	if err != nil {
 		return err
 	}
-	if len(blockers) > 0 {
-		return &InUseError{Detail: "the room still has racks", Blockers: blockers}
-	}
 	// A rule left naming the room would name nothing, and a room made later with the same id.
-	if rules, err := rulesNaming(ctx, tx, "room", id); err != nil || len(rules) > 0 {
-		if err != nil {
-			return err
-		}
-		return &InUseError{Detail: "credential rules name this room", Blockers: rules}
+	rules, err := rulesNaming(ctx, tx, "room", id)
+	if err != nil {
+		return err
+	}
+	if len(blockers) > 0 || len(rules) > 0 {
+		return &InUseError{Detail: inUseDetail(len(blockers) > 0, "the room still has racks", len(rules) > 0, "credential rules name this room"),
+			Blockers: append(blockers, rules...)}
 	}
 	return deleteRow(ctx, tx, "rooms", id, version, func() (any, error) { return s.GetRoom(ctx, tx, id) })
 }
@@ -332,17 +331,28 @@ func (s *Store) DeleteRole(ctx context.Context, tx *sql.Tx, id, version int64) e
 	if err != nil {
 		return err
 	}
-	if len(blockers) > 0 {
-		return &InUseError{Detail: "devices still have this role", Blockers: blockers}
-	}
 	// A rule left naming the role would name nothing, and a role made later with the same id.
-	if rules, err := rulesNaming(ctx, tx, "role", id); err != nil || len(rules) > 0 {
-		if err != nil {
-			return err
-		}
-		return &InUseError{Detail: "credential rules name this role", Blockers: rules}
+	rules, err := rulesNaming(ctx, tx, "role", id)
+	if err != nil {
+		return err
+	}
+	if len(blockers) > 0 || len(rules) > 0 {
+		return &InUseError{Detail: inUseDetail(len(blockers) > 0, "devices still have this role", len(rules) > 0, "credential rules name this role"),
+			Blockers: append(blockers, rules...)}
 	}
 	return deleteRow(ctx, tx, "device_roles", id, version, func() (any, error) { return s.GetRole(ctx, tx, id) })
+}
+
+// inUseDetail says what is in the way of a delete, of two kinds of thing: one, the other, or
+// both.
+func inUseDetail(first bool, a string, second bool, b string) string {
+	switch {
+	case first && second:
+		return a + ", and " + b
+	case first:
+		return a
+	}
+	return b
 }
 
 // Helpers for the counts and names that lists show beside each row.

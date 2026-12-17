@@ -17,6 +17,9 @@ import (
 type Item struct {
 	Entity string `json:"entity"`
 	ID     int64  `json:"id"`
+	// Version is the thing's version when it was made; another version now is a thing someone
+	// changed since. 0 is not known.
+	Version int64 `json:"version,omitempty"`
 }
 
 // removeOrder is the order that leaves nothing pointing at a deleted thing: what points at
@@ -24,21 +27,33 @@ type Item struct {
 var removeOrder = []string{"reservation", "prefix", "cable", "device", "credential_rule", "access_path",
 	"credential", "room_object", "rack", "role", "room", "site"}
 
-// Remove deletes the things items name. A thing that is gone already is passed over. A thing
-// that cannot go because something not in items uses it (a device someone put in an example
-// rack, a cable to one of their own devices) is a problem naming what is in the way, and the
-// caller rolls the whole write back: half an example left behind is worse than all of it.
+// Remove deletes the things items name. A thing that is gone already is passed over. Someone's
+// own things are a problem each, and the caller rolls the whole write back, as half an example
+// left behind is worse than all of it: a thing of items that someone changed since it was made,
+// a thing not in items that uses one that is (a device in an example rack, a cable to one of
+// their own devices, a rule for an example room), and one that would go with it (a floor
+// object drawn in an example room, an address set aside for an example device, a credential of
+// their own given to an example device).
 //
 // It works in tx like Apply, and returns an error only for a failure of the database.
 func Remove(ctx context.Context, env Env, tx *sql.Tx, items []Item) (*Result, error) {
 	r := &remover{ctx: ctx, env: env, st: env.Store, tx: tx, res: &Result{Counts: map[string]*Count{}, Problems: []Problem{}}}
-	byEntity := map[string][]int64{}
+	byEntity := map[string][]Item{}
+	r.ours = map[string]map[int64]bool{}
 	for _, it := range items {
-		byEntity[it.Entity] = append(byEntity[it.Entity], it.ID)
+		byEntity[it.Entity] = append(byEntity[it.Entity], it)
+		if r.ours[it.Entity] == nil {
+			r.ours[it.Entity] = map[int64]bool{}
+		}
+		r.ours[it.Entity][it.ID] = true
+	}
+	// What would go with the example without being in it is found before anything goes.
+	if err := r.carriedAlong(); err != nil {
+		return nil, err
 	}
 	for _, entity := range removeOrder {
-		for _, id := range byEntity[entity] {
-			if err := r.remove(entity, id); err != nil {
+		for _, it := range byEntity[entity] {
+			if err := r.remove(it); err != nil {
 				return nil, err
 			}
 		}
@@ -47,12 +62,67 @@ func Remove(ctx context.Context, env Env, tx *sql.Tx, items []Item) (*Result, er
 	return r.res, nil
 }
 
+// carriedAlong finds what deleting the example would delete or change with it that is not the
+// example's: the database would take it without a word.
+func (r *remover) carriedAlong() error {
+	ctx, tx, st := r.ctx, r.tx, r.st
+	ours := func(entity string, id int64) bool { return r.ours[entity][id] }
+	// Floor objects go with their room.
+	for id := range r.ours["room"] {
+		room, err := st.GetRoom(ctx, tx, id)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		objects, err := st.ListRoomObjects(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		for _, o := range objects {
+			if !ours("room_object", o.ID) {
+				r.problem("room_object", strings.TrimSpace(o.Kind+" "+o.Label), "in_use",
+					fmt.Sprintf("it is drawn in the example's room %s and is not part of the example", room.Name))
+			}
+		}
+	}
+	// An address set aside for a device loses its device.
+	reservations, err := st.ListReservations(ctx, tx)
+	if err != nil {
+		return err
+	}
+	for _, x := range reservations {
+		if x.DeviceID != nil && ours("device", *x.DeviceID) && !ours("reservation", x.ID) {
+			r.problem("reservation", x.Address, "in_use", fmt.Sprintf("it is set aside for the example's device %s", x.DeviceName))
+		}
+	}
+	// A device's own credential goes with the device.
+	creds, err := st.ListDeviceCredentials(ctx, tx)
+	if err != nil {
+		return err
+	}
+	for _, c := range creds {
+		if ours("device", c.DeviceID) && !ours("credential", c.CredentialID) {
+			r.problem("device", c.DeviceName, "in_use", fmt.Sprintf("it has the credential %s for %s, which is not part of the example", c.CredentialName, c.Purpose))
+		}
+	}
+	return nil
+}
+
+// problem adds a problem with a thing.
+func (r *remover) problem(entity, key, code, message string) {
+	r.res.Problems = append(r.res.Problems, Problem{Entity: entity, Key: key, Code: code, Message: message})
+}
+
 type remover struct {
 	ctx context.Context
 	env Env
 	st  *store.Store
 	tx  *sql.Tx
 	res *Result
+	// ours are the ids of the things being removed, by kind.
+	ours map[string]map[int64]bool
 }
 
 // thing is what remove needs of a stored thing: its version, a name for people, and what it
@@ -63,9 +133,10 @@ type thing struct {
 	before  any
 }
 
-// remove reads a thing and deletes it. Not found is fine: it was deleted already. A thing in
-// use is a problem with what uses it.
-func (r *remover) remove(entity string, id int64) error {
+// remove reads a thing and deletes it. Not found is fine: it was deleted already. A thing
+// changed since it was made, or in use, is a problem.
+func (r *remover) remove(it Item) error {
+	entity, id := it.Entity, it.ID
 	t, del, err := r.find(entity, id)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
@@ -73,10 +144,14 @@ func (r *remover) remove(entity string, id int64) error {
 	if err != nil {
 		return err
 	}
+	if it.Version > 0 && t.version != it.Version {
+		r.problem(entity, t.name, "changed", "it was changed after the example was loaded")
+		return nil
+	}
 	if err := del(t.version); err != nil {
 		var iu *store.InUseError
 		if errors.As(err, &iu) {
-			r.res.Problems = append(r.res.Problems, Problem{Entity: entity, Key: t.name, Code: "in_use", Message: inUse(iu)})
+			r.problem(entity, t.name, "in_use", inUse(iu))
 			return nil
 		}
 		return err

@@ -1,0 +1,168 @@
+package importer
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/kanggu12/dcimsum/examples"
+	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
+)
+
+// loadExample loads the example into s as the first run does: each thing recorded as it is made,
+// and the versions kept at the end.
+func loadExample(t *testing.T, s *store.Store) Env {
+	t.Helper()
+	ctx := context.Background()
+	var d Document
+	if err := json.Unmarshal(examples.Example, &d); err != nil {
+		t.Fatal(err)
+	}
+	var audits int
+	e := env(s, &audits)
+	audit := e.Audit
+	e.Audit = func(tx *sql.Tx, entity, action string, id int64, summary string, before, after any) error {
+		if action == "create" {
+			if err := s.AddExampleItem(ctx, tx, entity, id); err != nil {
+				return err
+			}
+		}
+		return audit(tx, entity, action, id, summary, before, after)
+	}
+	e.Finish = func(tx *sql.Tx) error { return s.SealExampleItems(ctx, tx) }
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		r, err := Apply(ctx, e, tx, &d, Options{})
+		if err == nil && !r.Applied {
+			err = fmt.Errorf("%+v", r.Problems)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// removeExample removes what s recorded of the example, keeping the write only when it went.
+func removeExample(t *testing.T, s *store.Store, e Env) *Result {
+	t.Helper()
+	ctx := context.Background()
+	recorded, err := s.ExampleItems(ctx, s.Read())
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := make([]Item, len(recorded))
+	for i, it := range recorded {
+		items[i] = Item{Entity: it.Entity, ID: it.ID, Version: it.Version}
+	}
+	var res *Result
+	err = s.Write(ctx, func(tx *sql.Tx) error {
+		var err error
+		if res, err = Remove(ctx, e, tx, items); err != nil {
+			return err
+		}
+		if !res.Applied {
+			return errRollback
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, errRollback) {
+		t.Fatal(err)
+	}
+	return res
+}
+
+// The example comes out whole when nobody touched it.
+func TestRemoveUntouchedExample(t *testing.T) {
+	s := openStore(t)
+	e := loadExample(t, s)
+	res := removeExample(t, s, e)
+	if !res.Applied || len(res.Problems) != 0 {
+		t.Fatalf("%+v", res.Problems)
+	}
+	devs, n, err := s.ListDevices(context.Background(), s.Read(), store.DeviceFilter{Limit: 1})
+	if err != nil || n != 0 {
+		t.Fatalf("%d devices left (%v), %v", n, devs, err)
+	}
+}
+
+// What someone made in and around the example, and an example device they took over, stop the
+// removal, each said, and nothing goes: a floor object drawn in an example room, an address set
+// aside for an example device, a credential of their own given to one, a rule for an example
+// room, and a device renamed and readdressed.
+func TestRemoveExampleKeepsWhatIsNotItsOwn(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	e := loadExample(t, s)
+	var hall, renamed int64
+	write := func(fn func(tx *sql.Tx) error) {
+		t.Helper()
+		if err := s.Write(ctx, fn); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(func(tx *sql.Tx) (err error) {
+		if hall, err = s.RoomIDByName(ctx, tx, "", "Hall A"); err != nil {
+			return err
+		}
+		if _, err = s.CreateRoomObject(ctx, tx, &model.RoomObjectInput{RoomID: hall, Kind: "cooling", Label: "my own CRAH", XMM: 100, YMM: 100, WMM: 900, DMM: 900}); err != nil {
+			return err
+		}
+		mine, err := s.CreateCredential(ctx, tx, &model.CredentialInput{Name: "mine", Kind: "bmc", Sudo: "none"})
+		if err != nil {
+			return err
+		}
+		if _, err = s.CreateCredentialRule(ctx, tx, &model.CredentialRuleInput{CredentialID: mine, Purpose: "bmc", Match: "room", Value: strconv.FormatInt(hall, 10), Priority: 9}); err != nil {
+			return err
+		}
+		devs, _, err := s.ListDevices(ctx, tx, store.DeviceFilter{Limit: 3})
+		if err != nil {
+			return err
+		}
+		if _, err = s.CreateReservation(ctx, tx, &model.IPReservationInput{Address: "203.0.113.250", Name: "my gateway", DeviceID: &devs[0].ID}); err != nil {
+			return err
+		}
+		if err := s.SetDeviceCredential(ctx, tx, devs[1].ID, "bmc", mine); err != nil {
+			return err
+		}
+		d := devs[2]
+		in := d.DeviceInput
+		in.Name = "my-real-db01"
+		ip := "203.0.113.251"
+		in.HostIP = &ip
+		renamed = d.ID
+		return s.UpdateDevice(ctx, tx, d.ID, d.Version, &in, false)
+	})
+	res := removeExample(t, s, e)
+	if res.Applied {
+		t.Fatal("the example went with someone's own things")
+	}
+	for _, want := range []Problem{
+		{Entity: "room_object", Key: "cooling my own CRAH", Code: "in_use", Message: "Hall A"},
+		{Entity: "reservation", Key: "203.0.113.250", Code: "in_use", Message: "set aside for the example's device"},
+		{Entity: "device", Code: "in_use", Message: "credential mine for bmc"},
+		{Entity: "device", Key: "my-real-db01", Code: "changed"},
+		{Entity: "room", Key: "Hall A", Code: "in_use", Message: "credential rules name this room"},
+	} {
+		found := false
+		for _, p := range res.Problems {
+			found = found || (p.Entity == want.Entity && strings.Contains(p.Key, want.Key) && p.Code == want.Code && strings.Contains(p.Message, want.Message))
+		}
+		if !found {
+			t.Errorf("no problem like %+v in %+v", want, res.Problems)
+		}
+	}
+	// Nothing went.
+	if _, err := s.GetDevice(ctx, s.Read(), renamed); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := s.ExampleItems(ctx, s.Read()); len(n) == 0 {
+		t.Fatal("the record of the example went")
+	}
+}

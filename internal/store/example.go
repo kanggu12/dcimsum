@@ -8,10 +8,21 @@ import (
 // The record of what the example installation created, so that it can be taken out again by
 // id: deleting by name would take a thing someone made later under the same name.
 
-// ExampleItem is one thing the example created.
+// ExampleItem is one thing the example created, and its version when the example was loaded
+// (0 for a record from before versions were kept).
 type ExampleItem struct {
-	Entity string
-	ID     int64
+	Entity  string
+	ID      int64
+	Version int64
+}
+
+// exampleTables are the tables of the things an example creates, by the name an import gives
+// each kind.
+var exampleTables = map[string]string{
+	"site": "sites", "room": "rooms", "room_object": "room_objects", "role": "device_roles",
+	"rack": "racks", "credential": "credentials", "access_path": "access_paths",
+	"credential_rule": "credential_rules", "device": "devices", "cable": "cables",
+	"prefix": "prefixes", "reservation": "ip_reservations",
 }
 
 // AddExampleItem records one thing the example created, in the write that created it.
@@ -20,16 +31,31 @@ func (s *Store) AddExampleItem(ctx context.Context, tx *sql.Tx, entity string, i
 	return err
 }
 
+// SealExampleItems keeps the version each recorded thing is at, at the end of the write that
+// loaded the example: the loading itself changes some of what it made (a room grows to hold its
+// racks), so the versions are taken once it is done.
+func (s *Store) SealExampleItems(ctx context.Context, tx *sql.Tx) error {
+	for entity, table := range exampleTables {
+		// table is one of the names above, not input.
+		_, err := tx.ExecContext(ctx, `UPDATE example_items SET version = ifnull((SELECT t.version FROM `+table+` t
+			WHERE t.id = example_items.id), 0) WHERE entity = ?`, entity)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ExampleItems are the things the example created, in no order (removal puts them in one).
 func (s *Store) ExampleItems(ctx context.Context, q querier) ([]ExampleItem, error) {
-	rows, err := q.QueryContext(ctx, "SELECT entity, id FROM example_items")
+	rows, err := q.QueryContext(ctx, "SELECT entity, id, version FROM example_items")
 	if err != nil {
 		return nil, err
 	}
 	var out []ExampleItem
 	for rows.Next() {
 		var it ExampleItem
-		if err := rows.Scan(&it.Entity, &it.ID); err != nil {
+		if err := rows.Scan(&it.Entity, &it.ID, &it.Version); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -42,4 +68,32 @@ func (s *Store) ExampleItems(ctx context.Context, q querier) ([]ExampleItem, err
 func (s *Store) ClearExampleItems(ctx context.Context, tx *sql.Tx) error {
 	_, err := tx.ExecContext(ctx, "DELETE FROM example_items")
 	return err
+}
+
+// DeviceCredential is a credential a device has of its own, for a purpose.
+type DeviceCredential struct {
+	DeviceID       int64
+	DeviceName     string
+	Purpose        string
+	CredentialID   int64
+	CredentialName string
+}
+
+// ListDeviceCredentials lists the credentials devices have of their own, rather than by rule.
+func (s *Store) ListDeviceCredentials(ctx context.Context, q querier) ([]DeviceCredential, error) {
+	rows, err := q.QueryContext(ctx, `SELECT c.device_id, d.name, c.purpose, c.credential_id, k.name FROM device_credentials c
+		JOIN devices d ON d.id = c.device_id JOIN credentials k ON k.id = c.credential_id ORDER BY d.name, c.purpose`)
+	if err != nil {
+		return nil, err
+	}
+	var out []DeviceCredential
+	for rows.Next() {
+		var c DeviceCredential
+		if err := rows.Scan(&c.DeviceID, &c.DeviceName, &c.Purpose, &c.CredentialID, &c.CredentialName); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, closeRows(rows)
 }

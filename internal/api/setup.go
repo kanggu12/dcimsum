@@ -78,6 +78,9 @@ func (s *Server) loadExample(ctx context.Context) error {
 		}
 		return audit(tx, entity, action, id, summary, before, after)
 	}
+	// The version of each, once all is loaded: a thing at another version when the example is
+	// taken out was changed by someone since, and is not taken with it.
+	env.Finish = func(tx *sql.Tx) error { return s.store.SealExampleItems(ctx, tx) }
 	res, err := s.runImportWith(ctx, env, &d, importer.Options{Mode: "create"}, nil)
 	if err != nil {
 		return err

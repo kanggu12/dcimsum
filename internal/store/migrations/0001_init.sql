@@ -19,10 +19,12 @@ CREATE TABLE meta (
 -- What the example installation created, by kind and id, so that taking the example out again
 -- deletes exactly that: never a thing someone made later under the same name. Ids are never
 -- used twice (every table with an id counts up with AUTOINCREMENT), so a recorded id cannot
--- come to mean another thing.
+-- come to mean another thing. version is the thing's version when the example was loaded: a
+-- thing at another version now was changed by someone, and is theirs as much as the example's.
 CREATE TABLE example_items (
-  entity TEXT    NOT NULL,
-  id     INTEGER NOT NULL,
+  entity  TEXT    NOT NULL,
+  id      INTEGER NOT NULL,
+  version INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (entity, id)
 ) STRICT, WITHOUT ROWID;
 

@@ -194,7 +194,7 @@ func (s *Server) runRemove(ctx context.Context, dryRun bool) (*importer.Result, 
 		}
 		items := make([]importer.Item, len(recorded))
 		for i, it := range recorded {
-			items[i] = importer.Item{Entity: it.Entity, ID: it.ID}
+			items[i] = importer.Item{Entity: it.Entity, ID: it.ID, Version: it.Version}
 		}
 		if res, err = importer.Remove(ctx, s.importEnv(ctx, "example removed"), tx, items); err != nil {
 			return err
