@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"log/slog"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -274,6 +275,13 @@ func (m *Manager) launch(ctx context.Context, id int64, source string, full bool
 	m.wg.Add(1)
 	go func() {
 		defer m.wg.Done()
+		defer func() {
+			// The collector's own panics are the run's failure (see guard); this is for any
+			// other, which must not end the server either.
+			if r := recover(); r != nil {
+				m.log.Error("a scheduled run stopped on an internal fault", "device", id, "source", source, "panic", r, "stack", string(debug.Stack()))
+			}
+		}()
 		m.collectOne(ctx, id, source, full, nil, false, true)
 	}()
 }
@@ -559,7 +567,11 @@ func (m *Manager) runSSH(ctx context.Context, d *model.Device, jobID *int64, man
 		return OutcomeFailed
 	}
 	rctx, cancel := m.budget(ctx)
-	res, cerr := m.ssh.Collect(rctx, t.target, m.keys)
+	var res *Result
+	cerr := m.guard(d.ID, func() (err error) {
+		res, err = m.ssh.Collect(rctx, t.target, m.keys)
+		return err
+	})
 	cancel()
 	outcome, obs := judge(res, cerr, SourceSSH, false)
 	signedIn := res != nil
@@ -616,7 +628,12 @@ func (m *Manager) runBMC(ctx context.Context, d *model.Device, full bool, jobID 
 		scope = Full
 	}
 	rctx, cancel := m.budget(ctx)
-	got, res, err := m.bmc.Read(rctx, t.target, scope)
+	var got string
+	var res *Result
+	err := m.guard(d.ID, func() (err error) {
+		got, res, err = m.bmc.Read(rctx, t.target, scope)
+		return err
+	})
 	cancel()
 	if source == "" {
 		source = sourceOr(got)
@@ -633,6 +650,19 @@ func (m *Manager) runBMC(ctx context.Context, d *model.Device, full bool, jobID 
 	m.countAuth(d.ID, err, signedIn, t.credential, t.hopCredentials)
 	m.finish(ctx, runID, d.ID, source, obs, outcome, err, start, used)
 	return outcome
+}
+
+// guard calls a collector and turns a panic in it (a parser meeting output it did not expect)
+// into the run's failure: one device's output must not end the server. Runs asked for by a
+// person are also guarded by their job, but that would fail the whole job, not the one run.
+func (m *Manager) guard(device int64, call func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			m.log.Error("collecting stopped on an internal fault", "device", device, "panic", r, "stack", string(debug.Stack()))
+			err = Errorf(Internal, "the run stopped on an internal fault")
+		}
+	}()
+	return call()
 }
 
 // sourceOr is a BMC run's source: what the reader said, or Redfish.
