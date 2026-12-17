@@ -37,7 +37,8 @@ function useWord() {
 }
 
 // unit is what a whole-number setting counts, read from its key.
-const unitOf = (key: string) => (key.endsWith("_min") ? "min" : key.endsWith("_days") ? "days" : key.endsWith("_concurrency") ? "at_once" : "");
+const unitOf = (key: string) =>
+  key.endsWith("_min") ? "min" : key.endsWith("_sec") ? "sec" : key.endsWith("_days") ? "days" : key.endsWith("_concurrency") ? "at_once" : "";
 
 // show writes a value for people: minutes as hours or days when they divide evenly.
 function useShow() {
@@ -52,6 +53,7 @@ function useShow() {
       if (n % 60 === 0) return t("settings.n_hours", { n: n / 60 });
       return t("settings.n_min", { n });
     }
+    if (unit === "sec") return n % 60 === 0 ? t("settings.n_min", { n: n / 60 }) : t("settings.n_sec", { n });
     if (unit === "days") return t("settings.n_days", { n });
     if (unit === "at_once") return t("settings.n_at_once", { n });
     return String(n);
@@ -112,7 +114,7 @@ function Tiles() {
           </Link>
         ))}
         <Link
-          to="/settings/import"
+          to="/import"
           className={`panel flex flex-col px-5 pt-4 pb-5 transition-colors duration-150 hover:border-[var(--line-2)] ${spanLast(groups.length + 1)}`}
         >
           <div className="mb-3 flex items-center gap-3">

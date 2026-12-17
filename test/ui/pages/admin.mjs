@@ -101,9 +101,12 @@ function hostKeys() {
   const items = [];
   for (let i = 2; i < 12; i++) {
     const changed = i === 4 || i === 9;
+    // The last two are the same private address behind two different jump hosts.
+    const behind = i >= 10;
     items.push({
       id: i,
-      address: `198.51.100.${i}`,
+      via: behind ? `203.0.113.${i - 9}:22` : "",
+      address: behind ? "10.20.0.5" : `198.51.100.${i}`,
       port: 22,
       key_type: i % 3 ? "ssh-ed25519" : "ecdsa-sha2-nistp256",
       fingerprint: fp(`host ${i}`),
@@ -122,6 +125,7 @@ function tlsPins() {
     const changed = i === 6;
     items.push({
       id: i,
+      via: "",
       address: `192.0.2.${i}`,
       port: 443,
       fingerprint: fp(`bmc ${i}`),

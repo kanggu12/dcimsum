@@ -41,7 +41,7 @@ export function Overview({ me }: { me: S["Me"] }) {
               <Link to="/plan" className="btn btn-primary">
                 {t("overview.empty.plan")}
               </Link>
-              <Link to="/settings/import" className="btn">
+              <Link to="/import" className="btn">
                 {t("overview.empty.import")}
               </Link>
             </div>

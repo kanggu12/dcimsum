@@ -17,7 +17,13 @@ type Act = { kind: Kind; key: Key; what: "accept" | "forget" };
 
 // changedFirst puts the keys that need someone at the top, then the rest by address.
 const changedFirst = <T extends Key>(items: T[]) =>
-  [...items].sort((a, b) => (a.state === b.state ? a.address.localeCompare(b.address, undefined, { numeric: true }) || a.port - b.port : a.state === "changed" ? -1 : 1));
+  [...items].sort((a, b) =>
+    a.state === b.state
+      ? a.address.localeCompare(b.address, undefined, { numeric: true }) || a.port - b.port || a.via.localeCompare(b.via)
+      : a.state === "changed"
+        ? -1
+        : 1,
+  );
 
 export function Keys({ me, hostKeys, pins }: { me: S["Me"]; hostKeys: ListQ<S["HostKey"]>; pins: ListQ<S["TLSPin"]> }) {
   const { t } = useT();
@@ -26,7 +32,8 @@ export function Keys({ me, hostKeys, pins }: { me: S["Me"]; hostKeys: ListQ<S["H
   const [act, setAct] = useState<Act | null>(null);
   const admin = can(me, "admin");
   const path = (k: Kind) => (k === "host_key" ? "/host-keys" : "/tls-pins");
-  const where = (k: Key) => `${k.address}:${k.port}`;
+  // The same address behind two jump hosts is two machines, so the jump hosts are part of where.
+  const where = (k: Key) => (k.via ? t("access.keys.where_via", { where: `${k.address}:${k.port}`, via: k.via }) : `${k.address}:${k.port}`);
 
   return (
     <div className="flex flex-col gap-8">
@@ -125,6 +132,7 @@ function KeyTable({
                       <td className={`mono ${changed ? "text-bad" : ""}`}>
                         {k.address}
                         <span className="text-ink-3">:{k.port}</span>
+                        {k.via && <div className="text-xs text-ink-3">{t("access.keys.via", { via: k.via })}</div>}
                       </td>
                       <td>
                         {changed ? (
