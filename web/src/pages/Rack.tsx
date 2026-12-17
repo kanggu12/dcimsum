@@ -97,7 +97,7 @@ export default function Rack({ me }: { me: S["Me"] }) {
           <>
             {rack.row_label && <span>{t("rack.row", { row: rack.row_label })}</span>}
             <span className="flex items-center gap-2">
-              <span className="inline-block h-1.5 w-16 overflow-hidden rounded-xs bg-[var(--hover)]" aria-hidden="true">
+              <span data-drawing className="inline-block h-1.5 w-16 overflow-hidden rounded-xs bg-[var(--hover)]" aria-hidden="true">
                 <span className={`block h-full ${pct >= 90 ? "bg-[var(--warn-dot)]" : "bg-[var(--ink-2)]"}`} style={{ width: `${pct}%` }} />
               </span>
               <span className="mono">{t("rack.units", { used: rack.used_u, total: rack.height_u })}</span>

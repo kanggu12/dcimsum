@@ -188,10 +188,11 @@ export function Empty({ title, action }: { title: ReactNode; action?: ReactNode 
   );
 }
 
-// Bar is a share of a whole, drawn; the number is written beside it.
+// Bar is a share of a whole, drawn; the number is written beside it. data-drawing marks it as a
+// picture whose parts stand where the numbers put them (the layout checks leave it out).
 export function Bar({ parts, total }: { parts: { value: number; className: string; label: string }[]; total: number }) {
   return (
-    <div className="flex h-2 w-full overflow-hidden rounded-xs bg-[var(--hover)]">
+    <div data-drawing className="flex h-2 w-full overflow-hidden rounded-xs bg-[var(--hover)]">
       {parts.map((p) =>
         p.value > 0 ? (
           <div

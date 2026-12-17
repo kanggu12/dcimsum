@@ -98,8 +98,10 @@ export function Elevation({
     </div>
   );
 
+  // data-drawing: the rack drawn to scale; each device stands where its units put it, so the
+  // layout checks (test/ui) leave the drawing out.
   return (
-    <div className="flex items-start">
+    <div data-drawing className="flex items-start">
       {scale === "left" && scaleCol}
       <div
         className="relative min-w-0 flex-1 rounded-xs border border-line-2 bg-panel"
