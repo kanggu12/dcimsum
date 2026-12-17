@@ -37,6 +37,9 @@ export async function seed({ api }) {
   const tor1 = by("sw-a1-tor");
   const tor2 = by("sw-a2-tor");
   Object.assign(at, { gpu: gpu.id, drifted: drifted.id, failed: failed.id, never: never.id });
+  // A spare with neither a host address nor a BMC: there is nothing to collect it from.
+  const spare = await api("POST", "/devices", { name: "spare-07", kind: "server", status: "planned", ssh_port: 22, bmc_protocol: "auto", bmc_tls: "pin", collect_enabled: true, tags: [] });
+  at.spare = spare.id;
   // cn015's sign-in credential, refused three times in a row, so that the schedule stopped
   // using it there.
   const ops = await api("POST", "/credentials", { name: "ops-ssh", kind: "ssh_password", username: "ops", secret: "made-up" });
@@ -307,6 +310,9 @@ export async function run({ page, base, width, ko, shot }) {
     await page.waitForTimeout(400);
     await shot("device-collect-off");
   }
+  await go(`/devices/${at.spare}`);
+  await page.getByText(ko ? "호스트 주소도 BMC 주소도 없음" : "No host or BMC address").waitFor();
+  await shot("device-no-address");
 
   await go("/drift", "main table");
   await shot("drift", true);
