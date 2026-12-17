@@ -33,14 +33,21 @@ badge release "release-v$version-20a04e"
 badge license "license-MIT-555"
 badge runs-on "runs%20on-Linux%2C%20macOS%20and%20Windows-555"
 
+# edit_readme runs sed on the README and puts the result in its place. Not sed -i: the sed of
+# macOS takes the word after -i as the ending of a backup file, so "-i -E" made a README.md-E
+# and read the expressions without -E, and nothing was replaced.
+edit_readme() {
+  sed "$@" README.md >README.md.tmp
+  mv README.md.tmp README.md
+}
+
 # The README's alt text says the same, for a reader without images.
-sed -i -e "s/alt=\"Release v[0-9][0-9.]*\"/alt=\"Release v$version\"/" README.md
+edit_readme -e "s/alt=\"Release v[0-9][0-9.]*\"/alt=\"Release v$version\"/"
 
 # Each release's installer installs that release, so a command naming an older one would
 # install the older one. The address has the v and the files' names and the image tag do not.
-sed -i -E \
+edit_readme -E \
   -e "s|dcimsum/releases/download/v[0-9]+\.[0-9]+\.[0-9]+/|dcimsum/releases/download/v$version/|g" \
   -e "s|dcimsum-[0-9]+\.[0-9]+\.[0-9]+-|dcimsum-$version-|g" \
-  -e "s|ghcr\.io/kanggu12/dcimsum:[0-9]+\.[0-9]+\.[0-9]+|ghcr.io/kanggu12/dcimsum:$version|g" \
-  README.md
+  -e "s|ghcr\.io/kanggu12/dcimsum:[0-9]+\.[0-9]+\.[0-9]+|ghcr.io/kanggu12/dcimsum:$version|g"
 echo "wrote $dir: release v$version; the README's install commands name v$version"
