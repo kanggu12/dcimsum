@@ -266,6 +266,12 @@ function Collection() {
           </dd>
           <dt className="text-ink-3">{t("device.access_path")}</dt>
           <dd>{d.access_path_name || t("device.direct")}</dd>
+          {d.bmc_protocol !== "none" && d.bmc_access_path_id != null && (
+            <>
+              <dt className="text-ink-3">{t("device.bmc_access_path")}</dt>
+              <dd>{d.bmc_access_path_name}</dd>
+            </>
+          )}
           {operator && (
             <>
               <dt className="text-ink-3">{t("detail.credentials")}</dt>

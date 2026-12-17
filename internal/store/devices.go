@@ -239,6 +239,9 @@ func fillDevices(ctx context.Context, q querier, devs []model.Device) error {
 		if d.AccessPathID != nil {
 			d.AccessPathName = paths[*d.AccessPathID]
 		}
+		if d.BMCAccessPathID != nil {
+			d.BMCAccessPathName = paths[*d.BMCAccessPathID]
+		}
 		if d.RackID != nil {
 			p := places[*d.RackID]
 			d.RackName, d.RoomName = p.rack, p.room

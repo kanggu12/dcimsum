@@ -284,8 +284,10 @@ type Device struct {
 	RoomID         *int64 `db:"-" json:"room_id"`
 	RoomName       string `db:"-" json:"room_name"`
 	AccessPathName string `db:"-" json:"access_path_name"`
-	Observed       Glance `db:"-" json:"observed"`
-	DriftCount     int64  `db:"-" json:"drift_count"`
+	// BMCAccessPathName names bmc_access_path_id's path, empty when the BMC is reached straight.
+	BMCAccessPathName string `db:"-" json:"bmc_access_path_name"`
+	Observed          Glance `db:"-" json:"observed"`
+	DriftCount        int64  `db:"-" json:"drift_count"`
 }
 
 // Glance is what collection saw of a device, the few values a list shows.

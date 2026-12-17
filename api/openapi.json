@@ -979,6 +979,9 @@
               "null"
             ]
           },
+          "bmc_access_path_name": {
+            "type": "string"
+          },
           "bmc_address": {
             "description": "The BMC's address (IP or name, with :port for a port that is not the usual).",
             "maxLength": 255,
@@ -1179,6 +1182,7 @@
           "room_id",
           "room_name",
           "access_path_name",
+          "bmc_access_path_name",
           "observed",
           "drift_count",
           "id",

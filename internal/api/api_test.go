@@ -373,6 +373,13 @@ func TestSameAddressBehindTwoPaths(t *testing.T) {
 		t.Fatalf("the field taken: %s", r.raw)
 	}
 	a.do("POST", "/devices", map[string]any{"name": "here-again", "kind": "server", "host_ip": "10.0.0.5"}).want(t, 409, "taken")
+	// A device says the names of both its paths: the operating system's and the BMC's.
+	both := a.do("POST", "/devices", map[string]any{"name": "split", "kind": "server", "host_ip": "10.0.0.6", "access_path_id": p1.body["id"],
+		"bmc_address": "10.1.0.6", "bmc_access_path_id": p2.body["id"]}).want(t, 201)
+	got := a.do("GET", fmt.Sprintf("/devices/%v", both.body["id"]), nil).want(t, 200)
+	if got.body["access_path_name"] != "east" || got.body["bmc_access_path_name"] != "west" {
+		t.Fatalf("path names: %s", got.raw)
+	}
 }
 
 func TestDevicesAndLayout(t *testing.T) {

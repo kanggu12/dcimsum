@@ -244,6 +244,11 @@ export function DeviceForm({
             />
           )}
         </Field>
+        {/* A BMC is often on a management network of its own, reached through another host
+            than the operating system's address. */}
+        <Field label={t("device.bmc_access_path")} className="col-span-2">
+          {(id) => <Combo id={id} value={f.bmc_access_path_id ?? null} onChange={(v) => set("bmc_access_path_id", v)} options={pathOptions} />}
+        </Field>
         <Field label={t("device.bmc_tls")}>
           {(id) => <Combo id={id} value={f.bmc_tls} onChange={(v) => set("bmc_tls", v)} options={(["pin", "verify", "insecure"] as const).map((v) => ({ value: v, label: t(`device.bmc_tls.${v}`) }))} />}
         </Field>
