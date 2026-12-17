@@ -55,3 +55,27 @@ func TestLimiterForgets(t *testing.T) {
 		t.Fatal("an entry quiet for a day is kept")
 	}
 }
+
+// The addresses of one IPv6 /64 are one place: a host picks any address in its /64, so keyed
+// by the whole address every new address would bring two free tries.
+func TestLimiterIPv6Network(t *testing.T) {
+	l := NewLimiter()
+	now := time.Unix(0, 0)
+	l.now = func() time.Time { return now }
+	for i := range 3 {
+		l.Fail("admin", fmt.Sprintf("2001:db8:1:2::%x", i+1))
+	}
+	if l.Wait("admin", "2001:db8:1:2:ffff::9") == 0 {
+		t.Fatal("another address of the same /64 does not wait")
+	}
+	if l.Wait("admin", "2001:db8:1:3::1") != 0 {
+		t.Fatal("another /64 waits")
+	}
+	// IPv4 addresses stay one by one.
+	for range 3 {
+		l.Fail("admin", "198.51.100.1")
+	}
+	if l.Wait("admin", "198.51.100.2") != 0 {
+		t.Fatal("the next IPv4 address waits")
+	}
+}

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -83,8 +84,21 @@ func NewLimiter() *Limiter {
 	return &Limiter{tries: map[string]*tries{}, now: time.Now, max: maxEntries}
 }
 
-// key joins a username and an address.
-func key(username, ip string) string { return strings.ToLower(username) + "\x00" + ip }
+// key joins a username and an address. The addresses of an IPv6 /64 are one place: a host picks
+// any address in its /64, and keyed by the whole address every new one would bring two free
+// tries. IPv4 addresses, and IPv4 written as IPv6, stay one by one.
+func key(username, ip string) string {
+	if a, err := netip.ParseAddr(ip); err == nil {
+		a = a.Unmap()
+		if a.Is6() {
+			p, _ := a.WithZone("").Prefix(64)
+			ip = p.String()
+		} else {
+			ip = a.String()
+		}
+	}
+	return strings.ToLower(username) + "\x00" + ip
+}
 
 // Wait is how long until the next try is allowed; zero when it is allowed now.
 func (l *Limiter) Wait(username, ip string) time.Duration {
