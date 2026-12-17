@@ -19,21 +19,24 @@
 //             12 px or a face under .5)
 //   scrim     the shade behind a dialog, sheet or menu too light (under .6 black when dark)
 //   near      two parallel edges 1 to 9 px apart; panes side by side on a wide window 1 to 11.
-//             Left out: the parts of one control, buttons of one group 6 to 8 px apart (or
-//             touching), and a tag or small control 4 px or more from the lines over and
-//             under it
+//             Left out: the parts of one control, buttons of one group or tags of one list
+//             6 to 8 px apart (or touching), a tag or small control 4 px or more from the lines over and under
+//             it, cells of a ruled grid (one hairline between them), and a scrolled page
+//             against the bar it passes under
 //   label     the words of a button, tag or key more than 0.5 px off the middle of its frame,
 //             up or down (the capitals, or the Korean ink, against the frame inside its
 //             border), or the content of a centred button off its middle sideways
 //   pad       a pane whose padding is not the same on its four sides (the words' capitals at
-//             the top and baseline at the foot; sides with content flush on the edge left out)
+//             the top and baseline at the foot; sides with content flush on the edge left out;
+//             the foot of a pane stretched to its neighbours' height counts only when it is
+//             the tightest side; content set in the middle is held to its top and foot)
 //   row       panes on one row of unequal height
 //   hole      a grid of panes with empty cells on one side of its last row
 // It also returns facts compared across pictures afterwards: the height and side padding of
 // each kind of button (sizes), and the boxes that scroll sideways (scrolls).
 //
-// Drawings (svg, and what carries data-drawing: the rack elevation) are left out: their parts
-// stand where the thing they show puts them.
+// Drawings (svg, what carries data-drawing such as the rack elevation, pictures and progress
+// bars) are left out: their parts stand where the thing they show puts them.
 export function measure() {
   const W = document.documentElement.clientWidth;
   const H = window.innerHeight;
@@ -131,7 +134,7 @@ export function measure() {
     return v;
   };
   // (A meter drawn as a few boxes is one picture too: role=img says so.)
-  const DRAWING = "svg, [data-drawing], [role=img]";
+  const DRAWING = "svg, [data-drawing], [role=img], [role=progressbar]";
   const drawing = (e) => !!e.closest(DRAWING);
   const fixedish = (e) => cs(e).position === "fixed";
   // Where an element can be seen: inside every box around it that hides or scrolls what is
@@ -261,6 +264,10 @@ export function measure() {
     }
   }
   const bars = layers.filter((l) => l.bar);
+  // A layer that lies within a bar is part of it where it is seen: a toast in the header bar.
+  const inBar = (L) => L.bar || bars.some((b) => b.el !== L.el && inside(L.rect, b.rect));
+  // The bar an element is in, if any.
+  const barOf = (e) => bars.find((b) => b.root.contains(e)) || layers.find((L) => L.root.contains(e) && inBar(L)) || null;
   // The first element at a point that paints something there: a face, glass, a picture, a
   // field, or words of its own. A frame with nothing of its own lets what is under it show.
   const paints = (h, x, y) => {
@@ -307,8 +314,12 @@ export function measure() {
       for (const l of layers) {
         if (l.root.contains(e) || e.contains(l.root) || l.bar) continue;
         if (!inside(r, l.rect)) continue;
-        const top = topAt((r.left + r.right) / 2, (r.top + r.bottom) / 2);
-        if (top && l.root.contains(top)) {
+        // The layer is above the element at its middle: the first of the two met from the top.
+        // Another layer may be above both (a sheet over its own shade).
+        const stack = document.elementsFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2).filter((h) => h !== pe);
+        const li = stack.findIndex((h) => l.root.contains(h) && paints(h, (r.left + r.right) / 2, (r.top + r.bottom) / 2));
+        const ei = stack.findIndex((h) => e.contains(h) || h.contains(e));
+        if (li >= 0 && (ei < 0 || li < ei)) {
           v = l;
           break;
         }
@@ -412,7 +423,7 @@ export function measure() {
       // What scrolls passes under a bar at the window's edge, and a page under a dialog's
       // shade is not read: neither is a fault here.
       const lay = layers.find((L) => L.root.contains(hit));
-      if (lay && !lay.root.contains(l.host) && (lay.bar || inside(l.host.getBoundingClientRect(), lay.rect))) continue;
+      if (lay && !lay.root.contains(l.host) && (inBar(lay) || inside(l.host.getBoundingClientRect(), lay.rect))) continue;
       if (lay && lay.kind === "sticky" && !lay.root.contains(l.host)) continue;
       add("covered", path(l.host), `"${said(l.host)}" is under ${path(hit)}`, x, y);
       break;
@@ -446,6 +457,8 @@ export function measure() {
   }
   for (const l of lines) {
     if (dimmed(l.host) || control(l.host)) continue;
+    // Words in a box that scrolls them sideways (raw output in a <pre>) are that box's.
+    if (cs(l.host).overflowX !== "visible") continue;
     const p = isDrawn(drawnSides(l.host)) ? l.host : drawnParent(l.host);
     if (!p || p.closest(CONTROL) !== control(l.host)) continue;
     const pr = p.getBoundingClientRect();
@@ -518,9 +531,12 @@ export function measure() {
       const behind = faceOf(e);
       const ruled = cells.filter((c) => px(cs(c).borderBottomWidth) > 0 && far(over(rgba(cs(c).borderBottomColor), behind), behind) >= SEEN);
       if (ruled.length) push("h", r.bottom - 1, r.bottom, ruled[0].getBoundingClientRect().left, ruled[ruled.length - 1].getBoundingClientRect().right, e, "rule");
+      // A row with a face of its own: its top and foot, where the row beside it has another
+      // (two rows of one face read as one band, with no edge between them).
       if (far(faceOf(e), faceOf(e.parentElement)) >= SEEN) {
-        push("h", r.top, r.top, r.left, r.right, e, "top");
-        push("h", r.bottom, r.bottom, r.left, r.right, e, "foot");
+        const other = (x) => !x || far(faceOf(x), faceOf(e)) >= SEEN;
+        if (other(e.previousElementSibling)) push("h", r.top, r.top, r.left, r.right, e, "top");
+        if (other(e.nextElementSibling)) push("h", r.bottom, r.bottom, r.left, r.right, e, "foot");
       }
       continue;
     }
@@ -546,11 +562,20 @@ export function measure() {
         const panes = pane(p.el) && pane(q.el) && !p.el.contains(q.el) && !q.el.contains(p.el);
         const least = panes && wideWindow ? 12 : 10;
         if (gap >= least - 0.25) continue;
+        // Cells of a ruled grid: one hairline of their frame shows between them. That is one
+        // line, not two edges.
+        const bare = (x) => px(cs(x.el)[{ top: "borderTopWidth", foot: "borderBottomWidth", left: "borderLeftWidth", right: "borderRightWidth" }[x.part]] ?? "0") === 0;
+        if (gap <= 1.25 && p.el.parentElement === q.el.parentElement && bare(p) && bare(q)) continue;
+        // A page scrolled under the bar: where its edges stand to the bar's is where the
+        // scrolling stopped, not how the page is laid out.
+        if (window.scrollY > 0 && !barOf(p.el) !== !barOf(q.el)) continue;
         const cp = control(p.el);
         const cq = control(q.el);
         if (cp && cp === cq) continue;
-        // Buttons of one group: 6 to 8 px between them, or touching.
-        if (cp && cq && !cp.contains(cq) && !cq.contains(cp) && (gap <= 2.25 || (gap >= 5.75 && gap <= 8.25))) continue;
+        // Buttons of one group, or tags of one list: 6 to 8 px between them, or touching.
+        const gp = cp || small(p.el);
+        const gq = cq || small(q.el);
+        if (gp && gq && !gp.contains(gq) && !gq.contains(gp) && (gap <= 2.25 || (gap >= 5.75 && gap <= 8.25))) continue;
         // A tag or a small control in a line, 4 px or more from the lines over and under it.
         if (way === "h" && (small(p.el) || small(q.el)) && gap >= 3.75) continue;
         // What scrolls in a box passes that box's edges, and what stands beside it.
@@ -660,34 +685,90 @@ export function measure() {
     const s = cs(p);
     const box = { left: r.left + px(s.borderLeftWidth), right: r.right - px(s.borderRightWidth), top: r.top + px(s.borderTopWidth), bottom: r.bottom - px(s.borderBottomWidth) };
     const ext = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
-    // Boxes drawn in it reach to their edges; words to their capitals and baseline.
-    const kids = [...p.querySelectorAll("*")].filter((c) => shown(c) && !drawing(c.parentElement || c) && (isDrawn(drawnSides(c)) || c.matches("svg, [role=img]")));
+    // What sets each side, to say in a finding.
+    const by = {};
+    const grow = (side, v, e, more) => {
+      if (more ? v > ext[side] : v < ext[side]) {
+        ext[side] = v;
+        by[side] = e;
+      }
+    };
+    // Boxes drawn in it reach to their edges; words to their capitals and baseline. A box with
+    // only a rule or two (a line over a block) reaches to its rules, and its words are counted
+    // as words: its other edges are not seen.
+    const marked = [...p.querySelectorAll("*")].filter((c) => shown(c) && !drawing(c.parentElement || c) && (isDrawn(drawnSides(c)) || c.matches("svg, [role=img]")));
+    const whole = (c) => {
+      if (c.matches("svg, [role=img]")) return true;
+      const d = drawnSides(c);
+      return d.top.face || (d.top.line && d.bottom.line && d.left.line && d.right.line);
+    };
+    const kids = marked.filter(whole);
+    // A box set in a line of words to the left (a button under a message) ends where it ends,
+    // as the words do: it does not reach the right side.
+    const leftSet = (c) => {
+      const ps = c.parentElement ? cs(c.parentElement) : null;
+      return cs(c).display.startsWith("inline") && ps && ps.display === "block" && (ps.textAlign === "left" || ps.textAlign === "start");
+    };
     for (const c of kids) {
       if (kids.some((k) => k !== c && k.contains(c))) continue;
       const cr = c.getBoundingClientRect();
-      ext.left = Math.min(ext.left, cr.left);
-      ext.right = Math.max(ext.right, cr.right);
-      ext.top = Math.min(ext.top, cr.top);
-      ext.bottom = Math.max(ext.bottom, cr.bottom);
+      grow("left", cr.left, c);
+      if (!leftSet(c)) grow("right", cr.right, c, true);
+      grow("top", cr.top, c);
+      grow("bottom", cr.bottom, c, true);
+    }
+    for (const c of marked) {
+      if (whole(c) || kids.some((k) => k.contains(c))) continue;
+      const cr = c.getBoundingClientRect();
+      const d = drawnSides(c);
+      if (d.top.line || d.bottom.line) {
+        grow("left", cr.left, c);
+        grow("right", cr.right, c, true);
+      }
+      if (d.left.line || d.right.line) {
+        grow("top", cr.top, c);
+        grow("bottom", cr.bottom, c, true);
+      }
+      if (d.top.line) grow("top", cr.top, c);
+      if (d.bottom.line) grow("bottom", cr.bottom, c, true);
+      if (d.left.line) grow("left", cr.left, c);
+      if (d.right.line) grow("right", cr.right, c, true);
     }
     for (const l of lines) {
       if (!p.contains(l.host) || kids.some((k) => k.contains(l.host))) continue;
       const k = ink(cs(l.host), "H");
       const base = l.r.top + (l.r.height - k.asc - k.desc) / 2 + k.asc;
-      ext.left = Math.min(ext.left, l.r.left);
-      ext.top = Math.min(ext.top, base - k.up);
-      ext.bottom = Math.max(ext.bottom, base);
+      grow("left", l.r.left, l.host);
+      grow("top", base - k.up, l.host);
+      grow("bottom", base, l.host, true);
       // Words set to the left end where they end; only words set to the right reach a side.
-      if (cs(l.host).textAlign === "right" || cs(l.host).textAlign === "end") ext.right = Math.max(ext.right, l.r.right);
+      if (cs(l.host).textAlign === "right" || cs(l.host).textAlign === "end") grow("right", l.r.right, l.host, true);
     }
     if (ext.left === Infinity) continue;
-    // A pane stretched to the height of one beside it has its room at the foot.
+    // A pane stretched to the height of one beside it, or grown to fill a column, has its
+    // room at the foot: the foot counts only when it is the tightest side.
     const mate = [...(p.parentElement?.children ?? [])].some((c) => c !== p && pane(c) && Math.abs(c.getBoundingClientRect().top - r.top) <= 1 && Math.abs(c.getBoundingClientRect().height - r.height) <= 1);
-    const pads = { top: ext.top - box.top, bottom: mate ? null : box.bottom - ext.bottom, left: ext.left - box.left, right: ext.right === -Infinity ? null : box.right - ext.right };
+    const ps = p.parentElement ? cs(p.parentElement) : null;
+    const grown = px(s.flexGrow) > 0 && ps && ps.display.includes("flex") && ps.flexDirection.startsWith("column");
+    // Content set in the middle (an empty state): its sides are what the middle leaves, so
+    // only its top and foot are compared.
+    const mid = (e) => {
+      const t = cs(e);
+      return t.textAlign === "center" || (t.display.includes("flex") && t.flexDirection.startsWith("column") && t.alignItems === "center");
+    };
+    const centred = mid(p) || (p.children.length === 1 && mid(p.children[0]));
+    const foot = box.bottom - ext.bottom;
+    const pads = {
+      top: ext.top - box.top,
+      bottom: (mate || grown) && foot > ext.top - box.top - 3 ? null : foot,
+      left: centred ? null : ext.left - box.left,
+      right: centred || ext.right === -Infinity ? null : box.right - ext.right,
+    };
     const real = Object.entries(pads).filter(([, v]) => v !== null && v > 1.5);
     if (real.length < 2) continue;
     const vals = real.map(([, v]) => v);
-    if (Math.max(...vals) - Math.min(...vals) > 3) add("pad", path(p), `padding ${real.map(([k, v]) => k + " " + Math.round(v)).join(", ")}`, r.left, r.top);
+    const tight = real.reduce((a, b) => (b[1] < a[1] ? b : a))[0];
+    if (Math.max(...vals) - Math.min(...vals) > 3) add("pad", path(p), `padding ${real.map(([k, v]) => k + " " + Math.round(v)).join(", ")} (${tight} set by ${short(by[tight] || p)})`, r.left, r.top);
   }
   for (const parent of live) {
     if (dimmed(parent) || drawing(parent)) continue;

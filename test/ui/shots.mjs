@@ -77,7 +77,7 @@ async function selftest() {
     await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
     await page.evaluate(() => document.fonts.ready);
     const planted = await page.evaluate(() => [...document.querySelectorAll("[id^=d-]")].map((e) => e.id).filter((id) => id !== "d-scrim"));
-    const expect = { "d-pagex": "page-x", "d-scrollx": "scroll-x", "d-spill": "spill", "d-clip": "clip", "d-clip-field": "clip", "d-covered": "covered", "d-layer": "layer", "d-glass": "glass", "d-near-a": "near", "d-near-b": "near", "d-near-in": "near", "d-label": "label", "d-label-x": "label", "d-pad": "pad", "d-row": "row", "d-hole": "hole" };
+    const expect = { "d-pagex": "page-x", "d-scrollx": "scroll-x", "d-spill": "spill", "d-clip": "clip", "d-clip-field": "clip", "d-covered": "covered", "d-layer": "layer", "d-glass": "glass", "d-near-a": "near", "d-near-b": "near", "d-near-in": "near", "d-double": "near", "d-label": "label", "d-label-x": "label", "d-pad": "pad", "d-row": "row", "d-hole": "hole" };
     const named = (f, id) => (f.what + " " + f.detail).includes("#" + id);
     const one = await page.evaluate(measure);
     const problems = [];
@@ -88,7 +88,10 @@ async function selftest() {
     for (const f of one.findings) if (!planted.some((id) => named(f, id))) problems.push(`found in a right part: ${f.check} ${f.what}: ${f.detail}`);
     // The second pass: a dialog on a light shade. Only the shade is a fault there (with the
     // page that still scrolls sideways): what is under it is not read.
-    await page.evaluate(() => (document.getElementById("d-scrim").style.display = "flex"));
+    await page.evaluate(() => {
+      document.getElementById("d-scrim").style.display = "flex";
+      document.getElementById("ok-sheet").style.display = "block";
+    });
     const two = await page.evaluate(measure);
     if (!two.findings.some((f) => f.check === "scrim")) problems.push("scrim missed #d-scrim");
     for (const f of two.findings) if (f.check !== "scrim" && f.check !== "page-x") problems.push(`found under the shade: ${f.check} ${f.what}: ${f.detail}`);
@@ -260,46 +263,53 @@ await seedCtx.close();
 // 150% (each with a window of the height such a screen gives).
 const heights = { 360: 780, 744: 1000, 1024: 768, 1280: 800, 1440: 900, 2560: 1300 };
 const widths = (process.env.WIDTHS || "360,744,1024,1280,1440,2560").split(",").map(Number);
-for (const theme of ["light", "dark"]) {
-  for (const locale of ["en", "ko"]) {
-    for (const width of widths) {
-      const ctx = await browser.newContext({
-        viewport: { width, height: heights[width] ?? (width < 600 ? 780 : 900) },
-        locale: locale === "ko" ? "ko-KR" : "en-US",
-        colorScheme: theme,
-        timezoneId: "Asia/Seoul",
-        storageState: "/w/state.json",
-      });
-      const page = await ctx.newPage();
-      // The account's own choice would win over the browser's; set it to this round's.
-      const st = await (await page.request.get(base + "/api/v1/auth/me")).json();
-      await page.request.put(base + "/api/v1/auth/prefs", {
-        headers: { "X-CSRF-Token": st.csrf, "Content-Type": "application/json", "If-Match": `"${st.user.version}"` },
-        data: { display_name: st.user.display_name, locale, theme },
-      });
-      const tag = `${width}-${theme}-${locale}`;
-      for (const a of areas) {
-        // fault adds what a page's own test of a layer found to its last picture.
-        const fault = (check, what, detail) => measured.at(-1)?.findings.push({ check, what, detail, n: 1 });
-        await a.run({ page, base, ids, width, theme, locale, ko: locale === "ko", shot: (name, full) => shot(page, `${name}-${tag}`, full), fault });
+// A stop part of the way (a page that did not load) still writes what was measured until then.
+try {
+  for (const theme of ["light", "dark"]) {
+    for (const locale of ["en", "ko"]) {
+      for (const width of widths) {
+        const ctx = await browser.newContext({
+          viewport: { width, height: heights[width] ?? (width < 600 ? 780 : 900) },
+          locale: locale === "ko" ? "ko-KR" : "en-US",
+          colorScheme: theme,
+          timezoneId: "Asia/Seoul",
+          storageState: "/w/state.json",
+        });
+        const page = await ctx.newPage();
+        // The account's own choice would win over the browser's; set it to this round's.
+        const st = await (await page.request.get(base + "/api/v1/auth/me")).json();
+        await page.request.put(base + "/api/v1/auth/prefs", {
+          headers: { "X-CSRF-Token": st.csrf, "Content-Type": "application/json", "If-Match": `"${st.user.version}"` },
+          data: { display_name: st.user.display_name, locale, theme },
+        });
+        const tag = `${width}-${theme}-${locale}`;
+        for (const a of areas) {
+          // fault adds what a page's own test of a layer found to its last picture.
+          const fault = (check, what, detail) => measured.at(-1)?.findings.push({ check, what, detail, n: 1 });
+          await a.run({ page, base, ids, width, theme, locale, ko: locale === "ko", shot: (name, full) => shot(page, `${name}-${tag}`, full), fault });
+        }
+        await ctx.close();
       }
-      await ctx.close();
     }
   }
-}
 
-// Sign-in, as someone who is not signed in sees it.
-for (const theme of ["light", "dark"]) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US", colorScheme: theme });
-  const page = await ctx.newPage();
-  await page.goto(base + "/");
-  await page.getByRole("button", { name: "Sign in" }).waitFor();
-  await page.getByLabel("User name").fill("admin");
-  await page.getByLabel("Password").fill("wrong password here");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("alert").waitFor();
-  await shot(page, `login-${theme}`);
-  await ctx.close();
+  // Sign-in, as someone who is not signed in sees it.
+  for (const theme of ["light", "dark"]) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US", colorScheme: theme });
+    const page = await ctx.newPage();
+    await page.goto(base + "/");
+    await page.getByRole("button", { name: "Sign in" }).waitFor();
+    await page.getByLabel("User name").fill("admin");
+    await page.getByLabel("Password").fill("wrong password here");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.getByRole("alert").waitFor();
+    await shot(page, `login-${theme}`);
+    await ctx.close();
+  }
+} catch (e) {
+  console.log("shots: stopped; measure.json holds what was measured before the stop");
+  report();
+  throw e;
 }
 
 await browser.close();

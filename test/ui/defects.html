@@ -75,6 +75,12 @@
           </div>
         </div>
 
+        <div class="sec">
+          <!-- Two rules with a hairline of room between them: a double line. -->
+          <div id="d-double" style="border-bottom: 1px solid var(--line-2); height: 24px; width: 300px">Over a rule</div>
+          <div style="border-top: 1px solid var(--line-2); margin-top: 1px; height: 24px; width: 300px">Under another</div>
+        </div>
+
         <div class="sec" style="display: flex; gap: 24px; align-items: center">
           <button id="d-label" class="btn" style="padding-top: 5px">Sits low</button>
           <button id="d-label-x" class="btn" style="padding: 0 6px 0 22px">Off to the side</button>
@@ -145,12 +151,43 @@
         </div>
 
         <div class="sec">
+          <!-- A ruled grid: cells on the frame's line colour, a hairline between them. -->
+          <div class="panel" id="ok-ruled" style="overflow: hidden">
+            <dl style="display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 0; background: var(--line)">
+              <div style="background: var(--panel); padding: 15px 20px">Power</div>
+              <div style="background: var(--panel); padding: 15px 20px">On</div>
+              <div style="background: var(--panel); padding: 15px 20px">Inlet</div>
+              <div style="background: var(--panel); padding: 15px 20px">23.5 C</div>
+            </dl>
+          </div>
+        </div>
+
+        <div class="sec">
+          <!-- An empty state: set in the middle, as far from the top as from the foot. -->
+          <div class="panel" id="ok-empty">
+            <div style="display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 51px 24px 56px">
+              <div>Nothing here yet.</div>
+              <button class="btn">Add one</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="sec">
+          <span id="ok-progress" role="progressbar" style="display: flex; width: 240px; height: 6px; background: var(--hover)">
+            <span style="width: 40%; height: 100%; background: var(--ok-dot)"></span>
+          </span>
+        </div>
+
+        <div class="sec">
           <div id="ok-ellipsis" style="width: 160px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">Words cut with a mark at the cut</div>
           <input class="field" id="ok-field" style="width: 240px; margin-top: 12px" placeholder="Find a device" />
         </div>
       </div>
     </div>
 
+    <!-- Shown for the second pass only: a sheet beside its shade, lying across panes the shade
+         is over (what is under a shade is not read, whatever else is over it too). -->
+    <aside id="ok-sheet" style="display: none; position: fixed; top: 48px; right: 0; bottom: 0; width: 600px; z-index: 89; background: var(--panel); border-left: 1px solid var(--line)"></aside>
     <!-- Shown for the second pass only: a dialog on a shade too light to read it on. -->
     <div id="d-scrim" style="display: none; position: fixed; inset: 0; z-index: 90; background: rgb(0 0 0 / 0.2); align-items: center; justify-content: center">
       <div class="panel" style="width: 400px; padding: 15px 20px 20px">
