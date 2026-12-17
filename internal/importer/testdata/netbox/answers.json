@@ -13209,12 +13209,13 @@
    }
   ]
  },
- "/api/dcim/racks/?fields=id%2Cname%2Csite%2Clocation%2Cstatus%2Cu_height%2Cstarting_unit%2Cdescription%2Ctags&limit=50": {
+ "/api/dcim/racks/?fields=id%2Cname%2Csite%2Clocation%2Cstatus%2Cu_height%2Cstarting_unit%2Cdesc_units%2Cdescription%2Ctags&limit=50": {
   "count": 43,
   "next": null,
   "previous": null,
   "results": [
    {
+    "desc_units": false,
     "description": "",
     "id": 39,
     "location": null,
@@ -13236,6 +13237,7 @@
     "u_height": 42
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 40,
     "location": null,
@@ -13257,6 +13259,7 @@
     "u_height": 42
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 1,
     "location": null,
@@ -13278,6 +13281,7 @@
     "u_height": 12
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 2,
     "location": null,
@@ -13299,6 +13303,7 @@
     "u_height": 12
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 3,
     "location": null,
@@ -13320,6 +13325,7 @@
     "u_height": 12
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 4,
     "location": null,
@@ -13341,6 +13347,7 @@
     "u_height": 12
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 5,
     "location": null,
@@ -13362,6 +13369,7 @@
     "u_height": 12
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 6,
     "location": null,
@@ -13383,6 +13391,7 @@
     "u_height": 12
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 7,
     "location": null,
@@ -13404,6 +13413,7 @@
     "u_height": 12
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 8,
     "location": null,
@@ -13425,6 +13435,7 @@
     "u_height": 12
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 9,
     "location": null,
@@ -13446,6 +13457,7 @@
     "u_height": 12
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 10,
     "location": null,
@@ -13467,6 +13479,7 @@
     "u_height": 12
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 11,
     "location": null,
@@ -13488,6 +13501,7 @@
     "u_height": 12
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 12,
     "location": null,
@@ -13509,6 +13523,7 @@
     "u_height": 12
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 13,
     "location": null,
@@ -13530,6 +13545,7 @@
     "u_height": 12
    },
    {
+    "desc_units": false,
     "description": "Units numbered from 3",
     "id": 43,
     "location": null,
@@ -13551,6 +13567,7 @@
     "u_height": 10
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 38,
     "location": null,
@@ -13572,6 +13589,7 @@
     "u_height": 42
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 14,
     "location": {
@@ -13602,6 +13620,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 15,
     "location": {
@@ -13632,6 +13651,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 16,
     "location": {
@@ -13662,6 +13682,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 17,
     "location": {
@@ -13692,6 +13713,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 18,
     "location": {
@@ -13722,6 +13744,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 19,
     "location": {
@@ -13752,6 +13775,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 20,
     "location": {
@@ -13782,6 +13806,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 21,
     "location": {
@@ -13812,6 +13837,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 22,
     "location": {
@@ -13842,6 +13868,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 23,
     "location": {
@@ -13872,6 +13899,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 24,
     "location": {
@@ -13902,6 +13930,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 25,
     "location": {
@@ -13932,6 +13961,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 26,
     "location": {
@@ -13962,6 +13992,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 27,
     "location": {
@@ -13992,6 +14023,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 28,
     "location": {
@@ -14022,6 +14054,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 29,
     "location": {
@@ -14052,6 +14085,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 30,
     "location": {
@@ -14082,6 +14116,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 31,
     "location": {
@@ -14112,6 +14147,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 32,
     "location": {
@@ -14142,6 +14178,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 33,
     "location": {
@@ -14172,6 +14209,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 34,
     "location": {
@@ -14202,6 +14240,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 35,
     "location": {
@@ -14232,6 +14271,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 36,
     "location": {
@@ -14262,6 +14302,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 37,
     "location": {
@@ -14292,6 +14333,7 @@
     "u_height": 48
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 41,
     "location": null,
@@ -14313,6 +14355,7 @@
     "u_height": 42
    },
    {
+    "desc_units": false,
     "description": "",
     "id": 42,
     "location": null,

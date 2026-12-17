@@ -3,7 +3,10 @@
 `answers.json` holds the answers a NetBox 4.7.7 (netbox-docker 5.1.2) gave to the requests the
 NetBox reader makes with a page size of 50: the status page and every page of each list, keyed by
 the path and the query (the query sorted). The NetBox's address in the answers was rewritten to
-`http://netbox.example`, and the status page's host name to `netbox`. Nothing else was changed.
+`http://netbox.example`, and the status page's host name to `netbox`. The rack list was recorded
+before the reader asked for `desc_units`; that field was added to it afterwards as `false` for every
+rack, which is what the NetBox has for them (none of its racks is numbered from the top, the added
+one included). Nothing else was changed.
 
 The data is NetBox's public demo data for 4.7 (netbox-demo-data, `sql/netbox-demo-v4.7.sql`,
 MIT license, see `LICENSE`), with a few objects added through NetBox's own API so that the answers

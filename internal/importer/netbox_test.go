@@ -3,6 +3,7 @@ package importer
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -607,5 +608,82 @@ func TestNetBoxKeepsTheKindSetHere(t *testing.T) {
 		if v.Name == "dmi01-akron-srv01" && v.Kind != "storage" {
 			t.Fatalf("the kind is %s", v.Kind)
 		}
+	}
+}
+
+// fromTheTop serves the recorded NetBox with the racks named numbered from the top, as NetBox's
+// desc_units makes them, and gives their heights.
+func fromTheTop(t *testing.T, names ...string) (string, map[string]int64) {
+	t.Helper()
+	nb := netboxtest.Serve(t)
+	heights := map[string]int64{}
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec := httptest.NewRecorder()
+		nb.Config.Handler.ServeHTTP(rec, r)
+		body := rec.Body.Bytes()
+		if r.URL.Path == "/api/dcim/racks/" && rec.Code == http.StatusOK {
+			var page map[string]any
+			if err := json.Unmarshal(body, &page); err != nil {
+				t.Error(err)
+			}
+			for _, k := range page["results"].([]any) {
+				k := k.(map[string]any)
+				// Only a rack whose answer has the field is changed: a reader that does not ask
+				// for it does not get it.
+				if _, ok := k["desc_units"]; ok && slices.Contains(names, k["name"].(string)) {
+					k["desc_units"] = true
+				}
+				heights[k["name"].(string)] = int64(k["u_height"].(float64))
+			}
+			body, _ = json.Marshal(page)
+		}
+		w.WriteHeader(rec.Code)
+		w.Write(body)
+	}))
+	t.Cleanup(s.Close)
+	return s.URL, heights
+}
+
+// A rack NetBox numbers from the top has its devices at the same height here, where units are
+// numbered from the bottom: they were upside down.
+func TestNetBoxUnitsFromTheTop(t *testing.T) {
+	url, heights := fromTheTop(t, "Comms closet", "Bench rack")
+	read, err := ReadNetBox(context.Background(), NetBoxSource{URL: url, Token: netboxtest.Token, PageSize: netboxtest.PageSize})
+	if err != nil {
+		t.Fatal(err)
+	}
+	devices := map[string]Device{}
+	for _, v := range read.Document.Devices {
+		devices[v.Name] = v
+	}
+	closet := heights["Comms closet"]
+	for name, want := range map[string][2]int64{
+		// Unit 6 from the top, 1U: the sixth unit down.
+		"dmi01-akron-srv01": {closet - 5, 1},
+		// Units 2.5 to 3.0 from the top, half a unit: in the second unit down.
+		"dmi01-akron-shelf01": {closet - 1, 1},
+		// Unit 10 from the top, 1U: the third unit from the bottom.
+		"dmi01-akron-sw01": {closet - 9, 1},
+		// Unit 3 of a rack numbered from 3 at the top, 1U: the highest unit of ten.
+		"grin-bench-pdu01": {10, 1},
+	} {
+		v := devices[name]
+		if v.PositionU == nil || *v.PositionU != want[0] || *v.HeightU != want[1] {
+			t.Errorf("%s: %s, want unit %d of %d", name, asJSON(t, v), want[0], heights[v.Rack])
+		}
+	}
+	notes := map[string]string{}
+	for _, n := range read.Notes {
+		notes[n.Key] += n.Message
+	}
+	if !strings.Contains(notes["rack Bench rack (id 43)"], "from 3 at the top") || strings.Contains(notes["rack Bench rack (id 43)"], "lower in the numbering") {
+		t.Fatalf("%v", notes)
+	}
+	// The other racks are as before, and the whole goes in.
+	if v := devices["ncsu-coreswitch1"]; *v.PositionU != 6 {
+		t.Fatalf("%s", asJSON(t, v))
+	}
+	if res := run(t, openStore(t), read.Document, Options{}); !res.Applied || len(res.Problems) != 0 {
+		t.Fatalf("%s", asJSON(t, res.Problems))
 	}
 }

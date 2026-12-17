@@ -27,8 +27,10 @@ package importer
 //     The guess is a new device's kind; a device there already keeps its own. The height and
 //     full depth come from the device type.
 //   - Units: NetBox counts a rack's units from its starting unit and in halves; dcimsum counts
-//     whole units from 1. A device takes every whole unit its NetBox space touches: 2.5 to 3.0 is
-//     unit 2, one unit high. Each such change is a note.
+//     whole units from 1, from the bottom. A device takes every whole unit its NetBox space
+//     touches: 2.5 to 3.0 is unit 2, one unit high. In a rack NetBox numbers from the top, a
+//     device's units are counted again from the bottom, at the same height in the rack. Each such
+//     change is a note.
 //   - A cable is a cable only when each end is one interface, front port or rear port of a device.
 //     Type: cat* and mrj21-trunk are copper, mmf* and smf* fiber, dac-active and dac-passive dac,
 //     aoc aoc, power power, the rest (coaxial, rg-*, lmr-*, usb) other; no type is copper. NetBox
@@ -331,7 +333,7 @@ func list[T any](ctx context.Context, c *netboxClient, path, fields string) ([]T
 const (
 	siteFields       = "id,name,description"
 	locationFields   = "id,name,site,parent,description"
-	rackFields       = "id,name,site,location,status,u_height,starting_unit,description,tags"
+	rackFields       = "id,name,site,location,status,u_height,starting_unit,desc_units,description,tags"
 	roleFields       = "id,name,slug,color,description"
 	deviceTypeFields = "id,slug,model,manufacturer,u_height,is_full_depth"
 	deviceFields     = "id,name,device_type,role,status,site,rack,position,face,primary_ip4,primary_ip6,oob_ip,serial,asset_tag,description,tags"
@@ -380,8 +382,10 @@ type nbRack struct {
 	Status       nbChoice `json:"status"`
 	UHeight      int64    `json:"u_height"`
 	StartingUnit int64    `json:"starting_unit"`
-	Description  string   `json:"description"`
-	Tags         []nbTag  `json:"tags"`
+	// DescUnits is a rack numbered from the top: its unit 1 (or starting_unit) is the highest.
+	DescUnits   bool    `json:"desc_units"`
+	Description string  `json:"description"`
+	Tags        []nbTag `json:"tags"`
 }
 
 type nbRole struct {
@@ -614,6 +618,22 @@ func wholeUnits(position, height float64, start int64) (int64, int64) {
 	return max(int64(lo), 1), n
 }
 
+// units turns a NetBox place in the rack into dcimsum's, as wholeUnits does. In a rack numbered
+// from the top, the position is the device's highest unit, and the unit numbered start is the
+// rack's highest: counted from the bottom, its lowest unit is height - (position - start) - h + 1.
+func (r rackPlace) units(position, height float64) (int64, int64) {
+	if !r.down {
+		return wholeUnits(position, height, r.start)
+	}
+	// A device of no height (NetBox gives such a device no unit) is counted as one unit high,
+	// so that it stays inside the rack.
+	h := height
+	if h <= 0 {
+		h = 1
+	}
+	return wholeUnits(float64(r.height)-(position-float64(r.start))-h+1, height, 1)
+}
+
 // address is an IP address without its prefix length.
 func address(ip *nbIP) string {
 	if ip == nil {
@@ -673,6 +693,9 @@ func digits(s string) string {
 type rackPlace struct {
 	site, room, name string
 	start            int64
+	// height and down are the rack's units and whether NetBox numbers them from the top.
+	height int64
+	down   bool
 }
 
 // converter turns what was read into a document, noting what it cannot carry over.
@@ -853,10 +876,14 @@ func (c *converter) racks() {
 				Description: k.Description, Tags: tagNames(k.Tags)})
 			// A NetBox before starting_unit existed sends none: its racks start at 1.
 			start := max(k.StartingUnit, 1)
-			if start != 1 {
+			switch {
+			case k.DescUnits:
+				// dcimsum numbers a rack's units from the bottom, from 1.
+				c.note(key, fmt.Sprintf("NetBox numbers its units from %d at the top and dcimsum from 1 at the bottom: every device is at the same height in the rack, under another unit number", start))
+			case start != 1:
 				c.note(key, fmt.Sprintf("NetBox numbers its units from %d and dcimsum from 1: unit %d is unit 1, and every device is %d lower in the numbering", start, start, start-1))
 			}
-			c.rackAt[k.ID] = rackPlace{site: room.Site, room: room.Name, name: k.Name, start: start}
+			c.rackAt[k.ID] = rackPlace{site: room.Site, room: room.Name, name: k.Name, start: start, height: k.UHeight, down: k.DescUnits}
 		}
 		c.doc.Rooms = append(c.doc.Rooms, room)
 	}
@@ -964,7 +991,7 @@ func (c *converter) devices() {
 			// In a rack with no unit (a child in a bay, or one not placed yet) the position is left
 			// empty, which an update also writes.
 			if v.Position != nil {
-				pos, n := wholeUnits(*v.Position, t.UHeight, at.start)
+				pos, n := at.units(*v.Position, t.UHeight)
 				out.PositionU, out.HeightU = &pos, &n
 				// Halves do not fit whole units; a rack numbered from another unit is noted once, on
 				// the rack.
