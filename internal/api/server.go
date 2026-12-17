@@ -1,0 +1,336 @@
+// Package api is dcimsum's HTTP API. Every page of the web interface works through it, and so
+// can any program: what a person can do on a page, a script can do with a token.
+//
+// The operations are declared with huma, which makes the OpenAPI description from the same
+// declarations that validate the requests; the description is checked into api/openapi.json and
+// the web interface's client is generated from it, so the two cannot disagree.
+package api
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"reflect"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
+
+	"github.com/kanggu12/dcimsum/internal/auth"
+	"github.com/kanggu12/dcimsum/internal/events"
+	"github.com/kanggu12/dcimsum/internal/jobs"
+	"github.com/kanggu12/dcimsum/internal/settings"
+	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/vault"
+)
+
+// Collector starts collection; the collect package's manager is one.
+type Collector interface {
+	CollectNow(ctx context.Context, deviceIDs []int64, sources []string, userID *int64, actor string) (int64, error)
+}
+
+// Config is what the API needs to know about the installation.
+type Config struct {
+	// Version is dcimsum's version, for /info.
+	Version string
+	// PublicURL is the address people open dcimsum at. When it is https, the session cookie is
+	// sent only over https.
+	PublicURL string
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For is believed; from any other
+	// address the header is ignored, so that nobody can choose the address the log shows.
+	TrustedProxies []netip.Prefix
+	// SetupCode is the code that the first admin must give; empty when the installation is set
+	// up. The server prints a link with it at start.
+	SetupCode string
+	// SetupCodeUsed is called when the first admin is made, to delete the code's file.
+	SetupCodeUsed func()
+}
+
+// Deps are the parts the API works with.
+type Deps struct {
+	Store     *store.Store
+	Vault     *vault.Vault
+	Jobs      *jobs.Manager
+	Events    *events.Broker
+	Collector Collector
+	Settings  *settings.Cache
+	Log       *slog.Logger
+}
+
+// Server holds what the operations share.
+type Server struct {
+	cfg      Config
+	store    *store.Store
+	vault    *vault.Vault
+	jobs     *jobs.Manager
+	events   *events.Broker
+	collect  Collector
+	settings *settings.Cache
+	log      *slog.Logger
+	limiter  *auth.Limiter
+	api      huma.API
+	// mu guards setupCode, which is cleared when the first admin is made.
+	mu        sync.Mutex
+	setupCode string
+	// touched is when each token was last noted as used, so that a script calling ten times a
+	// second does not write to the database ten times a second.
+	touchMu sync.Mutex
+	touched map[int64]time.Time
+	// example loads the example data at the end of setup; nil when there is none.
+	example Example
+}
+
+// New makes the API and returns its handler, to be served under /api/v1.
+func New(cfg Config, d Deps) (*Server, http.Handler) {
+	s := &Server{
+		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector,
+		settings: d.Settings, log: d.Log, limiter: auth.NewLimiter(), setupCode: cfg.SetupCode,
+		touched: map[int64]time.Time{},
+	}
+	mux := http.NewServeMux()
+	// The description's version is the API's, which changes only when the API breaks; the
+	// program's version is in /info.
+	hc := huma.DefaultConfig("dcimsum", "1")
+	hc.Info.Description = "The API of dcimsum, a console for server rooms. Everything the web interface does goes through it."
+	hc.Info.License = &huma.License{Name: "MIT", Identifier: "MIT"}
+	hc.Servers = []*huma.Server{{URL: "/api/v1"}}
+	// The description is served by dcimsum itself and checked in; huma's own documentation page
+	// would load scripts from the internet, which a server room often cannot reach.
+	hc.DocsPath = ""
+	hc.SchemasPath = ""
+	hc.OpenAPIPath = "/openapi"
+	// $schema links in every response would point clients at a path that is not served.
+	hc.CreateHooks = nil
+	hc.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+		"session": {Type: "apiKey", In: "cookie", Name: SessionCookie,
+			Description: "The session cookie of a signed-in page. Writes also need the X-CSRF-Token header."},
+		"token": {Type: "http", Scheme: "bearer",
+			Description: "An API token, made on the Tokens page or with POST /tokens: Authorization: Bearer dcs_..."},
+	}
+	hc.Components.Schemas = huma.NewMapRegistry("#/components/schemas/", schemaName)
+	api := humago.New(mux, hc)
+	api.UseMiddleware(s.requestMeta, s.authorize)
+	s.api = api
+	s.registerSystem(api)
+	s.registerAuth(api)
+	s.registerSetup(api)
+	s.registerPlaces(api)
+	s.registerDevices(api)
+	s.registerNetwork(api)
+	s.registerAccess(api)
+	return s, mux
+}
+
+// API is the huma API, for writing the OpenAPI description.
+func (s *Server) API() huma.API { return s.api }
+
+// SessionCookie is the name of the session cookie.
+const SessionCookie = "dcimsum_session"
+
+// ctxKey keys the values the middleware puts in a request's context.
+type ctxKey int
+
+const (
+	principalKey ctxKey = iota
+	requestKey
+)
+
+// requestInfo is what the log and the audit entries say about a request.
+type requestInfo struct {
+	ID        string
+	IP        string
+	UserAgent string
+}
+
+// requestMeta gives every request an id, sent back in X-Request-ID and written in the audit
+// log, so that a complaint about one request can be found in the log.
+func (s *Server) requestMeta(ctx huma.Context, next func(huma.Context)) {
+	b := make([]byte, 8)
+	rand.Read(b)
+	ri := &requestInfo{ID: hex.EncodeToString(b), IP: s.clientIP(ctx), UserAgent: ctx.Header("User-Agent")}
+	ctx.SetHeader("X-Request-ID", ri.ID)
+	// Answers depend on who asks; a shared cache must not hand one person's page to another.
+	ctx.SetHeader("Cache-Control", "no-store")
+	next(huma.WithValue(ctx, requestKey, ri))
+}
+
+// clientIP is the address a request came from: the connection's, or when that is a trusted
+// proxy, the last address in X-Forwarded-For that is not a trusted proxy.
+func (s *Server) clientIP(ctx huma.Context) string {
+	host, _, err := net.SplitHostPort(ctx.RemoteAddr())
+	if err != nil {
+		host = ctx.RemoteAddr()
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil || !s.trusted(addr) {
+		return host
+	}
+	parts := strings.Split(ctx.Header("X-Forwarded-For"), ",")
+	for i := len(parts) - 1; i >= 0; i-- {
+		a, err := netip.ParseAddr(strings.TrimSpace(parts[i]))
+		if err != nil {
+			break
+		}
+		if !s.trusted(a) {
+			return a.String()
+		}
+	}
+	return host
+}
+
+// trusted tells whether an address is one of the trusted proxies.
+func (s *Server) trusted(a netip.Addr) bool {
+	for _, p := range s.cfg.TrustedProxies {
+		if p.Contains(a.Unmap()) {
+			return true
+		}
+	}
+	return false
+}
+
+// Roles an operation can require. "public" is for the few operations that work without signing
+// in; they are listed one by one in publicOperations and a test checks that list.
+const (
+	public   = "public"
+	viewer   = "viewer"
+	operator = "operator"
+	admin    = "admin"
+)
+
+// publicOperations are the only operations that need no sign-in. The earlier tool exempted
+// every path under a prefix, and an endpoint that made admin tokens fell under it.
+var publicOperations = map[string]bool{
+	"getInfo":    true,
+	"getHealth":  true,
+	"login":      true,
+	"getSetup":   true,
+	"setupAdmin": true,
+}
+
+// authorize finds who a request is from and refuses it unless their role reaches the one the
+// operation requires. An operation that does not say what it requires is refused: a forgotten
+// rule closes the door instead of leaving it open.
+func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
+	op := ctx.Operation()
+	need, _ := op.Metadata["role"].(string)
+	p, perr := s.identify(ctx)
+	if need == public && publicOperations[op.OperationID] {
+		// A signed-in caller of a public operation is still known, for the audit log.
+		if p != nil {
+			ctx = huma.WithValue(ctx, principalKey, p)
+		}
+		next(ctx)
+		return
+	}
+	switch {
+	case need == "" || need == public:
+		s.log.Error("operation has no access rule", "operation", op.OperationID)
+		huma.WriteErr(s.api, ctx, http.StatusInternalServerError, "This operation has no access rule.")
+		return
+	case perr != nil:
+		huma.WriteErr(s.api, ctx, http.StatusUnauthorized, perr.Error())
+		return
+	case p == nil:
+		huma.WriteErr(s.api, ctx, http.StatusUnauthorized, "Sign in first.")
+		return
+	case !p.Can(need):
+		huma.WriteErr(s.api, ctx, http.StatusForbidden, "This needs the "+need+" role; you have "+p.Role+".")
+		return
+	}
+	// A write made with the session cookie must carry the session's CSRF value: a page of
+	// another site can make the browser send the cookie, but cannot read the value.
+	if p.Via == "session" && !safeMethod(ctx.Method()) && !auth.SameHash(ctx.Header("X-CSRF-Token"), p.CSRF) {
+		writeProblem(s.api, ctx, problem(http.StatusForbidden, "csrf", "The X-CSRF-Token header is missing or wrong; reload the page."))
+		return
+	}
+	next(huma.WithValue(ctx, principalKey, p))
+}
+
+// writeProblem writes a Problem as the response, through huma so that it is encoded the way the
+// client asked; NewError hands a Problem among its errors back as it is.
+func writeProblem(api huma.API, ctx huma.Context, p *Problem) {
+	huma.WriteErr(api, ctx, p.Status, p.Detail, p)
+}
+
+// safeMethod is a method that changes nothing.
+func safeMethod(m string) bool {
+	return m == http.MethodGet || m == http.MethodHead || m == http.MethodOptions
+}
+
+// principal is who the request is from; nil for nobody.
+func principal(ctx context.Context) *auth.Principal {
+	p, _ := ctx.Value(principalKey).(*auth.Principal)
+	return p
+}
+
+// request is the request's id and address.
+func request(ctx context.Context) *requestInfo {
+	if ri, ok := ctx.Value(requestKey).(*requestInfo); ok {
+		return ri
+	}
+	return &requestInfo{}
+}
+
+// op declares an operation with the role it requires.
+func op(id, method, path, role, summary string, tags ...string) huma.Operation {
+	o := huma.Operation{
+		OperationID: id, Method: method, Path: path, Summary: summary, Tags: tags,
+		Metadata: map[string]any{"role": role},
+	}
+	if role != public {
+		o.Security = []map[string][]string{{"session": {}}, {"token": {}}}
+		o.Description = "Needs the " + role + " role."
+	}
+	return o
+}
+
+// schemaName names the API description's schemas as huma does, except that the fact catalog's
+// types are called CatalogFact and CatalogColumn: the catalog's Fact and the stored Fact of a
+// device are different things with the same short name.
+func schemaName(t reflect.Type, hint string) string {
+	name := huma.DefaultSchemaNamer(t, hint)
+	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice {
+		t = t.Elem()
+	}
+	if strings.HasSuffix(t.PkgPath(), "/internal/facts") {
+		return "Catalog" + name
+	}
+	return name
+}
+
+// itoa is strconv.Itoa, short.
+func itoa(n int) string { return strconv.Itoa(n) }
+
+// etag is the ETag of a version: the version in quotes.
+func etag(version int64) string { return `"` + strconv.FormatInt(version, 10) + `"` }
+
+// ifMatch reads the version an If-Match header names. Writes must name one: without it two
+// people saving the same form would silently overwrite each other, which the earlier tool did.
+func ifMatch(h string) (int64, error) {
+	h = strings.TrimSpace(h)
+	if h == "" {
+		return 0, problem(http.StatusPreconditionRequired, "precondition_required",
+			`Send the version the change is made from in If-Match, as the ETag the thing was read with ("3").`)
+	}
+	h = strings.TrimPrefix(h, "W/")
+	v, err := strconv.ParseInt(strings.Trim(h, `"`), 10, 64)
+	if err != nil || v < 1 {
+		return 0, problem(http.StatusBadRequest, "bad_request", "If-Match is not a version this server gave out.")
+	}
+	return v, nil
+}
+
+// Describe is the API description as JSON, as api/openapi.json holds it.
+func Describe() ([]byte, error) {
+	s, _ := New(Config{}, Deps{})
+	b, err := json.MarshalIndent(s.API().OpenAPI(), "", "  ")
+	return append(b, '\n'), err
+}

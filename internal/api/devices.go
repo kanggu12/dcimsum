@@ -1,0 +1,398 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/http"
+	"slices"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
+)
+
+// DevicesInput filters and sorts the device list.
+type DevicesInput struct {
+	Q        string   `query:"q" maxLength:"200" doc:"Text found in the name, addresses, serials, tags, description, or what collection saw (hostname, MAC, any interface address)."`
+	Status   []string `query:"status" enum:"active,planned,staged,offline,decommissioning,failed"`
+	Kind     []string `query:"kind" enum:"server,switch,storage,pdu,patch_panel,other"`
+	Role     int64    `query:"role" minimum:"0"`
+	Room     int64    `query:"room" minimum:"0"`
+	Rack     int64    `query:"rack" minimum:"0"`
+	Tag      string   `query:"tag" maxLength:"100"`
+	Drift    bool     `query:"drift" doc:"Only devices whose record disagrees with what collection saw."`
+	Failing  bool     `query:"failing" doc:"Only devices whose last collection failed."`
+	Power    string   `query:"power" enum:",on,off,unknown"`
+	Unplaced bool     `query:"unplaced" doc:"Only devices in no rack."`
+	IDs      []int64  `query:"id" doc:"Only these devices."`
+	Sort     string   `query:"sort" doc:"A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip."`
+	Limit    int      `query:"limit" minimum:"0" maximum:"5000" default:"500"`
+	Offset   int      `query:"offset" minimum:"0"`
+}
+
+// DeviceWriteInput is a new or replaced device.
+type DeviceWriteInput struct {
+	ID      int64  `path:"id" minimum:"1"`
+	IfMatch string `header:"If-Match" doc:"The version the change is made from. Required."`
+	Force   bool   `query:"force" doc:"Place the device even where it overlaps another; both are kept and shown overlapping."`
+	Body    model.DeviceInput
+}
+
+// DeviceCreateInput is a new device.
+type DeviceCreateInput struct {
+	Force bool `query:"force" doc:"Place the device even where it overlaps another."`
+	Body  model.DeviceInput
+}
+
+// DeviceDeleteInput deletes a device.
+type DeviceDeleteInput struct {
+	ID         int64  `path:"id" minimum:"1"`
+	IfMatch    string `header:"If-Match" doc:"The version being deleted. Required."`
+	WithCables bool   `query:"with_cables" doc:"Delete its cables too; without this a device with cables is not deleted."`
+}
+
+// DeviceFacts is what collection saw on a device.
+type DeviceFacts struct {
+	Facts   []model.Fact        `json:"facts" nullable:"false"`
+	Missing []model.FactMissing `json:"missing" nullable:"false"`
+	// Addresses and Neighbors are the interfaces' addresses and the LLDP neighbors.
+	Neighbors []model.ObservedNeighbor `json:"neighbors" nullable:"false"`
+	Drift     []model.DriftItem        `json:"drift" nullable:"false"`
+}
+
+func (s *Server) registerDevices(api huma.API) {
+	huma.Register(api, op("listDevices", http.MethodGet, "/devices", viewer, "List devices", "Devices"),
+		func(ctx context.Context, in *DevicesInput) (*List[model.Device], error) {
+			f := store.DeviceFilter{Q: in.Q, Status: in.Status, Kind: in.Kind, RoleID: in.Role, RoomID: in.Room, RackID: in.Rack,
+				Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Power: in.Power, Unplaced: in.Unplaced, IDs: in.IDs,
+				Sort: in.Sort, Limit: in.Limit, Offset: in.Offset}
+			items, total, err := s.store.ListDevices(ctx, s.store.Read(), f)
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			if items == nil {
+				items = []model.Device{}
+			}
+			return &List[model.Device]{Body: Page[model.Device]{Items: items, Total: total}}, nil
+		})
+
+	(&resource[model.DeviceInput, model.Device]{
+		entity: "device", noun: "Device", path: "/devices", tag: "Devices",
+		get: s.store.GetDevice, version: func(v *model.Device) int64 { return v.Version }, read: viewer,
+	}).register(s, api)
+
+	cd := op("createDevice", http.MethodPost, "/devices", operator, "Create a device", "Devices")
+	cd.DefaultStatus = http.StatusCreated
+	huma.Register(api, cd, func(ctx context.Context, in *DeviceCreateInput) (*One[model.Device], error) {
+		var out *model.Device
+		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
+			id, err := s.store.CreateDevice(ctx, tx, &in.Body, in.Force)
+			if err != nil {
+				return nil, err
+			}
+			if out, err = s.store.GetDevice(ctx, tx, id); err != nil {
+				return nil, err
+			}
+			return &edit{Action: "create", Entity: "device", ID: id, Summary: out.Name, After: out}, nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &One[model.Device]{ETag: etag(out.Version), Body: out}, nil
+	})
+
+	huma.Register(api, op("updateDevice", http.MethodPut, "/devices/{id}", operator, "Replace a device", "Devices"),
+		func(ctx context.Context, in *DeviceWriteInput) (*One[model.Device], error) {
+			version, err := ifMatch(in.IfMatch)
+			if err != nil {
+				return nil, err
+			}
+			var out *model.Device
+			_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
+				before, err := s.store.GetDevice(ctx, tx, in.ID)
+				if err != nil {
+					return nil, err
+				}
+				if err := s.store.UpdateDevice(ctx, tx, in.ID, version, &in.Body, in.Force); err != nil {
+					return nil, err
+				}
+				if out, err = s.store.GetDevice(ctx, tx, in.ID); err != nil {
+					return nil, err
+				}
+				return &edit{Action: "update", Entity: "device", ID: in.ID, Summary: out.Name, Before: before, After: out}, nil
+			})
+			if err != nil {
+				return nil, err
+			}
+			return &One[model.Device]{ETag: etag(out.Version), Body: out}, nil
+		})
+
+	dd := op("deleteDevice", http.MethodDelete, "/devices/{id}", operator, "Delete a device", "Devices")
+	dd.DefaultStatus = http.StatusNoContent
+	huma.Register(api, dd, func(ctx context.Context, in *DeviceDeleteInput) (*Empty, error) {
+		version, err := ifMatch(in.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
+			before, err := s.store.GetDevice(ctx, tx, in.ID)
+			if err != nil {
+				return nil, err
+			}
+			if err := s.store.DeleteDevice(ctx, tx, in.ID, version, in.WithCables); err != nil {
+				return nil, err
+			}
+			return &edit{Action: "delete", Entity: "device", ID: in.ID, Summary: before.Name, Before: before}, nil
+		})
+		return nil, err
+	})
+
+	huma.Register(api, op("getDeviceFacts", http.MethodGet, "/devices/{id}/facts", viewer, "What collection saw on a device", "Devices"),
+		func(ctx context.Context, in *IDInput) (*struct{ Body DeviceFacts }, error) {
+			q := s.store.Read()
+			if _, err := s.store.GetDevice(ctx, q, in.ID); err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			var out DeviceFacts
+			var err error
+			if out.Facts, err = s.store.ListFacts(ctx, q, in.ID); err == nil {
+				if out.Missing, err = s.store.ListMissing(ctx, q, in.ID); err == nil {
+					if out.Neighbors, err = s.store.ListNeighbors(ctx, q, in.ID); err == nil {
+						out.Drift, err = s.store.ListDrift(ctx, q, in.ID)
+					}
+				}
+			}
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			out.Facts, out.Missing = nonNil(out.Facts), nonNil(out.Missing)
+			out.Neighbors, out.Drift = nonNil(out.Neighbors), nonNil(out.Drift)
+			return &struct{ Body DeviceFacts }{Body: out}, nil
+		})
+
+	type ChangesInput struct {
+		ID     int64 `path:"id" minimum:"1"`
+		Before int64 `query:"before" minimum:"0" doc:"Only changes with an id below this, for the next page."`
+		Limit  int   `query:"limit" minimum:"1" maximum:"1000" default:"200"`
+	}
+	huma.Register(api, op("listDeviceChanges", http.MethodGet, "/devices/{id}/changes", viewer, "History of what collection saw change on a device", "Devices"),
+		func(ctx context.Context, in *ChangesInput) (*List[model.FactChange], error) {
+			v, err := s.store.ListFactChanges(ctx, s.store.Read(), in.ID, in.Before, in.Limit)
+			return listOf(s, ctx, v, err)
+		})
+
+	type RunsInput struct {
+		ID    int64 `path:"id" minimum:"1"`
+		Limit int   `query:"limit" minimum:"1" maximum:"1000" default:"100"`
+	}
+	huma.Register(api, op("listDeviceRuns", http.MethodGet, "/devices/{id}/runs", viewer, "Collection runs of a device", "Devices"),
+		func(ctx context.Context, in *RunsInput) (*List[model.Run], error) {
+			v, err := s.store.ListRuns(ctx, s.store.Read(), in.ID, in.Limit)
+			return listOf(s, ctx, v, err)
+		})
+
+	type RawInput struct {
+		ID     int64  `path:"id" minimum:"1"`
+		Source string `path:"source" enum:"ssh,redfish,ipmi"`
+	}
+	type RawOutput struct {
+		ContentType  string `header:"Content-Type"`
+		LastModified string `header:"Last-Modified"`
+		Body         []byte
+	}
+	raw := op("getDeviceRaw", http.MethodGet, "/devices/{id}/raw/{source}", operator, "The raw output of a device's last collection", "Devices")
+	// Raw output can hold anything a command printed on the device, so it is not for viewers.
+	huma.Register(api, raw, func(ctx context.Context, in *RawInput) (*RawOutput, error) {
+		b, at, err := s.store.RawOutput(ctx, s.store.Read(), in.ID, in.Source)
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		return &RawOutput{ContentType: "text/plain; charset=utf-8", LastModified: at.Time().Format(http.TimeFormat), Body: b}, nil
+	})
+
+	huma.Register(api, op("listDrift", http.MethodGet, "/drift", viewer, "Every place where a record disagrees with what collection saw", "Devices"),
+		func(ctx context.Context, _ *struct{}) (*List[model.DriftItem], error) {
+			v, err := s.store.ListDrift(ctx, s.store.Read(), 0)
+			return listOf(s, ctx, v, err)
+		})
+
+	type CollectInput struct {
+		Body struct {
+			DeviceIDs []int64  `json:"device_ids" minItems:"1" maxItems:"10000" nullable:"false"`
+			Sources   []string `json:"sources,omitempty" enum:"ssh,bmc" doc:"What to collect; both when empty."`
+		}
+	}
+	type JobStarted struct {
+		Body struct {
+			JobID int64 `json:"job_id"`
+		}
+	}
+	co := op("collect", http.MethodPost, "/collect", operator, "Collect from devices now", "Devices")
+	co.DefaultStatus = http.StatusAccepted
+	huma.Register(api, co, func(ctx context.Context, in *CollectInput) (*JobStarted, error) {
+		if s.collect == nil {
+			return nil, problem(http.StatusServiceUnavailable, "stopping", "Collection is not running in this server.")
+		}
+		sources := in.Body.Sources
+		if len(sources) == 0 {
+			sources = []string{"ssh", "bmc"}
+		}
+		p := principal(ctx)
+		id, err := s.collect.CollectNow(ctx, uniq(in.Body.DeviceIDs), uniq(sources), &p.UserID, p.Actor())
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		out := &JobStarted{}
+		out.Body.JobID = id
+		return out, nil
+	})
+
+	s.registerBulk(api)
+}
+
+// nonNil makes a nil list an empty one, so that the API sends [] and never null.
+func nonNil[T any](v []T) []T {
+	if v == nil {
+		return []T{}
+	}
+	return v
+}
+
+// uniq drops repeats, keeping the order.
+func uniq[T comparable](v []T) []T {
+	out := make([]T, 0, len(v))
+	for _, x := range v {
+		if !slices.Contains(out, x) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// BulkSet is what a bulk edit changes; a field left out is not changed.
+type BulkSet struct {
+	Status         *string  `json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed"`
+	RoleID         *int64   `json:"role_id,omitempty" minimum:"0" doc:"0 takes the role away."`
+	AccessPathID   *int64   `json:"access_path_id,omitempty" minimum:"0" doc:"0 reaches the devices straight."`
+	CollectEnabled *bool    `json:"collect_enabled,omitempty"`
+	TagsAdd        []string `json:"tags_add,omitempty" maxItems:"50"`
+	TagsRemove     []string `json:"tags_remove,omitempty" maxItems:"50"`
+}
+
+// BulkItem is a device to change and the version the change is made from.
+type BulkItem struct {
+	ID      int64 `json:"id" minimum:"1"`
+	Version int64 `json:"version" minimum:"1"`
+}
+
+// BulkResult is one device before and after.
+type BulkResult struct {
+	ID     int64        `json:"id"`
+	Name   string       `json:"name"`
+	Before model.Device `json:"before"`
+	After  model.Device `json:"after"`
+}
+
+// registerBulk declares the bulk edit. With dry_run the page shows what would change before
+// anything does; the real run then names the same versions, so that a device someone changed
+// in between is not changed blindly. All devices change or none.
+func (s *Server) registerBulk(api huma.API) {
+	type BulkInput struct {
+		Body struct {
+			Items  []BulkItem `json:"items" minItems:"1" maxItems:"5000" nullable:"false"`
+			Set    BulkSet    `json:"set"`
+			DryRun bool       `json:"dry_run,omitempty"`
+		}
+	}
+	type BulkOutput struct {
+		Body struct {
+			Items []BulkResult `json:"items" nullable:"false"`
+		}
+	}
+	errDry := errors.New("dry run")
+	huma.Register(api, op("bulkUpdateDevices", http.MethodPost, "/devices/bulk", operator, "Change many devices at once", "Devices"),
+		func(ctx context.Context, in *BulkInput) (*BulkOutput, error) {
+			var out BulkOutput
+			out.Body.Items = []BulkResult{}
+			var conflicts []LayoutConflict
+			err := s.store.Write(ctx, func(tx *sql.Tx) error {
+				for _, it := range in.Body.Items {
+					before, err := s.store.GetDevice(ctx, tx, it.ID)
+					if err != nil {
+						return err
+					}
+					if before.Version != it.Version {
+						conflicts = append(conflicts, LayoutConflict{Entity: "device", ID: it.ID, Current: before})
+						continue
+					}
+					d := applyBulk(before.DeviceInput, in.Body.Set)
+					// Moving many devices is not a bulk edit, so placement does not change and
+					// cannot newly overlap; force keeps an existing overlap from blocking the
+					// rest of the change.
+					if err := s.store.UpdateDevice(ctx, tx, it.ID, it.Version, &d, true); err != nil {
+						return err
+					}
+					after, err := s.store.GetDevice(ctx, tx, it.ID)
+					if err != nil {
+						return err
+					}
+					out.Body.Items = append(out.Body.Items, BulkResult{ID: it.ID, Name: after.Name, Before: *before, After: *after})
+				}
+				if len(conflicts) > 0 {
+					p := problem(http.StatusConflict, "version_conflict", "Someone else changed some of these devices in the meantime. Nothing was saved.")
+					p.Current = conflicts
+					return p
+				}
+				if in.Body.DryRun {
+					// Rolling back is how a dry run leaves nothing behind, while running every
+					// check the real run would.
+					return errDry
+				}
+				return s.audit(ctx, tx, &edit{Action: "bulk", Entity: "device", Summary: itoa(len(out.Body.Items)) + " devices", After: in.Body.Set})
+			})
+			if err != nil && !errors.Is(err, errDry) {
+				return nil, s.fail(ctx, err)
+			}
+			if !in.Body.DryRun {
+				for _, r := range out.Body.Items {
+					s.events.Changed("device", r.ID)
+				}
+			}
+			return &out, nil
+		})
+}
+
+// applyBulk changes a device's fields as a bulk edit says.
+func applyBulk(d model.DeviceInput, set BulkSet) model.DeviceInput {
+	if set.Status != nil {
+		d.Status = *set.Status
+	}
+	if set.RoleID != nil {
+		d.RoleID = zeroNil(*set.RoleID)
+	}
+	if set.AccessPathID != nil {
+		d.AccessPathID = zeroNil(*set.AccessPathID)
+	}
+	if set.CollectEnabled != nil {
+		d.CollectEnabled = *set.CollectEnabled
+	}
+	tags := slices.Clone([]string(d.Tags))
+	for _, t := range set.TagsAdd {
+		if !slices.Contains(tags, t) {
+			tags = append(tags, t)
+		}
+	}
+	tags = slices.DeleteFunc(tags, func(t string) bool { return slices.Contains(set.TagsRemove, t) })
+	d.Tags = model.Tags(nonNil(tags))
+	return d
+}
+
+// zeroNil is nil for 0, which the bulk edit uses for "none".
+func zeroNil(v int64) *int64 {
+	if v == 0 {
+		return nil
+	}
+	return &v
+}

@@ -1,0 +1,186 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/kanggu12/dcimsum/internal/auth"
+	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
+)
+
+// NewUserBody is a user to add.
+type NewUserBody struct {
+	Username    string `json:"username" minLength:"1" maxLength:"100" pattern:"^[A-Za-z0-9._@-]+$" doc:"Letters, digits and . _ @ - only, so that it can be typed anywhere."`
+	DisplayName string `json:"display_name,omitempty" maxLength:"100"`
+	Password    string `json:"password" minLength:"1" maxLength:"1024" writeOnly:"true"`
+	Role        string `json:"role" enum:"viewer,operator,admin"`
+	Locale      string `json:"locale,omitempty" enum:",en,ko"`
+}
+
+// UserBody is a user's fields that an admin changes.
+type UserBody struct {
+	DisplayName string `json:"display_name" maxLength:"100"`
+	Role        string `json:"role" enum:"viewer,operator,admin"`
+	Disabled    bool   `json:"disabled"`
+}
+
+func (s *Server) registerUsers(api huma.API) {
+	huma.Register(api, op("listUsers", http.MethodGet, "/users", admin, "List users", "Users"),
+		func(ctx context.Context, _ *struct{}) (*List[model.User], error) {
+			us, err := s.store.ListUsers(ctx, s.store.Read())
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			return page(us), nil
+		})
+
+	users := &resource[UserBody, model.User]{
+		entity: "user", noun: "User", path: "/users", tag: "Users",
+		get:     s.store.GetUser,
+		name:    func(u *model.User) string { return u.Username },
+		version: func(u *model.User) int64 { return u.Version },
+		read:    admin,
+	}
+	users.register(s, api)
+
+	cu := op("createUser", http.MethodPost, "/users", admin, "Add a user", "Users")
+	cu.DefaultStatus = http.StatusCreated
+	huma.Register(api, cu, func(ctx context.Context, in *CreateInput[NewUserBody]) (*One[model.User], error) {
+		if err := auth.CheckPassword(in.Body.Password); err != nil {
+			return nil, fieldProblem("password", "weak", err.Error())
+		}
+		hash, err := auth.HashPassword(in.Body.Password)
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		var out *model.User
+		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
+			id, err := s.store.CreateUser(ctx, tx, &store.NewUser{Username: in.Body.Username, DisplayName: in.Body.DisplayName,
+				PasswordHash: hash, Role: in.Body.Role, Locale: in.Body.Locale})
+			if err != nil {
+				return nil, err
+			}
+			if out, err = s.store.GetUser(ctx, tx, id); err != nil {
+				return nil, err
+			}
+			return &edit{Action: "create", Entity: "user", ID: id, Summary: out.Username, After: out}, nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &One[model.User]{ETag: etag(out.Version), Body: out}, nil
+	})
+
+	huma.Register(api, op("updateUser", http.MethodPut, "/users/{id}", admin, "Change a user's name, role or whether it is disabled", "Users"),
+		func(ctx context.Context, in *WriteInput[UserBody]) (*One[model.User], error) {
+			version, err := ifMatch(in.IfMatch)
+			if err != nil {
+				return nil, err
+			}
+			var out *model.User
+			_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
+				before, err := s.store.GetUser(ctx, tx, in.ID)
+				if err != nil {
+					return nil, err
+				}
+				// The last admin who can sign in cannot stop being one: nobody could then manage
+				// users, and the only way back would be the command line.
+				losesAdmin := before.Role == admin && !before.Disabled && (in.Body.Role != admin || in.Body.Disabled)
+				if losesAdmin {
+					if err := s.notLastAdmin(ctx, tx); err != nil {
+						return nil, err
+					}
+				}
+				c := &store.UserChange{DisplayName: in.Body.DisplayName, Role: in.Body.Role, Disabled: in.Body.Disabled}
+				if err := s.store.UpdateUser(ctx, tx, in.ID, version, c); err != nil {
+					return nil, err
+				}
+				// A disabled user is signed out everywhere at once.
+				if in.Body.Disabled && !before.Disabled {
+					if err := s.store.SetPassword(ctx, tx, in.ID, before.PasswordHash, ""); err != nil {
+						return nil, err
+					}
+				}
+				if out, err = s.store.GetUser(ctx, tx, in.ID); err != nil {
+					return nil, err
+				}
+				return &edit{Action: "update", Entity: "user", ID: in.ID, Summary: out.Username, Before: before, After: out}, nil
+			})
+			if err != nil {
+				return nil, err
+			}
+			return &One[model.User]{ETag: etag(out.Version), Body: out}, nil
+		})
+
+	type SetPasswordInput struct {
+		ID   int64 `path:"id" minimum:"1"`
+		Body struct {
+			Password string `json:"password" minLength:"1" maxLength:"1024" writeOnly:"true"`
+		}
+	}
+	sp := op("setUserPassword", http.MethodPut, "/users/{id}/password", admin, "Set a user's password", "Users")
+	sp.DefaultStatus = http.StatusNoContent
+	huma.Register(api, sp, func(ctx context.Context, in *SetPasswordInput) (*Empty, error) {
+		if err := auth.CheckPassword(in.Body.Password); err != nil {
+			return nil, fieldProblem("password", "weak", err.Error())
+		}
+		hash, err := auth.HashPassword(in.Body.Password)
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
+			u, err := s.store.GetUser(ctx, tx, in.ID)
+			if err != nil {
+				return nil, err
+			}
+			// Every session of the user ends, the admin's own included when it is their own.
+			return &edit{Action: "password", Entity: "user", ID: u.ID, Summary: u.Username}, s.store.SetPassword(ctx, tx, u.ID, hash, "")
+		})
+		return nil, err
+	})
+
+	du := op("deleteUser", http.MethodDelete, "/users/{id}", admin, "Delete a user", "Users")
+	du.DefaultStatus = http.StatusNoContent
+	huma.Register(api, du, func(ctx context.Context, in *DeleteInput) (*Empty, error) {
+		version, err := ifMatch(in.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		if in.ID == principal(ctx).UserID {
+			return nil, problem(http.StatusConflict, "self", "You cannot delete yourself; ask another admin.")
+		}
+		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
+			before, err := s.store.GetUser(ctx, tx, in.ID)
+			if err != nil {
+				return nil, err
+			}
+			if before.Role == admin && !before.Disabled {
+				if err := s.notLastAdmin(ctx, tx); err != nil {
+					return nil, err
+				}
+			}
+			// Their tokens and sessions go with them; the audit log keeps their name.
+			if err := s.store.DeleteUser(ctx, tx, in.ID, version); err != nil {
+				return nil, err
+			}
+			return &edit{Action: "delete", Entity: "user", ID: in.ID, Summary: before.Username, Before: before}, nil
+		})
+		return nil, err
+	})
+}
+
+// notLastAdmin refuses a change that would leave no admin who can sign in.
+func (s *Server) notLastAdmin(ctx context.Context, tx *sql.Tx) error {
+	n, err := s.store.CountAdmins(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if n <= 1 {
+		return problem(http.StatusConflict, "last_admin", "This is the last admin who can sign in; make another admin first.")
+	}
+	return nil
+}

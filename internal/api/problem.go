@@ -1,0 +1,191 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/kanggu12/dcimsum/internal/store"
+)
+
+// Problem is every error the API sends: RFC 9457 problem details, plus a code for programs. A
+// client decides what to do by the status and the code, never by the words of the detail: the
+// earlier tool's pages matched error text and broke when a message was reworded.
+type Problem struct {
+	Status int    `json:"status" doc:"The HTTP status."`
+	Title  string `json:"title" doc:"The HTTP status in words."`
+	Detail string `json:"detail" doc:"What went wrong, in English, for people."`
+	Code   string `json:"code" doc:"What went wrong, for programs. One of: bad_request, invalid, unauthorized, forbidden, csrf, not_found, version_conflict, precondition_required, taken, in_use, overlap, out_of_rack, too_short, last_admin, setup_done, setup_code, too_many_attempts, bad_login, not_running, stopping, gone, internal."`
+	// Fields says which fields of the request were wrong and how.
+	Fields []FieldProblem `json:"fields,omitempty"`
+	// Current is the thing as it is stored now, sent with a version_conflict so that a page can
+	// show what changed without asking again.
+	Current any `json:"current,omitempty"`
+	// Blockers are the things in the way: what uses a thing that cannot be deleted, or what
+	// already sits where a device was to be placed.
+	Blockers []store.Ref `json:"blockers,omitempty"`
+	// retryAfter is sent as the Retry-After header of a 429.
+	retryAfter int
+}
+
+// FieldProblem is one wrong field.
+type FieldProblem struct {
+	// Field is the field's path in the request body, like "a.port"; a query or header problem
+	// is named as "query.limit" or "header.If-Match".
+	Field   string `json:"field"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// Error is the detail, for logs.
+func (p *Problem) Error() string { return p.Detail }
+
+// GetStatus is the HTTP status, for huma.
+func (p *Problem) GetStatus() int { return p.Status }
+
+// ContentType makes a JSON problem application/problem+json, as RFC 9457 says.
+func (p *Problem) ContentType(ct string) string {
+	if ct == "application/json" {
+		return "application/problem+json"
+	}
+	return ct
+}
+
+// GetHeaders sends Retry-After with a 429.
+func (p *Problem) GetHeaders() http.Header {
+	if p.retryAfter <= 0 {
+		return nil
+	}
+	return http.Header{"Retry-After": []string{itoa(p.retryAfter)}}
+}
+
+// codeOf is the code an error of a status has when nothing more is known.
+func codeOf(status int) string {
+	switch status {
+	case http.StatusBadRequest:
+		return "bad_request"
+	case http.StatusUnauthorized:
+		return "unauthorized"
+	case http.StatusForbidden:
+		return "forbidden"
+	case http.StatusNotFound:
+		return "not_found"
+	case http.StatusConflict:
+		return "conflict"
+	case http.StatusGone:
+		return "gone"
+	case http.StatusPreconditionFailed:
+		return "version_conflict"
+	case http.StatusPreconditionRequired:
+		return "precondition_required"
+	case http.StatusUnprocessableEntity:
+		return "invalid"
+	case http.StatusTooManyRequests:
+		return "too_many_attempts"
+	case http.StatusServiceUnavailable:
+		return "stopping"
+	}
+	if status >= 500 {
+		return "internal"
+	}
+	return "bad_request"
+}
+
+// problem makes a Problem.
+func problem(status int, code, detail string) *Problem {
+	if code == "" {
+		code = codeOf(status)
+	}
+	return &Problem{Status: status, Title: http.StatusText(status), Detail: detail, Code: code}
+}
+
+// init puts Problem in place of huma's own error model, so that huma's own errors (a body that
+// does not validate, an unknown route parameter) have the same form and a code too.
+func init() {
+	huma.NewError = func(status int, msg string, errs ...error) huma.StatusError {
+		// A Problem passed in is what to send, as it is, code and all.
+		for _, err := range errs {
+			var given *Problem
+			if errors.As(err, &given) {
+				return given
+			}
+		}
+		p := problem(status, "", msg)
+		for _, err := range errs {
+			if err == nil {
+				continue
+			}
+			var d *huma.ErrorDetail
+			if errors.As(err, &d) {
+				p.Fields = append(p.Fields, FieldProblem{Field: fieldName(d.Location), Code: "invalid", Message: d.Message})
+				continue
+			}
+			p.Fields = append(p.Fields, FieldProblem{Code: "invalid", Message: err.Error()})
+		}
+		// huma reports a body that does not validate as 422; a page treats every 422 the same
+		// way, by showing the fields.
+		if len(p.Fields) > 0 && status == http.StatusUnprocessableEntity {
+			p.Code = "invalid"
+		}
+		return p
+	}
+}
+
+// fieldName turns huma's location ("body.a.port", "query.limit") into the name a page uses for
+// a body field ("a.port"), keeping the place for anything that is not in the body.
+func fieldName(loc string) string {
+	return strings.TrimPrefix(loc, "body.")
+}
+
+// fail turns an error from the store or elsewhere into the problem the API sends. An error it
+// does not know is a 500 whose detail says nothing of the inside; the log has the real one.
+func (s *Server) fail(ctx context.Context, err error) error {
+	if err == nil {
+		return nil
+	}
+	var p *Problem
+	if errors.As(err, &p) {
+		return p
+	}
+	var se huma.StatusError
+	if errors.As(err, &se) {
+		return se
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		return problem(http.StatusNotFound, "not_found", "There is no such thing; it may have been deleted.")
+	}
+	var ve *store.VersionError
+	if errors.As(err, &ve) {
+		p := problem(http.StatusConflict, "version_conflict", "Someone else changed this in the meantime. Nothing was saved.")
+		p.Current = ve.Current
+		return p
+	}
+	var fe *store.FieldError
+	if errors.As(err, &fe) {
+		// A clash with something else that is stored is a conflict; a value that can never be
+		// right is a request to fix.
+		status := http.StatusUnprocessableEntity
+		switch fe.Code {
+		case "taken", "overlap":
+			status = http.StatusConflict
+		}
+		p := problem(status, fe.Code, fe.Detail)
+		p.Fields = []FieldProblem{{Field: fe.Field, Code: fe.Code, Message: fe.Detail}}
+		p.Blockers = fe.Blockers
+		return p
+	}
+	var ie *store.InUseError
+	if errors.As(err, &ie) {
+		p := problem(http.StatusConflict, "in_use", ie.Detail)
+		p.Blockers = ie.Blockers
+		return p
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return problem(http.StatusServiceUnavailable, "stopping", "The request was cut short.")
+	}
+	s.log.ErrorContext(ctx, "request failed", "error", err)
+	return problem(http.StatusInternalServerError, "internal", "Something went wrong inside dcimsum; the server log has the details.")
+}

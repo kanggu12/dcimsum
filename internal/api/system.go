@@ -1,0 +1,180 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/sse"
+
+	"github.com/kanggu12/dcimsum/internal/events"
+	"github.com/kanggu12/dcimsum/internal/facts"
+	"github.com/kanggu12/dcimsum/internal/jobs"
+	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
+)
+
+// Info is what anyone may know about the installation: enough to draw the sign-in page.
+type Info struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	// SetupDone is false until the first run is finished; the pages then lead to setup.
+	SetupDone bool `json:"setup_done"`
+}
+
+// Health says whether the server can do its work, for monitoring and for load balancers.
+type Health struct {
+	Status string `json:"status" enum:"ok,failing"`
+	// Database says whether the database takes writes: a full disk shows here first.
+	Database string `json:"database"`
+}
+
+func (s *Server) registerSystem(api huma.API) {
+	huma.Register(api, op("getInfo", http.MethodGet, "/info", public, "About this installation", "System"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body Info }, error) {
+			st, err := s.step(ctx, s.store.Read())
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			return &struct{ Body Info }{Body: Info{Name: s.settings.String("install.name"), Version: s.cfg.Version, SetupDone: st == "done"}}, nil
+		})
+
+	type HealthOutput struct {
+		Status int
+		Body   Health
+	}
+	huma.Register(api, op("getHealth", http.MethodGet, "/health", public, "Whether the server works", "System"),
+		func(ctx context.Context, _ *struct{}) (*HealthOutput, error) {
+			out := &HealthOutput{Status: http.StatusOK, Body: Health{Status: "ok", Database: "ok"}}
+			// A write that changes nothing proves the disk takes writes and the database is not
+			// locked; a read alone would pass on a full disk.
+			wctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			if err := s.store.Writable(wctx); err != nil {
+				s.log.Warn("health check: the database does not take writes", "error", err)
+				out.Status, out.Body = http.StatusServiceUnavailable, Health{Status: "failing", Database: "does not take writes"}
+			}
+			return out, nil
+		})
+
+	huma.Register(api, op("listFactCatalog", http.MethodGet, "/facts", viewer, "Everything collection can report, with types and units", "System"),
+		func(ctx context.Context, _ *struct{}) (*List[facts.Fact], error) {
+			return page(facts.All()), nil
+		})
+
+	huma.Register(api, op("getSettings", http.MethodGet, "/settings", viewer, "The installation's settings", "System"),
+		func(ctx context.Context, _ *struct{}) (*One[SettingsView], error) {
+			v, err := s.settingsView(ctx, s.store.Read())
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			return &One[SettingsView]{ETag: etag(v.Version), Body: v}, nil
+		})
+
+	type SettingsInput struct {
+		IfMatch string `header:"If-Match" doc:"The settings version, as getSettings' ETag. Required."`
+		Body    struct {
+			Values map[string]json.RawMessage `json:"values" doc:"The settings to change, by key; the others stay."`
+		}
+	}
+	huma.Register(api, op("updateSettings", http.MethodPut, "/settings", admin, "Change settings", "System"),
+		func(ctx context.Context, in *SettingsInput) (*One[SettingsView], error) {
+			version, err := ifMatch(in.IfMatch)
+			if err != nil {
+				return nil, err
+			}
+			if err := s.saveSettings(ctx, in.Body.Values, version); err != nil {
+				return nil, err
+			}
+			v, err := s.settingsView(ctx, s.store.Read())
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			return &One[SettingsView]{ETag: etag(v.Version), Body: v}, nil
+		})
+
+	type AuditInput struct {
+		Entity   string `query:"entity" maxLength:"50"`
+		EntityID int64  `query:"entity_id" minimum:"0"`
+		UserID   int64  `query:"user_id" minimum:"0"`
+		Before   int64  `query:"before" minimum:"0" doc:"Only entries with an id below this, for the next page."`
+		Limit    int    `query:"limit" minimum:"1" maximum:"1000" default:"200"`
+	}
+	huma.Register(api, op("listAudit", http.MethodGet, "/audit", operator, "The audit log, newest first", "System"),
+		func(ctx context.Context, in *AuditInput) (*List[model.AuditEntry], error) {
+			v, err := s.store.ListAudit(ctx, s.store.Read(), store.AuditFilter{Entity: in.Entity, EntityID: in.EntityID, UserID: in.UserID, Before: in.Before, Limit: in.Limit})
+			return listOf(s, ctx, v, err)
+		})
+	huma.Register(api, op("getAudit", http.MethodGet, "/audit/{id}", operator, "One audit entry, with the thing before and after", "System"),
+		func(ctx context.Context, in *IDInput) (*struct{ Body *model.AuditEntry }, error) {
+			v, err := s.store.GetAudit(ctx, s.store.Read(), in.ID)
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			return &struct{ Body *model.AuditEntry }{Body: v}, nil
+		})
+
+	type JobsInput struct {
+		Limit int `query:"limit" minimum:"1" maximum:"1000" default:"100"`
+	}
+	huma.Register(api, op("listJobs", http.MethodGet, "/jobs", viewer, "Long-running work, newest first", "System"),
+		func(ctx context.Context, in *JobsInput) (*List[model.Job], error) {
+			v, err := s.store.ListJobs(ctx, s.store.Read(), in.Limit)
+			return listOf(s, ctx, v, err)
+		})
+	huma.Register(api, op("getJob", http.MethodGet, "/jobs/{id}", viewer, "One job", "System"),
+		func(ctx context.Context, in *IDInput) (*struct{ Body *model.Job }, error) {
+			v, err := s.store.GetJob(ctx, s.store.Read(), in.ID)
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			return &struct{ Body *model.Job }{Body: v}, nil
+		})
+	cj := op("cancelJob", http.MethodPost, "/jobs/{id}/cancel", operator, "Stop a running job", "System")
+	cj.DefaultStatus = http.StatusAccepted
+	huma.Register(api, cj, func(ctx context.Context, in *IDInput) (*Empty, error) {
+		if err := s.jobs.Cancel(in.ID); err != nil {
+			if errors.Is(err, jobs.ErrNotRunning) {
+				return nil, problem(http.StatusConflict, "not_running", "The job is not running.")
+			}
+			return nil, s.fail(ctx, err)
+		}
+		// The cancel itself is audited; the job's end is in the job.
+		s.store.Write(ctx, func(tx *sql.Tx) error {
+			return s.audit(ctx, tx, &edit{Action: "cancel", Entity: "job", ID: in.ID, Summary: "job " + itoa(int(in.ID))})
+		})
+		return nil, nil
+	})
+
+	// Events: open pages listen here and fetch again only what changed.
+	ev := op("events", http.MethodGet, "/events", viewer, "Changes as they happen, as server-sent events", "System")
+	sse.Register(api, ev, map[string]any{"message": events.Event{}}, func(ctx context.Context, _ *struct{}, send sse.Sender) {
+		ch, stop := s.events.Subscribe()
+		defer stop()
+		// A comment every 25 seconds keeps proxies that close quiet connections from closing
+		// this one, and finds out that a page has gone.
+		tick := time.NewTicker(25 * time.Second)
+		defer tick.Stop()
+		if send.Comment("hello") != nil {
+			return
+		}
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				if send.Comment("ping") != nil {
+					return
+				}
+			case e := <-ch:
+				if send.Data(e) != nil {
+					return
+				}
+			}
+		}
+	})
+}

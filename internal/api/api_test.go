@@ -1,0 +1,429 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/kanggu12/dcimsum/internal/events"
+	"github.com/kanggu12/dcimsum/internal/jobs"
+	"github.com/kanggu12/dcimsum/internal/settings"
+	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/vault"
+)
+
+// env is a server on a new database.
+type env struct {
+	t   *testing.T
+	srv *Server
+	ts  *httptest.Server
+	st  *store.Store
+}
+
+const testCode = "test-setup-code-0123456789"
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	ctx := context.Background()
+	dir := t.TempDir()
+	st, err := store.Open(ctx, filepath.Join(dir, "dcimsum.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	v, err := vault.Load(filepath.Join(dir, "secret.key"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	ev := events.New()
+	jm, err := jobs.New(ctx, st, ev, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, err := settings.NewCache(ctx, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, h := New(Config{Version: "test", SetupCode: testCode}, Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log})
+	ts := httptest.NewServer(h)
+	t.Cleanup(ts.Close)
+	return &env{t: t, srv: srv, ts: ts, st: st}
+}
+
+// client is a browser or a script talking to the server.
+type client struct {
+	e     *env
+	http  *http.Client
+	csrf  string
+	token string
+}
+
+func (e *env) client() *client {
+	jar, _ := cookiejar.New(nil)
+	return &client{e: e, http: &http.Client{Jar: jar}}
+}
+
+// reply is an answer.
+type reply struct {
+	status int
+	header http.Header
+	body   map[string]any
+	raw    []byte
+}
+
+// do sends a request; headers are name, value pairs.
+func (c *client) do(method, path string, body any, headers ...string) reply {
+	c.e.t.Helper()
+	var rd io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rd = bytes.NewReader(b)
+	}
+	req, _ := http.NewRequest(method, c.e.ts.URL+path, rd)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.csrf != "" {
+		req.Header.Set("X-CSRF-Token", c.csrf)
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	for i := 0; i+1 < len(headers); i += 2 {
+		req.Header.Set(headers[i], headers[i+1])
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		c.e.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	r := reply{status: res.StatusCode, header: res.Header, raw: raw}
+	json.Unmarshal(raw, &r.body)
+	return r
+}
+
+// want fails the test unless the answer has a status and, when given, a code.
+func (r reply) want(t *testing.T, status int, code ...string) reply {
+	t.Helper()
+	if r.status != status {
+		t.Fatalf("status %d, want %d: %s", r.status, status, r.raw)
+	}
+	if len(code) > 0 && r.body["code"] != code[0] {
+		t.Fatalf("code %v, want %s: %s", r.body["code"], code[0], r.raw)
+	}
+	return r
+}
+
+// setup makes the first admin and finishes setup; the client is signed in as that admin.
+func (e *env) setup() *client {
+	c := e.client()
+	r := c.do("POST", "/setup/admin", map[string]any{"code": testCode, "username": "admin", "password": "correct horse battery"}).want(e.t, 200)
+	c.csrf = r.body["csrf"].(string)
+	c.do("PUT", "/setup/install", map[string]any{"name": "Lab", "timezone": "Asia/Seoul"}).want(e.t, 200)
+	c.do("POST", "/setup/finish", map[string]any{"start": "empty"}).want(e.t, 200)
+	return c
+}
+
+// user makes a user with a role and returns a client signed in as them.
+func (e *env) user(adminC *client, name, role string) *client {
+	adminC.do("POST", "/users", map[string]any{"username": name, "password": "a long password", "role": role}).want(e.t, 201)
+	c := e.client()
+	r := c.do("POST", "/auth/login", map[string]any{"username": name, "password": "a long password"}).want(e.t, 200)
+	c.csrf = r.body["csrf"].(string)
+	return c
+}
+
+// TestPublicOperationsAreExactlyListed: every operation says what role it needs, and the ones
+// that need none are exactly the listed ones. The earlier tool let anyone make an admin token
+// because its open paths were matched by prefix.
+func TestPublicOperationsAreExactlyListed(t *testing.T) {
+	e := newEnv(t)
+	var open []string
+	for path, item := range e.srv.API().OpenAPI().Paths {
+		for _, o := range []*huma.Operation{item.Get, item.Put, item.Post, item.Delete, item.Patch, item.Head, item.Options} {
+			if o == nil {
+				continue
+			}
+			role, _ := o.Metadata["role"].(string)
+			if !slices.Contains([]string{public, viewer, operator, admin}, role) {
+				t.Errorf("%s %s has no access rule", o.Method, path)
+			}
+			if role == public {
+				open = append(open, o.OperationID)
+			}
+		}
+	}
+	slices.Sort(open)
+	want := []string{"getHealth", "getInfo", "getSetup", "login", "setupAdmin"}
+	if !slices.Equal(open, want) {
+		t.Fatalf("public operations are %v, want %v", open, want)
+	}
+	// And they really answer without signing in, while one that is not public does not.
+	c := e.client()
+	c.do("GET", "/info", nil).want(t, 200)
+	c.do("GET", "/health", nil).want(t, 200)
+	c.do("GET", "/setup", nil).want(t, 200)
+	c.do("GET", "/devices", nil).want(t, 401, "unauthorized")
+	c.do("POST", "/tokens", map[string]any{"name": "x", "scope": "admin"}).want(t, 401)
+}
+
+func TestSetup(t *testing.T) {
+	e := newEnv(t)
+	c := e.client()
+	if r := c.do("GET", "/setup", nil).want(t, 200); r.body["step"] != "admin" || r.body["code_required"] != true {
+		t.Fatalf("a new installation: %s", r.raw)
+	}
+	// A wrong code makes nobody admin.
+	c.do("POST", "/setup/admin", map[string]any{"code": "guess", "username": "admin", "password": "correct horse battery"}).want(t, 422, "setup_code")
+	// A short password is refused before anything is made.
+	c.do("POST", "/setup/admin", map[string]any{"code": testCode, "username": "admin", "password": "short"}).want(t, 422, "weak")
+	r := c.do("POST", "/setup/admin", map[string]any{"code": testCode, "username": "admin", "password": "correct horse battery"}).want(t, 200)
+	c.csrf = r.body["csrf"].(string)
+	// The code does not work twice.
+	e.client().do("POST", "/setup/admin", map[string]any{"code": testCode, "username": "evil", "password": "correct horse battery"}).want(t, 410, "setup_done")
+	// The steps go on from where they are.
+	if r := c.do("GET", "/setup", nil).want(t, 200); r.body["step"] != "install" {
+		t.Fatalf("after the admin: %s", r.raw)
+	}
+	c.do("PUT", "/setup/install", map[string]any{"name": "Lab", "timezone": "Mars/Base"}).want(t, 422)
+	c.do("PUT", "/setup/install", map[string]any{"name": "Lab", "timezone": "Asia/Seoul"}).want(t, 200)
+	c.do("POST", "/setup/finish", map[string]any{"start": "empty"}).want(t, 200)
+	if r := c.do("GET", "/info", nil).want(t, 200); r.body["name"] != "Lab" || r.body["setup_done"] != true {
+		t.Fatalf("info after setup: %s", r.raw)
+	}
+	c.do("POST", "/setup/finish", map[string]any{"start": "empty"}).want(t, 410, "setup_done")
+}
+
+func TestRolesAndCSRF(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	v := e.user(a, "val", "viewer")
+	o := e.user(a, "otto", "operator")
+	site := map[string]any{"name": "Main"}
+	v.do("GET", "/sites", nil).want(t, 200)
+	v.do("POST", "/sites", site).want(t, 403, "forbidden")
+	o.do("POST", "/sites", site).want(t, 201)
+	// Deleting a site is for admins.
+	o.do("DELETE", "/sites/1", nil, "If-Match", `"1"`).want(t, 403)
+	o.do("GET", "/users", nil).want(t, 403)
+	// A write with the cookie but without the CSRF header is refused.
+	saved := o.csrf
+	o.csrf = ""
+	o.do("POST", "/sites", map[string]any{"name": "Other"}).want(t, 403, "csrf")
+	o.csrf = "wrong"
+	o.do("POST", "/sites", map[string]any{"name": "Other"}).want(t, 403, "csrf")
+	o.csrf = saved
+	// Reading needs no CSRF header.
+	o.csrf = ""
+	o.do("GET", "/sites", nil).want(t, 200)
+}
+
+func TestTokens(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	o := e.user(a, "otto", "operator")
+	// No more rights than the maker.
+	o.do("POST", "/tokens", map[string]any{"name": "too much", "scope": "admin"}).want(t, 422, "too_high")
+	r := o.do("POST", "/tokens", map[string]any{"name": "script", "scope": "operator"}).want(t, 201)
+	text := r.body["text"].(string)
+	if !strings.HasPrefix(text, "dcs_") {
+		t.Fatalf("token text %q", text)
+	}
+	tok := e.client()
+	tok.token = text
+	// A token needs no CSRF header and no cookie.
+	tok.do("POST", "/sites", map[string]any{"name": "By script"}).want(t, 201)
+	// A token cannot make tokens or change the password.
+	tok.do("POST", "/tokens", map[string]any{"name": "more", "scope": "viewer"}).want(t, 403)
+	tok.do("PUT", "/auth/password", map[string]any{"current": "a long password", "new": "another long one"}).want(t, 403)
+	// When the maker becomes a viewer, the token is a viewer's token at once.
+	users := a.do("GET", "/users", nil).want(t, 200).body["items"].([]any)
+	var otto map[string]any
+	for _, u := range users {
+		if u.(map[string]any)["username"] == "otto" {
+			otto = u.(map[string]any)
+		}
+	}
+	id := itoa(int(otto["id"].(float64)))
+	a.do("PUT", "/users/"+id, map[string]any{"display_name": "", "role": "viewer", "disabled": false}, "If-Match", `"`+itoa(int(otto["version"].(float64)))+`"`).want(t, 200)
+	tok.do("POST", "/sites", map[string]any{"name": "Not any more"}).want(t, 403)
+	tok.do("GET", "/sites", nil).want(t, 200)
+	// A revoked token is told so.
+	tid := itoa(int(r.body["token"].(map[string]any)["id"].(float64)))
+	o.do("DELETE", "/tokens/"+tid, nil).want(t, 204)
+	tok.do("GET", "/sites", nil).want(t, 401)
+	// A made-up token is refused the same way as an unknown one.
+	tok.token = "dcs_abcdefghij_" + strings.Repeat("A", 43)
+	tok.do("GET", "/sites", nil).want(t, 401)
+}
+
+func TestVersionsAndConflicts(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	r := a.do("POST", "/sites", map[string]any{"name": "Main"}).want(t, 201)
+	if r.header.Get("ETag") != `"1"` {
+		t.Fatalf("ETag %q", r.header.Get("ETag"))
+	}
+	// No If-Match: 428, not a silent overwrite.
+	a.do("PUT", "/sites/1", map[string]any{"name": "Main", "description": "x"}).want(t, 428, "precondition_required")
+	a.do("PUT", "/sites/1", map[string]any{"name": "Main", "description": "x"}, "If-Match", `"1"`).want(t, 200)
+	// From the old version: 409 with the thing as it is now.
+	r = a.do("PUT", "/sites/1", map[string]any{"name": "Main", "description": "y"}, "If-Match", `"1"`).want(t, 409, "version_conflict")
+	if cur := r.body["current"].(map[string]any); cur["description"] != "x" || cur["version"].(float64) != 2 {
+		t.Fatalf("current: %v", cur)
+	}
+	// A name in use: 409 naming the field.
+	r = a.do("POST", "/sites", map[string]any{"name": "main"}).want(t, 409, "taken")
+	if f := r.body["fields"].([]any)[0].(map[string]any); f["field"] != "name" {
+		t.Fatalf("fields: %v", r.body["fields"])
+	}
+	// A site with a room is not deleted, and the room is named.
+	a.do("POST", "/rooms", map[string]any{"site_id": 1, "name": "Hall", "width_mm": 10000, "depth_mm": 8000}).want(t, 201)
+	r = a.do("DELETE", "/sites/1", nil, "If-Match", `"2"`).want(t, 409, "in_use")
+	if b := r.body["blockers"].([]any)[0].(map[string]any); b["name"] != "Hall" {
+		t.Fatalf("blockers: %v", r.body["blockers"])
+	}
+	// A field that is not in the input is refused, so that a typo is not silently ignored.
+	a.do("POST", "/sites", map[string]any{"name": "B", "descripton": "typo"}).want(t, 422, "invalid")
+	// Every change is in the audit log, with who made it.
+	audit := a.do("GET", "/audit?entity=site", nil).want(t, 200).body["items"].([]any)
+	if len(audit) != 2 || audit[0].(map[string]any)["actor"] != "admin" {
+		t.Fatalf("audit: %v", audit)
+	}
+}
+
+func TestLoginLimit(t *testing.T) {
+	e := newEnv(t)
+	e.setup()
+	c := e.client()
+	bad := map[string]any{"username": "admin", "password": "not the password"}
+	c.do("POST", "/auth/login", bad).want(t, 401, "bad_login")
+	c.do("POST", "/auth/login", bad).want(t, 401, "bad_login")
+	r := c.do("POST", "/auth/login", bad).want(t, 429, "too_many_attempts")
+	if r.header.Get("Retry-After") == "" {
+		t.Fatal("no Retry-After")
+	}
+	// Even the right password waits.
+	c.do("POST", "/auth/login", map[string]any{"username": "admin", "password": "correct horse battery"}).want(t, 429)
+	// An unknown user gets the same answer as a wrong password.
+	e.client().do("POST", "/auth/login", map[string]any{"username": "nobody", "password": "whatever it is"}).want(t, 401, "bad_login")
+}
+
+func TestLastAdmin(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	me := a.do("GET", "/auth/me", nil).want(t, 200)
+	ver := me.header.Get("ETag")
+	a.do("PUT", "/users/1", map[string]any{"display_name": "", "role": "operator", "disabled": false}, "If-Match", ver).want(t, 409, "last_admin")
+	a.do("DELETE", "/users/1", nil, "If-Match", ver).want(t, 409, "self")
+}
+
+func TestDevicesAndLayout(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	a.do("POST", "/sites", map[string]any{"name": "Main"}).want(t, 201)
+	a.do("POST", "/rooms", map[string]any{"site_id": 1, "name": "Hall", "width_mm": 10000, "depth_mm": 8000}).want(t, 201)
+	a.do("POST", "/racks", map[string]any{"room_id": 1, "name": "A01", "x_mm": 0, "y_mm": 0}).want(t, 201)
+	a.do("POST", "/racks", map[string]any{"room_id": 1, "name": "A02", "x_mm": 600, "y_mm": 0}).want(t, 201)
+	d := map[string]any{"name": "node1", "kind": "server", "rack_id": 1, "position_u": 10, "height_u": 2}
+	r := a.do("POST", "/devices", d).want(t, 201)
+	if r.body["rack_name"] != "A01" || r.body["status"] != "active" || r.body["bmc_tls"] != "pin" {
+		t.Fatalf("defaults: %s", r.raw)
+	}
+	d["name"] = "node2"
+	d["position_u"] = 11
+	r = a.do("POST", "/devices", d).want(t, 409, "overlap")
+	if r.body["blockers"].([]any)[0].(map[string]any)["name"] != "node1" {
+		t.Fatalf("overlap blockers: %s", r.raw)
+	}
+	a.do("POST", "/devices?force=true", d).want(t, 201)
+	if r := a.do("GET", "/devices?rack=1&sort=-name", nil).want(t, 200); r.body["total"].(float64) != 2 || r.body["items"].([]any)[0].(map[string]any)["name"] != "node2" {
+		t.Fatalf("list: %s", r.raw)
+	}
+	// A plan saves all moves or none.
+	moves := []map[string]any{
+		{"entity": "rack", "id": 1, "version": 1, "x_mm": 1200, "y_mm": 0, "rotation": 90},
+		{"entity": "rack", "id": 2, "version": 9, "x_mm": 1800, "y_mm": 0, "rotation": 0},
+	}
+	a.do("POST", "/rooms/1/layout", map[string]any{"moves": moves}).want(t, 409, "version_conflict")
+	if r := a.do("GET", "/racks/1", nil).want(t, 200); r.body["x_mm"].(float64) != 0 {
+		t.Fatalf("a failed plan save moved a rack: %s", r.raw)
+	}
+	moves[1]["version"] = 1
+	r = a.do("POST", "/rooms/1/layout", map[string]any{"moves": moves}).want(t, 200)
+	if racks := r.body["racks"].([]any); racks[0].(map[string]any)["rotation"].(float64) != 90 {
+		t.Fatalf("layout: %s", r.raw)
+	}
+	// A bulk edit tried first changes nothing, then changes all.
+	bulk := map[string]any{"items": []map[string]any{{"id": 1, "version": 1}, {"id": 2, "version": 1}},
+		"set": map[string]any{"status": "offline", "tags_add": []string{"gpu"}}, "dry_run": true}
+	r = a.do("POST", "/devices/bulk", bulk).want(t, 200)
+	if len(r.body["items"].([]any)) != 2 {
+		t.Fatalf("dry run: %s", r.raw)
+	}
+	if r := a.do("GET", "/devices/1", nil).want(t, 200); r.body["status"] != "active" {
+		t.Fatal("a dry run changed a device")
+	}
+	bulk["dry_run"] = false
+	a.do("POST", "/devices/bulk", bulk).want(t, 200)
+	if r := a.do("GET", "/devices?tag=gpu&status=offline", nil).want(t, 200); r.body["total"].(float64) != 2 {
+		t.Fatalf("after bulk: %s", r.raw)
+	}
+}
+
+func TestCredentials(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	r := a.do("POST", "/credentials", map[string]any{"name": "root pw", "kind": "ssh_password", "username": "root", "secret": "hunter2hunter2"}).want(t, 201)
+	if r.body["has_secret"] != true || strings.Contains(string(r.raw), "hunter2") {
+		t.Fatalf("credential answer: %s", r.raw)
+	}
+	// Not a private key: said at once.
+	a.do("POST", "/credentials", map[string]any{"name": "key", "kind": "ssh_key", "username": "root", "secret": "not a key"}).want(t, 422)
+	// The secret is not in the audit log either.
+	audit := a.do("GET", "/audit?entity=credential", nil).want(t, 200)
+	if strings.Contains(string(audit.raw), "hunter2") {
+		t.Fatal("a secret is in the audit log")
+	}
+	// Replacing without a secret keeps the stored one.
+	a.do("PUT", "/credentials/1", map[string]any{"name": "root password", "kind": "ssh_password", "username": "root"}, "If-Match", `"1"`).want(t, 200)
+	sealed, err := e.st.CredentialSecret(context.Background(), e.st.Read(), 1)
+	if err != nil || len(sealed) == 0 {
+		t.Fatalf("the secret was dropped: %v", err)
+	}
+	got, err := e.srv.vault.OpenSecret(1, sealed)
+	if err != nil || got.Secret != "hunter2hunter2" {
+		t.Fatalf("stored secret %+v, %v", got, err)
+	}
+}
+
+// TestOpenAPIIsCurrent: api/openapi.json, which the web client is generated from, is what the
+// server declares. Write it again with scripts/gen-api.sh.
+func TestOpenAPIIsCurrent(t *testing.T) {
+	got, err := Describe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join("..", "..", "api", "openapi.json")
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("%v; write it with scripts/gen-api.sh", err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatal("api/openapi.json is not what the server declares; write it again with scripts/gen-api.sh")
+	}
+}
