@@ -1954,6 +1954,9 @@
           "setup_done": {
             "type": "boolean"
           },
+          "timezone": {
+            "type": "string"
+          },
           "version": {
             "type": "string"
           }
@@ -1961,7 +1964,8 @@
         "required": [
           "name",
           "version",
-          "setup_done"
+          "setup_done",
+          "timezone"
         ],
         "type": "object"
       },
@@ -2325,6 +2329,88 @@
           "port_descr",
           "mgmt_address",
           "source"
+        ],
+        "type": "object"
+      },
+      "Overview": {
+        "additionalProperties": false,
+        "properties": {
+          "by_kind": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "by_status": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "devices": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "drift": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failing": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "keys_changed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "never_collected": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "power": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "racks": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rooms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "units_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "units_used": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unplaced": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "devices",
+          "by_status",
+          "by_kind",
+          "power",
+          "drift",
+          "failing",
+          "never_collected",
+          "unplaced",
+          "racks",
+          "units_used",
+          "units_total",
+          "rooms",
+          "keys_changed"
         ],
         "type": "object"
       },
@@ -7141,6 +7227,46 @@
           }
         ],
         "summary": "Stop a running job",
+        "tags": [
+          "System"
+        ]
+      }
+    },
+    "/overview": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getOverview",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Counts for the front page",
         "tags": [
           "System"
         ]

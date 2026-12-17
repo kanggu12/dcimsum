@@ -584,3 +584,32 @@ func TestBackup(t *testing.T) {
 		t.Fatal("a backup overwrote a file")
 	}
 }
+
+func TestOverview(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, _, rack := fixture(t, s)
+	write(t, s, func(tx *sql.Tx) error {
+		for i, pos := range []int64{1, 2, 2} {
+			in := device("n" + itoa(i))
+			p := pos
+			in.RackID, in.PositionU, in.HeightU = &rack, &p, 2
+			if _, err := s.CreateDevice(ctx, tx, &in, true); err != nil {
+				return err
+			}
+		}
+		in := device("loose")
+		in.Status = "planned"
+		_, err := s.CreateDevice(ctx, tx, &in, false)
+		return err
+	})
+	o, err := s.GetOverview(ctx, s.Read())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Units 1-2, 2-3, 2-3: three distinct units of 42.
+	if o.Devices != 4 || o.ByStatus["active"] != 3 || o.ByStatus["planned"] != 1 || o.ByStatus["failed"] != 0 ||
+		o.Unplaced != 1 || o.UnitsUsed != 3 || o.UnitsTotal != 42 || o.Power["unknown"] != 4 || o.NeverCollected != 4 {
+		t.Fatalf("%+v", o)
+	}
+}

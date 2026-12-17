@@ -1,0 +1,95 @@
+package store
+
+import (
+	"context"
+)
+
+// Overview is the counts the front page shows, read in one go: the page must not fetch every
+// device to count them.
+type Overview struct {
+	Devices int64 `json:"devices"`
+	// ByStatus and ByKind count devices; every status and kind is present, zero or not, so that
+	// a page draws a stable bar.
+	ByStatus map[string]int64 `json:"by_status"`
+	ByKind   map[string]int64 `json:"by_kind"`
+	// Power counts devices by what their BMC said last: on, off, or unknown.
+	Power map[string]int64 `json:"power"`
+	// Drift counts devices whose record disagrees with what collection saw.
+	Drift int64 `json:"drift"`
+	// Failing counts devices whose last collection, of either source, failed.
+	Failing int64 `json:"failing"`
+	// NeverCollected counts devices that are set to be collected and never were.
+	NeverCollected int64 `json:"never_collected"`
+	Unplaced       int64 `json:"unplaced"`
+	Racks          int64 `json:"racks"`
+	// UnitsUsed and UnitsTotal are rack units taken and there are, over all racks.
+	UnitsUsed  int64 `json:"units_used"`
+	UnitsTotal int64 `json:"units_total"`
+	Rooms      int64 `json:"rooms"`
+	// KeysChanged counts SSH host keys and BMC certificates that changed and wait for an admin.
+	KeysChanged int64 `json:"keys_changed"`
+}
+
+// GetOverview counts.
+func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
+	o := &Overview{ByStatus: map[string]int64{}, ByKind: map[string]int64{}, Power: map[string]int64{"on": 0, "off": 0, "unknown": 0}}
+	for _, st := range []string{"active", "planned", "staged", "offline", "decommissioning", "failed"} {
+		o.ByStatus[st] = 0
+	}
+	for _, k := range []string{"server", "switch", "storage", "pdu", "patch_panel", "other"} {
+		o.ByKind[k] = 0
+	}
+	if err := groupCount(ctx, q, "SELECT status, count(*) FROM devices GROUP BY status", o.ByStatus); err != nil {
+		return nil, err
+	}
+	if err := groupCount(ctx, q, "SELECT kind, count(*) FROM devices GROUP BY kind", o.ByKind); err != nil {
+		return nil, err
+	}
+	if err := groupCount(ctx, q, `SELECT CASE f.value WHEN '"on"' THEN 'on' WHEN '"off"' THEN 'off' ELSE 'unknown' END, count(*)
+		FROM devices d LEFT JOIN facts f ON f.device_id = d.id AND f.key = 'bmc.power_state' GROUP BY 1`, o.Power); err != nil {
+		return nil, err
+	}
+	for _, c := range []struct {
+		dst *int64
+		sql string
+	}{
+		{&o.Devices, "SELECT count(*) FROM devices"},
+		{&o.Drift, "SELECT count(DISTINCT device_id) FROM drift_items"},
+		{&o.Failing, `SELECT count(DISTINCT u.device_id) FROM runs u WHERE u.outcome = 'failed'
+			AND u.id = (SELECT max(id) FROM runs v WHERE v.device_id = u.device_id AND v.source = u.source)`},
+		{&o.NeverCollected, "SELECT count(*) FROM devices d WHERE collect_enabled = 1 AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.device_id = d.id)"},
+		{&o.Unplaced, "SELECT count(*) FROM devices WHERE rack_id IS NULL"},
+		{&o.Racks, "SELECT count(*) FROM racks"},
+		{&o.UnitsTotal, "SELECT ifnull(sum(height_u), 0) FROM racks"},
+		// Units taken: each unit of each rack counts once, however many devices share it.
+		{&o.UnitsUsed, `WITH RECURSIVE u(rack_id, n, top) AS (
+			SELECT rack_id, position_u, position_u + height_u - 1 FROM devices WHERE rack_id IS NOT NULL AND position_u IS NOT NULL AND height_u > 0
+			UNION ALL SELECT rack_id, n + 1, top FROM u WHERE n < top)
+			SELECT count(*) FROM (SELECT DISTINCT rack_id, n FROM u)`},
+		{&o.Rooms, "SELECT count(*) FROM rooms"},
+		{&o.KeysChanged, "SELECT (SELECT count(*) FROM host_keys WHERE state = 'changed') + (SELECT count(*) FROM tls_pins WHERE state = 'changed')"},
+	} {
+		if err := q.QueryRowContext(ctx, c.sql).Scan(c.dst); err != nil {
+			return nil, err
+		}
+	}
+	return o, nil
+}
+
+// groupCount adds the rows of a two-column count query to a map.
+func groupCount(ctx context.Context, q querier, query string, into map[string]int64) error {
+	rows, err := q.QueryContext(ctx, query)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k string
+		var n int64
+		if err := rows.Scan(&k, &n); err != nil {
+			return err
+		}
+		into[k] += n
+	}
+	return rows.Err()
+}

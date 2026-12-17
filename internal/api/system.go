@@ -24,6 +24,8 @@ type Info struct {
 	Version string `json:"version"`
 	// SetupDone is false until the first run is finished; the pages then lead to setup.
 	SetupDone bool `json:"setup_done"`
+	// Timezone is the zone times are shown in.
+	Timezone string `json:"timezone"`
 }
 
 // Health says whether the server can do its work, for monitoring and for load balancers.
@@ -40,7 +42,17 @@ func (s *Server) registerSystem(api huma.API) {
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
-			return &struct{ Body Info }{Body: Info{Name: s.settings.String("install.name"), Version: s.cfg.Version, SetupDone: st == "done"}}, nil
+			return &struct{ Body Info }{Body: Info{Name: s.settings.String("install.name"), Version: s.cfg.Version, SetupDone: st == "done",
+				Timezone: s.settings.String("install.timezone")}}, nil
+		})
+
+	huma.Register(api, op("getOverview", http.MethodGet, "/overview", viewer, "Counts for the front page", "System"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body *store.Overview }, error) {
+			o, err := s.store.GetOverview(ctx, s.store.Read())
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			return &struct{ Body *store.Overview }{Body: o}, nil
 		})
 
 	type HealthOutput struct {
