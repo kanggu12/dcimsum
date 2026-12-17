@@ -335,12 +335,14 @@ function SheetImport({ onClose }: { onClose: () => void }) {
               )}
             </Field>
           )}
-          <table className="table">
+          {/* Fixed columns, so a long first value is cut with an ellipsis instead of widening the
+              table past the sheet; on a phone the first values give their room to the choices. */}
+          <table className="table table-fixed">
             <thead>
               <tr>
                 <th className="w-[34%]">{t("transfer.columns.field")}</th>
                 <th>{t("transfer.columns.column")}</th>
-                <th className="w-[30%]">{t("transfer.columns.sample")}</th>
+                <th className="hidden w-[30%] sm:table-cell">{t("transfer.columns.sample")}</th>
               </tr>
             </thead>
             <tbody>
@@ -368,7 +370,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
                         }}
                       />
                     </td>
-                    <td className="mono truncate text-ink-2">{c === undefined ? "" : sample(c)}</td>
+                    <td className="mono hidden truncate text-ink-2 sm:table-cell">{c === undefined ? "" : sample(c)}</td>
                   </tr>
                 );
               })}
