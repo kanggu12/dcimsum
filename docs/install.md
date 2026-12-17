@@ -195,6 +195,10 @@ variable. A variable or flag that dcimsum does not know stops the start with a m
 | `--no-collect` | `DCIMSUM_NO_COLLECT` | `false` | Collect from no device, for a copy of a database. |
 | | `DCIMSUM_SECRET_KEY` | | The credentials' key in base64, instead of `secret.key` in the data folder. |
 
+What the server keeps, and for how long, is set on its Settings page or through `PUT /api/v1/settings`. By default it
+deletes the history of collected values after 365 days, the record of collection runs after 90 and the audit log after
+730. Backups are not deleted: old ones stay in `backups/` until you remove them.
+
 ## Behind a reverse proxy
 
 dcimsum serves at the root of its address. The proxy passes everything to it, and the event stream at
