@@ -1,7 +1,243 @@
-// Placeholder until the page is built.
-import type { S } from "../api/client";
-import { PageHead } from "../components/Bits";
+// Settings: the installation's settings as a few tiles, each a summary of its values, and a
+// sheet at the window's edge to change one tile's worth at a time. A wall of every field at once
+// is what this replaces. The tiles come from the server's list of settings, so a setting added
+// there shows up here in its group.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState, type ReactNode } from "react";
+import { Link, Route, Routes, useNavigate, useParams } from "react-router";
+import { api, call, ifMatch, type S } from "../api/client";
+import { ErrorNote, PageHead } from "../components/Bits";
+import { EditSheet, useSave } from "../components/EditSheet";
+import { Combo, Field, Toggle } from "../components/Fields";
+import { useToast } from "../components/Layer";
+import { formatTime, useT, type Vars } from "../i18n";
+
+type Item = S["SettingValue"];
+// The groups in the order a person thinks of them; a group the server adds later comes after.
+const order = ["install", "collect", "retention", "auth"];
+const groupOf = (key: string) => key.split(".")[0] ?? key;
 
 export default function Settings(_: { me: S["Me"] }) {
-  return <PageHead title="Settings" />;
+  return (
+    <Routes>
+      <Route index element={<Tiles />} />
+      <Route path=":group" element={<Tiles />} />
+    </Routes>
+  );
+}
+
+// word is a page word with the server's own text as the fallback, for a setting this page has
+// no words for yet.
+function useWord() {
+  const { t } = useT();
+  return (key: string, fallback: string, vars?: Vars) => {
+    const w = t(key, vars);
+    return w === key ? fallback : w;
+  };
+}
+
+// unit is what a whole-number setting counts, read from its key.
+const unitOf = (key: string) => (key.endsWith("_min") ? "min" : key.endsWith("_days") ? "days" : key.endsWith("_concurrency") ? "at_once" : "");
+
+// show writes a value for people: minutes as hours or days when they divide evenly.
+function useShow() {
+  const { t } = useT();
+  return (s: Item, v: unknown = s.value): string => {
+    if (s.type === "bool") return v ? t("settings.on") : t("settings.off");
+    if (s.type === "string") return String(v ?? "");
+    const n = Number(v);
+    const unit = unitOf(s.key);
+    if (unit === "min") {
+      if (n % 1440 === 0) return t("settings.n_days", { n: n / 1440 });
+      if (n % 60 === 0) return t("settings.n_hours", { n: n / 60 });
+      return t("settings.n_min", { n });
+    }
+    if (unit === "days") return t("settings.n_days", { n });
+    if (unit === "at_once") return t("settings.n_at_once", { n });
+    return String(n);
+  };
+}
+
+function Tiles() {
+  const ctx = useT();
+  const { t } = ctx;
+  const word = useWord();
+  const show = useShow();
+  const nav = useNavigate();
+  const { group } = useParams();
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => call(api.GET("/settings")) });
+  const groups = useMemo(() => {
+    const m = new Map<string, Item[]>();
+    for (const s of settings.data?.items ?? []) m.set(groupOf(s.key), [...(m.get(groupOf(s.key)) ?? []), s]);
+    return [...m.entries()].sort(([a], [b]) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+  }, [settings.data]);
+  if (settings.error) return <ErrorNote error={settings.error} retry={() => settings.refetch()} />;
+  const d = settings.data;
+  if (!d) return null;
+  const changed = d.items.filter((s) => !s.is_default);
+  const last = changed.reduce<string | undefined>((a, s) => (s.updated_at && (!a || s.updated_at > a) ? s.updated_at : a), undefined);
+  const open = groups.find(([g]) => g === group);
+
+  return (
+    <>
+      <PageHead
+        title={t("settings.title")}
+        facts={
+          <>
+            <span>{t("settings.changed", { n: changed.length, total: d.items.length })}</span>
+            {last && <span>{t("settings.last_changed", { when: formatTime(ctx, last) })}</span>}
+          </>
+        }
+      />
+      {/* The last tile spans what is left of its row, so that no row has a hole. */}
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {groups.map(([g, items]) => (
+          <Link
+            key={g}
+            to={`/settings/${g}`}
+            className="panel group flex flex-col px-5 pt-4 pb-5 transition-colors duration-150 hover:border-[var(--line-2)]"
+          >
+            <div className="mb-3 flex items-center gap-3">
+              <h2 className="flex-1">{word(`settings.group.${g}`, g)}</h2>
+              <span className="btn btn-sm">{t("action.edit")}</span>
+            </div>
+            <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5">
+              {items.map((s) => (
+                <div key={s.key} className="contents">
+                  <dt className="min-w-0 truncate text-ink-2">{word(`settings.key.${s.key}`, s.key)}</dt>
+                  <dd className={`text-right whitespace-nowrap ${s.type === "string" ? "" : "mono"} ${s.is_default ? "text-ink-2" : "font-medium"}`}>{show(s)}</dd>
+                </div>
+              ))}
+            </dl>
+          </Link>
+        ))}
+        <Link
+          to="/settings/import"
+          className={`panel flex flex-col px-5 pt-4 pb-5 transition-colors duration-150 hover:border-[var(--line-2)] ${spanLast(groups.length + 1)}`}
+        >
+          <div className="mb-3 flex items-center gap-3">
+            <h2 className="flex-1">{t("settings.group.import")}</h2>
+            <span className="btn btn-sm">{t("settings.import.open")}</span>
+          </div>
+          <p className="text-ink-2">{t("settings.import.body")}</p>
+        </Link>
+      </div>
+      {open && <GroupSheet key={open[0]} group={open[0]} items={open[1]} version={d.version} onClose={() => nav("/settings")} />}
+    </>
+  );
+}
+
+// spanLast is the width of the last of n tiles: what is left of its row, in two columns and in
+// three, so that the grid ends without a hole.
+function spanLast(n: number) {
+  const md = n % 2 === 1 ? "md:col-span-2" : "";
+  const xl = n % 3 === 1 ? "xl:col-span-3" : n % 3 === 2 ? "xl:col-span-2" : "xl:col-span-1";
+  return `${md} ${xl}`;
+}
+
+const zones = () => {
+  const list = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone") ?? [];
+  return ["UTC", ...list.filter((z) => z !== "UTC")].map((z) => ({ value: z, label: z, text: z }));
+};
+
+function GroupSheet({ group, items, version, onClose }: { group: string; items: Item[]; version: number; onClose: () => void }) {
+  const { t } = useT();
+  const word = useWord();
+  const show = useShow();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const start = useMemo(() => Object.fromEntries(items.map((s) => [s.key, s.value])), [items]);
+  const [f, setF] = useState<Record<string, unknown>>(start);
+  const zoneOptions = useMemo(zones, []);
+  const changes = Object.fromEntries(Object.entries(f).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(start[k])));
+  const byKey = new Map(items.map((s) => [s.key, s]));
+  // Limits in minutes read better as hours and days; the others are plain numbers, the unit
+  // being beside the field.
+  const bound = (s: Item, v: unknown) => (unitOf(s.key) === "min" ? show(s, v) : String(v));
+  const state = useSave({
+    version,
+    run: (v) => call(api.PUT("/settings", { body: { values: changes }, headers: ifMatch(v) })),
+    done: () => {
+      toast(t("settings.saved"));
+      qc.invalidateQueries({ queryKey: ["settings"] });
+      qc.invalidateQueries({ queryKey: ["info"] });
+      onClose();
+    },
+    // The server names the setting; the limits are in the list it sent, so the words can say them.
+    words: (key) => {
+      const s = byKey.get(key);
+      if (!s) return undefined;
+      if (key === "install.timezone") return t("settings.error.timezone");
+      if (key === "install.name") return t("settings.error.name");
+      if (s.type === "integer") return t("settings.error.range", { min: bound(s, s.min), max: bound(s, s.max) });
+      return undefined;
+    },
+  });
+  // A number field left empty is not a number; it is held back until it is one.
+  const ready = Object.keys(changes).length > 0 && Object.entries(changes).every(([k, v]) => byKey.get(k)?.type !== "integer" || (typeof v === "number" && Number.isFinite(v)));
+
+  const field = (s: Item): ReactNode => {
+    const label = word(`settings.key.${s.key}`, s.key);
+    const err = state.fe(s.key);
+    if (s.type === "bool") {
+      return (
+        <Field key={s.key} label={label} hint={word(`settings.hint.${s.key}`, s.doc)}>
+          {(id) => <Toggle id={id} checked={!!f[s.key]} onChange={(v) => setF({ ...f, [s.key]: v })} />}
+        </Field>
+      );
+    }
+    if (s.key === "install.timezone") {
+      return (
+        <Field key={s.key} label={label} hint={word(`settings.hint.${s.key}`, s.doc)} error={err}>
+          {(id) => <Combo id={id} value={String(f[s.key] ?? "")} options={zoneOptions} onChange={(v) => setF({ ...f, [s.key]: v })} invalid={!!err} />}
+        </Field>
+      );
+    }
+    if (s.type === "string") {
+      return (
+        <Field key={s.key} label={label} hint={word(`settings.hint.${s.key}`, s.doc)} error={err}>
+          {(id) => <input id={id} className="field" value={String(f[s.key] ?? "")} onChange={(e) => setF({ ...f, [s.key]: e.target.value })} aria-invalid={!!err} />}
+        </Field>
+      );
+    }
+    const unit = unitOf(s.key);
+    const v = f[s.key];
+    return (
+      <Field
+        key={s.key}
+        label={label}
+        hint={t("settings.range", { min: bound(s, s.min), max: bound(s, s.max), def: bound(s, s.default) })}
+        error={err}
+      >
+        {(id) => (
+          <div className="flex items-center gap-2">
+            <input
+              id={id}
+              className="field mono w-[140px]"
+              type="number"
+              min={s.min}
+              max={s.max}
+              value={typeof v === "number" && Number.isFinite(v) ? v : ""}
+              onChange={(e) => setF({ ...f, [s.key]: e.target.value === "" ? NaN : Number(e.target.value) })}
+              aria-invalid={!!err}
+            />
+            {unit && <span className="text-ink-3">{t(`settings.unit.${unit}`)}</span>}
+            {typeof v === "number" && unit === "min" && v >= 60 && <span className="text-ink-3">({show(s, v)})</span>}
+          </div>
+        )}
+      </Field>
+    );
+  };
+
+  return (
+    <EditSheet
+      title={word(`settings.group.${group}`, group)}
+      onClose={onClose}
+      dirty={Object.keys(changes).length > 0}
+      state={state}
+      canSave={ready}
+    >
+      <div className="flex flex-col gap-5">{items.map(field)}</div>
+    </EditSheet>
+  );
 }
