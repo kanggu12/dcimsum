@@ -174,7 +174,7 @@ function AdminStep() {
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       <Field label={t("setup.code")} hint={t("setup.code.hint")} error={fieldError("code")}>
-        {(id) => <input id={id} className="field mono" autoFocus={!codeGiven} autoComplete="off" spellCheck={false} value={f.code} onChange={set("code")} aria-invalid={!!fieldError("code")} />}
+        {(id) => <input id={id} className="field mono" autoFocus={!codeGiven} autoComplete="off" autoCapitalize="off" spellCheck={false} value={f.code} onChange={set("code")} aria-invalid={!!fieldError("code")} />}
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("setup.username")} error={fieldError("username")}>

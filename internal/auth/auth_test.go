@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -101,5 +102,29 @@ func TestLimiter(t *testing.T) {
 	l.Succeed("admin", "10.0.0.1")
 	if l.Wait("admin", "10.0.0.1") != 0 {
 		t.Fatal("a success did not clear the wait")
+	}
+}
+
+// A setup code is five groups of four symbols without look-alikes, and reads the same however a
+// person types it.
+func TestSetupCode(t *testing.T) {
+	seen := map[string]bool{}
+	for range 200 {
+		c := SetupCode()
+		if !regexp.MustCompile(`^[0-9a-hjkmnp-tv-z]{4}(-[0-9a-hjkmnp-tv-z]{4}){4}$`).MatchString(c) {
+			t.Fatalf("code %q", c)
+		}
+		if seen[c] {
+			t.Fatalf("code %q twice", c)
+		}
+		seen[c] = true
+		if NormalizeCode(strings.ToUpper(strings.ReplaceAll(c, "-", " "))) != NormalizeCode(c) {
+			t.Fatalf("typed %q reads differently", c)
+		}
+	}
+	for typed, want := range map[string]string{"OIL0-1": "01101", "ab-cd ef\tgh": "abcdefgh", "": ""} {
+		if got := NormalizeCode(typed); got != want {
+			t.Errorf("NormalizeCode(%q) = %q, want %q", typed, got, want)
+		}
 	}
 }

@@ -167,6 +167,47 @@ func Random(n int) string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
+// codeAlphabet is Crockford's base32 in lower case: digits and letters without i, l, o and u,
+// so that a code read off a console screen and typed on another machine has no look-alikes.
+const codeAlphabet = "0123456789abcdefghjkmnpqrstvwxyz"
+
+// SetupCode is a new code for making the first admin: 20 symbols (100 bits) in groups of four,
+// such as "k7m2-x9qd-4hrt-0bvn-c3ws".
+func SetupCode() string {
+	b := make([]byte, 20)
+	if _, err := rand.Read(b); err != nil {
+		panic("auth: no randomness: " + err.Error())
+	}
+	var s strings.Builder
+	for i, c := range b {
+		if i > 0 && i%4 == 0 {
+			s.WriteByte('-')
+		}
+		// 256 is a multiple of 32, so every symbol is as likely as any other.
+		s.WriteByte(codeAlphabet[c%32])
+	}
+	return s.String()
+}
+
+// NormalizeCode is a setup code as compared: lower case, without the dashes and spaces a person
+// may type or leave out, and with the look-alikes read as Crockford reads them (o as 0, i and l
+// as 1).
+func NormalizeCode(code string) string {
+	var s strings.Builder
+	for _, r := range strings.ToLower(code) {
+		switch r {
+		case '-', ' ', '\t':
+		case 'o':
+			s.WriteByte('0')
+		case 'i', 'l':
+			s.WriteByte('1')
+		default:
+			s.WriteRune(r)
+		}
+	}
+	return s.String()
+}
+
 // HashToken is how a session cookie or token secret is kept: a database copy then signs nobody
 // in. SHA-256 is enough here; these are 256-bit random values, not passwords.
 func HashToken(s string) string {

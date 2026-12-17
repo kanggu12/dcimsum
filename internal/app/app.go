@@ -187,13 +187,13 @@ func setupCode(ctx context.Context, st *store.Store, data string) (string, error
 		return "", nil
 	}
 	if b, err := os.ReadFile(path); err == nil {
-		if c := strings.TrimSpace(string(b)); len(c) >= 16 {
+		if c := strings.TrimSpace(string(b)); len(auth.NormalizeCode(c)) >= 16 {
 			return c, nil
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
-	code := auth.Random(18)
+	code := auth.SetupCode()
 	if err := os.WriteFile(path, []byte(code+"\n"), 0o600); err != nil {
 		return "", fmt.Errorf("writing the setup code: %w", err)
 	}

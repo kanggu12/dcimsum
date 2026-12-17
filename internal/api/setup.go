@@ -114,7 +114,9 @@ func (s *Server) registerSetup(api huma.API) {
 			s.mu.Lock()
 			code := s.setupCode
 			s.mu.Unlock()
-			if code == "" || !auth.SameHash(in.Body.Code, code) {
+			// The code may have been typed off a console: case, dashes and look-alikes do not
+			// count.
+			if code == "" || !auth.SameHash(auth.NormalizeCode(in.Body.Code), auth.NormalizeCode(code)) {
 				st, _ := s.step(ctx, s.store.Read())
 				if st != "admin" {
 					return nil, problem(http.StatusGone, "setup_done", "This installation already has an admin; sign in instead.")

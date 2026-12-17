@@ -34,7 +34,7 @@ type env struct {
 	st  *store.Store
 }
 
-const testCode = "test-setup-code-0123456789"
+const testCode = "k7m2-x9qd-4hrt-0bvn-c3ws"
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
@@ -193,7 +193,8 @@ func TestSetup(t *testing.T) {
 	c.do("POST", "/setup/admin", map[string]any{"code": "guess", "username": "admin", "password": "correct horse battery"}).want(t, 422, "setup_code")
 	// A short password is refused before anything is made.
 	c.do("POST", "/setup/admin", map[string]any{"code": testCode, "username": "admin", "password": "short"}).want(t, 422, "weak")
-	r := c.do("POST", "/setup/admin", map[string]any{"code": testCode, "username": "admin", "password": "correct horse battery"}).want(t, 200)
+	// The code as typed off a console: upper case, spaces for dashes, an O for the zero.
+	r := c.do("POST", "/setup/admin", map[string]any{"code": "K7M2 X9QD 4HRT OBVN C3WS", "username": "admin", "password": "correct horse battery"}).want(t, 200)
 	c.csrf = r.body["csrf"].(string)
 	// The code does not work twice.
 	e.client().do("POST", "/setup/admin", map[string]any{"code": testCode, "username": "evil", "password": "correct horse battery"}).want(t, 410, "setup_done")
