@@ -2,8 +2,12 @@ package importer
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // Every problem is listed at once: a missing site or room stopped the rest of its kind, and
@@ -85,5 +89,65 @@ func TestOneNameTwice(t *testing.T) {
 		if r.Applied || len(r.Problems) != 1 || r.Problems[0].Code != "duplicate" {
 			t.Fatalf("%s: %+v", mode, r.Problems)
 		}
+	}
+}
+
+// An installation with a device mounted over another on purpose, as the API allows, goes into
+// an empty one through its export, and the overlap is kept; a file that overlaps without
+// saying so is still refused.
+func TestForcedMountRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	base := &Document{Format: Format, Version: Version, Sites: []Site{{Name: "S"}}, Rooms: []Room{{Site: "S", Name: "R", WidthMM: 9000, DepthMM: 9000}},
+		Racks:   []Rack{{Site: "S", Room: "R", Name: "K", XMM: ptr(int64(1200)), YMM: ptr(int64(1200))}},
+		Devices: []Device{{Name: "a", Rack: "K", PositionU: ptr(int64(10)), HeightU: ptr(int64(2))}}}
+	if r := run(t, s, base, Options{}); !r.Applied {
+		t.Fatalf("%+v", r.Problems)
+	}
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		rack, err := s.RackIDByName(ctx, tx, "", "", "K")
+		if err != nil {
+			return err
+		}
+		pos := int64(11)
+		_, err = s.CreateDevice(ctx, tx, &model.DeviceInput{Name: "b", Kind: "server", Status: "active", RackID: &rack, PositionU: &pos, HeightU: 1,
+			Face: "front", FullDepth: true, Bay: "full", SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin", CollectEnabled: true, Tags: model.Tags{}}, true)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Through JSON, as a file goes.
+	raw, err := json.Marshal(export(t, s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file Document
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	marked := 0
+	for _, v := range file.Devices {
+		if v.Force {
+			marked++
+		}
+	}
+	if marked != 1 {
+		t.Fatalf("%d devices marked: %s", marked, raw)
+	}
+	other := openStore(t)
+	if r := run(t, other, &file, Options{}); !r.Applied {
+		t.Fatalf("%+v", r.Problems)
+	}
+	// The same file read back where it came from changes nothing.
+	if r := run(t, s, &file, Options{Mode: "update"}); !r.Applied || r.Counts["device"].Updated != 0 {
+		t.Fatalf("%+v %+v", r.Problems, r.Counts["device"])
+	}
+	// Without the mark, the overlap is a problem.
+	for i := range file.Devices {
+		file.Devices[i].Force = false
+	}
+	if r := run(t, openStore(t), &file, Options{}); r.Applied || r.Problems[0].Code != "overlap" {
+		t.Fatalf("%+v", r.Problems)
 	}
 }

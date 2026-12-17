@@ -150,6 +150,9 @@ type Device struct {
 	Face      string `json:"face,omitempty"`
 	FullDepth *bool  `json:"full_depth,omitempty"`
 	Bay       string `json:"bay,omitempty"`
+	// Force mounts the device even where a device before it in the file is: an export says so
+	// of a device that was mounted that way on purpose.
+	Force bool `json:"force,omitempty" doc:"Mount the device even where a device before it in the file is."`
 
 	HostIP        string `json:"host_ip,omitempty"`
 	SSHPort       int64  `json:"ssh_port,omitempty"`

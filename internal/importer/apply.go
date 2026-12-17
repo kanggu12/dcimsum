@@ -943,7 +943,8 @@ func (a *applier) device(v Device) error {
 	}
 	switch {
 	case !exists:
-		if id, err = a.st.CreateDevice(a.ctx, a.tx, &in, false); err != nil {
+		// A device mounted over another on purpose, as the API allows, says so in the file.
+		if id, err = a.st.CreateDevice(a.ctx, a.tx, &in, v.Force); err != nil {
 			return a.fail("device", key, err)
 		}
 		a.count("device").Created++
@@ -959,7 +960,7 @@ func (a *applier) device(v Device) error {
 			return err
 		}
 	default:
-		if err := a.st.UpdateDevice(a.ctx, a.tx, id, before.Version, &in, false); err != nil {
+		if err := a.st.UpdateDevice(a.ctx, a.tx, id, before.Version, &in, v.Force); err != nil {
 			return a.fail("device", key, err)
 		}
 		a.count("device").Updated++

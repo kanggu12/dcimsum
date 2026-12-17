@@ -130,8 +130,22 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	if err != nil {
 		return nil, err
 	}
+	// The devices mounted so far in each rack: a device that takes the space of one before it was
+	// mounted over it on purpose, and is marked so that the file goes back in as it is.
+	mounted := map[int64][]store.Placement{}
 	for _, v := range devices {
-		dev := Device{Name: v.Name, Kind: v.Kind, Status: v.Status, Face: v.Face, Bay: v.Bay, SSHPort: v.SSHPort,
+		force := false
+		if v.RackID != nil && v.PositionU != nil {
+			me := store.Placement{ID: v.ID, PositionU: *v.PositionU, HeightU: v.HeightU, Face: v.Face, FullDepth: v.FullDepth, Bay: v.Bay}
+			for _, other := range mounted[*v.RackID] {
+				if store.Overlaps(me, other) {
+					force = true
+					break
+				}
+			}
+			mounted[*v.RackID] = append(mounted[*v.RackID], me)
+		}
+		dev := Device{Name: v.Name, Force: force, Kind: v.Kind, Status: v.Status, Face: v.Face, Bay: v.Bay, SSHPort: v.SSHPort,
 			BMCProtocol: v.BMCProtocol, BMCTLS: v.BMCTLS, Hostname: v.RecordedHostname, Manufacturer: v.RecordedManufacturer,
 			Model: v.RecordedModel, Serial: v.RecordedSerial, AssetTag: v.AssetTag, Description: v.Description, Tags: v.Tags,
 			PositionU: v.PositionU, CollectIntervalMin: v.CollectIntervalMin, Credentials: own[v.ID]}

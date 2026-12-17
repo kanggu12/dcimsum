@@ -2244,6 +2244,10 @@
           "face": {
             "type": "string"
           },
+          "force": {
+            "description": "Mount the device even where a device before it in the file is.",
+            "type": "boolean"
+          },
           "full_depth": {
             "type": "boolean"
           },
