@@ -165,11 +165,21 @@ func (s *Server) registerAccess(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
+			// The device's own choice before, 0 for none, so that the entry says what it
+			// replaced and the change can be undone from the audit log alone.
+			had, err := s.store.ResolveCredentials(ctx, tx, in.ID)
+			if err != nil {
+				return nil, err
+			}
+			before := int64(0)
+			if r, ok := had[in.Purpose]; ok && r.Via == "device" {
+				before = r.CredentialID
+			}
 			if err := s.store.SetDeviceCredential(ctx, tx, in.ID, in.Purpose, in.Body.CredentialID); err != nil {
 				return nil, err
 			}
 			return &edit{Action: "credential", Entity: "device", ID: in.ID, Summary: d.Name + " " + in.Purpose,
-				After: map[string]int64{in.Purpose: in.Body.CredentialID}}, nil
+				Before: map[string]int64{in.Purpose: before}, After: map[string]int64{in.Purpose: in.Body.CredentialID}}, nil
 		})
 		return nil, err
 	})

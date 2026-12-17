@@ -266,8 +266,15 @@ func (s *Server) registerAuth(api huma.API) {
 			var out SessionOutput
 			err = s.store.Write(ctx, func(tx *sql.Tx) error {
 				c, csrf, err := s.startSession(ctx, tx, u)
+				if err != nil {
+					return err
+				}
 				out.SetCookie, out.Body = c, Me{User: *u, Role: u.Role, Via: "session", CSRF: csrf}
-				return err
+				// A sign-in is in the audit log, by whom and from where, in the same write as the
+				// session. Failed ones go to the server log only: anyone can send them, and the
+				// database is not where a flood of them should go.
+				who := context.WithValue(ctx, principalKey, &auth.Principal{UserID: u.ID, Username: u.Username, Role: u.Role, Via: "session"})
+				return s.audit(who, tx, &edit{Action: "login", Entity: "user", ID: u.ID, Summary: u.Username})
 			})
 			if err != nil {
 				return nil, s.fail(ctx, err)
@@ -285,7 +292,12 @@ func (s *Server) registerAuth(api huma.API) {
 		if p.Via != "session" {
 			return nil, problem(http.StatusBadRequest, "bad_request", "A token is not signed in; revoke it to stop it working.")
 		}
-		err := s.store.Write(ctx, func(tx *sql.Tx) error { return s.store.DeleteSession(ctx, tx, p.SessionHash) })
+		err := s.store.Write(ctx, func(tx *sql.Tx) error {
+			if err := s.store.DeleteSession(ctx, tx, p.SessionHash); err != nil {
+				return err
+			}
+			return s.audit(ctx, tx, &edit{Action: "logout", Entity: "user", ID: p.UserID, Summary: p.Username})
+		})
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}

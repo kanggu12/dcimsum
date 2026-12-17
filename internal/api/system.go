@@ -156,16 +156,22 @@ func (s *Server) registerSystem(api huma.API) {
 	cj := op("cancelJob", http.MethodPost, "/jobs/{id}/cancel", operator, "Stop a running job", "System")
 	cj.DefaultStatus = http.StatusAccepted
 	huma.Register(api, cj, func(ctx context.Context, in *IDInput) (*Empty, error) {
-		if err := s.jobs.Cancel(in.ID); err != nil {
-			if errors.Is(err, jobs.ErrNotRunning) {
-				return nil, problem(http.StatusConflict, "not_running", "The job is not running.")
+		// The cancel itself is audited; the job's end is in the job. The entry is written first
+		// and the job stopped last in the same write, so that a job is not stopped by someone
+		// the audit log does not name: an entry that cannot be written stops nothing, and a
+		// job that is not running leaves no entry.
+		err := s.store.Write(ctx, func(tx *sql.Tx) error {
+			if err := s.audit(ctx, tx, &edit{Action: "cancel", Entity: "job", ID: in.ID, Summary: "job " + itoa(int(in.ID))}); err != nil {
+				return err
 			}
+			return s.jobs.Cancel(in.ID)
+		})
+		if errors.Is(err, jobs.ErrNotRunning) {
+			return nil, problem(http.StatusConflict, "not_running", "The job is not running.")
+		}
+		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
-		// The cancel itself is audited; the job's end is in the job.
-		s.store.Write(ctx, func(tx *sql.Tx) error {
-			return s.audit(ctx, tx, &edit{Action: "cancel", Entity: "job", ID: in.ID, Summary: "job " + itoa(int(in.ID))})
-		})
 		return nil, nil
 	})
 

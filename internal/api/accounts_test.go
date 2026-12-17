@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"net/http/cookiejar"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/model"
 )
 
@@ -223,5 +225,67 @@ func TestCookieSecureOverTLS(t *testing.T) {
 	e.srv.cfg.PublicURL = "https://dcimsum.example"
 	if ck := sessionCookie(e.client().do("POST", "/auth/login", login).want(t, 200)); !strings.Contains(ck, "Secure") {
 		t.Fatalf("behind an https proxy the cookie is not Secure: %q", ck)
+	}
+}
+
+// Signing in and out is in the audit log; a failed sign-in is not (it is in the server log).
+// Picking a device's credential says which it was before.
+func TestAuditOfSignInsAndCredentials(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	c := e.client()
+	c.do("POST", "/auth/login", map[string]any{"username": "admin", "password": "wrong password!"}).want(t, 401)
+	r := c.do("POST", "/auth/login", map[string]any{"username": "admin", "password": "correct horse battery"}).want(t, 200)
+	c.csrf = r.body["csrf"].(string)
+	c.do("POST", "/auth/logout", nil).want(t, 204)
+	var actions []string
+	for _, it := range a.do("GET", "/audit?entity=user", nil).want(t, 200).body["items"].([]any) {
+		actions = append(actions, it.(map[string]any)["action"].(string))
+	}
+	if got := strings.Join(actions, " "); got != "user.logout user.login user.setup" {
+		t.Fatalf("audit of sign-ins: %s", got)
+	}
+	cr := a.do("POST", "/credentials", map[string]any{"name": "one", "kind": "ssh_password", "username": "root", "secret": "pw one is long"}).want(t, 201)
+	cr2 := a.do("POST", "/credentials", map[string]any{"name": "two", "kind": "ssh_password", "username": "root", "secret": "pw two is long"}).want(t, 201)
+	d := a.do("POST", "/devices", map[string]any{"name": "web1", "kind": "server"}).want(t, 201)
+	path := fmt.Sprintf("/devices/%v/credentials/ssh", d.body["id"])
+	a.do("PUT", path, map[string]any{"credential_id": cr.body["id"]}).want(t, 204)
+	a.do("PUT", path, map[string]any{"credential_id": cr2.body["id"]}).want(t, 204)
+	id := a.do("GET", "/audit?limit=1", nil).want(t, 200).body["items"].([]any)[0].(map[string]any)["id"]
+	full := a.do("GET", fmt.Sprintf("/audit/%v", id), nil).want(t, 200)
+	if b, _ := full.body["before"].(map[string]any); b == nil || b["ssh"] != cr.body["id"] {
+		t.Fatalf("the change does not say what was before: %s", full.raw)
+	}
+}
+
+// Stopping a job is in the audit log; a job that is not running is not stopped and leaves no
+// entry.
+func TestCancelJobIsAudited(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	release := make(chan struct{})
+	defer close(release)
+	id, err := e.srv.jobs.Start(context.Background(), jobs.Spec{Kind: "collect", Actor: "test"}, func(ctx context.Context, _ *jobs.Job) (any, error) {
+		select {
+		case <-ctx.Done():
+		case <-release:
+		}
+		return nil, ctx.Err()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/jobs/" + itoa(int(id)) + "/cancel"
+	a.do("POST", path, nil).want(t, 202)
+	entries := a.do("GET", "/audit?entity=job", nil).want(t, 200).body["items"].([]any)
+	if len(entries) != 1 || entries[0].(map[string]any)["action"] != "job.cancel" {
+		t.Fatalf("the audit log after a cancel: %v", entries)
+	}
+	if !eventually(func() bool { return e.srv.jobs.Running() == 0 }) {
+		t.Fatal("the stopped job is still running")
+	}
+	a.do("POST", path, nil).want(t, 409, "not_running")
+	if n := len(a.do("GET", "/audit?entity=job", nil).want(t, 200).body["items"].([]any)); n != 1 {
+		t.Fatalf("a cancel of a job that is not running left %d entries", n)
 	}
 }
