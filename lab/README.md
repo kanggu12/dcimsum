@@ -4,7 +4,8 @@ Pretend equipment for the tests and for trying dcimsum out without a data centre
 Docker on this machine only, on two networks of its own:
 
 - `dcimsum-lab-mgmt`, the management network the dcimsum server is on
-- `dcimsum-lab-internal`, which only the jump host can reach
+- `dcimsum-lab-internal`, which a server on mgmt reaches only through the jump host, and which
+  has no way out of Docker
 
 ```sh
 scripts/lab.sh up     # build and start it, wait until every device is healthy
