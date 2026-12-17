@@ -2,6 +2,7 @@ package importer
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -439,5 +440,74 @@ func TestNetBoxWords(t *testing.T) {
 		if len(c.doc.Cables) != 1 || *c.doc.Cables[0].LengthM != m {
 			t.Fatalf("%s: %s", unit, asJSON(t, c.doc.Cables))
 		}
+	}
+}
+
+// A second read keeps what people drew in dcimsum: a rack moved, turned and given a power budget
+// stays so, its room keeps its tiles, and a rack new to a room goes in a row behind the racks
+// there.
+func TestNetBoxKeepFloor(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	first, _ := readFixture(t)
+	// The first read before Bench rack and its device were added to NetBox.
+	d := first.Document
+	d.Racks = slices.DeleteFunc(d.Racks, func(k Rack) bool { return k.Name == "Bench rack" })
+	d.Devices = slices.DeleteFunc(d.Devices, func(v Device) bool { return v.Rack == "Bench rack" })
+	if res := run(t, s, d, Options{}); !res.Applied {
+		t.Fatalf("%s", asJSON(t, res))
+	}
+	// Someone draws the Akron room: the rack moved, turned, wider, labelled and budgeted, and
+	// the floor in 500 mm tiles.
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		id, err := s.RackIDByName(ctx, tx, "DM-Akron", "Server room", "Comms closet")
+		if err != nil {
+			return err
+		}
+		k, err := s.GetRack(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		in := k.RackInput
+		in.XMM, in.YMM, in.Rotation, in.WidthMM, in.RowLabel, in.PowerBudgetW = 4800, 3000, 90, 800, "A", ptr(int64(5000))
+		if err := s.UpdateRack(ctx, tx, id, k.Version, &in); err != nil {
+			return err
+		}
+		r, err := s.GetRoom(ctx, tx, in.RoomID)
+		if err != nil {
+			return err
+		}
+		room := r.RoomInput
+		room.TileMM = 500
+		return s.UpdateRoom(ctx, tx, r.ID, r.Version, &room)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, _ := readFixture(t)
+	if err := KeepFloor(ctx, s, s.Read(), again.Document); err != nil {
+		t.Fatal(err)
+	}
+	res := run(t, s, again.Document, Options{Mode: "update"})
+	if !res.Applied || res.Counts["rack"].Created != 1 || res.Counts["rack"].Updated != 0 || res.Counts["room"].Updated != 0 {
+		t.Fatalf("%s", asJSON(t, res))
+	}
+	out := export(t, s)
+	for _, k := range out.Racks {
+		switch k.Site + "/" + k.Name {
+		case "DM-Akron/Comms closet":
+			if *k.XMM != 4800 || *k.YMM != 3000 || k.Rotation != 90 || k.WidthMM != 800 || k.RowLabel != "A" || k.PowerBudgetW == nil || *k.PowerBudgetW != 5000 {
+				t.Fatalf("the drawn rack: %+v", k)
+			}
+		case "Grinnells Lab/Bench rack":
+			// The room's other rack stands at 1200,1200 and is 1200 deep: the new one goes a row
+			// behind it, past the aisle.
+			if *k.XMM != 1200 || *k.YMM != 3600 {
+				t.Fatalf("the new rack: %+v", k)
+			}
+		}
+	}
+	if i := slices.IndexFunc(out.Rooms, func(r Room) bool { return r.Name == "Server room" }); out.Rooms[i].TileMM != 500 {
+		t.Fatalf("%+v", out.Rooms[i])
 	}
 }
