@@ -40,13 +40,14 @@ export function useRuns(id: number) {
 
 // Section is one part of a tab: its title on the left on a wide screen, above on a narrow one.
 // Sections follow each other in one panel, a hairline between them. One that ends in a table
-// ends on the table's last rule, so it has 20 px under it: the title's capitals stand about as
-// far from the top, and the words of any other last line as far from the foot.
+// (in its scroller, or in a fact table's frame around that) ends on the table's last rule, so it
+// has 20 px under it: the title's capitals stand about as far from the top, and the words of any
+// other last line as far from the foot.
 export function Section({ title, extra, children, id }: { title: ReactNode; extra?: ReactNode; children: ReactNode; id?: string }) {
   return (
     <section
       id={id}
-      className="border-t border-line px-4 pt-4 pb-4 first:border-t-0 has-[>div:last-child>div:last-child>table:last-child]:pb-5 sm:px-5 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-6"
+      className="border-t border-line px-4 pt-4 pb-4 first:border-t-0 has-[>div:last-child>div:last-child>div:last-child>table:last-child]:pb-5 has-[>div:last-child>div:last-child>table:last-child]:pb-5 sm:px-5 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-6"
     >
       <div className="mb-3 lg:mb-0">
         <h2>{title}</h2>
