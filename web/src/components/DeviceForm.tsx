@@ -58,11 +58,26 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export function DeviceForm({ device, onClose, onSaved }: { device?: S["Device"]; onClose: () => void; onSaved?: (id: number) => void }) {
+// initial fills in some fields of a new device, like the rack and unit picked on a rack's
+// elevation; it is not used when editing a device.
+export function DeviceForm({
+  device,
+  initial,
+  onClose,
+  onSaved,
+}: {
+  device?: S["Device"];
+  initial?: Partial<In>;
+  onClose: () => void;
+  onSaved?: (id: number) => void;
+}) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const [f, setF] = useState<In>(() => (device ? inputOf(device) : blankDevice()));
+  // What the form starts from, so that a new device with fields filled in is not "changed"
+  // until the person changes something.
+  const [start] = useState<In>(() => (device ? inputOf(device) : { ...blankDevice(), ...initial }));
+  const [f, setF] = useState<In>(start);
   const [err, setErr] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
   const [force, setForce] = useState(false);
@@ -70,7 +85,7 @@ export function DeviceForm({ device, onClose, onSaved }: { device?: S["Device"];
   // The version the change is made from; "keep my changes" after a conflict moves it to the
   // newest one, so the next save replaces that.
   const [base, setBase] = useState(device?.version ?? 0);
-  const dirty = JSON.stringify(f) !== JSON.stringify(device ? inputOf(device) : blankDevice());
+  const dirty = JSON.stringify(f) !== JSON.stringify(start);
   const [leaving, setLeaving] = useState(false);
 
   const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) });
