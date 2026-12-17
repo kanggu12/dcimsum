@@ -63,6 +63,9 @@ func (s *Server) loadExample(ctx context.Context) error {
 	if err := json.Unmarshal(s.cfg.Example, &d); err != nil {
 		return fmt.Errorf("the example data: %w", err)
 	}
+	// The example's devices are dcimsum's own, with addresses an admin did not type: said so
+	// to the store, which then needs no admin to confirm them.
+	ctx = store.AsSystem(ctx, "example")
 	// Everything the example creates is recorded by id as it is made, in the same write, so
 	// that "delete the example" later takes exactly that.
 	env := s.importEnv(ctx, "example")

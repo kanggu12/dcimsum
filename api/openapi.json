@@ -732,6 +732,39 @@
         ],
         "type": "object"
       },
+      "ConfirmInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The devices and the versions the admin looked at: a device changed since is not confirmed.",
+            "items": {
+              "$ref": "#/components/schemas/BulkItem"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ConfirmOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Device"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "Credential": {
         "additionalProperties": false,
         "properties": {
@@ -1122,6 +1155,14 @@
           "rack_name": {
             "type": "string"
           },
+          "reach_changed_by": {
+            "description": "Who made the change that waits; empty when none does.",
+            "type": "string"
+          },
+          "reach_unconfirmed": {
+            "description": "Someone who is not an admin changed how the device is reached, and no admin has confirmed it: collection sends the device no credential until one does, with confirmDeviceReach or a change of their own.",
+            "type": "boolean"
+          },
           "recorded_hostname": {
             "maxLength": 255,
             "type": "string"
@@ -1195,6 +1236,8 @@
           }
         },
         "required": [
+          "reach_unconfirmed",
+          "reach_changed_by",
           "role_name",
           "rack_name",
           "room_id",
@@ -7352,6 +7395,56 @@
         ]
       }
     },
+    "/devices/reach/confirm": {
+      "post": {
+        "description": "Needs the admin role. All the devices are confirmed or none; a device at another version than the one named is a version_conflict with it as it is now.",
+        "operationId": "confirmDeviceReach",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Confirm how devices are reached, so that collection sends them credentials again",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
     "/devices/{id}": {
       "delete": {
         "description": "Needs the operator role.",
@@ -7689,7 +7782,7 @@
     },
     "/devices/{id}/credentials/{purpose}": {
       "put": {
-        "description": "Needs the operator role.",
+        "description": "Needs the admin role.",
         "operationId": "setDeviceCredential",
         "parameters": [
           {

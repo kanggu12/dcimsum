@@ -456,6 +456,10 @@ func (s *Store) CreateDevice(ctx context.Context, tx *sql.Tx, in *model.DeviceIn
 	if err != nil {
 		return 0, err
 	}
+	// A new device with an address is a reach chosen now, by whoever ctx says.
+	if err := noteReach(ctx, tx, id, nil, reachOf(in)); err != nil {
+		return 0, err
+	}
 	return id, RecomputeDrift(ctx, tx, id)
 }
 
@@ -467,9 +471,19 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	if err := checkPlacement(ctx, tx, id, in, force); err != nil {
 		return err
 	}
-	err := updateRow(ctx, tx, "devices", id, version, in, func() (any, error) { return s.GetDevice(ctx, tx, id) })
+	// How the device was reached before, to tell whether this write changes it.
+	before, err := storedReach(ctx, tx, id)
 	if err != nil {
 		return err
+	}
+	err = updateRow(ctx, tx, "devices", id, version, in, func() (any, error) { return s.GetDevice(ctx, tx, id) })
+	if err != nil {
+		return err
+	}
+	if before != nil {
+		if err := noteReach(ctx, tx, id, before, reachOf(in)); err != nil {
+			return err
+		}
 	}
 	return RecomputeDrift(ctx, tx, id)
 }

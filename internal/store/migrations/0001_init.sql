@@ -208,6 +208,12 @@ CREATE TABLE devices (
   -- authorities check it (verify), or it is not checked at all (insecure, said per device).
   bmc_tls               TEXT    NOT NULL DEFAULT 'pin' CHECK (bmc_tls IN ('pin', 'verify', 'insecure')),
   bmc_access_path_id    INTEGER REFERENCES access_paths (id) ON DELETE RESTRICT,
+  -- Whoever chooses where a device is reached gets what collection sends there, the secrets of
+  -- the credentials included. A change to the columns above made by someone who is not an
+  -- admin is marked here, with who made it, and collection sends nothing to the device until
+  -- an admin confirms the change.
+  reach_unconfirmed     INTEGER NOT NULL DEFAULT 0 CHECK (reach_unconfirmed IN (0, 1)),
+  reach_changed_by      TEXT    NOT NULL DEFAULT '',
   -- What a person (or an import) says the device is. Collection keeps its own values in facts,
   -- and the two are compared, never merged.
   recorded_hostname     TEXT    NOT NULL DEFAULT '',

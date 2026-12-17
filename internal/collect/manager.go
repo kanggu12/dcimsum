@@ -568,9 +568,23 @@ func (m *Manager) finish(ctx context.Context, runID, device int64, source string
 	}
 }
 
+// unconfirmed is the failure of a run on a device whose way of being reached waits for an
+// admin. It is checked before any credential is opened, and the run is stored with it, on the
+// schedule too: a device that is quietly never collected looks like one that is.
+func unconfirmed(d *model.Device) error {
+	who := d.ReachChangedBy
+	if who == "" {
+		who = "someone who is not an admin"
+	}
+	return Errorf(ReachUnconfirmed, "%s changed how %s is reached, and no admin has confirmed it yet; no credential is sent to it until one does", who, d.Name)
+}
+
 // runSSH collects from a device over SSH.
 func (m *Manager) runSSH(ctx context.Context, d *model.Device, jobID *int64, manual bool) string {
 	start := time.Now()
+	if d.ReachUnconfirmed {
+		return m.refuse(ctx, d, SourceSSH, jobID, start)
+	}
 	t, rerr := m.resolveSSH(ctx, d)
 	if rerr == nil && !manual && m.isPaused(d.ID, t.credential, t.hopCredentials) {
 		return OutcomeSkipped
@@ -612,6 +626,14 @@ func (m *Manager) runBMC(ctx context.Context, d *model.Device, full bool, jobID 
 		return OutcomeSkipped
 	}
 	start := time.Now()
+	if d.ReachUnconfirmed {
+		// Under the protocol asked for; with auto, under Redfish, which auto tries first.
+		source := d.BMCProtocol
+		if source != "redfish" && source != "ipmi" {
+			source = "redfish"
+		}
+		return m.refuse(ctx, d, source, jobID, start)
+	}
 	t, rerr := m.resolveBMC(ctx, d)
 	if rerr == nil && !manual && m.isPaused(d.ID, t.credential, t.hopCredentials) {
 		return OutcomeSkipped
@@ -684,6 +706,18 @@ func (m *Manager) guard(device int64, call func() error) (err error) {
 		}
 	}()
 	return call()
+}
+
+// refuse stores a failed run on a device whose way of being reached waits for an admin, without
+// reaching it.
+func (m *Manager) refuse(ctx context.Context, d *model.Device, source string, jobID *int64, start time.Time) string {
+	runID, err := m.startRun(ctx, d.ID, source, jobID)
+	if err != nil {
+		m.log.Error("opening a run", "device", d.ID, "error", err)
+		return OutcomeFailed
+	}
+	m.finish(ctx, runID, d.ID, source, nil, OutcomeFailed, unconfirmed(d), start, nil)
+	return OutcomeFailed
 }
 
 // sourceOr is a BMC run's source: what the reader said, or Redfish.

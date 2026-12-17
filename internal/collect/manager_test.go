@@ -190,7 +190,9 @@ func (e *env) device(name string, change func(d *model.DeviceInput)) int64 {
 		change(&in)
 	}
 	var id int64
-	e.write(func(tx *sql.Tx) (err error) { id, err = e.s.CreateDevice(e.ctx, tx, &in, false); return })
+	// Made as an admin would make it: its address is confirmed.
+	ctx := store.AsSystem(e.ctx, "test")
+	e.write(func(tx *sql.Tx) (err error) { id, err = e.s.CreateDevice(ctx, tx, &in, false); return })
 	return id
 }
 
@@ -584,6 +586,70 @@ func TestSchedule(t *testing.T) {
 	}
 	if r := e.runs(withBMC); len(r) == 0 || r[0].Source != "redfish" {
 		t.Fatalf("bmc runs %+v", r)
+	}
+}
+
+// A device whose address someone who is not an admin chose is not reached by the schedule, by
+// SSH or by its BMC, and each run is stored with why; once an admin confirms it, it is reached.
+func TestScheduleSkipsUnconfirmedReach(t *testing.T) {
+	e := newEnv(t)
+	now := time.Now()
+	e.m.now = func() time.Time { return now }
+	c := e.cred("ops", "ssh_password", "ops", "none", vault.Secret{Secret: "pw"})
+	b := e.cred("bmc", "bmc", "admin", "none", vault.Secret{Secret: "pw"})
+	e.write(func(tx *sql.Tx) error {
+		if _, err := e.s.CreateCredentialRule(e.ctx, tx, &model.CredentialRuleInput{CredentialID: c, Purpose: "ssh", Match: "all"}); err != nil {
+			return err
+		}
+		_, err := e.s.CreateCredentialRule(e.ctx, tx, &model.CredentialRuleInput{CredentialID: b, Purpose: "bmc", Match: "all"})
+		return err
+	})
+	in := model.DeviceInput{Name: "bait", Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bay: "full",
+		HostIP: ptr("192.0.2.66"), SSHPort: 22, BMCAddress: ptr("192.0.2.67"), BMCProtocol: "auto", BMCTLS: "pin", CollectEnabled: true, Tags: model.Tags{}}
+	var dev int64
+	byOperator := store.WithWriter(e.ctx, store.Writer{Name: "otto"})
+	e.write(func(tx *sql.Tx) (err error) { dev, err = e.s.CreateDevice(byOperator, tx, &in, false); return })
+	e.m.schedule(e.ctx)
+	e.m.wg.Wait()
+	if n := len(e.ssh.calls()); n != 0 {
+		t.Fatalf("the schedule reached an unconfirmed address over SSH %d times", n)
+	}
+	e.bmc.mu.Lock()
+	bmcCalls := len(e.bmc.targets)
+	e.bmc.mu.Unlock()
+	if bmcCalls != 0 {
+		t.Fatalf("the schedule read an unconfirmed BMC %d times", bmcCalls)
+	}
+	runs := e.runs(dev)
+	if len(runs) != 2 {
+		t.Fatalf("runs %+v", runs)
+	}
+	for _, r := range runs {
+		if r.ErrorClass != ReachUnconfirmed || *r.Outcome != OutcomeFailed || !strings.Contains(r.ErrorDetail, "otto") {
+			t.Fatalf("run %+v", r)
+		}
+	}
+	// A write that says nothing of who made it is not trusted either.
+	in.Name, in.HostIP, in.BMCAddress = "nobody", ptr("192.0.2.68"), nil
+	var anon int64
+	e.write(func(tx *sql.Tx) (err error) { anon, err = e.s.CreateDevice(e.ctx, tx, &in, false); return })
+	if d, _ := e.s.GetDevice(e.ctx, e.s.Read(), anon); !d.ReachUnconfirmed {
+		t.Fatalf("a write without a writer is confirmed: %+v", d)
+	}
+	// The admin confirms; the next tick reaches the device both ways.
+	d, _ := e.s.GetDevice(e.ctx, e.s.Read(), dev)
+	if !errors.Is(e.s.Write(e.ctx, func(tx *sql.Tx) error { return e.s.ConfirmReach(e.ctx, tx, dev, d.Version) }), store.ErrNotAdmin) {
+		t.Fatal("a confirmation without an admin was taken")
+	}
+	e.write(func(tx *sql.Tx) error { return e.s.ConfirmReach(store.AsSystem(e.ctx, "test"), tx, dev, d.Version) })
+	now = now.Add(7 * time.Hour)
+	e.m.schedule(e.ctx)
+	e.m.wg.Wait()
+	e.bmc.mu.Lock()
+	bmcCalls = len(e.bmc.targets)
+	e.bmc.mu.Unlock()
+	if len(e.ssh.calls()) != 1 || bmcCalls != 1 {
+		t.Fatalf("after the confirmation: %d SSH, %d BMC", len(e.ssh.calls()), bmcCalls)
 	}
 }
 

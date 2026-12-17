@@ -261,6 +261,9 @@ func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
 		writeProblem(s.api, ctx, problem(http.StatusForbidden, "csrf", "The X-CSRF-Token header is missing or wrong; reload the page."))
 		return
 	}
+	// The store marks a device whose way of being reached someone who is not an admin chose,
+	// whichever operation writes it; it learns who writes from the context.
+	ctx = huma.WithContext(ctx, store.WithWriter(ctx.Context(), store.Writer{Name: p.Actor(), Admin: p.Can(admin)}))
 	next(huma.WithValue(ctx, principalKey, p))
 }
 

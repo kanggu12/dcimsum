@@ -154,7 +154,10 @@ func (s *Server) registerAccess(api huma.API) {
 			CredentialID int64 `json:"credential_id" minimum:"0" doc:"0 goes back to the rules."`
 		}
 	}
-	sc := op("setDeviceCredential", http.MethodPut, "/devices/{id}/credentials/{purpose}", operator, "Choose a device's own credential for a way of collecting", "Access")
+	// Picking a device's credential is for admins: it decides which secret goes to the device's
+	// address, and an operator who could pick one could pick the strongest for a device of
+	// their own.
+	sc := op("setDeviceCredential", http.MethodPut, "/devices/{id}/credentials/{purpose}", admin, "Choose a device's own credential for a way of collecting", "Access")
 	sc.DefaultStatus = http.StatusNoContent
 	huma.Register(api, sc, func(ctx context.Context, in *SetCredInput) (*Empty, error) {
 		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {

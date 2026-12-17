@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -286,6 +287,86 @@ func (s *Server) registerDevices(api huma.API) {
 	})
 
 	s.registerBulk(api)
+	s.registerReach(api)
+}
+
+// registerReach declares the confirmation of how devices are reached. Collection sends the
+// secrets of the credentials to a device's addresses, so a device whose addresses, ports, jump
+// hosts or BMC way someone who is not an admin changed gets nothing until an admin confirms
+// the change here (or makes one of their own).
+func (s *Server) registerReach(api huma.API) {
+	type ConfirmInput struct {
+		Body struct {
+			Items []BulkItem `json:"items" minItems:"1" maxItems:"5000" nullable:"false" doc:"The devices and the versions the admin looked at: a device changed since is not confirmed."`
+		}
+	}
+	type ConfirmOutput struct {
+		Body struct {
+			Items []model.Device `json:"items" nullable:"false"`
+		}
+	}
+	co := op("confirmDeviceReach", http.MethodPost, "/devices/reach/confirm", admin, "Confirm how devices are reached, so that collection sends them credentials again", "Devices")
+	co.Description += " All the devices are confirmed or none; a device at another version than the one named is a version_conflict with it as it is now."
+	huma.Register(api, co, func(ctx context.Context, in *ConfirmInput) (*ConfirmOutput, error) {
+		var out ConfirmOutput
+		out.Body.Items = []model.Device{}
+		var conflicts []LayoutConflict
+		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
+			var before, after []any
+			for _, it := range uniq(in.Body.Items) {
+				b, err := s.store.GetDevice(ctx, tx, it.ID)
+				if err != nil {
+					return nil, err
+				}
+				err = s.store.ConfirmReach(ctx, tx, it.ID, it.Version)
+				var ve *store.VersionError
+				if errors.As(err, &ve) {
+					// Every conflict is gathered, so that the page can show them all at once.
+					conflicts = append(conflicts, LayoutConflict{Entity: "device", ID: it.ID, Current: ve.Current})
+					continue
+				}
+				if err != nil {
+					return nil, err
+				}
+				a, err := s.store.GetDevice(ctx, tx, it.ID)
+				if err != nil {
+					return nil, err
+				}
+				before, after = append(before, b), append(after, a)
+				out.Body.Items = append(out.Body.Items, *a)
+			}
+			if len(conflicts) > 0 {
+				p := problem(http.StatusConflict, "version_conflict", "Someone else changed some of these devices in the meantime. Nothing was confirmed.")
+				p.Current = conflicts
+				return nil, p
+			}
+			return &edit{Action: "reach_confirm", Entity: "device", Summary: deviceNames(out.Body.Items), Before: before, After: after}, nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range out.Body.Items {
+			s.events.Changed("device", d.ID)
+		}
+		return &out, nil
+	})
+}
+
+// deviceNames names devices in an audit summary: how many, and the first few by name.
+func deviceNames(devs []model.Device) string {
+	const shown = 5
+	names := make([]string, 0, shown)
+	for i, d := range devs {
+		if i == shown {
+			break
+		}
+		names = append(names, d.Name)
+	}
+	out := itoa(len(devs)) + " devices: " + strings.Join(names, ", ")
+	if len(devs) > shown {
+		out += " and " + itoa(len(devs)-shown) + " more"
+	}
+	return out
 }
 
 // nonNil makes a nil list an empty one, so that the API sends [] and never null.
