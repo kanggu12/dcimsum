@@ -1,7 +1,290 @@
-// Placeholder until the page is built.
-import type { S } from "../api/client";
-import { PageHead } from "../components/Bits";
+// The audit log: every change, newest first, with who made it. A row opens what the thing was
+// before and after, field by field, with the changed fields marked. The server pages by
+// "entries older than this one", so the list grows with "show older" rather than numbered pages.
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { X } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router";
+import { api, call, type S } from "../api/client";
+import { Empty, ErrorNote, PageHead, entityHref } from "../components/Bits";
+import { Combo, Toggle } from "../components/Fields";
+import { Sheet } from "../components/Layer";
+import { formatTime, useT } from "../i18n";
+
+const LIMIT = 100;
+const entities = [
+  "device",
+  "rack",
+  "room",
+  "room_object",
+  "site",
+  "role",
+  "cable",
+  "prefix",
+  "reservation",
+  "credential",
+  "credential_rule",
+  "access_path",
+  "host_key",
+  "tls_pin",
+  "user",
+  "token",
+  "settings",
+  "job",
+] as const;
+const periods = { "1d": 86_400_000, "7d": 7 * 86_400_000, "30d": 30 * 86_400_000 } as const;
+type Period = keyof typeof periods | "";
+
+// word looks a key up and falls back to the raw value: a kind of change added later still shows.
+function useWord() {
+  const { t } = useT();
+  return (key: string, raw: string) => {
+    const w = t(key);
+    return w === key ? raw : w;
+  };
+}
 
 export default function Audit(_: { me: S["Me"] }) {
-  return <PageHead title="Audit" />;
+  const ctx = useT();
+  const { t } = ctx;
+  const word = useWord();
+  const [params, setParams] = useSearchParams();
+  const [open, setOpen] = useState<S["AuditEntry"] | null>(null);
+  const user = Number(params.get("user")) || 0;
+  const entity = params.get("entity") ?? "";
+  const period = (params.get("period") ?? "") as Period;
+  const update = (k: string, v: string | number) => {
+    const next = new URLSearchParams(params);
+    if (v) next.set(k, String(v));
+    else next.delete(k);
+    setParams(next, { replace: true });
+  };
+
+  const actors = useQuery({ queryKey: ["audit", "actors"], queryFn: () => call(api.GET("/audit/actors")) });
+  const log = useInfiniteQuery({
+    queryKey: ["audit", { user, entity, period }],
+    queryFn: ({ pageParam }) =>
+      call(
+        api.GET("/audit", {
+          params: {
+            query: {
+              user_id: user || undefined,
+              entity: entity || undefined,
+              // The window is counted back from when the page asks, so a refresh moves it along.
+              since: period ? new Date(Date.now() - periods[period]).toISOString() : undefined,
+              before: pageParam || undefined,
+              limit: LIMIT,
+            },
+          },
+        }),
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.items.length === LIMIT ? last.items.at(-1)?.id : undefined),
+    placeholderData: keepPreviousData,
+  });
+  const items = useMemo(() => log.data?.pages.flatMap((p) => p.items) ?? [], [log.data]);
+  const filtered = !!(user || entity || period);
+
+  return (
+    <>
+      <PageHead title={t("audit.title")} facts={log.data && <span>{t(log.hasNextPage ? "audit.shown_more" : "audit.shown", { n: items.length })}</span>} />
+      {/* On a phone two filters share a row and the third fills the next. */}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-[1_1_140px] sm:w-[180px] sm:flex-none">
+          <Combo
+            value={user}
+            onChange={(v) => update("user", v)}
+            options={[{ value: 0, label: t("audit.anyone") }, ...(actors.data?.items ?? []).map((a) => ({ value: a.user_id, label: a.name, text: a.name, hint: a.entries }))]}
+          />
+        </div>
+        <div className="min-w-0 flex-[1_1_140px] sm:w-[180px] sm:flex-none">
+          <Combo
+            value={entity}
+            onChange={(v) => update("entity", v)}
+            options={[{ value: "", label: t("audit.any_thing") }, ...entities.map((e) => ({ value: e as string, label: word(`audit.entity.${e}`, e) }))]}
+          />
+        </div>
+        <div className="min-w-0 flex-[1_1_140px] sm:w-[160px] sm:flex-none">
+          <Combo<Period>
+            value={period}
+            onChange={(v) => update("period", v)}
+            options={[{ value: "" as Period, label: t("audit.any_time") }, ...(Object.keys(periods) as Period[]).map((p) => ({ value: p, label: t(`audit.period.${p}`) }))]}
+          />
+        </div>
+        {filtered && (
+          <button className="btn btn-quiet" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
+            <X size={14} /> {t("devices.clear_filters")}
+          </button>
+        )}
+      </div>
+
+      {log.error ? (
+        <ErrorNote error={log.error} retry={() => log.refetch()} />
+      ) : (
+        <div className="panel overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th className="w-[1%]">{t("audit.col.when")}</th>
+                  <th className="hidden sm:table-cell">{t("audit.col.who")}</th>
+                  <th>{t("audit.col.action")}</th>
+                  <th>{t("audit.col.what")}</th>
+                </tr>
+              </thead>
+              <tbody className={log.isPlaceholderData ? "opacity-60 transition-opacity" : ""}>
+                {items.map((e) => (
+                  <tr key={e.id} className="cursor-default" onClick={() => setOpen(e)} tabIndex={0} onKeyDown={(k) => k.key === "Enter" && setOpen(e)}>
+                    <td className="text-ink-2" title={formatTime(ctx, e.at, "long")}>
+                      {formatTime(ctx, e.at)}
+                    </td>
+                    <td className="hidden max-w-[220px] truncate sm:table-cell">{e.actor || <span className="text-ink-3">{t("audit.system")}</span>}</td>
+                    <td>{actionWord(word, e.action)}</td>
+                    <td className="max-w-[420px] truncate">
+                      <Thing entry={e} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {log.data && items.length === 0 && <Empty title={filtered ? t("audit.none_match") : t("audit.none")} />}
+          </div>
+          {log.hasNextPage && (
+            <div className="flex justify-center border-t border-line px-3 py-2">
+              <button className="btn" disabled={log.isFetchingNextPage} onClick={() => log.fetchNextPage()}>
+                {log.isFetchingNextPage ? t("loading") : t("audit.older")}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {open && <Entry entry={open} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+// actionWord is "Changed" for "device.update": the second half of the action, in words.
+function actionWord(word: (k: string, raw: string) => string, action: string) {
+  const verb = action.split(".").pop() ?? action;
+  return word(`audit.action.${verb}`, verb);
+}
+
+// Thing is the kind of thing and its name, linked to its page when it has one.
+function Thing({ entry }: { entry: S["AuditEntry"] }) {
+  const word = useWord();
+  const href = entry.action.endsWith(".delete") ? undefined : entityHref(entry.entity, entry.entity_id);
+  const kind = word(`audit.entity.${entry.entity}`, entry.entity);
+  // The settings are one thing with no name of its own: the kind alone names it.
+  const alone = entry.entity === "settings" || !entry.summary;
+  const name = alone ? kind : entry.summary;
+  return (
+    <span className="inline-flex items-baseline gap-1.5">
+      {!alone && <span className="text-ink-3">{kind}</span>}
+      {href ? (
+        <Link to={href} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
+          {name}
+        </Link>
+      ) : (
+        <span className="font-medium">{name}</span>
+      )}
+    </span>
+  );
+}
+
+// flatten turns a thing into "field: value" pairs, nested objects as "a.port"; lists stay whole,
+// as one value, since a list that changed is read as a whole.
+function flatten(v: unknown, prefix = "", out: Record<string, unknown> = {}): Record<string, unknown> {
+  if (v && typeof v === "object" && !Array.isArray(v)) {
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) flatten(x, prefix ? `${prefix}.${k}` : k, out);
+  } else if (prefix) out[prefix] = v;
+  return out;
+}
+
+// Fields every row has that change with every save; they are shown only with everything else.
+const bookkeeping = new Set(["version", "updated_at", "created_at"]);
+
+function Entry({ entry, onClose }: { entry: S["AuditEntry"]; onClose: () => void }) {
+  const ctx = useT();
+  const { t } = ctx;
+  const word = useWord();
+  const [all, setAll] = useState(false);
+  const before = flatten(entry.before);
+  const after = flatten(entry.after);
+  const has = { before: entry.before != null, after: entry.after != null };
+  const rows = [...new Set([...Object.keys(before), ...Object.keys(after)])].map((k) => ({
+    k,
+    b: before[k],
+    a: after[k],
+    changed: has.before && has.after ? JSON.stringify(before[k]) !== JSON.stringify(after[k]) : true,
+  }));
+  const shown = rows.filter((r) => all || (r.changed && !bookkeeping.has(r.k)));
+  const hidden = rows.length - shown.length;
+  const href = entry.action.endsWith(".delete") ? undefined : entityHref(entry.entity, entry.entity_id);
+  const meta: [string, ReactNode][] = [
+    [t("audit.col.when"), formatTime(ctx, entry.at, "long")],
+    [t("audit.col.who"), entry.actor || t("audit.system")],
+    [t("audit.ip"), entry.ip && <span className="mono">{entry.ip}</span>],
+    [t("audit.request"), entry.request_id && <span className="mono">{entry.request_id}</span>],
+  ];
+  return (
+    <Sheet
+      title={`${actionWord(word, entry.action)}: ${entry.summary}`}
+      subtitle={word(`audit.entity.${entry.entity}`, entry.entity)}
+      onClose={onClose}
+      width={600}
+      footer={
+        href && (
+          <Link to={href} className="btn" onClick={onClose}>
+            {t("audit.open")}
+          </Link>
+        )
+      }
+    >
+      <dl className="grid grid-cols-[minmax(100px,auto)_1fr] gap-x-4 gap-y-2">
+        {meta
+          .filter(([, v]) => v)
+          .map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-ink-3">{k}</dt>
+              <dd className="min-w-0 break-words">{v}</dd>
+            </div>
+          ))}
+      </dl>
+      {rows.length > 0 && (
+        <section className="mt-5 border-t border-line pt-4">
+          <div className="mb-3 flex items-center gap-3">
+            <h2 className="flex-1">{has.before && has.after ? t("audit.changes") : has.after ? t("audit.created_with") : t("audit.deleted_with")}</h2>
+            {(hidden > 0 || all) && <Toggle checked={all} onChange={setAll} label={t("audit.show_all")} />}
+          </div>
+          <div className="grid grid-cols-[minmax(110px,auto)_1fr_1fr] text-[13px]">
+            <div className="border-b border-line pb-1.5 text-ink-3">{t("audit.col.field")}</div>
+            <div className="border-b border-line pb-1.5 text-ink-3">{has.before ? t("audit.before") : ""}</div>
+            <div className="border-b border-line pb-1.5 text-ink-3">{has.after ? t("audit.after") : ""}</div>
+            {shown.map((r) => (
+              <div key={r.k} className="contents">
+                <div className={`flex items-start gap-2 border-b border-line py-1.5 pr-3 ${r.changed ? "font-medium" : "text-ink-3"}`}>
+                  {has.before && has.after && <span className={`dot mt-1.5 ${r.changed && !bookkeeping.has(r.k) ? "dot-warn" : "opacity-0"}`} />}
+                  <span className="mono break-all">{r.k}</span>
+                </div>
+                <div className={`border-b border-line py-1.5 pr-3 ${has.after && r.changed ? "text-ink-3 line-through decoration-[var(--line-2)]" : r.changed ? "" : "text-ink-3"}`}>
+                  {has.before && <Value v={r.b} />}
+                </div>
+                <div className={`border-b border-line py-1.5 ${r.changed ? "" : "text-ink-3"}`}>{has.after && <Value v={r.a} />}</div>
+              </div>
+            ))}
+          </div>
+          {shown.length === 0 && <p className="mt-3 text-ink-3">{t("audit.no_field_changes")}</p>}
+        </section>
+      )}
+    </Sheet>
+  );
+}
+
+// Value is one field's value: text as it is, the rest as JSON, empty as a quiet word.
+function Value({ v }: { v: unknown }) {
+  const { t } = useT();
+  if (v === null || v === undefined || v === "") return <span className="text-ink-3 no-underline">{t("audit.empty")}</span>;
+  if (typeof v === "boolean") return <span>{v ? t("yes") : t("no")}</span>;
+  const text = typeof v === "string" ? v : JSON.stringify(v);
+  return <span className="mono break-all whitespace-pre-wrap">{text}</span>;
 }
