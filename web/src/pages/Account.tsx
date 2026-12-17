@@ -36,7 +36,7 @@ export default function Account({ me }: { me: S["Me"] }) {
 function Profile({ me }: { me: S["Me"] }) {
   return (
     // Two panels side by side on a wide screen, the same height; one above the other below.
-    <div className="grid items-stretch gap-3 lg:grid-cols-2">
+    <div className="grid items-stretch gap-4 lg:grid-cols-2">
       <Prefs me={me} />
       <Password me={me} />
     </div>

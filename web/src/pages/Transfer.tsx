@@ -27,7 +27,8 @@ export default function Transfer({ me }: { me: S["Me"] }) {
   return (
     <>
       <PageHead title={t("transfer.title")} />
-      <div className="grid gap-3 md:grid-cols-2">
+      {/* 16 px between tiles, as on every page of tiles. */}
+      <div className="grid gap-4 md:grid-cols-2">
         <Tile title={t("transfer.sheet.title")} body={t("transfer.sheet.body")}>
           <button className="btn btn-primary" onClick={() => setOpen("sheet")}>
             <FileUp size={15} />
