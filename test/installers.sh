@@ -129,4 +129,20 @@ done
 PATH="$work/fake:$PATH" FAKE_OS=FreeBSD FAKE_MACHINE=amd64 sh "$inst/linux-installer.sh" >"$work/out" 2>&1 && fail "FreeBSD was taken"
 grep -q "no release for FreeBSD" "$work/out" || fail "FreeBSD: $(cat "$work/out")"
 echo "ok   picks the archive of each system and machine, arm64 under Rosetta too"
+
+# 7. A download cut short runs nothing: cut anywhere before its last line, the script starts no
+# download and makes no folder. Before, a cut after the first steps ran those steps.
+size=$(wc -c <"$inst/linux-installer.sh")
+last=$((size - $(tail -n 1 "$inst/linux-installer.sh" | wc -c)))
+n=100
+while [ "$n" -le "$last" ]; do
+  head -c "$n" "$inst/linux-installer.sh" | DCIMSUM_BASE_URL=$base DCIMSUM_BIN_DIR="$work/cut" sh >"$work/out" 2>&1 || true
+  if grep -q downloading "$work/out" || [ -e "$work/cut" ]; then
+    fail "the script cut at byte $n of $size ran: $(cat "$work/out")"
+  fi
+  # Every 89 bytes, and the last byte before the line that runs it.
+  if [ "$n" -lt "$last" ] && [ $((n + 89)) -gt "$last" ]; then n=$last; else n=$((n + 89)); fi
+done
+echo "ok   a script cut short runs nothing"
+
 echo "installers: all passed for $v"
