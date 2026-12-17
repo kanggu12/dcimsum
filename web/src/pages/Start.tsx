@@ -9,7 +9,8 @@ import { Combo, Field } from "../components/Fields";
 import { Logo } from "../components/Logo";
 import { useT, type Locale } from "../i18n";
 
-function Card({ title, children, wide }: { title: ReactNode; children: ReactNode; wide?: boolean }) {
+// foot is a line under the card, outside it: a note about the form rather than part of it.
+function Card({ title, children, wide, foot }: { title: ReactNode; children: ReactNode; wide?: boolean; foot?: ReactNode }) {
   return (
     <div className="grid min-h-dvh place-items-center px-4 py-10">
       <div className={`w-full ${wide ? "max-w-[560px]" : "max-w-[380px]"}`}>
@@ -17,10 +18,13 @@ function Card({ title, children, wide }: { title: ReactNode; children: ReactNode
           <Logo size={28} />
           <span className="text-[20px] font-semibold tracking-tight">dcimsum</span>
         </div>
-        <div className="panel px-6 py-6" style={{ boxShadow: "var(--shadow)" }}>
+        {/* The heading's capitals stand 24 px in, as the sides and the button's foot do: its
+            line has some 8 px over the capitals. */}
+        <div className="panel px-6 pt-4 pb-6" style={{ boxShadow: "var(--shadow)" }}>
           <h1 className="mb-5">{title}</h1>
           {children}
         </div>
+        {foot && <div className="mt-4 px-6 text-center text-xs text-ink-3">{foot}</div>}
       </div>
     </div>
   );
@@ -60,7 +64,7 @@ export function Login() {
     }
   };
   return (
-    <Card title={t("login.title")}>
+    <Card title={t("login.title")} foot={t("login.reset", { cmd: "dcimsum admin reset-password" })}>
       <form onSubmit={submit} className="flex flex-col gap-4">
         <Field label={t("login.username")}>
           {(id) => <input id={id} className="field" autoComplete="username" autoFocus value={username} onChange={(e) => setUsername(e.target.value)} />}
@@ -76,10 +80,9 @@ export function Login() {
             {error}
           </div>
         )}
-        <button className="btn btn-primary mt-1 h-9" disabled={busy || !username || !password}>
+        <button className="btn btn-primary mt-1" disabled={busy || !username || !password}>
           {t("login.submit")}
         </button>
-        <p className="text-xs text-ink-3">{t("login.reset", { cmd: "dcimsum admin reset-password" })}</p>
       </form>
     </Card>
   );
@@ -205,7 +208,7 @@ function AdminStep() {
       </div>
       {general && <div className="text-bad">{general}</div>}
       <div className="mt-1 flex justify-end">
-        <button className="btn btn-primary h-9" disabled={busy || !f.code || !f.username || f.password.length < 10 || f.password !== f.password2}>
+        <button className="btn btn-primary" disabled={busy || !f.code || !f.username || f.password.length < 10 || f.password !== f.password2}>
           {t("setup.create_admin")}
         </button>
       </div>
@@ -249,7 +252,7 @@ function InstallStep() {
       </Field>
       {error && <div className="text-bad">{error}</div>}
       <div className="mt-1 flex justify-end">
-        <button className="btn btn-primary h-9" disabled={busy}>
+        <button className="btn btn-primary" disabled={busy}>
           {t("action.next")}
         </button>
       </div>
@@ -304,7 +307,7 @@ function StartStep({ example }: { example: boolean }) {
       </div>
       {error && <div className="text-bad">{error}</div>}
       <div className="mt-1 flex justify-end">
-        <button className="btn btn-primary h-9" disabled={busy} onClick={finish} autoFocus>
+        <button className="btn btn-primary" disabled={busy} onClick={finish} autoFocus>
           {t("setup.finish")}
         </button>
       </div>
