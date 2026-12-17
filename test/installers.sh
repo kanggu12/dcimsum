@@ -194,8 +194,9 @@ quick_start() {
   done
   wait "$qpid" || true
   grep -q '/setup?code=' "$q/out" || fail "the quick start as $user ($shell) did not start dcimsum: $(cat "$q/out")"
-  # A new terminal. One logged in reads ~/.profile, or ~/.zshenv for zsh; one opened on a
-  # desktop, which has the PATH the desktop started with, reads ~/.bashrc or ~/.zshenv.
+  # A new terminal. One logged in reads ~/.profile, or ~/.zshenv and ~/.zprofile for zsh (where
+  # Alpine's /etc/zsh/zprofile sets PATH anew in between); one opened on a desktop, which has
+  # the PATH the desktop started with, reads ~/.bashrc or ~/.zshenv.
   found=$(as_root su -l "$user" -c 'command -v dcimsum' 2>&1) || true
   case $found in */.local/bin/dcimsum) ;; *) fail "a new login of $user ($shell) does not find dcimsum: $found" ;; esac
   case $shell in
@@ -208,10 +209,39 @@ quick_start() {
   # Run again, the script adds no second line.
   as_root su -l "$user" -c "DCIMSUM_BASE_URL=$base sh $q/linux-installer.sh" >"$q/out" 2>&1 || fail "the second install as $user: $(cat "$q/out")"
   # shellcheck disable=SC2016 # expanded by the user's shell
-  lines=$(as_root su -l "$user" -c 'cat ~/.profile ~/.bashrc ~/.zshenv 2>/dev/null | grep -c "^# dcimsum\$"') || true
-  case $shell in */bash | */zsh) want=2 ;; *) want=1 ;; esac
+  lines=$(as_root su -l "$user" -c 'cat ~/.profile ~/.bash_profile ~/.bashrc ~/.zshenv ~/.zprofile 2>/dev/null | grep -c "^# dcimsum\$"') || true
+  case $shell in */bash) want=2 ;; */zsh) want=3 ;; *) want=1 ;; esac
   [ "$lines" = "$want" ] || fail "after a second install $user ($shell) has $lines PATH lines, not $want"
   echo "ok   the README's quick start as a new user with $shell, and a new terminal after"
+}
+# fish and csh read none of the sh files: the script writes their own, and says the command
+# for the terminal open now in their words. The README's export line is for sh-like shells.
+other_shell() {
+  user=$1
+  shell=$2
+  if command -v useradd >/dev/null 2>&1; then
+    as_root useradd -m -s "$shell" "$user"
+  else
+    as_root adduser -D -s "$shell" "$user"
+  fi
+  q=$work/$user
+  mkdir "$q"
+  # The user cannot read root's folders: the script goes where the user can. env sets the
+  # variable, since csh has no VAR=value before a command.
+  cp "$inst/linux-installer.sh" "$q/"
+  chmod -R a+rX "$work"
+  as_root su -l "$user" -c "env DCIMSUM_BASE_URL=$base sh $q/linux-installer.sh" >"$q/out" 2>&1 || fail "the install as $user ($shell): $(cat "$q/out")"
+  case $shell in
+    */fish) now='export PATH=' conf=.config/fish/conf.d/dcimsum.fish find='command -v dcimsum' ;;
+    *) now='setenv PATH ' conf=.cshrc find='which dcimsum' ;;
+  esac
+  grep -q "^in this terminal, first: $now" "$q/out" || fail "the install as $user ($shell) does not say how to use it now: $(cat "$q/out")"
+  found=$(as_root su -l "$user" -c "$find" 2>&1) || true
+  case $found in */.local/bin/dcimsum) ;; *) fail "a new login of $user ($shell) does not find dcimsum: $found" ;; esac
+  as_root su -l "$user" -c "env DCIMSUM_BASE_URL=$base sh $q/linux-installer.sh" >"$q/out" 2>&1 || fail "the second install as $user: $(cat "$q/out")"
+  lines=$(as_root grep -c '^# dcimsum$' "$(eval echo "~$user")/$conf") || true
+  [ "$lines" = 1 ] || fail "after a second install $user ($shell) has $lines PATH lines in ~/$conf, not 1"
+  echo "ok   a new terminal of a user with $shell finds dcimsum"
 }
 readme=$(cd "$(dirname "$0")/.." && pwd)/README.md
 # The dcimsum the first install put in /usr/local/bin, when it ran as root, goes: the user's
@@ -225,5 +255,9 @@ else
   if command -v useradd >/dev/null 2>&1; then quick_start dcimsum-qs-bash /bin/bash; else quick_start dcimsum-qs-sh /bin/sh; fi
   zsh=$(command -v zsh || true)
   if [ -n "$zsh" ]; then quick_start dcimsum-qs-zsh "$zsh"; else echo "skip the quick start with zsh (not installed)"; fi
+  for s in fish tcsh; do
+    p=$(command -v "$s" || true)
+    if [ -n "$p" ]; then other_shell "dcimsum-qs-$s" "$p"; else echo "skip a new terminal with $s (not installed)"; fi
+  done
 fi
 echo "installers: all passed for $v"

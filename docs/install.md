@@ -29,8 +29,11 @@ curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-
 The script downloads the archive for the system and the processor, checks it against the release's checksums, and puts
 the binary in `~/.local/bin`, or in `/usr/local/bin` when run as root. It replaces a dcimsum that is there only once
 the new one is downloaded and checked, and leaves it as it was when the disk is full. It starts nothing. When the
-folder is not on the PATH, the script adds it in `~/.profile` and in `~/.bashrc` or `~/.zshenv`, for terminals opened
-from now on; in the terminal it ran in, `export PATH="$HOME/.local/bin:$PATH"` does it.
+folder is not on the PATH, the script adds it for terminals opened from now on, in the start-up files of the user's
+shell: `~/.profile` (and `~/.bash_profile` when there is one), with `~/.bashrc` for bash, `~/.zshenv` and
+`~/.zprofile` for zsh, `~/.config/fish/conf.d/dcimsum.fish` for fish, `~/.cshrc` or `~/.tcshrc` for csh. Each line
+starts with a `# dcimsum` line above it. In the terminal it ran in, `export PATH="$HOME/.local/bin:$PATH"` does it
+(for csh the script prints it with setenv).
 
 | Variable | What it sets |
 |:---|:---|
@@ -308,8 +311,8 @@ sudo rm -rf /var/lib/dcimsum
 sudo userdel dcimsum
 ```
 
-Without it, remove the binary (`~/.local/bin/dcimsum` or `/usr/local/bin/dcimsum`), the lines the install script added
-to the shells' start-up files, and the data folder. The command line keeps its sign-in in `dcimsum/client.json` in the
+Without it, remove the binary (`~/.local/bin/dcimsum` or `/usr/local/bin/dcimsum`), the lines under `# dcimsum` in the
+shells' start-up files named in [Linux and macOS](#linux-and-macos), and the data folder. The command line keeps its sign-in in `dcimsum/client.json` in the
 user's configuration folder (`~/.config` on Linux, `~/Library/Application Support` on macOS, `%APPDATA%` on
 Windows); `dcimsum logout` revokes the token and removes it.
 
