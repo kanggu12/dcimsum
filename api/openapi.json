@@ -713,7 +713,7 @@
             "type": "array"
           },
           "sources": {
-            "description": "What to collect; both when empty.",
+            "description": "The ways to collect, tried on every device named. Left out, each device is read the ways it has: over SSH when it has a host address, from its BMC when it has a BMC address.",
             "items": {
               "enum": [
                 "ssh",

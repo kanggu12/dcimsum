@@ -258,7 +258,7 @@ func (s *Server) registerDevices(api huma.API) {
 	type CollectInput struct {
 		Body struct {
 			DeviceIDs []int64  `json:"device_ids" minItems:"1" maxItems:"10000" nullable:"false"`
-			Sources   []string `json:"sources,omitempty" enum:"ssh,bmc" doc:"What to collect; both when empty."`
+			Sources   []string `json:"sources,omitempty" enum:"ssh,bmc" doc:"The ways to collect, tried on every device named. Left out, each device is read the ways it has: over SSH when it has a host address, from its BMC when it has a BMC address."`
 		}
 	}
 	type JobStarted struct {
@@ -272,12 +272,10 @@ func (s *Server) registerDevices(api huma.API) {
 		if s.collect == nil {
 			return nil, problem(http.StatusServiceUnavailable, "stopping", "Collection is not running in this server.")
 		}
-		sources := in.Body.Sources
-		if len(sources) == 0 {
-			sources = []string{"ssh", "bmc"}
-		}
+		// No sources is passed on as none: the manager then reads each device only the ways it
+		// has, where naming both would fail a run for every way a device does not have.
 		p := principal(ctx)
-		id, err := s.collect.CollectNow(ctx, uniq(in.Body.DeviceIDs), uniq(sources), &p.UserID, p.Actor())
+		id, err := s.collect.CollectNow(ctx, uniq(in.Body.DeviceIDs), uniq(in.Body.Sources), &p.UserID, p.Actor())
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
