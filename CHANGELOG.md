@@ -28,7 +28,8 @@ reads from the devices themselves what each one is.
   dcimsum file.
 - Users with the roles viewer, operator and admin, API tokens, and an audit log of every change.
 - A first run in the browser with a setup link that the start prints, and an example installation to try.
-- `dcimsum backup` while the server runs, `dcimsum admin reset-password`, and commands that talk to a server: `login`,
-  `devices`, `collect`, `export`, `import`, `import-netbox`.
+- The history of every value collected, kept as it changed.
+- `dcimsum backup` while the server runs, `dcimsum admin reset-password` and `admin forget-secrets`, and commands that
+  talk to a server: `login`, `devices`, `collect`, `export`, `import`, `import-netbox`, `remove-example`.
 - The web pages in English and Korean, with fonts built in, for a server room without internet access.
 - Release archives for Linux, macOS and Windows on x64 and arm64, install scripts, and a container image for Linux.
