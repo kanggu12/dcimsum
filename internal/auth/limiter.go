@@ -10,21 +10,77 @@ import (
 // the next try has to wait twice as long, from one second up to fifteen minutes. A success clears
 // it. Keyed by both, so that someone guessing at one account from one place does not lock that
 // account for its owner elsewhere.
+//
+// It keeps at most maxEntries entries, and every call costs the same however many there are:
+// made-up usernames are free to send, and the limiter once kept one entry for each of them for a
+// day and, past 10,000, walked all of them on every failure while holding the lock every sign-in
+// waits on (200,000 names took three minutes).
 type Limiter struct {
 	mu    sync.Mutex
 	tries map[string]*tries
+	// free and held list the entries by their last failure, the oldest first: held are those
+	// whose last failure made them wait, free the others. When the map is full the oldest free
+	// entry goes first, so that a flood of made-up names pushes out its own entries and not the
+	// wait of an account someone is guessing at.
+	free, held list
+	// swept is when entries quiet for a day were last forgotten.
+	swept time.Time
 	now   func() time.Time
+	max   int
 }
 
+// maxEntries caps the limiter's memory: about 200 bytes an entry, 10 MiB in all.
+const maxEntries = 50000
+
+// sweepEvery is how often entries quiet for a day are looked for.
+const sweepEvery = time.Minute
+
 type tries struct {
+	key      string
 	failures int
 	until    time.Time
 	last     time.Time
+	// in is the list the entry is on; prev and next are its neighbours there.
+	in         *list
+	prev, next *tries
+}
+
+// list is a doubly linked list of entries, the oldest first.
+type list struct{ oldest, newest *tries }
+
+// push adds t at the newest end.
+func (l *list) push(t *tries) {
+	t.in, t.prev, t.next = l, l.newest, nil
+	if l.newest != nil {
+		l.newest.next = t
+	} else {
+		l.oldest = t
+	}
+	l.newest = t
+}
+
+// remove takes t off the list it is on.
+func (t *tries) remove() {
+	l := t.in
+	if l == nil {
+		return
+	}
+	if t.prev != nil {
+		t.prev.next = t.next
+	} else {
+		l.oldest = t.next
+	}
+	if t.next != nil {
+		t.next.prev = t.prev
+	} else {
+		l.newest = t.prev
+	}
+	t.in, t.prev, t.next = nil, nil, nil
 }
 
 // NewLimiter makes a limiter.
 func NewLimiter() *Limiter {
-	return &Limiter{tries: map[string]*tries{}, now: time.Now}
+	return &Limiter{tries: map[string]*tries{}, now: time.Now, max: maxEntries}
 }
 
 // key joins a username and an address.
@@ -48,10 +104,12 @@ func (l *Limiter) Wait(username, ip string) time.Duration {
 func (l *Limiter) Fail(username, ip string) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	now := l.now()
+	l.sweep(now)
 	k := key(username, ip)
 	t, ok := l.tries[k]
 	if !ok {
-		t = &tries{}
+		t = &tries{key: k}
 		l.tries[k] = t
 	}
 	t.failures++
@@ -61,9 +119,21 @@ func (l *Limiter) Fail(username, ip string) time.Duration {
 		wait = time.Second << min(t.failures-3, 10)
 		wait = min(wait, 15*time.Minute)
 	}
-	now := l.now()
 	t.until, t.last = now.Add(wait), now
-	l.sweep(now)
+	// Moved to the newest end of its list, so that each list stays in the order of last failures.
+	t.remove()
+	if wait > 0 {
+		l.held.push(t)
+	} else {
+		l.free.push(t)
+	}
+	for len(l.tries) > l.max {
+		old := l.free.oldest
+		if old == nil {
+			old = l.held.oldest
+		}
+		l.drop(old)
+	}
 	return wait
 }
 
@@ -71,17 +141,28 @@ func (l *Limiter) Fail(username, ip string) time.Duration {
 func (l *Limiter) Succeed(username, ip string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.tries, key(username, ip))
+	if t, ok := l.tries[key(username, ip)]; ok {
+		l.drop(t)
+	}
 }
 
-// sweep forgets entries quiet for a day, so the map does not grow without end.
+// drop forgets an entry.
+func (l *Limiter) drop(t *tries) {
+	t.remove()
+	delete(l.tries, t.key)
+}
+
+// sweep forgets entries quiet for a day, at most once a minute. The lists are in the order of
+// last failures, so it stops at the first entry of each that is younger: it costs what it
+// forgets, not what is kept.
 func (l *Limiter) sweep(now time.Time) {
-	if len(l.tries) < 10000 {
+	if now.Sub(l.swept) < sweepEvery {
 		return
 	}
-	for k, t := range l.tries {
-		if now.Sub(t.last) > 24*time.Hour {
-			delete(l.tries, k)
+	l.swept = now
+	for _, ls := range []*list{&l.free, &l.held} {
+		for ls.oldest != nil && now.Sub(ls.oldest.last) > 24*time.Hour {
+			l.drop(ls.oldest)
 		}
 	}
 }
