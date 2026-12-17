@@ -4,7 +4,7 @@ import { X } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../i18n";
-import { ErrorNote } from "./Bits";
+import { ProblemLine } from "./Bits";
 
 // useEscape calls fn when Escape is pressed, for the top-most layer only.
 const escapeStack: (() => void)[] = [];
@@ -87,15 +87,18 @@ export function Dialog({
   children,
   actions,
   onClose,
+  keep,
 }: {
   title: ReactNode;
   children?: ReactNode;
   actions: ReactNode;
   onClose: () => void;
+  // keep makes a click beside the dialog do nothing: for one that shows something only once.
+  keep?: boolean;
 }) {
   useEscape(onClose);
   return createPortal(
-    <div className="fixed inset-0 z-[60] grid place-items-center bg-[var(--scrim)] p-4 [animation:fade-in_120ms]" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[60] grid place-items-center bg-[var(--scrim)] p-4 [animation:fade-in_120ms]" onMouseDown={keep ? undefined : onClose}>
       <div
         role="alertdialog"
         aria-modal="true"
@@ -136,8 +139,8 @@ export function Confirm({
   const { t } = useT();
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
-  // A refusal (a rack that still has devices: in_use with what is in it) is shown in the
-  // dialog, which stays open so the person sees why and can cancel.
+  // A refusal (still in use, the last admin) is shown in the dialog, with what is in the way,
+  // so the person reads why before choosing what to do next.
   const [error, setError] = useState<unknown>(null);
   const ok = !name || typed.trim() === name;
   const go = async () => {
@@ -170,7 +173,7 @@ export function Confirm({
       {body}
       {error != null && (
         <div className="mt-3">
-          <ErrorNote error={error} />
+          <ProblemLine error={error} />
         </div>
       )}
       {name && (

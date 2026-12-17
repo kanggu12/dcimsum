@@ -105,8 +105,7 @@ export function ErrorNote({ error, retry }: { error: unknown; retry?: () => void
 // Blockers lists what is in the way, each a link to it.
 export function Blockers({ blockers }: { blockers: { entity: string; id: number; name: string }[] }) {
   const { t } = useT();
-  const href = (b: { entity: string; id: number }) =>
-    b.entity === "device" ? `/devices/${b.id}` : b.entity === "rack" ? `/racks/${b.id}` : b.entity === "room" ? `/plan/${b.id}` : undefined;
+  const href = (b: { entity: string; id: number }) => entityHref(b.entity, b.id);
   return (
     <div className="mt-1 text-ink-2">
       {t("error.in_use.blockers")}{" "}
@@ -125,6 +124,56 @@ export function Blockers({ blockers }: { blockers: { entity: string; id: number;
           </span>
         );
       })}
+    </div>
+  );
+}
+
+// entityHref is the page of a thing the server named (in the way of a change, or in the audit
+// log), or nothing for a kind of thing without a page of its own.
+export function entityHref(entity: string, id: number | null | undefined): string | undefined {
+  if (!id) return undefined;
+  switch (entity) {
+    case "device":
+      return `/devices/${id}`;
+    case "rack":
+      return `/racks/${id}`;
+    case "room":
+      return `/plan/${id}`;
+    case "prefix":
+      return `/ip/${id}`;
+    case "cable":
+      return "/cables";
+    case "credential":
+      return "/access/credentials";
+    case "credential_rule":
+      return "/access/rules";
+    case "access_path":
+      return "/access/paths";
+    case "host_key":
+    case "tls_pin":
+      return "/access/keys";
+    case "user":
+      return "/users";
+    case "settings":
+      return "/settings";
+    case "job":
+      return `/jobs/${id}`;
+  }
+  return undefined;
+}
+
+// ProblemLine is an error said in one line, for inside something that already has a frame (a
+// dialog, a sheet), where a framed note would be a box in a box.
+export function ProblemLine({ error }: { error: unknown }) {
+  const text = useProblemText()(error);
+  const blockers = error instanceof ApiError ? error.problem.blockers : undefined;
+  return (
+    <div role="alert" className="flex items-start gap-2.5">
+      <span className="dot dot-bad mt-1.5" />
+      <div className="min-w-0 flex-1 text-ink">
+        {text}
+        {blockers && blockers.length > 0 && <Blockers blockers={blockers} />}
+      </div>
     </div>
   );
 }
