@@ -222,7 +222,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [place, setPlace] = useState<Place | null>(null);
   const next = useRef(1);
   const timer = useRef<number | undefined>(undefined);
-  const probe = useRef<HTMLDivElement>(null);
+  const note = useRef<HTMLDivElement>(null);
   const push = useCallback<Push>((text, tone = "ok", opts) => {
     const t: Toast = { id: next.current++, text, tone, action: opts?.action };
     // A new note takes the place of the one showing, but a failure still showing is not pushed
@@ -247,7 +247,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   // Where the note goes: measured before it is painted, and again when the window or the bar
   // changes (fonts that arrive late make the menu wider).
   const fit = useCallback(() => {
-    const need = probe.current?.offsetWidth ?? 0;
+    // The note's own width, its words on one line: read off the note itself, set to that
+    // width for the moment (a copy of it would be found twice by its words).
+    const el = note.current;
+    let need = 0;
+    if (el) {
+      const was = el.style.width;
+      el.style.width = "max-content";
+      need = el.offsetWidth;
+      el.style.width = was;
+    }
     const bar = slot?.bar.isConnected ? slot.bar : null;
     if (!current || !slot || !bar) {
       if (slot?.bar) delete slot.bar.dataset.toast;
@@ -304,22 +313,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <SlotCtx.Provider value={setSlot}>{children}</SlotCtx.Provider>
       {createPortal(
         <div role="status" aria-live="polite">
-          {current && place && (
+          {/* Before its place is known it is laid out unseen, at its own width, to be measured;
+              that happens before anything is painted. */}
+          {current && (
             <div
               key={current.id}
-              className={`toast toast-row fixed top-0 z-[70] ${place.mode === "full" ? "toast-full" : ""} ${place.mode === "band" ? "toast-band" : ""}`}
-              style={{ left: place.left, width: place.width }}
+              ref={note}
+              className={`toast toast-row fixed top-0 z-[70] ${place?.mode === "full" ? "toast-full" : ""} ${place?.mode === "band" ? "toast-band" : ""} ${place ? "" : "invisible"}`}
+              style={place ? { left: place.left, width: place.width } : { left: 0, width: "max-content" }}
               // A note being read stays while the pointer is on it.
               onMouseEnter={() => window.clearTimeout(timer.current)}
               onMouseLeave={() => arm(current, 2000)}
             >
-              {body(current)}
-            </div>
-          )}
-          {/* The note at its own width, unseen, to find the room it needs. It comes
-              after the note, so that finding the note by its words finds the one in sight. */}
-          {current && (
-            <div ref={probe} aria-hidden className="toast-row invisible fixed top-0 left-0 whitespace-nowrap">
               {body(current)}
             </div>
           )}
