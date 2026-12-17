@@ -121,7 +121,8 @@ func New(s *store.Store, v *vault.Vault, j *jobs.Manager, ev *events.Broker, ssh
 		store: s, vault: v, jobs: j, events: ev, ssh: ssh, bmc: bmc, setting: settings,
 		keys: NewHostKeys(s), pins: NewTLSPins(s), log: slog.Default(),
 		sshLimit: newLimiter(), bmcLimit: newLimiter(),
-		tick: 30 * time.Second, now: time.Now,
+		// Once a minute: the shortest interval is the BMC status read's five minutes.
+		tick: time.Minute, now: time.Now,
 		running: map[runKey]chan struct{}{}, started: map[runKey]time.Time{}, lastFull: map[int64]time.Time{},
 		strikes: map[pair]int{}, paused: map[pair]bool{},
 	}

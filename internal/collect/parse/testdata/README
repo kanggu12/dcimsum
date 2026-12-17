@@ -23,8 +23,9 @@ repositories.
   debian12-sudo.txt    debian:12, as an ordinary user with "ALL=(ALL) ALL" in sudoers;
                        the probe got the password and validated it with sudo -S.
   debian12-user.txt    debian:12, as an ordinary user without sudo.
-  leap156.txt          opensuse/leap:15.6, as root. Its util-linux has no lsblk in the
-                       container image, so the probe fell back to /proc/partitions.
+  leap156.txt          opensuse/leap:15.6, as root. openSUSE ships lsblk in
+                       util-linux-systemd, which was left out, so the probe fell back to
+                       /proc/partitions.
   alpine3.txt          alpine:3 with util-linux, lscpu, iproute2, procps-ng, pciutils,
                        dmidecode, lldpd and chrony, as root.
   alpine3-busybox.txt  alpine:3 with nothing added: busybox's lsblk, ip, ps and netstat.

@@ -32,7 +32,8 @@ const (
 	// DialTimeout is how long a TCP connection may take, straight or through a host.
 	DialTimeout = 10 * time.Second
 	// HandshakeTimeout is how long the SSH handshake and sign-in may take: a server that
-	// accepts the connection and then says nothing must not hold a worker for the whole run.
+	// accepts the connection and then says nothing must not hold a collection slot for the
+	// whole run.
 	HandshakeTimeout = 15 * time.Second
 	// MaxOutput is the most probe output kept. The probe caps each section at 1 MiB; this
 	// bounds the whole against a target that prints without end.
