@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -74,6 +75,21 @@ func server(t *testing.T) string {
 	return ts.URL
 }
 
+// ownConfig points the saved sign-in at a folder of the test, not the user's: HOME for macOS,
+// XDG_CONFIG_HOME for Linux and APPDATA for Windows, each where os.UserConfigDir looks. A run
+// on a person's own machine then leaves their sign-in as it was.
+func ownConfig(t *testing.T) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
+	// A system whose folder is found some other way fails here, before anything is written.
+	if p, err := clientConfigPath(); err != nil || !strings.HasPrefix(p, home+string(filepath.Separator)) {
+		t.Fatalf("the saved sign-in would go to %q (%v), outside %s", p, err, home)
+	}
+}
+
 // cli runs the command line with stdin and gives back what it printed and its exit status.
 func cli(t *testing.T, stdin string, args ...string) (string, string, int) {
 	t.Helper()
@@ -83,10 +99,7 @@ func cli(t *testing.T, stdin string, args ...string) (string, string, int) {
 }
 
 func TestClientCommands(t *testing.T) {
-	// The saved sign-in goes in a folder of this test, not the user's.
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	ownConfig(t)
 	t.Setenv("DCIMSUM_SERVER", "")
 	t.Setenv("DCIMSUM_TOKEN", "")
 	url := server(t)
@@ -101,8 +114,10 @@ func TestClientCommands(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "Signed in as admin (admin)") {
 		t.Fatalf("%d %s %s", code, out, errs)
 	}
+	// The token is for this user only. Windows has no mode bits (Go reports 0666 for a file that
+	// is not read-only); there the user's own AppData keeps it from others.
 	p, _ := clientConfigPath()
-	if fi, err := os.Stat(p); err != nil || fi.Mode().Perm() != 0o600 {
+	if fi, err := os.Stat(p); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
 		t.Fatalf("the saved sign-in: %v %v", fi, err)
 	}
 

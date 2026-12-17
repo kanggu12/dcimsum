@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -14,9 +15,11 @@ func TestSealOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The key file is only for this user.
-	if st, err := os.Stat(path); err != nil || st.Mode().Perm() != 0o600 {
-		t.Fatalf("key file mode %v, %v", st.Mode().Perm(), err)
+	// The key file is only for this user. Windows has no mode bits (Go reports 0666 for a file
+	// that is not read-only); there the access list of the data folder, by default in the
+	// user's own LocalAppData, is what keeps it private.
+	if st, err := os.Stat(path); err != nil || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o600) {
+		t.Fatalf("key file %v, %v", st, err)
 	}
 	sealed, err := v.Seal(7, []byte("hunter2"))
 	if err != nil {

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -11,10 +10,7 @@ import (
 // import-netbox has the server read a NetBox: with problems it stores nothing and says so in its
 // exit status, with --skip-problems the rest goes in beside the example's devices.
 func TestImportNetBoxCommand(t *testing.T) {
-	// The saved sign-in goes in a folder of this test, not the user's.
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	ownConfig(t)
 	t.Setenv("DCIMSUM_SERVER", "")
 	t.Setenv("DCIMSUM_TOKEN", "")
 	t.Setenv("NETBOX_TOKEN", "")
