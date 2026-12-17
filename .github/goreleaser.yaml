@@ -128,6 +128,10 @@ dockers_v2:
 release:
   # The notes come from CHANGELOG.md, written by hand for each release.
   mode: replace
+  # A tag with a suffix, such as v0.2.0-rc.1, is a pre-release on GitHub, not "Latest": the
+  # install scripts and the installers workflow take "Latest" when no release is named, and
+  # leave release candidates out as the image's latest tag does.
+  prerelease: auto
   # The installers travel with the release, each with the release written in, so that the
   # address of one names the release it installs.
   extra_files:
