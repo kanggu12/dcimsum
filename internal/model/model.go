@@ -535,7 +535,7 @@ type FactChange struct {
 type FactMissing struct {
 	DeviceID int64  `db:"device_id" json:"-"`
 	Key      string `db:"key" json:"key"`
-	Reason   string `db:"reason" json:"reason" enum:"needs_root,not_installed,unsupported,error"`
+	Reason   string `db:"reason" json:"reason" enum:"needs_root,not_installed,unsupported,error,forbidden"`
 	Source   string `db:"source" json:"source"`
 	RunID    int64  `db:"run_id" json:"run_id"`
 }

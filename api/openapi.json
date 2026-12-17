@@ -1646,7 +1646,8 @@
               "needs_root",
               "not_installed",
               "unsupported",
-              "error"
+              "error",
+              "forbidden"
             ],
             "type": "string"
           },

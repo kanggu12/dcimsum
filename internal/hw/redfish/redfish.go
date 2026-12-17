@@ -8,6 +8,7 @@ package redfish
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -127,12 +128,19 @@ func (rd *reading) soft(err error, what string, keys ...string) error {
 		return nil
 	}
 	e := classify(err, what)
-	if fatal(e) {
+	reason := "error"
+	switch {
+	case errors.Is(e, errForbidden):
+		// Signed in, and a 403 for this part: the account's role may not read it. The other
+		// parts are read, and the credential is not counted as refused (three refusals pause
+		// the device, and this one would come back at every read).
+		reason = "forbidden"
+	case fatal(e):
 		return e
 	}
 	rd.res.Partial = true
 	for _, k := range keys {
-		rd.res.Missing[k] = "error"
+		rd.res.Missing[k] = reason
 	}
 	rd.c.log.Info("part of a BMC could not be read", "device", rd.c.t.Name, "part", what, "err", e)
 	return nil

@@ -11,7 +11,7 @@ import (
 )
 
 // missingReasons are the reasons a result may give for a fact it could not read.
-var missingReasons = map[string]bool{"needs_root": true, "not_installed": true, "unsupported": true, "error": true}
+var missingReasons = map[string]bool{"needs_root": true, "not_installed": true, "unsupported": true, "error": true, "forbidden": true}
 
 // Words lists the values each word-valued fact and column may take, so that a reader that
 // starts writing "Critical" or "OK" is caught by the tests and not by a page.

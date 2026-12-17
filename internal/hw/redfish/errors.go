@@ -88,10 +88,16 @@ func classify(err error, what string) *collect.Error {
 	return &collect.Error{Class: collect.Protocol, Detail: what, Err: err}
 }
 
+// errForbidden marks a 403: the BMC knows the account and its role may not do this. Once
+// signed in, that is about one resource, not about the credential.
+var errForbidden = errors.New("the account's role may not read this")
+
 // statusError is the failure an HTTP status means.
 func statusError(status int, what string) *collect.Error {
 	switch {
-	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+	case status == http.StatusForbidden:
+		return &collect.Error{Class: collect.AuthFailed, Detail: fmt.Sprintf("%s: the BMC refused the credential (%d)", what, status), Err: errForbidden}
+	case status == http.StatusUnauthorized:
 		return collect.Errorf(collect.AuthFailed, "%s: the BMC refused the credential (%d)", what, status)
 	case status == http.StatusServiceUnavailable || status == http.StatusTooManyRequests:
 		return collect.Errorf(collect.Protocol, "%s: the BMC is busy (%d)", what, status)

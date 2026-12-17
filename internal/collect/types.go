@@ -83,7 +83,7 @@ type Result struct {
 	// Facts are values by key, as the facts catalog names and types them.
 	Facts map[string]any
 	// Missing are the facts that could not be read, with why: needs_root, not_installed,
-	// unsupported or error.
+	// unsupported, error, or forbidden (a BMC account whose role may not read them).
 	Missing map[string]string
 	// Partial says that some sections could not be read at all (a timeout on one command):
 	// facts the run did not report are then kept as they were instead of deleted.

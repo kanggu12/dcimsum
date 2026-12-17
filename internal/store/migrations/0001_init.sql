@@ -418,7 +418,7 @@ CREATE INDEX fact_changes_device ON fact_changes (device_id, at DESC);
 CREATE TABLE fact_missing (
   device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
   key       TEXT    NOT NULL,
-  reason    TEXT    NOT NULL CHECK (reason IN ('needs_root', 'not_installed', 'unsupported', 'error')),
+  reason    TEXT    NOT NULL CHECK (reason IN ('needs_root', 'not_installed', 'unsupported', 'error', 'forbidden')),
   source    TEXT    NOT NULL,
   run_id    INTEGER NOT NULL,
   PRIMARY KEY (device_id, key)

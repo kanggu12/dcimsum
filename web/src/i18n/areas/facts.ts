@@ -17,6 +17,7 @@ export default {
     "missing.not_installed": "Tool not installed",
     "missing.unsupported": "Not supported here",
     "missing.error": "Could not read",
+    "missing.forbidden": "Account may not read it",
     "missing.needs_root.hint": "Allow sudo for the credential to read this.",
 
     "fact.os.hostname": "Hostname",
@@ -260,6 +261,7 @@ export default {
     "missing.not_installed": "도구 없음",
     "missing.unsupported": "지원 안 함",
     "missing.error": "읽지 못함",
+    "missing.forbidden": "계정 권한 없음",
     "missing.needs_root.hint": "자격증명에 sudo를 허용하면 읽습니다.",
 
     "fact.os.hostname": "호스트 이름",
