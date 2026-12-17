@@ -1,0 +1,129 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <img alt="dcimsum" src="docs/assets/logo-light.svg" width="351">
+  </picture>
+</p>
+
+<p align="center">
+  <b>A console for server rooms, in one file.</b><br>
+  Where every machine is, what it is, and whether that is still true.
+</p>
+
+<p align="center">
+  <a href="https://github.com/kanggu12/dcimsum/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/kanggu12/dcimsum/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/kanggu12/dcimsum/releases"><img alt="Release v0.1.0" src="docs/assets/badges/release.svg"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="docs/assets/badges/license.svg"></a>
+  <img alt="Runs on Linux, macOS and Windows" src="docs/assets/badges/runs-on.svg">
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> |
+  <a href="#what-it-does">What it does</a> |
+  <a href="#how-it-works">How it works</a> |
+  <a href="#how-it-compares">How it compares</a> |
+  <a href="#what-it-runs-on">What it runs on</a> |
+  <a href="#documentation">Documentation</a> |
+  <a href="#contributing">Contributing</a>
+</p>
+
+dcimsum keeps the record of a server room: its floor plan, racks, devices, cables and addresses. Then it checks the
+record against the machines. It signs in to the servers over SSH and reads their BMCs, and it shows what was seen
+beside what is written down: the serial that changed when a board was swapped, the cable that goes to another switch
+port, the node that answers on another address. It is one program with its database and its pages inside, and it
+installs nothing on the machines it reads.
+
+## Quick start
+
+Paste the lines for your system: they install dcimsum and start it.
+
+```bash
+# Linux (x64 or arm64)
+curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v0.1.0/dcimsum-0.1.0-linux-installer.sh | sh
+dcimsum serve
+```
+
+```bash
+# macOS (Apple silicon or Intel)
+curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v0.1.0/dcimsum-0.1.0-macos-installer.sh | sh
+dcimsum serve
+```
+
+```powershell
+# Windows (PowerShell)
+irm https://github.com/kanggu12/dcimsum/releases/download/v0.1.0/dcimsum-0.1.0-windows-installer.ps1 | iex
+dcimsum serve
+```
+
+```bash
+# Docker, with the data in a volume
+docker run -d --name dcimsum -p 8740:8740 -v dcimsum-data:/data ghcr.io/kanggu12/dcimsum:0.1.0
+docker logs dcimsum
+```
+
+The first start prints a link with a setup code. Open it, make the admin account, and start empty or with an example
+data centre to look around in. To collect, add a credential and a rule on the Access page, give devices their
+addresses, and press Collect now. The script puts the binary in `/usr/local/bin` as root and in `~/.local/bin`
+otherwise, and prints the whole path when that folder is not on your PATH. [Installing dcimsum](docs/install.md) has
+the archives, a systemd service, a reverse proxy, backups and upgrades.
+
+## What it does
+
+- **The room as it stands.** Sites, rooms drawn to scale on a tile grid, racks in rows, and devices in their units,
+  front or rear, full or half width. The plan is edited by dragging; two people moving the same rack get asked which
+  move to keep.
+- **The record against the machines.** Each device's page puts what is on record beside what was seen: maker, model,
+  serial, hostname, addresses, and for every port the cable on record beside the neighbour LLDP sees. Where they
+  disagree, the device is listed under Drift until one side is fixed.
+- **Collection without agents.** Over SSH it runs one read-only script: hardware, the operating system, disks, GPUs,
+  InfiniBand ports, network addresses and neighbours, listening ports and services. It reads what it can as the
+  account it signs in with, and uses sudo for the rest when the credential says the account has it. BMCs are read over Redfish or IPMI: power, health, power supplies, drives, firmware and
+  the event log. Both go through jump hosts, and the same private address can be two machines behind two of them.
+- **History.** Every change of a value seen is kept with its time, and every edit by a person goes into the audit log.
+- **In and out.** Devices come in from a spreadsheet (CSV or XLSX, with the columns matched on the page), from a
+  dcimsum file, or from a NetBox, read once. The whole record goes out as one JSON file.
+- **People and programs.** Admins, operators and viewers; API tokens for scripts; an HTTP API described in OpenAPI
+  3.1, and a command line that talks to it from any machine.
+
+## How it works
+
+dcimsum is a Go program. It keeps its data in SQLite, in one folder, and serves its pages and its API on one port.
+A scheduler collects from each device on its own interval: every 6 hours over SSH, the BMC's power and health every 5
+minutes and the rest of it once a day, by default. A collection run is a job that the pages follow as it goes. The
+first host key and the first BMC certificate seen at an address are trusted; a different one later stops collection
+from that address until an admin looks. A credential refused three times in a row is not tried again until someone
+collects by hand, so a wrong password cannot lock an account. The secrets of the credentials are encrypted with a key
+kept beside the database, and never come back out of the API.
+
+## How it compares
+
+[NetBox](https://github.com/netbox-community/netbox) models a network's intended state in great depth: circuits,
+VLANs, virtual machines, and plugins for much more. It runs on Python with PostgreSQL and Redis, and leaves discovery
+to other tools on purpose. [openDCIM](https://github.com/opendcim/openDCIM) draws racks, power and cabling, and polls
+switches, power strips and sensors over SNMP; it runs on PHP and MySQL behind a web server. dcimsum covers less of the
+network than NetBox and less of the power than openDCIM. What it adds is reading the servers themselves and holding
+that against the record, with nothing to set up but one program. It can read a NetBox once, to start from what is
+already written down there.
+
+## What it runs on
+
+The server runs on Linux, macOS and Windows, on x64 and arm64, and as a container image for Linux. It collects from
+Linux machines over SSH, any distribution with `/bin/sh`, and from BMCs that speak Redfish or IPMI 2.0. The pages
+need a current Chrome, Edge, Firefox or Safari. To try collection without a data centre, `scripts/lab.sh up` starts
+pretend equipment in Docker: a jump host and BMCs that serve the DMTF's Redfish mockups and an IPMI simulator.
+
+## Documentation
+
+- [Installing dcimsum](docs/install.md): every way to install, run, back up and upgrade it
+- [The lab](lab/README.md): pretend equipment to collect from
+- [Changes](CHANGELOG.md), [security](.github/SECURITY.md), [third-party notices](docs/THIRD_PARTY_NOTICES.md)
+- The API: `dcimsum openapi` prints its description, which the server also serves at `/api/v1/openapi.json`
+
+## Contributing
+
+Bug reports and pull requests are welcome. [CONTRIBUTING.md](.github/CONTRIBUTING.md) says how to build it, run the
+tests and the lab, and where things are in the code.
+
+## License
+
+MIT. The fonts in the pages, Pretendard and JetBrains Mono, are under the SIL Open Font License 1.1.

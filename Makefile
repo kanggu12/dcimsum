@@ -12,7 +12,7 @@ TAGS := lab,ssh,netbox
 # The binary's name on this system: dcimsum.exe on Windows.
 EXE := $(shell go env GOEXE)
 
-.PHONY: build web check fmt tidy vet lint test webcheck throwaway wintest vuln notices snapshot clean
+.PHONY: build web check fmt tidy vet lint test webcheck throwaway wintest vuln notices badges snapshot clean
 
 ## build: the web pages, then the binary with them in it, in dist/
 build: web
@@ -77,6 +77,10 @@ vuln:
 notices:
 	cd web && npm ci --no-audit --no-fund
 	go run ./scripts/notices
+
+## badges: the README's badges and install commands, for the newest release in CHANGELOG.md
+badges:
+	sh scripts/badges.sh
 
 ## snapshot: a local release build in dist/, as the release workflow makes it
 # goreleaser needs a newer Go than dcimsum may. Run with go run, it would pass that Go on to the
