@@ -1,0 +1,1144 @@
+package importer
+
+// Reading a NetBox: one read of its REST API (NetBox 4.x), turned into a dcimsum file. It is not a
+// sync. What NetBox records is taken in once; collection then shows where the record and the
+// devices disagree.
+//
+// How NetBox's objects become dcimsum's:
+//
+//   - A site is a site, with its description.
+//   - A location is a room of its site, named after the location. When two locations of a site
+//     have the same name (under other parents), the room is named by its path, "Floor 1 / Hall".
+//     A site's racks with no location go to the room of the site's location when the site has
+//     exactly one, and else to a room called "Main room", which is made for them.
+//   - A rack is a rack, with its units, status, description and tags. NetBox does not say where a
+//     rack stands or how big it is on the floor, so the file leaves both out: the import puts a
+//     new rack in rows of ten behind the room's racks, in the order people number them, at the
+//     common size, and leaves a rack there already where it is. Rooms come without a size, so a
+//     new one grows to hold its racks and one there already keeps its own. Rack status: reserved
+//     is planned, available is active, deprecated is decommissioning.
+//   - A device role is a role, its colour written #rrggbb.
+//   - A device is a device: name, role, status, rack and unit, face, the manufacturer and model of
+//     its device type, serial, asset tag, description and tags. The primary IPv4 address (else
+//     the primary IPv6 one), without its prefix length, is the host address; the out-of-band
+//     address is the BMC's. Status inventory is staged; the others have the same names. The kind
+//     is guessed from the role's slug, then the device type's: switch and router are switch, pdu
+//     is pdu, patch is patch_panel, storage, nas and san are storage, anything else is server.
+//     The height and full depth come from the device type.
+//   - Units: NetBox counts a rack's units from its starting unit and in halves; dcimsum counts
+//     whole units from 1. A device takes every whole unit its NetBox space touches: 2.5 to 3.0 is
+//     unit 2, one unit high. Each such change is a note.
+//   - A cable is a cable only when each end is one interface, front port or rear port of a device.
+//     Type: cat* and mrj21-trunk are copper, mmf* and smf* fiber, dac-active and dac-passive dac,
+//     aoc aoc, power power, the rest (coaxial, rg-*, lmr-*, usb) other; no type is copper. NetBox
+//     4.7 has no InfiniBand cable type, so InfiniBand cables come as dac, aoc or fiber. Its colour,
+//     length (in metres) and label are kept.
+//   - A prefix is a prefix, with its VLAN's number, and its site when its scope is a site (or a
+//     location of one). A network that NetBox has more than once (in VRFs) is taken once: from
+//     the global table when it is there, else the first.
+//   - An IP address that is reserved, or on no interface, is a reservation, named by its DNS
+//     name or else its description, and of the device whose interface it is on. Addresses on
+//     interfaces are what collection finds by itself.
+//   - Fields NetBox leaves empty are left out of the file, so that an update does not clear what
+//     dcimsum has for them.
+//
+// What cannot be carried over is a Problem keyed by the NetBox object, as "device (id 74)", and
+// is left out of the file with everything that points at it: a device with no name or with the
+// name of another, a cable with an end that is not a device port or with more than one end on a
+// side. A change made on the way is a Note.
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"net/url"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+)
+
+// NetBoxSource is where a NetBox is and how to read it.
+type NetBoxSource struct {
+	// URL is the NetBox's address as people open it, https://netbox.example.net. A path NetBox is
+	// served under is kept; /api and anything after it is dropped.
+	URL string
+	// Token is a NetBox API token. A v2 token (nbt_...) is sent as Bearer, an older one as Token.
+	Token string
+	// InsecureTLS reads a NetBox whose certificate cannot be verified, such as a self-signed one.
+	InsecureTLS bool
+	// Timeout bounds each request; zero is a minute. The context bounds the whole read.
+	Timeout time.Duration
+	// PageSize is how many objects one request asks for; zero is 1000, NetBox's own most.
+	PageSize int
+}
+
+// Note is something carried over with a change, said so that the change is not a surprise.
+type Note struct {
+	Key     string `json:"key" doc:"The NetBox object, as rack Bench rack (id 43)."`
+	Message string `json:"message"`
+}
+
+// NetBoxRead is what one read of a NetBox gave.
+type NetBoxRead struct {
+	// Version is the version NetBox reported.
+	Version string
+	// Document is what can be carried over, as a dcimsum file.
+	Document *Document
+	// Problems are the NetBox objects that cannot be carried over; they are not in Document.
+	Problems []Problem
+	// Notes are the changes made on the way.
+	Notes []Note
+	// Counts are how many objects of each kind NetBox has.
+	Counts map[string]int
+}
+
+// NetBoxError is a NetBox that cannot be read. Field is the input to fix: url or token.
+type NetBoxError struct {
+	Field string
+	Msg   string
+}
+
+func (e *NetBoxError) Error() string { return e.Msg }
+
+// Limits of one read.
+const (
+	// netboxTimeout is the default bound of one request: a page of a thousand devices takes
+	// NetBox a few seconds, a minute leaves room for a slow one.
+	netboxTimeout = time.Minute
+	// netboxPageSize is NetBox's default MAX_PAGE_SIZE; a NetBox set lower sends fewer and its
+	// "next" link goes on from there.
+	netboxPageSize = 1000
+	// maxNetBoxAnswer bounds one page: a thousand cables with both ends nested are about 2 MB,
+	// so a page past this is not a page of NetBox's.
+	maxNetBoxAnswer = 64 << 20
+	// maxNetBoxObjects bounds one list, so that a NetBox whose links go round in a circle cannot
+	// fill the memory.
+	maxNetBoxObjects = 1000000
+)
+
+// ReadNetBox reads a NetBox and turns what it has into a dcimsum file.
+func ReadNetBox(ctx context.Context, src NetBoxSource) (*NetBoxRead, error) {
+	c, err := newNetBoxClient(src)
+	if err != nil {
+		return nil, err
+	}
+	data, err := c.fetch(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return data.convert(), nil
+}
+
+// netboxClient talks to one NetBox.
+type netboxClient struct {
+	// origin is the scheme and host every request goes to, and prefix the path NetBox is served
+	// under ("" or "/netbox").
+	origin string
+	prefix string
+	auth   string
+	page   int
+	http   *http.Client
+}
+
+func newNetBoxClient(src NetBoxSource) (*netboxClient, error) {
+	u, err := url.Parse(strings.TrimSpace(src.URL))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, &NetBoxError{Field: "url", Msg: fmt.Sprintf("%q is not a NetBox address like https://netbox.example.net", src.URL)}
+	}
+	// What people paste is often a page they had open: keep the path NetBox is served under and
+	// drop /api and what follows it.
+	prefix := strings.TrimRight(u.Path, "/")
+	if i := strings.Index(prefix+"/", "/api/"); i >= 0 {
+		prefix = prefix[:i]
+	}
+	token := strings.TrimSpace(src.Token)
+	if token == "" {
+		return nil, &NetBoxError{Field: "token", Msg: "no NetBox API token given; make one in NetBox under the user menu, API Tokens"}
+	}
+	// NetBox 4.5 brought v2 tokens, nbt_<key>.<secret>, which go as Bearer; the older 40-character
+	// tokens go as Token.
+	auth := "Token " + token
+	if strings.HasPrefix(token, "nbt_") {
+		auth = "Bearer " + token
+	}
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	if src.InsecureTLS {
+		// Only when the caller asked: a NetBox with a self-signed certificate is common inside a
+		// server room, and the token then goes to whoever answers at that address.
+		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	}
+	timeout := src.Timeout
+	if timeout <= 0 {
+		timeout = netboxTimeout
+	}
+	page := src.PageSize
+	if page <= 0 {
+		page = netboxPageSize
+	}
+	return &netboxClient{origin: u.Scheme + "://" + u.Host, prefix: prefix, auth: auth, page: page,
+		http: &http.Client{Transport: tr, Timeout: timeout}}, nil
+}
+
+// where is the NetBox's address for messages, without anything a person did not type.
+func (c *netboxClient) where() string { return c.origin + c.prefix }
+
+// get reads one answer of the API, at a path and query under the origin, into out.
+func (c *netboxClient) get(ctx context.Context, uri string, out any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.origin+uri, nil)
+	if err != nil {
+		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("%s is not an address a request can go to: %v", c.where(), err)}
+	}
+	req.Header.Set("Authorization", c.auth)
+	req.Header.Set("Accept", "application/json")
+	res, err := c.http.Do(req)
+	if err != nil {
+		// The read was stopped from outside (the caller went away, or its time ran out): that
+		// is not the address's fault.
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("NetBox at %s cannot be read: %v", c.where(), unwrapURLError(err))}
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxNetBoxAnswer+1))
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("the answer of NetBox at %s was cut off: %v", c.where(), err)}
+	}
+	if len(body) > maxNetBoxAnswer {
+		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("NetBox at %s sent more than %d MB for one page", c.where(), maxNetBoxAnswer>>20)}
+	}
+	switch {
+	case res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden:
+		// NetBox says why in "detail": a token that is wrong, expired, or not allowed from here.
+		return &NetBoxError{Field: "token", Msg: fmt.Sprintf("NetBox at %s refused the token (%s)%s; give a token of a user who can read DCIM and IPAM",
+			c.where(), res.Status, detailOf(body))}
+	case res.StatusCode == http.StatusNotFound:
+		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("%s has no %s; give the address NetBox's pages open at", c.where(), strings.SplitN(uri, "?", 2)[0])}
+	case res.StatusCode >= 300:
+		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("NetBox at %s answered %s to %s%s", c.where(), res.Status, strings.SplitN(uri, "?", 2)[0], detailOf(body))}
+	}
+	if err := json.Unmarshal(body, out); err != nil {
+		// A login page or a proxy's error page instead of JSON: the address is not the API's.
+		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("%s does not answer as NetBox's API does (%s is not NetBox's JSON); give the address NetBox's pages open at",
+			c.where(), strings.SplitN(uri, "?", 2)[0])}
+	}
+	return nil
+}
+
+// unwrapURLError drops the method and address Go puts in front of a failed request: the message
+// says the address once already.
+func unwrapURLError(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return ue.Err
+	}
+	return err
+}
+
+// detailOf is NetBox's own reason in an error answer, as ": reason", or nothing.
+func detailOf(body []byte) string {
+	var p struct {
+		Detail string `json:"detail"`
+	}
+	if json.Unmarshal(body, &p) != nil || p.Detail == "" {
+		return ""
+	}
+	return ": " + strings.TrimSuffix(p.Detail, ".")
+}
+
+// list reads every page of a list. Only the path and query of NetBox's "next" link are followed,
+// on the address given: behind a proxy NetBox writes its links with the address it sees (http
+// for https, an inner host name), and the token must go nowhere else.
+func list[T any](ctx context.Context, c *netboxClient, path, fields string) ([]T, error) {
+	q := url.Values{"fields": {fields}, "limit": {strconv.Itoa(c.page)}}
+	uri := c.prefix + "/api/" + path + "/?" + q.Encode()
+	all := []T{}
+	// A link seen before would read the same pages again, without end.
+	seen := map[string]bool{}
+	for uri != "" {
+		if seen[uri] {
+			return nil, &NetBoxError{Field: "url", Msg: fmt.Sprintf("NetBox at %s links %s back to a page already read", c.where(), path)}
+		}
+		seen[uri] = true
+		var page struct {
+			Next    *string `json:"next"`
+			Results []T     `json:"results"`
+		}
+		if err := c.get(ctx, uri, &page); err != nil {
+			return nil, err
+		}
+		all = append(all, page.Results...)
+		if len(all) > maxNetBoxObjects {
+			return nil, &NetBoxError{Field: "url", Msg: fmt.Sprintf("NetBox at %s has more than %d %s", c.where(), maxNetBoxObjects, path)}
+		}
+		uri = ""
+		// An empty page ends the list even with a link: there is nothing more to wait for.
+		if page.Next == nil || *page.Next == "" || len(page.Results) == 0 {
+			break
+		}
+		next, err := url.Parse(*page.Next)
+		if err != nil {
+			return nil, &NetBoxError{Field: "url", Msg: fmt.Sprintf("NetBox at %s gave a next page link that is not an address: %q", c.where(), *page.Next)}
+		}
+		uri = next.RequestURI()
+	}
+	return all, nil
+}
+
+// The fields asked for, by list. They are the names NetBox 4.7 uses in its answers; asking for
+// them alone keeps the pages small and spares NetBox rendering what is not used (a device's
+// config context is the slowest part of its answer). A NetBox that does not know a name leaves
+// it out instead of failing.
+const (
+	siteFields       = "id,name,description"
+	locationFields   = "id,name,site,parent,description"
+	rackFields       = "id,name,site,location,status,u_height,starting_unit,description,tags"
+	roleFields       = "id,name,slug,color,description"
+	deviceTypeFields = "id,slug,model,manufacturer,u_height,is_full_depth"
+	deviceFields     = "id,name,device_type,role,status,site,rack,position,face,primary_ip4,primary_ip6,oob_ip,serial,asset_tag,description,tags"
+	cableFields      = "id,type,status,a_terminations,b_terminations,label,color,length,length_unit,description"
+	prefixFields     = "id,prefix,vrf,scope_type,scope,vlan,description"
+	addressFields    = "id,address,vrf,status,assigned_object_type,assigned_object,dns_name,description"
+)
+
+// The objects as NetBox writes them, only the fields that are used.
+
+// nbRef is an object nested in another: its id, name and slug.
+type nbRef struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+}
+
+// nbChoice is a value of a fixed list, written {"value": "active", "label": "Active"}.
+type nbChoice struct {
+	Value string `json:"value"`
+}
+
+type nbTag struct {
+	Name string `json:"name"`
+}
+
+type nbSite struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+type nbLocation struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Site        nbRef  `json:"site"`
+	Parent      *nbRef `json:"parent"`
+	Description string `json:"description"`
+}
+
+type nbRack struct {
+	ID           int64    `json:"id"`
+	Name         string   `json:"name"`
+	Site         nbRef    `json:"site"`
+	Location     *nbRef   `json:"location"`
+	Status       nbChoice `json:"status"`
+	UHeight      int64    `json:"u_height"`
+	StartingUnit int64    `json:"starting_unit"`
+	Description  string   `json:"description"`
+	Tags         []nbTag  `json:"tags"`
+}
+
+type nbRole struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Slug        string `json:"slug"`
+	Color       string `json:"color"`
+	Description string `json:"description"`
+}
+
+type nbDeviceType struct {
+	ID           int64   `json:"id"`
+	Slug         string  `json:"slug"`
+	Model        string  `json:"model"`
+	Manufacturer nbRef   `json:"manufacturer"`
+	UHeight      float64 `json:"u_height"`
+	IsFullDepth  bool    `json:"is_full_depth"`
+}
+
+// nbIP is an address nested in a device: "192.0.2.10/24".
+type nbIP struct {
+	ID      int64  `json:"id"`
+	Address string `json:"address"`
+}
+
+type nbDevice struct {
+	ID int64 `json:"id"`
+	// Name is null for a device nobody named.
+	Name       *string      `json:"name"`
+	DeviceType nbDeviceType `json:"device_type"`
+	Role       *nbRef       `json:"role"`
+	Status     nbChoice     `json:"status"`
+	Site       nbRef        `json:"site"`
+	Rack       *nbRef       `json:"rack"`
+	Position   *float64     `json:"position"`
+	Face       *nbChoice    `json:"face"`
+	PrimaryIP4 *nbIP        `json:"primary_ip4"`
+	PrimaryIP6 *nbIP        `json:"primary_ip6"`
+	OOBIP      *nbIP        `json:"oob_ip"`
+	Serial     string       `json:"serial"`
+	AssetTag   *string      `json:"asset_tag"`
+	// Description and Tags as on the other objects.
+	Description string  `json:"description"`
+	Tags        []nbTag `json:"tags"`
+}
+
+// nbTermination is one end of a cable: what it is plugged into.
+type nbTermination struct {
+	ObjectType string `json:"object_type"`
+	ObjectID   int64  `json:"object_id"`
+	Object     struct {
+		Name    string `json:"name"`
+		Display string `json:"display"`
+		Device  *nbRef `json:"device"`
+	} `json:"object"`
+}
+
+type nbCable struct {
+	ID int64 `json:"id"`
+	// Type is null when nobody chose one, which leaves it empty here.
+	Type        string          `json:"type"`
+	Status      nbChoice        `json:"status"`
+	A           []nbTermination `json:"a_terminations"`
+	B           []nbTermination `json:"b_terminations"`
+	Label       string          `json:"label"`
+	Color       string          `json:"color"`
+	Length      *float64        `json:"length"`
+	LengthUnit  *nbChoice       `json:"length_unit"`
+	Description string          `json:"description"`
+}
+
+type nbPrefix struct {
+	ID        int64   `json:"id"`
+	Prefix    string  `json:"prefix"`
+	VRF       *nbRef  `json:"vrf"`
+	ScopeType *string `json:"scope_type"`
+	Scope     *nbRef  `json:"scope"`
+	VLAN      *struct {
+		VID int64 `json:"vid"`
+	} `json:"vlan"`
+	Description string `json:"description"`
+}
+
+type nbAddress struct {
+	ID                 int64    `json:"id"`
+	Address            string   `json:"address"`
+	VRF                *nbRef   `json:"vrf"`
+	Status             nbChoice `json:"status"`
+	AssignedObjectType *string  `json:"assigned_object_type"`
+	AssignedObject     *struct {
+		Device *nbRef `json:"device"`
+	} `json:"assigned_object"`
+	DNSName     string `json:"dns_name"`
+	Description string `json:"description"`
+}
+
+// netboxData is everything read from one NetBox.
+type netboxData struct {
+	version   string
+	sites     []nbSite
+	locations []nbLocation
+	racks     []nbRack
+	roles     []nbRole
+	types     []nbDeviceType
+	devices   []nbDevice
+	cables    []nbCable
+	prefixes  []nbPrefix
+	addresses []nbAddress
+}
+
+// fetch reads the status page, to know it is a NetBox of a version this reads, then every list.
+func (c *netboxClient) fetch(ctx context.Context) (*netboxData, error) {
+	var status struct {
+		Version string `json:"netbox-version"`
+	}
+	if err := c.get(ctx, c.prefix+"/api/status/", &status); err != nil {
+		return nil, err
+	}
+	if status.Version == "" {
+		return nil, &NetBoxError{Field: "url", Msg: fmt.Sprintf("%s does not answer as NetBox does: its status has no netbox-version", c.where())}
+	}
+	// NetBox 3 names fields otherwise (device_role, a prefix's site), and a later major version
+	// may too: reading on would carry over half of everything without a word.
+	if major, _, _ := strings.Cut(status.Version, "."); major != "4" {
+		return nil, &NetBoxError{Field: "url", Msg: fmt.Sprintf("this is NetBox %s; dcimsum reads NetBox 4", status.Version)}
+	}
+	d := &netboxData{version: status.Version}
+	var err error
+	if d.sites, err = list[nbSite](ctx, c, "dcim/sites", siteFields); err != nil {
+		return nil, err
+	}
+	if d.locations, err = list[nbLocation](ctx, c, "dcim/locations", locationFields); err != nil {
+		return nil, err
+	}
+	if d.racks, err = list[nbRack](ctx, c, "dcim/racks", rackFields); err != nil {
+		return nil, err
+	}
+	if d.roles, err = list[nbRole](ctx, c, "dcim/device-roles", roleFields); err != nil {
+		return nil, err
+	}
+	if d.types, err = list[nbDeviceType](ctx, c, "dcim/device-types", deviceTypeFields); err != nil {
+		return nil, err
+	}
+	if d.devices, err = list[nbDevice](ctx, c, "dcim/devices", deviceFields); err != nil {
+		return nil, err
+	}
+	if d.cables, err = list[nbCable](ctx, c, "dcim/cables", cableFields); err != nil {
+		return nil, err
+	}
+	if d.prefixes, err = list[nbPrefix](ctx, c, "ipam/prefixes", prefixFields); err != nil {
+		return nil, err
+	}
+	if d.addresses, err = list[nbAddress](ctx, c, "ipam/ip-addresses", addressFields); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+// mainRoom holds a site's racks that have no location, when the site has not exactly one.
+const mainRoom = "Main room"
+
+// Words NetBox uses that dcimsum names otherwise.
+var (
+	netboxDeviceStatus = map[string]string{"offline": "offline", "active": "active", "planned": "planned", "staged": "staged",
+		"failed": "failed", "inventory": "staged", "decommissioning": "decommissioning"}
+	netboxRackStatus = map[string]string{"reserved": "planned", "available": "active", "planned": "planned", "active": "active",
+		"deprecated": "decommissioning"}
+	netboxCableStatus = map[string]string{"connected": "connected", "planned": "planned", "decommissioning": "decommissioning"}
+	// metresPer is NetBox's length units in metres.
+	metresPer = map[string]float64{"km": 1000, "m": 1, "cm": 0.01, "mi": 1609.344, "ft": 0.3048, "in": 0.0254}
+	// cableEnds are the ends a dcimsum cable can have: ports of a device.
+	cableEnds = map[string]bool{"dcim.interface": true, "dcim.frontport": true, "dcim.rearport": true}
+	// endWords names the other ends in messages.
+	endWords = map[string]string{"circuits.circuittermination": "circuit termination", "dcim.powerfeed": "power feed",
+		"dcim.powerport": "power port", "dcim.poweroutlet": "power outlet", "dcim.consoleport": "console port",
+		"dcim.consoleserverport": "console server port"}
+	hexColor = regexp.MustCompile(`^[0-9a-fA-F]{6}$`)
+)
+
+// cableKind is the dcimsum kind of a NetBox cable type.
+func cableKind(t string) string {
+	switch {
+	case t == "":
+		// No type chosen: dcimsum's default, copper, is what most such cables are.
+		return ""
+	case strings.HasPrefix(t, "cat"), t == "mrj21-trunk":
+		return "copper"
+	case strings.HasPrefix(t, "mmf"), strings.HasPrefix(t, "smf"):
+		return "fiber"
+	case strings.HasPrefix(t, "dac-"):
+		return "dac"
+	case t == "aoc":
+		return "aoc"
+	case t == "power":
+		return "power"
+	}
+	// Coaxial, rg-*, lmr-*, usb, and any type a later NetBox adds.
+	return "other"
+}
+
+// guessKind guesses what a device is from the words of slugs, the first that tells winning.
+func guessKind(slugs ...string) string {
+	for _, s := range slugs {
+		for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+			switch w {
+			case "switch", "switches", "router", "routers":
+				return "switch"
+			case "pdu", "pdus":
+				return "pdu"
+			case "patch", "patchpanel":
+				return "patch_panel"
+			case "storage", "nas", "san":
+				return "storage"
+			}
+		}
+	}
+	return "server"
+}
+
+// wholeUnits turns a NetBox place in a rack into dcimsum's: the lowest whole unit counted from 1,
+// and the whole units the device touches. A device of no height takes none.
+func wholeUnits(position, height float64, start int64) (int64, int64) {
+	p := position - float64(start-1)
+	lo := math.Floor(p)
+	n := int64(0)
+	if height > 0 {
+		n = int64(math.Ceil(p+height) - lo)
+	}
+	// NetBox keeps positions at or above the starting unit; a lower one would be unit 0 here.
+	return max(int64(lo), 1), n
+}
+
+// address is an IP address without its prefix length.
+func address(ip *nbIP) string {
+	if ip == nil {
+		return ""
+	}
+	a, _, _ := strings.Cut(ip.Address, "/")
+	return a
+}
+
+// tagNames are the names of tags; nil for none, so that the file leaves them out.
+func tagNames(tags []nbTag) []string {
+	var out []string
+	for _, t := range tags {
+		out = append(out, t.Name)
+	}
+	return out
+}
+
+// num writes a number of units without a trailing .0.
+func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
+
+// naturalLess orders names as people number them: Rack 2 before Rack 10.
+func naturalLess(a, b string) bool {
+	a, b = strings.ToLower(a), strings.ToLower(b)
+	for a != "" && b != "" {
+		da, db := digits(a), digits(b)
+		if da != "" && db != "" {
+			// Compare the numbers by value: a longer one (without leading zeros) is greater.
+			na, nb := strings.TrimLeft(da, "0"), strings.TrimLeft(db, "0")
+			if len(na) != len(nb) {
+				return len(na) < len(nb)
+			}
+			if na != nb {
+				return na < nb
+			}
+			a, b = a[len(da):], b[len(db):]
+			continue
+		}
+		if a[0] != b[0] {
+			return a[0] < b[0]
+		}
+		a, b = a[1:], b[1:]
+	}
+	return len(a) < len(b)
+}
+
+// digits is the run of digits a string starts with.
+func digits(s string) string {
+	i := 0
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		i++
+	}
+	return s[:i]
+}
+
+// rackPlace is where a carried rack is, by name, and how NetBox numbers its units.
+type rackPlace struct {
+	site, room, name string
+	start            int64
+}
+
+// converter turns what was read into a document, noting what it cannot carry over.
+type converter struct {
+	in  *netboxData
+	out *NetBoxRead
+	doc *Document
+	// By NetBox id: site names, locations' rooms and sites, carried racks, role names, device types.
+	siteName  map[int64]string
+	locRoom   map[int64]string
+	locSite   map[int64]int64
+	rackAt    map[int64]rackPlace
+	roleName  map[int64]string
+	types     map[int64]nbDeviceType
+	rackGone  map[int64]string
+	devName   map[int64]string
+	devGone   map[int64]string
+	siteRooms map[int64][]int64
+}
+
+// problem notes a NetBox object that cannot be carried over.
+func (c *converter) problem(key, field, code, message string) {
+	// The entity is netbox, so that a list mixed with the import's own problems shows which side
+	// of the move each is on.
+	c.out.Problems = append(c.out.Problems, Problem{Entity: "netbox", Key: key, Field: field, Code: code, Message: message})
+}
+
+// note notes a change made on the way.
+func (c *converter) note(key, message string) {
+	c.out.Notes = append(c.out.Notes, Note{Key: key, Message: message})
+}
+
+// convert turns what was read into a dcimsum file, with what cannot be carried over.
+func (d *netboxData) convert() *NetBoxRead {
+	c := &converter{in: d, doc: &Document{Format: Format, Version: Version},
+		siteName: map[int64]string{}, locRoom: map[int64]string{}, locSite: map[int64]int64{}, rackAt: map[int64]rackPlace{},
+		roleName: map[int64]string{}, types: map[int64]nbDeviceType{}, rackGone: map[int64]string{},
+		devName: map[int64]string{}, devGone: map[int64]string{}, siteRooms: map[int64][]int64{}}
+	c.out = &NetBoxRead{Version: d.version, Document: c.doc, Problems: []Problem{}, Notes: []Note{}, Counts: map[string]int{
+		"sites": len(d.sites), "locations": len(d.locations), "racks": len(d.racks), "device_roles": len(d.roles),
+		"device_types": len(d.types), "devices": len(d.devices), "cables": len(d.cables), "prefixes": len(d.prefixes),
+		"ip_addresses": len(d.addresses)}}
+	// Each step needs what the steps before it carried over: racks their rooms, devices their
+	// racks and roles, cables and reservations their devices.
+	c.sites()
+	c.rooms()
+	c.racks()
+	c.roles()
+	c.devices()
+	c.cables()
+	c.prefixes()
+	c.reservations()
+	return c.out
+}
+
+// sites carries every site over as it is: NetBox's site names are unique.
+func (c *converter) sites() {
+	for _, s := range c.in.sites {
+		c.siteName[s.ID] = s.Name
+		c.doc.Sites = append(c.doc.Sites, Site{Name: s.Name, Description: s.Description})
+	}
+}
+
+// rooms names a room for every location. A location's name is unique only under its parent, so
+// a name another location of the site also has is made unique with its parents' names.
+func (c *converter) rooms() {
+	byID := map[int64]nbLocation{}
+	count := map[string]int{}
+	for _, l := range c.in.locations {
+		byID[l.ID] = l
+		count[fmt.Sprint(l.Site.ID, "/", strings.ToLower(l.Name))]++
+	}
+	for _, l := range c.in.locations {
+		name := l.Name
+		if count[fmt.Sprint(l.Site.ID, "/", strings.ToLower(l.Name))] > 1 {
+			// Up the parents to the top; a parent missing from the list ends the path there.
+			for p, depth := l.Parent, 0; p != nil && depth < 100; depth++ {
+				name = p.Name + " / " + name
+				up, ok := byID[p.ID]
+				if !ok {
+					break
+				}
+				p = up.Parent
+			}
+		}
+		c.locRoom[l.ID], c.locSite[l.ID] = name, l.Site.ID
+		c.siteRooms[l.Site.ID] = append(c.siteRooms[l.Site.ID], l.ID)
+	}
+}
+
+// roomOfRack is the room a rack goes in: its location's, else the site's only location's, else
+// the site's main room. made says the main room is new.
+func (c *converter) roomOfRack(k nbRack) (room string, made bool) {
+	if k.Location != nil {
+		if r, ok := c.locRoom[k.Location.ID]; ok {
+			return r, false
+		}
+	}
+	if locs := c.siteRooms[k.Site.ID]; len(locs) == 1 {
+		return c.locRoom[locs[0]], false
+	}
+	return mainRoom, true
+}
+
+// racks lays the racks of each room out on its floor, and writes the rooms big enough for them.
+func (c *converter) racks() {
+	type roomKey struct {
+		site int64
+		name string
+	}
+	// The rooms in a stable order: the locations', then the main rooms in the order of their
+	// sites, so that two reads of the same NetBox write the same file.
+	var order []roomKey
+	racksOf := map[roomKey][]nbRack{}
+	nameOf := map[roomKey]string{}
+	descOf := map[roomKey]string{}
+	// Every location is a room, also one with no racks: devices may be put there later.
+	for _, l := range c.in.locations {
+		// Rooms are told apart without case, as dcimsum compares their names.
+		k := roomKey{l.Site.ID, strings.ToLower(c.locRoom[l.ID])}
+		if _, ok := nameOf[k]; !ok {
+			order = append(order, k)
+			nameOf[k], descOf[k] = c.locRoom[l.ID], l.Description
+		}
+	}
+	// unplaced counts, by site, the racks that went to a main room, for the note.
+	unplaced := map[int64]int{}
+	for _, k := range c.in.racks {
+		name, made := c.roomOfRack(k)
+		rk := roomKey{k.Site.ID, strings.ToLower(name)}
+		if _, ok := nameOf[rk]; !ok {
+			// A main room, the first time one of its site's racks goes there.
+			order = append(order, rk)
+			nameOf[rk] = name
+		}
+		racksOf[rk] = append(racksOf[rk], k)
+		if made {
+			unplaced[k.Site.ID]++
+		}
+	}
+	for site, n := range unplaced {
+		c.note(fmt.Sprintf("site %s (id %d)", c.siteName[site], site),
+			fmt.Sprintf("%d racks have no location and the site has not exactly one; they are in a room called %s", n, mainRoom))
+	}
+	// Notes in the order of the sites, not of a map.
+	sort.SliceStable(c.out.Notes, func(i, j int) bool { return c.out.Notes[i].Key < c.out.Notes[j].Key })
+	for _, rk := range order {
+		racks := racksOf[rk]
+		// The import places new racks in the order of the file: in the order people number them,
+		// Rack 2 stands next to Rack 1, not next to Rack 19.
+		sort.SliceStable(racks, func(i, j int) bool { return naturalLess(racks[i].Name, racks[j].Name) })
+		// No size: a new room starts at the import's common size and grows to hold its racks, and
+		// a room there already keeps its own.
+		room := Room{Site: c.siteName[rk.site], Name: nameOf[rk], Description: descOf[rk]}
+		// seen is the racks of the room so far, by name without case.
+		seen := map[string]int64{}
+		for _, k := range racks {
+			key := fmt.Sprintf("rack %s (id %d)", k.Name, k.ID)
+			// Rack names are unique in a room; racks of no location that join a location's room
+			// can meet one of the same name there.
+			if other, ok := seen[strings.ToLower(k.Name)]; ok {
+				c.problem(key, "name", "taken", fmt.Sprintf("rack id %d has the same name and goes in the same room, %s; rename one of them in NetBox, or give each a location", other, room.Name))
+				c.rackGone[k.ID] = "its name is taken in its room"
+				continue
+			}
+			seen[strings.ToLower(k.Name)] = k.ID
+			// A status a later NetBox adds is left to dcimsum's default, and said.
+			status, ok := netboxRackStatus[k.Status.Value]
+			if !ok && k.Status.Value != "" {
+				c.note(key, fmt.Sprintf("NetBox's status %q has no match; the rack is active", k.Status.Value))
+			}
+			// No place and no size: NetBox knows neither, so a new rack goes in a row behind the
+			// room's racks at dcimsum's common size, and a rack there already stays where it is.
+			c.doc.Racks = append(c.doc.Racks, Rack{Site: room.Site, Room: room.Name, Name: k.Name, HeightU: k.UHeight, Status: status,
+				Description: k.Description, Tags: tagNames(k.Tags)})
+			// A NetBox before starting_unit existed sends none: its racks start at 1.
+			start := max(k.StartingUnit, 1)
+			if start != 1 {
+				c.note(key, fmt.Sprintf("NetBox numbers its units from %d and dcimsum from 1: unit %d is unit 1, and every device is %d lower in the numbering", start, start, start-1))
+			}
+			c.rackAt[k.ID] = rackPlace{site: room.Site, room: room.Name, name: k.Name, start: start}
+		}
+		c.doc.Rooms = append(c.doc.Rooms, room)
+	}
+}
+
+// roles carries the device roles over, and keeps the device types for the devices' heights.
+func (c *converter) roles() {
+	for _, r := range c.in.roles {
+		c.roleName[r.ID] = r.Name
+		// NetBox writes a colour as six hex digits; dcimsum as #rrggbb. Anything else is no colour.
+		color := ""
+		if hexColor.MatchString(r.Color) {
+			color = "#" + strings.ToLower(r.Color)
+		}
+		c.doc.Roles = append(c.doc.Roles, Role{Name: r.Name, Color: color, Description: r.Description})
+	}
+	for _, t := range c.in.types {
+		c.types[t.ID] = t
+	}
+}
+
+// deviceKey names a NetBox device in a problem or a note.
+func deviceKey(v nbDevice) string {
+	if v.Name == nil || *v.Name == "" {
+		return fmt.Sprintf("device (id %d)", v.ID)
+	}
+	return fmt.Sprintf("device %s (id %d)", *v.Name, v.ID)
+}
+
+// deviceWhere says what and where an unnamed device is, so that it can be found in NetBox.
+func deviceWhere(v nbDevice) string {
+	s := v.DeviceType.Model
+	if v.Rack != nil {
+		s += " in rack " + v.Rack.Name
+		if v.Position != nil {
+			s += ", unit " + num(*v.Position)
+		}
+	}
+	return s + " at " + v.Site.Name
+}
+
+// devices carries over every device that has a name of its own.
+func (c *converter) devices() {
+	// Names are unique in dcimsum, whatever the case; in NetBox only within a site and tenant.
+	// The device of a name with the lowest id is carried over, so that two reads agree.
+	first := map[string]int64{}
+	byID := append([]nbDevice(nil), c.in.devices...)
+	sort.Slice(byID, func(i, j int) bool { return byID[i].ID < byID[j].ID })
+	for _, v := range byID {
+		if v.Name == nil || *v.Name == "" {
+			continue
+		}
+		if _, ok := first[strings.ToLower(*v.Name)]; !ok {
+			first[strings.ToLower(*v.Name)] = v.ID
+		}
+	}
+	for _, v := range c.in.devices {
+		key := deviceKey(v)
+		if v.Name == nil || *v.Name == "" {
+			c.problem(key, "name", "invalid", fmt.Sprintf("it has no name, and dcimsum knows devices by name; name it in NetBox (it is a %s)", deviceWhere(v)))
+			c.devGone[v.ID] = "it has no name"
+			continue
+		}
+		name := *v.Name
+		if other := first[strings.ToLower(name)]; other != v.ID {
+			c.problem(key, "name", "taken", fmt.Sprintf("device id %d has the same name, and device names are unique in dcimsum; rename one of them in NetBox", other))
+			c.devGone[v.ID] = "its name is taken"
+			continue
+		}
+		out := Device{Name: name, Has: map[string]bool{"name": true, "kind": true, "height_u": true, "full_depth": true}}
+		roleSlug := ""
+		if v.Role != nil {
+			out.Role, roleSlug = v.Role.Name, v.Role.Slug
+			out.Has["role"] = true
+		}
+		out.Kind = guessKind(roleSlug, v.DeviceType.Slug)
+		if s, ok := netboxDeviceStatus[v.Status.Value]; ok {
+			out.Status = s
+			out.Has["status"] = true
+		} else if v.Status.Value != "" {
+			c.note(key, fmt.Sprintf("NetBox's status %q has no match; the device is active", v.Status.Value))
+		}
+		// The device type has the height and depth; one missing from the list is a 1U full-depth
+		// device, dcimsum's default.
+		t, ok := c.types[v.DeviceType.ID]
+		if !ok {
+			t = nbDeviceType{UHeight: 1, IsFullDepth: true}
+		}
+		height := int64(math.Ceil(t.UHeight))
+		out.HeightU, out.FullDepth = &height, &t.IsFullDepth
+		if v.Rack != nil {
+			at, ok := c.rackAt[v.Rack.ID]
+			if !ok {
+				why := c.rackGone[v.Rack.ID]
+				if why == "" {
+					why = "NetBox did not list it"
+				}
+				c.problem(key, "rack", "not_found", fmt.Sprintf("its rack %s (id %d) is not carried over: %s", v.Rack.Name, v.Rack.ID, why))
+				c.devGone[v.ID] = "its rack is not carried over"
+				continue
+			}
+			out.Site, out.Room, out.Rack = at.site, at.room, at.name
+			out.Has["site"], out.Has["room"], out.Has["rack"], out.Has["position_u"] = true, true, true, true
+			// In a rack with no unit (a child in a bay, or one not placed yet) the position is left
+			// empty, which an update also writes.
+			if v.Position != nil {
+				pos, n := wholeUnits(*v.Position, t.UHeight, at.start)
+				out.PositionU, out.HeightU = &pos, &n
+				// Halves do not fit whole units; a rack numbered from another unit is noted once, on
+				// the rack.
+				if *v.Position != math.Trunc(*v.Position) || t.UHeight != math.Trunc(t.UHeight) {
+					c.note(key, fmt.Sprintf("NetBox has it at unit %s, %s units high; dcimsum counts whole units, and it takes %d from unit %d",
+						num(*v.Position), num(t.UHeight), n, pos))
+				}
+			}
+		}
+		if v.Face != nil && (v.Face.Value == "front" || v.Face.Value == "rear") {
+			out.Face = v.Face.Value
+			out.Has["face"] = true
+		}
+		// The addresses: the primary IPv4 one reaches the system, else the IPv6 one.
+		host := address(v.PrimaryIP4)
+		if host == "" {
+			host = address(v.PrimaryIP6)
+		}
+		set := func(field string, dst *string, value string) {
+			if value != "" {
+				*dst = value
+				out.Has[field] = true
+			}
+		}
+		set("host_ip", &out.HostIP, host)
+		set("bmc_address", &out.BMCAddress, address(v.OOBIP))
+		set("manufacturer", &out.Manufacturer, v.DeviceType.Manufacturer.Name)
+		set("model", &out.Model, v.DeviceType.Model)
+		set("serial", &out.Serial, v.Serial)
+		if v.AssetTag != nil {
+			set("asset_tag", &out.AssetTag, *v.AssetTag)
+		}
+		set("description", &out.Description, v.Description)
+		if out.Tags = tagNames(v.Tags); out.Tags != nil {
+			out.Has["tags"] = true
+		}
+		c.devName[v.ID] = name
+		c.doc.Devices = append(c.doc.Devices, out)
+	}
+}
+
+// cableKey names a NetBox cable: by its label when it has one, as NetBox shows it.
+func cableKey(k nbCable) string {
+	if k.Label != "" {
+		return fmt.Sprintf("cable %s (id %d)", k.Label, k.ID)
+	}
+	return fmt.Sprintf("cable (id %d)", k.ID)
+}
+
+// cableEnd is the device port a cable's end is plugged into, or the code and the reason why
+// there is none.
+func (c *converter) cableEnd(side string, t nbTermination) (End, string, string) {
+	if !cableEnds[t.ObjectType] {
+		what, ok := endWords[t.ObjectType]
+		if !ok {
+			what = t.ObjectType
+		}
+		return End{}, "invalid", fmt.Sprintf("side %s is %s %s, and dcimsum keeps cables between interfaces, front ports and rear ports of devices", side, what, t.Object.Display)
+	}
+	if t.Object.Device == nil {
+		return End{}, "invalid", fmt.Sprintf("side %s is %s of no device", side, t.Object.Display)
+	}
+	name, ok := c.devName[t.Object.Device.ID]
+	if !ok {
+		why := c.devGone[t.Object.Device.ID]
+		if why == "" {
+			why = "NetBox did not list it"
+		}
+		return End{}, "not_found", fmt.Sprintf("side %s is on device id %d, which is not carried over: %s", side, t.Object.Device.ID, why)
+	}
+	return End{Device: name, Port: t.Object.Name}, "", ""
+}
+
+// cables carries over the cables between two device ports.
+func (c *converter) cables() {
+	for _, k := range c.in.cables {
+		key := cableKey(k)
+		// A breakout or a bundle has more than one end on a side; dcimsum has a cable per pair of
+		// ports.
+		if len(k.A) != 1 || len(k.B) != 1 {
+			c.problem(key, "terminations", "invalid", fmt.Sprintf("it has %d ends on side A and %d on side B, and a dcimsum cable joins one port to one port", len(k.A), len(k.B)))
+			continue
+		}
+		// One problem a cable: side A's when both sides have one.
+		a, code, why := c.cableEnd("A", k.A[0])
+		if code != "" {
+			c.problem(key, "a_terminations", code, why)
+			continue
+		}
+		b, code, why := c.cableEnd("B", k.B[0])
+		if code != "" {
+			c.problem(key, "b_terminations", code, why)
+			continue
+		}
+		out := Cable{Kind: cableKind(k.Type), Status: netboxCableStatus[k.Status.Value], Label: k.Label, Description: k.Description, A: a, B: b}
+		if hexColor.MatchString(k.Color) {
+			out.Color = "#" + strings.ToLower(k.Color)
+		}
+		// A length in metres, to the millimetre; a length of no unit, or of 0, is no length.
+		if k.Length != nil && k.LengthUnit != nil && *k.Length > 0 {
+			if per, ok := metresPer[k.LengthUnit.Value]; ok {
+				m := math.Round(*k.Length*per*1000) / 1000
+				if m > 0 {
+					out.LengthM = &m
+				}
+			}
+		}
+		c.doc.Cables = append(c.doc.Cables, out)
+	}
+}
+
+// inVRF says which VRF an object is in, for its key; nothing for the global table.
+func inVRF(v *nbRef) string {
+	if v == nil {
+		return ""
+	}
+	return " in VRF " + v.Name
+}
+
+// globalFirst orders objects so that, of those with the same value, the one in the global table
+// comes first, then the one of the lowest id.
+func globalFirst(aVRF, bVRF *nbRef, aID, bID int64) bool {
+	if (aVRF == nil) != (bVRF == nil) {
+		return aVRF == nil
+	}
+	return aID < bID
+}
+
+// prefixes carries the networks over, each once.
+func (c *converter) prefixes() {
+	// kept is, for each network, the prefix that is carried over.
+	ordered := append([]nbPrefix(nil), c.in.prefixes...)
+	sort.SliceStable(ordered, func(i, j int) bool { return globalFirst(ordered[i].VRF, ordered[j].VRF, ordered[i].ID, ordered[j].ID) })
+	kept := map[string]nbPrefix{}
+	for _, p := range ordered {
+		if _, ok := kept[p.Prefix]; !ok {
+			kept[p.Prefix] = p
+		}
+	}
+	for _, p := range c.in.prefixes {
+		key := fmt.Sprintf("prefix %s%s (id %d)", p.Prefix, inVRF(p.VRF), p.ID)
+		if k := kept[p.Prefix]; k.ID != p.ID {
+			c.problem(key, "prefix", "taken", fmt.Sprintf("NetBox has the same network as prefix id %d%s, and dcimsum has one address plan; only that one is carried over", k.ID, inVRF(k.VRF)))
+			continue
+		}
+		out := Prefix{CIDR: p.Prefix, Description: p.Description}
+		if p.VLAN != nil {
+			vid := p.VLAN.VID
+			out.VLAN = &vid
+		}
+		// The site of a site's network, or of a location's.
+		if p.ScopeType != nil && p.Scope != nil {
+			switch *p.ScopeType {
+			case "dcim.site":
+				out.Site = c.siteName[p.Scope.ID]
+			case "dcim.location":
+				if s, ok := c.locSite[p.Scope.ID]; ok {
+					out.Site = c.siteName[s]
+				}
+			}
+		}
+		c.doc.Prefixes = append(c.doc.Prefixes, out)
+	}
+}
+
+// reservations carries over the addresses set aside, each once.
+func (c *converter) reservations() {
+	var wanted []nbAddress
+	for _, a := range c.in.addresses {
+		// Reserved, or on no interface: set aside by hand. An address on an interface is in use,
+		// and collection finds it there.
+		if a.Status.Value == "reserved" || a.AssignedObjectType == nil || *a.AssignedObjectType == "" {
+			wanted = append(wanted, a)
+		}
+	}
+	// kept is, for each address, the one that is carried over.
+	ordered := append([]nbAddress(nil), wanted...)
+	sort.SliceStable(ordered, func(i, j int) bool { return globalFirst(ordered[i].VRF, ordered[j].VRF, ordered[i].ID, ordered[j].ID) })
+	kept := map[string]nbAddress{}
+	for _, a := range ordered {
+		ip, _, _ := strings.Cut(a.Address, "/")
+		if _, ok := kept[ip]; !ok {
+			kept[ip] = a
+		}
+	}
+	for _, a := range wanted {
+		ip, _, _ := strings.Cut(a.Address, "/")
+		key := fmt.Sprintf("IP address %s%s (id %d)", a.Address, inVRF(a.VRF), a.ID)
+		if k := kept[ip]; k.ID != a.ID {
+			c.problem(key, "address", "taken", fmt.Sprintf("NetBox has the same address as IP address id %d%s, and dcimsum has one address plan; only that one is carried over", k.ID, inVRF(k.VRF)))
+			continue
+		}
+		out := Reservation{Address: ip, Name: a.DNSName}
+		// The DNS name names it; without one the description does, and is then not said twice.
+		if out.Name == "" {
+			out.Name = a.Description
+		} else {
+			out.Description = a.Description
+		}
+		if a.AssignedObject != nil && a.AssignedObject.Device != nil {
+			if name, ok := c.devName[a.AssignedObject.Device.ID]; ok {
+				out.Device = name
+			} else {
+				c.note(key, fmt.Sprintf("its device (id %d) is not carried over, so the address is reserved for no device", a.AssignedObject.Device.ID))
+			}
+		}
+		c.doc.Reservations = append(c.doc.Reservations, out)
+	}
+}

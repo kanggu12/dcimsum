@@ -1,0 +1,443 @@
+package importer
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kanggu12/dcimsum/internal/importer/netboxtest"
+)
+
+// readFixture reads the recorded NetBox the way the API does, given its address with /api/ on the
+// end as people often paste it.
+func readFixture(t *testing.T) (*NetBoxRead, *netboxtest.NetBox) {
+	t.Helper()
+	nb := netboxtest.Serve(t)
+	read, err := ReadNetBox(context.Background(), NetBoxSource{URL: nb.URL + "/api/", Token: netboxtest.Token, PageSize: netboxtest.PageSize})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return read, nb
+}
+
+// problemsBy indexes problems by key.
+func problemsBy(ps []Problem) map[string]Problem {
+	m := map[string]Problem{}
+	for _, p := range ps {
+		m[p.Key] = p
+	}
+	return m
+}
+
+// The demo NetBox, read whole: every list followed to its last page on the address given (the
+// pages link to http://netbox.example), and what cannot be carried over named by its NetBox id.
+func TestReadNetBox(t *testing.T) {
+	read, nb := readFixture(t)
+	if read.Version != "4.7.7" {
+		t.Fatalf("version %q", read.Version)
+	}
+	// The status page and 16 pages of lists, every one with the token as Bearer.
+	if len(nb.Requests) != 17 {
+		t.Fatalf("%d requests: %v", len(nb.Requests), nb.Requests)
+	}
+	for _, h := range nb.Headers {
+		if h != "Bearer "+netboxtest.Token {
+			t.Fatalf("sent %q", h)
+		}
+	}
+	want := map[string]int{"sites": 24, "locations": 5, "racks": 43, "device_roles": 9, "device_types": 16, "devices": 76,
+		"cables": 111, "prefixes": 92, "ip_addresses": 183}
+	for k, n := range want {
+		if read.Counts[k] != n {
+			t.Fatalf("%s: read %d, want %d", k, read.Counts[k], n)
+		}
+	}
+
+	// 22 devices with no name, 2 more named PP:MDF, 68 cables, and the network that is in the
+	// VRF Alpha too.
+	if len(read.Problems) != 93 {
+		t.Fatalf("%d problems:\n%s", len(read.Problems), asJSON(t, read.Problems))
+	}
+	by := problemsBy(read.Problems)
+	for key, want := range map[string]struct{ field, code, says string }{
+		"device (id 74)":        {"name", "invalid", "48-Port Patch Panel in rack"},
+		"device PP:MDF (id 91)": {"name", "taken", "device id 90 has the same name"},
+		"cable (id 129)":        {"terminations", "invalid", "2 ends on side A and 2 on side B"},
+		"cable (id 1)":          {"a_terminations", "invalid", "circuit termination DEOW4921: Termination Z"},
+		"cable (id 130)":        {"a_terminations", "invalid", "power feed Feed A1"},
+		"prefix 203.0.113.0/24 in VRF Alpha (id 97)": {"prefix", "taken", "prefix id 96"},
+	} {
+		p, ok := by[key]
+		if !ok || p.Entity != "netbox" || p.Field != want.field || p.Code != want.code || !strings.Contains(p.Message, want.says) {
+			t.Fatalf("%s: %+v", key, p)
+		}
+	}
+	codes := map[string]int{}
+	for _, p := range read.Problems {
+		if strings.HasPrefix(p.Key, "cable") {
+			codes[p.Code+" "+p.Field]++
+			// A cable to a device left out says why that device is left out.
+			if p.Code == "not_found" && !strings.Contains(p.Message, "not carried over: it has no name") && !strings.Contains(p.Message, "its name is taken") {
+				t.Fatalf("%+v", p)
+			}
+		}
+	}
+	if codes["not_found b_terminations"]+codes["not_found a_terminations"] != 8 || codes["invalid terminations"] != 1 {
+		t.Fatalf("%v", codes)
+	}
+
+	// The half unit, the rack numbered from 3, and the 16 sites with racks of no location.
+	if len(read.Notes) != 18 {
+		t.Fatalf("%d notes:\n%s", len(read.Notes), asJSON(t, read.Notes))
+	}
+	notes := map[string]string{}
+	for _, n := range read.Notes {
+		notes[n.Key] = n.Message
+	}
+	if !strings.Contains(notes["device dmi01-akron-shelf01 (id 108)"], "unit 2.5, 0.5 units high") ||
+		!strings.Contains(notes["rack Bench rack (id 43)"], "numbers its units from 3") ||
+		!strings.Contains(notes["site MDF (id 21)"], "2 racks have no location") {
+		t.Fatalf("%s", asJSON(t, read.Notes))
+	}
+
+	d := read.Document
+	if len(d.Sites) != 24 || len(d.Rooms) != 21 || len(d.Racks) != 43 || len(d.Roles) != 9 || len(d.Devices) != 52 ||
+		len(d.Cables) != 43 || len(d.Prefixes) != 91 || len(d.Reservations) != 181 {
+		t.Fatalf("sites %d rooms %d racks %d roles %d devices %d cables %d prefixes %d reservations %d", len(d.Sites), len(d.Rooms),
+			len(d.Racks), len(d.Roles), len(d.Devices), len(d.Cables), len(d.Prefixes), len(d.Reservations))
+	}
+	devices := map[string]Device{}
+	for _, v := range d.Devices {
+		devices[v.Name] = v
+	}
+	srv := devices["dmi01-akron-srv01"]
+	if srv.Kind != "server" || srv.Role != "Application Server" || srv.Status != "active" || srv.Site != "DM-Akron" || srv.Room != "Server room" ||
+		srv.Rack != "Comms closet" || *srv.PositionU != 6 || *srv.HeightU != 1 || srv.Face != "front" || !*srv.FullDepth ||
+		srv.HostIP != "203.0.113.10" || srv.BMCAddress != "203.0.113.110" || srv.Manufacturer != "Lenovo" || srv.Model != "ThinkSystem SR630" ||
+		srv.Serial != "J30A1B2C" || srv.AssetTag != "AKR-0042" || srv.Description != "Branch file server" || !slices.Equal(srv.Tags, []string{"Alpha"}) {
+		t.Fatalf("%s", asJSON(t, srv))
+	}
+	// Half a unit at 2.5 takes unit 2.
+	if s := devices["dmi01-akron-shelf01"]; *s.PositionU != 2 || *s.HeightU != 1 || s.Face != "rear" || s.Status != "planned" || *s.FullDepth || s.Kind != "pdu" {
+		t.Fatalf("%s", asJSON(t, s))
+	}
+	// Inventory is staged; a device in no rack names none, so that an update leaves its place alone.
+	if s := devices["dmi01-akron-spare01"]; s.Status != "staged" || s.Rack != "" || s.Has["rack"] || s.Has["position_u"] {
+		t.Fatalf("%s", asJSON(t, s))
+	}
+	// Unit 3 of a rack numbered from 3 is unit 1.
+	if s := devices["grin-bench-pdu01"]; *s.PositionU != 1 || s.Status != "offline" || s.Rack != "Bench rack" || s.Room != mainRoom {
+		t.Fatalf("%s", asJSON(t, s))
+	}
+	// Fields NetBox leaves empty are not in the file.
+	if s := devices["dmi01-akron-rtr01"]; s.Kind != "switch" || s.Has["host_ip"] || s.Has["serial"] || s.Has["tags"] || s.Has["asset_tag"] {
+		t.Fatalf("%s", asJSON(t, s))
+	}
+	for name, kind := range map[string]string{"dmi01-akron-sw01": "switch", "dmi01-akron-pdu01": "pdu"} {
+		if devices[name].Kind != kind {
+			t.Fatalf("%s: %s", name, devices[name].Kind)
+		}
+	}
+	if d.Roles[0].Name != "Access Switch" || d.Roles[0].Color != "#03a9f4" {
+		t.Fatalf("%+v", d.Roles[0])
+	}
+
+	var labelled *Cable
+	kinds := map[string]int{}
+	for i, c := range d.Cables {
+		kinds[c.Kind]++
+		if c.Label == "AKR-C001" {
+			labelled = &d.Cables[i]
+		}
+	}
+	if labelled == nil || labelled.Kind != "copper" || *labelled.LengthM != 3 || labelled.Color != "#2196f3" || labelled.Status != "connected" ||
+		labelled.A != (End{"dmi01-akron-srv01", "eth0"}) || labelled.B != (End{"dmi01-akron-sw01", "GigabitEthernet1/0/10"}) {
+		t.Fatalf("%s", asJSON(t, labelled))
+	}
+	// cat5e is copper; a cable of no type is left to dcimsum's default.
+	if kinds["copper"] != 27 || kinds[""] != 16 {
+		t.Fatalf("%v", kinds)
+	}
+
+	// Racks: by location, or the site's only location, or the main room. NetBox has no floor
+	// plan, so neither racks nor rooms say where or how big they are: the import places them.
+	rooms := map[string]Room{}
+	for _, r := range d.Rooms {
+		rooms[r.Site+"/"+r.Name] = r
+		if r.WidthMM != 0 || r.DepthMM != 0 {
+			t.Fatalf("room %+v", r)
+		}
+	}
+	if _, ok := rooms["MDF/Row 4"]; !ok {
+		t.Fatalf("a location with no racks is a room too: %v", rooms)
+	}
+	for _, k := range d.Racks {
+		if _, ok := rooms[k.Site+"/"+k.Room]; !ok {
+			t.Fatalf("rack %s in no room", k.Name)
+		}
+		if k.XMM != nil || k.YMM != nil || k.WidthMM != 0 || k.DepthMM != 0 {
+			t.Fatalf("rack %+v", k)
+		}
+		switch k.Site + "/" + k.Name {
+		case "DM-Akron/Comms closet":
+			// The site's only location holds its racks of no location.
+			if k.Room != "Server room" || k.HeightU != 12 {
+				t.Fatalf("%+v", k)
+			}
+		case "Grinnells Lab/Bench rack":
+			if k.HeightU != 10 || k.Status != "planned" || k.Description != "Units numbered from 3" {
+				t.Fatalf("%+v", k)
+			}
+		}
+	}
+
+	var akron *Prefix
+	for i, p := range d.Prefixes {
+		if p.CIDR == "203.0.113.0/24" {
+			akron = &d.Prefixes[i]
+		}
+	}
+	if akron == nil || akron.Site != "DM-Akron" || akron.Description != "Akron servers" {
+		t.Fatalf("%s", asJSON(t, akron))
+	}
+	if p := d.Prefixes[slices.IndexFunc(d.Prefixes, func(p Prefix) bool { return p.CIDR == "10.112.129.0/24" })]; p.VLAN == nil || *p.VLAN != 100 || p.Site != "DM-Akron" {
+		t.Fatalf("%s", asJSON(t, p))
+	}
+	r := d.Reservations[slices.IndexFunc(d.Reservations, func(r Reservation) bool { return r.Address == "203.0.113.20" })]
+	if r.Name != "srv01-vip.example.net" || r.Device != "dmi01-akron-srv01" {
+		t.Fatalf("%+v", r)
+	}
+	// An address on an interface that is not reserved is left to collection.
+	if slices.ContainsFunc(d.Reservations, func(r Reservation) bool { return r.Address == "203.0.113.10" }) {
+		t.Fatal("an address in use became a reservation")
+	}
+}
+
+// What can be carried over goes into an empty installation whole, and a second read of the same
+// NetBox changes nothing.
+func TestNetBoxDocumentApplies(t *testing.T) {
+	read, _ := readFixture(t)
+	s := openStore(t)
+	res := run(t, s, read.Document, Options{})
+	if !res.Applied || len(res.Problems) != 0 {
+		t.Fatalf("%s", asJSON(t, res))
+	}
+	for entity, n := range map[string]int{"site": 24, "room": 21, "rack": 43, "role": 9, "device": 52, "cable": 43, "prefix": 91, "reservation": 181} {
+		if c := res.Counts[entity]; c == nil || c.Created != n {
+			t.Fatalf("%s: %+v", entity, c)
+		}
+	}
+	// The racks stand in rows inside their rooms, in the order people number them, none on
+	// another.
+	out := export(t, s)
+	rooms := map[string]Room{}
+	for _, r := range out.Rooms {
+		rooms[r.Site+"/"+r.Name] = r
+	}
+	taken := map[string]bool{}
+	row1 := []string{}
+	for _, k := range out.Racks {
+		r := rooms[k.Site+"/"+k.Room]
+		if *k.XMM < 0 || *k.YMM < 0 || *k.XMM+k.WidthMM > r.WidthMM || *k.YMM+k.DepthMM > r.DepthMM {
+			t.Fatalf("rack %s at %d,%d is outside %s (%dx%d)", k.Name, *k.XMM, *k.YMM, r.Name, r.WidthMM, r.DepthMM)
+		}
+		spot := k.Site + "/" + k.Room + "@" + asJSON(t, []int64{*k.XMM, *k.YMM})
+		if taken[spot] {
+			t.Fatalf("two racks at %s", spot)
+		}
+		taken[spot] = true
+		if k.Room == "Row 1" {
+			row1 = append(row1, asJSON(t, []any{k.Name, *k.XMM, *k.YMM}))
+		}
+	}
+	if len(row1) != 8 {
+		t.Fatalf("%v", row1)
+	}
+	again, _ := readFixture(t)
+	res = run(t, s, again.Document, Options{Mode: "update"})
+	for entity, c := range res.Counts {
+		if c.Created+c.Updated != 0 {
+			t.Fatalf("%s changed on a second read: %+v", entity, c)
+		}
+	}
+	// The file the installation writes has the devices as NetBox has them.
+	out = export(t, s)
+	i := slices.IndexFunc(out.Devices, func(v Device) bool { return v.Name == "dmi01-akron-srv01" })
+	if v := out.Devices[i]; v.HostIP != "203.0.113.10" || v.Rack != "Comms closet" || v.Serial != "J30A1B2C" {
+		t.Fatalf("%s", asJSON(t, v))
+	}
+}
+
+// A v2 token goes as Bearer and an older one as Token; a token NetBox refuses says so, on the
+// token.
+func TestNetBoxTokens(t *testing.T) {
+	nb := netboxtest.Serve(t)
+	old := "0123456789abcdef0123456789abcdef01234567"
+	nb.Auth = "Token " + old
+	if _, err := ReadNetBox(context.Background(), NetBoxSource{URL: nb.URL, Token: old, PageSize: netboxtest.PageSize}); err != nil {
+		t.Fatal(err)
+	}
+	nb.Auth = "Bearer " + netboxtest.Token
+	_, err := ReadNetBox(context.Background(), NetBoxSource{URL: nb.URL, Token: "nbt_wrong.secret", PageSize: netboxtest.PageSize})
+	var ne *NetBoxError
+	if !errors.As(err, &ne) || ne.Field != "token" || !strings.Contains(ne.Msg, "Invalid v2 token") {
+		t.Fatalf("%v", err)
+	}
+	// The token is never in a message.
+	if strings.Contains(err.Error(), "secret") {
+		t.Fatalf("%v", err)
+	}
+}
+
+// Every way a read fails says which input to fix.
+func TestNetBoxErrors(t *testing.T) {
+	ctx := context.Background()
+	field := func(err error) string {
+		var ne *NetBoxError
+		if errors.As(err, &ne) {
+			return ne.Field
+		}
+		return "not a NetBoxError: " + err.Error()
+	}
+	serve := func(h http.HandlerFunc) string {
+		s := httptest.NewServer(h)
+		t.Cleanup(s.Close)
+		return s.URL
+	}
+	for name, c := range map[string]struct {
+		src   NetBoxSource
+		field string
+		says  string
+	}{
+		"no scheme": {NetBoxSource{URL: "netbox.example.net", Token: "t"}, "url", "not a NetBox address"},
+		"no token":  {NetBoxSource{URL: "https://netbox.example.net"}, "token", "no NetBox API token"},
+		"a web page": {NetBoxSource{URL: serve(func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte("<html>sign in</html>"))
+		}), Token: "t"}, "url", "does not answer as NetBox's API does"},
+		"NetBox 3": {NetBoxSource{URL: serve(func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(`{"netbox-version":"3.7.8"}`))
+		}), Token: "t"}, "url", "this is NetBox 3.7.8"},
+		"no NetBox": {NetBoxSource{URL: serve(func(w http.ResponseWriter, r *http.Request) {
+			http.NotFound(w, r)
+		}), Token: "t"}, "url", "has no /api/status/"},
+		"links round": {NetBoxSource{URL: serve(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/status/" {
+				w.Write([]byte(`{"netbox-version":"4.7.7"}`))
+				return
+			}
+			w.Write([]byte(`{"next":"http://netbox.example` + r.URL.RequestURI() + `","results":[{"id":1}]}`))
+		}), Token: "t"}, "url", "back to a page already read"},
+	} {
+		_, err := ReadNetBox(ctx, c.src)
+		if err == nil || field(err) != c.field || !strings.Contains(err.Error(), c.says) {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+
+	// A NetBox that is not there.
+	gone := httptest.NewServer(http.NotFoundHandler())
+	gone.Close()
+	if _, err := ReadNetBox(ctx, NetBoxSource{URL: gone.URL, Token: "t"}); field(err) != "url" || !strings.Contains(err.Error(), "cannot be read") {
+		t.Fatalf("%v", err)
+	}
+
+	// A self-signed certificate is refused unless the caller asks for it to be taken.
+	nb := netboxtest.Serve(t)
+	tlsNB := httptest.NewTLSServer(nb.Config.Handler)
+	t.Cleanup(tlsNB.Close)
+	src := NetBoxSource{URL: tlsNB.URL, Token: netboxtest.Token, PageSize: netboxtest.PageSize}
+	if _, err := ReadNetBox(ctx, src); field(err) != "url" || !strings.Contains(err.Error(), "certificate") {
+		t.Fatalf("%v", err)
+	}
+	src.InsecureTLS = true
+	if read, err := ReadNetBox(ctx, src); err != nil || len(read.Document.Devices) != 52 {
+		t.Fatalf("%v", err)
+	}
+
+	// A NetBox that does not answer: one request is cut at its timeout, the whole read at the
+	// context's end.
+	stuck := serve(func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
+	start := time.Now()
+	if _, err := ReadNetBox(ctx, NetBoxSource{URL: stuck, Token: "t", Timeout: 200 * time.Millisecond}); field(err) != "url" || time.Since(start) > 5*time.Second {
+		t.Fatalf("%v after %v", err, time.Since(start))
+	}
+	short, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+	defer cancel()
+	if _, err := ReadNetBox(short, NetBoxSource{URL: stuck, Token: "t"}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("%v", err)
+	}
+}
+
+// The words NetBox uses, as dcimsum takes them. The cable types are NetBox 4.7's whole list.
+func TestNetBoxWords(t *testing.T) {
+	for kind, types := range map[string][]string{
+		"copper": {"cat3", "cat5", "cat5e", "cat6", "cat6a", "cat7", "cat7a", "cat8", "mrj21-trunk"},
+		"dac":    {"dac-active", "dac-passive"},
+		"fiber":  {"mmf", "mmf-om1", "mmf-om2", "mmf-om3", "mmf-om4", "mmf-om5", "smf", "smf-os1", "smf-os2"},
+		"aoc":    {"aoc"},
+		"power":  {"power"},
+		"other":  {"coaxial", "rg-6", "rg-8", "rg-11", "rg-59", "rg-62", "rg-213", "lmr-100", "lmr-200", "lmr-400", "usb"},
+		"":       {""},
+	} {
+		for _, ty := range types {
+			if got := cableKind(ty); got != kind {
+				t.Fatalf("%q: %q, want %q", ty, got, kind)
+			}
+		}
+	}
+	for _, c := range []struct {
+		pos, height float64
+		start       int64
+		lo, n       int64
+	}{
+		{6, 1, 1, 6, 1}, {2.5, 0.5, 1, 2, 1}, {2.5, 1, 1, 2, 2}, {1, 0.5, 1, 1, 1}, {3, 1, 3, 1, 1}, {10, 0, 1, 10, 0}, {40, 2, 1, 40, 2},
+	} {
+		if lo, n := wholeUnits(c.pos, c.height, c.start); lo != c.lo || n != c.n {
+			t.Fatalf("%+v: %d %d", c, lo, n)
+		}
+	}
+	for want, slugs := range map[string][]string{
+		"switch": {"tor-switch", "core-switch", "router"}, "pdu": {"pdu"}, "patch_panel": {"patch-panel"},
+		"storage": {"nas", "storage-array"}, "server": {"application-server", "sandbox", ""},
+	} {
+		for _, s := range slugs {
+			if got := guessKind(s, "c9200-48p"); got != want {
+				t.Fatalf("%q: %q", s, got)
+			}
+		}
+	}
+	// The role tells before the device type.
+	if guessKind("patch-panel", "48-pair-fiber-panel") != "patch_panel" || guessKind("", "qfx5100-48t-switch") != "switch" {
+		t.Fatal("role or type")
+	}
+	names := []string{"Rack 10", "rack 2", "Rack 1", "A", "Rack 02b"}
+	slices.SortFunc(names, func(a, b string) int {
+		if naturalLess(a, b) {
+			return -1
+		}
+		if naturalLess(b, a) {
+			return 1
+		}
+		return 0
+	})
+	if !slices.Equal(names, []string{"A", "Rack 1", "rack 2", "Rack 02b", "Rack 10"}) {
+		t.Fatalf("%v", names)
+	}
+	// Lengths in every unit NetBox has, in metres to the millimetre.
+	for unit, m := range map[string]float64{"km": 1500, "m": 1.5, "cm": 0.015, "mi": 2414.016, "ft": 0.457, "in": 0.038} {
+		one := 1.5
+		d := &netboxData{cables: []nbCable{{ID: 1, Length: &one, LengthUnit: &nbChoice{Value: unit},
+			A: []nbTermination{{ObjectType: "dcim.interface"}}, B: []nbTermination{{ObjectType: "dcim.interface"}}}}}
+		d.cables[0].A[0].Object.Device, d.cables[0].B[0].Object.Device = &nbRef{ID: 1}, &nbRef{ID: 2}
+		c := &converter{in: d, doc: &Document{}, out: &NetBoxRead{}, devName: map[int64]string{1: "a", 2: "b"}}
+		c.cables()
+		if len(c.doc.Cables) != 1 || *c.doc.Cables[0].LengthM != m {
+			t.Fatalf("%s: %s", unit, asJSON(t, c.doc.Cables))
+		}
+	}
+}
