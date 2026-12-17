@@ -11754,7 +11754,7 @@
         ]
       },
       "post": {
-        "description": "Needs the admin role.",
+        "description": "Needs the admin role. Only from a signed-in page: a token is refused.",
         "operationId": "createUser",
         "requestBody": {
           "content": {
@@ -11811,7 +11811,7 @@
     },
     "/users/{id}": {
       "delete": {
-        "description": "Needs the admin role.",
+        "description": "Needs the admin role. Only from a signed-in page: a token is refused.",
         "operationId": "deleteUser",
         "parameters": [
           {
@@ -11920,7 +11920,7 @@
         ]
       },
       "put": {
-        "description": "Needs the admin role.",
+        "description": "Needs the admin role. Only from a signed-in page: a token is refused.",
         "operationId": "updateUser",
         "parameters": [
           {
@@ -11998,7 +11998,7 @@
     },
     "/users/{id}/password": {
       "put": {
-        "description": "Needs the admin role.",
+        "description": "Needs the admin role. Only from a signed-in page: a token is refused.",
         "operationId": "setUserPassword",
         "parameters": [
           {

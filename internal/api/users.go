@@ -49,7 +49,11 @@ func (s *Server) registerUsers(api huma.API) {
 
 	cu := op("createUser", http.MethodPost, "/users", admin, "Add a user", "Users")
 	cu.DefaultStatus = http.StatusCreated
+	cu.Description += notWithToken
 	huma.Register(api, cu, func(ctx context.Context, in *CreateInput[NewUserBody]) (*One[model.User], error) {
+		if err := fromSession(ctx); err != nil {
+			return nil, err
+		}
 		if err := auth.CheckPassword(in.Body.Password); err != nil {
 			return nil, fieldProblem("password", "weak", err.Error())
 		}
@@ -75,8 +79,13 @@ func (s *Server) registerUsers(api huma.API) {
 		return &One[model.User]{ETag: etag(out.Version), Body: out}, nil
 	})
 
-	huma.Register(api, op("updateUser", http.MethodPut, "/users/{id}", admin, "Change a user's name, role or whether it is disabled", "Users"),
+	uu := op("updateUser", http.MethodPut, "/users/{id}", admin, "Change a user's name, role or whether it is disabled", "Users")
+	uu.Description += notWithToken
+	huma.Register(api, uu,
 		func(ctx context.Context, in *WriteInput[UserBody]) (*One[model.User], error) {
+			if err := fromSession(ctx); err != nil {
+				return nil, err
+			}
 			version, err := ifMatch(in.IfMatch)
 			if err != nil {
 				return nil, err
@@ -124,7 +133,11 @@ func (s *Server) registerUsers(api huma.API) {
 	}
 	sp := op("setUserPassword", http.MethodPut, "/users/{id}/password", admin, "Set a user's password", "Users")
 	sp.DefaultStatus = http.StatusNoContent
+	sp.Description += notWithToken
 	huma.Register(api, sp, func(ctx context.Context, in *SetPasswordInput) (*Empty, error) {
+		if err := fromSession(ctx); err != nil {
+			return nil, err
+		}
 		if err := auth.CheckPassword(in.Body.Password); err != nil {
 			return nil, fieldProblem("password", "weak", err.Error())
 		}
@@ -145,7 +158,11 @@ func (s *Server) registerUsers(api huma.API) {
 
 	du := op("deleteUser", http.MethodDelete, "/users/{id}", admin, "Delete a user", "Users")
 	du.DefaultStatus = http.StatusNoContent
+	du.Description += notWithToken
 	huma.Register(api, du, func(ctx context.Context, in *DeleteInput) (*Empty, error) {
+		if err := fromSession(ctx); err != nil {
+			return nil, err
+		}
 		version, err := ifMatch(in.IfMatch)
 		if err != nil {
 			return nil, err
@@ -171,6 +188,20 @@ func (s *Server) registerUsers(api huma.API) {
 		})
 		return nil, err
 	})
+}
+
+// notWithToken is what the description of a change to the users says about tokens.
+const notWithToken = " Only from a signed-in page: a token is refused."
+
+// fromSession refuses a change to the users made with a token. Changing a password with a token
+// is refused already, and so is making tokens with one; but an admin's token could otherwise
+// set its owner's password, sign the owner out and make a new admin, and a leaked token would
+// be the account. Users are managed from a signed-in page.
+func fromSession(ctx context.Context) error {
+	if principal(ctx).Via != "session" {
+		return problem(http.StatusForbidden, "forbidden", "Manage users from a signed-in page, not with a token.")
+	}
+	return nil
 }
 
 // notLastAdmin refuses a change that would leave no admin who can sign in.
