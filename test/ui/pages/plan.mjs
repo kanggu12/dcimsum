@@ -1,0 +1,203 @@
+// The floor plan and the rack's page. Hall A gets a second row of racks facing the first across
+// a cold aisle, cooling units on the far wall, UPS cabinets behind a partition, a door, a column
+// and labels, as a real hall has; one rack gets devices that overlap, half-width devices and a
+// vertical PDU, so the elevation shows each case.
+let extra = {};
+
+export async function seed({ api, ids }) {
+  const hall = ids.hall;
+  const rackB = [];
+  for (let i = 0; i < 8; i++) {
+    rackB.push(
+      await api("POST", "/racks", {
+        room_id: hall,
+        name: `B${String(i + 1).padStart(2, "0")}`,
+        row_label: "B",
+        x_mm: 1200 + i * 600,
+        y_mm: 4200,
+        // Turned to face row A across the cold aisle.
+        rotation: 180,
+        width_mm: 600,
+        depth_mm: 1200,
+        height_u: 42,
+        status: i >= 6 ? "planned" : "active",
+      }),
+    );
+  }
+  const objects = [
+    { kind: "zone", label: "Cold aisle", x_mm: 1200, y_mm: 3000, w_mm: 4800, d_mm: 1200 },
+    { kind: "cooling", label: "CRAC-1", x_mm: 10500, y_mm: 1200, w_mm: 900, d_mm: 1800 },
+    { kind: "cooling", label: "CRAC-2", x_mm: 10500, y_mm: 4500, w_mm: 900, d_mm: 1800 },
+    { kind: "wall", label: "", x_mm: 0, y_mm: 6900, w_mm: 4800, d_mm: 150 },
+    { kind: "ups", label: "UPS-1", x_mm: 600, y_mm: 7500, w_mm: 1200, d_mm: 800 },
+    { kind: "ups", label: "UPS-2", x_mm: 2100, y_mm: 7500, w_mm: 1200, d_mm: 800 },
+    { kind: "door", label: "Door", x_mm: 7800, y_mm: 8100, w_mm: 900, d_mm: 900 },
+    { kind: "column", label: "", x_mm: 7200, y_mm: 3300, w_mm: 600, d_mm: 600 },
+    { kind: "label", label: "Row A", x_mm: 1200, y_mm: 1200, w_mm: 1800, d_mm: 500 },
+    { kind: "label", label: "Row B", x_mm: 1200, y_mm: 5500, w_mm: 1800, d_mm: 500 },
+  ];
+  for (const o of objects) await api("POST", "/room-objects", { room_id: hall, rotation: 0, ...o });
+
+  // Roles get colours for the plan.
+  const roles = (await api("GET", "/roles")).items;
+  const colours = { Compute: "#5b7fd6", GPU: "#9a6bd1", Storage: "#3f9f8f", Network: "#c27c3a", Management: "#7d8794" };
+  for (const r of roles) {
+    if (colours[r.name]) await api("PUT", `/roles/${r.id}`, { name: r.name, color: colours[r.name], description: "" }, { "If-Match": `"${r.version}"` });
+  }
+
+  // A02: an overlap placed on purpose, two half-width devices, a shallow patch panel at the
+  // rear, and a vertical PDU in no unit.
+  const a02 = ids.racks[1];
+  const base = { kind: "server", status: "active", ssh_port: 22, bmc_protocol: "auto", bmc_tls: "pin", collect_enabled: false, tags: [] };
+  await api("POST", "/devices?force=true", { ...base, name: "cn-legacy-12", rack_id: a02, position_u: 12, height_u: 1, face: "front", full_depth: true, bay: "full", recorded_model: "PowerEdge R650" });
+  await api("POST", "/devices", { ...base, name: "kvm-a02", kind: "other", rack_id: a02, position_u: 40, height_u: 1, face: "front", full_depth: false, bay: "left" });
+  await api("POST", "/devices", { ...base, name: "console-a02", kind: "other", rack_id: a02, position_u: 40, height_u: 1, face: "front", full_depth: false, bay: "right" });
+  await api("POST", "/devices", { ...base, name: "pp-a02-rear", kind: "patch_panel", rack_id: a02, position_u: 41, height_u: 1, face: "rear", full_depth: false, bay: "full" });
+  await api("POST", "/devices", { ...base, name: "pdu-a02-l", kind: "pdu", rack_id: a02, position_u: null, height_u: 0, face: "rear", full_depth: false, bay: "full" });
+
+  // B01-B03 get a few storage devices, so row B is not all empty.
+  for (const [n, rack] of rackB.slice(0, 3).entries()) {
+    for (let u = 1; u <= 13; u += 4) {
+      await api("POST", "/devices", {
+        ...base,
+        kind: "storage",
+        status: n === 2 && u === 9 ? "decommissioning" : "active",
+        role_id: ids.roles.Storage,
+        name: `st-b${n + 1}-${u}`,
+        rack_id: rack.id,
+        position_u: u,
+        height_u: 4,
+        face: "front",
+        full_depth: true,
+        bay: "full",
+        recorded_model: "ME5084",
+      });
+    }
+  }
+  // A budget on A01, shown in its rack's head and the plan's panel.
+  const a01 = await api("GET", `/racks/${ids.racks[0]}`);
+  const { id, version, created_at, updated_at, room_name, used_u, devices, ...input } = a01;
+  await api("PUT", `/racks/${id}`, { ...input, power_budget_w: 12000 }, { "If-Match": `"${version}"` });
+  extra = { a02, a03: ids.racks[2] };
+}
+
+export async function run({ page, base, ids, width, ko, shot }) {
+  const wide = width >= 1000;
+
+  // The first room, as someone meets it before any room exists: the lists are answered empty.
+  await page.route("**/api/v1/rooms", (r) => r.fulfill({ json: { items: [], total: 0 } }));
+  await page.route("**/api/v1/sites", (r) => r.fulfill({ json: { items: [], total: 0 } }));
+  await page.route("**/api/v1/racks", (r) => r.fulfill({ json: { items: [], total: 0 } }));
+  await page.goto(base + "/plan");
+  await page.locator("main form").waitFor();
+  await shot("plan-first");
+  await page.unrouteAll();
+
+  await page.goto(base + "/plan");
+  await page.locator("main ul li a").first().waitFor();
+  await shot("plan-rooms", true);
+
+  await page.goto(`${base}/plan/${ids.hall}`);
+  const rackA03 = page.locator(`[data-key="rack:${extra.a03}"]`);
+  await rackA03.waitFor();
+  await shot("plan-hall");
+
+  await rackA03.click();
+  await page.locator("aside").getByRole("link", { name: ko ? "랙 열기" : "Open rack" }).waitFor();
+  await shot("plan-rack");
+
+  if (wide) {
+    // Painted by units used.
+    await page.getByRole("button", { name: ko ? "장비 상태" : "Device status" }).click();
+    await page.getByRole("option", { name: ko ? "U 채움" : "Units used" }).click();
+    await shot("plan-paint-fill");
+    await page.getByRole("button", { name: ko ? "U 채움" : "Units used" }).click();
+    await page.getByRole("option", { name: ko ? "장비 상태" : "Device status" }).click();
+  }
+
+  // Editing: two racks moved, so the panel's head holds the save.
+  await page.getByRole("button", { name: ko ? "도면 편집" : "Edit plan" }).click();
+  const box = await rackA03.boundingBox();
+  if (box) {
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 30, box.y + box.height / 2 + 60, { steps: 6 });
+    await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 120, { steps: 6 });
+    await page.mouse.up();
+  }
+  await page.keyboard.press("r");
+  await shot("plan-editing");
+
+  await page.keyboard.press("Delete");
+  await page.getByRole("alertdialog").waitFor();
+  await shot("plan-delete");
+  await page.keyboard.press("Escape");
+  // Leaving editing with moves asks whether to save; the moves are dropped here.
+  await page.getByRole("button", { name: ko ? "완료" : "Done" }).click();
+  await page.getByRole("button", { name: ko ? "옮김 버리기" : "Discard moves" }).click();
+
+  if (wide) await conflict({ page, base, ids, ko, shot });
+
+  // Opened at a rack from a link: centred on it, close up, with the minimap to find the way.
+  await page.goto(`${base}/plan/${ids.hall}?rack=${extra.a02}`);
+  await page.locator(`[data-key="rack:${extra.a02}"]`).waitFor();
+  await page.locator("aside").getByRole("link", { name: ko ? "랙 열기" : "Open rack" }).waitFor();
+  await shot("plan-linked");
+
+  await page.goto(`${base}/racks/${extra.a02}`);
+  await page.locator("main h1").waitFor();
+  await page.getByText("cn-legacy-12").first().waitFor();
+  await shot("rack", true);
+  if (!wide) return;
+
+  await page.getByRole("button", { name: ko ? "장비 추가: U39" : "Add a device at unit 39" }).first().click();
+  await page.getByRole("dialog").waitFor();
+  await shot("rack-add");
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: ko ? "랙 편집" : "Edit rack" }).click();
+  await page.getByRole("dialog").waitFor();
+  await shot("rack-edit");
+  await page.getByRole("dialog").getByRole("button", { name: ko ? "삭제" : "Delete" }).click();
+  await page.getByRole("alertdialog").waitFor();
+  await page.getByRole("alertdialog").locator("input").fill("A02");
+  await page.getByRole("alertdialog").getByRole("button", { name: ko ? "삭제" : "Delete" }).click();
+  await page.getByRole("alertdialog").getByText(ko ? "쓰는 곳:" : "Used by:").waitFor();
+  await shot("rack-delete-refused");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+}
+
+// conflict saves a move after someone else moved the same rack: the save is refused whole, the
+// dialog names who moved it, and keeping one's own place saves it over theirs. The rack is put
+// back where it was afterwards, so the next run starts from the same plan.
+async function conflict({ page, base, ids, ko, shot }) {
+  const me = await (await page.request.get(base + "/api/v1/auth/me")).json();
+  const call = async (method, path, body) => {
+    const r = await page.request.fetch(base + "/api/v1" + path, { method, headers: { "X-CSRF-Token": me.csrf, "Content-Type": "application/json" }, data: body });
+    if (!r.ok()) throw new Error(`${method} ${path}: ${r.status()} ${await r.text()}`);
+    return r.json();
+  };
+  const id = ids.racks[7];
+  const was = await call("GET", `/racks/${id}`);
+  const moveTo = async (x) => {
+    const now = await call("GET", `/racks/${id}`);
+    await call("POST", `/rooms/${ids.hall}/layout`, { moves: [{ entity: "rack", id, version: now.version, x_mm: x, y_mm: was.y_mm, rotation: was.rotation ?? 0 }] });
+  };
+
+  await page.goto(`${base}/plan/${ids.hall}?edit=1&rack=${id}`);
+  await page.locator(`[data-key="rack:${id}"]`).waitFor();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  // Someone else moves the same rack meanwhile.
+  await moveTo(was.x_mm + 1200);
+  await page.keyboard.press("Control+s");
+  await page.getByRole("alertdialog").getByText(ko ? "상대 자리 받기" : "Take theirs").waitFor();
+  await page.getByRole("alertdialog").getByText(/\d\d:\d\d/).waitFor();
+  await shot("plan-conflict");
+  await page.getByRole("alertdialog").getByRole("button", { name: ko ? "내 자리로 저장" : "Keep mine and save" }).click();
+  await page.getByText(ko ? "옮김 1건을 저장했습니다." : "Saved 1 move.").waitFor();
+  const after = await call("GET", `/racks/${id}`);
+  if (after.x_mm !== was.x_mm + 600) throw new Error(`kept move not saved: x ${after.x_mm}, want ${was.x_mm + 600}`);
+  await moveTo(was.x_mm);
+}
