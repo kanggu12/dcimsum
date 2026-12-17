@@ -4,7 +4,7 @@
 # this machine's own folders, so it runs only in a throwaway container or on a CI runner:
 #
 #   make snapshot
-#   scripts/throwaway.sh sh test/installers.sh dist build/installers
+#   ALSO="dist build/installers" scripts/throwaway.sh sh test/installers.sh dist build/installers
 #
 # SMALL names a folder on a small filesystem of its own (48 MB), for the check that a full disk
 # leaves the binary that is there as it was; without it that check is left out.
@@ -19,9 +19,15 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 v=$(sed -n 's/^release="\(.*\)"$/\1/p' "$inst/linux-installer.sh")
 [ -n "$v" ] || fail "the installer names no release"
 plain=${v#v}
+# The words of the archives' names for this machine: the installer picks the same.
+case "$(uname -s)" in
+  Linux) os=linux ;;
+  Darwin) os=macos ;;
+  *) fail "no release for $(uname -s)" ;;
+esac
 case "$(uname -m)" in
   x86_64) arch=x64 ;;
-  aarch64) arch=arm64 ;;
+  aarch64 | arm64) arch=arm64 ;;
   *) fail "no release for $(uname -m)" ;;
 esac
 work=$(mktemp -d)
@@ -65,12 +71,12 @@ echo "ok   replaces a binary that runs"
 
 # 3. A download that does not match the checksums is refused, and the binary there stays.
 cp -R "$work/rel" "$work/bad"
-printf 'x' >>"$work/bad/$v/dcimsum-$plain-linux-$arch.tar.gz"
+printf 'x' >>"$work/bad/$v/dcimsum-$plain-$os-$arch.tar.gz"
 cp "$bin/dcimsum" "$work/before"
 if DCIMSUM_BASE_URL="file://$work/bad" DCIMSUM_BIN_DIR=$bin sh "$inst/linux-installer.sh" >"$work/out" 2>&1; then
   fail "a download with a wrong checksum was installed"
 fi
-grep -q "checksum mismatch for dcimsum-$plain-linux-$arch.tar.gz" "$work/out" || fail "the refusal did not say why: $(cat "$work/out")"
+grep -q "checksum mismatch for dcimsum-$plain-$os-$arch.tar.gz" "$work/out" || fail "the refusal did not say why: $(cat "$work/out")"
 cmp -s "$bin/dcimsum" "$work/before" || fail "the refused install changed the binary"
 echo "ok   refuses a wrong checksum"
 
@@ -78,7 +84,7 @@ echo "ok   refuses a wrong checksum"
 if DCIMSUM_BASE_URL=$base DCIMSUM_BIN_DIR=$bin DCIMSUM_VERSION=0.0.1 sh "$inst/linux-installer.sh" >"$work/out" 2>&1; then
   fail "a release that is not there was installed"
 fi
-grep -q "could not download dcimsum-0.0.1-linux-$arch.tar.gz" "$work/out" || fail "the failure did not name the file: $(cat "$work/out")"
+grep -q "could not download dcimsum-0.0.1-$os-$arch.tar.gz" "$work/out" || fail "the failure did not name the file: $(cat "$work/out")"
 echo "ok   names a release that is not there"
 
 # 5. On a full disk the install fails, and the binary there stays whole, with nothing beside it.
