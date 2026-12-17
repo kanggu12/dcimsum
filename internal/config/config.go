@@ -42,6 +42,15 @@ type Config struct {
 // envPrefix starts every environment variable dcimsum reads.
 const envPrefix = "DCIMSUM_"
 
+// elsewhere are the DCIMSUM_ names that other parts of dcimsum read, not the server: the
+// command line's sign-in, the install scripts' settings, and the mark of the test containers.
+// A shell that has one of them set still starts the server.
+var elsewhere = map[string]bool{
+	"SERVER": true, "TOKEN": true,
+	"VERSION": true, "BIN_DIR": true, "BASE_URL": true, "NO_PATH": true,
+	"THROWAWAY": true,
+}
+
 // DefaultData is where data is kept when nothing says: the system's place for a service run
 // as root, the user's own otherwise, in the folder each system keeps programs' data in.
 func DefaultData() string {
@@ -122,8 +131,7 @@ func Parse(args []string, env []string, out io.Writer) (*Config, error) {
 			continue
 		}
 		if !known[name] {
-			// DCIMSUM_THROWAWAY is set by the test containers, not by people.
-			if name == "THROWAWAY" {
+			if elsewhere[name] {
 				continue
 			}
 			return nil, fmt.Errorf("%s is not a setting dcimsum knows (known: %s)", k, strings.Join(envNames(fs), ", "))

@@ -28,6 +28,15 @@ func TestUnknownIsRefused(t *testing.T) {
 	}
 }
 
+func TestOtherPartsNamesAreLeftAlone(t *testing.T) {
+	// The command line's sign-in and the install scripts' settings may be set in the shell that
+	// starts the server.
+	env := []string{"DCIMSUM_SERVER=https://x", "DCIMSUM_TOKEN=dcs_x", "DCIMSUM_VERSION=v0.1.0", "DCIMSUM_BIN_DIR=/opt/bin", "DCIMSUM_BASE_URL=file:///r", "DCIMSUM_NO_PATH=1"}
+	if _, err := Parse(nil, env, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestChecks(t *testing.T) {
 	for _, args := range [][]string{
 		{"--public-url", "dcim.example.com"},
