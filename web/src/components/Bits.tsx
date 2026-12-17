@@ -33,7 +33,9 @@ export function PowerDot({ state }: { state?: string }) {
 export function PageHead({ title, facts, actions }: { title: ReactNode; facts?: ReactNode; actions?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-end gap-x-6 gap-y-3 pt-6 pb-4">
-      <div className="min-w-0 flex-1">
+      {/* The title takes the room left by the actions, but never less than 240 px: on a
+          narrow screen the actions go below it rather than squeezing it to a column. */}
+      <div className="min-w-0 flex-[1_1_240px]">
         <h1>{title}</h1>
         {facts && <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-ink-2">{facts}</div>}
       </div>
