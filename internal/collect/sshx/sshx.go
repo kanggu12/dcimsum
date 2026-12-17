@@ -262,8 +262,17 @@ func nonce() string {
 
 // runProbe runs the probe and parses its output.
 func runProbe(ctx context.Context, client *ssh.Client, t collect.SSHTarget) (*collect.Result, error) {
+	// A stopped or timed-out run closes the connection, which ends whatever waits on it: the
+	// opening of the session, the exec request, the probe. Set before the session is opened: a
+	// device that signs in and then never answers the open held the run, its device and its
+	// slot until a restart.
+	stop := context.AfterFunc(ctx, func() { client.Close() })
+	defer stop()
 	sess, err := client.NewSession()
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, classify(ctx.Err(), stageRun)
+		}
 		return nil, classify(err, stageRun)
 	}
 	defer sess.Close()
@@ -275,8 +284,6 @@ func runProbe(ctx context.Context, client *ssh.Client, t collect.SSHTarget) (*co
 	sess.Stdin = bytes.NewReader(script)
 	sess.Stdout = out
 	sess.Stderr = stderr
-	// A stopped or timed-out run closes the connection, which ends Run.
-	stop := context.AfterFunc(ctx, func() { client.Close() })
 	runErr := sess.Run("sh -s")
 	stop()
 	raw, cut := out.bytes()

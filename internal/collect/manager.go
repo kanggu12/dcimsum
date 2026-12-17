@@ -48,6 +48,11 @@ const (
 	DefaultTimeout           = 90
 )
 
+// StopWait is how long Stop waits for the runs it started to end. Every step of a run gives
+// up when the run is stopped, so they end at once; this is the bound for a step that does not,
+// so that stopping the server never waits for a device.
+const StopWait = 10 * time.Second
+
 // AuthStrikes is how many auth failures in a row pause a device and credential. A device that
 // keeps refusing a credential would otherwise be asked every few minutes for ever, and the
 // account locked by the device's own rules (pam_faillock, a BMC's lockout).
@@ -97,6 +102,8 @@ type Manager struct {
 
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
+	// stopWait is StopWait; tests shorten it.
+	stopWait time.Duration
 }
 
 // runKey is a device and a source: never two runs of the same at once.
@@ -116,7 +123,7 @@ func New(s *store.Store, v *vault.Vault, j *jobs.Manager, ev *events.Broker, ssh
 		keys: NewHostKeys(s), pins: NewTLSPins(s), log: slog.Default(),
 		sshLimit: newLimiter(), bmcLimit: newLimiter(),
 		// Once a minute: the shortest interval is the BMC status read's five minutes.
-		tick: time.Minute, now: time.Now,
+		tick: time.Minute, now: time.Now, stopWait: StopWait,
 		running: map[runKey]chan struct{}{}, started: map[runKey]time.Time{}, lastFull: map[int64]time.Time{},
 	}
 }
@@ -154,12 +161,24 @@ func (m *Manager) Start(ctx context.Context) {
 	}()
 }
 
-// Stop ends the schedule and waits for its runs to be stored.
+// Stop ends the schedule and waits for its runs to be stored, at most stopWait.
 func (m *Manager) Stop() {
 	if m.cancel != nil {
 		m.cancel()
 	}
-	m.wg.Wait()
+	done := make(chan struct{})
+	go func() {
+		m.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(m.stopWait):
+		m.mu.Lock()
+		n := len(m.running)
+		m.mu.Unlock()
+		m.log.Warn("runs did not end when collection stopped; they are left behind", "runs", n, "waited", m.stopWait)
+	}
 }
 
 // minutes is a setting in minutes as a duration, at least one minute.
