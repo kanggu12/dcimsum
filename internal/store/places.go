@@ -138,8 +138,11 @@ func (s *Store) DeleteRoom(ctx context.Context, tx *sql.Tx, id, version int64) e
 
 // Floor objects
 
-// ListRoomObjects lists the objects on a room's floor.
+// ListRoomObjects lists the objects on a room's floor, or on every floor when roomID is 0.
 func (s *Store) ListRoomObjects(ctx context.Context, q querier, roomID int64) ([]model.RoomObject, error) {
+	if roomID == 0 {
+		return queryAll[model.RoomObject](ctx, q, selectFrom[model.RoomObject]("room_objects")+" ORDER BY room_id, id")
+	}
 	return queryAll[model.RoomObject](ctx, q, selectFrom[model.RoomObject]("room_objects")+" WHERE room_id = ? ORDER BY id", roomID)
 }
 

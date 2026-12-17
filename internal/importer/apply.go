@@ -1,0 +1,1041 @@
+package importer
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
+)
+
+// Options say how a file is taken in.
+type Options struct {
+	// Mode is create (add what is new, leave what exists alone) or update (also change what
+	// exists to what the file says).
+	Mode string `json:"mode" enum:"create,update" default:"create"`
+	// DryRun works everything out and stores nothing: the result says what would happen.
+	DryRun bool `json:"dry_run,omitempty"`
+	// CreateMissing makes the sites, rooms, racks and roles that things in the file name but
+	// that neither the file nor the installation has, instead of refusing those things.
+	CreateMissing bool `json:"create_missing,omitempty"`
+}
+
+// Count is what happened to the things of one kind.
+type Count struct {
+	Created   int `json:"created"`
+	Updated   int `json:"updated"`
+	Unchanged int `json:"unchanged"`
+	// Skipped are things that exist, left alone because the mode is create.
+	Skipped int `json:"skipped"`
+}
+
+// Problem is one thing of the file that could not be taken in.
+type Problem struct {
+	Entity string `json:"entity" doc:"The kind of thing: site, room, rack, device, cable and so on."`
+	// Key names it: its name, its place, or for a spreadsheet its row.
+	Key     string `json:"key"`
+	Field   string `json:"field,omitempty"`
+	Code    string `json:"code" doc:"not_found, ambiguous, taken, overlap, invalid, out_of_rack, too_short, in_use."`
+	Message string `json:"message"`
+}
+
+// Result is what an import did, or with DryRun what it would do.
+type Result struct {
+	// Applied is true when the changes were stored: there were no problems and it was not a
+	// dry run. With any problem nothing is stored.
+	Applied  bool              `json:"applied"`
+	Counts   map[string]*Count `json:"counts"`
+	Problems []Problem         `json:"problems" nullable:"false"`
+}
+
+// Env is what an import needs from the server around it.
+type Env struct {
+	Store *store.Store
+	// CheckSecret says whether a secret can be used (a private key that parses, with its
+	// passphrase); Seal seals it for the credential with that id.
+	CheckSecret func(kind, secret, passphrase string) error
+	Seal        func(id int64, secret, passphrase string) ([]byte, error)
+	// Audit records one change in the audit log, in the same write.
+	Audit func(tx *sql.Tx, entity, action string, id int64, summary string, before, after any) error
+}
+
+// ErrUnknownFormat is a file that is not a dcimsum file, or of a version this build cannot read.
+var ErrUnknownFormat = errors.New("not a dcimsum file of a version this build reads")
+
+// CheckFormat refuses a document that is not one this build reads.
+func CheckFormat(d *Document) error {
+	if d.Format != Format || d.Version != Version {
+		return fmt.Errorf("%w: format %q, version %d", ErrUnknownFormat, d.Format, d.Version)
+	}
+	return nil
+}
+
+// Apply takes a document into the database in tx. It goes on past a thing it cannot take in,
+// so that the result lists every problem at once; the caller rolls tx back when there is any
+// problem, or when it is a dry run. Only a failure of the database itself is returned as an
+// error.
+func Apply(ctx context.Context, env Env, tx *sql.Tx, d *Document, opts Options) (*Result, error) {
+	if opts.Mode == "" {
+		opts.Mode = "create"
+	}
+	a := &applier{ctx: ctx, env: env, st: env.Store, tx: tx, opts: opts,
+		res: &Result{Counts: map[string]*Count{}, Problems: []Problem{}}, placed: map[int64]*slots{}, madeRooms: map[int64]bool{}}
+	steps := []func(*Document) error{a.sites, a.rooms, a.roles, a.racks, a.roomObjects, a.credentials, a.accessPaths,
+		a.credentialRules, a.devices, a.cables, a.prefixes, a.reservations}
+	for _, step := range steps {
+		if err := step(d); err != nil {
+			return nil, err
+		}
+	}
+	if err := a.growRooms(); err != nil {
+		return nil, err
+	}
+	a.res.Applied = len(a.res.Problems) == 0 && !opts.DryRun
+	return a.res, nil
+}
+
+type applier struct {
+	ctx  context.Context
+	env  Env
+	st   *store.Store
+	tx   *sql.Tx
+	opts Options
+	res  *Result
+	// placed tracks, per room, where the next rack made for a missing name goes.
+	placed map[int64]*slots
+	// madeRooms are the rooms this import made for missing names; they grow to hold their racks.
+	madeRooms map[int64]bool
+}
+
+func (a *applier) count(entity string) *Count {
+	c := a.res.Counts[entity]
+	if c == nil {
+		c = &Count{}
+		a.res.Counts[entity] = c
+	}
+	return c
+}
+
+func (a *applier) problem(entity, key, field, code, message string) {
+	a.res.Problems = append(a.res.Problems, Problem{Entity: entity, Key: key, Field: field, Code: code, Message: message})
+}
+
+// fail turns an error of a store call into a problem of the thing, or returns it when it is a
+// failure of the database: those stop the import.
+func (a *applier) fail(entity, key string, err error) error {
+	var fe *store.FieldError
+	var iu *store.InUseError
+	switch {
+	case errors.As(err, &fe):
+		a.problem(entity, key, fe.Field, fe.Code, fe.Detail)
+	case errors.As(err, &iu):
+		a.problem(entity, key, "", "in_use", iu.Error())
+	case errors.Is(err, store.ErrNotFound):
+		a.problem(entity, key, "", "not_found", "it is not there")
+	case errors.Is(err, store.ErrAmbiguous):
+		a.problem(entity, key, "", "ambiguous", "more than one matches")
+	default:
+		return err
+	}
+	return nil
+}
+
+// valid checks a model input with the API's rules and notes what is wrong.
+func (a *applier) valid(entity, key string, in any) bool {
+	errs := check(in)
+	for _, e := range errs {
+		a.problem(entity, key, e.Field, "invalid", e.Message)
+	}
+	return len(errs) == 0
+}
+
+// same says whether two inputs would store the same thing.
+func same(x, y any) bool {
+	bx, _ := json.Marshal(x)
+	by, _ := json.Marshal(y)
+	return string(bx) == string(by)
+}
+
+// What put did with a thing.
+const (
+	created   = "created"
+	updated   = "updated"
+	unchanged = "unchanged"
+	skipped   = "skipped"
+)
+
+// put is the common path of a thing with a key: found, it is skipped (create mode), left as it
+// is (no change), or updated; not found, it is created. It returns the thing's id and what it
+// did; an id of 0 means the thing has a problem, noted in the result.
+func (a *applier) put(entity, key string, find func() (int64, error), create func() (int64, error),
+	current func(id int64) (version int64, input any, err error), update func(id, version int64) error, input any) (int64, string, error) {
+	id, err := find()
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		if !a.valid(entity, key, input) {
+			return 0, "", nil
+		}
+		id, err := create()
+		if err != nil {
+			return 0, "", a.fail(entity, key, err)
+		}
+		a.count(entity).Created++
+		return id, created, a.env.Audit(a.tx, entity, "create", id, key, nil, input)
+	case err != nil:
+		return 0, "", a.fail(entity, key, err)
+	}
+	if a.opts.Mode != "update" {
+		a.count(entity).Skipped++
+		return id, skipped, nil
+	}
+	version, before, err := current(id)
+	if err != nil {
+		return 0, "", a.fail(entity, key, err)
+	}
+	if same(before, input) {
+		a.count(entity).Unchanged++
+		return id, unchanged, nil
+	}
+	if !a.valid(entity, key, input) {
+		return 0, "", nil
+	}
+	if err := update(id, version); err != nil {
+		return 0, "", a.fail(entity, key, err)
+	}
+	a.count(entity).Updated++
+	return id, updated, a.env.Audit(a.tx, entity, "update", id, key, before, input)
+}
+
+func (a *applier) sites(d *Document) error {
+	for _, s := range d.Sites {
+		in := model.SiteInput{Name: s.Name, Description: s.Description}
+		_, _, err := a.put("site", s.Name,
+			func() (int64, error) { return a.st.SiteIDByName(a.ctx, a.tx, s.Name) },
+			func() (int64, error) { return a.st.CreateSite(a.ctx, a.tx, &in) },
+			func(id int64) (int64, any, error) {
+				v, err := a.st.GetSite(a.ctx, a.tx, id)
+				if err != nil {
+					return 0, nil, err
+				}
+				return v.Version, v.SiteInput, nil
+			},
+			func(id, version int64) error { return a.st.UpdateSite(a.ctx, a.tx, id, version, &in) }, in)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// siteID finds a site, or makes it when missing names may be made. An empty name stands for the
+// only site there is.
+func (a *applier) siteID(entity, key, name string) (int64, error) {
+	if name == "" {
+		id, err := idOfOnly(a.ctx, a.tx, "SELECT id FROM sites")
+		if err != nil {
+			a.problem(entity, key, "site", "not_found", "name the site: there is not exactly one")
+			return 0, nil
+		}
+		return id, nil
+	}
+	id, err := a.st.SiteIDByName(a.ctx, a.tx, name)
+	if errors.Is(err, store.ErrNotFound) && a.opts.CreateMissing {
+		in := model.SiteInput{Name: name}
+		if !a.valid("site", name, &in) {
+			return 0, nil
+		}
+		if id, err = a.st.CreateSite(a.ctx, a.tx, &in); err != nil {
+			return 0, a.fail("site", name, err)
+		}
+		a.count("site").Created++
+		return id, a.env.Audit(a.tx, "site", "create", id, name, nil, in)
+	}
+	if err != nil {
+		a.problem(entity, key, "site", codeOf(err), fmt.Sprintf("site %q: %s", name, messageOf(err)))
+		return 0, nil
+	}
+	return id, nil
+}
+
+func (a *applier) rooms(d *Document) error {
+	for _, r := range d.Rooms {
+		key := r.Site + "/" + r.Name
+		siteID, err := a.siteID("room", key, r.Site)
+		if err != nil || siteID == 0 {
+			return err
+		}
+		in := model.RoomInput{SiteID: siteID, Name: r.Name, WidthMM: r.WidthMM, DepthMM: r.DepthMM, TileMM: orInt(r.TileMM, 600), Description: r.Description}
+		_, _, err = a.put("room", key,
+			func() (int64, error) { return a.st.RoomIDByName(a.ctx, a.tx, r.Site, r.Name) },
+			func() (int64, error) { return a.st.CreateRoom(a.ctx, a.tx, &in) },
+			func(id int64) (int64, any, error) {
+				v, err := a.st.GetRoom(a.ctx, a.tx, id)
+				if err != nil {
+					return 0, nil, err
+				}
+				return v.Version, v.RoomInput, nil
+			},
+			func(id, version int64) error { return a.st.UpdateRoom(a.ctx, a.tx, id, version, &in) }, in)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// roomID finds a room, or makes it when missing names may be made. An empty name stands for the
+// only room there is (of the site, when the site is named).
+func (a *applier) roomID(entity, key, site, room string) (int64, error) {
+	if room == "" {
+		q, args := "SELECT r.id FROM rooms r", []any{}
+		if site != "" {
+			q, args = "SELECT r.id FROM rooms r JOIN sites s ON s.id = r.site_id WHERE s.name = ?", []any{site}
+		}
+		id, err := idOfOnly(a.ctx, a.tx, q, args...)
+		if err != nil {
+			a.problem(entity, key, "room", "not_found", "name the room: there is not exactly one")
+			return 0, nil
+		}
+		return id, nil
+	}
+	id, err := a.st.RoomIDByName(a.ctx, a.tx, site, room)
+	if errors.Is(err, store.ErrNotFound) && a.opts.CreateMissing {
+		siteID, err := a.siteID(entity, key, site)
+		if err != nil || siteID == 0 {
+			return 0, err
+		}
+		// A made room starts at a common size and grows to hold the racks made in it.
+		in := model.RoomInput{SiteID: siteID, Name: room, WidthMM: 12000, DepthMM: 9000, TileMM: 600}
+		if !a.valid("room", room, &in) {
+			return 0, nil
+		}
+		if id, err = a.st.CreateRoom(a.ctx, a.tx, &in); err != nil {
+			return 0, a.fail("room", room, err)
+		}
+		a.madeRooms[id] = true
+		a.count("room").Created++
+		return id, a.env.Audit(a.tx, "room", "create", id, room, nil, in)
+	}
+	if err != nil {
+		a.problem(entity, key, "room", codeOf(err), fmt.Sprintf("room %q: %s", strings.Trim(site+"/"+room, "/"), messageOf(err)))
+		return 0, nil
+	}
+	return id, nil
+}
+
+func (a *applier) roles(d *Document) error {
+	for _, r := range d.Roles {
+		in := model.DeviceRoleInput{Name: r.Name, Color: r.Color, Description: r.Description}
+		_, _, err := a.put("role", r.Name,
+			func() (int64, error) { return a.st.RoleIDByName(a.ctx, a.tx, r.Name) },
+			func() (int64, error) { return a.st.CreateRole(a.ctx, a.tx, &in) },
+			func(id int64) (int64, any, error) {
+				v, err := a.st.GetRole(a.ctx, a.tx, id)
+				if err != nil {
+					return 0, nil, err
+				}
+				return v.Version, v.DeviceRoleInput, nil
+			},
+			func(id, version int64) error { return a.st.UpdateRole(a.ctx, a.tx, id, version, &in) }, in)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// roleID finds a role, or makes it when missing names may be made.
+func (a *applier) roleID(entity, key, name string) (int64, error) {
+	id, err := a.st.RoleIDByName(a.ctx, a.tx, name)
+	if errors.Is(err, store.ErrNotFound) && a.opts.CreateMissing {
+		in := model.DeviceRoleInput{Name: name}
+		if !a.valid("role", name, &in) {
+			return 0, nil
+		}
+		if id, err = a.st.CreateRole(a.ctx, a.tx, &in); err != nil {
+			return 0, a.fail("role", name, err)
+		}
+		a.count("role").Created++
+		return id, a.env.Audit(a.tx, "role", "create", id, name, nil, in)
+	}
+	if err != nil {
+		a.problem(entity, key, "role", codeOf(err), fmt.Sprintf("role %q: %s", name, messageOf(err)))
+		return 0, nil
+	}
+	return id, nil
+}
+
+func (a *applier) racks(d *Document) error {
+	for _, k := range d.Racks {
+		key := strings.Trim(k.Site+"/"+k.Room+"/"+k.Name, "/")
+		roomID, err := a.roomID("rack", key, k.Site, k.Room)
+		if err != nil || roomID == 0 {
+			return err
+		}
+		in := model.RackInput{RoomID: roomID, Name: k.Name, RowLabel: k.RowLabel, XMM: k.XMM, YMM: k.YMM, Rotation: k.Rotation,
+			WidthMM: orInt(k.WidthMM, 600), DepthMM: orInt(k.DepthMM, 1200), HeightU: orInt(k.HeightU, 42),
+			Status: orStr(k.Status, "active"), PowerBudgetW: k.PowerBudgetW, Description: k.Description, Tags: orTags(k.Tags)}
+		_, _, err = a.put("rack", key,
+			func() (int64, error) { return a.st.RackIDByName(a.ctx, a.tx, k.Site, k.Room, k.Name) },
+			func() (int64, error) { return a.st.CreateRack(a.ctx, a.tx, &in) },
+			func(id int64) (int64, any, error) {
+				v, err := a.st.GetRack(a.ctx, a.tx, id)
+				if err != nil {
+					return 0, nil, err
+				}
+				return v.Version, v.RackInput, nil
+			},
+			func(id, version int64) error { return a.st.UpdateRack(a.ctx, a.tx, id, version, &in) }, in)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// slots is where racks made for missing names go in a room: rows of ten, left to right, in a new
+// row behind the racks already there, with an aisle between rows.
+type slots struct {
+	baseY int64
+	n     int64
+}
+
+// rackID finds a rack by whatever of its place is given, or makes it in the room when missing
+// names may be made.
+func (a *applier) rackID(entity, key, site, room, rack string) (int64, error) {
+	id, err := a.st.RackIDByName(a.ctx, a.tx, site, room, rack)
+	if errors.Is(err, store.ErrNotFound) && a.opts.CreateMissing {
+		roomID, err := a.roomID(entity, key, site, room)
+		if err != nil || roomID == 0 {
+			return 0, err
+		}
+		sl := a.placed[roomID]
+		if sl == nil {
+			// Behind every rack already in the room.
+			var maxY sql.NullInt64
+			if err := a.tx.QueryRowContext(a.ctx, "SELECT max(y_mm + depth_mm) FROM racks WHERE room_id = ?", roomID).Scan(&maxY); err != nil {
+				return 0, err
+			}
+			sl = &slots{baseY: 1200}
+			if maxY.Valid {
+				sl.baseY = maxY.Int64 + 1200
+			}
+			a.placed[roomID] = sl
+		}
+		in := model.RackInput{RoomID: roomID, Name: rack, XMM: 1200 + (sl.n%10)*600, YMM: sl.baseY + (sl.n/10)*2400,
+			WidthMM: 600, DepthMM: 1200, HeightU: 42, Status: "active", Tags: model.Tags{}}
+		sl.n++
+		if !a.valid("rack", rack, &in) {
+			return 0, nil
+		}
+		if id, err = a.st.CreateRack(a.ctx, a.tx, &in); err != nil {
+			return 0, a.fail("rack", rack, err)
+		}
+		a.count("rack").Created++
+		return id, a.env.Audit(a.tx, "rack", "create", id, rack, nil, in)
+	}
+	if err != nil {
+		a.problem(entity, key, "rack", codeOf(err), fmt.Sprintf("rack %q: %s", strings.Trim(site+"/"+room+"/"+rack, "/"), messageOf(err)))
+		return 0, nil
+	}
+	return id, nil
+}
+
+// growRooms makes the rooms this import made big enough for the racks it put in them.
+func (a *applier) growRooms() error {
+	for id := range a.madeRooms {
+		r, err := a.st.GetRoom(a.ctx, a.tx, id)
+		if err != nil {
+			return err
+		}
+		var w, dp sql.NullInt64
+		if err := a.tx.QueryRowContext(a.ctx, "SELECT max(x_mm + width_mm), max(y_mm + depth_mm) FROM racks WHERE room_id = ?", id).Scan(&w, &dp); err != nil {
+			return err
+		}
+		in := r.RoomInput
+		in.WidthMM, in.DepthMM = max(in.WidthMM, w.Int64+1200), max(in.DepthMM, dp.Int64+1200)
+		if in != r.RoomInput {
+			if err := a.st.UpdateRoom(a.ctx, a.tx, id, r.Version, &in); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (a *applier) roomObjects(d *Document) error {
+	for _, o := range d.RoomObjects {
+		key := fmt.Sprintf("%s/%s %s at %d,%d", o.Site, o.Room, o.Kind, o.XMM, o.YMM)
+		roomID, err := a.roomID("room_object", key, o.Site, o.Room)
+		if err != nil || roomID == 0 {
+			return err
+		}
+		in := model.RoomObjectInput{RoomID: roomID, Kind: o.Kind, Label: o.Label, XMM: o.XMM, YMM: o.YMM, WMM: o.WMM, DMM: o.DMM, Rotation: o.Rotation}
+		// A floor object has no name; the same kind at the same place is the same object.
+		var existing int64
+		err = a.tx.QueryRowContext(a.ctx, "SELECT count(*) FROM room_objects WHERE room_id = ? AND kind = ? AND label = ? AND x_mm = ? AND y_mm = ?",
+			roomID, o.Kind, o.Label, o.XMM, o.YMM).Scan(&existing)
+		if err != nil {
+			return err
+		}
+		if existing > 0 {
+			a.count("room_object").Unchanged++
+			continue
+		}
+		if !a.valid("room_object", key, &in) {
+			continue
+		}
+		id, err := a.st.CreateRoomObject(a.ctx, a.tx, &in)
+		if err != nil {
+			if err := a.fail("room_object", key, err); err != nil {
+				return err
+			}
+			continue
+		}
+		a.count("room_object").Created++
+		if err := a.env.Audit(a.tx, "room_object", "create", id, key, nil, in); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *applier) credentials(d *Document) error {
+	for _, c := range d.Credentials {
+		in := model.CredentialInput{Name: c.Name, Kind: c.Kind, Username: c.Username, Sudo: orStr(c.Sudo, "none"), Description: c.Description,
+			Secret: c.Secret, Passphrase: c.Passphrase}
+		if c.Secret != "" {
+			if err := a.env.CheckSecret(c.Kind, c.Secret, c.Passphrase); err != nil {
+				a.problem("credential", c.Name, "secret", "invalid", err.Error())
+				continue
+			}
+		}
+		// The audit log never sees the secret.
+		logged := in
+		logged.Secret, logged.Passphrase = "", ""
+		id, did, err := a.put("credential", c.Name,
+			func() (int64, error) { return a.st.CredentialIDByName(a.ctx, a.tx, c.Name) },
+			func() (int64, error) { return a.st.CreateCredential(a.ctx, a.tx, &in) },
+			func(id int64) (int64, any, error) {
+				v, err := a.st.GetCredential(a.ctx, a.tx, id)
+				if err != nil {
+					return 0, nil, err
+				}
+				cur := model.CredentialInput{Name: v.Name, Kind: v.Kind, Username: v.Username, Sudo: v.Sudo, Description: v.Description}
+				// A secret in the file is always a change: the stored one cannot be compared.
+				if c.Secret != "" {
+					cur.Secret = "\x00"
+				}
+				return v.Version, cur, nil
+			},
+			func(id, version int64) error { return a.st.UpdateCredential(a.ctx, a.tx, id, version, &in) }, logged)
+		if err != nil {
+			return err
+		}
+		// The secret is sealed with the credential's id bound in, so it goes in after the row.
+		if c.Secret != "" && (did == created || did == updated) {
+			sealed, err := a.env.Seal(id, c.Secret, c.Passphrase)
+			if err != nil {
+				return err
+			}
+			if err := a.st.SetCredentialSecret(a.ctx, a.tx, id, sealed); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// credentialID finds a credential by name.
+func (a *applier) credentialID(entity, key, field, name string) int64 {
+	id, err := a.st.CredentialIDByName(a.ctx, a.tx, name)
+	if err != nil {
+		a.problem(entity, key, field, codeOf(err), fmt.Sprintf("credential %q: %s", name, messageOf(err)))
+		return 0
+	}
+	return id
+}
+
+func (a *applier) accessPaths(d *Document) error {
+	for _, p := range d.AccessPaths {
+		in := model.AccessPathInput{Name: p.Name, Description: p.Description, Hops: []model.Hop{}}
+		ok := true
+		for i, h := range p.Hops {
+			id := a.credentialID("access_path", p.Name, fmt.Sprintf("hops[%d].credential", i), h.Credential)
+			ok = ok && id != 0
+			in.Hops = append(in.Hops, model.Hop{Host: h.Host, Port: orInt(h.Port, 22), CredentialID: id})
+		}
+		if !ok {
+			continue
+		}
+		_, _, err := a.put("access_path", p.Name,
+			func() (int64, error) { return a.st.AccessPathIDByName(a.ctx, a.tx, p.Name) },
+			func() (int64, error) { return a.st.CreateAccessPath(a.ctx, a.tx, &in) },
+			func(id int64) (int64, any, error) {
+				v, err := a.st.GetAccessPath(a.ctx, a.tx, id)
+				if err != nil {
+					return 0, nil, err
+				}
+				cur := v.AccessPathInput
+				for i := range cur.Hops {
+					cur.Hops[i].CredentialName = ""
+				}
+				return v.Version, cur, nil
+			},
+			func(id, version int64) error { return a.st.UpdateAccessPath(a.ctx, a.tx, id, version, &in) }, in)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *applier) credentialRules(d *Document) error {
+	for _, r := range d.CredentialRules {
+		key := fmt.Sprintf("%s for %s where %s %s", r.Credential, r.Purpose, r.Match, r.Value)
+		credID := a.credentialID("credential_rule", key, "credential", r.Credential)
+		if credID == 0 {
+			continue
+		}
+		value := r.Value
+		// The file names the role or the room; the rule stores its id.
+		switch r.Match {
+		case "role":
+			id, err := a.roleID("credential_rule", key, r.Value)
+			if err != nil {
+				return err
+			}
+			if id == 0 {
+				continue
+			}
+			value = strconv.FormatInt(id, 10)
+		case "room":
+			site, room, _ := strings.Cut(r.Value, "/")
+			if room == "" {
+				site, room = "", site
+			}
+			id, err := a.roomID("credential_rule", key, site, room)
+			if err != nil {
+				return err
+			}
+			if id == 0 {
+				continue
+			}
+			value = strconv.FormatInt(id, 10)
+		}
+		in := model.CredentialRuleInput{CredentialID: credID, Purpose: r.Purpose, Match: r.Match, Value: value, Priority: r.Priority}
+		_, _, err := a.put("credential_rule", key,
+			func() (int64, error) {
+				return idBy(a.ctx, a.tx, "SELECT id FROM credential_rules WHERE credential_id = ? AND purpose = ? AND match = ? AND value = ?",
+					credID, r.Purpose, r.Match, value)
+			},
+			func() (int64, error) { return a.st.CreateCredentialRule(a.ctx, a.tx, &in) },
+			func(id int64) (int64, any, error) {
+				v, err := a.st.GetCredentialRule(a.ctx, a.tx, id)
+				if err != nil {
+					return 0, nil, err
+				}
+				return v.Version, v.CredentialRuleInput, nil
+			},
+			func(id, version int64) error { return a.st.UpdateCredentialRule(a.ctx, a.tx, id, version, &in) }, in)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// pathID finds an access path by name; empty is none.
+func (a *applier) pathID(entity, key, field, name string) (*int64, bool) {
+	if name == "" {
+		return nil, true
+	}
+	id, err := a.st.AccessPathIDByName(a.ctx, a.tx, name)
+	if err != nil {
+		a.problem(entity, key, field, codeOf(err), fmt.Sprintf("access path %q: %s", name, messageOf(err)))
+		return nil, false
+	}
+	return &id, true
+}
+
+func (a *applier) devices(d *Document) error {
+	for _, v := range d.Devices {
+		if err := a.device(v); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *applier) device(v Device) error {
+	key := v.Name
+	id, err := a.st.DeviceIDByName(a.ctx, a.tx, v.Name)
+	exists := err == nil
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	if exists && a.opts.Mode != "update" {
+		a.count("device").Skipped++
+		return nil
+	}
+	// A new device starts from the API's defaults; an update from what is stored, and only the
+	// fields the file has are changed.
+	in := model.DeviceInput{Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bay: "full", SSHPort: 22,
+		BMCProtocol: "auto", BMCTLS: "pin", CollectEnabled: true, Tags: model.Tags{}}
+	var before *model.Device
+	if exists {
+		if before, err = a.st.GetDevice(a.ctx, a.tx, id); err != nil {
+			return err
+		}
+		in = before.DeviceInput
+	}
+	has := func(field string) bool { return v.Has == nil || v.Has[field] }
+	in.Name = v.Name
+	if has("kind") && v.Kind != "" {
+		in.Kind = v.Kind
+	}
+	if has("status") && v.Status != "" {
+		in.Status = v.Status
+	}
+	ok := true
+	if has("role") {
+		in.RoleID = nil
+		if v.Role != "" {
+			rid, err := a.roleID("device", key, v.Role)
+			if err != nil {
+				return err
+			}
+			ok = ok && rid != 0
+			in.RoleID = &rid
+		}
+	}
+	// The place changes only when the file names a rack, or names none at all.
+	if has("rack") {
+		in.RackID = nil
+		if v.Rack != "" {
+			rid, err := a.rackID("device", key, v.Site, v.Room, v.Rack)
+			if err != nil {
+				return err
+			}
+			ok = ok && rid != 0
+			in.RackID = &rid
+		}
+	}
+	if has("position_u") {
+		in.PositionU = v.PositionU
+	}
+	if in.RackID == nil {
+		in.PositionU = nil
+	}
+	if has("height_u") && v.HeightU != nil {
+		in.HeightU = *v.HeightU
+	}
+	if has("face") && v.Face != "" {
+		in.Face = v.Face
+	}
+	if has("full_depth") && v.FullDepth != nil {
+		in.FullDepth = *v.FullDepth
+	}
+	if has("bay") && v.Bay != "" {
+		in.Bay = v.Bay
+	}
+	if has("host_ip") {
+		in.HostIP = orNil(v.HostIP)
+	}
+	if has("ssh_port") && v.SSHPort != 0 {
+		in.SSHPort = v.SSHPort
+	}
+	if has("access_path") {
+		p, good := a.pathID("device", key, "access_path", v.AccessPath)
+		ok, in.AccessPathID = ok && good, p
+	}
+	if has("bmc_address") {
+		in.BMCAddress = orNil(v.BMCAddress)
+	}
+	if has("bmc_protocol") && v.BMCProtocol != "" {
+		in.BMCProtocol = v.BMCProtocol
+	}
+	if has("bmc_tls") && v.BMCTLS != "" {
+		in.BMCTLS = v.BMCTLS
+	}
+	if has("bmc_access_path") {
+		p, good := a.pathID("device", key, "bmc_access_path", v.BMCAccessPath)
+		ok, in.BMCAccessPathID = ok && good, p
+	}
+	if has("hostname") {
+		in.RecordedHostname = v.Hostname
+	}
+	if has("manufacturer") {
+		in.RecordedManufacturer = v.Manufacturer
+	}
+	if has("model") {
+		in.RecordedModel = v.Model
+	}
+	if has("serial") {
+		in.RecordedSerial = v.Serial
+	}
+	if has("asset_tag") {
+		in.AssetTag = v.AssetTag
+	}
+	if has("description") {
+		in.Description = v.Description
+	}
+	if has("tags") {
+		in.Tags = orTags(v.Tags)
+	}
+	if has("collect_enabled") && v.CollectEnabled != nil {
+		in.CollectEnabled = *v.CollectEnabled
+	}
+	if has("collect_interval_min") {
+		in.CollectIntervalMin = v.CollectIntervalMin
+	}
+	// The device's own credentials, by name.
+	creds := map[string]int64{}
+	if has("credentials") {
+		for purpose, name := range v.Credentials {
+			if name == "" {
+				creds[purpose] = 0
+				continue
+			}
+			cid := a.credentialID("device", key, "credentials."+purpose, name)
+			ok = ok && cid != 0
+			creds[purpose] = cid
+		}
+	}
+	if !ok || !a.valid("device", key, &in) {
+		return nil
+	}
+	// The device's own credentials are a change of their own: a file can change only those.
+	credsChanged := false
+	if len(creds) > 0 {
+		var current map[string]string
+		if exists {
+			if current, err = a.st.DeviceCredentialNamesOf(a.ctx, a.tx, id); err != nil {
+				return err
+			}
+		}
+		for purpose, name := range v.Credentials {
+			credsChanged = credsChanged || current[purpose] != name
+		}
+	}
+	switch {
+	case !exists:
+		if id, err = a.st.CreateDevice(a.ctx, a.tx, &in, false); err != nil {
+			return a.fail("device", key, err)
+		}
+		a.count("device").Created++
+		if err := a.env.Audit(a.tx, "device", "create", id, key, nil, in); err != nil {
+			return err
+		}
+	case same(before.DeviceInput, in) && !credsChanged:
+		a.count("device").Unchanged++
+		return nil
+	case same(before.DeviceInput, in):
+		a.count("device").Updated++
+		if err := a.env.Audit(a.tx, "device", "update", id, key, nil, map[string]any{"credentials": v.Credentials}); err != nil {
+			return err
+		}
+	default:
+		if err := a.st.UpdateDevice(a.ctx, a.tx, id, before.Version, &in, false); err != nil {
+			return a.fail("device", key, err)
+		}
+		a.count("device").Updated++
+		if err := a.env.Audit(a.tx, "device", "update", id, key, before.DeviceInput, in); err != nil {
+			return err
+		}
+	}
+	if !credsChanged {
+		return nil
+	}
+	for purpose, cid := range creds {
+		if err := a.st.SetDeviceCredential(a.ctx, a.tx, id, purpose, cid); err != nil {
+			if err := a.fail("device", key, err); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// deviceID finds a device by name.
+func (a *applier) deviceID(entity, key, field, name string) int64 {
+	id, err := a.st.DeviceIDByName(a.ctx, a.tx, name)
+	if err != nil {
+		a.problem(entity, key, field, codeOf(err), fmt.Sprintf("device %q: %s", name, messageOf(err)))
+		return 0
+	}
+	return id
+}
+
+func (a *applier) cables(d *Document) error {
+	for _, c := range d.Cables {
+		key := fmt.Sprintf("%s %s - %s %s", c.A.Device, c.A.Port, c.B.Device, c.B.Port)
+		da := a.deviceID("cable", key, "a.device", c.A.Device)
+		db := a.deviceID("cable", key, "b.device", c.B.Device)
+		if da == 0 || db == 0 {
+			continue
+		}
+		in := model.CableInput{Kind: orStr(c.Kind, "copper"), Status: orStr(c.Status, "connected"), LengthM: c.LengthM, Color: c.Color,
+			Label: c.Label, Description: c.Description, A: model.CableEnd{DeviceID: da, Port: c.A.Port}, B: model.CableEnd{DeviceID: db, Port: c.B.Port}}
+		_, _, err := a.put("cable", key,
+			func() (int64, error) { return a.st.CableIDByEnd(a.ctx, a.tx, da, c.A.Port) },
+			func() (int64, error) { return a.st.CreateCable(a.ctx, a.tx, &in) },
+			func(id int64) (int64, any, error) {
+				v, err := a.st.GetCable(a.ctx, a.tx, id)
+				if err != nil {
+					return 0, nil, err
+				}
+				cur := v.CableInput
+				cur.A.DeviceName, cur.B.DeviceName = "", ""
+				return v.Version, cur, nil
+			},
+			func(id, version int64) error { return a.st.UpdateCable(a.ctx, a.tx, id, version, &in) }, in)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *applier) prefixes(d *Document) error {
+	for _, p := range d.Prefixes {
+		in := model.PrefixInput{CIDR: p.CIDR, Name: p.Name, VLAN: p.VLAN, Description: p.Description}
+		if p.Site != "" {
+			sid, err := a.siteID("prefix", p.CIDR, p.Site)
+			if err != nil {
+				return err
+			}
+			if sid == 0 {
+				continue
+			}
+			in.SiteID = &sid
+		}
+		_, _, err := a.put("prefix", p.CIDR,
+			func() (int64, error) { return a.st.PrefixIDByCIDR(a.ctx, a.tx, p.CIDR) },
+			func() (int64, error) { return a.st.CreatePrefix(a.ctx, a.tx, &in) },
+			func(id int64) (int64, any, error) {
+				v, err := a.st.GetPrefix(a.ctx, a.tx, id)
+				if err != nil {
+					return 0, nil, err
+				}
+				return v.Version, v.PrefixInput, nil
+			},
+			func(id, version int64) error { return a.st.UpdatePrefix(a.ctx, a.tx, id, version, &in) }, in)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *applier) reservations(d *Document) error {
+	for _, r := range d.Reservations {
+		in := model.IPReservationInput{Address: r.Address, Name: r.Name, Description: r.Description}
+		if r.Device != "" {
+			id := a.deviceID("reservation", r.Address, "device", r.Device)
+			if id == 0 {
+				continue
+			}
+			in.DeviceID = &id
+		}
+		_, _, err := a.put("reservation", r.Address,
+			func() (int64, error) { return a.st.ReservationIDByAddress(a.ctx, a.tx, r.Address) },
+			func() (int64, error) { return a.st.CreateReservation(a.ctx, a.tx, &in) },
+			func(id int64) (int64, any, error) {
+				v, err := a.st.GetReservation(a.ctx, a.tx, id)
+				if err != nil {
+					return 0, nil, err
+				}
+				return v.Version, v.IPReservationInput, nil
+			},
+			func(id, version int64) error { return a.st.UpdateReservation(a.ctx, a.tx, id, version, &in) }, in)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// idBy runs a query that finds at most one id.
+func idBy(ctx context.Context, tx *sql.Tx, query string, args ...any) (int64, error) {
+	var id int64
+	err := tx.QueryRowContext(ctx, query, args...).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, store.ErrNotFound
+	}
+	return id, err
+}
+
+// idOfOnly is the id a query finds when it finds exactly one.
+func idOfOnly(ctx context.Context, tx *sql.Tx, query string, args ...any) (int64, error) {
+	rows, err := tx.QueryContext(ctx, query+" LIMIT 2", args...)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return 0, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	if len(ids) != 1 {
+		return 0, store.ErrNotFound
+	}
+	return ids[0], nil
+}
+
+func codeOf(err error) string {
+	if errors.Is(err, store.ErrAmbiguous) {
+		return "ambiguous"
+	}
+	return "not_found"
+}
+
+func messageOf(err error) string {
+	if errors.Is(err, store.ErrAmbiguous) {
+		return "more than one has this name; name its room and site too"
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		return "there is none of this name"
+	}
+	return err.Error()
+}
+
+func orInt(v, def int64) int64 {
+	if v == 0 {
+		return def
+	}
+	return v
+}
+
+func orStr(v, def string) string {
+	if v == "" {
+		return def
+	}
+	return v
+}
+
+func orNil(v string) *string {
+	if v == "" {
+		return nil
+	}
+	return &v
+}
+
+func orTags(t model.Tags) model.Tags {
+	if t == nil {
+		return model.Tags{}
+	}
+	return t
+}

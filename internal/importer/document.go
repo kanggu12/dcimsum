@@ -1,0 +1,232 @@
+// Package importer moves an inventory in and out of dcimsum: its own JSON file, which another
+// installation can read back, and device lists from spreadsheets (CSV, XLSX).
+//
+// The file names things instead of numbering them. A rack is "Hall A" in "North campus", not
+// rack 17: ids only mean something in the database they came from, and a file people edit by
+// hand or write from another tool cannot know them.
+package importer
+
+import (
+	"encoding/json"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// Format and Version say what a file is, so that a file of another kind, or of a later version
+// this build does not know, is refused instead of half read.
+const (
+	Format  = "dcimsum"
+	Version = 1
+)
+
+// Document is an installation's inventory: what people recorded, not what collection saw (that
+// comes back by itself) and not users, sessions or settings. Credentials come without their
+// secrets; a file that sets a secret may be imported, but an export never writes one.
+type Document struct {
+	Format     string `json:"format" doc:"Always dcimsum."`
+	Version    int    `json:"version" doc:"The version of the file's form; this build reads 1."`
+	ExportedAt string `json:"exported_at,omitempty" doc:"When the file was written, RFC 3339."`
+
+	Sites           []Site           `json:"sites,omitempty" nullable:"false"`
+	Rooms           []Room           `json:"rooms,omitempty" nullable:"false"`
+	RoomObjects     []RoomObject     `json:"room_objects,omitempty" nullable:"false"`
+	Roles           []Role           `json:"roles,omitempty" nullable:"false"`
+	Racks           []Rack           `json:"racks,omitempty" nullable:"false"`
+	Credentials     []Credential     `json:"credentials,omitempty" nullable:"false"`
+	AccessPaths     []AccessPath     `json:"access_paths,omitempty" nullable:"false"`
+	CredentialRules []CredentialRule `json:"credential_rules,omitempty" nullable:"false"`
+	Devices         []Device         `json:"devices,omitempty" nullable:"false"`
+	Cables          []Cable          `json:"cables,omitempty" nullable:"false"`
+	Prefixes        []Prefix         `json:"prefixes,omitempty" nullable:"false"`
+	Reservations    []Reservation    `json:"reservations,omitempty" nullable:"false"`
+}
+
+// Site is a site.
+type Site struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+}
+
+// Room is a server room of a site.
+type Room struct {
+	// Site may be left out when there is only one.
+	Site        string `json:"site,omitempty"`
+	Name        string `json:"name"`
+	WidthMM     int64  `json:"width_mm"`
+	DepthMM     int64  `json:"depth_mm"`
+	TileMM      int64  `json:"tile_mm,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// RoomObject is something on a floor that is not a rack.
+type RoomObject struct {
+	// Site and Room may be left out when there is only one.
+	Site     string `json:"site,omitempty"`
+	Room     string `json:"room,omitempty"`
+	Kind     string `json:"kind"`
+	Label    string `json:"label,omitempty"`
+	XMM      int64  `json:"x_mm"`
+	YMM      int64  `json:"y_mm"`
+	WMM      int64  `json:"w_mm"`
+	DMM      int64  `json:"d_mm"`
+	Rotation int64  `json:"rotation,omitempty"`
+}
+
+// Role is a device role.
+type Role struct {
+	Name        string `json:"name"`
+	Color       string `json:"color,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// Rack is a rack in a room.
+type Rack struct {
+	// Site and Room may be left out when there is only one.
+	Site         string     `json:"site,omitempty"`
+	Room         string     `json:"room,omitempty"`
+	Name         string     `json:"name"`
+	RowLabel     string     `json:"row_label,omitempty"`
+	XMM          int64      `json:"x_mm"`
+	YMM          int64      `json:"y_mm"`
+	Rotation     int64      `json:"rotation,omitempty"`
+	WidthMM      int64      `json:"width_mm,omitempty"`
+	DepthMM      int64      `json:"depth_mm,omitempty"`
+	HeightU      int64      `json:"height_u,omitempty"`
+	Status       string     `json:"status,omitempty"`
+	PowerBudgetW *int64     `json:"power_budget_w,omitempty"`
+	Description  string     `json:"description,omitempty"`
+	Tags         model.Tags `json:"tags,omitempty"`
+}
+
+// Credential is a credential. Secret and Passphrase are only ever read, never written.
+type Credential struct {
+	Name        string `json:"name"`
+	Kind        string `json:"kind"`
+	Username    string `json:"username,omitempty"`
+	Sudo        string `json:"sudo,omitempty"`
+	Description string `json:"description,omitempty"`
+	Secret      string `json:"secret,omitempty" writeOnly:"true"`
+	Passphrase  string `json:"passphrase,omitempty" writeOnly:"true"`
+}
+
+// AccessPath is a chain of hosts to go through.
+type AccessPath struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Hops        []Hop  `json:"hops"`
+}
+
+// Hop is one host of an access path, and the credential to log in to it with.
+type Hop struct {
+	Host       string `json:"host"`
+	Port       int64  `json:"port,omitempty"`
+	Credential string `json:"credential"`
+}
+
+// CredentialRule gives a credential to the devices it matches. Value is a role's name for
+// match=role, and "site/room" for match=room; otherwise as in the API.
+type CredentialRule struct {
+	Credential string `json:"credential"`
+	Purpose    string `json:"purpose"`
+	Match      string `json:"match"`
+	Value      string `json:"value,omitempty"`
+	Priority   int64  `json:"priority,omitempty"`
+}
+
+// Device is a device. On an update, only the fields the file has are changed: a spreadsheet of
+// serial numbers does not wipe the addresses of the devices it names.
+type Device struct {
+	Name   string `json:"name"`
+	Kind   string `json:"kind,omitempty"`
+	Role   string `json:"role,omitempty"`
+	Status string `json:"status,omitempty"`
+	// Site, Room and Rack say where it is mounted; Room and Site may be left out when the rack's
+	// name is the only one of its name.
+	Site      string `json:"site,omitempty"`
+	Room      string `json:"room,omitempty"`
+	Rack      string `json:"rack,omitempty"`
+	PositionU *int64 `json:"position_u,omitempty"`
+	HeightU   *int64 `json:"height_u,omitempty"`
+	Face      string `json:"face,omitempty"`
+	FullDepth *bool  `json:"full_depth,omitempty"`
+	Bay       string `json:"bay,omitempty"`
+
+	HostIP        string `json:"host_ip,omitempty"`
+	SSHPort       int64  `json:"ssh_port,omitempty"`
+	AccessPath    string `json:"access_path,omitempty"`
+	BMCAddress    string `json:"bmc_address,omitempty"`
+	BMCProtocol   string `json:"bmc_protocol,omitempty"`
+	BMCTLS        string `json:"bmc_tls,omitempty"`
+	BMCAccessPath string `json:"bmc_access_path,omitempty"`
+	// Credentials are the device's own credentials by purpose (ssh, bmc, snmp), over the rules.
+	Credentials map[string]string `json:"credentials,omitempty"`
+
+	Hostname     string     `json:"hostname,omitempty"`
+	Manufacturer string     `json:"manufacturer,omitempty"`
+	Model        string     `json:"model,omitempty"`
+	Serial       string     `json:"serial,omitempty"`
+	AssetTag     string     `json:"asset_tag,omitempty"`
+	Description  string     `json:"description,omitempty"`
+	Tags         model.Tags `json:"tags,omitempty"`
+
+	CollectEnabled     *bool  `json:"collect_enabled,omitempty"`
+	CollectIntervalMin *int64 `json:"collect_interval_min,omitempty"`
+
+	// Has names the fields the source gave, by their JSON names; an update changes only these.
+	// Read from JSON it is filled in by itself; a spreadsheet fills it with its mapped columns.
+	Has map[string]bool `json:"-"`
+}
+
+// UnmarshalJSON reads a device and notes which fields it had.
+func (d *Device) UnmarshalJSON(b []byte) error {
+	type plain Device
+	var p plain
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(b, &keys); err != nil {
+		return err
+	}
+	p.Has = make(map[string]bool, len(keys))
+	for k := range keys {
+		p.Has[k] = true
+	}
+	*d = Device(p)
+	return nil
+}
+
+// Cable is a cable between two ports.
+type Cable struct {
+	Kind        string   `json:"kind,omitempty"`
+	Status      string   `json:"status,omitempty"`
+	LengthM     *float64 `json:"length_m,omitempty"`
+	Color       string   `json:"color,omitempty"`
+	Label       string   `json:"label,omitempty"`
+	Description string   `json:"description,omitempty"`
+	A           End      `json:"a"`
+	B           End      `json:"b"`
+}
+
+// End is a port of a device, by the device's name.
+type End struct {
+	Device string `json:"device"`
+	Port   string `json:"port"`
+}
+
+// Prefix is a network of the address plan.
+type Prefix struct {
+	CIDR        string `json:"cidr"`
+	Name        string `json:"name,omitempty"`
+	VLAN        *int64 `json:"vlan,omitempty"`
+	Site        string `json:"site,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// Reservation is an address set aside by hand.
+type Reservation struct {
+	Address     string `json:"address"`
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
+	Device      string `json:"device,omitempty"`
+}

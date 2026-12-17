@@ -1,0 +1,271 @@
+package importer
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kanggu12/dcimsum/internal/store"
+)
+
+func openStore(t *testing.T) *store.Store {
+	t.Helper()
+	s, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "dcimsum.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+// env is an import's surroundings with a seal that can be read back and an audit log that counts.
+func env(s *store.Store, audits *int) Env {
+	return Env{
+		Store: s,
+		CheckSecret: func(kind, secret, passphrase string) error {
+			if kind == "ssh_key" && !strings.HasPrefix(secret, "-----BEGIN") {
+				return errors.New("not a private key")
+			}
+			return nil
+		},
+		Seal: func(id int64, secret, passphrase string) ([]byte, error) { return []byte("sealed:" + secret), nil },
+		Audit: func(tx *sql.Tx, entity, action string, id int64, summary string, before, after any) error {
+			*audits++
+			return nil
+		},
+	}
+}
+
+// errRollback makes a write give back everything it did.
+var errRollback = errors.New("roll back")
+
+// run imports d into s the way the API does: one write, rolled back on any problem or a dry run.
+func run(t *testing.T, s *store.Store, d *Document, opts Options) *Result {
+	t.Helper()
+	var audits int
+	var res *Result
+	err := s.Write(context.Background(), func(tx *sql.Tx) error {
+		var err error
+		if res, err = Apply(context.Background(), env(s, &audits), tx, d, opts); err != nil {
+			return err
+		}
+		if !res.Applied {
+			return errRollback
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, errRollback) {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func export(t *testing.T, s *store.Store) *Document {
+	t.Helper()
+	d, err := Export(context.Background(), s, s.Read(), time.Unix(0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func asJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.MarshalIndent(v, "", " ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// sample is a small installation with one of everything, written as a person would write the file.
+func sample() *Document {
+	return &Document{
+		Format: Format, Version: Version,
+		Sites:       []Site{{Name: "North"}, {Name: "South", Description: "second building"}},
+		Rooms:       []Room{{Site: "North", Name: "Hall A", WidthMM: 12000, DepthMM: 9000}, {Site: "South", Name: "Hall A", WidthMM: 6000, DepthMM: 6000, TileMM: 500}},
+		RoomObjects: []RoomObject{{Site: "North", Room: "Hall A", Kind: "cooling", Label: "CRAH 1", XMM: 0, YMM: 0, WMM: 1200, DMM: 900}},
+		Roles:       []Role{{Name: "Compute", Color: "#336699"}},
+		Racks: []Rack{
+			{Site: "North", Room: "Hall A", Name: "A01", XMM: 1200, YMM: 1800},
+			{Site: "South", Room: "Hall A", Name: "A01", XMM: 600, YMM: 600, HeightU: 48, Tags: []string{"lab"}},
+		},
+		Credentials: []Credential{
+			{Name: "ops", Kind: "ssh_password", Username: "ops", Secret: "a password", Sudo: "nopasswd"},
+			{Name: "bmc", Kind: "bmc", Username: "admin"},
+		},
+		AccessPaths:     []AccessPath{{Name: "via bastion", Hops: []Hop{{Host: "192.0.2.1", Credential: "ops"}}}},
+		CredentialRules: []CredentialRule{{Credential: "ops", Purpose: "ssh", Match: "role", Value: "Compute", Priority: 5}, {Credential: "bmc", Purpose: "bmc", Match: "room", Value: "North/Hall A"}},
+		Devices: []Device{
+			{Name: "cn01", Role: "Compute", Site: "North", Room: "Hall A", Rack: "A01", PositionU: ptr(int64(1)), HeightU: ptr(int64(2)),
+				HostIP: "198.51.100.1", BMCAddress: "192.0.2.101", AccessPath: "via bastion", Serial: "S1", Tags: []string{"gpu"},
+				Credentials: map[string]string{"bmc": "bmc"}},
+			{Name: "cn02", Site: "North", Room: "Hall A", Rack: "A01", PositionU: ptr(int64(3)), HeightU: ptr(int64(2)), HostIP: "198.51.100.2"},
+			{Name: "sw01", Kind: "switch", Site: "South", Room: "Hall A", Rack: "A01", PositionU: ptr(int64(48)), FullDepth: ptr(false)},
+			{Name: "spare", Status: "planned", CollectEnabled: ptr(false)},
+		},
+		Cables:       []Cable{{Kind: "fiber", LengthM: ptr(3.0), A: End{"cn01", "eth0"}, B: End{"sw01", "Ethernet1"}}},
+		Prefixes:     []Prefix{{CIDR: "198.51.100.0/24", Name: "hosts", VLAN: ptr(int64(100)), Site: "North"}},
+		Reservations: []Reservation{{Address: "198.51.100.254", Name: "gateway"}, {Address: "198.51.100.1", Device: "cn01"}},
+	}
+}
+
+// An export read back into an empty installation and exported again is the same file: nothing
+// is lost or changed on the way, which is what moving an installation needs.
+func TestRoundTrip(t *testing.T) {
+	a := openStore(t)
+	res := run(t, a, sample(), Options{})
+	if !res.Applied || len(res.Problems) != 0 {
+		t.Fatalf("%s", asJSON(t, res))
+	}
+	if res.Counts["device"].Created != 4 || res.Counts["cable"].Created != 1 || res.Counts["credential_rule"].Created != 2 {
+		t.Fatalf("%s", asJSON(t, res.Counts))
+	}
+	first := export(t, a)
+	// The secret went in, sealed, and does not come out.
+	if strings.Contains(asJSON(t, first), "a password") {
+		t.Fatal("an export has a secret in it")
+	}
+	if first.Rooms[0].TileMM != 600 || first.Devices[0].Name != "cn01" || first.Devices[0].Credentials["bmc"] != "bmc" {
+		t.Fatalf("%s", asJSON(t, first))
+	}
+
+	// Through JSON, as a file goes.
+	var again Document
+	if err := json.Unmarshal([]byte(asJSON(t, first)), &again); err != nil {
+		t.Fatal(err)
+	}
+	b := openStore(t)
+	if res := run(t, b, &again, Options{}); !res.Applied {
+		t.Fatalf("%s", asJSON(t, res))
+	}
+	if got, want := asJSON(t, export(t, b)), asJSON(t, first); got != want {
+		t.Fatalf("the second export differs:\n%s\nfirst:\n%s", got, want)
+	}
+
+	// Imported again over itself, everything is skipped (create) or unchanged (update).
+	res = run(t, b, &again, Options{Mode: "update"})
+	for entity, c := range res.Counts {
+		if c.Created+c.Updated != 0 {
+			t.Fatalf("%s changed on a second import: %+v", entity, c)
+		}
+	}
+}
+
+// One problem anywhere stores nothing, and every problem is listed, not only the first.
+func TestProblemsStoreNothing(t *testing.T) {
+	s := openStore(t)
+	d := sample()
+	d.Devices = append(d.Devices,
+		Device{Name: "clash", Site: "North", Room: "Hall A", Rack: "A01", PositionU: ptr(int64(2)), HeightU: ptr(int64(1))},
+		Device{Name: "lost", Rack: "Z99"},
+		Device{Name: "odd", Status: "sleeping"},
+		Device{Name: "nameless", Role: "Storage"},
+	)
+	d.Cables = append(d.Cables, Cable{A: End{"cn01", "eth0"}, B: End{"ghost", "p1"}})
+	res := run(t, s, d, Options{})
+	if res.Applied {
+		t.Fatal("applied with problems")
+	}
+	codes := map[string]string{}
+	for _, p := range res.Problems {
+		codes[p.Key] = p.Code
+	}
+	if codes["clash"] != "overlap" || codes["lost"] != "not_found" || codes["odd"] != "invalid" || codes["nameless"] != "not_found" ||
+		codes["cn01 eth0 - ghost p1"] != "not_found" {
+		t.Fatalf("%s", asJSON(t, res.Problems))
+	}
+	if n := len(export(t, s).Devices); n != 0 {
+		t.Fatalf("%d devices stored after a failed import", n)
+	}
+}
+
+// A dry run says what would happen and stores nothing.
+func TestDryRun(t *testing.T) {
+	s := openStore(t)
+	res := run(t, s, sample(), Options{DryRun: true})
+	if res.Applied || len(res.Problems) != 0 || res.Counts["device"].Created != 4 {
+		t.Fatalf("%s", asJSON(t, res))
+	}
+	if n := len(export(t, s).Sites); n != 0 {
+		t.Fatalf("%d sites stored by a dry run", n)
+	}
+}
+
+// An update changes only the fields the file has: a sheet of serial numbers leaves the
+// addresses alone.
+func TestUpdateOnlyWhatTheFileHas(t *testing.T) {
+	s := openStore(t)
+	run(t, s, sample(), Options{})
+	var d Document
+	if err := json.Unmarshal([]byte(`{"format":"dcimsum","version":1,"devices":[{"name":"cn01","serial":"S1-NEW"},{"name":"cn02","rack":""}]}`), &d); err != nil {
+		t.Fatal(err)
+	}
+	res := run(t, s, &d, Options{Mode: "update"})
+	if !res.Applied || res.Counts["device"].Updated != 2 {
+		t.Fatalf("%s", asJSON(t, res))
+	}
+	out := export(t, s)
+	byName := map[string]Device{}
+	for _, v := range out.Devices {
+		byName[v.Name] = v
+	}
+	if c := byName["cn01"]; c.Serial != "S1-NEW" || c.HostIP != "198.51.100.1" || c.Rack != "A01" || c.AccessPath != "via bastion" {
+		t.Fatalf("cn01: %+v", c)
+	}
+	// An empty rack takes the device out of its rack, and its unit with it.
+	if c := byName["cn02"]; c.Rack != "" || c.PositionU != nil || c.HostIP != "198.51.100.2" {
+		t.Fatalf("cn02: %+v", c)
+	}
+	// In create mode the same file changes nothing.
+	res = run(t, s, &d, Options{})
+	if res.Counts["device"].Skipped != 2 {
+		t.Fatalf("%s", asJSON(t, res))
+	}
+}
+
+// With CreateMissing a device list that names racks nobody drew makes them, in rows behind the
+// racks already there, and the room it makes grows to hold them.
+func TestCreateMissing(t *testing.T) {
+	s := openStore(t)
+	run(t, s, &Document{Format: Format, Version: Version, Sites: []Site{{Name: "North"}}}, Options{})
+	var devices []Device
+	for i := range 12 {
+		devices = append(devices, Device{Name: "n" + string(rune('a'+i)), Room: "Hall C", Rack: "R" + string(rune('a'+i)), PositionU: ptr(int64(1)), Role: "Web"})
+	}
+	res := run(t, s, &Document{Format: Format, Version: Version, Devices: devices}, Options{})
+	if res.Applied {
+		t.Fatal("made missing racks without being asked")
+	}
+	res = run(t, s, &Document{Format: Format, Version: Version, Devices: devices}, Options{CreateMissing: true})
+	if !res.Applied || res.Counts["rack"].Created != 12 || res.Counts["room"].Created != 1 || res.Counts["role"].Created != 1 {
+		t.Fatalf("%s", asJSON(t, res))
+	}
+	out := export(t, s)
+	room := out.Rooms[0]
+	for _, k := range out.Racks {
+		if k.XMM+k.WidthMM > room.WidthMM || k.YMM+k.DepthMM > room.DepthMM {
+			t.Fatalf("rack %s at %d,%d is outside the room %dx%d", k.Name, k.XMM, k.YMM, room.WidthMM, room.DepthMM)
+		}
+	}
+	// Ten to a row: the eleventh starts the next row.
+	if out.Racks[10].YMM == out.Racks[0].YMM {
+		t.Fatalf("%s", asJSON(t, out.Racks))
+	}
+}
+
+func TestFormatIsChecked(t *testing.T) {
+	if err := CheckFormat(&Document{Format: "netbox", Version: 1}); !errors.Is(err, ErrUnknownFormat) {
+		t.Fatal(err)
+	}
+	if err := CheckFormat(&Document{Format: Format, Version: 2}); !errors.Is(err, ErrUnknownFormat) {
+		t.Fatal(err)
+	}
+}
