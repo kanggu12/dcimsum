@@ -115,6 +115,9 @@ function DeviceView({ me }: { me: S["Me"] }) {
   if (!tabs.includes(tab) || (tab === "raw" && !operator)) return <Navigate to={`/devices/${id}`} replace />;
 
   const room = rooms.data?.items.find((r) => r.id === d.room_id);
+  // With neither a host address nor a BMC to reach, collection has nowhere to go: the server
+  // skips such a device, so the button is off and says why beside it.
+  const nowhere = !d.host_ip && !(d.bmc_address && d.bmc_protocol !== "none");
   const top = d.position_u != null && d.height_u > 1 ? d.position_u + d.height_u - 1 : null;
   const units = d.position_u != null ? (top ? `U${d.position_u}-${top}` : `U${d.position_u}`) : "";
 
@@ -180,7 +183,8 @@ function DeviceView({ me }: { me: S["Me"] }) {
         actions={
           operator && (
             <>
-              <button className="btn" disabled={collect.isPending || jobID !== null || collectOff} onClick={() => collect.mutate()}>
+              {nowhere && <span className="text-ink-3">{t("detail.collect.nowhere")}</span>}
+              <button className="btn" disabled={nowhere || collect.isPending || jobID !== null || collectOff} onClick={() => collect.mutate()}>
                 <RefreshCw size={14} /> {jobID !== null ? t("detail.collecting") : t("detail.collect")}
               </button>
               <button className="btn" onClick={() => setEditing(true)}>
