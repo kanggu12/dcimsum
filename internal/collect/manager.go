@@ -255,15 +255,18 @@ func (m *Manager) launch(ctx context.Context, id int64, source string, full bool
 	m.wg.Add(1)
 	go func() {
 		defer m.wg.Done()
-		m.collectOne(ctx, id, source, full, nil, false)
+		m.collectOne(ctx, id, source, full, nil, false, true)
 	}()
 }
 
 // CollectNow collects from devices now, as a job, and returns the job's id. sources are "ssh"
-// and "bmc", both when empty. Asking again is how a person says a credential was fixed: the
+// and "bmc". When none is named, each device is read the ways it has: over SSH when it has a
+// host address, from its BMC when it has a BMC address; a way named is tried on every device,
+// and one that is not set up fails with the reason. Asking again is how a person says a credential was fixed: the
 // device's paused credentials and the SSH side's remembered failures are forgotten first.
 func (m *Manager) CollectNow(ctx context.Context, deviceIDs []int64, sources []string, userID *int64, actor string) (int64, error) {
-	if len(sources) == 0 {
+	named := len(sources) > 0
+	if !named {
 		sources = []string{SourceSSH, SourceBMC}
 	}
 	seenSource := map[string]bool{}
@@ -315,7 +318,7 @@ func (m *Manager) CollectNow(ctx context.Context, deviceIDs []int64, sources []s
 				failed := false
 				for _, s := range srcs {
 					// The BMC is read in full: a person asking wants everything.
-					out := m.collectOne(ctx, id, s, true, &j.ID, true)
+					out := m.collectOne(ctx, id, s, true, &j.ID, true, !named)
 					failed = failed || out == OutcomeFailed
 					mu.Lock()
 					counts[out]++
@@ -358,8 +361,9 @@ func (m *Manager) claim(ctx context.Context, k runKey, wait bool) (func(), bool)
 	}
 }
 
-// collectOne runs one source on one device and stores what it saw.
-func (m *Manager) collectOne(ctx context.Context, id int64, source string, full bool, jobID *int64, manual bool) string {
+// collectOne runs one source on one device and stores what it saw. onlyIfSet skips a source
+// the device has no address for, without a run: a BMC-only device was not failed by its SSH side.
+func (m *Manager) collectOne(ctx context.Context, id int64, source string, full bool, jobID *int64, manual, onlyIfSet bool) string {
 	release, ok := m.claim(ctx, runKey{id, source}, manual)
 	if !ok {
 		return OutcomeSkipped
@@ -381,10 +385,22 @@ func (m *Manager) collectOne(ctx context.Context, id int64, source string, full 
 		}
 		return OutcomeFailed
 	}
+	if onlyIfSet && !hasWay(d, source) {
+		return OutcomeSkipped
+	}
 	if source == SourceSSH {
 		return m.runSSH(ctx, d, jobID, manual)
 	}
 	return m.runBMC(ctx, d, full, jobID, manual)
+}
+
+// hasWay tells whether a device has what a source needs to start: a host address for SSH, a
+// BMC address and a protocol for the BMC. The schedule asks the same before it runs one.
+func hasWay(d *model.Device, source string) bool {
+	if source == SourceSSH {
+		return d.HostIP != nil && *d.HostIP != ""
+	}
+	return d.BMCAddress != nil && *d.BMCAddress != "" && d.BMCProtocol != "none"
 }
 
 // budget is the context one device's run gets.

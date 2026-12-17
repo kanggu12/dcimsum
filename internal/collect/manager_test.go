@@ -338,6 +338,28 @@ func TestNotConfigured(t *testing.T) {
 	}
 }
 
+// A collection asked for without naming the ways reads each device the ways it has: a BMC-only
+// device gets no failed SSH run, and a device with neither address gets no run at all.
+func TestCollectNowTheWaysADeviceHas(t *testing.T) {
+	e := newEnv(t)
+	bmcOnly := e.device("bmc-only", func(d *model.DeviceInput) { d.BMCAddress = ptr("192.0.2.30"); d.BMCProtocol = "redfish" })
+	e.give(bmcOnly, "bmc", e.cred("bmc", "bmc", "admin", "none", vault.Secret{Secret: "pw"}))
+	bare := e.device("bare", nil)
+	j := e.collect([]int64{bmcOnly, bare})
+	if j.Failed != 0 {
+		t.Fatalf("job %+v", j)
+	}
+	if r := e.runs(bmcOnly); len(r) != 1 || r[0].Source != "redfish" {
+		t.Fatalf("runs of the BMC-only device: %+v", r)
+	}
+	if r := e.runs(bare); len(r) != 0 {
+		t.Fatalf("runs of a device with no address: %+v", r)
+	}
+	if len(e.ssh.calls()) != 0 {
+		t.Fatal("collected over SSH from a device with no host address")
+	}
+}
+
 // TestAuthStrikes: three auth failures in a row pause a device and credential; an unreachable
 // device does not count; asking for a collection now clears the pause.
 func TestAuthStrikes(t *testing.T) {
@@ -347,7 +369,7 @@ func TestAuthStrikes(t *testing.T) {
 	e.give(dev, "ssh", c)
 	fail := func(class string) {
 		e.ssh.set(func(context.Context, SSHTarget) (*Result, error) { return nil, Errorf(class, "x") })
-		if out := e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, false); out != OutcomeFailed {
+		if out := e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, false, false); out != OutcomeFailed {
 			t.Fatalf("outcome %s", out)
 		}
 	}
@@ -356,7 +378,7 @@ func TestAuthStrikes(t *testing.T) {
 	fail(Unreachable)
 	fail(AuthFailed)
 	// Paused: the schedule starts no run, not even a failed one.
-	if out := e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, false); out != OutcomeSkipped {
+	if out := e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, false, false); out != OutcomeSkipped {
 		t.Fatalf("paused device ran: %s", out)
 	}
 	if n := len(e.runs(dev)); n != 4 {
@@ -370,7 +392,7 @@ func TestAuthStrikes(t *testing.T) {
 	if j.Failed != 0 || forgot != 1 {
 		t.Fatalf("job %+v, forgot %d", j, forgot)
 	}
-	if out := e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, false); out != OutcomeOK {
+	if out := e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, false, false); out != OutcomeOK {
 		t.Fatalf("after collect now: %s", out)
 	}
 
@@ -387,7 +409,7 @@ func TestAuthStrikes(t *testing.T) {
 		return nil, &HopError{Hop: 0, Address: "jump.example", Err: Errorf(AuthFailed, "refused")}
 	})
 	for i := 0; i < AuthStrikes; i++ {
-		e.m.collectOne(e.ctx, behind, SourceSSH, false, nil, false)
+		e.m.collectOne(e.ctx, behind, SourceSSH, false, nil, false, false)
 	}
 	if !e.m.isPaused(behind, 0, []int64{jc}) || e.m.isPaused(behind, c, nil) {
 		t.Fatal("the jump host's credential is not the one paused")
@@ -396,7 +418,7 @@ func TestAuthStrikes(t *testing.T) {
 	// credential again by itself.
 	again := New(e.s, e.v, nil, nil, e.ssh, e.bmc, nil)
 	again.log = e.m.log
-	if out := again.collectOne(e.ctx, behind, SourceSSH, false, nil, false); out != OutcomeSkipped {
+	if out := again.collectOne(e.ctx, behind, SourceSSH, false, nil, false, false); out != OutcomeSkipped {
 		t.Fatalf("after a restart the paused credential ran: %s", out)
 	}
 }
@@ -412,7 +434,7 @@ func TestPartial(t *testing.T) {
 		r.Partial = true
 		return r, Errorf(Timeout, "the device did not finish in time")
 	})
-	if out := e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, true); out != OutcomePartial {
+	if out := e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, true, false); out != OutcomePartial {
 		t.Fatalf("outcome %s", out)
 	}
 	r := e.runs(dev)[0]
@@ -467,13 +489,13 @@ func TestOneRunAtATime(t *testing.T) {
 		return okResult(t.Name), nil
 	})
 	first := make(chan string)
-	go func() { first <- e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, false) }()
+	go func() { first <- e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, false, false) }()
 	<-entered
-	if out := e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, false); out != OutcomeSkipped {
+	if out := e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, false, false); out != OutcomeSkipped {
 		t.Fatalf("a second scheduled run: %s", out)
 	}
 	second := make(chan string)
-	go func() { second <- e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, true) }()
+	go func() { second <- e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, true, false) }()
 	select {
 	case <-entered:
 		t.Fatal("a requested run started while another was going on")
