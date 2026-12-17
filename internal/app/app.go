@@ -1,0 +1,251 @@
+// Package app puts the server together: the database, the secret key, the settings, the jobs,
+// collection, the API and the web pages, and runs them until it is told to stop.
+package app
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/kanggu12/dcimsum/internal/api"
+	"github.com/kanggu12/dcimsum/internal/auth"
+	"github.com/kanggu12/dcimsum/internal/config"
+	"github.com/kanggu12/dcimsum/internal/events"
+	"github.com/kanggu12/dcimsum/internal/jobs"
+	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/settings"
+	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/vault"
+	"github.com/kanggu12/dcimsum/internal/version"
+	"github.com/kanggu12/dcimsum/internal/webui"
+)
+
+// Files in the data folder.
+const (
+	dbFile        = "dcimsum.db"
+	keyFile       = "secret.key"
+	setupCodeFile = "setup-code"
+)
+
+// Logger makes the server's logger.
+func Logger(c *config.Config, w io.Writer) *slog.Logger {
+	var level slog.Level
+	level.UnmarshalText([]byte(c.LogLevel))
+	opts := &slog.HandlerOptions{Level: level}
+	if c.LogFormat == "json" {
+		return slog.New(slog.NewJSONHandler(w, opts))
+	}
+	return slog.New(slog.NewTextHandler(w, opts))
+}
+
+// Run serves until ctx ends, then stops in order: no new requests, running jobs canceled and
+// waited for, the database closed.
+func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer) error {
+	if err := os.MkdirAll(c.Data, 0o700); err != nil {
+		return fmt.Errorf("making the data folder: %w", err)
+	}
+	st, err := store.Open(ctx, filepath.Join(c.Data, dbFile))
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	v, err := vault.Load(filepath.Join(c.Data, keyFile), c.SecretKey)
+	if err != nil {
+		return err
+	}
+	sc, err := settings.NewCache(ctx, st)
+	if err != nil {
+		return err
+	}
+	ev := events.New()
+	jm, err := jobs.New(ctx, st, ev, log)
+	if err != nil {
+		return err
+	}
+	code, err := setupCode(ctx, st, c.Data)
+	if err != nil {
+		return err
+	}
+	ln, err := net.Listen("tcp", c.Listen)
+	if err != nil {
+		return fmt.Errorf("listening on %s: %w", c.Listen, err)
+	}
+	apiCfg := api.Config{
+		Version: version.String(), PublicURL: c.PublicURL, TrustedProxies: c.TrustedProxies, SetupCode: code,
+		SetupCodeUsed: func() { os.Remove(filepath.Join(c.Data, setupCodeFile)) },
+	}
+	deps := api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log}
+	collector, stopCollect := startCollection(ctx, c, st, v, jm, ev, sc, log)
+	if collector != nil {
+		deps.Collector = collector
+	}
+	_, apiHandler := api.New(apiCfg, deps)
+	mux := http.NewServeMux()
+	mux.Handle("/api/v1/", http.StripPrefix("/api/v1", apiHandler))
+	// An unknown API path is an API 404, not the web app's page.
+	mux.Handle("/api/", http.NotFoundHandler())
+	mux.Handle("/", webui.Handler())
+	srv := &http.Server{
+		Handler: logRequests(log, mux),
+		// Slow clients cannot hold connections open by sending headers a byte at a time.
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    64 << 10,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+		// No WriteTimeout: the event stream stays open for as long as a page is.
+	}
+	addr := publicAddress(c, ln.Addr())
+	log.Info("dcimsum started", "version", version.String(), "listen", ln.Addr().String(), "data", c.Data)
+	if code != "" {
+		// The link to set up is printed plainly, outside the log's format, so it can be clicked.
+		fmt.Fprintf(out, "\nSet up dcimsum by opening:\n\n    %s/setup?code=%s\n\nThe code is also in %s.\n\n",
+			addr, code, filepath.Join(c.Data, setupCodeFile))
+	}
+	go maintain(ctx, st, sc, log)
+	errc := make(chan error, 1)
+	go func() {
+		if c.TLSCert != "" {
+			errc <- srv.ServeTLS(ln, c.TLSCert, c.TLSKey)
+		} else {
+			errc <- srv.Serve(ln)
+		}
+	}()
+	select {
+	case err := <-errc:
+		stopCollect()
+		jm.Shutdown(context.Background())
+		return err
+	case <-ctx.Done():
+	}
+	log.Info("stopping")
+	stopCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	// Open event streams would keep Shutdown waiting for its whole time; they end with the
+	// server's context instead.
+	srv.Shutdown(stopCtx)
+	stopCollect()
+	jm.Shutdown(stopCtx)
+	log.Info("stopped")
+	return nil
+}
+
+// publicAddress is the address to print for people: the public URL when set, else the address
+// listened on, with localhost for "all addresses".
+func publicAddress(c *config.Config, a net.Addr) string {
+	if c.PublicURL != "" {
+		return c.PublicURL
+	}
+	scheme := "http"
+	if c.TLSCert != "" {
+		scheme = "https"
+	}
+	_, port, _ := net.SplitHostPort(a.String())
+	host, _, _ := net.SplitHostPort(c.Listen)
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "localhost"
+	}
+	return scheme + "://" + net.JoinHostPort(host, port)
+}
+
+// setupCode is the code that makes the first admin: kept in a file so that a restart before
+// setup prints the same link, and gone once the first admin exists.
+func setupCode(ctx context.Context, st *store.Store, data string) (string, error) {
+	path := filepath.Join(data, setupCodeFile)
+	n, err := st.CountUsers(ctx, st.Read())
+	if err != nil {
+		return "", err
+	}
+	if n > 0 {
+		os.Remove(path)
+		return "", nil
+	}
+	if b, err := os.ReadFile(path); err == nil {
+		if c := strings.TrimSpace(string(b)); len(c) >= 16 {
+			return c, nil
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	code := auth.Random(18)
+	if err := os.WriteFile(path, []byte(code+"\n"), 0o600); err != nil {
+		return "", fmt.Errorf("writing the setup code: %w", err)
+	}
+	return code, nil
+}
+
+// maintain does the housekeeping: expired sessions every hour, old history once a day by the
+// retention settings.
+func maintain(ctx context.Context, st *store.Store, sc *settings.Cache, log *slog.Logger) {
+	hourly := time.NewTicker(time.Hour)
+	defer hourly.Stop()
+	lastPrune := time.Time{}
+	for {
+		if err := st.Write(ctx, func(tx *sql.Tx) error { return st.DeleteExpiredSessions(ctx, tx) }); err != nil && ctx.Err() == nil {
+			log.Warn("deleting expired sessions", "error", err)
+		}
+		if time.Since(lastPrune) > 24*time.Hour {
+			lastPrune = time.Now()
+			days := func(key string, def int) model.Millis {
+				return model.Millis(time.Now().Add(-time.Duration(sc.Int(key, def)) * 24 * time.Hour).UnixMilli())
+			}
+			err := st.Write(ctx, func(tx *sql.Tx) error {
+				return st.Prune(ctx, tx, days("retention.fact_changes_days", 365), days("retention.runs_days", 90), days("retention.audit_days", 730))
+			})
+			if err != nil && ctx.Err() == nil {
+				log.Warn("pruning old history", "error", err)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-hourly.C:
+		}
+	}
+}
+
+// logRequests logs failed requests at warn and the rest at debug, with how long they took.
+func logRequests(log *slog.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w, status: 200}
+		next.ServeHTTP(rec, r)
+		level := slog.LevelDebug
+		if rec.status >= 500 {
+			level = slog.LevelWarn
+		}
+		log.Log(r.Context(), level, "request", "method", r.Method, "path", r.URL.Path, "status", rec.status,
+			"ms", time.Since(start).Milliseconds(), "id", w.Header().Get("X-Request-ID"))
+	})
+}
+
+// statusRecorder notes the status a handler wrote.
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *statusRecorder) WriteHeader(code int) {
+	r.status = code
+	r.ResponseWriter.WriteHeader(code)
+}
+
+// Unwrap lets http.ResponseController reach the real writer, which the event stream needs to
+// flush.
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+// Flush passes flushes through for the event stream.
+func (r *statusRecorder) Flush() {
+	if f, ok := r.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}

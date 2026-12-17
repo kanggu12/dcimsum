@@ -1,0 +1,171 @@
+// Package config reads how the server is started: flags, and the same names as DCIMSUM_
+// environment variables for containers. Reading is strict: a flag or variable that is not known,
+// or a value that does not parse, stops the start with a message, instead of a typo leaving a
+// setting at its default without anyone noticing.
+package config
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// Config is how the server runs.
+type Config struct {
+	// Data is the folder for the database, the secret key and backups.
+	Data string
+	// Listen is the address to serve on.
+	Listen string
+	// PublicURL is the address people open dcimsum at, for links and the cookie.
+	PublicURL string
+	// TrustedProxies may set X-Forwarded-For.
+	TrustedProxies []netip.Prefix
+	// TLSCert and TLSKey serve https directly; empty for plain http (behind a proxy).
+	TLSCert, TLSKey string
+	// SecretKey is the key for credentials in base64, from the environment only; empty to use
+	// the key file in the data folder.
+	SecretKey string
+	// LogFormat is text or json; LogLevel debug, info, warn or error.
+	LogFormat, LogLevel string
+	// NoCollect turns collection off, for a read-only copy of a database.
+	NoCollect bool
+}
+
+// envPrefix starts every environment variable dcimsum reads.
+const envPrefix = "DCIMSUM_"
+
+// DefaultData is where data is kept when nothing says: the system's place for a service run
+// as root, the user's own otherwise.
+func DefaultData() string {
+	if os.Geteuid() == 0 {
+		return "/var/lib/dcimsum"
+	}
+	if d := os.Getenv("XDG_DATA_HOME"); d != "" {
+		return filepath.Join(d, "dcimsum")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "dcimsum-data"
+	}
+	return filepath.Join(home, ".local", "share", "dcimsum")
+}
+
+// Parse reads the flags of the serve command and the environment.
+func Parse(args []string, env []string, out io.Writer) (*Config, error) {
+	c := &Config{}
+	fs := flag.NewFlagSet("dcimsum serve", flag.ContinueOnError)
+	fs.SetOutput(out)
+	var proxies string
+	fs.StringVar(&c.Data, "data", DefaultData(), "folder for the database, the secret key and backups")
+	fs.StringVar(&c.Listen, "listen", ":8740", "address to serve on")
+	fs.StringVar(&c.PublicURL, "public-url", "", "address people open dcimsum at, like https://dcim.example.com (for links and the cookie)")
+	fs.StringVar(&proxies, "trusted-proxies", "", "comma-separated addresses or networks of reverse proxies whose X-Forwarded-For is believed")
+	fs.StringVar(&c.TLSCert, "tls-cert", "", "certificate file, to serve https directly")
+	fs.StringVar(&c.TLSKey, "tls-key", "", "key file of the certificate")
+	fs.StringVar(&c.LogFormat, "log-format", "text", "log as text or json")
+	fs.StringVar(&c.LogLevel, "log-level", "info", "debug, info, warn or error")
+	fs.BoolVar(&c.NoCollect, "no-collect", false, "do not collect from devices")
+	// Environment variables first, so that a flag given on the command line wins over them.
+	known := map[string]bool{"SECRET_KEY": true}
+	fs.VisitAll(func(f *flag.Flag) { known[envName(f.Name)] = true })
+	for _, kv := range env {
+		k, v, _ := strings.Cut(kv, "=")
+		name, ok := strings.CutPrefix(k, envPrefix)
+		if !ok {
+			continue
+		}
+		if !known[name] {
+			// DCIMSUM_THROWAWAY is set by the test containers, not by people.
+			if name == "THROWAWAY" {
+				continue
+			}
+			return nil, fmt.Errorf("%s is not a setting dcimsum knows (known: %s)", k, strings.Join(envNames(fs), ", "))
+		}
+		if name == "SECRET_KEY" {
+			c.SecretKey = v
+			continue
+		}
+		if err := fs.Set(flagName(name), v); err != nil {
+			return nil, fmt.Errorf("%s: %w", k, err)
+		}
+	}
+	if err := fs.Parse(args); err != nil {
+		return nil, err
+	}
+	if fs.NArg() > 0 {
+		return nil, fmt.Errorf("serve takes no arguments, got %q", fs.Args())
+	}
+	return c, c.check(proxies)
+}
+
+// check checks the values together.
+func (c *Config) check(proxies string) error {
+	var errs []error
+	if c.Data == "" {
+		errs = append(errs, errors.New("--data cannot be empty"))
+	}
+	if c.PublicURL != "" {
+		u, err := url.Parse(c.PublicURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			errs = append(errs, fmt.Errorf("--public-url %q is not an http or https address", c.PublicURL))
+		} else if u.Path != "" && u.Path != "/" {
+			// Serving under a path is not supported yet; saying so beats a page that half works.
+			errs = append(errs, fmt.Errorf("--public-url %q has a path; dcimsum is served at the root of its address", c.PublicURL))
+		}
+		c.PublicURL = strings.TrimRight(c.PublicURL, "/")
+	}
+	for _, p := range strings.Split(proxies, ",") {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if !strings.Contains(p, "/") {
+			a, err := netip.ParseAddr(p)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("--trusted-proxies: %q is not an address or network", p))
+				continue
+			}
+			p = netip.PrefixFrom(a, a.BitLen()).String()
+		}
+		pre, err := netip.ParsePrefix(p)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("--trusted-proxies: %q is not an address or network", p))
+			continue
+		}
+		c.TrustedProxies = append(c.TrustedProxies, pre.Masked())
+	}
+	if (c.TLSCert == "") != (c.TLSKey == "") {
+		errs = append(errs, errors.New("--tls-cert and --tls-key go together"))
+	}
+	if !slices.Contains([]string{"text", "json"}, c.LogFormat) {
+		errs = append(errs, fmt.Errorf("--log-format is text or json, not %q", c.LogFormat))
+	}
+	if !slices.Contains([]string{"debug", "info", "warn", "error"}, c.LogLevel) {
+		errs = append(errs, fmt.Errorf("--log-level is debug, info, warn or error, not %q", c.LogLevel))
+	}
+	return errors.Join(errs...)
+}
+
+// envName is the environment name of a flag: --public-url is DCIMSUM_PUBLIC_URL.
+func envName(flagName string) string {
+	return strings.ToUpper(strings.ReplaceAll(flagName, "-", "_"))
+}
+
+// flagName is the flag of an environment name.
+func flagName(env string) string {
+	return strings.ToLower(strings.ReplaceAll(env, "_", "-"))
+}
+
+// envNames lists the environment variables, for the message about an unknown one.
+func envNames(fs *flag.FlagSet) []string {
+	out := []string{envPrefix + "SECRET_KEY"}
+	fs.VisitAll(func(f *flag.Flag) { out = append(out, envPrefix+envName(f.Name)) })
+	return out
+}

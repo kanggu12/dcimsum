@@ -1,0 +1,244 @@
+// Command dcimsum is a console for server rooms: where every device stands, what it really is,
+// and how to reach it.
+package main
+
+import (
+	"bufio"
+	"context"
+	"database/sql"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"os/user"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"golang.org/x/term"
+
+	"github.com/kanggu12/dcimsum/internal/api"
+	"github.com/kanggu12/dcimsum/internal/app"
+	"github.com/kanggu12/dcimsum/internal/auth"
+	"github.com/kanggu12/dcimsum/internal/config"
+	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/version"
+)
+
+const usage = `dcimsum is a console for server rooms.
+
+Usage:
+  dcimsum serve [flags]                 run the server (dcimsum serve -h for its flags)
+  dcimsum backup [--data DIR] [--out FILE]
+                                        write a copy of the database, also while the server runs
+  dcimsum admin reset-password USER [--data DIR]
+                                        set a user's password; it is read from the terminal or stdin
+  dcimsum openapi                       print the API description (OpenAPI 3.1)
+  dcimsum version                       print the version
+`
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+}
+
+// run is main with its inputs and outputs given, so that it can be tested.
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	var err error
+	switch args[0] {
+	case "serve":
+		err = serve(args[1:], stdout, stderr)
+	case "backup":
+		err = backup(args[1:], stdout, stderr)
+	case "admin":
+		err = adminCmd(args[1:], stdin, stdout, stderr)
+	case "openapi":
+		var b []byte
+		if b, err = api.Describe(); err == nil {
+			_, err = stdout.Write(b)
+		}
+	case "version", "--version", "-v":
+		fmt.Fprintln(stdout, "dcimsum", version.String())
+	case "help", "-h", "--help":
+		fmt.Fprint(stdout, usage)
+	default:
+		fmt.Fprintf(stderr, "dcimsum: there is no command %q\n\n%s", args[0], usage)
+		return 2
+	}
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		fmt.Fprintln(stderr, "dcimsum:", err)
+		return 1
+	}
+	return 0
+}
+
+// serve runs the server until it gets SIGINT or SIGTERM.
+func serve(args []string, stdout, stderr io.Writer) error {
+	c, err := config.Parse(args, os.Environ(), stderr)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return app.Run(ctx, c, app.Logger(c, stderr), stdout)
+}
+
+// dataFlag reads --data for the commands other than serve, from the environment too.
+func dataFlag(fs *flag.FlagSet) *string {
+	def := config.DefaultData()
+	if d := os.Getenv("DCIMSUM_DATA"); d != "" {
+		def = d
+	}
+	return fs.String("data", def, "the data folder")
+}
+
+// openStore opens the database of a data folder that exists: these commands must not make a
+// new empty one in the wrong place.
+func openStore(ctx context.Context, data string) (*store.Store, error) {
+	path := filepath.Join(data, "dcimsum.db")
+	if _, err := os.Stat(path); err != nil {
+		return nil, fmt.Errorf("there is no dcimsum database in %s (give the data folder with --data)", data)
+	}
+	return store.Open(ctx, path)
+}
+
+// backup writes a copy of the database.
+func backup(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum backup", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	data := dataFlag(fs)
+	out := fs.String("out", "", "the file to write (default: backups/dcimsum-<time>.db in the data folder)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	ctx := context.Background()
+	st, err := openStore(ctx, *data)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	dest := *out
+	if dest == "" {
+		dir := filepath.Join(*data, "backups")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
+		dest = filepath.Join(dir, "dcimsum-"+time.Now().UTC().Format("20060102-150405")+".db")
+	}
+	if err := st.Backup(ctx, dest); err != nil {
+		return err
+	}
+	fmt.Fprintln(stdout, dest)
+	return nil
+}
+
+// adminCmd is the admin commands that work on the data folder directly, for when nobody can
+// sign in.
+func adminCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	if len(args) == 0 || args[0] != "reset-password" {
+		return errors.New("admin takes: reset-password USER")
+	}
+	fs := flag.NewFlagSet("dcimsum admin reset-password", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	data := dataFlag(fs)
+	// The user's name may come before or after the flags.
+	rest := args[1:]
+	var name string
+	if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
+		name, rest = rest[0], rest[1:]
+	}
+	if err := fs.Parse(rest); err != nil {
+		return err
+	}
+	if name == "" && fs.NArg() == 1 {
+		name = fs.Arg(0)
+	}
+	if name == "" {
+		return errors.New("reset-password takes the user's name")
+	}
+	pw, err := readPassword(stdin, stderr)
+	if err != nil {
+		return err
+	}
+	if err := auth.CheckPassword(pw); err != nil {
+		return err
+	}
+	hash, err := auth.HashPassword(pw)
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	st, err := openStore(ctx, *data)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	u, err := st.UserByName(ctx, st.Read(), name)
+	if err != nil {
+		return fmt.Errorf("there is no user %q", name)
+	}
+	err = st.Write(ctx, func(tx *sql.Tx) error {
+		// Every session of the user ends: whoever had the old password is out.
+		if err := st.SetPassword(ctx, tx, u.ID, hash, ""); err != nil {
+			return err
+		}
+		return st.AddAudit(ctx, tx, auditEntry(u.ID, u.Username))
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "The password of %s is set; their other sign-ins have ended.\n", u.Username)
+	return nil
+}
+
+// readPassword reads a new password: twice without echo from a terminal, or one line from a
+// pipe for scripts.
+func readPassword(stdin io.Reader, stderr io.Writer) (string, error) {
+	if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+		fmt.Fprint(stderr, "New password: ")
+		a, err := term.ReadPassword(int(f.Fd()))
+		fmt.Fprintln(stderr)
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprint(stderr, "Again: ")
+		b, err := term.ReadPassword(int(f.Fd()))
+		fmt.Fprintln(stderr)
+		if err != nil {
+			return "", err
+		}
+		if string(a) != string(b) {
+			return "", errors.New("the two passwords differ")
+		}
+		return string(a), nil
+	}
+	line, err := bufio.NewReader(stdin).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", err
+	}
+	return strings.TrimRight(line, "\r\n"), nil
+}
+
+// auditEntry records a password set from the command line.
+func auditEntry(userID int64, name string) *model.AuditEntry {
+	return &model.AuditEntry{Action: "user.password", Entity: "user", EntityID: &userID, Summary: name,
+		Actor: "command line (" + currentUser() + ")"}
+}
+
+// currentUser is the system user running the command, for the audit log.
+func currentUser() string {
+	if u, err := user.Current(); err == nil {
+		return u.Username
+	}
+	return "unknown"
+}
