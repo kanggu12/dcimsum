@@ -13,6 +13,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base32"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -219,9 +220,18 @@ func HashToken(s string) string {
 // and the dcs_ start lets secret scanners recognise a leaked one.
 const tokenStart = "dcs_"
 
+// prefixText writes a token's prefix: lowercase base32, which has no "_" to be taken for the
+// separator and no "-", so that every character of the encoding stays. 7 bytes make 12
+// characters, of which the prefix keeps 10 (50 random bits; the column is UNIQUE).
+var prefixText = base32.StdEncoding.WithPadding(base32.NoPadding)
+
 // NewToken makes a token: the text to give its owner once, the prefix and the hash to keep.
 func NewToken() (text, prefix, hash string) {
-	prefix = strings.ToLower(strings.NewReplacer("-", "", "_", "").Replace(Random(9)))[:10]
+	b := make([]byte, 7)
+	if _, err := rand.Read(b); err != nil {
+		panic("auth: no randomness: " + err.Error())
+	}
+	prefix = strings.ToLower(prefixText.EncodeToString(b))[:10]
 	secret := Random(32)
 	return tokenStart + prefix + "_" + secret, prefix, HashToken(secret)
 }

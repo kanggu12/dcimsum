@@ -59,6 +59,27 @@ func TestTokens(t *testing.T) {
 	}
 }
 
+// The prefix was cut to 10 characters from base64 with "-" and "_" taken out, which left fewer
+// than 10 in about one token of 200: making it then panicked, and the request that asked for it
+// got no answer. 2000 tokens meet that case all but surely.
+func TestEveryNewTokenHasItsWholePrefix(t *testing.T) {
+	seen := map[string]bool{}
+	for range 2000 {
+		text, prefix, _ := NewToken()
+		if len(prefix) != 10 || strings.Trim(prefix, "abcdefghijklmnopqrstuvwxyz234567") != "" {
+			t.Fatalf("prefix %q is not 10 lowercase base32 characters", prefix)
+		}
+		if p, _, err := SplitToken(text); err != nil || p != prefix {
+			t.Fatalf("token %q does not split back: %q %v", text, p, err)
+		}
+		// 50 random bits: two of 2000 alike would mean that they are not random.
+		if seen[prefix] {
+			t.Fatalf("prefix %q made twice", prefix)
+		}
+		seen[prefix] = true
+	}
+}
+
 func TestRoles(t *testing.T) {
 	p := &Principal{Role: "operator"}
 	if !p.Can("viewer") || !p.Can("operator") || p.Can("admin") {
