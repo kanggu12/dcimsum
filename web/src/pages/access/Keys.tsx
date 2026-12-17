@@ -1,0 +1,198 @@
+// Host keys and BMC certificates: the first one an address showed is trusted, and a different
+// one stops collection from that address until an admin looks. The changed ones come first, in
+// red, with what is offered now beside what was trusted.
+import { useQueryClient } from "@tanstack/react-query";
+import { Trash2 } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { api, call, type S } from "../../api/client";
+import { Empty, ErrorNote } from "../../components/Bits";
+import { can } from "../../components/Header";
+import { Confirm, useToast } from "../../components/Layer";
+import { ago, formatTime, useT } from "../../i18n";
+import type { ListQ } from "./Credentials";
+
+type Key = S["HostKey"] | S["TLSPin"];
+type Kind = "host_key" | "tls_pin";
+type Act = { kind: Kind; key: Key; what: "accept" | "forget" };
+
+// changedFirst puts the keys that need someone at the top, then the rest by address.
+const changedFirst = <T extends Key>(items: T[]) =>
+  [...items].sort((a, b) => (a.state === b.state ? a.address.localeCompare(b.address, undefined, { numeric: true }) || a.port - b.port : a.state === "changed" ? -1 : 1));
+
+export function Keys({ me, hostKeys, pins }: { me: S["Me"]; hostKeys: ListQ<S["HostKey"]>; pins: ListQ<S["TLSPin"]> }) {
+  const { t } = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [act, setAct] = useState<Act | null>(null);
+  const admin = can(me, "admin");
+  const path = (k: Kind) => (k === "host_key" ? "/host-keys" : "/tls-pins");
+  const where = (k: Key) => `${k.address}:${k.port}`;
+
+  return (
+    <div className="flex flex-col gap-8">
+      <KeyTable
+        title={t("access.keys.ssh")}
+        list={hostKeys}
+        empty={t("access.keys.ssh.none")}
+        what={(k) => <span className="mono text-ink-2">{(k as S["HostKey"]).key_type}</span>}
+        whatLabel={t("access.col.key_type")}
+        admin={admin}
+        onAct={(key, what) => setAct({ kind: "host_key", key, what })}
+      />
+      <KeyTable
+        title={t("access.keys.tls")}
+        list={pins}
+        empty={t("access.keys.tls.none")}
+        what={(k) => <span className="block max-w-[260px] truncate text-ink-2" title={(k as S["TLSPin"]).subject}>{(k as S["TLSPin"]).subject}</span>}
+        whatLabel={t("access.col.subject")}
+        admin={admin}
+        onAct={(key, what) => setAct({ kind: "tls_pin", key, what })}
+      />
+      {act && (
+        <Confirm
+          title={t(`access.keys.${act.what}.title`, { where: where(act.key) })}
+          body={t(`access.keys.${act.what}.body.${act.kind}`)}
+          action={t(`access.keys.${act.what}`)}
+          danger={act.what === "forget"}
+          onClose={() => setAct(null)}
+          onConfirm={async () => {
+            const id = act.key.id;
+            if (act.what === "accept") {
+              if (act.kind === "host_key") await call(api.POST("/host-keys/{id}/accept", { params: { path: { id } } }));
+              else await call(api.POST("/tls-pins/{id}/accept", { params: { path: { id } } }));
+              toast(t("access.keys.accepted", { where: where(act.key) }));
+            } else {
+              if (act.kind === "host_key") await call(api.DELETE("/host-keys/{id}", { params: { path: { id } } }));
+              else await call(api.DELETE("/tls-pins/{id}", { params: { path: { id } } }));
+              toast(t("access.keys.forgotten", { where: where(act.key) }));
+            }
+            qc.invalidateQueries({ queryKey: [path(act.kind).slice(1)] });
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function KeyTable({
+  title,
+  list,
+  empty,
+  what,
+  whatLabel,
+  admin,
+  onAct,
+}: {
+  title: string;
+  list: ListQ<Key>;
+  empty: string;
+  what: (k: Key) => ReactNode;
+  whatLabel: string;
+  admin: boolean;
+  onAct: (k: Key, what: "accept" | "forget") => void;
+}) {
+  const ctx = useT();
+  const { t } = ctx;
+  const items = changedFirst(list.data?.items ?? []);
+  return (
+    <section>
+      <h2 className="mb-2.5 flex items-baseline gap-2">
+        {title}
+        {list.data && <span className="mono text-xs font-normal text-ink-3">{items.length}</span>}
+      </h2>
+      {list.error ? (
+        <ErrorNote error={list.error} retry={() => list.refetch()} />
+      ) : (
+        <div className="panel overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>{t("access.col.address")}</th>
+                  <th>{t("access.col.state")}</th>
+                  <th className="hidden md:table-cell">{whatLabel}</th>
+                  <th>{t("access.col.fingerprint")}</th>
+                  <th className="hidden lg:table-cell">{t("access.col.first_seen")}</th>
+                  <th className="hidden sm:table-cell">{t("access.col.last_seen")}</th>
+                  {admin && <th className="w-[1%]" />}
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((k) => {
+                  const changed = k.state === "changed";
+                  return (
+                    <tr key={k.id}>
+                      <td className={`mono ${changed ? "text-bad" : ""}`}>
+                        {k.address}
+                        <span className="text-ink-3">:{k.port}</span>
+                      </td>
+                      <td>
+                        {changed ? (
+                          <span className="inline-flex items-center gap-2 text-bad">
+                            <span className="dot dot-bad" />
+                            {t("access.state.changed")}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-2 text-ink-2">
+                            <span className="dot dot-ok" />
+                            {t("access.state.trusted")}
+                          </span>
+                        )}
+                      </td>
+                      <td className="hidden md:table-cell">{what(k)}</td>
+                      <td>
+                        {/* A changed key shows the trusted one and, under it, the one offered now; the
+                            labels share one column so the two fingerprints start together. */}
+                        {changed && k.offered_fingerprint ? (
+                          <div className="grid grid-cols-[auto_minmax(0,360px)] items-baseline gap-x-3 py-1.5">
+                            <span className="text-xs text-ink-3">{t("access.fp.trusted")}</span>
+                            <Fingerprint value={k.fingerprint} />
+                            <span className="text-xs text-ink-3">{t("access.fp.offered", { when: ago(ctx, k.offered_at) })}</span>
+                            <Fingerprint value={k.offered_fingerprint} tone="text-warn" />
+                          </div>
+                        ) : (
+                          <Fingerprint value={k.fingerprint} />
+                        )}
+                      </td>
+                      <td className="hidden text-ink-2 lg:table-cell">{formatTime(ctx, k.first_seen_at)}</td>
+                      <td className="hidden text-ink-2 sm:table-cell">{ago(ctx, k.last_seen_at)}</td>
+                      {admin && (
+                        <td>
+                          <span className="flex items-center justify-end gap-1">
+                            {changed && (
+                              <button className="btn btn-sm" onClick={() => onAct(k, "accept")}>
+                                {t("access.keys.accept")}
+                              </button>
+                            )}
+                            <button
+                              className="btn btn-quiet btn-sm btn-icon"
+                              onClick={() => onAct(k, "forget")}
+                              aria-label={t("access.keys.forget")}
+                              title={t("access.keys.forget")}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </span>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {list.data && items.length === 0 && <Empty title={empty} />}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// Fingerprint is a key's fingerprint in mono, cut to the width with the whole of it on hover.
+function Fingerprint({ value, tone = "" }: { value: string; tone?: string }) {
+  return (
+    <span className={`mono block max-w-[360px] truncate ${tone}`} title={value}>
+      {value}
+    </span>
+  );
+}

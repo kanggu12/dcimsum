@@ -1,7 +1,86 @@
-// Placeholder until the page is built.
-import type { S } from "../api/client";
+// Access: how dcimsum gets into devices. Four parts under one head: the credentials it signs in
+// with, the rules that give credentials to devices, the hosts it goes through, and the host keys
+// and certificates it trusts. Operators read all of it; only admins change it.
+import { useQuery } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
+import { useState } from "react";
+import { Link, Navigate, Route, Routes, useLocation } from "react-router";
+import { api, call, type S } from "../api/client";
 import { PageHead } from "../components/Bits";
+import { can } from "../components/Header";
+import { Tabs } from "../components/Tabs";
+import { useT } from "../i18n";
+import { Credentials } from "./access/Credentials";
+import { Keys } from "./access/Keys";
+import { Paths } from "./access/Paths";
+import { Rules } from "./access/Rules";
 
-export default function Access(_: { me: S["Me"] }) {
-  return <PageHead title="Access" />;
+const parts = ["credentials", "rules", "paths", "keys"] as const;
+type Part = (typeof parts)[number];
+
+// Count is a quiet number beside a tab's name.
+function Count({ n }: { n?: number }) {
+  return n ? <span className="mono text-xs text-ink-3">{n}</span> : null;
+}
+
+export default function Access({ me }: { me: S["Me"] }) {
+  const { t } = useT();
+  const loc = useLocation();
+  const part: Part = parts.find((p) => loc.pathname.startsWith(`/access/${p}`)) ?? "credentials";
+  const [adding, setAdding] = useState<Part | null>(null);
+  const admin = can(me, "admin");
+
+  const creds = useQuery({ queryKey: ["credentials"], queryFn: () => call(api.GET("/credentials")) });
+  const rules = useQuery({ queryKey: ["credential-rules"], queryFn: () => call(api.GET("/credential-rules")) });
+  const paths = useQuery({ queryKey: ["access-paths"], queryFn: () => call(api.GET("/access-paths")) });
+  const hostKeys = useQuery({ queryKey: ["host-keys"], queryFn: () => call(api.GET("/host-keys")) });
+  const pins = useQuery({ queryKey: ["tls-pins"], queryFn: () => call(api.GET("/tls-pins")) });
+  // A changed key stops collection from its address until an admin decides: it is the one
+  // thing on these pages that needs someone, so it is said in the head of every part.
+  const changed = (hostKeys.data?.items ?? []).filter((k) => k.state === "changed").length + (pins.data?.items ?? []).filter((k) => k.state === "changed").length;
+
+  return (
+    <>
+      <PageHead
+        title={t("access.title")}
+        facts={
+          changed > 0 && (
+            <Link to="/access/keys" className="inline-flex items-center gap-2 text-bad hover:underline">
+              <span className="dot dot-bad" />
+              {t("access.keys_changed", { n: changed })}
+            </Link>
+          )
+        }
+        actions={
+          admin &&
+          part !== "keys" && (
+            <button className="btn btn-primary" onClick={() => setAdding(part)}>
+              <Plus size={15} /> {t(`access.add.${part}`)}
+            </button>
+          )
+        }
+      />
+      <Tabs
+        label={t("access.title")}
+        items={[
+          { to: "/access/credentials", label: t("access.tab.credentials"), badge: <Count n={creds.data?.items.length} /> },
+          { to: "/access/rules", label: t("access.tab.rules"), badge: <Count n={rules.data?.items.length} /> },
+          { to: "/access/paths", label: t("access.tab.paths"), badge: <Count n={paths.data?.items.length} /> },
+          {
+            to: "/access/keys",
+            label: t("access.tab.keys"),
+            badge: changed > 0 ? <span className="tag tag-bad mono">{changed}</span> : <Count n={(hostKeys.data?.items.length ?? 0) + (pins.data?.items.length ?? 0)} />,
+          },
+        ]}
+      />
+      <Routes>
+        <Route index element={<Navigate to="credentials" replace />} />
+        <Route path="credentials" element={<Credentials me={me} list={creds} adding={adding === "credentials"} onAdded={() => setAdding(null)} onAdd={() => setAdding("credentials")} />} />
+        <Route path="rules" element={<Rules me={me} list={rules} creds={creds.data?.items ?? []} adding={adding === "rules"} onAdded={() => setAdding(null)} onAdd={() => setAdding("rules")} />} />
+        <Route path="paths" element={<Paths me={me} list={paths} creds={creds.data?.items ?? []} adding={adding === "paths"} onAdded={() => setAdding(null)} onAdd={() => setAdding("paths")} />} />
+        <Route path="keys" element={<Keys me={me} hostKeys={hostKeys} pins={pins} />} />
+        <Route path="*" element={<Navigate to="/access/credentials" replace />} />
+      </Routes>
+    </>
+  );
 }

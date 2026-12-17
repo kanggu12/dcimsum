@@ -1,0 +1,231 @@
+// Rules give a credential to every device they match, so that a hundred nodes do not each need
+// one picked by hand. They are listed in the order they are tried for each way of collecting:
+// a device's own choice first, then the rule with the highest priority.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { api, call, ifMatch, type S } from "../../api/client";
+import { Empty, ErrorNote } from "../../components/Bits";
+import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
+import { Combo, Field, Segmented } from "../../components/Fields";
+import { can } from "../../components/Header";
+import { Confirm, useToast } from "../../components/Layer";
+import { useT } from "../../i18n";
+import { kindsFor, type ListQ } from "./Credentials";
+
+const purposes = ["ssh", "bmc", "snmp"] as const;
+const matches = ["all", "role", "tag", "room", "name_glob", "cidr"] as const;
+type Rule = S["CredentialRule"];
+
+export function Rules({
+  me,
+  list,
+  creds,
+  adding,
+  onAdd,
+  onAdded,
+}: {
+  me: S["Me"];
+  list: ListQ<Rule>;
+  creds: S["Credential"][];
+  adding: boolean;
+  onAdd: () => void;
+  onAdded: () => void;
+}) {
+  const { t } = useT();
+  const [editing, setEditing] = useState<Rule | null>(null);
+  const admin = can(me, "admin");
+  const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
+  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
+  const names = {
+    role: new Map((roles.data?.items ?? []).map((r) => [String(r.id), r.name])),
+    room: new Map((rooms.data?.items ?? []).map((r) => [String(r.id), r.name])),
+  };
+  // The server sends them by purpose and then the order they are tried in; the number is the
+  // place within the purpose.
+  const items = list.data?.items ?? [];
+  const order = new Map<number, number>();
+  for (const p of purposes) items.filter((r) => r.purpose === p).forEach((r, i) => order.set(r.id, i + 1));
+  if (list.error) return <ErrorNote error={list.error} retry={() => list.refetch()} />;
+  return (
+    <>
+      <div className="panel overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>{t("access.col.purpose")}</th>
+                <th className="num w-[1%]">{t("access.col.order")}</th>
+                <th>{t("access.col.applies")}</th>
+                <th>{t("access.col.credential")}</th>
+                <th className="num hidden sm:table-cell">{t("access.col.priority")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((r) => (
+                <tr
+                  key={r.id}
+                  className={admin ? "cursor-default" : ""}
+                  onClick={admin ? () => setEditing(r) : undefined}
+                  tabIndex={admin ? 0 : undefined}
+                  onKeyDown={admin ? (e) => e.key === "Enter" && setEditing(r) : undefined}
+                >
+                  <td className="text-ink-2">{t(`access.purpose.${r.purpose}`)}</td>
+                  <td className="num mono">{order.get(r.id)}</td>
+                  <td>
+                    <Applies rule={r} names={names} />
+                  </td>
+                  <td className="font-medium">{r.credential_name}</td>
+                  <td className="num mono hidden text-ink-2 sm:table-cell">{r.priority ?? 0}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {list.data && items.length === 0 && (
+            <Empty
+              title={t("access.rules.none")}
+              action={
+                admin && (
+                  <button className="btn btn-primary" onClick={onAdd} disabled={creds.length === 0}>
+                    <Plus size={15} /> {t("access.add.rules")}
+                  </button>
+                )
+              }
+            />
+          )}
+        </div>
+      </div>
+      {(adding || editing) && (
+        <RuleForm
+          rule={editing ?? undefined}
+          creds={creds}
+          roles={roles.data?.items ?? []}
+          rooms={rooms.data?.items ?? []}
+          onClose={() => {
+            setEditing(null);
+            onAdded();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+// Applies says which devices a rule matches, in words, with the value in mono.
+function Applies({ rule, names }: { rule: Rule; names: { role: Map<string, string>; room: Map<string, string> } }) {
+  const { t } = useT();
+  if (rule.match === "all") return <span>{t("access.match.all")}</span>;
+  const v = rule.value ?? "";
+  const value = rule.match === "role" ? names.role.get(v) ?? v : rule.match === "room" ? names.room.get(v) ?? v : v;
+  const mono = rule.match === "tag" || rule.match === "name_glob" || rule.match === "cidr";
+  return (
+    <span className="inline-flex items-baseline gap-1.5">
+      <span className="text-ink-3">{t(`access.match.${rule.match}`)}</span>
+      <span className={mono ? "mono" : ""}>{value}</span>
+    </span>
+  );
+}
+
+type In = S["CredentialRuleInput"];
+
+function RuleForm({ rule, creds, roles, rooms, onClose }: { rule?: Rule; creds: S["Credential"][]; roles: S["DeviceRole"][]; rooms: S["Room"][]; onClose: () => void }) {
+  const { t } = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const start = useMemo<In>(
+    () => ({ purpose: rule?.purpose ?? "ssh", match: rule?.match ?? "all", value: rule?.value ?? "", credential_id: rule?.credential_id ?? 0, priority: rule?.priority ?? 0 }),
+    [rule],
+  );
+  const [f, setF] = useState<In>(start);
+  const [deleting, setDeleting] = useState(false);
+  const set = <K extends keyof In>(k: K, v: In[K]) => setF((x) => ({ ...x, [k]: v }));
+  // Only credentials that can do the rule's job are offered: a BMC password for SSH would fail
+  // at every collection.
+  const fit = creds.filter((c) => kindsFor[f.purpose].includes(c.kind));
+  const state = useSave({
+    version: rule?.version,
+    run: (version) => {
+      const body = { ...f, value: f.match === "all" ? "" : (f.value ?? "").trim() };
+      return rule ? call(api.PUT("/credential-rules/{id}", { params: { path: { id: rule.id } }, body, headers: ifMatch(version) })) : call(api.POST("/credential-rules", { body }));
+    },
+    done: () => {
+      toast(rule ? t("access.rule.saved") : t("access.rule.created"));
+      qc.invalidateQueries({ queryKey: ["credential-rules"] });
+      onClose();
+    },
+    words: (field) => (field === "value" ? t(`access.error.value.${f.match}`) : undefined),
+  });
+  const fe = state.fe;
+  const valueField = () => {
+    if (f.match === "all") return null;
+    if (f.match === "role" || f.match === "room") {
+      const opts = (f.match === "role" ? roles : rooms).map((x) => ({ value: String(x.id), label: x.name }));
+      return (
+        <Field label={t(`access.match.${f.match}`)} error={fe("value")} className="col-span-2">
+          {(id) => <Combo id={id} value={f.value ?? ""} onChange={(v) => set("value", v)} options={opts} placeholder={t("access.pick")} invalid={!!fe("value")} />}
+        </Field>
+      );
+    }
+    const placeholder = f.match === "cidr" ? "10.0.0.0/24" : f.match === "name_glob" ? "gpu*" : "gpu";
+    return (
+      <Field label={t(`access.match.${f.match}`)} hint={f.match === "name_glob" ? t("access.glob.hint") : undefined} error={fe("value")} className="col-span-2">
+        {(id) => <input id={id} className="field mono" spellCheck={false} placeholder={placeholder} value={f.value ?? ""} onChange={(e) => set("value", e.target.value)} aria-invalid={!!fe("value")} />}
+      </Field>
+    );
+  };
+  return (
+    <EditSheet
+      title={rule ? t("access.rule.title", { purpose: t(`access.purpose.${rule.purpose}`) }) : t("access.add.rules")}
+      onClose={onClose}
+      dirty={JSON.stringify(f) !== JSON.stringify(start)}
+      state={state}
+      canSave={f.credential_id > 0 && fit.some((c) => c.id === f.credential_id) && (f.match === "all" || (f.value ?? "").trim() !== "")}
+      creating={!rule}
+      footerStart={
+        rule && (
+          <button className="btn btn-quiet btn-danger" onClick={() => setDeleting(true)}>
+            <Trash2 size={14} /> {t("action.delete")}
+          </button>
+        )
+      }
+    >
+      <FormSection>
+        <Field label={t("access.col.purpose")} className="col-span-2">
+          {() => <Segmented value={f.purpose} onChange={(v) => set("purpose", v)} options={purposes.map((p) => ({ value: p, label: t(`access.purpose.${p}`) }))} />}
+        </Field>
+        <Field label={t("access.col.applies")} className="col-span-2">
+          {(id) => <Combo id={id} value={f.match} onChange={(v) => setF((x) => ({ ...x, match: v, value: "" }))} options={matches.map((m) => ({ value: m, label: t(`access.match.${m}.long`) }))} />}
+        </Field>
+        {valueField()}
+        <Field label={t("access.col.credential")} hint={fit.length === 0 ? t("access.no_fit", { purpose: t(`access.purpose.${f.purpose}`) }) : undefined} className="col-span-2">
+          {(id) => (
+            <Combo
+              id={id}
+              value={fit.some((c) => c.id === f.credential_id) ? f.credential_id : 0}
+              onChange={(v) => set("credential_id", v)}
+              placeholder={t("access.pick")}
+              options={fit.map((c) => ({ value: c.id, label: c.name, text: c.name, hint: c.username }))}
+            />
+          )}
+        </Field>
+        <Field label={t("access.col.priority")} hint={t("access.priority.hint")} className="col-span-2">
+          {(id) => <input id={id} className="field mono w-[120px]" type="number" value={f.priority ?? 0} onChange={(e) => set("priority", Number(e.target.value) || 0)} />}
+        </Field>
+      </FormSection>
+      {deleting && rule && (
+        <Confirm
+          title={t("access.rule.delete.title")}
+          body={t("access.rule.delete.body")}
+          action={t("action.delete")}
+          onClose={() => setDeleting(false)}
+          onConfirm={async () => {
+            await call(api.DELETE("/credential-rules/{id}", { params: { path: { id: rule.id } }, headers: ifMatch(rule.version) }));
+            toast(t("access.rule.deleted"));
+            qc.invalidateQueries({ queryKey: ["credential-rules"] });
+            onClose();
+          }}
+        />
+      )}
+    </EditSheet>
+  );
+}
