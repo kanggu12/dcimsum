@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -479,6 +480,25 @@ func TestOpenAPIIsCurrent(t *testing.T) {
 	}
 	if !bytes.Equal(got, want) {
 		t.Fatal("api/openapi.json is not what the server declares; write it again with scripts/gen-api.sh")
+	}
+}
+
+// The description is served to anyone, signed in or not, as it is checked in: a script can read
+// it before it has a token, and the README points people at it.
+func TestOpenAPIIsServed(t *testing.T) {
+	e := newEnv(t)
+	r := e.client().do("GET", "/openapi.json", nil).want(t, 200)
+	want, err := Describe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, exp any
+	if err := json.Unmarshal(r.raw, &got); err != nil {
+		t.Fatalf("not JSON: %v", err)
+	}
+	json.Unmarshal(want, &exp)
+	if !reflect.DeepEqual(got, exp) {
+		t.Fatal("GET /openapi.json is not the description the server declares")
 	}
 }
 
