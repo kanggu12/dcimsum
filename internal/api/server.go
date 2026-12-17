@@ -7,10 +7,13 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"io"
 	"log/slog"
 	"mime"
 	"net"
@@ -272,12 +275,28 @@ var publicOperations = map[string]bool{
 // from a page of dcimsum itself or a program.
 func (s *Server) jsonBody(ctx huma.Context, next func(huma.Context)) {
 	r, _ := humago.Unwrap(ctx)
-	// ContentLength is -1 for a body of unknown length, which is a body too.
-	if r.ContentLength != 0 && !isJSON(ctx.Header("Content-Type")) {
+	// ContentLength is -1 for a body of unknown length (chunked), which is a body unless it
+	// turns out empty: a program that posts nothing that way sends no Content-Type either.
+	if r.ContentLength != 0 && !isJSON(ctx.Header("Content-Type")) && !(r.ContentLength < 0 && emptyBody(r)) {
 		writeProblem(s.api, ctx, problem(http.StatusUnsupportedMediaType, "", "Send the body as JSON, with Content-Type: application/json."))
 		return
 	}
 	next(ctx)
+}
+
+// emptyBody tells whether a body of unknown length has nothing in it, by reading one byte.
+// A byte read goes back in front of the rest, so the operation reads the body whole.
+func emptyBody(r *http.Request) bool {
+	var one [1]byte
+	n, err := io.ReadFull(r.Body, one[:])
+	if n == 0 && errors.Is(err, io.EOF) {
+		return true
+	}
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(one[:n]), r.Body), r.Body}
+	return false
 }
 
 // isJSON is whether a Content-Type is JSON: application/json, or a type of JSON such as

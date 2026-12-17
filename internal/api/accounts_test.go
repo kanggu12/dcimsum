@@ -417,3 +417,30 @@ func TestBodyMustBeJSON(t *testing.T) {
 		}
 	}
 }
+
+// A body of unknown length (chunked) that turns out empty is no body: a program that posts
+// nothing that way sends no Content-Type either. One with something in it is still refused.
+func TestEmptyChunkedBodyNeedsNoContentType(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	post := func(path, body string) int {
+		t.Helper()
+		req, _ := http.NewRequest("POST", e.ts.URL+path, nil)
+		// A reader of no known length, and a length of -1: the client sends it chunked, and
+		// the server sees a length of -1.
+		req.Body, req.ContentLength = io.NopCloser(io.MultiReader(strings.NewReader(body))), -1
+		req.Header.Set("X-CSRF-Token", a.csrf)
+		res, err := a.http.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if got := post("/auth/login", `{"username":"admin","password":"correct horse battery"}`); got != http.StatusUnsupportedMediaType {
+		t.Fatalf("a chunked body with no Content-Type: %d", got)
+	}
+	if got := post("/auth/logout", ""); got/100 != 2 {
+		t.Fatalf("an empty chunked body with no Content-Type: %d", got)
+	}
+}
