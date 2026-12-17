@@ -8099,7 +8099,7 @@
     },
     "/events": {
       "get": {
-        "description": "Needs the viewer role.",
+        "description": "Needs the viewer role. The stream ends when the sign-in or token it was opened with ends: signed out, revoked, expired or its user disabled.",
         "operationId": "events",
         "responses": {
           "200": {

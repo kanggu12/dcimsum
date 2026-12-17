@@ -171,13 +171,25 @@ func (s *Server) registerSystem(api huma.API) {
 
 	// Events: open pages listen here and fetch again only what changed.
 	ev := op("events", http.MethodGet, "/events", viewer, "Changes as they happen, as server-sent events", "System")
+	ev.Description += " The stream ends when the sign-in or token it was opened with ends: signed out, revoked, expired or its user disabled."
 	sse.Register(api, ev, map[string]any{"message": events.Event{}}, func(ctx context.Context, _ *struct{}, send sse.Sender) {
+		p := principal(ctx)
 		ch, stop := s.events.Subscribe()
 		defer stop()
 		// A comment every 25 seconds keeps proxies that close quiet connections from closing
 		// this one, and finds out that a page has gone.
 		tick := time.NewTicker(25 * time.Second)
 		defer tick.Stop()
+		// The stream is checked again as it goes: it was let in once, and a page left open
+		// would otherwise go on hearing of every change after its user was signed out,
+		// disabled or had the token revoked.
+		recheck := time.NewTicker(s.streamCheck)
+		defer recheck.Stop()
+		checked := time.Now()
+		allowed := func() bool {
+			checked = time.Now()
+			return s.stillSignedIn(ctx, p)
+		}
 		if send.Comment("hello") != nil {
 			return
 		}
@@ -189,9 +201,18 @@ func (s *Server) registerSystem(api huma.API) {
 				if send.Comment("ping") != nil {
 					return
 				}
+			case <-recheck.C:
+				if !allowed() {
+					return
+				}
 			case e, ok := <-ch:
 				// A closed channel is the server stopping.
 				if !ok {
+					return
+				}
+				// Checked before telling, as well, unless just checked: a busy stream would
+				// otherwise read the database for every event.
+				if time.Since(checked) > time.Second && !allowed() {
 					return
 				}
 				if send.Data(e) != nil {

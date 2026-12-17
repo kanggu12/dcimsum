@@ -82,7 +82,9 @@ type Server struct {
 	// guesses slows down guessing the current password when changing it, by user: a stolen
 	// session must not be a way to find out the password itself at the speed of the hash.
 	guesses *auth.Limiter
-	api      huma.API
+	// streamCheck is how often an open event stream checks that its sign-in still holds.
+	streamCheck time.Duration
+	api         huma.API
 	// mu guards setupCode, which is cleared when the first admin is made.
 	mu        sync.Mutex
 	setupCode string
@@ -102,7 +104,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s := &Server{
 		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector,
 		settings: d.Settings, log: d.Log, limiter: auth.NewLimiter(), guesses: auth.NewLimiter(), setupCode: cfg.SetupCode,
-		touched: map[int64]time.Time{},
+		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second,
 	}
 	mux := http.NewServeMux()
 	// The description's version is the API's, which changes only when the API breaks; the

@@ -79,6 +79,28 @@ func (s *Server) tokenPrincipal(ctx context.Context, text string) (*auth.Princip
 	return &auth.Principal{UserID: u.ID, Username: u.Username, Role: role, Via: "token", TokenID: t.ID, TokenName: t.Name}, nil
 }
 
+// stillSignedIn is whether what let a request in still would: the session not ended, the token
+// not revoked or expired, the user not disabled. For requests that last, the event stream.
+func (s *Server) stillSignedIn(ctx context.Context, p *auth.Principal) bool {
+	q := s.store.Read()
+	switch p.Via {
+	case "session":
+		sess, err := s.store.GetSession(ctx, q, p.SessionHash)
+		if err != nil || !time.Now().Before(sess.CreatedAt.Time().Add(s.maxSessionAge())) {
+			return false
+		}
+	case "token":
+		t, err := s.store.GetToken(ctx, q, p.TokenID)
+		if err != nil || t.RevokedAt != nil || (t.ExpiresAt != nil && *t.ExpiresAt <= model.Now()) {
+			return false
+		}
+	default:
+		return false
+	}
+	u, err := s.store.GetUser(ctx, q, p.UserID)
+	return err == nil && !u.Disabled
+}
+
 // touchToken notes that a token was used, at most once a minute per token.
 func (s *Server) touchToken(ctx context.Context, id int64) {
 	s.touchMu.Lock()
