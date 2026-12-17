@@ -533,6 +533,8 @@
     border: 1px solid var(--line);
     color: var(--ink-2);
     font-size: 12px;
+    /* Its own, not the heading's it may sit in: the words stay in the middle of the frame. */
+    line-height: 20px;
     white-space: nowrap;
   }
   .tag-warn {

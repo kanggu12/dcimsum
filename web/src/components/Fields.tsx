@@ -239,9 +239,12 @@ export function TagInput({ id, value, onChange, placeholder }: { id?: string; va
     setText("");
   };
   return (
-    <div className="field flex h-auto min-h-[30px] flex-wrap items-center gap-1 py-[4px]" onClick={(e) => (e.currentTarget.querySelector("input") as HTMLInputElement)?.focus()}>
+    // Tags 6 px apart, as in any list of them, and 10 px in from the field's edge. In the field
+    // a tag is a shade with no frame of its own: a frame 4 px inside the field's would read as
+    // a double line.
+    <div className="field flex h-auto min-h-[30px] flex-wrap items-center gap-1.5 py-[4px] pl-2.5" onClick={(e) => (e.currentTarget.querySelector("input") as HTMLInputElement)?.focus()}>
       {value.map((tag) => (
-        <span key={tag} className="tag gap-1">
+        <span key={tag} className="tag gap-1 border-transparent bg-[var(--hover)]">
           {tag}
           <button type="button" className="text-ink-3 hover:text-ink" onClick={() => onChange(value.filter((x) => x !== tag))} aria-label={`- ${tag}`}>
             <X size={12} />

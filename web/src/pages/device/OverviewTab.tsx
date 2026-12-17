@@ -321,7 +321,7 @@ function About() {
         <dt className="text-ink-3">{t("device.role")}</dt>
         <dd>{d.role_name || <Dash />}</dd>
         <dt className="text-ink-3">{t("device.tags")}</dt>
-        <dd className="flex flex-wrap gap-1">{d.tags?.length ? d.tags.map((x) => <span key={x} className="tag">{x}</span>) : <Dash />}</dd>
+        <dd className="flex flex-wrap gap-1.5">{d.tags?.length ? d.tags.map((x) => <span key={x} className="tag">{x}</span>) : <Dash />}</dd>
         <dt className="text-ink-3">{t("device.asset_tag")}</dt>
         <dd className={d.asset_tag ? "mono" : ""}>{d.asset_tag || <Dash />}</dd>
         {d.rack_id && (

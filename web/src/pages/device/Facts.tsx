@@ -159,7 +159,7 @@ export function FactSections({
 
 // BmcTag marks a value the BMC gave, in a group the operating system also fills.
 function BmcTag() {
-  return <span className="tag ml-1.5 h-[18px] px-1 text-[11px] font-normal">BMC</span>;
+  return <span className="tag ml-1.5 font-normal">BMC</span>;
 }
 
 // TableSection is a table fact as a section of its own, its name as the section's title.
