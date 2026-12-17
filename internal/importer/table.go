@@ -2,6 +2,7 @@ package importer
 
 import (
 	"bytes"
+	"context"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -11,7 +12,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/xuri/excelize/v2"
 	"golang.org/x/text/encoding/korean"
 	"golang.org/x/text/transform"
 )
@@ -22,77 +22,116 @@ type Table struct {
 	Sheets  []string `json:"sheets,omitempty" nullable:"false"`
 	Sheet   string   `json:"sheet,omitempty"`
 	Columns []string `json:"columns" nullable:"false"`
-	// Rows are the rows under the names, with blank rows left out, each as long as Columns.
+	// Rows are the rows under the names, each at most as long as Columns: the blank cells after
+	// a row's last value are left out, and a blank row is empty. Padding every row out to the
+	// last column took 16 bytes a cell, and a 200 KB file of short rows under 512 names, 800 MB.
 	Rows [][]string `json:"rows" nullable:"false"`
 	// FirstRow is the number the spreadsheet shows on the first of Rows, for saying where a
 	// problem is.
 	FirstRow int `json:"first_row"`
 }
 
-// MaxRows is the most rows a sheet may have: past it the file is more likely the wrong file
-// than a device list, and reading on would only use memory.
-const MaxRows = 100000
+// The limits of a sheet. A file comes from anyone who may import, and what it holds is kept in
+// memory until it is imported; these bound that memory, whatever the file.
+const (
+	// MaxRows is the most rows a sheet may have: past it the file is more likely the wrong file
+	// than a device list.
+	MaxRows = 100000
+	// MaxColumns is the most columns read. A device list has a few dozen; a value further right
+	// is refused with its place, not dropped.
+	MaxColumns = 512
+	// maxCell is the most text one cell may hold: the 32,767 characters a spreadsheet cell
+	// takes, at 4 bytes each at most. A field that takes less says so for its row.
+	maxCell = 128 << 10
+	// maxTableBytes is the most a sheet's text may take to keep, counting what Go keeps beside
+	// each string and row. A list of 100,000 devices in 15 short columns takes about 40 MB.
+	maxTableBytes = 64 << 20
+	// stringCost and rowCost are what Go keeps beside a string and a row: the cost of an empty
+	// cell, so that a file of nothing but separators is counted for what it takes. The text of a
+	// string takes 8 bytes at least, the smallest piece of memory Go hands out.
+	stringCost = 16
+	rowCost    = 24
+	minText    = 8
+	// maxLineCells is the most cells a CSV line may split into, the columns a spreadsheet has:
+	// the CSV reader makes every cell of a line before anything can look at it.
+	maxLineCells = 16384
+)
 
 // ErrNoTable is a file with nothing that looks like a table in it.
 var ErrNoTable = errors.New("the file has no rows with names over them")
 
 // ReadTable reads a CSV or XLSX file. A CSV file may be UTF-8 (with or without the mark Excel
 // puts first) or the Korean Windows encoding that Excel uses for "CSV" on a Korean Windows,
-// and separated by commas, semicolons or tabs.
-func ReadTable(filename string, data []byte, sheet string) (*Table, error) {
+// and separated by commas, semicolons or tabs. A file past the limits above is refused with
+// what it is past; ctx stops a read the caller no longer waits for.
+func ReadTable(ctx context.Context, filename string, data []byte, sheet string) (*Table, error) {
 	if bytes.HasPrefix(data, []byte("PK\x03\x04")) {
-		return readXLSX(data, sheet)
+		return readXLSX(ctx, data, sheet)
 	}
 	if strings.HasSuffix(strings.ToLower(filename), ".xls") {
 		return nil, errors.New("the old .xls form is not read; save the sheet as .xlsx or .csv")
 	}
-	return readCSV(data)
+	return readCSV(ctx, data)
 }
 
-func readXLSX(data []byte, sheet string) (*Table, error) {
-	f, err := excelize.OpenReader(bytes.NewReader(data))
-	if err != nil {
-		return nil, fmt.Errorf("the file is not a workbook that can be read: %w", err)
-	}
-	defer f.Close()
-	t := &Table{Sheets: f.GetSheetList()}
-	if len(t.Sheets) == 0 {
-		return nil, ErrNoTable
-	}
-	t.Sheet = t.Sheets[0]
-	if sheet != "" {
-		found := false
-		for _, s := range t.Sheets {
-			found = found || s == sheet
-		}
-		if !found {
-			return nil, fmt.Errorf("the workbook has no sheet %q", sheet)
-		}
-		t.Sheet = sheet
-	}
-	rows, err := f.Rows(t.Sheet)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var all [][]string
-	for rows.Next() {
-		cols, err := rows.Columns()
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, cols)
-		if len(all) > MaxRows+1 {
-			return nil, fmt.Errorf("the sheet has more than %d rows", MaxRows)
-		}
-	}
-	if err := rows.Error(); err != nil {
-		return nil, err
-	}
-	return shape(t, all)
+// rows are the rows of a sheet as they are read, held to the limits.
+type rows struct {
+	ctx   context.Context
+	all   [][]string
+	bytes int
 }
 
-func readCSV(data []byte) (*Table, error) {
+// charge counts n bytes against the text a sheet may hold.
+func (r *rows) charge(n int) error {
+	if r.bytes += n; r.bytes > maxTableBytes {
+		return fmt.Errorf("the sheet holds more than %d MB of text, more than this server reads", maxTableBytes>>20)
+	}
+	return nil
+}
+
+// add keeps a copy of a row, up to its last cell that is not blank.
+func (r *rows) add(cells []string) error {
+	if len(r.all) >= MaxRows+1 {
+		return fmt.Errorf("the sheet has more than %d rows", MaxRows)
+	}
+	// A long read is checked for a request that is gone now and then.
+	if len(r.all)%1024 == 0 {
+		if err := r.ctx.Err(); err != nil {
+			return err
+		}
+	}
+	n := len(cells)
+	for n > 0 && strings.TrimSpace(cells[n-1]) == "" {
+		n--
+	}
+	if n > MaxColumns {
+		return fmt.Errorf("row %d holds a value past column %s, the last column this server reads", len(r.all)+1, colName(MaxColumns))
+	}
+	cost := rowCost
+	for i, c := range cells[:n] {
+		if len(c) > maxCell {
+			return fmt.Errorf("cell %s%d holds more than %d KB of text", colName(i+1), len(r.all)+1, maxCell>>10)
+		}
+		cost += textCost(c)
+	}
+	if err := r.charge(cost); err != nil {
+		return err
+	}
+	var kept []string
+	if n > 0 {
+		kept = make([]string, n)
+		copy(kept, cells)
+	}
+	r.all = append(r.all, kept)
+	return nil
+}
+
+// textCost is what keeping a string takes.
+func textCost(s string) int {
+	return stringCost + max(len(s), minText)
+}
+
+func readCSV(ctx context.Context, data []byte) (*Table, error) {
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	notText := errors.New("the file is neither UTF-8 nor Korean Windows text; save it as CSV UTF-8")
 	// A NUL is in no text a spreadsheet writes: this is some other file, or UTF-16.
@@ -108,11 +147,25 @@ func readCSV(data []byte) (*Table, error) {
 		}
 		data = decoded
 	}
+	sep := sniffSeparator(data)
+	// Separators are counted per line before the CSV reader splits anything, quoted or not: a
+	// quoted cell with thousands of commas in it is no device list either.
+	line, cells := 1, 0
+	for _, c := range data {
+		switch c {
+		case '\n':
+			line, cells = line+1, 0
+		case byte(sep):
+			if cells++; cells >= maxLineCells {
+				return nil, fmt.Errorf("line %d has more than %d cells, the columns a spreadsheet has", line, maxLineCells)
+			}
+		}
+	}
 	r := csv.NewReader(bytes.NewReader(data))
-	r.Comma = sniffSeparator(data)
+	r.Comma = sep
 	r.FieldsPerRecord = -1
 	r.LazyQuotes = true
-	var all [][]string
+	all := &rows{ctx: ctx}
 	for {
 		rec, err := r.Read()
 		if errors.Is(err, io.EOF) {
@@ -121,12 +174,11 @@ func readCSV(data []byte) (*Table, error) {
 		if err != nil {
 			return nil, fmt.Errorf("the file cannot be read as CSV: %w", err)
 		}
-		all = append(all, rec)
-		if len(all) > MaxRows+1 {
-			return nil, fmt.Errorf("the file has more than %d rows", MaxRows)
+		if err := all.add(rec); err != nil {
+			return nil, err
 		}
 	}
-	return shape(&Table{}, all)
+	return shape(&Table{}, all.all)
 }
 
 // sniffSeparator picks the separator that the first line has most of, outside quotes.
@@ -155,7 +207,7 @@ func sniffSeparator(data []byte) rune {
 }
 
 // shape takes the first row that is not blank as the names and the rest as rows, without
-// blank rows, every row as long as the names.
+// blank rows at the end. Cells are trimmed in place, and cells under no name dropped.
 func shape(t *Table, all [][]string) (*Table, error) {
 	header := -1
 	for i, row := range all {
@@ -175,15 +227,16 @@ func shape(t *Table, all [][]string) (*Table, error) {
 		t.Columns = t.Columns[:len(t.Columns)-1]
 	}
 	t.FirstRow = header + 2
-	t.Rows = [][]string{}
+	t.Rows = make([][]string, 0, len(all)-header-1)
 	for _, row := range all[header+1:] {
-		cells := make([]string, len(t.Columns))
-		for i := range cells {
-			if i < len(row) {
-				cells[i] = strings.TrimSpace(row[i])
-			}
+		row = row[:min(len(row), len(t.Columns))]
+		for i := range row {
+			row[i] = strings.TrimSpace(row[i])
 		}
-		t.Rows = append(t.Rows, cells)
+		for len(row) > 0 && row[len(row)-1] == "" {
+			row = row[:len(row)-1]
+		}
+		t.Rows = append(t.Rows, row)
 	}
 	// Blank rows at the end are not rows; blank rows between are kept as blank so that row
 	// numbers stay those of the sheet, and skipped when read.
@@ -191,6 +244,15 @@ func shape(t *Table, all [][]string) (*Table, error) {
 		t.Rows = t.Rows[:len(t.Rows)-1]
 	}
 	return t, nil
+}
+
+// short quotes a cell for a message, cut to its first 60 characters: a problem says which value
+// it is about, and a sheet of long values does not make an answer of megabytes.
+func short(s string) string {
+	if r := []rune(s); len(r) > 60 {
+		return strconv.Quote(string(r[:60])) + "..."
+	}
+	return strconv.Quote(s)
 }
 
 func blank(row []string) bool {
@@ -246,24 +308,32 @@ func fold(s string) string {
 	return b.String()
 }
 
+// foldedAliases is, for each field, the column names taken to mean it, folded: worked out once,
+// so that a guess folds each column once and compares by map. Folding every alias again for
+// every column took seconds for a header of 100,000 names.
+var foldedAliases = func() map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	for _, f := range TableFields {
+		out[f.Name] = map[string]bool{}
+		for _, a := range f.Aliases {
+			out[f.Name][fold(a)] = true
+		}
+	}
+	return out
+}()
+
 // GuessMapping maps each column whose name is a known name of a field to that field. A column
 // fills one field at most, and a field takes the first column that names it.
 func GuessMapping(columns []string) Mapping {
 	m := Mapping{}
+	folded := make([]string, len(columns))
+	for i, c := range columns {
+		folded[i] = fold(c)
+	}
 	taken := map[int]bool{}
 	for _, f := range TableFields {
-		for i, c := range columns {
-			if taken[i] {
-				continue
-			}
-			found := false
-			for _, alias := range f.Aliases {
-				if fold(c) == fold(alias) {
-					found = true
-					break
-				}
-			}
-			if found {
+		for i := range columns {
+			if !taken[i] && foldedAliases[f.Name][folded[i]] {
 				m[f.Name], taken[i] = i, true
 				break
 			}
@@ -353,7 +423,7 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 				v.Kind = k
 				return true
 			}
-			bad("kind", fmt.Sprintf("%q is not a kind: server, switch, storage, pdu, patch_panel or other", s))
+			bad("kind", fmt.Sprintf("%s is not a kind: server, switch, storage, pdu, patch_panel or other", short(s)))
 			return false
 		})
 		set("status", func(s string) bool {
@@ -361,7 +431,7 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 				v.Status = k
 				return true
 			}
-			bad("status", fmt.Sprintf("%q is not a status: active, planned, staged, offline, decommissioning or failed", s))
+			bad("status", fmt.Sprintf("%s is not a status: active, planned, staged, offline, decommissioning or failed", short(s)))
 			return false
 		})
 		set("face", func(s string) bool {
@@ -369,13 +439,13 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 				v.Face = k
 				return true
 			}
-			bad("face", fmt.Sprintf("%q is not a face: front or rear", s))
+			bad("face", fmt.Sprintf("%s is not a face: front or rear", short(s)))
 			return false
 		})
 		set("position_u", func(s string) bool {
 			n, ok := number(s)
 			if !ok {
-				bad("position_u", fmt.Sprintf("%q is not a unit number", s))
+				bad("position_u", fmt.Sprintf("%s is not a unit number", short(s)))
 				return false
 			}
 			v.PositionU = &n
@@ -384,7 +454,7 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 		set("height_u", func(s string) bool {
 			n, ok := number(s)
 			if !ok {
-				bad("height_u", fmt.Sprintf("%q is not a number of units", s))
+				bad("height_u", fmt.Sprintf("%s is not a number of units", short(s)))
 				return false
 			}
 			v.HeightU = &n

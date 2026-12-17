@@ -1,9 +1,12 @@
 package api
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 
@@ -210,4 +213,64 @@ func TestRemoveExampleLeavesNamesakes(t *testing.T) {
 	if ov := e.do(c, "/overview"); ov["devices"].(float64) != 1 {
 		t.Fatalf("deleting the example took someone's own device: %v", ov)
 	}
+}
+
+// sheetFile is a workbook of one sheet: a row of names, then a row with one cell of the text
+// cell, written in pieces so that a large cell takes no large buffer to make.
+func sheetFile(t *testing.T, cell io.Reader) []byte {
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	part := func(name, body string) io.Writer {
+		w, err := z.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		io.WriteString(w, body)
+		return w
+	}
+	part("[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>`)
+	part("_rels/.rels", `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`)
+	part("xl/workbook.xml", `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>`)
+	part("xl/_rels/workbook.xml.rels", `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`)
+	w := part("xl/worksheets/sheet1.xml", `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Name</t></is></c><c r="B1" t="inlineStr"><is><t>Notes</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>cn01</t></is></c><c r="B2" t="inlineStr"><is><t>`)
+	if _, err := io.Copy(w, cell); err != nil {
+		t.Fatal(err)
+	}
+	io.WriteString(w, `</t></is></c></row></sheetData></worksheet>`)
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// A workbook that unpacks to more than a sheet may hold is refused in a short answer, and a
+// preview shows the start of long cells, not all of them.
+func TestImportTableLimits(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	op := e.user(a, "olga", "operator")
+	// A cell of 256 MiB, in a file of 256 KB.
+	bomb := sheetFile(t, io.LimitReader(repeatByte('A'), 256<<20))
+	r := op.do("POST", "/import/table", map[string]any{"filename": "x.xlsx", "file": bomb}).want(t, 422)
+	if len(r.raw) > 4<<10 || !strings.Contains(string(r.raw), "unpacks") {
+		t.Fatalf("%d bytes: %.300s", len(r.raw), r.raw)
+	}
+	// A cell of 30,000 characters is read whole and shown cut.
+	long := strings.Repeat("가", 30000)
+	r = op.do("POST", "/import/table", map[string]any{"filename": "x.xlsx", "file": sheetFile(t, strings.NewReader(long))}).want(t, 200)
+	rows := r.body["preview"].(map[string]any)["rows"].([]any)
+	shown := rows[0].([]any)[1].(string)
+	if shown != strings.Repeat("가", 200)+"..." || len(r.raw) > 8<<10 {
+		t.Fatalf("%d bytes, cell of %d characters", len(r.raw), len([]rune(shown)))
+	}
+}
+
+// repeatByte reads as the same byte without end.
+type repeatByte byte
+
+func (b repeatByte) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = byte(b)
+	}
+	return len(p), nil
 }

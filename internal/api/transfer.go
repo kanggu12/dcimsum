@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -73,8 +74,13 @@ type TableResult struct {
 	Result  *importer.Result `json:"result,omitempty"`
 }
 
-// previewRows is how many rows a preview shows.
-const previewRows = 20
+// previewRows is how many rows a preview shows, and previewCell how many characters of each
+// cell and column name: a preview is to check the mapping by, and a sheet of long cells made an
+// answer of 268 MB.
+const (
+	previewRows = 20
+	previewCell = 200
+)
 
 func (s *Server) registerTransfer(api huma.API) {
 	type ExportOutput struct {
@@ -152,7 +158,7 @@ func (s *Server) registerTransfer(api huma.API) {
 		"Read a spreadsheet of devices (CSV or XLSX), and with a mapping take its rows in", "Transfer")
 	tbl.MaxBodyBytes = maxTableBytes
 	huma.Register(api, tbl, func(ctx context.Context, in *TableInput) (*struct{ Body TableResult }, error) {
-		t, err := importer.ReadTable(in.Body.Filename, in.Body.File, in.Body.Sheet)
+		t, err := importer.ReadTable(ctx, in.Body.Filename, in.Body.File, in.Body.Sheet)
 		if err != nil {
 			return nil, fieldProblem("file", "invalid", errText(err))
 		}
@@ -248,15 +254,31 @@ func (s *Server) runImportWith(ctx context.Context, env importer.Env, d *importe
 }
 
 func preview(t *importer.Table) TablePreview {
-	p := TablePreview{Sheets: t.Sheets, Sheet: t.Sheet, Columns: t.Columns, Rows: t.Rows, RowCount: len(t.Rows),
-		FirstRow: t.FirstRow, Guess: importer.GuessMapping(t.Columns)}
-	if len(p.Rows) > previewRows {
-		p.Rows = p.Rows[:previewRows]
+	p := TablePreview{Sheets: t.Sheets, Sheet: t.Sheet, Columns: make([]string, len(t.Columns)), RowCount: len(t.Rows),
+		FirstRow: t.FirstRow, Guess: importer.GuessMapping(t.Columns), Rows: [][]string{}}
+	for i, c := range t.Columns {
+		p.Columns[i] = cut(c)
+	}
+	// The rows of a table stop at their last value; the preview's are as long as the names.
+	for _, row := range t.Rows[:min(len(t.Rows), previewRows)] {
+		cells := make([]string, len(t.Columns))
+		for i := range min(len(row), len(cells)) {
+			cells[i] = cut(row[i])
+		}
+		p.Rows = append(p.Rows, cells)
 	}
 	for _, f := range importer.TableFields {
 		p.Fields = append(p.Fields, f.Name)
 	}
 	return p
+}
+
+// cut is a cell for a preview: its first previewCell characters, and "..." when there are more.
+func cut(s string) string {
+	if utf8.RuneCountInString(s) <= previewCell {
+		return s
+	}
+	return string([]rune(s)[:previewCell]) + "..."
 }
 
 func knownField(name string) bool {

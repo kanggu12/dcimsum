@@ -2,6 +2,7 @@ package importer
 
 import (
 	"bytes"
+	"context"
 	"strings"
 	"testing"
 
@@ -17,7 +18,7 @@ func TestReadKoreanCSV(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tbl, err := ReadTable("목록.csv", encoded, "")
+	tbl, err := ReadTable(context.Background(), "목록.csv", encoded, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +64,7 @@ func TestGuessHostNameAsName(t *testing.T) {
 // UTF-8 with the mark Excel puts first, separated by semicolons the way a German Excel writes it.
 func TestReadSemicolonCSVWithBOM(t *testing.T) {
 	data := []byte("\xef\xbb\xbfName;IP Address;Tags\nweb1;\"198.51.100.7\";\"a; b, c\"\n")
-	tbl, err := ReadTable("x.csv", data, "")
+	tbl, err := ReadTable(context.Background(), "x.csv", data, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,10 +94,10 @@ func TestReadXLSX(t *testing.T) {
 	if err := f.Write(&buf); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ReadTable("x.xlsx", buf.Bytes(), "Nope"); err == nil {
+	if _, err := ReadTable(context.Background(), "x.xlsx", buf.Bytes(), "Nope"); err == nil {
 		t.Fatal("read a sheet that is not there")
 	}
-	tbl, err := ReadTable("x.xlsx", buf.Bytes(), "Servers")
+	tbl, err := ReadTable(context.Background(), "x.xlsx", buf.Bytes(), "Servers")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,13 +137,13 @@ func TestTableProblems(t *testing.T) {
 }
 
 func TestReadRefusesOtherFiles(t *testing.T) {
-	if _, err := ReadTable("old.xls", []byte{0xd0, 0xcf, 0x11, 0xe0}, ""); err == nil || !strings.Contains(err.Error(), ".xlsx") {
+	if _, err := ReadTable(context.Background(), "old.xls", []byte{0xd0, 0xcf, 0x11, 0xe0}, ""); err == nil || !strings.Contains(err.Error(), ".xlsx") {
 		t.Fatal(err)
 	}
-	if _, err := ReadTable("empty.csv", []byte("\n,,\n"), ""); err != ErrNoTable {
+	if _, err := ReadTable(context.Background(), "empty.csv", []byte("\n,,\n"), ""); err != ErrNoTable {
 		t.Fatal(err)
 	}
-	if _, err := ReadTable("bin.csv", []byte{0xff, 0xfe, 0x00, 0x01, 0x80, 0x81}, ""); err == nil {
+	if _, err := ReadTable(context.Background(), "bin.csv", []byte{0xff, 0xfe, 0x00, 0x01, 0x80, 0x81}, ""); err == nil {
 		t.Fatal("read bytes that are no text")
 	}
 }
