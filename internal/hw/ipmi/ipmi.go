@@ -1,0 +1,368 @@
+// Package ipmi reads a BMC over IPMI 2.0 (RMCP+ on UDP): power state and sensors, and in a
+// full read the FRU, the BMC's identity and network settings, and the event log.
+//
+// Everything is in Go (go-ipmi); no ipmitool. Each read opens one session and closes it on
+// every path.
+package ipmi
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"strings"
+	"time"
+
+	"github.com/bougou/go-ipmi/pkg/client"
+	"github.com/bougou/go-ipmi/pkg/types"
+	"github.com/kanggu12/dcimsum/internal/collect"
+	"github.com/kanggu12/dcimsum/internal/hw/bmc"
+)
+
+const (
+	// defaultPort is IPMI over LAN's port.
+	defaultPort = 623
+	// exchangeTimeout and retries bound one request: UDP drops packets, so each request is
+	// sent again a few times before the BMC counts as silent.
+	exchangeTimeout = 2 * time.Second
+	retries         = 2
+	// closeTimeout bounds closing the session, which runs even when the read was stopped.
+	closeTimeout = 5 * time.Second
+	// maxSELWalk bounds the event log entries walked, against a BMC whose last record never
+	// comes. Real logs hold up to a few thousand entries.
+	maxSELWalk = 16384
+)
+
+// suites are the RMCP+ cipher suites tried, in order: 17 (SHA-256) where the BMC has it, then
+// 3 (SHA-1, the one every IPMI 2.0 BMC has), then 1 for the oldest. Nothing is remembered
+// between reads: a firmware update can change what a BMC accepts.
+var suites = []types.CipherSuiteID{17, 3, 1}
+
+// Reader reads BMCs over IPMI. It holds no state between reads and is safe to share.
+type Reader struct {
+	log *slog.Logger
+	// Record, when set, gets what each read got from the BMC before it is turned into facts.
+	// The tool that records test fixtures uses it.
+	Record func(*Snapshot)
+}
+
+// New makes a reader that logs to log.
+func New(log *slog.Logger) *Reader {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	return &Reader{log: log}
+}
+
+// ErrNoJumpHost is the failure for an IPMI read through an access path.
+var ErrNoJumpHost = errors.New("IPMI runs over UDP and cannot go through an SSH jump host")
+
+// Read reads a BMC. A failure is an *collect.Error.
+func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.BMCScope) (*collect.Result, error) {
+	if t.Dial != nil {
+		// SSH forwards TCP only; RMCP+ is UDP.
+		return nil, &collect.Error{Class: collect.Unsupported, Detail: "use Redfish for a BMC behind a jump host", Err: ErrNoJumpHost}
+	}
+	addr, err := bmc.ParseAddress(t.Address)
+	if err != nil {
+		return nil, &collect.Error{Class: collect.NotConfigured, Detail: "BMC address", Err: err}
+	}
+	port := defaultPort
+	if addr.Scheme == "" {
+		// A port written after a bare address is for whichever protocol is used; the port
+		// of a URL is an HTTPS port and means nothing to IPMI.
+		port = addr.PortOr(defaultPort)
+	}
+	if t.Username == "" {
+		return nil, collect.Errorf(collect.NotConfigured, "no BMC credential")
+	}
+	c, suite, err := r.connect(ctx, t, addr.Host, port)
+	if err != nil {
+		return nil, err
+	}
+	// Close on every path from here, with a context of its own: a session left open holds
+	// one of the few the BMC has.
+	defer func() {
+		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeTimeout)
+		defer cancel()
+		if err := c.Close(cctx); err != nil {
+			r.log.Warn("closing the IPMI session failed", "device", t.Name, "err", err)
+		}
+	}()
+	s := &session{c: c, log: r.log, name: t.Name, snap: &Snapshot{Suite: uint8(suite), Missing: map[string]string{}}}
+	if err := s.read(ctx, scope); err != nil {
+		return nil, err
+	}
+	if r.Record != nil {
+		r.Record(s.snap)
+	}
+	return s.snap.Result(scope), nil
+}
+
+// connect opens a session, trying the cipher suites in order. A suite the BMC refuses moves
+// on to the next one; a refused password stops at once, so one read never costs more than one
+// failed login.
+func (r *Reader) connect(ctx context.Context, t collect.BMCTarget, host string, port int) (*client.Client, types.CipherSuiteID, error) {
+	var refused []string
+	for _, suite := range suites {
+		// Operator is enough for everything read here (the LAN settings need it); an
+		// account limited to User still reads all but those.
+		for _, priv := range []types.PrivilegeLevel{types.PrivilegeLevelOperator, types.PrivilegeLevelUser} {
+			c, err := client.NewClient(host, port, t.Username, t.Password)
+			if err != nil {
+				// Only a user name too long for IPMI fails here.
+				return nil, 0, &collect.Error{Class: collect.NotConfigured, Detail: "BMC credential", Err: err}
+			}
+			c.WithCipherSuiteID(suite).WithMaxPrivilegeLevel(priv).WithTimeout(exchangeTimeout).WithRetry(retries)
+			err = c.Connect(ctx)
+			if err == nil {
+				return c, suite, nil
+			}
+			// A failed connect may still hold a socket.
+			cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeTimeout)
+			_ = c.Close(cctx)
+			cancel()
+			next, e := connectError(ctx, err, host, port)
+			switch next {
+			case nextPrivilege:
+				if priv == types.PrivilegeLevelUser {
+					return nil, 0, collect.Errorf(collect.AuthFailed, "the BMC refused the account at User privilege")
+				}
+				continue
+			case nextSuite:
+				refused = append(refused, fmt.Sprint(uint8(suite)))
+				r.log.Debug("the BMC refused an IPMI cipher suite", "device", t.Name, "suite", uint8(suite), "err", err)
+			default:
+				return nil, 0, e
+			}
+			// On to the next suite.
+			break
+		}
+	}
+	return nil, 0, collect.Errorf(collect.Unsupported, "the BMC refused IPMI cipher suites %s", strings.Join(refused, ", "))
+}
+
+// What to do after a failed connect.
+const (
+	stop = iota
+	nextSuite
+	nextPrivilege
+)
+
+// connectError says what a failed connect means. go-ipmi joins the reasons of a failed
+// connect into one message, so the reason is read from the words in it.
+func connectError(ctx context.Context, err error, host string, port int) (int, *collect.Error) {
+	msg := err.Error()
+	// go-ipmi's message spans lines; the pages show one.
+	err = errors.New(strings.Join(strings.Fields(msg), " "))
+	has := func(words ...string) bool {
+		for _, w := range words {
+			if strings.Contains(msg, w) {
+				return true
+			}
+		}
+		return false
+	}
+	where := fmt.Sprintf("%s UDP %d", host, port)
+	switch {
+	case ctx.Err() != nil:
+		return stop, &collect.Error{Class: collect.Timeout, Detail: "IPMI read stopped", Err: ctx.Err()}
+	case has("connection refused"):
+		// The host said no one listens on the port.
+		return stop, &collect.Error{Class: collect.Unreachable, Detail: "nothing listens on " + where, Err: err}
+	case has("no such host", "server misbehaving"):
+		return stop, &collect.Error{Class: collect.Unreachable, Detail: "the name does not resolve", Err: err}
+	case has("Get Channel Authentication Capabilities failed"):
+		// The very first request got no answer: no IPMI here, or a firewall.
+		return stop, &collect.Error{Class: collect.Unreachable, Detail: "no IPMI answer from " + where, Err: err}
+	case has("authentication code mismatch", "integrity check value does not match", "Unauthorized name", "Invalid integrity check value", "Invalid name length"):
+		return stop, &collect.Error{Class: collect.AuthFailed, Detail: "the BMC refused the user name or password", Err: err}
+	case has("Invalid role", "Unauthorized role", "SetSessionPrivilegeLevel"):
+		return nextPrivilege, nil
+	case has("Insufficient resources to create a session"):
+		return stop, &collect.Error{Class: collect.Protocol, Detail: "the BMC has no free IPMI session", Err: err}
+	case has("i/o timeout", "deadline exceeded", "timeout"):
+		return stop, &collect.Error{Class: collect.Timeout, Detail: "the BMC stopped answering while signing in", Err: err}
+	case has("Open Session failed", "No Cipher Suite match", "Invalid authentication algorithm", "Invalid integrity algorithm", "Invalid confidentiality algorithm"):
+		// The BMC does not take this cipher suite.
+		return nextSuite, nil
+	}
+	return stop, &collect.Error{Class: collect.Protocol, Detail: "signing in over IPMI failed", Err: err}
+}
+
+// session is one read over an open session.
+type session struct {
+	c    *client.Client
+	log  *slog.Logger
+	name string
+	snap *Snapshot
+}
+
+// soft takes a failure to read one part: a stopped read or a silent BMC ends the read, any
+// other failure (a command the BMC does not have) marks the part as not read.
+func (s *session) soft(ctx context.Context, err error, what string, keys ...string) error {
+	if err == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return &collect.Error{Class: collect.Timeout, Detail: what + ": no answer in time", Err: ctx.Err()}
+	}
+	var ne net.Error
+	if (errors.As(err, &ne) && ne.Timeout()) || strings.Contains(err.Error(), "timeout") {
+		return &collect.Error{Class: collect.Timeout, Detail: what + ": the BMC stopped answering", Err: err}
+	}
+	s.snap.Partial = true
+	for _, k := range keys {
+		s.snap.Missing[k] = "error"
+	}
+	s.log.Info("part of a BMC could not be read", "device", s.name, "part", what, "err", err)
+	return nil
+}
+
+// unsupported takes a command the BMC answers with "not supported": the facts it gives are
+// not there on this BMC, which is not a failed read.
+func (s *session) unsupported(ctx context.Context, err error, what string, keys ...string) error {
+	var re *types.ResponseError
+	if errors.As(err, &re) {
+		for _, k := range keys {
+			s.snap.Missing[k] = "unsupported"
+		}
+		s.log.Debug("the BMC does not have a command", "device", s.name, "part", what, "err", err)
+		return nil
+	}
+	return s.soft(ctx, err, what, keys...)
+}
+
+// read asks the BMC for everything the scope covers.
+func (s *session) read(ctx context.Context, scope collect.BMCScope) error {
+	st, err := s.c.GetChassisStatus(ctx)
+	if err := s.soft(ctx, err, "reading the chassis status", "bmc.power_state"); err != nil {
+		return err
+	}
+	if st != nil {
+		s.snap.Chassis = &Chassis{PowerOn: st.PowerIsOn, Fault: st.PowerFault || st.PowerControlFault || st.PowerOverload || st.InterLock}
+	}
+	// Sensors one by one from the SDR repository. One sensor that cannot be read stays
+	// without a reading; a record that cannot be parsed ends the walk there.
+	for item := range s.c.GetSensorsStream(ctx) {
+		if item.Err != nil {
+			if err := s.soft(ctx, item.Err, "reading the sensors"); err != nil {
+				return err
+			}
+			break
+		}
+		s.snap.Sensors = append(s.snap.Sensors, item.Ok)
+	}
+	// The power draw from DCMI where the BMC has it; many do not.
+	pr, err := s.c.GetDCMIPowerReading(ctx)
+	if err == nil && pr.PowerMeasurementActive {
+		w := float64(pr.CurrentPower)
+		s.snap.DCMIWatts = &w
+	} else if err != nil && ctx.Err() != nil {
+		return &collect.Error{Class: collect.Timeout, Detail: "reading the power draw: no answer in time", Err: ctx.Err()}
+	}
+	if scope != collect.Full {
+		return nil
+	}
+	return s.inventory(ctx)
+}
+
+// inventory asks for what only a full read covers.
+func (s *session) inventory(ctx context.Context) error {
+	dev, err := s.c.GetDeviceID(ctx)
+	if err := s.soft(ctx, err, "reading the device id", "bmc.firmware", "bmc.ipmi_version"); err != nil {
+		return err
+	}
+	if dev != nil {
+		s.snap.Device = &Device{
+			Firmware:       fmt.Sprintf("%d.%02d", dev.MajorFirmwareRevision, dev.MinorFirmwareRevision),
+			IPMIVersion:    fmt.Sprintf("%d.%d", dev.MajorIPMIVersion, dev.MinorIPMIVersion),
+			ManufacturerID: dev.ManufacturerID,
+			ProductID:      dev.ProductID,
+		}
+	}
+	guid, err := s.c.GetSystemGUID(ctx)
+	if err := s.unsupported(ctx, err, "reading the system GUID", "bmc.system.uuid"); err != nil {
+		return err
+	}
+	if guid != nil {
+		g := guid.GUID
+		s.snap.GUID = &g
+	}
+	fru, err := s.c.GetFRU(ctx, 0, "")
+	if err := s.soft(ctx, err, "reading the FRU", "bmc.system.manufacturer", "bmc.system.model", "bmc.system.serial"); err != nil {
+		return err
+	}
+	s.snap.FRU = fru
+	if err := s.lan(ctx); err != nil {
+		return err
+	}
+	return s.sel(ctx)
+}
+
+// lan reads the BMC's own address and MAC from the first LAN channel.
+func (s *session) lan(ctx context.Context) error {
+	ch := uint8(0)
+	for n := uint8(1); n <= 8; n++ {
+		info, err := s.c.GetChannelInfo(ctx, n)
+		if err != nil {
+			if ctx.Err() != nil {
+				return &collect.Error{Class: collect.Timeout, Detail: "reading the channels: no answer in time", Err: ctx.Err()}
+			}
+			// Channels that do not exist answer with an error; keep looking.
+			continue
+		}
+		if info.ChannelMedium == types.ChannelMediumLAN {
+			ch = n
+			break
+		}
+	}
+	if ch == 0 {
+		s.snap.Missing["bmc.ip"], s.snap.Missing["bmc.mac"] = "unsupported", "unsupported"
+		return nil
+	}
+	ip, mac, mask := &types.LanConfigParam_IP{}, &types.LanConfigParam_MAC{}, &types.LanConfigParam_SubnetMask{}
+	for _, p := range []types.LanConfigParameter{ip, mac, mask} {
+		if err := s.c.GetLanConfigParamFor(ctx, ch, p); err != nil {
+			// Reading LAN settings needs Operator; an account at User gets here.
+			return s.unsupported(ctx, err, "reading the LAN settings", "bmc.ip", "bmc.mac")
+		}
+	}
+	s.snap.LAN = &LAN{IP: ip.IP.String(), Mask: mask.SubnetMask.String(), MAC: mac.MAC.String()}
+	return nil
+}
+
+// sel walks the event log. It can only be read from the oldest end; the result keeps the
+// newest entries.
+func (s *session) sel(ctx context.Context) error {
+	seen := map[uint16]bool{}
+	for item := range s.c.GetSELEntriesStream(ctx, 0) {
+		if item.Err != nil {
+			if re, ok := types.IsResponseError(item.Err); ok && re.CompletionCode() == types.CodeRequestedDataNotPresent && len(s.snap.SEL) == 0 {
+				// An empty log answers "not present" to the first read.
+				break
+			}
+			if err := s.soft(ctx, item.Err, "reading the event log"); err != nil {
+				return err
+			}
+			if len(s.snap.SEL) == 0 {
+				// Nothing read at all: the log is not known, not empty.
+				s.snap.Missing["bmc.sel"] = "error"
+				return nil
+			}
+			break
+		}
+		if seen[item.Ok.RecordID] {
+			// A next record id that points back; the walk would never end.
+			break
+		}
+		seen[item.Ok.RecordID] = true
+		s.snap.SEL = append(s.snap.SEL, item.Ok)
+		if len(s.snap.SEL) >= maxSELWalk {
+			break
+		}
+	}
+	s.snap.SELRead = true
+	return nil
+}
