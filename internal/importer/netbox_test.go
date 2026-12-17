@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -507,5 +508,65 @@ func TestNetBoxKeepsTheFloor(t *testing.T) {
 	}
 	if i := slices.IndexFunc(out.Rooms, func(r Room) bool { return r.Name == "Server room" }); out.Rooms[i].TileMM != 500 {
 		t.Fatalf("%+v", out.Rooms[i])
+	}
+}
+
+// A redirect is followed only to the address given: the token goes with every request, and Go
+// keeps it on a redirect to another port or scheme of the same host.
+func TestNetBoxRedirects(t *testing.T) {
+	ctx := context.Background()
+	nb := netboxtest.Serve(t)
+	// What answers on another port of the same host, and what it was sent.
+	var mu sync.Mutex
+	var sent []string
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		sent = append(sent, r.Header.Get("Authorization"))
+		mu.Unlock()
+		nb.Config.Handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(other.Close)
+	to := func(target string) string {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, target+r.URL.RequestURI(), http.StatusFound)
+		}))
+		t.Cleanup(s.Close)
+		return s.URL
+	}
+	tlsTo := func(target string) string {
+		s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, target+r.URL.RequestURI(), http.StatusFound)
+		}))
+		t.Cleanup(s.Close)
+		return s.URL
+	}
+	for name, url := range map[string]string{
+		"another port":     to(other.URL),
+		"https to http":    tlsTo(other.URL),
+		"another host":     to(strings.Replace(other.URL, "127.0.0.1", "localhost", 1)),
+		"one then another": to(to(other.URL)),
+	} {
+		_, err := ReadNetBox(ctx, NetBoxSource{URL: url, Token: netboxtest.Token, PageSize: netboxtest.PageSize, InsecureTLS: true})
+		var ne *NetBoxError
+		if !errors.As(err, &ne) || ne.Field != "url" || !strings.Contains(err.Error(), "another address than the one given") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(sent) != 0 {
+		t.Fatalf("the other address was sent %q", sent)
+	}
+	// On the address given, a redirect is followed: a path that moved.
+	moved := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p, ok := strings.CutPrefix(r.URL.Path, "/old"); ok {
+			http.Redirect(w, r, p+"?"+r.URL.RawQuery, http.StatusMovedPermanently)
+			return
+		}
+		nb.Config.Handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(moved.Close)
+	if read, err := ReadNetBox(ctx, NetBoxSource{URL: moved.URL + "/old", Token: netboxtest.Token, PageSize: netboxtest.PageSize}); err != nil || len(read.Document.Devices) != 52 {
+		t.Fatalf("%v", err)
 	}
 }

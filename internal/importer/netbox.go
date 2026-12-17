@@ -55,6 +55,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -183,8 +184,34 @@ func newNetBoxClient(src NetBoxSource) (*netboxClient, error) {
 	if page <= 0 {
 		page = netboxPageSize
 	}
-	return &netboxClient{origin: u.Scheme + "://" + u.Host, prefix: prefix, auth: auth, page: page,
-		http: &http.Client{Transport: tr, Timeout: timeout}}, nil
+	origin := u.Scheme + "://" + u.Host
+	return &netboxClient{origin: origin, prefix: prefix, auth: auth, page: page,
+		http: &http.Client{Transport: tr, Timeout: timeout, CheckRedirect: sameOrigin}}, nil
+}
+
+// sameOrigin follows a redirect only to the scheme, host and port the request went to. The token
+// goes with every request: Go keeps it on a redirect to the same host on another port or
+// scheme, or to a host under it, so NetBox's address, or what answers at it, could send the
+// token anywhere there.
+func sameOrigin(req *http.Request, via []*http.Request) error {
+	// Go's own limit, kept.
+	if len(via) >= 10 {
+		return errors.New("it redirected 10 times")
+	}
+	// via[0] is the request this read made; a redirect from a redirect is held to it too.
+	if from, to := via[0].URL, req.URL; !strings.EqualFold(from.Scheme, to.Scheme) || !strings.EqualFold(hostPort(from), hostPort(to)) {
+		return fmt.Errorf("it redirects to %s://%s, another address than the one given, and the token is not sent there", to.Scheme, to.Host)
+	}
+	return nil
+}
+
+// hostPort is a URL's host with its port, the scheme's when it has none.
+func hostPort(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[strings.ToLower(u.Scheme)]
+	}
+	return net.JoinHostPort(u.Hostname(), port)
 }
 
 // where is the NetBox's address for messages, without anything a person did not type.
