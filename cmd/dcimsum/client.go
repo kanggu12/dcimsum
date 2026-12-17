@@ -96,9 +96,9 @@ type apiError struct {
 
 func (e *apiError) Error() string {
 	var b strings.Builder
-	b.WriteString(e.Detail)
+	b.WriteString(visible(e.Detail))
 	for _, f := range e.Fields {
-		fmt.Fprintf(&b, "\n  %s: %s", f.Field, f.Message)
+		fmt.Fprintf(&b, "\n  %s: %s", visible(f.Field), visible(f.Message))
 	}
 	return b.String()
 }
@@ -212,7 +212,7 @@ func login(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if err := saveClientConfig(p, b); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "Signed in as %s (%s). The token is saved in %s.\n", *username, me.Role, p)
+	fmt.Fprintf(stdout, "Signed in as %s (%s). The token is saved in %s.\n", visible(*username), visible(me.Role), p)
 	return nil
 }
 
@@ -357,12 +357,15 @@ func devicesCmd(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if *asJSON {
-		enc := json.NewEncoder(stdout)
-		enc.SetIndent("", "  ")
 		if list == nil {
 			list = []device{}
 		}
-		return enc.Encode(list)
+		b, err := json.MarshalIndent(list, "", "  ")
+		if err != nil {
+			return err
+		}
+		_, err = stdout.Write(append(visibleJSON(b), '\n'))
+		return err
 	}
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "NAME\tKIND\tSTATUS\tRACK\tU\tHOST IP\tPOWER\tCOLLECTION\tDRIFT")
@@ -377,8 +380,10 @@ func devicesCmd(args []string, stdout, stderr io.Writer) error {
 		if d.Drift > 0 {
 			drift = strconv.FormatInt(d.Drift, 10)
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", d.Name, d.Kind, d.Status, d.RackName, u, ip,
-			d.Observed.PowerState, d.Observed.LastSSH, drift)
+		// Every word from the server goes through visible: a tab or a newline in a name would
+		// also break the table.
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", visible(d.Name), visible(d.Kind), visible(d.Status),
+			visible(d.RackName), u, visible(ip), visible(d.Observed.PowerState), visible(d.Observed.LastSSH), drift)
 	}
 	if err := w.Flush(); err != nil {
 		return err
@@ -460,7 +465,13 @@ func exportCmd(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if *out == "" {
-		_, err := c.do(http.MethodGet, "/export", nil, stdout)
+		// To a terminal, maybe: the names in it go out as visibleJSON writes them. A file
+		// given with --out gets the server's bytes as they are.
+		var b bytes.Buffer
+		if _, err := c.do(http.MethodGet, "/export", nil, &b); err != nil {
+			return err
+		}
+		_, err := stdout.Write(visibleJSON(b.Bytes()))
 		return err
 	}
 	// Written next to the file and moved over it, so that a cut connection leaves no half file.
@@ -560,13 +571,13 @@ func importCmd(args []string, stdout, stderr io.Writer) error {
 		}
 		i := indexOf(preview.Preview.Columns, column)
 		if i < 0 {
-			return fmt.Errorf("--map %q: the sheet has no column %q; it has %s", m, column, strings.Join(preview.Preview.Columns, ", "))
+			return fmt.Errorf("--map %q: the sheet has no column %q; it has %s", m, column, visible(strings.Join(preview.Preview.Columns, ", ")))
 		}
 		mapping[field] = i
 	}
 	if _, ok := mapping["name"]; !ok {
 		return fmt.Errorf("no column is taken as the device names; give it with --map name=COLUMN (the columns are %s)",
-			strings.Join(preview.Preview.Columns, ", "))
+			visible(strings.Join(preview.Preview.Columns, ", ")))
 	}
 	printMapping(stderr, preview.Preview.Columns, mapping)
 	body["mapping"], body["mode"], body["dry_run"], body["create_missing"] = mapping, mode, *dry, *missing
@@ -597,7 +608,7 @@ func printMapping(w io.Writer, columns []string, m map[string]int) {
 	}
 	sort.Slice(fields, func(i, j int) bool { return m[fields[i]] < m[fields[j]] })
 	for _, f := range fields {
-		fmt.Fprintf(w, "  %-14s <- %s\n", f, columns[m[f]])
+		fmt.Fprintf(w, "  %-14s <- %s\n", visible(f), visible(columns[m[f]]))
 	}
 }
 
@@ -613,15 +624,15 @@ func printImport(w io.Writer, r *importResult, dry bool) error {
 	fmt.Fprintln(tw, "\tCREATED\tUPDATED\tUNCHANGED\tSKIPPED")
 	for _, k := range kinds {
 		c := r.Counts[k]
-		fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\n", k, c.Created, c.Updated, c.Unchanged, c.Skipped)
+		fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\n", visible(k), c.Created, c.Updated, c.Unchanged, c.Skipped)
 	}
 	tw.Flush()
 	for _, p := range r.Problems {
 		field := ""
 		if p.Field != "" {
-			field = " " + p.Field + ":"
+			field = " " + visible(p.Field) + ":"
 		}
-		fmt.Fprintf(w, "%s %s:%s %s\n", p.Entity, p.Key, field, p.Message)
+		fmt.Fprintf(w, "%s %s:%s %s\n", visible(p.Entity), visible(p.Key), field, visible(p.Message))
 	}
 	switch {
 	case len(r.Problems) > 0:
@@ -666,10 +677,10 @@ func removeExampleCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	sort.Strings(kinds)
 	for _, k := range kinds {
-		fmt.Fprintf(stdout, "%-16s %d\n", k, res.Counts[k].Deleted)
+		fmt.Fprintf(stdout, "%-16s %d\n", visible(k), res.Counts[k].Deleted)
 	}
 	for _, p := range res.Problems {
-		fmt.Fprintf(stdout, "%s %s: %s\n", p.Entity, p.Key, p.Message)
+		fmt.Fprintf(stdout, "%s %s: %s\n", visible(p.Entity), visible(p.Key), visible(p.Message))
 	}
 	switch {
 	case len(res.Problems) > 0:

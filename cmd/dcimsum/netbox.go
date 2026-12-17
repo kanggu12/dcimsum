@@ -65,13 +65,13 @@ func importNetBoxCmd(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	// What NetBox had, so that a count that looks wrong is seen before the rest is read.
-	fmt.Fprintf(stderr, "NetBox %s: %d sites, %d locations, %d racks, %d devices, %d cables, %d prefixes, %d IP addresses\n", out.Version,
+	fmt.Fprintf(stderr, "NetBox %s: %d sites, %d locations, %d racks, %d devices, %d cables, %d prefixes, %d IP addresses\n", visible(out.Version),
 		out.Read["sites"], out.Read["locations"], out.Read["racks"], out.Read["devices"], out.Read["cables"], out.Read["prefixes"], out.Read["ip_addresses"])
 	for _, n := range out.Notes {
-		fmt.Fprintf(stdout, "note %s: %s\n", n.Key, n.Message)
+		fmt.Fprintf(stdout, "note %s: %s\n", visible(n.Key), visible(n.Message))
 	}
 	for _, p := range out.LeftOut {
-		fmt.Fprintf(stdout, "left out %s: %s\n", p.Key, p.Message)
+		fmt.Fprintf(stdout, "left out %s: %s\n", visible(p.Key), visible(p.Message))
 	}
 	return printImport(stdout, &out.Result, *dry)
 }
