@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../i18n";
+import { ErrorNote } from "./Bits";
 
 // useEscape calls fn when Escape is pressed, for the top-most layer only.
 const escapeStack: (() => void)[] = [];
@@ -135,12 +136,18 @@ export function Confirm({
   const { t } = useT();
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
+  // A refusal (a rack that still has devices: in_use with what is in it) is shown in the
+  // dialog, which stays open so the person sees why and can cancel.
+  const [error, setError] = useState<unknown>(null);
   const ok = !name || typed.trim() === name;
   const go = async () => {
     setBusy(true);
+    setError(null);
     try {
       await onConfirm();
       onClose();
+    } catch (e) {
+      setError(e);
     } finally {
       setBusy(false);
     }
@@ -161,6 +168,11 @@ export function Confirm({
       }
     >
       {body}
+      {error != null && (
+        <div className="mt-3">
+          <ErrorNote error={error} />
+        </div>
+      )}
       {name && (
         <div className="mt-3">
           <label className="label">{t("confirm.type", { name })}</label>
