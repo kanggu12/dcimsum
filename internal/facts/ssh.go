@@ -74,7 +74,9 @@ func init() {
 		// It is a moment's picture, so it keeps no history.
 		Fact{Key: "processes.top", Type: Table, Source: "ssh", Group: "software", Identity: "pid", Volatile: true, Columns: []Column{
 			num("pid"), str("user"), col("cpu_percent", Number, "percent"), col("mem_percent", Number, "percent"),
-			col("rss_bytes", Integer, "bytes"), col("elapsed_seconds", Integer, "seconds"), str("command"), str("args"),
+			col("rss_bytes", Integer, "bytes"), col("elapsed_seconds", Integer, "seconds"), str("command"),
+			// A command line can carry a password; the command name above does not.
+			{Key: "args", Type: String, Private: true},
 		}},
 		// endpoint is "tcp 0.0.0.0:22": protocol, address and port are only unique together.
 		Fact{Key: "ports.listening", Type: Table, Source: "ssh", Group: "software", Identity: "endpoint", Columns: []Column{
@@ -82,8 +84,9 @@ func init() {
 			str("endpoint"), str("protocol"), str("address"), num("port"), str("process"), {Key: "pid", Type: Integer, Volatile: true},
 		}},
 		// entry is the file and the line as written: nothing shorter tells two entries apart.
+		// The line and its command can carry a password; where, whose and when do not.
 		Fact{Key: "cron.entries", Type: Table, Source: "ssh", Group: "software", Root: true, Identity: "entry", Columns: []Column{
-			str("entry"), str("source"), str("user"), str("schedule"), str("command"),
+			{Key: "entry", Type: String, Private: true}, str("source"), str("user"), str("schedule"), {Key: "command", Type: String, Private: true},
 		}},
 
 		// Processors.

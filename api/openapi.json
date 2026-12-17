@@ -611,6 +611,10 @@
           "key": {
             "type": "string"
           },
+          "private": {
+            "description": "Only operators and admins get this column; rows sent to viewers leave it out.",
+            "type": "boolean"
+          },
           "type": {
             "type": "string"
           },

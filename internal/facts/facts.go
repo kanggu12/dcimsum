@@ -53,6 +53,43 @@ type Column struct {
 	// Volatile is a column that moves on every run (a sensor's reading): a change only in it is
 	// not a change for the device's history, while a change in another column of the row is.
 	Volatile bool `json:"volatile,omitempty"`
+	// Private is a column that can hold a secret (a password given on a command line or in a
+	// crontab line): only operators and admins get it, and viewers get the rows without it.
+	Private bool `json:"private,omitempty" doc:"Only operators and admins get this column; rows sent to viewers leave it out."`
+}
+
+// WithoutPrivate is a fact's value without its private columns, for a viewer. A value that is
+// not rows of a table with such columns comes back as it is.
+func WithoutPrivate(key string, value []byte) []byte {
+	f, ok := Lookup(key)
+	if !ok {
+		return value
+	}
+	var private []string
+	for _, c := range f.Columns {
+		if c.Private {
+			private = append(private, c.Key)
+		}
+	}
+	if len(private) == 0 || len(value) == 0 {
+		return value
+	}
+	var rows []map[string]json.RawMessage
+	if err := json.Unmarshal(value, &rows); err != nil {
+		// Not rows (a null in the history): nothing private in it.
+		return value
+	}
+	for _, r := range rows {
+		for _, k := range private {
+			delete(r, k)
+		}
+	}
+	out, err := json.Marshal(rows)
+	if err != nil {
+		// Cannot happen for what was just read; leave nothing out rather than send it whole.
+		return []byte("null")
+	}
+	return out
 }
 
 var (

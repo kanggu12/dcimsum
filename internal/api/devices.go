@@ -10,6 +10,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/kanggu12/dcimsum/internal/facts"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
 )
@@ -191,6 +192,11 @@ func (s *Server) registerDevices(api huma.API) {
 			}
 			out.Facts, out.Missing = nonNil(out.Facts), nonNil(out.Missing)
 			out.Neighbors, out.Drift = nonNil(out.Neighbors), nonNil(out.Drift)
+			if !seesPrivate(ctx) {
+				for i := range out.Facts {
+					out.Facts[i].Value = model.RawJSON(facts.WithoutPrivate(out.Facts[i].Key, out.Facts[i].Value))
+				}
+			}
 			return &struct{ Body DeviceFacts }{Body: out}, nil
 		})
 
@@ -202,6 +208,13 @@ func (s *Server) registerDevices(api huma.API) {
 	huma.Register(api, op("listDeviceChanges", http.MethodGet, "/devices/{id}/changes", viewer, "History of what collection saw change on a device", "Devices"),
 		func(ctx context.Context, in *ChangesInput) (*List[model.FactChange], error) {
 			v, err := s.store.ListFactChanges(ctx, s.store.Read(), in.ID, in.Before, in.Limit)
+			if err == nil && !seesPrivate(ctx) {
+				// The history holds the same rows as the facts, so it leaves out the same.
+				for i := range v {
+					v[i].OldValue = model.RawJSON(facts.WithoutPrivate(v[i].Key, v[i].OldValue))
+					v[i].NewValue = model.RawJSON(facts.WithoutPrivate(v[i].Key, v[i].NewValue))
+				}
+			}
 			return listOf(s, ctx, v, err)
 		})
 
@@ -418,4 +431,10 @@ func zeroNil(v int64) *int64 {
 		return nil
 	}
 	return &v
+}
+
+// seesPrivate tells whether the caller gets the private columns of facts: operators and admins.
+func seesPrivate(ctx context.Context) bool {
+	p := principal(ctx)
+	return p != nil && p.Can(operator)
 }
