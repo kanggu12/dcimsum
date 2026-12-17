@@ -173,6 +173,34 @@
         </div>
 
         <div class="sec">
+          <!-- A list's head over its empty state: the head is a band across the top, and the
+               state is set in the middle of what is under it. -->
+          <div class="panel" id="ok-band">
+            <table style="width: 100%; border-collapse: separate; border-spacing: 0">
+              <thead>
+                <tr>
+                  <th style="height: 32px; padding: 0 10px; text-align: left; border-bottom: 1px solid var(--line)">Address</th>
+                  <th style="height: 32px; padding: 0 10px; text-align: left; border-bottom: 1px solid var(--line)">Used by</th>
+                </tr>
+              </thead>
+            </table>
+            <div style="display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 51px 24px 56px">
+              <div>Nothing has an address yet.</div>
+              <button class="btn">Reserve one</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="sec" style="height: 60px">
+          <!-- A floating toolbar: a layer, which the layer checks see, not a pane (its padding is
+               not one all round), with its button 10 px in from its edge. -->
+          <div id="ok-floating" class="glass" style="position: absolute; top: 0; left: 0; display: flex; align-items: center; gap: 6px; padding: 10px 10px 10px 14px">
+            <span>Hall A</span>
+            <button class="btn">Edit plan</button>
+          </div>
+        </div>
+
+        <div class="sec">
           <span id="ok-progress" role="progressbar" style="display: flex; width: 240px; height: 6px; background: var(--hover)">
             <span style="width: 40%; height: 100%; background: var(--ok-dot)"></span>
           </span>

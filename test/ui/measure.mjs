@@ -27,7 +27,8 @@
 //             up or down (the capitals, or the Korean ink, against the frame inside its
 //             border), or the content of a centred button off its middle sideways
 //   pad       a pane whose padding is not the same on its four sides (the words' capitals at
-//             the top and baseline at the foot; sides with content flush on the edge left out;
+//             the top and baseline at the foot; sides with content flush on the edge, a box or a
+//             table run to it, left out;
 //             the foot of a pane stretched to its neighbours' height counts only when it is
 //             the tightest side; content set in the middle is held to its top and foot)
 //   row       panes on one row of unequal height
@@ -598,12 +599,14 @@ export function measure() {
   const ink = (s, text) => {
     const font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
     const hangul = /[\uac00-\ud7a3]/.test(text);
-    const key = font + (hangul ? "|" + text : "");
+    const key = font + (hangul ? "|ko" : "");
     let v = inks.get(key);
     if (v) return v;
     cx.font = font;
-    // Korean is read by its syllables' ink; Latin by its capitals (descenders hang below).
-    const m = cx.measureText(hangul ? text.replace(/[^\uac00-\ud7a3]/g, "") : "H");
+    // Korean is read by the band its syllables fill, top stroke to the foot of a final
+    // consonant (one word's own ink, a syllable or two, is no measure of where the face sets
+    // its words); Latin by its capitals (descenders hang below).
+    const m = cx.measureText(hangul ? "\ud55c\uae00\ub799\ubcfc" : "H");
     v = hangul ? { up: m.actualBoundingBoxAscent, down: m.actualBoundingBoxDescent } : { up: m.actualBoundingBoxAscent, down: 0 };
     // The face's own ascent and descent: a line's box is as tall as they are.
     v.asc = m.fontBoundingBoxAscent;
@@ -670,9 +673,11 @@ export function measure() {
         if (Math.abs(off) > 1 && Math.min(left, right) >= -0.5) add("label", path(e), `"${said(e)}" sits ${Math.abs(off).toFixed(1)} px to the ${off > 0 ? "right" : "left"}`, r.left, r.top);
       }
     }
-    // The size of each kind of button, compared across all pictures afterwards.
+    // The size of each kind of button, compared across all pictures afterwards. One that shows
+    // only its icon (a word hidden at this width) is of the icon kind, square, whatever its class.
     if (e.matches(".btn")) {
-      const kind = ["btn", ...[...e.classList].filter((c) => /^btn-/.test(c)).sort()].join(".");
+      const bare = !e.classList.contains("btn-icon") && !lines.some((l) => e.contains(l.host)) && e.querySelector("svg");
+      const kind = ["btn", ...[...e.classList].filter((c) => /^btn-/.test(c)), ...(bare ? ["btn-icon"] : [])].sort().join(".");
       sizes.push({ kind, height: Math.round(r.height * 10) / 10, side: s.paddingLeft + " " + s.paddingRight, what: said(e) || short(e) });
     }
   }
@@ -684,6 +689,18 @@ export function measure() {
     if (r.bottom > H || r.top < 0) continue;
     const s = cs(p);
     const box = { left: r.left + px(s.borderLeftWidth), right: r.right - px(s.borderRightWidth), top: r.top + px(s.borderTopWidth), bottom: r.bottom - px(s.borderBottomWidth) };
+    // A table run across the top of the pane, with more under it (a list's head over its empty
+    // state), is a band: what is under it is held by the band's foot and the other three sides.
+    let band = null;
+    for (const tb of p.querySelectorAll("table")) {
+      if (!shown(tb)) continue;
+      const tr = tb.getBoundingClientRect();
+      if (tr.top - box.top <= 1.5 && tr.left - box.left <= 1.5 && box.right - tr.right <= 1.5 && box.bottom - tr.bottom > 1.5) {
+        band = tb;
+        box.top = tr.bottom;
+        break;
+      }
+    }
     const ext = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
     // What sets each side, to say in a finding.
     const by = {};
@@ -696,24 +713,35 @@ export function measure() {
     // Boxes drawn in it reach to their edges; words to their capitals and baseline. A box with
     // only a rule or two (a line over a block) reaches to its rules, and its words are counted
     // as words: its other edges are not seen.
-    const marked = [...p.querySelectorAll("*")].filter((c) => shown(c) && !drawing(c.parentElement || c) && (isDrawn(drawnSides(c)) || c.matches("svg, [role=img]")));
+    const marked = [...p.querySelectorAll("*")].filter((c) => shown(c) && !(band && band.contains(c)) && !drawing(c.parentElement || c) && (isDrawn(drawnSides(c)) || c.matches("svg, [role=img]")));
     const whole = (c) => {
       if (c.matches("svg, [role=img]")) return true;
       const d = drawnSides(c);
       return d.top.face || (d.top.line && d.bottom.line && d.left.line && d.right.line);
     };
     const kids = marked.filter(whole);
-    // A box set in a line of words to the left (a button under a message) ends where it ends,
-    // as the words do: it does not reach the right side.
-    const leftSet = (c) => {
-      const ps = c.parentElement ? cs(c.parentElement) : null;
-      return cs(c).display.startsWith("inline") && ps && ps.display === "block" && (ps.textAlign === "left" || ps.textAlign === "start");
+    // Whether a thing is set against the right side, so that where it ends is padding: a block
+    // that fills the width, a cell, the last of a row pushed to the right (by the row's
+    // justification or a part before it that grows), words set to the right. What is set to
+    // the left ends where it ends, as a line of words does, and leaves no padding there.
+    // Content is set against the right only when it and every box it sits in, up to the pane,
+    // run to the right end of their room: a field of limited width, a row of buttons that ends
+    // where its buttons end, are set at the left, and the room after them is not padding.
+    const setRight = (c) => {
+      for (let n = c; n && n !== p; n = n.parentElement) {
+        const par = n.parentElement;
+        if (!par) return true;
+        const pr = par.getBoundingClientRect();
+        const qs = cs(par);
+        if (n.getBoundingClientRect().right < pr.right - px(qs.borderRightWidth) - px(qs.paddingRight) - 1.5) return false;
+      }
+      return true;
     };
     for (const c of kids) {
       if (kids.some((k) => k !== c && k.contains(c))) continue;
       const cr = c.getBoundingClientRect();
       grow("left", cr.left, c);
-      if (!leftSet(c)) grow("right", cr.right, c, true);
+      if (setRight(c)) grow("right", cr.right, c, true);
       grow("top", cr.top, c);
       grow("bottom", cr.bottom, c, true);
     }
@@ -735,14 +763,28 @@ export function measure() {
       if (d.right.line) grow("right", cr.right, c, true);
     }
     for (const l of lines) {
-      if (!p.contains(l.host) || kids.some((k) => k.contains(l.host))) continue;
+      if (!p.contains(l.host) || (band && band.contains(l.host)) || kids.some((k) => k.contains(l.host))) continue;
       const k = ink(cs(l.host), "H");
       const base = l.r.top + (l.r.height - k.asc - k.desc) / 2 + k.asc;
       grow("left", l.r.left, l.host);
       grow("top", base - k.up, l.host);
       grow("bottom", base, l.host, true);
-      // Words set to the left end where they end; only words set to the right reach a side.
-      if (cs(l.host).textAlign === "right" || cs(l.host).textAlign === "end") grow("right", l.r.right, l.host, true);
+      // Words reach the right side only when they end at the end of their box (set to the
+      // right, or a box as wide as its words) and that box reaches the side.
+      const hs = cs(l.host);
+      const hr = l.host.getBoundingClientRect();
+      const end = hr.right - px(hs.borderRightWidth) - px(hs.paddingRight);
+      if ((hs.textAlign === "right" || hs.textAlign === "end" || l.r.right >= end - 1.5) && setRight(l.host)) grow("right", l.r.right, l.host, true);
+    }
+    // A table run to an edge of the pane is flush there, as a box is: its rows' own padding is
+    // not the pane's.
+    for (const tb of p.querySelectorAll("table")) {
+      if (!shown(tb) || tb === band || kids.some((k) => k.contains(tb))) continue;
+      const tr = tb.getBoundingClientRect();
+      if (box.bottom - tr.bottom <= 1.5) grow("bottom", tr.bottom, tb, true);
+      if (tr.top - box.top <= 1.5) grow("top", tr.top, tb);
+      if (tr.left - box.left <= 1.5) grow("left", tr.left, tb);
+      if (box.right - tr.right <= 1.5) grow("right", tr.right, tb, true);
     }
     if (ext.left === Infinity) continue;
     // A pane stretched to the height of one beside it, or grown to fill a column, has its
@@ -756,7 +798,11 @@ export function measure() {
       const t = cs(e);
       return t.textAlign === "center" || (t.display.includes("flex") && t.flexDirection.startsWith("column") && t.alignItems === "center");
     };
-    const centred = mid(p) || (p.children.length === 1 && mid(p.children[0]));
+    // (What is under a band: the pane's parts but the band, looking through a frame around both.)
+    let rest = [...p.children].filter(shown);
+    while (band && rest.length === 1 && rest[0] !== band && rest[0].contains(band)) rest = [...rest[0].children].filter(shown);
+    rest = rest.filter((c) => !(band && c.contains(band)));
+    const centred = mid(p) || (rest.length === 1 && mid(rest[0]));
     const foot = box.bottom - ext.bottom;
     const pads = {
       top: ext.top - box.top,
