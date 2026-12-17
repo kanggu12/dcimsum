@@ -35,11 +35,13 @@ await waitUp();
 // The first run, in English and light, at a laptop's width.
 const setupCtx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US", colorScheme: "light", timezoneId: "Asia/Seoul" });
 const p = await setupCtx.newPage();
-await p.goto(base + "/");
-await p.getByLabel("Setup code").waitFor();
-await shot(p, "setup-1-admin");
+// Opened from the link the server prints: the code is filled in and gone from the address bar.
 const code = readFileSync("/w/data/setup-code", "utf8").trim();
-await p.getByLabel("Setup code").fill(code);
+await p.goto(base + "/setup?code=" + code);
+await p.getByLabel("Setup code").waitFor();
+if ((await p.getByLabel("Setup code").inputValue()) !== code) throw new Error("the setup link did not fill in the code");
+if (p.url().includes(code)) throw new Error("the setup code stayed in the address bar: " + p.url());
+await shot(p, "setup-1-admin");
 await p.getByLabel("Your name").fill("Avery Admin");
 await p.getByLabel("Password", { exact: true }).fill(password);
 await p.getByLabel("Password again").fill(password);

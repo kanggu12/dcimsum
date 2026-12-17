@@ -122,12 +122,26 @@ export function Setup({ state, me }: { state: S["SetupState"]; me: S["Me"] | nul
   );
 }
 
+function takeCodeFromURL(): string {
+  const url = new URL(window.location.href);
+  const code = url.searchParams.get("code") ?? "";
+  if (code) {
+    url.searchParams.delete("code");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }
+  return code;
+}
+
 function AdminStep() {
   const { t, locale } = useT();
   const signedIn = useSignedIn();
   const qc = useQueryClient();
   const problem = useProblemText();
-  const [f, setF] = useState({ code: "", username: "admin", display_name: "", password: "", password2: "", locale: locale as Locale });
+  // The link the server prints carries the code; it is taken once and dropped from the address
+  // bar, so that it is not left in the browser's history or on a shared screen.
+  const [f, setF] = useState(() => ({ code: takeCodeFromURL(), username: "admin", display_name: "", password: "", password2: "", locale: locale as Locale }));
+  // With the code given by the link, the password is the first thing to type.
+  const [codeGiven] = useState(() => f.code !== "");
   const [err, setErr] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
   const mismatch = f.password2 !== "" && f.password !== f.password2;
@@ -160,7 +174,7 @@ function AdminStep() {
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       <Field label={t("setup.code")} hint={t("setup.code.hint")} error={fieldError("code")}>
-        {(id) => <input id={id} className="field mono" autoFocus autoComplete="off" spellCheck={false} value={f.code} onChange={set("code")} aria-invalid={!!fieldError("code")} />}
+        {(id) => <input id={id} className="field mono" autoFocus={!codeGiven} autoComplete="off" spellCheck={false} value={f.code} onChange={set("code")} aria-invalid={!!fieldError("code")} />}
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("setup.username")} error={fieldError("username")}>
@@ -170,7 +184,7 @@ function AdminStep() {
           {(id) => <input id={id} className="field" autoComplete="name" value={f.display_name} onChange={set("display_name")} />}
         </Field>
         <Field label={t("setup.password")} hint={t("setup.password.hint")} error={fieldError("password")}>
-          {(id) => <input id={id} className="field" type="password" autoComplete="new-password" value={f.password} onChange={set("password")} />}
+          {(id) => <input id={id} className="field" type="password" autoComplete="new-password" autoFocus={codeGiven} value={f.password} onChange={set("password")} />}
         </Field>
         <Field label={t("setup.password2")} error={mismatch ? t("setup.password.mismatch") : undefined}>
           {(id) => <input id={id} className="field" type="password" autoComplete="new-password" value={f.password2} onChange={set("password2")} aria-invalid={mismatch} />}
@@ -247,7 +261,9 @@ function StartStep({ example }: { example: boolean }) {
   const { t } = useT();
   const qc = useQueryClient();
   const problem = useProblemText();
-  const [start, setStart] = useState<"empty" | "example">(example ? "example" : "empty");
+  // Empty is the default: an installation set up for real should not start with made-up racks
+  // in it because the first choice was left as it was.
+  const [start, setStart] = useState<"empty" | "example">("empty");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const finish = async () => {
@@ -283,8 +299,8 @@ function StartStep({ example }: { example: boolean }) {
   return (
     <div className="flex flex-col gap-4">
       <div role="radiogroup" className="flex flex-col gap-2">
-        {example && choice("example", t("setup.start.example"), t("setup.start.example.body"))}
         {choice("empty", t("setup.start.empty"), t("setup.start.empty.body"))}
+        {example && choice("example", t("setup.start.example"), t("setup.start.example.body"))}
       </div>
       {error && <div className="text-bad">{error}</div>}
       <div className="mt-1 flex justify-end">
