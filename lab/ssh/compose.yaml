@@ -1,4 +1,6 @@
-# Filled in with the services of this side of the lab.
+# The SSH side of the lab. For now one host: the jump host, on both networks, the only way from
+# the mgmt network to what is on the internal one (bmc-rf3). Account: jump / Lab-Jump-Pass1
+# (lab-only, made up).
 networks:
   mgmt:
     name: dcimsum-lab-mgmt
@@ -6,4 +8,9 @@ networks:
   internal:
     name: dcimsum-lab-internal
     external: true
-services: {}
+services:
+  jump:
+    build: jump
+    image: dcimsum-lab-jump
+    hostname: jump
+    networks: [mgmt, internal]

@@ -1,0 +1,11 @@
+# The jump host signs in its one account by password (lab-only, made up) and lets it forward TCP
+# connections, which is all a jump host is for. No shell features beyond that are needed.
+Port 22
+PermitRootLogin no
+PasswordAuthentication yes
+KbdInteractiveAuthentication no
+AllowUsers jump
+AllowTcpForwarding yes
+X11Forwarding no
+PermitTunnel no
+GatewayPorts no
