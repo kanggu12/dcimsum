@@ -106,11 +106,13 @@ export function Dialog({
         style={{ boxShadow: "var(--shadow)" }}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="px-5 pt-4 pb-4">
+        {/* One padding all round, 20 px: the title's capitals, the buttons' foot and both sides.
+            A dialog is short; its buttons need no band of their own under a rule. */}
+        <div className="px-5 pt-[15px] pb-5">
           <h2>{title}</h2>
           {children && <div className="mt-2 text-ink-2">{children}</div>}
         </div>
-        <div className="flex justify-end gap-2 border-t border-line px-5 py-3">{actions}</div>
+        <div className="flex justify-end gap-2 px-5 pb-5">{actions}</div>
       </div>
     </div>,
     document.body,
