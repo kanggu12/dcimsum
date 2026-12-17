@@ -22,8 +22,9 @@ type Event struct {
 
 // Broker hands events to every listener.
 type Broker struct {
-	mu   sync.Mutex
-	subs map[chan Event]struct{}
+	mu     sync.Mutex
+	subs   map[chan Event]struct{}
+	closed bool
 }
 
 // queue is how many events a listener may have waiting before it counts as behind.
@@ -59,13 +60,21 @@ func (b *Broker) Changed(entity string, id int64) {
 func (b *Broker) Subscribe() (<-chan Event, func()) {
 	ch := make(chan Event, queue)
 	b.mu.Lock()
-	b.subs[ch] = struct{}{}
+	if b.closed {
+		// A server that is stopping hands out a closed channel: the listener ends at once.
+		close(ch)
+	} else {
+		b.subs[ch] = struct{}{}
+	}
 	b.mu.Unlock()
 	var once sync.Once
 	return ch, func() {
 		once.Do(func() {
 			b.mu.Lock()
-			delete(b.subs, ch)
+			if _, ok := b.subs[ch]; ok {
+				delete(b.subs, ch)
+				close(ch)
+			}
 			b.mu.Unlock()
 		})
 	}
@@ -76,4 +85,16 @@ func (b *Broker) Listeners() int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return len(b.subs)
+}
+
+// Close ends every listener, for a server that is stopping: open event streams would otherwise
+// hold the server's graceful stop for its whole time, as browsers keep them open.
+func (b *Broker) Close() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.closed = true
+	for ch := range b.subs {
+		delete(b.subs, ch)
+		close(ch)
+	}
 }

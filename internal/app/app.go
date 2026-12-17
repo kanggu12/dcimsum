@@ -130,8 +130,9 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	log.Info("stopping")
 	stopCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	// Open event streams would keep Shutdown waiting for its whole time; they end with the
-	// server's context instead.
+	// Open event streams would keep Shutdown waiting for its whole time; closing the broker
+	// ends them first.
+	ev.Close()
 	srv.Shutdown(stopCtx)
 	stopCollect()
 	jm.Shutdown(stopCtx)

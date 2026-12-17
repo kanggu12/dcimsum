@@ -170,7 +170,11 @@ func (s *Server) registerSystem(api huma.API) {
 				if send.Comment("ping") != nil {
 					return
 				}
-			case e := <-ch:
+			case e, ok := <-ch:
+				// A closed channel is the server stopping.
+				if !ok {
+					return
+				}
 				if send.Data(e) != nil {
 					return
 				}
