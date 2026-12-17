@@ -229,7 +229,8 @@ func (p *pool) connect(ctx context.Context, hops []collect.Hop, keys collect.Hos
 			prev := clients[i-1]
 			dial = func(ctx context.Context) (net.Conn, error) { return prev.DialContext(ctx, "tcp", target) }
 		}
-		c, err := connectHost(ctx, dial, hop.Address, hop.Port, hop.Auth, keys)
+		// Each host's key is checked as reached through the hosts before it.
+		c, err := connectHost(ctx, dial, hop.Address, hop.Port, hop.Auth, collect.KeysVia(keys, hops[:i]))
 		if err != nil {
 			return fail(i, err)
 		}

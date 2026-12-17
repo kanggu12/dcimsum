@@ -179,6 +179,8 @@ func (m *Manager) resolveBMC(ctx context.Context, d *model.Device) (*bmcTarget, 
 			return nil, Errorf(NotConfigured, "%s's BMC is behind jump hosts, and this server has no SSH side to go through them", d.Name)
 		}
 		t.target.Dial = tun.Dialer(hops, m.keys)
+		// The BMC's certificate is pinned for the BMC as reached through these hosts.
+		t.target.Pins = m.pins.Via(Chain(hops))
 		t.hopCredentials = creds
 	}
 	return t, nil

@@ -385,6 +385,7 @@ type CredentialRule struct {
 // HostKey is an SSH host key that was trusted the first time its host was seen.
 type HostKey struct {
 	ID                 int64   `db:"id" json:"id"`
+	Via                string  `db:"via" json:"via" doc:"The jump hosts the address is reached through, as host:port>host:port; empty when it is reached straight."`
 	Address            string  `db:"address" json:"address"`
 	Port               int64   `db:"port" json:"port"`
 	KeyType            string  `db:"key_type" json:"key_type"`
@@ -401,6 +402,7 @@ type HostKey struct {
 // TLSPin is a BMC certificate that was trusted the first time its BMC was seen.
 type TLSPin struct {
 	ID                 int64   `db:"id" json:"id"`
+	Via                string  `db:"via" json:"via" doc:"The jump hosts the address is reached through, as host:port>host:port; empty when it is reached straight."`
 	Address            string  `db:"address" json:"address"`
 	Port               int64   `db:"port" json:"port"`
 	Fingerprint        string  `db:"fingerprint" json:"fingerprint"`

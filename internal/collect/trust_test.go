@@ -32,7 +32,7 @@ func TestHostKeyStore(t *testing.T) {
 	if ClassOf(err) != HostKeyChanged || !strings.Contains(err.Error(), SSHFingerprint([]byte("key three"))) {
 		t.Fatalf("a changed key: %v", err)
 	}
-	keys, _ := e.s.HostKeysFor(ctx, e.s.Read(), "192.0.2.10", 22)
+	keys, _ := e.s.HostKeysFor(ctx, e.s.Read(), "", "192.0.2.10", 22)
 	if len(keys) != 1 || keys[0].State != "changed" || keys[0].OfferedFingerprint == nil || string(keys[0].OfferedKey) != "key three" ||
 		string(keys[0].PublicKey) != "key one" {
 		t.Fatalf("stored %+v", keys)
@@ -49,6 +49,24 @@ func TestHostKeyStore(t *testing.T) {
 	types, _ := h.KnownTypes(ctx, "192.0.2.10", 2222)
 	if !slices.Equal(types, []string{"ssh-ed25519"}) {
 		t.Fatalf("types %v", types)
+	}
+	// The same address behind a jump host is another machine: its own key is trusted, and the
+	// key trusted for the address reached straight stays as it was.
+	behind := KeysVia(h, []Hop{{Address: "198.51.100.7"}})
+	if err := behind.Check(ctx, "192.0.2.10", 22, "ssh-ed25519", []byte("key five")); err != nil {
+		t.Fatalf("the same address behind a jump host: %v", err)
+	}
+	if err := behind.Check(ctx, "192.0.2.10", 22, "ssh-ed25519", []byte("key five")); err != nil {
+		t.Fatal(err)
+	}
+	if keys, _ := e.s.HostKeysFor(ctx, e.s.Read(), "198.51.100.7:22", "192.0.2.10", 22); len(keys) != 1 || string(keys[0].PublicKey) != "key five" {
+		t.Fatalf("behind %+v", keys)
+	}
+	if keys, _ := e.s.HostKeysFor(ctx, e.s.Read(), "", "192.0.2.10", 22); len(keys) != 1 || string(keys[0].PublicKey) != "key one" {
+		t.Fatalf("straight %+v", keys)
+	}
+	if Chain([]Hop{{Address: "198.51.100.7"}, {Address: "fd00::1", Port: 2222}}) != "198.51.100.7:22>[fd00::1]:2222" {
+		t.Fatal(Chain([]Hop{{Address: "198.51.100.7"}, {Address: "fd00::1", Port: 2222}}))
 	}
 }
 
@@ -82,12 +100,16 @@ func TestTLSPinStore(t *testing.T) {
 	if err := p.Check(e.ctx, "192.0.2.200", 443, b); ClassOf(err) != TLSPinChanged {
 		t.Fatalf("a changed certificate: %v", err)
 	}
-	pin, _ := e.s.TLSPinFor(e.ctx, e.s.Read(), "192.0.2.200", 443)
+	pin, _ := e.s.TLSPinFor(e.ctx, e.s.Read(), "", "192.0.2.200", 443)
 	if pin == nil || pin.Fingerprint != TLSFingerprint(a) || pin.OfferedFingerprint == nil || *pin.OfferedFingerprint != TLSFingerprint(b) ||
 		pin.OfferedSubject == nil || !strings.Contains(*pin.OfferedSubject, "bmc-b") {
 		t.Fatalf("pin %+v", pin)
 	}
 	if fp := TLSFingerprint(a); len(fp) != 95 || strings.ToUpper(fp) != fp {
 		t.Fatalf("fingerprint %q", fp)
+	}
+	// Behind a jump host, the same address has a pin of its own.
+	if err := p.Via("198.51.100.7:22").Check(e.ctx, "192.0.2.200", 443, b); err != nil {
+		t.Fatalf("the same address behind a jump host: %v", err)
 	}
 }

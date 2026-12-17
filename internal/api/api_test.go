@@ -355,6 +355,25 @@ func TestDeviceSwitchesStayOff(t *testing.T) {
 	}
 }
 
+// The same private address can be two machines behind two different jump hosts; reached the
+// same way, it is one.
+func TestSameAddressBehindTwoPaths(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	cred := a.do("POST", "/credentials", map[string]any{"name": "jump", "kind": "ssh_password", "username": "ops", "secret": "pw"}).want(t, 201)
+	cid := cred.body["id"]
+	p1 := a.do("POST", "/access-paths", map[string]any{"name": "east", "hops": []map[string]any{{"host": "198.51.100.1", "credential_id": cid}}}).want(t, 201)
+	p2 := a.do("POST", "/access-paths", map[string]any{"name": "west", "hops": []map[string]any{{"host": "198.51.100.2", "credential_id": cid}}}).want(t, 201)
+	a.do("POST", "/devices", map[string]any{"name": "east-node", "kind": "server", "host_ip": "10.0.0.5", "access_path_id": p1.body["id"]}).want(t, 201)
+	a.do("POST", "/devices", map[string]any{"name": "west-node", "kind": "server", "host_ip": "10.0.0.5", "access_path_id": p2.body["id"]}).want(t, 201)
+	a.do("POST", "/devices", map[string]any{"name": "here", "kind": "server", "host_ip": "10.0.0.5"}).want(t, 201)
+	r := a.do("POST", "/devices", map[string]any{"name": "east-again", "kind": "server", "host_ip": "10.0.0.5", "access_path_id": p1.body["id"]}).want(t, 409, "taken")
+	if r.body["field"] != "host_ip" && !strings.Contains(string(r.raw), "host_ip") {
+		t.Fatalf("the field taken: %s", r.raw)
+	}
+	a.do("POST", "/devices", map[string]any{"name": "here-again", "kind": "server", "host_ip": "10.0.0.5"}).want(t, 409, "taken")
+}
+
 func TestDevicesAndLayout(t *testing.T) {
 	e := newEnv(t)
 	a := e.setup()

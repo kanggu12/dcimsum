@@ -439,7 +439,7 @@ func (s *Store) DeleteAccessPath(ctx context.Context, tx *sql.Tx, id, version in
 
 // ListHostKeys lists the SSH host keys, the changed ones first.
 func (s *Store) ListHostKeys(ctx context.Context, q querier) ([]model.HostKey, error) {
-	return queryAll[model.HostKey](ctx, q, selectFrom[model.HostKey]("host_keys")+" ORDER BY state = 'changed' DESC, address, port")
+	return queryAll[model.HostKey](ctx, q, selectFrom[model.HostKey]("host_keys")+" ORDER BY state = 'changed' DESC, address, port, via")
 }
 
 // GetHostKey is one host key.
@@ -447,16 +447,17 @@ func (s *Store) GetHostKey(ctx context.Context, q querier, id int64) (*model.Hos
 	return queryOne[model.HostKey](ctx, q, selectFrom[model.HostKey]("host_keys")+" WHERE id = ?", id)
 }
 
-// HostKeysFor are the keys kept for an address and port.
-func (s *Store) HostKeysFor(ctx context.Context, q querier, address string, port int64) ([]model.HostKey, error) {
-	return queryAll[model.HostKey](ctx, q, selectFrom[model.HostKey]("host_keys")+" WHERE address = ? AND port = ?", address, port)
+// HostKeysFor are the keys kept for an address and port reached through via (the jump hosts in
+// front, empty when straight).
+func (s *Store) HostKeysFor(ctx context.Context, q querier, via, address string, port int64) ([]model.HostKey, error) {
+	return queryAll[model.HostKey](ctx, q, selectFrom[model.HostKey]("host_keys")+" WHERE via = ? AND address = ? AND port = ?", via, address, port)
 }
 
 // TrustHostKey keeps a key seen for the first time.
-func (s *Store) TrustHostKey(ctx context.Context, tx *sql.Tx, address string, port int64, keyType, fingerprint string, key []byte) error {
+func (s *Store) TrustHostKey(ctx context.Context, tx *sql.Tx, via, address string, port int64, keyType, fingerprint string, key []byte) error {
 	now := model.Now()
-	_, err := tx.ExecContext(ctx, `INSERT INTO host_keys (address, port, key_type, fingerprint, public_key, first_seen_at, last_seen_at, state)
-		VALUES (?, ?, ?, ?, ?, ?, ?, 'trusted') ON CONFLICT (address, port, key_type) DO NOTHING`, address, port, keyType, fingerprint, key, now, now)
+	_, err := tx.ExecContext(ctx, `INSERT INTO host_keys (via, address, port, key_type, fingerprint, public_key, first_seen_at, last_seen_at, state)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'trusted') ON CONFLICT (via, address, port, key_type) DO NOTHING`, via, address, port, keyType, fingerprint, key, now, now)
 	return err
 }
 
@@ -502,12 +503,12 @@ func (s *Store) DeleteHostKey(ctx context.Context, tx *sql.Tx, id int64) error {
 
 // ListTLSPins lists the BMC certificate pins, the changed ones first.
 func (s *Store) ListTLSPins(ctx context.Context, q querier) ([]model.TLSPin, error) {
-	return queryAll[model.TLSPin](ctx, q, selectFrom[model.TLSPin]("tls_pins")+" ORDER BY state = 'changed' DESC, address, port")
+	return queryAll[model.TLSPin](ctx, q, selectFrom[model.TLSPin]("tls_pins")+" ORDER BY state = 'changed' DESC, address, port, via")
 }
 
-// TLSPinFor is the pin for an address and port, or nil.
-func (s *Store) TLSPinFor(ctx context.Context, q querier, address string, port int64) (*model.TLSPin, error) {
-	v, err := queryOne[model.TLSPin](ctx, q, selectFrom[model.TLSPin]("tls_pins")+" WHERE address = ? AND port = ?", address, port)
+// TLSPinFor is the pin for an address and port reached through via, or nil.
+func (s *Store) TLSPinFor(ctx context.Context, q querier, via, address string, port int64) (*model.TLSPin, error) {
+	v, err := queryOne[model.TLSPin](ctx, q, selectFrom[model.TLSPin]("tls_pins")+" WHERE via = ? AND address = ? AND port = ?", via, address, port)
 	if err == ErrNotFound {
 		return nil, nil
 	}
@@ -515,10 +516,10 @@ func (s *Store) TLSPinFor(ctx context.Context, q querier, address string, port i
 }
 
 // TrustTLSPin keeps a certificate seen for the first time.
-func (s *Store) TrustTLSPin(ctx context.Context, tx *sql.Tx, address string, port int64, fingerprint, subject string) error {
+func (s *Store) TrustTLSPin(ctx context.Context, tx *sql.Tx, via, address string, port int64, fingerprint, subject string) error {
 	now := model.Now()
-	_, err := tx.ExecContext(ctx, `INSERT INTO tls_pins (address, port, fingerprint, subject, first_seen_at, last_seen_at, state)
-		VALUES (?, ?, ?, ?, ?, ?, 'trusted') ON CONFLICT (address, port) DO NOTHING`, address, port, fingerprint, subject, now, now)
+	_, err := tx.ExecContext(ctx, `INSERT INTO tls_pins (via, address, port, fingerprint, subject, first_seen_at, last_seen_at, state)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 'trusted') ON CONFLICT (via, address, port) DO NOTHING`, via, address, port, fingerprint, subject, now, now)
 	return err
 }
 

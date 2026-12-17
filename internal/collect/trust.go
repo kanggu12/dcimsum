@@ -18,6 +18,14 @@ import (
 // accept on the host keys page, and the connection is refused.
 type HostKeyStore struct {
 	s *store.Store
+	// via is the chain of jump hosts in front of the hosts this checks, empty for hosts reached
+	// straight: the same address behind two different jump hosts is two machines.
+	via string
+}
+
+// Via is the same check for hosts reached through chain (see Chain).
+func (h *HostKeyStore) Via(chain string) HostKeys {
+	return &HostKeyStore{s: h.s, via: chain}
 }
 
 // NewHostKeys makes the host key check for a store.
@@ -39,7 +47,7 @@ func (h *HostKeyStore) Check(ctx context.Context, address string, port int, keyT
 	var verdict error
 	err := h.s.Write(ctx, func(tx *sql.Tx) error {
 		verdict = nil
-		keys, err := h.s.HostKeysFor(ctx, tx, address, int64(port))
+		keys, err := h.s.HostKeysFor(ctx, tx, h.via, address, int64(port))
 		if err != nil {
 			return err
 		}
@@ -69,7 +77,7 @@ func (h *HostKeyStore) Check(ctx context.Context, address string, port int, keyT
 				address, port, keyType, fp, strings.Join(others, ", "))
 			return nil
 		}
-		return h.s.TrustHostKey(ctx, tx, address, int64(port), keyType, fp, key)
+		return h.s.TrustHostKey(ctx, tx, h.via, address, int64(port), keyType, fp, key)
 	})
 	if err != nil {
 		return &Error{Class: Internal, Detail: "checking the host key", Err: err}
@@ -79,7 +87,7 @@ func (h *HostKeyStore) Check(ctx context.Context, address string, port int, keyT
 
 // KnownTypes are the key types trusted for an address and port.
 func (h *HostKeyStore) KnownTypes(ctx context.Context, address string, port int) ([]string, error) {
-	keys, err := h.s.HostKeysFor(ctx, h.s.Read(), address, int64(port))
+	keys, err := h.s.HostKeysFor(ctx, h.s.Read(), h.via, address, int64(port))
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +101,13 @@ func (h *HostKeyStore) KnownTypes(ctx context.Context, address string, port int)
 // TLSPinStore checks BMC certificates the same way: the first certificate seen for an address
 // and port is pinned, a different one is kept aside and refused.
 type TLSPinStore struct {
-	s *store.Store
+	s   *store.Store
+	via string
+}
+
+// Via is the same check for BMCs reached through chain (see Chain).
+func (p *TLSPinStore) Via(chain string) TLSPins {
+	return &TLSPinStore{s: p.s, via: chain}
 }
 
 // NewTLSPins makes the certificate check for a store.
@@ -118,13 +132,13 @@ func (p *TLSPinStore) Check(ctx context.Context, address string, port int, cert 
 	var verdict error
 	err := p.s.Write(ctx, func(tx *sql.Tx) error {
 		verdict = nil
-		pin, err := p.s.TLSPinFor(ctx, tx, address, int64(port))
+		pin, err := p.s.TLSPinFor(ctx, tx, p.via, address, int64(port))
 		if err != nil {
 			return err
 		}
 		switch {
 		case pin == nil:
-			return p.s.TrustTLSPin(ctx, tx, address, int64(port), fp, subject)
+			return p.s.TrustTLSPin(ctx, tx, p.via, address, int64(port), fp, subject)
 		case pin.Fingerprint == fp:
 			return p.s.SeenTLSPin(ctx, tx, pin.ID)
 		}

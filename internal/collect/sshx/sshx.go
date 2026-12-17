@@ -110,7 +110,8 @@ func (c *Collector) Collect(ctx context.Context, t collect.SSHTarget, keys colle
 		}
 		return c.pool.dialThrough(ctx, t.Hops, keys, target)
 	}
-	client, err := connectHost(ctx, dial, t.Address, t.Port, t.Auth, keys)
+	// The device's key is checked as reached through its jump hosts.
+	client, err := connectHost(ctx, dial, t.Address, t.Port, t.Auth, collect.KeysVia(keys, t.Hops))
 	if err != nil {
 		return nil, err
 	}

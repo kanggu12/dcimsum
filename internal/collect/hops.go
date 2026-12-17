@@ -3,6 +3,9 @@ package collect
 import (
 	"context"
 	"fmt"
+	"net"
+	"strconv"
+	"strings"
 )
 
 // HopError is a failure on the way to a device: at one of the hosts of its access path, not at
@@ -27,6 +30,34 @@ func (e *HopError) Unwrap() error { return e.Err }
 // key.
 type HostKeyTypes interface {
 	KnownTypes(ctx context.Context, address string, port int) ([]string, error)
+}
+
+// HostKeysVia is what a HostKeys may also do: check the hosts behind a chain of jump hosts on
+// their own, so that the same private address behind two jump hosts is two machines with two
+// keys. A HostKeys without it checks every address as if reached straight.
+type HostKeysVia interface {
+	Via(chain string) HostKeys
+}
+
+// KeysVia is keys for the hosts behind hops.
+func KeysVia(keys HostKeys, hops []Hop) HostKeys {
+	if v, ok := keys.(HostKeysVia); ok {
+		return v.Via(Chain(hops))
+	}
+	return keys
+}
+
+// Chain names a chain of jump hosts as host:port>host:port, empty for none.
+func Chain(hops []Hop) string {
+	parts := make([]string, len(hops))
+	for i, h := range hops {
+		port := h.Port
+		if port == 0 {
+			port = 22
+		}
+		parts[i] = net.JoinHostPort(h.Address, strconv.Itoa(port))
+	}
+	return strings.Join(parts, ">")
 }
 
 // Tunneler is what an SSHCollector may also do: open TCP connections through hosts, for the BMC

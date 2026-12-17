@@ -225,8 +225,10 @@ CREATE TABLE devices (
   -- A mounted device has a unit, and a unit means nothing without a rack.
   CHECK ((rack_id IS NULL AND position_u IS NULL) OR rack_id IS NOT NULL)
 ) STRICT;
-CREATE UNIQUE INDEX devices_host_ip ON devices (host_ip) WHERE host_ip IS NOT NULL;
-CREATE UNIQUE INDEX devices_bmc_address ON devices (bmc_address) WHERE bmc_address IS NOT NULL;
+-- An address is unique among the devices reached the same way: the same private address can be
+-- two machines behind two different jump hosts.
+CREATE UNIQUE INDEX devices_host_ip ON devices (host_ip, ifnull(access_path_id, 0)) WHERE host_ip IS NOT NULL;
+CREATE UNIQUE INDEX devices_bmc_address ON devices (bmc_address, ifnull(bmc_access_path_id, 0)) WHERE bmc_address IS NOT NULL;
 CREATE INDEX devices_rack ON devices (rack_id);
 CREATE INDEX devices_role ON devices (role_id);
 
@@ -257,6 +259,9 @@ CREATE TABLE credential_rules (
 -- until an admin accepts it; the key offered is kept beside the trusted one.
 CREATE TABLE host_keys (
   id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+  -- The jump hosts in front, as host:port>host:port, '' when reached straight: the same address
+  -- behind two different jump hosts is two machines with two keys.
+  via                 TEXT    NOT NULL DEFAULT '',
   address             TEXT    NOT NULL,
   port                INTEGER NOT NULL,
   key_type            TEXT    NOT NULL,
@@ -268,12 +273,13 @@ CREATE TABLE host_keys (
   offered_key         BLOB,
   offered_fingerprint TEXT,
   offered_at          INTEGER,
-  UNIQUE (address, port, key_type)
+  UNIQUE (via, address, port, key_type)
 ) STRICT;
 
 -- The same for the certificates of BMCs whose devices say bmc_tls = 'pin'.
 CREATE TABLE tls_pins (
   id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+  via                 TEXT    NOT NULL DEFAULT '',
   address             TEXT    NOT NULL,
   port                INTEGER NOT NULL,
   fingerprint         TEXT    NOT NULL,
@@ -284,7 +290,7 @@ CREATE TABLE tls_pins (
   offered_fingerprint TEXT,
   offered_subject     TEXT,
   offered_at          INTEGER,
-  UNIQUE (address, port)
+  UNIQUE (via, address, port)
 ) STRICT;
 
 -- Cables. Each has two ends, and a port of a device can be the end of one cable only: the

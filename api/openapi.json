@@ -1851,10 +1851,15 @@
               "changed"
             ],
             "type": "string"
+          },
+          "via": {
+            "description": "The jump hosts the address is reached through, as host:port\u003ehost:port; empty when it is reached straight.",
+            "type": "string"
           }
         },
         "required": [
           "id",
+          "via",
           "address",
           "port",
           "key_type",
@@ -4632,10 +4637,15 @@
           },
           "subject": {
             "type": "string"
+          },
+          "via": {
+            "description": "The jump hosts the address is reached through, as host:port\u003ehost:port; empty when it is reached straight.",
+            "type": "string"
           }
         },
         "required": [
           "id",
+          "via",
           "address",
           "port",
           "fingerprint",

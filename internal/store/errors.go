@@ -55,6 +55,16 @@ type Ref struct {
 // constraint failed: table.column", so the match is anchored on SQLite's words.
 var uniqueColumns = regexp.MustCompile(`(?:UNIQUE|PRIMARY KEY) constraint failed: ([\w.]+(?:, [\w.]+)*)`)
 
+// uniqueIndex reads the index from SQLite's message for a unique index on an expression, which
+// names the index instead of its columns: "UNIQUE constraint failed: index 'devices_host_ip'".
+var uniqueIndex = regexp.MustCompile(`UNIQUE constraint failed: index '(\w+)'`)
+
+// indexFields are the fields such an index is about.
+var indexFields = map[string]string{
+	"devices_host_ip":     "host_ip",
+	"devices_bmc_address": "bmc_address",
+}
+
 // mapError turns SQLite's constraint errors into FieldErrors that say which field is wrong.
 // Other errors come through as they are.
 func mapError(err error) error {
@@ -65,7 +75,9 @@ func mapError(err error) error {
 	switch se.Code() {
 	case sqlite3.SQLITE_CONSTRAINT_UNIQUE, sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY:
 		field := ""
-		if m := uniqueColumns.FindStringSubmatch(se.Error()); m != nil {
+		if m := uniqueIndex.FindStringSubmatch(se.Error()); m != nil {
+			field = indexFields[m[1]]
+		} else if m := uniqueColumns.FindStringSubmatch(se.Error()); m != nil {
 			// The last column is the one a person chose: for (room_id, name) it is the name.
 			parts := strings.Split(m[1], ", ")
 			field = parts[len(parts)-1]
