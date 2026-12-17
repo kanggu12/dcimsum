@@ -1,0 +1,93 @@
+# Everyday tasks, for CI and for a machine with Go, Node.js and shellcheck. CI runs `make check`.
+# The scripts in scripts/ do the same work in throwaway containers, with Docker only.
+
+STATICCHECK := honnef.co/go/tools/cmd/staticcheck@v0.8.2
+GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.9.0
+GORELEASER := github.com/goreleaser/goreleaser/v2@v2.19.0
+
+# The tests that need something running beside them: the lab, real sshd servers, a NetBox.
+# Vetted and linted with the rest, so that they still build; run by their own scripts.
+TAGS := lab,ssh,netbox
+
+# The binary's name on this system: dcimsum.exe on Windows.
+EXE := $(shell go env GOEXE)
+
+.PHONY: build web check fmt tidy vet lint test webcheck throwaway wintest vuln notices snapshot clean
+
+## build: the web pages, then the binary with them in it, in dist/
+build: web
+	CGO_ENABLED=0 go build -trimpath -o dist/dcimsum$(EXE) ./cmd/dcimsum
+
+## web: the web pages, built into internal/webui/dist for the binary to embed
+# The API types are generated from api/openapi.json first: the pages are type-checked against
+# the API this binary serves. The folder keeps its .gitkeep, which lets Go build without pages.
+web:
+	cd web && npm ci --no-audit --no-fund && npm run gen && npm run typecheck && npm run build
+	find internal/webui/dist -mindepth 1 ! -name .gitkeep -exec rm -rf {} +
+	cp -R web/dist/. internal/webui/dist/
+
+## check: everything CI checks before a change goes in
+check: fmt tidy vet lint test webcheck
+
+fmt:
+	@out=$$(gofmt -l cmd internal examples scripts); if [ -n "$$out" ]; then echo "not gofmt'ed:"; echo "$$out"; exit 1; fi
+
+# go.mod and go.sum name what the code uses, and nothing is changed here.
+tidy:
+	go mod tidy -diff
+
+# Every system a release is for, so that code for one of them has to say so in its file name
+# or a build tag; and a 32-bit machine, which has no release but where go install builds too.
+vet:
+	go vet ./...
+	go vet -tags $(TAGS) ./...
+	GOOS=darwin go vet ./...
+	GOOS=windows go vet ./...
+	GOARCH=386 go vet ./...
+
+# staticcheck is installed for this machine first: go run with GOOS=windows would build it for
+# Windows, and then try to run that. Installed, it reads GOOS as the system to check for.
+lint:
+	GOBIN=$(CURDIR)/build/tools go install $(STATICCHECK)
+	build/tools/staticcheck$(EXE) ./...
+	build/tools/staticcheck$(EXE) -tags $(TAGS) ./...
+	GOOS=windows build/tools/staticcheck$(EXE) ./...
+	shellcheck scripts/*.sh test/*.sh lab/bmc/ipmi/*.sh
+
+test:
+	go test -race -count=1 ./...
+
+# The web app's type check and unit tests, against API types generated afresh.
+webcheck:
+	cd web && npm ci --no-audit --no-fund && npm run gen && npm run typecheck && npm test
+
+## throwaway: the Go tests on a copy of the repository, in a container that is gone after
+throwaway:
+	sh scripts/throwaway.sh
+
+## wintest: the Go tests built for Windows, run under Wine in a throwaway container
+wintest:
+	sh scripts/wintest.sh
+
+## vuln: known vulnerabilities in the code paths the program reaches
+vuln:
+	go run $(GOVULNCHECK) ./...
+
+## notices: docs/THIRD_PARTY_NOTICES.md from what a release is built from
+notices:
+	cd web && npm ci --no-audit --no-fund
+	go run ./scripts/notices
+
+## snapshot: a local release build in dist/, as the release workflow makes it
+# goreleaser needs a newer Go than dcimsum may. Run with go run, it would pass that Go on to the
+# build of dcimsum, so it is installed on its own first and dcimsum is built with the Go this
+# repository asks for, as in CI. GOTOOLCHAIN=auto lets go fetch the Go goreleaser needs where
+# it is set to local, as in Go's container images. SNAPSHOT_FLAGS adds flags, such as
+# --skip=docker.
+snapshot:
+	GOBIN=$(CURDIR)/build/tools GOTOOLCHAIN=auto go install $(GORELEASER)
+	build/tools/goreleaser release --snapshot --clean --config .github/goreleaser.yaml $(SNAPSHOT_FLAGS)
+
+clean:
+	rm -rf dist build web/dist
+	find internal/webui/dist -mindepth 1 ! -name .gitkeep -exec rm -rf {} +
