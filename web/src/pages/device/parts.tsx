@@ -204,9 +204,11 @@ export function CollectState({ source, runs, compact }: { source: "ssh" | "bmc" 
   }
   if (collectOff && (state === "never" || state === "failed")) body = t("detail.state.server_off");
   // Compact is the state inside a section of a tab that has other sections: it lines up with
-  // them instead of standing in the middle.
+  // them instead of standing in the middle. In the middle, the capitals stand as far from the
+  // top as the buttons (or the last words' baseline) from the foot: 5 px less over the words.
+  const acts = actions.some(Boolean);
   return (
-    <div className={compact ? "flex flex-col items-start gap-3" : "flex flex-col items-center gap-3 px-6 py-14 text-center"}>
+    <div className={compact ? "flex flex-col items-start gap-3" : `flex flex-col items-center gap-3 px-6 pt-[51px] text-center ${acts ? "pb-14" : "pb-[51px]"}`}>
       <div className="flex max-w-[60ch] items-start gap-2.5 text-left">
         {tone && <span className={`dot ${tone} mt-1.5`} />}
         <div>
@@ -214,7 +216,7 @@ export function CollectState({ source, runs, compact }: { source: "ssh" | "bmc" 
           {body && <div className="mt-1 text-ink-2">{body}</div>}
         </div>
       </div>
-      {actions.some(Boolean) && <div className={`flex flex-wrap gap-2 ${compact ? "" : "justify-center"}`}>{actions}</div>}
+      {acts && <div className={`flex flex-wrap gap-2 ${compact ? "" : "justify-center"}`}>{actions}</div>}
     </div>
   );
 }

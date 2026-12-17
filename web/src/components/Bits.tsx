@@ -86,18 +86,21 @@ export function ErrorNote({ error, retry }: { error: unknown; retry?: () => void
   const { t } = useT();
   const text = useProblemText()(error);
   const blockers = error instanceof ApiError ? error.problem.blockers : undefined;
+  // The button goes under the words, where it is at any width and length of message; the
+  // box's padding is then one on all sides, counted from the words' capitals at the top and the
+  // button (or the words' baseline) at the foot.
   return (
-    <div className="flex items-start gap-3 rounded-xs border border-line bg-panel px-4 py-3">
+    <div className={`flex items-start gap-3 rounded-xs border border-line bg-panel px-4 pt-3 ${retry ? "pb-4" : "pb-2.5"}`}>
       <span className="dot dot-bad mt-1.5" />
       <div className="min-w-0 flex-1">
         <div>{text}</div>
         {blockers && blockers.length > 0 && <Blockers blockers={blockers} />}
+        {retry && (
+          <button className="btn btn-sm mt-3" onClick={retry}>
+            {t("action.retry")}
+          </button>
+        )}
       </div>
-      {retry && (
-        <button className="btn btn-sm" onClick={retry}>
-          {t("action.retry")}
-        </button>
-      )}
     </div>
   );
 }
@@ -179,9 +182,12 @@ export function ProblemLine({ error }: { error: unknown }) {
 }
 
 // Empty is what a list shows with nothing in it: what to do next, not a lesson.
+// Set in the middle: the words' capitals as far from the top as the foot of what is lowest
+// (the button, or the words' baseline) is from the bottom. A line of words has 5 px over its
+// capitals, so the top is 5 px less.
 export function Empty({ title, action }: { title: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
+    <div className={`flex flex-col items-center gap-3 px-6 pt-[59px] text-center ${action ? "pb-16" : "pb-[59px]"}`}>
       <div className="text-ink-2">{title}</div>
       {action}
     </div>
