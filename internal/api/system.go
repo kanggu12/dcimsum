@@ -165,20 +165,25 @@ func (s *Server) registerSystem(api huma.API) {
 	cj := op("cancelJob", http.MethodPost, "/jobs/{id}/cancel", operator, "Stop a running job", "System")
 	cj.DefaultStatus = http.StatusAccepted
 	huma.Register(api, cj, func(ctx context.Context, in *IDInput) (*Empty, error) {
-		// The cancel itself is audited; the job's end is in the job. The entry is written first
-		// and the job stopped last in the same write, so that a job is not stopped by someone
-		// the audit log does not name: an entry that cannot be written stops nothing, and a
+		// The cancel itself is audited; the job's end is in the job. The job is stopped only
+		// once the entry is committed, so that no job is stopped by someone the audit log does
+		// not name: an entry that cannot be written, or a commit that fails, stops nothing. A
 		// job that is not running leaves no entry.
 		err := s.store.Write(ctx, func(tx *sql.Tx) error {
-			if err := s.audit(ctx, tx, &edit{Action: "cancel", Entity: "job", ID: in.ID, Summary: "job " + itoa(int(in.ID))}); err != nil {
-				return err
+			if !s.jobs.IsRunning(in.ID) {
+				return jobs.ErrNotRunning
 			}
-			return s.jobs.Cancel(in.ID)
+			return s.audit(ctx, tx, &edit{Action: "cancel", Entity: "job", ID: in.ID, Summary: "job " + itoa(int(in.ID))})
 		})
 		if errors.Is(err, jobs.ErrNotRunning) {
 			return nil, problem(http.StatusConflict, "not_running", "The job is not running.")
 		}
 		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		// A job that ended by itself since the check has nothing left to stop: the entry
+		// records the cancel asked for, and the job its own end.
+		if err := s.jobs.Cancel(in.ID); err != nil && !errors.Is(err, jobs.ErrNotRunning) {
 			return nil, s.fail(ctx, err)
 		}
 		return nil, nil

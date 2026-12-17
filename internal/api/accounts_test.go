@@ -292,6 +292,57 @@ func TestCancelJobIsAudited(t *testing.T) {
 	}
 }
 
+// A cancel whose audit entry is not committed stops nothing: the job is stopped after the
+// commit, not before it. The commit fails here on a foreign key that SQLite checks only then.
+func TestCancelStopsNothingWithoutItsEntry(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	release := make(chan struct{})
+	defer close(release)
+	id, err := e.srv.jobs.Start(context.Background(), jobs.Spec{Kind: "collect", Actor: "test"}, func(ctx context.Context, _ *jobs.Job) (any, error) {
+		select {
+		case <-ctx.Done():
+		case <-release:
+		}
+		return nil, ctx.Err()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Each entry about a job writes a row whose foreign key fails at the commit.
+	ddl := func(stmts ...string) {
+		t.Helper()
+		if err := e.st.Write(context.Background(), func(tx *sql.Tx) error {
+			for _, q := range stmts {
+				if _, err := tx.Exec(q); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ddl(`CREATE TABLE commit_breaker (user_id INTEGER REFERENCES users (id) DEFERRABLE INITIALLY DEFERRED)`,
+		`CREATE TRIGGER break_commit AFTER INSERT ON audit WHEN NEW.entity = 'job' BEGIN INSERT INTO commit_breaker VALUES (-1); END`)
+	path := "/jobs/" + itoa(int(id)) + "/cancel"
+	a.do("POST", path, nil).want(t, 500)
+	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if e.srv.jobs.Running() == 0 {
+			t.Fatal("the job was stopped, and the audit log does not say by whom")
+		}
+	}
+	if n := len(a.do("GET", "/audit?entity=job", nil).want(t, 200).body["items"].([]any)); n != 0 {
+		t.Fatalf("%d entries of a cancel that failed", n)
+	}
+	// With the commit working again, the cancel stops the job.
+	ddl(`DROP TRIGGER break_commit`)
+	a.do("POST", path, nil).want(t, 202)
+	if !eventually(func() bool { return e.srv.jobs.Running() == 0 }) {
+		t.Fatal("the job was not stopped")
+	}
+}
+
 // An operator reads the audit log of the inventory, not the entries about users and tokens.
 func TestAuditHidesAccountsFromOperators(t *testing.T) {
 	e := newEnv(t)

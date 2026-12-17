@@ -183,6 +183,14 @@ func (m *Manager) Cancel(id int64) error {
 	return nil
 }
 
+// IsRunning tells whether a job is at work, which Cancel would stop.
+func (m *Manager) IsRunning(id int64) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.cancel[id]
+	return ok
+}
+
 // ErrNotRunning is for a cancel of a job that has ended or never was.
 var ErrNotRunning = errors.New("the job is not running")
 
