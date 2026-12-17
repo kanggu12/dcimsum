@@ -24,7 +24,8 @@ package importer
 //     address is the BMC's. Status inventory is staged; the others have the same names. The kind
 //     is guessed from the role's slug, then the device type's: switch and router are switch, pdu
 //     is pdu, patch is patch_panel, storage, nas and san are storage, anything else is server.
-//     The height and full depth come from the device type.
+//     The guess is a new device's kind; a device there already keeps its own. The height and
+//     full depth come from the device type.
 //   - Units: NetBox counts a rack's units from its starting unit and in halves; dcimsum counts
 //     whole units from 1. A device takes every whole unit its NetBox space touches: 2.5 to 3.0 is
 //     unit 2, one unit high. Each such change is a note.
@@ -931,7 +932,8 @@ func (c *converter) devices() {
 			out.Role, roleSlug = v.Role.Name, v.Role.Slug
 			out.Has["role"] = true
 		}
-		out.Kind = guessKind(roleSlug, v.DeviceType.Slug)
+		// NetBox has no kind: it is guessed, for a device that is new here.
+		out.Kind, out.KindGuessed = guessKind(roleSlug, v.DeviceType.Slug), true
 		if s, ok := netboxDeviceStatus[v.Status.Value]; ok {
 			out.Status = s
 			out.Has["status"] = true

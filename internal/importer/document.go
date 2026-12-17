@@ -175,6 +175,10 @@ type Device struct {
 	CollectEnabled     *bool  `json:"collect_enabled,omitempty"`
 	CollectIntervalMin *int64 `json:"collect_interval_min,omitempty"`
 
+	// KindGuessed is a kind that is a guess (from the words of a NetBox role or type): it is given
+	// to a new device and does not change the kind of one that is there, which people set.
+	KindGuessed bool `json:"-"`
+
 	// Has names the fields the source gave, by their JSON names; an update changes only these.
 	// Read from JSON it is filled in by itself; a spreadsheet fills it with its mapped columns.
 	Has map[string]bool `json:"-"`

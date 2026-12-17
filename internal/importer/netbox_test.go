@@ -570,3 +570,42 @@ func TestNetBoxRedirects(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+// The kind guessed from NetBox's words is a new device's: a second read does not put it over the
+// kind people gave a device here.
+func TestNetBoxKeepsTheKindSetHere(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	read, _ := readFixture(t)
+	if res := run(t, s, read.Document, Options{}); !res.Applied {
+		t.Fatalf("%s", asJSON(t, res.Problems))
+	}
+	// The server, guessed a server, is storage.
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		id, err := s.DeviceIDByName(ctx, tx, "dmi01-akron-srv01")
+		if err != nil {
+			return err
+		}
+		v, err := s.GetDevice(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if v.Kind != "server" {
+			t.Errorf("guessed %s", v.Kind)
+		}
+		v.Kind = "storage"
+		return s.UpdateDevice(ctx, tx, id, v.Version, &v.DeviceInput, false)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, _ := readFixture(t)
+	if res := run(t, s, again.Document, Options{Mode: "update"}); !res.Applied || res.Counts["device"].Updated != 0 {
+		t.Fatalf("%s %s", asJSON(t, res.Problems), asJSON(t, res.Counts["device"]))
+	}
+	for _, v := range export(t, s).Devices {
+		if v.Name == "dmi01-akron-srv01" && v.Kind != "storage" {
+			t.Fatalf("the kind is %s", v.Kind)
+		}
+	}
+}

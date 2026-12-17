@@ -814,7 +814,8 @@ func (a *applier) device(v Device) error {
 	}
 	has := func(field string) bool { return v.Has == nil || v.Has[field] }
 	in.Name = v.Name
-	if has("kind") && v.Kind != "" {
+	// A guessed kind is for a new device: one there already keeps the kind people gave it.
+	if has("kind") && v.Kind != "" && (!exists || !v.KindGuessed) {
 		in.Kind = v.Kind
 	}
 	if has("status") && v.Status != "" {
