@@ -363,6 +363,13 @@ func (c *conn) login(ctx context.Context) error {
 	}
 	status, hdr, data, err := c.do(ctx, http.MethodPost, path, body, false)
 	if err != nil {
+		if !notSent(err) {
+			// The login went out and no answer came: the BMC may have opened a session whose
+			// token and place never arrived. It cannot be named, so it cannot be closed, and it
+			// stays until the BMC's own session timeout. Listing the BMC's sessions to find it
+			// would take another sign-in, and the list cannot tell it from a person's session.
+			c.log.Warn("a Redfish login got no answer; the BMC may keep a session until it times out", "device", c.t.Name, "err", err)
+		}
 		return classify(err, "signing in")
 	}
 	switch status {
@@ -388,6 +395,19 @@ func (c *conn) login(ctx context.Context) error {
 	default:
 		return collect.Errorf(collect.Protocol, "the BMC answered %d to the login", status)
 	}
+}
+
+// notSent tells whether a request failed before it reached the BMC's web server: no connection,
+// no TLS, or refused here before sending.
+func notSent(err error) bool {
+	var op *net.OpError
+	if errors.As(err, &op) && op.Op == "dial" {
+		return true
+	}
+	var ce *collect.Error
+	var rh tls.RecordHeaderError
+	var alert tls.AlertError
+	return errors.As(err, &ce) || isCertError(err) || errors.As(err, &rh) || errors.As(err, &alert)
 }
 
 // sessionPath is the path of the new session, from the Location header or the reply body.
