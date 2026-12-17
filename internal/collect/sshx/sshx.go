@@ -289,15 +289,18 @@ func runProbe(ctx context.Context, client *ssh.Client, t collect.SSHTarget) (*co
 	stderr := &capWriter{max: maxStderr}
 	// Sudo with a password needs the account's password; a key-only credential has none,
 	// and sudo is then tried without one and found refused.
-	script := probe.Script(probe.Options{Nonce: nonce(), Sudo: t.Sudo, Password: t.Auth.Password})
+	n := nonce()
+	script := probe.Script(probe.Options{Nonce: n, Sudo: t.Sudo, Password: t.Auth.Password})
 	sess.Stdin = bytes.NewReader(script)
 	sess.Stdout = out
 	sess.Stderr = stderr
 	runErr := sess.Run("sh -s")
 	stop()
 	raw, cut := out.bytes()
-	res := parse.Parse(raw)
-	if _, ok := probe.Split(raw).Get("probe"); !ok {
+	// Only headers with this run's nonce cut the output: what a login script prints before the
+	// probe cannot make up sections.
+	sections := probe.Split(raw, n)
+	if _, ok := sections.Get("probe"); !ok {
 		// The probe never started: no shell, a login shell that refuses commands, or the run
 		// stopped before it printed a line.
 		if ctx.Err() != nil {
@@ -310,6 +313,7 @@ func runProbe(ctx context.Context, client *ssh.Client, t collect.SSHTarget) (*co
 		}
 		return nil, &collect.Error{Class: collect.Protocol, Detail: "the probe did not start: " + detail, Err: runErr}
 	}
+	res := parse.ParseSections(sections, raw)
 	switch {
 	case ctx.Err() != nil:
 		// What was printed before the time ran out is kept; the run is partial.

@@ -17,7 +17,7 @@ func TestSplit(t *testing.T) {
 		"@@dcimsum cmdline 0 n1@@\nro\n@@dcimsum dmidecode 0 other@@\nSerial Number: FAKE\n" +
 		"@@dcimsum end 0 n1@@\n" +
 		"@@dcimsum after 0 n1@@\nignored\n"
-	out := Split([]byte(raw))
+	out := Split([]byte(raw), "")
 	if !out.Complete {
 		t.Fatal("the end line was not seen")
 	}
@@ -45,10 +45,10 @@ func TestSplit(t *testing.T) {
 		t.Fatal("cut has no exit code")
 	}
 	// An output cut off before the end is not complete.
-	if Split([]byte("@@dcimsum probe 0 n@@\nx\n")).Complete {
+	if Split([]byte("@@dcimsum probe 0 n@@\nx\n"), "").Complete {
 		t.Fatal("complete without the end line")
 	}
-	if len(Split(nil).Sections) != 0 {
+	if len(Split(nil, "").Sections) != 0 {
 		t.Fatal("sections from nothing")
 	}
 }
@@ -129,7 +129,7 @@ func TestRunScript(t *testing.T) {
 		if bytes.Contains(raw, []byte("pa ss")) {
 			t.Errorf("%v: the password is in the output", sh)
 		}
-		out := Split(raw)
+		out := Split(raw, "t1")
 		if !out.Complete {
 			t.Errorf("%v: the probe did not finish:\n%s", sh, raw)
 			continue

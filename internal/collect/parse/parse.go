@@ -26,9 +26,15 @@ const (
 	Failed       = "error"
 )
 
-// Parse reads the probe's whole output.
+// Parse reads the probe's whole output, cut by the nonce of its first header: for output kept
+// from an earlier run, where the nonce is not known.
 func Parse(raw []byte) *collect.Result {
-	r := newRun(probe.Split(raw))
+	return ParseSections(probe.Split(raw, ""), raw)
+}
+
+// ParseSections reads output already cut into sections; raw is kept as the result's raw output.
+func ParseSections(out *probe.Output, raw []byte) *collect.Result {
+	r := newRun(out)
 	r.res.Raw = raw
 	for _, p := range parsers {
 		p(r)

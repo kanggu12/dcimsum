@@ -78,6 +78,10 @@ func plainWord(s string) string {
 	return b.String()
 }
 
+// MaxSections is the most sections Split keeps. The probe prints about 35; a device that prints
+// more is not running it as written, and each section is work for the parsers.
+const MaxSections = 256
+
 // Codes a section can end with besides an exit code.
 const (
 	// Absent: the command is not installed.
@@ -115,7 +119,7 @@ type Output struct {
 	Complete bool
 }
 
-// Get is the section with a name.
+// Get is the section with a name. There are at most MaxSections to look through.
 func (o *Output) Get(name string) (Section, bool) {
 	for _, s := range o.Sections {
 		if s.Name == name {
@@ -125,24 +129,28 @@ func (o *Output) Get(name string) (Section, bool) {
 	return Section{}, false
 }
 
-// Split cuts the probe's output into sections. The nonce is read from the first header (the
-// probe section, printed before any output of a command): a later line that looks like a header
-// but lacks the nonce is output, not a header. Whatever comes before the first header (a login
-// script that prints something) is skipped.
-func Split(raw []byte) *Output {
+// Split cuts the probe's output into sections. Only a header with the run's nonce counts: a
+// line that looks like a header but lacks it is output, not a header, and whatever comes before
+// the first header (a login script that prints something) is skipped. With no nonce (output kept
+// without it), the first header's is taken.
+//
+// The time it takes grows with the size of the output only: a device that knows the nonce (it
+// is on its stdin) and prints nothing but headers must not keep the run busy for minutes.
+func Split(raw []byte, nonce string) *Output {
 	out := &Output{}
-	nonce := ""
+	seen := map[string]bool{}
 	var cur *Section
 	var body bytes.Buffer
 	flush := func() {
 		if cur == nil {
 			return
 		}
-		// The probe ends every output with a line break of its own; the bytes are kept as the
-		// command printed them otherwise.
-		cur.Out = bytes.TrimSuffix(append([]byte(nil), body.Bytes()...), []byte("\n"))
 		// A name printed twice keeps the first: the script prints each once.
-		if _, dup := out.Get(cur.Name); !dup {
+		if !seen[cur.Name] {
+			seen[cur.Name] = true
+			// The probe ends every output with a line break of its own; the bytes are kept as
+			// the command printed them otherwise.
+			cur.Out = bytes.TrimSuffix(append([]byte(nil), body.Bytes()...), []byte("\n"))
 			out.Sections = append(out.Sections, *cur)
 		}
 		cur = nil
@@ -165,6 +173,10 @@ func Split(raw []byte) *Output {
 				// Nothing after the end belongs to any section.
 				break
 			}
+			if len(out.Sections) >= MaxSections {
+				// Not the probe as written: stop here, and the output counts as cut short.
+				return out
+			}
 			cur = &Section{Name: name, Code: code}
 			continue
 		}
@@ -176,8 +188,15 @@ func Split(raw []byte) *Output {
 	return out
 }
 
+// headerStart is how every header begins.
+var headerStart = []byte("@@dcimsum ")
+
 // header reads a header line: "@@dcimsum <name> <code> <nonce>@@".
 func header(line []byte) (name, code, nonce string, ok bool) {
+	// Most lines are output; they are told apart without making a string of each.
+	if !bytes.HasPrefix(line, headerStart) {
+		return "", "", "", false
+	}
 	s := strings.TrimRight(string(line), "\r\n")
 	if !strings.HasPrefix(s, "@@dcimsum ") || !strings.HasSuffix(s, "@@") {
 		return "", "", "", false
