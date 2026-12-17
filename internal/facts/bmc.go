@@ -18,7 +18,7 @@ func init() {
 			{Key: "name", Type: String},
 			{Key: "kind", Type: String},
 			// The unit of value differs by row; the unit column names it.
-			{Key: "value", Type: Number},
+			{Key: "value", Type: Number, Volatile: true},
 			{Key: "unit", Type: String},
 			{Key: "status", Type: String},
 			// Thresholds the BMC gives; null where it gives none. Warning is the line the
@@ -42,7 +42,7 @@ func init() {
 		// refuse suite 1, and seeing which one works helps when a BMC stops answering.
 		Fact{Key: "bmc.ipmi_cipher_suite", Type: Integer, Source: "bmc", Group: "bmc"},
 		// The newest 200 entries of the BMC's event log, newest first.
-		Fact{Key: "bmc.sel", Type: Table, Source: "bmc", Group: "bmc", Identity: "id", Columns: []Column{
+		Fact{Key: "bmc.sel", Type: Table, Source: "bmc", Group: "bmc", Identity: "id", Volatile: true, Columns: []Column{
 			{Key: "id", Type: String},
 			// RFC 3339 in UTC, or empty when the BMC did not know the time when it logged
 			// the event (an IPMI time stamp from before the clock was set).
@@ -66,7 +66,7 @@ func init() {
 			{Key: "state", Type: String},
 			// What the supply can give, and what it draws now.
 			{Key: "capacity_watts", Type: Number, Unit: "watts"},
-			{Key: "input_watts", Type: Number, Unit: "watts"},
+			{Key: "input_watts", Type: Number, Unit: "watts", Volatile: true},
 			{Key: "model", Type: String},
 			{Key: "serial", Type: String},
 		}},

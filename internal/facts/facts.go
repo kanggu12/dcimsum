@@ -6,6 +6,7 @@
 package facts
 
 import (
+	"encoding/json"
 	"sort"
 	"strings"
 	"sync"
@@ -38,6 +39,10 @@ type Fact struct {
 	Columns []Column `json:"columns,omitempty"`
 	// Identity is the column that tells rows apart, for comparing two runs row by row.
 	Identity string `json:"identity,omitempty"`
+	// Volatile is a fact whose changes are not kept in a device's history: a reading that moves
+	// on every run (power draw, load), or a log that is its own history. Its value is still kept
+	// up to date. Kept, every five-minute BMC read would add a row per device.
+	Volatile bool `json:"volatile,omitempty"`
 }
 
 // Column is a field of a table fact.
@@ -45,6 +50,9 @@ type Column struct {
 	Key  string `json:"key"`
 	Type Type   `json:"type"`
 	Unit string `json:"unit,omitempty"`
+	// Volatile is a column that moves on every run (a sensor's reading): a change only in it is
+	// not a change for the device's history, while a change in another column of the row is.
+	Volatile bool `json:"volatile,omitempty"`
 }
 
 var (
@@ -93,4 +101,41 @@ func OwnedBy(source, key string) bool {
 		return !isBMC
 	}
 	return isBMC
+}
+
+// Steady is a fact's value as JSON without what moves on every run, for telling a change worth
+// keeping in the history from a new reading: empty for a volatile fact, the rows without their
+// volatile columns for a table, the value itself otherwise. An unknown key or a value that is
+// not JSON is returned as it is.
+func Steady(key, value string) string {
+	f, ok := Lookup(key)
+	if !ok {
+		return value
+	}
+	if f.Volatile {
+		return ""
+	}
+	var drop []string
+	for _, c := range f.Columns {
+		if c.Volatile {
+			drop = append(drop, c.Key)
+		}
+	}
+	if len(drop) == 0 {
+		return value
+	}
+	var rows []map[string]any
+	if err := json.Unmarshal([]byte(value), &rows); err != nil {
+		return value
+	}
+	for _, r := range rows {
+		for _, k := range drop {
+			delete(r, k)
+		}
+	}
+	b, err := json.Marshal(rows)
+	if err != nil {
+		return value
+	}
+	return string(b)
 }

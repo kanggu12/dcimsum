@@ -617,3 +617,45 @@ func TestOverview(t *testing.T) {
 		t.Fatalf("%+v", o)
 	}
 }
+
+// Readings that move on every run keep their value up to date and add nothing to the history,
+// while a change that matters in the same fact (a sensor going critical) still does.
+func TestVolatileFactsKeepNoHistory(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	in := device("node1")
+	var dev int64
+	write(t, s, func(tx *sql.Tx) (err error) { dev, err = s.CreateDevice(ctx, tx, &in, false); return })
+	run := func(watts float64, temp float64, status string) {
+		t.Helper()
+		write(t, s, func(tx *sql.Tx) error {
+			id, err := s.StartRun(ctx, tx, dev, "redfish", nil)
+			if err != nil {
+				return err
+			}
+			obs := &Observation{Facts: map[string]any{
+				"bmc.power_watts": watts,
+				"bmc.sensors":     []any{map[string]any{"name": "Inlet", "kind": "temperature", "value": temp, "status": status, "upper_critical": 45}},
+			}, Owned: func(k string) bool { return strings.HasPrefix(k, "bmc.") }}
+			return s.FinishRun(ctx, tx, id, dev, "redfish", obs, "ok", "", "", 10)
+		})
+	}
+	run(310, 22.5, "ok")
+	run(355, 23, "ok")
+	run(298, 24.5, "ok")
+	changes, _ := s.ListFactChanges(ctx, s.Read(), dev, 0, 0)
+	if len(changes) != 2 {
+		t.Fatalf("%d changes after three readings, want the first two only", len(changes))
+	}
+	got, _ := s.ListFacts(ctx, s.Read(), dev)
+	for _, f := range got {
+		if f.Key == "bmc.power_watts" && string(f.Value) != "298" {
+			t.Errorf("the reading was not kept up to date: %s", f.Value)
+		}
+	}
+	run(300, 47, "critical")
+	changes, _ = s.ListFactChanges(ctx, s.Read(), dev, 0, 0)
+	if len(changes) != 3 || changes[0].Key != "bmc.sensors" {
+		t.Fatalf("a sensor going critical is history: %d changes", len(changes))
+	}
+}

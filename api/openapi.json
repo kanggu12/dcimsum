@@ -575,6 +575,9 @@
           },
           "unit": {
             "type": "string"
+          },
+          "volatile": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -639,6 +642,9 @@
           "unit": {
             "description": "bytes, mhz, mbps, seconds, celsius, watts, rpm, volts, amps, percent, or empty.",
             "type": "string"
+          },
+          "volatile": {
+            "type": "boolean"
           }
         },
         "required": [

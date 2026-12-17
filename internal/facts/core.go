@@ -14,8 +14,8 @@ func init() {
 		Fact{Key: "memory.total_bytes", Type: Integer, Unit: "bytes", Source: "ssh", Group: "memory"},
 
 		Fact{Key: "bmc.power_state", Type: String, Source: "bmc", Group: "bmc"},
-		Fact{Key: "bmc.power_watts", Type: Number, Unit: "watts", Source: "bmc", Group: "bmc"},
-		Fact{Key: "bmc.inlet_temp_c", Type: Number, Unit: "celsius", Source: "bmc", Group: "bmc"},
+		Fact{Key: "bmc.power_watts", Type: Number, Unit: "watts", Source: "bmc", Group: "bmc", Volatile: true},
+		Fact{Key: "bmc.inlet_temp_c", Type: Number, Unit: "celsius", Source: "bmc", Group: "bmc", Volatile: true},
 		Fact{Key: "bmc.system.manufacturer", Type: String, Source: "bmc", Group: "system"},
 		Fact{Key: "bmc.system.model", Type: String, Source: "bmc", Group: "system"},
 		Fact{Key: "bmc.system.serial", Type: String, Source: "bmc", Group: "system"},

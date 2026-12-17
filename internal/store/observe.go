@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kanggu12/dcimsum/internal/drift"
+	"github.com/kanggu12/dcimsum/internal/facts"
 	"github.com/kanggu12/dcimsum/internal/model"
 )
 
@@ -180,6 +181,14 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 		if had && sameJSON(prev, v) {
 			// Seen again unchanged: only the time it was seen moves.
 			if _, err := tx.ExecContext(ctx, "UPDATE facts SET run_id = ?, observed_at = ? WHERE device_id = ? AND key = ?", runID, now, deviceID, k); err != nil {
+				return err
+			}
+			continue
+		}
+		if had && sameJSON(facts.Steady(k, prev), facts.Steady(k, v)) {
+			// A new reading of something that moves all the time: the value is kept up to date,
+			// and neither the history nor the time it last changed hears of it.
+			if _, err := tx.ExecContext(ctx, "UPDATE facts SET value = ?, run_id = ?, observed_at = ? WHERE device_id = ? AND key = ?", v, runID, now, deviceID, k); err != nil {
 				return err
 			}
 			continue
