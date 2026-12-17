@@ -11,6 +11,7 @@ import { DeviceForm } from "../components/DeviceForm";
 import { Combo, useDebounced } from "../components/Fields";
 import { can } from "../components/Header";
 import { Sheet, useToast } from "../components/Layer";
+import { useWatchJob } from "../components/Watch";
 import { ago, formatTime, useT } from "../i18n";
 import { bytes, lastSeen } from "../lib/format";
 
@@ -32,6 +33,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [peek, setPeek] = useState<S["Device"] | null>(null);
   const [adding, setAdding] = useState(false);
+  const watch = useWatchJob();
 
   // The filters live in the address bar.
   const get = (k: string) => params.get(k) ?? "";
@@ -95,9 +97,11 @@ export function Devices({ me }: { me: S["Me"] }) {
 
   const collect = useMutation({
     mutationFn: (ids: number[]) => call(api.POST("/collect", { body: { device_ids: ids } })),
-    onSuccess: (_, ids) => {
+    onSuccess: (r, ids) => {
       toast(t("devices.collect.started", { n: ids.length }));
       qc.invalidateQueries({ queryKey: ["jobs"] });
+      // Its end is told wherever the person is by then, with the way to the job.
+      watch({ job: r.job_id, to: `/jobs/${r.job_id}`, n: ids.length });
     },
     onError: (e) => toast(e instanceof ApiError && e.status === 503 ? t("devices.collect.off") : problem(e), "bad"),
   });

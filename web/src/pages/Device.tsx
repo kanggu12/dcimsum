@@ -11,6 +11,7 @@ import { DeviceForm, inputOf } from "../components/DeviceForm";
 import { Toggle } from "../components/Fields";
 import { can } from "../components/Header";
 import { Confirm, useToast } from "../components/Layer";
+import { useWatchJob } from "../components/Watch";
 import { useT } from "../i18n";
 import { BmcTab, HardwareTab } from "./device/FactTabs";
 import { HistoryTab } from "./device/HistoryTab";
@@ -45,6 +46,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
   const [deleting, setDeleting] = useState(false);
   const [jobID, setJobID] = useState<number | null>(null);
   const [collectOff, setCollectOff] = useState(false);
+  const watch = useWatchJob();
 
   const device = useQuery({
     queryKey: ["device", id],
@@ -74,6 +76,8 @@ function DeviceView({ me }: { me: S["Me"] }) {
     onSuccess: (r) => {
       setJobID(r.job_id);
       toast(t("detail.collect.started"));
+      // Followed past this page too: its end is told wherever the person is by then.
+      watch({ job: r.job_id, to: `/devices/${id}`, name: device.data?.name, n: 1 });
     },
     onError: (e) => {
       // 503 is a server that does not collect at all; the page then says so where it matters.

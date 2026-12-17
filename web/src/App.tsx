@@ -6,6 +6,7 @@ import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useNaviga
 import { ErrorNote } from "./components/Bits";
 import { Header, can } from "./components/Header";
 import { useToast } from "./components/Layer";
+import { JobWatch } from "./components/Watch";
 import { SearchPalette } from "./components/Search";
 import { I18nProvider, browserLocale, useT, type Locale } from "./i18n";
 import { useLive } from "./lib/live";
@@ -110,7 +111,7 @@ function Shell({ me }: { me: S["Me"] }) {
   }, []);
 
   return (
-    <>
+    <JobWatch>
       <Header me={me} online={online} onSearch={() => setSearch(true)} />
       <main className="mx-auto max-w-[1680px] px-4 pb-16 lg:px-6">
         <Suspense fallback={null}>
@@ -139,6 +140,6 @@ function Shell({ me }: { me: S["Me"] }) {
         </Suspense>
       </main>
       {search && <SearchPalette onClose={() => setSearch(false)} onPick={(id) => (setSearch(false), nav(`/devices/${id}`))} />}
-    </>
+    </JobWatch>
   );
 }

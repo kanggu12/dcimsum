@@ -1,6 +1,7 @@
 // The frame around every page, at every width: the header's two menus, a toast wherever it can
-// show (over a page, a sheet, a menu and a confirmation, and on a phone scrolled down), a page
-// scrolled on a phone, and pages whose data could not be read.
+// show (over a page, a sheet, a menu and a confirmation, and on a phone scrolled down), the toast
+// for a collection that ended while another page was open, a page scrolled on a phone, and pages
+// whose data could not be read.
 //
 // A floating layer is also tried the way a person meets it: the point in its middle must be the
 // layer itself (not a shade drawn over it), and a button in it must work when clicked.
@@ -100,6 +101,37 @@ export async function run({ page, base, width, ko, shot, fault }) {
   await page.waitForTimeout(200);
   await shot("toast-scrolled");
   await hit(toastText, "toast on a scrolled page");
+
+  // A collection that ends while another page is open is told there, with the way back to it.
+  // The server here does not collect, so the start and the job are answered in the browser: the
+  // job runs until the person has gone to another page, then is done.
+  let ended = false;
+  const now = new Date().toISOString();
+  const job = { id: 4242, kind: "collect", state: "running", created_by: null, actor: "admin", created_at: now, started_at: now, finished_at: null, total: 1, done: 0, failed: 0, params: { device_ids: [device] }, summary: {} };
+  const start = (url) => url.pathname === "/api/v1/collect";
+  const follow = (url) => url.pathname === "/api/v1/jobs/4242";
+  await page.route(start, (r) => r.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ job_id: job.id }) }));
+  await page.route(follow, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(ended ? { ...job, state: "done", done: 1, finished_at: now } : job) }));
+  await page.goto(base + `/devices/${device}`);
+  await page.locator("main table").first().waitFor();
+  await page.getByRole("button", { name: L("Collect now", "지금 수집") }).first().click();
+  await page.getByText(L("Collection started.", "수집을 시작했습니다.")).first().waitFor();
+  // Another page, in the same tab: the person goes on with their work.
+  await page.evaluate(() => {
+    history.pushState({}, "", "/cables");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await page.waitForURL(/\/cables$/);
+  ended = true;
+  const awayText = /cn016/;
+  await page.locator("[role=status] .toast", { hasText: awayText }).waitFor({ timeout: 15000 });
+  await page.mouse.move(1, 1);
+  await shot("toast-away");
+  await hit((await page.locator("[role=status] .toast .toast-text").innerText()).trim(), "toast with a way back");
+  await page.locator("[role=status] .toast").getByRole("button", { name: L("Open", "열기"), exact: true }).click();
+  await page.waitForURL(new RegExp(`/devices/${device}$`));
+  await page.unroute(start);
+  await page.unroute(follow);
 
   // A long page scrolled down, as a phone shows it: the bar stays, the page passes under it.
   await page.goto(base + "/devices");
