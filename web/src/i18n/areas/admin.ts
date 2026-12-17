@@ -759,7 +759,7 @@ export default {
     "settings.n_at_once": "동시 {n}개",
     "settings.unit.min": "분",
     "settings.unit.days": "일",
-    "settings.unit.at_once": "개 동시",
+    "settings.unit.at_once": "개",
     "settings.range": "범위 {min} - {max}, 기본값 {def}",
     "settings.error.range": "{min} - {max} 사이 값으로 하세요.",
     "settings.error.timezone": "목록에서 시간대를 고르세요.",
