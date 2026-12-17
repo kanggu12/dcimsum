@@ -86,7 +86,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "login":
 		err = login(args[1:], stdin, stdout, stderr)
 	case "logout":
-		err = logout(stdout)
+		err = logout(args[1:], stdout, stderr)
 	case "devices":
 		err = devicesCmd(args[1:], stdout, stderr)
 	case "collect":
@@ -158,7 +158,7 @@ func backup(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	data := dataFlag(fs)
 	out := fs.String("out", "", "the file to write (default: backups/dcimsum-<time>.db in the data folder)")
-	if err := fs.Parse(args); err != nil {
+	if err := parseOnlyFlags(fs, args); err != nil {
 		return err
 	}
 	ctx := context.Background()
@@ -192,7 +192,7 @@ func forgetSecrets(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum admin forget-secrets", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	data := dataFlag(fs)
-	if err := fs.Parse(args); err != nil {
+	if err := parseOnlyFlags(fs, args); err != nil {
 		return err
 	}
 	ctx := context.Background()
@@ -246,20 +246,17 @@ func adminCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	data := dataFlag(fs)
 	// The user's name may come before or after the flags.
-	rest := args[1:]
-	var name string
-	if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
-		name, rest = rest[0], rest[1:]
-	}
-	if err := fs.Parse(rest); err != nil {
+	names, err := parseFlags(fs, args[1:])
+	if err != nil {
 		return err
 	}
-	if name == "" && fs.NArg() == 1 {
-		name = fs.Arg(0)
-	}
-	if name == "" {
+	switch {
+	case len(names) == 0:
 		return errors.New("reset-password takes the user's name")
+	case len(names) > 1:
+		return fmt.Errorf("reset-password takes one user's name; %q is one more", names[1])
 	}
+	name := names[0]
 	pw, err := readPassword(stdin, stderr)
 	if err != nil {
 		return err

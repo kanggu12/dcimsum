@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"strings"
 	"time"
 )
 
@@ -25,22 +24,14 @@ func importNetBoxCmd(args []string, stdout, stderr io.Writer) error {
 	missing := fs.Bool("create-missing", false, "make the sites, rooms, racks and roles things name that do not exist")
 	insecure := fs.Bool("insecure", false, "read a NetBox whose TLS certificate cannot be verified, such as a self-signed one")
 	skip := fs.Bool("skip-problems", false, "leave out what cannot be carried over and take in the rest")
-	// The address may come before the flags, as the usage shows it, or after them.
-	rest := args
-	var address string
-	if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
-		address, rest = rest[0], rest[1:]
-	}
-	if err := fs.Parse(rest); err != nil {
+	rest, err := parseFlags(fs, args)
+	if err != nil {
 		return err
 	}
-	extra := fs.Args()
-	if address == "" && len(extra) > 0 {
-		address, extra = extra[0], extra[1:]
-	}
-	if address == "" || len(extra) > 0 {
+	if len(rest) != 1 {
 		return errors.New("give the NetBox's address, once: dcimsum import-netbox https://netbox.example.net")
 	}
+	address := rest[0]
 	// From the environment, a token stays out of the shell's history and the process list.
 	if *token == "" {
 		*token = os.Getenv("NETBOX_TOKEN")

@@ -156,13 +156,14 @@ func login(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	username := fs.String("user", "", "the username (asked when not given)")
 	days := fs.Int64("days", 0, "how many days the token works; 0 for no end")
-	if err := fs.Parse(args); err != nil {
+	rest, err := parseFlags(fs, args)
+	if err != nil {
 		return err
 	}
-	if fs.NArg() != 1 {
+	if len(rest) != 1 {
 		return errors.New("give the server's address: dcimsum login https://dcim.example.net")
 	}
-	c, err := newAPIClient(fs.Arg(0), "")
+	c, err := newAPIClient(rest[0], "")
 	if err != nil {
 		return err
 	}
@@ -232,7 +233,13 @@ func readSignInPassword(stdin io.Reader, in *bufio.Reader, stderr io.Writer) (st
 }
 
 // logout revokes the saved token and forgets it.
-func logout(stdout io.Writer) error {
+func logout(args []string, stdout, stderr io.Writer) error {
+	// No flags, but -h says so instead of signing out.
+	fs := flag.NewFlagSet("dcimsum logout", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	if err := parseOnlyFlags(fs, args); err != nil {
+		return err
+	}
 	p, err := clientConfigPath()
 	if err != nil {
 		return err
@@ -307,7 +314,8 @@ func devicesCmd(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	status := fs.String("status", "", "only devices with this status")
 	asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
-	if err := fs.Parse(args); err != nil {
+	text, err := parseFlags(fs, args)
+	if err != nil {
 		return err
 	}
 	c, err := loadClient()
@@ -315,8 +323,8 @@ func devicesCmd(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	q := url.Values{}
-	if fs.NArg() > 0 {
-		q.Set("q", strings.Join(fs.Args(), " "))
+	if len(text) > 0 {
+		q.Set("q", strings.Join(text, " "))
 	}
 	if *status != "" {
 		q.Set("status", *status)
@@ -362,10 +370,11 @@ func collectCmd(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	all := fs.Bool("all", false, "collect from every device that collection is on for")
 	source := fs.String("only", "", "ssh or bmc; both when not given")
-	if err := fs.Parse(args); err != nil {
+	names, err := parseFlags(fs, args)
+	if err != nil {
 		return err
 	}
-	if !*all && fs.NArg() == 0 {
+	if !*all && len(names) == 0 {
 		return errors.New("name the devices, or give --all")
 	}
 	c, err := loadClient()
@@ -386,7 +395,7 @@ func collectCmd(args []string, stdout, stderr io.Writer) error {
 			ids = append(ids, d.ID)
 		}
 	}
-	for _, name := range fs.Args() {
+	for _, name := range names {
 		id, ok := byName[name]
 		if !ok {
 			return fmt.Errorf("there is no device %q", name)
@@ -412,7 +421,7 @@ func exportCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum export", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	out := fs.String("out", "", "the file to write; standard output when not given")
-	if err := fs.Parse(args); err != nil {
+	if err := parseOnlyFlags(fs, args); err != nil {
 		return err
 	}
 	c, err := loadClient()
@@ -473,13 +482,14 @@ func importCmd(args []string, stdout, stderr io.Writer) error {
 	room := fs.String("room", "", "for a sheet: the room of racks in rows that name none")
 	var maps mapFlags
 	fs.Var(&maps, "map", "for a sheet: field=column, the column (by name) that fills a field; more than once")
-	if err := fs.Parse(args); err != nil {
+	files, err := parseFlags(fs, args)
+	if err != nil {
 		return err
 	}
-	if fs.NArg() != 1 {
+	if len(files) != 1 {
 		return errors.New("give one file: dcimsum import FILE")
 	}
-	file := fs.Arg(0)
+	file := files[0]
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return err
@@ -598,7 +608,8 @@ func removeExampleCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum remove-example", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dry := fs.Bool("dry-run", false, "say what would be deleted and delete nothing")
-	if err := fs.Parse(args); err != nil {
+	// A word before --dry-run once hid it from flag, and the example was deleted for real.
+	if err := parseOnlyFlags(fs, args); err != nil {
 		return err
 	}
 	c, err := loadClient()

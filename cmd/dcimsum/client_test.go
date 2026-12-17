@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/kanggu12/dcimsum/examples"
@@ -26,6 +27,34 @@ const setupCode = "client-test-code-0123456789"
 
 // server is a set-up server with the example data, as dcimsum serve mounts the API.
 func server(t *testing.T) string {
+	t.Helper()
+	return serverWith(t, nil)
+}
+
+// fakeCollector stands in for collection in a test server: it keeps what it was asked to collect
+// from and reaches no device.
+type fakeCollector struct {
+	mu      sync.Mutex
+	ids     []int64
+	sources []string
+}
+
+func (f *fakeCollector) CollectNow(_ context.Context, ids []int64, sources []string, _ *int64, _ string) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ids, f.sources = ids, sources
+	return 1, nil
+}
+
+// asked is what the last collection was asked for.
+func (f *fakeCollector) asked() ([]int64, []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.ids, f.sources
+}
+
+// serverWith is server with a collector; with none, the API says collection is not running.
+func serverWith(t *testing.T, col api.Collector) string {
 	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -49,7 +78,7 @@ func server(t *testing.T) string {
 		t.Fatal(err)
 	}
 	_, h := api.New(api.Config{Version: "test", SetupCode: setupCode, Example: examples.Example},
-		api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log})
+		api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Collector: col})
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", http.StripPrefix("/api/v1", h))
 	ts := httptest.NewServer(mux)
