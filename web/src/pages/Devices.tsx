@@ -318,9 +318,12 @@ export function Devices({ me }: { me: S["Me"] }) {
         </div>
       )}
 
-      {/* With devices selected, their actions float at the bottom of the window. */}
+      {/* With devices selected, their actions are a bar across the foot of the window. The list
+          passes under it as it passes under the header; a box floating over the list would lie
+          across the edges of its rows. */}
       {selected.size > 0 && (
-        <div className="glass fixed bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-xs py-2 pr-2 pl-4 [animation:pop-in_150ms_ease-out]">
+        <div className="glass-strong fixed inset-x-0 bottom-0 z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
+          <div className="mx-auto flex h-14 max-w-[1680px] items-center gap-2 px-4 lg:px-6">
           <span className="mr-2 font-medium">{t("devices.selected", { n: selected.size })}</span>
           {operator && (
             <>
@@ -337,9 +340,11 @@ export function Devices({ me }: { me: S["Me"] }) {
               </div>
             </>
           )}
+          <div className="flex-1" />
           <button className="btn btn-quiet btn-icon" onClick={() => setSelected(new Set())} aria-label={t("action.clear")} title={t("action.clear")}>
             <X size={15} />
           </button>
+          </div>
         </div>
       )}
 
