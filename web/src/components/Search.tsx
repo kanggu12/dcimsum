@@ -51,7 +51,9 @@ export function SearchPalette({ onClose, onPick }: { onClose: () => void; onPick
           <kbd>Esc</kbd>
         </div>
         {items.length > 0 && (
-          <ul className="max-h-[50vh] overflow-y-auto border-t border-line py-1" role="listbox">
+          // The rows run from the rule to the foot: a row lit 4 px under the rule drew two
+          // lines close together.
+          <ul className="max-h-[50vh] overflow-y-auto border-t border-line" role="listbox">
             {items.map((d, i) => (
               <li
                 key={d.id}
