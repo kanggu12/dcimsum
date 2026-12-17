@@ -1,0 +1,107 @@
+# Contributing to dcimsum
+
+- [How it fits together](#how-it-fits-together)
+- [Build and test](#build-and-test)
+- [Make a change](#make-a-change)
+- [Release](#release)
+- [Style](#style)
+- [Report a problem](#report-a-problem)
+
+## How it fits together
+
+dcimsum is one Go binary, `cmd/dcimsum`: the server (`dcimsum serve`), the commands that work on its data folder
+(`backup`, `admin reset-password`, `remove-example`), and a command line client of its API (`login`, `get`, `import`
+and the rest). The server keeps everything in one SQLite file and serves the web pages from inside the binary.
+
+| Folder | What it is |
+|:---|:---|
+| `internal/app` | Puts the server together and runs it: the database, the key, the settings, the jobs, HTTP. |
+| `internal/config` | How the server is started: flags, `DCIMSUM_` variables, the default data folder of each system. |
+| `internal/store` | The SQLite database. `migrations/` brings a database up to date, one numbered file at a time. |
+| `internal/model` | The things dcimsum keeps: sites, rooms, racks, devices, cables, credentials and the rest. |
+| `internal/api` | The HTTP API. The web pages use it and nothing else, so everything they do is in it. `api/openapi.json` describes it. |
+| `internal/auth` | Sign-in, sessions, API tokens and roles. |
+| `internal/vault` | Seals credentials with `secret.key`, which lives beside the database and not in it. |
+| `internal/collect` | Collection over SSH: `sshx` connects, through jump hosts too; `probe` is the script that runs on a device; `parse` turns its output into facts. Host keys and BMC certificates are trusted on first use. |
+| `internal/hw` | Reading BMCs: `redfish`, `ipmi`, and what both share in `bmc`. |
+| `internal/facts` | The list of everything collection finds, with each fact's kind and meaning. |
+| `internal/drift` | Where what people recorded and what collection saw disagree. |
+| `internal/importer` | dcimsum's own JSON file in and out, tables, and NetBox. |
+| `internal/jobs`, `internal/events` | Long work outside the request that asks for it, and telling open pages what changed. |
+| `internal/settings` | What an admin can set for the whole installation. |
+| `internal/webui` | Serves the built pages, which `web/` makes. |
+| `web` | The web app: React and TypeScript, built with Vite. Its API types are generated from `api/openapi.json`. |
+| `examples` | The example installation a first run can start with. |
+| `lab` | Pretend equipment in Docker (SSH hosts, Redfish and IPMI BMCs) for tests and for trying dcimsum out. |
+| `test` | Tests of the whole: the first run through the API, the installers, screenshots of the pages. |
+
+## Build and test
+
+You need Docker; the scripts bring Go and Node.js in their containers. Every Go test and every run of the server goes
+through `scripts/throwaway.sh`, which runs a command on a copy of the repository in a container that is gone after: the
+server deletes old backups and the tests delete what they make, and a fault in either then reaches nothing but the copy.
+
+```sh
+git clone https://github.com/kanggu12/dcimsum && cd dcimsum
+scripts/web.sh build                        # the web pages, into internal/webui/dist
+scripts/throwaway.sh                        # every Go test, with the race detector
+scripts/throwaway.sh go test ./internal/store/...
+scripts/throwaway.sh sh test/smoke.sh       # a new server's first run, through the API
+scripts/sshtest.sh                          # collection against real OpenSSH servers, through a jump host
+scripts/wintest.sh                          # the Windows build of the tests, under Wine
+scripts/web.sh check                        # type-check and test the web app
+```
+
+The tests that need the lab or a NetBox are built with the tags `lab` and `netbox`; the first lines of each such test
+file say how to run it, and [lab/README.md](../lab/README.md) how to start the lab.
+
+`make check` runs everything CI checks: gofmt, `go mod tidy`, `go vet` and staticcheck for every system, shellcheck,
+the Go tests and the web app's. CI runs it on fresh machines. With Go, Node.js and shellcheck in a container of your
+own, `scripts/throwaway.sh` runs it there:
+
+```sh
+IMAGE=your-image-with-go-node-and-shellcheck scripts/throwaway.sh make check
+```
+
+`make build` puts the binary in `dist/`.
+
+## Make a change
+
+- **A change to the API** is followed by `scripts/gen-api.sh`, which writes `api/openapi.json` from what the server
+  declares, and `scripts/web.sh build`, which makes the web app's types from it. A test fails while the file and the
+  server differ.
+- **A change to the database** is a new file in `internal/store/migrations` with the next number. A released file does
+  not change: databases out there are already past it.
+- **A new fact** goes into the list in `internal/facts`, and into the section of `internal/collect/parse` or the BMC
+  reader that finds it, with the device output that shows it as a test case.
+- **Words on the pages** go into `web/src/i18n/areas`, in English and in Korean. A test checks that both have every
+  word.
+- **A new setting of the server** goes into `internal/config`, and into the table of [docs/install.md](../docs/install.md).
+- **A new dependency** has a license of the MIT, BSD, Apache-2.0, ISC or MPL-2.0 kind. `make notices` writes
+  [docs/THIRD_PARTY_NOTICES.md](../docs/THIRD_PARTY_NOTICES.md) again, and CI fails while the file is out of date.
+- **Code that runs on Windows too** passes `scripts/wintest.sh`. CI runs the tests on Windows and macOS as well.
+
+## Release
+
+A release is a `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md` that opens with a sentence on what the release is, a
+commit, and an annotated `vX.Y.Z` tag on it once CI is green. The section is the release's notes:
+`.github/workflows/release.yml` refuses a tag without one. The workflow builds the archives for Linux, macOS and Windows
+on x64 and arm64, the install scripts and the container image, signs where each file was built, and then installs the
+release on each system as people would. `make snapshot` builds the same files in `dist/`. Versions follow
+[semantic versioning](https://semver.org/).
+
+## Style
+
+- Comment nearly every step, saying why it is there.
+- Names of tests and cases are sentences about the behavior.
+- Commits: a short subject in the imperative ("Keep a jump host's key per address"), then what was wrong, what changed
+  and how it was checked.
+
+By contributing you agree that your contribution is licensed under the [MIT License](../LICENSE).
+
+## Report a problem
+
+- **Something that does not work:** open an [issue](https://github.com/kanggu12/dcimsum/issues) with the version
+  (`dcimsum version`), what you did, what you saw and what you expected. For a device that is read wrong, the
+  device's make and model, and the output of the command or the BMC's answer when you can share it.
+- **A security problem:** report it privately, as [SECURITY.md](SECURITY.md) says.
