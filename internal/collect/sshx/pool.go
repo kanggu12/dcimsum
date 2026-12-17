@@ -51,7 +51,10 @@ type chain struct {
 	key   string
 	hops  []collect.Hop
 	slots chan struct{}
-	// mu is held while connecting, so that the devices waiting for a chain connect it once.
+	// lock is held while connecting, so that the devices waiting for a chain connect it once.
+	// It is a channel and not a mutex so that a run waits for it only as long as its own time.
+	lock chan struct{}
+	// mu guards clients.
 	mu      sync.Mutex
 	clients []*ssh.Client
 	// users is how many runs hold the chain; guarded by pool.mu.
@@ -99,11 +102,14 @@ func (p *pool) closeAll() {
 	}
 	p.mu.Unlock()
 	// Each under its own lock, and not under the pool's: a run connecting a chain holds the
-	// chain's lock and may wait for the pool's.
+	// chain's lock and may wait for the pool's. Waiting for a connect that is going on lets its
+	// connections be closed here, instead of kept by a chain that is no longer listed.
 	for _, ch := range all {
+		ch.lock <- struct{}{}
 		ch.mu.Lock()
 		ch.close()
 		ch.mu.Unlock()
+		<-ch.lock
 	}
 }
 
@@ -128,7 +134,7 @@ func (p *pool) take(ctx context.Context, hops []collect.Hop, keys collect.HostKe
 	}
 	ch := p.chains[key]
 	if ch == nil {
-		ch = &chain{key: key, hops: hops, slots: make(chan struct{}, p.slots)}
+		ch = &chain{key: key, hops: hops, slots: make(chan struct{}, p.slots), lock: make(chan struct{}, 1)}
 		p.chains[key] = ch
 	}
 	ch.users++
@@ -138,46 +144,60 @@ func (p *pool) take(ctx context.Context, hops []collect.Hop, keys collect.HostKe
 	}
 	p.mu.Unlock()
 
-	ch.mu.Lock()
-	defer ch.mu.Unlock()
-	if len(ch.clients) == 0 {
-		// Another run may have failed to connect the chain while this one waited for it.
-		p.mu.Lock()
-		f, failed := p.fails[key]
-		p.mu.Unlock()
-		if failed && time.Now().Before(f.until) {
-			p.put(ch)
-			return nil, nil, f.err
-		}
-		clients, err := p.connect(ctx, hops, keys)
-		if err != nil {
-			p.put(ch)
-			// A run that was stopped says nothing about the host: it is not remembered.
-			if ctx.Err() == nil {
-				memory := otherFailureMemory
-				if collect.ClassOf(err) == collect.AuthFailed || collect.ClassOf(err) == collect.HostKeyChanged {
-					memory = authFailureMemory
-				}
-				p.mu.Lock()
-				p.fails[key] = failure{err: err, until: time.Now().Add(memory)}
-				p.mu.Unlock()
-			}
-			return nil, nil, err
-		}
-		ch.clients = clients
-		last := clients[len(clients)-1]
-		// When any host of the chain goes away, the last connection ends with it; the chain
-		// is then connected again by the next run.
-		go func() {
-			last.Wait()
-			ch.mu.Lock()
-			if len(ch.clients) > 0 && ch.clients[len(ch.clients)-1] == last {
-				ch.close()
-			}
-			ch.mu.Unlock()
-		}()
+	// Wait for a run that is connecting the chain, but no longer than this run may take: the
+	// connect has the time of the run that does it, which can be longer than this one's.
+	select {
+	case ch.lock <- struct{}{}:
+	case <-ctx.Done():
+		p.put(ch)
+		return nil, nil, classify(ctx.Err(), stageRun)
 	}
-	return ch, ch.clients[len(ch.clients)-1], nil
+	defer func() { <-ch.lock }()
+	ch.mu.Lock()
+	if len(ch.clients) > 0 {
+		last := ch.clients[len(ch.clients)-1]
+		ch.mu.Unlock()
+		return ch, last, nil
+	}
+	ch.mu.Unlock()
+	// Another run may have failed to connect the chain while this one waited for it.
+	p.mu.Lock()
+	f, failed := p.fails[key]
+	p.mu.Unlock()
+	if failed && time.Now().Before(f.until) {
+		p.put(ch)
+		return nil, nil, f.err
+	}
+	clients, err := p.connect(ctx, hops, keys)
+	if err != nil {
+		p.put(ch)
+		// A run that was stopped says nothing about the host: it is not remembered.
+		if ctx.Err() == nil {
+			memory := otherFailureMemory
+			if collect.ClassOf(err) == collect.AuthFailed || collect.ClassOf(err) == collect.HostKeyChanged {
+				memory = authFailureMemory
+			}
+			p.mu.Lock()
+			p.fails[key] = failure{err: err, until: time.Now().Add(memory)}
+			p.mu.Unlock()
+		}
+		return nil, nil, err
+	}
+	last := clients[len(clients)-1]
+	ch.mu.Lock()
+	ch.clients = clients
+	ch.mu.Unlock()
+	// When any host of the chain goes away, the last connection ends with it; the chain is
+	// then connected again by the next run.
+	go func() {
+		last.Wait()
+		ch.mu.Lock()
+		if len(ch.clients) > 0 && ch.clients[len(ch.clients)-1] == last {
+			ch.close()
+		}
+		ch.mu.Unlock()
+	}()
+	return ch, last, nil
 }
 
 // put gives a chain back; the last to give it back starts its idle time.
@@ -223,11 +243,17 @@ func (p *pool) connect(ctx context.Context, hops []collect.Hop, keys collect.Hos
 	for i, hop := range hops {
 		var dial func(ctx context.Context) (net.Conn, error)
 		target := hostPort(hop.Address, hop.Port)
+		// Each host has its own dialTimeout for the connect and HandshakeTimeout for the
+		// sign-in; the chain as a whole has the run's time.
 		if i == 0 {
-			dial = func(ctx context.Context) (net.Conn, error) { return p.dial(ctx, "tcp", target) }
+			dial = func(ctx context.Context) (net.Conn, error) {
+				return dialWithin(ctx, func(ctx context.Context) (net.Conn, error) { return p.dial(ctx, "tcp", target) })
+			}
 		} else {
 			prev := clients[i-1]
-			dial = func(ctx context.Context) (net.Conn, error) { return prev.DialContext(ctx, "tcp", target) }
+			dial = func(ctx context.Context) (net.Conn, error) {
+				return dialWithin(ctx, func(ctx context.Context) (net.Conn, error) { return prev.DialContext(ctx, "tcp", target) })
+			}
 		}
 		// Each host's key is checked as reached through the hosts before it.
 		c, err := connectHost(ctx, dial, hop.Address, hop.Port, hop.Auth, collect.KeysVia(keys, hops[:i]))
@@ -248,10 +274,16 @@ func (p *pool) dialThrough(ctx context.Context, hops []collect.Hop, keys collect
 		if err != nil {
 			return nil, err
 		}
+		// Wait for a slot as long as the run may take: devices behind one jump host take
+		// turns, and a probe takes longer than a connect.
 		select {
 		case ch.slots <- struct{}{}:
 		case <-ctx.Done():
 			p.put(ch)
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				// The device was never reached; the jump host was busy with others.
+				return nil, &collect.Error{Class: collect.Busy, Detail: "every connection through the jump hosts was in use for the whole run", Err: ctx.Err()}
+			}
 			return nil, classify(ctx.Err(), stageRun)
 		}
 		release := func() {
@@ -271,8 +303,30 @@ func (p *pool) dialThrough(ctx context.Context, hops []collect.Hop, keys collect
 			// unreachable from there, which is not the chain's fault.
 			return nil, classify(err, stageDial)
 		}
+		if errors.Is(err, context.DeadlineExceeded) && alive(last) {
+			// The last host is there and has not opened the connection in time: sshd waits
+			// for its own connect to an address that does not answer. Only this run fails;
+			// the chain carries other runs and stays.
+			return nil, classify(err, stageDial)
+		}
 		// The connection to the last host is gone: connect the chain again and try once more.
 		ch.drop(last)
+	}
+}
+
+// alive tells whether an SSH connection still answers, by a request that every server answers
+// (with a no, when it does not know it).
+func alive(c *ssh.Client) bool {
+	done := make(chan bool, 1)
+	go func() {
+		_, _, err := c.SendRequest("keepalive@openssh.com", true, nil)
+		done <- err == nil
+	}()
+	select {
+	case ok := <-done:
+		return ok
+	case <-time.After(dialTimeout):
+		return false
 	}
 }
 

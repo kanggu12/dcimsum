@@ -106,8 +106,10 @@ func (c *Collector) Collect(ctx context.Context, t collect.SSHTarget, keys colle
 	target := hostPort(t.Address, t.Port)
 	dial := func(ctx context.Context) (net.Conn, error) {
 		if len(t.Hops) == 0 {
-			return c.pool.dial(ctx, "tcp", target)
+			return dialWithin(ctx, func(ctx context.Context) (net.Conn, error) { return c.pool.dial(ctx, "tcp", target) })
 		}
+		// Through jump hosts, the sign-ins to the hosts and the wait for a free slot of the
+		// chain have the run's time; the chain bounds each of its own steps.
 		return c.pool.dialThrough(ctx, t.Hops, keys, target)
 	}
 	// The device's key is checked as reached through its jump hosts.
@@ -143,11 +145,18 @@ func connectHost(ctx context.Context, dial func(context.Context) (net.Conn, erro
 	return c, err
 }
 
-// handshake dials and does the SSH handshake within HandshakeTimeout.
-func handshake(ctx context.Context, dial func(context.Context) (net.Conn, error), address string, port int, cfg *ssh.ClientConfig) (*ssh.Client, error) {
+// dialWithin runs one TCP connect within dialTimeout.
+func dialWithin(ctx context.Context, dial func(context.Context) (net.Conn, error)) (net.Conn, error) {
 	dctx, cancel := context.WithTimeout(ctx, dialTimeout)
-	conn, err := dial(dctx)
-	cancel()
+	defer cancel()
+	return dial(dctx)
+}
+
+// handshake dials and does the SSH handshake within HandshakeTimeout. dial bounds its own
+// steps: a plain connect has dialTimeout, a connect through jump hosts first waits for the
+// chain within the run's time.
+func handshake(ctx context.Context, dial func(context.Context) (net.Conn, error), address string, port int, cfg *ssh.ClientConfig) (*ssh.Client, error) {
+	conn, err := dial(ctx)
 	if err != nil {
 		// A chain's own failure is already classed, with the host it happened at.
 		var ce *collect.Error

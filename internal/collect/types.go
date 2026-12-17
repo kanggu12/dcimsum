@@ -40,6 +40,9 @@ const (
 	Unsupported = "unsupported"
 	// Internal: a fault of dcimsum's own.
 	Internal = "internal"
+	// Busy: every connection through the jump hosts was in use for the whole run, so the
+	// device was never reached.
+	Busy = "busy"
 )
 
 // Error is a failure with its class.

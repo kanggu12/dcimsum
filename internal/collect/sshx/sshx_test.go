@@ -449,11 +449,11 @@ func TestDialer(t *testing.T) {
 		}
 		conns = append(conns, cn)
 	}
-	// One more waits for a slot, until its time ends.
+	// One more waits for a slot, until its time ends: the jump host was busy.
 	short, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	_, err = d(short, "tcp", echo.Addr().String())
-	wantClass(t, err, collect.Timeout)
+	wantClass(t, err, collect.Busy)
 	for _, cn := range conns {
 		cn.Close()
 	}
