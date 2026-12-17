@@ -90,11 +90,6 @@ func newRun(out *probe.Output) *run {
 	return r
 }
 
-// root tells whether the root sections ran as root.
-func (r *run) root() bool {
-	return r.meta["root"] == "root" || r.meta["root"] == "sudo"
-}
-
 // ok is the first of the named sections whose command exited 0.
 func (r *run) ok(names ...string) (probe.Section, bool) {
 	for _, n := range names {

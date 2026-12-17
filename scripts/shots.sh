@@ -42,7 +42,7 @@ tar -c -C "$work" dcimsum shots.mjs pages | docker run --rm -i \
     tar -c -C /w/shots .
   ' | tar -x -C "$out"
 if [ -e "$out/FAILED" ]; then
-  echo "shots: FAILED after $(($(ls "$out" | wc -l) - 1)) pictures in $out" >&2
+  echo "shots: FAILED after $(($(find "$out" -mindepth 1 -maxdepth 1 | wc -l) - 1)) pictures in $out" >&2
   exit 1
 fi
-echo "shots: $(ls "$out" | wc -l) pictures in $out" >&2
+echo "shots: $(find "$out" -mindepth 1 -maxdepth 1 | wc -l) pictures in $out" >&2

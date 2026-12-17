@@ -113,13 +113,6 @@ func (f *fixture) target() collect.BMCTarget {
 	return collect.BMCTarget{Name: "fixture", Address: f.addr(), Protocol: "redfish", TLS: "pin", Username: fxUser, Password: fxPass, Pins: newPins()}
 }
 
-// open is the number of sessions not closed.
-func (f *fixture) open() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return len(f.sessions)
-}
-
 // counts are the logins and the requests signed with basic auth so far. The tests read them
 // through here: the race detector does not see the network as an ordering.
 func (f *fixture) counts() (logins, basic int) {

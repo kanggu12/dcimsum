@@ -1,5 +1,8 @@
 package api
 
+// The errors of this file are the detail of a 401 answer: sentences people read, written as such.
+//lint:file-ignore ST1005 the error text is the API's answer to people
+
 import (
 	"context"
 	"database/sql"
