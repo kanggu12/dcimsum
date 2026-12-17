@@ -183,7 +183,9 @@ function DeviceView({ me }: { me: S["Me"] }) {
         actions={
           operator && (
             <>
-              {nowhere && <span className="text-ink-3">{t("detail.collect.nowhere")}</span>}
+              {/* On a phone the reason takes a line of its own over the buttons, so the three
+                  buttons stay together on the next. */}
+              {nowhere && <span className="w-full text-ink-3 sm:w-auto">{t("detail.collect.nowhere")}</span>}
               <button className="btn" disabled={nowhere || collect.isPending || jobID !== null || collectOff} onClick={() => collect.mutate()}>
                 <RefreshCw size={14} /> {jobID !== null ? t("detail.collecting") : t("detail.collect")}
               </button>
