@@ -40,7 +40,7 @@ Usage:
                                         set a user's password; it is read from the terminal or stdin
   dcimsum admin forget-secrets [--data DIR]
                                         empty every credential's stored secret, when the secret key
-                                        they were sealed with is lost
+                                        they were sealed with is lost; with the server stopped
   dcimsum openapi                       print the API description (OpenAPI 3.1)
   dcimsum version                       print the version
 
@@ -201,6 +201,14 @@ func forgetSecrets(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	defer st.Close()
+	// Not beside a running server: it keeps the key it started with, would seal the secrets
+	// given again with that key and not the one written here, and they would be lost at its
+	// next start.
+	release, err := app.LockDataFolder(*data)
+	if err != nil {
+		return err
+	}
+	defer release()
 	// The key the server will start with: the one in the environment, or the file, made new
 	// when it is gone.
 	v, err := vault.Load(filepath.Join(*data, "secret.key"), os.Getenv("DCIMSUM_SECRET_KEY"))

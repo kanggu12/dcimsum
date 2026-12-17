@@ -3,12 +3,16 @@ package main
 import (
 	"context"
 	"database/sql"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/app"
+	"github.com/kanggu12/dcimsum/internal/config"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/vault"
@@ -113,5 +117,40 @@ func TestResetPasswordRevokesTokens(t *testing.T) {
 	tokens, err := st.ListTokens(ctx, st.Read(), 0)
 	if err != nil || len(tokens) != 1 || tokens[0].RevokedAt == nil {
 		t.Fatalf("the token after reset-password: %+v, %v", tokens, err)
+	}
+}
+
+// forget-secrets does not run beside a server that uses the same data folder: the server keeps
+// the key it started with, seals the secrets given again with it, and they would be lost at its
+// next start with the key forget-secrets wrote.
+func TestForgetSecretsNotBesideAServer(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- app.Run(ctx, &config.Config{Data: dir, Listen: "127.0.0.1:0", NoCollect: true}, slog.New(slog.DiscardHandler), io.Discard)
+	}()
+	// The setup code is written after the server holds the folder.
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "setup-code")); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the server did not start")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	out, errOut, code := cli(t, "", "admin", "forget-secrets", "--data", dir)
+	if code == 0 || !strings.Contains(errOut, "server is using this data folder") {
+		t.Fatalf("forget-secrets beside a server: %d %q %q", code, out, errOut)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if out, errOut, code := cli(t, "", "admin", "forget-secrets", "--data", dir); code != 0 {
+		t.Fatalf("forget-secrets after the server stopped: %d %q %q", code, out, errOut)
 	}
 }

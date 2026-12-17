@@ -56,6 +56,13 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	if err := makeDataFolder(c.Data); err != nil {
 		return fmt.Errorf("making the data folder: %w", err)
 	}
+	// The server holds the folder while it runs, so that a command that must not run beside
+	// it (forget-secrets, which may change the key the server has loaded) can tell.
+	release, err := holdDataFolder(c.Data)
+	if err != nil {
+		return err
+	}
+	defer release()
 	st, err := store.Open(ctx, filepath.Join(c.Data, dbFile))
 	if err != nil {
 		return err

@@ -249,9 +249,10 @@ writes a copy of the database to `backups/dcimsum-<time>.db` in the data folder,
 runs, and prints its path; `--out FILE` writes it elsewhere. The copy holds the credentials encrypted with
 `secret.key`, which is not in the copy: keep the key apart from the backups, since a restore needs it too, the one in
 the data folder or the one in `DCIMSUM_SECRET_KEY`. A server refuses to start with a key that does not open the
-database's credentials. When the key is lost, `dcimsum admin forget-secrets --data FOLDER` empties the stored secrets,
-keeping the credentials' names and users, and the server starts with a new key; the secrets are then typed again on
-the access page.
+database's credentials. When the key is lost, stop the server and run `dcimsum admin forget-secrets --data FOLDER`:
+it empties the stored secrets, keeping the credentials' names and users, and the server starts with a new key; the
+secrets are then typed again on the access page. It does not run while a server uses the folder, which holds a lock
+on `dcimsum.lock` there as long as it runs.
 
 To restore, stop the server, put the copy in the place of `dcimsum.db`, remove the files SQLite kept beside the old
 one, and start it:
