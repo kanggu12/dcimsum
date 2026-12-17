@@ -19,7 +19,7 @@ type Problem struct {
 	Status int    `json:"status" doc:"The HTTP status."`
 	Title  string `json:"title" doc:"The HTTP status in words."`
 	Detail string `json:"detail" doc:"What went wrong, in English, for people."`
-	Code   string `json:"code" doc:"What went wrong, for programs. One of: bad_request, invalid, unauthorized, forbidden, csrf, not_found, version_conflict, precondition_required, taken, in_use, overlap, out_of_rack, too_short, last_admin, setup_done, setup_code, too_many_attempts, bad_login, busy, locked, disk_full, not_running, stopping, gone, internal."`
+	Code   string `json:"code" doc:"What went wrong, for programs. One of: bad_request, invalid, unauthorized, forbidden, csrf, not_found, version_conflict, precondition_required, taken, in_use, overlap, out_of_rack, too_short, last_admin, setup_done, setup_code, too_many_attempts, bad_login, busy, locked, disk_full, not_running, stopping, gone, unsupported_media_type, internal."`
 	// Fields says which fields of the request were wrong and how.
 	Fields []FieldProblem `json:"fields,omitempty"`
 	// Current is the thing as it is stored now, sent with a version_conflict so that a page can
@@ -82,6 +82,8 @@ func codeOf(status int) string {
 		return "version_conflict"
 	case http.StatusPreconditionRequired:
 		return "precondition_required"
+	case http.StatusUnsupportedMediaType:
+		return "unsupported_media_type"
 	case http.StatusUnprocessableEntity:
 		return "invalid"
 	case http.StatusTooManyRequests:

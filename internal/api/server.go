@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"log/slog"
+	"mime"
 	"net"
 	"net/http"
 	"net/netip"
@@ -128,7 +129,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	}
 	hc.Components.Schemas = huma.NewMapRegistry("#/components/schemas/", schemaName)
 	api := humago.New(mux, hc)
-	api.UseMiddleware(s.requestMeta, s.authorize)
+	api.UseMiddleware(s.requestMeta, s.jsonBody, s.authorize)
 	s.api = api
 	s.registerSystem(api)
 	s.registerAuth(api)
@@ -262,6 +263,28 @@ var publicOperations = map[string]bool{
 	"login":      true,
 	"getSetup":   true,
 	"setupAdmin": true,
+}
+
+// jsonBody refuses a request with a body that does not say it is JSON. The API reads a body
+// without a Content-Type as JSON, and a page of another site can send one of those, or one
+// marked text/plain, with no preflight asking first: a sign-in, a setup or any write it could
+// otherwise make in the name of whoever has the page open. A body marked JSON can only come
+// from a page of dcimsum itself or a program.
+func (s *Server) jsonBody(ctx huma.Context, next func(huma.Context)) {
+	r, _ := humago.Unwrap(ctx)
+	// ContentLength is -1 for a body of unknown length, which is a body too.
+	if r.ContentLength != 0 && !isJSON(ctx.Header("Content-Type")) {
+		writeProblem(s.api, ctx, problem(http.StatusUnsupportedMediaType, "", "Send the body as JSON, with Content-Type: application/json."))
+		return
+	}
+	next(ctx)
+}
+
+// isJSON is whether a Content-Type is JSON: application/json, or a type of JSON such as
+// application/merge-patch+json, with or without parameters.
+func isJSON(contentType string) bool {
+	mt, _, err := mime.ParseMediaType(contentType)
+	return err == nil && (mt == "application/json" || strings.HasSuffix(mt, "+json"))
 }
 
 // authorize finds who a request is from and refuses it unless their role reaches the one the

@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"io"
+	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/netip"
@@ -327,5 +329,40 @@ func TestAuditHidesAccountsFromOperators(t *testing.T) {
 	}
 	if got := actors(a); !strings.Contains(got, "vera") {
 		t.Fatalf("an admin sees among the actors: %s", got)
+	}
+}
+
+// A request with a body says it is JSON: a body without a Content-Type, which a page of another
+// site can send without asking, is refused.
+func TestBodyMustBeJSON(t *testing.T) {
+	e := newEnv(t)
+	e.setup()
+	body := `{"username":"admin","password":"correct horse battery"}`
+	for _, ct := range []string{"", "text/plain", "application/x-www-form-urlencoded"} {
+		req, _ := http.NewRequest("POST", e.ts.URL+"/auth/login", strings.NewReader(body))
+		if ct != "" {
+			req.Header.Set("Content-Type", ct)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if res.StatusCode != http.StatusUnsupportedMediaType || res.Header.Get("Set-Cookie") != "" || !strings.Contains(string(raw), `"code":"unsupported_media_type"`) {
+			t.Errorf("a sign-in with Content-Type %q: %d, cookie %q, %s", ct, res.StatusCode, res.Header.Get("Set-Cookie"), raw)
+		}
+	}
+	for _, ct := range []string{"application/json", "application/json; charset=utf-8", "application/merge-patch+json"} {
+		req, _ := http.NewRequest("POST", e.ts.URL+"/auth/login", strings.NewReader(body))
+		req.Header.Set("Content-Type", ct)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Errorf("a sign-in with Content-Type %q: %d", ct, res.StatusCode)
+		}
 	}
 }
