@@ -1,0 +1,346 @@
+// Package drift finds where what people recorded about a device and what collection saw of it
+// disagree. It is a pure function of the two sides, so every rule here is tested with plain
+// values and no database.
+//
+// A disagreement is only reported when both sides have a value worth comparing: a field nobody
+// filled in, or a placeholder a vendor left in the firmware ("To Be Filled By O.E.M."), is not a
+// disagreement, it is a gap, and gaps are shown elsewhere.
+package drift
+
+import (
+	"net"
+	"slices"
+	"sort"
+	"strings"
+)
+
+// Recorded is what people said about a device.
+type Recorded struct {
+	Hostname     string
+	Manufacturer string
+	Model        string
+	Serial       string
+	HostIP       string
+	// Name is the device's own name: a recorded hostname is compared, and when there is none, a
+	// name that looks like a hostname is not (people name devices by rack place too).
+	Name string
+	// Cables are the recorded cables at this device's ports.
+	Cables []Cable
+}
+
+// Cable is a recorded cable seen from one end: the local port and what is at the other end.
+type Cable struct {
+	LocalPort string
+	// PeerNames are the names the other device may go by: its own name, its recorded hostname
+	// and the hostname collection saw.
+	PeerNames []string
+	PeerPort  string
+}
+
+// Observed is what collection saw.
+type Observed struct {
+	// SSHOK says that the last collection over SSH worked, so that the addresses and neighbors
+	// below are complete; when it did not, their absence means nothing.
+	SSHOK        bool
+	Hostname     string
+	FQDN         string
+	Manufacturer string
+	Model        string
+	Serial       string
+	Addresses    []string
+	Neighbors    []Neighbor
+}
+
+// Neighbor is what LLDP says is at the other end of a local port.
+type Neighbor struct {
+	LocalPort  string
+	SystemName string
+	PortID     string
+	PortDescr  string
+}
+
+// Item is one disagreement. Kind groups them for filters; Field says which value.
+type Item struct {
+	Kind     string
+	Field    string
+	Recorded string
+	Observed string
+}
+
+// Compute lists the disagreements between r and o, in a stable order.
+func Compute(r Recorded, o Observed) []Item {
+	var out []Item
+	add := func(kind, field, rec, obs string) {
+		out = append(out, Item{Kind: kind, Field: field, Recorded: rec, Observed: obs})
+	}
+
+	// The identity of the machine: who made it, what model, which one.
+	if known(r.Serial) && known(o.Serial) && !sameSerial(r.Serial, o.Serial) {
+		add("identity", "serial", r.Serial, o.Serial)
+	}
+	if known(r.Manufacturer) && known(o.Manufacturer) && !sameVendor(r.Manufacturer, o.Manufacturer) {
+		add("identity", "manufacturer", r.Manufacturer, o.Manufacturer)
+	}
+	if known(r.Model) && known(o.Model) && !sameModel(r.Model, o.Model) {
+		add("identity", "model", r.Model, o.Model)
+	}
+
+	// The hostname: a recorded one against the short name the system has.
+	if known(r.Hostname) && (known(o.Hostname) || known(o.FQDN)) && !sameHost(r.Hostname, o.Hostname, o.FQDN) {
+		add("hostname", "hostname", r.Hostname, firstKnown(o.Hostname, o.FQDN))
+	}
+
+	// The address dcimsum reaches the system at should be one of the system's own; when it is
+	// not, the device is reached through NAT or the record points at another machine.
+	if r.HostIP != "" && o.SSHOK && len(o.Addresses) > 0 && !hasAddress(o.Addresses, r.HostIP) {
+		add("address", "host_ip", r.HostIP, strings.Join(sortedCopy(o.Addresses), ", "))
+	}
+
+	// Cables against LLDP: a recorded cable whose port sees a different neighbor, and a port
+	// with a neighbor but no recorded cable.
+	if o.SSHOK {
+		seen := map[string]Neighbor{}
+		for _, n := range o.Neighbors {
+			seen[normPort(n.LocalPort)] = n
+		}
+		cabled := map[string]bool{}
+		for _, c := range r.Cables {
+			p := normPort(c.LocalPort)
+			cabled[p] = true
+			n, ok := seen[p]
+			if !ok {
+				// No LLDP on that port says nothing: the peer may not speak LLDP.
+				continue
+			}
+			if !peerMatches(c, n) {
+				add("cable", c.LocalPort, describeCable(c), describeNeighbor(n))
+			}
+		}
+		for _, n := range o.Neighbors {
+			if !cabled[normPort(n.LocalPort)] && known(n.SystemName) {
+				add("neighbor", n.LocalPort, "", describeNeighbor(n))
+			}
+		}
+	}
+
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Kind != out[j].Kind {
+			return out[i].Kind < out[j].Kind
+		}
+		return out[i].Field < out[j].Field
+	})
+	return out
+}
+
+// placeholders are what firmware says when nobody set a value. Compared without case, spaces
+// and punctuation.
+var placeholders = []string{
+	"", "none", "na", "n/a", "unknown", "default", "defaultstring", "notspecified", "notavailable",
+	"tobefilledbyoem", "tobefilledbyo.e.m.", "systemserialnumber", "systemproductname", "systemmanufacturer",
+	"0123456789", "123456789", "1234567890", "0000000000", "00000000", "0", "xxxxxxxxxx", "invalid", "chassisserialnumber",
+}
+
+// squash lowers a value and drops what is not a letter or a digit, so that "Dell Inc." and
+// "DELL INC" compare equal.
+func squash(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r > 127 {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// known tells whether a value is a real one and not empty or a placeholder.
+func known(s string) bool {
+	q := squash(s)
+	if q == "" {
+		return false
+	}
+	for _, p := range placeholders {
+		if q == squash(p) {
+			return false
+		}
+	}
+	return true
+}
+
+// firstKnown is the first real value.
+func firstKnown(vs ...string) string {
+	for _, v := range vs {
+		if known(v) {
+			return v
+		}
+	}
+	return ""
+}
+
+// sameSerial compares serials without case, spaces and dashes.
+func sameSerial(a, b string) bool { return squash(a) == squash(b) }
+
+// vendorWords are words in company names that say nothing about which company it is.
+var vendorWords = []string{"inc", "incorporated", "corp", "corporation", "co", "company", "ltd", "limited", "llc", "gmbh", "ag", "sa", "plc", "computer", "computers", "technology", "technologies", "international", "enterprise", "development", "lp"}
+
+// vendorKey is a company name without those words: "Dell Inc." is "dell", "Hewlett Packard
+// Enterprise" is "hewlettpackard".
+func vendorKey(s string) string {
+	words := strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+		return !((r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r > 127)
+	})
+	var keep []string
+	for _, w := range words {
+		if !slices.Contains(vendorWords, w) {
+			keep = append(keep, w)
+		}
+	}
+	return strings.Join(keep, "")
+}
+
+// vendorAliases are names one company goes by, keyed as vendorKey makes them.
+var vendorAliases = map[string]string{
+	"hp": "hpe", "hewlettpackard": "hpe", "hpe": "hpe",
+	"lenovo": "lenovo", "ibm": "lenovo",
+	"supermicro": "supermicro", "supermicrocomputer": "supermicro",
+	"dell": "dell", "dellemc": "dell",
+	"quanta": "quanta", "quantacloud": "quanta",
+	"gigabyte": "gigabyte", "gigabytetechnology": "gigabyte",
+	"nvidia": "nvidia", "mellanox": "nvidia",
+}
+
+// sameVendor compares company names: the same after dropping "Inc." and the like, or one the
+// start of the other ("Dell" and "Dell EMC"), or two names of one company.
+func sameVendor(a, b string) bool {
+	ka, kb := vendorKey(a), vendorKey(b)
+	if ka == kb || strings.HasPrefix(ka, kb) || strings.HasPrefix(kb, ka) {
+		return true
+	}
+	aa, oka := vendorAliases[ka]
+	ab, okb := vendorAliases[kb]
+	return oka && okb && aa == ab
+}
+
+// sameModel compares model names loosely: firmware often puts the vendor in front ("PowerEdge
+// R650" against "Dell PowerEdge R650") or a generation after.
+func sameModel(a, b string) bool {
+	sa, sb := squash(a), squash(b)
+	return sa == sb || strings.Contains(sa, sb) || strings.Contains(sb, sa)
+}
+
+// shortHost is a hostname up to its first dot, lowered.
+func shortHost(s string) string {
+	h, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(s)), ".")
+	return h
+}
+
+// sameHost compares a recorded hostname with the system's, on the short name when either side
+// has no domain.
+func sameHost(rec, host, fqdn string) bool {
+	r := strings.ToLower(strings.TrimSpace(rec))
+	for _, o := range []string{host, fqdn} {
+		o = strings.ToLower(strings.TrimSpace(o))
+		if o == "" {
+			continue
+		}
+		if r == o || shortHost(r) == shortHost(o) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasAddress tells whether ip is one of the addresses (which may carry a /prefix).
+func hasAddress(addrs []string, ip string) bool {
+	want := net.ParseIP(strings.TrimSpace(ip))
+	for _, a := range addrs {
+		host := a
+		if h, _, ok := strings.Cut(a, "/"); ok {
+			host = h
+		}
+		if got := net.ParseIP(host); got != nil && want != nil && got.Equal(want) {
+			return true
+		}
+		if host == ip {
+			return true
+		}
+	}
+	return false
+}
+
+// sortedCopy is a sorted copy.
+func sortedCopy(s []string) []string {
+	c := slices.Clone(s)
+	sort.Strings(c)
+	return c
+}
+
+// normPort makes port names comparable: "Ethernet1/1", "ethernet1/1" and "Eth1/1" stay apart
+// only in case and spacing, so case and spaces go.
+func normPort(s string) string {
+	return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(s), " ", ""))
+}
+
+// portAliases expands the short names switches use for the same port: Eth1/1 is
+// Ethernet1/1, Gi1/0/1 is GigabitEthernet1/0/1, and so on.
+var portAliases = [][2]string{
+	{"ethernet", "eth"}, {"ethernet", "et"}, {"gigabitethernet", "gi"}, {"tengigabitethernet", "te"},
+	{"twentyfivegige", "twe"}, {"fortygigabitethernet", "fo"}, {"hundredgige", "hu"}, {"fastethernet", "fa"},
+	{"port-channel", "po"}, {"management", "mgmt"},
+}
+
+// samePort compares two port names with the short and long forms of the same name equal.
+func samePort(a, b string) bool {
+	na, nb := normPort(a), normPort(b)
+	if na == nb {
+		return true
+	}
+	for _, al := range portAliases {
+		la := strings.Replace(na, al[1], al[0], 1)
+		lb := strings.Replace(nb, al[1], al[0], 1)
+		if strings.HasPrefix(na, al[1]) && !strings.HasPrefix(na, al[0]) && la == nb {
+			return true
+		}
+		if strings.HasPrefix(nb, al[1]) && !strings.HasPrefix(nb, al[0]) && lb == na {
+			return true
+		}
+	}
+	return false
+}
+
+// peerMatches tells whether LLDP's neighbor is the recorded other end: the system name is one of
+// the names the peer goes by, and the port is the recorded port by id or by description. A peer
+// with no port recorded matches on the name alone.
+func peerMatches(c Cable, n Neighbor) bool {
+	nameOK := false
+	for _, name := range c.PeerNames {
+		if known(name) && sameHost(name, n.SystemName, "") {
+			nameOK = true
+			break
+		}
+	}
+	if !nameOK {
+		return false
+	}
+	if c.PeerPort == "" {
+		return true
+	}
+	return samePort(c.PeerPort, n.PortID) || samePort(c.PeerPort, n.PortDescr)
+}
+
+// describeCable is the recorded other end in words, as "sw-01 Ethernet1/7".
+func describeCable(c Cable) string {
+	name := ""
+	if len(c.PeerNames) > 0 {
+		name = c.PeerNames[0]
+	}
+	return strings.TrimSpace(name + " " + c.PeerPort)
+}
+
+// describeNeighbor is what LLDP saw in words, the port's description when it has no id.
+func describeNeighbor(n Neighbor) string {
+	port := n.PortID
+	if port == "" {
+		port = n.PortDescr
+	}
+	return strings.TrimSpace(n.SystemName + " " + port)
+}

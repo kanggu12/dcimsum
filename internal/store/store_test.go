@@ -1,0 +1,549 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// open makes a new database in a folder of the test's own.
+func open(t *testing.T) *Store {
+	t.Helper()
+	s, err := Open(context.Background(), filepath.Join(t.TempDir(), "dcimsum.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+// write runs fn in a write and fails the test on an error.
+func write(t *testing.T, s *Store, fn func(tx *sql.Tx) error) {
+	t.Helper()
+	if err := s.Write(context.Background(), fn); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// TestEveryColumnHasAField is the contract between the schema and the types: a column that no
+// field reads would be lost on every save, and a field without a column fails every query. The
+// earlier tool broke its device list for a whole release with one column missed in one scan.
+func TestEveryColumnHasAField(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	tables := map[string]reflect.Type{
+		"sites":              typeFor[model.Site](),
+		"rooms":              typeFor[model.Room](),
+		"room_objects":       typeFor[model.RoomObject](),
+		"racks":              typeFor[model.Rack](),
+		"device_roles":       typeFor[model.DeviceRole](),
+		"devices":            typeFor[model.Device](),
+		"cables":             typeFor[model.Cable](),
+		"prefixes":           typeFor[model.Prefix](),
+		"ip_reservations":    typeFor[model.IPReservation](),
+		"jobs":               typeFor[model.Job](),
+		"runs":               typeFor[model.Run](),
+		"facts":              typeFor[model.Fact](),
+		"fact_changes":       typeFor[model.FactChange](),
+		"fact_missing":       typeFor[model.FactMissing](),
+		"audit":              typeFor[model.AuditEntry](),
+		"users":              typeFor[model.User](),
+		"host_keys":          typeFor[model.HostKey](),
+		"tls_pins":           typeFor[model.TLSPin](),
+		"credential_rules":   typeFor[model.CredentialRule](),
+		"sessions":           typeFor[Session](),
+		"drift_items":        typeFor[model.DriftItem](),
+		"observed_addresses": typeFor[model.ObservedAddress](),
+		"observed_neighbors": typeFor[model.ObservedNeighbor](),
+	}
+	// Tables whose columns are written by hand-made queries, each listed with why.
+	handMade := map[string]string{
+		"meta":               "key and value only",
+		"tokens":             "read by tokenQuery, written by CreateToken",
+		"credentials":        "the secret never goes into a type that the API could send",
+		"access_paths":       "read through model.AccessPath, hops are a table of their own",
+		"access_path_hops":   "read by fillAccessPaths, written by writeHops",
+		"device_credentials": "read by ResolveCredentials, written by SetDeviceCredential",
+		"cable_ends":         "read by fillCables, written by writeEnds",
+		"raw_outputs":        "gzip'ed blobs, read by RawOutput",
+		"settings":           "key and JSON value only",
+	}
+	rows, err := s.Read().QueryContext(ctx, "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all []string
+	for rows.Next() {
+		var n string
+		rows.Scan(&n)
+		all = append(all, n)
+	}
+	rows.Close()
+	for _, table := range all {
+		typ, ok := tables[table]
+		if !ok {
+			if _, ok := handMade[table]; !ok {
+				t.Errorf("table %s has no type and is not listed as hand-made", table)
+			}
+			continue
+		}
+		var cols []string
+		rows, err := s.Read().QueryContext(ctx, "SELECT name FROM pragma_table_info(?)", table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var c string
+			rows.Scan(&c)
+			cols = append(cols, c)
+		}
+		rows.Close()
+		var fields []string
+		for _, c := range columnsOf(typ) {
+			fields = append(fields, c.name)
+		}
+		for _, c := range cols {
+			if !slices.Contains(fields, c) {
+				t.Errorf("%s.%s has no field in %s", table, c, typ)
+			}
+		}
+		for _, f := range fields {
+			if !slices.Contains(cols, f) {
+				t.Errorf("%s has field %s with no column in %s", typ, f, table)
+			}
+		}
+	}
+	// The columns of the hand-made credentials query are checked by reading one row.
+	if _, err := s.ListCredentials(ctx, s.Read()); err != nil {
+		t.Errorf("credentials: %v", err)
+	}
+}
+
+// TestNoDefaultOnTimes: a time column with a default fills in "now" where the truth is "not
+// yet"; the earlier tool revoked every new token that way.
+func TestNoDefaultOnTimes(t *testing.T) {
+	s := open(t)
+	rows, err := s.Read().Query(`SELECT m.name, p.name, ifnull(p.dflt_value, '') FROM sqlite_schema m, pragma_table_info(m.name) p
+		WHERE m.type = 'table' AND (p.name LIKE '%\_at' ESCAPE '\' OR p.name IN ('at', 'since'))`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		var table, col, def string
+		rows.Scan(&table, &col, &def)
+		n++
+		if def != "" {
+			t.Errorf("%s.%s has default %s", table, col, def)
+		}
+	}
+	if n < 20 {
+		t.Errorf("only %d time columns looked at; the query is wrong", n)
+	}
+}
+
+// fixture makes a site, a room and a 42U rack.
+func fixture(t *testing.T, s *Store) (site, room, rack int64) {
+	t.Helper()
+	ctx := context.Background()
+	write(t, s, func(tx *sql.Tx) (err error) {
+		if site, err = s.CreateSite(ctx, tx, &model.SiteInput{Name: "Main"}); err != nil {
+			return err
+		}
+		if room, err = s.CreateRoom(ctx, tx, &model.RoomInput{SiteID: site, Name: "Hall A", WidthMM: 12000, DepthMM: 9000, TileMM: 600}); err != nil {
+			return err
+		}
+		rack, err = s.CreateRack(ctx, tx, &model.RackInput{RoomID: room, Name: "A01", WidthMM: 600, DepthMM: 1200, HeightU: 42, Status: "active", Tags: model.Tags{}})
+		return err
+	})
+	return
+}
+
+// device is a device input with the defaults the API fills in.
+func device(name string) model.DeviceInput {
+	return model.DeviceInput{Name: name, Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bay: "full",
+		SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin", CollectEnabled: true, Tags: model.Tags{}}
+}
+
+func TestVersionConflict(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	site, _, _ := fixture(t, s)
+	write(t, s, func(tx *sql.Tx) error {
+		return s.UpdateSite(ctx, tx, site, 1, &model.SiteInput{Name: "Main", Description: "first"})
+	})
+	// A change made from version 1, which is gone: refused, with the row as it is now.
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		return s.UpdateSite(ctx, tx, site, 1, &model.SiteInput{Name: "Main", Description: "second"})
+	})
+	var ve *VersionError
+	if !errors.As(err, &ve) {
+		t.Fatalf("want a version error, got %v", err)
+	}
+	if cur := ve.Current.(*model.Site); cur.Version != 2 || cur.Description != "first" {
+		t.Fatalf("current is %+v", cur)
+	}
+	// A thing that is not there is not found, not a conflict.
+	err = s.Write(ctx, func(tx *sql.Tx) error { return s.UpdateSite(ctx, tx, 999, 1, &model.SiteInput{Name: "x"}) })
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("want not found, got %v", err)
+	}
+}
+
+// TestConcurrentWritersOneWins: many writers change the same row from the same version at once;
+// exactly one may win, and the database must not lock up (the earlier tool stopped every request
+// when twenty placements came in at once).
+func TestConcurrentWritersOneWins(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	site, _, _ := fixture(t, s)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	wins, conflicts := 0, 0
+	for i := range 40 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			err := s.Write(ctx, func(tx *sql.Tx) error {
+				return s.UpdateSite(ctx, tx, site, 1, &model.SiteInput{Name: "Main", Description: strings.Repeat("x", i)})
+			})
+			mu.Lock()
+			defer mu.Unlock()
+			var ve *VersionError
+			switch {
+			case err == nil:
+				wins++
+			case errors.As(err, &ve):
+				conflicts++
+			default:
+				t.Errorf("writer %d: %v", i, err)
+			}
+		}()
+	}
+	wg.Wait()
+	if wins != 1 || conflicts != 39 {
+		t.Fatalf("%d wins and %d conflicts", wins, conflicts)
+	}
+}
+
+func TestPlacement(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, _, rack := fixture(t, s)
+	place := func(name string, pos, h int64, face string, full bool, bay string, force bool) error {
+		in := device(name)
+		in.RackID, in.PositionU, in.HeightU, in.Face, in.FullDepth, in.Bay = &rack, &pos, h, face, full, bay
+		return s.Write(ctx, func(tx *sql.Tx) error { _, err := s.CreateDevice(ctx, tx, &in, force); return err })
+	}
+	if err := place("big", 10, 4, "front", true, "full", false); err != nil {
+		t.Fatal(err)
+	}
+	// Inside the big one's units: refused, naming it. The earlier tool drew such a device
+	// nowhere.
+	err := place("small", 12, 1, "front", true, "full", false)
+	var fe *FieldError
+	if !errors.As(err, &fe) || fe.Code != "overlap" || len(fe.Blockers) != 1 || fe.Blockers[0].Name != "big" {
+		t.Fatalf("overlap: %v", err)
+	}
+	// Forced in: allowed, both are kept.
+	if err := place("small", 12, 1, "front", true, "full", true); err != nil {
+		t.Fatal(err)
+	}
+	// Half-depth on the rear does not touch a half-depth on the front.
+	if err := place("front-half", 20, 1, "front", false, "full", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := place("rear-half", 20, 1, "rear", false, "full", false); err != nil {
+		t.Fatal(err)
+	}
+	// Left and right bays share a unit.
+	if err := place("left", 30, 1, "front", true, "left", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := place("right", 30, 1, "front", true, "right", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := place("full", 30, 1, "front", true, "full", false); err == nil {
+		t.Fatal("a full-width device went into a unit with two half-width ones")
+	}
+	// Above the top of the rack: refused even when forced.
+	err = place("tall", 41, 3, "front", true, "full", true)
+	if !errors.As(err, &fe) || fe.Code != "out_of_rack" {
+		t.Fatalf("out of rack: %v", err)
+	}
+	// A rack cannot shrink below its devices.
+	err = s.Write(ctx, func(tx *sql.Tx) error {
+		r, _ := s.GetRack(ctx, tx, rack)
+		in := r.RackInput
+		in.HeightU = 20
+		return s.UpdateRack(ctx, tx, rack, r.Version, &in)
+	})
+	if !errors.As(err, &fe) || fe.Code != "too_short" {
+		t.Fatalf("shrinking: %v", err)
+	}
+	r, _ := s.GetRack(ctx, s.Read(), rack)
+	// big 10-13 (4), small 12 (inside it), 20 (both faces), 30 (both bays): 4 + 1 + 1 = 6 units,
+	// taken by big, small, front-half, rear-half, left and right; full and tall were refused.
+	if r.UsedU != 6 || r.Devices != 6 {
+		t.Fatalf("used %d units by %d devices", r.UsedU, r.Devices)
+	}
+}
+
+func TestDeleteGuards(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	site, room, rack := fixture(t, s)
+	in := device("node1")
+	in.RackID = &rack
+	write(t, s, func(tx *sql.Tx) error { _, err := s.CreateDevice(ctx, tx, &in, false); return err })
+	var iu *InUseError
+	for name, del := range map[string]func(tx *sql.Tx) error{
+		"site": func(tx *sql.Tx) error { return s.DeleteSite(ctx, tx, site, 1) },
+		"room": func(tx *sql.Tx) error { return s.DeleteRoom(ctx, tx, room, 1) },
+		"rack": func(tx *sql.Tx) error { return s.DeleteRack(ctx, tx, rack, 1) },
+	} {
+		if err := s.Write(ctx, del); !errors.As(err, &iu) || len(iu.Blockers) == 0 {
+			t.Errorf("deleting the %s with things in it: %v", name, err)
+		}
+	}
+}
+
+func TestCablesAndDeviceDelete(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	var a, b int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		ia, ib := device("a"), device("b")
+		if a, err = s.CreateDevice(ctx, tx, &ia, false); err != nil {
+			return err
+		}
+		b, err = s.CreateDevice(ctx, tx, &ib, false)
+		return err
+	})
+	cable := model.CableInput{Kind: "copper", Status: "connected", A: model.CableEnd{DeviceID: a, Port: "eno1"}, B: model.CableEnd{DeviceID: b, Port: "eno1"}}
+	write(t, s, func(tx *sql.Tx) error { _, err := s.CreateCable(ctx, tx, &cable); return err })
+	// The same port again: refused, naming the cable in it.
+	again := model.CableInput{Kind: "copper", Status: "connected", A: model.CableEnd{DeviceID: a, Port: "eno1"}, B: model.CableEnd{DeviceID: b, Port: "eno2"}}
+	err := s.Write(ctx, func(tx *sql.Tx) error { _, err := s.CreateCable(ctx, tx, &again); return err })
+	var fe *FieldError
+	if !errors.As(err, &fe) || fe.Code != "taken" || fe.Field != "a.port" {
+		t.Fatalf("second cable in a port: %v", err)
+	}
+	// A device with a cable is not deleted without saying so.
+	err = s.Write(ctx, func(tx *sql.Tx) error { return s.DeleteDevice(ctx, tx, a, 1, false) })
+	var iu *InUseError
+	if !errors.As(err, &iu) || len(iu.Blockers) != 1 {
+		t.Fatalf("delete with a cable: %v", err)
+	}
+	write(t, s, func(tx *sql.Tx) error { return s.DeleteDevice(ctx, tx, a, 1, true) })
+	cables, total, err := s.ListCables(ctx, s.Read(), CableFilter{})
+	if err != nil || total != 0 || len(cables) != 0 {
+		t.Fatalf("cables left: %d, %v", total, err)
+	}
+}
+
+func TestResolveCredentials(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, room, rack := fixture(t, s)
+	var dev, shared, own, gpu int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		if shared, err = s.CreateCredential(ctx, tx, &model.CredentialInput{Name: "shared", Kind: "ssh_password", Sudo: "none"}); err != nil {
+			return err
+		}
+		if own, err = s.CreateCredential(ctx, tx, &model.CredentialInput{Name: "own", Kind: "ssh_password", Sudo: "none"}); err != nil {
+			return err
+		}
+		if gpu, err = s.CreateCredential(ctx, tx, &model.CredentialInput{Name: "gpu", Kind: "bmc", Sudo: "none"}); err != nil {
+			return err
+		}
+		in := device("gpu01")
+		in.RackID = &rack
+		in.HostIP = ptr("10.1.2.3")
+		in.BMCAddress = ptr("10.9.2.3")
+		in.Tags = model.Tags{"gpu"}
+		if dev, err = s.CreateDevice(ctx, tx, &in, false); err != nil {
+			return err
+		}
+		for _, r := range []model.CredentialRuleInput{
+			{CredentialID: shared, Purpose: "ssh", Match: "all", Priority: 0},
+			{CredentialID: gpu, Purpose: "bmc", Match: "tag", Value: "gpu", Priority: 5},
+			{CredentialID: shared, Purpose: "bmc", Match: "cidr", Value: "10.9.0.0/16", Priority: 1},
+			{CredentialID: shared, Purpose: "snmp", Match: "room", Value: itoa(int(room)), Priority: 0},
+		} {
+			if _, err := s.CreateCredentialRule(ctx, tx, &r); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	got, err := s.ResolveCredentials(ctx, s.Read(), dev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["ssh"].CredentialID != shared || got["ssh"].Via != "rule" {
+		t.Errorf("ssh: %+v", got["ssh"])
+	}
+	// The tag rule has the higher priority than the network rule.
+	if got["bmc"].CredentialID != gpu {
+		t.Errorf("bmc: %+v", got["bmc"])
+	}
+	if got["snmp"].CredentialID != shared {
+		t.Errorf("snmp by room: %+v", got["snmp"])
+	}
+	// The device's own choice wins over every rule.
+	write(t, s, func(tx *sql.Tx) error { return s.SetDeviceCredential(ctx, tx, dev, "ssh", own) })
+	got, _ = s.ResolveCredentials(ctx, s.Read(), dev)
+	if got["ssh"].CredentialID != own || got["ssh"].Via != "device" {
+		t.Errorf("own ssh: %+v", got["ssh"])
+	}
+	// A credential in use is not deleted.
+	err = s.Write(ctx, func(tx *sql.Tx) error { return s.DeleteCredential(ctx, tx, own, 1) })
+	var iu *InUseError
+	if !errors.As(err, &iu) {
+		t.Errorf("deleting a credential in use: %v", err)
+	}
+}
+
+func TestObservationHistoryAndDrift(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	in := device("node1")
+	in.HostIP = ptr("10.0.0.5")
+	in.RecordedSerial = "ABC123"
+	var dev int64
+	write(t, s, func(tx *sql.Tx) (err error) { dev, err = s.CreateDevice(ctx, tx, &in, false); return })
+	run := func(facts map[string]any, missing map[string]string, partial bool) {
+		t.Helper()
+		write(t, s, func(tx *sql.Tx) error {
+			id, err := s.StartRun(ctx, tx, dev, "ssh", nil)
+			if err != nil {
+				return err
+			}
+			obs := &Observation{Facts: facts, Missing: missing, Partial: partial,
+				Owned:     func(k string) bool { return !strings.HasPrefix(k, "bmc.") },
+				Addresses: []model.ObservedAddress{{Interface: "eno1", Address: "10.0.0.5/24", MAC: "AA:BB:CC:00:00:01"}}}
+			outcome := "ok"
+			if partial {
+				outcome = "partial"
+			}
+			return s.FinishRun(ctx, tx, id, dev, "ssh", obs, outcome, "", "", 10)
+		})
+	}
+	run(map[string]any{"os.hostname": "node1", "system.serial": "ABC123", "disks": []any{"sda"}, "bad": "x\xffy"}, nil, false)
+	run(map[string]any{"os.hostname": "node1", "system.serial": "XYZ999"}, map[string]string{"memory.dimms": "needs_root"}, false)
+	facts, _ := s.ListFacts(ctx, s.Read(), dev)
+	keys := []string{}
+	for _, f := range facts {
+		keys = append(keys, f.Key)
+		if f.Key == "bad" {
+			t.Error("a fact the full run did not report stayed")
+		}
+	}
+	if !slices.Equal(keys, []string{"os.hostname", "system.serial"}) {
+		t.Errorf("facts after the second run: %v", keys)
+	}
+	changes, _ := s.ListFactChanges(ctx, s.Read(), dev, 0, 0)
+	// First run: 4 new facts. Second: serial changed, disks and bad gone. The unchanged
+	// hostname is not history.
+	if len(changes) != 7 {
+		for _, c := range changes {
+			t.Logf("%s %s -> %s", c.Key, c.OldValue, c.NewValue)
+		}
+		t.Errorf("%d changes", len(changes))
+	}
+	missing, _ := s.ListMissing(ctx, s.Read(), dev)
+	if len(missing) != 1 || missing[0].Reason != "needs_root" {
+		t.Errorf("missing: %+v", missing)
+	}
+	// The serial disagrees with the record now.
+	items, _ := s.ListDrift(ctx, s.Read(), dev)
+	if len(items) != 1 || items[0].Field != "serial" || items[0].Observed != "XYZ999" {
+		t.Errorf("drift: %+v", items)
+	}
+	d, _ := s.GetDevice(ctx, s.Read(), dev)
+	if d.DriftCount != 1 || d.Observed.Hostname != "node1" || d.Observed.LastSSH != "ok" {
+		t.Errorf("glance: %+v, drift %d", d.Observed, d.DriftCount)
+	}
+	// A partial run keeps what it did not see.
+	run(map[string]any{"os.hostname": "node1"}, nil, true)
+	facts, _ = s.ListFacts(ctx, s.Read(), dev)
+	if len(facts) != 2 {
+		t.Errorf("a partial run dropped facts: %d left", len(facts))
+	}
+	// Fixing the record clears the drift.
+	write(t, s, func(tx *sql.Tx) error {
+		cur, _ := s.GetDevice(ctx, tx, dev)
+		in := cur.DeviceInput
+		in.RecordedSerial = "xyz-999"
+		return s.UpdateDevice(ctx, tx, dev, cur.Version, &in, false)
+	})
+	if items, _ := s.ListDrift(ctx, s.Read(), dev); len(items) != 0 {
+		t.Errorf("drift after fixing the record: %+v", items)
+	}
+	// Searching finds the device by the MAC collection saw, in any case.
+	found, total, err := s.ListDevices(ctx, s.Read(), DeviceFilter{Q: "aa:bb:cc"})
+	if err != nil || total != 1 || found[0].ID != dev {
+		t.Errorf("search by MAC: %d, %v", total, err)
+	}
+}
+
+func TestInterruptedJobs(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	var job int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		job, err = s.CreateJob(ctx, tx, "collect", nil, "test", 3, map[string]any{})
+		if err != nil {
+			return err
+		}
+		return s.StartJob(ctx, tx, job)
+	})
+	write(t, s, func(tx *sql.Tx) error { _, err := s.InterruptJobs(ctx, tx); return err })
+	j, _ := s.GetJob(ctx, s.Read(), job)
+	if j.State != "interrupted" || j.FinishedAt == nil {
+		t.Fatalf("job after a restart: %+v", j)
+	}
+}
+
+func TestPrefixUse(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	write(t, s, func(tx *sql.Tx) error {
+		if _, err := s.CreatePrefix(ctx, tx, &model.PrefixInput{CIDR: "10.0.0.7/24"}); err != nil {
+			return err
+		}
+		if _, err := s.CreatePrefix(ctx, tx, &model.PrefixInput{CIDR: "10.0.10.0/24"}); err != nil {
+			return err
+		}
+		if _, err := s.CreatePrefix(ctx, tx, &model.PrefixInput{CIDR: "10.0.2.0/24"}); err != nil {
+			return err
+		}
+		in := device("n")
+		in.HostIP, in.BMCAddress = ptr("10.0.0.5"), ptr("https://10.0.2.9:8443")
+		_, err := s.CreateDevice(ctx, tx, &in, false)
+		return err
+	})
+	ps, err := s.ListPrefixes(ctx, s.Read())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Sorted by address, not by text; canonical; counted.
+	if ps[0].CIDR != "10.0.0.0/24" || ps[1].CIDR != "10.0.2.0/24" || ps[2].CIDR != "10.0.10.0/24" {
+		t.Fatalf("order: %s %s %s", ps[0].CIDR, ps[1].CIDR, ps[2].CIDR)
+	}
+	if ps[0].Used != 1 || ps[1].Used != 1 || ps[0].Size != 256 {
+		t.Fatalf("use: %d %d size %d", ps[0].Used, ps[1].Used, ps[0].Size)
+	}
+}

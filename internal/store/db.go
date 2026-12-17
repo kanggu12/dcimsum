@@ -1,0 +1,126 @@
+// Package store keeps dcimsum's data in one SQLite file.
+//
+// There is one connection that writes and a pool that reads. SQLite lets one writer in at a time
+// anyway; with one writing connection a write waits its turn in Go instead of failing with "the
+// database is locked", and reads go on beside it (WAL). Every write is a transaction that starts
+// with BEGIN IMMEDIATE, so two of them can never both read a version and then both write.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+
+	_ "modernc.org/sqlite" // registers the "sqlite" driver: SQLite in Go, no C compiler needed
+)
+
+// querier is what both the read pool and a write transaction can do, so that a function that
+// reads can be called from inside a write and sees what the write has done so far.
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// Store is the database.
+type Store struct {
+	path string
+	w    *sql.DB
+	r    *sql.DB
+}
+
+// dsn is the address of the database file with the settings every connection needs.
+func dsn(path string, readOnly bool) string {
+	q := url.Values{}
+	// Foreign keys are off in SQLite unless each connection turns them on.
+	q.Add("_pragma", "foreign_keys(1)")
+	// WAL lets reads go on while a write is in progress.
+	q.Add("_pragma", "journal_mode(WAL)")
+	// NORMAL in WAL mode loses at most the last commits on a power cut, never the file.
+	q.Add("_pragma", "synchronous(NORMAL)")
+	// A connection that finds the file locked (a backup reading it) waits instead of failing.
+	q.Add("_pragma", "busy_timeout(10000)")
+	if readOnly {
+		// The read pool cannot write by mistake.
+		q.Add("_pragma", "query_only(1)")
+	} else {
+		// BEGIN IMMEDIATE: the write lock is taken when the transaction starts, not at its first
+		// write, so a transaction that reads and then writes cannot lose the lock half way.
+		q.Add("_txlock", "immediate")
+	}
+	return "file:" + filepath.ToSlash(path) + "?" + q.Encode()
+}
+
+// Open opens the database at path, makes it if it is not there, and brings its schema up to
+// date.
+func Open(ctx context.Context, path string) (*Store, error) {
+	// The folder holds the database and the secret key; others on the machine should not read it.
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	w, err := sql.Open("sqlite", dsn(path, false))
+	if err != nil {
+		return nil, err
+	}
+	// One writer: see the package comment.
+	w.SetMaxOpenConns(1)
+	// Keep it open: a new connection would have to set every pragma again.
+	w.SetMaxIdleConns(1)
+	w.SetConnMaxLifetime(0)
+	s := &Store{path: path, w: w}
+	if err := s.migrate(ctx); err != nil {
+		w.Close()
+		return nil, fmt.Errorf("bringing the database up to date: %w", err)
+	}
+	// The read pool is opened after the schema exists: a read connection cannot make it.
+	r, err := sql.Open("sqlite", dsn(path, true))
+	if err != nil {
+		w.Close()
+		return nil, err
+	}
+	// More readers than cores gains nothing; at least four so a slow page does not stall others.
+	r.SetMaxOpenConns(max(4, runtime.NumCPU()))
+	r.SetMaxIdleConns(max(4, runtime.NumCPU()))
+	s.r = r
+	return s, nil
+}
+
+// Close closes both pools.
+func (s *Store) Close() error {
+	return errors.Join(s.r.Close(), s.w.Close())
+}
+
+// Path is the database file.
+func (s *Store) Path() string { return s.path }
+
+// Write runs fn in one transaction. It commits when fn returns nil and rolls back otherwise.
+func (s *Store) Write(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	tx, err := s.w.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	// Rollback after Commit does nothing; after an error or a panic it undoes the work.
+	defer tx.Rollback()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Read is the pool for reads outside a write.
+func (s *Store) Read() *sql.DB { return s.r }
+
+// Writable tells whether a write can go through now: the health check asks, so that a database
+// that cannot be written (a full disk) shows as a fault, not as a server that answers "ok".
+func (s *Store) Writable(ctx context.Context) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO meta (key, value) VALUES ('health_probe', strftime('%s','now'))
+			ON CONFLICT (key) DO UPDATE SET value = excluded.value`)
+		return err
+	})
+}

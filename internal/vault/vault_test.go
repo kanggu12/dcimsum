@@ -1,0 +1,79 @@
+package vault
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestSealOpen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "secret.key")
+	v, err := Load(path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The key file is only for this user.
+	if st, err := os.Stat(path); err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("key file mode %v, %v", st.Mode().Perm(), err)
+	}
+	sealed, err := v.Seal(7, []byte("hunter2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(sealed, []byte("hunter2")) {
+		t.Fatal("the secret is readable in what was sealed")
+	}
+	got, err := v.Open(7, sealed)
+	if err != nil || string(got) != "hunter2" {
+		t.Fatalf("open: %q, %v", got, err)
+	}
+	// Moved to another credential's row, it does not open.
+	if _, err := v.Open(8, sealed); !errors.Is(err, ErrKeyMismatch) {
+		t.Fatalf("opened for another id: %v", err)
+	}
+	// The same key file loads again and opens it.
+	v2, err := Load(path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := v2.Open(7, sealed); err != nil || string(got) != "hunter2" {
+		t.Fatalf("reloaded: %q, %v", got, err)
+	}
+	// Another key does not.
+	other, err := Load(filepath.Join(t.TempDir(), "other.key"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.Open(7, sealed); !errors.Is(err, ErrKeyMismatch) {
+		t.Fatalf("another key opened it: %v", err)
+	}
+}
+
+func TestBrokenKeyFileIsNotReplaced(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "secret.key")
+	if err := os.WriteFile(path, []byte("not a key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path, ""); err == nil {
+		t.Fatal("a broken key file was accepted")
+	}
+	b, _ := os.ReadFile(path)
+	if string(b) != "not a key" {
+		t.Fatal("the broken key file was replaced, losing whatever it was")
+	}
+}
+
+func TestKeyFromEnvironment(t *testing.T) {
+	if _, err := Load("", "short"); err == nil {
+		t.Fatal("a bad key from the environment was accepted")
+	}
+	v, err := Load("", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.Seal(1, []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+}

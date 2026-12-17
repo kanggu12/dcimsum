@@ -1,0 +1,469 @@
+-- The first schema. Later changes come as new numbered files; this one is never edited once
+-- released, so that a database made by any release can be brought up to date step by step.
+--
+-- Times are whole milliseconds since 1970 in UTC, as INTEGER: they sort and compare as numbers
+-- in every query, and there is no text format to get wrong. No time column has a default: a
+-- default fills in "now" where the truth is "not yet" (a token that was never used, a run that
+-- has not finished).
+--
+-- Tables are STRICT so that a value of the wrong type is refused instead of kept as text.
+
+-- Facts about this database itself: the setup state and the id of this installation.
+CREATE TABLE meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+) STRICT;
+
+-- People who sign in. The role decides what they may do; a token never gets more than it.
+CREATE TABLE users (
+  id            INTEGER PRIMARY KEY,
+  username      TEXT    NOT NULL COLLATE NOCASE UNIQUE,
+  display_name  TEXT    NOT NULL DEFAULT '',
+  password_hash TEXT    NOT NULL,
+  role          TEXT    NOT NULL CHECK (role IN ('viewer', 'operator', 'admin')),
+  locale        TEXT    NOT NULL DEFAULT '',
+  theme         TEXT    NOT NULL DEFAULT '' CHECK (theme IN ('', 'light', 'dark')),
+  disabled      INTEGER NOT NULL DEFAULT 0 CHECK (disabled IN (0, 1)),
+  version       INTEGER NOT NULL DEFAULT 1,
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL,
+  last_login_at INTEGER
+) STRICT;
+
+-- Browser sessions. Only a hash of the cookie is kept, so a copy of the database signs nobody in.
+CREATE TABLE sessions (
+  token_hash   TEXT    PRIMARY KEY,
+  user_id      INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  csrf         TEXT    NOT NULL,
+  created_at   INTEGER NOT NULL,
+  last_seen_at INTEGER NOT NULL,
+  expires_at   INTEGER NOT NULL,
+  ip           TEXT    NOT NULL DEFAULT '',
+  user_agent   TEXT    NOT NULL DEFAULT ''
+) STRICT;
+CREATE INDEX sessions_user ON sessions (user_id);
+
+-- Tokens for scripts and the command line. The prefix finds the row, the hash proves the secret.
+CREATE TABLE tokens (
+  id           INTEGER PRIMARY KEY,
+  user_id      INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  name         TEXT    NOT NULL,
+  prefix       TEXT    NOT NULL UNIQUE,
+  secret_hash  TEXT    NOT NULL,
+  scope        TEXT    NOT NULL CHECK (scope IN ('viewer', 'operator', 'admin')),
+  created_at   INTEGER NOT NULL,
+  last_used_at INTEGER,
+  expires_at   INTEGER,
+  revoked_at   INTEGER
+) STRICT;
+CREATE INDEX tokens_user ON tokens (user_id);
+
+-- Where things are: a site has server rooms, a room has racks and other floor objects.
+CREATE TABLE sites (
+  id          INTEGER PRIMARY KEY,
+  name        TEXT    NOT NULL COLLATE NOCASE UNIQUE,
+  description TEXT    NOT NULL DEFAULT '',
+  version     INTEGER NOT NULL DEFAULT 1,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE rooms (
+  id          INTEGER PRIMARY KEY,
+  site_id     INTEGER NOT NULL REFERENCES sites (id) ON DELETE RESTRICT,
+  name        TEXT    NOT NULL COLLATE NOCASE,
+  -- The floor in millimetres, and the raised-floor tile the plan's grid is drawn in.
+  width_mm    INTEGER NOT NULL CHECK (width_mm BETWEEN 1000 AND 1000000),
+  depth_mm    INTEGER NOT NULL CHECK (depth_mm BETWEEN 1000 AND 1000000),
+  tile_mm     INTEGER NOT NULL DEFAULT 600 CHECK (tile_mm BETWEEN 100 AND 5000),
+  description TEXT    NOT NULL DEFAULT '',
+  version     INTEGER NOT NULL DEFAULT 1,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  UNIQUE (site_id, name)
+) STRICT;
+
+-- What else stands on a floor: cooling units, UPS, doors, columns, walls, aisle zones, labels.
+CREATE TABLE room_objects (
+  id         INTEGER PRIMARY KEY,
+  room_id    INTEGER NOT NULL REFERENCES rooms (id) ON DELETE CASCADE,
+  kind       TEXT    NOT NULL CHECK (kind IN ('cooling', 'ups', 'door', 'column', 'wall', 'zone', 'label', 'other')),
+  label      TEXT    NOT NULL DEFAULT '',
+  x_mm       INTEGER NOT NULL,
+  y_mm       INTEGER NOT NULL,
+  w_mm       INTEGER NOT NULL CHECK (w_mm > 0),
+  d_mm       INTEGER NOT NULL CHECK (d_mm > 0),
+  rotation   INTEGER NOT NULL DEFAULT 0 CHECK (rotation IN (0, 90, 180, 270)),
+  version    INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX room_objects_room ON room_objects (room_id);
+
+-- Racks stand on a floor at a place in millimetres, with the front facing the way rotation says
+-- (0 = the front faces down the plan, to larger y).
+CREATE TABLE racks (
+  id             INTEGER PRIMARY KEY,
+  room_id        INTEGER NOT NULL REFERENCES rooms (id) ON DELETE RESTRICT,
+  name           TEXT    NOT NULL COLLATE NOCASE,
+  row_label      TEXT    NOT NULL DEFAULT '',
+  x_mm           INTEGER NOT NULL,
+  y_mm           INTEGER NOT NULL,
+  rotation       INTEGER NOT NULL DEFAULT 0 CHECK (rotation IN (0, 90, 180, 270)),
+  width_mm       INTEGER NOT NULL DEFAULT 600 CHECK (width_mm BETWEEN 100 AND 3000),
+  depth_mm       INTEGER NOT NULL DEFAULT 1200 CHECK (depth_mm BETWEEN 100 AND 3000),
+  height_u       INTEGER NOT NULL DEFAULT 42 CHECK (height_u BETWEEN 1 AND 100),
+  status         TEXT    NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'planned', 'staged', 'offline', 'decommissioning', 'failed')),
+  power_budget_w INTEGER CHECK (power_budget_w IS NULL OR power_budget_w >= 0),
+  description    TEXT    NOT NULL DEFAULT '',
+  tags           TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(tags) AND json_type(tags) = 'array'),
+  version        INTEGER NOT NULL DEFAULT 1,
+  created_at     INTEGER NOT NULL,
+  updated_at     INTEGER NOT NULL,
+  UNIQUE (room_id, name)
+) STRICT;
+
+-- What a device is for, in the words of the people who run it: "GPU node", "login node".
+CREATE TABLE device_roles (
+  id          INTEGER PRIMARY KEY,
+  name        TEXT    NOT NULL COLLATE NOCASE UNIQUE,
+  color       TEXT    NOT NULL DEFAULT '',
+  description TEXT    NOT NULL DEFAULT '',
+  version     INTEGER NOT NULL DEFAULT 1,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+) STRICT;
+
+-- How to reach a device that is not reachable straight from this server: hosts to go through,
+-- in order. Each hop signs in with a credential from the vault.
+CREATE TABLE access_paths (
+  id          INTEGER PRIMARY KEY,
+  name        TEXT    NOT NULL COLLATE NOCASE UNIQUE,
+  description TEXT    NOT NULL DEFAULT '',
+  version     INTEGER NOT NULL DEFAULT 1,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+) STRICT;
+
+-- Secrets for SSH, BMCs and SNMP. The secret is sealed with the key in the data folder; the
+-- database alone does not open it.
+CREATE TABLE credentials (
+  id           INTEGER PRIMARY KEY,
+  name         TEXT    NOT NULL COLLATE NOCASE UNIQUE,
+  kind         TEXT    NOT NULL CHECK (kind IN ('ssh_password', 'ssh_key', 'bmc', 'snmp_v2c', 'snmp_v3')),
+  username     TEXT    NOT NULL DEFAULT '',
+  secret       BLOB    NOT NULL,
+  -- How sudo works with this account on a target: not at all, without a password, or with the
+  -- account's own password.
+  sudo         TEXT    NOT NULL DEFAULT 'none' CHECK (sudo IN ('none', 'nopasswd', 'password')),
+  description  TEXT    NOT NULL DEFAULT '',
+  version      INTEGER NOT NULL DEFAULT 1,
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL,
+  last_used_at INTEGER
+) STRICT;
+
+CREATE TABLE access_path_hops (
+  path_id       INTEGER NOT NULL REFERENCES access_paths (id) ON DELETE CASCADE,
+  seq           INTEGER NOT NULL CHECK (seq >= 0),
+  host          TEXT    NOT NULL,
+  port          INTEGER NOT NULL DEFAULT 22 CHECK (port BETWEEN 1 AND 65535),
+  credential_id INTEGER NOT NULL REFERENCES credentials (id) ON DELETE RESTRICT,
+  PRIMARY KEY (path_id, seq)
+) STRICT;
+CREATE INDEX access_path_hops_credential ON access_path_hops (credential_id);
+
+CREATE TABLE devices (
+  id                    INTEGER PRIMARY KEY,
+  name                  TEXT    NOT NULL COLLATE NOCASE UNIQUE,
+  kind                  TEXT    NOT NULL CHECK (kind IN ('server', 'switch', 'storage', 'pdu', 'patch_panel', 'other')),
+  role_id               INTEGER REFERENCES device_roles (id) ON DELETE RESTRICT,
+  status                TEXT    NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'planned', 'staged', 'offline', 'decommissioning', 'failed')),
+  -- Where it is mounted. position_u is the lowest unit it takes, as NetBox counts.
+  rack_id               INTEGER REFERENCES racks (id) ON DELETE RESTRICT,
+  position_u            INTEGER CHECK (position_u IS NULL OR position_u >= 1),
+  height_u              INTEGER NOT NULL DEFAULT 1 CHECK (height_u BETWEEN 0 AND 100),
+  face                  TEXT    NOT NULL DEFAULT 'front' CHECK (face IN ('front', 'rear')),
+  full_depth            INTEGER NOT NULL DEFAULT 1 CHECK (full_depth IN (0, 1)),
+  bay                   TEXT    NOT NULL DEFAULT 'full' CHECK (bay IN ('full', 'left', 'right')),
+  -- How to reach it: the first address cannot be found out by collection, so a person gives it.
+  host_ip               TEXT,
+  ssh_port              INTEGER NOT NULL DEFAULT 22 CHECK (ssh_port BETWEEN 1 AND 65535),
+  access_path_id        INTEGER REFERENCES access_paths (id) ON DELETE RESTRICT,
+  bmc_address           TEXT,
+  bmc_protocol          TEXT    NOT NULL DEFAULT 'auto' CHECK (bmc_protocol IN ('auto', 'redfish', 'ipmi', 'none')),
+  -- How a BMC's HTTPS certificate is trusted: the first one seen is kept (pin), the system's
+  -- authorities check it (verify), or it is not checked at all (insecure, said per device).
+  bmc_tls               TEXT    NOT NULL DEFAULT 'pin' CHECK (bmc_tls IN ('pin', 'verify', 'insecure')),
+  bmc_access_path_id    INTEGER REFERENCES access_paths (id) ON DELETE RESTRICT,
+  -- What a person (or an import) says the device is. Collection keeps its own values in facts,
+  -- and the two are compared, never merged.
+  recorded_hostname     TEXT    NOT NULL DEFAULT '',
+  recorded_manufacturer TEXT    NOT NULL DEFAULT '',
+  recorded_model        TEXT    NOT NULL DEFAULT '',
+  recorded_serial       TEXT    NOT NULL DEFAULT '',
+  asset_tag             TEXT    NOT NULL DEFAULT '',
+  description           TEXT    NOT NULL DEFAULT '',
+  tags                  TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(tags) AND json_type(tags) = 'array'),
+  collect_enabled       INTEGER NOT NULL DEFAULT 1 CHECK (collect_enabled IN (0, 1)),
+  collect_interval_min  INTEGER CHECK (collect_interval_min IS NULL OR collect_interval_min >= 5),
+  version               INTEGER NOT NULL DEFAULT 1,
+  created_at            INTEGER NOT NULL,
+  updated_at            INTEGER NOT NULL,
+  -- A mounted device has a unit, and a unit means nothing without a rack.
+  CHECK ((rack_id IS NULL AND position_u IS NULL) OR rack_id IS NOT NULL)
+) STRICT;
+CREATE UNIQUE INDEX devices_host_ip ON devices (host_ip) WHERE host_ip IS NOT NULL;
+CREATE UNIQUE INDEX devices_bmc_address ON devices (bmc_address) WHERE bmc_address IS NOT NULL;
+CREATE INDEX devices_rack ON devices (rack_id);
+CREATE INDEX devices_role ON devices (role_id);
+
+-- Which credential a device uses for what. A device's own choice wins over the rules below.
+CREATE TABLE device_credentials (
+  device_id     INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  purpose       TEXT    NOT NULL CHECK (purpose IN ('ssh', 'bmc', 'snmp')),
+  credential_id INTEGER NOT NULL REFERENCES credentials (id) ON DELETE RESTRICT,
+  PRIMARY KEY (device_id, purpose)
+) STRICT;
+CREATE INDEX device_credentials_credential ON device_credentials (credential_id);
+
+-- Rules that give many devices a credential at once: every device, those of a role, with a tag,
+-- in a room, with a name that matches a pattern, or with an address in a network.
+CREATE TABLE credential_rules (
+  id            INTEGER PRIMARY KEY,
+  credential_id INTEGER NOT NULL REFERENCES credentials (id) ON DELETE CASCADE,
+  purpose       TEXT    NOT NULL CHECK (purpose IN ('ssh', 'bmc', 'snmp')),
+  match         TEXT    NOT NULL CHECK (match IN ('all', 'role', 'tag', 'room', 'name_glob', 'cidr')),
+  value         TEXT    NOT NULL DEFAULT '',
+  priority      INTEGER NOT NULL DEFAULT 0,
+  version       INTEGER NOT NULL DEFAULT 1,
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL
+) STRICT;
+
+-- SSH host keys, kept the first time a host is seen. A different key later stops collection
+-- until an admin accepts it; the key offered is kept beside the trusted one.
+CREATE TABLE host_keys (
+  id                  INTEGER PRIMARY KEY,
+  address             TEXT    NOT NULL,
+  port                INTEGER NOT NULL,
+  key_type            TEXT    NOT NULL,
+  fingerprint         TEXT    NOT NULL,
+  public_key          BLOB    NOT NULL,
+  first_seen_at       INTEGER NOT NULL,
+  last_seen_at        INTEGER NOT NULL,
+  state               TEXT    NOT NULL DEFAULT 'trusted' CHECK (state IN ('trusted', 'changed')),
+  offered_key         BLOB,
+  offered_fingerprint TEXT,
+  offered_at          INTEGER,
+  UNIQUE (address, port, key_type)
+) STRICT;
+
+-- The same for the certificates of BMCs whose devices say bmc_tls = 'pin'.
+CREATE TABLE tls_pins (
+  id                  INTEGER PRIMARY KEY,
+  address             TEXT    NOT NULL,
+  port                INTEGER NOT NULL,
+  fingerprint         TEXT    NOT NULL,
+  subject             TEXT    NOT NULL DEFAULT '',
+  first_seen_at       INTEGER NOT NULL,
+  last_seen_at        INTEGER NOT NULL,
+  state               TEXT    NOT NULL DEFAULT 'trusted' CHECK (state IN ('trusted', 'changed')),
+  offered_fingerprint TEXT,
+  offered_subject     TEXT,
+  offered_at          INTEGER,
+  UNIQUE (address, port)
+) STRICT;
+
+-- Cables. Each has two ends, and a port of a device can be the end of one cable only: the
+-- unique index on cable_ends says so where no code can forget it.
+CREATE TABLE cables (
+  id          INTEGER PRIMARY KEY,
+  kind        TEXT    NOT NULL DEFAULT 'copper' CHECK (kind IN ('copper', 'fiber', 'dac', 'aoc', 'infiniband', 'power', 'other')),
+  status      TEXT    NOT NULL DEFAULT 'connected' CHECK (status IN ('planned', 'connected', 'decommissioning')),
+  length_m    REAL    CHECK (length_m IS NULL OR length_m > 0),
+  color       TEXT    NOT NULL DEFAULT '',
+  label       TEXT    NOT NULL DEFAULT '',
+  description TEXT    NOT NULL DEFAULT '',
+  version     INTEGER NOT NULL DEFAULT 1,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE cable_ends (
+  cable_id  INTEGER NOT NULL REFERENCES cables (id) ON DELETE CASCADE,
+  side      TEXT    NOT NULL CHECK (side IN ('a', 'b')),
+  device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE RESTRICT,
+  port      TEXT    NOT NULL CHECK (port <> ''),
+  PRIMARY KEY (cable_id, side),
+  UNIQUE (device_id, port)
+) STRICT;
+
+-- Address plans. What is in use is worked out from devices and collection; reservations are
+-- what a person sets aside by hand.
+CREATE TABLE prefixes (
+  id          INTEGER PRIMARY KEY,
+  cidr        TEXT    NOT NULL UNIQUE,
+  name        TEXT    NOT NULL DEFAULT '',
+  vlan        INTEGER CHECK (vlan IS NULL OR vlan BETWEEN 1 AND 4094),
+  site_id     INTEGER REFERENCES sites (id) ON DELETE RESTRICT,
+  description TEXT    NOT NULL DEFAULT '',
+  version     INTEGER NOT NULL DEFAULT 1,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE ip_reservations (
+  id          INTEGER PRIMARY KEY,
+  address     TEXT    NOT NULL UNIQUE,
+  name        TEXT    NOT NULL DEFAULT '',
+  description TEXT    NOT NULL DEFAULT '',
+  device_id   INTEGER REFERENCES devices (id) ON DELETE SET NULL,
+  version     INTEGER NOT NULL DEFAULT 1,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+) STRICT;
+
+-- Long work (collecting from many devices) is a job: it outlives the request that started it,
+-- and a restart marks what was running as interrupted instead of leaving it "running" forever.
+CREATE TABLE jobs (
+  id          INTEGER PRIMARY KEY,
+  kind        TEXT    NOT NULL,
+  state       TEXT    NOT NULL CHECK (state IN ('queued', 'running', 'done', 'failed', 'canceled', 'interrupted')),
+  created_by  INTEGER REFERENCES users (id) ON DELETE SET NULL,
+  actor       TEXT    NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL,
+  started_at  INTEGER,
+  finished_at INTEGER,
+  total       INTEGER NOT NULL DEFAULT 0,
+  done        INTEGER NOT NULL DEFAULT 0,
+  failed      INTEGER NOT NULL DEFAULT 0,
+  params      TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(params)),
+  summary     TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(summary))
+) STRICT;
+
+-- One collection from one device by one way (SSH, Redfish or IPMI).
+CREATE TABLE runs (
+  id           INTEGER PRIMARY KEY,
+  device_id    INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  source       TEXT    NOT NULL CHECK (source IN ('ssh', 'redfish', 'ipmi')),
+  job_id       INTEGER REFERENCES jobs (id) ON DELETE SET NULL,
+  started_at   INTEGER NOT NULL,
+  finished_at  INTEGER,
+  outcome      TEXT    CHECK (outcome IS NULL OR outcome IN ('ok', 'partial', 'failed')),
+  error_class  TEXT    NOT NULL DEFAULT '',
+  error_detail TEXT    NOT NULL DEFAULT '',
+  sudo_used    INTEGER NOT NULL DEFAULT 0 CHECK (sudo_used IN (0, 1)),
+  duration_ms  INTEGER
+) STRICT;
+CREATE INDEX runs_device ON runs (device_id, started_at DESC);
+CREATE INDEX runs_job ON runs (job_id);
+
+-- What collection saw last, one row per device and fact. changed_at is when the value last
+-- changed; observed_at is when it was last seen at all.
+CREATE TABLE facts (
+  device_id   INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  key         TEXT    NOT NULL,
+  value       TEXT    NOT NULL CHECK (json_valid(value)),
+  source      TEXT    NOT NULL,
+  run_id      INTEGER NOT NULL,
+  observed_at INTEGER NOT NULL,
+  changed_at  INTEGER NOT NULL,
+  PRIMARY KEY (device_id, key)
+) WITHOUT ROWID, STRICT;
+
+-- The history: only what changed, not every value of every run.
+CREATE TABLE fact_changes (
+  id        INTEGER PRIMARY KEY,
+  device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  key       TEXT    NOT NULL,
+  old_value TEXT    CHECK (old_value IS NULL OR json_valid(old_value)),
+  new_value TEXT    CHECK (new_value IS NULL OR json_valid(new_value)),
+  run_id    INTEGER NOT NULL,
+  at        INTEGER NOT NULL
+) STRICT;
+CREATE INDEX fact_changes_device ON fact_changes (device_id, at DESC);
+
+-- Facts the last run could not read, and why, so that a gap on a page says what it is.
+CREATE TABLE fact_missing (
+  device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  key       TEXT    NOT NULL,
+  reason    TEXT    NOT NULL CHECK (reason IN ('needs_root', 'not_installed', 'unsupported', 'error')),
+  source    TEXT    NOT NULL,
+  run_id    INTEGER NOT NULL,
+  PRIMARY KEY (device_id, key)
+) WITHOUT ROWID, STRICT;
+
+-- Indexes over what collection saw, for search, address plans and the network picture.
+CREATE TABLE observed_addresses (
+  device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  interface TEXT    NOT NULL,
+  address   TEXT    NOT NULL DEFAULT '',
+  mac       TEXT    NOT NULL DEFAULT '',
+  source    TEXT    NOT NULL
+) STRICT;
+CREATE INDEX observed_addresses_device ON observed_addresses (device_id);
+CREATE INDEX observed_addresses_address ON observed_addresses (address);
+CREATE INDEX observed_addresses_mac ON observed_addresses (mac);
+
+CREATE TABLE observed_neighbors (
+  device_id    INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  local_port   TEXT    NOT NULL,
+  chassis_id   TEXT    NOT NULL DEFAULT '',
+  system_name  TEXT    NOT NULL DEFAULT '',
+  port_id      TEXT    NOT NULL DEFAULT '',
+  port_descr   TEXT    NOT NULL DEFAULT '',
+  mgmt_address TEXT    NOT NULL DEFAULT '',
+  source       TEXT    NOT NULL
+) STRICT;
+CREATE INDEX observed_neighbors_device ON observed_neighbors (device_id);
+
+-- The last raw output of each way of collecting, gzip'ed: a better parser can read it again
+-- without going back to the device.
+CREATE TABLE raw_outputs (
+  device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  source    TEXT    NOT NULL,
+  run_id    INTEGER NOT NULL,
+  at        INTEGER NOT NULL,
+  data      BLOB    NOT NULL,
+  PRIMARY KEY (device_id, source)
+) STRICT;
+
+-- Where what a person recorded and what collection saw disagree, worked out again whenever
+-- either side changes, so that a list can filter on it without comparing every device.
+CREATE TABLE drift_items (
+  device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  kind      TEXT    NOT NULL CHECK (kind IN ('identity', 'hostname', 'address', 'cable', 'neighbor')),
+  field     TEXT    NOT NULL,
+  recorded  TEXT    NOT NULL DEFAULT '',
+  observed  TEXT    NOT NULL DEFAULT '',
+  since     INTEGER NOT NULL,
+  PRIMARY KEY (device_id, kind, field)
+) WITHOUT ROWID, STRICT;
+
+-- Every change anyone made, with the row before and after.
+CREATE TABLE audit (
+  id         INTEGER PRIMARY KEY,
+  at         INTEGER NOT NULL,
+  user_id    INTEGER REFERENCES users (id) ON DELETE SET NULL,
+  token_id   INTEGER REFERENCES tokens (id) ON DELETE SET NULL,
+  actor      TEXT    NOT NULL,
+  action     TEXT    NOT NULL,
+  entity     TEXT    NOT NULL,
+  entity_id  INTEGER,
+  summary    TEXT    NOT NULL DEFAULT '',
+  before     TEXT    CHECK (before IS NULL OR json_valid(before)),
+  after      TEXT    CHECK (after IS NULL OR json_valid(after)),
+  request_id TEXT    NOT NULL DEFAULT '',
+  ip         TEXT    NOT NULL DEFAULT ''
+) STRICT;
+CREATE INDEX audit_at ON audit (at DESC);
+CREATE INDEX audit_entity ON audit (entity, entity_id);
+
+-- Settings of this installation that an admin changes on the settings page.
+CREATE TABLE settings (
+  key        TEXT    PRIMARY KEY,
+  value      TEXT    NOT NULL CHECK (json_valid(value)),
+  updated_at INTEGER NOT NULL,
+  updated_by TEXT    NOT NULL DEFAULT ''
+) STRICT;

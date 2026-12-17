@@ -1,0 +1,17 @@
+# Built binaries and release output.
+/dist/
+/build/
+# The web app's dependencies and build output; the Go binary embeds the build.
+/web/node_modules/
+/web/dist/
+/internal/webui/dist/
+# Test output.
+/test/e2e/out/
+/test/e2e/node_modules/
+# Local tools and notes that are not part of the project.
+/_work/
+/scratch/
+*.swp
+.DS_Store
+# A data folder made by running the server from the repository.
+/data/

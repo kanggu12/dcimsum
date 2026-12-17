@@ -1,0 +1,314 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// Users
+
+// ListUsers lists everyone who can sign in, by username.
+func (s *Store) ListUsers(ctx context.Context, q querier) ([]model.User, error) {
+	return queryAll[model.User](ctx, q, selectFrom[model.User]("users")+" ORDER BY username")
+}
+
+// GetUser is one user.
+func (s *Store) GetUser(ctx context.Context, q querier, id int64) (*model.User, error) {
+	return queryOne[model.User](ctx, q, selectFrom[model.User]("users")+" WHERE id = ?", id)
+}
+
+// UserByName is the user with a username, in any case.
+func (s *Store) UserByName(ctx context.Context, q querier, username string) (*model.User, error) {
+	return queryOne[model.User](ctx, q, selectFrom[model.User]("users")+" WHERE username = ?", username)
+}
+
+// CountAdmins counts the admins who can sign in, so that the last one cannot be removed.
+func (s *Store) CountAdmins(ctx context.Context, q querier) (int64, error) {
+	var n int64
+	err := q.QueryRowContext(ctx, "SELECT count(*) FROM users WHERE role = 'admin' AND disabled = 0").Scan(&n)
+	return n, err
+}
+
+// NewUser is a user to add, with the password already hashed.
+type NewUser struct {
+	Username     string `db:"username"`
+	DisplayName  string `db:"display_name"`
+	PasswordHash string `db:"password_hash"`
+	Role         string `db:"role"`
+	Locale       string `db:"locale"`
+}
+
+// CreateUser adds a user.
+func (s *Store) CreateUser(ctx context.Context, tx *sql.Tx, u *NewUser) (int64, error) {
+	return insertRow(ctx, tx, "users", u)
+}
+
+// UserChange is what an admin may change about a user.
+type UserChange struct {
+	DisplayName string `db:"display_name"`
+	Role        string `db:"role"`
+	Disabled    bool   `db:"disabled"`
+}
+
+// UpdateUser changes a user if it is still at version.
+func (s *Store) UpdateUser(ctx context.Context, tx *sql.Tx, id, version int64, c *UserChange) error {
+	return updateRow(ctx, tx, "users", id, version, c, func() (any, error) { return s.GetUser(ctx, tx, id) })
+}
+
+// UserPrefs are what people change about themselves.
+type UserPrefs struct {
+	DisplayName string `db:"display_name"`
+	Locale      string `db:"locale"`
+	Theme       string `db:"theme"`
+}
+
+// UpdatePrefs changes a user's own preferences if the user is still at version.
+func (s *Store) UpdatePrefs(ctx context.Context, tx *sql.Tx, id, version int64, p *UserPrefs) error {
+	return updateRow(ctx, tx, "users", id, version, p, func() (any, error) { return s.GetUser(ctx, tx, id) })
+}
+
+// SetPassword stores a new password hash and ends the user's other sessions, so that a changed
+// password locks out whoever knew the old one.
+func (s *Store) SetPassword(ctx context.Context, tx *sql.Tx, id int64, hash, keepSession string) error {
+	res, err := tx.ExecContext(ctx, "UPDATE users SET password_hash = ?, version = version + 1, updated_at = ? WHERE id = ?", hash, model.Now(), id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	_, err = tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?", id, keepSession)
+	return err
+}
+
+// DeleteUser deletes a user, with their sessions and tokens.
+func (s *Store) DeleteUser(ctx context.Context, tx *sql.Tx, id, version int64) error {
+	return deleteRow(ctx, tx, "users", id, version, func() (any, error) { return s.GetUser(ctx, tx, id) })
+}
+
+// NoteLogin records when a user last signed in.
+func (s *Store) NoteLogin(ctx context.Context, tx *sql.Tx, id int64) error {
+	_, err := tx.ExecContext(ctx, "UPDATE users SET last_login_at = ? WHERE id = ?", model.Now(), id)
+	return err
+}
+
+// Sessions
+
+// Session is a signed-in browser.
+type Session struct {
+	TokenHash  string       `db:"token_hash"`
+	UserID     int64        `db:"user_id"`
+	CSRF       string       `db:"csrf"`
+	CreatedAt  model.Millis `db:"created_at"`
+	LastSeenAt model.Millis `db:"last_seen_at"`
+	ExpiresAt  model.Millis `db:"expires_at"`
+	IP         string       `db:"ip"`
+	UserAgent  string       `db:"user_agent"`
+}
+
+// CreateSession stores a session.
+func (s *Store) CreateSession(ctx context.Context, tx *sql.Tx, sess *Session) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO sessions (token_hash, user_id, csrf, created_at, last_seen_at, expires_at, ip, user_agent)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, sess.TokenHash, sess.UserID, sess.CSRF, sess.CreatedAt, sess.LastSeenAt, sess.ExpiresAt, sess.IP, sess.UserAgent)
+	return err
+}
+
+// GetSession is the session with a token hash, if it has not expired.
+func (s *Store) GetSession(ctx context.Context, q querier, hash string) (*Session, error) {
+	return queryOne[Session](ctx, q, selectFrom[Session]("sessions")+" WHERE token_hash = ? AND expires_at > ?", hash, model.Now())
+}
+
+// TouchSession moves a session's end further out; done at most once a minute per session by the
+// caller, so that every request does not write.
+func (s *Store) TouchSession(ctx context.Context, tx *sql.Tx, hash string, expires model.Millis) error {
+	_, err := tx.ExecContext(ctx, "UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE token_hash = ?", model.Now(), expires, hash)
+	return err
+}
+
+// DeleteSession ends a session.
+func (s *Store) DeleteSession(ctx context.Context, tx *sql.Tx, hash string) error {
+	_, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE token_hash = ?", hash)
+	return err
+}
+
+// DeleteExpiredSessions clears sessions that have ended.
+func (s *Store) DeleteExpiredSessions(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at <= ?", model.Now())
+	return err
+}
+
+// Tokens
+
+// tokenQuery selects tokens with the username of their owner.
+const tokenQuery = `SELECT t.id, t.user_id, t.name, t.prefix, t.secret_hash, t.scope, t.created_at, t.last_used_at, t.expires_at, t.revoked_at, u.username
+	FROM tokens t JOIN users u ON u.id = t.user_id`
+
+// scanTokens reads rows of tokenQuery.
+func scanTokens(rows *sql.Rows, err error) ([]model.Token, error) {
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []model.Token{}
+	for rows.Next() {
+		var t model.Token
+		if err := rows.Scan(&t.ID, &t.UserID, &t.Name, &t.Prefix, &t.SecretHash, &t.Scope, &t.CreatedAt, &t.LastUsedAt, &t.ExpiresAt, &t.RevokedAt, &t.Username); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// ListTokens lists tokens, of one user when userID is not 0, the newest first.
+func (s *Store) ListTokens(ctx context.Context, q querier, userID int64) ([]model.Token, error) {
+	if userID != 0 {
+		return scanTokens(q.QueryContext(ctx, tokenQuery+" WHERE t.user_id = ? ORDER BY t.id DESC", userID))
+	}
+	return scanTokens(q.QueryContext(ctx, tokenQuery+" ORDER BY t.id DESC"))
+}
+
+// TokenByPrefix is the token with a prefix, revoked or not; the caller decides.
+func (s *Store) TokenByPrefix(ctx context.Context, q querier, prefix string) (*model.Token, error) {
+	all, err := scanTokens(q.QueryContext(ctx, tokenQuery+" WHERE t.prefix = ?", prefix))
+	if err != nil {
+		return nil, err
+	}
+	if len(all) == 0 {
+		return nil, ErrNotFound
+	}
+	return &all[0], nil
+}
+
+// GetToken is one token.
+func (s *Store) GetToken(ctx context.Context, q querier, id int64) (*model.Token, error) {
+	all, err := scanTokens(q.QueryContext(ctx, tokenQuery+" WHERE t.id = ?", id))
+	if err != nil {
+		return nil, err
+	}
+	if len(all) == 0 {
+		return nil, ErrNotFound
+	}
+	return &all[0], nil
+}
+
+// CreateToken stores a token.
+func (s *Store) CreateToken(ctx context.Context, tx *sql.Tx, t *model.Token) (int64, error) {
+	res, err := tx.ExecContext(ctx, `INSERT INTO tokens (user_id, name, prefix, secret_hash, scope, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		t.UserID, t.Name, t.Prefix, t.SecretHash, t.Scope, model.Now(), t.ExpiresAt)
+	if err != nil {
+		return 0, mapError(err)
+	}
+	return res.LastInsertId()
+}
+
+// RevokeToken stops a token from working; it stays listed for the audit log.
+func (s *Store) RevokeToken(ctx context.Context, tx *sql.Tx, id int64) error {
+	res, err := tx.ExecContext(ctx, "UPDATE tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL", model.Now(), id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// TouchToken notes when a token was last used.
+func (s *Store) TouchToken(ctx context.Context, tx *sql.Tx, id int64) error {
+	_, err := tx.ExecContext(ctx, "UPDATE tokens SET last_used_at = ? WHERE id = ?", model.Now(), id)
+	return err
+}
+
+// Meta and settings
+
+// GetMeta reads a value about the database itself; a missing one is "".
+func (s *Store) GetMeta(ctx context.Context, q querier, key string) (string, error) {
+	var v string
+	err := q.QueryRowContext(ctx, "SELECT value FROM meta WHERE key = ?", key).Scan(&v)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return v, err
+}
+
+// SetMeta writes a value about the database itself.
+func (s *Store) SetMeta(ctx context.Context, tx *sql.Tx, key, value string) error {
+	_, err := tx.ExecContext(ctx, "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", key, value)
+	return err
+}
+
+// GetSettings reads every setting as JSON text by key.
+func (s *Store) GetSettings(ctx context.Context, q querier) (map[string]string, error) {
+	rows, err := q.QueryContext(ctx, "SELECT key, value FROM settings")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		out[k] = v
+	}
+	return out, rows.Err()
+}
+
+// SetSetting writes one setting as JSON text.
+func (s *Store) SetSetting(ctx context.Context, tx *sql.Tx, key, value, by string) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+		key, value, model.Now(), by)
+	return err
+}
+
+// Audit
+
+// AuditFilter narrows the audit log.
+type AuditFilter struct {
+	Entity   string
+	EntityID int64
+	UserID   int64
+	Before   int64
+	Limit    int
+}
+
+// AddAudit records a change.
+func (s *Store) AddAudit(ctx context.Context, tx *sql.Tx, e *model.AuditEntry) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO audit (at, user_id, token_id, actor, action, entity, entity_id, summary, before, after, request_id, ip)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		model.Now(), e.UserID, e.TokenID, e.Actor, e.Action, e.Entity, e.EntityID, e.Summary, e.Before, e.After, e.RequestID, e.IP)
+	return err
+}
+
+// ListAudit lists the newest changes first, before the entry id Before when it is not 0.
+func (s *Store) ListAudit(ctx context.Context, q querier, f AuditFilter) ([]model.AuditEntry, error) {
+	query := selectFrom[model.AuditEntry]("audit") + " WHERE 1 = 1"
+	var args []any
+	if f.Entity != "" {
+		query, args = query+" AND entity = ?", append(args, f.Entity)
+	}
+	if f.EntityID != 0 {
+		query, args = query+" AND entity_id = ?", append(args, f.EntityID)
+	}
+	if f.UserID != 0 {
+		query, args = query+" AND user_id = ?", append(args, f.UserID)
+	}
+	if f.Before != 0 {
+		query, args = query+" AND id < ?", append(args, f.Before)
+	}
+	limit := f.Limit
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	return queryAll[model.AuditEntry](ctx, q, query+" ORDER BY id DESC LIMIT "+itoa(limit), args...)
+}
+
+// GetAudit is one audit entry.
+func (s *Store) GetAudit(ctx context.Context, q querier, id int64) (*model.AuditEntry, error) {
+	return queryOne[model.AuditEntry](ctx, q, selectFrom[model.AuditEntry]("audit")+" WHERE id = ?", id)
+}

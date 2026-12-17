@@ -1,0 +1,562 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"net"
+	"path"
+	"strconv"
+	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// Credentials. The store keeps the sealed secret; sealing and opening is the vault's, so that the
+// key never comes near SQL.
+
+// credentialQuery selects credentials without their secrets.
+var credentialQuery = selectFrom[model.Credential]("credentials")
+
+// fillCredentials says for each credential whether it has a secret and how much names it.
+func fillCredentials(ctx context.Context, q querier, creds []model.Credential) error {
+	used, err := countBy(ctx, q, `SELECT credential_id, count(*) FROM (
+		SELECT credential_id FROM device_credentials UNION ALL
+		SELECT credential_id FROM credential_rules UNION ALL
+		SELECT credential_id FROM access_path_hops) GROUP BY credential_id`)
+	if err != nil {
+		return err
+	}
+	secret, err := countBy(ctx, q, "SELECT id, length(secret) > 0 FROM credentials")
+	if err != nil {
+		return err
+	}
+	for i := range creds {
+		creds[i].UsedBy = used[creds[i].ID]
+		creds[i].HasSecret = secret[creds[i].ID] > 0
+	}
+	return nil
+}
+
+// ListCredentials lists credentials by name, without their secrets.
+func (s *Store) ListCredentials(ctx context.Context, q querier) ([]model.Credential, error) {
+	out, err := queryAll[model.Credential](ctx, q, credentialQuery+" ORDER BY name")
+	if err != nil {
+		return nil, err
+	}
+	return out, fillCredentials(ctx, q, out)
+}
+
+// GetCredential is one credential, without its secret.
+func (s *Store) GetCredential(ctx context.Context, q querier, id int64) (*model.Credential, error) {
+	v, err := queryOne[model.Credential](ctx, q, credentialQuery+" WHERE id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	one := []model.Credential{*v}
+	err = fillCredentials(ctx, q, one)
+	return &one[0], err
+}
+
+// CredentialSecret is the sealed secret of a credential.
+func (s *Store) CredentialSecret(ctx context.Context, q querier, id int64) ([]byte, error) {
+	var b []byte
+	err := q.QueryRowContext(ctx, "SELECT secret FROM credentials WHERE id = ?", id).Scan(&b)
+	if err == sql.ErrNoRows {
+		return nil, ErrNotFound
+	}
+	return b, err
+}
+
+// credentialRow is the stored part of a credential that the API sends in.
+type credentialRow struct {
+	Name        string `db:"name"`
+	Kind        string `db:"kind"`
+	Username    string `db:"username"`
+	Sudo        string `db:"sudo"`
+	Description string `db:"description"`
+}
+
+// CreateCredential adds a credential with an empty secret and returns its id; the caller seals
+// the secret with the id bound in and stores it with SetCredentialSecret in the same write.
+func (s *Store) CreateCredential(ctx context.Context, tx *sql.Tx, in *model.CredentialInput) (int64, error) {
+	row := credentialRow{Name: in.Name, Kind: in.Kind, Username: in.Username, Sudo: in.Sudo, Description: in.Description}
+	now := model.Now()
+	res, err := tx.ExecContext(ctx, `INSERT INTO credentials (name, kind, username, sudo, description, secret, version, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, x'', 1, ?, ?)`, row.Name, row.Kind, row.Username, row.Sudo, row.Description, now, now)
+	if err != nil {
+		return 0, mapError(err)
+	}
+	return res.LastInsertId()
+}
+
+// UpdateCredential replaces a credential's fields (not its secret) if it is still at version.
+func (s *Store) UpdateCredential(ctx context.Context, tx *sql.Tx, id, version int64, in *model.CredentialInput) error {
+	row := credentialRow{Name: in.Name, Kind: in.Kind, Username: in.Username, Sudo: in.Sudo, Description: in.Description}
+	return updateRow(ctx, tx, "credentials", id, version, &row, func() (any, error) { return s.GetCredential(ctx, tx, id) })
+}
+
+// SetCredentialSecret stores a sealed secret.
+func (s *Store) SetCredentialSecret(ctx context.Context, tx *sql.Tx, id int64, sealed []byte) error {
+	_, err := tx.ExecContext(ctx, "UPDATE credentials SET secret = ? WHERE id = ?", sealed, id)
+	return err
+}
+
+// TouchCredential notes that a credential was used now.
+func (s *Store) TouchCredential(ctx context.Context, tx *sql.Tx, id int64) error {
+	_, err := tx.ExecContext(ctx, "UPDATE credentials SET last_used_at = ? WHERE id = ?", model.Now(), id)
+	return err
+}
+
+// DeleteCredential deletes a credential nothing uses: a device, a rule or an access path that
+// names it would otherwise stop working without anyone having said so.
+func (s *Store) DeleteCredential(ctx context.Context, tx *sql.Tx, id, version int64) error {
+	blockers, err := refs(ctx, tx, "device", `SELECT d.id, d.name FROM device_credentials c JOIN devices d ON d.id = c.device_id WHERE c.credential_id = ? ORDER BY d.name`, id)
+	if err != nil {
+		return err
+	}
+	rules, err := refs(ctx, tx, "credential_rule", `SELECT id, match || ' ' || value FROM credential_rules WHERE credential_id = ?`, id)
+	if err != nil {
+		return err
+	}
+	paths, err := refs(ctx, tx, "access_path", `SELECT DISTINCT p.id, p.name FROM access_path_hops h JOIN access_paths p ON p.id = h.path_id WHERE h.credential_id = ?`, id)
+	if err != nil {
+		return err
+	}
+	if blockers = append(append(blockers, rules...), paths...); len(blockers) > 0 {
+		return &InUseError{Detail: "devices, rules or access paths still use this credential", Blockers: blockers}
+	}
+	return deleteRow(ctx, tx, "credentials", id, version, func() (any, error) { return s.GetCredential(ctx, tx, id) })
+}
+
+// Credential rules
+
+// ListCredentialRules lists the rules, the strongest first.
+func (s *Store) ListCredentialRules(ctx context.Context, q querier) ([]model.CredentialRule, error) {
+	out, err := queryAll[model.CredentialRule](ctx, q, selectFrom[model.CredentialRule]("credential_rules")+" ORDER BY purpose, priority DESC, id")
+	if err != nil {
+		return nil, err
+	}
+	names, err := namesBy(ctx, q, "SELECT id, name FROM credentials")
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].CredentialName = names[out[i].CredentialID]
+	}
+	return out, nil
+}
+
+// GetCredentialRule is one rule.
+func (s *Store) GetCredentialRule(ctx context.Context, q querier, id int64) (*model.CredentialRule, error) {
+	v, err := queryOne[model.CredentialRule](ctx, q, selectFrom[model.CredentialRule]("credential_rules")+" WHERE id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	err = q.QueryRowContext(ctx, "SELECT name FROM credentials WHERE id = ?", v.CredentialID).Scan(&v.CredentialName)
+	return v, err
+}
+
+// checkRule makes sure a rule's value means something for its kind of match.
+func checkRule(in *model.CredentialRuleInput) error {
+	bad := func(d string) error { return &FieldError{Code: "invalid", Field: "value", Detail: d} }
+	switch in.Match {
+	case "all":
+		in.Value = ""
+	case "role", "room":
+		if n, err := strconv.ParseInt(in.Value, 10, 64); err != nil || n < 1 {
+			return bad("the value is the id of the " + in.Match)
+		}
+	case "tag", "name_glob":
+		if strings.TrimSpace(in.Value) == "" {
+			return bad("the value cannot be empty")
+		}
+		if in.Match == "name_glob" {
+			if _, err := path.Match(in.Value, ""); err != nil {
+				return bad("the pattern is not valid: " + err.Error())
+			}
+		}
+	case "cidr":
+		if _, _, err := net.ParseCIDR(in.Value); err != nil {
+			return bad("the value is a network as 10.0.0.0/24")
+		}
+	}
+	return nil
+}
+
+// CreateCredentialRule adds a rule.
+func (s *Store) CreateCredentialRule(ctx context.Context, tx *sql.Tx, in *model.CredentialRuleInput) (int64, error) {
+	if err := checkRule(in); err != nil {
+		return 0, err
+	}
+	if err := mustExist(ctx, tx, "credentials", &in.CredentialID, "credential_id"); err != nil {
+		return 0, err
+	}
+	return insertRow(ctx, tx, "credential_rules", in)
+}
+
+// UpdateCredentialRule replaces a rule if it is still at version.
+func (s *Store) UpdateCredentialRule(ctx context.Context, tx *sql.Tx, id, version int64, in *model.CredentialRuleInput) error {
+	if err := checkRule(in); err != nil {
+		return err
+	}
+	if err := mustExist(ctx, tx, "credentials", &in.CredentialID, "credential_id"); err != nil {
+		return err
+	}
+	return updateRow(ctx, tx, "credential_rules", id, version, in, func() (any, error) { return s.GetCredentialRule(ctx, tx, id) })
+}
+
+// DeleteCredentialRule deletes a rule.
+func (s *Store) DeleteCredentialRule(ctx context.Context, tx *sql.Tx, id, version int64) error {
+	return deleteRow(ctx, tx, "credential_rules", id, version, func() (any, error) { return s.GetCredentialRule(ctx, tx, id) })
+}
+
+// SetDeviceCredential gives a device its own credential for a purpose, or takes it away (id 0),
+// after which the rules decide.
+func (s *Store) SetDeviceCredential(ctx context.Context, tx *sql.Tx, deviceID int64, purpose string, credentialID int64) error {
+	if credentialID == 0 {
+		_, err := tx.ExecContext(ctx, "DELETE FROM device_credentials WHERE device_id = ? AND purpose = ?", deviceID, purpose)
+		return err
+	}
+	if err := mustExist(ctx, tx, "credentials", &credentialID, "credential_id"); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO device_credentials (device_id, purpose, credential_id) VALUES (?, ?, ?)
+		ON CONFLICT (device_id, purpose) DO UPDATE SET credential_id = excluded.credential_id`, deviceID, purpose, credentialID)
+	return mapError(err)
+}
+
+// ResolvedCredential is the credential a device uses for a purpose, and where that came from.
+type ResolvedCredential struct {
+	Purpose      string `json:"purpose" enum:"ssh,bmc,snmp"`
+	CredentialID int64  `json:"credential_id"`
+	Name         string `json:"name"`
+	// Via is "device" when the device names it itself, "rule" when a rule gave it, "" for none.
+	Via    string `json:"via" enum:"device,rule,"`
+	RuleID int64  `json:"rule_id,omitempty"`
+}
+
+// ResolveCredentials works out a device's credential for each purpose: the device's own choice
+// first, then the rule with the highest priority that matches it (the older rule when two are
+// equal). This is the only place the order is decided.
+func (s *Store) ResolveCredentials(ctx context.Context, q querier, deviceID int64) (map[string]ResolvedCredential, error) {
+	d, err := s.GetDevice(ctx, q, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]ResolvedCredential{}
+	rows, err := q.QueryContext(ctx, `SELECT c.purpose, c.credential_id, k.name FROM device_credentials c JOIN credentials k ON k.id = c.credential_id WHERE c.device_id = ?`, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var r ResolvedCredential
+		if err := rows.Scan(&r.Purpose, &r.CredentialID, &r.Name); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		r.Via = "device"
+		out[r.Purpose] = r
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	rules, err := s.ListCredentialRules(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	// ListCredentialRules sorts by priority, highest first, then by id: the first match wins.
+	for _, rule := range rules {
+		if _, done := out[rule.Purpose]; done {
+			continue
+		}
+		if RuleMatches(rule.CredentialRuleInput, d) {
+			out[rule.Purpose] = ResolvedCredential{Purpose: rule.Purpose, CredentialID: rule.CredentialID, Name: rule.CredentialName, Via: "rule", RuleID: rule.ID}
+		}
+	}
+	return out, nil
+}
+
+// RuleMatches tells whether a rule applies to a device.
+func RuleMatches(r model.CredentialRuleInput, d *model.Device) bool {
+	switch r.Match {
+	case "all":
+		return true
+	case "role":
+		return d.RoleID != nil && strconv.FormatInt(*d.RoleID, 10) == r.Value
+	case "room":
+		return d.RoomID != nil && strconv.FormatInt(*d.RoomID, 10) == r.Value
+	case "tag":
+		for _, t := range d.Tags {
+			if strings.EqualFold(t, r.Value) {
+				return true
+			}
+		}
+	case "name_glob":
+		ok, _ := path.Match(strings.ToLower(r.Value), strings.ToLower(d.Name))
+		return ok
+	case "cidr":
+		_, n, err := net.ParseCIDR(r.Value)
+		if err != nil {
+			return false
+		}
+		// The rule's network holds the host's address, or the BMC's for the purpose bmc.
+		addr := d.HostIP
+		if r.Purpose == "bmc" {
+			addr = d.BMCAddress
+		}
+		if addr == nil {
+			return false
+		}
+		host := *addr
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		ip := net.ParseIP(host)
+		return ip != nil && n.Contains(ip)
+	}
+	return false
+}
+
+// Access paths
+
+// ListAccessPaths lists access paths by name, with their hops and how many devices use each.
+func (s *Store) ListAccessPaths(ctx context.Context, q querier) ([]model.AccessPath, error) {
+	out, err := queryAll[model.AccessPath](ctx, q, selectFrom[model.AccessPath]("access_paths")+" ORDER BY name")
+	if err != nil {
+		return nil, err
+	}
+	return out, fillAccessPaths(ctx, q, out)
+}
+
+// GetAccessPath is one access path.
+func (s *Store) GetAccessPath(ctx context.Context, q querier, id int64) (*model.AccessPath, error) {
+	v, err := queryOne[model.AccessPath](ctx, q, selectFrom[model.AccessPath]("access_paths")+" WHERE id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	one := []model.AccessPath{*v}
+	err = fillAccessPaths(ctx, q, one)
+	return &one[0], err
+}
+
+// fillAccessPaths adds the hops and the device counts.
+func fillAccessPaths(ctx context.Context, q querier, paths []model.AccessPath) error {
+	pos := map[int64]int{}
+	for i := range paths {
+		pos[paths[i].ID] = i
+		paths[i].Hops = []model.Hop{}
+	}
+	rows, err := q.QueryContext(ctx, `SELECT h.path_id, h.host, h.port, h.credential_id, c.name FROM access_path_hops h
+		JOIN credentials c ON c.id = h.credential_id ORDER BY h.path_id, h.seq`)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id int64
+		var h model.Hop
+		if err := rows.Scan(&id, &h.Host, &h.Port, &h.CredentialID, &h.CredentialName); err != nil {
+			rows.Close()
+			return err
+		}
+		if i, ok := pos[id]; ok {
+			paths[i].Hops = append(paths[i].Hops, h)
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	counts, err := countBy(ctx, q, `SELECT p, count(*) FROM (SELECT access_path_id p FROM devices WHERE access_path_id IS NOT NULL
+		UNION ALL SELECT bmc_access_path_id FROM devices WHERE bmc_access_path_id IS NOT NULL) GROUP BY p`)
+	if err != nil {
+		return err
+	}
+	for i := range paths {
+		paths[i].Devices = counts[paths[i].ID]
+	}
+	return nil
+}
+
+// accessPathRow is the stored part of an access path; the hops are a table of their own.
+type accessPathRow struct {
+	Name        string `db:"name"`
+	Description string `db:"description"`
+}
+
+// writeHops replaces the hops of a path.
+func writeHops(ctx context.Context, tx *sql.Tx, id int64, hops []model.Hop) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM access_path_hops WHERE path_id = ?", id); err != nil {
+		return err
+	}
+	for i, h := range hops {
+		if err := mustExist(ctx, tx, "credentials", &h.CredentialID, fmt.Sprintf("hops[%d].credential_id", i)); err != nil {
+			return err
+		}
+		port := h.Port
+		if port == 0 {
+			port = 22
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO access_path_hops (path_id, seq, host, port, credential_id) VALUES (?, ?, ?, ?, ?)",
+			id, i, strings.TrimSpace(h.Host), port, h.CredentialID); err != nil {
+			return mapError(err)
+		}
+	}
+	return nil
+}
+
+// CreateAccessPath adds an access path with its hops.
+func (s *Store) CreateAccessPath(ctx context.Context, tx *sql.Tx, in *model.AccessPathInput) (int64, error) {
+	id, err := insertRow(ctx, tx, "access_paths", &accessPathRow{Name: in.Name, Description: in.Description})
+	if err != nil {
+		return 0, err
+	}
+	return id, writeHops(ctx, tx, id, in.Hops)
+}
+
+// UpdateAccessPath replaces an access path and its hops if it is still at version.
+func (s *Store) UpdateAccessPath(ctx context.Context, tx *sql.Tx, id, version int64, in *model.AccessPathInput) error {
+	err := updateRow(ctx, tx, "access_paths", id, version, &accessPathRow{Name: in.Name, Description: in.Description},
+		func() (any, error) { return s.GetAccessPath(ctx, tx, id) })
+	if err != nil {
+		return err
+	}
+	return writeHops(ctx, tx, id, in.Hops)
+}
+
+// DeleteAccessPath deletes an access path no device goes through.
+func (s *Store) DeleteAccessPath(ctx context.Context, tx *sql.Tx, id, version int64) error {
+	blockers, err := refs(ctx, tx, "device", "SELECT id, name FROM devices WHERE access_path_id = ? OR bmc_access_path_id = ? ORDER BY name", id, id)
+	if err != nil {
+		return err
+	}
+	if len(blockers) > 0 {
+		return &InUseError{Detail: "devices are still reached through this path", Blockers: blockers}
+	}
+	return deleteRow(ctx, tx, "access_paths", id, version, func() (any, error) { return s.GetAccessPath(ctx, tx, id) })
+}
+
+// Host keys and TLS pins
+
+// ListHostKeys lists the SSH host keys, the changed ones first.
+func (s *Store) ListHostKeys(ctx context.Context, q querier) ([]model.HostKey, error) {
+	return queryAll[model.HostKey](ctx, q, selectFrom[model.HostKey]("host_keys")+" ORDER BY state = 'changed' DESC, address, port")
+}
+
+// GetHostKey is one host key.
+func (s *Store) GetHostKey(ctx context.Context, q querier, id int64) (*model.HostKey, error) {
+	return queryOne[model.HostKey](ctx, q, selectFrom[model.HostKey]("host_keys")+" WHERE id = ?", id)
+}
+
+// HostKeysFor are the keys kept for an address and port.
+func (s *Store) HostKeysFor(ctx context.Context, q querier, address string, port int64) ([]model.HostKey, error) {
+	return queryAll[model.HostKey](ctx, q, selectFrom[model.HostKey]("host_keys")+" WHERE address = ? AND port = ?", address, port)
+}
+
+// TrustHostKey keeps a key seen for the first time.
+func (s *Store) TrustHostKey(ctx context.Context, tx *sql.Tx, address string, port int64, keyType, fingerprint string, key []byte) error {
+	now := model.Now()
+	_, err := tx.ExecContext(ctx, `INSERT INTO host_keys (address, port, key_type, fingerprint, public_key, first_seen_at, last_seen_at, state)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 'trusted') ON CONFLICT (address, port, key_type) DO NOTHING`, address, port, keyType, fingerprint, key, now, now)
+	return err
+}
+
+// SeenHostKey notes that a trusted key was seen again.
+func (s *Store) SeenHostKey(ctx context.Context, tx *sql.Tx, id int64) error {
+	_, err := tx.ExecContext(ctx, "UPDATE host_keys SET last_seen_at = ? WHERE id = ?", model.Now(), id)
+	return err
+}
+
+// OfferHostKey keeps a key that differs from the trusted one beside it, and marks the trusted
+// one changed, for an admin to look at.
+func (s *Store) OfferHostKey(ctx context.Context, tx *sql.Tx, id int64, fingerprint string, key []byte) error {
+	_, err := tx.ExecContext(ctx, "UPDATE host_keys SET state = 'changed', offered_key = ?, offered_fingerprint = ?, offered_at = ? WHERE id = ?",
+		key, fingerprint, model.Now(), id)
+	return err
+}
+
+// AcceptHostKey makes the offered key the trusted one.
+func (s *Store) AcceptHostKey(ctx context.Context, tx *sql.Tx, id int64) error {
+	res, err := tx.ExecContext(ctx, `UPDATE host_keys SET public_key = offered_key, fingerprint = offered_fingerprint, state = 'trusted',
+		offered_key = NULL, offered_fingerprint = NULL, offered_at = NULL, first_seen_at = ?, last_seen_at = ?
+		WHERE id = ? AND state = 'changed' AND offered_key IS NOT NULL`, model.Now(), model.Now(), id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return &FieldError{Code: "not_changed", Detail: "no other key is waiting for this host"}
+	}
+	return nil
+}
+
+// DeleteHostKey forgets a key: the next connection trusts whatever key the host shows.
+func (s *Store) DeleteHostKey(ctx context.Context, tx *sql.Tx, id int64) error {
+	res, err := tx.ExecContext(ctx, "DELETE FROM host_keys WHERE id = ?", id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// ListTLSPins lists the BMC certificate pins, the changed ones first.
+func (s *Store) ListTLSPins(ctx context.Context, q querier) ([]model.TLSPin, error) {
+	return queryAll[model.TLSPin](ctx, q, selectFrom[model.TLSPin]("tls_pins")+" ORDER BY state = 'changed' DESC, address, port")
+}
+
+// TLSPinFor is the pin for an address and port, or nil.
+func (s *Store) TLSPinFor(ctx context.Context, q querier, address string, port int64) (*model.TLSPin, error) {
+	v, err := queryOne[model.TLSPin](ctx, q, selectFrom[model.TLSPin]("tls_pins")+" WHERE address = ? AND port = ?", address, port)
+	if err == ErrNotFound {
+		return nil, nil
+	}
+	return v, err
+}
+
+// TrustTLSPin keeps a certificate seen for the first time.
+func (s *Store) TrustTLSPin(ctx context.Context, tx *sql.Tx, address string, port int64, fingerprint, subject string) error {
+	now := model.Now()
+	_, err := tx.ExecContext(ctx, `INSERT INTO tls_pins (address, port, fingerprint, subject, first_seen_at, last_seen_at, state)
+		VALUES (?, ?, ?, ?, ?, ?, 'trusted') ON CONFLICT (address, port) DO NOTHING`, address, port, fingerprint, subject, now, now)
+	return err
+}
+
+// SeenTLSPin notes that a trusted certificate was seen again.
+func (s *Store) SeenTLSPin(ctx context.Context, tx *sql.Tx, id int64) error {
+	_, err := tx.ExecContext(ctx, "UPDATE tls_pins SET last_seen_at = ? WHERE id = ?", model.Now(), id)
+	return err
+}
+
+// OfferTLSPin keeps a certificate that differs from the trusted one beside it.
+func (s *Store) OfferTLSPin(ctx context.Context, tx *sql.Tx, id int64, fingerprint, subject string) error {
+	_, err := tx.ExecContext(ctx, "UPDATE tls_pins SET state = 'changed', offered_fingerprint = ?, offered_subject = ?, offered_at = ? WHERE id = ?",
+		fingerprint, subject, model.Now(), id)
+	return err
+}
+
+// AcceptTLSPin makes the offered certificate the trusted one.
+func (s *Store) AcceptTLSPin(ctx context.Context, tx *sql.Tx, id int64) error {
+	res, err := tx.ExecContext(ctx, `UPDATE tls_pins SET fingerprint = offered_fingerprint, subject = offered_subject, state = 'trusted',
+		offered_fingerprint = NULL, offered_subject = NULL, offered_at = NULL, first_seen_at = ?, last_seen_at = ?
+		WHERE id = ? AND state = 'changed' AND offered_fingerprint IS NOT NULL`, model.Now(), model.Now(), id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return &FieldError{Code: "not_changed", Detail: "no other certificate is waiting for this BMC"}
+	}
+	return nil
+}
+
+// DeleteTLSPin forgets a pin.
+func (s *Store) DeleteTLSPin(ctx context.Context, tx *sql.Tx, id int64) error {
+	res, err := tx.ExecContext(ctx, "DELETE FROM tls_pins WHERE id = ?", id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}

@@ -1,0 +1,210 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"reflect"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// column is a stored field of a struct: its column name and where the field is, through any
+// embedded structs.
+type column struct {
+	name  string
+	index []int
+}
+
+// columnsCache keeps the columns of each type, which do not change while the program runs.
+var columnsCache sync.Map
+
+// columnsOf lists the fields of t that have a db tag naming a column, embedded structs included,
+// in the order they are written. A field tagged db:"-" is not stored (a name filled in from
+// another table, a count).
+func columnsOf(t reflect.Type) []column {
+	if c, ok := columnsCache.Load(t); ok {
+		return c.([]column)
+	}
+	var out []column
+	var walk func(t reflect.Type, prefix []int)
+	walk = func(t reflect.Type, prefix []int) {
+		for i := range t.NumField() {
+			f := t.Field(i)
+			idx := append(append([]int(nil), prefix...), i)
+			tag := f.Tag.Get("db")
+			// An embedded struct without its own column (Meta, an Input) adds its fields.
+			if f.Anonymous && tag == "" && f.Type.Kind() == reflect.Struct {
+				walk(f.Type, idx)
+				continue
+			}
+			if tag == "" || tag == "-" {
+				continue
+			}
+			out = append(out, column{name: tag, index: idx})
+		}
+	}
+	walk(t, nil)
+	columnsCache.Store(t, out)
+	return out
+}
+
+// names are the column names, for a SELECT or INSERT list.
+func names(cols []column) string {
+	s := make([]string, len(cols))
+	for i, c := range cols {
+		s[i] = c.name
+	}
+	return strings.Join(s, ", ")
+}
+
+// scanRows reads every row into a new T. The query must select exactly the columns of T, in
+// order: selectFrom builds such queries.
+func scanRows[T any](rows *sql.Rows) ([]T, error) {
+	defer rows.Close()
+	cols := columnsOf(reflect.TypeFor[T]())
+	out := []T{}
+	for rows.Next() {
+		var v T
+		rv := reflect.ValueOf(&v).Elem()
+		ptrs := make([]any, len(cols))
+		for i, c := range cols {
+			ptrs[i] = rv.FieldByIndex(c.index).Addr().Interface()
+		}
+		if err := rows.Scan(ptrs...); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// selectFrom is "SELECT <the columns of T> FROM table".
+func selectFrom[T any](table string) string {
+	return "SELECT " + names(columnsOf(reflect.TypeFor[T]())) + " FROM " + table
+}
+
+// queryAll runs a query that selects the columns of T and reads every row.
+func queryAll[T any](ctx context.Context, q querier, query string, args ...any) ([]T, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	return scanRows[T](rows)
+}
+
+// queryOne is queryAll for one row; no row is ErrNotFound.
+func queryOne[T any](ctx context.Context, q querier, query string, args ...any) (*T, error) {
+	all, err := queryAll[T](ctx, q, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	if len(all) == 0 {
+		return nil, ErrNotFound
+	}
+	return &all[0], nil
+}
+
+// values are the stored fields of v (a struct or a pointer to one), with their columns.
+func values(v any) ([]column, []any) {
+	rv := reflect.Indirect(reflect.ValueOf(v))
+	cols := columnsOf(rv.Type())
+	args := make([]any, len(cols))
+	for i, c := range cols {
+		args[i] = rv.FieldByIndex(c.index).Interface()
+	}
+	return cols, args
+}
+
+// insertRow adds a row made of the stored fields of in (an Input type, without id, version or
+// times) and gives it version 1 and both times now. It returns the new id.
+func insertRow(ctx context.Context, tx *sql.Tx, table string, in any) (int64, error) {
+	cols, args := values(in)
+	now := model.Now()
+	list := names(cols) + ", version, created_at, updated_at"
+	marks := strings.Repeat("?, ", len(cols)) + "1, ?, ?"
+	args = append(args, now, now)
+	res, err := tx.ExecContext(ctx, "INSERT INTO "+table+" ("+list+") VALUES ("+marks+")", args...)
+	if err != nil {
+		return 0, mapError(err)
+	}
+	return res.LastInsertId()
+}
+
+// updateRow replaces the stored fields of the row id with those of in, if the row is still at
+// version. It counts the version up and sets updated_at. A row at another version is a
+// *VersionError with the row as it is now (got by current); no row is ErrNotFound.
+func updateRow(ctx context.Context, tx *sql.Tx, table string, id, version int64, in any, current func() (any, error)) error {
+	cols, args := values(in)
+	set := make([]string, len(cols))
+	for i, c := range cols {
+		set[i] = c.name + " = ?"
+	}
+	args = append(args, model.Now(), id, version)
+	q := "UPDATE " + table + " SET " + strings.Join(set, ", ") + ", version = version + 1, updated_at = ? WHERE id = ? AND version = ?"
+	res, err := tx.ExecContext(ctx, q, args...)
+	if err != nil {
+		return mapError(err)
+	}
+	return checkOne(res, current)
+}
+
+// deleteRow deletes the row id if it is still at version.
+func deleteRow(ctx context.Context, tx *sql.Tx, table string, id, version int64, current func() (any, error)) error {
+	res, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE id = ? AND version = ?", id, version)
+	if err != nil {
+		return mapError(err)
+	}
+	return checkOne(res, current)
+}
+
+// checkOne turns "no row changed" into the reason: the row is gone, or it is at another version.
+func checkOne(res sql.Result, current func() (any, error)) error {
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 1 {
+		return nil
+	}
+	cur, err := current()
+	if err != nil {
+		// Not there at all: ErrNotFound comes through as it is.
+		return err
+	}
+	return &VersionError{Current: cur}
+}
+
+// exists tells whether a row with the id is in the table.
+func exists(ctx context.Context, q querier, table string, id int64) (bool, error) {
+	var one int
+	err := q.QueryRowContext(ctx, "SELECT 1 FROM "+table+" WHERE id = ?", id).Scan(&one)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// mustExist is exists as an error that names the field which points at the missing row.
+func mustExist(ctx context.Context, q querier, table string, id *int64, field string) error {
+	if id == nil {
+		return nil
+	}
+	ok, err := exists(ctx, q, table, *id)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return &FieldError{Code: "not_found", Field: field, Detail: fmt.Sprintf("there is no %s with id %d", strings.TrimSuffix(field, "_id"), *id)}
+	}
+	return nil
+}
+
+// typeFor is the reflect type of T.
+func typeFor[T any]() reflect.Type { return reflect.TypeFor[T]() }
+
+// itoa writes a number for SQL that is put together in code (LIMIT, OFFSET).
+func itoa(n int) string { return strconv.Itoa(n) }

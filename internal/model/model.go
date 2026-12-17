@@ -1,0 +1,627 @@
+// Package model has the things dcimsum keeps: where equipment stands, what it is, how to reach it,
+// and what collection saw. The same types are stored and sent over the API, so a column and its
+// field cannot drift apart: the store maps columns to fields by their db tags, and a test checks
+// that every column of the schema has a field.
+//
+// A type ending in Input is what a client sends to create or replace a thing; the type without the
+// suffix is what it gets back, with the id, version and times the server keeps.
+package model
+
+import (
+	"database/sql/driver"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+)
+
+// Millis is a time as whole milliseconds since 1970 in UTC. It is stored as a number, so that
+// every query compares times as numbers, and sent as RFC 3339 text, which every client reads.
+type Millis int64
+
+// Now is the current time as Millis.
+func Now() Millis { return Millis(time.Now().UnixMilli()) }
+
+// Time is m as a time.Time in UTC.
+func (m Millis) Time() time.Time { return time.UnixMilli(int64(m)).UTC() }
+
+// MarshalJSON writes m as RFC 3339 text with milliseconds.
+func (m Millis) MarshalJSON() ([]byte, error) {
+	return json.Marshal(m.Time().Format("2006-01-02T15:04:05.000Z07:00"))
+}
+
+// UnmarshalJSON reads RFC 3339 text, as MarshalJSON writes it.
+func (m *Millis) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return err
+	}
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return err
+	}
+	*m = Millis(t.UnixMilli())
+	return nil
+}
+
+// Schema tells the API description that a Millis is a date-time string, not a number.
+func (Millis) Schema(huma.Registry) *huma.Schema {
+	return &huma.Schema{Type: huma.TypeString, Format: "date-time"}
+}
+
+// Tags are short words that group things, stored as a JSON array in one column.
+type Tags []string
+
+// Value stores tags as a JSON array; no tags is an empty array, never NULL, as the schema checks.
+func (t Tags) Value() (driver.Value, error) {
+	if t == nil {
+		return "[]", nil
+	}
+	b, err := json.Marshal([]string(t))
+	return string(b), err
+}
+
+// Scan reads the JSON array the column holds.
+func (t *Tags) Scan(src any) error {
+	var b []byte
+	switch v := src.(type) {
+	case string:
+		b = []byte(v)
+	case []byte:
+		b = v
+	default:
+		return errors.New("tags: not text")
+	}
+	var out []string
+	if err := json.Unmarshal(b, &out); err != nil {
+		return err
+	}
+	// An empty array reads as an empty list, so the API sends [] and never null.
+	if out == nil {
+		out = []string{}
+	}
+	*t = out
+	return nil
+}
+
+// RawJSON is a JSON value kept as it is, for facts and the rows in the audit log.
+type RawJSON json.RawMessage
+
+// MarshalJSON writes the value as it is; an empty one is null.
+func (r RawJSON) MarshalJSON() ([]byte, error) {
+	if len(r) == 0 {
+		return []byte("null"), nil
+	}
+	return r, nil
+}
+
+// UnmarshalJSON keeps a copy of the value.
+func (r *RawJSON) UnmarshalJSON(b []byte) error {
+	*r = append((*r)[:0], b...)
+	return nil
+}
+
+// Value stores the JSON text; an empty value is NULL.
+func (r RawJSON) Value() (driver.Value, error) {
+	if len(r) == 0 {
+		return nil, nil
+	}
+	return string(r), nil
+}
+
+// Scan reads JSON text, or NULL as an empty value.
+func (r *RawJSON) Scan(src any) error {
+	switch v := src.(type) {
+	case nil:
+		*r = nil
+	case string:
+		*r = RawJSON(v)
+	case []byte:
+		*r = append(RawJSON(nil), v...)
+	default:
+		return errors.New("json: not text")
+	}
+	return nil
+}
+
+// Schema tells the API description that the value can be any JSON.
+func (RawJSON) Schema(huma.Registry) *huma.Schema { return &huma.Schema{} }
+
+// Meta is what every edited thing has besides its own fields. Version counts the changes: a
+// change names the version it was made from, and the store refuses it when that is not the
+// version stored any more, instead of overwriting what someone else saved in between.
+type Meta struct {
+	ID        int64  `db:"id" json:"id"`
+	Version   int64  `db:"version" json:"version"`
+	CreatedAt Millis `db:"created_at" json:"created_at"`
+	UpdatedAt Millis `db:"updated_at" json:"updated_at"`
+}
+
+// The six states of a device or rack, as the people who used the earlier tool settled them.
+var Statuses = []string{"active", "planned", "staged", "offline", "decommissioning", "failed"}
+
+// SiteInput is a site: a building or campus with server rooms.
+type SiteInput struct {
+	Name        string `db:"name" json:"name" minLength:"1" maxLength:"100"`
+	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+}
+
+// Site is a stored site.
+type Site struct {
+	Meta
+	SiteInput
+	// Rooms is how many server rooms the site has.
+	Rooms int64 `db:"-" json:"rooms"`
+}
+
+// RoomInput is a server room: a floor of a size, drawn on a grid of raised-floor tiles.
+type RoomInput struct {
+	SiteID      int64  `db:"site_id" json:"site_id" minimum:"1"`
+	Name        string `db:"name" json:"name" minLength:"1" maxLength:"100"`
+	WidthMM     int64  `db:"width_mm" json:"width_mm" minimum:"1000" maximum:"1000000" doc:"Width of the floor in millimetres, along x."`
+	DepthMM     int64  `db:"depth_mm" json:"depth_mm" minimum:"1000" maximum:"1000000" doc:"Depth of the floor in millimetres, along y."`
+	TileMM      int64  `db:"tile_mm" json:"tile_mm,omitempty" minimum:"100" maximum:"5000" default:"600" doc:"Size of a floor tile, the grid of the plan."`
+	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+}
+
+// Room is a stored server room.
+type Room struct {
+	Meta
+	RoomInput
+	SiteName string `db:"-" json:"site_name"`
+	Racks    int64  `db:"-" json:"racks"`
+}
+
+// Kinds of the things on a floor that are not racks.
+var RoomObjectKinds = []string{"cooling", "ups", "door", "column", "wall", "zone", "label", "other"}
+
+// RoomObjectInput is something on a floor that is not a rack.
+type RoomObjectInput struct {
+	RoomID   int64  `db:"room_id" json:"room_id" minimum:"1"`
+	Kind     string `db:"kind" json:"kind" enum:"cooling,ups,door,column,wall,zone,label,other"`
+	Label    string `db:"label" json:"label,omitempty" maxLength:"100"`
+	XMM      int64  `db:"x_mm" json:"x_mm"`
+	YMM      int64  `db:"y_mm" json:"y_mm"`
+	WMM      int64  `db:"w_mm" json:"w_mm" minimum:"1"`
+	DMM      int64  `db:"d_mm" json:"d_mm" minimum:"1"`
+	Rotation int64  `db:"rotation" json:"rotation,omitempty" enum:"0,90,180,270"`
+}
+
+// RoomObject is a stored floor object.
+type RoomObject struct {
+	Meta
+	RoomObjectInput
+}
+
+// RackInput is a rack on a floor. x and y are the corner with the smallest values, before the
+// rack is turned; rotation turns it about its middle.
+type RackInput struct {
+	RoomID       int64  `db:"room_id" json:"room_id" minimum:"1"`
+	Name         string `db:"name" json:"name" minLength:"1" maxLength:"100"`
+	RowLabel     string `db:"row_label" json:"row_label,omitempty" maxLength:"50"`
+	XMM          int64  `db:"x_mm" json:"x_mm"`
+	YMM          int64  `db:"y_mm" json:"y_mm"`
+	Rotation     int64  `db:"rotation" json:"rotation,omitempty" enum:"0,90,180,270"`
+	WidthMM      int64  `db:"width_mm" json:"width_mm,omitempty" minimum:"100" maximum:"3000" default:"600"`
+	DepthMM      int64  `db:"depth_mm" json:"depth_mm,omitempty" minimum:"100" maximum:"3000" default:"1200"`
+	HeightU      int64  `db:"height_u" json:"height_u,omitempty" minimum:"1" maximum:"100" default:"42"`
+	Status       string `db:"status" json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed" default:"active"`
+	PowerBudgetW *int64 `db:"power_budget_w" json:"power_budget_w" required:"false" minimum:"0" doc:"Power the rack may draw, in watts; null when nobody has said."`
+	Description  string `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Tags         Tags   `db:"tags" json:"tags,omitempty" nullable:"false" maxItems:"50"`
+}
+
+// Rack is a stored rack.
+type Rack struct {
+	Meta
+	RackInput
+	RoomName string `db:"-" json:"room_name"`
+	// UsedU is how many units mounted devices take, counting a unit once on each face.
+	UsedU   int64 `db:"-" json:"used_u"`
+	Devices int64 `db:"-" json:"devices"`
+}
+
+// DeviceRoleInput is what a kind of device is for, in the words of those who run it.
+type DeviceRoleInput struct {
+	Name        string `db:"name" json:"name" minLength:"1" maxLength:"100"`
+	Color       string `db:"color" json:"color,omitempty" pattern:"^(#[0-9a-fA-F]{6})?$" doc:"A colour for the plan, as #rrggbb."`
+	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+}
+
+// DeviceRole is a stored role.
+type DeviceRole struct {
+	Meta
+	DeviceRoleInput
+	Devices int64 `db:"-" json:"devices"`
+}
+
+// Kinds of device. The kind decides which ways of collecting apply.
+var DeviceKinds = []string{"server", "switch", "storage", "pdu", "patch_panel", "other"}
+
+// DeviceInput is a device: what it is, where it is mounted, and how to reach it.
+type DeviceInput struct {
+	Name   string `db:"name" json:"name" minLength:"1" maxLength:"100" doc:"The name people call it by. Unique."`
+	Kind   string `db:"kind" json:"kind" enum:"server,switch,storage,pdu,patch_panel,other"`
+	RoleID *int64 `db:"role_id" json:"role_id" required:"false" minimum:"1"`
+	Status string `db:"status" json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed" default:"active"`
+	RackID *int64 `db:"rack_id" json:"rack_id" required:"false" minimum:"1"`
+	// PositionU is the lowest unit the device takes in its rack; null when it is in the rack but
+	// not in a unit (a vertical PDU, or one not placed yet).
+	PositionU *int64 `db:"position_u" json:"position_u" required:"false" minimum:"1"`
+	HeightU   int64  `db:"height_u" json:"height_u,omitempty" minimum:"0" maximum:"100" default:"1"`
+	Face      string `db:"face" json:"face,omitempty" enum:"front,rear" default:"front"`
+	FullDepth bool   `db:"full_depth" json:"full_depth" required:"false" default:"true" doc:"Takes the unit on both faces of the rack."`
+	Bay       string `db:"bay" json:"bay,omitempty" enum:"full,left,right" default:"full" doc:"For half-width devices, the side of the rack."`
+
+	HostIP          *string `db:"host_ip" json:"host_ip" required:"false" format:"ip" doc:"The address to reach the device's operating system over SSH."`
+	SSHPort         int64   `db:"ssh_port" json:"ssh_port,omitempty" minimum:"1" maximum:"65535" default:"22"`
+	AccessPathID    *int64  `db:"access_path_id" json:"access_path_id" required:"false" minimum:"1" doc:"Hosts to go through to reach host_ip; null to reach it straight."`
+	BMCAddress      *string `db:"bmc_address" json:"bmc_address" required:"false" maxLength:"255" doc:"The BMC's address (IP or name, with :port for a port that is not the usual)."`
+	BMCProtocol     string  `db:"bmc_protocol" json:"bmc_protocol,omitempty" enum:"auto,redfish,ipmi,none" default:"auto"`
+	BMCTLS          string  `db:"bmc_tls" json:"bmc_tls,omitempty" enum:"pin,verify,insecure" default:"pin"`
+	BMCAccessPathID *int64  `db:"bmc_access_path_id" json:"bmc_access_path_id" required:"false" minimum:"1"`
+
+	RecordedHostname     string `db:"recorded_hostname" json:"recorded_hostname,omitempty" maxLength:"255"`
+	RecordedManufacturer string `db:"recorded_manufacturer" json:"recorded_manufacturer,omitempty" maxLength:"255"`
+	RecordedModel        string `db:"recorded_model" json:"recorded_model,omitempty" maxLength:"255"`
+	RecordedSerial       string `db:"recorded_serial" json:"recorded_serial,omitempty" maxLength:"255"`
+	AssetTag             string `db:"asset_tag" json:"asset_tag,omitempty" maxLength:"100"`
+	Description          string `db:"description" json:"description,omitempty" maxLength:"4000"`
+	Tags                 Tags   `db:"tags" json:"tags,omitempty" nullable:"false" maxItems:"50"`
+
+	CollectEnabled     bool   `db:"collect_enabled" json:"collect_enabled" required:"false" default:"true"`
+	CollectIntervalMin *int64 `db:"collect_interval_min" json:"collect_interval_min" required:"false" minimum:"5" doc:"Minutes between collections over SSH; null for the setting of the installation."`
+}
+
+// Device is a stored device, with the names of what it points at and a short view of what
+// collection saw, so that a list needs no second request.
+type Device struct {
+	Meta
+	DeviceInput
+	RoleName       string `db:"-" json:"role_name"`
+	RackName       string `db:"-" json:"rack_name"`
+	RoomID         *int64 `db:"-" json:"room_id"`
+	RoomName       string `db:"-" json:"room_name"`
+	AccessPathName string `db:"-" json:"access_path_name"`
+	Observed       Glance `db:"-" json:"observed"`
+	DriftCount     int64  `db:"-" json:"drift_count"`
+}
+
+// Glance is what collection saw of a device, the few values a list shows.
+type Glance struct {
+	Hostname     string   `json:"hostname"`
+	Manufacturer string   `json:"manufacturer"`
+	Model        string   `json:"model"`
+	Serial       string   `json:"serial"`
+	OS           string   `json:"os"`
+	CPU          string   `json:"cpu"`
+	MemoryBytes  int64    `json:"memory_bytes"`
+	PowerState   string   `json:"power_state" doc:"on, off or empty when no BMC has said."`
+	PowerWatts   *float64 `json:"power_watts"`
+	InletC       *float64 `json:"inlet_c"`
+	// LastSSH and LastBMC are the outcome of the last run of each: ok, partial, failed or empty.
+	LastSSH      string  `json:"last_ssh"`
+	LastSSHAt    *Millis `json:"last_ssh_at"`
+	LastSSHError string  `json:"last_ssh_error"`
+	LastBMC      string  `json:"last_bmc"`
+	LastBMCAt    *Millis `json:"last_bmc_at"`
+	LastBMCError string  `json:"last_bmc_error"`
+}
+
+// AccessPathInput is a list of hosts to go through, in order, to reach devices that this server
+// cannot reach straight.
+type AccessPathInput struct {
+	Name        string `db:"name" json:"name" minLength:"1" maxLength:"100"`
+	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Hops        []Hop  `db:"-" json:"hops" minItems:"1" maxItems:"8" nullable:"false"`
+}
+
+// Hop is one host of an access path.
+type Hop struct {
+	Host         string `json:"host" minLength:"1" maxLength:"255"`
+	Port         int64  `json:"port,omitempty" minimum:"1" maximum:"65535" default:"22"`
+	CredentialID int64  `json:"credential_id" minimum:"1"`
+	// CredentialName is filled in on the way out.
+	CredentialName string `json:"credential_name,omitempty" readOnly:"true"`
+}
+
+// AccessPath is a stored access path.
+type AccessPath struct {
+	Meta
+	AccessPathInput
+	Devices int64 `db:"-" json:"devices"`
+}
+
+// Kinds of credential.
+var CredentialKinds = []string{"ssh_password", "ssh_key", "bmc", "snmp_v2c", "snmp_v3"}
+
+// CredentialInput is a secret and the name it goes by. The secret goes in and never comes back
+// out of the API: a client that needs it again has to be given it again.
+type CredentialInput struct {
+	Name     string `json:"name" minLength:"1" maxLength:"100"`
+	Kind     string `json:"kind" enum:"ssh_password,ssh_key,bmc,snmp_v2c,snmp_v3"`
+	Username string `json:"username,omitempty" maxLength:"255"`
+	// Secret is the password, the private key in OpenSSH or PEM form, or the SNMP community.
+	// When a credential is replaced, an empty secret keeps the one stored.
+	Secret string `json:"secret,omitempty" maxLength:"65536" writeOnly:"true"`
+	// Passphrase opens an encrypted private key.
+	Passphrase  string `json:"passphrase,omitempty" maxLength:"1024" writeOnly:"true"`
+	Sudo        string `json:"sudo,omitempty" enum:"none,nopasswd,password" default:"none"`
+	Description string `json:"description,omitempty" maxLength:"2000"`
+}
+
+// Credential is a stored credential, without its secret.
+type Credential struct {
+	Meta
+	Name        string  `db:"name" json:"name"`
+	Kind        string  `db:"kind" json:"kind"`
+	Username    string  `db:"username" json:"username"`
+	Sudo        string  `db:"sudo" json:"sudo"`
+	Description string  `db:"description" json:"description"`
+	LastUsedAt  *Millis `db:"last_used_at" json:"last_used_at"`
+	// HasSecret says whether a secret is stored; the secret itself is never sent.
+	HasSecret bool `db:"-" json:"has_secret"`
+	// UsedBy counts the devices, rules and access paths that name it.
+	UsedBy int64 `db:"-" json:"used_by"`
+}
+
+// CredentialRuleInput gives a credential to every device it matches.
+type CredentialRuleInput struct {
+	CredentialID int64  `db:"credential_id" json:"credential_id" minimum:"1"`
+	Purpose      string `db:"purpose" json:"purpose" enum:"ssh,bmc,snmp"`
+	Match        string `db:"match" json:"match" enum:"all,role,tag,room,name_glob,cidr"`
+	Value        string `db:"value" json:"value,omitempty" maxLength:"255" doc:"The role id, tag, room id, name pattern or network the rule matches; empty for all."`
+	Priority     int64  `db:"priority" json:"priority,omitempty" doc:"Of two rules that match, the higher priority wins."`
+}
+
+// CredentialRule is a stored rule.
+type CredentialRule struct {
+	Meta
+	CredentialRuleInput
+	CredentialName string `db:"-" json:"credential_name"`
+}
+
+// HostKey is an SSH host key that was trusted the first time its host was seen.
+type HostKey struct {
+	ID                 int64   `db:"id" json:"id"`
+	Address            string  `db:"address" json:"address"`
+	Port               int64   `db:"port" json:"port"`
+	KeyType            string  `db:"key_type" json:"key_type"`
+	Fingerprint        string  `db:"fingerprint" json:"fingerprint"`
+	PublicKey          []byte  `db:"public_key" json:"-"`
+	FirstSeenAt        Millis  `db:"first_seen_at" json:"first_seen_at"`
+	LastSeenAt         Millis  `db:"last_seen_at" json:"last_seen_at"`
+	State              string  `db:"state" json:"state" enum:"trusted,changed"`
+	OfferedKey         []byte  `db:"offered_key" json:"-"`
+	OfferedFingerprint *string `db:"offered_fingerprint" json:"offered_fingerprint"`
+	OfferedAt          *Millis `db:"offered_at" json:"offered_at"`
+}
+
+// TLSPin is a BMC certificate that was trusted the first time its BMC was seen.
+type TLSPin struct {
+	ID                 int64   `db:"id" json:"id"`
+	Address            string  `db:"address" json:"address"`
+	Port               int64   `db:"port" json:"port"`
+	Fingerprint        string  `db:"fingerprint" json:"fingerprint"`
+	Subject            string  `db:"subject" json:"subject"`
+	FirstSeenAt        Millis  `db:"first_seen_at" json:"first_seen_at"`
+	LastSeenAt         Millis  `db:"last_seen_at" json:"last_seen_at"`
+	State              string  `db:"state" json:"state" enum:"trusted,changed"`
+	OfferedFingerprint *string `db:"offered_fingerprint" json:"offered_fingerprint"`
+	OfferedSubject     *string `db:"offered_subject" json:"offered_subject"`
+	OfferedAt          *Millis `db:"offered_at" json:"offered_at"`
+}
+
+// CableInput is a cable between two ports.
+type CableInput struct {
+	Kind        string   `db:"kind" json:"kind,omitempty" enum:"copper,fiber,dac,aoc,infiniband,power,other" default:"copper"`
+	Status      string   `db:"status" json:"status,omitempty" enum:"planned,connected,decommissioning" default:"connected"`
+	LengthM     *float64 `db:"length_m" json:"length_m" required:"false" exclusiveMinimum:"0"`
+	Color       string   `db:"color" json:"color,omitempty" maxLength:"30"`
+	Label       string   `db:"label" json:"label,omitempty" maxLength:"100"`
+	Description string   `db:"description" json:"description,omitempty" maxLength:"2000"`
+	A           CableEnd `db:"-" json:"a"`
+	B           CableEnd `db:"-" json:"b"`
+}
+
+// CableEnd is one end of a cable: a port of a device.
+type CableEnd struct {
+	DeviceID   int64  `json:"device_id" minimum:"1"`
+	Port       string `json:"port" minLength:"1" maxLength:"100"`
+	DeviceName string `json:"device_name,omitempty" readOnly:"true"`
+}
+
+// Cable is a stored cable.
+type Cable struct {
+	Meta
+	CableInput
+}
+
+// PrefixInput is a network of an address plan.
+type PrefixInput struct {
+	CIDR        string `db:"cidr" json:"cidr" minLength:"3" maxLength:"64" doc:"The network, as 10.0.0.0/24 or fd00::/64."`
+	Name        string `db:"name" json:"name,omitempty" maxLength:"100"`
+	VLAN        *int64 `db:"vlan" json:"vlan" required:"false" minimum:"1" maximum:"4094"`
+	SiteID      *int64 `db:"site_id" json:"site_id" required:"false" minimum:"1"`
+	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+}
+
+// Prefix is a stored network with what is known to be in use in it.
+type Prefix struct {
+	Meta
+	PrefixInput
+	SiteName string `db:"-" json:"site_name"`
+	// Size is how many addresses the network has (capped for IPv6) and Used how many are taken.
+	Size int64 `db:"-" json:"size"`
+	Used int64 `db:"-" json:"used"`
+}
+
+// IPReservationInput sets an address aside by hand.
+type IPReservationInput struct {
+	Address     string `db:"address" json:"address" format:"ip"`
+	Name        string `db:"name" json:"name,omitempty" maxLength:"100"`
+	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+	DeviceID    *int64 `db:"device_id" json:"device_id" required:"false" minimum:"1"`
+}
+
+// IPReservation is a stored reservation.
+type IPReservation struct {
+	Meta
+	IPReservationInput
+	DeviceName string `db:"-" json:"device_name"`
+}
+
+// Job is long work, such as collecting from many devices, that outlives the request that started
+// it.
+type Job struct {
+	ID         int64   `db:"id" json:"id"`
+	Kind       string  `db:"kind" json:"kind"`
+	State      string  `db:"state" json:"state" enum:"queued,running,done,failed,canceled,interrupted"`
+	CreatedBy  *int64  `db:"created_by" json:"created_by"`
+	Actor      string  `db:"actor" json:"actor"`
+	CreatedAt  Millis  `db:"created_at" json:"created_at"`
+	StartedAt  *Millis `db:"started_at" json:"started_at"`
+	FinishedAt *Millis `db:"finished_at" json:"finished_at"`
+	Total      int64   `db:"total" json:"total"`
+	Done       int64   `db:"done" json:"done"`
+	Failed     int64   `db:"failed" json:"failed"`
+	Params     RawJSON `db:"params" json:"params"`
+	Summary    RawJSON `db:"summary" json:"summary"`
+}
+
+// Run is one collection from one device by one way.
+type Run struct {
+	ID          int64   `db:"id" json:"id"`
+	DeviceID    int64   `db:"device_id" json:"device_id"`
+	Source      string  `db:"source" json:"source" enum:"ssh,redfish,ipmi"`
+	JobID       *int64  `db:"job_id" json:"job_id"`
+	StartedAt   Millis  `db:"started_at" json:"started_at"`
+	FinishedAt  *Millis `db:"finished_at" json:"finished_at"`
+	Outcome     *string `db:"outcome" json:"outcome"`
+	ErrorClass  string  `db:"error_class" json:"error_class"`
+	ErrorDetail string  `db:"error_detail" json:"error_detail"`
+	SudoUsed    bool    `db:"sudo_used" json:"sudo_used"`
+	DurationMS  *int64  `db:"duration_ms" json:"duration_ms"`
+}
+
+// Fact is a value collection saw on a device.
+type Fact struct {
+	DeviceID   int64   `db:"device_id" json:"-"`
+	Key        string  `db:"key" json:"key"`
+	Value      RawJSON `db:"value" json:"value"`
+	Source     string  `db:"source" json:"source"`
+	RunID      int64   `db:"run_id" json:"run_id"`
+	ObservedAt Millis  `db:"observed_at" json:"observed_at"`
+	ChangedAt  Millis  `db:"changed_at" json:"changed_at"`
+}
+
+// FactChange is a change of a fact between two runs.
+type FactChange struct {
+	ID       int64   `db:"id" json:"id"`
+	DeviceID int64   `db:"device_id" json:"device_id"`
+	Key      string  `db:"key" json:"key"`
+	OldValue RawJSON `db:"old_value" json:"old_value"`
+	NewValue RawJSON `db:"new_value" json:"new_value"`
+	RunID    int64   `db:"run_id" json:"run_id"`
+	At       Millis  `db:"at" json:"at"`
+}
+
+// FactMissing is a fact the last run could not read, and why.
+type FactMissing struct {
+	DeviceID int64  `db:"device_id" json:"-"`
+	Key      string `db:"key" json:"key"`
+	Reason   string `db:"reason" json:"reason" enum:"needs_root,not_installed,unsupported,error"`
+	Source   string `db:"source" json:"source"`
+	RunID    int64  `db:"run_id" json:"run_id"`
+}
+
+// AuditEntry is one change someone made.
+type AuditEntry struct {
+	ID        int64   `db:"id" json:"id"`
+	At        Millis  `db:"at" json:"at"`
+	UserID    *int64  `db:"user_id" json:"user_id"`
+	TokenID   *int64  `db:"token_id" json:"token_id"`
+	Actor     string  `db:"actor" json:"actor"`
+	Action    string  `db:"action" json:"action"`
+	Entity    string  `db:"entity" json:"entity"`
+	EntityID  *int64  `db:"entity_id" json:"entity_id"`
+	Summary   string  `db:"summary" json:"summary"`
+	Before    RawJSON `db:"before" json:"before"`
+	After     RawJSON `db:"after" json:"after"`
+	RequestID string  `db:"request_id" json:"request_id"`
+	IP        string  `db:"ip" json:"ip"`
+}
+
+// Roles of the people who sign in, from least to most.
+var UserRoles = []string{"viewer", "operator", "admin"}
+
+// RoleRank orders the roles: a higher rank may do all a lower one may. Unknown is -1.
+func RoleRank(role string) int {
+	for i, r := range UserRoles {
+		if r == role {
+			return i
+		}
+	}
+	return -1
+}
+
+// User is a person who signs in. The password hash stays in the store.
+type User struct {
+	Meta
+	Username     string  `db:"username" json:"username"`
+	DisplayName  string  `db:"display_name" json:"display_name"`
+	PasswordHash string  `db:"password_hash" json:"-"`
+	Role         string  `db:"role" json:"role" enum:"viewer,operator,admin"`
+	Locale       string  `db:"locale" json:"locale"`
+	Theme        string  `db:"theme" json:"theme" enum:",light,dark"`
+	Disabled     bool    `db:"disabled" json:"disabled"`
+	LastLoginAt  *Millis `db:"last_login_at" json:"last_login_at"`
+}
+
+// Token is a token for scripts, without its secret.
+type Token struct {
+	ID         int64   `db:"id" json:"id"`
+	UserID     int64   `db:"user_id" json:"user_id"`
+	Name       string  `db:"name" json:"name"`
+	Prefix     string  `db:"prefix" json:"prefix"`
+	SecretHash string  `db:"secret_hash" json:"-"`
+	Scope      string  `db:"scope" json:"scope" enum:"viewer,operator,admin"`
+	CreatedAt  Millis  `db:"created_at" json:"created_at"`
+	LastUsedAt *Millis `db:"last_used_at" json:"last_used_at"`
+	ExpiresAt  *Millis `db:"expires_at" json:"expires_at"`
+	RevokedAt  *Millis `db:"revoked_at" json:"revoked_at"`
+	Username   string  `db:"-" json:"username"`
+}
+
+// DriftItem is a place where what a person recorded and what collection saw disagree.
+type DriftItem struct {
+	DeviceID   int64  `db:"device_id" json:"device_id"`
+	Kind       string `db:"kind" json:"kind" enum:"identity,hostname,address,cable,neighbor"`
+	Field      string `db:"field" json:"field"`
+	Recorded   string `db:"recorded" json:"recorded"`
+	Observed   string `db:"observed" json:"observed"`
+	Since      Millis `db:"since" json:"since"`
+	DeviceName string `db:"-" json:"device_name"`
+}
+
+// ObservedAddress is an address or MAC collection saw on an interface of a device.
+type ObservedAddress struct {
+	DeviceID  int64  `db:"device_id" json:"-"`
+	Interface string `db:"interface" json:"interface"`
+	Address   string `db:"address" json:"address"`
+	MAC       string `db:"mac" json:"mac"`
+	Source    string `db:"source" json:"source"`
+}
+
+// ObservedNeighbor is what LLDP said is at the other end of a port of a device.
+type ObservedNeighbor struct {
+	DeviceID    int64  `db:"device_id" json:"-"`
+	LocalPort   string `db:"local_port" json:"local_port"`
+	ChassisID   string `db:"chassis_id" json:"chassis_id"`
+	SystemName  string `db:"system_name" json:"system_name"`
+	PortID      string `db:"port_id" json:"port_id"`
+	PortDescr   string `db:"port_descr" json:"port_descr"`
+	MgmtAddress string `db:"mgmt_address" json:"mgmt_address"`
+	Source      string `db:"source" json:"source"`
+}

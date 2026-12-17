@@ -1,0 +1,386 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// Sites
+
+// ListSites lists every site, by name, with how many rooms each has.
+func (s *Store) ListSites(ctx context.Context, q querier) ([]model.Site, error) {
+	out, err := queryAll[model.Site](ctx, q, selectFrom[model.Site]("sites")+" ORDER BY name")
+	if err != nil {
+		return nil, err
+	}
+	counts, err := countBy(ctx, q, "SELECT site_id, count(*) FROM rooms GROUP BY site_id")
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Rooms = counts[out[i].ID]
+	}
+	return out, nil
+}
+
+// GetSite is one site.
+func (s *Store) GetSite(ctx context.Context, q querier, id int64) (*model.Site, error) {
+	v, err := queryOne[model.Site](ctx, q, selectFrom[model.Site]("sites")+" WHERE id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	err = q.QueryRowContext(ctx, "SELECT count(*) FROM rooms WHERE site_id = ?", id).Scan(&v.Rooms)
+	return v, err
+}
+
+// CreateSite adds a site.
+func (s *Store) CreateSite(ctx context.Context, tx *sql.Tx, in *model.SiteInput) (int64, error) {
+	return insertRow(ctx, tx, "sites", in)
+}
+
+// UpdateSite replaces a site's fields if it is still at version.
+func (s *Store) UpdateSite(ctx context.Context, tx *sql.Tx, id, version int64, in *model.SiteInput) error {
+	return updateRow(ctx, tx, "sites", id, version, in, func() (any, error) { return s.GetSite(ctx, tx, id) })
+}
+
+// DeleteSite deletes a site that has no rooms and no networks left.
+func (s *Store) DeleteSite(ctx context.Context, tx *sql.Tx, id, version int64) error {
+	blockers, err := refs(ctx, tx, "room", "SELECT id, name FROM rooms WHERE site_id = ? ORDER BY name", id)
+	if err != nil {
+		return err
+	}
+	nets, err := refs(ctx, tx, "prefix", "SELECT id, cidr FROM prefixes WHERE site_id = ? ORDER BY cidr", id)
+	if err != nil {
+		return err
+	}
+	if blockers = append(blockers, nets...); len(blockers) > 0 {
+		return &InUseError{Detail: "the site still has server rooms or networks", Blockers: blockers}
+	}
+	return deleteRow(ctx, tx, "sites", id, version, func() (any, error) { return s.GetSite(ctx, tx, id) })
+}
+
+// Rooms
+
+// roomQuery selects rooms; the names and counts are filled in by fillRooms.
+var roomQuery = selectFrom[model.Room]("rooms")
+
+// fillRooms adds each room's site name and rack count.
+func fillRooms(ctx context.Context, q querier, rooms []model.Room) error {
+	sites, err := namesBy(ctx, q, "SELECT id, name FROM sites")
+	if err != nil {
+		return err
+	}
+	counts, err := countBy(ctx, q, "SELECT room_id, count(*) FROM racks GROUP BY room_id")
+	if err != nil {
+		return err
+	}
+	for i := range rooms {
+		rooms[i].SiteName = sites[rooms[i].SiteID]
+		rooms[i].Racks = counts[rooms[i].ID]
+	}
+	return nil
+}
+
+// ListRooms lists the rooms, of one site when siteID is not 0, by site and name.
+func (s *Store) ListRooms(ctx context.Context, q querier, siteID int64) ([]model.Room, error) {
+	query, args := roomQuery+" ORDER BY site_id, name", []any{}
+	if siteID != 0 {
+		query, args = roomQuery+" WHERE site_id = ? ORDER BY name", []any{siteID}
+	}
+	out, err := queryAll[model.Room](ctx, q, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	return out, fillRooms(ctx, q, out)
+}
+
+// GetRoom is one room.
+func (s *Store) GetRoom(ctx context.Context, q querier, id int64) (*model.Room, error) {
+	v, err := queryOne[model.Room](ctx, q, roomQuery+" WHERE id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	one := []model.Room{*v}
+	err = fillRooms(ctx, q, one)
+	return &one[0], err
+}
+
+// CreateRoom adds a room to a site.
+func (s *Store) CreateRoom(ctx context.Context, tx *sql.Tx, in *model.RoomInput) (int64, error) {
+	if err := mustExist(ctx, tx, "sites", &in.SiteID, "site_id"); err != nil {
+		return 0, err
+	}
+	return insertRow(ctx, tx, "rooms", in)
+}
+
+// UpdateRoom replaces a room's fields if it is still at version.
+func (s *Store) UpdateRoom(ctx context.Context, tx *sql.Tx, id, version int64, in *model.RoomInput) error {
+	if err := mustExist(ctx, tx, "sites", &in.SiteID, "site_id"); err != nil {
+		return err
+	}
+	return updateRow(ctx, tx, "rooms", id, version, in, func() (any, error) { return s.GetRoom(ctx, tx, id) })
+}
+
+// DeleteRoom deletes a room without racks; its other floor objects go with it.
+func (s *Store) DeleteRoom(ctx context.Context, tx *sql.Tx, id, version int64) error {
+	blockers, err := refs(ctx, tx, "rack", "SELECT id, name FROM racks WHERE room_id = ? ORDER BY name", id)
+	if err != nil {
+		return err
+	}
+	if len(blockers) > 0 {
+		return &InUseError{Detail: "the room still has racks", Blockers: blockers}
+	}
+	return deleteRow(ctx, tx, "rooms", id, version, func() (any, error) { return s.GetRoom(ctx, tx, id) })
+}
+
+// Floor objects
+
+// ListRoomObjects lists the objects on a room's floor.
+func (s *Store) ListRoomObjects(ctx context.Context, q querier, roomID int64) ([]model.RoomObject, error) {
+	return queryAll[model.RoomObject](ctx, q, selectFrom[model.RoomObject]("room_objects")+" WHERE room_id = ? ORDER BY id", roomID)
+}
+
+// GetRoomObject is one floor object.
+func (s *Store) GetRoomObject(ctx context.Context, q querier, id int64) (*model.RoomObject, error) {
+	return queryOne[model.RoomObject](ctx, q, selectFrom[model.RoomObject]("room_objects")+" WHERE id = ?", id)
+}
+
+// CreateRoomObject adds an object to a floor.
+func (s *Store) CreateRoomObject(ctx context.Context, tx *sql.Tx, in *model.RoomObjectInput) (int64, error) {
+	if err := mustExist(ctx, tx, "rooms", &in.RoomID, "room_id"); err != nil {
+		return 0, err
+	}
+	return insertRow(ctx, tx, "room_objects", in)
+}
+
+// UpdateRoomObject replaces a floor object if it is still at version.
+func (s *Store) UpdateRoomObject(ctx context.Context, tx *sql.Tx, id, version int64, in *model.RoomObjectInput) error {
+	if err := mustExist(ctx, tx, "rooms", &in.RoomID, "room_id"); err != nil {
+		return err
+	}
+	return updateRow(ctx, tx, "room_objects", id, version, in, func() (any, error) { return s.GetRoomObject(ctx, tx, id) })
+}
+
+// DeleteRoomObject deletes a floor object.
+func (s *Store) DeleteRoomObject(ctx context.Context, tx *sql.Tx, id, version int64) error {
+	return deleteRow(ctx, tx, "room_objects", id, version, func() (any, error) { return s.GetRoomObject(ctx, tx, id) })
+}
+
+// Racks
+
+// rackQuery selects racks; fillRacks adds the rest.
+var rackQuery = selectFrom[model.Rack]("racks")
+
+// fillRacks adds each rack's room name, its device count and the units its devices take.
+func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
+	rooms, err := namesBy(ctx, q, "SELECT id, name FROM rooms")
+	if err != nil {
+		return err
+	}
+	counts, err := countBy(ctx, q, "SELECT rack_id, count(*) FROM devices WHERE rack_id IS NOT NULL GROUP BY rack_id")
+	if err != nil {
+		return err
+	}
+	// Units in use: a full-depth device takes its units on both faces, a half-depth one on one
+	// face; a unit counts as used when either face has something in it.
+	used := map[int64]int64{}
+	rows, err := q.QueryContext(ctx, `SELECT rack_id, position_u, height_u FROM devices WHERE rack_id IS NOT NULL AND position_u IS NOT NULL AND height_u > 0`)
+	if err != nil {
+		return err
+	}
+	seen := map[[2]int64]bool{}
+	for rows.Next() {
+		var rack, pos, h int64
+		if err := rows.Scan(&rack, &pos, &h); err != nil {
+			rows.Close()
+			return err
+		}
+		for u := pos; u < pos+h; u++ {
+			if k := [2]int64{rack, u}; !seen[k] {
+				seen[k] = true
+				used[rack]++
+			}
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for i := range racks {
+		racks[i].RoomName = rooms[racks[i].RoomID]
+		racks[i].Devices = counts[racks[i].ID]
+		racks[i].UsedU = used[racks[i].ID]
+	}
+	return nil
+}
+
+// ListRacks lists racks, of one room when roomID is not 0, by name.
+func (s *Store) ListRacks(ctx context.Context, q querier, roomID int64) ([]model.Rack, error) {
+	query, args := rackQuery+" ORDER BY room_id, name", []any{}
+	if roomID != 0 {
+		query, args = rackQuery+" WHERE room_id = ? ORDER BY name", []any{roomID}
+	}
+	out, err := queryAll[model.Rack](ctx, q, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	return out, fillRacks(ctx, q, out)
+}
+
+// GetRack is one rack.
+func (s *Store) GetRack(ctx context.Context, q querier, id int64) (*model.Rack, error) {
+	v, err := queryOne[model.Rack](ctx, q, rackQuery+" WHERE id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	one := []model.Rack{*v}
+	err = fillRacks(ctx, q, one)
+	return &one[0], err
+}
+
+// CreateRack adds a rack to a room.
+func (s *Store) CreateRack(ctx context.Context, tx *sql.Tx, in *model.RackInput) (int64, error) {
+	if err := mustExist(ctx, tx, "rooms", &in.RoomID, "room_id"); err != nil {
+		return 0, err
+	}
+	return insertRow(ctx, tx, "racks", in)
+}
+
+// UpdateRack replaces a rack's fields if it is still at version. A rack cannot be made shorter
+// than its highest mounted device reaches.
+func (s *Store) UpdateRack(ctx context.Context, tx *sql.Tx, id, version int64, in *model.RackInput) error {
+	if err := mustExist(ctx, tx, "rooms", &in.RoomID, "room_id"); err != nil {
+		return err
+	}
+	var top sql.NullInt64
+	err := tx.QueryRowContext(ctx, `SELECT max(position_u + height_u - 1) FROM devices WHERE rack_id = ? AND position_u IS NOT NULL`, id).Scan(&top)
+	if err != nil {
+		return err
+	}
+	if top.Valid && top.Int64 > in.HeightU {
+		return &FieldError{Code: "too_short", Field: "height_u", Detail: fmt.Sprintf("devices are mounted up to unit %d", top.Int64)}
+	}
+	return updateRow(ctx, tx, "racks", id, version, in, func() (any, error) { return s.GetRack(ctx, tx, id) })
+}
+
+// DeleteRack deletes a rack that has no devices in it.
+func (s *Store) DeleteRack(ctx context.Context, tx *sql.Tx, id, version int64) error {
+	blockers, err := refs(ctx, tx, "device", "SELECT id, name FROM devices WHERE rack_id = ? ORDER BY name", id)
+	if err != nil {
+		return err
+	}
+	if len(blockers) > 0 {
+		return &InUseError{Detail: "devices are still mounted in the rack", Blockers: blockers}
+	}
+	return deleteRow(ctx, tx, "racks", id, version, func() (any, error) { return s.GetRack(ctx, tx, id) })
+}
+
+// Device roles
+
+// ListRoles lists the device roles by name, with how many devices each has.
+func (s *Store) ListRoles(ctx context.Context, q querier) ([]model.DeviceRole, error) {
+	out, err := queryAll[model.DeviceRole](ctx, q, selectFrom[model.DeviceRole]("device_roles")+" ORDER BY name")
+	if err != nil {
+		return nil, err
+	}
+	counts, err := countBy(ctx, q, "SELECT role_id, count(*) FROM devices WHERE role_id IS NOT NULL GROUP BY role_id")
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Devices = counts[out[i].ID]
+	}
+	return out, nil
+}
+
+// GetRole is one role.
+func (s *Store) GetRole(ctx context.Context, q querier, id int64) (*model.DeviceRole, error) {
+	v, err := queryOne[model.DeviceRole](ctx, q, selectFrom[model.DeviceRole]("device_roles")+" WHERE id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	err = q.QueryRowContext(ctx, "SELECT count(*) FROM devices WHERE role_id = ?", id).Scan(&v.Devices)
+	return v, err
+}
+
+// CreateRole adds a role.
+func (s *Store) CreateRole(ctx context.Context, tx *sql.Tx, in *model.DeviceRoleInput) (int64, error) {
+	return insertRow(ctx, tx, "device_roles", in)
+}
+
+// UpdateRole replaces a role if it is still at version.
+func (s *Store) UpdateRole(ctx context.Context, tx *sql.Tx, id, version int64, in *model.DeviceRoleInput) error {
+	return updateRow(ctx, tx, "device_roles", id, version, in, func() (any, error) { return s.GetRole(ctx, tx, id) })
+}
+
+// DeleteRole deletes a role no device has.
+func (s *Store) DeleteRole(ctx context.Context, tx *sql.Tx, id, version int64) error {
+	blockers, err := refs(ctx, tx, "device", "SELECT id, name FROM devices WHERE role_id = ? ORDER BY name", id)
+	if err != nil {
+		return err
+	}
+	if len(blockers) > 0 {
+		return &InUseError{Detail: "devices still have this role", Blockers: blockers}
+	}
+	return deleteRow(ctx, tx, "device_roles", id, version, func() (any, error) { return s.GetRole(ctx, tx, id) })
+}
+
+// Helpers for the counts and names that lists show beside each row.
+
+// countBy runs a query of (id, count) pairs into a map.
+func countBy(ctx context.Context, q querier, query string, args ...any) (map[int64]int64, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]int64{}
+	for rows.Next() {
+		var id, n int64
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
+}
+
+// namesBy runs a query of (id, name) pairs into a map.
+func namesBy(ctx context.Context, q querier, query string, args ...any) (map[int64]string, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		out[id] = name
+	}
+	return out, rows.Err()
+}
+
+// refs runs a query of (id, name) pairs into Refs to entity, at most 50: an error that names
+// thousands of devices helps nobody, and the count is in the detail.
+func refs(ctx context.Context, q querier, entity, query string, args ...any) ([]Ref, error) {
+	rows, err := q.QueryContext(ctx, query+" LIMIT 50", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Ref
+	for rows.Next() {
+		r := Ref{Entity: entity}
+		if err := rows.Scan(&r.ID, &r.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}

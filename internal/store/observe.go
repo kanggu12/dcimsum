@@ -1,0 +1,556 @@
+package store
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"io"
+	"sort"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/kanggu12/dcimsum/internal/drift"
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// Jobs
+
+// CreateJob starts a job record.
+func (s *Store) CreateJob(ctx context.Context, tx *sql.Tx, kind string, userID *int64, actor string, total int64, params any) (int64, error) {
+	p, err := json.Marshal(params)
+	if err != nil {
+		return 0, err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO jobs (kind, state, created_by, actor, created_at, total, params) VALUES (?, 'queued', ?, ?, ?, ?, ?)`,
+		kind, userID, actor, model.Now(), total, string(p))
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// StartJob marks a job running.
+func (s *Store) StartJob(ctx context.Context, tx *sql.Tx, id int64) error {
+	_, err := tx.ExecContext(ctx, "UPDATE jobs SET state = 'running', started_at = ? WHERE id = ? AND state = 'queued'", model.Now(), id)
+	return err
+}
+
+// ProgressJob counts one more item done, and failed when it failed.
+func (s *Store) ProgressJob(ctx context.Context, tx *sql.Tx, id int64, failed bool) error {
+	f := 0
+	if failed {
+		f = 1
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE jobs SET done = done + 1, failed = failed + ? WHERE id = ?", f, id)
+	return err
+}
+
+// FinishJob ends a job in a state with a summary.
+func (s *Store) FinishJob(ctx context.Context, tx *sql.Tx, id int64, state string, summary any) error {
+	b, err := json.Marshal(summary)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE jobs SET state = ?, finished_at = ?, summary = ? WHERE id = ?", state, model.Now(), string(b), id)
+	return err
+}
+
+// InterruptJobs marks the jobs that were running when the server stopped, at start: nothing is
+// working on them any more, and "running" forever would be a lie.
+func (s *Store) InterruptJobs(ctx context.Context, tx *sql.Tx) (int64, error) {
+	res, err := tx.ExecContext(ctx, "UPDATE jobs SET state = 'interrupted', finished_at = ? WHERE state IN ('queued', 'running')", model.Now())
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	// Runs that had started and not ended belong to those jobs; they end as failed.
+	_, err = tx.ExecContext(ctx, `UPDATE runs SET finished_at = ?, outcome = 'failed', error_class = 'interrupted', error_detail = 'the server stopped during the run'
+		WHERE finished_at IS NULL`, model.Now())
+	return n, err
+}
+
+// ListJobs lists the newest jobs first.
+func (s *Store) ListJobs(ctx context.Context, q querier, limit int) ([]model.Job, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 50
+	}
+	return queryAll[model.Job](ctx, q, selectFrom[model.Job]("jobs")+" ORDER BY id DESC LIMIT "+itoa(limit))
+}
+
+// GetJob is one job.
+func (s *Store) GetJob(ctx context.Context, q querier, id int64) (*model.Job, error) {
+	return queryOne[model.Job](ctx, q, selectFrom[model.Job]("jobs")+" WHERE id = ?", id)
+}
+
+// Runs
+
+// StartRun opens a run of one source on one device.
+func (s *Store) StartRun(ctx context.Context, tx *sql.Tx, deviceID int64, source string, jobID *int64) (int64, error) {
+	res, err := tx.ExecContext(ctx, "INSERT INTO runs (device_id, source, job_id, started_at) VALUES (?, ?, ?, ?)", deviceID, source, jobID, model.Now())
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// ListRuns lists a device's newest runs first.
+func (s *Store) ListRuns(ctx context.Context, q querier, deviceID int64, limit int) ([]model.Run, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 50
+	}
+	return queryAll[model.Run](ctx, q, selectFrom[model.Run]("runs")+" WHERE device_id = ? ORDER BY id DESC LIMIT "+itoa(limit), deviceID)
+}
+
+// Observation is what one run saw.
+type Observation struct {
+	// Facts are values by key; each is stored as JSON.
+	Facts map[string]any
+	// Missing are the facts that could not be read, with why.
+	Missing map[string]string
+	// Partial says that some of what this source covers was not read: a run that saw some
+	// facts and missed some is partial, not ok, and the keys it did not see are kept as they
+	// were (they are not deleted, they were not looked at).
+	Partial bool
+	// Owned are the keys this source is responsible for: a key it owns and did not report this
+	// time (an interface that is gone) is deleted. Only for runs that are not partial.
+	Owned func(key string) bool
+	// Addresses and Neighbors replace this source's rows in the index tables.
+	Addresses []model.ObservedAddress
+	Neighbors []model.ObservedNeighbor
+	// Raw is the raw output, kept gzip'ed for parsing again later.
+	Raw []byte
+	// SudoUsed says sudo worked for the run.
+	SudoUsed bool
+}
+
+// FinishRun stores what a run saw and closes it, all in one write: the facts that changed get a
+// line in the history, missing facts are noted with why, the indexes are replaced, and the drift
+// of the device is worked out again. A run that failed outright passes no observation and leaves
+// the facts as they were.
+func (s *Store) FinishRun(ctx context.Context, tx *sql.Tx, runID, deviceID int64, source string, obs *Observation, outcome, errClass, errDetail string, durationMS int64) error {
+	now := model.Now()
+	sudo := false
+	if obs != nil {
+		sudo = obs.SudoUsed
+		if err := s.saveObservation(ctx, tx, runID, deviceID, source, obs, now); err != nil {
+			return err
+		}
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE runs SET finished_at = ?, outcome = ?, error_class = ?, error_detail = ?, sudo_used = ?, duration_ms = ? WHERE id = ?`,
+		now, outcome, errClass, truncate(errDetail, 2000), sudo, durationMS, runID)
+	if err != nil {
+		return err
+	}
+	return RecomputeDrift(ctx, tx, deviceID)
+}
+
+// saveObservation writes the facts, history, missing list, indexes and raw output of a run.
+func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID int64, source string, obs *Observation, now model.Millis) error {
+	// What is stored now, to compare with.
+	old := map[string]string{}
+	rows, err := tx.QueryContext(ctx, "SELECT key, value FROM facts WHERE device_id = ? AND source = ?", deviceID, source)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			rows.Close()
+			return err
+		}
+		old[k] = v
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	keys := make([]string, 0, len(obs.Facts))
+	for k := range obs.Facts {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		b, err := json.Marshal(sanitize(obs.Facts[k]))
+		if err != nil {
+			return err
+		}
+		v := string(b)
+		prev, had := old[k]
+		if had && sameJSON(prev, v) {
+			// Seen again unchanged: only the time it was seen moves.
+			if _, err := tx.ExecContext(ctx, "UPDATE facts SET run_id = ?, observed_at = ? WHERE device_id = ? AND key = ?", runID, now, deviceID, k); err != nil {
+				return err
+			}
+			continue
+		}
+		var oldV any
+		if had {
+			oldV = prev
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO fact_changes (device_id, key, old_value, new_value, run_id, at) VALUES (?, ?, ?, ?, ?, ?)",
+			deviceID, k, oldV, v, runID, now); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO facts (device_id, key, value, source, run_id, observed_at, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (device_id, key) DO UPDATE SET value = excluded.value, source = excluded.source, run_id = excluded.run_id,
+			observed_at = excluded.observed_at, changed_at = excluded.changed_at`, deviceID, k, v, source, runID, now, now); err != nil {
+			return err
+		}
+	}
+	// Keys this source owns that it did not report are gone (a disk was taken out) — but only
+	// after a full run, and not when the key is missing for a reason (a fact needing root on a
+	// run without sudo is not gone, it was not looked at).
+	if !obs.Partial && obs.Owned != nil {
+		for k, prev := range old {
+			if _, seen := obs.Facts[k]; seen || !obs.Owned(k) {
+				continue
+			}
+			if _, missing := obs.Missing[k]; missing {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO fact_changes (device_id, key, old_value, new_value, run_id, at) VALUES (?, ?, ?, NULL, ?, ?)",
+				deviceID, k, prev, runID, now); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "DELETE FROM facts WHERE device_id = ? AND key = ?", deviceID, k); err != nil {
+				return err
+			}
+		}
+	}
+	// The missing list of this source is replaced by this run's.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM fact_missing WHERE device_id = ? AND source = ?", deviceID, source); err != nil {
+		return err
+	}
+	for k, why := range obs.Missing {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO fact_missing (device_id, key, reason, source, run_id) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+			deviceID, k, why, source, runID); err != nil {
+			return err
+		}
+	}
+	// The indexes: this source's rows are replaced when it reported any (a partial run that did
+	// not get to the network keeps the old ones).
+	if obs.Addresses != nil {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM observed_addresses WHERE device_id = ? AND source = ?", deviceID, source); err != nil {
+			return err
+		}
+		for _, a := range obs.Addresses {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO observed_addresses (device_id, interface, address, mac, source) VALUES (?, ?, ?, ?, ?)",
+				deviceID, a.Interface, a.Address, strings.ToLower(a.MAC), source); err != nil {
+				return err
+			}
+		}
+	}
+	if obs.Neighbors != nil {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM observed_neighbors WHERE device_id = ? AND source = ?", deviceID, source); err != nil {
+			return err
+		}
+		for _, n := range obs.Neighbors {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO observed_neighbors (device_id, local_port, chassis_id, system_name, port_id, port_descr, mgmt_address, source)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, deviceID, n.LocalPort, n.ChassisID, n.SystemName, n.PortID, n.PortDescr, n.MgmtAddress, source); err != nil {
+				return err
+			}
+		}
+	}
+	if len(obs.Raw) > 0 {
+		var buf bytes.Buffer
+		zw := gzip.NewWriter(&buf)
+		if _, err := zw.Write(obs.Raw); err != nil {
+			return err
+		}
+		if err := zw.Close(); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO raw_outputs (device_id, source, run_id, at, data) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (device_id, source) DO UPDATE SET run_id = excluded.run_id, at = excluded.at, data = excluded.data`,
+			deviceID, source, runID, now, buf.Bytes()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// sameJSON compares two JSON texts by value, so that a different key order is not a change.
+func sameJSON(a, b string) bool {
+	if a == b {
+		return true
+	}
+	var x, y any
+	if json.Unmarshal([]byte(a), &x) != nil || json.Unmarshal([]byte(b), &y) != nil {
+		return false
+	}
+	xa, _ := json.Marshal(x)
+	ya, _ := json.Marshal(y)
+	return bytes.Equal(xa, ya)
+}
+
+// sanitize replaces bytes that are not UTF-8 in every string of a value: devices print what
+// they like, and a value that is not valid text would be refused by the JSON column (the earlier
+// tool lost whole runs to one bad byte from a device).
+func sanitize(v any) any {
+	switch t := v.(type) {
+	case string:
+		if utf8.ValidString(t) {
+			return t
+		}
+		return strings.ToValidUTF8(t, "\uFFFD")
+	case []any:
+		for i := range t {
+			t[i] = sanitize(t[i])
+		}
+		return t
+	case map[string]any:
+		for k := range t {
+			t[k] = sanitize(t[k])
+		}
+		return t
+	}
+	return v
+}
+
+// truncate cuts text to n bytes at a character boundary.
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
+
+// Facts
+
+// ListFacts lists a device's facts by key.
+func (s *Store) ListFacts(ctx context.Context, q querier, deviceID int64) ([]model.Fact, error) {
+	return queryAll[model.Fact](ctx, q, selectFrom[model.Fact]("facts")+" WHERE device_id = ? ORDER BY key", deviceID)
+}
+
+// ListMissing lists the facts a device's last runs could not read.
+func (s *Store) ListMissing(ctx context.Context, q querier, deviceID int64) ([]model.FactMissing, error) {
+	return queryAll[model.FactMissing](ctx, q, selectFrom[model.FactMissing]("fact_missing")+" WHERE device_id = ? ORDER BY key", deviceID)
+}
+
+// ListFactChanges lists a device's history, the newest first, before id when it is not 0.
+func (s *Store) ListFactChanges(ctx context.Context, q querier, deviceID, before int64, limit int) ([]model.FactChange, error) {
+	if limit <= 0 || limit > 1000 {
+		limit = 200
+	}
+	query := selectFrom[model.FactChange]("fact_changes") + " WHERE device_id = ?"
+	args := []any{deviceID}
+	if before != 0 {
+		query, args = query+" AND id < ?", append(args, before)
+	}
+	return queryAll[model.FactChange](ctx, q, query+" ORDER BY id DESC LIMIT "+itoa(limit), args...)
+}
+
+// RawOutput is the last raw output of a source on a device, unzipped.
+func (s *Store) RawOutput(ctx context.Context, q querier, deviceID int64, source string) ([]byte, model.Millis, error) {
+	var data []byte
+	var at model.Millis
+	err := q.QueryRowContext(ctx, "SELECT data, at FROM raw_outputs WHERE device_id = ? AND source = ?", deviceID, source).Scan(&data, &at)
+	if err == sql.ErrNoRows {
+		return nil, 0, ErrNotFound
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return nil, 0, err
+	}
+	// The raw output was cut at 8 MiB when it was taken; reading more would be a broken row.
+	out, err := io.ReadAll(io.LimitReader(zr, 64<<20))
+	return out, at, err
+}
+
+// ListNeighbors lists what LLDP saw at a device's ports.
+func (s *Store) ListNeighbors(ctx context.Context, q querier, deviceID int64) ([]model.ObservedNeighbor, error) {
+	return queryAll[model.ObservedNeighbor](ctx, q, selectFrom[model.ObservedNeighbor]("observed_neighbors")+" WHERE device_id = ? ORDER BY local_port", deviceID)
+}
+
+// Drift
+
+// ListDrift lists the disagreements, of one device when deviceID is not 0.
+func (s *Store) ListDrift(ctx context.Context, q querier, deviceID int64) ([]model.DriftItem, error) {
+	query := selectFrom[model.DriftItem]("drift_items")
+	var args []any
+	if deviceID != 0 {
+		query, args = query+" WHERE device_id = ?", append(args, deviceID)
+	}
+	out, err := queryAll[model.DriftItem](ctx, q, query+" ORDER BY device_id, kind, field", args...)
+	if err != nil {
+		return nil, err
+	}
+	names, err := namesBy(ctx, q, "SELECT id, name FROM devices WHERE id IN (SELECT device_id FROM drift_items)")
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].DeviceName = names[out[i].DeviceID]
+	}
+	return out, nil
+}
+
+// RecomputeDrift works out a device's disagreements again from what is stored now, keeping the
+// time each one was first seen.
+func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
+	var r drift.Recorded
+	var host sql.NullString
+	err := tx.QueryRowContext(ctx, `SELECT name, recorded_hostname, recorded_manufacturer, recorded_model, recorded_serial, host_ip FROM devices WHERE id = ?`, deviceID).
+		Scan(&r.Name, &r.Hostname, &r.Manufacturer, &r.Model, &r.Serial, &host)
+	if err == sql.ErrNoRows {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	r.HostIP = host.String
+	facts := map[string]json.RawMessage{}
+	rows, err := tx.QueryContext(ctx, `SELECT key, value FROM facts WHERE device_id = ? AND key IN
+		('os.hostname','os.fqdn','system.manufacturer','system.product','system.serial','bmc.system.manufacturer','bmc.system.model','bmc.system.serial')`, deviceID)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			rows.Close()
+			return err
+		}
+		facts[k] = json.RawMessage(v)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	o := drift.Observed{
+		Hostname:     factString(facts, "os.hostname"),
+		FQDN:         factString(facts, "os.fqdn"),
+		Manufacturer: firstOf(factString(facts, "system.manufacturer"), factString(facts, "bmc.system.manufacturer")),
+		Model:        firstOf(factString(facts, "system.product"), factString(facts, "bmc.system.model")),
+		Serial:       firstOf(factString(facts, "system.serial"), factString(facts, "bmc.system.serial")),
+	}
+	// Addresses and neighbors count only when the newest SSH run worked.
+	var outcome sql.NullString
+	err = tx.QueryRowContext(ctx, "SELECT outcome FROM runs WHERE device_id = ? AND source = 'ssh' AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1", deviceID).Scan(&outcome)
+	if err != nil && err != sql.ErrNoRows {
+		return err
+	}
+	o.SSHOK = outcome.String == "ok" || outcome.String == "partial"
+	if o.SSHOK {
+		rows, err := tx.QueryContext(ctx, "SELECT address FROM observed_addresses WHERE device_id = ? AND source = 'ssh' AND address <> ''", deviceID)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var a string
+			if err := rows.Scan(&a); err != nil {
+				rows.Close()
+				return err
+			}
+			o.Addresses = append(o.Addresses, a)
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		rows, err = tx.QueryContext(ctx, "SELECT local_port, system_name, port_id, port_descr FROM observed_neighbors WHERE device_id = ?", deviceID)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var n drift.Neighbor
+			if err := rows.Scan(&n.LocalPort, &n.SystemName, &n.PortID, &n.PortDescr); err != nil {
+				rows.Close()
+				return err
+			}
+			o.Neighbors = append(o.Neighbors, n)
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+	}
+	// The recorded cables at this device's ports, with every name the peer goes by.
+	rows, err = tx.QueryContext(ctx, `SELECT e.port, o.port, p.name, p.recorded_hostname,
+		ifnull((SELECT json_extract(value, '$') FROM facts f WHERE f.device_id = p.id AND f.key = 'os.hostname'), '')
+		FROM cable_ends e JOIN cable_ends o ON o.cable_id = e.cable_id AND o.side <> e.side JOIN devices p ON p.id = o.device_id
+		WHERE e.device_id = ?`, deviceID)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var c drift.Cable
+		var name, rec, seen string
+		if err := rows.Scan(&c.LocalPort, &c.PeerPort, &name, &rec, &seen); err != nil {
+			rows.Close()
+			return err
+		}
+		c.PeerNames = []string{name}
+		for _, n := range []string{rec, seen} {
+			if n != "" {
+				c.PeerNames = append(c.PeerNames, n)
+			}
+		}
+		r.Cables = append(r.Cables, c)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	items := drift.Compute(r, o)
+	// Keep when each disagreement was first seen: an item that stays keeps its since.
+	since := map[[2]string]model.Millis{}
+	rows, err = tx.QueryContext(ctx, "SELECT kind, field, since FROM drift_items WHERE device_id = ?", deviceID)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var k, f string
+		var at model.Millis
+		if err := rows.Scan(&k, &f, &at); err != nil {
+			rows.Close()
+			return err
+		}
+		since[[2]string{k, f}] = at
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM drift_items WHERE device_id = ?", deviceID); err != nil {
+		return err
+	}
+	now := model.Now()
+	for _, it := range items {
+		at, ok := since[[2]string{it.Kind, it.Field}]
+		if !ok {
+			at = now
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO drift_items (device_id, kind, field, recorded, observed, since) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+			deviceID, it.Kind, it.Field, it.Recorded, it.Observed, at); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Retention
+
+// Prune deletes history older than the cut-off times: changes of facts, runs and audit entries,
+// and finished jobs. It never deletes current facts.
+func (s *Store) Prune(ctx context.Context, tx *sql.Tx, changesBefore, runsBefore, auditBefore model.Millis) error {
+	for _, q := range []struct {
+		sql string
+		at  model.Millis
+	}{
+		{"DELETE FROM fact_changes WHERE at < ?", changesBefore},
+		{"DELETE FROM runs WHERE finished_at IS NOT NULL AND finished_at < ?", runsBefore},
+		{"DELETE FROM jobs WHERE finished_at IS NOT NULL AND finished_at < ?", runsBefore},
+		{"DELETE FROM audit WHERE at < ?", auditBefore},
+	} {
+		if q.at <= 0 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, q.sql, q.at); err != nil {
+			return err
+		}
+	}
+	return nil
+}

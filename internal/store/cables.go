@@ -1,0 +1,510 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"math"
+	"math/big"
+	"net"
+	"net/netip"
+	"sort"
+	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// Cables
+
+// CableFilter narrows a cable list.
+type CableFilter struct {
+	DeviceID int64
+	Q        string
+	Limit    int
+	Offset   int
+}
+
+// ListCables lists cables with both ends, the total before the page is cut.
+func (s *Store) ListCables(ctx context.Context, q querier, f CableFilter) ([]model.Cable, int64, error) {
+	var conds []string
+	var args []any
+	if f.DeviceID != 0 {
+		conds, args = append(conds, "c.id IN (SELECT cable_id FROM cable_ends WHERE device_id = ?)"), append(args, f.DeviceID)
+	}
+	for _, w := range strings.Fields(f.Q) {
+		like := "%" + likeEscape(w) + "%"
+		conds = append(conds, `(c.label LIKE ? ESCAPE '\' OR c.description LIKE ? ESCAPE '\' OR c.id IN (SELECT e.cable_id FROM cable_ends e JOIN devices d ON d.id = e.device_id
+			WHERE e.port LIKE ? ESCAPE '\' OR d.name LIKE ? ESCAPE '\'))`)
+		args = append(args, like, like, like, like)
+	}
+	where := ""
+	if len(conds) > 0 {
+		where = " WHERE " + strings.Join(conds, " AND ")
+	}
+	var total int64
+	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM cables c"+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	cols := []string{}
+	for _, c := range columnsOf(typeFor[model.Cable]()) {
+		cols = append(cols, "c."+c.name)
+	}
+	query := "SELECT " + strings.Join(cols, ", ") + " FROM cables c" + where + " ORDER BY c.id"
+	if f.Limit > 0 {
+		query += " LIMIT " + itoa(f.Limit) + " OFFSET " + itoa(max(f.Offset, 0))
+	}
+	out, err := queryAll[model.Cable](ctx, q, query, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	return out, total, fillCables(ctx, q, out)
+}
+
+// GetCable is one cable.
+func (s *Store) GetCable(ctx context.Context, q querier, id int64) (*model.Cable, error) {
+	v, err := queryOne[model.Cable](ctx, q, selectFrom[model.Cable]("cables")+" WHERE id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	one := []model.Cable{*v}
+	err = fillCables(ctx, q, one)
+	return &one[0], err
+}
+
+// fillCables adds both ends of each cable.
+func fillCables(ctx context.Context, q querier, cables []model.Cable) error {
+	if len(cables) == 0 {
+		return nil
+	}
+	pos := map[int64]int{}
+	ids := make([]any, len(cables))
+	for i, c := range cables {
+		pos[c.ID] = i
+		ids[i] = c.ID
+	}
+	rows, err := q.QueryContext(ctx, `SELECT e.cable_id, e.side, e.device_id, e.port, d.name FROM cable_ends e JOIN devices d ON d.id = e.device_id
+		WHERE e.cable_id IN (`+marks(len(ids))+`)`, ids...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var side string
+		var end model.CableEnd
+		if err := rows.Scan(&id, &side, &end.DeviceID, &end.Port, &end.DeviceName); err != nil {
+			return err
+		}
+		if side == "a" {
+			cables[pos[id]].A = end
+		} else {
+			cables[pos[id]].B = end
+		}
+	}
+	return rows.Err()
+}
+
+// cableRow is the stored part of a cable; the ends are a table of their own.
+type cableRow struct {
+	Kind        string   `db:"kind"`
+	Status      string   `db:"status"`
+	LengthM     *float64 `db:"length_m"`
+	Color       string   `db:"color"`
+	Label       string   `db:"label"`
+	Description string   `db:"description"`
+}
+
+// rowOf is the stored part of a cable input.
+func rowOf(in *model.CableInput) *cableRow {
+	return &cableRow{Kind: in.Kind, Status: in.Status, LengthM: in.LengthM, Color: in.Color, Label: in.Label, Description: in.Description}
+}
+
+// writeEnds replaces both ends of a cable. A port that already has a cable is refused by the
+// unique index; the error names the port.
+func writeEnds(ctx context.Context, tx *sql.Tx, id int64, a, b model.CableEnd) error {
+	if a.DeviceID == b.DeviceID && strings.EqualFold(strings.TrimSpace(a.Port), strings.TrimSpace(b.Port)) {
+		return &FieldError{Code: "invalid", Field: "b.port", Detail: "both ends are the same port"}
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM cable_ends WHERE cable_id = ?", id); err != nil {
+		return err
+	}
+	for _, e := range []struct {
+		side string
+		end  model.CableEnd
+	}{{"a", a}, {"b", b}} {
+		if err := mustExist(ctx, tx, "devices", &e.end.DeviceID, e.side+".device_id"); err != nil {
+			return err
+		}
+		port := strings.TrimSpace(e.end.Port)
+		var other int64
+		err := tx.QueryRowContext(ctx, "SELECT cable_id FROM cable_ends WHERE device_id = ? AND port = ?", e.end.DeviceID, port).Scan(&other)
+		if err == nil {
+			return &FieldError{Code: "taken", Field: e.side + ".port", Detail: "another cable is plugged into this port",
+				Blockers: []Ref{{Entity: "cable", ID: other, Name: port}}}
+		}
+		if err != sql.ErrNoRows {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO cable_ends (cable_id, side, device_id, port) VALUES (?, ?, ?, ?)", id, e.side, e.end.DeviceID, port); err != nil {
+			return mapError(err)
+		}
+	}
+	return nil
+}
+
+// cableDevices are the devices at the ends of a cable as stored now.
+func cableDevices(ctx context.Context, q querier, id int64) ([]int64, error) {
+	rows, err := q.QueryContext(ctx, "SELECT device_id FROM cable_ends WHERE cable_id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var d int64
+		if err := rows.Scan(&d); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// recomputeFor works out the drift of every device given once.
+func recomputeFor(ctx context.Context, tx *sql.Tx, ids ...int64) error {
+	seen := map[int64]bool{}
+	for _, id := range ids {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		if err := RecomputeDrift(ctx, tx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CreateCable adds a cable between two ports.
+func (s *Store) CreateCable(ctx context.Context, tx *sql.Tx, in *model.CableInput) (int64, error) {
+	id, err := insertRow(ctx, tx, "cables", rowOf(in))
+	if err != nil {
+		return 0, err
+	}
+	if err := writeEnds(ctx, tx, id, in.A, in.B); err != nil {
+		return 0, err
+	}
+	return id, recomputeFor(ctx, tx, in.A.DeviceID, in.B.DeviceID)
+}
+
+// UpdateCable replaces a cable and its ends if it is still at version.
+func (s *Store) UpdateCable(ctx context.Context, tx *sql.Tx, id, version int64, in *model.CableInput) error {
+	before, err := cableDevices(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if err := updateRow(ctx, tx, "cables", id, version, rowOf(in), func() (any, error) { return s.GetCable(ctx, tx, id) }); err != nil {
+		return err
+	}
+	if err := writeEnds(ctx, tx, id, in.A, in.B); err != nil {
+		return err
+	}
+	return recomputeFor(ctx, tx, append(before, in.A.DeviceID, in.B.DeviceID)...)
+}
+
+// DeleteCable deletes a cable if it is still at version.
+func (s *Store) DeleteCable(ctx context.Context, tx *sql.Tx, id, version int64) error {
+	before, err := cableDevices(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if err := deleteRow(ctx, tx, "cables", id, version, func() (any, error) { return s.GetCable(ctx, tx, id) }); err != nil {
+		return err
+	}
+	return recomputeFor(ctx, tx, before...)
+}
+
+// Address plans
+
+// ListPrefixes lists networks with how many addresses are known to be in use in each.
+func (s *Store) ListPrefixes(ctx context.Context, q querier) ([]model.Prefix, error) {
+	out, err := queryAll[model.Prefix](ctx, q, selectFrom[model.Prefix]("prefixes"))
+	if err != nil {
+		return nil, err
+	}
+	return out, fillPrefixes(ctx, q, out)
+}
+
+// GetPrefix is one network.
+func (s *Store) GetPrefix(ctx context.Context, q querier, id int64) (*model.Prefix, error) {
+	v, err := queryOne[model.Prefix](ctx, q, selectFrom[model.Prefix]("prefixes")+" WHERE id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	one := []model.Prefix{*v}
+	err = fillPrefixes(ctx, q, one)
+	return &one[0], err
+}
+
+// fillPrefixes adds site names, sizes and counts of addresses in use, and sorts the networks by
+// address (text order puts 10.0.10.0 before 10.0.2.0).
+func fillPrefixes(ctx context.Context, q querier, prefixes []model.Prefix) error {
+	sites, err := namesBy(ctx, q, "SELECT id, name FROM sites")
+	if err != nil {
+		return err
+	}
+	used, err := AddressesInUse(ctx, q)
+	if err != nil {
+		return err
+	}
+	for i := range prefixes {
+		p := &prefixes[i]
+		if p.SiteID != nil {
+			p.SiteName = sites[*p.SiteID]
+		}
+		pfx, err := netip.ParsePrefix(p.CIDR)
+		if err != nil {
+			continue
+		}
+		bits := pfx.Addr().BitLen() - pfx.Bits()
+		// More than 2^62 addresses (a /64) does not fit; the size is capped, the page says "many".
+		if bits >= 62 {
+			p.Size = math.MaxInt64
+		} else {
+			p.Size = new(big.Int).Lsh(big.NewInt(1), uint(bits)).Int64()
+		}
+		for a := range used {
+			if ip, err := netip.ParseAddr(a); err == nil && pfx.Contains(ip) {
+				p.Used++
+			}
+		}
+	}
+	sort.Slice(prefixes, func(i, j int) bool {
+		a, ea := netip.ParsePrefix(prefixes[i].CIDR)
+		b, eb := netip.ParsePrefix(prefixes[j].CIDR)
+		if ea != nil || eb != nil {
+			return prefixes[i].CIDR < prefixes[j].CIDR
+		}
+		if c := a.Addr().Compare(b.Addr()); c != 0 {
+			return c < 0
+		}
+		return a.Bits() < b.Bits()
+	})
+	return nil
+}
+
+// normCIDR makes a network canonical (10.0.0.5/24 is 10.0.0.0/24) or says why it cannot.
+func normCIDR(in *model.PrefixInput) error {
+	p, err := netip.ParsePrefix(strings.TrimSpace(in.CIDR))
+	if err != nil {
+		return &FieldError{Code: "invalid", Field: "cidr", Detail: "not a network as 10.0.0.0/24 or fd00::/64"}
+	}
+	in.CIDR = p.Masked().String()
+	return nil
+}
+
+// CreatePrefix adds a network.
+func (s *Store) CreatePrefix(ctx context.Context, tx *sql.Tx, in *model.PrefixInput) (int64, error) {
+	if err := normCIDR(in); err != nil {
+		return 0, err
+	}
+	if err := mustExist(ctx, tx, "sites", in.SiteID, "site_id"); err != nil {
+		return 0, err
+	}
+	return insertRow(ctx, tx, "prefixes", in)
+}
+
+// UpdatePrefix replaces a network if it is still at version.
+func (s *Store) UpdatePrefix(ctx context.Context, tx *sql.Tx, id, version int64, in *model.PrefixInput) error {
+	if err := normCIDR(in); err != nil {
+		return err
+	}
+	if err := mustExist(ctx, tx, "sites", in.SiteID, "site_id"); err != nil {
+		return err
+	}
+	return updateRow(ctx, tx, "prefixes", id, version, in, func() (any, error) { return s.GetPrefix(ctx, tx, id) })
+}
+
+// DeletePrefix deletes a network; the addresses in it are not touched.
+func (s *Store) DeletePrefix(ctx context.Context, tx *sql.Tx, id, version int64) error {
+	return deleteRow(ctx, tx, "prefixes", id, version, func() (any, error) { return s.GetPrefix(ctx, tx, id) })
+}
+
+// AddressUse is an address in use and what uses it.
+type AddressUse struct {
+	Address string `json:"address"`
+	// Uses are the things that have the address. More than one is a conflict.
+	Uses []AddressUser `json:"uses"`
+}
+
+// AddressUser is one thing that has an address.
+type AddressUser struct {
+	// Kind is host (a device's host_ip), bmc (its BMC address), seen (collection saw the device
+	// have it) or reserved.
+	Kind       string `json:"kind" enum:"host,bmc,seen,reserved"`
+	DeviceID   int64  `json:"device_id,omitempty"`
+	DeviceName string `json:"device_name,omitempty"`
+	Interface  string `json:"interface,omitempty"`
+	Name       string `json:"name,omitempty"`
+}
+
+// AddressesInUse gathers every address something has: devices' host and BMC addresses, what
+// collection saw on interfaces, and reservations.
+func AddressesInUse(ctx context.Context, q querier) (map[string][]AddressUser, error) {
+	out := map[string][]AddressUser{}
+	rows, err := q.QueryContext(ctx, `SELECT id, name, host_ip, bmc_address FROM devices WHERE host_ip IS NOT NULL OR bmc_address IS NOT NULL`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id int64
+		var name string
+		var host, bmc sql.NullString
+		if err := rows.Scan(&id, &name, &host, &bmc); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if host.Valid {
+			a := canonIP(host.String)
+			out[a] = append(out[a], AddressUser{Kind: "host", DeviceID: id, DeviceName: name})
+		}
+		if bmc.Valid {
+			// A BMC address may be a name or carry a port; only an IP takes part.
+			if a := canonIP(bmcHost(bmc.String)); net.ParseIP(a) != nil {
+				out[a] = append(out[a], AddressUser{Kind: "bmc", DeviceID: id, DeviceName: name})
+			}
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	rows, err = q.QueryContext(ctx, `SELECT o.device_id, d.name, o.interface, o.address FROM observed_addresses o JOIN devices d ON d.id = o.device_id WHERE o.address <> ''`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var u AddressUser
+		var addr string
+		if err := rows.Scan(&u.DeviceID, &u.DeviceName, &u.Interface, &addr); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		a := canonIP(addr)
+		ip := net.ParseIP(a)
+		// Loopback and link-local addresses are on every machine; they are not in a plan.
+		if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+			continue
+		}
+		// A device seen with the address it is recorded to have is one use, not two.
+		dup := false
+		for _, e := range out[a] {
+			if e.DeviceID == u.DeviceID {
+				dup = true
+			}
+		}
+		if !dup {
+			u.Kind = "seen"
+			out[a] = append(out[a], u)
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	rows, err = q.QueryContext(ctx, `SELECT r.address, r.name, ifnull(r.device_id, 0), ifnull(d.name, '') FROM ip_reservations r LEFT JOIN devices d ON d.id = r.device_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var addr string
+		u := AddressUser{Kind: "reserved"}
+		if err := rows.Scan(&addr, &u.Name, &u.DeviceID, &u.DeviceName); err != nil {
+			return nil, err
+		}
+		a := canonIP(addr)
+		out[a] = append(out[a], u)
+	}
+	return out, rows.Err()
+}
+
+// canonIP writes an address the one way (no /prefix, IPv6 compressed), so that the same address
+// typed two ways is one key.
+func canonIP(s string) string {
+	s = strings.TrimSpace(s)
+	if h, _, ok := strings.Cut(s, "/"); ok {
+		s = h
+	}
+	if a, err := netip.ParseAddr(s); err == nil {
+		return a.Unmap().String()
+	}
+	return s
+}
+
+// bmcHost is the host part of a BMC address that may have a port or be a URL.
+func bmcHost(s string) string {
+	s = strings.TrimPrefix(strings.TrimPrefix(s, "https://"), "http://")
+	s, _, _ = strings.Cut(s, "/")
+	if h, _, err := net.SplitHostPort(s); err == nil {
+		return h
+	}
+	return strings.Trim(s, "[]")
+}
+
+// ListReservations lists the addresses set aside by hand.
+func (s *Store) ListReservations(ctx context.Context, q querier) ([]model.IPReservation, error) {
+	out, err := queryAll[model.IPReservation](ctx, q, selectFrom[model.IPReservation]("ip_reservations")+" ORDER BY address")
+	if err != nil {
+		return nil, err
+	}
+	names, err := namesBy(ctx, q, "SELECT id, name FROM devices WHERE id IN (SELECT device_id FROM ip_reservations)")
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if out[i].DeviceID != nil {
+			out[i].DeviceName = names[*out[i].DeviceID]
+		}
+	}
+	return out, nil
+}
+
+// GetReservation is one reservation.
+func (s *Store) GetReservation(ctx context.Context, q querier, id int64) (*model.IPReservation, error) {
+	return queryOne[model.IPReservation](ctx, q, selectFrom[model.IPReservation]("ip_reservations")+" WHERE id = ?", id)
+}
+
+// normAddress makes a reservation's address canonical or says why it cannot.
+func normAddress(in *model.IPReservationInput) error {
+	a, err := netip.ParseAddr(strings.TrimSpace(in.Address))
+	if err != nil {
+		return &FieldError{Code: "invalid", Field: "address", Detail: "not an IP address"}
+	}
+	in.Address = a.Unmap().String()
+	return nil
+}
+
+// CreateReservation sets an address aside.
+func (s *Store) CreateReservation(ctx context.Context, tx *sql.Tx, in *model.IPReservationInput) (int64, error) {
+	if err := normAddress(in); err != nil {
+		return 0, err
+	}
+	if err := mustExist(ctx, tx, "devices", in.DeviceID, "device_id"); err != nil {
+		return 0, err
+	}
+	return insertRow(ctx, tx, "ip_reservations", in)
+}
+
+// UpdateReservation replaces a reservation if it is still at version.
+func (s *Store) UpdateReservation(ctx context.Context, tx *sql.Tx, id, version int64, in *model.IPReservationInput) error {
+	if err := normAddress(in); err != nil {
+		return err
+	}
+	if err := mustExist(ctx, tx, "devices", in.DeviceID, "device_id"); err != nil {
+		return err
+	}
+	return updateRow(ctx, tx, "ip_reservations", id, version, in, func() (any, error) { return s.GetReservation(ctx, tx, id) })
+}
+
+// DeleteReservation frees an address.
+func (s *Store) DeleteReservation(ctx context.Context, tx *sql.Tx, id, version int64) error {
+	return deleteRow(ctx, tx, "ip_reservations", id, version, func() (any, error) { return s.GetReservation(ctx, tx, id) })
+}

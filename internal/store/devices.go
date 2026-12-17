@@ -1,0 +1,567 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// DeviceFilter narrows a device list. Zero values do not filter.
+type DeviceFilter struct {
+	// Q is words to find in the name, addresses, serials, asset tag, description, tags and the
+	// hostname and serial collection saw.
+	Q        string
+	Status   []string
+	Kind     []string
+	RoleID   int64
+	RoomID   int64
+	RackID   int64
+	Tag      string
+	Drift    bool
+	Failing  bool
+	Power    string
+	Unplaced bool
+	IDs      []int64
+	// Sort is a column name, with "-" in front for the other way.
+	Sort   string
+	Limit  int
+	Offset int
+}
+
+// sortColumns are the orders a list can have; anything else is refused so that no text from a
+// request reaches the SQL.
+var sortColumns = map[string]string{
+	"name":       "d.name",
+	"status":     "d.status",
+	"kind":       "d.kind",
+	"rack":       "r.name, d.position_u DESC",
+	"host_ip":    "d.host_ip",
+	"updated_at": "d.updated_at",
+	"created_at": "d.created_at",
+}
+
+// deviceColumns are the device's own columns with the d. prefix, for queries that join.
+func deviceColumns() string {
+	cols := columnsOf(reflect.TypeFor[model.Device]())
+	s := make([]string, len(cols))
+	for i, c := range cols {
+		s[i] = "d." + c.name
+	}
+	return strings.Join(s, ", ")
+}
+
+// where builds the WHERE clause and its arguments for f.
+func (f DeviceFilter) where() (string, []any) {
+	var conds []string
+	var args []any
+	if q := strings.TrimSpace(f.Q); q != "" {
+		// Every word has to be found somewhere; LIKE with escapes so % and _ are only letters.
+		for _, w := range strings.Fields(q) {
+			like := "%" + likeEscape(w) + "%"
+			conds = append(conds, `(d.name LIKE ? ESCAPE '\' OR ifnull(d.host_ip,'') LIKE ? ESCAPE '\' OR ifnull(d.bmc_address,'') LIKE ? ESCAPE '\'
+				OR d.recorded_serial LIKE ? ESCAPE '\' OR d.recorded_hostname LIKE ? ESCAPE '\' OR d.recorded_model LIKE ? ESCAPE '\'
+				OR d.asset_tag LIKE ? ESCAPE '\' OR d.description LIKE ? ESCAPE '\' OR d.tags LIKE ? ESCAPE '\'
+				OR EXISTS (SELECT 1 FROM facts f WHERE f.device_id = d.id AND f.key IN ('os.hostname','os.fqdn','system.serial','bmc.system.serial','system.product') AND f.value LIKE ? ESCAPE '\')
+				OR EXISTS (SELECT 1 FROM observed_addresses o WHERE o.device_id = d.id AND (o.address LIKE ? ESCAPE '\' OR o.mac LIKE ? ESCAPE '\')))`)
+			for range 12 {
+				args = append(args, like)
+			}
+		}
+	}
+	if len(f.Status) > 0 {
+		conds = append(conds, "d.status IN ("+marks(len(f.Status))+")")
+		for _, s := range f.Status {
+			args = append(args, s)
+		}
+	}
+	if len(f.Kind) > 0 {
+		conds = append(conds, "d.kind IN ("+marks(len(f.Kind))+")")
+		for _, s := range f.Kind {
+			args = append(args, s)
+		}
+	}
+	if f.RoleID != 0 {
+		conds, args = append(conds, "d.role_id = ?"), append(args, f.RoleID)
+	}
+	if f.RoomID != 0 {
+		conds, args = append(conds, "r.room_id = ?"), append(args, f.RoomID)
+	}
+	if f.RackID != 0 {
+		conds, args = append(conds, "d.rack_id = ?"), append(args, f.RackID)
+	}
+	if f.Tag != "" {
+		conds, args = append(conds, "EXISTS (SELECT 1 FROM json_each(d.tags) WHERE value = ?)"), append(args, f.Tag)
+	}
+	if f.Drift {
+		conds = append(conds, "EXISTS (SELECT 1 FROM drift_items x WHERE x.device_id = d.id)")
+	}
+	if f.Failing {
+		// The newest run of any source failed.
+		conds = append(conds, `EXISTS (SELECT 1 FROM runs u WHERE u.device_id = d.id AND u.outcome = 'failed'
+			AND u.id = (SELECT max(id) FROM runs v WHERE v.device_id = d.id AND v.source = u.source))`)
+	}
+	switch f.Power {
+	case "on", "off":
+		conds, args = append(conds, "EXISTS (SELECT 1 FROM facts p WHERE p.device_id = d.id AND p.key = 'bmc.power_state' AND p.value = ?)"), append(args, `"`+f.Power+`"`)
+	case "unknown":
+		conds = append(conds, "NOT EXISTS (SELECT 1 FROM facts p WHERE p.device_id = d.id AND p.key = 'bmc.power_state' AND p.value IN ('\"on\"','\"off\"'))")
+	}
+	if f.Unplaced {
+		conds = append(conds, "d.rack_id IS NULL")
+	}
+	if len(f.IDs) > 0 {
+		conds = append(conds, "d.id IN ("+marks(len(f.IDs))+")")
+		for _, id := range f.IDs {
+			args = append(args, id)
+		}
+	}
+	if len(conds) == 0 {
+		return "", nil
+	}
+	return " WHERE " + strings.Join(conds, " AND "), args
+}
+
+// ListDevices lists devices that match f, with the total that match before the page is cut.
+func (s *Store) ListDevices(ctx context.Context, q querier, f DeviceFilter) ([]model.Device, int64, error) {
+	where, args := f.where()
+	from := " FROM devices d LEFT JOIN racks r ON r.id = d.rack_id"
+	var total int64
+	if err := q.QueryRowContext(ctx, "SELECT count(*)"+from+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	order := "d.name"
+	desc := strings.HasPrefix(f.Sort, "-")
+	if col, ok := sortColumns[strings.TrimPrefix(f.Sort, "-")]; ok {
+		order = col
+	}
+	if desc {
+		order = strings.ReplaceAll(order, ",", " DESC,") + " DESC"
+	}
+	query := "SELECT " + deviceColumns() + from + where + " ORDER BY " + order + ", d.id"
+	if f.Limit > 0 {
+		query += fmt.Sprintf(" LIMIT %d OFFSET %d", f.Limit, max(f.Offset, 0))
+	}
+	out, err := queryAll[model.Device](ctx, q, query, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	return out, total, fillDevices(ctx, q, out)
+}
+
+// GetDevice is one device.
+func (s *Store) GetDevice(ctx context.Context, q querier, id int64) (*model.Device, error) {
+	out, _, err := s.ListDevices(ctx, q, DeviceFilter{IDs: []int64{id}})
+	if err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		return nil, ErrNotFound
+	}
+	return &out[0], nil
+}
+
+// DeviceIDByName finds a device by its name, as the command line names them.
+func (s *Store) DeviceIDByName(ctx context.Context, q querier, name string) (int64, error) {
+	var id int64
+	err := q.QueryRowContext(ctx, "SELECT id FROM devices WHERE name = ?", name).Scan(&id)
+	if err == sql.ErrNoRows {
+		return 0, ErrNotFound
+	}
+	return id, err
+}
+
+// glanceKeys are the facts a device list shows.
+var glanceKeys = []string{
+	"os.hostname", "os.name", "system.manufacturer", "system.product", "system.serial", "cpu.model", "memory.total_bytes",
+	"bmc.system.manufacturer", "bmc.system.model", "bmc.system.serial", "bmc.memory_total_bytes", "bmc.cpu_model",
+	"bmc.power_state", "bmc.power_watts", "bmc.inlet_temp_c",
+}
+
+// fillDevices adds the names of what each device points at, a glance at what collection saw, and
+// how many disagreements it has.
+func fillDevices(ctx context.Context, q querier, devs []model.Device) error {
+	if len(devs) == 0 {
+		return nil
+	}
+	ids := make([]any, len(devs))
+	pos := map[int64]int{}
+	for i, d := range devs {
+		ids[i] = d.ID
+		pos[d.ID] = i
+	}
+	in := "(" + marks(len(ids)) + ")"
+	roles, err := namesBy(ctx, q, "SELECT id, name FROM device_roles")
+	if err != nil {
+		return err
+	}
+	paths, err := namesBy(ctx, q, "SELECT id, name FROM access_paths")
+	if err != nil {
+		return err
+	}
+	// Rack, room and the room's id in one pass over the racks these devices are in.
+	type place struct {
+		rack, room string
+		roomID     int64
+	}
+	places := map[int64]place{}
+	rows, err := q.QueryContext(ctx, `SELECT r.id, r.name, m.id, m.name FROM racks r JOIN rooms m ON m.id = r.room_id
+		WHERE r.id IN (SELECT rack_id FROM devices WHERE id IN `+in+`)`, ids...)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id int64
+		var p place
+		if err := rows.Scan(&id, &p.rack, &p.roomID, &p.room); err != nil {
+			rows.Close()
+			return err
+		}
+		places[id] = p
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for i := range devs {
+		d := &devs[i]
+		if d.RoleID != nil {
+			d.RoleName = roles[*d.RoleID]
+		}
+		if d.AccessPathID != nil {
+			d.AccessPathName = paths[*d.AccessPathID]
+		}
+		if d.RackID != nil {
+			p := places[*d.RackID]
+			d.RackName, d.RoomName = p.rack, p.room
+			roomID := p.roomID
+			d.RoomID = &roomID
+		}
+		if d.Tags == nil {
+			d.Tags = model.Tags{}
+		}
+	}
+	// The facts of the glance, for all these devices in one query.
+	keyArgs := append([]any{}, ids...)
+	for _, k := range glanceKeys {
+		keyArgs = append(keyArgs, k)
+	}
+	facts := map[int64]map[string]json.RawMessage{}
+	rows, err = q.QueryContext(ctx, "SELECT device_id, key, value FROM facts WHERE device_id IN "+in+" AND key IN ("+marks(len(glanceKeys))+")", keyArgs...)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id int64
+		var k, v string
+		if err := rows.Scan(&id, &k, &v); err != nil {
+			rows.Close()
+			return err
+		}
+		if facts[id] == nil {
+			facts[id] = map[string]json.RawMessage{}
+		}
+		facts[id][k] = json.RawMessage(v)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for id, f := range facts {
+		g := &devs[pos[id]].Observed
+		g.Hostname = factString(f, "os.hostname")
+		g.OS = factString(f, "os.name")
+		// What the operating system says first, what the BMC says when the system has not been
+		// reached: both describe the same machine.
+		g.Manufacturer = firstOf(factString(f, "system.manufacturer"), factString(f, "bmc.system.manufacturer"))
+		g.Model = firstOf(factString(f, "system.product"), factString(f, "bmc.system.model"))
+		g.Serial = firstOf(factString(f, "system.serial"), factString(f, "bmc.system.serial"))
+		g.CPU = firstOf(factString(f, "cpu.model"), factString(f, "bmc.cpu_model"))
+		g.MemoryBytes = factInt(f, "memory.total_bytes")
+		if g.MemoryBytes == 0 {
+			g.MemoryBytes = factInt(f, "bmc.memory_total_bytes")
+		}
+		g.PowerState = factString(f, "bmc.power_state")
+		g.PowerWatts = factFloat(f, "bmc.power_watts")
+		g.InletC = factFloat(f, "bmc.inlet_temp_c")
+	}
+	// The last run of each kind: SSH, and the BMC's (Redfish or IPMI, whichever ran last).
+	rows, err = q.QueryContext(ctx, `SELECT device_id, source, outcome, error_class, finished_at FROM runs
+		WHERE id IN (SELECT max(id) FROM runs WHERE device_id IN `+in+` AND finished_at IS NOT NULL
+		GROUP BY device_id, CASE source WHEN 'ssh' THEN 'ssh' ELSE 'bmc' END)`, ids...)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id int64
+		var source, class string
+		var outcome sql.NullString
+		var at sql.NullInt64
+		if err := rows.Scan(&id, &source, &outcome, &class, &at); err != nil {
+			rows.Close()
+			return err
+		}
+		g := &devs[pos[id]].Observed
+		when := model.Millis(at.Int64)
+		if source == "ssh" {
+			g.LastSSH, g.LastSSHAt, g.LastSSHError = outcome.String, &when, class
+		} else {
+			g.LastBMC, g.LastBMCAt, g.LastBMCError = outcome.String, &when, class
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	drift, err := countBy(ctx, q, "SELECT device_id, count(*) FROM drift_items WHERE device_id IN "+in+" GROUP BY device_id", ids...)
+	if err != nil {
+		return err
+	}
+	for id, n := range drift {
+		devs[pos[id]].DriftCount = n
+	}
+	return nil
+}
+
+// Placement is where a device takes room in a rack, for the overlap check.
+type Placement struct {
+	ID        int64
+	Name      string
+	PositionU int64
+	HeightU   int64
+	Face      string
+	FullDepth bool
+	Bay       string
+}
+
+// Overlaps tells whether two devices would take the same space: the same units, on a face they
+// both use, in a bay they both use. A device of no height (a vertical PDU) takes no units.
+func Overlaps(a, b Placement) bool {
+	if a.HeightU == 0 || b.HeightU == 0 {
+		return false
+	}
+	if a.PositionU+a.HeightU <= b.PositionU || b.PositionU+b.HeightU <= a.PositionU {
+		return false
+	}
+	if !a.FullDepth && !b.FullDepth && a.Face != b.Face {
+		return false
+	}
+	if a.Bay != "full" && b.Bay != "full" && a.Bay != b.Bay {
+		return false
+	}
+	return true
+}
+
+// checkPlacement makes sure the device fits in its rack: inside the rack's units, and, unless
+// force is set, not in space another device takes. Inside a write it sees the rack as it is now,
+// and no other write can change the rack before this one commits.
+func checkPlacement(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceInput, force bool) error {
+	if in.RackID == nil || in.PositionU == nil {
+		return nil
+	}
+	var height int64
+	err := tx.QueryRowContext(ctx, "SELECT height_u FROM racks WHERE id = ?", *in.RackID).Scan(&height)
+	if err == sql.ErrNoRows {
+		return &FieldError{Code: "not_found", Field: "rack_id", Detail: fmt.Sprintf("there is no rack with id %d", *in.RackID)}
+	}
+	if err != nil {
+		return err
+	}
+	top := *in.PositionU + max(in.HeightU, 1) - 1
+	if top > height {
+		return &FieldError{Code: "out_of_rack", Field: "position_u", Detail: fmt.Sprintf("the rack has %d units; the device would reach unit %d", height, top)}
+	}
+	if force {
+		return nil
+	}
+	me := Placement{ID: id, PositionU: *in.PositionU, HeightU: in.HeightU, Face: in.Face, FullDepth: in.FullDepth, Bay: in.Bay}
+	rows, err := tx.QueryContext(ctx, `SELECT id, name, position_u, height_u, face, full_depth, bay FROM devices
+		WHERE rack_id = ? AND position_u IS NOT NULL AND id <> ?`, *in.RackID, id)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var blockers []Ref
+	for rows.Next() {
+		var p Placement
+		if err := rows.Scan(&p.ID, &p.Name, &p.PositionU, &p.HeightU, &p.Face, &p.FullDepth, &p.Bay); err != nil {
+			return err
+		}
+		if Overlaps(me, p) {
+			blockers = append(blockers, Ref{Entity: "device", ID: p.ID, Name: p.Name})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(blockers) > 0 {
+		return &FieldError{Code: "overlap", Field: "position_u", Detail: "another device takes these units", Blockers: blockers}
+	}
+	return nil
+}
+
+// checkDeviceRefs makes sure what the device points at is there, so the error names the field.
+func checkDeviceRefs(ctx context.Context, tx *sql.Tx, in *model.DeviceInput) error {
+	for _, c := range []struct {
+		table, field string
+		id           *int64
+	}{
+		{"device_roles", "role_id", in.RoleID},
+		{"racks", "rack_id", in.RackID},
+		{"access_paths", "access_path_id", in.AccessPathID},
+		{"access_paths", "bmc_access_path_id", in.BMCAccessPathID},
+	} {
+		if err := mustExist(ctx, tx, c.table, c.id, c.field); err != nil {
+			return err
+		}
+	}
+	if in.PositionU != nil && in.RackID == nil {
+		return &FieldError{Code: "invalid", Field: "position_u", Detail: "a unit needs a rack"}
+	}
+	return nil
+}
+
+// CreateDevice adds a device. force mounts it even where another device is.
+func (s *Store) CreateDevice(ctx context.Context, tx *sql.Tx, in *model.DeviceInput, force bool) (int64, error) {
+	if err := checkDeviceRefs(ctx, tx, in); err != nil {
+		return 0, err
+	}
+	if err := checkPlacement(ctx, tx, 0, in, force); err != nil {
+		return 0, err
+	}
+	id, err := insertRow(ctx, tx, "devices", in)
+	if err != nil {
+		return 0, err
+	}
+	return id, RecomputeDrift(ctx, tx, id)
+}
+
+// UpdateDevice replaces a device's fields if it is still at version.
+func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64, in *model.DeviceInput, force bool) error {
+	if err := checkDeviceRefs(ctx, tx, in); err != nil {
+		return err
+	}
+	if err := checkPlacement(ctx, tx, id, in, force); err != nil {
+		return err
+	}
+	err := updateRow(ctx, tx, "devices", id, version, in, func() (any, error) { return s.GetDevice(ctx, tx, id) })
+	if err != nil {
+		return err
+	}
+	return RecomputeDrift(ctx, tx, id)
+}
+
+// DeviceCables lists the cables with an end at the device.
+func (s *Store) DeviceCables(ctx context.Context, q querier, id int64) ([]Ref, error) {
+	return refs(ctx, q, "cable", `SELECT c.id, CASE c.label WHEN '' THEN e.port ELSE c.label END FROM cables c
+		JOIN cable_ends e ON e.cable_id = c.id WHERE e.device_id = ? ORDER BY e.port`, id)
+}
+
+// DeleteDevice deletes a device if it is still at version. Its cables go with it when withCables
+// is set; otherwise a device with cables is refused, naming them, so that nobody loses cabling
+// by deleting a device without knowing.
+func (s *Store) DeleteDevice(ctx context.Context, tx *sql.Tx, id, version int64, withCables bool) error {
+	cables, err := s.DeviceCables(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if len(cables) > 0 && !withCables {
+		return &InUseError{Detail: "the device has cables; delete them with it, or first", Blockers: cables}
+	}
+	cur, err := s.GetDevice(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if cur.Version != version {
+		return &VersionError{Current: cur}
+	}
+	// The other ends lose their drift about these cables, so they are worked out again after.
+	peers, err := cablePeers(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM cables WHERE id IN (SELECT cable_id FROM cable_ends WHERE device_id = ?)", id); err != nil {
+		return err
+	}
+	if err := deleteRow(ctx, tx, "devices", id, version, func() (any, error) { return s.GetDevice(ctx, tx, id) }); err != nil {
+		return err
+	}
+	for _, p := range peers {
+		if err := RecomputeDrift(ctx, tx, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// cablePeers are the devices at the other ends of a device's cables.
+func cablePeers(ctx context.Context, q querier, id int64) ([]int64, error) {
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT o.device_id FROM cable_ends e JOIN cable_ends o ON o.cable_id = e.cable_id AND o.side <> e.side
+		WHERE e.device_id = ? AND o.device_id <> ?`, id, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var p int64
+		if err := rows.Scan(&p); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// small helpers
+
+// marks is "?, ?, ?" for n values.
+func marks(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	return strings.TrimSuffix(strings.Repeat("?, ", n), ", ")
+}
+
+// likeEscape makes % and _ in a search word plain letters for LIKE ... ESCAPE '\'.
+func likeEscape(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+}
+
+// firstOf is the first value that is not empty.
+func firstOf(vs ...string) string {
+	for _, v := range vs {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// factString reads a fact that holds text; any other value reads as empty.
+func factString(f map[string]json.RawMessage, key string) string {
+	var s string
+	if raw, ok := f[key]; ok && json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	return ""
+}
+
+// factInt reads a fact that holds a whole number.
+func factInt(f map[string]json.RawMessage, key string) int64 {
+	var n float64
+	if raw, ok := f[key]; ok && json.Unmarshal(raw, &n) == nil {
+		return int64(n)
+	}
+	return 0
+}
+
+// factFloat reads a fact that holds a number; a missing one is nil, not 0, which would be a value.
+func factFloat(f map[string]json.RawMessage, key string) *float64 {
+	var n float64
+	if raw, ok := f[key]; ok && json.Unmarshal(raw, &n) == nil {
+		return &n
+	}
+	return nil
+}

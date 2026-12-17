@@ -1,0 +1,128 @@
+// Package vault seals credentials with a key that lives beside the database, not in it: a copy of
+// the database alone (a backup sent somewhere, a stolen disk image of the database file) does not
+// give away a single password.
+//
+// Sealing is AES-256-GCM. A sealed secret is a version byte, the 12-byte nonce and the
+// ciphertext with its tag. The id of the credential is bound in as extra data, so a sealed secret
+// moved to another credential's row does not open.
+package vault
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// Vault seals and opens secrets with one key.
+type Vault struct {
+	aead cipher.AEAD
+}
+
+// format is the first byte of every sealed secret; another key format later gets another byte.
+const format = 1
+
+// ErrKeyMismatch is for a secret sealed with another key: the data folder's key file was replaced
+// or the database came from another installation.
+var ErrKeyMismatch = errors.New("the secret was sealed with another key than this installation's")
+
+// Load reads the key from path, making a new random key there first when there is none. A key
+// given in env (base64) wins over the file, for those who keep it in a secret store.
+func Load(path, env string) (*Vault, error) {
+	var key []byte
+	if v := strings.TrimSpace(env); v != "" {
+		k, err := base64.StdEncoding.DecodeString(v)
+		if err != nil || len(k) != 32 {
+			return nil, errors.New("the secret key from the environment is not 32 bytes of base64")
+		}
+		key = k
+	} else {
+		k, err := readOrMake(path)
+		if err != nil {
+			return nil, err
+		}
+		key = k
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	aead, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	return &Vault{aead: aead}, nil
+}
+
+// readOrMake reads a key file, or writes a new one only readable by this user. A file that is
+// there but not a key is an error, never replaced: replacing it would lose every secret.
+func readOrMake(path string) ([]byte, error) {
+	b, err := os.ReadFile(path)
+	if err == nil {
+		k, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(b)))
+		if err != nil || len(k) != 32 {
+			return nil, fmt.Errorf("%s is not a dcimsum secret key (32 bytes of base64)", path)
+		}
+		return k, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	k := make([]byte, 32)
+	if _, err := rand.Read(k); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	// O_EXCL: if two processes start at once, the second reads the first one's key instead of
+	// writing its own over it.
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, os.ErrExist) {
+		return readOrMake(path)
+	}
+	if err != nil {
+		return nil, err
+	}
+	_, werr := f.WriteString(base64.StdEncoding.EncodeToString(k) + "\n")
+	if err := errors.Join(werr, f.Sync(), f.Close()); err != nil {
+		return nil, err
+	}
+	return k, nil
+}
+
+// aad binds a sealed secret to the credential it belongs to.
+func aad(id int64) []byte {
+	b := make([]byte, 8)
+	binary.BigEndian.PutUint64(b, uint64(id))
+	return b
+}
+
+// Seal seals the secret of credential id.
+func (v *Vault) Seal(id int64, secret []byte) ([]byte, error) {
+	nonce := make([]byte, v.aead.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, err
+	}
+	out := append([]byte{format}, nonce...)
+	return v.aead.Seal(out, nonce, secret, aad(id)), nil
+}
+
+// Open opens what Seal sealed for credential id.
+func (v *Vault) Open(id int64, sealed []byte) ([]byte, error) {
+	n := v.aead.NonceSize()
+	if len(sealed) < 1+n || sealed[0] != format {
+		return nil, errors.New("the stored secret is not in a form this dcimsum knows")
+	}
+	plain, err := v.aead.Open(nil, sealed[1:1+n], sealed[1+n:], aad(id))
+	if err != nil {
+		return nil, ErrKeyMismatch
+	}
+	return plain, nil
+}
