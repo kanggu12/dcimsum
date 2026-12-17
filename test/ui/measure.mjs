@@ -640,7 +640,9 @@ export function measure() {
         const k = ink(cs(n.parentElement), n.textContent.trim());
         const mid = base - (k.up - k.down) / 2;
         const frame = (r.top + px(s.borderTopWidth) + r.bottom - px(s.borderBottomWidth)) / 2;
-        const off = mid - frame;
+        // In layout units (1/64 px): a box moved by a fraction of a pixel otherwise gives an
+        // offset a hair over its true one.
+        const off = Math.round((mid - frame) * 64) / 64;
         if (Math.abs(off) > 0.5) add("label", path(e), `"${said(e)}" sits ${Math.abs(off).toFixed(1)} px ${off > 0 ? "low" : "high"}`, r.left, r.top);
       }
     }
