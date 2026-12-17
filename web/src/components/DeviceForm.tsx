@@ -209,13 +209,13 @@ export function DeviceForm({
           {() => <Segmented value={f.bay} onChange={(v) => set("bay", v)} options={(["full", "left", "right"] as const).map((v) => ({ value: v, label: t(`device.bay.${v}`) }))} />}
         </Field>
         <Field label={t("device.full_depth")} hint={t("device.full_depth.hint")} className="col-span-2">
-          {(id) => <Toggle id={id} checked={f.full_depth} onChange={(v) => set("full_depth", v)} />}
+          {(id) => <Toggle id={id} checked={f.full_depth ?? true} onChange={(v) => set("full_depth", v)} />}
         </Field>
       </Section>
 
       <Section title={t("device.section.collect")}>
         <Field label={t("device.collect_enabled")} className="col-span-2">
-          {(id) => <Toggle id={id} checked={f.collect_enabled} onChange={(v) => set("collect_enabled", v)} />}
+          {(id) => <Toggle id={id} checked={f.collect_enabled ?? true} onChange={(v) => set("collect_enabled", v)} />}
         </Field>
         <Field label={t("device.host_ip")} hint={t("device.host_ip.hint")} error={fe("host_ip")}>
           {(id) => <input id={id} className="field mono" spellCheck={false} value={f.host_ip ?? ""} onChange={nullable("host_ip")} aria-invalid={!!fe("host_ip")} />}

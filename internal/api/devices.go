@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -39,12 +40,30 @@ type DeviceWriteInput struct {
 	IfMatch string `header:"If-Match" doc:"The version the change is made from. Required."`
 	Force   bool   `query:"force" doc:"Place the device even where it overlaps another; both are kept and shown overlapping."`
 	Body    model.DeviceInput
+	RawBody []byte
 }
 
 // DeviceCreateInput is a new device.
 type DeviceCreateInput struct {
-	Force bool `query:"force" doc:"Place the device even where it overlaps another."`
-	Body  model.DeviceInput
+	Force   bool `query:"force" doc:"Place the device even where it overlaps another."`
+	Body    model.DeviceInput
+	RawBody []byte
+}
+
+// switchesOn turns on the device's switches that are on unless said otherwise, when the request
+// left them out. (A default in the schema would not do: the API's decoder fills a default in
+// over a false that was sent, and false is the point of these.)
+func switchesOn(raw []byte, in *model.DeviceInput) {
+	var keys map[string]json.RawMessage
+	if json.Unmarshal(raw, &keys) != nil {
+		return
+	}
+	if _, ok := keys["full_depth"]; !ok {
+		in.FullDepth = true
+	}
+	if _, ok := keys["collect_enabled"]; !ok {
+		in.CollectEnabled = true
+	}
 }
 
 // DeviceDeleteInput deletes a device.
@@ -87,6 +106,7 @@ func (s *Server) registerDevices(api huma.API) {
 	cd := op("createDevice", http.MethodPost, "/devices", operator, "Create a device", "Devices")
 	cd.DefaultStatus = http.StatusCreated
 	huma.Register(api, cd, func(ctx context.Context, in *DeviceCreateInput) (*One[model.Device], error) {
+		switchesOn(in.RawBody, &in.Body)
 		var out *model.Device
 		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
 			id, err := s.store.CreateDevice(ctx, tx, &in.Body, in.Force)
@@ -110,6 +130,7 @@ func (s *Server) registerDevices(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
+			switchesOn(in.RawBody, &in.Body)
 			var out *model.Device
 			_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
 				before, err := s.store.GetDevice(ctx, tx, in.ID)

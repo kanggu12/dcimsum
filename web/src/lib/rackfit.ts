@@ -13,7 +13,8 @@ export type Mount = {
   position_u?: number | null;
   height_u: number;
   face: Face;
-  full_depth: boolean;
+  // Left out, a device is full depth (the API's own default).
+  full_depth?: boolean;
   bay: Side;
 };
 
@@ -77,7 +78,7 @@ export function fitRack(height: number, devices: Mount[]): RackFit {
       above: top > height,
     });
     faces[d.face].push(plate(true));
-    if (d.full_depth) faces[other(d.face)].push(plate(false));
+    if (d.full_depth ?? true) faces[other(d.face)].push(plate(false));
   }
 
   for (const face of ["front", "rear"] as const) {

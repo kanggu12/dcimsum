@@ -980,7 +980,7 @@
             "type": "string"
           },
           "collect_enabled": {
-            "default": true,
+            "description": "Collect from this device on the schedule. Left out, true.",
             "type": "boolean"
           },
           "collect_interval_min": {
@@ -1013,8 +1013,7 @@
             "type": "string"
           },
           "full_depth": {
-            "default": true,
-            "description": "Takes the unit on both faces of the rack.",
+            "description": "Takes the unit on both faces of the rack. Left out, true.",
             "type": "boolean"
           },
           "height_u": {
@@ -1262,7 +1261,7 @@
             "type": "string"
           },
           "collect_enabled": {
-            "default": true,
+            "description": "Collect from this device on the schedule. Left out, true.",
             "type": "boolean"
           },
           "collect_interval_min": {
@@ -1287,8 +1286,7 @@
             "type": "string"
           },
           "full_depth": {
-            "default": true,
-            "description": "Takes the unit on both faces of the rack.",
+            "description": "Takes the unit on both faces of the rack. Left out, true.",
             "type": "boolean"
           },
           "height_u": {

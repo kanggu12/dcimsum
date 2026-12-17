@@ -24,7 +24,7 @@ function drawn(height: number, devices: Mount[]) {
     expect(own, `device ${d.id} on its face`).toHaveLength(1);
     expect(own[0]!.mounted).toBe(true);
     const back = fit[d.face === "front" ? "rear" : "front"].filter((p) => p.id === d.id);
-    expect(back, `device ${d.id} on the other face`).toHaveLength(d.full_depth ? 1 : 0);
+    expect(back, `device ${d.id} on the other face`).toHaveLength((d.full_depth ?? true) ? 1 : 0);
   }
   for (const face of ["front", "rear"] as const) {
     const rects = fit[face].map((p: Plate) => ({ p, r: plateRect(p, height, 10, 200) }));

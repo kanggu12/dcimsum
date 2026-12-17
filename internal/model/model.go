@@ -251,7 +251,7 @@ type DeviceInput struct {
 	PositionU *int64 `db:"position_u" json:"position_u" required:"false" minimum:"1"`
 	HeightU   int64  `db:"height_u" json:"height_u,omitempty" minimum:"0" maximum:"100" default:"1"`
 	Face      string `db:"face" json:"face,omitempty" enum:"front,rear" default:"front"`
-	FullDepth bool   `db:"full_depth" json:"full_depth" required:"false" default:"true" doc:"Takes the unit on both faces of the rack."`
+	FullDepth bool   `db:"full_depth" json:"full_depth" required:"false" doc:"Takes the unit on both faces of the rack. Left out, true."`
 	Bay       string `db:"bay" json:"bay,omitempty" enum:"full,left,right" default:"full" doc:"For half-width devices, the side of the rack."`
 
 	HostIP          *string `db:"host_ip" json:"host_ip" required:"false" format:"ip" doc:"The address to reach the device's operating system over SSH."`
@@ -270,7 +270,7 @@ type DeviceInput struct {
 	Description          string `db:"description" json:"description,omitempty" maxLength:"4000"`
 	Tags                 Tags   `db:"tags" json:"tags,omitempty" nullable:"false" maxItems:"50"`
 
-	CollectEnabled     bool   `db:"collect_enabled" json:"collect_enabled" required:"false" default:"true"`
+	CollectEnabled     bool   `db:"collect_enabled" json:"collect_enabled" required:"false" doc:"Collect from this device on the schedule. Left out, true."`
 	CollectIntervalMin *int64 `db:"collect_interval_min" json:"collect_interval_min" required:"false" minimum:"5" doc:"Minutes between collections over SSH; null for the setting of the installation."`
 }
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -332,6 +333,28 @@ func TestLastAdmin(t *testing.T) {
 	a.do("DELETE", "/users/1", nil, "If-Match", ver).want(t, 409, "self")
 }
 
+// A device's on-by-default switches turned off stay off, on create and on replace; left out,
+// they are on.
+func TestDeviceSwitchesStayOff(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	off := map[string]any{"name": "pdu1", "kind": "pdu", "full_depth": false, "collect_enabled": false}
+	r := a.do("POST", "/devices", off).want(t, 201)
+	if r.body["full_depth"] != false || r.body["collect_enabled"] != false {
+		t.Fatalf("false became true: %s", r.raw)
+	}
+	off["description"] = "rear"
+	r = a.do("PUT", fmt.Sprintf("/devices/%v", r.body["id"]), off, "If-Match", r.header.Get("ETag")).want(t, 200)
+	if r.body["full_depth"] != false || r.body["collect_enabled"] != false {
+		t.Fatalf("false became true on replace: %s", r.raw)
+	}
+	delete(off, "full_depth")
+	r = a.do("PUT", fmt.Sprintf("/devices/%v", r.body["id"]), off, "If-Match", r.header.Get("ETag")).want(t, 200)
+	if r.body["full_depth"] != true || r.body["collect_enabled"] != false {
+		t.Fatalf("left out on replace: %s", r.raw)
+	}
+}
+
 func TestDevicesAndLayout(t *testing.T) {
 	e := newEnv(t)
 	a := e.setup()
@@ -343,6 +366,9 @@ func TestDevicesAndLayout(t *testing.T) {
 	r := a.do("POST", "/devices", d).want(t, 201)
 	if r.body["rack_name"] != "A01" || r.body["status"] != "active" || r.body["bmc_tls"] != "pin" {
 		t.Fatalf("defaults: %s", r.raw)
+	}
+	if r.body["full_depth"] != true || r.body["collect_enabled"] != true {
+		t.Fatalf("left out, full depth and collection are on: %s", r.raw)
 	}
 	d["name"] = "node2"
 	d["position_u"] = 11

@@ -273,7 +273,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                         <PowerDot state={d.observed.power_state} />
                       </td>
                       <td className="hidden sm:table-cell">
-                        {!d.collect_enabled ? (
+                        {d.collect_enabled === false ? (
                           <span className="text-ink-3">{t("devices.not_collected")}</span>
                         ) : seen.failed ? (
                           <span className="text-bad" title={seen.error}>
