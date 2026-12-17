@@ -87,6 +87,13 @@ the archives, a systemd service, a reverse proxy, backups and upgrades.
 
 ## How it works
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/how-it-works-dark.png">
+    <img alt="How dcimsum fits together. On the left, people and programs: a browser showing the plan, racks, devices and what drifted; the command line; scripts using the REST API with a token. They reach one program over HTTP on port 8740. In it: the pages and API, a scheduler that collects over SSH every 6 hours and BMC health every 5 minutes, trust in host keys and certificates pinned on first sight, the SQLite database in the data folder, and import of CSV and XLSX lists, dcimsum files and a NetBox. On the right, what it reads without installing anything: servers over SSH with one read-only script, one of them with a serial that differs from the record; servers and BMCs behind jump hosts; and BMCs over Redfish and IPMI." src="docs/assets/how-it-works-light.png" width="100%">
+  </picture>
+</p>
+
 dcimsum is a Go program. It keeps its data in SQLite, in one folder, and serves its pages and its API on one port.
 A scheduler collects from each device on its own interval: every 6 hours over SSH, the BMC's power and health every 5
 minutes and the rest of it once a day, by default. A collection run is a job that the pages follow as it goes. The
