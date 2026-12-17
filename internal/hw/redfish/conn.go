@@ -133,8 +133,9 @@ func newConn(t collect.BMCTarget, log *slog.Logger, wrap func(http.RoundTripper)
 	} else {
 		tr.DialContext = (&net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}).DialContext
 	}
-	// The raw log keeps what the BMC said, for parsing again later.
-	c.raw = &rawLog{next: tr}
+	// The raw log keeps what the BMC said, for parsing again later. Below it, nothing leaves
+	// for another place than the BMC.
+	c.raw = &rawLog{next: &sameOrigin{base: c.base, next: tr}}
 	var rt http.RoundTripper = c.raw
 	if wrap != nil {
 		// Tests watch the requests here.
@@ -157,6 +158,31 @@ func (c *conn) checkRedirect(req *http.Request, via []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
 	return nil
+}
+
+// sameOrigin sends a request on only when it goes to the BMC: the same scheme, host and port,
+// and no user in the URL. gofish makes each URL by gluing the endpoint and a link from the BMC's
+// JSON, and a link written as "@host/..." names another host ("https://bmc:443@host/..."): the
+// session token, or the password, would go there. That is not a redirect, so checkRedirect
+// does not see it.
+type sameOrigin struct {
+	base *url.URL
+	next http.RoundTripper
+}
+
+// errOtherHost is the failure of a request that would have left the BMC.
+var errOtherHost = errors.New("the BMC linked to another host")
+
+func (o *sameOrigin) RoundTrip(req *http.Request) (*http.Response, error) {
+	u := req.URL
+	if u.User != nil || u.Scheme != o.base.Scheme || u.Host != o.base.Host {
+		if req.Body != nil {
+			// A RoundTripper closes the body, also when it sends nothing.
+			req.Body.Close()
+		}
+		return nil, &collect.Error{Class: collect.Protocol, Detail: "a link points to " + u.Redacted() + ", not to the BMC", Err: errOtherHost}
+	}
+	return o.next.RoundTrip(req)
 }
 
 // tlsConfig is the TLS setting the target asks for.
