@@ -1,0 +1,318 @@
+// Package sshx collects from devices over SSH: it connects, straight or through jump hosts,
+// checks host keys against the store, runs the probe with "sh -s", and parses what it printed.
+// It never runs a program on this machine (no ssh, no sshpass); everything goes through
+// golang.org/x/crypto/ssh.
+package sshx
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+
+	"github.com/kanggu12/dcimsum/internal/collect"
+	"github.com/kanggu12/dcimsum/internal/collect/parse"
+	"github.com/kanggu12/dcimsum/internal/collect/probe"
+)
+
+// Limits. The run as a whole has the time its context gives (the manager gives each device 90
+// seconds by default); these bound the steps that otherwise could wait for ever.
+const (
+	// DialTimeout is how long a TCP connection may take, straight or through a host.
+	DialTimeout = 10 * time.Second
+	// HandshakeTimeout is how long the SSH handshake and sign-in may take: a server that
+	// accepts the connection and then says nothing must not hold a worker for the whole run.
+	HandshakeTimeout = 15 * time.Second
+	// MaxOutput is the most probe output kept. The probe caps each section at 1 MiB; this
+	// bounds the whole against a target that prints without end.
+	MaxOutput = 8 << 20
+	// ChannelsPerChain is how many connections go through one chain of jump hosts at once.
+	ChannelsPerChain = 8
+	// IdleClose is how long a chain of jump hosts stays connected without use.
+	IdleClose = time.Minute
+)
+
+// The limits as the code uses them; tests shorten them.
+var (
+	dialTimeout      = DialTimeout
+	handshakeTimeout = HandshakeTimeout
+)
+
+// maxStderr is the most of the shell's own error output kept, for the error message when the
+// probe could not start (a login shell that refuses commands).
+const maxStderr = 64 << 10
+
+// Collector collects over SSH. One Collector is shared by all runs, so that they share the
+// connections to jump hosts.
+type Collector struct {
+	pool *pool
+}
+
+// New makes a Collector.
+func New() *Collector {
+	return &Collector{pool: newPool()}
+}
+
+// Close closes the connections to jump hosts.
+func (c *Collector) Close() error {
+	c.pool.closeAll()
+	return nil
+}
+
+// ForgetFailures forgets the jump hosts that failed lately, so that the next run tries them
+// again at once.
+func (c *Collector) ForgetFailures() {
+	c.pool.forget()
+}
+
+// Dialer opens TCP connections through hosts, sharing the chain with the collection runs. Each
+// connection holds one of the chain's slots until it is closed. With no hosts it is nil, which
+// the BMC side takes as a plain dial.
+func (c *Collector) Dialer(hops []collect.Hop, keys collect.HostKeys) collect.Dialer {
+	if len(hops) == 0 {
+		return nil
+	}
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		switch network {
+		case "tcp", "tcp4", "tcp6":
+		default:
+			// An SSH host forwards TCP only; IPMI over UDP cannot go this way.
+			return nil, collect.Errorf(collect.Unsupported, "%s cannot go through a jump host", network)
+		}
+		return c.pool.dialThrough(ctx, hops, keys, address)
+	}
+}
+
+// Collect runs the probe on a device and parses its output.
+func (c *Collector) Collect(ctx context.Context, t collect.SSHTarget, keys collect.HostKeys) (*collect.Result, error) {
+	if t.Address == "" {
+		return nil, collect.Errorf(collect.NotConfigured, "%s has no address to connect to", t.Name)
+	}
+	if t.Auth.Username == "" {
+		return nil, collect.Errorf(collect.NotConfigured, "the credential for %s has no username", t.Name)
+	}
+	target := hostPort(t.Address, t.Port)
+	dial := func(ctx context.Context) (net.Conn, error) {
+		if len(t.Hops) == 0 {
+			return c.pool.dial(ctx, "tcp", target)
+		}
+		return c.pool.dialThrough(ctx, t.Hops, keys, target)
+	}
+	client, err := connectHost(ctx, dial, t.Address, t.Port, t.Auth, keys)
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+	return runProbe(ctx, client, t)
+}
+
+// Stages of a connection, for telling what a timeout means.
+const (
+	stageDial      = "dial"
+	stageHandshake = "handshake"
+	stageRun       = "run"
+)
+
+// connectHost dials a host and signs in. When the store trusts key types the server no longer
+// offers, it connects once more asking for any type: the server's key is then checked, found
+// changed and kept aside for an admin, instead of the run failing with a message about
+// algorithms.
+func connectHost(ctx context.Context, dial func(context.Context) (net.Conn, error), address string, port int, a collect.Auth, keys collect.HostKeys) (*ssh.Client, error) {
+	auth, err := authMethods(a)
+	if err != nil {
+		return nil, err
+	}
+	algos := hostKeyAlgos(ctx, keys, address, port)
+	c, err := handshake(ctx, dial, address, port, config(ctx, a.Username, auth, keys, address, port, algos))
+	if noCommonHostKey(err) && len(algos) < len(plainKeyAlgos) {
+		c, err = handshake(ctx, dial, address, port, config(ctx, a.Username, auth, keys, address, port, plainKeyAlgos))
+	}
+	return c, err
+}
+
+// handshake dials and does the SSH handshake within HandshakeTimeout.
+func handshake(ctx context.Context, dial func(context.Context) (net.Conn, error), address string, port int, cfg *ssh.ClientConfig) (*ssh.Client, error) {
+	dctx, cancel := context.WithTimeout(ctx, dialTimeout)
+	conn, err := dial(dctx)
+	cancel()
+	if err != nil {
+		// A chain's own failure is already classed, with the host it happened at.
+		var ce *collect.Error
+		if errors.As(err, &ce) {
+			return nil, err
+		}
+		return nil, classify(err, stageDial)
+	}
+	hctx, cancel := context.WithTimeout(ctx, handshakeTimeout)
+	defer cancel()
+	// Closing the connection is the only way to stop a handshake that hangs: a connection
+	// through a jump host has no deadlines.
+	stop := context.AfterFunc(hctx, func() { conn.Close() })
+	sc, chans, reqs, err := ssh.NewClientConn(conn, hostPort(address, port), cfg)
+	if !stop() {
+		// The time ran out (or the run was stopped) during the handshake.
+		if sc != nil {
+			sc.Close()
+		}
+		if ctx.Err() != nil {
+			return nil, classify(ctx.Err(), stageHandshake)
+		}
+		return nil, collect.Errorf(collect.Timeout, "%s did not finish the SSH handshake in %s", address, handshakeTimeout)
+	}
+	if err != nil {
+		conn.Close()
+		return nil, classify(err, stageHandshake)
+	}
+	return ssh.NewClient(sc, chans, reqs), nil
+}
+
+// classify gives an error its class.
+func classify(err error, stage string) error {
+	var ce *collect.Error
+	if errors.As(err, &ce) {
+		// The host key check's own verdict, or a chain's failure: already classed.
+		return err
+	}
+	msg := err.Error()
+	wrap := func(class, detail string) error { return &collect.Error{Class: class, Detail: detail, Err: err} }
+	var openErr *ssh.OpenChannelError
+	var dnsErr *net.DNSError
+	switch {
+	case errors.Is(err, context.Canceled):
+		return wrap(collect.Timeout, "the run was stopped")
+	case errors.Is(err, context.DeadlineExceeded) || errors.Is(err, os.ErrDeadlineExceeded):
+		if stage == stageDial {
+			return wrap(collect.Unreachable, "no answer in time")
+		}
+		return wrap(collect.Timeout, "the device did not finish in time")
+	case errors.As(err, &openErr):
+		// The jump host answered and could not open the connection onward.
+		return wrap(collect.Unreachable, "the jump host could not connect")
+	case errors.As(err, &dnsErr):
+		return wrap(collect.Unreachable, "the name does not resolve")
+	case errors.Is(err, syscall.ECONNREFUSED), errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, syscall.ENETUNREACH),
+		errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.ETIMEDOUT):
+		return wrap(collect.Unreachable, "the connection failed")
+	case strings.Contains(msg, "unable to authenticate"),
+		// A server that turns keyboard-interactive down without asking anything.
+		strings.Contains(msg, "unexpected message type 51 (expected 60)"):
+		return wrap(collect.AuthFailed, "the device refused the credential")
+	case noCommonHostKey(err), strings.Contains(msg, "no common algorithm"):
+		return wrap(collect.Protocol, "no SSH algorithm in common")
+	case stage == stageDial:
+		return wrap(collect.Unreachable, "the connection failed")
+	case errors.Is(err, io.EOF) || strings.Contains(msg, "connection reset"):
+		// Closed during the handshake: sshd's MaxStartups or a TCP wrapper said no without
+		// saying why.
+		return wrap(collect.Protocol, "the device closed the connection during the SSH handshake")
+	}
+	return wrap(collect.Protocol, "SSH failed")
+}
+
+// capWriter keeps what is written up to a limit and calls cut once when the limit is passed.
+type capWriter struct {
+	mu    sync.Mutex
+	buf   bytes.Buffer
+	max   int
+	over  bool
+	onCut func()
+}
+
+func (w *capWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if room := w.max - w.buf.Len(); room < len(p) {
+		w.buf.Write(p[:max(room, 0)])
+		if !w.over && w.onCut != nil {
+			// Stop the remote side: what it prints from here on is thrown away anyway.
+			go w.onCut()
+		}
+		w.over = true
+		// Tell the copy it went well, so that it does not stop before the session is closed.
+		return len(p), nil
+	}
+	return w.buf.Write(p)
+}
+
+func (w *capWriter) bytes() ([]byte, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return bytes.Clone(w.buf.Bytes()), w.over
+}
+
+// nonce is a random word for one run.
+func nonce() string {
+	b := make([]byte, 8)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// runProbe runs the probe and parses its output.
+func runProbe(ctx context.Context, client *ssh.Client, t collect.SSHTarget) (*collect.Result, error) {
+	sess, err := client.NewSession()
+	if err != nil {
+		return nil, classify(err, stageRun)
+	}
+	defer sess.Close()
+	out := &capWriter{max: MaxOutput, onCut: func() { sess.Close() }}
+	stderr := &capWriter{max: maxStderr}
+	// Sudo with a password needs the account's password; a key-only credential has none,
+	// and sudo is then tried without one and found refused.
+	script := probe.Script(probe.Options{Nonce: nonce(), Sudo: t.Sudo, Password: t.Auth.Password})
+	sess.Stdin = bytes.NewReader(script)
+	sess.Stdout = out
+	sess.Stderr = stderr
+	// A stopped or timed-out run closes the connection, which ends Run.
+	stop := context.AfterFunc(ctx, func() { client.Close() })
+	runErr := sess.Run("sh -s")
+	stop()
+	raw, cut := out.bytes()
+	res := parse.Parse(raw)
+	if _, ok := probe.Split(raw).Get("probe"); !ok {
+		// The probe never started: no shell, a login shell that refuses commands, or the run
+		// stopped before it printed a line.
+		if ctx.Err() != nil {
+			return nil, classify(ctx.Err(), stageRun)
+		}
+		msg, _ := stderr.bytes()
+		detail := strings.TrimSpace(string(msg))
+		if len(detail) > 500 {
+			detail = detail[:500]
+		}
+		return nil, &collect.Error{Class: collect.Protocol, Detail: "the probe did not start: " + detail, Err: runErr}
+	}
+	switch {
+	case ctx.Err() != nil:
+		// What was printed before the time ran out is kept; the run is partial.
+		return res, classify(ctx.Err(), stageRun)
+	case cut:
+		return res, collect.Errorf(collect.Protocol, "the output passed %d MiB and was cut", MaxOutput>>20)
+	}
+	// sudo was asked for and refused: the root sections are missing as needing root, which is
+	// enough to say; only a run that read nothing else at all failed for it.
+	if t.Sudo == "nopasswd" || t.Sudo == "password" {
+		if res.Facts["ssh.sudo"] == "refused" && len(res.Facts) <= 1 {
+			return res, collect.Errorf(collect.Permission, "sudo was refused and nothing else could be read")
+		}
+	}
+	if runErr != nil && res.Partial {
+		// An exit status means the probe ended by itself (and its sections say how far it got);
+		// none means the session was cut under it.
+		var exit *ssh.ExitError
+		if !errors.As(runErr, &exit) {
+			return res, &collect.Error{Class: collect.Protocol, Detail: fmt.Sprintf("the session on %s ended before the probe finished", t.Address), Err: runErr}
+		}
+	}
+	return res, nil
+}

@@ -1,0 +1,289 @@
+package sshx
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"net"
+	"strconv"
+	"sync"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+
+	"github.com/kanggu12/dcimsum/internal/collect"
+)
+
+// pool keeps the connections to jump hosts. Many devices sit behind one jump host, and signing
+// in to it once per device would be hundreds of sign-ins an hour in its log, and as many
+// chances to trip its limits; so the connections of a chain of hosts are made once and shared,
+// at most ChannelsPerChain at a time, and closed after IdleClose without use.
+type pool struct {
+	mu     sync.Mutex
+	chains map[string]*chain
+	// fails are chains that failed lately, by key, with when to try again: a jump host that
+	// refused a credential is not asked again by every device behind it.
+	fails map[string]failure
+	// dial opens a TCP connection to the first host; tests replace it.
+	dial func(ctx context.Context, network, address string) (net.Conn, error)
+	// idle is how long an unused chain stays open.
+	idle time.Duration
+	// slots is how many channels a chain carries at once.
+	slots int
+}
+
+// failure is a remembered failure of a chain.
+type failure struct {
+	err   error
+	until time.Time
+}
+
+// How long a failure is remembered: an auth failure until someone fixes the credential (or asks
+// for a collection now), anything else only long enough to spare a host a burst of attempts.
+const (
+	authFailureMemory  = 30 * time.Minute
+	otherFailureMemory = 15 * time.Second
+)
+
+// chain is the connections through one list of hosts.
+type chain struct {
+	key   string
+	hops  []collect.Hop
+	slots chan struct{}
+	// mu is held while connecting, so that the devices waiting for a chain connect it once.
+	mu      sync.Mutex
+	clients []*ssh.Client
+	// users is how many runs hold the chain; guarded by pool.mu.
+	users int
+	timer *time.Timer
+}
+
+func newPool() *pool {
+	d := &net.Dialer{Timeout: DialTimeout, KeepAlive: 30 * time.Second}
+	return &pool{chains: map[string]*chain{}, fails: map[string]failure{}, dial: d.DialContext, idle: IdleClose, slots: ChannelsPerChain}
+}
+
+// chainKey names a chain by its hosts and who signs in to them. The secrets are hashed into
+// it: a fixed credential is a new chain, so a remembered failure of the old one does not apply.
+func chainKey(hops []collect.Hop) string {
+	h := sha256.New()
+	for _, hop := range hops {
+		for _, part := range [][]byte{[]byte(hop.Address), []byte(strconv.Itoa(hop.Port)), []byte(hop.Auth.Username),
+			[]byte(hop.Auth.Password), hop.Auth.PrivateKey, hop.Auth.Passphrase} {
+			// The length first, so that no two lists of parts write the same bytes.
+			h.Write([]byte(strconv.Itoa(len(part)) + ":"))
+			h.Write(part)
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// forget drops the remembered failures.
+func (p *pool) forget() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.fails = map[string]failure{}
+}
+
+// closeAll closes every chain.
+func (p *pool) closeAll() {
+	p.mu.Lock()
+	var all []*chain
+	for k, ch := range p.chains {
+		if ch.timer != nil {
+			ch.timer.Stop()
+		}
+		all = append(all, ch)
+		delete(p.chains, k)
+	}
+	p.mu.Unlock()
+	// Each under its own lock, and not under the pool's: a run connecting a chain holds the
+	// chain's lock and may wait for the pool's.
+	for _, ch := range all {
+		ch.mu.Lock()
+		ch.close()
+		ch.mu.Unlock()
+	}
+}
+
+// close closes a chain's connections, the last first.
+func (ch *chain) close() {
+	for i := len(ch.clients) - 1; i >= 0; i-- {
+		ch.clients[i].Close()
+	}
+	ch.clients = nil
+}
+
+// take gets the chain for hosts and holds it, connected; put gives it back.
+func (p *pool) take(ctx context.Context, hops []collect.Hop, keys collect.HostKeys) (*chain, *ssh.Client, error) {
+	key := chainKey(hops)
+	p.mu.Lock()
+	if f, ok := p.fails[key]; ok {
+		if time.Now().Before(f.until) {
+			p.mu.Unlock()
+			return nil, nil, f.err
+		}
+		delete(p.fails, key)
+	}
+	ch := p.chains[key]
+	if ch == nil {
+		ch = &chain{key: key, hops: hops, slots: make(chan struct{}, p.slots)}
+		p.chains[key] = ch
+	}
+	ch.users++
+	if ch.timer != nil {
+		ch.timer.Stop()
+		ch.timer = nil
+	}
+	p.mu.Unlock()
+
+	ch.mu.Lock()
+	defer ch.mu.Unlock()
+	if len(ch.clients) == 0 {
+		// Another run may have failed to connect the chain while this one waited for it.
+		p.mu.Lock()
+		f, failed := p.fails[key]
+		p.mu.Unlock()
+		if failed && time.Now().Before(f.until) {
+			p.put(ch)
+			return nil, nil, f.err
+		}
+		clients, err := p.connect(ctx, hops, keys)
+		if err != nil {
+			p.put(ch)
+			// A run that was stopped says nothing about the host: it is not remembered.
+			if ctx.Err() == nil {
+				memory := otherFailureMemory
+				if collect.ClassOf(err) == collect.AuthFailed || collect.ClassOf(err) == collect.HostKeyChanged {
+					memory = authFailureMemory
+				}
+				p.mu.Lock()
+				p.fails[key] = failure{err: err, until: time.Now().Add(memory)}
+				p.mu.Unlock()
+			}
+			return nil, nil, err
+		}
+		ch.clients = clients
+		last := clients[len(clients)-1]
+		// When any host of the chain goes away, the last connection ends with it; the chain
+		// is then connected again by the next run.
+		go func() {
+			last.Wait()
+			ch.mu.Lock()
+			if len(ch.clients) > 0 && ch.clients[len(ch.clients)-1] == last {
+				ch.close()
+			}
+			ch.mu.Unlock()
+		}()
+	}
+	return ch, ch.clients[len(ch.clients)-1], nil
+}
+
+// put gives a chain back; the last to give it back starts its idle time.
+func (p *pool) put(ch *chain) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	ch.users--
+	if ch.users > 0 {
+		return
+	}
+	ch.timer = time.AfterFunc(p.idle, func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		// Taken again meanwhile: still in use.
+		if ch.users > 0 || p.chains[ch.key] != ch {
+			return
+		}
+		delete(p.chains, ch.key)
+		ch.mu.Lock()
+		ch.close()
+		ch.mu.Unlock()
+	})
+}
+
+// drop closes a chain whose last connection failed, so that the next take connects it again.
+func (ch *chain) drop(last *ssh.Client) {
+	ch.mu.Lock()
+	defer ch.mu.Unlock()
+	if len(ch.clients) > 0 && ch.clients[len(ch.clients)-1] == last {
+		ch.close()
+	}
+}
+
+// connect signs in to each host in turn, each through the one before.
+func (p *pool) connect(ctx context.Context, hops []collect.Hop, keys collect.HostKeys) ([]*ssh.Client, error) {
+	var clients []*ssh.Client
+	fail := func(i int, err error) ([]*ssh.Client, error) {
+		for j := len(clients) - 1; j >= 0; j-- {
+			clients[j].Close()
+		}
+		return nil, &collect.HopError{Hop: i, Address: hops[i].Address, Err: err}
+	}
+	for i, hop := range hops {
+		var dial func(ctx context.Context) (net.Conn, error)
+		target := hostPort(hop.Address, hop.Port)
+		if i == 0 {
+			dial = func(ctx context.Context) (net.Conn, error) { return p.dial(ctx, "tcp", target) }
+		} else {
+			prev := clients[i-1]
+			dial = func(ctx context.Context) (net.Conn, error) { return prev.DialContext(ctx, "tcp", target) }
+		}
+		c, err := connectHost(ctx, dial, hop.Address, hop.Port, hop.Auth, keys)
+		if err != nil {
+			return fail(i, err)
+		}
+		clients = append(clients, c)
+	}
+	return clients, nil
+}
+
+// dialThrough opens a TCP connection to address through a chain, holding one of its slots until
+// the connection is closed. A chain whose connection died since it was last used is connected
+// again once.
+func (p *pool) dialThrough(ctx context.Context, hops []collect.Hop, keys collect.HostKeys, address string) (net.Conn, error) {
+	for attempt := 0; ; attempt++ {
+		ch, last, err := p.take(ctx, hops, keys)
+		if err != nil {
+			return nil, err
+		}
+		select {
+		case ch.slots <- struct{}{}:
+		case <-ctx.Done():
+			p.put(ch)
+			return nil, classify(ctx.Err(), stageRun)
+		}
+		release := func() {
+			<-ch.slots
+			p.put(ch)
+		}
+		dctx, cancel := context.WithTimeout(ctx, dialTimeout)
+		conn, err := last.DialContext(dctx, "tcp", address)
+		cancel()
+		if err == nil {
+			return &slotConn{Conn: conn, release: release}, nil
+		}
+		release()
+		var refused *ssh.OpenChannelError
+		if errors.As(err, &refused) || ctx.Err() != nil || attempt > 0 {
+			// The last host answered and could not reach the address: the address is
+			// unreachable from there, which is not the chain's fault.
+			return nil, classify(err, stageDial)
+		}
+		// The connection to the last host is gone: connect the chain again and try once more.
+		ch.drop(last)
+	}
+}
+
+// slotConn is a connection through a chain that gives its slot back when closed.
+type slotConn struct {
+	net.Conn
+	once    sync.Once
+	release func()
+}
+
+func (c *slotConn) Close() error {
+	err := c.Conn.Close()
+	c.once.Do(c.release)
+	return err
+}
