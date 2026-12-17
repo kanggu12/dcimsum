@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"log/slog"
 	"net"
 	"strings"
@@ -32,6 +33,9 @@ const (
 	// maxSELWalk bounds the event log entries walked, against a BMC whose last record never
 	// comes. Real logs hold up to a few thousand entries.
 	maxSELWalk = 16384
+	// maxSDRRecords bounds the SDR records counted, and the sensors read when they cannot be
+	// counted. Real repositories hold a few hundred.
+	maxSDRRecords = 4096
 )
 
 // suites are the RMCP+ cipher suites tried, in order: 17 (SHA-256) where the BMC has it, then
@@ -90,7 +94,7 @@ func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.BM
 			r.log.Warn("closing the IPMI session failed", "device", t.Name, "err", err)
 		}
 	}()
-	s := &session{c: c, log: r.log, name: t.Name, snap: &Snapshot{Suite: uint8(suite), Missing: map[string]string{}}}
+	s := &session{c: c, sdr: c, log: r.log, name: t.Name, snap: &Snapshot{Suite: uint8(suite), Missing: map[string]string{}}}
 	if err := s.read(ctx, scope); err != nil {
 		return nil, err
 	}
@@ -191,9 +195,17 @@ func connectError(ctx context.Context, err error, host string, port int) (int, *
 	return stop, &collect.Error{Class: collect.Protocol, Detail: "signing in over IPMI failed", Err: err}
 }
 
+// sdrReader is what the sensor walk needs of the client; a test gives a repository of its own.
+type sdrReader interface {
+	GetSDRHeader(ctx context.Context, recordID uint16) (*types.SDRHeader, uint16, error)
+	GetSensorsStream(ctx context.Context, filters ...client.SensorFilterOption) iter.Seq[*types.Result[types.Sensor]]
+}
+
 // session is one read over an open session.
 type session struct {
-	c    *client.Client
+	c *client.Client
+	// sdr is c, or a test's repository.
+	sdr  sdrReader
 	log  *slog.Logger
 	name string
 	snap *Snapshot
@@ -243,16 +255,8 @@ func (s *session) read(ctx context.Context, scope collect.BMCScope) error {
 	if st != nil {
 		s.snap.Chassis = &Chassis{PowerOn: st.PowerIsOn, Fault: st.PowerFault || st.PowerControlFault || st.PowerOverload || st.InterLock}
 	}
-	// Sensors one by one from the SDR repository. One sensor that cannot be read stays
-	// without a reading; a record that cannot be parsed ends the walk there.
-	for item := range s.c.GetSensorsStream(ctx) {
-		if item.Err != nil {
-			if err := s.soft(ctx, item.Err, "reading the sensors"); err != nil {
-				return err
-			}
-			break
-		}
-		s.snap.Sensors = append(s.snap.Sensors, item.Ok)
+	if err := s.sensors(ctx); err != nil {
+		return err
 	}
 	// The power draw from DCMI where the BMC has it; many do not.
 	pr, err := s.c.GetDCMIPowerReading(ctx)
@@ -266,6 +270,66 @@ func (s *session) read(ctx context.Context, scope collect.BMCScope) error {
 		return nil
 	}
 	return s.inventory(ctx)
+}
+
+// sensors reads the sensors one by one from the SDR repository. One sensor that cannot be read
+// stays without a reading; a record that cannot be parsed ends the walk there. The library
+// follows each record's next id with nothing against ids that point back, so the sensor
+// records are counted first, each id once, and the walk ends after that many.
+func (s *session) sensors(ctx context.Context) error {
+	limit, err := s.sensorRecords(ctx)
+	if err != nil {
+		return err
+	}
+	// No sensors: the walk would only go through the other records, maybe round and round.
+	if limit == 0 {
+		return nil
+	}
+	for item := range s.sdr.GetSensorsStream(ctx) {
+		if item.Err != nil {
+			if err := s.soft(ctx, item.Err, "reading the sensors"); err != nil {
+				return err
+			}
+			break
+		}
+		s.snap.Sensors = append(s.snap.Sensors, item.Ok)
+		// The last sensor of the repository: what follows is records seen already, or others.
+		if len(s.snap.Sensors) >= limit {
+			break
+		}
+	}
+	return nil
+}
+
+// sensorRecords counts the sensor records of the SDR repository by their headers, a few bytes
+// each, and stops at an id it has had. A BMC that does not read headers alone gets the upper
+// bound, and its walk is ended by that or by the read's time.
+func (s *session) sensorRecords(ctx context.Context) (int, error) {
+	seen := map[uint16]bool{}
+	n := 0
+	for id := uint16(0); id != 0xffff; {
+		if seen[id] {
+			s.log.Info("the SDR repository points back to a record it had", "device", s.name, "record", id)
+			return n, nil
+		}
+		if len(seen) >= maxSDRRecords {
+			return n, nil
+		}
+		seen[id] = true
+		h, next, err := s.sdr.GetSDRHeader(ctx, id)
+		if err != nil {
+			if ctx.Err() != nil {
+				return 0, &collect.Error{Class: collect.Timeout, Detail: "reading the sensor records: no answer in time", Err: ctx.Err()}
+			}
+			s.log.Debug("the SDR headers could not be read alone", "device", s.name, "err", err)
+			return maxSDRRecords, nil
+		}
+		if h.RecordType == types.SDRRecordTypeFullSensor || h.RecordType == types.SDRRecordTypeCompactSensor {
+			n++
+		}
+		id = next
+	}
+	return n, nil
 }
 
 // inventory asks for what only a full read covers.
