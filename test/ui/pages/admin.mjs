@@ -258,7 +258,13 @@ export async function run({ page, base, width, ko, shot }) {
   await shot("audit");
   if (wide) {
     // A change to a person, with fields before and after.
-    await page.locator("main table tbody tr", { hasText: "casey" }).filter({ has: page.getByRole("cell", { name: L("Changed", "바꿈"), exact: true }) }).click();
+    // Changes to people only: after many passes the log's first page is all newer entries.
+    // The action's cell is clicked, not the middle of the row: on some widths the middle is the
+    // link to the person, which goes to their page instead.
+    await page.goto(base + "/audit?entity=user");
+    await rows();
+    const changed = page.getByRole("cell", { name: L("Changed", "바꿈"), exact: true });
+    await page.locator("main table tbody tr", { hasText: "casey" }).filter({ has: changed }).first().locator(changed).click();
     await sheet.waitFor();
     await shot("audit-entry");
     await page.keyboard.press("Escape");
