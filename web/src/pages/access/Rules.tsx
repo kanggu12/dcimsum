@@ -191,7 +191,7 @@ function RuleForm({ rule, creds, roles, rooms, onClose }: { rule?: Rule; creds: 
     >
       <FormSection>
         <Field label={t("access.col.purpose")} className="col-span-2">
-          {() => <Segmented value={f.purpose} onChange={(v) => set("purpose", v)} options={purposes.map((p) => ({ value: p, label: t(`access.purpose.${p}`) }))} />}
+          {() => <Segmented value={f.purpose} onChange={(v) => set("purpose", v)} options={purposes.filter((p) => p !== "snmp" || f.purpose === "snmp").map((p) => ({ value: p, label: t(`access.purpose.${p}`) }))} />}
         </Field>
         <Field label={t("access.col.applies")} className="col-span-2">
           {(id) => <Combo id={id} value={f.match} onChange={(v) => setF((x) => ({ ...x, match: v, value: "" }))} options={matches.map((m) => ({ value: m, label: t(`access.match.${m}.long`) }))} />}

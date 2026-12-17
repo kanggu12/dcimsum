@@ -14,6 +14,9 @@ import { ago, useT } from "../../i18n";
 export type ListQ<T> = { data?: { items: T[] }; error: Error | null; refetch: () => unknown };
 
 export const credKinds = ["ssh_password", "ssh_key", "bmc", "snmp_v2c", "snmp_v3"] as const;
+// The kinds a new credential can be. SNMP credentials are kept for reading switches, which this
+// version does not do yet, so they are not offered; one made through the API shows as it is.
+const offeredKinds: readonly string[] = ["ssh_password", "ssh_key", "bmc"];
 type Kind = (typeof credKinds)[number];
 
 // Which kinds of credential serve each way of collecting.
@@ -173,7 +176,7 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
           )}
         </Field>
         <Field label={t("access.col.kind")} className="col-span-2">
-          {(id) => <Combo id={id} value={f.kind} onChange={(v) => set("kind", v)} options={credKinds.map((k) => ({ value: k, label: t(`access.kind.${k}`) }))} />}
+          {(id) => <Combo id={id} value={f.kind} onChange={(v) => set("kind", v)} options={credKinds.filter((k) => offeredKinds.includes(k) || k === cred?.kind).map((k) => ({ value: k, label: t(`access.kind.${k}`) }))} />}
         </Field>
         {f.kind !== "snmp_v2c" && (
           <Field label={t("access.col.username")} className="col-span-2">
