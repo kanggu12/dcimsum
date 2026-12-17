@@ -304,9 +304,10 @@ sudo rm -rf /var/lib/dcimsum
 sudo userdel dcimsum
 ```
 
-Without it, remove the binary (`~/.local/bin/dcimsum` or `/usr/local/bin/dcimsum`) and the data folder. The command
-line keeps its sign-in in `dcimsum/client.json` in the user's configuration folder (`~/.config` on Linux, `~/Library/
-Application Support` on macOS, `%APPDATA%` on Windows); `dcimsum logout` revokes the token and removes it.
+Without it, remove the binary (`~/.local/bin/dcimsum` or `/usr/local/bin/dcimsum`), the lines the install script added
+to the shells' start-up files, and the data folder. The command line keeps its sign-in in `dcimsum/client.json` in the
+user's configuration folder (`~/.config` on Linux, `~/Library/Application Support` on macOS, `%APPDATA%` on
+Windows); `dcimsum logout` revokes the token and removes it.
 
 Windows: remove `%LOCALAPPDATA%\Programs\dcimsum` and `%LOCALAPPDATA%\dcimsum`, and the first folder from the user's
 PATH in the system settings (Environment Variables).
