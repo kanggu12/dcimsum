@@ -1,6 +1,8 @@
 package importer
 
 import (
+	"context"
+	"strings"
 	"testing"
 )
 
@@ -58,6 +60,30 @@ func TestSameAddressWrittenAnotherWay(t *testing.T) {
 			if c == nil || c.Created != 0 || c.Updated != 0 {
 				t.Fatalf("%s: %s %+v", mode, entity, c)
 			}
+		}
+	}
+}
+
+// Two rows of one sheet with one name are both problems, and so are two devices of one name in
+// a file: the second was dropped, or took the place of the first, without a word.
+func TestOneNameTwice(t *testing.T) {
+	tb, err := ReadTable(context.Background(), "x.csv", []byte("name,serial\nn1,AAA\nn2,CCC\nN1,BBB\n"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, problems := FromTable(tb, GuessMapping(tb.Columns), Place{})
+	if len(problems) != 2 || problems[0].Key != "row 2" || problems[1].Key != "row 4" ||
+		!strings.Contains(problems[0].Message, "row 4") || !strings.Contains(problems[1].Message, "row 2") {
+		t.Fatalf("%+v", problems)
+	}
+	if len(d.Devices) != 1 || d.Devices[0].Name != "n2" {
+		t.Fatalf("%+v", d.Devices)
+	}
+	file := &Document{Format: Format, Version: Version, Devices: []Device{{Name: "n1", Serial: "AAA"}, {Name: "n2"}, {Name: "N1", Serial: "BBB"}}}
+	for _, mode := range []string{"create", "update"} {
+		r := run(t, openStore(t), file, Options{Mode: mode})
+		if r.Applied || len(r.Problems) != 1 || r.Problems[0].Code != "duplicate" {
+			t.Fatalf("%s: %+v", mode, r.Problems)
 		}
 	}
 }

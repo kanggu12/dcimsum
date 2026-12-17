@@ -246,6 +246,17 @@ func shape(t *Table, all [][]string) (*Table, error) {
 	return t, nil
 }
 
+// nocase is a name as the store compares names: A to Z as a to z, and every other letter as it
+// is.
+func nocase(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'A' && r <= 'Z' {
+			return r + 'a' - 'A'
+		}
+		return r
+	}, s)
+}
+
 // short quotes a cell for a message, cut to its first 60 characters: a problem says which value
 // it is about, and a sheet of long values does not make an answer of megabytes.
 func short(s string) string {
@@ -391,6 +402,8 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 	if !ok || col < 0 || col >= len(t.Columns) {
 		return d, []Problem{{Entity: "device", Key: "", Field: "name", Code: "invalid", Message: "choose the column with the device names"}}
 	}
+	// The sheet rows of each name, to find a name given twice.
+	rows := map[string][]int{}
 	for i, row := range t.Rows {
 		if blank(row) {
 			continue
@@ -487,6 +500,36 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 			}
 		}
 		d.Devices = append(d.Devices, v)
+		rows[nocase(v.Name)] = append(rows[nocase(v.Name)], t.FirstRow+i)
 	}
+	// Rows of one name: each is a problem, naming the others, so that the sheet is put right
+	// before anything goes in. The second was dropped, or took the place of the first, without
+	// a word. Names are compared as the store compares them, without case. The rows are left
+	// out of the devices, as they are said here.
+	kept := make([]Device, 0, len(d.Devices))
+	said := map[string]bool{}
+	for _, v := range d.Devices {
+		at := rows[nocase(v.Name)]
+		if len(at) < 2 {
+			kept = append(kept, v)
+			continue
+		}
+		// Said once for all the rows of the name.
+		if said[nocase(v.Name)] {
+			continue
+		}
+		said[nocase(v.Name)] = true
+		for _, n := range at {
+			var others []string
+			for _, m := range at {
+				if m != n {
+					others = append(others, strconv.Itoa(m))
+				}
+			}
+			problems = append(problems, Problem{Entity: "device", Key: fmt.Sprintf("row %d", n), Field: "name", Code: "duplicate",
+				Message: fmt.Sprintf("%s is also the name on row %s", short(v.Name), strings.Join(others, ", "))})
+		}
+	}
+	d.Devices = kept
 	return d, problems
 }

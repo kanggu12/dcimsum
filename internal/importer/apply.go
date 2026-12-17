@@ -766,7 +766,23 @@ func (a *applier) pathID(entity, key, field, name string) (*int64, bool) {
 }
 
 func (a *applier) devices(d *Document) error {
+	// A name the file gives more than one device: the second was dropped (create) or took the
+	// place of the first (update) without a word. Names are compared as the store compares them,
+	// without case.
+	names := map[string]int{}
 	for _, v := range d.Devices {
+		names[nocase(v.Name)]++
+	}
+	said := map[string]bool{}
+	for _, v := range d.Devices {
+		if n := names[nocase(v.Name)]; n > 1 {
+			// Said once for the name, and none of them goes in.
+			if !said[nocase(v.Name)] {
+				a.problem("device", v.Name, "name", "duplicate", fmt.Sprintf("the file has %d devices of this name", n))
+			}
+			said[nocase(v.Name)] = true
+			continue
+		}
 		if err := a.device(v); err != nil {
 			return err
 		}
