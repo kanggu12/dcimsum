@@ -35,7 +35,15 @@ func (s *Server) identify(hctx huma.Context) (*auth.Principal, error) {
 	if err != nil || c.Value == "" {
 		return nil, nil
 	}
-	return s.sessionPrincipal(ctx, c.Value)
+	p, maxAge, err := s.sessionPrincipal(ctx, c.Value)
+	if maxAge > 0 {
+		// The session lives on, and so must the cookie: the browser would otherwise drop it
+		// on the day the sign-in was made plus its life, in the middle of being used. An
+		// operation that sets the cookie itself (signing out) replaces this.
+		renewed := s.cookie(c.Value, maxAge)
+		hctx.AppendHeader("Set-Cookie", renewed.String())
+	}
+	return p, err
 }
 
 // tokenPrincipal checks a token. The answer for an unknown token and a wrong secret is the
@@ -85,29 +93,51 @@ func (s *Server) touchToken(ctx context.Context, id int64) {
 }
 
 // sessionPrincipal checks a session cookie. An expired or unknown cookie is nobody: the page
-// then shows the sign-in form, which is the right answer for an old tab.
-func (s *Server) sessionPrincipal(ctx context.Context, cookie string) (*auth.Principal, error) {
+// then shows the sign-in form, which is the right answer for an old tab. When the use keeps
+// the session alive, maxAge is the cookie's new life in seconds, for the browser to be told.
+func (s *Server) sessionPrincipal(ctx context.Context, cookie string) (p *auth.Principal, maxAge int, err error) {
 	hash := auth.HashToken(cookie)
 	sess, err := s.store.GetSession(ctx, s.store.Read(), hash)
 	if err != nil {
-		return nil, nil
+		return nil, 0, nil
+	}
+	now := time.Now()
+	// However often it is used, a session ends a while after its sign-in.
+	end := sess.CreatedAt.Time().Add(s.maxSessionAge())
+	if !now.Before(end) {
+		return nil, 0, nil
 	}
 	u, err := s.store.GetUser(ctx, s.store.Read(), sess.UserID)
 	if err != nil || u.Disabled {
-		return nil, nil
+		return nil, 0, nil
 	}
 	// A session used again is kept alive; writing that at most every five minutes keeps a busy
 	// page from writing on every request.
-	if time.Since(sess.LastSeenAt.Time()) > 5*time.Minute {
-		expires := model.Millis(time.Now().Add(s.sessionLife()).UnixMilli())
-		s.store.Write(ctx, func(tx *sql.Tx) error { return s.store.TouchSession(ctx, tx, hash, expires) })
+	if now.Sub(sess.LastSeenAt.Time()) > 5*time.Minute {
+		expires := now.Add(s.sessionLife())
+		if expires.After(end) {
+			expires = end
+		}
+		err := s.store.Write(ctx, func(tx *sql.Tx) error {
+			return s.store.TouchSession(ctx, tx, hash, model.Millis(expires.UnixMilli()))
+		})
+		if err == nil {
+			maxAge = int(expires.Sub(now).Seconds())
+		}
 	}
-	return &auth.Principal{UserID: u.ID, Username: u.Username, Role: u.Role, Via: "session", SessionHash: hash, CSRF: sess.CSRF}, nil
+	return &auth.Principal{UserID: u.ID, Username: u.Username, Role: u.Role, Via: "session", SessionHash: hash, CSRF: sess.CSRF}, maxAge, nil
 }
 
 // sessionLife is how long a session lasts without use.
 func (s *Server) sessionLife() time.Duration {
 	return time.Duration(s.settings.Int("auth.session_days", 7)) * 24 * time.Hour
+}
+
+// maxSessionAge is the longest a session lives from its sign-in, however often it is used: a
+// stolen cookie used once within each session life would otherwise live for ever. 30 days, or
+// the session life when that is set longer.
+func (s *Server) maxSessionAge() time.Duration {
+	return max(30*24*time.Hour, s.sessionLife())
 }
 
 // cookie makes the session cookie. HttpOnly keeps it from scripts; SameSite=Lax keeps it from

@@ -1,9 +1,13 @@
 package api
 
 import (
+	"database/sql"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // userID is the id of a user, by name.
@@ -93,5 +97,52 @@ func TestBulkAuditNamesEachDevice(t *testing.T) {
 		if b["name"] != n || b["id"] != items[i]["id"] || b["collect_enabled"] != true || a["collect_enabled"] != false {
 			t.Fatalf("device %d: before %v after %v", i, b, a)
 		}
+	}
+}
+
+// sessionCookie is the Set-Cookie of the session in an answer, empty when there is none.
+func sessionCookie(r reply) string {
+	for _, c := range r.header.Values("Set-Cookie") {
+		if strings.HasPrefix(c, SessionCookie+"=") {
+			return c
+		}
+	}
+	return ""
+}
+
+// A session kept alive by use has its cookie kept alive too, and no session lives past 30 days
+// from its sign-in however it is used.
+func TestSessionCookieFollowsTheSession(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	// Ten minutes since it was last used: this use keeps it alive, and the browser is told.
+	setSessions(t, e, "last_seen_at", time.Now().Add(-10*time.Minute))
+	r := a.do("GET", "/sites", nil).want(t, 200)
+	if c := sessionCookie(r); !strings.Contains(c, "Max-Age=604800") {
+		t.Fatalf("the cookie was not sent again with the session's new life: %q", c)
+	}
+	// Used every day since a sign-in 31 days ago: over.
+	setSessions(t, e, "created_at", time.Now().Add(-31*24*time.Hour))
+	a.do("GET", "/sites", nil).want(t, 401)
+	// Signing out answers with the end of the cookie only, not with a renewed one.
+	c := e.client()
+	r = c.do("POST", "/auth/login", map[string]any{"username": "admin", "password": "correct horse battery"}).want(t, 200)
+	c.csrf = r.body["csrf"].(string)
+	setSessions(t, e, "last_seen_at", time.Now().Add(-10*time.Minute))
+	out := c.do("POST", "/auth/logout", nil).want(t, 204)
+	if v := out.header.Values("Set-Cookie"); len(v) != 1 || !strings.Contains(v[0], "Max-Age=0") {
+		t.Fatalf("signing out set %q", v)
+	}
+}
+
+// setSessions sets a time column of every session.
+func setSessions(t *testing.T, e *env, column string, at time.Time) {
+	t.Helper()
+	err := e.st.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE sessions SET "+column+" = ?", model.Millis(at.UnixMilli()))
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
