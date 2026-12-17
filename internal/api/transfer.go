@@ -1,0 +1,227 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/http"
+	"time"
+	"unicode"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/kanggu12/dcimsum/internal/events"
+	"github.com/kanggu12/dcimsum/internal/importer"
+	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/vault"
+)
+
+// The largest files the server takes in. A dcimsum file of ten thousand devices is around
+// 10 MB; a spreadsheet goes in base64, a third larger than the file.
+const (
+	maxImportBytes = 64 << 20
+	maxTableBytes  = 32 << 20
+)
+
+// errNotApplied rolls an import back: it had problems, or it was a dry run.
+var errNotApplied = errors.New("not applied")
+
+// ImportOptions are how a file is taken in, in the query.
+type ImportOptions struct {
+	Mode          string `query:"mode" enum:"create,update" default:"create" doc:"create adds what is new and leaves what exists alone; update also changes what exists to what the file says."`
+	DryRun        bool   `query:"dry_run" doc:"Work it all out and store nothing: the answer says what would happen."`
+	CreateMissing bool   `query:"create_missing" doc:"Make the sites, rooms, racks and roles that things name but that neither the file nor this installation has."`
+}
+
+func (o ImportOptions) options() importer.Options {
+	return importer.Options{Mode: o.Mode, DryRun: o.DryRun, CreateMissing: o.CreateMissing}
+}
+
+// TableInput is a spreadsheet of devices.
+type TableInput struct {
+	Body struct {
+		Filename string `json:"filename" maxLength:"255" doc:"The file's name; its ending tells an old .xls apart."`
+		File     []byte `json:"file" doc:"The file, CSV or XLSX."`
+		Sheet    string `json:"sheet,omitempty" doc:"The sheet of a workbook to read; the first when left out."`
+		// Mapping, when given, is what each field is filled from; without it the answer only
+		// shows the sheet and the guess, and nothing is imported.
+		Mapping importer.Mapping `json:"mapping,omitempty" doc:"For each device field, the index of the column that fills it. Leave it out to see the sheet and the guessed mapping first."`
+		importer.Place
+		Mode          string `json:"mode,omitempty" enum:"create,update" default:"create"`
+		DryRun        bool   `json:"dry_run,omitempty"`
+		CreateMissing bool   `json:"create_missing,omitempty"`
+	}
+}
+
+// TablePreview is the sheet as read, a few rows of it, and how its columns would be mapped.
+type TablePreview struct {
+	Sheets   []string   `json:"sheets,omitempty" nullable:"false"`
+	Sheet    string     `json:"sheet,omitempty"`
+	Columns  []string   `json:"columns" nullable:"false"`
+	Rows     [][]string `json:"rows" nullable:"false" doc:"The first rows, to check the mapping against."`
+	RowCount int        `json:"row_count" doc:"How many rows the sheet has under its names, blank rows included."`
+	FirstRow int        `json:"first_row" doc:"The row number the spreadsheet shows on the first row."`
+	// Fields are the device fields a column can fill; Guess is the mapping made from the
+	// column names.
+	Fields []string         `json:"fields" nullable:"false"`
+	Guess  importer.Mapping `json:"guess"`
+}
+
+// TableResult is the preview, and with a mapping what the import did.
+type TableResult struct {
+	Preview TablePreview     `json:"preview"`
+	Result  *importer.Result `json:"result,omitempty"`
+}
+
+// previewRows is how many rows a preview shows.
+const previewRows = 20
+
+func (s *Server) registerTransfer(api huma.API) {
+	type ExportOutput struct {
+		ContentDisposition string `header:"Content-Disposition"`
+		Body               *importer.Document
+	}
+	huma.Register(api, op("exportInventory", http.MethodGet, "/export", operator,
+		"Write the whole inventory as a dcimsum file, by name, without secrets", "Transfer"),
+		func(ctx context.Context, _ *struct{}) (*ExportOutput, error) {
+			// One read, so that the file is the inventory at one moment: a device saved halfway
+			// through is in it whole or not at all.
+			tx, err := s.store.Read().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			defer tx.Rollback()
+			now := time.Now()
+			d, err := importer.Export(ctx, s.store, tx, now)
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			return &ExportOutput{
+				ContentDisposition: `attachment; filename="dcimsum-` + now.UTC().Format("2006-01-02") + `.json"`,
+				Body:               d,
+			}, nil
+		})
+
+	type ImportInput struct {
+		ImportOptions
+		Body importer.Document
+	}
+	imp := op("importInventory", http.MethodPost, "/import", admin,
+		"Take in a dcimsum file: all of it or, on any problem, none of it", "Transfer")
+	imp.MaxBodyBytes = maxImportBytes
+	imp.Description += " Things are matched by name. Every problem is listed at once, and with any problem nothing is stored."
+	huma.Register(api, imp, func(ctx context.Context, in *ImportInput) (*struct{ Body *importer.Result }, error) {
+		if err := importer.CheckFormat(&in.Body); err != nil {
+			return nil, fieldProblem("format", "invalid", "This is not a dcimsum file of a version this server reads (format dcimsum, version 1).")
+		}
+		res, err := s.runImport(ctx, &in.Body, in.options(), nil)
+		if err != nil {
+			return nil, err
+		}
+		return &struct{ Body *importer.Result }{Body: res}, nil
+	})
+
+	tbl := op("importTable", http.MethodPost, "/import/table", operator,
+		"Read a spreadsheet of devices (CSV or XLSX), and with a mapping take its rows in", "Transfer")
+	tbl.MaxBodyBytes = maxTableBytes
+	huma.Register(api, tbl, func(ctx context.Context, in *TableInput) (*struct{ Body TableResult }, error) {
+		t, err := importer.ReadTable(in.Body.Filename, in.Body.File, in.Body.Sheet)
+		if err != nil {
+			return nil, fieldProblem("file", "invalid", errText(err))
+		}
+		out := TableResult{Preview: preview(t)}
+		if in.Body.Mapping == nil {
+			return &struct{ Body TableResult }{Body: out}, nil
+		}
+		for field, col := range in.Body.Mapping {
+			if !knownField(field) {
+				return nil, fieldProblem("mapping."+field, "invalid", "There is no device field of this name.")
+			}
+			if col < 0 || col >= len(t.Columns) {
+				return nil, fieldProblem("mapping."+field, "invalid", "The sheet has no column with this number.")
+			}
+		}
+		d, problems := importer.FromTable(t, in.Body.Mapping, in.Body.Place)
+		opts := importer.Options{Mode: in.Body.Mode, DryRun: in.Body.DryRun, CreateMissing: in.Body.CreateMissing}
+		if out.Result, err = s.runImport(ctx, d, opts, problems); err != nil {
+			return nil, err
+		}
+		return &struct{ Body TableResult }{Body: out}, nil
+	})
+}
+
+// runImport applies d in one write. The write is kept only when there is no problem (with the
+// problems found before, in reading a sheet) and it is not a dry run; then open pages are told
+// to fetch everything again.
+func (s *Server) runImport(ctx context.Context, d *importer.Document, opts importer.Options, before []importer.Problem) (*importer.Result, error) {
+	env := importer.Env{
+		Store: s.store,
+		CheckSecret: func(kind, secret, passphrase string) error {
+			return checkSecret(&model.CredentialInput{Kind: kind, Secret: secret, Passphrase: passphrase})
+		},
+		Seal: func(id int64, secret, passphrase string) ([]byte, error) {
+			return s.vault.SealSecret(id, vault.Secret{Secret: secret, Passphrase: passphrase})
+		},
+		Audit: func(tx *sql.Tx, entity, action string, id int64, summary string, before, after any) error {
+			return s.audit(ctx, tx, &edit{Action: action, Entity: entity, ID: id, Summary: "import: " + summary, Before: before, After: after})
+		},
+	}
+	if len(before) > 0 {
+		// A sheet with rows that cannot be read stores nothing, but the rest is still worked
+		// out, so that every problem shows at once.
+		opts.DryRun = true
+	}
+	var res *importer.Result
+	err := s.store.Write(ctx, func(tx *sql.Tx) error {
+		var err error
+		if res, err = importer.Apply(ctx, env, tx, d, opts); err != nil {
+			return err
+		}
+		if !res.Applied {
+			return errNotApplied
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, errNotApplied) {
+		return nil, s.fail(ctx, err)
+	}
+	if len(before) > 0 {
+		res.Problems = append(before, res.Problems...)
+		res.Applied = false
+	}
+	if res.Applied {
+		s.events.Publish(events.Event{Type: "resync"})
+	}
+	return res, nil
+}
+
+func preview(t *importer.Table) TablePreview {
+	p := TablePreview{Sheets: t.Sheets, Sheet: t.Sheet, Columns: t.Columns, Rows: t.Rows, RowCount: len(t.Rows),
+		FirstRow: t.FirstRow, Guess: importer.GuessMapping(t.Columns)}
+	if len(p.Rows) > previewRows {
+		p.Rows = p.Rows[:previewRows]
+	}
+	for _, f := range importer.TableFields {
+		p.Fields = append(p.Fields, f.Name)
+	}
+	return p
+}
+
+func knownField(name string) bool {
+	for _, f := range importer.TableFields {
+		if f.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// errText is an error's message written as a sentence.
+func errText(err error) string {
+	r := []rune(err.Error())
+	if len(r) == 0 {
+		return ""
+	}
+	r[0] = unicode.ToUpper(r[0])
+	return string(r) + "."
+}

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kanggu12/dcimsum/examples"
 	"github.com/kanggu12/dcimsum/internal/api"
 	"github.com/kanggu12/dcimsum/internal/auth"
 	"github.com/kanggu12/dcimsum/internal/config"
@@ -83,6 +84,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	apiCfg := api.Config{
 		Version: version.String(), PublicURL: c.PublicURL, TrustedProxies: c.TrustedProxies, SetupCode: code,
 		SetupCodeUsed: func() { os.Remove(filepath.Join(c.Data, setupCodeFile)) },
+		Example:       examples.Example,
 	}
 	deps := api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log}
 	collector, stopCollect := startCollection(ctx, c, st, v, jm, ev, sc, log)

@@ -29,7 +29,7 @@ type DevicesInput struct {
 	Unplaced bool     `query:"unplaced" doc:"Only devices in no rack."`
 	IDs      []int64  `query:"id" doc:"Only these devices."`
 	Sort     string   `query:"sort" doc:"A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip."`
-	Limit    int      `query:"limit" minimum:"0" maximum:"5000" default:"500"`
+	Limit    int      `query:"limit" minimum:"1" maximum:"5000" default:"500"`
 	Offset   int      `query:"offset" minimum:"0"`
 }
 

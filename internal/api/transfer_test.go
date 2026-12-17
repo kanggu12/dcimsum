@@ -1,0 +1,151 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/kanggu12/dcimsum/examples"
+)
+
+// The first run can start with the example, and its export goes whole into another
+// installation, secrets set there by an admin and never echoed back.
+func TestExampleExportImport(t *testing.T) {
+	e := newEnv(t)
+	e.srv.cfg.Example = examples.Example
+	c := e.client()
+	r := c.do("POST", "/setup/admin", map[string]any{"code": testCode, "username": "admin", "password": "correct horse battery"}).want(t, 200)
+	c.csrf = r.body["csrf"].(string)
+	c.do("PUT", "/setup/install", map[string]any{"name": "Lab", "timezone": "UTC"}).want(t, 200)
+	if r := c.do("GET", "/setup", nil).want(t, 200); r.body["example_available"] != true {
+		t.Fatalf("%s", r.raw)
+	}
+	c.do("POST", "/setup/finish", map[string]any{"start": "example"}).want(t, 200)
+	ov := c.do("GET", "/overview", nil).want(t, 200)
+	if ov.body["devices"].(float64) < 100 {
+		t.Fatalf("the example did not go in: %s", ov.raw)
+	}
+
+	exp := c.do("GET", "/export", nil).want(t, 200)
+	if !strings.Contains(exp.header.Get("Content-Disposition"), "dcimsum-") {
+		t.Fatalf("%v", exp.header)
+	}
+	// An operator may export; a viewer may not.
+	viewer := e.user(c, "vic", "viewer")
+	viewer.do("GET", "/export", nil).want(t, 403)
+
+	// Into another installation, with a secret for one credential.
+	f := newEnv(t)
+	a := f.setup()
+	var doc map[string]any
+	if err := json.Unmarshal(exp.raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	creds := doc["credentials"].([]any)
+	for _, cr := range creds {
+		if m := cr.(map[string]any); m["name"] == "BMC accounts" {
+			m["secret"] = "bmc-password-9"
+		}
+	}
+	// An operator cannot import a whole file (it sets credentials); an admin can.
+	op := f.user(a, "olga", "operator")
+	op.do("POST", "/import", doc).want(t, 403)
+	r = a.do("POST", "/import?dry_run=true", doc).want(t, 200)
+	if r.body["applied"] != false || len(r.body["problems"].([]any)) != 0 {
+		t.Fatalf("%s", r.raw)
+	}
+	if n := f.do(a, "/overview")["devices"].(float64); n != 0 {
+		t.Fatalf("a dry run stored %v devices", n)
+	}
+	r = a.do("POST", "/import", doc).want(t, 200)
+	if r.body["applied"] != true {
+		t.Fatalf("%s", r.raw)
+	}
+	again := a.do("GET", "/export", nil).want(t, 200)
+	if a, b := withoutTime(t, again.raw), withoutTime(t, exp.raw); a != b {
+		t.Fatal("the export of the copy differs from the original's")
+	}
+	if strings.Contains(string(again.raw), "bmc-password-9") || strings.Contains(string(a.do("GET", "/audit?limit=500", nil).raw), "bmc-password-9") {
+		t.Fatal("a secret came back out")
+	}
+	// The secret is stored, sealed for that credential.
+	var id int64
+	if err := f.st.Read().QueryRow("SELECT id FROM credentials WHERE name = 'BMC accounts'").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := f.st.CredentialSecret(context.Background(), f.st.Read(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.srv.vault.OpenSecret(id, sealed); err != nil || got.Secret != "bmc-password-9" {
+		t.Fatalf("%+v %v", got, err)
+	}
+
+	// Not a dcimsum file.
+	a.do("POST", "/import", map[string]any{"format": "other", "version": 1}).want(t, 422)
+}
+
+// do reads a GET as an object.
+func (e *env) do(c *client, path string) map[string]any {
+	return c.do("GET", path, nil).want(e.t, 200).body
+}
+
+func withoutTime(t *testing.T, raw []byte) string {
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	delete(m, "exported_at")
+	b, _ := json.Marshal(m)
+	return string(b)
+}
+
+// A spreadsheet is read and shown first; with a mapping its rows go in, or with a bad row none.
+func TestImportTable(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	op := e.user(a, "olga", "operator")
+	csv := "Device,Rack,U,Serial,Status\ncn01,R1,1,S1,active\ncn02,R1,3,S2,운영\n"
+	body := map[string]any{"filename": "list.csv", "file": []byte(csv)}
+	r := op.do("POST", "/import/table", body).want(t, 200)
+	preview := r.body["preview"].(map[string]any)
+	if fmt.Sprint(preview["columns"]) != "[Device Rack U Serial Status]" || preview["row_count"].(float64) != 2 || r.body["result"] != nil {
+		t.Fatalf("%s", r.raw)
+	}
+	guess := preview["guess"].(map[string]any)
+	if guess["name"].(float64) != 0 || guess["position_u"].(float64) != 2 {
+		t.Fatalf("%s", r.raw)
+	}
+	body["mapping"] = guess
+	// R1 is nowhere: refused, every row.
+	r = op.do("POST", "/import/table", body).want(t, 200)
+	if res := r.body["result"].(map[string]any); res["applied"] != false || len(res["problems"].([]any)) != 2 {
+		t.Fatalf("%s", r.raw)
+	}
+	// Making the racks needs a room for them: an empty installation has none to take.
+	body["create_missing"] = true
+	r = op.do("POST", "/import/table", body).want(t, 200)
+	if res := r.body["result"].(map[string]any); res["applied"] != false || res["problems"].([]any)[0].(map[string]any)["field"] != "room" {
+		t.Fatalf("%s", r.raw)
+	}
+	body["site"], body["room"] = "Lab", "Hall Z"
+	r = op.do("POST", "/import/table", body).want(t, 200)
+	if res := r.body["result"].(map[string]any); res["applied"] != true {
+		t.Fatalf("%s", r.raw)
+	}
+	if n := e.do(op, "/overview")["devices"].(float64); n != 2 {
+		t.Fatalf("%v devices", n)
+	}
+	// A column that is not there, a field that is not one.
+	body["mapping"] = map[string]any{"name": 9}
+	op.do("POST", "/import/table", body).want(t, 422)
+	body["mapping"] = map[string]any{"name": 0, "colour": 1}
+	op.do("POST", "/import/table", body).want(t, 422)
+	// A file that is no table.
+	op.do("POST", "/import/table", map[string]any{"filename": "x.csv", "file": []byte{0, 1, 2}}).want(t, 422)
+	// A viewer cannot import.
+	viewer := e.user(a, "vic", "viewer")
+	viewer.do("POST", "/import/table", map[string]any{"filename": "list.csv", "file": []byte(csv)}).want(t, 403)
+}

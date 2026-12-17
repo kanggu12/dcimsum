@@ -52,6 +52,9 @@ type Config struct {
 	SetupCode string
 	// SetupCodeUsed is called when the first admin is made, to delete the code's file.
 	SetupCodeUsed func()
+	// Example is the example installation as a dcimsum file, offered at the end of the first
+	// run; empty when there is none.
+	Example []byte
 }
 
 // Deps are the parts the API works with.
@@ -84,8 +87,6 @@ type Server struct {
 	// second does not write to the database ten times a second.
 	touchMu sync.Mutex
 	touched map[int64]time.Time
-	// example loads the example data at the end of setup; nil when there is none.
-	example Example
 }
 
 // New makes the API and returns its handler, to be served under /api/v1.
@@ -126,6 +127,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerDevices(api)
 	s.registerNetwork(api)
 	s.registerAccess(api)
+	s.registerTransfer(api)
 	return s, mux
 }
 
@@ -292,16 +294,20 @@ func op(id, method, path, role, summary string, tags ...string) huma.Operation {
 	return o
 }
 
-// schemaName names the API description's schemas as huma does, except that the fact catalog's
-// types are called CatalogFact and CatalogColumn: the catalog's Fact and the stored Fact of a
-// device are different things with the same short name.
+// schemaName names the API description's schemas as huma does, except for two packages whose
+// types share short names with the stored ones: the fact catalog's are called CatalogFact and
+// CatalogColumn, and the dcimsum file's ImportDevice, ImportRack and so on (a rack of the file
+// names its room; a stored rack has the room's id).
 func schemaName(t reflect.Type, hint string) string {
 	name := huma.DefaultSchemaNamer(t, hint)
-	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice {
+	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Map {
 		t = t.Elem()
 	}
-	if strings.HasSuffix(t.PkgPath(), "/internal/facts") {
+	switch {
+	case strings.HasSuffix(t.PkgPath(), "/internal/facts"):
 		return "Catalog" + name
+	case strings.HasSuffix(t.PkgPath(), "/internal/importer"):
+		return "Import" + name
 	}
 	return name
 }

@@ -4,11 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kanggu12/dcimsum/internal/auth"
+	"github.com/kanggu12/dcimsum/internal/importer"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -55,11 +57,21 @@ func (s *Server) step(ctx context.Context, q store.Querier) (string, error) {
 	return st, nil
 }
 
-// Example loads the example data; nil when this build has none.
-type Example func(ctx context.Context) error
-
-// SetExample gives the server the loader of the example data.
-func (s *Server) SetExample(f Example) { s.example = f }
+// loadExample takes the example installation in, the way an import of its file would.
+func (s *Server) loadExample(ctx context.Context) error {
+	var d importer.Document
+	if err := json.Unmarshal(s.cfg.Example, &d); err != nil {
+		return fmt.Errorf("the example data: %w", err)
+	}
+	res, err := s.runImport(ctx, &d, importer.Options{Mode: "create"}, nil)
+	if err != nil {
+		return err
+	}
+	if !res.Applied {
+		return fmt.Errorf("the example data was refused: %d problems, the first %+v", len(res.Problems), res.Problems[0])
+	}
+	return nil
+}
 
 func (s *Server) registerSetup(api huma.API) {
 	huma.Register(api, op("getSetup", http.MethodGet, "/setup", public, "Where the first run stands", "Setup"),
@@ -68,7 +80,7 @@ func (s *Server) registerSetup(api huma.API) {
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
-			return &struct{ Body SetupState }{Body: SetupState{Step: st, CodeRequired: st == "admin", ExampleAvailable: s.example != nil}}, nil
+			return &struct{ Body SetupState }{Body: SetupState{Step: st, CodeRequired: st == "admin", ExampleAvailable: len(s.cfg.Example) > 0}}, nil
 		})
 
 	type AdminInput struct {
@@ -177,7 +189,7 @@ func (s *Server) registerSetup(api huma.API) {
 				return nil, err
 			}
 			st, _ := s.step(ctx, s.store.Read())
-			return &struct{ Body SetupState }{Body: SetupState{Step: st, ExampleAvailable: s.example != nil}}, nil
+			return &struct{ Body SetupState }{Body: SetupState{Step: st, ExampleAvailable: len(s.cfg.Example) > 0}}, nil
 		})
 
 	type FinishInput struct {
@@ -195,12 +207,12 @@ func (s *Server) registerSetup(api huma.API) {
 				return nil, problem(http.StatusGone, "setup_done", "Setup is already finished.")
 			}
 			if in.Body.Start == "example" {
-				if s.example == nil {
+				if len(s.cfg.Example) == 0 {
 					return nil, fieldProblem("start", "invalid", "This build has no example data.")
 				}
 				// The example data goes in before setup is marked done: if loading fails, the
 				// step can be tried again.
-				if err := s.example(ctx); err != nil {
+				if err := s.loadExample(ctx); err != nil {
 					return nil, s.fail(ctx, err)
 				}
 			}
@@ -210,7 +222,7 @@ func (s *Server) registerSetup(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			return &struct{ Body SetupState }{Body: SetupState{Step: "done", ExampleAvailable: s.example != nil}}, nil
+			return &struct{ Body SetupState }{Body: SetupState{Step: "done", ExampleAvailable: len(s.cfg.Example) > 0}}, nil
 		})
 }
 
