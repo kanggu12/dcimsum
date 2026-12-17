@@ -1,0 +1,190 @@
+// Package probe is the script that runs on a device over SSH, and the code that cuts its output
+// into sections. The script only reads (see probe.sh); parsing is the parse package's, in Go, so
+// that a tool printing a new format breaks one parser and its test, not the run on the device.
+package probe
+
+import (
+	"bytes"
+	_ "embed" // the scripts are part of the binary: a device is never sent a file from disk
+	"strconv"
+	"strings"
+)
+
+var (
+	//go:embed probe.sh
+	mainScript string
+	//go:embed lib.sh
+	libScript string
+	//go:embed root.sh
+	rootScript string
+)
+
+// Version is the probe's version, as the probe section says it. A parser that needs to know
+// which script printed an output can ask; it goes up when a section changes its command.
+const Version = "1"
+
+// Options are what the script is told before it starts.
+type Options struct {
+	// Nonce is a random word for this run, put into every section header.
+	Nonce string
+	// Sudo is how sudo works for the account: none, nopasswd or password.
+	Sudo string
+	// Password is the account's password, for Sudo password.
+	Password string
+}
+
+// Script is the text to send on stdin to "sh -s": the settings, then the script. Nothing secret
+// goes on the command line, where every user of the device could read it in ps.
+func Script(o Options) []byte {
+	var b bytes.Buffer
+	sudo := o.Sudo
+	switch sudo {
+	case "nopasswd", "password":
+	default:
+		// Anything unknown is no sudo: a typo must not turn into sudo attempts that fail.
+		sudo = "none"
+	}
+	// The nonce is checked to be a plain word, as it goes into the script unquoted.
+	b.WriteString("DCIMSUM_NONCE=" + plainWord(o.Nonce) + "\n")
+	b.WriteString("DCIMSUM_SUDO=" + sudo + "\n")
+	// sudo -S reads one line: a password with a line break in it could never work, and is not
+	// sent at all.
+	if sudo == "password" && o.Password != "" && !strings.ContainsAny(o.Password, "\n\r\x00") {
+		b.WriteString("DCIMSUM_PW=" + quote(o.Password) + "\n")
+	}
+	b.WriteString("DCIMSUM_LIB=" + quote(libScript) + "\n")
+	b.WriteString("DCIMSUM_ROOT=" + quote(rootScript) + "\n")
+	b.WriteString(mainScript)
+	return b.Bytes()
+}
+
+// quote makes s one single-quoted shell word: inside single quotes nothing is special but the
+// single quote itself, which is closed, escaped and opened again.
+func quote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// plainWord keeps only letters and digits, or gives "0" when nothing is left.
+func plainWord(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 {
+		return "0"
+	}
+	return b.String()
+}
+
+// Codes a section can end with besides an exit code.
+const (
+	// Absent: the command is not installed.
+	Absent = "absent"
+	// NoRoot: the section needs root and the probe had none.
+	NoRoot = "noroot"
+	// Cut: the output reached 1 MiB and was cut; the exit code is not known.
+	Cut = "cut"
+)
+
+// Section is one section of the output.
+type Section struct {
+	Name string
+	// Code is the command's exit code as text, or Absent, NoRoot or Cut.
+	Code string
+	// Out is what the command printed, stdout and stderr together.
+	Out []byte
+}
+
+// ExitCode is the exit code, and false when the section did not run a command to its end.
+func (s Section) ExitCode() (int, bool) {
+	n, err := strconv.Atoi(s.Code)
+	return n, err == nil
+}
+
+// OK tells whether the command ran and exited 0.
+func (s Section) OK() bool { return s.Code == "0" }
+
+// Output is the result of Split.
+type Output struct {
+	// Sections by name, in the order the probe printed them.
+	Sections []Section
+	// Complete says the probe reached its end; false when the output was cut short (the time
+	// ran out, or the 8 MiB were reached).
+	Complete bool
+}
+
+// Get is the section with a name.
+func (o *Output) Get(name string) (Section, bool) {
+	for _, s := range o.Sections {
+		if s.Name == name {
+			return s, true
+		}
+	}
+	return Section{}, false
+}
+
+// Split cuts the probe's output into sections. The nonce is read from the first header (the
+// probe section, printed before any output of a command): a later line that looks like a header
+// but lacks the nonce is output, not a header. Whatever comes before the first header (a login
+// script that prints something) is skipped.
+func Split(raw []byte) *Output {
+	out := &Output{}
+	nonce := ""
+	var cur *Section
+	var body bytes.Buffer
+	flush := func() {
+		if cur == nil {
+			return
+		}
+		// The probe ends every output with a line break of its own; the bytes are kept as the
+		// command printed them otherwise.
+		cur.Out = bytes.TrimSuffix(append([]byte(nil), body.Bytes()...), []byte("\n"))
+		// A name printed twice keeps the first: the script prints each once.
+		if _, dup := out.Get(cur.Name); !dup {
+			out.Sections = append(out.Sections, *cur)
+		}
+		cur = nil
+		body.Reset()
+	}
+	for len(raw) > 0 {
+		line := raw
+		if i := bytes.IndexByte(raw, '\n'); i >= 0 {
+			line, raw = raw[:i+1], raw[i+1:]
+		} else {
+			raw = nil
+		}
+		if name, code, n, ok := header(line); ok && (nonce == "" || n == nonce) {
+			if nonce == "" {
+				nonce = n
+			}
+			flush()
+			if name == "end" {
+				out.Complete = true
+				// Nothing after the end belongs to any section.
+				break
+			}
+			cur = &Section{Name: name, Code: code}
+			continue
+		}
+		if cur != nil {
+			body.Write(line)
+		}
+	}
+	flush()
+	return out
+}
+
+// header reads a header line: "@@dcimsum <name> <code> <nonce>@@".
+func header(line []byte) (name, code, nonce string, ok bool) {
+	s := strings.TrimRight(string(line), "\r\n")
+	if !strings.HasPrefix(s, "@@dcimsum ") || !strings.HasSuffix(s, "@@") {
+		return "", "", "", false
+	}
+	f := strings.Fields(strings.TrimSuffix(strings.TrimPrefix(s, "@@dcimsum "), "@@"))
+	if len(f) != 3 {
+		return "", "", "", false
+	}
+	return f[0], f[1], f[2], true
+}
