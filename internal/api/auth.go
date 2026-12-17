@@ -256,6 +256,7 @@ func (s *Server) registerAuth(api huma.API) {
 	}
 	pw := op("changePassword", http.MethodPut, "/auth/password", viewer, "Change your password", "Sign-in")
 	pw.DefaultStatus = http.StatusNoContent
+	pw.Description += " Ends your other sign-ins and revokes your API tokens, the command line's included."
 	huma.Register(api, pw, func(ctx context.Context, in *PasswordInput) (*Empty, error) {
 		p := principal(ctx)
 		// A token cannot change its owner's password: a leaked token must not be enough to take
@@ -282,7 +283,8 @@ func (s *Server) registerAuth(api huma.API) {
 			return nil, s.fail(ctx, err)
 		}
 		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			// Other sessions of the user end: whoever knew the old password is signed out.
+			// Other sessions of the user end and their tokens are revoked: whoever knew the old
+			// password is out, with any token they made with it.
 			return &edit{Action: "password", Entity: "user", ID: u.ID, Summary: u.Username}, s.store.SetPassword(ctx, tx, u.ID, hash, p.SessionHash)
 		})
 		return nil, err

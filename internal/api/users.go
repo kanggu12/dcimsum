@@ -108,9 +108,10 @@ func (s *Server) registerUsers(api huma.API) {
 				if err := s.store.UpdateUser(ctx, tx, in.ID, version, c); err != nil {
 					return nil, err
 				}
-				// A disabled user is signed out everywhere at once.
+				// A disabled user is signed out everywhere at once. Their tokens are refused
+				// while they are disabled and work again when they are back.
 				if in.Body.Disabled && !before.Disabled {
-					if err := s.store.SetPassword(ctx, tx, in.ID, before.PasswordHash, ""); err != nil {
+					if err := s.store.EndSessions(ctx, tx, in.ID, ""); err != nil {
 						return nil, err
 					}
 				}
@@ -133,7 +134,7 @@ func (s *Server) registerUsers(api huma.API) {
 	}
 	sp := op("setUserPassword", http.MethodPut, "/users/{id}/password", admin, "Set a user's password", "Users")
 	sp.DefaultStatus = http.StatusNoContent
-	sp.Description += notWithToken
+	sp.Description += notWithToken + " Ends the user's sign-ins and revokes their API tokens."
 	huma.Register(api, sp, func(ctx context.Context, in *SetPasswordInput) (*Empty, error) {
 		if err := fromSession(ctx); err != nil {
 			return nil, err
@@ -150,7 +151,8 @@ func (s *Server) registerUsers(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			// Every session of the user ends, the admin's own included when it is their own.
+			// Every session of the user ends, the admin's own included when it is their own, and
+			// every token of theirs is revoked.
 			return &edit{Action: "password", Entity: "user", ID: u.ID, Summary: u.Username}, s.store.SetPassword(ctx, tx, u.ID, hash, "")
 		})
 		return nil, err

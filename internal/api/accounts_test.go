@@ -46,3 +46,26 @@ func TestTokenCannotManageUsers(t *testing.T) {
 	a.do("GET", "/auth/me", nil).want(t, 200)
 	e.client().do("POST", "/auth/login", map[string]any{"username": "admin", "password": "correct horse battery"}).want(t, 200)
 }
+
+// A new password, the user's own or one an admin set, revokes the user's tokens: whoever had
+// the old password may have made one.
+func TestNewPasswordRevokesTokens(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	v := e.user(a, "val", "operator")
+	tok := e.tokenOf(v, "operator")
+	tok.do("GET", "/sites", nil).want(t, 200)
+	v.do("PUT", "/auth/password", map[string]any{"current": "a long password", "new": "a brand new password"}).want(t, 204)
+	tok.do("GET", "/sites", nil).want(t, 401)
+	// The session that changed it goes on.
+	v.do("GET", "/sites", nil).want(t, 200)
+	tok = e.tokenOf(v, "operator")
+	a.do("PUT", "/users/"+userID(t, a, "val")+"/password", map[string]any{"password": "admin reset password"}).want(t, 204)
+	tok.do("POST", "/sites", map[string]any{"name": "still-in"}).want(t, 401)
+	// The tokens show as revoked on the tokens page.
+	for _, it := range a.do("GET", "/tokens?all=true", nil).want(t, 200).body["items"].([]any) {
+		if it.(map[string]any)["revoked_at"] == nil {
+			t.Fatalf("a token is still live: %v", it)
+		}
+	}
+}

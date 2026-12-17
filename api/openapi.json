@@ -5969,7 +5969,7 @@
     },
     "/auth/password": {
       "put": {
-        "description": "Needs the viewer role.",
+        "description": "Needs the viewer role. Ends your other sign-ins and revokes your API tokens, the command line's included.",
         "operationId": "changePassword",
         "requestBody": {
           "content": {
@@ -11998,7 +11998,7 @@
     },
     "/users/{id}/password": {
       "put": {
-        "description": "Needs the admin role. Only from a signed-in page: a token is refused.",
+        "description": "Needs the admin role. Only from a signed-in page: a token is refused. Ends the user's sign-ins and revokes their API tokens.",
         "operationId": "setUserPassword",
         "parameters": [
           {

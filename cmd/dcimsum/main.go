@@ -274,7 +274,8 @@ func adminCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return fmt.Errorf("there is no user %q", name)
 	}
 	err = st.Write(ctx, func(tx *sql.Tx) error {
-		// Every session of the user ends: whoever had the old password is out.
+		// Every session of the user ends and every token of theirs is revoked: whoever had the
+		// old password is out, with any token they made with it.
 		if err := st.SetPassword(ctx, tx, u.ID, hash, ""); err != nil {
 			return err
 		}
@@ -283,7 +284,7 @@ func adminCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "The password of %s is set; their other sign-ins have ended.\n", u.Username)
+	fmt.Fprintf(stdout, "The password of %s is set; their sign-ins have ended and their API tokens are revoked.\n", u.Username)
 	return nil
 }
 

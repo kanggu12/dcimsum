@@ -79,3 +79,39 @@ func TestForgetSecrets(t *testing.T) {
 		t.Fatalf("the credential: %+v, %v", c, err)
 	}
 }
+
+// reset-password signs the user out everywhere and revokes their tokens: whoever had the old
+// password may have made one.
+func TestResetPasswordRevokesTokens(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	st, err := store.Open(ctx, filepath.Join(dir, "dcimsum.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = st.Write(ctx, func(tx *sql.Tx) error {
+		id, err := st.CreateUser(ctx, tx, &store.NewUser{Username: "val", PasswordHash: "x", Role: "operator"})
+		if err != nil {
+			return err
+		}
+		_, err = st.CreateToken(ctx, tx, &model.Token{UserID: id, Name: "laptop", Prefix: "abcdefghij", SecretHash: "h", Scope: "operator", CreatedAt: model.Now()})
+		return err
+	})
+	st.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, errOut, code := cli(t, "a brand new password\n", "admin", "reset-password", "val", "--data", dir)
+	if code != 0 || !strings.Contains(out, "tokens are revoked") {
+		t.Fatalf("reset-password: %d %q %q", code, out, errOut)
+	}
+	st, err = store.Open(ctx, filepath.Join(dir, "dcimsum.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	tokens, err := st.ListTokens(ctx, st.Read(), 0)
+	if err != nil || len(tokens) != 1 || tokens[0].RevokedAt == nil {
+		t.Fatalf("the token after reset-password: %+v, %v", tokens, err)
+	}
+}
