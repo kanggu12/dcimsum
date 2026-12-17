@@ -274,3 +274,21 @@ func (b repeatByte) Read(p []byte) (int, error) {
 	}
 	return len(p), nil
 }
+
+// The example is dcimsum's own data: its devices are confirmed whoever loads it, without leaning
+// on the sign-in of the admin who chose it at the first run. Loaded with no writer at all, so
+// that only loadExample can say who writes, not one of its devices waits for an admin.
+func TestExampleDevicesNeedNoConfirmation(t *testing.T) {
+	e := newEnv(t)
+	e.srv.cfg.Example = examples.Example
+	if err := e.srv.loadExample(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var total, waiting int
+	if err := e.st.Read().QueryRow("SELECT count(*), coalesce(sum(reach_unconfirmed), 0) FROM devices").Scan(&total, &waiting); err != nil {
+		t.Fatal(err)
+	}
+	if total < 100 || waiting != 0 {
+		t.Fatalf("%d devices, %d of them wait for an admin", total, waiting)
+	}
+}

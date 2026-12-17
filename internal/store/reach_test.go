@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"testing"
 
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -34,6 +35,100 @@ func update(t *testing.T, s *Store, ctx context.Context, id int64, in model.Devi
 		}
 		return s.UpdateDevice(ctx, tx, id, d.Version, &in, false)
 	})
+}
+
+// Each field of how a device is reached is a reach of its own: an operator who changes any one
+// of them alone, the SSH port to another sshd on the same host or the BMC's access path to a
+// host of their own, makes the device wait for an admin.
+func TestReachFieldsEachWait(t *testing.T) {
+	s := open(t)
+	var cred, path, other int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		if cred, err = s.CreateCredential(bySystem, tx, &model.CredentialInput{Name: "jump", Kind: "ssh_password", Sudo: "none"}); err != nil {
+			return err
+		}
+		if path, err = s.CreateAccessPath(bySystem, tx, &model.AccessPathInput{Name: "a", Hops: []model.Hop{{Host: "192.0.2.1", Port: 22, CredentialID: cred}}}); err != nil {
+			return err
+		}
+		other, err = s.CreateAccessPath(bySystem, tx, &model.AccessPathInput{Name: "b", Hops: []model.Hop{{Host: "192.0.2.2", Port: 22, CredentialID: cred}}})
+		return err
+	})
+	base := device("box")
+	base.AccessPathID, base.BMCAccessPathID = &path, &path
+	// Each device has addresses of its own: two devices may not share one.
+	n := 0
+	for name, change := range map[string]func(in *model.DeviceInput){
+		"host_ip":            func(in *model.DeviceInput) { in.HostIP = ptr("203.0.113.1") },
+		"ssh_port":           func(in *model.DeviceInput) { in.SSHPort = 2222 },
+		"access_path_id":     func(in *model.DeviceInput) { in.AccessPathID = &other },
+		"bmc_address":        func(in *model.DeviceInput) { in.BMCAddress = ptr("203.0.113.2") },
+		"bmc_protocol":       func(in *model.DeviceInput) { in.BMCProtocol = "redfish" },
+		"bmc_tls":            func(in *model.DeviceInput) { in.BMCTLS = "insecure" },
+		"bmc_access_path_id": func(in *model.DeviceInput) { in.BMCAccessPathID = &other },
+	} {
+		t.Run(name, func(t *testing.T) {
+			n++
+			in := base
+			in.Name = "box-" + name
+			in.HostIP, in.BMCAddress = ptr("192.0.2."+itoa(n)), ptr("198.51.100."+itoa(n))
+			var id int64
+			write(t, s, func(tx *sql.Tx) (err error) { id, err = s.CreateDevice(bySystem, tx, &in, false); return })
+			if w, _ := waits(t, s, id); w {
+				t.Fatal("a device dcimsum made waits for an admin")
+			}
+			change(&in)
+			update(t, s, byOperator, id, in)
+			if w, by := waits(t, s, id); !w || by != "otto" {
+				t.Fatalf("the operator changed %s alone and the device does not wait: %v %q", name, w, by)
+			}
+		})
+	}
+}
+
+// A write that does not say who made it is not trusted: there is no writer to fall back to, so
+// a forgotten WithWriter shows as devices that wait, not as addresses nobody confirmed.
+func TestWriteWithoutWriterWaits(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	in := device("anon")
+	in.HostIP = ptr("192.0.2.30")
+	var id int64
+	write(t, s, func(tx *sql.Tx) (err error) { id, err = s.CreateDevice(ctx, tx, &in, false); return })
+	if w, by := waits(t, s, id); !w || by != "" {
+		t.Fatalf("a device made with no writer: waits %v, by %q", w, by)
+	}
+	// Confirmed, then changed again by nobody in particular: it waits again.
+	d, _ := s.GetDevice(ctx, s.Read(), id)
+	write(t, s, func(tx *sql.Tx) error { return s.ConfirmReach(bySystem, tx, id, d.Version) })
+	in.SSHPort = 2200
+	update(t, s, ctx, id, in)
+	if w, _ := waits(t, s, id); !w {
+		t.Fatal("a change with no writer was confirmed")
+	}
+}
+
+// Only an admin's write confirms a device, also when the call comes from code that did not ask
+// the API's role check first.
+func TestOnlyAnAdminConfirmsInTheStore(t *testing.T) {
+	s := open(t)
+	in := device("box")
+	in.HostIP = ptr("192.0.2.40")
+	var id int64
+	write(t, s, func(tx *sql.Tx) (err error) { id, err = s.CreateDevice(byOperator, tx, &in, false); return })
+	d, _ := s.GetDevice(context.Background(), s.Read(), id)
+	for name, ctx := range map[string]context.Context{"no writer": context.Background(), "an operator": byOperator} {
+		err := s.Write(ctx, func(tx *sql.Tx) error { return s.ConfirmReach(ctx, tx, id, d.Version) })
+		if !errors.Is(err, ErrNotAdmin) {
+			t.Fatalf("a confirmation by %s: %v", name, err)
+		}
+	}
+	if w, _ := waits(t, s, id); !w {
+		t.Fatal("a refused confirmation cleared the mark")
+	}
+	write(t, s, func(tx *sql.Tx) error { return s.ConfirmReach(bySystem, tx, id, d.Version) })
+	if w, by := waits(t, s, id); w || by != "" {
+		t.Fatalf("an admin's confirmation left the mark: %v %q", w, by)
+	}
 }
 
 // The rules pick a device's credential by its tags, role, room and name. An operator's change
