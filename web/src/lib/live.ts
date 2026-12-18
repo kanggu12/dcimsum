@@ -1,11 +1,23 @@
 // Live updates: the server tells open pages what changed over server-sent events, and the
-// queries of that kind of thing are fetched again. Events are gathered for 250 ms, so a bulk
-// edit of 500 devices refetches once, not 500 times.
+// queries of that kind of thing are fetched again.
+//
+// How often is set by what a fetch costs. Events are gathered for 250 ms, and then a kind of
+// query is fetched again at most once per its gap: a second, or twenty times as long as its last
+// fetch took if that is longer. A page left open while collection changes devices many times a
+// second then costs the server a few percent of a core whatever it shows. Fetching everything
+// again every 250 ms made one open drift page take 2.3 cores of the server and 393 MB in 20 s,
+// at 30 changes a second; a large site's collection makes more than that.
 import { useEffect } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import { affects } from "../api/queries";
 
 type Event = { type: "changed" | "job" | "resync"; entity?: string; id?: number; job?: unknown };
+
+// The shortest wait between two fetches of a kind of query while events keep coming, and how
+// many times its own cost it waits beyond that.
+const MIN_GAP = 1000;
+const COST_TIMES = 20;
+const GATHER = 250;
 
 export function useLive(qc: QueryClient, enabled: boolean, onConnection: (up: boolean) => void) {
   useEffect(() => {
@@ -14,22 +26,57 @@ export function useLive(qc: QueryClient, enabled: boolean, onConnection: (up: bo
     let timer: number | undefined;
     let retry: number | undefined;
     let wait = 1000;
-    const pending = new Set<string>();
+    // The query keys to fetch again, by their text.
+    const pending = new Map<string, readonly unknown[]>();
     let all = false;
+    // What the last fetch of each kind (the first part of a key) took, in ms, and when each
+    // kind was last fetched again because of an event.
+    const cost = new Map<string, number>();
+    const last = new Map<string, number>();
+    const started = new Map<string, number>();
+    const unwatch = qc.getQueryCache().subscribe((e) => {
+      if (e.type !== "updated") return;
+      const kind = String(e.query.queryKey[0]);
+      if (e.action.type === "fetch") started.set(e.query.queryHash, performance.now());
+      else if (e.action.type === "success" || e.action.type === "error") {
+        const t0 = started.get(e.query.queryHash);
+        if (t0 === undefined) return;
+        started.delete(e.query.queryHash);
+        // The dearest query of a kind sets its pace; an old cost fades as cheaper fetches come.
+        cost.set(kind, Math.max(performance.now() - t0, 0.7 * (cost.get(kind) ?? 0)));
+      }
+    });
+    const gap = (kind: string) => Math.max(MIN_GAP, COST_TIMES * (cost.get(kind) ?? 0));
+
     const flush = () => {
       timer = undefined;
+      const now = Date.now();
       if (all) {
         all = false;
         pending.clear();
         qc.invalidateQueries();
         return;
       }
-      for (const key of pending) qc.invalidateQueries({ queryKey: [key] });
-      pending.clear();
+      let next = Infinity;
+      for (const [text, key] of pending) {
+        const kind = String(key[0]);
+        const due = (last.get(kind) ?? -Infinity) + gap(kind);
+        // One still being fetched is left to finish, and fetched again after: cancelling it
+        // would throw away the work the server is doing for it.
+        if (due > now || qc.isFetching({ queryKey: key }) > 0) {
+          next = Math.min(next, Math.max(due, now + GATHER));
+          continue;
+        }
+        pending.delete(text);
+        last.set(kind, now);
+        qc.invalidateQueries({ queryKey: key }, { cancelRefetch: false });
+      }
+      if (next < Infinity) timer = window.setTimeout(flush, next - now);
     };
     const schedule = () => {
-      if (timer === undefined) timer = window.setTimeout(flush, 250);
+      if (timer === undefined) timer = window.setTimeout(flush, GATHER);
     };
+    const add = (key: readonly unknown[]) => pending.set(JSON.stringify(key), key);
     const connect = () => {
       es = new EventSource("/api/v1/events");
       es.onopen = () => {
@@ -51,12 +98,16 @@ export function useLive(qc: QueryClient, enabled: boolean, onConnection: (up: bo
         if (e.type === "resync") all = true;
         else if (e.type === "job") {
           if (e.id) qc.setQueryData(["job", e.id], e.job);
-          pending.add("jobs");
+          add(["jobs"]);
           // A job that collected changes devices; their own events follow.
         } else if (e.entity) {
-          for (const k of affects[e.entity] ?? [e.entity + "s"]) pending.add(k);
-          // Every change writes an audit entry, whatever it changed.
-          pending.add("audit");
+          for (const k of affects[e.entity] ?? [e.entity + "s"]) {
+            // A device's own page is fetched again for a change of that device only: collection
+            // changes others all the time.
+            add(k === "device" && e.entity === "device" && e.id ? [k, e.id] : [k]);
+          }
+          // The audit log has an event of its own, sent once per entry written: collection
+          // changes devices without writing one.
         }
         schedule();
       };
@@ -71,6 +122,7 @@ export function useLive(qc: QueryClient, enabled: boolean, onConnection: (up: bo
     connect();
     return () => {
       es?.close();
+      unwatch();
       window.clearTimeout(timer);
       window.clearTimeout(retry);
     };
