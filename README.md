@@ -91,8 +91,9 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
 - **A plan that is drawn.** One drag lays a row of racks, named and numbered, or several rows that face each other
   over their aisles. Walls, zones, doors, columns, cooling units and UPS cabinets are drawn to size, and edges snap to
   what stands near them. Rows are copied, lined up, spaced and numbered at once, distances are read off the drawing,
-  and all of it can be undone until it is saved in one step. Two people changing the same rack get asked whose version
-  to keep.
+  and all of it can be undone until it is saved in one step. A rack put where something stands is marked on the floor
+  and named beside it. A drawing left unsaved is offered again the next time, and two people changing the same rack get
+  asked whose version to keep.
 - **The record against the machines.** Each device's page puts what is on record beside what was seen: maker, model,
   serial, hostname, addresses, and for every port the cable on record beside the neighbour LLDP sees. Where they
   disagree, the device is listed under Drift until one side is fixed; when the machine is right, the value seen is
