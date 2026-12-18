@@ -323,11 +323,13 @@ const Sheet = memo(function Sheet({
       const note = look?.note && noteFits(bh) ? look.note : null;
       // Zoomed in, or on a very wide screen, the name grows a step with its rack.
       const big = bw >= textWidth(name, 8) + 24 && bw >= 60;
+      // Where it only just fits it is half a step smaller, so that it stays off the rack's frame.
+      const snug = bw < textWidth(name, 6.8) + 8;
       const cy = by + bh / 2 + (note ? (big ? -6 : -5) : 0);
       return (
         <g key={`n${i.key}`} className="cabinet">
           {/* A graphite halo round the letters, so a name reads over the gauge's celadon. */}
-          <text className="mono" x={bx + bw / 2} y={cy + 4} textAnchor="middle" style={{ fill: "var(--ink)", fontSize: big ? 13 : 11, fontWeight: 500, ...HALO }}>
+          <text className="mono" x={bx + bw / 2} y={cy + 4} textAnchor="middle" style={{ fill: "var(--ink)", fontSize: big ? 13 : snug ? 10 : 11, fontWeight: 500, ...HALO }}>
             {name}
           </text>
           {note && (
