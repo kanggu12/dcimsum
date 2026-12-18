@@ -807,7 +807,7 @@ func (a *applier) device(v Device) error {
 		BMCProtocol: "auto", BMCTLS: "pin", CollectEnabled: true, Tags: model.Tags{}}
 	var before *model.Device
 	if exists {
-		if before, err = a.st.GetDevice(a.ctx, a.tx, id); err != nil {
+		if before, err = a.st.GetStoredDevice(a.ctx, a.tx, id); err != nil {
 			return err
 		}
 		in = before.DeviceInput
@@ -1042,7 +1042,7 @@ func (a *applier) prefixes(d *Document) error {
 			func() (int64, error) { return a.st.PrefixIDByCIDR(a.ctx, a.tx, p.CIDR) },
 			func() (int64, error) { return a.st.CreatePrefix(a.ctx, a.tx, &in) },
 			func(id int64) (int64, any, error) {
-				v, err := a.st.GetPrefix(a.ctx, a.tx, id)
+				v, err := a.st.GetStoredPrefix(a.ctx, a.tx, id)
 				if err != nil {
 					return 0, nil, err
 				}

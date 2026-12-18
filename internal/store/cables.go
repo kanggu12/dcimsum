@@ -262,6 +262,14 @@ func (s *Store) GetPrefix(ctx context.Context, q querier, id int64) (*model.Pref
 	return &one[0], err
 }
 
+// GetStoredPrefix is a network as it is stored, without the site name, size and count of
+// addresses in use that GetPrefix works out: for comparing it with what a file says. Counting
+// reads every address there is, and doing that for each network of a file took 10 s of the
+// preview of 162 networks, all of it holding the write.
+func (s *Store) GetStoredPrefix(ctx context.Context, q querier, id int64) (*model.Prefix, error) {
+	return queryOne[model.Prefix](ctx, q, selectFrom[model.Prefix]("prefixes")+" WHERE id = ?", id)
+}
+
 // fillPrefixes adds site names, sizes and counts of addresses in use, and sorts the networks by
 // address (text order puts 10.0.10.0 before 10.0.2.0).
 func fillPrefixes(ctx context.Context, q querier, prefixes []model.Prefix) error {

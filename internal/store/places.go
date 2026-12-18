@@ -191,14 +191,21 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 	if err != nil {
 		return err
 	}
-	counts, err := countBy(ctx, q, "SELECT rack_id, count(*) FROM devices WHERE rack_id IS NOT NULL GROUP BY rack_id")
+	// One rack reads only its own devices. An import compares each rack of a file with the one
+	// stored, and reading every device for each took 12 s of the preview of 800 racks and 20,000
+	// devices, all of it holding the write.
+	only, args := "", []any{}
+	if len(racks) == 1 {
+		only, args = " AND rack_id = ?", []any{racks[0].ID}
+	}
+	counts, err := countBy(ctx, q, "SELECT rack_id, count(*) FROM devices WHERE rack_id IS NOT NULL"+only+" GROUP BY rack_id", args...)
 	if err != nil {
 		return err
 	}
 	// Units in use: a full-depth device takes its units on both faces, a half-depth one on one
 	// face; a unit counts as used when either face has something in it.
 	used := map[int64]int64{}
-	rows, err := q.QueryContext(ctx, `SELECT rack_id, position_u, height_u FROM devices WHERE rack_id IS NOT NULL AND position_u IS NOT NULL AND height_u > 0`)
+	rows, err := q.QueryContext(ctx, `SELECT rack_id, position_u, height_u FROM devices WHERE rack_id IS NOT NULL AND position_u IS NOT NULL AND height_u > 0`+only, args...)
 	if err != nil {
 		return err
 	}

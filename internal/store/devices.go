@@ -194,6 +194,13 @@ func (s *Store) GetDevice(ctx context.Context, q querier, id int64) (*model.Devi
 	return &out[0], nil
 }
 
+// GetStoredDevice is a device as it is stored, without the names, the glance at collection and
+// the disagreements GetDevice adds: for comparing it with what a file says. Adding them for each
+// device of a file took 2.4 s of the preview of 20,000 devices, all of it holding the write.
+func (s *Store) GetStoredDevice(ctx context.Context, q querier, id int64) (*model.Device, error) {
+	return queryOne[model.Device](ctx, q, "SELECT "+deviceColumns()+" FROM devices d WHERE d.id = ?", id)
+}
+
 // DeviceIDByName finds a device by its name, as the command line names them.
 func (s *Store) DeviceIDByName(ctx context.Context, q querier, name string) (int64, error) {
 	var id int64

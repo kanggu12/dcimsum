@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // recorder keeps every statement a store function sends, to read their query plans after.
@@ -196,5 +198,32 @@ func TestPowerAndFailingAnswers(t *testing.T) {
 		if got := names(c.f); !slices.Equal(got, c.want) {
 			t.Errorf("%+v: %v, want %v", c.f, got, c.want)
 		}
+	}
+}
+
+// One rack reads only its own devices. An import compares every rack of a file with the stored
+// one, and reading all devices for each held the write for 12 s in the preview of 800 racks.
+func TestOneRackReadsOnlyItsDevices(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, _, rack := fixture(t, s)
+	r := &recorder{querier: s.Read()}
+	if _, err := s.GetRack(ctx, r, rack); err != nil {
+		t.Fatal(err)
+	}
+	if p := plan(t, s, r.seen); strings.Contains(p, "SCAN devices") {
+		t.Fatalf("one rack reads every device:\n%s", p)
+	}
+	// The stored forms an import compares read their own row only.
+	r = &recorder{querier: s.Read()}
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := s.CreatePrefix(ctx, tx, &model.PrefixInput{CIDR: "10.0.0.0/24"})
+		return err
+	})
+	if _, err := s.GetStoredPrefix(ctx, r, 1); err != nil {
+		t.Fatal(err)
+	}
+	if p := plan(t, s, r.seen); strings.Count(p, "\n") != 1 || !strings.Contains(p, "SEARCH prefixes") {
+		t.Fatalf("a stored network reads more than its row:\n%s", p)
 	}
 }
