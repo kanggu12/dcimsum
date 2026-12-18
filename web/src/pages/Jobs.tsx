@@ -435,7 +435,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
                           </td>
                           <td className="num tabular-nums">{r.duration_ms != null ? duration(locale, r.duration_ms / 1000) : ""}</td>
                           {/* The reason wraps: cut to one line, the part that says why was the part cut. */}
-                          <td className="min-w-[240px] whitespace-normal [overflow-wrap:anywhere] max-sm:hidden">{why}</td>
+                          <td className="min-w-[240px] py-1.5 whitespace-normal [overflow-wrap:anywhere] max-sm:hidden">{why}</td>
                         </tr>
                         {/* On a phone the reason has a line of its own, as wide as the table: in a
                             column past the edge, forty pixels of it were in sight. */}
