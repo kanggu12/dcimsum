@@ -532,7 +532,7 @@ export function Plan3D({
         const b = row.box;
         const h = Math.max(...solids.filter((s) => s.item.rack && s.x0 >= b.x && s.x1 <= b.x + b.w && s.y0 >= b.y && s.y1 <= b.y + b.d).map((s) => s.h), 0);
         const ends: Point3[] =
-          b.w >= b.d
+          row.across
             ? [
                 [b.x - 350, b.y + b.d / 2, h],
                 [b.x + b.w + 350, b.y + b.d / 2, h],

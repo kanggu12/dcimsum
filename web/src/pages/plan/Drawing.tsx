@@ -120,10 +120,10 @@ export function notesShown(items: Item[], posOf: (i: Item) => Pos, looks: Map<nu
 }
 
 // rowsOf is the rows of racks with their place on the floor: by the row each rack says it is in,
-// or else by what its name starts with before the number ("A" of A01). mid is where most of its
-// racks stand: one carried out of the row stretches the box, and the row's name followed it into
-// the aisle.
-export function rowsOf(items: Item[], posOf: (i: Item) => Pos): { name: string; box: Box; mid: { x: number; y: number } }[] {
+// or else by what its name starts with before the number ("A" of A01). The box is of the
+// racks that stand in line, across or down: one carried out of the row stretched it, and the
+// row's name followed that one into the aisle.
+export function rowsOf(items: Item[], posOf: (i: Item) => Pos): { name: string; box: Box; across: boolean }[] {
   const rows = new Map<string, Box[]>();
   for (const i of items) {
     if (!i.rack) continue;
@@ -131,11 +131,15 @@ export function rowsOf(items: Item[], posOf: (i: Item) => Pos): { name: string; 
     if (name) rows.set(name, [...(rows.get(name) ?? []), footprint(posOf(i), i.size)]);
   }
   const median = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1]!;
-  return [...rows].map(([name, boxes]) => ({
-    name,
-    box: bounds(boxes)!,
-    mid: { x: median(boxes.map((b) => b.x + b.w / 2)), y: median(boxes.map((b) => b.y + b.d / 2)) },
-  }));
+  return [...rows].map(([name, boxes]) => {
+    const x = median(boxes.map((b) => b.x + b.w / 2));
+    const y = median(boxes.map((b) => b.y + b.d / 2));
+    const acrossLine = boxes.filter((b) => Math.abs(b.y + b.d / 2 - y) < b.d / 2);
+    const downLine = boxes.filter((b) => Math.abs(b.x + b.w / 2 - x) < b.w / 2);
+    const all = bounds(boxes)!;
+    const across = acrossLine.length === downLine.length ? all.w >= all.d : acrossLine.length > downLine.length;
+    return { name, across, box: bounds(across ? acrossLine : downLine) ?? all };
+  });
 }
 
 // Sheet is everything of the room at one scale, its corner at the origin. It is kept apart from
@@ -241,14 +245,13 @@ const Sheet = memo(function Sheet({
           </g>
         );
       })}
-      {rowNames.map(({ name, box, mid: row }) => {
+      {rowNames.map(({ name, box, across }) => {
         // At the left end of a row that runs across, at the head of one that runs down.
-        const across = box.w >= box.d;
         return (
           <text
             key={`row-${name}`}
-            x={across ? X(box.x) - 6 : X(row.x)}
-            y={across ? Y(row.y) + 4 : Y(box.y) - 6}
+            x={across ? X(box.x) - 6 : X(box.x + box.w / 2)}
+            y={across ? Y(box.y + box.d / 2) + 4 : Y(box.y) - 6}
             textAnchor={across ? "end" : "middle"}
             style={{ fill: "var(--ink-2)", fontSize: 11.5, fontWeight: 600, pointerEvents: "none", ...HALO }}
           >
