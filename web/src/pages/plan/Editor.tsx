@@ -10,7 +10,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, Maximize, Minus, Plus, Redo2, RotateCw, Trash2, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, useBlocker, useSearchParams, type BlockerFunction } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { ErrorNote, useProblemText } from "../../components/Bits";
 import { Combo } from "../../components/Fields";
@@ -36,6 +36,7 @@ import { Drawing, Minimap, nameOf, type Item } from "./Drawing";
 import { DeleteRack, ObjectForm, RackForm, RoomForm, nextName, objectSizes } from "./forms";
 import { legend, look, paints, rackStats, type Paint } from "./paint";
 import { SidePanel } from "./Panel";
+import { useLeaveGuard } from "../../components/Leave";
 
 // Entry is one item moved on the page: the version it was moved from, where the server had it
 // then, and where it is now.
@@ -216,9 +217,14 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     if ([...selected].some((k) => !byKey.has(k)) && racksQ.data && objsQ.data) setSelected(new Set([...selected].filter((k) => byKey.has(k))));
   }, [byKey, selected, racksQ.data, objsQ.data]);
 
-  // Leaving with moves not saved asks first, inside the app and when the tab is closed.
-  const blocks = useCallback<BlockerFunction>(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname, [dirty]);
-  const blocker = useBlocker(blocks);
+  // Leaving with moves not saved asks first, inside the app and when the tab is closed. Inside
+  // the app it is the shell's one blocker that holds the navigation (components/Leave.tsx): a
+  // router keeps only one, and a second one in a form would have taken this one's place.
+  const [held, setHeld] = useState<{ go: () => void; stay: () => void } | null>(null);
+  useLeaveGuard(
+    () => dirty,
+    (go, stay) => setHeld({ go, stay }),
+  );
   useEffect(() => {
     if (!dirty) return;
     const stop = (e: BeforeUnloadEvent) => {
@@ -924,16 +930,16 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         />
       )}
 
-      {blocker.state === "blocked" && (
+      {held && (
         <Dialog
           title={t("plan.unsaved.title", { n: changes.length })}
-          onClose={() => blocker.reset()}
+          onClose={() => (held.stay(), setHeld(null))}
           actions={
             <>
-              <button className="btn" onClick={() => blocker.reset()} autoFocus>
+              <button className="btn" onClick={() => (held.stay(), setHeld(null))} autoFocus>
                 {t("unsaved.stay")}
               </button>
-              <button className="btn btn-primary btn-danger" onClick={() => blocker.proceed()}>
+              <button className="btn btn-primary btn-danger" onClick={() => (setHeld(null), held.go())}>
                 {t("plan.unsaved.drop")}
               </button>
             </>

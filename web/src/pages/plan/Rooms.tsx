@@ -4,7 +4,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, PageHead } from "../../components/Bits";
 import { Combo, Field } from "../../components/Fields";
@@ -13,6 +13,7 @@ import { useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
 import { footprint, gridLines } from "../../lib/floor";
 import { RoomForm, SiteForm, metres } from "./forms";
+import { useNavigateHere } from "../../components/Leave";
 
 export function Rooms({ me }: { me: S["Me"] }) {
   const { t } = useT();
@@ -21,7 +22,8 @@ export function Rooms({ me }: { me: S["Me"] }) {
   const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) });
   const [siteForm, setSiteForm] = useState<{ site?: S["Site"] } | null>(null);
   const [roomForm, setRoomForm] = useState<{ room?: S["Room"]; siteId?: number } | null>(null);
-  const nav = useNavigate();
+  // Where it goes once a save or delete is answered: nowhere if the person left meanwhile.
+  const nav = useNavigateHere();
   const operator = can(me, "operator");
 
   const error = sites.error || rooms.error || racks.error;

@@ -16,6 +16,7 @@ import { Login, Setup, useSetup } from "./pages/Start";
 import { Overview } from "./pages/Overview";
 import { Devices } from "./pages/Devices";
 import type { S } from "./api/client";
+import { LeaveBlocker } from "./components/Leave";
 
 // Pages that are not the first thing anyone opens load when first visited.
 const Plan = lazy(() => import("./pages/Plan"));
@@ -112,6 +113,9 @@ function Shell({ me }: { me: S["Me"] }) {
 
   return (
     <JobWatch>
+      {/* The one blocker of the router: a page or form with work not saved asks before a link
+          or the back button takes it away (components/Leave.tsx). */}
+      <LeaveBlocker />
       <Header me={me} online={online} onSearch={() => setSearch(true)} />
       <main className="mx-auto max-w-[1680px] px-4 pb-16 lg:px-6">
         <Suspense fallback={null}>

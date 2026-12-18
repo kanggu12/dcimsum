@@ -5,7 +5,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { api, call, ifMatch, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { DevicePicker } from "../components/DevicePicker";
@@ -15,6 +15,7 @@ import { can } from "../components/Header";
 import { Confirm, useToast } from "../components/Layer";
 import { useT } from "../i18n";
 import { idOf, notThere } from "../lib/route";
+import { useNavigateHere } from "../components/Leave";
 
 export default function Addresses({ me }: { me: S["Me"] }) {
   const { prefix } = useParams();
@@ -53,7 +54,8 @@ export function Use({ used, size, wide }: { used: number; size: number; wide?: b
 
 function PrefixList({ me }: { me: S["Me"] }) {
   const { t } = useT();
-  const nav = useNavigate();
+  // Where it goes once a save or delete is answered: nowhere if the person left meanwhile.
+  const nav = useNavigateHere();
   const [adding, setAdding] = useState(false);
   const list = useQuery({ queryKey: ["prefixes"], queryFn: () => call(api.GET("/prefixes")) });
   const items = list.data?.items ?? [];
@@ -166,7 +168,8 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const nav = useNavigate();
+  // Where it goes once a save or delete is answered: nowhere if the person left meanwhile.
+  const nav = useNavigateHere();
   const [editing, setEditing] = useState(false);
   const [reserving, setReserving] = useState(false);
   const [freeing, setFreeing] = useState<S["IPReservation"] | null>(null);

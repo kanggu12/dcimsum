@@ -5,7 +5,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Map as MapIcon, Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { ErrorNote, PageHead, PowerDot, StatusDot } from "../components/Bits";
 import { DeviceForm, inputOf } from "../components/DeviceForm";
@@ -16,6 +16,7 @@ import { useT } from "../i18n";
 import { idOf, notThere } from "../lib/route";
 import { fitRack, type Face } from "../lib/rackfit";
 import { RackForm } from "./plan/forms";
+import { useNavigateHere } from "../components/Leave";
 
 // One unit drawn 22 pixels high: a 1U device holds a line of text and its lights.
 const UH = 22;
@@ -24,7 +25,8 @@ export default function Rack({ me }: { me: S["Me"] }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const nav = useNavigate();
+  // Where it goes once a save or delete is answered: nowhere if the person left meanwhile.
+  const nav = useNavigateHere();
   // An address whose id is not one (/racks/abc, /racks/0) is a rack that is not there.
   const id = idOf(useParams().id);
   const operator = can(me, "operator");

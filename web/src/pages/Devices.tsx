@@ -4,7 +4,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Plus, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Pager, PowerDot, Status, StatusDot, useProblemText } from "../components/Bits";
 import { DeviceForm } from "../components/DeviceForm";
@@ -16,6 +16,7 @@ import { useWatchJob } from "../components/Watch";
 import { ago, formatTime, useT } from "../i18n";
 import { bytes, lastSeen } from "../lib/format";
 import { pastEnd } from "../lib/route";
+import { useNavigateHere } from "../components/Leave";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 const kinds = ["server", "switch", "storage", "pdu", "patch_panel", "other"] as const;
@@ -25,7 +26,8 @@ const PAGE = 50;
 
 export function Devices({ me }: { me: S["Me"] }) {
   const { t } = useT();
-  const nav = useNavigate();
+  // Where it goes once a save or delete is answered: nowhere if the person left meanwhile.
+  const nav = useNavigateHere();
   const qc = useQueryClient();
   const toast = useToast();
   const problem = useProblemText();

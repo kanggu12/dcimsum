@@ -4,7 +4,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, Navigate, NavLink, useNavigate, useParams } from "react-router";
+import { Link, Navigate, NavLink, useParams } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { ErrorNote, PageHead, PowerDot, StatusDot, useProblemText } from "../components/Bits";
 import { DeviceForm, inputOf } from "../components/DeviceForm";
@@ -21,6 +21,7 @@ import { NetworkTab } from "./device/NetworkTab";
 import { OverviewTab } from "./device/OverviewTab";
 import { RawTab } from "./device/RawTab";
 import { DeviceProvider } from "./device/parts";
+import { useNavigateHere } from "../components/Leave";
 
 const tabs = ["overview", "hardware", "network", "bmc", "history", "raw"] as const;
 type Tab = (typeof tabs)[number];
@@ -44,7 +45,8 @@ function DeviceView({ me }: { me: S["Me"] }) {
   const qc = useQueryClient();
   const toast = useToast();
   const problem = useProblemText();
-  const nav = useNavigate();
+  // Where it goes once a save or delete is answered: nowhere if the person left meanwhile.
+  const nav = useNavigateHere();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [jobID, setJobID] = useState<number | null>(null);

@@ -10,6 +10,7 @@ import { FieldsNote, useFieldText } from "../../components/EditSheet";
 import { Combo, Field, TagInput, type Option } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { Confirm, Dialog, Sheet, useToast } from "../../components/Layer";
+import { useLeaveGuard } from "../../components/Leave";
 import { useT } from "../../i18n";
 import { mergeMine } from "../../lib/merge";
 
@@ -140,8 +141,18 @@ function FormSheet({
   children: ReactNode;
 }) {
   const { t } = useT();
-  const [leaving, setLeaving] = useState(false);
-  const close = () => (dirty ? setLeaving(true) : onClose());
+  // The question before leaving with changes; go and stay are set when a link or the back
+  // button asked it (components/Leave.tsx). While the save is on its way nothing asks.
+  const [leaving, setLeaving] = useState<{ go?: () => void; stay?: () => void } | null>(null);
+  useLeaveGuard(
+    () => dirty && !busy,
+    (go, stay) => setLeaving({ go, stay }),
+  );
+  const close = () => {
+    if (busy) return;
+    if (dirty) setLeaving({});
+    else onClose();
+  };
   // A problem of no field is said at the top; so are the fields the form has no place for.
   const general = err && !err.problem.fields?.length && err.code !== "version_conflict" ? err : null;
   const others = err && err.problem.fields?.length ? stray() : [];
@@ -159,7 +170,7 @@ function FormSheet({
             </button>
           )}
           <span className="flex-1" />
-          <button className="btn" onClick={close}>
+          <button className="btn" onClick={close} disabled={busy}>
             {t("action.cancel")}
           </button>
           <button className="btn btn-primary" disabled={busy || !canSave} onClick={onSave}>
@@ -188,13 +199,13 @@ function FormSheet({
       {leaving && (
         <Dialog
           title={t("unsaved.title")}
-          onClose={() => setLeaving(false)}
+          onClose={() => (leaving.stay?.(), setLeaving(null))}
           actions={
             <>
-              <button className="btn" onClick={() => setLeaving(false)} autoFocus>
+              <button className="btn" onClick={() => (leaving.stay?.(), setLeaving(null))} autoFocus>
                 {t("unsaved.stay")}
               </button>
-              <button className="btn btn-primary btn-danger" onClick={onClose}>
+              <button className="btn btn-primary btn-danger" onClick={() => (setLeaving(null), leaving.go?.(), onClose())}>
                 {t("unsaved.leave")}
               </button>
             </>

@@ -8,6 +8,7 @@ import { useT } from "../i18n";
 import { mergeMine } from "../lib/merge";
 import { ProblemLine } from "./Bits";
 import { Dialog, Sheet } from "./Layer";
+import { useLeaveGuard } from "./Leave";
 
 export type Save = {
   busy: boolean;
@@ -21,6 +22,8 @@ export type Save = {
   fe: (field: string) => string | undefined;
   // stray is the problems of fields the form does not show (useFieldText).
   stray: () => { field: string; text: string }[];
+  // ended is set once the save went through: the page may then move on without asking.
+  ended: { current: boolean };
 };
 
 // useFieldText gives the words for the fields a save was refused for. fe is those of one field,
@@ -97,11 +100,14 @@ export function useSave<T, F = undefined>({
   // What the person's changes are counted from: the form's start, and after "keep my changes"
   // the version their changes were put on.
   const [origin, setOrigin] = useState(form?.start);
+  const ended = useRef(false);
   const go = async (from: number, value = form?.value as F) => {
     setBusy(true);
     setErr(null);
     try {
-      done(await run(from, value));
+      const out = await run(from, value);
+      ended.current = true;
+      done(out);
     } catch (e) {
       const ae = e instanceof ApiError ? e : new ApiError(0, { status: 0, title: "", code: "internal", detail: String(e) });
       if (ae.code === "version_conflict") setConflict(true);
@@ -133,6 +139,7 @@ export function useSave<T, F = undefined>({
     dropConflict: () => setConflict(false),
     fe,
     stray,
+    ended,
   };
 }
 
@@ -162,8 +169,19 @@ export function EditSheet({
   children: ReactNode;
 }) {
   const { t } = useT();
-  const [leaving, setLeaving] = useState(false);
-  const close = () => (dirty ? setLeaving(true) : onClose());
+  // The question before leaving with changes; go and stay are set when a link or the back
+  // button asked it (components/Leave.tsx).
+  const [leaving, setLeaving] = useState<{ go?: () => void; stay?: () => void } | null>(null);
+  useLeaveGuard(
+    () => dirty && !state.busy && !state.ended.current,
+    (go, stay) => setLeaving({ go, stay }),
+  );
+  // While the save is on its way the sheet stays, and asks nothing.
+  const close = () => {
+    if (state.busy) return;
+    if (dirty) setLeaving({});
+    else onClose();
+  };
   // A conflict has its own question; every other problem is said once at the top, with the
   // fields' own words under the fields.
   const general = state.err && state.err.code !== "version_conflict" ? state.err : null;
@@ -177,7 +195,7 @@ export function EditSheet({
         <>
           {footerStart}
           <span className="flex-1" />
-          <button className="btn" onClick={close}>
+          <button className="btn" onClick={close} disabled={state.busy}>
             {t("action.cancel")}
           </button>
           <button className="btn btn-primary" disabled={state.busy || !canSave} onClick={() => state.save()}>
@@ -191,13 +209,13 @@ export function EditSheet({
       {leaving && (
         <Dialog
           title={t("unsaved.title")}
-          onClose={() => setLeaving(false)}
+          onClose={() => (leaving.stay?.(), setLeaving(null))}
           actions={
             <>
-              <button className="btn" onClick={() => setLeaving(false)} autoFocus>
+              <button className="btn" onClick={() => (leaving.stay?.(), setLeaving(null))} autoFocus>
                 {t("unsaved.stay")}
               </button>
-              <button className="btn btn-primary btn-danger" onClick={onClose}>
+              <button className="btn btn-primary btn-danger" onClick={() => (setLeaving(null), leaving.go?.(), onClose())}>
                 {t("unsaved.leave")}
               </button>
             </>

@@ -2,7 +2,7 @@
 // a person fills in order: what it is, where it is, how dcimsum reaches it, and what is on the
 // label.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { useT } from "../i18n";
 import { mergeMine } from "../lib/merge";
@@ -10,6 +10,7 @@ import { ErrorNote, Status } from "./Bits";
 import { FieldsNote, useFieldText } from "./EditSheet";
 import { Combo, Field, Segmented, TagInput, Toggle, type Option } from "./Fields";
 import { Dialog, Sheet, useToast } from "./Layer";
+import { useLeaveGuard } from "./Leave";
 
 type In = S["DeviceInput"];
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
@@ -124,7 +125,17 @@ export function DeviceForm({
   // version they were put on. Only those changes go over a newer version (lib/merge.ts).
   const [origin, setOrigin] = useState<In>(start);
   const dirty = JSON.stringify(f) !== JSON.stringify(start);
-  const [leaving, setLeaving] = useState(false);
+  // The question before leaving with changes; go and stay are set when a link or the back
+  // button asked it, and they carry on or stop that navigation.
+  const [leaving, setLeaving] = useState<{ go?: () => void; stay?: () => void } | null>(null);
+  // Saved: the page may go to the saved device without asking.
+  const ended = useRef(false);
+  // A link or Back with changes asks first; while the save is on its way it does not, and the
+  // page that sent it no longer moves when the answer comes (useNavigateHere).
+  useLeaveGuard(
+    () => dirty && !busy && !ended.current,
+    (go, stay) => setLeaving({ go, stay }),
+  );
 
   const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) });
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
@@ -168,6 +179,7 @@ export function DeviceForm({
       qc.invalidateQueries({ queryKey: ["device", id] });
       qc.invalidateQueries({ queryKey: ["racks"] });
       qc.invalidateQueries({ queryKey: ["overview"] });
+      ended.current = true;
       onSaved?.(id);
       onClose();
     } catch (e) {
@@ -178,7 +190,13 @@ export function DeviceForm({
     }
   };
 
-  const close = () => (dirty ? setLeaving(true) : onClose());
+  // While the save is on its way the form stays: asking then whether to leave without saving
+  // was a question about a save that went through anyway.
+  const close = () => {
+    if (busy) return;
+    if (dirty) setLeaving({});
+    else onClose();
+  };
   const overlap = err?.problem.fields?.some((x) => x.code === "overlap");
   // A problem of no field is said at the top; so are the fields the form has no place for.
   const general = err && !err.problem.fields?.length && err.code !== "version_conflict" ? err : null;
@@ -193,7 +211,7 @@ export function DeviceForm({
         <>
           {overlap && <Toggle checked={force} onChange={setForce} label={t("device.force")} />}
           <span className="flex-1" />
-          <button className="btn" onClick={close}>
+          <button className="btn" onClick={close} disabled={busy}>
             {t("action.cancel")}
           </button>
           <button className="btn btn-primary" disabled={busy || !f.name.trim()} onClick={() => save()}>
@@ -336,13 +354,13 @@ export function DeviceForm({
       {leaving && (
         <Dialog
           title={t("unsaved.title")}
-          onClose={() => setLeaving(false)}
+          onClose={() => (leaving.stay?.(), setLeaving(null))}
           actions={
             <>
-              <button className="btn" onClick={() => setLeaving(false)} autoFocus>
+              <button className="btn" onClick={() => (leaving.stay?.(), setLeaving(null))} autoFocus>
                 {t("unsaved.stay")}
               </button>
-              <button className="btn btn-primary btn-danger" onClick={onClose}>
+              <button className="btn btn-primary btn-danger" onClick={() => (setLeaving(null), leaving.go?.(), onClose())}>
                 {t("unsaved.leave")}
               </button>
             </>
