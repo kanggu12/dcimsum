@@ -263,7 +263,21 @@ const Sheet = memo(function Sheet({
   // alone looked like that of a rack with a failed device.
   function shared() {
     if (!clashes.size) return null;
-    const at = new Map(items.map((i) => [i.key, i]));
+    const boxOf = new Map(items.filter((i) => clashes.has(i.key)).map((i) => [i.key, footprint(posOf(i), i.size)]));
+    // One shape for all of it, each piece of floor once: twenty racks lined up on one spot share
+    // it two hundred times over.
+    const floor = new Set<string>();
+    for (const [key, others] of clashes) {
+      const A = boxOf.get(key);
+      for (const other of others) {
+        const B = boxOf.get(other);
+        if (key > other || !A || !B) continue;
+        const [x, y] = [Math.max(A.x, B.x), Math.max(A.y, B.y)];
+        const [w, h] = [Math.min(A.x + A.w, B.x + B.w) - x, Math.min(A.y + A.d, B.y + B.d) - y];
+        // A sliver of a few millimetres is still to be seen.
+        floor.add(`M${X(x)} ${Y(y)}h${Math.max(2, X(w))}v${Math.max(2, Y(h))}h${-Math.max(2, X(w))}z`);
+      }
+    }
     return (
       <g data-overlaps="" style={{ pointerEvents: "none" }}>
         <defs>
@@ -272,18 +286,7 @@ const Sheet = memo(function Sheet({
             <rect width="2" height="6" style={{ fill: "var(--bad-dot)" }} />
           </pattern>
         </defs>
-        {[...clashes].flatMap(([key, others]) =>
-          others.flatMap((other) => {
-            const [a, b] = [at.get(key), at.get(other)];
-            // Each two once.
-            if (key > other || !a || !b) return [];
-            const [A, B] = [footprint(posOf(a), a.size), footprint(posOf(b), b.size)];
-            const [x0, y0] = [Math.max(A.x, B.x), Math.max(A.y, B.y)];
-            const [x1, y1] = [Math.min(A.x + A.w, B.x + B.w), Math.min(A.y + A.d, B.y + B.d)];
-            // A sliver of a few millimetres is still to be seen.
-            return [<rect key={`${key} ${other}`} x={X(x0)} y={Y(y0)} width={Math.max(2, X(x1 - x0))} height={Math.max(2, Y(y1 - y0))} style={{ fill: "url(#pl-overlap)", stroke: "var(--bad-dot)" }} />];
-          }),
-        )}
+        <path data-shared={floor.size} d={[...floor].join("")} style={{ fill: "url(#pl-overlap)", stroke: "var(--bad-dot)" }} />
       </g>
     );
   }
