@@ -226,6 +226,10 @@ function SheetImport({ onClose }: { onClose: () => void }) {
   const problem = useProblemText();
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
+  // While an import is being stored the sheet stays: closed by a slipped key, nobody was told
+  // whether it had gone in. A check stores nothing and may be left.
+  const [storing, setStoring] = useState(false);
+  const toast = useToast();
   const [error, setError] = useState("");
   const [file, setFile] = useState<{ name: string; data: string } | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -271,6 +275,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
     if (!file) return;
     const at = now;
     setBusy(true);
+    setStoring(!dry);
     setError("");
     try {
       const out = await call(
@@ -291,6 +296,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
       setResult(out.result ?? null);
       setCheckedAt(dry && !!out.result && out.result.problems.length === 0 ? at : null);
       if (out.result?.applied) {
+        toast(t("transfer.outcome.done"));
         await qc.invalidateQueries();
         setStep(3);
       }
@@ -298,6 +304,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
       setError(problem(e));
     } finally {
       setBusy(false);
+      setStoring(false);
     }
   };
 
@@ -322,7 +329,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
           {t("action.back")}
         </button>
         <button className="btn" disabled={busy} onClick={() => run(true)}>
-          {t("transfer.check")}
+          {t(result ? "transfer.check_again" : "transfer.check")}
         </button>
         <button className="btn btn-primary" disabled={busy || !checked} onClick={() => run(false)}>
           {t("transfer.import")}
@@ -340,7 +347,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
     ) : undefined;
 
   return (
-    <Sheet title={t("transfer.sheet.title")} subtitle={file?.name} onClose={onClose} footer={footer} width={step === 1 ? 640 : 560}>
+    <Sheet title={t("transfer.sheet.title")} subtitle={file?.name} onClose={onClose} hold={() => storing} footer={footer} width={640}>
       <Steps names={names} at={Math.min(step, 2) + (step === 3 ? 1 : 0)} />
       {step === 0 && <Pick accept=".csv,.tsv,.txt,.xlsx" busy={busy} error={error} onFile={async (f) => read(f.name, await base64(f))} />}
       {step === 1 && preview && (
@@ -444,7 +451,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
               {error}
             </div>
           )}
-          {result ? <Outcome result={result} /> : <p className="text-ink-2">{t("transfer.check.lead")}</p>}
+          {result ? <Outcome result={result} canMake={!missing} /> : <p className="text-ink-2">{t("transfer.check.lead")}</p>}
         </div>
       )}
       {step === 3 && result && <Outcome result={result} />}
@@ -474,7 +481,8 @@ function Options({ mode, setMode, missing, setMissing }: { mode: Mode; setMode: 
 }
 
 // Outcome is what an import did or would do: a line of counts, then every problem.
-function Outcome({ result }: { result: Result }) {
+// canMake: the import may be told to make what is missing, and was not.
+function Outcome({ result, canMake }: { result: Result; canMake?: boolean }) {
   const { t } = useT();
   const rows = entities.filter((e) => result.counts[e]).map((e) => [e, result.counts[e]!] as const);
   const problems = result.problems ?? [];
@@ -512,6 +520,7 @@ function Outcome({ result }: { result: Result }) {
           </tbody>
         </table>
       )}
+      {canMake && problems.some((p) => p.code === "not_found" && ["site", "room", "rack", "role"].includes(p.field ?? "")) && <p className="text-ink-2">{t("transfer.problem.make_missing")}</p>}
       {problems.length > 0 && <Problems problems={problems} />}
     </div>
   );
@@ -554,9 +563,14 @@ function useProblemWords() {
         if (p.field === "room" || p.field === "site") return { text: t(`transfer.problem.no_${p.field}`) };
         return { text: t("error.required"), detail: p.message };
       case "not_found":
-        return { text: p.field ? t("transfer.problem.no_such") : t("error.not_found") };
+        return { text: p.field ? t("transfer.problem.no_such") : t("error.not_found"), value: p.value || undefined };
+      case "duplicate": {
+        // A sheet's rows with one name: which the others are.
+        const rows = p.message.match(/ on row ([\d, ]+)$/)?.[1];
+        return { text: rows ? t("transfer.problem.same_name", { rows }) : t("transfer.problem.ambiguous"), value: p.value || undefined, detail: p.value ? undefined : p.message };
+      }
       case "ambiguous":
-        return { text: p.field === "room" || p.field === "site" ? t(`transfer.problem.which_${p.field}`) : t("transfer.problem.ambiguous") };
+        return { text: p.field === "room" || p.field === "site" ? t(`transfer.problem.which_${p.field}`) : t("transfer.problem.ambiguous"), value: p.value || undefined };
       case "in_use": {
         // "...: device cn02, device my-box" names what is in the way.
         const names = p.message.includes(": ") ? p.message.slice(p.message.indexOf(": ") + 2) : "";
@@ -592,6 +606,9 @@ function useNetboxKey() {
   };
 }
 
+// How many places of one problem are named before "and n more".
+const PLACES = 8;
+
 function Problems({ problems }: { problems: S["ImportProblem"][] }) {
   const { t } = useT();
   const words = useProblemWords();
@@ -601,6 +618,18 @@ function Problems({ problems }: { problems: S["ImportProblem"][] }) {
     const key = p.field === "name" && !device ? "transfer.field.name_other" : `transfer.field.${p.field}`;
     return t(key) === key ? p.field : t(key);
   };
+  // Where: a sheet's row by its number, the rest by their names.
+  const where = (p: S["ImportProblem"]) => {
+    const row = p.key.match(/^row (\d+)$/)?.[1];
+    return row ? t("transfer.problem.row", { row }) : p.entity === "netbox" ? netboxKey(p.key) : p.key || t(`transfer.entity.${p.entity}`);
+  };
+  // One thing wrong in many places is said once, with the places: a rack that is not there was
+  // the same sentence for every device of a sheet.
+  const groups = new Map<string, S["ImportProblem"][]>();
+  for (const p of problems) {
+    const id = JSON.stringify([p.entity, p.field, p.code, p.value || p.message]);
+    groups.set(id, [...(groups.get(id) ?? []), p]);
+  }
   return (
     <table className="table">
       <thead>
@@ -610,28 +639,34 @@ function Problems({ problems }: { problems: S["ImportProblem"][] }) {
         </tr>
       </thead>
       <tbody>
-        {problems.map((p, i) => (
-          <tr key={i} className="[&>td]:py-1.5 [&>td]:break-words [&>td]:whitespace-normal">
-            <td className="align-top">
-              <div>{p.entity === "netbox" ? netboxKey(p.key) : p.key || t(`transfer.entity.${p.entity}`)}</div>
-              {/* The field, in the page's words when it is one of a sheet's. A device's name has
-                  a word of its own; the name of anything else is a name. */}
-              {p.field && <div className="text-xs text-ink-3">{fieldWords(p)}</div>}
-            </td>
-            <td className="align-top">
-              {(() => {
-                const w = words(p);
-                return (
-                  <>
-                    <div>{w.text}</div>
-                    {w.value && <div className="mono break-all text-ink-2">{w.value}</div>}
-                    {w.detail && <div className="mono text-xs text-ink-3">{w.detail}</div>}
-                  </>
-                );
-              })()}
-            </td>
-          </tr>
-        ))}
+        {[...groups.values()].map((same, i) => {
+          const p = same[0]!;
+          return (
+            <tr key={i} className="[&>td]:py-1.5 [&>td]:break-words [&>td]:whitespace-normal">
+              <td className="align-top">
+                <div>
+                  {same.slice(0, PLACES).map(where).join(", ")}
+                  {same.length > PLACES && <span className="text-ink-3"> {t("detail.more", { n: same.length - PLACES })}</span>}
+                </div>
+                {/* The field, in the page's words when it is one of a sheet's. A device's name has
+                    a word of its own; the name of anything else is a name. */}
+                {p.field && <div className="text-xs text-ink-3">{fieldWords(p)}</div>}
+              </td>
+              <td className="align-top">
+                {(() => {
+                  const w = words(p);
+                  return (
+                    <>
+                      <div>{w.text}</div>
+                      {w.value && <div className="mono break-all text-ink-2">{w.value}</div>}
+                      {w.detail && <div className="mono text-xs text-ink-3">{w.detail}</div>}
+                    </>
+                  );
+                })()}
+              </td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );
@@ -644,6 +679,10 @@ function FileImport({ onClose }: { onClose: () => void }) {
   const problem = useProblemText();
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
+  // While an import is being stored the sheet stays: closed by a slipped key, nobody was told
+  // whether it had gone in. A check stores nothing and may be left.
+  const [storing, setStoring] = useState(false);
+  const toast = useToast();
   const [error, setError] = useState("");
   const [doc, setDoc] = useState<{ name: string; body: S["ImportDocument"] } | null>(null);
   const [mode, setMode] = useState<Mode>("create");
@@ -672,12 +711,14 @@ function FileImport({ onClose }: { onClose: () => void }) {
     if (!doc) return;
     const at = now;
     setBusy(true);
+    setStoring(!dry);
     setError("");
     try {
       const out = await call(api.POST("/import", { params: { query: { mode, dry_run: dry, create_missing: missing } }, body: doc.body }));
       setResult(out);
       setCheckedAt(dry && out.problems.length === 0 ? at : null);
       if (out.applied) {
+        toast(t("transfer.outcome.done"));
         await qc.invalidateQueries();
         setStep(2);
       }
@@ -685,6 +726,7 @@ function FileImport({ onClose }: { onClose: () => void }) {
       setError(problem(e));
     } finally {
       setBusy(false);
+      setStoring(false);
     }
   };
   // What the file holds, by kind, for the line under its name.
@@ -711,7 +753,7 @@ function FileImport({ onClose }: { onClose: () => void }) {
           {t("action.back")}
         </button>
         <button className="btn" disabled={busy} onClick={() => run(true)}>
-          {t("transfer.check")}
+          {t(result ? "transfer.check_again" : "transfer.check")}
         </button>
         <button className="btn btn-primary" disabled={busy || !checked} onClick={() => run(false)}>
           {t("transfer.import")}
@@ -723,7 +765,7 @@ function FileImport({ onClose }: { onClose: () => void }) {
       </button>
     ) : undefined;
   return (
-    <Sheet title={t("transfer.file.title")} subtitle={doc?.name} onClose={onClose} footer={footer}>
+    <Sheet title={t("transfer.file.title")} subtitle={doc?.name} onClose={onClose} hold={() => storing} footer={footer} width={640}>
       <Steps names={[t("transfer.step.file"), t("transfer.step.check")]} at={step} />
       {step === 0 && <Pick accept=".json,application/json" busy={busy} error={error} onFile={read} />}
       {step >= 1 && doc && (
@@ -737,7 +779,7 @@ function FileImport({ onClose }: { onClose: () => void }) {
               {error}
             </div>
           )}
-          {result ? <Outcome result={result} /> : <p className="text-ink-2">{t("transfer.check.lead")}</p>}
+          {result ? <Outcome result={result} canMake={!missing} /> : <p className="text-ink-2">{t("transfer.check.lead")}</p>}
         </div>
       )}
     </Sheet>
@@ -754,6 +796,10 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
   const netboxKey = useNetboxKey();
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
+  // While an import is being stored the sheet stays: closed by a slipped key, nobody was told
+  // whether it had gone in. A check stores nothing and may be left.
+  const [storing, setStoring] = useState(false);
+  const toast = useToast();
   const [error, setError] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
   const [url, setUrl] = useState("");
@@ -771,6 +817,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
   const run = async (dry: boolean) => {
     const at = now;
     setBusy(true);
+    setStoring(!dry);
     setError("");
     setFields({});
     try {
@@ -782,7 +829,10 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
       setOut(res);
       setCheckedAt(dry && (res.result?.problems.length ?? 0) === 0 ? at : null);
       setStep(res.result?.applied ? 2 : 1);
-      if (res.result?.applied) await qc.invalidateQueries();
+      if (res.result?.applied) {
+        toast(t("transfer.outcome.done"));
+        await qc.invalidateQueries();
+      }
     } catch (e) {
       // A wrong address or token is said under its field, on the first step: the page's own
       // words first, then the server's, which name what NetBox answered (in English only).
@@ -794,6 +844,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
       } else setError(problem(e));
     } finally {
       setBusy(false);
+      setStoring(false);
     }
   };
   const again = () => setCheckedAt(null);
@@ -825,7 +876,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
           {t("action.back")}
         </button>
         <button className="btn" disabled={busy} onClick={() => run(true)}>
-          {t("transfer.check")}
+          {t(out ? "transfer.check_again" : "transfer.check")}
         </button>
         <button className="btn btn-primary" disabled={busy || !checked} onClick={() => run(false)}>
           {t("transfer.import")}
@@ -837,7 +888,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
       </button>
     );
   return (
-    <Sheet title={t("transfer.netbox.title")} subtitle={step > 0 ? url : undefined} onClose={onClose} footer={footer}>
+    <Sheet title={t("transfer.netbox.title")} subtitle={step > 0 ? url : undefined} onClose={onClose} hold={() => storing} footer={footer} width={640}>
       <Steps names={[t("transfer.step.connect"), t("transfer.step.check")]} at={step} />
       {step === 0 && (
         <div className="flex flex-col gap-5">

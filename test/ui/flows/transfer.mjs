@@ -80,6 +80,27 @@ export default async function (t) {
     await p.keyboard.press("Escape");
     await s.waitFor({ state: "hidden" });
 
+    // A sheet that names a rack that is not there, on two rows, and one device twice: each thing
+    // wrong once, with its value and the rows it is on, and the numbers of the rows in words.
+    await p.getByRole("button", { name: "스프레드시트 가져오기" }).click();
+    await s.locator("input[type=file]").setInputFiles(csv("c.csv", "name,rack,position_u\ngpu-1,C01,1\ngpu-2,C01,3\ngpu-3,,\ngpu-3,,\n"));
+    await s.getByRole("button", { name: "다음" }).click();
+    await s.getByRole("button", { name: "확인", exact: true }).click();
+    await found.waitFor();
+    const sheetRows = await found.locator("tbody tr").allInnerTexts();
+    const twice = sheetRows.find((r) => r.includes("gpu-3")) ?? "";
+    await t.check("spreadsheet: a name given twice is said once for each row, in words", twice.includes("4행") && twice.includes("5행") && !/row \d/i.test(sheetRows.join(" ")), sheetRows.join(" / ").replace(/\n/g, " | "));
+    await s.getByRole("button", { name: "이전" }).click();
+    await s.getByRole("button", { name: "이전" }).click();
+    await s.locator("input[type=file]").setInputFiles(csv("d.csv", "name,rack,position_u\ngpu-1,C01,1\ngpu-2,C01,3\n"));
+    await s.getByRole("button", { name: "다음" }).click();
+    await s.getByRole("button", { name: "확인", exact: true }).click();
+    await found.waitFor();
+    const gone = await found.locator("tbody tr").allInnerTexts();
+    await t.check("spreadsheet: a rack that is not there is named, once for its two rows", gone.length === 1 && gone[0].includes("C01") && gone[0].includes("gpu-1, gpu-2"), gone.join(" / ").replace(/\n/g, " | "));
+    await p.keyboard.press("Escape");
+    await s.waitFor({ state: "hidden" });
+
     const problems = [
       { entity: "netbox", key: "device (id 51)", field: "name", code: "invalid", message: "it has no name, and dcimsum knows devices by name; name it in NetBox (it is a PowerEdge R650 in rack A03, unit 12 at North campus)" },
       { entity: "netbox", key: "cable (id 14)", field: "b_terminations", code: "not_found", message: "side B is on device id 51, which is not carried over: it has no name" },
