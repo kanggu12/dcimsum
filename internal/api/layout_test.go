@@ -1,0 +1,129 @@
+package api
+
+import (
+	"fmt"
+	"testing"
+)
+
+// planOf makes a site with one room and two racks in it, A01 and A02, and a column.
+func planOf(a *client) {
+	a.do("POST", "/sites", map[string]any{"name": "Main"}).want(a.e.t, 201)
+	a.do("POST", "/rooms", map[string]any{"site_id": 1, "name": "Hall", "width_mm": 10000, "depth_mm": 8000}).want(a.e.t, 201)
+	for i, name := range []string{"A01", "A02"} {
+		a.do("POST", "/racks", map[string]any{"room_id": 1, "name": name, "x_mm": i * 600, "y_mm": 0, "width_mm": 600, "depth_mm": 1200, "height_u": 42}).want(a.e.t, 201)
+	}
+	a.do("POST", "/room-objects", map[string]any{"room_id": 1, "kind": "column", "x_mm": 3000, "y_mm": 3000, "w_mm": 600, "d_mm": 600}).want(a.e.t, 201)
+}
+
+// namesOf is the names of the room's racks with their places, by name.
+func namesOf(a *client) string {
+	out := ""
+	for _, r := range a.do("GET", "/racks?room_id=1", nil).want(a.e.t, 200).body["items"].([]any) {
+		m := r.(map[string]any)
+		out += fmt.Sprintf("%s@%v,%v ", m["name"], m["x_mm"], m["y_mm"])
+	}
+	return out
+}
+
+// A plan is saved as drawn: things added, changed and taken away in one request, with the ids of
+// what was added and one record of it all.
+func TestLayoutSavesAPlanAsDrawn(t *testing.T) {
+	a := newEnv(t).setup()
+	planOf(a)
+	r := a.do("POST", "/rooms/1/layout", map[string]any{
+		"remove": []map[string]any{{"entity": "rack", "id": 1, "version": 1}},
+		"moves": []map[string]any{
+			{"entity": "room_object", "id": 1, "version": 1, "x_mm": 3000, "y_mm": 3000, "rotation": 0, "w_mm": 900, "d_mm": 450, "name": "Pillar"},
+		},
+		// The name of the rack that goes is free for one that comes.
+		"add_racks": []map[string]any{
+			{"room_id": 1, "name": "A01", "x_mm": 1200, "y_mm": 0, "width_mm": 600, "depth_mm": 1200, "height_u": 42},
+			{"room_id": 1, "name": "A03", "x_mm": 1800, "y_mm": 0, "width_mm": 800, "depth_mm": 1200, "height_u": 48},
+		},
+		"add_objects": []map[string]any{{"room_id": 1, "kind": "wall", "x_mm": 0, "y_mm": 5000, "w_mm": 4000, "d_mm": 200}},
+	}).want(t, 200)
+	if got := namesOf(a); got != "A01@1200,0 A02@600,0 A03@1800,0 " {
+		t.Errorf("racks after the save: %s", got)
+	}
+	if ids := r.body["added_racks"].([]any); len(ids) != 2 || ids[0] != float64(3) || ids[1] != float64(4) {
+		t.Errorf("ids of the new racks: %v", ids)
+	}
+	if ids := r.body["added_objects"].([]any); len(ids) != 1 || ids[0] != float64(2) {
+		t.Errorf("ids of the new objects: %v", ids)
+	}
+	if o := r.body["objects"].([]any)[0].(map[string]any); o["w_mm"] != float64(900) || o["d_mm"] != float64(450) || o["label"] != "Pillar" {
+		t.Errorf("the object resized and named: %v", o)
+	}
+	rec := a.do("GET", "/audit?limit=1", nil).want(t, 200).body["items"].([]any)[0].(map[string]any)
+	if rec["action"] != "room.layout" || rec["items"] != float64(5) {
+		t.Errorf("the record: %v", rec)
+	}
+	full := a.do("GET", fmt.Sprintf("/audit/%v", rec["id"]), nil).want(t, 200).body
+	if b, c := full["before"].([]any), full["after"].([]any); len(b) != 5 || len(c) != 5 || c[0] != nil || b[2] != nil {
+		t.Errorf("the record's two lists do not face each other: %v, %v", b, c)
+	}
+}
+
+// Racks renamed in one save may pass their names round: a row numbered from its other end.
+func TestLayoutSwapsNames(t *testing.T) {
+	a := newEnv(t).setup()
+	planOf(a)
+	a.do("POST", "/rooms/1/layout", map[string]any{"moves": []map[string]any{
+		{"entity": "rack", "id": 1, "version": 1, "x_mm": 0, "y_mm": 0, "rotation": 0, "name": "A02", "row_label": "A"},
+		{"entity": "rack", "id": 2, "version": 1, "x_mm": 600, "y_mm": 0, "rotation": 0, "name": "A01", "row_label": "A"},
+	}}).want(t, 200)
+	if got := namesOf(a); got != "A01@600,0 A02@0,0 " {
+		t.Errorf("names after the swap: %s", got)
+	}
+	// Only the names given up for the swap are freed: the record has the real ones.
+	rec := a.do("GET", "/audit?limit=1", nil).want(t, 200).body["items"].([]any)[0].(map[string]any)
+	full := a.do("GET", fmt.Sprintf("/audit/%v", rec["id"]), nil).want(t, 200).body
+	if b := full["before"].([]any)[0].(map[string]any); b["name"] != "A01" {
+		t.Errorf("the record's name before: %v", b)
+	}
+}
+
+// What cannot be saved leaves all of it as it was, and says which thing was in the way.
+func TestLayoutIsAllOrNone(t *testing.T) {
+	a := newEnv(t).setup()
+	planOf(a)
+	a.do("POST", "/devices", map[string]any{"name": "web-01", "kind": "server", "status": "active", "rack_id": 2, "position_u": 1, "height_u": 1, "face": "front", "full_depth": true, "bay": "full"}).want(t, 201)
+	before := namesOf(a)
+	rack := func(name string) map[string]any {
+		return map[string]any{"room_id": 1, "name": name, "x_mm": 5000, "y_mm": 0, "width_mm": 600, "depth_mm": 1200, "height_u": 42}
+	}
+	moved := []map[string]any{{"entity": "rack", "id": 1, "version": 1, "x_mm": 1200, "y_mm": 600, "rotation": 0}}
+	for name, c := range map[string]struct {
+		body   map[string]any
+		status int
+		code   string
+	}{
+		"nothing to save":          {map[string]any{}, 422, "invalid"},
+		"a name taken":             {map[string]any{"moves": moved, "add_racks": []any{rack("a01")}}, 409, "taken"},
+		"two new of one name":      {map[string]any{"moves": moved, "add_racks": []any{rack("B01"), rack("B01")}}, 409, "taken"},
+		"a rack with devices":      {map[string]any{"moves": moved, "remove": []map[string]any{{"entity": "rack", "id": 2, "version": 1}}}, 409, "in_use"},
+		"removed at an old place":  {map[string]any{"moves": moved, "remove": []map[string]any{{"entity": "room_object", "id": 1, "version": 7}}}, 409, "version_conflict"},
+		"a rack without a name":    {map[string]any{"moves": []map[string]any{{"entity": "rack", "id": 1, "version": 1, "x_mm": 0, "y_mm": 0, "rotation": 0, "name": ""}}}, 422, "invalid"},
+		"a rack 5 m wide":          {map[string]any{"moves": []map[string]any{{"entity": "rack", "id": 1, "version": 1, "x_mm": 0, "y_mm": 0, "rotation": 0, "w_mm": 5000}}}, 422, "invalid"},
+		"a thing of no known kind": {map[string]any{"add_objects": []map[string]any{{"room_id": 1, "kind": "pool", "x_mm": 0, "y_mm": 0, "w_mm": 10, "d_mm": 10}}}, 422, ""},
+	} {
+		r := a.do("POST", "/rooms/1/layout", c.body)
+		if c.code != "" {
+			r.want(t, c.status, c.code)
+		} else {
+			r.want(t, c.status)
+		}
+		if got := namesOf(a); got != before {
+			t.Errorf("%s: a refused save changed the plan: %s, was %s", name, got, before)
+		}
+		if name == "a name taken" {
+			if b := r.body["blockers"].([]any)[0].(map[string]any); b["name"] != "A01" || b["id"] != float64(1) {
+				t.Errorf("the rack in the way: %v", b)
+			}
+		}
+	}
+	// Nor can a thing of another room be changed or deleted through this one.
+	a.do("POST", "/rooms", map[string]any{"site_id": 1, "name": "Other", "width_mm": 10000, "depth_mm": 8000}).want(t, 201)
+	a.do("POST", "/rooms/2/layout", map[string]any{"remove": []map[string]any{{"entity": "rack", "id": 1, "version": 1}}}).want(t, 422, "invalid")
+	a.do("POST", "/rooms/2/layout", map[string]any{"moves": moved}).want(t, 422, "invalid")
+}

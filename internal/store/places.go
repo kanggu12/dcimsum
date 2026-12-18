@@ -339,6 +339,28 @@ func (s *Store) DeleteRack(ctx context.Context, tx *sql.Tx, id, version int64) e
 	return deleteRow(ctx, tx, "racks", id, version, func() (any, error) { return s.GetRack(ctx, tx, id) })
 }
 
+// FreeRackNames gives the racks names nobody can type, until each is renamed in the same write: a
+// row numbered from its other end passes every name on, and each is taken until its rack lets
+// go of it. The version stays, as the rename that follows counts it up.
+func (s *Store) FreeRackNames(ctx context.Context, tx *sql.Tx, ids []int64) error {
+	for _, id := range ids {
+		// A control character in front: tidyName takes none from a person.
+		if _, err := tx.ExecContext(ctx, "UPDATE racks SET name = char(1) || id WHERE id = ?", id); err != nil {
+			return mapError(err)
+		}
+	}
+	return nil
+}
+
+// RackNamed is the rack of a room that has the name, as a blocker to show; nil when none has.
+func (s *Store) RackNamed(ctx context.Context, q querier, room int64, name string) (*Ref, error) {
+	b, err := refs(ctx, q, "rack", "SELECT id, name FROM racks WHERE room_id = ? AND name = ?", room, name)
+	if err != nil || len(b) == 0 {
+		return nil, err
+	}
+	return &b[0], nil
+}
+
 // Device roles
 
 // ListRoles lists the device roles by name, with how many devices each has.

@@ -3076,26 +3076,54 @@
         ],
         "type": "object"
       },
-      "LayoutInputBody": {
+      "LayoutBody": {
         "additionalProperties": false,
         "properties": {
+          "add_objects": {
+            "description": "New floor objects. Their room is the one in the path.",
+            "items": {
+              "$ref": "#/components/schemas/RoomObjectInput"
+            },
+            "maxItems": 2000,
+            "type": "array"
+          },
+          "add_racks": {
+            "description": "New racks. Their room is the one in the path.",
+            "items": {
+              "$ref": "#/components/schemas/RackInput"
+            },
+            "maxItems": 2000,
+            "type": "array"
+          },
           "moves": {
+            "description": "Racks and floor objects moved, turned, resized or renamed.",
             "items": {
               "$ref": "#/components/schemas/LayoutMove"
             },
             "maxItems": 2000,
-            "minItems": 1,
+            "type": "array"
+          },
+          "remove": {
+            "description": "Racks and floor objects to delete. A rack with devices in it is refused.",
+            "items": {
+              "$ref": "#/components/schemas/LayoutRemove"
+            },
+            "maxItems": 2000,
             "type": "array"
           }
         },
-        "required": [
-          "moves"
-        ],
         "type": "object"
       },
       "LayoutMove": {
         "additionalProperties": false,
         "properties": {
+          "d_mm": {
+            "description": "The depth before the turn. Left out, it stays.",
+            "format": "int64",
+            "maximum": 1000000,
+            "minimum": 1,
+            "type": "integer"
+          },
           "entity": {
             "enum": [
               "rack",
@@ -3108,6 +3136,11 @@
             "minimum": 1,
             "type": "integer"
           },
+          "name": {
+            "description": "A rack's name, or the words on a floor object. Left out, it stays.",
+            "maxLength": 100,
+            "type": "string"
+          },
           "rotation": {
             "enum": [
               0,
@@ -3118,18 +3151,34 @@
             "format": "int64",
             "type": "integer"
           },
+          "row_label": {
+            "description": "The row a rack stands in; of no use to a floor object. Left out, it stays.",
+            "maxLength": 50,
+            "type": "string"
+          },
           "version": {
-            "description": "The version the move is made from.",
+            "description": "The version the change is made from.",
             "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "w_mm": {
+            "description": "The width before the turn. Left out, it stays.",
+            "format": "int64",
+            "maximum": 1000000,
             "minimum": 1,
             "type": "integer"
           },
           "x_mm": {
             "format": "int64",
+            "maximum": 2000000,
+            "minimum": -1000000,
             "type": "integer"
           },
           "y_mm": {
             "format": "int64",
+            "maximum": 2000000,
+            "minimum": -1000000,
             "type": "integer"
           }
         },
@@ -3146,6 +3195,22 @@
       "LayoutOutputBody": {
         "additionalProperties": false,
         "properties": {
+          "added_objects": {
+            "description": "The ids of add_objects, in their order.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "added_racks": {
+            "description": "The ids of add_racks, in their order.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
           "objects": {
             "items": {
               "$ref": "#/components/schemas/RoomObject"
@@ -3161,7 +3226,38 @@
         },
         "required": [
           "racks",
-          "objects"
+          "objects",
+          "added_racks",
+          "added_objects"
+        ],
+        "type": "object"
+      },
+      "LayoutRemove": {
+        "additionalProperties": false,
+        "properties": {
+          "entity": {
+            "enum": [
+              "rack",
+              "room_object"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "version": {
+            "description": "The version it was read at.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entity",
+          "id",
+          "version"
         ],
         "type": "object"
       },
@@ -11137,7 +11233,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LayoutInputBody"
+                "$ref": "#/components/schemas/LayoutBody"
               }
             }
           },
@@ -11173,7 +11269,7 @@
             "token": []
           }
         ],
-        "summary": "Save moves on a room's plan, all or none",
+        "summary": "Save a room's plan as drawn, all or none",
         "tags": [
           "Places"
         ]

@@ -1,0 +1,315 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
+)
+
+// LayoutMove is a change of a rack or floor object already on the plan: its place always, and its
+// size and name when they are given. What is left out stays as stored.
+type LayoutMove struct {
+	Entity   string  `json:"entity" enum:"rack,room_object"`
+	ID       int64   `json:"id" minimum:"1"`
+	Version  int64   `json:"version" minimum:"1" doc:"The version the change is made from."`
+	XMM      int64   `json:"x_mm" minimum:"-1000000" maximum:"2000000"`
+	YMM      int64   `json:"y_mm" minimum:"-1000000" maximum:"2000000"`
+	Rotation int64   `json:"rotation" enum:"0,90,180,270"`
+	WMM      *int64  `json:"w_mm,omitempty" minimum:"1" maximum:"1000000" doc:"The width before the turn. Left out, it stays."`
+	DMM      *int64  `json:"d_mm,omitempty" minimum:"1" maximum:"1000000" doc:"The depth before the turn. Left out, it stays."`
+	Name     *string `json:"name,omitempty" maxLength:"100" doc:"A rack's name, or the words on a floor object. Left out, it stays."`
+	RowLabel *string `json:"row_label,omitempty" maxLength:"50" doc:"The row a rack stands in; of no use to a floor object. Left out, it stays."`
+}
+
+// LayoutRemove is a rack or floor object taken off the plan.
+type LayoutRemove struct {
+	Entity  string `json:"entity" enum:"rack,room_object"`
+	ID      int64  `json:"id" minimum:"1"`
+	Version int64  `json:"version" minimum:"1" doc:"The version it was read at."`
+}
+
+// LayoutConflict is a thing of the plan that someone else changed in the meantime.
+type LayoutConflict struct {
+	Entity  string `json:"entity"`
+	ID      int64  `json:"id"`
+	Current any    `json:"current"`
+}
+
+// layoutBody is a plan as drawn: what was changed, what was added and what was taken away.
+type layoutBody struct {
+	Moves      []LayoutMove            `json:"moves,omitempty" maxItems:"2000" nullable:"false" doc:"Racks and floor objects moved, turned, resized or renamed."`
+	AddRacks   []model.RackInput       `json:"add_racks,omitempty" maxItems:"2000" nullable:"false" doc:"New racks. Their room is the one in the path."`
+	AddObjects []model.RoomObjectInput `json:"add_objects,omitempty" maxItems:"2000" nullable:"false" doc:"New floor objects. Their room is the one in the path."`
+	Remove     []LayoutRemove          `json:"remove,omitempty" maxItems:"2000" nullable:"false" doc:"Racks and floor objects to delete. A rack with devices in it is refused."`
+}
+
+// registerLayout declares the save of a plan: the plan editor moves, draws and deletes many racks
+// and objects and saves them at once. All of it is saved or none: the earlier tool saved each
+// placement on its own, and a plan half saved when one of twenty failed was worse than one not
+// saved.
+func (s *Server) registerLayout(api huma.API) {
+	type LayoutInput struct {
+		ID   int64 `path:"id" minimum:"1"`
+		Body layoutBody
+	}
+	type LayoutOutput struct {
+		Body struct {
+			Racks   []model.Rack       `json:"racks" nullable:"false"`
+			Objects []model.RoomObject `json:"objects" nullable:"false"`
+			// The ids of what was added, in the order it was sent: the page knows what it drew by
+			// its place in the request until then.
+			AddedRacks   []int64 `json:"added_racks" nullable:"false" doc:"The ids of add_racks, in their order."`
+			AddedObjects []int64 `json:"added_objects" nullable:"false" doc:"The ids of add_objects, in their order."`
+		}
+	}
+	huma.Register(api, op("saveLayout", http.MethodPost, "/rooms/{id}/layout", operator, "Save a room's plan as drawn, all or none", "Places"),
+		func(ctx context.Context, in *LayoutInput) (*LayoutOutput, error) {
+			b := &in.Body
+			if len(b.Moves)+len(b.AddRacks)+len(b.AddObjects)+len(b.Remove) == 0 {
+				return nil, problem(http.StatusUnprocessableEntity, "invalid", "There is nothing to save: give moves, add_racks, add_objects or remove.")
+			}
+			w := &layoutWrite{s: s, room: in.ID}
+			if _, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) { return w.run(ctx, tx, b) }); err != nil {
+				return nil, err
+			}
+			// The room's own event says its plan changed. Each thing is told as well: a page shows
+			// racks and floor objects by their own kinds, and one that waits for a room_object
+			// event (an open plan's objects) heard nothing of a change saved here. A listener that
+			// falls behind on a large save gets one resync instead (events.Publish).
+			for _, m := range b.Moves {
+				s.events.Changed(m.Entity, m.ID)
+			}
+			for _, r := range b.Remove {
+				s.events.Changed(r.Entity, r.ID)
+			}
+			for _, id := range w.racks {
+				s.events.Changed("rack", id)
+			}
+			for _, id := range w.objects {
+				s.events.Changed("room_object", id)
+			}
+			out := &LayoutOutput{}
+			out.Body.AddedRacks, out.Body.AddedObjects = append([]int64{}, w.racks...), append([]int64{}, w.objects...)
+			read := s.store.Read()
+			var err error
+			if out.Body.Racks, err = s.store.ListRacks(ctx, read, in.ID); err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			if out.Body.Objects, err = s.store.ListRoomObjects(ctx, read, in.ID); err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			return out, nil
+		})
+}
+
+// layoutWrite is one save of a plan under way: what it gathers for the audit log, the things
+// someone else changed meanwhile, and the ids of what it added.
+type layoutWrite struct {
+	s              *Server
+	room           int64
+	before, after  []any
+	conflicts      []LayoutConflict
+	racks, objects []int64
+}
+
+// run saves the plan in one write. What goes is deleted first, so that a new rack can take its
+// name; then what was changed, then what was added.
+func (w *layoutWrite) run(ctx context.Context, tx *sql.Tx, b *layoutBody) (*edit, error) {
+	room, err := w.s.store.GetRoom(ctx, tx, w.room)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range b.Remove {
+		if err := w.clash(r.Entity, r.ID, w.remove(ctx, tx, r)); err != nil {
+			return nil, err
+		}
+	}
+	// Racks renamed in one save may pass their names around (a row numbered from its other end),
+	// and a name is taken until its rack is renamed: all of them give theirs up first.
+	renamed := []int64{}
+	was := make([]any, len(b.Moves))
+	for i, m := range b.Moves {
+		if was[i], err = w.read(ctx, tx, m.Entity, m.ID); err != nil {
+			return nil, err
+		}
+		if r, ok := was[i].(*model.Rack); ok && m.Name != nil && *m.Name != r.Name && m.Version == r.Version {
+			renamed = append(renamed, m.ID)
+		}
+	}
+	if err := w.s.store.FreeRackNames(ctx, tx, renamed); err != nil {
+		return nil, err
+	}
+	for i, m := range b.Moves {
+		if err := w.clash(m.Entity, m.ID, w.move(ctx, tx, was[i], m)); err != nil {
+			return nil, err
+		}
+	}
+	if len(w.conflicts) > 0 {
+		p := problem(http.StatusConflict, "version_conflict", "Someone else changed some of these in the meantime. Nothing was saved.")
+		p.Current = w.conflicts
+		return nil, p
+	}
+	for i := range b.AddRacks {
+		b.AddRacks[i].RoomID = w.room
+		id, err := w.s.store.CreateRack(ctx, tx, &b.AddRacks[i])
+		if err != nil {
+			return nil, w.taken(ctx, tx, err, b.AddRacks[i].Name)
+		}
+		w.racks = append(w.racks, id)
+		if err := w.added(ctx, tx, "rack", id); err != nil {
+			return nil, err
+		}
+	}
+	for i := range b.AddObjects {
+		b.AddObjects[i].RoomID = w.room
+		id, err := w.s.store.CreateRoomObject(ctx, tx, &b.AddObjects[i])
+		if err != nil {
+			return nil, err
+		}
+		w.objects = append(w.objects, id)
+		if err := w.added(ctx, tx, "room_object", id); err != nil {
+			return nil, err
+		}
+	}
+	// The record is named by the room, as every other record is by its thing; how many things
+	// changed is the length of its before and after, which the page counts in its own language.
+	return &edit{Action: "layout", Entity: "room", ID: w.room, Summary: room.Name, Before: w.before, After: w.after}, nil
+}
+
+// clash gathers a version conflict, so that the page can show them all at once, and lets any
+// other error through.
+func (w *layoutWrite) clash(entity string, id int64, err error) error {
+	var ve *store.VersionError
+	if errors.As(err, &ve) {
+		w.conflicts = append(w.conflicts, LayoutConflict{Entity: entity, ID: id, Current: ve.Current})
+		return nil
+	}
+	return err
+}
+
+// taken names the rack whose name another one has, as the request may hold hundreds: the one in
+// the way is given as the blocker.
+func (w *layoutWrite) taken(ctx context.Context, tx *sql.Tx, err error, name string) error {
+	var fe *store.FieldError
+	if !errors.As(err, &fe) || fe.Code != "taken" {
+		return err
+	}
+	out := &store.FieldError{Code: "taken", Field: "name", Detail: fmt.Sprintf("another rack of this room is named %q already", name)}
+	if b, err := w.s.store.RackNamed(ctx, tx, w.room, name); err == nil && b != nil {
+		out.Blockers = []store.Ref{*b}
+	}
+	return out
+}
+
+// read is a rack or floor object of this room as stored; one of another room is refused.
+func (w *layoutWrite) read(ctx context.Context, tx *sql.Tx, entity string, id int64) (any, error) {
+	outside := &store.FieldError{Code: "invalid", Field: "moves", Detail: entity + " " + itoa(int(id)) + " is not in this room."}
+	if entity == "rack" {
+		r, err := w.s.store.GetRack(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		if r.RoomID != w.room {
+			return nil, outside
+		}
+		return r, nil
+	}
+	o, err := w.s.store.GetRoomObject(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if o.RoomID != w.room {
+		return nil, outside
+	}
+	return o, nil
+}
+
+// move applies one change to the thing as it was.
+func (w *layoutWrite) move(ctx context.Context, tx *sql.Tx, was any, m LayoutMove) error {
+	set := func(to *int64, v *int64) {
+		if v != nil {
+			*to = *v
+		}
+	}
+	switch was := was.(type) {
+	case *model.Rack:
+		in := was.RackInput
+		in.XMM, in.YMM, in.Rotation = m.XMM, m.YMM, m.Rotation
+		set(&in.WidthMM, m.WMM)
+		set(&in.DepthMM, m.DMM)
+		// The size limits of a rack are narrower than those of a floor object, which the request
+		// is checked by.
+		for field, v := range map[string]int64{"width_mm": in.WidthMM, "depth_mm": in.DepthMM} {
+			if v < 100 || v > 3000 {
+				return &store.FieldError{Code: "invalid", Field: field, Detail: fmt.Sprintf("rack %q: %d mm is not between 100 and 3000", was.Name, v)}
+			}
+		}
+		if m.Name != nil {
+			if *m.Name == "" {
+				// A floor object may go without words; a rack has a name.
+				return &store.FieldError{Code: "invalid", Field: "name", Detail: fmt.Sprintf("rack %q is left without a name", was.Name)}
+			}
+			in.Name = *m.Name
+		}
+		if m.RowLabel != nil {
+			in.RowLabel = *m.RowLabel
+		}
+		if err := w.s.store.UpdateRack(ctx, tx, m.ID, m.Version, &in); err != nil {
+			return w.taken(ctx, tx, err, in.Name)
+		}
+	case *model.RoomObject:
+		in := was.RoomObjectInput
+		in.XMM, in.YMM, in.Rotation = m.XMM, m.YMM, m.Rotation
+		set(&in.WMM, m.WMM)
+		set(&in.DMM, m.DMM)
+		if m.Name != nil {
+			in.Label = *m.Name
+		}
+		if err := w.s.store.UpdateRoomObject(ctx, tx, m.ID, m.Version, &in); err != nil {
+			return err
+		}
+	}
+	now, err := w.read(ctx, tx, m.Entity, m.ID)
+	if err != nil {
+		return err
+	}
+	cb, ca := changedFields(was, now)
+	w.before, w.after = append(w.before, cb), append(w.after, ca)
+	return nil
+}
+
+// remove deletes one thing. Its record keeps the whole of it, as the record of any deletion does,
+// against nothing after: the two lists stay of one length.
+func (w *layoutWrite) remove(ctx context.Context, tx *sql.Tx, r LayoutRemove) error {
+	was, err := w.read(ctx, tx, r.Entity, r.ID)
+	if err != nil {
+		return err
+	}
+	if r.Entity == "rack" {
+		err = w.s.store.DeleteRack(ctx, tx, r.ID, r.Version)
+	} else {
+		err = w.s.store.DeleteRoomObject(ctx, tx, r.ID, r.Version)
+	}
+	if err != nil {
+		return err
+	}
+	w.before, w.after = append(w.before, was), append(w.after, nil)
+	return nil
+}
+
+// added records one new thing: nothing before, the whole of it after.
+func (w *layoutWrite) added(ctx context.Context, tx *sql.Tx, entity string, id int64) error {
+	now, err := w.read(ctx, tx, entity, id)
+	if err != nil {
+		return err
+	}
+	w.before, w.after = append(w.before, nil), append(w.after, now)
+	return nil
+}
