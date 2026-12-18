@@ -116,28 +116,28 @@ export function Overview({ me }: { me: S["Me"] }) {
       />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <section className="panel md:col-span-2 xl:col-span-3">
-          <h2 className="px-5 pt-4 pb-2">{t("overview.attention")}</h2>
+          {/* The pane's head: its name, and on the same row what to do about it. */}
+          <div className="pane-head">
+            <h2>{t("overview.attention")}</h2>
+            {nothingSeen && admin && (
+              <Link to="/access" className="btn btn-sm ml-auto">
+                {t("detail.state.access")}
+              </Link>
+            )}
+          </div>
           {calm && (
-            <p className={`flex items-center gap-2.5 px-5 text-ink-2 ${attention.length ? "pb-2" : "pb-4"}`}>
+            <p className={`flex items-center gap-2.5 px-5 text-ink-2 ${attention.length ? "pb-4" : "pb-5"}`}>
               <span className="dot dot-ok" />
               {t("overview.calm")}
             </p>
           )}
-          {/* Before the first collection: grey, with the way to give dcimsum its credentials, for
-              an admin, who alone can. The button's foot stands as far from the pane's as the
-              heading's capitals from its top. */}
+          {/* Before the first collection: grey; the way to give dcimsum its credentials is in
+              the head, for an admin, who alone can. */}
           {nothingSeen && (
-            <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-5 ${attention.length ? "pb-2" : "pb-[15px]"}`}>
-              <span className="flex min-w-0 flex-[1_1_auto] items-center gap-2.5 text-ink-2">
-                <span className="dot" />
-                {t("overview.nothing_seen")}
-              </span>
-              {admin && (
-                <Link to="/access" className="btn">
-                  {t("detail.state.access")}
-                </Link>
-              )}
-            </div>
+            <p className={`flex items-center gap-2.5 px-5 text-ink-2 ${attention.length ? "pb-4" : "pb-5"}`}>
+              <span className="dot" />
+              {t("overview.nothing_seen")}
+            </p>
           )}
           {attention.length > 0 && (
             // One tile each: the count, big, and what it counts under it. Hairlines between the
@@ -163,10 +163,15 @@ export function Overview({ me }: { me: S["Me"] }) {
         <Hall rooms={rooms.data?.items} racks={rackList} racksReady={racks.isSuccess} error={rooms.error ?? racks.error} retry={() => (rooms.refetch(), racks.refetch())} roomUnits={roomUnits} />
 
         {/* Two tiles, each a whole: the devices by status, power and kind, and the rack space
-            with the racks nearest full. Three tiles left the power tile holding the kinds to
-            fill it, and the other two some 90 px short of it. */}
+            with the racks nearest full. They share two rows (Tile): the head, and the parts
+            under it, so the first line across each stands at one height. */}
         <div className="grid gap-4 md:col-span-2 md:grid-cols-2 xl:col-span-3">
-          <Tile title={t("overview.devices")} to="/devices" figure={d.devices}>
+          <Tile
+            title={t("overview.devices")}
+            to="/devices"
+            figure={d.devices}
+            head={
+              <>
             <Segments
               total={d.devices}
               parts={statuses.map((s) => ({ key: s, value: d.by_status[s] ?? 0, label: t(`status.${s}`), className: fill[s]! }))}
@@ -184,6 +189,9 @@ export function Overview({ me }: { me: S["Me"] }) {
                 </li>
               ))}
             </ul>
+              </>
+            }
+          >
             <Part title={t("overview.power")} to="/devices?power=off">
               <Segments
                 total={d.devices}
@@ -224,32 +232,48 @@ export function Overview({ me }: { me: S["Me"] }) {
             )}
           </Tile>
 
-          <Tile title={t("overview.space")} to="/plan" figure={d.units_total ? `${Math.round((100 * d.units_used) / d.units_total)}%` : "-"}>
-            {/* With no rack there is no space to measure: a sentence, not "0%" over an empty
-                bar and "0 of 0 units". */}
-            {d.units_total > 0 && (
-              <Segments
-                total={d.units_total}
-                parts={[{ key: "used", value: d.units_used, label: t("overview.units", { used: d.units_used, total: d.units_total }), className: "bg-[var(--ink-2)]" }]}
-              />
-            )}
-            <ul className={`flex flex-col gap-1.5 text-ink-2 ${d.units_total > 0 ? "mt-3" : ""}`}>
-              {d.units_total > 0 ? (
+          <Tile
+            title={t("overview.space")}
+            to="/plan"
+            figure={d.units_total ? `${Math.round((100 * d.units_used) / d.units_total)}%` : "-"}
+            head={
+              /* With no rack there is no space to measure: a sentence, not "0%" over an empty
+                 bar and "0 of 0 units". With racks, names and counts in the same grid as the
+                 devices' statuses beside it, so the two read as one table. */
+              d.units_total > 0 ? (
                 <>
-                  <li>{t("overview.units", { used: d.units_used, total: d.units_total })}</li>
-                  <li>{t("overview.racks", { n: d.racks })}</li>
+                  <Segments
+                    total={d.units_total}
+                    parts={[{ key: "used", value: d.units_used, label: t("overview.units", { used: d.units_used, total: d.units_total }), className: "bg-[var(--ink-2)]" }]}
+                  />
+                  <ul className={`mt-3 ${legend}`}>
+                    <li className="flex items-center">
+                      <span className="flex-1 text-ink-2">{t("overview.space.used")}</span>
+                      <span className="font-medium">{t("overview.space.u", { n: d.units_used })}</span>
+                    </li>
+                    <li className="flex items-center">
+                      <span className="flex-1 text-ink-2">{t("overview.space.free")}</span>
+                      <span className="font-medium">{t("overview.space.u", { n: d.units_total - d.units_used })}</span>
+                    </li>
+                    <li className="flex items-center">
+                      <span className="flex-1 text-ink-2">{t("overview.space.racks")}</span>
+                      <span className="font-medium">{d.racks}</span>
+                    </li>
+                    {d.unplaced > 0 && (
+                      <li>
+                        <Link to="/devices?unplaced=1" className="flex items-center hover:text-ink">
+                          <span className="flex-1 text-ink-2 underline decoration-line-2 underline-offset-2">{t("overview.space.unplaced")}</span>
+                          <span className="font-medium">{d.unplaced}</span>
+                        </Link>
+                      </li>
+                    )}
+                  </ul>
                 </>
               ) : (
-                <li>{t("overview.no_racks")}</li>
-              )}
-              {d.unplaced > 0 && (
-                <li>
-                  <Link to="/devices?unplaced=1" className="underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
-                    {t("overview.unplaced", { n: d.unplaced })}
-                  </Link>
-                </li>
-              )}
-            </ul>
+                <p className="text-ink-2">{t("overview.no_racks")}</p>
+              )
+            }
+          >
             {/* Where the room is running out: the five racks with the most of their units
                 taken, each a link to its rack. Five rows bring the tile level with the
                 devices tile beside it. */}
@@ -389,7 +413,9 @@ function Hall({
   for (const list of byRoom.values()) list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   return (
     <section className="panel md:col-span-2 xl:col-span-3">
-      <h2 className="px-5 pt-4 pb-2">{t("overview.rooms")}</h2>
+      <div className="pane-head">
+        <h2>{t("overview.rooms")}</h2>
+      </div>
       {error ? (
         <div className="px-5 pb-4">
           <ErrorNote error={error} retry={retry} />
@@ -405,13 +431,15 @@ function Hall({
             return (
               <li key={room.id} className="flex flex-col gap-3 border-t border-line-soft px-5 py-4 md:flex-row md:gap-6">
                 {/* The room: its name and where it is, how many racks and how full. */}
-                <Link to={`/plan/${room.id}`} className="group flex flex-none flex-col gap-1 md:w-[200px]">
-                  <span className="flex items-center gap-1 font-medium">
+                {/* The room beside its racks: its name on their top line, the bar on their foot. */}
+                <Link to={`/plan/${room.id}`} className={`group flex flex-none flex-col gap-1 md:w-[200px] ${list.length ? "md:h-[88px]" : ""}`}>
+                  {/* Pulled up 3 px, so its capitals stand on the racks' top edge. */}
+                  <span className={`flex items-center gap-1 font-medium ${list.length ? "md:-mt-[3px]" : ""}`}>
                     {room.name}
                     <ChevronRight size={14} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
                   </span>
                   <span className="text-ink-3">{room.site_name}</span>
-                  <span className="mt-2 flex items-baseline gap-2 text-ink-2">
+                  <span className="mt-2 flex items-baseline gap-2 text-ink-2 md:mt-auto">
                     {u.total > 0 && <span className={`readout text-[20px] leading-6 ${pct >= 90 ? "text-warn" : "text-ink"}`}>{pct}%</span>}
                     <span>{t("overview.room_racks", { n: room.racks })}</span>
                   </span>
@@ -422,7 +450,7 @@ function Hall({
                   )}
                 </Link>
                 {list.length === 0 ? (
-                  racksReady && <p className="self-center text-ink-3">{t("overview.no_racks")}</p>
+                  racksReady && <p className="text-ink-3">{t("overview.no_racks")}</p>
                 ) : (
                   <div className="flex min-w-0 flex-1 flex-wrap content-start gap-x-2 gap-y-3">
                     {list.map((r) => (
@@ -460,7 +488,7 @@ function Cabinet({ r }: { r: Rack }) {
         </span>
         {full && <span className="absolute inset-x-[3px] top-[1px] h-[2px] bg-[var(--warn-dot)]" />}
       </span>
-      <span className="mono text-[11px] leading-3 text-ink-3 group-hover:text-ink">{r.name}</span>
+      <span className="mono text-[11px] leading-3 text-ink-2 group-hover:text-ink">{r.name}</span>
     </Link>
   );
 }
@@ -497,16 +525,23 @@ function Fill({ used, total }: { used: number; total: number }) {
   );
 }
 
-// Tile is one count with its breakdown: the name, the number, then what it is made of.
-function Tile({ title, figure, to, children, className = "" }: { title: string; figure: ReactNode; to: string; children: ReactNode; className?: string }) {
+// Tile is one count with its breakdown: the name, the number and its bar and legend (head), then
+// the parts it is made of. Tiles side by side share two rows of their grid (a subgrid), so the
+// heads end, and the first part's line runs, at one height across them.
+function Tile({ title, figure, to, head, children }: { title: string; figure: ReactNode; to: string; head: ReactNode; children?: ReactNode }) {
   return (
-    <section className={`panel flex flex-col px-5 pt-4 pb-4 ${className}`}>
-      <Link to={to} className="group flex items-center gap-1 text-ink-2 hover:text-ink">
-        <h2 className="text-[13px] font-medium">{title}</h2>
-        <ChevronRight size={14} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
-      </Link>
-      <div className="readout mt-1 mb-3 text-[28px] leading-[34px]">{figure}</div>
-      {children}
+    <section className="panel row-span-2 grid grid-rows-subgrid gap-y-0 px-5 pb-[15px]">
+      <div>
+        <div className="pane-head -mx-5">
+          <Link to={to} className="group flex items-center gap-1 hover:text-ink">
+            <h2>{title}</h2>
+            <ChevronRight size={15} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
+          </Link>
+        </div>
+        <div className="readout mb-3 text-[28px] leading-[34px]">{figure}</div>
+        {head}
+      </div>
+      <div>{children}</div>
     </section>
   );
 }

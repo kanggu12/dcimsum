@@ -12,8 +12,11 @@
          shows the same while it asks who is signed in (Splash in App.tsx). It shows only after a
          moment, so a quick load goes straight to the page. -->
     <style>
-      html { background: #f3f3f4; }
-      html[data-theme="dark"] { background: #141517; }
+      /* Only the colour: the app's stylesheet draws the desk's grid over it once it has come. */
+      html { background-color: #f2f2f2; }
+      html[data-theme="dark"] { background-color: #0b0b0b; }
+      .splash-ink, .splash-brand { fill: #141414; }
+      html[data-theme="dark"] .splash-ink, html[data-theme="dark"] .splash-brand { fill: #ededed; }
       .splash { position: fixed; inset: 0; display: grid; place-items: center; animation: splash-in 400ms 250ms ease-out both; }
       .splash-lid { transform-box: view-box; transform-origin: 50% 40%; animation: splash-hop 1.6s 650ms cubic-bezier(0.22, 1, 0.36, 1) infinite; }
       @keyframes splash-in { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
@@ -22,7 +25,7 @@
     </style>
   </head>
   <body>
-    <div id="root"><div class="splash" aria-hidden="true"><!-- mark --><svg viewBox="0 0 24 24" width="56" height="56"><g class="splash-lid"><rect x="10.6" y="3.2" width="2.8" height="2.4" rx="1.2" fill="#B07A33"/><path d="M4.4 9Q3.4 9 4 8.2L5 6.8C7.4 4.9 16.6 4.9 19 6.8L20 8.2Q20.6 9 19.6 9Z" fill="#D9A55A"/></g><path d="M4.3 10H19.7A1.8 1.8 0 0 1 21.5 11.8V13.2A1.8 1.8 0 0 1 19.7 15H4.3A1.8 1.8 0 0 1 2.5 13.2V11.8A1.8 1.8 0 0 1 4.3 10ZM17.45 12.5A0.95 0.95 0 1 0 19.349999999999998 12.5A0.95 0.95 0 1 0 17.45 12.5Z" fill-rule="evenodd" fill="#D9A55A"/><path d="M2.688 11A1.8 1.8 0 0 1 4.3 10H19.7A1.8 1.8 0 0 1 21.312 11Z" fill="#B07A33"/><path d="M2.688 14A1.8 1.8 0 0 0 4.3 15H19.7A1.8 1.8 0 0 0 21.312 14Z" fill="#B07A33"/><path d="M4.3 16H19.7A1.8 1.8 0 0 1 21.5 17.8V19.2A1.8 1.8 0 0 1 19.7 21H4.3A1.8 1.8 0 0 1 2.5 19.2V17.8A1.8 1.8 0 0 1 4.3 16ZM17.45 18.5A0.95 0.95 0 1 0 19.349999999999998 18.5A0.95 0.95 0 1 0 17.45 18.5Z" fill-rule="evenodd" fill="#D9A55A"/><path d="M2.688 17A1.8 1.8 0 0 1 4.3 16H19.7A1.8 1.8 0 0 1 21.312 17Z" fill="#B07A33"/><path d="M2.688 20A1.8 1.8 0 0 0 4.3 21H19.7A1.8 1.8 0 0 0 21.312 20Z" fill="#B07A33"/></svg><!-- /mark --></div></div>
+    <div id="root"><div class="splash" aria-hidden="true"><!-- mark --><svg viewBox="0 0 24 24" width="56" height="56"><g class="splash-lid"><path d="M3.5 11A7 7 0 0 1 17.5 11Z" class="splash-brand"/><path d="M16.9 5A1.6 1.6 0 1 0 20.1 5A1.6 1.6 0 1 0 16.9 5Z" class="splash-ink"/></g><path d="M2.5 12h19v4h-19ZM16 13.5h2.5v1h-2.5Z" fill-rule="evenodd" class="splash-ink"/><path d="M2.5 17h19v4h-19ZM16 18.5h2.5v1h-2.5Z" fill-rule="evenodd" class="splash-ink"/></svg><!-- /mark --></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

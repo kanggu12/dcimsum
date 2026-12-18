@@ -33,14 +33,17 @@ export function PowerDot({ state }: { state?: string }) {
 // PageHead is a page's title, a line of facts, and the page's actions on the right.
 export function PageHead({ title, facts, actions }: { title: ReactNode; facts?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-end gap-x-6 gap-y-3 pt-6 pb-4">
-      {/* The title takes the room left by the actions, but never less than 240 px: on a
-          narrow screen the actions go below it rather than squeezing it to a column. */}
-      <div className="min-w-0 flex-[1_1_240px]">
-        <h1>{title}</h1>
-        {facts && <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-ink-2">{facts}</div>}
+    <div className="pt-[21px] pb-4">
+      {/* 21 px over the row: the title's capitals then stand as far under the bar as the first
+          pane stands under their foot (26 px each). */}
+      {/* The title and the actions on one row, their middles on one line; the title takes the
+          room left by the actions, but never less than 240 px: on a narrow screen the actions
+          go below it rather than squeezing it to a column. The facts under both. */}
+      <div className="flex min-h-[30px] flex-wrap items-center gap-x-6 gap-y-3">
+        <h1 className="min-w-0 flex-[1_1_240px]">{title}</h1>
+        {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
+      {facts && <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-ink-2">{facts}</div>}
     </div>
   );
 }

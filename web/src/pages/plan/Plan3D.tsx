@@ -249,8 +249,8 @@ export function Plan3D({
                 ...(look?.gauge ? [`linear-gradient(to top, ${look.gaugeFill} 0 ${look.gauge * 100}%, transparent ${look.gauge * 100}%)`] : []),
               ].join(", "),
             }}
-            back="#1d1e21"
-            side="#232428"
+            back="#151515"
+            side="#1b1b1b"
             edge={clash ? "var(--bad-dot)" : "rgb(0 0 0 / 0.55)"}
             topStyle={{
               outline: picked ? "2px solid var(--page-accent)" : undefined,
@@ -471,7 +471,7 @@ export function Plan3D({
           {tags.map((g) => (
             <span
               key={g.key}
-              className={`absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-xs px-1.5 py-px leading-4 ${g.picked ? "bg-[var(--straw)] text-[#2a1c0a]" : g.rack ? "lid bg-[var(--panel)]" : "bg-[var(--panel-2)] text-ink-2"}`}
+              className={`absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-xs px-1.5 py-px leading-4 ${g.picked ? "bg-[var(--primary)] text-[var(--on-primary)]" : g.rack ? "lid bg-[var(--panel)]" : "bg-[var(--panel-2)] text-ink-2"}`}
               style={{ left: g.x, top: g.y }}
             >
               {/* A rack's name is an identifier, in mono; a unit's is words. */}

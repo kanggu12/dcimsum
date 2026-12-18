@@ -193,7 +193,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     {
       key: "status",
       label: t("device.status"),
-      width: "w-[150px]",
+      width: "sm:flex-[1_1_150px]",
       combo: (id) => (
         <Combo
           id={id}
@@ -206,16 +206,16 @@ export function Devices({ me }: { me: S["Me"] }) {
     {
       key: "kind",
       label: t("device.kind"),
-      width: "w-[140px]",
+      width: "sm:flex-[1_1_140px]",
       combo: (id) => <Combo id={id} value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as Kind | "", label: t("devices.any_kind") }, ...kinds.map((k) => ({ value: k as Kind | "", label: t(`kind.${k}`) }))]} />,
     },
     ...(roomOptions.length > 2
-      ? [{ key: "room", label: t("devices.filter.room"), width: "w-[160px]", combo: (id?: string) => <Combo id={id} value={room} onChange={(v) => update({ room: v })} options={roomOptions} /> }]
+      ? [{ key: "room", label: t("devices.filter.room"), width: "sm:flex-[1_1_160px]", combo: (id?: string) => <Combo id={id} value={room} onChange={(v) => update({ room: v })} options={roomOptions} /> }]
       : []),
     {
       key: "power",
       label: t("devices.col.power"),
-      width: "w-[130px]",
+      width: "sm:flex-[1_1_130px]",
       combo: (id) => (
         <Combo
           id={id}
@@ -233,7 +233,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     {
       key: "show",
       label: t("devices.filter.show"),
-      width: "w-[196px]",
+      width: "sm:flex-[1_1_196px]",
       combo: (id) => (
         <Combo
           id={id}
@@ -273,9 +273,10 @@ export function Devices({ me }: { me: S["Me"] }) {
       />
 
       {/* On a phone the search and one button that opens the filters in a sheet: as a grid of
-          combos the filters were 170 px of the first screen, over the list. */}
+          combos the filters were 170 px of the first screen, over the list. Wider, the search
+          and the filters grow to fill the row, so it ends where the list under it ends. */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 sm:w-[320px] sm:flex-none">
+        <div className="relative min-w-0 flex-1 sm:flex-[2_1_300px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           {/* The placeholder names what is searched; the icon says it is a search. With the
               verb it did not fit beside the filters button on a phone. */}
@@ -288,7 +289,7 @@ export function Devices({ me }: { me: S["Me"] }) {
           {chosen > 0 && <span className="text-ink-3">{chosen}</span>}
         </button>
         {filterBy.map((f) => (
-          <div key={f.key} className={`hidden sm:block ${f.width}`}>
+          <div key={f.key} className={`hidden min-w-0 sm:block ${f.width}`}>
             {f.combo()}
           </div>
         ))}

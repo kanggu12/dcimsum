@@ -32,6 +32,9 @@
 //             the foot of a pane stretched to its neighbours' height counts only when it is
 //             the tightest side; content set in the middle is held to its top and foot)
 //   row       panes on one row of unequal height
+//   align     panes on one row whose lines across (a rule or a box's edge over most of the
+//             pane's width) stand 1 to 40 px off each other, or whose headings 1 to 24 px off:
+//             two lines meant as one that missed
 //   hole      a grid of panes with empty cells on one side of its last row
 // It also returns facts compared across pictures afterwards: the height and side padding of
 // each kind of button (sizes), and the boxes that scroll sideways (scrolls).
@@ -836,6 +839,36 @@ export function measure() {
       if (row.length < 2) continue;
       const hs = row.map((c) => c.getBoundingClientRect().height);
       if (Math.max(...hs) - Math.min(...hs) > 1.5) add("row", path(parent), `panes on one row are ${hs.map((h) => Math.round(h)).join(", ")} px tall`, row[0].getBoundingClientRect().left, row[0].getBoundingClientRect().top);
+      // align: the lines across each pane (a rule, or a box's edge, over 60% of its width or
+      // more) and the top of its first heading, against the pane beside it. A line with one
+      // 1 to 40 px off it in the next pane is a line that was meant to run on and missed.
+      const across = (c) => {
+        const r = c.getBoundingClientRect();
+        return edges
+          .filter((x) => x.way === "h" && x.el !== c && c.contains(x.el) && Math.min(x.e, r.right) - Math.max(x.s, r.left) >= 0.6 * r.width)
+          .map((x) => x.a)
+          .filter((y) => y > r.top + 2 && y < r.bottom - 2);
+      };
+      const heading = (c) => {
+        const h = [...c.querySelectorAll("h1, h2, h3")].find((x) => shown(x));
+        return h ? h.getBoundingClientRect().top : null;
+      };
+      const side = [...row].sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+      for (let i = 0; i + 1 < side.length; i++) {
+        const [A, B] = [side[i], side[i + 1]];
+        const la = across(A);
+        const lb = across(B);
+        let worst = 0;
+        for (const y of la) {
+          const d = Math.min(...lb.map((z) => Math.abs(z - y)));
+          if (d > 1 && d <= 40) worst = Math.max(worst, d);
+        }
+        const ha = heading(A);
+        const hb = heading(B);
+        const hd = ha !== null && hb !== null ? Math.abs(ha - hb) : 0;
+        if (worst) add("align", `${path(A)} / ${path(B)}`, `a line across stands ${Math.round(worst)} px off the one beside it`, B.getBoundingClientRect().left, B.getBoundingClientRect().top);
+        else if (hd > 1 && hd <= 24) add("align", `${path(A)} / ${path(B)}`, `headings ${Math.round(hd)} px off each other`, B.getBoundingClientRect().left, B.getBoundingClientRect().top);
+      }
     }
     const s = cs(parent);
     if (s.display === "grid" || s.display === "inline-grid") {

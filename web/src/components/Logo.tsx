@@ -1,16 +1,15 @@
-// The mark: a bamboo steamer of two baskets under a domed lid. Each basket has a server's light,
-// so the steamer is also a rack of two units. The shapes are drawn once, by
+// The mark: a steamer as a composition of plain shapes in ink, as on a modern art poster: a half
+// disc for the lid, set off to the left, a dot for its knob thrown up to the right, and two bars
+// for the baskets, each with a server's light, so the steamer is also a rack of two units. The
+// shapes are drawn once, by
 // one script, for these pages and the README alike (logoArt.ts).
 import type { CSSProperties } from "react";
 import { markFull, markSmall, nameBox, nameLetters, type Shape } from "./logoArt";
 
-// Each shape's paint is a theme variable; the straw and its rims, slats and knob are the same in
-// both themes.
+// Each shape's paint is a theme variable: the mark's (the ink, white in the black bar) for all.
 const paints: Record<string, string> = {
-  straw: "var(--straw)",
-  rim: "var(--straw-rim)",
-  line: "var(--straw-line)",
-  knob: "var(--straw-rim)",
+  brand: "var(--brand)",
+  ink: "var(--brand)",
 };
 
 function Shape({ tag: Tag, attrs, paint }: Shape) {
@@ -32,8 +31,7 @@ function Shapes({ list }: { list: Shape[] }) {
   );
 }
 
-// Logo is the mark alone; below 40 px it is the small drawing, its rims and gaps a whole pixel
-// at 24. busy: work is running (a collection, an import), and the lid hops now and then.
+// Logo is the mark alone; below 40 px it is the small drawing, its gaps a whole pixel at 24. busy: work is running (a collection, an import), and the lid hops now and then.
 export function Logo({ size = 24, busy = false }: { size?: number; busy?: boolean }) {
   const big = size >= 40;
   return (
@@ -43,15 +41,15 @@ export function Logo({ size = 24, busy = false }: { size?: number; busy?: boolea
   );
 }
 
-// Wordmark is the mark with the name: "dcim" in ink and "sum" in the steamer's straw, set in
-// Unbounded and kept as outlines, so the pages carry no extra font for six letters.
+// Wordmark is the mark with the name, in ink, set in Unbounded 500 and kept as outlines, so the
+// pages carry no extra font for seven letters.
 export function Wordmark({ height = 40, style }: { height?: number; style?: CSSProperties }) {
   const w = nameBox.x + nameBox.width + 1;
   return (
     <svg height={height} width={(height * w) / nameBox.height} viewBox={`0 ${nameBox.top} ${w} ${nameBox.height}`} role="img" aria-label="dcimsum" className="logo flex-none" style={style}>
       <Shapes list={markFull} />
       {nameLetters.map((d, i) => (
-        <path key={i} d={d} fill={i >= 4 ? "var(--brand-ink)" : "var(--ink)"} />
+        <path key={i} d={d} fill="var(--brand)" />
       ))}
     </svg>
   );

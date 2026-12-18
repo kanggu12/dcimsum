@@ -23,15 +23,24 @@ function Card({ title, children, wide, foot, aside }: { title: ReactNode; childr
   const { t } = useT();
   return (
     <div className="flex min-h-dvh">
-      <div className="lid hidden w-[38%] max-w-[560px] flex-none flex-col justify-between bg-[var(--panel)] p-12 lg:flex">
+      <div className="lid relative hidden w-[38%] max-w-[560px] flex-none flex-col justify-between overflow-hidden bg-[var(--panel)] p-12 lg:flex">
+        {/* The mark's lid and knob, large, as a poster would set them: a half disc running off
+            the edge between the name and the line under it, lit softly, and the dot above. */}
+        <svg className="pointer-events-none absolute top-[34%] -right-[72px] h-[150px] w-[300px] overflow-visible" viewBox="0 0 300 150" aria-hidden="true">
+          <path d="M0 150A150 150 0 0 1 300 150Z" fill="var(--brand)" style={{ filter: "drop-shadow(0 0 36px rgb(255 255 255 / 0.1))" }} />
+          <circle cx="58" cy="-30" r="14" fill="var(--brand)" />
+        </svg>
         {/* The steamer is drawn 8 units into its box: pulled back by as much, so that its edge
-            and the words' stand on one line. */}
-        <div className="-ml-[7px]">
+            and the words' stand on one line; and 4 units down: pulled up by as much, so that its
+            top stands on the card's top line beside it. */}
+        <div className="relative -mt-[3.5px] -ml-[7px]">
           <Wordmark height={44} />
         </div>
-        <p className="max-w-[400px] font-display text-[30px] leading-[40px] font-semibold tracking-[-0.02em] text-balance">{t("login.tagline")}</p>
+        <p className="relative max-w-[400px] font-display text-[30px] leading-[40px] font-semibold tracking-[-0.02em] text-balance">{t("login.tagline")}</p>
       </div>
-      <div className="flex min-w-0 flex-1 items-start justify-center px-4 pt-[12vh] pb-10">
+      {/* The card's top on the same line as the name's top in the pane beside it (48 px down, as
+          the pane's own padding); on a phone, where there is no pane, lower. */}
+      <div className="flex min-w-0 flex-1 items-start justify-center px-4 pt-[12vh] pb-10 lg:pt-12">
         <div className={`w-full ${wide ? "max-w-[560px]" : "max-w-[380px]"}`}>
           <div className="mb-7 flex justify-center lg:hidden">
             <Wordmark height={40} />

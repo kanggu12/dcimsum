@@ -119,7 +119,7 @@ function MenuSheet({
 }
 
 // A row of a menu: a soft pill inside the card, lit under the pointer; the current page's in
-// the straw of the bar's own pill.
+// the white of the bar's own pill.
 function MenuRow({ children, onClick, checked, to, current }: { children: ReactNode; onClick?: () => void; checked?: boolean; to?: string; current?: boolean }) {
   const nav = useNavigate();
   return (
@@ -140,8 +140,8 @@ function MenuRow({ children, onClick, checked, to, current }: { children: ReactN
 const MenuTitle = ({ children }: { children: ReactNode }) => <div className="px-3.5 pt-2.5 pb-1 text-xs text-ink-3">{children}</div>;
 const MenuLine = () => <div className="mx-2 my-1.5 flex-none border-t border-line" />;
 
-// The lit stretch of the bar over the current page of the menu: a wash of straw from the bar's
-// top to its foot, with a straw line on the foot over the bar's own edge. It slides from page to
+// The lit stretch of the bar over the current page of the menu: a faint white wash from the bar's
+// top to its foot, with a white line on the foot over the bar's own edge. It slides from page to
 // page. It finds the menu as its own parent: the menu's ref is not set yet when this first
 // measures.
 function NavPill({ pathname }: { pathname: string }) {
@@ -163,7 +163,7 @@ function NavPill({ pathname }: { pathname: string }) {
     <span
       ref={pill}
       aria-hidden="true"
-      className="pointer-events-none absolute top-0 -bottom-px border-b-2 border-[var(--straw)] bg-[var(--brand-soft)]"
+      className="pointer-events-none absolute top-0 -bottom-px border-b-2 border-[var(--brand)] bg-[var(--brand-soft)]"
       style={box ? { left: box.left, width: box.width, transition: box.moved ? "left 420ms var(--glide), width 420ms var(--glide)" : "none" } : { display: "none" }}
     />
   );
@@ -208,7 +208,7 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
   };
 
   // A page of the menu, as tall as the bar, so its wash under the pointer meets the bar's edges;
-  // the current one in the straw, with the straw line under it (NavPill).
+  // the current one in white, with the white line under it (NavPill).
   const link = ({ isActive }: { isActive: boolean }) =>
     `relative flex h-12 items-center px-3 transition-colors duration-150 ${isActive ? "font-semibold text-[var(--brand-ink)]" : "text-ink-2 hover:bg-[var(--hover)] hover:text-ink"}`;
   // A button of the bar is as tall as the bar: its wash, when lit, meets the bar's edges.
@@ -234,6 +234,13 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
           <span className="truncate font-semibold tracking-tight xl:max-w-[180px]">{info?.name || "dcimsum"}</span>
           <span className="mono text-xs text-ink-3">{info?.version}</span>
         </NavLink>
+        {/* Live: the server's events reach the page. Lost, the bar says so below instead. */}
+        {online && (
+          <span className="hidden flex-none items-center gap-2 text-xs text-ink-2 sm:flex" title={t("nav.live.title")} data-toast-hide="wide">
+            <span className="live" />
+            {t("nav.live")}
+          </span>
+        )}
 
         <nav className="relative hidden h-12 items-center xl:flex" data-toast-hide="wide">
           <NavPill pathname={pathname} />
