@@ -1,5 +1,8 @@
 // A device whose last collection had no credential, and a rule made since that gives it one:
-// the device's page does not offer a rule any more.
+// the device's page does not offer a rule any more, and a rule aimed at the device opens with a
+// priority that wins over the rules that match it now, with its credential chosen also when
+// the list of credentials comes after the device. A rule aimed at a device that is not there
+// does not open as a rule for every device.
 import { DatabaseSync } from "node:sqlite";
 import { device, sleep } from "./lib.mjs";
 
@@ -34,5 +37,35 @@ export default async function (t) {
       offer === 0 && credLine.includes("ops key"),
       `"Add rule" links ${offer}; panel "${credLine.replace(/\n/g, " | ")}"`,
     );
+  });
+
+  await t.step("rule aimed at the device", async () => {
+    const { page } = await t.open("admin", "/");
+    await page.locator("main h1").first().waitFor();
+    // The credentials come after the device, as on a slow line.
+    await page.route("**/api/v1/credentials", async (route) => {
+      await sleep(1200);
+      await route.continue();
+    });
+    await page.goto(`${t.base}/access/rules?new=1&device=${d.id}&purpose=ssh`);
+    const sheet = page.locator("aside[role=dialog]");
+    await sheet.waitFor();
+    await sleep(1800);
+    const priority = await sheet.getByLabel("Priority").inputValue();
+    const chosen = await sheet.getByLabel("Credential").innerText();
+    await t.check(
+      "rules: a rule aimed at a device wins over the rules that match it now, its credential chosen",
+      priority === "6" && chosen.includes("ops key"),
+      `priority "${priority}", credential "${chosen}"`,
+    );
+  });
+
+  await t.step("rule aimed at a device that is not there", async () => {
+    const { page } = await t.open("admin", "/access/rules?new=1&device=99999&purpose=ssh");
+    const sheet = page.locator("aside[role=dialog]");
+    await sheet.waitFor();
+    await sleep(500);
+    const applies = await sheet.getByLabel("Applies to").innerText();
+    await t.check("rules: a rule aimed at a device that is not there does not open for every device", applies !== "Every device", `applies "${applies}"`);
   });
 }

@@ -42,11 +42,25 @@ export function Rules({
   const [editing, setEditing] = useState<Rule | null>(null);
   const admin = can(me, "admin");
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
+  const items = list.data?.items ?? [];
   const aimed = useQuery({
     queryKey: ["device", aim?.device ?? 0],
     queryFn: () => call(api.GET("/devices/{id}", { params: { path: { id: aim!.device } } })),
     enabled: adding && !!aim,
   });
+  // Which rule gives the aimed device a credential now: the new rule starts one priority over
+  // it, so that it wins. Started at 0, a rule made from a device's page lost to a broader rule
+  // that already matched, and changed nothing.
+  const aimedCreds = useQuery({
+    queryKey: ["device-credentials", aim?.device ?? 0],
+    queryFn: () => call(api.GET("/devices/{id}/credentials", { params: { path: { id: aim!.device } } })),
+    enabled: adding && !!aim,
+  });
+  // The credentials, read here too (the page has them under this key) to know when they are in:
+  // a form aimed at a device opened before them had no credential chosen, and kept none.
+  const credsQ = useQuery({ queryKey: ["credentials"], queryFn: () => call(api.GET("/credentials")), enabled: adding && !!aim });
+  const winning = aim && aimedCreds.data?.items.find((c) => c.purpose === aim.purpose && c.via === "rule");
+  const beat = winning ? (items.find((r) => r.id === winning.rule_id)?.priority ?? 0) + 1 : 0;
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
   const names = {
     role: new Map((roles.data?.items ?? []).map((r) => [String(r.id), r.name])),
@@ -54,7 +68,6 @@ export function Rules({
   };
   // The server sends them by purpose and then the order they are tried in; the number is the
   // place within the purpose.
-  const items = list.data?.items ?? [];
   const order = new Map<number, number>();
   for (const p of purposes) items.filter((r) => r.purpose === p).forEach((r, i) => order.set(r.id, i + 1));
   if (list.error) return <ErrorNote error={list.error} retry={() => list.refetch()} />;
@@ -106,11 +119,14 @@ export function Rules({
           )}
         </div>
       </div>
-      {/* A new rule for a device waits for the device's name, so that it opens filled in. */}
-      {(editing || (adding && (!aim || !aimed.isPending))) && (
+      {/* A new rule for a device waits for the device's name, which rule gives it a credential
+          now, the rules and the credentials, so that it opens filled in. A device that is not
+          there opens a rule for a name still to be typed: opened as a rule for every device, one
+          press gave the credential to all of them. */}
+      {(editing || (adding && (!aim || (!aimed.isPending && !aimedCreds.isPending && !credsQ.isPending && !!list.data)))) && (
         <RuleForm
           rule={editing ?? undefined}
-          aim={!editing && aim && aimed.data ? { purpose: aim.purpose, name: aimed.data.name } : undefined}
+          aim={!editing && aim ? { purpose: aim.purpose, name: aimed.data?.name ?? "", priority: beat } : undefined}
           creds={creds}
           roles={roles.data?.items ?? []}
           rooms={rooms.data?.items ?? []}
@@ -157,7 +173,7 @@ function RuleForm({
   onClose,
 }: {
   rule?: Rule;
-  aim?: { purpose: "ssh" | "bmc"; name: string };
+  aim?: { purpose: "ssh" | "bmc"; name: string; priority: number };
   creds: S["Credential"][];
   roles: S["DeviceRole"][];
   rooms: S["Room"][];
@@ -171,7 +187,7 @@ function RuleForm({
       // Aimed at one device: its name as the pattern, and the one credential that fits when
       // there is only one.
       const fit = creds.filter((c) => kindsFor[aim.purpose].includes(c.kind));
-      return { purpose: aim.purpose, match: "name_glob", value: globQuote(aim.name), credential_id: fit.length === 1 ? fit[0]!.id : 0, priority: 0 };
+      return { purpose: aim.purpose, match: "name_glob", value: globQuote(aim.name), credential_id: fit.length === 1 ? fit[0]!.id : 0, priority: aim.priority };
     }
     return ruleShape(rule);
     // eslint-disable-next-line react-hooks/exhaustive-deps
