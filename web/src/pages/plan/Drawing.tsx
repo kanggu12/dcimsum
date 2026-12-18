@@ -25,8 +25,6 @@ const css = `
 .pl-item:hover .pl-body { stroke: var(--page-accent); }
 .pl-draw .pl-item:hover:not(.pl-sel) .pl-body { stroke: var(--ink-3); }
 .pl-sel .pl-body, .pl-sel:hover .pl-body { stroke: var(--page-accent); stroke-width: 3; }
-.pl-clash .pl-body { stroke: var(--bad-dot); stroke-width: 1.5; }
-.pl-sel.pl-clash .pl-body { stroke: var(--page-accent); }
 .pl-hit { fill: transparent; stroke: transparent; stroke-width: 10; }
 `;
 
@@ -67,7 +65,7 @@ export function Drawing({
   posOf: (i: Item) => Pos;
   looks: Map<number, Look>;
   selected: Set<string>;
-  clashes: Set<string>;
+  clashes: ReadonlyMap<string, readonly string[]>;
   editing: boolean;
   // drawing is whether a tool is in hand: the pointer then draws wherever it is.
   drawing: boolean;
@@ -159,7 +157,7 @@ const Sheet = memo(function Sheet({
   posOf: (i: Item) => Pos;
   looks: Map<number, Look>;
   selected: Set<string>;
-  clashes: Set<string>;
+  clashes: ReadonlyMap<string, readonly string[]>;
   editing: boolean;
 }) {
   const { t } = useT();
@@ -239,6 +237,7 @@ const Sheet = memo(function Sheet({
         return (
           <g key={String(up)}>
             {layer.map(shape)}
+            {up && shared()}
             <g style={{ pointerEvents: "none" }}>{layer.map(label)}</g>
           </g>
         );
@@ -260,6 +259,35 @@ const Sheet = memo(function Sheet({
     </>
   );
 
+  // shared is the floor that two things stand on at once, hatched in red over both: an outline
+  // alone looked like that of a rack with a failed device.
+  function shared() {
+    if (!clashes.size) return null;
+    const at = new Map(items.map((i) => [i.key, i]));
+    return (
+      <g data-overlaps="" style={{ pointerEvents: "none" }}>
+        <defs>
+          <pattern id="pl-overlap" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="6" height="6" style={{ fill: "color-mix(in oklab, var(--bad-dot) 22%, transparent)" }} />
+            <rect width="2" height="6" style={{ fill: "var(--bad-dot)" }} />
+          </pattern>
+        </defs>
+        {[...clashes].flatMap(([key, others]) =>
+          others.flatMap((other) => {
+            const [a, b] = [at.get(key), at.get(other)];
+            // Each two once.
+            if (key > other || !a || !b) return [];
+            const [A, B] = [footprint(posOf(a), a.size), footprint(posOf(b), b.size)];
+            const [x0, y0] = [Math.max(A.x, B.x), Math.max(A.y, B.y)];
+            const [x1, y1] = [Math.min(A.x + A.w, B.x + B.w), Math.min(A.y + A.d, B.y + B.d)];
+            // A sliver of a few millimetres is still to be seen.
+            return [<rect key={`${key} ${other}`} x={X(x0)} y={Y(y0)} width={Math.max(2, X(x1 - x0))} height={Math.max(2, Y(y1 - y0))} style={{ fill: "url(#pl-overlap)", stroke: "var(--bad-dot)" }} />];
+          }),
+        )}
+      </g>
+    );
+  }
+
   // shape is one thing on the floor.
   function shape(i: Item) {
     const p = posOf(i);
@@ -270,7 +298,7 @@ const Sheet = memo(function Sheet({
     const cx = rx + rw / 2;
     const cy = ry + rh / 2;
     const turn = p.rotation ? `rotate(${p.rotation} ${cx} ${cy})` : undefined;
-    const cls = `pl-item ${selected.has(i.key) ? "pl-sel" : ""} ${clashes.has(i.key) ? "pl-clash" : ""}`;
+    const cls = `pl-item ${selected.has(i.key) ? "pl-sel" : ""}`;
     if (i.rack) {
       const look = looks.get(i.id);
       const thick = Math.min(3, Math.max(1.5, Math.min(rw, rh) / 10));

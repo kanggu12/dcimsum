@@ -71,6 +71,7 @@ export function SidePanel({
   changes,
   gone,
   same,
+  over,
   saving,
   acts,
   tool,
@@ -96,6 +97,9 @@ export function SidePanel({
   gone: string[];
   // same is the racks that share their name with another: the server takes a name once.
   same: Item[];
+  // over is what stands where something else does: what is in the way of the one thing picked, or
+  // those of the many picked, or of the whole plan with nothing picked, that stand on another.
+  over: Item[];
   saving: boolean;
   acts: Acts;
   // tool is the tool in hand and what it can be set to; it takes the panel while it is.
@@ -221,20 +225,8 @@ export function SidePanel({
             </button>
           </div>
           {same.length > 0 && (
-            <div className="mt-2 flex items-start gap-2 pb-0.5 text-bad" role="alert">
-              <span className="dot dot-bad mt-1.5" />
-              <span className="min-w-0">
-                {t("plan.same_name")}{" "}
-                {same.slice(0, 8).map((i, n) => (
-                  <span key={i.key}>
-                    {n > 0 && ", "}
-                    <button className="mono underline underline-offset-2" onClick={() => onPick(i.key)}>
-                      {i.rack!.name}
-                    </button>
-                  </span>
-                ))}
-                {same.length > 8 && ` ${t("plan.picked.more", { n: same.length - 8 })}`}
-              </span>
+            <div className="mt-2 pb-0.5" role="alert">
+              <Trouble says={t("plan.same_name")} items={same} onPick={onPick} />
             </div>
           )}
         </div>
@@ -250,11 +242,38 @@ export function SidePanel({
           </button>
         )}
       </header>
+      {over.length > 0 && !tool && (
+        <div className="px-5 pb-4">
+          <Trouble says={t(one ? "plan.overlaps" : "plan.overlapping")} items={over} onPick={onPick} />
+        </div>
+      )}
       {/* Nothing in it can be changed while the plan is being saved, as on the drawing. */}
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5" inert={saving}>
         {body}
       </div>
     </aside>
+  );
+}
+
+// Trouble says what is wrong on the plan and names the things it is about, each to be picked.
+function Trouble({ says, items, onPick }: { says: string; items: Item[]; onPick: (key: string) => void }) {
+  const { t } = useT();
+  return (
+    <div className="flex items-start gap-2 text-bad">
+      <span className="dot dot-bad mt-1.5" />
+      <span className="min-w-0">
+        {says}{" "}
+        {items.slice(0, 8).map((i, n) => (
+          <span key={i.key}>
+            {n > 0 && ", "}
+            <button className="mono underline underline-offset-2" onClick={() => onPick(i.key)}>
+              {nameOf(i, t)}
+            </button>
+          </span>
+        ))}
+        {items.length > 8 && ` ${t("plan.picked.more", { n: items.length - 8 })}`}
+      </span>
+    </div>
   );
 }
 

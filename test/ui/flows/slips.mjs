@@ -180,6 +180,26 @@ export default async function (t) {
     await t.check("slips: a place typed far off can still be saved", (await h.racks()).some((x) => x.x_mm > 1_000_000));
   });
 
+  await t.step("one on another", async () => {
+    const h = await hall(["A01", "A02", "A03"]);
+    const shared = h.page.locator("[data-overlaps] > rect");
+    const says = h.panel.getByText("Stands on the same floor as");
+    await t.check("slips: nothing is hatched while each stands on its own floor", (await shared.count()) === 0);
+    await h.hold(mid(0), mid(1));
+    const during = await shared.count();
+    await h.page.mouse.up();
+    await sleep(120);
+    const named = (await says.locator("..").innerText()).replace(/\s+/g, " ");
+    await t.check("slips: a rack put on another hatches the floor they share, and says which one", during === 1 && (await shared.count()) === 1 && named.includes("A02") && !named.includes("A03"), named);
+    // The one in the way is picked by its name, and moved aside.
+    await h.panel.getByRole("button", { name: "A02" }).click();
+    await h.page.keyboard.press("Escape");
+    const all = (await h.panel.getByText("Standing on something else:").locator("..").innerText()).replace(/\s+/g, " ");
+    await h.page.keyboard.press("Control+z");
+    await sleep(120);
+    await t.check("slips: with nothing picked all of them are named, until they stand apart", all.includes("A01") && all.includes("A02") && (await shared.count()) === 0 && (await h.page.getByText("Standing on something else:").count()) === 0, all);
+  });
+
   await t.step("touches", async () => {
     const h = await hall(["A01"]);
     const cdp = await h.ctx.newCDPSession(h.page);

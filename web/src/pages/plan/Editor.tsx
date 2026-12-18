@@ -535,12 +535,14 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   };
   const copySelection = () => layDown(picked.map(asAdded), null);
 
-  // Racks that stand on another rack or on a solid floor object are outlined in red.
+  // What stands where something else does, with the keys of what is in its way: a rack on another
+  // one or on a solid floor object. The drawing hatches the floor they share, the panel names them.
   const clashes = useMemo(() => {
     // From left to right, each against those that begin before it ends: in a hall of thousands
     // every one against every other took a second at each move.
     const firm = boxes.filter((x) => solid(x.i)).sort((a, b) => a.b.x - b.b.x);
-    const out = new Set<string>();
+    const out = new Map<string, string[]>();
+    const meets = (key: string, other: string) => out.set(key, [...(out.get(key) ?? []), other].slice(0, 50));
     for (let a = 0; a < firm.length; a++) {
       const A = firm[a]!;
       for (let b = a + 1; b < firm.length; b++) {
@@ -548,13 +550,24 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         if (B.b.x >= A.b.x + A.b.w) break;
         if (!A.i.rack && !B.i.rack) continue;
         if (overlaps(A.b, B.b)) {
-          if (A.i.rack) out.add(A.i.key);
-          if (B.i.rack) out.add(B.i.key);
+          meets(A.i.key, B.i.key);
+          meets(B.i.key, A.i.key);
         }
       }
     }
     return out;
   }, [boxes]);
+  // What the panel says of it: for the one thing picked what is in its way, and otherwise which of
+  // those picked, or of all with none picked, stand on something.
+  const over = useMemo(() => {
+    if (picked.length === 1) return (clashes.get(picked[0]!.key) ?? []).flatMap((k) => byKey.get(k) ?? []);
+    return clashes.size ? (picked.length ? picked : items).filter((i) => clashes.has(i.key)) : [];
+  }, [clashes, picked, items, byKey]);
+  // The names of what the drawing takes off the plan.
+  const goneNames = useMemo(() => {
+    const names = new Map([...racks.map((r) => [keyFor("rack", r.id), r.name] as const), ...objects.map((o) => [keyFor("room_object", o.id), o.label || t(`plan.obj.${o.kind}`)] as const)]);
+    return Object.keys(draft.gone).map((k) => names.get(k) ?? k);
+  }, [draft.gone, racks, objects, t]);
   // The racks as drawn, and those of them that share a name.
   const racksNow = useMemo(() => items.flatMap((i) => (i.rack ? [i.rack] : [])), [items]);
   const sameName = useMemo(() => {
@@ -1777,12 +1790,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           devices={devices}
           count={count}
           changes={items.filter((i) => isNew(i) || draft.edits[i.key])}
-          gone={Object.keys(draft.gone).map((k) => {
-            const r = racks.find((x) => keyFor("rack", x.id) === k);
-            const o = objects.find((x) => keyFor("room_object", x.id) === k);
-            return r ? r.name : o ? o.label || t(`plan.obj.${o.kind}`) : k;
-          })}
+          gone={goneNames}
           same={sameName}
+          over={over}
           saving={saving}
           acts={acts}
           tool={

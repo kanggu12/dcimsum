@@ -132,7 +132,7 @@ export function Plan3D({
   posOf: (i: Item) => Pos;
   looks: Map<number, Look>;
   selected: Set<string>;
-  clashes: Set<string>;
+  clashes: ReadonlyMap<string, readonly string[]>;
   width: number;
   height: number;
   // What the toolbar above and the legend, strip or a phone's panel below take of the frame: the
