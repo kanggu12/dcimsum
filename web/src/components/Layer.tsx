@@ -1,7 +1,7 @@
 // Layers that float over the page: the side sheet, the dialog and the toasts. They are put at
 // the end of <body>, so that no sticky bar or clipped pane can trap them under a scrim.
 import { X } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../i18n";
 import { ProblemLine } from "./Bits";
@@ -29,6 +29,52 @@ export function useEscape(fn: () => void, active = true) {
   }, [active]);
 }
 
+// useFocusLayer keeps the keyboard in an open layer: it starts inside (on a field the layer
+// focuses itself, or on the layer), Tab and Shift+Tab go round inside it, and when the layer
+// closes the keyboard goes back to what had it before, often the row or button that opened it.
+// Without it Tab walked out to the page under the shade, and Escape left the keyboard on <body>.
+function useFocusLayer(panel: React.RefObject<HTMLElement | null>) {
+  // What had the keyboard is read while rendering: by the time an effect runs, a field of the
+  // layer with autoFocus has taken it already.
+  const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
+  useEffect(() => {
+    // Only when nothing inside has it: taking it always moved it off the field a form had just
+    // focused, so the first keys typed went nowhere.
+    if (panel.current && !panel.current.contains(document.activeElement)) panel.current.focus({ preventScroll: true });
+    return () => {
+      // Back to the opener if it is still on the page; a sheet that replaced another one has an
+      // opener that is gone, and the browser's own choice is as good as any then.
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [panel, opener]);
+  // onKeyDown goes on the layer's element: Tab from its last stop goes to its first, Shift+Tab
+  // from its first (or from the layer itself) to its last.
+  return (e: React.KeyboardEvent) => {
+    const box = panel.current;
+    if (e.key !== "Tab" || !box || !box.contains(e.target as Node)) return;
+    // A layer opened from this one (a dialog over a sheet) is in the sheet's React tree, so its
+    // keys come here too; it keeps its own keyboard.
+    e.stopPropagation();
+    const stops = [...box.querySelectorAll<HTMLElement>(focusable)].filter((el) => el.offsetParent !== null || el === document.activeElement);
+    if (!stops.length) {
+      e.preventDefault();
+      return;
+    }
+    const first = stops[0]!;
+    const last = stops[stops.length - 1]!;
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === box)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+}
+
+// What Tab stops on: what a person can press or type in, and nothing turned off or taken out.
+const focusable = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 // Sheet is a pane docked to the right edge of the window, under the header bar, for a form or
 // a summary next to the list it came from. It is read, so it is opaque.
 export function Sheet({
@@ -48,11 +94,10 @@ export function Sheet({
 }) {
   const { t } = useT();
   useEscape(onClose);
-  const panel = useRef<HTMLDivElement>(null);
-  // The sheet takes the focus when it opens, so that the keyboard works in it at once.
-  useEffect(() => {
-    panel.current?.focus();
-  }, []);
+  const panel = useRef<HTMLElement>(null);
+  const onKeyDown = useFocusLayer(panel);
+  // The title names the sheet for a screen reader, as it does for the eye.
+  const titleId = useId();
   return createPortal(
     <>
       <div className="fixed inset-x-0 top-12 bottom-0 z-40 bg-[var(--scrim)] [animation:fade-in_150ms]" onClick={onClose} />
@@ -61,12 +106,16 @@ export function Sheet({
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={titleId}
+        onKeyDown={onKeyDown}
         className="fixed top-12 right-0 bottom-0 z-50 flex flex-col border-l border-line bg-panel outline-none [animation:sheet-in_180ms_ease-out]"
         style={{ width: `min(${width}px, 100vw)`, boxShadow: "var(--shadow)" }}
       >
         <header className="flex items-start gap-3 px-5 pt-4 pb-3">
           <div className="min-w-0 flex-1">
-            <h2 className="truncate">{title}</h2>
+            <h2 id={titleId} className="truncate">
+              {title}
+            </h2>
             {subtitle && <div className="mt-0.5 text-ink-3">{subtitle}</div>}
           </div>
           <button className="btn btn-quiet btn-icon -mr-2" onClick={onClose} aria-label={t("action.close")} title={t("action.close")}>
@@ -97,19 +146,26 @@ export function Dialog({
   keep?: boolean;
 }) {
   useEscape(onClose);
+  const panel = useRef<HTMLDivElement>(null);
+  const onKeyDown = useFocusLayer(panel);
+  const titleId = useId();
   return createPortal(
     <div className="fixed inset-0 z-[60] grid place-items-center bg-[var(--scrim)] p-4 [animation:fade-in_120ms]" onMouseDown={keep ? undefined : onClose}>
       <div
+        ref={panel}
+        tabIndex={-1}
         role="alertdialog"
         aria-modal="true"
-        className="panel w-full max-w-[440px] [animation:pop-in_150ms_ease-out]"
+        aria-labelledby={titleId}
+        onKeyDown={onKeyDown}
+        className="panel w-full max-w-[440px] outline-none [animation:pop-in_150ms_ease-out]"
         style={{ boxShadow: "var(--shadow)" }}
         onMouseDown={(e) => e.stopPropagation()}
       >
         {/* One padding all round, 20 px: the title's capitals, the buttons' foot and both sides.
             A dialog is short; its buttons need no band of their own under a rule. */}
         <div className="px-5 pt-[15px] pb-5">
-          <h2>{title}</h2>
+          <h2 id={titleId}>{title}</h2>
           {children && <div className="mt-2 text-ink-2">{children}</div>}
         </div>
         <div className="flex justify-end gap-2 px-5 pb-5">{actions}</div>
