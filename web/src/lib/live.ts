@@ -153,6 +153,9 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
     es.onerror = () => {
       es?.close();
       onConnection(false);
+      // A stream fails the same way when the server is gone and when the person has signed out in
+      // another tab: asking who is signed in tells the two apart, and shows the sign-in page.
+      qc.invalidateQueries({ queryKey: ["me"] });
       // Back off up to 30 s, so a stopped server is not asked every second.
       retry = setTimeout(connect, wait);
       wait = Math.min(30_000, wait * 2);

@@ -76,7 +76,9 @@ export function App() {
   useTheme(theme);
 
   let body;
-  if (info.error || me.error) {
+  // An answer that fails while the app is open leaves it open, with what is being written in it: the
+  // connection notice says the rest.
+  if ((info.error && !info.data) || (me.error && me.data === undefined)) {
     body = (
       <div className="mx-auto max-w-[480px] px-4 pt-24">
         <ErrorNote error={info.error || me.error} retry={() => (info.refetch(), me.refetch())} />
