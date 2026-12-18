@@ -201,6 +201,9 @@ export function DeviceForm({
   // A problem of no field is said at the top; so are the fields the form has no place for.
   const general = err && !err.problem.fields?.length && err.code !== "version_conflict" ? err : null;
   const others = err && err.problem.fields?.length ? stray() : [];
+  // What is in the way (the devices in those units) is named at the top, as links: under the
+  // field there is room for its words only, and the names were not shown at all.
+  const inWay = !!err?.problem.fields?.length && !!err.problem.blockers?.length;
 
   return (
     <Sheet
@@ -225,7 +228,7 @@ export function DeviceForm({
           <ErrorNote error={general} />
         </div>
       )}
-      {err && others.length > 0 && <FieldsNote error={err} stray={others} />}
+      {err && (others.length > 0 || inWay) && <FieldsNote error={err} stray={others} />}
       <Section title={t("device.section.identity")}>
         <Field label={t("device.name")} error={fe("name")} className="col-span-2">
           {(id) => <input id={id} className="field" autoFocus={!device} value={f.name} onChange={text("name")} aria-invalid={!!fe("name")} />}
