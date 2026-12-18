@@ -10,7 +10,8 @@ import { useT } from "../i18n";
 import { plateRect, type Face, type Plate, type RackFit } from "../lib/rackfit";
 import { PowerDot, StatusDot } from "./Bits";
 
-type Drag = { id: number; startY: number; du: number; moved: boolean };
+// grab is which unit of the plate the pointer holds, counted down from its top unit.
+type Drag = { id: number; startY: number; grab: number; du: number; moved: boolean };
 
 export function Elevation({
   height,
@@ -48,6 +49,8 @@ export function Elevation({
   const [drag, setDrag] = useState<Drag | null>(null);
   const [hover, setHover] = useState<number | null>(null);
   const dragRef = useRef<Drag | null>(null);
+  // The units, for where the pointer is in them.
+  const rails = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState<Set<number>>(new Set());
   const plates = fit[face];
   const free = fit.free[face];
@@ -82,13 +85,24 @@ export function Elevation({
   // yOf is the top of unit u's row; a device that runs over the top of the rack goes on up.
   const yOf = (u: number) => (u > height ? -(u - height) * uh : rows.y[Math.max(1, u)]!);
   const folded = (u: number) => runs.some((r) => u <= r.top && u >= r.bottom);
+  // unitAt is the unit whose row is at y pixels from the top of the units: in a folded run, the
+  // run's top unit. Above the rack it counts on up, below it on down, for the clamp to stop.
+  const unitAt = (y: number) => {
+    if (y < 0) return height + Math.ceil(-y / uh);
+    for (let u = height; u >= 1; u--) if (y < rows.y[u]! + uh) return u;
+    return -Math.floor((y - rows.h) / uh);
+  };
+  // pointerY is where the pointer is, from the top of the units.
+  const pointerY = (e: ReactPointerEvent) => e.clientY - (rails.current?.getBoundingClientRect().top ?? 0);
   const h = rows.h;
   // Unit numbers on every unit when there is room, else every fifth.
   const every = uh >= 13 ? 1 : 5;
 
   const down = (e: ReactPointerEvent, p: Plate) => {
     if (compact || e.button !== 0) return;
-    const d: Drag = { id: p.id, startY: e.clientY, du: 0, moved: false };
+    // A plate's own units are never folded, so the row under the pointer is one of them.
+    const grab = Math.max(0, Math.min(p.top - p.bottom, p.top - unitAt(pointerY(e))));
+    const d: Drag = { id: p.id, startY: e.clientY, grab, du: 0, moved: false };
     dragRef.current = d;
     setDrag(d);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -99,9 +113,17 @@ export function Elevation({
     const dy = e.clientY - d.startY;
     // A few pixels of wobble on a click is not a move.
     const moved = d.moved || Math.abs(dy) > 4;
-    // Down the screen is down the rack: lower units.
-    let du = Math.round(-dy / uh);
+    // The unit under the pointer, read off the rows as they are drawn, and the plate held by the
+    // same unit as when it was picked up. Counting pixels as units moved the plate half as far as
+    // the pointer once a folded run (one row for many units) was between them, and dropped it
+    // where it had not been drawn.
+    let du = unitAt(pointerY(e)) + d.grab - p.top;
     du = Math.max(1 - p.bottom, Math.min(height - p.top, du));
+    // A folded run the plate would cover opens, so that what it lands on is drawn as units: the
+    // plate drawn over a folded row hid the row and said nothing of the units under it. The rows
+    // above an opened run stay where they are, so the pointer stays on the unit it was over.
+    const opening = runs.filter((r) => r.bottom <= p.top + du && r.top >= p.bottom + du);
+    if (moved && opening.length) setOpened((o) => new Set([...o, ...opening.map((r) => r.bottom)]));
     if (du !== d.du || moved !== d.moved) {
       const next = { ...d, du, moved };
       dragRef.current = next;
@@ -147,6 +169,7 @@ export function Elevation({
       >
         {/* The rails: a strip each side, as on a real frame; between them the units. */}
         <div
+          ref={rails}
           className="relative mx-[6px] border-x border-line"
           style={{
             height: h,
