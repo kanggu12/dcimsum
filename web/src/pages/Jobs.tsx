@@ -13,6 +13,7 @@ import { JobProgress, JobState, jobEnded, realFailed, useJobKind } from "../comp
 import { Confirm, useToast } from "../components/Layer";
 import { formatTime, useT } from "../i18n";
 import { duration, humanize, isData } from "../lib/facts";
+import { olderThan, shownOf } from "../lib/pages";
 import { idOf, notThere } from "../lib/route";
 import { Outcome, Pairs, Section, useErrorText } from "./device/parts";
 
@@ -59,11 +60,12 @@ function JobList({ me }: { me: S["Me"] }) {
   // log pages; events about jobs fetch the list again, so progress moves without a reload.
   const jobs = useInfiniteQuery({
     queryKey: ["jobs", { limit: PAGE }],
-    queryFn: ({ pageParam }) => call(api.GET("/jobs", { params: { query: { limit: PAGE, before: pageParam || undefined } } })),
+    // One more than a page shows, to know whether there is an older page (lib/pages.ts).
+    queryFn: ({ pageParam }) => call(api.GET("/jobs", { params: { query: { limit: PAGE + 1, before: pageParam || undefined } } })),
     initialPageParam: 0,
-    getNextPageParam: (last) => (last.items.length === PAGE ? last.items.at(-1)?.id : undefined),
+    getNextPageParam: (last) => olderThan(last.items, PAGE),
   });
-  const items = useMemo(() => jobs.data?.pages.flatMap((p) => p.items) ?? [], [jobs.data]);
+  const items = useMemo(() => jobs.data?.pages.flatMap((p) => shownOf(p.items, PAGE)) ?? [], [jobs.data]);
   const running = items.filter((j) => !jobEnded(j.state)).length;
   // Devices held back for an admin to confirm their connection are counted in a column of their
   // own, there only when some job has any.

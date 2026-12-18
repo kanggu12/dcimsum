@@ -10,6 +10,7 @@ import { Empty, ErrorNote, PageHead, entityHref } from "../components/Bits";
 import { Combo, Toggle } from "../components/Fields";
 import { Sheet } from "../components/Layer";
 import { formatTime, useT } from "../i18n";
+import { olderThan, shownOf } from "../lib/pages";
 
 const LIMIT = 100;
 const entities = [
@@ -73,16 +74,17 @@ export default function Audit(_: { me: S["Me"] }) {
               // The window is counted back from when the page asks, so a refresh moves it along.
               since: period ? new Date(Date.now() - periods[period]).toISOString() : undefined,
               before: pageParam || undefined,
-              limit: LIMIT,
+              // One more than a page shows, to know whether there is an older page.
+              limit: LIMIT + 1,
             },
           },
         }),
       ),
     initialPageParam: 0,
-    getNextPageParam: (last) => (last.items.length === LIMIT ? last.items.at(-1)?.id : undefined),
+    getNextPageParam: (last) => olderThan(last.items, LIMIT),
     placeholderData: keepPreviousData,
   });
-  const items = useMemo(() => log.data?.pages.flatMap((p) => p.items) ?? [], [log.data]);
+  const items = useMemo(() => log.data?.pages.flatMap((p) => shownOf(p.items, LIMIT)) ?? [], [log.data]);
   const filtered = !!(user || entity || period);
 
   return (

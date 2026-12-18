@@ -1,6 +1,7 @@
 // Pages opened from an address: a page past the end of the list, ids that are not there or are
-// not ids at all, and the list's search after the menu link.
-import { device, place, sleep } from "./lib.mjs";
+// not ids at all, and the list's search after the menu link. The job list a page at a time.
+import { DatabaseSync } from "node:sqlite";
+import { device, place, sleep, waitFor } from "./lib.mjs";
 
 export default async function (t) {
   const { api } = t;
@@ -49,5 +50,30 @@ export default async function (t) {
     await dlg.locator("input").fill("ends-in-space ");
     await t.check("confirm: the exact name with its space turns the delete button on", await dlg.getByRole("button", { name: "Delete" }).isEnabled());
     await page.keyboard.press("Escape");
+  });
+
+  // Exactly two pages of jobs, written as finished collections would leave them.
+  await t.step("jobs", async () => {
+    const me = (await api.get("/auth/me")).user;
+    const db = new DatabaseSync(`/w/data/${t.area}/dcimsum.db`);
+    db.exec("PRAGMA busy_timeout = 10000");
+    db.exec("BEGIN IMMEDIATE");
+    const ins = db.prepare("INSERT INTO jobs (kind, state, created_by, actor, created_at, started_at, finished_at, total, done, failed, params, summary) VALUES ('collect', 'done', ?, ?, ?, ?, ?, 1, 1, 0, '{}', '{}')");
+    const now = Date.now();
+    for (let i = 0; i < 200; i++) {
+      const when = now - (200 - i) * 60_000;
+      ins.run(me.id, me.username, when, when, when + 1000);
+    }
+    db.exec("COMMIT");
+    db.close();
+    await page.goto(t.base + "/jobs");
+    await page.locator("main table").waitFor();
+    const rows = page.locator("main tbody tr");
+    const older = page.getByRole("button", { name: "Show older" });
+    await older.click();
+    await waitFor(async () => (await rows.count()) === 200, 5000);
+    await sleep(300);
+    const left = await older.count();
+    await t.check("jobs: after the last full page there is no 'Show older'", (await rows.count()) === 200 && left === 0, `${await rows.count()} rows, 'Show older' shown=${left > 0}`);
   });
 }

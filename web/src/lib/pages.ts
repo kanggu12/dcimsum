@@ -20,3 +20,15 @@ export async function fetchAll<T extends { id: number }>(
   }
   return { items, total: first.total };
 }
+
+// A list paged by "older than the last one shown" (jobs, the audit log, a device's history) asks
+// for one more than a page shows: that one only says an older page is there. Asked for a page's
+// worth, a last page that happened to be full still offered "Show older", which showed nothing.
+// shownOf is what of a page is shown, and olderThan the id the next page starts below, if any.
+export function shownOf<T>(items: T[], limit: number): T[] {
+  return items.length > limit ? items.slice(0, limit) : items;
+}
+
+export function olderThan<T extends { id: number }>(items: T[], limit: number): number | undefined {
+  return items.length > limit ? items[limit - 1]!.id : undefined;
+}

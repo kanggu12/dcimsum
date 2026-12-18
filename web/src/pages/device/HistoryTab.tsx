@@ -7,6 +7,7 @@ import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
 import { formatTime, useT } from "../../i18n";
 import { duration, factLabel, isData, rowsOf, tableChange, useCatalog, valueText, type CatalogFact } from "../../lib/facts";
+import { olderThan, shownOf } from "../../lib/pages";
 import { Dash, Outcome, Section, useDevice, useErrorText, useRuns } from "./parts";
 
 const PAGE = 50;
@@ -32,13 +33,14 @@ function Changes() {
   const runs = useRuns(d.id);
   const q = useInfiniteQuery({
     queryKey: ["device", d.id, "changes"],
-    queryFn: ({ pageParam }) => call(api.GET("/devices/{id}/changes", { params: { path: { id: d.id }, query: { before: pageParam, limit: PAGE } } })),
+    // One more than a page shows, to know whether there is an older page (lib/pages.ts).
+    queryFn: ({ pageParam }) => call(api.GET("/devices/{id}/changes", { params: { path: { id: d.id }, query: { before: pageParam, limit: PAGE + 1 } } })),
     initialPageParam: 0,
-    getNextPageParam: (last) => (last.items.length < PAGE ? undefined : last.items[last.items.length - 1]?.id),
+    getNextPageParam: (last) => olderThan(last.items, PAGE),
   });
   const [open, setOpen] = useState<Set<number>>(new Set());
   const facts = new Map((catalog.data ?? []).map((c) => [c.key, c]));
-  const items = q.data?.pages.flatMap((p) => p.items) ?? [];
+  const items = q.data?.pages.flatMap((p) => shownOf(p.items, PAGE)) ?? [];
   // Consecutive changes of one run are one group.
   const groups: { run: number; at: string; items: S["FactChange"][] }[] = [];
   for (const c of items) {
@@ -270,11 +272,11 @@ function Edits() {
   const { device: d } = useDevice();
   const q = useInfiniteQuery({
     queryKey: ["device", d.id, "audit"],
-    queryFn: ({ pageParam }) => call(api.GET("/audit", { params: { query: { entity: "device", entity_id: d.id, before: pageParam, limit: PAGE } } })),
+    queryFn: ({ pageParam }) => call(api.GET("/audit", { params: { query: { entity: "device", entity_id: d.id, before: pageParam, limit: PAGE + 1 } } })),
     initialPageParam: 0,
-    getNextPageParam: (last) => (last.items.length < PAGE ? undefined : last.items[last.items.length - 1]?.id),
+    getNextPageParam: (last) => olderThan(last.items, PAGE),
   });
-  const items = q.data?.pages.flatMap((p) => p.items) ?? [];
+  const items = q.data?.pages.flatMap((p) => shownOf(p.items, PAGE)) ?? [];
   const show = (v: unknown): string => {
     if (v === null || v === undefined || v === "") return "";
     if (typeof v === "boolean") return v ? t("yes") : t("no");
