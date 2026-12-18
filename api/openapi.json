@@ -3084,7 +3084,7 @@
             "items": {
               "$ref": "#/components/schemas/RoomObjectInput"
             },
-            "maxItems": 2000,
+            "maxItems": 5000,
             "type": "array"
           },
           "add_racks": {
@@ -3092,7 +3092,7 @@
             "items": {
               "$ref": "#/components/schemas/RackInput"
             },
-            "maxItems": 2000,
+            "maxItems": 5000,
             "type": "array"
           },
           "moves": {
@@ -3100,7 +3100,7 @@
             "items": {
               "$ref": "#/components/schemas/LayoutMove"
             },
-            "maxItems": 2000,
+            "maxItems": 5000,
             "type": "array"
           },
           "remove": {
@@ -3108,7 +3108,7 @@
             "items": {
               "$ref": "#/components/schemas/LayoutRemove"
             },
-            "maxItems": 2000,
+            "maxItems": 5000,
             "type": "array"
           }
         },

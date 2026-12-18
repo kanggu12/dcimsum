@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"testing"
+	"time"
 )
 
 // planOf makes a site with one room and two racks in it, A01 and A02, and a column.
@@ -126,4 +127,46 @@ func TestLayoutIsAllOrNone(t *testing.T) {
 	a.do("POST", "/rooms", map[string]any{"site_id": 1, "name": "Other", "width_mm": 10000, "depth_mm": 8000}).want(t, 201)
 	a.do("POST", "/rooms/2/layout", map[string]any{"remove": []map[string]any{{"entity": "rack", "id": 1, "version": 1}}}).want(t, 422, "invalid")
 	a.do("POST", "/rooms/2/layout", map[string]any{"moves": moved}).want(t, 422, "invalid")
+}
+
+// What someone else changed is told as that, also when the names drawn pass through the rack they
+// changed: it keeps its name then, which read as a name taken by someone else.
+func TestLayoutTellsConflictsFirst(t *testing.T) {
+	a := newEnv(t).setup()
+	planOf(a)
+	a.do("POST", "/rooms/1/layout", map[string]any{"moves": []map[string]any{{"entity": "rack", "id": 1, "version": 1, "x_mm": 0, "y_mm": 1200, "rotation": 0}}}).want(t, 200)
+	rename := func(id int, name string) map[string]any {
+		return map[string]any{"entity": "rack", "id": id, "version": 1, "x_mm": 600, "y_mm": 0, "rotation": 0, "name": name}
+	}
+	for name, body := range map[string]map[string]any{
+		"names swapped":            {"moves": []any{rename(1, "A02"), rename(2, "A01")}},
+		"the name of a rack to go": {"moves": []any{rename(2, "A01")}, "remove": []map[string]any{{"entity": "rack", "id": 1, "version": 1}}},
+	} {
+		r := a.do("POST", "/rooms/1/layout", body).want(t, 409, "version_conflict")
+		cur, _ := r.body["current"].([]any)
+		if len(cur) != 1 || cur[0].(map[string]any)["id"] != float64(1) {
+			t.Errorf("%s: what changed meanwhile: %v", name, r.body["current"])
+		}
+	}
+}
+
+// A whole hall drawn at once is taken in one save, past the size other requests are held to; one
+// more than that is refused as such.
+func TestLayoutOfAHall(t *testing.T) {
+	a := newEnv(t).setup()
+	planOf(a)
+	hall := func(n int) map[string]any {
+		racks := make([]any, n)
+		for i := range racks {
+			racks[i] = map[string]any{"room_id": 1, "name": fmt.Sprintf("H%04d", i), "row_label": "H", "x_mm": i%100*600 + 100000, "y_mm": i/100*2400 + 100000, "rotation": 0, "width_mm": 600, "depth_mm": 1200, "height_u": 42, "status": "planned", "description": "Set out for the second phase, cold aisle to the north", "tags": []string{"phase-2"}}
+		}
+		return map[string]any{"add_racks": racks}
+	}
+	r := a.do("POST", "/rooms/1/layout", hall(5001)).want(t, 422, "invalid")
+	if f, _ := r.body["fields"].([]any); len(f) == 0 {
+		t.Errorf("a refusal of too many says nothing of the list: %v", r.body)
+	}
+	began := time.Now()
+	a.do("POST", "/rooms/1/layout", hall(5000)).want(t, 200)
+	t.Logf("5000 racks saved in %v", time.Since(began))
 }

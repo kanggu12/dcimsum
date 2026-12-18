@@ -44,11 +44,15 @@ type LayoutConflict struct {
 
 // layoutBody is a plan as drawn: what was changed, what was added and what was taken away.
 type layoutBody struct {
-	Moves      []LayoutMove            `json:"moves,omitempty" maxItems:"2000" nullable:"false" doc:"Racks and floor objects moved, turned, resized or renamed."`
-	AddRacks   []model.RackInput       `json:"add_racks,omitempty" maxItems:"2000" nullable:"false" doc:"New racks. Their room is the one in the path."`
-	AddObjects []model.RoomObjectInput `json:"add_objects,omitempty" maxItems:"2000" nullable:"false" doc:"New floor objects. Their room is the one in the path."`
-	Remove     []LayoutRemove          `json:"remove,omitempty" maxItems:"2000" nullable:"false" doc:"Racks and floor objects to delete. A rack with devices in it is refused."`
+	Moves      []LayoutMove            `json:"moves,omitempty" maxItems:"5000" nullable:"false" doc:"Racks and floor objects moved, turned, resized or renamed."`
+	AddRacks   []model.RackInput       `json:"add_racks,omitempty" maxItems:"5000" nullable:"false" doc:"New racks. Their room is the one in the path."`
+	AddObjects []model.RoomObjectInput `json:"add_objects,omitempty" maxItems:"5000" nullable:"false" doc:"New floor objects. Their room is the one in the path."`
+	Remove     []LayoutRemove          `json:"remove,omitempty" maxItems:"5000" nullable:"false" doc:"Racks and floor objects to delete. A rack with devices in it is refused."`
 }
+
+// maxLayoutBytes is the largest plan taken in one request: 5000 new racks with their notes and
+// tags are past the 1 MiB other requests are held to.
+const maxLayoutBytes = 8 << 20
 
 // registerLayout declares the save of a plan: the plan editor moves, draws and deletes many racks
 // and objects and saves them at once. All of it is saved or none: the earlier tool saved each
@@ -69,7 +73,9 @@ func (s *Server) registerLayout(api huma.API) {
 			AddedObjects []int64 `json:"added_objects" nullable:"false" doc:"The ids of add_objects, in their order."`
 		}
 	}
-	huma.Register(api, op("saveLayout", http.MethodPost, "/rooms/{id}/layout", operator, "Save a room's plan as drawn, all or none", "Places"),
+	save := op("saveLayout", http.MethodPost, "/rooms/{id}/layout", operator, "Save a room's plan as drawn, all or none", "Places")
+	save.MaxBodyBytes = maxLayoutBytes
+	huma.Register(api, save,
 		func(ctx context.Context, in *LayoutInput) (*LayoutOutput, error) {
 			b := &in.Body
 			if len(b.Moves)+len(b.AddRacks)+len(b.AddObjects)+len(b.Remove) == 0 {
@@ -109,13 +115,12 @@ func (s *Server) registerLayout(api huma.API) {
 		})
 }
 
-// layoutWrite is one save of a plan under way: what it gathers for the audit log, the things
-// someone else changed meanwhile, and the ids of what it added.
+// layoutWrite is one save of a plan under way: what it gathers for the audit log, and the ids of
+// what it added.
 type layoutWrite struct {
 	s              *Server
 	room           int64
 	before, after  []any
-	conflicts      []LayoutConflict
 	racks, objects []int64
 }
 
@@ -126,8 +131,14 @@ func (w *layoutWrite) run(ctx context.Context, tx *sql.Tx, b *layoutBody) (*edit
 	if err != nil {
 		return nil, err
 	}
+	// What someone else changed in the meantime is told first, all of it at once. It was looked for
+	// while the plan was being written, and a name that such a rack had not given up yet stopped
+	// the save as taken by someone else, with no way on.
+	if err := w.clashes(ctx, tx, b); err != nil {
+		return nil, err
+	}
 	for _, r := range b.Remove {
-		if err := w.clash(r.Entity, r.ID, w.remove(ctx, tx, r)); err != nil {
+		if err := w.remove(ctx, tx, r); err != nil {
 			return nil, err
 		}
 	}
@@ -139,7 +150,7 @@ func (w *layoutWrite) run(ctx context.Context, tx *sql.Tx, b *layoutBody) (*edit
 		if was[i], err = w.read(ctx, tx, m.Entity, m.ID); err != nil {
 			return nil, err
 		}
-		if r, ok := was[i].(*model.Rack); ok && m.Name != nil && *m.Name != r.Name && m.Version == r.Version {
+		if r, ok := was[i].(*model.Rack); ok && m.Name != nil && *m.Name != r.Name {
 			renamed = append(renamed, m.ID)
 		}
 	}
@@ -147,14 +158,9 @@ func (w *layoutWrite) run(ctx context.Context, tx *sql.Tx, b *layoutBody) (*edit
 		return nil, err
 	}
 	for i, m := range b.Moves {
-		if err := w.clash(m.Entity, m.ID, w.move(ctx, tx, was[i], m)); err != nil {
+		if err := w.move(ctx, tx, was[i], m); err != nil {
 			return nil, err
 		}
-	}
-	if len(w.conflicts) > 0 {
-		p := problem(http.StatusConflict, "version_conflict", "Someone else changed some of these in the meantime. Nothing was saved.")
-		p.Current = w.conflicts
-		return nil, p
 	}
 	for i := range b.AddRacks {
 		b.AddRacks[i].RoomID = w.room
@@ -183,15 +189,43 @@ func (w *layoutWrite) run(ctx context.Context, tx *sql.Tx, b *layoutBody) (*edit
 	return &edit{Action: "layout", Entity: "room", ID: w.room, Summary: room.Name, Before: w.before, After: w.after}, nil
 }
 
-// clash gathers a version conflict, so that the page can show them all at once, and lets any
-// other error through.
-func (w *layoutWrite) clash(entity string, id int64, err error) error {
-	var ve *store.VersionError
-	if errors.As(err, &ve) {
-		w.conflicts = append(w.conflicts, LayoutConflict{Entity: entity, ID: id, Current: ve.Current})
+// clashes refuses a plan drawn from older versions of some things than are stored, with what they
+// are now, so that the page can show them all at once.
+func (w *layoutWrite) clashes(ctx context.Context, tx *sql.Tx, b *layoutBody) error {
+	conflicts := []LayoutConflict{}
+	look := func(entity string, id, version int64) error {
+		now, err := w.read(ctx, tx, entity, id)
+		if err != nil {
+			return err
+		}
+		stored := int64(0)
+		switch now := now.(type) {
+		case *model.Rack:
+			stored = now.Version
+		case *model.RoomObject:
+			stored = now.Version
+		}
+		if stored != version {
+			conflicts = append(conflicts, LayoutConflict{Entity: entity, ID: id, Current: now})
+		}
 		return nil
 	}
-	return err
+	for _, r := range b.Remove {
+		if err := look(r.Entity, r.ID, r.Version); err != nil {
+			return err
+		}
+	}
+	for _, m := range b.Moves {
+		if err := look(m.Entity, m.ID, m.Version); err != nil {
+			return err
+		}
+	}
+	if len(conflicts) == 0 {
+		return nil
+	}
+	p := problem(http.StatusConflict, "version_conflict", "Someone else changed some of these in the meantime. Nothing was saved.")
+	p.Current = conflicts
+	return p
 }
 
 // taken names the rack whose name another one has, as the request may hold hundreds: the one in
