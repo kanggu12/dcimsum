@@ -377,9 +377,7 @@ func (s *Server) registerReach(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		for _, d := range out.Body.Items {
-			s.events.Changed("device", d.ID)
-		}
+		s.events.ChangedAll("device", idsOf(out.Body.Items))
 		return &out, nil
 	})
 }
@@ -539,9 +537,11 @@ func (s *Server) registerBulk(api huma.API) {
 				return nil, s.fail(ctx, err)
 			}
 			if !in.Body.DryRun {
-				for _, r := range out.Body.Items {
-					s.events.Changed("device", r.ID)
+				ids := make([]int64, len(out.Body.Items))
+				for i, r := range out.Body.Items {
+					ids[i] = r.ID
 				}
+				s.events.ChangedAll("device", ids)
 				s.audited()
 			}
 			return &out, nil

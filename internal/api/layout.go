@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -87,19 +88,16 @@ func (s *Server) registerLayout(api huma.API) {
 			}
 			// The room's own event says its plan changed. Each thing is told as well: a page shows
 			// racks and floor objects by their own kinds, and one that waits for a room_object
-			// event (an open plan's objects) heard nothing of a change saved here. A listener that
-			// falls behind on a large save gets one resync instead (events.Publish).
+			// event (an open plan's objects) heard nothing of a change saved here.
+			told := map[string][]int64{"rack": slices.Clone(w.racks), "room_object": slices.Clone(w.objects)}
 			for _, m := range b.Moves {
-				s.events.Changed(m.Entity, m.ID)
+				told[m.Entity] = append(told[m.Entity], m.ID)
 			}
 			for _, r := range b.Remove {
-				s.events.Changed(r.Entity, r.ID)
+				told[r.Entity] = append(told[r.Entity], r.ID)
 			}
-			for _, id := range w.racks {
-				s.events.Changed("rack", id)
-			}
-			for _, id := range w.objects {
-				s.events.Changed("room_object", id)
+			for entity, ids := range told {
+				s.events.ChangedAll(entity, ids)
 			}
 			out := &LayoutOutput{}
 			out.Body.AddedRacks, out.Body.AddedObjects = append([]int64{}, w.racks...), append([]int64{}, w.objects...)

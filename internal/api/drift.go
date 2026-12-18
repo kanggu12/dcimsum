@@ -139,11 +139,18 @@ func (s *Server) registerDrift(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		for _, d := range out.Body.Items {
-			s.events.Changed("device", d.ID)
-		}
+		s.events.ChangedAll("device", idsOf(out.Body.Items))
 		return &out, nil
 	})
+}
+
+// idsOf are the ids of some devices.
+func idsOf(devices []model.Device) []int64 {
+	ids := make([]int64, len(devices))
+	for i, d := range devices {
+		ids[i] = d.ID
+	}
+	return ids
 }
 
 // soleDevice is the device an entry of the audit log is about when a change of many devices

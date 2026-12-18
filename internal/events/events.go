@@ -15,7 +15,8 @@ type Event struct {
 	// "resync" (fetch everything again). Entity "audit" is an entry written to the audit log.
 	Type   string `json:"type" enum:"changed,job,resync"`
 	Entity string `json:"entity,omitempty"`
-	ID     int64  `json:"id,omitempty"`
+	// ID is left out when many things of the kind changed at once (ChangedAll).
+	ID int64 `json:"id,omitempty"`
 	// Job is the job's state for type "job".
 	Job any `json:"job,omitempty"`
 }
@@ -43,10 +44,21 @@ func (b *Broker) Publish(e Event) {
 		default:
 			// Full: empty its queue and leave one "resync" in it; its page fetches everything
 			// once, and gets events again after.
-			for len(ch) > 0 {
-				<-ch
-			}
+			drain(ch)
 			ch <- Event{Type: "resync"}
+		}
+	}
+}
+
+// drain takes what is waiting in a queue and never waits itself: its listener reads at the same
+// time, and may take the last event between a look at the queue and the read of it. Only Publish
+// adds to a queue, under the lock, so there is room in it after.
+func drain(ch chan Event) {
+	for {
+		select {
+		case <-ch:
+		default:
+			return
 		}
 	}
 }
@@ -54,6 +66,22 @@ func (b *Broker) Publish(e Event) {
 // Changed is Publish of a "changed" event.
 func (b *Broker) Changed(entity string, id int64) {
 	b.Publish(Event{Type: "changed", Entity: entity, ID: id})
+}
+
+// many is how many things of one kind are told one by one.
+const many = 50
+
+// ChangedAll tells that some things of one kind changed: each of them, or with many (a bulk edit,
+// a hall of racks drawn at once) once for all of them, without an id. Thousands of events filled
+// every listener's queue, and each page fetched all it shows again.
+func (b *Broker) ChangedAll(entity string, ids []int64) {
+	if len(ids) > many {
+		b.Changed(entity, 0)
+		return
+	}
+	for _, id := range ids {
+		b.Changed(entity, id)
+	}
 }
 
 // Subscribe starts listening; call the function it returns to stop.
