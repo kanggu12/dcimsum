@@ -1,5 +1,5 @@
-// Sign-in and the first run. Both are a single card in the middle of the desk, with the mark
-// above it: nothing else is on the page until someone is signed in.
+// Sign-in and the first run. Both are a single card on the desk, with the mark above it: nothing
+// else is on the page until someone is signed in.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
@@ -7,21 +7,32 @@ import { ApiError, api, call, setCsrf, type S } from "../api/client";
 import { useProblemText } from "../components/Bits";
 import { Combo, Field } from "../components/Fields";
 import { Logo } from "../components/Logo";
-import { useT, type Locale } from "../i18n";
+import { I18nProvider, useT, type Locale } from "../i18n";
 
-// foot is a line under the card, outside it: a note about the form rather than part of it.
-function Card({ title, children, wide, foot }: { title: ReactNode; children: ReactNode; wide?: boolean; foot?: ReactNode }) {
+// foot is a line under the card, outside it: a note about the form rather than part of it. The
+// card hangs from a fixed height, 12% of the window down: set in the middle, the mark and the
+// steps moved 78 to 150 px up and down between the wizard's steps, whose cards differ in height.
+// aside goes at the right end of the heading's line.
+function Card({ title, children, wide, foot, aside }: { title: ReactNode; children: ReactNode; wide?: boolean; foot?: ReactNode; aside?: ReactNode }) {
   return (
-    <div className="grid min-h-dvh place-items-center px-4 py-10">
+    <div className="flex min-h-dvh items-start justify-center px-4 pt-[12vh] pb-10">
       <div className={`w-full ${wide ? "max-w-[560px]" : "max-w-[380px]"}`}>
         <div className="mb-6 flex items-center justify-center gap-2.5 text-ink">
           <Logo size={28} />
           <span className="text-[20px] font-semibold tracking-tight">dcimsum</span>
         </div>
         {/* The heading's capitals stand 24 px in, as the sides and the button's foot do: its
-            line has some 8 px over the capitals. */}
-        <div className="panel px-6 pt-4 pb-6" style={{ boxShadow: "var(--shadow)" }}>
-          <h1 className="mb-5">{title}</h1>
+            line has some 8 px over the capitals. With a box beside it, the box's top edge is
+            what stands 24 px in. */}
+        <div className={`panel px-6 pb-6 ${aside ? "pt-6" : "pt-4"}`} style={{ boxShadow: "var(--shadow)" }}>
+          {aside ? (
+            <div className="mb-5 flex items-center gap-4">
+              <h1 className="min-w-0 flex-1">{title}</h1>
+              {aside}
+            </div>
+          ) : (
+            <h1 className="mb-5">{title}</h1>
+          )}
           {children}
         </div>
         {foot && <div className="mt-4 px-6 text-center text-xs text-ink-3">{foot}</div>}
@@ -90,14 +101,17 @@ export function Login() {
 
 const steps = ["admin", "install", "start"] as const;
 
-// Steps is the wizard's progress: three named steps, the done ones ticked.
+// Steps is the wizard's progress: three named steps, the done ones ticked. On a phone only the
+// step being done keeps its name, so that the three fit on one line uncut.
 function Steps({ at }: { at: (typeof steps)[number] }) {
   const { t } = useT();
   const n = steps.indexOf(at);
   return (
     <ol className="mb-6 flex items-center gap-2">
       {steps.map((s, i) => (
-        <li key={s} className="flex flex-1 items-center gap-2">
+        // The last step holds no line after it, so it takes only its own width: the room goes
+        // to the lines between the steps.
+        <li key={s} className={`flex min-w-0 items-center gap-2 ${i < steps.length - 1 ? "flex-1" : "flex-none"}`}>
           <span
             className={`grid h-5 w-5 flex-none place-items-center rounded-full border text-xs ${
               i < n ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--panel)]" : i === n ? "border-[var(--ink)] text-ink" : "border-line-2 text-ink-3"
@@ -105,8 +119,8 @@ function Steps({ at }: { at: (typeof steps)[number] }) {
           >
             {i < n ? <Check size={12} /> : i + 1}
           </span>
-          <span className={`truncate ${i === n ? "font-semibold" : "text-ink-3"}`}>{t(`setup.step.${s}`)}</span>
-          {i < steps.length - 1 && <span className="mx-1 h-px flex-1 bg-[var(--line-2)]" />}
+          <span className={`truncate ${i === n ? "font-semibold" : "hidden text-ink-3 sm:inline"}`}>{t(`setup.step.${s}`)}</span>
+          {i < steps.length - 1 && <span className="mx-1 h-px min-w-4 flex-1 bg-[var(--line-2)]" />}
         </li>
       ))}
     </ol>
@@ -114,9 +128,55 @@ function Steps({ at }: { at: (typeof steps)[number] }) {
 }
 
 export function Setup({ state, me }: { state: S["SetupState"]; me: S["Me"] | null }) {
+  const outer = useT();
+  const qc = useQueryClient();
+  // Before the admin exists nobody is signed in: the language is this page's own, kept in the
+  // browser and given to the new admin. After that it is the admin's, saved as the account menu
+  // saves it, and the whole app follows.
+  const [own, setOwn] = useState<Locale>(outer.locale);
+  const locale = me ? outer.locale : own;
+  const choose = async (l: Locale) => {
+    localStorage.setItem("dcimsum.locale", l);
+    if (!me) return setOwn(l);
+    const u = me.user;
+    const body = { display_name: u.display_name, locale: l, theme: u.theme };
+    qc.setQueryData(["me"], { ...me, user: { ...u, ...body } });
+    try {
+      await call(api.PUT("/auth/prefs", { body, headers: { "If-Match": `"${u.version}"` } }));
+    } finally {
+      qc.invalidateQueries({ queryKey: ["me"] });
+    }
+  };
+  return (
+    <I18nProvider locale={locale} tz={outer.tz}>
+      <SetupCard state={state} me={me} locale={locale} onLocale={choose} />
+    </I18nProvider>
+  );
+}
+
+// SetupCard is the wizard in the language chosen: the language at the right of the heading, on
+// every step, then the steps and the step. The language was a field of its own in the first
+// step's form, alone on its row with an empty half beside it. Beside the steps it cut their
+// names on a phone; the heading's line has room at every width.
+function SetupCard({ state, me, locale, onLocale }: { state: S["SetupState"]; me: S["Me"] | null; locale: Locale; onLocale: (l: Locale) => void }) {
   const { t } = useT();
   return (
-    <Card title={t("setup.title")} wide>
+    <Card
+      title={t("setup.title")}
+      wide
+      aside={
+        <Combo
+          value={locale}
+          onChange={onLocale}
+          className="w-[104px] flex-none"
+          label={t("setup.language")}
+          options={[
+            { value: "en" as Locale, label: "English" },
+            { value: "ko" as Locale, label: "한국어" },
+          ]}
+        />
+      }
+    >
       <Steps at={state.step === "done" ? "start" : state.step} />
       {state.step === "admin" && <AdminStep />}
       {state.step === "install" && me && <InstallStep />}
@@ -142,7 +202,7 @@ function AdminStep() {
   const problem = useProblemText();
   // The link the server prints carries the code; it is taken once and dropped from the address
   // bar, so that it is not left in the browser's history or on a shared screen.
-  const [f, setF] = useState(() => ({ code: takeCodeFromURL(), username: "admin", display_name: "", password: "", password2: "", locale: locale as Locale }));
+  const [f, setF] = useState(() => ({ code: takeCodeFromURL(), username: "admin", display_name: "", password: "", password2: "" }));
   // With the code given by the link, the password is the first thing to type.
   const [codeGiven] = useState(() => f.code !== "");
   const [err, setErr] = useState<ApiError | null>(null);
@@ -162,9 +222,9 @@ function AdminStep() {
     setErr(null);
     try {
       const me = await call(
-        api.POST("/setup/admin", { body: { code: f.code.trim(), username: f.username, display_name: f.display_name, password: f.password, locale: f.locale } }),
+        api.POST("/setup/admin", { body: { code: f.code.trim(), username: f.username, display_name: f.display_name, password: f.password, locale } }),
       );
-      localStorage.setItem("dcimsum.locale", f.locale);
+      localStorage.setItem("dcimsum.locale", locale);
       signedIn(me);
       await qc.invalidateQueries({ queryKey: ["setup"] });
     } catch (e) {
@@ -191,19 +251,6 @@ function AdminStep() {
         </Field>
         <Field label={t("setup.password2")} error={mismatch ? t("setup.password.mismatch") : undefined}>
           {(id) => <input id={id} className="field" type="password" autoComplete="new-password" value={f.password2} onChange={set("password2")} aria-invalid={mismatch} />}
-        </Field>
-        <Field label={t("setup.language")}>
-          {(id) => (
-            <Combo
-              id={id}
-              value={f.locale}
-              onChange={(v) => setF({ ...f, locale: v })}
-              options={[
-                { value: "en" as Locale, label: "English" },
-                { value: "ko" as Locale, label: "한국어" },
-              ]}
-            />
-          )}
         </Field>
       </div>
       {general && <div className="text-bad">{general}</div>}

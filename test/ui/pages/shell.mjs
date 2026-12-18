@@ -150,4 +150,25 @@ export async function run({ page, base, width, ko, shot, fault }) {
   await page.goto(base + "/devices/999999");
   await page.getByRole("button", { name: L("Try again", "다시 시도") }).waitFor();
   await shot("device-missing");
+
+  // The first run's card at every width, theme and language, at each of its steps: the steps
+  // with the language beside them, the card at one height whatever the step. The server's
+  // answers say the first run is not done; before the first step nobody is signed in.
+  const info = await (await page.request.get(base + "/api/v1/info")).json();
+  const infoRoute = "**/api/v1/info";
+  const setupRoute = "**/api/v1/setup";
+  const meRoute = "**/api/v1/auth/me";
+  await page.route(infoRoute, (r) => r.fulfill({ json: { ...info, setup_done: false } }));
+  // Before anyone is signed in the page's language is the browser's last choice: this round's.
+  await page.evaluate((l) => localStorage.setItem("dcimsum.locale", l), ko ? "ko" : "en");
+  for (const step of ["admin", "install", "start"]) {
+    await page.route(setupRoute, (r) => r.fulfill({ json: { step, example_available: true } }));
+    if (step === "admin") await page.route(meRoute, (r) => r.fulfill({ status: 401, contentType: "application/problem+json", body: JSON.stringify({ status: 401, title: "Unauthorized", code: "unauthorized" }) }));
+    await page.goto(base + "/");
+    await page.getByRole("button", { name: L("Language", "언어") }).waitFor();
+    await shot(`setup-card-${step}`);
+    await page.unroute(setupRoute);
+    if (step === "admin") await page.unroute(meRoute);
+  }
+  await page.unroute(infoRoute);
 }
