@@ -151,6 +151,11 @@ func TestTableProblems(t *testing.T) {
 	if len(problems) != 3 || problems[0].Key != "row 2" || problems[1].Key != "row 3" || problems[2].Field != "position_u" {
 		t.Fatalf("%+v", problems)
 	}
+	// The cell as the sheet had it comes with the problem: the page's own words say what kind
+	// of value is wrong, and only this says which one.
+	if problems[0].Value != "sleeping" || problems[2].Value != "top" || problems[1].Value != "" {
+		t.Fatalf("the wrong values: %+v", problems)
+	}
 	if len(d.Devices) != 3 || d.Devices[2].Has["status"] {
 		t.Fatalf("%+v", d.Devices)
 	}

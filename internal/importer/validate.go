@@ -46,7 +46,7 @@ func check(v any) []fieldError {
 	var out []fieldError
 	for _, e := range res.Errors {
 		if d, ok := e.(*huma.ErrorDetail); ok {
-			out = append(out, fieldError{Field: strings.TrimPrefix(d.Location, "body."), Message: d.Message})
+			out = append(out, fieldError{Field: strings.TrimPrefix(d.Location, "body."), Message: d.Message, Value: d.Value})
 			continue
 		}
 		out = append(out, fieldError{Message: e.Error()})
@@ -57,4 +57,6 @@ func check(v any) []fieldError {
 type fieldError struct {
 	Field   string
 	Message string
+	// Value is what was at the field, for the problem to show.
+	Value any
 }

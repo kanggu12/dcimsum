@@ -416,8 +416,8 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 			continue
 		}
 		key := fmt.Sprintf("row %d", t.FirstRow+i)
-		bad := func(field, message string) {
-			problems = append(problems, Problem{Entity: "device", Key: key, Field: field, Code: "invalid", Message: message})
+		bad := func(field, value, message string) {
+			problems = append(problems, Problem{Entity: "device", Key: key, Field: field, Code: "invalid", Message: message, Value: valueText(value)})
 		}
 		v := Device{Has: map[string]bool{"name": true}}
 		cell := func(field string) string {
@@ -428,7 +428,7 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 			return row[c]
 		}
 		if v.Name = cell("name"); v.Name == "" {
-			bad("name", "the row has no name")
+			bad("name", "", "the row has no name")
 			continue
 		}
 		set := func(field string, apply func(string) bool) {
@@ -443,7 +443,7 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 				v.Kind = k
 				return true
 			}
-			bad("kind", fmt.Sprintf("%s is not a kind: server, switch, storage, pdu, patch_panel or other", short(s)))
+			bad("kind", s, fmt.Sprintf("%s is not a kind: server, switch, storage, pdu, patch_panel or other", short(s)))
 			return false
 		})
 		set("status", func(s string) bool {
@@ -451,7 +451,7 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 				v.Status = k
 				return true
 			}
-			bad("status", fmt.Sprintf("%s is not a status: active, planned, staged, offline, decommissioning or failed", short(s)))
+			bad("status", s, fmt.Sprintf("%s is not a status: active, planned, staged, offline, decommissioning or failed", short(s)))
 			return false
 		})
 		set("face", func(s string) bool {
@@ -459,13 +459,13 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 				v.Face = k
 				return true
 			}
-			bad("face", fmt.Sprintf("%s is not a face: front or rear", short(s)))
+			bad("face", s, fmt.Sprintf("%s is not a face: front or rear", short(s)))
 			return false
 		})
 		set("position_u", func(s string) bool {
 			n, ok := number(s)
 			if !ok {
-				bad("position_u", fmt.Sprintf("%s is not a unit number", short(s)))
+				bad("position_u", s, fmt.Sprintf("%s is not a unit number", short(s)))
 				return false
 			}
 			v.PositionU = &n
@@ -474,7 +474,7 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 		set("height_u", func(s string) bool {
 			n, ok := number(s)
 			if !ok {
-				bad("height_u", fmt.Sprintf("%s is not a number of units", short(s)))
+				bad("height_u", s, fmt.Sprintf("%s is not a number of units", short(s)))
 				return false
 			}
 			v.HeightU = &n

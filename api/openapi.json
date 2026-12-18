@@ -2562,6 +2562,10 @@
           },
           "message": {
             "type": "string"
+          },
+          "value": {
+            "description": "For an invalid value, the value as the file or sheet had it.",
+            "type": "string"
           }
         },
         "required": [

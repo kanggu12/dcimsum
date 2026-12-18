@@ -176,8 +176,14 @@ func TestProblemsStoreNothing(t *testing.T) {
 		t.Fatal("applied with problems")
 	}
 	codes := map[string]string{}
+	values := map[string]string{}
 	for _, p := range res.Problems {
 		codes[p.Key] = p.Code
+		values[p.Key] = p.Value
+	}
+	// A value the schema refuses comes back as it was, beside the schema's words.
+	if values["odd"] != "sleeping" {
+		t.Fatalf("the refused status came back as %q: %s", values["odd"], asJSON(t, res.Problems))
 	}
 	if codes["clash"] != "overlap" || codes["lost"] != "not_found" || codes["odd"] != "invalid" || codes["nameless"] != "not_found" ||
 		codes["cn01 eth0 - ghost p1"] != "not_found" {

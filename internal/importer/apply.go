@@ -44,6 +44,9 @@ type Problem struct {
 	Field   string `json:"field,omitempty"`
 	Code    string `json:"code" doc:"not_found, ambiguous, taken, overlap, invalid, out_of_rack, too_short, in_use."`
 	Message string `json:"message"`
+	// Value is the wrong value itself, for a problem about one: the page shows it beside its own
+	// words, as the message's words are the schema's and do not say which value it was.
+	Value string `json:"value,omitempty" doc:"For an invalid value, the value as the file or sheet had it."`
 }
 
 // Result is what an import did, or with DryRun what it would do.
@@ -159,9 +162,34 @@ func (a *applier) fail(entity, key string, err error) error {
 func (a *applier) valid(entity, key string, in any) bool {
 	errs := check(in)
 	for _, e := range errs {
-		a.problem(entity, key, e.Field, "invalid", e.Message)
+		a.res.Problems = append(a.res.Problems, Problem{Entity: entity, Key: key, Field: e.Field, Code: "invalid", Message: e.Message, Value: valueText(e.Value)})
 	}
 	return len(errs) == 0
+}
+
+// valueText writes a value the schema refused as a person would type it: text as it is, a
+// number without a fraction it does not have. A long one is cut, so that a problem list stays a
+// list.
+func valueText(v any) string {
+	var s string
+	switch x := v.(type) {
+	case nil:
+		return ""
+	case string:
+		s = x
+	case float64:
+		s = strconv.FormatFloat(x, 'f', -1, 64)
+	default:
+		b, err := json.Marshal(x)
+		if err != nil {
+			return ""
+		}
+		s = string(b)
+	}
+	if r := []rune(s); len(r) > 120 {
+		s = string(r[:120]) + "..."
+	}
+	return s
 }
 
 // same says whether two inputs would store the same thing.
