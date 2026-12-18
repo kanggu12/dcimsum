@@ -18,6 +18,7 @@ import { bytes, lastSeen } from "../lib/format";
 import { pastEnd } from "../lib/route";
 import { useNavigateHere } from "../components/Leave";
 import { useErrorText } from "./device/parts";
+import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 const kinds = ["server", "switch", "storage", "pdu", "patch_panel", "other"] as const;
@@ -108,6 +109,8 @@ export function Devices({ me }: { me: S["Me"] }) {
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
+  // The rows fade in where the skeleton stood, the first time they come (not on paging).
+  const arrive = useArrive(!!list.data);
   // A device that left the page (deleted elsewhere, or filtered out by a change) leaves the
   // selection too: a bulk action went on to name it, and was refused for a device not shown.
   useEffect(() => {
@@ -255,7 +258,9 @@ export function Devices({ me }: { me: S["Me"] }) {
     <>
       <PageHead
         title={t("devices.title")}
-        facts={list.data && <span>{t("devices.count", { n: total })}</span>}
+        // Waiting, a block holds the line of facts, so the head is as tall and the list stays put;
+        // not when the list could not be read, which is said under it and waits for nothing.
+        facts={list.data ? <span>{t("devices.count", { n: total })}</span> : !list.error && <SkText w={120} />}
         actions={
           // One primary button on a screen: with no device yet, the empty list's own is the one.
           operator &&
@@ -355,7 +360,15 @@ export function Devices({ me }: { me: S["Me"] }) {
                   <Th className="num w-[64px]">{t("devices.col.drift")}</Th>
                 </tr>
               </thead>
-              <tbody className={list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}>
+              <tbody className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
+                {/* The first time only: the next page keeps the last one's rows, dimmed, meanwhile.
+                    The columns hide at the widths their headings do. */}
+                {!list.data && (
+                  <SkeletonRows
+                    rows={12}
+                    cols={["!pr-0", "", "hidden md:table-cell", "", "hidden lg:table-cell", "hidden xl:table-cell", "", "hidden sm:table-cell", "num"]}
+                  />
+                )}
                 {items.map((d) => {
                   const seen = lastSeen(d);
                   return (

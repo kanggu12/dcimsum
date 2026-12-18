@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { api, call, type S } from "../api/client";
 import { PageHead } from "../components/Bits";
+import { SkButton } from "../components/Skeleton";
 import { can } from "../components/Header";
 import { Tabs } from "../components/Tabs";
 import { useT } from "../i18n";
@@ -52,6 +53,8 @@ export default function Access({ me }: { me: S["Me"] }) {
   // A changed key stops collection from its address until an admin decides: it is the one
   // thing on these pages that needs someone, so it is said in the head of every part.
   const changed = (hostKeys.data?.items ?? []).filter((k) => k.state === "changed").length + (pins.data?.items ?? []).filter((k) => k.state === "changed").length;
+  // The list of the part open, whose length decides the head's button.
+  const partList = part === "credentials" ? creds : part === "rules" ? rules : paths;
 
   return (
     <>
@@ -69,13 +72,20 @@ export default function Access({ me }: { me: S["Me"] }) {
           // One primary button on a screen: with nothing in this part yet, the empty list's own
           // button is the one. Shown once the list is read: shown while it was on its way, it
           // went again when the list came back empty.
+          // While it is on its way, a button's place holds the head's height on a phone, where
+          // the button goes under the title: it is not a button, and nothing can be pressed.
           admin &&
           part !== "keys" &&
-          ((part === "credentials" ? creds : part === "rules" ? rules : paths).data?.items.length ?? 0) > 0 && (
-            <button className="btn btn-primary" onClick={() => setAdding(part)}>
-              <Plus size={15} /> {t(`access.add.${part}`)}
-            </button>
-          )
+          (!partList.data ? (
+            // Not when it could not be read: the part says so, and there is nothing to wait for.
+            !partList.error && <SkButton w={140} />
+          ) : (
+            partList.data.items.length > 0 && (
+              <button className="btn btn-primary" onClick={() => setAdding(part)}>
+                <Plus size={15} /> {t(`access.add.${part}`)}
+              </button>
+            )
+          ))
         }
       />
       <Tabs

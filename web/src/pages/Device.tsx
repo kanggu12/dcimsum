@@ -23,6 +23,7 @@ import { OverviewTab } from "./device/OverviewTab";
 import { RawTab } from "./device/RawTab";
 import { DeviceProvider } from "./device/parts";
 import { useNavigateHere } from "../components/Leave";
+import { SkeletonDevice, useArrive } from "../components/Skeleton";
 
 const tabs = ["overview", "hardware", "network", "bmc", "history", "raw"] as const;
 type Tab = (typeof tabs)[number];
@@ -110,6 +111,9 @@ function DeviceView({ me }: { me: S["Me"] }) {
     },
   });
 
+  // The page fades in where its skeleton stood, when it had to wait for the device.
+  const arrive = useArrive(!!device.data);
+
   if (!(id > 0) || device.error) {
     return (
       <div className="pt-6">
@@ -118,7 +122,9 @@ function DeviceView({ me }: { me: S["Me"] }) {
     );
   }
   const d = device.data;
-  if (!d) return null;
+  // Waiting: the page's shape, its head with the buttons an operator will have, its tabs in
+  // words, and the open tab's panes.
+  if (!d) return <SkeletonDevice tab={tab} operator={operator} />;
   if (!tabs.includes(tab) || (tab === "raw" && !operator)) return <Navigate to={`/devices/${id}`} replace />;
 
   const room = rooms.data?.items.find((r) => r.id === d.room_id);
@@ -141,79 +147,83 @@ function DeviceView({ me }: { me: S["Me"] }) {
         enableCollect: () => enable.mutate(d),
       }}
     >
-      <PageHead
-        title={
-          <span className="flex min-w-0 items-center gap-3" title={t(`status.${d.status}`)}>
-            <StatusDot status={d.status} />
-            <span className="truncate">{d.name}</span>
-          </span>
-        }
-        facts={
-          <>
-            <nav aria-label={t("detail.place")} className="flex min-w-0 flex-wrap items-center gap-x-1.5">
-              {d.rack_id ? (
-                <>
-                  {room?.site_name && (
-                    <>
-                      <span>{room.site_name}</span>
-                      <ChevronRight size={13} className="text-ink-3" />
-                    </>
-                  )}
-                  {d.room_id && (
-                    <>
-                      <Link to={`/plan/${d.room_id}`} className="hover:text-ink hover:underline">
-                        {d.room_name}
-                      </Link>
-                      <ChevronRight size={13} className="text-ink-3" />
-                    </>
-                  )}
-                  <Link to={`/racks/${d.rack_id}`} className="mono text-ink hover:underline">
-                    {d.rack_name}
-                  </Link>
-                  {units && <span className="mono">{units}</span>}
-                </>
-              ) : (
-                <span className="text-ink-3">{t("device.no_rack")}</span>
-              )}
-            </nav>
-            {/* The light by the name is the status; the word is here. Power is what the BMC said. */}
-            <span>{t(`status.${d.status}`)}</span>
-            {(d.observed.power_state === "on" || d.observed.power_state === "off") && (
-              <span className="inline-flex items-center gap-2">
-                <PowerDot state={d.observed.power_state} />
-                {t(`detail.power.${d.observed.power_state}`)}
-              </span>
-            )}
-            <span>{[t(`kind.${d.kind}`), d.role_name].filter(Boolean).join(", ")}</span>
-          </>
-        }
-        actions={
-          operator && (
+      {/* The head and the note under it fade in where the skeleton's stood; the tabs do not,
+          since the skeleton had them in words in the same places. */}
+      <div className={arrive}>
+        <PageHead
+          title={
+            <span className="flex min-w-0 items-center gap-3" title={t(`status.${d.status}`)}>
+              <StatusDot status={d.status} />
+              <span className="truncate">{d.name}</span>
+            </span>
+          }
+          facts={
             <>
-              {/* On a phone the reason takes a line of its own over the buttons, so the three
-                  buttons stay together on the next. */}
-              {nowhere && <span className="w-full text-ink-3 sm:w-auto">{t("detail.collect.nowhere")}</span>}
-              {/* A device whose connection waits for an admin is refused by collection until one
-                  confirms it, so the button is not offered, as in the panels under it. */}
-              {!d.reach_unconfirmed && (
-                <button className="btn" disabled={nowhere || collect.isPending || jobID !== null || collectOff} onClick={() => collect.mutate()}>
-                  <RefreshCw size={14} /> {jobID !== null ? t("detail.collecting") : t("detail.collect")}
-                </button>
+              <nav aria-label={t("detail.place")} className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+                {d.rack_id ? (
+                  <>
+                    {room?.site_name && (
+                      <>
+                        <span>{room.site_name}</span>
+                        <ChevronRight size={13} className="text-ink-3" />
+                      </>
+                    )}
+                    {d.room_id && (
+                      <>
+                        <Link to={`/plan/${d.room_id}`} className="hover:text-ink hover:underline">
+                          {d.room_name}
+                        </Link>
+                        <ChevronRight size={13} className="text-ink-3" />
+                      </>
+                    )}
+                    <Link to={`/racks/${d.rack_id}`} className="mono text-ink hover:underline">
+                      {d.rack_name}
+                    </Link>
+                    {units && <span className="mono">{units}</span>}
+                  </>
+                ) : (
+                  <span className="text-ink-3">{t("device.no_rack")}</span>
+                )}
+              </nav>
+              {/* The light by the name is the status; the word is here. Power is what the BMC said. */}
+              <span>{t(`status.${d.status}`)}</span>
+              {(d.observed.power_state === "on" || d.observed.power_state === "off") && (
+                <span className="inline-flex items-center gap-2">
+                  <PowerDot state={d.observed.power_state} />
+                  {t(`detail.power.${d.observed.power_state}`)}
+                </span>
               )}
-              <button className="btn" onClick={() => setEditing(true)}>
-                {t("action.edit")}
-              </button>
-              <button className="btn btn-quiet btn-danger" onClick={() => setDeleting(true)}>
-                <Trash2 size={14} /> {t("action.delete")}
-              </button>
+              <span>{[t(`kind.${d.kind}`), d.role_name].filter(Boolean).join(", ")}</span>
             </>
-          )
-        }
-      />
+          }
+          actions={
+            operator && (
+              <>
+                {/* On a phone the reason takes a line of its own over the buttons, so the three
+                    buttons stay together on the next. */}
+                {nowhere && <span className="w-full text-ink-3 sm:w-auto">{t("detail.collect.nowhere")}</span>}
+                {/* A device whose connection waits for an admin is refused by collection until one
+                    confirms it, so the button is not offered, as in the panels under it. */}
+                {!d.reach_unconfirmed && (
+                  <button className="btn" disabled={nowhere || collect.isPending || jobID !== null || collectOff} onClick={() => collect.mutate()}>
+                    <RefreshCw size={14} /> {jobID !== null ? t("detail.collecting") : t("detail.collect")}
+                  </button>
+                )}
+                <button className="btn" onClick={() => setEditing(true)}>
+                  {t("action.edit")}
+                </button>
+                <button className="btn btn-quiet btn-danger" onClick={() => setDeleting(true)}>
+                  <Trash2 size={14} /> {t("action.delete")}
+                </button>
+              </>
+            )
+          }
+        />
 
-      {/* A device whose connection waits for an admin says so over the tabs, so that each tab
-          has it: collection sends it nothing until then. */}
-      <ReachNote device={d} admin={can(me, "admin")} />
+        {/* A device whose connection waits for an admin says so over the tabs, so that each tab
+            has it: collection sends it nothing until then. */}
+        <ReachNote device={d} admin={can(me, "admin")} />
+      </div>
 
       {/* On a phone the tabs are two rows of three, each row on its own line: in one row they do
           not fit, and a row that scrolls hides tabs without saying so. */}
@@ -240,12 +250,15 @@ function DeviceView({ me }: { me: S["Me"] }) {
           ))}
       </nav>
 
-      {tab === "overview" && <OverviewTab />}
-      {tab === "hardware" && <HardwareTab />}
-      {tab === "network" && <NetworkTab />}
-      {tab === "bmc" && <BmcTab />}
-      {tab === "history" && <HistoryTab />}
-      {tab === "raw" && <RawTab />}
+      {/* The open tab, faded in where the skeleton's panes stood. */}
+      <div className={arrive}>
+        {tab === "overview" && <OverviewTab />}
+        {tab === "hardware" && <HardwareTab />}
+        {tab === "network" && <NetworkTab />}
+        {tab === "bmc" && <BmcTab />}
+        {tab === "history" && <HistoryTab />}
+        {tab === "raw" && <RawTab />}
+      </div>
 
       {editing && <DeviceForm device={d} onClose={() => setEditing(false)} />}
       {deleting && <DeleteDevice device={d} onClose={() => setDeleting(false)} onDeleted={() => nav("/devices", { replace: true })} />}

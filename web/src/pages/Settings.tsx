@@ -7,6 +7,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { api, call, ifMatch, type S } from "../api/client";
 import { ErrorNote, PageHead } from "../components/Bits";
+import { SkText, SkeletonTiles, useArrive } from "../components/Skeleton";
 import { EditSheet, useSave } from "../components/EditSheet";
 import { Combo, Field, Toggle } from "../components/Fields";
 import { useToast } from "../components/Layer";
@@ -86,9 +87,20 @@ function Tiles() {
     for (const s of settings.data?.items ?? []) m.set(groupOf(s.key), [...(m.get(groupOf(s.key)) ?? []), s]);
     return [...m.entries()].sort(([a], [b]) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
   }, [settings.data]);
+  // The tiles fade in where their skeleton stood, when the page had to wait for them.
+  const arrive = useArrive(!!settings.data);
   if (settings.error) return <ErrorNote error={settings.error} retry={() => settings.refetch()} />;
   const d = settings.data;
-  if (!d) return null;
+  // Waiting: the title, a block for the line of facts, and a tile for each group and the
+  // import, so the page stands as it will.
+  if (!d) {
+    return (
+      <>
+        <PageHead title={t("settings.title")} facts={<SkText w={260} />} />
+        <SkeletonTiles n={order.length + 1} />
+      </>
+    );
+  }
   const changed = d.items.filter((s) => !s.is_default);
   const last = changed.reduce<string | undefined>((a, s) => (s.updated_at && (!a || s.updated_at > a) ? s.updated_at : a), undefined);
   const open = groups.find(([g]) => g === group);
@@ -106,7 +118,7 @@ function Tiles() {
       />
       {/* The last tile spans what is left of its row, so that no row has a hole. Tiles have
           20 px all round: the Edit button at the top, the last line's baseline at the foot. */}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className={`grid gap-4 md:grid-cols-2 xl:grid-cols-3 ${arrive}`}>
         {groups.map(([g, items]) => (
           <Link
             key={g}

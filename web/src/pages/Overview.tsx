@@ -7,6 +7,7 @@ import { Link } from "react-router";
 import { api, call, type S } from "../api/client";
 import { ErrorNote, PageHead, StatusDot } from "../components/Bits";
 import { can } from "../components/Header";
+import { Sk, SkText, useArrive } from "../components/Skeleton";
 import { useT } from "../i18n";
 
 const statuses = ["planned", "staged", "active", "decommissioning", "failed", "offline"] as const;
@@ -30,13 +31,20 @@ export function Overview({ me }: { me: S["Me"] }) {
   // What is left of the example data, which only an admin can see (and remove).
   const admin = can(me, "admin");
   const example = useQuery({ queryKey: ["example"], queryFn: () => call(api.GET("/example")), enabled: admin, retry: false });
+  // The page is drawn once all it shows has come (or failed), so it comes in one piece: drawn
+  // with the counts alone, the rooms filled in under them, and the line about the example data
+  // pushed the page down when it came.
+  const settled = (q: { data?: unknown; error: unknown }) => q.data !== undefined || !!q.error;
+  const ready = !!o.data && settled(rooms) && settled(racks) && !(admin && example.isPending);
+  // It fades in where its skeleton stood, when it had to wait.
+  const arrive = useArrive(ready);
   if (o.error) return <ErrorNote error={o.error} retry={() => o.refetch()} />;
   const d = o.data;
-  if (!d) return null;
+  if (!d || !ready) return <OverviewSkeleton />;
 
   if (d.devices === 0 && d.racks === 0) {
     return (
-      <>
+      <div className={arrive}>
         <PageHead title={t("overview.title")} />
         {/* The heading's capitals stand as far in as the buttons' foot: 5 px less over it. */}
         <div className="panel flex flex-col items-start gap-3 px-6 pt-5 pb-6 sm:px-8 sm:pt-7 sm:pb-8">
@@ -53,7 +61,7 @@ export function Overview({ me }: { me: S["Me"] }) {
             </div>
           )}
         </div>
-      </>
+      </div>
     );
   }
 
@@ -88,7 +96,7 @@ export function Overview({ me }: { me: S["Me"] }) {
   const hasExample = Object.keys(example.data?.counts ?? {}).length > 0;
 
   return (
-    <>
+    <div className={arrive}>
       <PageHead
         title={t("overview.title")}
         facts={
@@ -264,7 +272,81 @@ export function Overview({ me }: { me: S["Me"] }) {
         </div>
 
       </div>
-    </>
+    </div>
+  );
+}
+
+// OverviewSkeleton is the front page while it waits: its title, and the panes in their places,
+// their headings already in words (they are known), blocks for what is counted.
+function OverviewSkeleton() {
+  const { t } = useT();
+  return (
+    <div role="status" aria-live="polite">
+      <span className="sr-only">{t("loading")}</span>
+      <PageHead title={t("overview.title")} />
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {/* What needs a look: three tiles, each a big count and a line of what it counts. */}
+        <section className="panel md:col-span-2 xl:col-span-3">
+          <h2 className="px-5 pt-4 pb-2">{t("overview.attention")}</h2>
+          <ul className="grid overflow-hidden border-t border-line-soft sm:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <li key={i} className="-mt-px -ml-px flex flex-col gap-1 border-t border-l border-line-soft px-5 pt-3.5 pb-4">
+                {/* The count's 32 px line, then the words' 20 px one. */}
+                <span className="flex h-8 items-center">
+                  <Sk w={36} h={22} />
+                </span>
+                <SkText w={[140, 120, 160][i]} />
+              </li>
+            ))}
+          </ul>
+        </section>
+        {/* The rooms: each its name, place and fill on the left, its racks drawn small beside. */}
+        <section className="panel md:col-span-2 xl:col-span-3">
+          <h2 className="px-5 pt-4 pb-2">{t("overview.rooms")}</h2>
+          <ul>
+            {[10, 6].map((n, i) => (
+              <li key={i} className="flex flex-col gap-3 border-t border-line-soft px-5 py-4 md:flex-row md:gap-6">
+                <span className="flex flex-none flex-col gap-1 md:w-[200px]">
+                  <SkText w={110} />
+                  <SkText w={70} />
+                  <span className="mt-2 flex h-6 items-center">
+                    <Sk w={88} h={14} />
+                  </span>
+                  <Sk w="100%" h={6} className="mt-1 max-w-[200px]" />
+                </span>
+                {/* The cabinets: 40 px wide, 88 px tall, a name under each. */}
+                <span className="flex min-w-0 flex-1 flex-wrap content-start gap-x-2 gap-y-3">
+                  {Array.from({ length: n }, (_, c) => (
+                    <span key={c} className="flex w-10 flex-col items-center gap-1.5">
+                      <Sk w={40} h={88} />
+                      <Sk w={28} h={8} />
+                    </span>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+        {/* The two tiles: devices by status and power, and rack space. */}
+        <div className="grid gap-4 md:col-span-2 md:grid-cols-2 xl:col-span-3">
+          {[t("overview.devices"), t("overview.space")].map((title) => (
+            <section key={title} className="panel flex flex-col px-5 pt-4 pb-4">
+              <h2 className="text-[13px] font-medium text-ink-2">{title}</h2>
+              {/* The figure's 34 px line, 4 px under the name and 12 px over the bar. */}
+              <span className="mt-1 mb-3 flex h-[34px] items-center">
+                <Sk w={72} h={24} />
+              </span>
+              <Sk h={8} />
+              <span className="mt-3 grid gap-x-4 gap-y-1.5 sm:grid-cols-2 xl:grid-cols-3">
+                {Array.from({ length: 6 }, (_, i) => (
+                  <SkText key={i} w={[96, 72, 84, 104, 64, 80][i]} />
+                ))}
+              </span>
+            </section>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }
 

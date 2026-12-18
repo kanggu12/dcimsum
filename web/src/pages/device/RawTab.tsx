@@ -6,6 +6,7 @@ import { Copy, Download } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ApiError, api, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
+import { Sk, SkButton, SkText, useArrive } from "../../components/Skeleton";
 import { Combo, Segmented } from "../../components/Fields";
 import { useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
@@ -108,9 +109,26 @@ export function RawTab() {
   });
   const parts = useMemo(() => (raw.data ? split(raw.data.text) : []), [raw.data]);
   const label = (s: Source) => (s === "ssh" ? "SSH" : s === "redfish" ? "Redfish" : "IPMI");
+  // The output fades in where its lines of blocks stood, when it had to wait for it.
+  const arrive = useArrive(!!raw.data);
 
   if (runs.error) return <ErrorNote error={runs.error} retry={() => runs.refetch()} />;
-  if (!runs.data) return null;
+  // Waiting for the runs: the bar with its choice and buttons as blocks, then lines of output.
+  if (!runs.data) {
+    return (
+      <div className="panel">
+        {/* As tall as the bar: its small buttons and 10 px over and under them. */}
+        <div className="flex items-center gap-x-4 border-b border-line px-4 py-2.5 sm:px-5">
+          <SkButton w={64} small />
+          <SkText w={160} className="max-sm:hidden" />
+          <span className="flex-1" />
+          <SkButton w={72} small />
+          <SkButton w={100} small />
+        </div>
+        <RawLines />
+      </div>
+    );
+  }
   if (sources.length === 0) {
     return (
       <div className="panel">
@@ -182,8 +200,9 @@ export function RawTab() {
         </div>
       ) : (
         // In a box of their own, so that the first part's line is not a second one under the
-        // bar's.
-        <div>
+        // bar's. While the output comes, lines of blocks stand where it will be.
+        <div className={arrive}>
+        {!raw.data && <RawLines />}
         {parts.map((p, i) => (
           <div key={`${p.name}-${i}`} id={p.name ? `raw-${p.name}` : undefined} className="scroll-mt-14 border-t border-line first:border-t-0">
             {p.name && (
@@ -197,6 +216,18 @@ export function RawTab() {
         ))}
         </div>
       )}
+    </div>
+  );
+}
+
+// RawLines is the output's place while it comes: lines of blocks, as uneven as lines of output,
+// 18 px apart as the output's own lines are.
+function RawLines() {
+  return (
+    <div className="flex flex-col gap-2.5 px-4 py-3 sm:px-5" aria-hidden="true">
+      {[62, 48, 80, 36, 70, 54, 88, 42, 66, 30, 74, 58].map((w, i) => (
+        <Sk key={i} w={`${w}%`} h={8} />
+      ))}
     </div>
   );
 }

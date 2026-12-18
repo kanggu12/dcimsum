@@ -2,6 +2,7 @@
 // collection when there are none yet.
 import type { ReactNode } from "react";
 import { ErrorNote } from "../../components/Bits";
+import { SkeletonSections, useArrive } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { driftByFact } from "../../lib/drift";
 import { hardwareGroups, toneOf, useCatalog, valueText, withUnit } from "../../lib/facts";
@@ -16,18 +17,21 @@ function useTabData() {
   const catalog = useCatalog();
   const error = facts.error || catalog.error;
   const retry = () => (facts.refetch(), catalog.refetch());
-  return { facts: facts.data, runs: runs.data?.items, catalog: catalog.data, error, retry };
+  // The tab fades in where its skeleton stood, when it had to wait for the facts.
+  const arrive = useArrive(!!facts.data && !!catalog.data);
+  return { facts: facts.data, runs: runs.data?.items, catalog: catalog.data, error, retry, arrive };
 }
 
 export function HardwareTab() {
-  const { facts, runs, catalog, error, retry } = useTabData();
+  const { facts, runs, catalog, error, retry, arrive } = useTabData();
   if (error) return <ErrorNote error={error} retry={retry} />;
-  if (!facts || !catalog) return null;
+  // Waiting: sections of lines where the groups of facts will be.
+  if (!facts || !catalog) return <SkeletonSections />;
   const groups = new Set<string>(hardwareGroups);
   const keys = new Set(catalog.filter((c) => groups.has(c.group)).map((c) => c.key));
   const any = facts.facts.some((f) => keys.has(f.key)) || facts.missing.some((m) => keys.has(m.key));
   return (
-    <div className="panel">
+    <div className={`panel ${arrive}`}>
       {!any ? (
         <CollectState source="any" runs={runs} />
       ) : (
@@ -46,14 +50,15 @@ const headline = new Set(["bmc.power_state", "bmc.inlet_temp_c", "bmc.power_watt
 export function BmcTab() {
   const { t, locale } = useT();
   const { device: d } = useDevice();
-  const { facts, runs, catalog, error, retry } = useTabData();
+  const { facts, runs, catalog, error, retry, arrive } = useTabData();
   if (error) return <ErrorNote error={error} retry={retry} />;
-  if (!facts || !catalog) return null;
+  // Waiting: sections of lines where the BMC's readings and facts will be.
+  if (!facts || !catalog) return <SkeletonSections />;
   const value = (k: string) => facts.facts.find((f) => f.key === k)?.value;
   const any = facts.facts.some((f) => f.key.startsWith("bmc.")) || facts.missing.some((m) => m.key.startsWith("bmc."));
   if (!any) {
     return (
-      <div className="panel">
+      <div className={`panel ${arrive}`}>
         <CollectState source="bmc" runs={runs} />
       </div>
     );
@@ -98,7 +103,7 @@ export function BmcTab() {
     ],
   ];
   return (
-    <div className="panel">
+    <div className={`panel ${arrive}`}>
       <StaleNote source="bmc" runs={runs} />
       {/* No rule of its own at the foot: the section under it starts with one. */}
       <dl className="grid grid-cols-2 gap-px bg-[var(--line)] sm:grid-cols-5">

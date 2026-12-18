@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, ProblemLine } from "../components/Bits";
+import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
 import { Combo, Field, Segmented, Toggle } from "../components/Fields";
 import { Confirm, Dialog, useToast } from "../components/Layer";
@@ -21,12 +22,18 @@ export default function Users({ me }: { me: S["Me"] }) {
   const list = useQuery({ queryKey: ["users"], queryFn: () => call(api.GET("/users")) });
   const items = list.data?.items ?? [];
   const admins = items.filter((u) => u.role === "admin" && !u.disabled).length;
+  // The people fade in where the skeleton stood, the first time they come.
+  const arrive = useArrive(!!list.data);
   return (
     <>
       <PageHead
         title={t("users.title")}
         facts={
-          list.data && (
+          // Waiting, a block holds the line of facts, so the head is as tall and the list stays put;
+          // not when the list could not be read, which is said under it and waits for nothing.
+          !list.data ? (
+            !list.error && <SkText w={120} />
+          ) : (
             <>
               <span>{t("users.count", { n: items.length })}</span>
               <span>{t("users.admins", { n: admins })}</span>
@@ -53,7 +60,8 @@ export default function Users({ me }: { me: S["Me"] }) {
                   <th className="hidden md:table-cell">{t("users.col.language")}</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className={arrive}>
+                {!list.data && <SkeletonRows rows={4} cols={["", "", "hidden sm:table-cell", "hidden md:table-cell"]} />}
                 {items.map((u) => (
                   <tr key={u.id} className="cursor-default" onClick={() => setEditing(u)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setEditing(u)}>
                     <td>

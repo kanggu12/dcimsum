@@ -1,12 +1,67 @@
 // Skeletons: while a page waits for the server, soft blocks stand where its parts will be, so a
 // reload or a first visit shows the page's shape at once and nothing jumps when it comes. The
-// light passing over them is app.css's .skeleton; what replaces them fades in (.arrive).
-import type { CSSProperties } from "react";
+// light passing over them is app.css's .skeleton; what replaces them fades in (useArrive).
+//
+// The shapes of whole pages live here, not in the pages: the shell shows them while a page's
+// code is still loading (App.tsx), and a page shows the same one while its data is on the way,
+// so the two waits look like one. Kept here, they do not pull the pages into the first download.
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { useLocation } from "react-router";
+import { useMe } from "../api/queries";
 import { useT } from "../i18n";
+import { PageHead } from "./Bits";
+import { can } from "./Header";
 
-// Sk is one block. w and h are CSS lengths; a number is pixels.
+// Sk is one block. w and h are CSS lengths; a number is pixels. Its corners are .skeleton's small
+// ones; r rounds it otherwise, only for what is round itself (a status dot).
 export function Sk({ w = "100%", h = 12, r, className = "", style }: { w?: number | string; h?: number | string; r?: number | string; className?: string; style?: CSSProperties }) {
   return <span aria-hidden="true" className={`skeleton ${className}`} style={{ width: w, height: h, borderRadius: r, ...style }} />;
+}
+
+// SkText is a block in a line of words. The line keeps the height of the words it stands for
+// (whatever line height it is in), so a line of facts is as tall while it waits as when filled:
+// a bare block of 10 px made the head 10 px shorter, and the page under it jumped.
+export function SkText({ w = 120, h = 10, className = "" }: { w?: number | string; h?: number; className?: string }) {
+  return (
+    // A line of its own: in a flex row it is the item, and its line box the height of the words.
+    <span aria-hidden="true" className={`block min-w-0 ${className}`}>
+      {/* An inline block in that line: the line stays as tall as its text would be round it. */}
+      <Sk w={w} h={h} style={{ display: "inline-block", verticalAlign: "middle", maxWidth: "100%" }} />
+    </span>
+  );
+}
+
+// SkButton is a button's place: as tall as a button, so a head whose buttons wrap under the title
+// on a phone is as tall waiting as with them. The height is .btn's own (and .btn-sm's, and
+// .btn-icon's width), so it follows the buttons wherever app.css sets them, a touch screen
+// included; .skeleton, written outside the layers, gives it its fill and its small corners over
+// the button's, and the edge is made clear. Nothing to press: the pointer goes through.
+export function SkButton({ w = 96, small = false, icon = false, className = "" }: { w?: number | string; small?: boolean; icon?: boolean; className?: string }) {
+  // The button's classes for its size, then the block's look over them.
+  const size = `btn ${small ? "btn-sm" : ""} ${icon ? "btn-icon" : ""}`;
+  // An icon button is as wide as .btn-icon makes it; any other as wide as asked.
+  return <span aria-hidden="true" className={`${size} skeleton pointer-events-none flex-none border-transparent ${className}`} style={icon ? undefined : { width: w }} />;
+}
+
+// SkField is a field's place: as tall as .field makes a field, the same way SkButton is a button's.
+export function SkField({ w = 180, className = "" }: { w?: number | string; className?: string }) {
+  return <span aria-hidden="true" className={`field skeleton pointer-events-none flex-none border-transparent ${className}`} style={{ width: w }} />;
+}
+
+// arrive fades in what took a skeleton's place. Filled backwards only: once in, the part's own
+// opacity is its own again (a list dimmed while its next page comes); kept "both", the fade's
+// last frame held it at full and the dimming never showed. The ! puts it over .arrive's own
+// fill, which is written outside the layers and would win otherwise.
+const arrive = "arrive [animation-fill-mode:backwards]!";
+
+// useArrive gives the class that fades in a part once its data has come: only when the part was
+// first drawn waiting, so a page whose data was already kept comes in with the page and not a
+// beat after it, and only once, since the class then stays and its animation does not run again.
+export function useArrive(ready: boolean): string {
+  // Read once, when the part is first drawn: was it waiting then?
+  const [waited] = useState(!ready);
+  // Faded in when it waited and has come; otherwise nothing to add.
+  return waited && ready ? arrive : "";
 }
 
 // Widths that differ from row to row and column to column, so the rows read as text and not
@@ -14,19 +69,31 @@ export function Sk({ w = "100%", h = 12, r, className = "", style }: { w?: numbe
 const widths = [72, 56, 84, 64, 48, 78, 60, 88, 52, 70];
 const width = (row: number, col: number) => `${widths[(row * 3 + col * 7) % widths.length]}%`;
 
+// A column of skeleton rows: its cell's class, and a width in pixels for a column that is only as
+// wide as what is in it (w-[1%]), where a block as a share of the column would be nothing. A
+// width of 0 leaves the cell empty: a column of buttons only some rows have.
+type Col = string | { cls?: string; w: number };
+
 // SkeletonRows fills a table's body while its rows are on their way: rows as tall as real ones,
-// a block in each cell. Put it in the <tbody> for as long as the query has no data.
-export function SkeletonRows({ cols, rows = 8 }: { cols: number; rows?: number }) {
+// a block in each cell. Put it in the <tbody> for as long as the query has no data. cols is the
+// number of columns, or each column's cell class: a column the table hides on a phone
+// ("hidden md:table-cell") is hidden here too, so the blocks stand under their headings, and a
+// column of numbers ("num") has its block at the right.
+export function SkeletonRows({ cols, rows = 8 }: { cols: number | Col[]; rows?: number }) {
   const { t } = useT();
+  // One class (and width, when given) per column; a bare count is that many plain columns.
+  const cells = (typeof cols === "number" ? Array.from({ length: cols }, () => "") : cols).map((c) => (typeof c === "string" ? { cls: c, w: undefined } : { cls: c.cls ?? "", w: c.w }));
   return (
     <>
       {Array.from({ length: rows }, (_, r) => (
-        <tr key={r} aria-hidden={r > 0 ? "true" : undefined}>
-          {Array.from({ length: cols }, (_, c) => (
-            <td key={c}>
+        // Not a row to point at: no hover light on what is not there yet.
+        <tr key={r} aria-hidden={r > 0 ? "true" : undefined} className="pointer-events-none">
+          {cells.map(({ cls, w }, c) => (
+            <td key={c} className={cls}>
               {/* The first cell says it, once, for a screen reader. */}
               {r === 0 && c === 0 && <span className="sr-only">{t("loading")}</span>}
-              <Sk w={width(r, c)} h={10} className="max-w-[220px]" />
+              {/* A number stands at the right of its column, so its block does too. */}
+              {w !== 0 && <Sk w={w ?? width(r, c)} h={10} className={`max-w-[220px] ${cls.split(" ").includes("num") ? "ml-auto" : ""}`} />}
             </td>
           ))}
         </tr>
@@ -35,18 +102,27 @@ export function SkeletonRows({ cols, rows = 8 }: { cols: number; rows?: number }
   );
 }
 
-// SkeletonHead is a page's heading while it waits: the title and the line of facts under it.
-export function SkeletonHead() {
+// SkeletonHead is a page's head while it waits: PageHead itself (components/Bits.tsx) with blocks
+// in it, so it is as tall and spaced as the head that follows, whatever PageHead becomes: the
+// title's line, the line of facts under it, and the buttons on the right, which go under the
+// title on a phone as the real ones do. title is a width for a block, or the title
+// itself when the page knows it before its data.
+export function SkeletonHead({ title = 220, facts = 300, actions = [] }: { title?: number | ReactNode; facts?: number | false; actions?: (number | string)[] }) {
   return (
-    // As tall as PageHead: the title's 32 px line, and the 20 px line of facts 4 px under it.
-    <div className="pt-6 pb-4">
-      <div className="flex h-8 items-center">
-        <Sk w={220} h={24} />
-      </div>
-      <div className="mt-1 flex h-5 items-center">
-        <Sk w={300} h={10} />
-      </div>
-    </div>
+    <PageHead
+      title={
+        typeof title === "number" ? (
+          // A block in the title's line, which keeps the height of its words whatever their size.
+          <SkText w={title} h={18} className="max-w-full" />
+        ) : (
+          title
+        )
+      }
+      // The facts' line keeps the height of its words.
+      facts={facts !== false && <SkText w={facts} />}
+      // The buttons' places, as wide as the buttons that come.
+      actions={actions.length > 0 && actions.map((w, i) => <SkButton key={i} w={w} />)}
+    />
   );
 }
 
@@ -64,50 +140,519 @@ export function SkeletonPanel({ lines = 5, className = "" }: { lines?: number; c
   );
 }
 
-// SkeletonPage is a whole page while it waits: its heading and the panels a page of its kind
-// has. table: one panel of rows (a list); cards: a grid of cards (rooms, tiles); detail: a wide
-// panel beside a narrow one (a device, a rack).
-export function SkeletonPage({ kind = "table", cols = 6 }: { kind?: "table" | "cards" | "detail"; cols?: number }) {
+// SkeletonTabs is the row of a page's tabs (components/Tabs.tsx): 36 px words over a hairline.
+function SkeletonTabs({ n = 4 }: { n?: number }) {
+  return (
+    <div className="mb-4 flex items-center gap-5 border-b border-line">
+      {Array.from({ length: n }, (_, i) => (
+        // Each as tall as a tab, so the row and its line stand where the tabs' will.
+        <span key={i} className="flex h-9 items-center">
+          <Sk w={i === 0 ? 84 : 64} h={10} />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+// SkeletonFilters is a list's row of search and filters: fields, 12 px over the list.
+function SkeletonFilters() {
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2">
+      {/* The search, the whole row on a phone as most lists have it. */}
+      <SkField w={300} className="max-sm:w-full!" />
+      {/* Two filters beside it from sm up; on a phone they are in a sheet or the next row. */}
+      <span className="hidden gap-2 sm:flex">
+        <SkField w={180} />
+        <SkField w={150} />
+      </span>
+    </div>
+  );
+}
+
+// SkeletonTable is a list's panel with a table in it: headings and rows. The first three
+// columns at any width and the others from md up, as the lists drop their side columns on a
+// phone.
+function SkeletonTable({ cols, rows = 12 }: { cols: number; rows?: number }) {
+  const cells = Array.from({ length: cols }, (_, c) => (c < 3 ? "" : "hidden md:table-cell"));
+  return (
+    <div className="panel overflow-hidden">
+      <table className="table">
+        <thead>
+          <tr>
+            {cells.map((cls, c) => (
+              <th key={c} className={cls}>
+                <Sk w={c === 0 ? 80 : 56} h={8} />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          <SkeletonRows cols={cells} rows={rows} />
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// SkeletonTiles is a grid of tiles: a heading with its button, then lines of names and values,
+// as the settings page draws its groups. The last one spans what is left of its row there.
+export function SkeletonTiles({ n = 5 }: { n?: number }) {
+  return (
+    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      {Array.from({ length: n }, (_, i) => (
+        <div key={i} className={`panel flex flex-col px-5 pt-5 pb-[15px] ${i === n - 1 ? last(n) : ""}`}>
+          {/* The heading and the small Edit button, 12 px over the lines. */}
+          <div className="mb-3 flex items-center gap-3">
+            <span className="flex-1">
+              <Sk w={110} h={14} />
+            </span>
+            <SkButton w={52} small />
+          </div>
+          {/* Lines of a name and its value, 6 px apart, as the tiles' lists. */}
+          <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5">
+            {Array.from({ length: 4 }, (_, r) => (
+              <div key={r} className="contents">
+                <SkText w={width(r, i)} />
+                <SkText w={48} />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// last is the width of the last of n tiles, as pages/Settings.tsx spans it: what is left of its
+// row in two columns and in three, so the grid ends without a hole.
+function last(n: number) {
+  const md = n % 2 === 1 ? "md:col-span-2" : "";
+  const xl = n % 3 === 1 ? "xl:col-span-3" : n % 3 === 2 ? "xl:col-span-2" : "";
+  return `${md} ${xl}`;
+}
+
+// SkeletonRooms is the plan's list of rooms: a site's heading and its rooms as cards, each a
+// floor drawn small over its name and fill (pages/plan/Rooms.tsx).
+export function SkeletonRooms() {
+  return (
+    <section>
+      {/* The site's name and count, 12 px over its cards. */}
+      <div className="mb-3 flex h-[22px] items-center gap-3">
+        <Sk w={120} h={14} />
+        <Sk w={56} h={10} />
+      </div>
+      {/* Three cards, in the columns three rooms have there. */}
+      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 3 }, (_, i) => (
+          <li key={i} className="panel flex flex-col">
+            {/* The floor on its desk: 150 px, as three rooms draw it, with 16 px round it. */}
+            <div className="border-b border-line bg-[var(--desk)] p-4">
+              <Sk h={150} />
+            </div>
+            {/* The name and size, the racks and units, and the fill bar. */}
+            <div className="flex flex-col gap-2.5 px-4 pt-3 pb-4">
+              <SkText w={width(i, 0)} />
+              <SkText w={width(i, 2)} />
+              <Sk h={6} />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// One unit of a rack drawn on its page, in pixels (pages/Rack.tsx).
+const UH = 22;
+
+// SkeletonElevation is a rack face while its devices come: a block as tall as the drawing will
+// be, beside the scale's column. On a phone the page folds each run of three or more empty units
+// into one row, so the drawing is shorter than the rack, by how its devices stand, which is not
+// known yet. folded is the rows guessed for it then: by default a dozen.
+export function SkeletonElevation({ height, folded = 12 }: { height: number; folded?: number }) {
+  // The drawing's height, its units (or rows) and its frame's two edges, wide and on a phone.
+  const tall = { "--rack-h": `${height * UH + 2}px`, "--fold-h": `${Math.min(height, folded) * UH + 2}px` } as CSSProperties;
+  return (
+    <div className="flex items-start">
+      {/* The unit numbers' column: the face lines up under its heading as the drawing does. */}
+      <div className="w-7 flex-none" />
+      <span aria-hidden="true" className="skeleton h-(--fold-h) min-w-0 flex-1 lg:h-(--rack-h)" style={tall} />
+    </div>
+  );
+}
+
+// SkeletonRackList is the list beside a rack's faces while the devices come: a row per device,
+// each a light and a name, as tall as the rows will be.
+export function SkeletonRackList({ rows = 8 }: { rows?: number }) {
+  return (
+    <ul className="min-h-0 flex-1 pb-2" aria-hidden="true">
+      {Array.from({ length: rows }, (_, i) => (
+        // 32 px, as a device's row there.
+        <li key={i} className="flex h-8 items-center gap-2.5 px-4">
+          {/* The status dot: round, as the dot itself is. */}
+          <Sk w={8} h={8} r={999} />
+          <Sk w={width(i, 0)} h={10} className="max-w-[160px]" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// SkeletonRack is a rack's page before the rack is read: its head, the front and the rear as
+// tall as a rack of `height` units, and the list of devices beside them.
+export function SkeletonRack({ operator = false, height = 42 }: { operator?: boolean; height?: number }) {
   const { t } = useT();
   return (
+    <>
+      {/* The buttons: on the plan, and for an operator Edit and Add device. */}
+      <SkeletonHead title={150} facts={380} actions={operator ? [124, 84, 118] : [124]} />
+      {/* The grid of pages/Rack.tsx: two faces and the list. */}
+      <div className="grid items-start gap-x-6 gap-y-8 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
+        {(["front", "rear"] as const).map((face) => (
+          <section key={face}>
+            {/* The face's name is known before the rack; how much is free is not. */}
+            <div className="mb-2 flex items-baseline gap-3 pl-7">
+              <h2>{t(`rack.${face}`)}</h2>
+              <SkText w={56} />
+            </div>
+            <SkeletonElevation height={height} />
+          </section>
+        ))}
+        {/* The list, level with the drawings' top on a wide screen. */}
+        <aside className="panel flex flex-col self-stretch lg:mt-[30px]">
+          <h2 className="px-4 pt-3 pb-2">{t("rack.list")}</h2>
+          <SkeletonRackList />
+          {/* The legend at its foot: three small marks and words, 16 px lines. */}
+          <div className="flex gap-x-4 border-t border-line px-4 py-3 text-xs">
+            <SkText w={88} />
+            <SkText w={72} />
+            <SkText w={40} />
+          </div>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+// The tabs of a device's page (pages/Device.tsx), the last for operators only.
+const deviceTabs = ["overview", "hardware", "network", "bmc", "history", "raw"] as const;
+
+// SkeletonDeviceTabs is the device page's row of tabs, drawn as there: their names are known
+// before the device is, so they stand in their places at once, the open one underlined.
+function SkeletonDeviceTabs({ tab, operator }: { tab: string; operator: boolean }) {
+  const { t } = useT();
+  return (
+    <div className="mb-4 grid grid-cols-3 border-b border-line sm:flex sm:gap-5" aria-hidden="true">
+      {deviceTabs
+        .filter((x) => x !== "raw" || operator)
+        .map((x) => (
+          // The classes of the page's own tab, without the hover: nothing to press yet.
+          <span
+            key={x}
+            className={`relative -mb-px flex h-9 min-w-0 items-center justify-center gap-1.5 border-b-2 px-0.5 sm:flex-none sm:justify-start ${
+              x === tab ? "border-[var(--ink)] text-ink" : "border-transparent text-ink-2 after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:bg-line sm:after:hidden"
+            }`}
+          >
+            {t(`detail.tab.${x}`)}
+          </span>
+        ))}
+    </div>
+  );
+}
+
+// SkeletonPairs is a panel of names and values under its heading, as the device's Collection
+// and About panels: the heading is known, the values are not.
+function SkeletonPairs({ title, lines }: { title: string; lines: number }) {
+  return (
+    <section className="panel flex-1">
+      <h2 className="px-4 pt-3 pb-2 sm:px-5">{title}</h2>
+      {/* Their grid: names in a column of at least 96 px, lines 10 px apart. */}
+      <div className="grid grid-cols-[minmax(96px,auto)_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-3 sm:px-5">
+        {Array.from({ length: lines }, (_, i) => (
+          <div key={i} className="contents">
+            <SkText w={72} />
+            <SkText w={width(i, 1)} />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// SkeletonDeviceOverview is a device's first tab while it waits: the record beside what was
+// seen on the left, collection and the notes on the right (pages/device/OverviewTab.tsx).
+export function SkeletonDeviceOverview() {
+  const { t } = useT();
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(300px,2fr)] xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)]">
+      <div className="flex min-w-0 flex-col gap-4">
+        <section className="panel flex-1">
+          <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("detail.compare")}</h2>
+          {/* The table's head and its nine rows, 36 px each with a hairline over it. */}
+          <div className="border-t border-line">
+            {Array.from({ length: 10 }, (_, i) => (
+              <div key={i} className={`flex h-9 items-center gap-3 px-4 sm:px-5 ${i ? "border-t border-line" : ""}`}>
+                {/* The name column from sm up, a quarter of the width; on a phone the name is over its values. */}
+                <span className="hidden w-[24%] flex-none sm:block">{i > 0 && <Sk w="70%" h={10} />}</span>
+                <span className="flex-1">
+                  <Sk w={i ? width(i, 1) : 64} h={i ? 10 : 8} className="max-w-[200px]" />
+                </span>
+                <span className="flex-1">
+                  <Sk w={i ? width(i, 2) : 48} h={i ? 10 : 8} className="max-w-[200px]" />
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+      <div className="flex min-w-0 flex-col gap-4">
+        <SkeletonPairs title={t("detail.collection")} lines={5} />
+        <SkeletonPairs title={t("detail.about")} lines={7} />
+      </div>
+    </div>
+  );
+}
+
+// SkeletonSections is one panel of sections, as a device's tabs of facts and a job's page are
+// made (Section in pages/device/parts.tsx): each a title on the left (above on a phone) and
+// lines beside it.
+export function SkeletonSections({ n = 3, lines = 4 }: { n?: number; lines?: number }) {
+  return (
+    <div className="panel">
+      {Array.from({ length: n }, (_, s) => (
+        // Section's own frame: 16 px round, a hairline between sections, the title's column 200 px.
+        <section key={s} className="border-t border-line px-4 pt-4 pb-4 first:border-t-0 sm:px-5 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-6">
+          {/* The title, in a line as tall as h2's. */}
+          <div className="mb-3 flex h-[22px] items-center lg:mb-0">
+            <Sk w={110} h={12} />
+          </div>
+          {/* The lines, 8 px apart. */}
+          <div className="flex min-w-0 flex-col gap-2">
+            {Array.from({ length: lines }, (_, i) => (
+              <SkText key={i} w={width(i, s)} />
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+// SkeletonDevice is a device's page before the device is read: its head with the buttons an
+// operator has, its tabs, and the open tab's shape.
+export function SkeletonDevice({ tab = "overview", operator = false }: { tab?: string; operator?: boolean }) {
+  return (
+    <>
+      {/* Collect now, Edit and Delete for an operator; nothing for a viewer. */}
+      <SkeletonHead title={200} facts={400} actions={operator ? [112, 64, 88] : []} />
+      <SkeletonDeviceTabs tab={tab} operator={operator} />
+      {tab === "overview" ? <SkeletonDeviceOverview /> : <SkeletonSections />}
+    </>
+  );
+}
+
+// SkeletonPaper is the room's paper while the plan waits: one big soft block where the floor
+// will be drawn, inset from the area as the drawing fits the room (pages/plan/Editor.tsx). top
+// and bottom are how far the drawing's room starts from the area's top and ends from its foot.
+export function SkeletonPaper({ top, bottom, side }: { top: number; bottom: number; side: number }) {
+  return (
+    <div className="pointer-events-none absolute" style={{ top, bottom, left: side, right: side }}>
+      <Sk h="100%" />
+    </div>
+  );
+}
+
+// SkeletonLegend is the plan's bar of what the racks are painted by, at its place at the
+// bottom left: as tall as the bar with its field. Over the shortcuts' strip on a wide screen, at
+// the foot when narrow; narrow says which, or, left out, the window's 1000 px, as the plan's.
+export function SkeletonLegend({ narrow }: { narrow?: boolean }) {
+  const foot = narrow === undefined ? "bottom-3 min-[1000px]:bottom-12" : narrow ? "bottom-3" : "bottom-12";
+  return (
+    <div className={`glass pointer-events-none absolute left-3 flex items-center gap-4 rounded-[var(--r-lg)] py-2.5 pr-3 pl-3 ${foot}`}>
+      {/* The words and the 164 px field, then two entries of the legend. */}
+      <Sk w={64} h={10} />
+      <SkField w={164} />
+      {/* Hidden on a phone with !: .skeleton's own display is written outside the layers. */}
+      <Sk w={72} h={10} className="max-sm:hidden!" />
+      <Sk w={72} h={10} className="max-sm:hidden!" />
+    </div>
+  );
+}
+
+// SkeletonPlan is a room's plan while its page's code loads: the window under the header, the
+// toolbar at the top left, the paper, the legend and the strip of shortcuts, where the plan
+// (pages/plan/Editor.tsx) puts them before its room has come. The plan is narrow under 1000 px of
+// window (its side panel's 360 px and 640 px of room), so the shape changes there, not at lg.
+function SkeletonPlan({ operator }: { operator: boolean }) {
+  // A short vertical rule between groups of the toolbar, as the plan's own.
+  const sep = <span className="mx-1 h-5 w-px flex-none bg-[var(--glass-line)]" aria-hidden="true" />;
+  return (
+    <div className="fixed inset-x-0 top-12 bottom-0">
+      {/* A column: the toolbar, then the paper under it, so the paper starts where the toolbar
+          ends, however tall its buttons make it. */}
+      <div className="pointer-events-none absolute inset-0 flex flex-col">
+        {/* The toolbar, in the plan's own frame and 12 px in: one line wide, two when narrow. */}
+        <div className="glass m-3 mb-0 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-1.5 self-start rounded-[var(--r-lg)] p-2.5">
+          {/* The way back. */}
+          <SkButton icon />
+          {/* The room's name and size, in lines of the plan's sizes, so the bar is as tall. */}
+          <div className="mr-2 min-w-0 leading-tight">
+            <div className="text-[15px] leading-5">
+              <SkText w={96} h={11} />
+            </div>
+            <div className="text-xs">
+              <SkText w={140} h={8} />
+            </div>
+          </div>
+          {sep}
+          {/* 2D and 3D. */}
+          <SkButton w={92} />
+          {/* Narrow, the rest goes to a second line; wide, a rule, the zoom and Fit. */}
+          <div className="h-0 basis-full min-[1000px]:hidden" />
+          {/* A flex box, so the rule in it keeps its size (in a plain span it would be inline). */}
+          <span className="flex max-[1000px]:hidden">{sep}</span>
+          <SkButton w={120} className="max-[1000px]:hidden!" />
+          <SkButton w={64} className="max-[1000px]:hidden!" />
+          <SkButton icon className="min-[1000px]:hidden!" />
+          {/* Edit plan, an operator's. */}
+          {operator && (
+            <>
+              {sep}
+              <SkButton w={84} />
+            </>
+          )}
+        </div>
+        {/* The paper fills the rest, as the plan fits a room under that toolbar: 12 px under it,
+            then 28 px round (56 wide), clear of the legend and the shortcuts below. */}
+        <div className="mx-7 mt-10 mb-[148px] min-h-0 flex-1 min-[1000px]:mx-14 min-[1000px]:mt-[68px] min-[1000px]:mb-[160px]">
+          <Sk h="100%" />
+        </div>
+      </div>
+      <SkeletonLegend />
+      {/* The strip of shortcuts along the foot, when the plan is wide. */}
+      <div className="glass absolute inset-x-0 bottom-0 hidden h-9 items-center gap-5 border-x-0 border-b-0 px-4 min-[1000px]:flex">
+        {[90, 70, 60, 90, 80].map((w, i) => (
+          <Sk key={i} w={w} h={8} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// The shape of each page that loads when first visited, by its address: what kind of page, its
+// title when it has one before its data, and its columns for a list.
+type Shape =
+  | { kind: "list"; title?: string; filters?: boolean; tabs?: boolean; cols: number }
+  | { kind: "rooms" | "tiles" | "rack" | "plan" | "sections" | "form"; title?: string; tabs?: boolean }
+  | { kind: "device"; tab: string };
+
+// shapeOf reads the shape from the address, as App.tsx's routes do.
+function shapeOf(path: string, t: (k: string) => string): Shape {
+  const [, first = "", second = "", third = ""] = path.split("/");
+  switch (first) {
+    case "plan":
+      return second ? { kind: "plan" } : { kind: "rooms", title: t("nav.plan") };
+    case "racks":
+      return { kind: "rack" };
+    case "devices":
+      return second ? { kind: "device", tab: third || "overview" } : { kind: "list", title: t("devices.title"), filters: true, cols: 9 };
+    case "cables":
+      return { kind: "list", title: t("cables.title"), filters: true, cols: 7 };
+    case "ip":
+      return second ? { kind: "list", cols: 3 } : { kind: "list", title: t("ip.title"), cols: 5 };
+    case "drift":
+      return { kind: "list", title: t("drift.title"), filters: true, cols: 5 };
+    case "jobs":
+      return second ? { kind: "sections" } : { kind: "list", title: t("jobs.title"), cols: 9 };
+    case "access":
+      return { kind: "list", title: t("access.title"), tabs: true, cols: 6 };
+    case "audit":
+      return { kind: "list", title: t("audit.title"), filters: true, cols: 4 };
+    case "users":
+      return { kind: "list", title: t("users.title"), cols: 4 };
+    case "settings":
+      return { kind: "tiles", title: t("settings.title") };
+    case "account":
+      return { kind: "form", title: t("account.title"), tabs: true };
+    case "import":
+      return { kind: "form", title: t("transfer.title") };
+  }
+  return { kind: "list", cols: 6 };
+}
+
+// SkeletonPage is a whole page while it waits. Without a kind it is the page at the address,
+// for the shell to show while that page's code loads; with one it is a plain page of that kind.
+export function SkeletonPage({ kind, cols = 6 }: { kind?: "table" | "cards" | "detail"; cols?: number }) {
+  const { t } = useT();
+  const path = useLocation().pathname;
+  const me = useMe().data;
+  // An operator's pages have buttons in their heads that a viewer's do not.
+  const operator = can(me, "operator");
+  // A kind asked for is drawn as such; otherwise the address says.
+  const shape: Shape = kind === "table" ? { kind: "list", cols } : kind === "cards" ? { kind: "rooms" } : kind === "detail" ? { kind: "sections" } : shapeOf(path, t);
+  // The title when the page has one before its data; a block otherwise.
+  const title = "title" in shape && shape.title ? shape.title : 220;
+  let body: ReactNode;
+  switch (shape.kind) {
+    case "list":
+      body = (
+        <>
+          <SkeletonHead title={title} facts={120} />
+          {shape.tabs && <SkeletonTabs />}
+          {shape.filters && <SkeletonFilters />}
+          <SkeletonTable cols={shape.cols} />
+        </>
+      );
+      break;
+    case "rooms":
+      // The site and room buttons are an operator's.
+      body = (
+        <>
+          <SkeletonHead title={title} facts={240} actions={operator ? [84, 112] : []} />
+          <SkeletonRooms />
+        </>
+      );
+      break;
+    case "tiles":
+      body = (
+        <>
+          <SkeletonHead title={title} facts={260} />
+          <SkeletonTiles />
+        </>
+      );
+      break;
+    case "rack":
+      body = <SkeletonRack operator={operator} />;
+      break;
+    case "device":
+      body = <SkeletonDevice tab={shape.tab} operator={operator} />;
+      break;
+    case "plan":
+      body = <SkeletonPlan operator={operator} />;
+      break;
+    case "sections":
+      body = (
+        <>
+          <SkeletonHead title={title} facts={320} />
+          <SkeletonSections n={2} />
+        </>
+      );
+      break;
+    case "form":
+      body = (
+        <>
+          <SkeletonHead title={title} facts={shape.tabs ? 120 : false} />
+          {shape.tabs && <SkeletonTabs n={2} />}
+          <SkeletonPanel lines={6} />
+        </>
+      );
+      break;
+  }
+  return (
+    // Said once to a screen reader; the blocks themselves are hidden from it.
     <div role="status" aria-live="polite">
       <span className="sr-only">{t("loading")}</span>
-      <SkeletonHead />
-      {kind === "table" && (
-        <div className="panel">
-          <table className="table">
-            <thead>
-              <tr>
-                {Array.from({ length: cols }, (_, c) => (
-                  <th key={c}>
-                    <Sk w={c === 0 ? 80 : 56} h={8} />
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              <SkeletonRows cols={cols} rows={10} />
-            </tbody>
-          </table>
-        </div>
-      )}
-      {kind === "cards" && (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="panel flex flex-col gap-3 p-5">
-              <Sk w="45%" h={14} />
-              <Sk w="30%" h={10} />
-              <Sk h={88} className="mt-2" />
-            </div>
-          ))}
-        </div>
-      )}
-      {kind === "detail" && (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <SkeletonPanel lines={8} />
-          <SkeletonPanel lines={5} />
-        </div>
-      )}
+      {body}
     </div>
   );
 }

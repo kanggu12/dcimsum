@@ -6,6 +6,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, ProblemLine } from "../components/Bits";
+import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
 import { Combo, Field, Segmented } from "../components/Fields";
 import { Confirm, Dialog, useToast } from "../components/Layer";
@@ -201,10 +202,13 @@ function Tokens({ me }: { me: S["Me"] }) {
   const live = items.filter((x) => !x.revoked_at).length;
   const session = me.via === "session";
   const now = Date.now();
+  // The tokens fade in where the skeleton stood, the first time they come.
+  const arrive = useArrive(!!list.data);
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <span className="flex-1 text-ink-2">{list.data && t("account.tokens.count", { n: live })}</span>
+        {/* Waiting, a block in the count's line. */}
+        <span className="flex-1 text-ink-2">{list.data ? t("account.tokens.count", { n: live }) : !list.error && <SkText w={100} />}</span>
         {/* One primary button on a screen: with no token yet, the empty list's own is the one. */}
         {session && !(list.data && items.length === 0) && (
           <button className="btn btn-primary" onClick={() => setMaking(true)}>
@@ -228,7 +232,8 @@ function Tokens({ me }: { me: S["Me"] }) {
                   <th className="w-[1%]" />
                 </tr>
               </thead>
-              <tbody>
+              <tbody className={arrive}>
+                {!list.data && <SkeletonRows rows={3} cols={["", "hidden sm:table-cell", "", "hidden md:table-cell", "hidden md:table-cell", { w: 0 }]} />}
                 {items.map((k) => {
                   const expired = !!k.expires_at && new Date(k.expires_at).getTime() <= now;
                   const off = !!k.revoked_at || expired;

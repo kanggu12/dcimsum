@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, PageHead } from "../../components/Bits";
+import { SkButton, SkText, SkeletonRooms, useArrive } from "../../components/Skeleton";
 import { Combo, Field } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { useToast } from "../../components/Layer";
@@ -25,10 +26,32 @@ export function Rooms({ me }: { me: S["Me"] }) {
   // Where it goes once a save or delete is answered: nowhere if the person left meanwhile.
   const nav = useNavigateHere();
   const operator = can(me, "operator");
+  // The rooms fade in where their skeleton stood, when the page had to wait for them.
+  const arrive = useArrive(!!(sites.data && rooms.data && racks.data));
 
   const error = sites.error || rooms.error || racks.error;
   if (error) return <ErrorNote error={error} retry={() => (sites.refetch(), rooms.refetch(), racks.refetch())} />;
-  if (!sites.data || !rooms.data || !racks.data) return null;
+  // Waiting: the title, a block for the counts, the buttons an operator will have, and a site
+  // of room cards, so the page stands as it will.
+  if (!sites.data || !rooms.data || !racks.data) {
+    return (
+      <>
+        <PageHead
+          title={t("nav.plan")}
+          facts={<SkText w={240} />}
+          actions={
+            operator && (
+              <>
+                <SkButton w={84} />
+                <SkButton w={112} />
+              </>
+            )
+          }
+        />
+        <SkeletonRooms />
+      </>
+    );
+  }
 
   const byRoom = new Map<number, S["Rack"][]>();
   for (const r of racks.data.items) byRoom.set(r.room_id, [...(byRoom.get(r.room_id) ?? []), r]);
@@ -76,7 +99,7 @@ export function Rooms({ me }: { me: S["Me"] }) {
         }
       />
 
-      <div className="flex flex-col gap-8">
+      <div className={`flex flex-col gap-8 ${arrive}`}>
         {sites.data.items.map((site) => {
           const list = allRooms.filter((r) => r.site_id === site.id);
           return (

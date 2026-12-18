@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
+import { SkeletonSections, useArrive } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { useCatalog } from "../../lib/facts";
 import { FactSections } from "./Facts";
@@ -54,8 +55,11 @@ export function NetworkTab() {
     queryFn: () => call(api.GET("/cables", { params: { query: { device_id: d.id, limit: 1000 } } })),
   });
   const error = facts.error || catalog.error || cables.error;
+  // The tab fades in where its skeleton stood, when it had to wait.
+  const arrive = useArrive(!!(facts.data && catalog.data && cables.data));
   if (error) return <ErrorNote error={error} retry={() => (facts.refetch(), catalog.refetch(), cables.refetch())} />;
-  if (!facts.data || !catalog.data || !cables.data) return null;
+  // Waiting: the ports and the interfaces as sections of lines.
+  if (!facts.data || !catalog.data || !cables.data) return <SkeletonSections n={2} />;
 
   const list = ports(d.id, cables.data.items, facts.data.neighbors, facts.data.drift);
   const address = facts.data.drift.find((x) => x.kind === "address");
@@ -63,7 +67,7 @@ export function NetworkTab() {
   const anyFacts = facts.data.facts.some((f) => keys.has(f.key)) || facts.data.missing.some((m) => keys.has(m.key));
 
   return (
-    <div className="panel">
+    <div className={`panel ${arrive}`}>
       <StaleNote source="ssh" runs={runs.data?.items} />
       {address && (
         <div className="flex items-start gap-2.5 border-b border-line bg-[color-mix(in_oklab,var(--warn-dot),transparent_91%)] px-4 py-2.5 sm:px-5">

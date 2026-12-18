@@ -9,6 +9,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Pager, StatusDot, useProblemText } from "../components/Bits";
+import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { Combo } from "../components/Fields";
 import { can } from "../components/Header";
 import { useToast } from "../components/Layer";
@@ -86,6 +87,8 @@ export default function Drift({ me }: { me: S["Me"] }) {
   }, [past]);
   const filtered = !!(kind || room);
   const counts = drift.data?.all.kinds ?? {};
+  // The differences fade in where the skeleton stood, the first time they come.
+  const arrive = useArrive(!!drift.data);
 
   const roomOptions = [
     { value: 0, label: t("devices.any_room") },
@@ -168,7 +171,9 @@ export default function Drift({ me }: { me: S["Me"] }) {
     <>
       <PageHead
         title={t("drift.title")}
-        facts={drift.data && <span>{t("drift.count", { n: drift.data.all.items, devices: drift.data.all.devices })}</span>}
+        // Waiting, a block holds the line of facts, so the head is as tall and the list stays put;
+        // not when the list could not be read, which is said under it and waits for nothing.
+        facts={drift.data ? <span>{t("drift.count", { n: drift.data.all.items, devices: drift.data.all.devices })}</span> : !drift.error && <SkText w={160} />}
       />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="w-[230px]">
@@ -257,7 +262,14 @@ export default function Drift({ me }: { me: S["Me"] }) {
                     {operator && <th className="hidden w-[1%] sm:table-cell" />}
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className={arrive}>
+                  {/* The first time only: another filter or page keeps the last one meanwhile. */}
+                  {!drift.data && (
+                    <SkeletonRows
+                      rows={10}
+                      cols={[...(operator ? ["!pr-0"] : []), "hidden sm:table-cell", "", "", "hidden md:table-cell", ...(operator ? [{ cls: "hidden sm:table-cell", w: 0 }] : [])]}
+                    />
+                  )}
                   {page.map(([id, items]) => {
                     const d = byID.get(id);
                     const keys = items.flatMap((x) => (takeField(x) ? [keyOf(id, takeField(x)!)] : []));

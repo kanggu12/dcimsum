@@ -6,6 +6,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { api, call, ifMatch, type S } from "../../api/client";
 import { Empty, ErrorNote } from "../../components/Bits";
+import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field, Segmented } from "../../components/Fields";
 import { can } from "../../components/Header";
@@ -70,6 +71,8 @@ export function Rules({
   // place within the purpose.
   const order = new Map<number, number>();
   for (const p of purposes) items.filter((r) => r.purpose === p).forEach((r, i) => order.set(r.id, i + 1));
+  // The rules fade in where the skeleton stood, the first time they come.
+  const arrive = useArrive(!!list.data);
   if (list.error) return <ErrorNote error={list.error} retry={() => list.refetch()} />;
   return (
     <>
@@ -85,7 +88,8 @@ export function Rules({
                 <th className="num hidden sm:table-cell">{t("access.col.priority")}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className={arrive}>
+              {!list.data && <SkeletonRows rows={4} cols={["", { cls: "num", w: 16 }, "", "", "num hidden sm:table-cell"]} />}
               {items.map((r) => (
                 <tr
                   key={r.id}

@@ -7,6 +7,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Pager, useProblemText } from "../components/Bits";
+import { Sk, SkText, SkeletonRows, SkeletonSections, useArrive } from "../components/Skeleton";
 import { Toggle } from "../components/Fields";
 import { can } from "../components/Header";
 import { JobProgress, JobState, jobEnded, realFailed, useJobKind } from "../components/Job";
@@ -71,17 +72,24 @@ function JobList({ me }: { me: S["Me"] }) {
   // own, there only when some job has any.
   const anyHeld = items.some((j) => j.held > 0);
   const nav = useNavigate();
+  // The jobs fade in where the skeleton stood, the first time they come.
+  const arrive = useArrive(!!jobs.data);
   return (
     <>
       <PageHead
         title={t("jobs.title")}
         facts={
-          jobs.data &&
-          items.length > 0 && (
-            <>
-              <span>{jobs.hasNextPage ? t("jobs.newest", { n: items.length }) : t("jobs.count", { n: items.length })}</span>
-              {running > 0 && <span>{t("jobs.running", { n: running })}</span>}
-            </>
+          // Waiting, a block holds the line of facts, so the head is as tall and the list stays put;
+          // not when the list could not be read, which is said under it and waits for nothing.
+          !jobs.data ? (
+            !jobs.error && <SkText w={140} />
+          ) : (
+            items.length > 0 && (
+              <>
+                <span>{jobs.hasNextPage ? t("jobs.newest", { n: items.length }) : t("jobs.count", { n: items.length })}</span>
+                {running > 0 && <span>{t("jobs.running", { n: running })}</span>}
+              </>
+            )
           )
         }
       />
@@ -89,7 +97,8 @@ function JobList({ me }: { me: S["Me"] }) {
         <ErrorNote error={jobs.error} retry={() => jobs.refetch()} />
       ) : (
         <div className="panel overflow-hidden">
-          {items.length > 0 && (
+          {/* The table while the jobs come too, its rows blocks, so the panel has its shape. */}
+          {(items.length > 0 || !jobs.data) && (
             <div className="overflow-x-auto">
               <table className="table">
                 <thead>
@@ -106,7 +115,13 @@ function JobList({ me }: { me: S["Me"] }) {
                     {operator && <th className="w-[60px]" />}
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className={arrive}>
+                  {!jobs.data && (
+                    <SkeletonRows
+                      rows={12}
+                      cols={["", "", "", "num", "hidden md:table-cell", "hidden lg:table-cell", "hidden lg:table-cell", "num hidden sm:table-cell", ...(operator ? [{ w: 0 }] : [])]}
+                    />
+                  )}
                   {/* The whole row opens the job; the link in it is the way there by keyboard. A
                       press on the link is the link's alone: the row went there too, and Back
                       then had two entries to go through. */}
@@ -217,6 +232,10 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
     queryFn: () => call(api.GET("/devices", { params: { query: { id: shownIDs, limit: shownIDs.length } } })),
     enabled: shownIDs.length > 0,
   });
+  // The job's sections fade in where the skeleton stood, the first time the job comes.
+  const arrive = useArrive(!!j);
+  // And the results, when they come after the job.
+  const runsArrive = useArrive(!!runs.data);
 
   if (!(id > 0) || job.error) {
     return (
@@ -226,7 +245,24 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
       </>
     );
   }
-  if (!j) return null;
+  // Waiting: the way back to the jobs with a block for the job's name, a line of facts, and its
+  // sections, so the page stands as it will.
+  if (!j) {
+    return (
+      <>
+        <PageHead
+          title={
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+              <JobsCrumb />
+              <Sk w={180} h={22} />
+            </span>
+          }
+          facts={<SkText w={320} />}
+        />
+        <SkeletonSections n={2} />
+      </>
+    );
+  }
   const summary = j.summary && typeof j.summary === "object" && Object.keys(j.summary as object).length > 0 ? (j.summary as Record<string, unknown>) : null;
   const sources = Array.isArray(params.sources) ? (params.sources as string[]) : [];
   const rest = Object.entries(params).filter(([k]) => k !== "device_ids" && k !== "sources");
@@ -258,7 +294,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
           )
         }
       />
-      <div className="panel">
+      <div className={`panel ${arrive}`}>
         <Section title={t("job.progress.title")}>
           <JobProgress job={j} wide />
           <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-1">
@@ -351,7 +387,9 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
                     <th>{t("detail.history.error")}</th>
                   </tr>
                 </thead>
-                <tbody className={runs.isPlaceholderData ? "opacity-60" : ""}>
+                <tbody className={`${runsArrive} ${runs.isPlaceholderData ? "opacity-60" : ""}`}>
+                  {/* The first time only: another page or filter keeps the last rows, dimmed. */}
+                  {!runs.data && <SkeletonRows rows={6} cols={["", "", "", "num", ""]} />}
                   {runItems.map((r) => (
                     <tr key={r.id}>
                       <td>

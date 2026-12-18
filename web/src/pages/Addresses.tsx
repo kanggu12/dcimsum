@@ -8,6 +8,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { api, call, ifMatch, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
+import { SkButton, SkText, Sk, SkeletonRows, useArrive } from "../components/Skeleton";
 import { DevicePicker } from "../components/DevicePicker";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
 import { Combo, Field } from "../components/Fields";
@@ -61,13 +62,19 @@ function PrefixList({ me }: { me: S["Me"] }) {
   const items = list.data?.items ?? [];
   const operator = can(me, "operator");
   const used = items.reduce((n, p) => n + p.used, 0);
+  // The networks fade in where the skeleton stood, the first time they come.
+  const arrive = useArrive(!!list.data);
 
   return (
     <>
       <PageHead
         title={t("ip.title")}
         facts={
-          list.data && (
+          // Waiting, a block holds the line of facts, so the head is as tall and the list stays put;
+          // not when the list could not be read, which is said under it and waits for nothing.
+          !list.data ? (
+            !list.error && <SkText w={120} />
+          ) : (
             <>
               <span>{t("ip.count", { n: items.length })}</span>
               {items.length > 0 && <span>{t("ip.used_total", { n: used })}</span>}
@@ -99,7 +106,8 @@ function PrefixList({ me }: { me: S["Me"] }) {
                   <th className="w-[1%]">{t("ip.col.use")}</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className={arrive}>
+                {!list.data && <SkeletonRows rows={6} cols={["", "hidden sm:table-cell", "num hidden md:table-cell", "hidden lg:table-cell", { w: 170 }]} />}
                 {items.map((p) => (
                   <tr key={p.id} className="cursor-default" onClick={() => nav(`/ip/${p.id}`)}>
                     <td>
@@ -178,6 +186,8 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
   // Reservations by address, so that a reserved row can be freed from here.
   const reservations = useQuery({ queryKey: ["reservations"], queryFn: () => call(api.GET("/reservations")) });
   const byAddress = useMemo(() => new Map((reservations.data?.items ?? []).map((r) => [r.address, r])), [reservations.data]);
+  // The addresses fade in where the skeleton stood, the first time they come.
+  const arrive = useArrive(!!res.data);
 
   // An address whose id is not one (/ip/abc) is a network that is not there.
   if (!(id > 0) || res.error) {
@@ -189,7 +199,37 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
     );
   }
   const d = res.data;
-  if (!d) return null;
+  // Waiting: the head with blocks for the network and its facts, the buttons an operator will
+  // have, and the table's rows, so the page stands as it will and does not move when it comes.
+  if (!d) {
+    return (
+      <>
+        <PageHead
+          title={<Crumb waiting />}
+          facts={<SkText w={280} />}
+          actions={
+            // Icons only on a phone, as the two buttons are there.
+            operator && (
+              <>
+                <SkButton w={64} className="max-sm:w-[30px]!" />
+                <SkButton w={136} className="max-sm:w-[30px]!" />
+              </>
+            )
+          }
+        />
+        <div className="panel overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="table">
+              <AddressHead operator={operator} />
+              <tbody>
+                <SkeletonRows rows={10} cols={operator ? [{ w: 96 }, "", { w: 0 }] : [{ w: 96 }, ""]} />
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </>
+    );
+  }
   const p = d.prefix;
   const items = d.items;
 
@@ -236,14 +276,8 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
       <div className="panel overflow-hidden">
         <div className="overflow-x-auto">
           <table className="table">
-            <thead>
-              <tr>
-                <th className="w-[1%]">{t("ip.col.address")}</th>
-                <th>{t("ip.col.used_by")}</th>
-                {operator && <th className="w-[1%]" />}
-              </tr>
-            </thead>
-            <tbody>
+            <AddressHead operator={operator} />
+            <tbody className={arrive}>
               {items.map((a) => {
                 const uses = a.uses ?? [];
                 const clash = conflicting(uses);
@@ -308,7 +342,23 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
   );
 }
 
-function Crumb({ cidr }: { cidr?: string }) {
+// AddressHead is the headings of a network's table of addresses, the same waiting and filled.
+function AddressHead({ operator }: { operator: boolean }) {
+  const { t } = useT();
+  return (
+    <thead>
+      <tr>
+        <th className="w-[1%]">{t("ip.col.address")}</th>
+        <th>{t("ip.col.used_by")}</th>
+        {operator && <th className="w-[1%]" />}
+      </tr>
+    </thead>
+  );
+}
+
+// Crumb is the way back to the networks and the network's own address; waiting, a block stands
+// where the address will be.
+function Crumb({ cidr, waiting }: { cidr?: string; waiting?: boolean }) {
   const { t } = useT();
   return (
     <span className="flex flex-wrap items-baseline gap-x-2">
@@ -317,6 +367,8 @@ function Crumb({ cidr }: { cidr?: string }) {
       </Link>
       <span className="text-ink-3">/</span>
       {cidr && <span className="font-mono text-[19px] tracking-normal">{cidr}</span>}
+      {/* On the words' baseline, about as wide and tall as an address in the title's size. */}
+      {waiting && <Sk w={150} h={20} className="self-center" />}
     </span>
   );
 }

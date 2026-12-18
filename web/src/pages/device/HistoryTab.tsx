@@ -5,6 +5,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
+import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { formatTime, useT } from "../../i18n";
 import { duration, factLabel, isData, rowsOf, tableChange, useCatalog, valueText, type CatalogFact } from "../../lib/facts";
 import { olderThan, shownOf } from "../../lib/pages";
@@ -49,6 +50,8 @@ function Changes() {
     else groups.push({ run: c.run_id, at: c.at, items: [c] });
   }
   const source = (run: number) => runs.data?.items.find((r) => r.id === run)?.source;
+  // The changes fade in where the skeleton's rows stood, the first time they come.
+  const arrive = useArrive(!!q.data);
   return (
     <Section title={t("detail.history.changes")}>
       {q.error ? (
@@ -66,7 +69,8 @@ function Changes() {
                 <th>{t("detail.history.now")}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className={arrive}>
+              {!q.data && <SkeletonRows rows={3} cols={[{ w: 120 }, "", "", ""]} />}
               {groups.map((g) => {
                 const first = g.items.filter((c) => c.old_value === null || c.old_value === undefined);
                 const changed = g.items.filter((c) => !(c.old_value === null || c.old_value === undefined));
@@ -165,6 +169,8 @@ function Runs() {
   const errorText = useErrorText();
   const runs = useRuns(d.id);
   const items = runs.data?.items ?? [];
+  // The runs fade in where the skeleton's rows stood, the first time they come.
+  const arrive = useArrive(!!runs.data);
   return (
     <Section title={t("detail.history.runs")} extra={items.length >= 100 ? t("detail.history.runs_newest") : undefined}>
       {runs.error ? (
@@ -185,7 +191,8 @@ function Runs() {
                 <th className="hidden sm:table-cell">{t("detail.history.job")}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className={arrive}>
+              {!runs.data && <SkeletonRows rows={3} cols={[{ w: 120 }, "", "", "num", "hidden md:table-cell", "", "hidden sm:table-cell"]} />}
               {items.map((r) => (
                 <tr key={r.id}>
                   <td className="tabular-nums">{formatTime(ctx, r.started_at, "long")}</td>
@@ -277,6 +284,8 @@ function Edits() {
     getNextPageParam: (last) => olderThan(last.items, PAGE),
   });
   const items = q.data?.pages.flatMap((p) => shownOf(p.items, PAGE)) ?? [];
+  // The edits fade in where the skeleton's rows stood, the first time they come.
+  const arrive = useArrive(!!q.data);
   const show = (v: unknown): string => {
     if (v === null || v === undefined || v === "") return "";
     if (typeof v === "boolean") return v ? t("yes") : t("no");
@@ -300,7 +309,8 @@ function Edits() {
                 <th>{t("detail.history.fields")}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className={arrive}>
+              {!q.data && <SkeletonRows rows={3} cols={[{ w: 120 }, "", "", ""]} />}
               {items.map((e) => {
                 const verb = e.action.split(".").pop() ?? e.action;
                 // A change of many devices that changed this one alone keeps it in a list of one.

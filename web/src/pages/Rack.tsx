@@ -17,6 +17,7 @@ import { idOf, notThere } from "../lib/route";
 import { fitRack, type Face } from "../lib/rackfit";
 import { RackForm } from "./plan/forms";
 import { useNavigateHere } from "../components/Leave";
+import { SkText, SkeletonElevation, SkeletonRack, SkeletonRackList, useArrive } from "../components/Skeleton";
 
 // One unit drawn 22 pixels high: a 1U device holds a line of text and its lights.
 const UH = 22;
@@ -51,6 +52,11 @@ export default function Rack({ me }: { me: S["Me"] }) {
   const devices = useMemo(() => devsQ.data?.items ?? [], [devsQ.data]);
   const fit = useMemo(() => fitRack(rack?.height_u ?? 42, devices), [rack?.height_u, devices]);
   const byId = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices]);
+  // The devices are on their way: the faces and the list wait for them, as blocks, since drawn
+  // without them a rack is all free units (on a phone one folded row) until they come.
+  const devicesWaiting = !devsQ.data && !devsQ.error;
+  // What stood as blocks fades in when the devices come.
+  const arrive = useArrive(!devicesWaiting);
 
   // The device form a person is typing in stays when the rack goes away meanwhile: the error
   // takes the page's place, the form keeps its place by its key, and the rack field says the
@@ -72,7 +78,8 @@ export default function Rack({ me }: { me: S["Me"] }) {
       </>
     );
   }
-  if (!rack) return null;
+  // Waiting for the rack: its page's shape, with the buttons an operator will have.
+  if (!rack) return <SkeletonRack operator={operator} />;
 
   // Moving a device is a change of the device: the whole device is sent, at the version shown.
   // When the units are taken the server refuses with what is in them, and the device stays.
@@ -175,29 +182,42 @@ export default function Rack({ me }: { me: S["Me"] }) {
           <section key={face} aria-label={t(`rack.${face}`)}>
             <div className="mb-2 flex items-baseline gap-3 pl-7">
               <h2>{t(`rack.${face}`)}</h2>
-              <span className="text-ink-3">{t("rack.free", { n: fit.free[face].size })}</span>
+              {/* How much is free is known once the devices are. */}
+              {devicesWaiting ? <SkText w={56} /> : <span className={`text-ink-3 ${arrive}`}>{t("rack.free", { n: fit.free[face].size })}</span>}
             </div>
-            <Elevation
-              height={rack.height_u}
-              fit={fit}
-              devices={byId}
-              face={face}
-              uh={UH}
-              fold={narrow}
-              pending={pending}
-              onPick={(d) => nav(`/devices/${d.id}`)}
-              onAdd={operator ? (u, f) => setAdding({ u, face: f }) : undefined}
-              onMove={operator ? move : undefined}
-            />
+            {devicesWaiting ? (
+              // As tall as this rack's drawing will be. On a phone, where empty runs fold, a
+              // guess from what the rack says it holds: its units taken, a row of free units
+              // beside each device, and the folded row over them.
+              <SkeletonElevation height={rack.height_u} folded={rack.used_u + rack.devices + 1} />
+            ) : (
+              // In a box of its own, to fade in where the block stood.
+              <div className={arrive}>
+                <Elevation
+                  height={rack.height_u}
+                  fit={fit}
+                  devices={byId}
+                  face={face}
+                  uh={UH}
+                  fold={narrow}
+                  pending={pending}
+                  onPick={(d) => nav(`/devices/${d.id}`)}
+                  onAdd={operator ? (u, f) => setAdding({ u, face: f }) : undefined}
+                  onMove={operator ? move : undefined}
+                />
+              </div>
+            )}
           </section>
         ))}
 
         <aside className="panel flex flex-col self-stretch lg:mt-[30px]" aria-label={t("rack.list")}>
           <h2 className="px-4 pt-3 pb-2">{t("rack.list")}</h2>
-          {devices.length === 0 ? (
-            <p className="px-4 pb-4 text-ink-3">{t("rack.empty")}</p>
+          {devicesWaiting ? (
+            <SkeletonRackList rows={Math.min(8, Math.max(1, rack.devices))} />
+          ) : devices.length === 0 ? (
+            <p className={`px-4 pb-4 text-ink-3 ${arrive}`}>{t("rack.empty")}</p>
           ) : (
-            <ul className="min-h-0 flex-1 overflow-y-auto pb-2">
+            <ul className={`min-h-0 flex-1 overflow-y-auto pb-2 ${arrive}`}>
               {listed.map((d) => (
                 <DeviceRow key={d.id} d={d} warn={overlapping.has(d.id)} />
               ))}

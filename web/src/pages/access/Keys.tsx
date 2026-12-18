@@ -6,6 +6,7 @@ import { Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote } from "../../components/Bits";
+import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { ago, formatTime, useT } from "../../i18n";
@@ -115,6 +116,8 @@ function KeyTable({
   const ctx = useT();
   const { t } = ctx;
   const items = changedFirst(list.data?.items ?? []);
+  // The keys fade in where the skeleton stood, the first time they come.
+  const arrive = useArrive(!!list.data);
   return (
     <section>
       <h2 className="mb-2.5 flex items-baseline gap-2">
@@ -138,7 +141,8 @@ function KeyTable({
                   {admin && <th className="w-[1%]" />}
                 </tr>
               </thead>
-              <tbody>
+              <tbody className={arrive}>
+                {!list.data && <SkeletonRows rows={3} cols={["", "", "hidden md:table-cell", "", "hidden lg:table-cell", "hidden sm:table-cell", ...(admin ? [{ w: 0 }] : [])]} />}
                 {items.map((k) => {
                   const changed = k.state === "changed";
                   return (

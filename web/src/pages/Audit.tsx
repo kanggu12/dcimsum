@@ -7,6 +7,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, entityHref } from "../components/Bits";
+import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { Combo, Toggle } from "../components/Fields";
 import { Sheet } from "../components/Layer";
 import { formatTime, useT } from "../i18n";
@@ -86,10 +87,14 @@ export default function Audit(_: { me: S["Me"] }) {
   });
   const items = useMemo(() => log.data?.pages.flatMap((p) => shownOf(p.items, LIMIT)) ?? [], [log.data]);
   const filtered = !!(user || entity || period);
+  // The entries fade in where the skeleton stood, the first time they come (not with a filter).
+  const arrive = useArrive(!!log.data);
 
   return (
     <>
-      <PageHead title={t("audit.title")} facts={log.data && <span>{t(log.hasNextPage ? "audit.shown_more" : "audit.shown", { n: items.length })}</span>} />
+      {/* Waiting, a block holds the line of facts, so the head is as tall and the list stays put;
+          not when the log could not be read, which is said under it and waits for nothing. */}
+      <PageHead title={t("audit.title")} facts={log.data ? <span>{t(log.hasNextPage ? "audit.shown_more" : "audit.shown", { n: items.length })}</span> : !log.error && <SkText w={120} />} />
       {/* On a phone two filters share a row and the third fills the next. */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-[1_1_140px] sm:w-[180px] sm:flex-none">
@@ -134,7 +139,9 @@ export default function Audit(_: { me: S["Me"] }) {
                   <th>{t("audit.col.what")}</th>
                 </tr>
               </thead>
-              <tbody className={log.isPlaceholderData ? "opacity-60 transition-opacity" : ""}>
+              <tbody className={`${arrive} ${log.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
+                {/* The first time only: another filter keeps the last entries, dimmed, meanwhile. */}
+                {!log.data && <SkeletonRows rows={12} cols={[{ w: 110 }, "hidden sm:table-cell", "", ""]} />}
                 {items.map((e) => (
                   <tr key={e.id} className="cursor-default" onClick={() => setOpen(e)} tabIndex={0} onKeyDown={(k) => k.key === "Enter" && setOpen(e)}>
                     <td className="text-ink-2" title={formatTime(ctx, e.at, "long")}>

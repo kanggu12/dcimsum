@@ -39,6 +39,7 @@ import { DeleteRack, ObjectForm, RackForm, RoomForm, nextName, objectSizes } fro
 import { legend, look, paints, rackStats, type Paint } from "./paint";
 import { SidePanel } from "./Panel";
 import { useLeaveGuard } from "../../components/Leave";
+import { SkText, SkeletonLegend, SkeletonPaper, useArrive } from "../../components/Skeleton";
 
 // Entry is one item moved on the page: the version it was moved from, where the server had it
 // then, and where it is now.
@@ -79,6 +80,12 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const rolesQ = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
 
   const room = roomQ.data;
+  // The room is drawn once it and all that stands in it have come: drawn as the room came, its
+  // racks and then its walls appeared on it one after the other. Until then a soft block holds
+  // the paper's place.
+  const loaded = !!room && !!racksQ.data && !!objsQ.data;
+  // The drawing fades in where the block stood, when the plan had to wait for it.
+  const arrive = useArrive(loaded);
   const racks = useMemo(() => racksQ.data?.items ?? [], [racksQ.data]);
   const objects = useMemo(() => objsQ.data?.items ?? [], [objsQ.data]);
   const devices = useMemo(() => devsQ.data?.items ?? [], [devsQ.data]);
@@ -739,42 +746,54 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   return (
     <div ref={frame} className="fixed inset-x-0 top-12 bottom-0 flex">
       <div ref={area} className="relative min-w-0 flex-1 overflow-hidden" tabIndex={-1}>
-        {room && size.w > 0 && in3d && (
-          <Plan3D
-            room={room}
-            items={items}
-            posOf={posOf}
-            looks={looks}
-            selected={selected}
-            clashes={clashes}
-            // The side panel narrows the area, and the view glides to the middle of what is left
-            // (Plan3D), so nothing of the room is under the panel.
-            width={size.w}
-            height={size.h}
-            top={toolsBottom + 12}
-            bottom={narrow ? (panelOpen ? Math.round(window.innerHeight * 0.52) : 72) : 104}
-            maxZoom={zoom3dMax}
-            cam={cam}
-            setCam={setCam}
-            onPick={(key) => setSelected(key ? new Set([key]) : new Set())}
-          />
+        {/* Waiting: the paper's place, where the drawing will fit the room under the toolbar
+            (the same room left as fitted below), and the legend's bar at its foot. */}
+        {(!loaded || (!in3d && !view)) && size.w > 0 && (
+          <SkeletonPaper top={toolsBottom + 12 + (narrow ? 28 : 56)} bottom={(narrow ? 120 : 104) + (narrow ? 28 : 56)} side={narrow ? 28 : 56} />
         )}
-        {room && view && size.w > 0 && !in3d && (
-          <Drawing
-            room={room}
-            view={view}
-            width={size.w}
-            height={size.h}
-            items={items}
-            posOf={posOf}
-            looks={looks}
-            selected={selected}
-            clashes={clashes}
-            editing={editing}
-            marquee={marquee}
-            svgRef={svg}
-            handlers={{ onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp }}
-          />
+        {!room && <SkeletonLegend narrow={narrow} />}
+        {room && loaded && size.w > 0 && in3d && (
+          // In a box of its own, to fade in where the block stood.
+          <div className={arrive}>
+            <Plan3D
+              room={room}
+              items={items}
+              posOf={posOf}
+              looks={looks}
+              selected={selected}
+              clashes={clashes}
+              // The side panel narrows the area, and the view glides to the middle of what is
+              // left (Plan3D), so nothing of the room is under the panel.
+              width={size.w}
+              height={size.h}
+              top={toolsBottom + 12}
+              bottom={narrow ? (panelOpen ? Math.round(window.innerHeight * 0.52) : 72) : 104}
+              maxZoom={zoom3dMax}
+              cam={cam}
+              setCam={setCam}
+              onPick={(key) => setSelected(key ? new Set([key]) : new Set())}
+            />
+          </div>
+        )}
+        {room && loaded && view && size.w > 0 && !in3d && (
+          // In a box of its own, to fade in where the block stood.
+          <div className={arrive}>
+            <Drawing
+              room={room}
+              view={view}
+              width={size.w}
+              height={size.h}
+              items={items}
+              posOf={posOf}
+              looks={looks}
+              selected={selected}
+              clashes={clashes}
+              editing={editing}
+              marquee={marquee}
+              svgRef={svg}
+              handlers={{ onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp }}
+            />
+          </div>
         )}
 
         {/* The toolbar: where this is, zoom, and the edit tools. Framed buttons stand 10 px in
@@ -784,8 +803,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             <ChevronLeft size={16} />
           </Link>
           <div className="mr-2 min-w-0 leading-tight">
-            <h1 className="truncate text-[15px] leading-5">{room?.name}</h1>
-            <div className="truncate text-xs text-ink-3">{room && t("plan.room.size_tiles", { w: metresOf(room.width_mm), d: metresOf(room.depth_mm), tile: room.tile_mm || 600 })}</div>
+            {/* Waiting, blocks in the name's and the size's lines, which keep their heights. */}
+            <h1 className="truncate text-[15px] leading-5">{room ? room.name : <SkText w={96} h={11} />}</h1>
+            <div className="truncate text-xs text-ink-3">{room ? t("plan.room.size_tiles", { w: metresOf(room.width_mm), d: metresOf(room.depth_mm), tile: room.tile_mm || 600 }) : <SkText w={140} h={8} />}</div>
           </div>
           {sep}
           {/* Zooming by buttons is for a mouse; on a phone two fingers do it. */}

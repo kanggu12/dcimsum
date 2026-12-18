@@ -12,6 +12,7 @@ import { EditSheet, FormSection, useSave } from "../components/EditSheet";
 import { Combo, Field, useDebounced } from "../components/Fields";
 import { can } from "../components/Header";
 import { Confirm, useToast } from "../components/Layer";
+import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { useT } from "../i18n";
 import { nearestName } from "../lib/colour";
 import { pastEnd } from "../lib/route";
@@ -91,6 +92,8 @@ export default function Cables({ me }: { me: S["Me"] }) {
 
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
+  // The rows fade in where the skeleton stood, the first time they come (not on paging).
+  const arrive = useArrive(!!list.data);
   const filtered = !!(q || device || kind);
 
   return (
@@ -98,7 +101,11 @@ export default function Cables({ me }: { me: S["Me"] }) {
       <PageHead
         title={t("cables.title")}
         facts={
-          list.data && (
+          // Waiting, a block holds the line of facts, so the head is as tall and the list stays put;
+          // not when the list could not be read, which is said under it and waits for nothing.
+          !list.data ? (
+            !list.error && <SkText w={120} />
+          ) : (
             <>
               <span>{t(filtered ? "cables.count_match" : "cables.count", { n: total })}</span>
               {driftCount > 0 && (
@@ -161,7 +168,9 @@ export default function Cables({ me }: { me: S["Me"] }) {
                   <th>{t("cables.col.status")}</th>
                 </tr>
               </thead>
-              <tbody className={list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}>
+              <tbody className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
+                {/* The first time only: the next page keeps the last one's rows, dimmed, meanwhile. */}
+                {!list.data && <SkeletonRows rows={12} cols={["", "", "hidden md:table-cell", "num hidden lg:table-cell", "hidden lg:table-cell", "hidden md:table-cell", ""]} />}
                 {items.map((c) => (
                   <tr
                     key={c.id}

@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, ChevronRight, Plus, Trash2, X } from "lucide-react"
 import { useMemo, useState } from "react";
 import { api, call, ifMatch, type S } from "../../api/client";
 import { Empty, ErrorNote } from "../../components/Bits";
+import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field } from "../../components/Fields";
 import { can } from "../../components/Header";
@@ -34,6 +35,8 @@ export function Paths({
   const [editing, setEditing] = useState<Path | null>(null);
   const admin = can(me, "admin");
   const items = list.data?.items ?? [];
+  // The paths fade in where the skeleton stood, the first time they come.
+  const arrive = useArrive(!!list.data);
   if (list.error) return <ErrorNote error={list.error} retry={() => list.refetch()} />;
   return (
     <>
@@ -47,7 +50,8 @@ export function Paths({
                 <th className="num">{t("access.col.devices")}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className={arrive}>
+              {!list.data && <SkeletonRows rows={4} cols={["", "", "num"]} />}
               {items.map((p) => (
                 <tr
                   key={p.id}
