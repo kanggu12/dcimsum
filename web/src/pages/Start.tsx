@@ -112,9 +112,10 @@ function Steps({ at }: { at: (typeof steps)[number] }) {
   return (
     <ol className="mb-6 flex items-center gap-2">
       {steps.map((s, i) => (
-        // The steps before the last take the room left, for the line that joins them to the next;
-        // the last holds no line after it, so it takes only its own width.
-        <li key={s} className={`flex min-w-0 items-center gap-2 ${i < steps.length - 1 ? "flex-1" : "flex-none"}`}>
+        // Each step takes its name's width first and the steps before the last share what is left,
+        // for the line that joins them to the next: shared evenly from nothing, the four cut the
+        // longer English names at 1280. The last holds no line after it, so it takes only its own.
+        <li key={s} className={`flex min-w-0 items-center gap-2 ${i < steps.length - 1 ? "flex-auto" : "flex-none"}`}>
           <span
             className={`grid h-5 w-5 flex-none place-items-center rounded-full border text-xs ${
               i < n ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--panel)]" : i === n ? "border-[var(--ink)] text-ink" : "border-line-2 text-ink-3"
