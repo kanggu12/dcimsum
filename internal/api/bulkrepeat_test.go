@@ -23,6 +23,6 @@ func TestBulkNamesADeviceTwice(t *testing.T) {
 		t.Fatalf("after: %v version %v", g.body["status"], g.body["version"])
 	}
 	twice := []any{map[string]any{"id": d.body["id"], "version": 2}, map[string]any{"id": d.body["id"], "version": 1}}
-	a.do("POST", "/devices/bulk", map[string]any{"items": twice, "set": map[string]any{"status": "active"}}).want(t, 422, "duplicate")
-	a.do("POST", "/devices/reach/confirm", map[string]any{"items": twice}).want(t, 422, "duplicate")
+	a.do("POST", "/devices/bulk", map[string]any{"items": twice, "set": map[string]any{"status": "active"}}).want(t, 422, "invalid")
+	a.do("POST", "/devices/reach/confirm", map[string]any{"items": twice}).want(t, 422, "invalid")
 }

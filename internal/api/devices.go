@@ -451,7 +451,7 @@ func oneEach(items []BulkItem) ([]BulkItem, error) {
 			at[it.ID] = it.Version
 			out = append(out, it)
 		case v != it.Version:
-			return nil, fieldProblem("items["+itoa(i)+"].version", "duplicate", "Device "+itoa(int(it.ID))+" is in the list twice, at versions "+itoa(int(v))+" and "+itoa(int(it.Version))+".")
+			return nil, fieldProblem("items["+itoa(i)+"].version", "invalid", "Device "+itoa(int(it.ID))+" is in the list twice, at versions "+itoa(int(v))+" and "+itoa(int(it.Version))+".")
 		}
 	}
 	return out, nil
