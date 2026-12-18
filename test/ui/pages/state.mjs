@@ -156,10 +156,10 @@ export async function run({ page, base, width, ko, shot }) {
   await page.unroute(drift);
 
   // The front page as it is: what failed is apart from what waits, and the devices left off
-  // the schedule are a grey line at the foot.
+  // the schedule are a grey line at the foot. The whole page: README.md shows this one at 1280.
   await go("/");
   await page.getByText(L("Not collected on the schedule", "정기 수집 꺼짐")).waitFor();
-  await shot("overview-attention");
+  await shot("overview-attention", true);
 
   // Drift with the buttons that take what was seen into the record, then two devices' lines
   // selected and the bar that takes them.
