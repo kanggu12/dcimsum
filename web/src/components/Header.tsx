@@ -139,8 +139,13 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
   };
   const signOut = async () => {
     await call(api.POST("/auth/logout")).catch(() => {});
-    queryClient.clear();
+    // Nobody is signed in first: the app shows the sign-in page, and the pages go with their
+    // queries. Emptying the cache first left the app watching a "me" that was no longer in it,
+    // and the signed-out pages stayed until another page was opened.
     queryClient.setQueryData(["me"], null);
+    // Then what the pages fetched goes, so that the next person to sign in here sees none of it.
+    // What the app itself watches before anyone signs in stays: it is no one's data.
+    queryClient.removeQueries({ predicate: (q) => !["me", "info", "setup"].includes(String(q.queryKey[0])) });
   };
 
   const link = ({ isActive }: { isActive: boolean }) =>
