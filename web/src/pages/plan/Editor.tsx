@@ -964,7 +964,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           <div className={`mr-2 min-w-0 leading-tight ${slim ? "flex-1 basis-0" : "max-w-[260px]"}`} title={room?.name}>
             {/* Waiting, blocks in the name's and the size's lines, which keep their heights. */}
             <h1 className="truncate text-[15px] leading-5">{room ? room.name : <SkText w={96} h={11} />}</h1>
-            <div className={`truncate text-xs text-ink-3 ${slim && editing ? "hidden" : ""}`}>{room ? t("plan.room.size_tiles", { w: metresOf(room.width_mm), d: metresOf(room.depth_mm), tile: room.tile_mm || 600 }) : <SkText w={140} h={8} />}</div>
+            {/* In the second ink, as the legend's counts: the toolbar is glass, and the third ink
+                was faint with black racks under it. */}
+            <div className={`truncate text-xs text-ink-2 ${slim && editing ? "hidden" : ""}`}>{room ? t("plan.room.size_tiles", { w: metresOf(room.width_mm), d: metresOf(room.depth_mm), tile: room.tile_mm || 600 }) : <SkText w={140} h={8} />}</div>
           </div>
           {sep}
           {/* Zooming by buttons is for a mouse; on a phone two fingers do it. */}
@@ -1095,11 +1097,11 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                   {r.mark && <rect x={0.5} y={8.5} width={17} height={3} style={{ fill: r.mark }} />}
                 </svg>
                 <span className="text-ink-2">{r.label}</span>
-                <span className="text-ink-3">{r.count}</span>
+                <span className="text-ink-2">{r.count}</span>
               </span>
             ))}
             {/* What the bare number under a rack's name counts; the other notes carry a unit. */}
-            {(paint === "health" || paint === "drift") && numbers && <span className="whitespace-nowrap text-ink-3">{t(`plan.legend.note.${paint}`)}</span>}
+            {(paint === "health" || paint === "drift") && numbers && <span className="whitespace-nowrap text-ink-2">{t(`plan.legend.note.${paint}`)}</span>}
           </div>
         )}
 

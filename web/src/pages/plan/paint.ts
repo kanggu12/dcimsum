@@ -105,7 +105,8 @@ export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, ro
       return {
         ...(w === null && rack.status === "active" ? {} : healthLight[st]),
         dashed: st === "planned",
-        key: w === null ? (rack.status === "planned" ? "planned" : "empty") : st,
+        // Counted as it is drawn: an empty rack out of order has the red outline of "failed".
+        key: w === null && rack.status === "active" ? "empty" : st,
         note: s && s.failed > 0 ? String(s.failed) : undefined,
         noteTone: "bad",
       };
