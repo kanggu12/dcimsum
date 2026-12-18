@@ -264,7 +264,8 @@ export function Confirm({
 // hide them. Before there is a bar (the first run, the sign-in) they take a band of their own
 // across the top of the window.
 type Action = { label: string; run: () => void };
-type Toast = { id: number; text: ReactNode; tone: "ok" | "bad" | "info"; action?: Action };
+// warn is news that went partly wrong, or waits for someone: amber, read as long as a failure.
+type Toast = { id: number; text: ReactNode; tone: "ok" | "bad" | "warn" | "info"; action?: Action };
 type Push = (text: ReactNode, tone?: Toast["tone"], opts?: { action?: Action }) => void;
 const ToastCtx = createContext<Push>(() => {});
 export const useToast = () => useContext(ToastCtx);
@@ -281,7 +282,8 @@ type Place = { left: number; width: number; mode: "free" | "wide" | "full" | "ba
 
 // How long a note stays: a failure is the one that needs reading, and one with a button gives
 // time to press it.
-const stay = (t: Toast) => (t.action ? 10000 : t.tone === "bad" ? 8000 : 3500);
+const heavy = (tone: Toast["tone"] | undefined) => tone === "bad" || tone === "warn";
+const stay = (t: Toast) => (t.action ? 10000 : heavy(t.tone) ? 8000 : 3500);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   // The first is shown; the rest wait their turn.
@@ -295,7 +297,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const t: Toast = { id: next.current++, text, tone, action: opts?.action };
     // A new note takes the place of the one showing, but a failure still showing is not pushed
     // out by news that is not one: the news waits for it.
-    setQueue((q) => (q[0]?.tone === "bad" && tone !== "bad" ? [...q, t] : [t, ...q.slice(1)]));
+    setQueue((q) => (heavy(q[0]?.tone) && !heavy(tone) ? [...q, t] : [t, ...q.slice(1)]));
   }, []);
   const drop = useCallback((id: number) => setQueue((q) => q.filter((x) => x.id !== id)), []);
   const current = queue[0];
@@ -361,7 +363,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const body = (t: Toast) => (
     <>
-      <span className={`dot ${t.tone === "ok" ? "dot-ok" : t.tone === "bad" ? "dot-bad" : "dot-info"}`} />
+      <span className={`dot ${t.tone === "ok" ? "dot-ok" : t.tone === "bad" ? "dot-bad" : t.tone === "warn" ? "dot-warn" : "dot-info"}`} />
       <span className="toast-text min-w-0">{t.text}</span>
       {t.action && (
         <button

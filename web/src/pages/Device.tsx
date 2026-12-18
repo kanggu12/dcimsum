@@ -10,6 +10,7 @@ import { ErrorNote, PageHead, PowerDot, StatusDot, useProblemText } from "../com
 import { DeviceForm, inputOf } from "../components/DeviceForm";
 import { Toggle } from "../components/Fields";
 import { can } from "../components/Header";
+import { useJobEnd } from "../components/Job";
 import { Confirm, useToast } from "../components/Layer";
 import { ReachNote } from "../components/Reach";
 import { useWatchJob } from "../components/Watch";
@@ -67,11 +68,13 @@ function DeviceView({ me }: { me: S["Me"] }) {
     enabled: jobID !== null,
   });
   const jobState = job.data?.state;
+  const jobEnd = useJobEnd();
   useEffect(() => {
-    if (!jobState || !ended.has(jobState)) return;
-    // Done: what it saw is fetched again, and the button can be pressed again.
+    if (!jobState || !ended.has(jobState) || !job.data) return;
+    // Done: what it saw is fetched again, and the button can be pressed again. The note says
+    // how it went: a collection whose every way failed did not finish well.
     qc.invalidateQueries({ queryKey: ["device", id] });
-    toast(jobState === "done" ? t("detail.collect.done") : t(`detail.collect.${jobState}`), jobState === "done" ? "ok" : "bad");
+    jobEnd(job.data, { page: true }).then((e) => toast(e.text, e.tone));
     setJobID(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobState]);
@@ -190,9 +193,13 @@ function DeviceView({ me }: { me: S["Me"] }) {
               {/* On a phone the reason takes a line of its own over the buttons, so the three
                   buttons stay together on the next. */}
               {nowhere && <span className="w-full text-ink-3 sm:w-auto">{t("detail.collect.nowhere")}</span>}
-              <button className="btn" disabled={nowhere || collect.isPending || jobID !== null || collectOff} onClick={() => collect.mutate()}>
-                <RefreshCw size={14} /> {jobID !== null ? t("detail.collecting") : t("detail.collect")}
-              </button>
+              {/* A device whose connection waits for an admin is refused by collection until one
+                  confirms it, so the button is not offered, as in the panels under it. */}
+              {!d.reach_unconfirmed && (
+                <button className="btn" disabled={nowhere || collect.isPending || jobID !== null || collectOff} onClick={() => collect.mutate()}>
+                  <RefreshCw size={14} /> {jobID !== null ? t("detail.collecting") : t("detail.collect")}
+                </button>
+              )}
               <button className="btn" onClick={() => setEditing(true)}>
                 {t("action.edit")}
               </button>

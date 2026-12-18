@@ -4,12 +4,12 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Square } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Pager, useProblemText } from "../components/Bits";
 import { Toggle } from "../components/Fields";
 import { can } from "../components/Header";
-import { JobProgress, JobState, jobEnded, useJobKind } from "../components/Job";
+import { JobProgress, JobState, jobEnded, realFailed, useJobKind } from "../components/Job";
 import { Confirm, useToast } from "../components/Layer";
 import { formatTime, useT } from "../i18n";
 import { duration, humanize, isData } from "../lib/facts";
@@ -65,6 +65,10 @@ function JobList({ me }: { me: S["Me"] }) {
   });
   const items = useMemo(() => jobs.data?.pages.flatMap((p) => p.items) ?? [], [jobs.data]);
   const running = items.filter((j) => !jobEnded(j.state)).length;
+  // Devices held back for an admin to confirm their connection are counted in a column of their
+  // own, there only when some job has any.
+  const anyHeld = items.some((j) => j.held > 0);
+  const nav = useNavigate();
   return (
     <>
       <PageHead
@@ -92,6 +96,7 @@ function JobList({ me }: { me: S["Me"] }) {
                     <th>{t("jobs.col.state")}</th>
                     <th className="w-[34%]">{t("jobs.col.progress")}</th>
                     <th className="num">{t("jobs.col.failed")}</th>
+                    {anyHeld && <th className="num">{t("jobs.col.held")}</th>}
                     <th className="hidden md:table-cell">{t("jobs.col.by")}</th>
                     <th className="hidden lg:table-cell">{t("jobs.col.started")}</th>
                     <th className="hidden lg:table-cell">{t("jobs.col.ended")}</th>
@@ -100,8 +105,9 @@ function JobList({ me }: { me: S["Me"] }) {
                   </tr>
                 </thead>
                 <tbody>
+                  {/* The whole row opens the job; the link in it is the way there by keyboard. */}
                   {items.map((j) => (
-                    <tr key={j.id}>
+                    <tr key={j.id} className="cursor-default" onClick={() => nav(`/jobs/${j.id}`)}>
                       <td>
                         <Link to={`/jobs/${j.id}`} className="font-medium hover:underline">
                           {kind(j.kind)}
@@ -109,12 +115,13 @@ function JobList({ me }: { me: S["Me"] }) {
                         <span className="mono ml-2 text-ink-3">#{j.id}</span>
                       </td>
                       <td>
-                        <JobState state={j.state} />
+                        <JobState job={j} />
                       </td>
                       <td>
                         <JobProgress job={j} />
                       </td>
-                      <td className={`num tabular-nums ${j.failed > 0 ? "text-bad" : "text-ink-3"}`}>{j.failed}</td>
+                      <td className={`num tabular-nums ${realFailed(j) > 0 ? "text-bad" : "text-ink-3"}`}>{realFailed(j)}</td>
+                      {anyHeld && <td className={`num tabular-nums ${j.held > 0 ? "text-warn" : "text-ink-3"}`}>{j.held}</td>}
                       <td className="hidden text-ink-2 md:table-cell">{j.actor || t("jobs.by_server")}</td>
                       <td className="hidden tabular-nums lg:table-cell">{formatTime(ctx, j.started_at || j.created_at)}</td>
                       <td className="hidden tabular-nums lg:table-cell">{formatTime(ctx, j.finished_at)}</td>
@@ -122,7 +129,13 @@ function JobList({ me }: { me: S["Me"] }) {
                       {operator && (
                         <td className="text-right">
                           {!jobEnded(j.state) && (
-                            <button className="btn btn-quiet btn-sm" onClick={() => setStopping(j)}>
+                            <button
+                              className="btn btn-quiet btn-sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setStopping(j);
+                              }}
+                            >
                               <Square size={12} /> {t("job.stop")}
                             </button>
                           )}
@@ -227,7 +240,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
         }
         facts={
           <>
-            <JobState state={j.state} />
+            <JobState job={j} />
             <span>{t("job.by", { who: j.actor || t("jobs.by_server") })}</span>
             <span className="tabular-nums">{formatTime(ctx, j.started_at || j.created_at, "long")}</span>
           </>
@@ -344,20 +357,21 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
                       </td>
                       <td>{r.source === "ssh" ? "SSH" : r.source === "redfish" ? "Redfish" : "IPMI"}</td>
                       <td>
-                        <Outcome outcome={r.outcome} />
+                        <Outcome outcome={r.outcome} cls={r.error_class} />
                       </td>
                       <td className="num tabular-nums">{r.duration_ms != null ? duration(locale, r.duration_ms / 1000) : ""}</td>
-                      <td className="max-w-[480px] truncate" title={r.error_detail || undefined}>
+                      {/* The reason wraps: cut to one line, the part that says why was the part cut. */}
+                      <td className="min-w-[240px] whitespace-normal [overflow-wrap:anywhere]">
                         {r.error_class === "reach_unconfirmed" ? (
                           // The device's page says who changed the connection, and an admin
                           // confirms it there.
-                          <Link to={`/devices/${r.device_id}`} className="text-bad underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
+                          <Link to={`/devices/${r.device_id}`} className="text-warn underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
                             {errorText(r.error_class)}
                           </Link>
                         ) : (
                           r.error_class && <span className={r.outcome === "failed" ? "text-bad" : "text-ink-2"}>{errorText(r.error_class)}</span>
                         )}
-                        {r.error_detail && <span className="mono ml-2 text-ink-3">{r.error_detail}</span>}
+                        {r.error_detail && r.error_class !== "reach_unconfirmed" && <span className="mono ml-2 text-[12px] text-ink-3">{r.error_detail}</span>}
                       </td>
                     </tr>
                   ))}

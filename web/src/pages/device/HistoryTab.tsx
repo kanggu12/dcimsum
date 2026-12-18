@@ -189,13 +189,15 @@ function Runs() {
                   <td className="tabular-nums">{formatTime(ctx, r.started_at, "long")}</td>
                   <td>{r.source === "ssh" ? "SSH" : r.source === "redfish" ? "Redfish" : "IPMI"}</td>
                   <td>
-                    <Outcome outcome={r.outcome} />
+                    <Outcome outcome={r.outcome} cls={r.error_class} />
                   </td>
                   <td className="num tabular-nums">{r.duration_ms != null ? duration(locale, r.duration_ms / 1000) : ""}</td>
                   <td className="hidden text-ink-2 md:table-cell">{r.source === "ssh" ? (r.sudo_used ? t("yes") : t("no")) : ""}</td>
                   <td className="max-w-[420px] truncate" title={r.error_detail || undefined}>
-                    {r.error_class && <span className={r.outcome === "failed" ? "text-bad" : "text-ink-2"}>{errorText(r.error_class)}</span>}
-                    {r.error_detail && <span className="mono ml-2 text-ink-3">{r.error_detail}</span>}
+                    {r.error_class && (
+                      <span className={r.error_class === "reach_unconfirmed" ? "text-warn" : r.outcome === "failed" ? "text-bad" : "text-ink-2"}>{errorText(r.error_class)}</span>
+                    )}
+                    {r.error_detail && r.error_class !== "reach_unconfirmed" && <span className="mono ml-2 text-[12px] text-ink-3">{r.error_detail}</span>}
                   </td>
                   <td className="hidden sm:table-cell">
                     {r.job_id && (

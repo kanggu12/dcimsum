@@ -89,7 +89,7 @@ export function BmcTab() {
       t("device.last_bmc"),
       d.observed.last_bmc_at ? (
         <span className="flex flex-wrap items-center gap-x-2 text-[13px] font-normal">
-          <Outcome outcome={d.observed.last_bmc} />
+          <Outcome outcome={d.observed.last_bmc} cls={d.observed.last_bmc_error} />
           <Since at={d.observed.last_bmc_at} className="text-ink-3" />
         </span>
       ) : (

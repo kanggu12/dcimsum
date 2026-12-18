@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { useLocation, useNavigate } from "react-router";
 import { api, call } from "../api/client";
 import { useT } from "../i18n";
+import { useJobEnd } from "./Job";
 import { useToast } from "./Layer";
 
 // A job to follow: to is the page it is about (a device's, or the job's own for many devices);
@@ -44,14 +45,17 @@ function Follow({ w, forget }: { w: Watched; forget: (job: number) => void }) {
     refetchInterval: (q) => (q.state.data && ended.has(q.state.data.state) ? false : 3000),
   });
   const state = job.data?.state;
+  const jobEnd = useJobEnd();
   useEffect(() => {
-    if (!state || !ended.has(state)) return;
+    if (!state || !ended.has(state) || !job.data) return;
     forget(w.job);
     if (pathname === w.to || pathname.startsWith(w.to + "/") || pathname === `/jobs/${w.job}`) return;
-    const ok = state === "done";
-    toast(t(`watch.${state}${w.name ? "" : "_n"}`, { name: w.name ?? "", n: w.n }), ok ? "ok" : "bad", {
-      action: { label: t("watch.open"), run: () => nav(w.to) },
-    });
+    // Done is not all well: the note says how many failed, or why when they all did.
+    jobEnd(job.data, { name: w.name, n: w.n }).then((e) =>
+      toast(e.text, e.tone, {
+        action: { label: t("watch.open"), run: () => nav(w.to) },
+      }),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
   return null;

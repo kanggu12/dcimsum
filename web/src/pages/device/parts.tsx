@@ -74,11 +74,13 @@ export function Pairs({ items, wide }: { items: { key: string; label: ReactNode;
   );
 }
 
-// Outcome is the result of a run as a light and a word.
-export function Outcome({ outcome, className = "" }: { outcome: string | null | undefined; className?: string }) {
+// Outcome is the result of a run as a light and a word. A run refused because the device's
+// connection waits for an admin is amber and says so: dcimsum held back on purpose, nothing is
+// broken, and what is left to do is to confirm, not to fix.
+export function Outcome({ outcome, cls, className = "" }: { outcome: string | null | undefined; cls?: string | null; className?: string }) {
   const { t } = useT();
-  const o = outcome || "running";
-  const dot = o === "ok" ? "dot-ok" : o === "partial" ? "dot-warn" : o === "failed" ? "dot-bad" : "dot-info";
+  const o = outcome === "failed" && cls === "reach_unconfirmed" ? "held" : outcome || "running";
+  const dot = o === "ok" ? "dot-ok" : o === "partial" || o === "held" ? "dot-warn" : o === "failed" ? "dot-bad" : "dot-info";
   return (
     <span className={`inline-flex items-center gap-2 ${className}`}>
       <span className={`dot ${dot}`} />
