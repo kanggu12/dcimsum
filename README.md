@@ -81,9 +81,18 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
   <img alt="The overview of a sample room: what needs a look (devices that failed their last collection, that differ from their record, that wait for an admin), the racks of each room drawn small with how full they are, the devices by status, power and kind, and the rack space with the fullest racks." src="docs/assets/screen-overview-light.png" width="100%">
 </picture>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-plan-dark.png">
+  <img alt="The floor plan of a room being edited. Two rows of racks face each other over a cold aisle, with cooling units, UPS cabinets, a wall, a column and a door around them. The tool for racks is in hand: a third row of five racks, named C01 to C05, is being drawn with its size beside it. The panel at the right holds the first name, the size of the racks, the aisle and which side the front is on." src="docs/assets/screen-plan-light.png" width="100%">
+</picture>
+
 - **The room as it stands.** Sites, rooms drawn to scale on a tile grid, racks in rows, and devices in their units,
-  front or rear, full or half width. The plan is seen from above or in 3D, with each rack as tall as its units, and
-  edited by dragging on the drawing; two people moving the same rack get asked which move to keep.
+  front or rear, full or half width. The plan is seen from above or in 3D, with each rack as tall as its units.
+- **A plan that is drawn.** One drag lays a row of racks, named and numbered, or several rows that face each other
+  over their aisles. Walls, zones, doors, columns, cooling units and UPS cabinets are drawn to size, and edges snap to
+  what stands near them. Rows are copied, lined up, spaced and numbered at once, distances are read off the drawing,
+  and all of it can be undone until it is saved in one step. Two people changing the same rack get asked whose version
+  to keep.
 - **The record against the machines.** Each device's page puts what is on record beside what was seen: maker, model,
   serial, hostname, addresses, and for every port the cable on record beside the neighbour LLDP sees. Where they
   disagree, the device is listed under Drift until one side is fixed; when the machine is right, the value seen is
