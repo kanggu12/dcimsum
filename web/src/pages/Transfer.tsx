@@ -512,7 +512,7 @@ function useProblemWords() {
       case "required":
         // No name given and none there: the row needs one.
         if (p.field === "room" || p.field === "site") return { text: t(`transfer.problem.no_${p.field}`) };
-        return { text: p.message };
+        return { text: t("error.required"), detail: p.message };
       case "not_found":
         return { text: p.field ? t("transfer.problem.no_such") : t("error.not_found") };
       case "ambiguous":
@@ -523,8 +523,10 @@ function useProblemWords() {
         return { text: t("error.in_use"), detail: names || undefined };
       }
       default: {
+        // A code with no words of its own is still said in the page's language; the server's
+        // English goes under it, as for a value that is not right.
         const words = own(`error.${p.code}`);
-        if (!words) return { text: p.message };
+        if (!words) return { text: t("admin.field.invalid"), detail: p.message };
         return { text: words, detail: p.code === "invalid" ? p.message : undefined };
       }
     }
@@ -714,9 +716,10 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
       setStep(res.result?.applied ? 2 : 1);
       if (res.result?.applied) await qc.invalidateQueries();
     } catch (e) {
-      // A wrong address or token is said under its field, on the first step.
+      // A wrong address or token is said under its field, on the first step: the page's own
+      // words first, then the server's, which name what NetBox answered (in English only).
       const f = e instanceof ApiError ? (e.problem.fields ?? []) : [];
-      const at = Object.fromEntries(f.filter((x) => x.field === "url" || x.field === "token").map((x) => [x.field, x.message]));
+      const at = Object.fromEntries(f.filter((x) => x.field === "url" || x.field === "token").map((x) => [x.field, `${t(`transfer.netbox.error.${x.field}`)} ${x.message}`]));
       if (Object.keys(at).length) {
         setFields(at);
         setStep(0);
