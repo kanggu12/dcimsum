@@ -5,6 +5,7 @@
 import { useState, type ReactNode } from "react";
 import { ApiError } from "../api/client";
 import { useT } from "../i18n";
+import { mergeMine } from "../lib/merge";
 import { ProblemLine } from "./Bits";
 import { Dialog, Sheet } from "./Layer";
 
@@ -21,30 +22,39 @@ export type Save = {
 };
 
 // useSave runs a save. run gets the version to name in If-Match: the one the form was opened
-// at, or after "keep my changes", the newest one. words gives a page's own words for a field's
-// problem; without them a known code has the common words, and anything else a plain "not
-// right", since the server's detail is English only.
-export function useSave<T>({
+// at, or after "keep my changes", the newest one; and the values to save, which are the form's
+// own but after "keep my changes". words gives a page's own words for a field's problem;
+// without them a known code has the common words, and anything else a plain "not right", since
+// the server's detail is English only.
+export function useSave<T, F = undefined>({
   version = 0,
   run,
   done,
   words,
+  form,
 }: {
   version?: number;
-  run: (version: number) => Promise<T>;
+  run: (version: number, value: F) => Promise<T>;
   done: (v: T) => void;
   words?: (field: string, code: string) => string | undefined;
+  // form is what the sheet edits, for "keep my changes": what it started from, what it holds
+  // now and how to set it, and how the thing the server sent with a conflict reads as the form.
+  // With it only the fields changed here go over the newer version (lib/merge.ts).
+  form?: { start: F; value: F; set: (v: F) => void; from: (current: never) => F };
 }): Save {
   const { t } = useT();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<ApiError | null>(null);
   const [conflict, setConflict] = useState(false);
   const [base, setBase] = useState(version);
-  const go = async (from: number) => {
+  // What the person's changes are counted from: the form's start, and after "keep my changes"
+  // the version their changes were put on.
+  const [origin, setOrigin] = useState(form?.start);
+  const go = async (from: number, value = form?.value as F) => {
     setBusy(true);
     setErr(null);
     try {
-      done(await run(from));
+      done(await run(from, value));
     } catch (e) {
       const ae = e instanceof ApiError ? e : new ApiError(0, { status: 0, title: "", code: "internal", detail: String(e) });
       if (ae.code === "version_conflict") setConflict(true);
@@ -68,13 +78,18 @@ export function useSave<T>({
     conflict,
     save: () => go(base),
     keepMine: async () => {
-      // Keep what was typed, on top of the newest version the server sent with the conflict.
+      // Keep what was changed here, on top of the newest version the server sent with the
+      // conflict; the form then shows what is being saved.
       const cur = err?.problem.current as { version?: number } | undefined;
       setConflict(false);
-      if (cur?.version) {
-        setBase(cur.version);
-        await go(cur.version);
-      }
+      if (!cur?.version) return;
+      setBase(cur.version);
+      if (!form) return go(cur.version);
+      const theirs = form.from(cur as never);
+      const merged = mergeMine(origin as F & object, form.value as F & object, theirs as F & object);
+      form.set(merged);
+      setOrigin(theirs);
+      await go(cur.version, merged);
     },
     dropConflict: () => setConflict(false),
     fe,

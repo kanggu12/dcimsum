@@ -10,6 +10,7 @@ import { Combo, Field, TagInput, type Option } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { Confirm, Dialog, Sheet, useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
+import { mergeMine } from "../../lib/merge";
 
 export const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 export const objectKinds = ["cooling", "ups", "door", "column", "wall", "zone", "label", "other"] as const;
@@ -48,6 +49,19 @@ function useSave() {
     }
   };
   return { err, busy, conflict, setConflict, run };
+}
+
+// useKeepMine holds what a form's changes are counted from (its start, and after "keep my
+// changes" the version they were put on) and gives the values to save over a newer version:
+// the newer ones, with only the fields changed here put on top (lib/merge.ts). Sending the
+// whole form wrote back the old value of a field someone else had changed.
+function useKeepMine<F extends object>(start: F) {
+  const [origin, setOrigin] = useState(start);
+  return (mine: F, theirs: F): F => {
+    const merged = mergeMine(origin, mine, theirs);
+    setOrigin(theirs);
+    return merged;
+  };
 }
 
 // fieldError is the words for a field the server refused, in the page's language when it has
@@ -225,19 +239,23 @@ export const metres = (mm: number) => Math.round(mm / 10) / 100;
 
 // Sites
 
+// siteShape is what the site form holds of a site, or of a new one.
+const siteShape = (site?: S["Site"]): S["SiteInput"] => ({ name: site?.name ?? "", description: site?.description ?? "" });
+
 export function SiteForm({ me, site, onClose, onSaved }: { me: S["Me"]; site?: S["Site"]; onClose: () => void; onSaved?: (s: S["Site"]) => void }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const start: S["SiteInput"] = { name: site?.name ?? "", description: site?.description ?? "" };
+  const start = siteShape(site);
   const [f, setF] = useState(start);
   const [base, setBase] = useState(site?.version ?? 0);
   const [deleting, setDeleting] = useState(false);
   const s = useSave();
+  const keep = useKeepMine(start);
   const fe = useFieldError(s.err);
-  const save = (from = base) =>
+  const save = (from = base, v = f) =>
     s.run(async () => {
-      const body = { ...f, name: f.name.trim() };
+      const body = { ...v, name: v.name.trim() };
       const out = site
         ? await call(api.PUT("/sites/{id}", { params: { path: { id: site.id } }, body, headers: ifMatch(from) }))
         : await call(api.POST("/sites", { body }));
@@ -262,8 +280,10 @@ export function SiteForm({ me, site, onClose, onSaved }: { me: S["Me"]; site?: S
           const cur = s.err?.problem.current as S["Site"] | undefined;
           s.setConflict(false);
           if (cur) {
+            const merged = keep(f, siteShape(cur));
+            setF(merged);
             setBase(cur.version);
-            save(cur.version);
+            save(cur.version, merged);
           }
         }}
         onTakeTheirs={() => {
@@ -303,6 +323,17 @@ export function SiteForm({ me, site, onClose, onSaved }: { me: S["Me"]; site?: S
 
 // Rooms
 
+// roomShape is what the room form holds of a room, or of a new one in a site. Width and depth
+// are typed in metres, as rooms are measured; the API keeps millimetres.
+const roomShape = (room: S["Room"] | undefined, siteId: number) => ({
+  site_id: room?.site_id ?? siteId,
+  name: room?.name ?? "",
+  width: room ? metres(room.width_mm) : (12 as number | null),
+  depth: room ? metres(room.depth_mm) : (9 as number | null),
+  tile_mm: room?.tile_mm ?? (600 as number | null),
+  description: room?.description ?? "",
+});
+
 export function RoomForm({
   me,
   room,
@@ -323,30 +354,23 @@ export function RoomForm({
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  // Width and depth are typed in metres, as rooms are measured; the API keeps millimetres.
-  const start = {
-    site_id: room?.site_id ?? siteId ?? sites[0]?.id ?? 0,
-    name: room?.name ?? "",
-    width: room ? metres(room.width_mm) : 12 as number | null,
-    depth: room ? metres(room.depth_mm) : 9 as number | null,
-    tile_mm: room?.tile_mm ?? (600 as number | null),
-    description: room?.description ?? "",
-  };
+  const start = roomShape(room, siteId ?? sites[0]?.id ?? 0);
   const [f, setF] = useState(start);
   const [base, setBase] = useState(room?.version ?? 0);
   const [deleting, setDeleting] = useState(false);
   const s = useSave();
+  const keep = useKeepMine(start);
   const fe = useFieldError(s.err);
   const ok = !!f.name.trim() && !!f.site_id && (f.width ?? 0) >= 1 && (f.depth ?? 0) >= 1 && (f.tile_mm ?? 0) >= 100;
-  const save = (from = base) =>
+  const save = (from = base, v = f) =>
     s.run(async () => {
       const body: S["RoomInput"] = {
-        site_id: f.site_id,
-        name: f.name.trim(),
-        width_mm: Math.round((f.width ?? 0) * 1000),
-        depth_mm: Math.round((f.depth ?? 0) * 1000),
-        tile_mm: f.tile_mm ?? 600,
-        description: f.description,
+        site_id: v.site_id,
+        name: v.name.trim(),
+        width_mm: Math.round((v.width ?? 0) * 1000),
+        depth_mm: Math.round((v.depth ?? 0) * 1000),
+        tile_mm: v.tile_mm ?? 600,
+        description: v.description,
       };
       const out = room
         ? await call(api.PUT("/rooms/{id}", { params: { path: { id: room.id } }, body, headers: ifMatch(from) }))
@@ -375,8 +399,10 @@ export function RoomForm({
           const cur = s.err?.problem.current as S["Room"] | undefined;
           s.setConflict(false);
           if (cur) {
+            const merged = keep(f, roomShape(cur, cur.site_id));
+            setF(merged);
             setBase(cur.version);
-            save(cur.version);
+            save(cur.version, merged);
           }
         }}
         onTakeTheirs={() => {
@@ -446,6 +472,23 @@ export function nextName(name: string, taken: Set<string>): string {
   return "";
 }
 
+// rackShape is what the rack form holds of a rack.
+const rackShape = (rack: S["Rack"]): S["RackInput"] => ({
+  room_id: rack.room_id,
+  name: rack.name,
+  row_label: rack.row_label ?? "",
+  x_mm: rack.x_mm,
+  y_mm: rack.y_mm,
+  rotation: rack.rotation ?? 0,
+  width_mm: rack.width_mm,
+  depth_mm: rack.depth_mm,
+  height_u: rack.height_u,
+  status: rack.status,
+  power_budget_w: rack.power_budget_w ?? null,
+  description: rack.description ?? "",
+  tags: rack.tags ?? [],
+});
+
 export function RackForm({
   me,
   rack,
@@ -465,34 +508,20 @@ export function RackForm({
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const from: S["RackInput"] = rack
-    ? {
-        room_id: rack.room_id,
-        name: rack.name,
-        row_label: rack.row_label ?? "",
-        x_mm: rack.x_mm,
-        y_mm: rack.y_mm,
-        rotation: rack.rotation ?? 0,
-        width_mm: rack.width_mm,
-        depth_mm: rack.depth_mm,
-        height_u: rack.height_u,
-        status: rack.status,
-        power_budget_w: rack.power_budget_w ?? null,
-        description: rack.description ?? "",
-        tags: rack.tags ?? [],
-      }
-    : create!;
+  const from: S["RackInput"] = rack ? rackShape(rack) : create!;
   const [f, setF] = useState(from);
   const [base, setBase] = useState(rack?.version ?? 0);
   const [deleting, setDeleting] = useState(false);
   const s = useSave();
+  const keep = useKeepMine(from);
   const fe = useFieldError(s.err);
   const set = <K extends keyof S["RackInput"]>(k: K, v: S["RackInput"][K]) => setF((x) => ({ ...x, [k]: v }));
   const ok = !!f.name.trim() && f.width_mm >= 100 && f.depth_mm >= 100 && f.height_u >= 1;
-  const save = (from = base, cur?: S["Rack"]) =>
+  // The place on the floor is not in the form: moves are saved with the plan, all at once, so
+  // over a newer version the place is the stored one, as for any field not changed here.
+  const save = (from = base, v = f) =>
     s.run(async () => {
-      // The place on the floor is the stored one: moves are saved with the plan, all at once.
-      const body = { ...f, name: f.name.trim(), ...(cur ? { x_mm: cur.x_mm, y_mm: cur.y_mm, rotation: cur.rotation ?? 0 } : {}) };
+      const body = { ...v, name: v.name.trim() };
       const out = rack
         ? await call(api.PUT("/racks/{id}", { params: { path: { id: rack.id } }, body, headers: ifMatch(from) }))
         : await call(api.POST("/racks", { body }));
@@ -520,8 +549,10 @@ export function RackForm({
           const cur = s.err?.problem.current as S["Rack"] | undefined;
           s.setConflict(false);
           if (cur) {
+            const merged = keep(f, rackShape(cur));
+            setF(merged);
             setBase(cur.version);
-            save(cur.version, cur);
+            save(cur.version, merged);
           }
         }}
         onTakeTheirs={() => {
@@ -591,6 +622,18 @@ export function DeleteRack({ rack, onClose, onDeleted }: { rack: S["Rack"]; onCl
 
 // Floor objects
 
+// objectShape is what the floor object form holds of an object.
+const objectShape = (o: S["RoomObject"]): S["RoomObjectInput"] => ({
+  room_id: o.room_id,
+  kind: o.kind,
+  label: o.label ?? "",
+  x_mm: o.x_mm,
+  y_mm: o.y_mm,
+  w_mm: o.w_mm,
+  d_mm: o.d_mm,
+  rotation: o.rotation ?? 0,
+});
+
 export function ObjectForm({
   object,
   create,
@@ -607,26 +650,17 @@ export function ObjectForm({
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const from: S["RoomObjectInput"] = object
-    ? {
-        room_id: object.room_id,
-        kind: object.kind,
-        label: object.label ?? "",
-        x_mm: object.x_mm,
-        y_mm: object.y_mm,
-        w_mm: object.w_mm,
-        d_mm: object.d_mm,
-        rotation: object.rotation ?? 0,
-      }
-    : create!;
+  const from: S["RoomObjectInput"] = object ? objectShape(object) : create!;
   const [f, setF] = useState(from);
   const [base, setBase] = useState(object?.version ?? 0);
   const s = useSave();
+  const keep = useKeepMine(from);
   const fe = useFieldError(s.err);
   const ok = f.w_mm >= 1 && f.d_mm >= 1;
-  const save = (from = base, cur?: S["RoomObject"]) =>
+  // As for a rack, the place over a newer version is the stored one: the form does not move it.
+  const save = (from = base, v = f) =>
     s.run(async () => {
-      const body = { ...f, label: (f.label ?? "").trim(), ...(cur ? { x_mm: cur.x_mm, y_mm: cur.y_mm, rotation: cur.rotation ?? 0 } : {}) };
+      const body = { ...v, label: (v.label ?? "").trim() };
       const out = object
         ? await call(api.PUT("/room-objects/{id}", { params: { path: { id: object.id } }, body, headers: ifMatch(from) }))
         : await call(api.POST("/room-objects", { body }));
@@ -650,8 +684,10 @@ export function ObjectForm({
         const cur = s.err?.problem.current as S["RoomObject"] | undefined;
         s.setConflict(false);
         if (cur) {
+          const merged = keep(f, objectShape(cur));
+          setF(merged);
           setBase(cur.version);
-          save(cur.version, cur);
+          save(cur.version, merged);
         }
       }}
       onTakeTheirs={() => {

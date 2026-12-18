@@ -283,7 +283,8 @@ function CableForm({ cable, from, onClose }: { cable?: S["Cable"]; from?: number
 
   const state = useSave({
     version: cable?.version,
-    run: (version) => {
+    form: { start, value: f, set: setF, from: inputOf },
+    run: (version, f) => {
       const body = { ...f, a: { ...f.a, port: f.a.port.trim() }, b: { ...f.b, port: f.b.port.trim() }, label: f.label?.trim(), color: f.color?.trim() };
       return cable
         ? call(api.PUT("/cables/{id}", { params: { path: { id: cable.id } }, body, headers: ifMatch(version) }))

@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { useT } from "../i18n";
+import { mergeMine } from "../lib/merge";
 import { ErrorNote, Status } from "./Bits";
 import { Combo, Field, Segmented, TagInput, Toggle, type Option } from "./Fields";
 import { Dialog, Sheet, useToast } from "./Layer";
@@ -85,6 +86,9 @@ export function DeviceForm({
   // The version the change is made from; "keep my changes" after a conflict moves it to the
   // newest one, so the next save replaces that.
   const [base, setBase] = useState(device?.version ?? 0);
+  // What the person's changes are counted from: the start, and after "keep my changes" the
+  // version they were put on. Only those changes go over a newer version (lib/merge.ts).
+  const [origin, setOrigin] = useState<In>(start);
   const dirty = JSON.stringify(f) !== JSON.stringify(start);
   const [leaving, setLeaving] = useState(false);
 
@@ -111,11 +115,11 @@ export function DeviceForm({
   const roleOptions: Option<number | null>[] = [{ value: null, label: t("device.no_role") }, ...(roles.data?.items ?? []).map((r) => ({ value: r.id, label: r.name }))];
   const pathOptions: Option<number | null>[] = [{ value: null, label: t("device.direct") }, ...(paths.data?.items ?? []).map((p) => ({ value: p.id, label: p.name }))];
 
-  const save = async (from = base) => {
+  const save = async (from = base, v = f) => {
     setBusy(true);
     setErr(null);
     try {
-      const body = { ...f, name: f.name.trim(), position_u: f.rack_id ? f.position_u : null };
+      const body = { ...v, name: v.name.trim(), position_u: v.rack_id ? v.position_u : null };
       let id: number;
       if (device) {
         await call(api.PUT("/devices/{id}", { params: { path: { id: device.id }, query: { force } }, body, headers: ifMatch(from) }));
@@ -309,12 +313,17 @@ export function DeviceForm({
               <button
                 className="btn btn-primary"
                 onClick={async () => {
-                  // Keep what was typed, on top of the newest version.
+                  // Keep what was changed here, on top of the newest version; the other fields
+                  // keep what was saved there, and the form shows what is being saved.
                   const cur = err?.problem.current as S["Device"] | undefined;
                   setConflict(false);
                   if (cur) {
+                    const theirs = inputOf(cur);
+                    const merged = mergeMine(origin, f, theirs);
+                    setF(merged);
+                    setOrigin(theirs);
                     setBase(cur.version);
-                    await save(cur.version);
+                    await save(cur.version, merged);
                   }
                 }}
               >

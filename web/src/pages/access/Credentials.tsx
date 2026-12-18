@@ -97,22 +97,23 @@ export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"];
 
 type In = S["CredentialInput"];
 
+// credShape is what the form holds of a credential: never its secret, which the API does not
+// send; an empty secret keeps the stored one.
+const credShape = (cred?: S["Credential"]): In => ({
+  name: cred?.name ?? "",
+  kind: (cred?.kind as Kind) ?? "ssh_password",
+  username: cred?.username ?? "",
+  secret: "",
+  passphrase: "",
+  sudo: (cred?.sudo as In["sudo"]) || "none",
+  description: cred?.description ?? "",
+});
+
 function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const start = useMemo<In>(
-    () => ({
-      name: cred?.name ?? "",
-      kind: (cred?.kind as Kind) ?? "ssh_password",
-      username: cred?.username ?? "",
-      secret: "",
-      passphrase: "",
-      sudo: (cred?.sudo as In["sudo"]) || "none",
-      description: cred?.description ?? "",
-    }),
-    [cred],
-  );
+  const start = useMemo(() => credShape(cred), [cred]);
   const [f, setF] = useState<In>(start);
   const [deleting, setDeleting] = useState(false);
   const set = <K extends keyof In>(k: K, v: In[K]) => setF((x) => ({ ...x, [k]: v }));
@@ -122,7 +123,9 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
   const needSecret = !cred || f.kind !== cred.kind || !cred.has_secret;
   const state = useSave({
     version: cred?.version,
-    run: (version) => {
+    form: { start, value: f, set: setF, from: credShape },
+    run: (version, f) => {
+      const ssh = f.kind === "ssh_password" || f.kind === "ssh_key";
       const body: In = {
         ...f,
         name: f.name.trim(),

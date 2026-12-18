@@ -350,21 +350,21 @@ function UseOf({ use }: { use: S["AddressUser"] }) {
 }
 
 type PIn = S["PrefixInput"];
+// prefixShape is what the network form holds of a network, or of a new one.
+const prefixShape = (p?: S["Prefix"]): PIn => ({ cidr: p?.cidr ?? "", name: p?.name ?? "", vlan: p?.vlan ?? null, site_id: p?.site_id ?? null, description: p?.description ?? "" });
 function PrefixForm({ prefix, onClose, onSaved, onDeleted }: { prefix?: S["Prefix"]; onClose: () => void; onSaved?: (id: number) => void; onDeleted?: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const start = useMemo<PIn>(
-    () => ({ cidr: prefix?.cidr ?? "", name: prefix?.name ?? "", vlan: prefix?.vlan ?? null, site_id: prefix?.site_id ?? null, description: prefix?.description ?? "" }),
-    [prefix],
-  );
+  const start = useMemo(() => prefixShape(prefix), [prefix]);
   const [f, setF] = useState<PIn>(start);
   const [deleting, setDeleting] = useState(false);
   const sites = useQuery({ queryKey: ["sites"], queryFn: () => call(api.GET("/sites")) });
   const set = <K extends keyof PIn>(k: K, v: PIn[K]) => setF((x) => ({ ...x, [k]: v }));
   const state = useSave({
     version: prefix?.version,
-    run: (version) => {
+    form: { start, value: f, set: setF, from: prefixShape },
+    run: (version, f) => {
       const body = { ...f, cidr: f.cidr.trim(), name: f.name?.trim() };
       return prefix ? call(api.PUT("/prefixes/{id}", { params: { path: { id: prefix.id } }, body, headers: ifMatch(version) })) : call(api.POST("/prefixes", { body }));
     },

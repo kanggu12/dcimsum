@@ -153,24 +153,28 @@ function NewUser({ onClose }: { onClose: () => void }) {
   );
 }
 
+// userShape is what the edit sheet holds of a user.
+const userShape = (u: S["User"]) => ({ display_name: u.display_name, role: u.role, disabled: u.disabled });
+
 function EditUser({ user, me, onClose }: { user: S["User"]; me: S["Me"]; onClose: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const start = useMemo(() => ({ display_name: user.display_name, role: user.role, disabled: user.disabled }), [user]);
+  const start = useMemo(() => userShape(user), [user]);
   const [f, setF] = useState(start);
   const [deleting, setDeleting] = useState(false);
   const [password, setPassword] = useState(false);
   const self = user.id === me.user.id;
   const state = useSave({
     version: user.version,
-    run: (version) => call(api.PUT("/users/{id}", { params: { path: { id: user.id } }, body: { ...f, display_name: f.display_name.trim() }, headers: ifMatch(version) })),
+    run: (version, f) => call(api.PUT("/users/{id}", { params: { path: { id: user.id } }, body: { ...f, display_name: f.display_name.trim() }, headers: ifMatch(version) })),
     done: () => {
       toast(t("users.saved", { name: user.username }));
       qc.invalidateQueries({ queryKey: ["users"] });
       qc.invalidateQueries({ queryKey: ["me"] });
       onClose();
     },
+    form: { start, value: f, set: setF, from: userShape },
   });
   return (
     <EditSheet

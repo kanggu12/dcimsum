@@ -114,18 +114,18 @@ function Chain({ hops }: { hops: S["Hop"][] }) {
 
 type In = S["AccessPathInput"];
 
+// pathShape is what the form holds of a path, or of a new one with one empty hop.
+const pathShape = (path?: Path): In => ({
+  name: path?.name ?? "",
+  description: path?.description ?? "",
+  hops: path?.hops.map((h) => ({ host: h.host, port: h.port || 22, credential_id: h.credential_id })) ?? [{ host: "", port: 22, credential_id: 0 }],
+});
+
 function PathForm({ path, creds, onClose }: { path?: Path; creds: S["Credential"][]; onClose: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const start = useMemo<In>(
-    () => ({
-      name: path?.name ?? "",
-      description: path?.description ?? "",
-      hops: path?.hops.map((h) => ({ host: h.host, port: h.port || 22, credential_id: h.credential_id })) ?? [{ host: "", port: 22, credential_id: 0 }],
-    }),
-    [path],
-  );
+  const start = useMemo(() => pathShape(path), [path]);
   const [f, setF] = useState<In>(start);
   const [deleting, setDeleting] = useState(false);
   const setHop = (i: number, v: Partial<S["Hop"]>) => setF((x) => ({ ...x, hops: x.hops.map((h, j) => (j === i ? { ...h, ...v } : h)) }));
@@ -139,7 +139,8 @@ function PathForm({ path, creds, onClose }: { path?: Path; creds: S["Credential"
     });
   const state = useSave({
     version: path?.version,
-    run: (version) => {
+    form: { start, value: f, set: setF, from: pathShape },
+    run: (version, f) => {
       const body = { ...f, name: f.name.trim(), hops: f.hops.map((h) => ({ ...h, host: h.host.trim() })) };
       return path ? call(api.PUT("/access-paths/{id}", { params: { path: { id: path.id } }, body, headers: ifMatch(version) })) : call(api.POST("/access-paths", { body }));
     },

@@ -128,14 +128,14 @@ function Applies({ rule, names }: { rule: Rule; names: { role: Map<string, strin
 
 type In = S["CredentialRuleInput"];
 
+// ruleShape is what the form holds of a rule, or of a new one.
+const ruleShape = (rule?: Rule): In => ({ purpose: rule?.purpose ?? "ssh", match: rule?.match ?? "all", value: rule?.value ?? "", credential_id: rule?.credential_id ?? 0, priority: rule?.priority ?? 0 });
+
 function RuleForm({ rule, creds, roles, rooms, onClose }: { rule?: Rule; creds: S["Credential"][]; roles: S["DeviceRole"][]; rooms: S["Room"][]; onClose: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const start = useMemo<In>(
-    () => ({ purpose: rule?.purpose ?? "ssh", match: rule?.match ?? "all", value: rule?.value ?? "", credential_id: rule?.credential_id ?? 0, priority: rule?.priority ?? 0 }),
-    [rule],
-  );
+  const start = useMemo(() => ruleShape(rule), [rule]);
   const [f, setF] = useState<In>(start);
   const [deleting, setDeleting] = useState(false);
   const set = <K extends keyof In>(k: K, v: In[K]) => setF((x) => ({ ...x, [k]: v }));
@@ -144,7 +144,8 @@ function RuleForm({ rule, creds, roles, rooms, onClose }: { rule?: Rule; creds: 
   const fit = creds.filter((c) => kindsFor[f.purpose].includes(c.kind));
   const state = useSave({
     version: rule?.version,
-    run: (version) => {
+    form: { start, value: f, set: setF, from: ruleShape },
+    run: (version, f) => {
       const body = { ...f, value: f.match === "all" ? "" : (f.value ?? "").trim() };
       return rule ? call(api.PUT("/credential-rules/{id}", { params: { path: { id: rule.id } }, body, headers: ifMatch(version) })) : call(api.POST("/credential-rules", { body }));
     },
