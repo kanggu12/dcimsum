@@ -109,6 +109,17 @@
           </div>
         </div>
 
+        <div class="sec">
+          <!-- Two lines in a row that gives them no room. -->
+          <div class="panel" style="overflow: hidden">
+            <table class="table" style="width: 100%">
+              <tbody>
+                <tr><td id="d-tight">10.20.0.5:22<div style="font-size: 12px">through 203.0.113.1:22</div></td><td>Trusted</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="sec" id="d-hole" style="display: grid; grid-template-columns: repeat(3, 140px); gap: 16px">
           <div class="panel" style="padding: 15px 20px">One</div>
           <div class="panel" style="padding: 15px 20px">Two</div>
@@ -140,6 +151,7 @@
                 <thead><tr><th>Name</th><th>Address</th><th>Tags</th><th class="num">Drift</th></tr></thead>
                 <tbody>
                   <tr><td>gpu002</td><td class="mono">198.51.100.2</td><td><span class="tag">gpu</span></td><td class="num"><span class="tag tag-warn mono">3</span></td></tr>
+                  <tr><td style="padding-top: 6px; padding-bottom: 6px">cn012<div style="font-size: 12px">두 줄의 칸</div></td><td class="mono">198.51.100.12</td><td></td><td></td></tr>
                   <tr><td>cn013</td><td class="mono">198.51.100.13</td><td><span class="tag">cpu</span></td><td class="num"><button class="btn btn-sm">Open</button></td></tr>
                 </tbody>
               </table>

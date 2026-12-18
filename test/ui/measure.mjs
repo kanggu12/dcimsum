@@ -31,6 +31,8 @@
 //             table run to it, left out;
 //             the foot of a pane stretched to its neighbours' height counts only when it is
 //             the tightest side; content set in the middle is held to its top and foot)
+//   tight     the words of a table's cell nearer than 7 px to the line over or under their row
+//             (their capitals at the top, their baseline at the foot)
 //   row       panes on one row of unequal height
 //   align     panes on one row whose lines across (a rule or a box's edge over most of the
 //             pane's width) stand 1 to 40 px off each other, or whose headings 1 to 24 px off:
@@ -696,6 +698,24 @@ export function measure() {
       const kind = ["btn", ...[...e.classList].filter((c) => /^btn-/.test(c)), ...(bare ? ["btn-icon"] : [])].sort().join(".");
       sizes.push({ kind, height: Math.round(r.height * 10) / 10, side: s.paddingLeft + " " + s.paddingRight, what: said(e) || short(e) });
     }
+  }
+
+  // ---- tight: a row of a table whose words reach the line over or under it
+  // The words of each cell together, so a cell of two lines is one finding.
+  const cells = new Map();
+  for (const l of lines) {
+    const cell = l.host.closest("td, th");
+    if (!cell || dimmed(cell) || folded(l, cell)) continue;
+    const k = ink(cs(l.host), l.node.textContent);
+    const base = l.r.top + (l.r.height - k.asc - k.desc) / 2 + k.asc;
+    const had = cells.get(cell) ?? { top: Infinity, foot: -Infinity };
+    cells.set(cell, { top: Math.min(had.top, base - k.up), foot: Math.max(had.foot, base) });
+  }
+  for (const [cell, v] of cells) {
+    const r = cell.getBoundingClientRect();
+    const over = v.top - r.top;
+    const under = r.bottom - v.foot;
+    if (Math.min(over, under) < 7) add("tight", path(cell), `"${said(cell)}" stands ${Math.round(over)} px under the line over its row and ${Math.round(under)} px over the one under it`, r.left, r.top);
   }
 
   // ---- pad, row and hole: how panes hold their content and stand beside one another

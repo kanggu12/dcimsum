@@ -147,7 +147,7 @@ function KeyTable({
                   const changed = k.state === "changed";
                   return (
                     <tr key={k.id}>
-                      <td className={`mono ${changed ? "text-bad" : ""}`}>
+                      <td className={`mono ${k.via ? "py-1.5" : ""} ${changed ? "text-bad" : ""}`}>
                         {k.address}
                         <span className="text-ink-3">:{k.port}</span>
                         {k.via && <div className="text-xs text-ink-3">{t("access.keys.via", { via: k.via })}</div>}

@@ -103,11 +103,11 @@ export function Rules({
                 >
                   <td className="text-ink-2">{t(`access.purpose.${r.purpose}`)}</td>
                   <td className="num">{order.get(r.id)}</td>
-                  <td>
+                  <td className="max-sm:py-1.5">
                     <Applies rule={r} names={names} />
                     {/* On a phone the credential is a line under what it is for: as a column of
                         its own its name was cut at the table's edge. */}
-                    <div className="pb-1.5 font-medium sm:hidden">{r.credential_name}</div>
+                    <div className="font-medium sm:hidden">{r.credential_name}</div>
                   </td>
                   <td className="hidden font-medium sm:table-cell">{r.credential_name}</td>
                   <td className="num hidden text-ink-2 sm:table-cell">{r.priority ?? 0}</td>
