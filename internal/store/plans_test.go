@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -225,5 +226,39 @@ func TestOneRackReadsOnlyItsDevices(t *testing.T) {
 	}
 	if p := plan(t, s, r.seen); strings.Count(p, "\n") != 1 || !strings.Contains(p, "SEARCH prefixes") {
 		t.Fatalf("a stored network reads more than its row:\n%s", p)
+	}
+}
+
+// The WAL file goes back to its limit after a large write, once a checkpoint copied it: it kept
+// the size of the largest write, 80 MB after the daily clean-up of a large site.
+func TestWALShrinksAfterALargeWrite(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "CREATE TABLE bulk (b BLOB)")
+		return err
+	})
+	// 40 MB in one write: the WAL holds all of it until the commit.
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "WITH RECURSIVE i(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM i WHERE n < 10000) INSERT INTO bulk SELECT randomblob(4000) FROM i")
+		return err
+	})
+	size := func() int64 {
+		fi, err := os.Stat(s.Path() + "-wal")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fi.Size()
+	}
+	if n := size(); n < 2*WALLimit {
+		t.Fatalf("the large write left a WAL of %d bytes, the test needs more", n)
+	}
+	// The commit checkpointed it; the next write starts the WAL over, and cuts it to the limit.
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "DELETE FROM bulk WHERE rowid = 1")
+		return err
+	})
+	if n := size(); n > WALLimit {
+		t.Fatalf("the WAL is %d bytes after a checkpoint, over its limit of %d", n, WALLimit)
 	}
 }

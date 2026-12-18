@@ -687,6 +687,12 @@ func (s *Store) Prune(ctx context.Context, tx *sql.Tx, changesBefore, runsBefore
 	return nil
 }
 
+// The pages a clean-up frees stay in the file for new history: a day's clean-up frees about a
+// day of history, which the next day fills again, and the file stays the same size. Giving them
+// back to the disk would take VACUUM, which rewrites the whole file and holds the write for
+// minutes on a large site, or incremental auto-vacuum, which costs every write a map of pages.
+// A backup is written compact (VACUUM INTO), and its WAL goes back to WALLimit by itself.
+
 // prunes are the deletes of Prune, in the order of its cut-off times: changes, runs, jobs
 // (by the time of runs) and audit entries.
 var prunes = []string{

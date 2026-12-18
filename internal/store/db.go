@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 
@@ -44,6 +45,9 @@ type Store struct {
 	writing atomic.Int32
 }
 
+// WALLimit is the size the WAL file goes back to once a checkpoint has copied it all.
+const WALLimit = 16 << 20
+
 // dsn is the address of the database file with the settings every connection needs.
 func dsn(path string, readOnly bool) string {
 	q := url.Values{}
@@ -57,6 +61,12 @@ func dsn(path string, readOnly bool) string {
 	q.Add("_pragma", "journal_mode(WAL)")
 	// NORMAL in WAL mode loses at most the last commits on a power cut, never the file.
 	q.Add("_pragma", "synchronous(NORMAL)")
+	// The WAL file grows to hold the largest write since it last started over, and without a
+	// limit it kept that size: 80 MB after the daily clean-up of a large site, 100 MB after an
+	// import. With one it goes back to this size each time it starts over, after a checkpoint.
+	// Ordinary writes stay under the 4 MB at which SQLite checkpoints, so 16 MB is not cut and
+	// grown again by every round of collection.
+	q.Add("_pragma", "journal_size_limit("+strconv.Itoa(WALLimit)+")")
 	if readOnly {
 		// The read pool cannot write by mistake.
 		q.Add("_pragma", "query_only(1)")
