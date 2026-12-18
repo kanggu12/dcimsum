@@ -37,6 +37,34 @@ type env struct {
 
 const testCode = "k7m2-x9qd-4hrt-0bvn-c3ws"
 
+// A plan's save tells every open page of each thing it moved, not only of the room: a page that
+// shows the floor objects listens for room_object events and missed a move saved with the plan.
+func TestLayoutTellsWhatMoved(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	a.do("POST", "/sites", map[string]any{"name": "Main"}).want(t, 201)
+	a.do("POST", "/rooms", map[string]any{"site_id": 1, "name": "Hall", "width_mm": 10000, "depth_mm": 8000}).want(t, 201)
+	a.do("POST", "/racks", map[string]any{"room_id": 1, "name": "A01", "x_mm": 0, "y_mm": 0}).want(t, 201)
+	a.do("POST", "/room-objects", map[string]any{"room_id": 1, "kind": "column", "x_mm": 3000, "y_mm": 3000, "w_mm": 600, "d_mm": 600}).want(t, 201)
+	got, stop := e.srv.events.Subscribe()
+	defer stop()
+	moves := []map[string]any{
+		{"entity": "rack", "id": 1, "version": 1, "x_mm": 1200, "y_mm": 0, "rotation": 0},
+		{"entity": "room_object", "id": 1, "version": 1, "x_mm": 1200, "y_mm": 4200, "rotation": 0},
+	}
+	a.do("POST", "/rooms/1/layout", map[string]any{"moves": moves}).want(t, 200)
+	seen := map[string]bool{}
+	for len(got) > 0 {
+		ev := <-got
+		seen[fmt.Sprintf("%s %d", ev.Entity, ev.ID)] = true
+	}
+	for _, want := range []string{"room 1", "rack 1", "room_object 1"} {
+		if !seen[want] {
+			t.Errorf("no event for %s after the plan was saved; heard %v", want, seen)
+		}
+	}
+}
+
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	ctx := context.Background()

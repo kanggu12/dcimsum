@@ -162,6 +162,13 @@ func (s *Server) registerLayout(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
+			// The room's own event says its plan changed. Each thing moved is told as well: a page
+			// shows racks and floor objects by their own kinds, and one that waits for a
+			// room_object event (an open plan's objects) heard nothing of a move saved here. A
+			// listener that falls behind on a large save gets one resync instead (events.Publish).
+			for _, m := range in.Body.Moves {
+				s.events.Changed(m.Entity, m.ID)
+			}
 			var out LayoutOutput
 			read := s.store.Read()
 			if out.Body.Racks, err = s.store.ListRacks(ctx, read, in.ID); err != nil {
