@@ -31,7 +31,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   const problem = useProblemText();
   const [params, setParams] = useSearchParams();
   const [text, setText] = useState(params.get("q") ?? "");
-  const q = useDebounced(text.trim(), 250);
+  const typed = useDebounced(text.trim(), 250);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [peek, setPeek] = useState<S["Device"] | null>(null);
   const [adding, setAdding] = useState(false);
@@ -50,6 +50,15 @@ export function Devices({ me }: { me: S["Me"] }) {
   const flags = { drift: show === "drift", failing: show === "failing", never: show === "never", unconfirmed: show === "unconfirmed", unplaced: show === "unplaced" };
   const sort = get("sort") || "name";
   const offset = Number(get("offset")) || 0;
+  // The search is the address bar's too: what is typed goes there once the typing settles, and
+  // the list asks with what is there. An address that changes by other means (the menu's link
+  // to the plain list, Back) puts its own text in the field; the field kept the old words, and
+  // the list went on asking with them.
+  const q = get("q");
+  useEffect(() => {
+    if (q !== typed) setText(q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
   const update = (changes: Record<string, string | number | null>, keepPage = false) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(changes)) {
@@ -60,9 +69,9 @@ export function Devices({ me }: { me: S["Me"] }) {
     setParams(next, { replace: true });
   };
   useEffect(() => {
-    if (q !== get("q")) update({ q });
+    if (typed !== q) update({ q: typed });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
+  }, [typed]);
 
   const query = {
     q: q || undefined,

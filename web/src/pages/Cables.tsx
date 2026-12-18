@@ -39,7 +39,14 @@ export default function Cables({ me }: { me: S["Me"] }) {
   const { t } = useT();
   const [params, setParams] = useSearchParams();
   const [text, setText] = useState(params.get("q") ?? "");
-  const q = useDebounced(text.trim(), 250);
+  const typed = useDebounced(text.trim(), 250);
+  // As on the device list: the list asks with the address bar's text, and an address changed by
+  // other means puts its text in the field.
+  const q = params.get("q") ?? "";
+  useEffect(() => {
+    if (q !== typed) setText(q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
   const [editing, setEditing] = useState<S["Cable"] | "new" | null>(null);
   const operator = can(me, "operator");
 
@@ -56,9 +63,9 @@ export default function Cables({ me }: { me: S["Me"] }) {
     setParams(next, { replace: true });
   };
   useEffect(() => {
-    if (q !== (params.get("q") ?? "")) update({ q });
+    if (typed !== q) update({ q: typed });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
+  }, [typed]);
 
   const query = { q: q || undefined, device_id: device || undefined, kind: kind || undefined, limit: PAGE, offset };
   const list = useQuery({
