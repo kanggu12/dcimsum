@@ -4,7 +4,7 @@
 // and edits or deletes the rack from its sheet.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Map as MapIcon, Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { ErrorNote, PageHead, PowerDot, StatusDot } from "../components/Bits";
@@ -41,6 +41,7 @@ export default function Rack({ me }: { me: S["Me"] }) {
   const [editing, setEditing] = useState(false);
   const [pending, setPending] = useState<{ id: number; position: number } | null>(null);
   const [moveError, setMoveError] = useState<unknown>(null);
+  const narrow = useNarrow();
 
   const devices = useMemo(() => devsQ.data?.items ?? [], [devsQ.data]);
   const fit = useMemo(() => fitRack(rack?.height_u ?? 42, devices), [rack?.height_u, devices]);
@@ -157,6 +158,7 @@ export default function Rack({ me }: { me: S["Me"] }) {
               devices={byId}
               face={face}
               uh={UH}
+              fold={narrow}
               pending={pending}
               onPick={(d) => nav(`/devices/${d.id}`)}
               onAdd={operator ? (u, f) => setAdding({ u, face: f }) : undefined}
@@ -221,6 +223,20 @@ export default function Rack({ me }: { me: S["Me"] }) {
 function firstFree(free: Set<number>, height: number): number {
   for (let u = 1; u <= height; u++) if (free.has(u)) return u;
   return height;
+}
+
+// useNarrow is whether the window is below the width where front and rear stand side by side:
+// stacked, each face folds its long runs of free units.
+function useNarrow() {
+  const query = "(max-width: 1023.98px)";
+  const [narrow, setNarrow] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const on = () => setNarrow(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return narrow;
 }
 
 function DeviceRow({ d, warn }: { d: S["Device"]; warn?: boolean }) {

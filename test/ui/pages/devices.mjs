@@ -15,6 +15,13 @@ export async function run({ page, base, width, ko, shot }) {
   await page.goto(base + "/devices");
   await page.locator("table tbody tr").first().waitFor();
   await shot("devices");
+  if (width < 640) {
+    // On a phone the filters are a button that opens them in a sheet.
+    await page.getByRole("button", { name: ko ? "거르기" : "Filters", exact: true }).click();
+    await page.getByRole("dialog").waitFor();
+    await shot("devices-filters");
+    await page.keyboard.press("Escape");
+  }
   if (width < 1000) return;
   await page.locator("table tbody tr").nth(3).click();
   await shot("devices-peek");

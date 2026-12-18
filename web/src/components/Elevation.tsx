@@ -2,8 +2,9 @@
 // as tall as they are, half-width devices in their half, the far end of full-depth devices seen
 // from the other face, free units hatched, and overlaps outlined in red. Big on the rack's page,
 // where a plate can be dragged to another unit and a free unit opens the form to add a device
-// there; small and still in the plan's side panel.
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+// there; small and still in the plan's side panel. On a phone the long runs of free units fold.
+import { ChevronsUpDown } from "lucide-react";
+import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { S } from "../api/client";
 import { useT } from "../i18n";
 import { plateRect, type Face, type Plate, type RackFit } from "../lib/rackfit";
@@ -19,6 +20,7 @@ export function Elevation({
   uh,
   compact = false,
   scale = "left",
+  fold = false,
   pending,
   onPick,
   onAdd,
@@ -33,6 +35,9 @@ export function Elevation({
   // compact is the small drawing: names only where they fit, nothing to press.
   compact?: boolean;
   scale?: "left" | "right" | "none";
+  // fold draws each run of three or more units free on both faces as one row that says so, and
+  // opens when pressed: on a phone a rack's first screen was 21 empty units.
+  fold?: boolean;
   // pending is a device being moved, drawn where it is going until the server answers.
   pending?: { id: number; position: number } | null;
   onPick?: (d: S["Device"]) => void;
@@ -43,9 +48,41 @@ export function Elevation({
   const [drag, setDrag] = useState<Drag | null>(null);
   const [hover, setHover] = useState<number | null>(null);
   const dragRef = useRef<Drag | null>(null);
+  const [opened, setOpened] = useState<Set<number>>(new Set());
   const plates = fit[face];
   const free = fit.free[face];
-  const h = height * uh;
+  // The folded runs, top unit first. Free on both faces, so that a front and a rear drawn side
+  // by side fold the same units and stay level.
+  const runs = useMemo(() => {
+    const out: { top: number; bottom: number }[] = [];
+    if (!fold) return out;
+    let top = 0;
+    for (let u = height; u >= 0; u--) {
+      const empty = u >= 1 && fit.free.front.has(u) && fit.free.rear.has(u);
+      if (empty && !top) top = u;
+      if (!empty && top) {
+        if (top - u >= 3 && !opened.has(u + 1)) out.push({ top, bottom: u + 1 });
+        top = 0;
+      }
+    }
+    return out;
+  }, [fold, height, fit, opened]);
+  // Where each unit's row starts, from the top: one row per unit, one per folded run.
+  const rows = useMemo(() => {
+    const y: number[] = new Array(height + 1).fill(0);
+    let at = 0;
+    for (let u = height; u >= 1; ) {
+      const r = runs.find((x) => x.top === u);
+      for (let v = u; v >= (r ? r.bottom : u); v--) y[v] = at;
+      at += uh;
+      u = r ? r.bottom - 1 : u - 1;
+    }
+    return { y, h: at };
+  }, [runs, height, uh]);
+  // yOf is the top of unit u's row; a device that runs over the top of the rack goes on up.
+  const yOf = (u: number) => (u > height ? -(u - height) * uh : rows.y[Math.max(1, u)]!);
+  const folded = (u: number) => runs.some((r) => u <= r.top && u >= r.bottom);
+  const h = rows.h;
   // Unit numbers on every unit when there is room, else every fifth.
   const every = uh >= 13 ? 1 : 5;
 
@@ -85,11 +122,11 @@ export function Elevation({
   const scaleCol = scale !== "none" && (
     <div className="relative w-7 flex-none select-none" style={{ height: h }} aria-hidden="true">
       {Array.from({ length: height }, (_, i) => height - i).map((u) =>
-        u === 1 || u % every === 0 ? (
+        (u === 1 || u % every === 0) && !folded(u) ? (
           <div
             key={u}
             className={`mono absolute inset-x-0 text-[10.5px] leading-none text-ink-3 ${scale === "left" ? "pr-1.5 text-right" : "pl-1.5 text-left"}`}
-            style={{ top: (height - u) * uh + uh / 2 - 5 }}
+            style={{ top: yOf(u) + uh / 2 - 5 }}
           >
             {u}
           </div>
@@ -117,14 +154,30 @@ export function Elevation({
             backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${uh - 1}px, var(--line) ${uh - 1}px ${uh}px), repeating-linear-gradient(135deg, color-mix(in oklab, var(--ink-3) 14%, transparent) 0 1px, transparent 1px 6px)`,
           }}
         >
+          {runs.map((r) => (
+            <button
+              key={`run-${r.bottom}`}
+              type="button"
+              className="absolute inset-x-0 z-[1] flex items-center gap-2 bg-[var(--panel)] px-2 text-left text-xs text-ink-3 transition-colors duration-100 hover:text-ink"
+              style={{ top: yOf(r.top), height: uh - 1 }}
+              onClick={() => setOpened(new Set(opened).add(r.bottom))}
+              title={t("rack.unfold")}
+            >
+              <span className="mono">
+                U{r.bottom}-U{r.top}
+              </span>
+              <span className="flex-1">{t("rack.folded", { n: r.top - r.bottom + 1 })}</span>
+              <ChevronsUpDown size={12} />
+            </button>
+          ))}
           {onAdd &&
             !compact &&
-            [...free].map((u) => (
+            [...free].filter((u) => !folded(u)).map((u) => (
               <button
                 key={`free-${u}`}
                 type="button"
                 className={`absolute inset-x-0 flex items-center gap-2 px-2 text-left text-xs transition-colors duration-100 ${hover === u ? "bg-[var(--accent-soft)] text-accent" : "text-transparent"}`}
-                style={{ top: (height - u) * uh, height: uh }}
+                style={{ top: yOf(u), height: uh }}
                 onPointerEnter={() => setHover(u)}
                 onFocus={() => setHover(u)}
                 onBlur={() => setHover(null)}
@@ -141,7 +194,7 @@ export function Elevation({
             const r = plateRect(p, height, uh, 100);
             const moving = drag?.id === p.id && drag.moved && p.mounted;
             const shift = moving ? drag!.du : pending?.id === p.id ? pending.position - (d.position_u ?? 0) : 0;
-            const top = r.y - shift * uh;
+            const top = yOf(p.top + shift);
             const tall = r.h >= uh * 2;
             const named = !compact || r.h >= 11;
             const tone = p.overlap || p.above ? "border-[var(--bad-dot)] border-[1.5px]" : p.mounted ? "border-line-2" : "border-dashed border-line-2";
@@ -213,7 +266,7 @@ export function Elevation({
               return (
                 <div
                   className="mono pointer-events-none absolute right-1 z-20 rounded-xs bg-[var(--ink)] px-1.5 text-[11px] leading-5 text-[var(--panel)]"
-                  style={{ top: (height - p.top - drag.du) * uh + 2 }}
+                  style={{ top: yOf(p.top + drag.du) + 2 }}
                 >
                   U{(d.position_u ?? 0) + drag.du}
                 </div>

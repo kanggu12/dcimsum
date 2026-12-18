@@ -78,7 +78,7 @@ export async function seed({ api, ids }) {
   const a01 = await api("GET", `/racks/${ids.racks[0]}`);
   const { id, version, created_at, updated_at, room_name, used_u, devices, ...input } = a01;
   await api("PUT", `/racks/${id}`, { ...input, power_budget_w: 12000 }, { "If-Match": `"${version}"` });
-  extra = { a02, a03: ids.racks[2] };
+  extra = { a02, a03: ids.racks[2], b01: rackB[0].id };
 }
 
 export async function run({ page, base, ids, width, ko, shot }) {
@@ -148,7 +148,16 @@ export async function run({ page, base, ids, width, ko, shot }) {
   await page.locator("main h1").waitFor();
   await page.getByText("cn-legacy-12").first().waitFor();
   await shot("rack", true);
-  if (!wide) return;
+  if (!wide) {
+    // Below the width where the two faces stand side by side, the long runs of free units are
+    // a line each; pressing one opens it. B01 is filled to U16 and free above.
+    await page.goto(`${base}/racks/${extra.b01}`);
+    await page.getByText("st-b1-13").first().waitFor();
+    await shot("rack-folded", true);
+    await page.getByTitle(ko ? "이 U들 펼치기" : "Show these units").first().click();
+    await shot("rack-unfolded", true);
+    return;
+  }
 
   await page.getByRole("button", { name: ko ? "장비 추가: U39" : "Add a device at unit 39" }).first().click();
   await page.getByRole("dialog").waitFor();

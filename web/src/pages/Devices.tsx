@@ -3,12 +3,12 @@
 // look on the right; the name opens the device's page.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Plus, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Pager, PowerDot, Status, StatusDot, useProblemText } from "../components/Bits";
 import { DeviceForm } from "../components/DeviceForm";
-import { Combo, useDebounced } from "../components/Fields";
+import { Combo, Field, useDebounced } from "../components/Fields";
 import { can } from "../components/Header";
 import { Sheet, useToast } from "../components/Layer";
 import { ConfirmReach, ReachMark } from "../components/Reach";
@@ -35,6 +35,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   const [peek, setPeek] = useState<S["Device"] | null>(null);
   const [adding, setAdding] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [filtering, setFiltering] = useState(false);
   const watch = useWatchJob();
 
   // The filters live in the address bar.
@@ -146,6 +147,69 @@ export function Devices({ me }: { me: S["Me"] }) {
     () => [{ value: 0, label: t("devices.any_room") }, ...(rooms.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))],
     [rooms.data, t],
   );
+  // The filters, each a combo: in a row on a wide window, in a sheet of labelled fields on a
+  // phone. The room's only when there is more than one room to choose.
+  const filterBy: { key: string; label: string; width: string; combo: ReactNode }[] = [
+    {
+      key: "status",
+      label: t("device.status"),
+      width: "w-[150px]",
+      combo: (
+        <Combo
+          value={status}
+          onChange={(v) => update({ status: v })}
+          options={[{ value: "" as Status | "", label: t("devices.any_status") }, ...statuses.map((s) => ({ value: s as Status | "", label: <Status status={s} />, text: t(`status.${s}`) }))]}
+        />
+      ),
+    },
+    {
+      key: "kind",
+      label: t("device.kind"),
+      width: "w-[140px]",
+      combo: <Combo value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as Kind | "", label: t("devices.any_kind") }, ...kinds.map((k) => ({ value: k as Kind | "", label: t(`kind.${k}`) }))]} />,
+    },
+    ...(roomOptions.length > 2
+      ? [{ key: "room", label: t("devices.filter.room"), width: "w-[160px]", combo: <Combo value={room} onChange={(v) => update({ room: v })} options={roomOptions} /> }]
+      : []),
+    {
+      key: "power",
+      label: t("devices.col.power"),
+      width: "w-[130px]",
+      combo: (
+        <Combo
+          value={power}
+          onChange={(v) => update({ power: v })}
+          options={[
+            { value: "" as const, label: t("devices.any_power") },
+            { value: "on" as const, label: t("power.on") },
+            { value: "off" as const, label: t("power.off") },
+            { value: "unknown" as const, label: t("power.unknown") },
+          ]}
+        />
+      ),
+    },
+    {
+      key: "show",
+      label: t("devices.filter.show"),
+      width: "w-[196px]",
+      combo: (
+        <Combo
+          value={show}
+          onChange={(v) => update({ drift: null, failing: null, never: null, unconfirmed: null, unplaced: null, ...(v ? { [v]: "1" } : {}) })}
+          options={[
+            { value: "" as typeof show, label: t("devices.show_all") },
+            ...(["failing", "drift", "unconfirmed", "never", "unplaced"] as const).map((k) => ({ value: k as typeof show, label: t(`devices.only_${k}`) })),
+          ]}
+        />
+      ),
+    },
+  ];
+  // How many of them are set, on the phone's button.
+  const chosen = [status, kind, room, power, show].filter(Boolean).length;
+  const clearFilters = () => {
+    setText("");
+    setParams(new URLSearchParams(sort !== "name" ? { sort } : {}), { replace: true });
+  };
 
   return (
     <>
@@ -163,62 +227,59 @@ export function Devices({ me }: { me: S["Me"] }) {
         }
       />
 
-      {/* On a phone the filters are a grid of two columns under the search, a last one alone
-          on its row taking both, so their edges line up with the search's. */}
-      <div className="mb-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center [&>:last-child:nth-child(even)]:col-span-2">
-        <div className="relative col-span-2 sm:w-[320px]">
+      {/* On a phone the search and one button that opens the filters in a sheet: as a grid of
+          combos the filters were 170 px of the first screen, over the list. */}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 flex-1 sm:w-[320px] sm:flex-none">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-          <input className="field pl-8" placeholder={t("devices.search")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("devices.search")} />
+          {/* The placeholder names what is searched; the icon says it is a search. With the
+              verb it did not fit beside the filters button on a phone. */}
+          <input className="field pl-8" placeholder={t("devices.search.fields")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("devices.search")} />
         </div>
-        <div className="sm:w-[150px]">
-          <Combo
-            value={status}
-            onChange={(v) => update({ status: v })}
-            options={[{ value: "" as Status | "", label: t("devices.any_status") }, ...statuses.map((s) => ({ value: s as Status | "", label: <Status status={s} />, text: t(`status.${s}`) }))]}
-          />
-        </div>
-        <div className="sm:w-[140px]">
-          <Combo value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as Kind | "", label: t("devices.any_kind") }, ...kinds.map((k) => ({ value: k as Kind | "", label: t(`kind.${k}`) }))]} />
-        </div>
-        {roomOptions.length > 2 && (
-          <div className="sm:w-[160px]">
-            <Combo value={room} onChange={(v) => update({ room: v })} options={roomOptions} />
+        <button className="btn flex-none sm:hidden" onClick={() => setFiltering(true)} aria-expanded={filtering}>
+          {/* Words and the count only: with an icon too, the search beside it was too narrow
+              for its placeholder once a filter was set. */}
+          {t("devices.filters")}
+          {chosen > 0 && <span className="mono text-ink-3">{chosen}</span>}
+        </button>
+        {filterBy.map((f) => (
+          <div key={f.key} className={`hidden sm:block ${f.width}`}>
+            {f.combo}
           </div>
-        )}
-        <div className="sm:w-[130px]">
-          <Combo
-            value={power}
-            onChange={(v) => update({ power: v })}
-            options={[
-              { value: "" as const, label: t("devices.any_power") },
-              { value: "on" as const, label: t("power.on") },
-              { value: "off" as const, label: t("power.off") },
-              { value: "unknown" as const, label: t("power.unknown") },
-            ]}
-          />
-        </div>
-        <div className="sm:w-[196px]">
-          <Combo
-            value={show}
-            onChange={(v) => update({ drift: null, failing: null, never: null, unconfirmed: null, unplaced: null, ...(v ? { [v]: "1" } : {}) })}
-            options={[
-              { value: "" as typeof show, label: t("devices.show_all") },
-              ...(["failing", "drift", "unconfirmed", "never", "unplaced"] as const).map((k) => ({ value: k as typeof show, label: t(`devices.only_${k}`) })),
-            ]}
-          />
-        </div>
+        ))}
         {filtered && (
-          <button
-            className="btn btn-quiet"
-            onClick={() => {
-              setText("");
-              setParams(new URLSearchParams(sort !== "name" ? { sort } : {}), { replace: true });
-            }}
-          >
+          <button className="btn btn-quiet hidden sm:inline-flex" onClick={clearFilters}>
             <X size={14} /> {t("devices.clear_filters")}
           </button>
         )}
       </div>
+      {filtering && (
+        <Sheet
+          title={t("devices.filters")}
+          onClose={() => setFiltering(false)}
+          width={360}
+          footer={
+            <>
+              {filtered && (
+                <button className="btn btn-quiet mr-auto" onClick={clearFilters}>
+                  <X size={14} /> {t("devices.clear_filters")}
+                </button>
+              )}
+              <button className="btn" onClick={() => setFiltering(false)}>
+                {t("action.done")}
+              </button>
+            </>
+          }
+        >
+          <div className="grid gap-4">
+            {filterBy.map((f) => (
+              <Field key={f.key} label={f.label}>
+                {() => f.combo}
+              </Field>
+            ))}
+          </div>
+        </Sheet>
+      )}
 
       {list.error ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
