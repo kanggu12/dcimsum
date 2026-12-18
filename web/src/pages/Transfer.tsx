@@ -221,7 +221,14 @@ function SheetImport({ onClose }: { onClose: () => void }) {
   const [site, setSite] = useState("");
   const [room, setRoom] = useState("");
   const [result, setResult] = useState<Result | null>(null);
-  const [checked, setChecked] = useState(false);
+  // Which file was read: a file picked again, even one of the same name, is a new one.
+  const [gen, setGen] = useState(0);
+  // What a passed check was of. Import is on only while everything it reads is as it was then:
+  // a flag turned off by hand at each change missed going back and picking another file, and
+  // the other file was imported unchecked.
+  const now = JSON.stringify([gen, sheet, mapping, mode, missing, site.trim(), room.trim()]);
+  const [checkedAt, setCheckedAt] = useState<string | null>(null);
+  const checked = checkedAt === now;
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
   const roomList = rooms.data?.items ?? [];
 
@@ -232,6 +239,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
     try {
       const out = await call(api.POST("/import/table", { body: { filename: name, file: data, sheet: sheetName || undefined, mode: "create" } }));
       setFile({ name, data });
+      setGen((g) => g + 1);
       setPreview(out.preview);
       setSheet(out.preview.sheet ?? "");
       setMapping(out.preview.guess ?? {});
@@ -246,6 +254,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
   // run checks (dry) or imports with the mapping and the options.
   const run = async (dry: boolean) => {
     if (!file) return;
+    const at = now;
     setBusy(true);
     setError("");
     try {
@@ -265,7 +274,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
         }),
       );
       setResult(out.result ?? null);
-      setChecked(dry && !!out.result && out.result.problems.length === 0);
+      setCheckedAt(dry && !!out.result && out.result.problems.length === 0 ? at : null);
       if (out.result?.applied) {
         await qc.invalidateQueries();
         setStep(3);
@@ -366,7 +375,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
                           if (v === -1) delete next[f];
                           else next[f] = v;
                           setMapping(next);
-                          setChecked(false);
+                          setCheckedAt(null);
                         }}
                       />
                     </td>
@@ -381,7 +390,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
       )}
       {step === 2 && (
         <div className="flex flex-col gap-5">
-          <Options mode={mode} setMode={(m) => (setMode(m), setChecked(false))} missing={missing} setMissing={(v) => (setMissing(v), setChecked(false))} />
+          <Options mode={mode} setMode={(m) => (setMode(m), setCheckedAt(null))} missing={missing} setMissing={(v) => (setMissing(v), setCheckedAt(null))} />
           {/* The room for rows that name a rack but no room: one of the rooms there are, or,
               with none yet, the names of the site and room to make. */}
           {roomList.length > 0 ? (
@@ -398,7 +407,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
                     const [s, r] = v.split("\u0001");
                     setSite(s ?? "");
                     setRoom(r ?? "");
-                    setChecked(false);
+                    setCheckedAt(null);
                   }}
                 />
               )}
@@ -407,10 +416,10 @@ function SheetImport({ onClose }: { onClose: () => void }) {
             missing && (
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label={t("transfer.place.new_site")} hint={t("transfer.place.new_hint")}>
-                  {(id) => <input id={id} className="field" value={site} onChange={(e) => (setSite(e.target.value), setChecked(false))} />}
+                  {(id) => <input id={id} className="field" value={site} onChange={(e) => (setSite(e.target.value), setCheckedAt(null))} />}
                 </Field>
                 <Field label={t("transfer.place.new_room")}>
-                  {(id) => <input id={id} className="field" value={room} onChange={(e) => (setRoom(e.target.value), setChecked(false))} />}
+                  {(id) => <input id={id} className="field" value={room} onChange={(e) => (setRoom(e.target.value), setCheckedAt(null))} />}
                 </Field>
               </div>
             )
@@ -571,7 +580,11 @@ function FileImport({ onClose }: { onClose: () => void }) {
   const [mode, setMode] = useState<Mode>("create");
   const [missing, setMissing] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
-  const [checked, setChecked] = useState(false);
+  // As for a spreadsheet: Import is on only while the file and the options are those checked.
+  const [gen, setGen] = useState(0);
+  const now = JSON.stringify([gen, mode, missing]);
+  const [checkedAt, setCheckedAt] = useState<string | null>(null);
+  const checked = checkedAt === now;
 
   const read = async (f: File) => {
     setError("");
@@ -579,6 +592,7 @@ function FileImport({ onClose }: { onClose: () => void }) {
       const body = JSON.parse(await f.text()) as S["ImportDocument"];
       if (body?.format !== "dcimsum") throw new Error(t("transfer.file.not_ours"));
       setDoc({ name: f.name, body });
+      setGen((g) => g + 1);
       setResult(null);
       setStep(1);
     } catch (e) {
@@ -587,12 +601,13 @@ function FileImport({ onClose }: { onClose: () => void }) {
   };
   const run = async (dry: boolean) => {
     if (!doc) return;
+    const at = now;
     setBusy(true);
     setError("");
     try {
       const out = await call(api.POST("/import", { params: { query: { mode, dry_run: dry, create_missing: missing } }, body: doc.body }));
       setResult(out);
-      setChecked(dry && out.problems.length === 0);
+      setCheckedAt(dry && out.problems.length === 0 ? at : null);
       if (out.applied) {
         await qc.invalidateQueries();
         setStep(2);
@@ -646,7 +661,7 @@ function FileImport({ onClose }: { onClose: () => void }) {
         <div className="flex flex-col gap-5">
           <p className="text-ink-2">{holds || t("transfer.holds.nothing")}</p>
           {step === 1 && (
-            <Options mode={mode} setMode={(m) => (setMode(m), setChecked(false))} missing={missing} setMissing={(v) => (setMissing(v), setChecked(false))} />
+            <Options mode={mode} setMode={(m) => (setMode(m), setCheckedAt(null))} missing={missing} setMissing={(v) => (setMissing(v), setCheckedAt(null))} />
           )}
           {error && (
             <div className="error-text" role="alert">
@@ -678,9 +693,13 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
   const [missing, setMissing] = useState(false);
   const [skip, setSkip] = useState(false);
   const [out, setOut] = useState<S["NetBoxResult"] | null>(null);
-  const [checked, setChecked] = useState(false);
+  // As for a file: Import is on only while the address, token and options are those checked.
+  const now = JSON.stringify([url.trim(), token.trim(), insecure, mode, missing, skip]);
+  const [checkedAt, setCheckedAt] = useState<string | null>(null);
+  const checked = checkedAt === now;
 
   const run = async (dry: boolean) => {
+    const at = now;
     setBusy(true);
     setError("");
     setFields({});
@@ -691,7 +710,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
         }),
       );
       setOut(res);
-      setChecked(dry && (res.result?.problems.length ?? 0) === 0);
+      setCheckedAt(dry && (res.result?.problems.length ?? 0) === 0 ? at : null);
       setStep(res.result?.applied ? 2 : 1);
       if (res.result?.applied) await qc.invalidateQueries();
     } catch (e) {
@@ -706,7 +725,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
       setBusy(false);
     }
   };
-  const again = () => setChecked(false);
+  const again = () => setCheckedAt(null);
   // What NetBox has, by kind, for the line under the steps.
   const has = out
     ? (
