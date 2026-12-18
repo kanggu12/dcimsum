@@ -542,7 +542,21 @@ function QuickLook({ device, me, onClose, onOpen }: { device: S["Device"]; me: S
   const o = d.observed;
   const rows: [string, React.ReactNode][] = [
     [t("device.status"), <Status status={d.status} />],
-    [t("device.location"), d.rack_name ? `${d.room_name} / ${d.rack_name}${d.position_u ? ` U${d.position_u}` : ""}` : t("device.no_rack")],
+    [
+      t("device.location"),
+      d.rack_name ? (
+        // As the list under it writes a place.
+        <span className="flex items-baseline gap-1.5">
+          <span className="min-w-0 truncate">{d.room_name}</span>
+          <span className="mono whitespace-nowrap">
+            {d.rack_name}
+            {d.position_u ? <span className="text-ink-3"> U{d.position_u}</span> : null}
+          </span>
+        </span>
+      ) : (
+        t("device.no_rack")
+      ),
+    ],
     [t("device.host_ip"), d.host_ip && <span className="mono">{d.host_ip}</span>],
     [t("device.bmc_address"), d.bmc_address && <span className="mono">{d.bmc_address}</span>],
     [t("device.model"), [o.manufacturer || d.recorded_manufacturer, o.model || d.recorded_model].filter(Boolean).join(" ")],

@@ -110,7 +110,9 @@ export function BmcTab() {
         {cells.map(([label, v], i) => (
           <div key={label} className={`bg-panel px-4 py-3 sm:px-5 ${i === cells.length - 1 ? "col-span-2 sm:col-span-1" : ""}`}>
             <dt className="text-ink-3">{label}</dt>
-            <dd className="mt-1 text-[20px] leading-[28px] font-semibold tracking-tight tabular-nums">{v}</dd>
+            {/* A row of its own for the value: set in a line of text, a word with a light before it
+                stood on the light's foot, 3 px under the numbers beside it. */}
+            <dd className="mt-1 flex min-h-7 items-center text-[20px] leading-7 font-semibold tracking-tight tabular-nums">{v}</dd>
           </div>
         ))}
       </dl>
