@@ -17,20 +17,14 @@ import { CollectStep } from "./SetupCollect";
 // steps moved 78 to 150 px up and down between the wizard's steps, whose cards differ in height.
 // aside goes at the right end of the heading's line.
 //
-// On a wide window the left of the page is the lid: graphite, as the bar over the app is, with
-// the name and what dcimsum is for, set large in the name's face. On a narrower one the name
-// stands over the card.
+// On a wide window a pane of glass stands down the left of the page, with the name and what
+// dcimsum is for, set large in the name's face. On a narrower one the name stands
+// over the card.
 function Card({ title, children, wide, foot, aside }: { title: ReactNode; children: ReactNode; wide?: boolean; foot?: ReactNode; aside?: ReactNode }) {
   const { t } = useT();
   return (
     <div className="flex min-h-dvh">
-      <div className="lid relative hidden w-[38%] max-w-[560px] flex-none flex-col justify-between overflow-hidden bg-[var(--panel)] p-12 lg:flex">
-        {/* The mark's lid and knob, large, as a poster would set them: a half disc running off
-            the edge between the name and the line under it, lit softly, and the dot above. */}
-        <svg className="pointer-events-none absolute top-[34%] -right-[72px] h-[150px] w-[300px] overflow-visible" viewBox="0 0 300 150" aria-hidden="true">
-          <path d="M0 150A150 150 0 0 1 300 150Z" fill="var(--brand)" style={{ filter: "drop-shadow(0 0 40px oklch(0.82 0.08 181 / 0.22))" }} />
-          <circle cx="58" cy="-30" r="14" fill="var(--ink)" />
-        </svg>
+      <div className="glass relative hidden w-[38%] !bg-[var(--glass-thin)] max-w-[560px] flex-none flex-col justify-between border-y-0 border-l-0 p-12 lg:flex">
         {/* The steamer is drawn 8 units into its box: pulled back by as much, so that its edge
             and the words' stand on one line; and 4 units down: pulled up by as much, so that its
             top stands on the card's top line beside it. */}

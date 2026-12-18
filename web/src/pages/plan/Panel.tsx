@@ -139,7 +139,7 @@ export function SidePanel({
 
   return (
     <aside
-      className={`z-20 flex flex-col bg-panel [animation:sheet-in_160ms_ease-out] ${
+      className={`glass-side z-20 flex flex-col [animation:sheet-in_160ms_ease-out] ${
         narrow ? "fixed inset-x-0 bottom-0 max-h-[52dvh] border-t border-line" : "relative h-full flex-none border-l border-line"
       }`}
       style={{ width: narrow ? undefined : width, boxShadow: narrow ? "var(--shadow)" : undefined }}

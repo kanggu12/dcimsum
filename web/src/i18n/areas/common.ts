@@ -13,7 +13,8 @@ export default {
     "nav.audit": "Audit log",
     "nav.settings": "Settings",
     "nav.users": "Users",
-    "nav.more": "More",
+    "nav.manage": "Manage",
+    "nav.menu": "Menu",
     "nav.search": "Find a device",
     "nav.search.hint": "Name, address, serial, MAC",
 
@@ -92,8 +93,6 @@ export default {
     "toast.deleted": "Deleted",
     "toast.offline": "dcimsum does not answer. Changes will not save until it does.",
     "toast.back": "dcimsum answers again.",
-    "nav.live": "Live",
-    "nav.live.title": "Changes show here as they happen.",
 
     "error.offline": "dcimsum does not answer. Check that the server runs.",
     "error.internal": "Something went wrong inside dcimsum. The server log has the details.",
@@ -154,7 +153,8 @@ export default {
     "nav.audit": "감사 기록",
     "nav.settings": "설정",
     "nav.users": "사용자",
-    "nav.more": "더 보기",
+    "nav.manage": "관리",
+    "nav.menu": "메뉴",
     "nav.search": "장비 찾기",
     "nav.search.hint": "별명, 주소, 시리얼, MAC",
 
@@ -233,8 +233,6 @@ export default {
     "toast.deleted": "삭제했습니다",
     "toast.offline": "dcimsum이 응답하지 않습니다. 응답할 때까지 변경은 저장되지 않습니다.",
     "toast.back": "dcimsum이 다시 응답합니다.",
-    "nav.live": "실시간",
-    "nav.live.title": "바뀌는 대로 이 화면에 보입니다.",
 
     "error.offline": "dcimsum이 응답하지 않습니다. 서버가 실행 중인지 확인하세요.",
     "error.internal": "dcimsum 안에서 문제가 생겼습니다. 서버 로그에 자세한 내용이 있습니다.",

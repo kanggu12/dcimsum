@@ -73,17 +73,17 @@ export function rackStats(devices: S["Device"][]): Map<number, RackStats> {
 // lit is a rack's light in one of the app's colours; ring is whether its outline takes the colour
 // too, for trouble. What is fine has the strip alone.
 const lit = (v: string, ring = false) => ({ mark: `var(${v})`, ring });
-// The level of units used: celadon, as every measure, mixed with the graphite only enough that a
+// The level of units used: ice blue, as every measure, mixed with the graphite only enough that a
 // name over it still reads; the part past 90 % is golden yellow at full strength.
 export const GAUGE = "color-mix(in oklab, var(--data) 72%, var(--panel))";
 export const FULL = 0.9;
 
 // Roles without a colour of their own get one of these, in the order of the roles, so the plan
 // can still tell them apart. They are muted, and not the status colours.
-// No violet, magenta or orange among them: a deep celadon, a sand yellow, a sky blue, a rose and a
+// No violet, magenta or orange among them: an ice blue, a sand yellow, a clear blue, a rose and a
 // leaf green, in an order whose neighbours stay apart for colour-blind eyes too (checked with
 // the dataviz palette check, dark and light). The rack's legend names each one in words.
-const spare = ["oklch(0.56 0.11 172)", "oklch(0.7 0.12 95)", "oklch(0.6 0.13 245)", "oklch(0.69 0.13 10)", "oklch(0.55 0.12 135)"];
+const spare = ["oklch(0.66 0.11 225)", "oklch(0.7 0.12 95)", "oklch(0.56 0.15 255)", "oklch(0.69 0.13 10)", "oklch(0.55 0.12 135)"];
 
 export function roleColour(roles: S["DeviceRole"][], id: number): string {
   const i = roles.findIndex((r) => r.id === id);

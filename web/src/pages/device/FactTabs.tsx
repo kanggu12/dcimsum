@@ -106,9 +106,11 @@ export function BmcTab() {
     <div className={`panel ${arrive}`}>
       <StaleNote source="bmc" runs={runs} />
       {/* No rule of its own at the foot: the section under it starts with one. */}
-      <dl className="grid grid-cols-2 gap-px bg-[var(--line)] sm:grid-cols-5">
+      {/* Each cell draws the line at its right and its foot into the gap; the last ones' fall
+          outside and are cut. */}
+      <dl className="grid grid-cols-2 gap-px overflow-hidden sm:grid-cols-5">
         {cells.map(([label, v], i) => (
-          <div key={label} className={`bg-panel px-4 py-3 sm:px-5 ${i === cells.length - 1 ? "col-span-2 sm:col-span-1" : ""}`}>
+          <div key={label} className={`px-4 py-3 shadow-[1px_0_0_var(--line),0_1px_0_var(--line)] sm:px-5 ${i === cells.length - 1 ? "col-span-2 sm:col-span-1" : ""}`}>
             <dt className="text-ink-3">{label}</dt>
             {/* A row of its own for the value: set in a line of text, a word with a light before it
                 stood on the light's foot, 3 px under the numbers beside it. */}

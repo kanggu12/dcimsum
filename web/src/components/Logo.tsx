@@ -1,4 +1,4 @@
-// The mark: a steamer as a composition of plain shapes, as on a modern art poster: a celadon half
+// The mark: a steamer as a composition of plain shapes, as on a modern art poster: an ice-blue half
 // disc for the lid, set off to the left, a dot for its knob thrown up to the right, and two bars
 // for the baskets, each with a server's light, so the steamer is also a rack of two units. The
 // shapes are drawn once, by
@@ -6,8 +6,7 @@
 import type { CSSProperties } from "react";
 import { markFull, markSmall, nameBox, nameLetters, type Shape } from "./logoArt";
 
-// Each shape's paint is a theme variable: the lid and its knob in celadon, the baskets in the ink
-// (white in the black bar).
+// Each shape's paint is a theme variable: the lid in ice blue, the knob and the baskets in the ink.
 const paints: Record<string, string> = {
   brand: "var(--brand)",
   ink: "var(--ink)",

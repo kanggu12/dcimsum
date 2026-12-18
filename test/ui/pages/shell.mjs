@@ -40,11 +40,13 @@ export async function run({ page, base, width, ko, shot, fault }) {
     if (!r.ok) fault("hit", name, `the middle of the layer (${Math.round(r.x)}, ${Math.round(r.y)}) is ${r.top}, not the layer`);
   };
 
-  // The page menu: a sheet from under the bar, at the left edge, where its button is.
+  // The page menu, under its button: every page on a narrow window; on a wide one, where the
+  // others stand in the bar, those that manage the installation.
   await page.goto(base + "/devices");
   await page.locator("main table tbody tr").first().waitFor();
-  await page.getByRole("button", { name: L("More", "더 보기"), exact: true }).click();
-  await page.getByRole("dialog", { name: L("More", "더 보기") }).waitFor();
+  const menu = width < 1280 ? L("Menu", "메뉴") : L("Manage", "관리");
+  await page.getByRole("button", { name: menu, exact: true }).click();
+  await page.getByRole("dialog", { name: menu }).waitFor();
   await page.mouse.move(1, 1);
   await shot("menu-pages");
   await hit(L("Audit log", "감사 기록"), "page menu");

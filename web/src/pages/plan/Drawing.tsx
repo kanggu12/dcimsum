@@ -282,7 +282,7 @@ const Sheet = memo(function Sheet({
           <title>{i.rack.name}</title>
           <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: "var(--panel)", strokeDasharray: look?.dashed ? "4 3" : undefined }} />
           {look?.gauge != null && look.gauge > 0 && rh > 6 && (
-            // The units used, as a level rising from the front edge: celadon, and golden
+            // The units used, as a level rising from the front edge: ice blue, and golden
             // yellow for the part past 90 %.
             <>
               <rect x={rx + 1} y={ry + rh - 1 - (rh - 2) * Math.min(look.gauge, FULL)} width={Math.max(0, rw - 2)} height={(rh - 2) * Math.min(look.gauge, FULL)} style={{ fill: GAUGE, pointerEvents: "none" }} />
@@ -331,7 +331,7 @@ const Sheet = memo(function Sheet({
       const cy = by + bh / 2 + (note ? (big ? -6 : -5) : 0);
       return (
         <g key={`n${i.key}`} className="cabinet">
-          {/* A graphite halo round the letters, so a name reads over the gauge's celadon. */}
+          {/* A graphite halo round the letters, so a name reads over the gauge's blue. */}
           <text className="mono" x={bx + bw / 2} y={cy + 4} textAnchor="middle" style={{ fill: "var(--ink)", fontSize: big ? 13 : snug ? 10 : 11, fontWeight: 500, ...HALO }}>
             {name}
           </text>
@@ -482,7 +482,7 @@ function FloorObject({ item, cls, rx, ry, rw, rh, turn, editing }: { item: Item;
   return (
     <g data-key={item.key} className={cls} transform={turn}>
       <title>{name}</title>
-      <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: "var(--panel-2)" }} />
+      <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: "var(--block)" }} />
       <g style={{ pointerEvents: "none" }}>{inner}</g>
     </g>
   );

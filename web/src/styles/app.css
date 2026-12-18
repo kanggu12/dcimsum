@@ -1,18 +1,19 @@
-/* dcimsum's look: a server room's control room at night, staged as a gallery would stage it.
-   Black and greys carry the page: the desk is near black (near white in the light theme) with a
-   faint blueprint grid, the floor plan's own, drawn in a celadon ink. A celadon glow falls on it
-   from the top left, as off a wall of screens, and a faint warm porcelain light from the bottom
-   right. The panels on it are glass, almost opaque so their words read: the light shows through
-   at their edge, and catches their top edge as a thin line. The bar across the top is black in
-   both themes, with a light that breathes while the page is live.
-   Celadon, the glaze of a tea bowl, is the one colour of dcimsum: the mark's lid, the main
-   button, what is picked, the focus, the page you are on, and what a measure fills (a rack's
-   units, a room's space, the kinds of device in its steps). Every other colour is a status
-   (green, golden yellow, red, sky blue, weighed alike in OKLCH), shaped as well as coloured.
-   No indigo, violet or orange. Titles and big figures are set in Unbounded, the name's wide
-   face. Corners are 2px and square; only what is round by nature is round (a switch, a status
-   light, a radio button). No bevels or deep shadows. Motion is soft and a little springy, and
-   only answers a change. */
+/* dcimsum's look: panes of frosted glass over a quiet desk. The desk is a picture of large lit
+   surfaces and nothing else (web/art/desk.py), black in one theme and white in the other, and
+   another one for each part of the app (components/Desk.tsx). It stands still while the page
+   scrolls over it, holds no colour, no pattern and nothing to recognise, and leaves the upper
+   left free, where a page's title stands.
+   Every pane shows it through, blurred, and catches the light at its top left corner.
+   What a pane says comes before the glass: panes are thick enough that their words read over the
+   lightest and the darkest of what can lie behind them, which test/ui/measure.mjs checks for
+   every word of every page.
+   Black, white and greys carry the page. The main button is ink. An ice blue marks what is
+   picked, the focus and what a measure fills (a rack's units, a room's space, the kinds of
+   device in its steps); it is never a wash over a whole page. Every other colour is a status
+   (green, golden yellow, red, a clear blue, weighed alike in OKLCH), shaped as well as coloured.
+   Titles and big figures are set in Unbounded, the name's wide face. Corners are 2px and square;
+   only what is round by nature is round (a switch, a status light, a radio button). Motion is
+   soft and a little springy, and only answers a change. */
 @import "tailwindcss";
 @import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 @import "@fontsource/jetbrains-mono/400.css";
@@ -31,36 +32,52 @@
 /* The theme follows the system unless the user chose one; data-theme on <html> says which. */
 :root {
   color-scheme: light;
-  --desk: #f2f2f2;
+  --desk: #e2e3e4;
+  /* The darkest and the lightest of the desk's pictures, as they are made. */
+  --desk-low: #d7d7d7;
+  --desk-high: #fdfdfd;
+  --desk-trays: url("../assets/trays-light.webp");
+  --desk-units: url("../assets/units-light.webp");
+  --desk-lines: url("../assets/lines-light.webp");
+  --desk-sheets: url("../assets/sheets-light.webp");
+  /* Opaque, for what must hide what is under it. */
   --panel: #ffffff;
-  /* The desk's grid, a panel's glass and its edge. --panel stays opaque for what must hide
-     what is under it (a sticky header, a menu, a rack's plate). */
-  /* The grid is drawn in a celadon ink, as a blueprint's lines are blue: faint, but the desk is
-     not a plain grey. */
-  --grid: oklch(0.45 0.07 185 / 0.07);
-  --grid-major: oklch(0.45 0.07 185 / 0.11);
-  /* The room's light: a soft celadon from the top left, as off a monitoring wall, and a little
-     shade to the bottom right. */
-  --room-light: oklch(0.93 0.045 183 / 0.9);
-  --room-light-2: rgb(0 0 0 / 0.035);
-  --glass-panel: rgb(255 255 255 / 0.86);
-  --panel-edge: rgb(0 0 0 / 0.1);
-  /* The light along a panel's top edge. */
-  --rim: rgb(255 255 255 / 1);
-  --panel-2: #f8f8f8;
-  --line: #e4e4e4;
-  --line-soft: #ececec;
-  --line-2: #d0d0d0;
+  /* A step off it, as solid: a block standing in a room. */
+  --block: #f1f1f2;
+  /* The glass: a pane on the page; what floats over other panes (the bar, a menu, a toast);
+     what is read over the page (a sheet, a dialog). The thin one is for a few large words with
+     nothing but the desk behind them (the sign-in page). */
+  --glass-panel: rgb(255 255 255 / 0.7);
+  --glass: rgb(252 252 253 / 0.76);
+  --glass-thin: rgb(255 255 255 / 0.42);
+  --glass-toast: rgb(255 255 255 / 0.84);
+  --glass-strong: rgb(255 255 255 / 0.84);
+  --glass-sheet: rgb(251 251 252 / 0.86);
+  /* A pane's edge, where it catches the light (the top left corner and, less, the one across
+     from it) and where it does not; and the line round what floats. */
+  --edge-lit: #ffffff;
+  --panel-edge: rgb(255 255 255 / 0.7);
+  --glass-line: rgb(0 0 0 / 0.1);
+  --rim: rgb(255 255 255 / 0.95);
+  /* A band in a pane (a group's row, a button under the pointer): see-through, as the pane is. */
+  --panel-2: rgb(0 0 0 / 0.035);
+  /* A table's head, over the rows that scroll under it. */
+  --glass-head: rgb(255 255 255 / 0.55);
+  --line: rgb(0 0 0 / 0.11);
+  --line-soft: rgb(0 0 0 / 0.07);
+  --line-2: rgb(0 0 0 / 0.2);
   /* A field's edge: 3:1 against the field, the least for the edge of a control to be seen; at
      1.8:1 an empty field on the sign-in page all but vanished. */
-  --field-line: #959595;
+  --field-line: #868686;
   --ink: #141414;
-  --ink-2: #474747;
-  --ink-3: #5e5e5e;
-  --field: #ffffff;
-  --track: #e8e8e8;
-  --hover: rgb(0 0 0 / 0.045);
-  --press: rgb(0 0 0 / 0.08);
+  --ink-2: #3f3f3f;
+  --ink-3: #525252;
+  /* A field is cut into the glass: whiter than the pane in the light, darker in the dark. */
+  --field: rgb(255 255 255 / 0.74);
+  --button: rgb(255 255 255 / 0.6);
+  --track: rgb(0 0 0 / 0.1);
+  --hover: rgb(0 0 0 / 0.05);
+  --press: rgb(0 0 0 / 0.1);
   /* Corners: 2px everywhere; named by use, so one can change without the others. */
   --r-sm: 2px;
   --r-field: 2px;
@@ -71,65 +88,53 @@
      pop); glide eases out long, for what travels (a sheet, the bar's pill). */
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --glide: cubic-bezier(0.22, 1, 0.36, 1);
-  /* Celadon, the glaze of a tea bowl and of the steamer's porcelain: the one colour of dcimsum.
-     It marks what you act on and where you are: the main button, what is picked, the focus, the
-     page you are on, the mark's lid, and a measure (how full). Deep on the light desk, so white
-     words hold on it (6.3:1). */
-  --primary: oklch(0.48 0.075 185);
+  /* The main button: ink, the strongest thing on the glass. */
+  --primary: #141414;
   --on-primary: #ffffff;
-  --primary-hover: oklch(0.43 0.075 185);
-  /* What is picked and what has the focus, and a faint wash of it. */
-  --accent: oklch(0.46 0.075 185);
-  --accent-soft: oklch(0.48 0.075 185 / 0.09);
-  --focus: oklch(0.48 0.075 185);
+  --primary-hover: #333333;
+  /* Ice blue: what is picked and what has the focus, and a faint wash of it. */
+  --accent: oklch(0.46 0.09 236);
+  --accent-soft: oklch(0.6 0.1 236 / 0.15);
+  --focus: oklch(0.5 0.1 236);
   /* The page's accent, kept for what is drawn inside a cabinet but marks it on the page (a
      picked rack on the plan). */
-  --page-accent: oklch(0.52 0.08 185);
-  /* The mark's lid and the current page's line. */
-  --brand: oklch(0.5 0.08 185);
-  --brand-ink: oklch(0.46 0.075 185);
-  --brand-soft: oklch(0.48 0.075 185 / 0.07);
-  --ring: oklch(0.48 0.075 185 / 0.32);
-  /* A measure (units taken, how full): a lighter celadon, as a bar is not words. Kinds of
-     device take its steps, light to deep. */
-  --data: oklch(0.6 0.08 185);
-  --data-1: oklch(0.42 0.075 185);
-  --data-2: oklch(0.52 0.08 185);
-  --data-3: oklch(0.62 0.08 185);
-  --data-4: oklch(0.72 0.07 185);
-  --data-5: oklch(0.8 0.055 185);
-  --glass: rgb(255 255 255 / 0.72);
-  --glass-strong: rgb(255 255 255 / 0.9);
-  /* A note in the bar shows the page through it, blurred: it is there for a moment, not to read
-     at length. */
-  --glass-toast: rgb(255 255 255 / 0.6);
-  --glass-edge: rgb(255 255 255 / 0.8);
-  --glass-line: rgb(0 0 0 / 0.08);
-  /* A panel lies on the desk: its edge, and a faint short shadow under it. What floats has one
-     a little longer, never a dark band. */
-  --lift: 0 1px 2px rgb(0 0 0 / 0.04), 0 2px 6px -3px rgb(0 0 0 / 0.05);
-  --lift-hover: 0 2px 4px rgb(0 0 0 / 0.05), 0 8px 18px -8px rgb(0 0 0 / 0.12);
-  --shadow: 0 2px 6px -2px rgb(0 0 0 / 0.06), 0 10px 24px -10px rgb(0 0 0 / 0.14);
+  --page-accent: oklch(0.52 0.1 236);
+  /* The mark's lid. */
+  --brand: oklch(0.62 0.1 234);
+  --ring: oklch(0.55 0.1 236 / 0.34);
+  /* A measure (units taken, how full). Kinds of device take its steps, deep to light. */
+  --data: oklch(0.6 0.09 234);
+  --data-1: oklch(0.4 0.075 238);
+  --data-2: oklch(0.52 0.09 236);
+  --data-3: oklch(0.63 0.09 234);
+  --data-4: oklch(0.73 0.075 232);
+  --data-5: oklch(0.82 0.05 230);
+  /* A pane lies on the desk: a hairline round it, and a short shadow under it. What floats
+     has one a little longer, never a dark band. */
+  --lift: 0 0 0 1px rgb(0 0 0 / 0.055), 0 1px 2px rgb(0 0 0 / 0.04), 0 16px 32px -24px rgb(0 0 0 / 0.3);
+  --lift-hover: 0 0 0 1px rgb(0 0 0 / 0.09), 0 2px 4px rgb(0 0 0 / 0.05), 0 18px 34px -20px rgb(0 0 0 / 0.34);
+  --shadow: 0 0 0 1px rgb(0 0 0 / 0.07), 0 2px 6px -2px rgb(0 0 0 / 0.08), 0 20px 44px -18px rgb(0 0 0 / 0.32);
   --ground: 0 1px 0 rgb(0 0 0 / 0.05);
   --scrim: rgb(0 0 0 / 0.34);
-  /* Under a menu: lighter than a dialog's, enough that the page reads as behind it. */
-  --scrim-soft: rgb(0 0 0 / 0.3);
+  /* Under a menu: hardly a shade, so that the page shows through its glass. */
+  --scrim-soft: rgb(0 0 0 / 0.1);
   /* Status, weighed the same in OKLCH: text tones and dot/bar tones. */
-  --ok: oklch(0.52 0.14 150);
+  --ok: oklch(0.49 0.13 150);
   --ok-dot: oklch(0.64 0.17 150);
   /* A warning is golden yellow, the colour of caution; the dot a little deeper, so it holds on
      white (its shape says the status too). */
-  --warn: oklch(0.54 0.11 82);
+  --warn: oklch(0.47 0.098 80);
   --warn-dot: oklch(0.72 0.15 84);
-  --bad: oklch(0.52 0.18 27);
+  --bad: oklch(0.48 0.18 27);
   --bad-dot: oklch(0.6 0.21 25);
   /* A red deep enough for white words on it: the main button of a deletion. */
   --danger-fill: oklch(0.53 0.2 26);
   --info: oklch(0.52 0.13 245);
   --info-dot: oklch(0.64 0.14 240);
-  /* Staged: a clear sky blue, kept off the celadon so a status is never read as the brand. */
-  --teal: oklch(0.5 0.1 228);
-  --teal-dot: oklch(0.62 0.12 228);
+  /* Staged: a clear blue, twice as strong as the ice of a measure, so that a status is never
+     read as how full something is. */
+  --teal: oklch(0.5 0.14 250);
+  --teal-dot: oklch(0.6 0.17 250);
   --off-dot: oklch(0.72 0 0);
   /* A status light: flat on a light surface; on a dark one it glows a little (below). */
   --lit: 0 0 0 0;
@@ -138,59 +143,61 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --desk: #0b0b0b;
-  --panel: #161616;
-  --panel-2: #1c1c1c;
-  --line: #2a2a2a;
-  --line-soft: #222222;
-  --line-2: #3a3a3a;
-  --grid: oklch(0.8 0.07 183 / 0.045);
-  --grid-major: oklch(0.8 0.07 183 / 0.075);
-  /* A celadon glow from the top left, as off the wall of screens, and a faint warm porcelain
-     light to the bottom right, so the dark has a depth and a temperature. */
-  --room-light: oklch(0.72 0.09 183 / 0.17);
-  --room-light-2: oklch(0.85 0.035 85 / 0.045);
-  --glass-panel: rgb(22 22 22 / 0.86);
-  --panel-edge: rgb(255 255 255 / 0.09);
+  --desk: #101010;
+  --desk-low: #060606;
+  --desk-high: #3a3a3a;
+  --desk-trays: url("../assets/trays-dark.webp");
+  --desk-units: url("../assets/units-dark.webp");
+  --desk-lines: url("../assets/lines-dark.webp");
+  --desk-sheets: url("../assets/sheets-dark.webp");
+  --panel: #161617;
+  --block: #1f1f20;
+  --glass-panel: rgb(23 23 24 / 0.66);
+  --glass: rgb(18 18 19 / 0.66);
+  --glass-thin: rgb(30 30 31 / 0.4);
+  --glass-toast: rgb(30 30 31 / 0.8);
+  --glass-strong: rgb(32 32 33 / 0.8);
+  --glass-sheet: rgb(24 24 25 / 0.82);
+  --edge-lit: rgb(255 255 255 / 0.42);
+  --panel-edge: rgb(255 255 255 / 0.1);
+  --glass-line: rgb(255 255 255 / 0.13);
   --rim: rgb(255 255 255 / 0.2);
-  --field-line: #636363;
-  --ink: #ededed;
-  --ink-2: #c4c4c4;
-  --ink-3: #a0a0a0;
-  --field: #121212;
-  --track: #2a2a2a;
-  --hover: rgb(255 255 255 / 0.05);
-  --press: rgb(255 255 255 / 0.09);
-  /* On the dark desk the celadon is light, as glaze catching a lamp; its words are black. */
-  --primary: oklch(0.82 0.08 181);
+  --panel-2: rgb(255 255 255 / 0.045);
+  --glass-head: rgb(30 30 31 / 0.6);
+  --line: rgb(255 255 255 / 0.12);
+  --line-soft: rgb(255 255 255 / 0.075);
+  --line-2: rgb(255 255 255 / 0.21);
+  --field-line: #747475;
+  --ink: #f0f0f0;
+  --ink-2: #cfcfcf;
+  --ink-3: #b0b0b0;
+  --field: rgb(6 6 7 / 0.56);
+  --button: rgb(255 255 255 / 0.085);
+  --track: rgb(255 255 255 / 0.14);
+  --hover: rgb(255 255 255 / 0.065);
+  --press: rgb(255 255 255 / 0.12);
+  --primary: #f2f2f2;
   --on-primary: #0b0b0b;
-  --primary-hover: oklch(0.87 0.08 181);
-  --accent: oklch(0.84 0.08 181);
-  --accent-soft: oklch(0.82 0.08 181 / 0.12);
-  --focus: oklch(0.82 0.08 181);
-  --page-accent: oklch(0.82 0.08 181);
-  --brand: oklch(0.82 0.08 181);
-  --brand-ink: oklch(0.86 0.08 181);
-  --brand-soft: oklch(0.82 0.08 181 / 0.1);
-  --ring: oklch(0.82 0.08 181 / 0.38);
-  --data: oklch(0.74 0.085 181);
-  --data-1: oklch(0.86 0.07 181);
-  --data-2: oklch(0.76 0.085 181);
-  --data-3: oklch(0.66 0.085 181);
-  --data-4: oklch(0.56 0.075 181);
-  --data-5: oklch(0.46 0.06 181);
-  --glass: rgb(24 24 24 / 0.72);
-  --glass-strong: rgb(24 24 24 / 0.9);
-  --glass-toast: rgb(24 24 24 / 0.6);
-  --glass-edge: rgb(255 255 255 / 0.07);
-  --glass-line: rgb(255 255 255 / 0.08);
-  --lift: none;
-  --lift-hover: 0 8px 18px -10px rgb(0 0 0 / 0.5);
-  --shadow: 0 2px 6px -2px rgb(0 0 0 / 0.3), 0 12px 28px -12px rgb(0 0 0 / 0.55);
+  --primary-hover: #ffffff;
+  --accent: oklch(0.85 0.075 230);
+  --accent-soft: oklch(0.8 0.08 230 / 0.17);
+  --focus: oklch(0.82 0.08 230);
+  --page-accent: oklch(0.82 0.08 230);
+  --brand: oklch(0.82 0.075 230);
+  --ring: oklch(0.82 0.08 230 / 0.4);
+  --data: oklch(0.77 0.08 230);
+  --data-1: oklch(0.88 0.06 230);
+  --data-2: oklch(0.77 0.08 231);
+  --data-3: oklch(0.66 0.085 233);
+  --data-4: oklch(0.56 0.08 235);
+  --data-5: oklch(0.46 0.065 237);
+  --lift: 0 0 0 1px rgb(0 0 0 / 0.55), 0 1px 2px rgb(0 0 0 / 0.3), 0 20px 40px -24px rgb(0 0 0 / 0.9);
+  --lift-hover: 0 0 0 1px rgb(0 0 0 / 0.55), 0 22px 40px -22px rgb(0 0 0 / 1);
+  --shadow: 0 0 0 1px rgb(0 0 0 / 0.6), 0 2px 6px -2px rgb(0 0 0 / 0.4), 0 24px 48px -20px rgb(0 0 0 / 0.85);
   --ground: 0 1px 0 rgb(0 0 0 / 0.35);
   /* Dark enough that what waits behind a dialog or menu reads as waiting: .55 did not. */
   --scrim: rgb(0 0 0 / 0.6);
-  --scrim-soft: rgb(0 0 0 / 0.6);
+  --scrim-soft: rgb(0 0 0 / 0.28);
   /* On a dark desk colours are lighter, not dimmer. */
   --ok: oklch(0.78 0.15 150);
   --ok-dot: oklch(0.74 0.17 150);
@@ -201,10 +208,10 @@
   --danger-fill: oklch(0.52 0.19 26);
   --info: oklch(0.8 0.1 240);
   --info-dot: oklch(0.74 0.12 238);
-  --teal: oklch(0.8 0.1 228);
-  --teal-dot: oklch(0.74 0.11 228);
+  --teal: oklch(0.79 0.12 248);
+  --teal-dot: oklch(0.68 0.16 250);
   --off-dot: oklch(0.56 0 0);
-  /* On the dark desk a status light glows, as an LED on a monitoring wall does. */
+  /* In the dark a status light glows, as an LED on a machine does. */
   --lit: 0 0 7px 0;
   --lit-fade: 35%;
 }
@@ -221,10 +228,10 @@
   --ink-2: #c4c4c4;
   --ink-3: #a3a3a3;
   --hover: rgb(255 255 255 / 0.06);
-  /* What is picked in a rack: the celadon, light as on the dark desk. */
-  --accent: oklch(0.84 0.08 181);
-  --accent-soft: oklch(0.82 0.08 181 / 0.14);
-  --data: oklch(0.74 0.085 181);
+  /* What is picked in a rack: the ice, light as in the dark theme. */
+  --accent: oklch(0.85 0.075 230);
+  --accent-soft: oklch(0.8 0.08 230 / 0.17);
+  --data: oklch(0.77 0.08 230);
   --ground: none;
   --ok: oklch(0.8 0.15 150);
   --warn: oklch(0.88 0.13 92);
@@ -233,7 +240,7 @@
   --warn-dot: oklch(0.84 0.15 90);
   --bad-dot: oklch(0.68 0.21 25);
   --info-dot: oklch(0.76 0.12 238);
-  --teal-dot: oklch(0.76 0.12 228);
+  --teal-dot: oklch(0.7 0.16 250);
   --off-dot: oklch(0.58 0 0);
   --lit: 0 0 5px 0;
   --lit-fade: 45%;
@@ -241,43 +248,6 @@
   --rail: #161616;
   --bay: #101010;
   --face: #2b2b2b;
-  color: var(--ink);
-}
-
-/* The lid: the bar across the top (and the notes that light up in it), black in either theme.
-   What is inside takes its tones. */
-.lid {
-  --panel: #111111;
-  --panel-2: #191919;
-  --line: #2a2a2a;
-  --line-soft: #202020;
-  --line-2: #393939;
-  --field-line: #636363;
-  --ink: #eeeeee;
-  --ink-2: #c4c4c4;
-  --ink-3: #a3a3a3;
-  --hover: rgb(255 255 255 / 0.07);
-  --press: rgb(255 255 255 / 0.12);
-  --accent: oklch(0.84 0.08 181);
-  --accent-soft: oklch(0.82 0.08 181 / 0.12);
-  --brand: oklch(0.82 0.08 181);
-  --brand-ink: oklch(0.86 0.08 181);
-  --brand-soft: oklch(0.82 0.08 181 / 0.1);
-  --focus: oklch(0.82 0.08 181);
-  --primary: oklch(0.82 0.08 181);
-  --on-primary: #0b0b0b;
-  --primary-hover: oklch(0.87 0.08 181);
-  --glass: rgb(12 12 12 / 0.92);
-  --glass-toast: rgb(24 24 24 / 0.92);
-  --glass-line: rgb(255 255 255 / 0.07);
-  --ok: oklch(0.8 0.15 150);
-  --warn: oklch(0.88 0.13 92);
-  --bad: oklch(0.77 0.15 27);
-  --ok-dot: oklch(0.76 0.18 150);
-  --warn-dot: oklch(0.84 0.15 90);
-  --bad-dot: oklch(0.68 0.21 25);
-  --info-dot: oklch(0.76 0.12 238);
-  --off-dot: oklch(0.58 0 0);
   color: var(--ink);
 }
 
@@ -317,27 +287,57 @@
 @layer base {
   /* The root stays at the browser's 16px so that the spacing scale is in 4px steps; the text
      is set on body. */
-  /* The desk: a blueprint grid of 24 px with a stronger line every fifth, under the room's
-     light, over the whole page (it scrolls with it, as a floor does). */
   html {
     font-family: var(--font-sans);
     color: var(--ink);
-    background-color: var(--desk);
-    background-image:
-      linear-gradient(var(--grid-major) 1px, transparent 1px), linear-gradient(90deg, var(--grid-major) 1px, transparent 1px),
-      linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px),
-      radial-gradient(90vmax 75vmax at 0% 0%, var(--room-light), transparent),
-      radial-gradient(90vmax 75vmax at 100% 100%, var(--room-light-2), transparent);
-    background-size:
-      120px 120px,
-      120px 120px,
-      24px 24px,
-      24px 24px,
-      100% 100%,
-      100% 100%;
+    /* The desk's own tone, until its picture has come. */
+    background: var(--desk);
     min-height: 100%;
     -webkit-font-smoothing: antialiased;
     font-feature-settings: "tnum" 1;
+  }
+  /* The desk, still behind the page: what scrolls is the glass over it. */
+  body::before,
+  .desk {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--desk-trays) 50% 50% / cover no-repeat;
+  }
+  /* The desk of one part of the app, over the page's own (components/Desk.tsx). */
+  .desk {
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity 500ms ease,
+      visibility 500ms;
+  }
+  .desk[data-on] {
+    visibility: visible;
+    opacity: 1;
+  }
+  .desk[data-desk="units"] {
+    background-image: var(--desk-units);
+  }
+  .desk[data-desk="lines"] {
+    background-image: var(--desk-lines);
+  }
+  .desk[data-desk="sheets"] {
+    background-image: var(--desk-sheets);
+  }
+  /* A plan being edited: the desk's plain tone over most of its picture. */
+  .desk::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--desk);
+    opacity: 0;
+    transition: opacity 500ms ease;
+  }
+  .desk[data-quiet]::after {
+    opacity: 0.8;
   }
   body {
     min-height: 100dvh;
@@ -352,7 +352,7 @@
     word-break: keep-all;
     overflow-wrap: break-word;
   }
-  /* Selected text in celadon, the one colour. */
+  /* Selected text in the ice of what is picked. */
   ::selection {
     background: var(--ring);
   }
@@ -421,66 +421,39 @@
 }
 
 @layer components {
-  /* Reading surface: opaque, hairline, one soft shadow. */
-  /* A panel is a pane of glass on the desk, almost opaque so its words read: the room's light
-     shows through it, blurred, under a see-through edge, and catches its top edge as a thin
-     line, brightest towards the left where the light comes from. */
+  /* A pane of frosted glass. The prefixed backdrop-filter comes first: the build's minifier keeps
+     only the last of the two, and Chromium knows only the unprefixed one. */
   .panel {
     background-color: var(--glass-panel);
-    background-image: linear-gradient(90deg, transparent, var(--rim) 18%, var(--rim) 42%, transparent 82%);
-    background-size: 100% 1px;
-    background-position: left top;
-    background-repeat: no-repeat;
-    background-origin: border-box;
-    -webkit-backdrop-filter: blur(16px) saturate(1.2);
-    backdrop-filter: blur(16px) saturate(1.2);
+    -webkit-backdrop-filter: blur(28px) saturate(1.3);
+    backdrop-filter: blur(28px) saturate(1.3);
+    /* Its edge: one line, brighter where the light meets it. */
     border: 1px solid var(--panel-edge);
+    border-image: linear-gradient(125deg, var(--edge-lit), var(--panel-edge) 28%, var(--panel-edge) 78%, color-mix(in oklab, var(--edge-lit) 55%, var(--panel-edge))) 1;
     border-radius: var(--r-lg);
     box-shadow: var(--lift);
   }
-  /* A panel that floats (a picker's list) is not on the desk: no light on the edge, and opaque
-     enough to read over the page. */
+  /* A pane that floats over others (a picker's list) lets less through, to read over them. */
   .panel.fixed,
   .panel.absolute {
     background-color: var(--glass-strong);
-    background-image: none;
-    -webkit-backdrop-filter: blur(24px) saturate(1.6);
-    backdrop-filter: blur(24px) saturate(1.6);
+    -webkit-backdrop-filter: blur(30px) saturate(1.6);
+    backdrop-filter: blur(30px) saturate(1.6);
+    border: 1px solid var(--glass-line);
+    border-image: none;
+    box-shadow:
+      inset 0 1px 0 var(--rim),
+      var(--shadow);
   }
-  /* The bar's light while the page is live (the server's events reach it): a green light whose
-     ring breathes out every few seconds. */
-  .live {
-    position: relative;
-    width: 6px;
-    height: 6px;
-    border-radius: 999px;
-    background: var(--ok-dot);
-    box-shadow: 0 0 6px 0 color-mix(in oklab, var(--ok-dot), transparent 30%);
-  }
-  .live::after {
-    content: "";
-    position: absolute;
-    inset: -3px;
-    border-radius: 999px;
-    border: 1px solid var(--ok-dot);
-    animation: live-ring 2600ms var(--glide) infinite;
-  }
-  @keyframes live-ring {
-    from {
-      transform: scale(0.5);
-      opacity: 0.9;
-    }
-    to {
-      /* Not as far as the word beside it. */
-      transform: scale(1.5);
-      opacity: 0;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .live::after {
-      animation: none;
-      opacity: 0;
-    }
+  /* A sheet, a dialog: the thickest glass, as what they hold is read. */
+  .glass-sheet {
+    background-color: var(--glass-sheet);
+    -webkit-backdrop-filter: blur(36px) saturate(1.6);
+    backdrop-filter: blur(36px) saturate(1.6);
+    border: 1px solid var(--glass-line);
+    box-shadow:
+      inset 0 1px 0 var(--rim),
+      var(--shadow);
   }
   /* A panel that is a link or opens something rises a little under the pointer. */
   .panel-link {
@@ -492,27 +465,44 @@
   .panel-link:hover {
     transform: translateY(-2px);
     box-shadow: var(--lift-hover);
+    border-image: none;
     border-color: var(--line-2);
   }
   .panel-link:active {
     transform: translateY(0) scale(0.99);
   }
-  /* Floating layer: frosted glass with a light top edge. */
-  /* The prefixed backdrop-filter comes first: the build's minifier keeps only the last of the
-     two, and Chromium knows only the unprefixed one. */
+  /* What floats: the bar, the plan's tools, a menu. */
   .glass {
     background: var(--glass);
-    -webkit-backdrop-filter: blur(20px) saturate(1.8);
-    backdrop-filter: blur(20px) saturate(1.8);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    backdrop-filter: blur(24px) saturate(1.6);
     border: 1px solid var(--glass-line);
-    box-shadow: var(--shadow);
+    box-shadow:
+      inset 0 1px 0 var(--rim),
+      var(--shadow);
   }
   .glass-strong {
     background: var(--glass-strong);
-    -webkit-backdrop-filter: blur(24px) saturate(1.8);
-    backdrop-filter: blur(24px) saturate(1.8);
+    -webkit-backdrop-filter: blur(30px) saturate(1.6);
+    backdrop-filter: blur(30px) saturate(1.6);
     border: 1px solid var(--glass-line);
-    box-shadow: var(--shadow);
+    box-shadow:
+      inset 0 1px 0 var(--rim),
+      var(--shadow);
+  }
+  /* Glass that fills a side of the window (the plan's panel): its own lines are drawn by the
+     page, as only one side of it meets anything. */
+  .glass-side {
+    background: var(--glass-sheet);
+    -webkit-backdrop-filter: blur(30px) saturate(1.6);
+    backdrop-filter: blur(30px) saturate(1.6);
+  }
+  /* The bar across the top: glass from side to side, with a line under it and none round it. */
+  .bar {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    backdrop-filter: blur(24px) saturate(1.6);
+    border-bottom: 1px solid var(--glass-line);
   }
 
   /* Buttons: a flat face and a 1px edge; a press gives a little and springs back. */
@@ -525,7 +515,7 @@
     padding: 0 12px;
     border-radius: var(--r-sm);
     border: 1px solid var(--line-2);
-    background: var(--panel);
+    background: var(--button);
     color: var(--ink);
     font-weight: 600;
     white-space: nowrap;
@@ -541,7 +531,7 @@
     transition-duration: 160ms, 160ms, 160ms, 90ms;
   }
   .btn:hover:not(:disabled) {
-    background: var(--panel-2);
+    background: color-mix(in oklab, var(--button), var(--ink) 7%);
     border-color: color-mix(in oklab, var(--line-2), var(--ink) 25%);
   }
   .btn:active:not(:disabled) {
@@ -732,7 +722,7 @@
   }
   .switch[aria-checked="true"]::after {
     transform: translateX(14px);
-    background: #fff;
+    background: var(--on-primary);
   }
   .switch[aria-checked="true"]:active::after {
     transform: translateX(10px);
@@ -895,14 +885,14 @@
     border-collapse: separate;
     border-spacing: 0;
   }
-  /* The header is frosted glass of its own: rows scrolling under it blur. */
+  /* The head is glass of its own: rows scrolling under it blur. */
   .table th {
     position: sticky;
     top: 0;
     z-index: 1;
-    background: color-mix(in oklab, var(--panel) 70%, transparent);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
+    background: var(--glass-head);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
     color: var(--ink-3);
     font-size: 12px;
     font-weight: 550;
@@ -950,17 +940,16 @@
   .tag-warn {
     color: var(--warn);
     border-color: color-mix(in oklab, var(--warn-dot), transparent 55%);
-    background: color-mix(in oklab, var(--warn-dot), transparent 90%);
+    background: color-mix(in oklab, var(--warn-dot), transparent 93%);
   }
   .tag-bad {
     color: var(--bad);
     border-color: color-mix(in oklab, var(--bad-dot), transparent 55%);
-    background: color-mix(in oklab, var(--bad-dot), transparent 90%);
+    background: color-mix(in oklab, var(--bad-dot), transparent 93%);
   }
 
   /* A toast: a lit stretch of the header bar, as tall as the bar so that its edges meet the
-     bar's own, with the bar's line under it. It is glass as strong as the bar's band, as a dialog's
-     shade may lie between it and the bar. */
+     bar's own, with the bar's line under it. */
   .toast-row {
     display: flex;
     align-items: center;
@@ -1012,7 +1001,7 @@
     border-radius: 2px;
     font-size: 11px;
     color: var(--ink-2);
-    background: var(--panel);
+    background: var(--button);
   }
 }
 
@@ -1069,6 +1058,12 @@
   to {
     transform: none;
     opacity: 1;
+  }
+}
+@keyframes menu-out {
+  to {
+    transform: translateY(-6px);
+    opacity: 0;
   }
 }
 /* A dialog pops: it grows from a little smaller and settles. */

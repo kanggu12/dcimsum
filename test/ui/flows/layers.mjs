@@ -144,7 +144,7 @@ export default async function (t) {
     await page.keyboard.press("Escape");
     await sleep(400);
     // The same with a menu of the bar on its way out.
-    await page.getByRole("button", { name: "More" }).click();
+    await page.getByRole("button", { name: "Manage" }).click();
     await page.locator('[role=dialog][aria-modal="true"]').waitFor();
     await sleep(300);
     await page.keyboard.press("Escape");

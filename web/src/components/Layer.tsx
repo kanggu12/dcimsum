@@ -170,10 +170,10 @@ export function Sheet({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
-        className={`fixed inset-x-0 top-14 bottom-0 z-50 flex flex-col overflow-hidden rounded-t-[var(--r-xl)] border border-line bg-panel outline-none sm:top-14 sm:right-2 sm:bottom-2 sm:left-auto sm:w-[min(var(--w),calc(100vw-16px))] sm:rounded-[var(--r-xl)] ${
+        className={`fixed inset-x-0 top-14 bottom-0 z-50 glass-sheet flex flex-col overflow-hidden rounded-t-[var(--r-xl)] outline-none sm:top-14 sm:right-2 sm:bottom-2 sm:left-auto sm:w-[min(var(--w),calc(100vw-16px))] sm:rounded-[var(--r-xl)] ${
           leaving ? "[animation:sheet-down_200ms_ease-in_forwards] sm:[animation:sheet-out_200ms_ease-in_forwards]" : "[animation:sheet-up_380ms_var(--glide)] sm:[animation:sheet-in_380ms_var(--glide)]"
         }`}
-        style={{ "--w": `${width}px`, boxShadow: "var(--shadow)" } as React.CSSProperties}
+        style={{ "--w": `${width}px` } as React.CSSProperties}
       >
         <header className="flex items-start gap-3 px-5 pt-4 pb-3">
           <div className="min-w-0 flex-1">
@@ -239,10 +239,9 @@ export function Dialog({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
-        // Opaque, as the sheet is: a dialog is read, and through the glass the black cabinets
-        // under it streaked its face from grey to white.
-        className={`panel w-full max-w-[440px] rounded-[var(--r-xl)] bg-panel outline-none backdrop-blur-none ${leaving ? "[animation:pop-out_160ms_ease-in_forwards]" : "[animation:pop-in_420ms_var(--spring)]"}`}
-        style={{ boxShadow: "var(--shadow)" }}
+        // The thickest glass, as the sheet's: a dialog is read, and through the panes' own the
+        // black cabinets under it streaked its face from grey to white.
+        className={`glass-sheet w-full max-w-[440px] rounded-[var(--r-xl)] outline-none ${leaving ? "[animation:pop-out_160ms_ease-in_forwards]" : "[animation:pop-in_420ms_var(--spring)]"}`}
         onMouseDown={(e) => e.stopPropagation()}
       >
         {/* One padding all round, 20 px: the title's capitals, the buttons' foot and both sides.
@@ -482,8 +481,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <div
               key={current.id}
               ref={note}
-              // A note lights up a stretch of the bar, so it has the bar's graphite (app.css, .lid).
-              className={`toast toast-row lid fixed top-0 z-[70] ${place?.lines ? "toast-lines" : ""} ${place?.mode === "band" ? "toast-band" : ""} ${place ? "" : "invisible"}`}
+              className={`toast toast-row fixed top-0 z-[70] ${place?.lines ? "toast-lines" : ""} ${place?.mode === "band" ? "toast-band" : ""} ${place ? "" : "invisible"}`}
               style={place ? { left: place.left, width: place.width } : { left: 0, width: "max-content" }}
               // A note being read stays while the pointer is on it.
               onMouseEnter={() => window.clearTimeout(timer.current)}

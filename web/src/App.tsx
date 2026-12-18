@@ -7,6 +7,7 @@ import { Logo } from "./components/Logo";
 import { later, type LaterPage } from "./components/Later";
 import { Broken } from "./components/Broken";
 import { ErrorNote } from "./components/Bits";
+import { Desk } from "./components/Desk";
 import { Header, can } from "./components/Header";
 import { useToast } from "./components/Layer";
 import { JobWatch } from "./components/Watch";
@@ -170,6 +171,7 @@ function Shell({ me }: { me: S["Me"] }) {
       {/* The one blocker of the router: a page or form with work not saved asks before a link
           or the back button takes it away (components/Leave.tsx). */}
       <LeaveBlocker />
+      <Desk />
       <Header me={me} online={online} onSearch={() => setSearch(true)} />
       <main className="mx-auto max-w-[1680px] px-4 pb-16 lg:px-6">
         <div key={section} className="page-in">

@@ -1,9 +1,10 @@
-// The header bar: frosted glass over the page, 48px. The mark and the installation's name with
-// the version beside it, the menu as underlined words, device search, and the account menu.
-// The bar holds words and icons only. Its two menus open as sheets under it, and toasts show in
-// it (Layer.tsx), in the room it leaves free.
+// The header bar: frosted glass from side to side, 48px. The mark and the installation's name with
+// the version beside it, the menu as plain words with the current page as a block of ink, device
+// search, and the account menu. Its menus are sheets of the same glass that hang from its foot,
+// and toasts show in it (Layer.tsx), in the room it leaves free. That the live updates come is
+// not said, as it is how things are; that they do not is.
 import { useIsFetching, useQuery } from "@tanstack/react-query";
-import { Check, ChevronDown, LogOut, Menu, Search, WifiOff } from "lucide-react";
+import { ChevronDown, LogOut, Menu, Search, UserRound, WifiOff } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, useLocation, useNavigate } from "react-router";
@@ -35,11 +36,11 @@ const more: Item[] = [
 const rank = { viewer: 0, operator: 1, admin: 2 };
 export const can = (me: S["Me"] | null | undefined, role: "viewer" | "operator" | "admin") => !!me && rank[me.role] >= rank[role];
 
-// MenuSheet is a menu of the bar: a card that drops from under its button, as tall as what it
-// holds, 10 px under the bar; on a phone it spans the page's width. The page under it is dimmed a
-// little, so the card's edges do not lie across the edges of the panes as if part of them, and
-// a click there closes it. It is put at the end of <body>: inside the sticky bar it would be
-// drawn under what floats over the page, whatever its own z-index.
+// MenuSheet is a menu of the bar: a sheet that hangs from the bar's foot, under its button, as
+// tall as what it holds; on a phone it spans the page's width. The page under it is dimmed a
+// little, so its edges do not lie across the edges of the panes as if part of them, and a click
+// there closes it. It is put at the end of <body>: inside the sticky bar it would be drawn under
+// what floats over the page, whatever its own z-index.
 function MenuSheet({
   label,
   button,
@@ -72,7 +73,7 @@ function MenuSheet({
     // Under the button, from its left edge; from its right where it would run out of the window.
     const el = (e?.currentTarget ?? document.activeElement) as HTMLElement | null;
     const r = el?.getBoundingClientRect();
-    const top = (el?.closest("header")?.getBoundingClientRect().bottom ?? 48) + 10;
+    const top = el?.closest("header")?.getBoundingClientRect().bottom ?? 48;
     const vw = window.innerWidth;
     if (r && vw >= 640) setAt({ left: r.left + width <= vw - 16 ? r.left : Math.max(16, Math.min(r.right, vw - 16) - width), top });
     else setAt(null);
@@ -91,10 +92,10 @@ function MenuSheet({
             <MenuCard
               label={label}
               leaving={leaving}
-              className="glass-strong fixed z-50 flex max-h-[calc(100dvh-72px)] origin-top flex-col overflow-y-auto rounded-[var(--r-xl)] p-2.5"
+              className="glass-strong fixed z-50 flex max-h-[calc(100dvh-64px)] origin-top flex-col overflow-y-auto rounded-b-[var(--r-xl)] border-t-0 p-2.5"
               style={{
-                ...(at ? { left: at.left, top: at.top, width } : { left: 16, right: 16, top: 58 }),
-                animation: leaving ? "pop-out 140ms ease-in forwards" : "menu-in 260ms var(--spring)",
+                ...(at ? { left: at.left, top: at.top, width } : { left: 0, right: 0, top: 48 }),
+                animation: leaving ? "menu-out 140ms ease-in forwards" : "menu-in 220ms var(--glide)",
               }}
             >
               {children(close)}
@@ -120,33 +121,52 @@ function MenuCard({ label, leaving, className, style, children }: { label: strin
   );
 }
 
-// A row of a menu: lit under the pointer; the current page's has the celadon wash of the bar's
-// own tab.
-function MenuRow({ children, onClick, checked, to, current }: { children: ReactNode; onClick?: () => void; checked?: boolean; to?: string; current?: boolean }) {
+// A row of a menu: lit under the pointer; the current page's is the block of ink the bar has.
+function MenuRow({ children, onClick, to, current }: { children: ReactNode; onClick?: () => void; to?: string; current?: boolean }) {
   const nav = useNavigate();
   return (
     <button
-      className={`flex h-9 w-full flex-none items-center gap-2.5 rounded-[var(--r-md)] px-3.5 text-left pointer-coarse:h-11 transition-colors duration-150 hover:bg-[var(--hover)] ${current ? "bg-[var(--brand-soft)] font-semibold text-ink hover:bg-[var(--brand-soft)]" : ""}`}
+      className={`flex h-9 w-full flex-none items-center gap-2.5 rounded-[var(--r-md)] px-3 text-left text-[14px] transition-colors duration-150 pointer-coarse:h-12 pointer-coarse:text-[16px] ${current ? "bg-[var(--primary)] font-semibold text-[var(--on-primary)]" : "font-medium hover:bg-[var(--hover)]"}`}
       aria-current={current ? "page" : undefined}
       onClick={() => {
         onClick?.();
         if (to) nav(to);
       }}
     >
-      {checked !== undefined && <Check size={14} className={checked ? "text-accent" : "invisible"} />}
       <span className="flex-1">{children}</span>
     </button>
   );
 }
 
-const MenuTitle = ({ children }: { children: ReactNode }) => <div className="px-3.5 pt-2.5 pb-1 text-xs text-ink-3">{children}</div>;
-const MenuLine = () => <div className="mx-2 my-1.5 flex-none border-t border-line" />;
+const MenuLine = () => <div className="my-2 flex-none border-t border-line" />;
 
-// The lit stretch of the bar over the current page of the menu: a faint white wash from the bar's
-// top to its foot, with a white line on the foot over the bar's own edge. It slides from page to
-// page. It finds the menu as its own parent: the menu's ref is not set yet when this first
+// A choice of a few in one row of a menu: its name, and the choices side by side, the one in
+// force a block of ink.
+function MenuChoice<V extends string>({ label, value, options, onPick }: { label: string; value: V; options: { value: V; label: string }[]; onPick: (v: V) => void }) {
+  return (
+    <div className="flex h-10 flex-none items-center gap-3 px-3 pointer-coarse:h-12" role="radiogroup" aria-label={label}>
+      <span className="flex-1 text-ink-2">{label}</span>
+      <div className="-mr-2 flex">
+        {options.map((o) => (
+          <button
+            key={o.value}
+            role="radio"
+            aria-checked={value === o.value}
+            className={`h-6 rounded-xs px-2 text-xs transition-colors duration-150 pointer-coarse:h-9 pointer-coarse:px-3 ${value === o.value ? "bg-[var(--primary)] font-semibold text-[var(--on-primary)]" : "font-medium text-ink-2 hover:bg-[var(--hover)] hover:text-ink"}`}
+            onClick={() => onPick(o.value)}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// The block of ink behind the current page of the menu, as tall as a button. It slides from page
+// to page. It finds the menu as its own parent: the menu's ref is not set yet when this first
 // measures.
-function NavPill({ pathname }: { pathname: string }) {
+function NavBlock({ pathname }: { pathname: string }) {
   const pill = useRef<HTMLSpanElement>(null);
   const [box, setBox] = useState<{ left: number; width: number; moved: boolean } | null>(null);
   useLayoutEffect(() => {
@@ -165,7 +185,7 @@ function NavPill({ pathname }: { pathname: string }) {
     <span
       ref={pill}
       aria-hidden="true"
-      className="pointer-events-none absolute top-0 -bottom-px border-b-2 border-[var(--brand)] bg-[var(--brand-soft)]"
+      className="pointer-events-none absolute top-[10px] h-7 rounded-xs bg-[var(--primary)]"
       style={box ? { left: box.left, width: box.width, transition: box.moved ? "left 420ms var(--glide), width 420ms var(--glide)" : "none" } : { display: "none" }}
     />
   );
@@ -175,7 +195,7 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
   const { t, locale } = useT();
   const info = useInfo().data;
   const { pathname } = useLocation();
-  // Whether work is running (a collection, an import): the mark's steam rises while it does. The
+  // Whether work is running (a collection, an import): the mark's lid hops while it does. The
   // newest few jobs are enough, as the list is newest first. Asked once; after that the live
   // updates put each job into it (lib/live.ts), and a reconnection asks again.
   const jobs = useQuery({ queryKey: ["busy-jobs"], queryFn: () => call(api.GET("/jobs", { params: { query: { limit: 5 } } })), retry: false, staleTime: Infinity });
@@ -209,12 +229,12 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
     queryClient.removeQueries({ predicate: (q) => !["me", "info", "setup"].includes(String(q.queryKey[0])) });
   };
 
-  // A page of the menu, as tall as the bar, so its wash under the pointer meets the bar's edges;
-  // the current one in white, with the white line under it (NavPill).
+  // A page of the menu, as tall as a button; the current one in the page's own tone on its block
+  // of ink (NavBlock). The weight is the same for both, so that no word moves when another page
+  // is opened.
   const link = ({ isActive }: { isActive: boolean }) =>
-    `relative flex h-12 items-center px-3 transition-colors duration-150 ${isActive ? "font-semibold text-[var(--brand-ink)]" : "text-ink-2 hover:bg-[var(--hover)] hover:text-ink"}`;
-  // A button of the bar is as tall as the bar: its wash, when lit, meets the bar's edges.
-  const barButton = (open: boolean) => `flex h-12 flex-none items-center transition-colors duration-150 hover:bg-[var(--hover)] ${open ? "bg-[var(--hover)] text-ink" : ""}`;
+    `relative flex h-7 items-center rounded-xs px-3 text-[14px] font-medium transition-colors duration-200 ${isActive ? "text-[var(--on-primary)]" : "hover:bg-[var(--hover)]"}`;
+  const barButton = (open: boolean) => `flex h-7 flex-none items-center rounded-xs transition-colors duration-150 hover:bg-[var(--hover)] pointer-coarse:h-10 ${open ? "bg-[var(--hover)]" : ""}`;
   const fetching = useIsFetching() > 0;
   const pages = (list: Item[], close: () => void) =>
     list.map((i) => (
@@ -224,8 +244,7 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
     ));
 
   return (
-    // The lid: graphite in either theme (app.css, .lid).
-    <header ref={bar} className="glass lid sticky top-0 z-30 h-12 border-x-0 border-t-0" style={{ boxShadow: "none" }}>
+    <header ref={bar} className="bar sticky top-0 z-30 h-12">
       <div className="fetching" data-on={fetching} aria-hidden="true" />
       {/* 12 px between the parts below a wide screen: at 20 a phone cut the installation's
           name to a few letters with room to spare at the right. */}
@@ -236,16 +255,8 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
           <span className="truncate font-semibold tracking-tight xl:max-w-[180px]">{info?.name || "dcimsum"}</span>
           <span className="mono text-xs text-ink-3">{info?.version}</span>
         </NavLink>
-        {/* Live: the server's events reach the page. Lost, the bar says so below instead. */}
-        {online && (
-          <span className="hidden flex-none items-center gap-2 text-xs text-ink-2 sm:flex" title={t("nav.live.title")} data-toast-hide="full">
-            <span className="live" />
-            {t("nav.live")}
-          </span>
-        )}
-
-        <nav className="relative hidden h-12 items-center xl:flex" data-toast-hide="full">
-          <NavPill pathname={pathname} />
+        <nav className="relative hidden h-12 items-center gap-0.5 xl:flex" data-toast-hide="full">
+          <NavBlock pathname={pathname} />
           {main.map((i) => (
             <NavLink key={i.to} to={i.to} end={i.to === "/"} className={link}>
               {t(i.key)}
@@ -253,17 +264,17 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
           ))}
           {items.length > 0 && (
             <MenuSheet
-              label={t("nav.more")}
-              width={200}
+              label={t("nav.manage")}
+              width={208}
               button={(open, toggle) => (
                 // On one of its pages it is the menu's current word, as a page's own link is.
                 <button
-                  className={`${link({ isActive: items.some((i) => isCurrent(i.to)) })} gap-1 ${open ? "bg-[var(--hover)] text-ink" : ""}`}
+                  className={`${link({ isActive: items.some((i) => isCurrent(i.to)) })} gap-1 ${open ? "bg-[var(--hover)]" : ""}`}
                   data-current={items.some((i) => isCurrent(i.to)) || undefined}
                   onClick={toggle}
                   aria-expanded={open}
                 >
-                  {t("nav.more")} <ChevronDown size={14} />
+                  {t("nav.manage")} <ChevronDown size={14} />
                 </button>
               )}
             >
@@ -278,9 +289,9 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
             after the name it stood alone in the middle of the bar. */}
         <div className="xl:hidden" data-toast-hide="beside">
           <MenuSheet
-            label={t("nav.more")}
+            label={t("nav.menu")}
             button={(open, toggle) => (
-              <button className={`${barButton(open)} w-10 justify-center`} onClick={toggle} aria-expanded={open} aria-label={t("nav.more")}>
+              <button className={`${barButton(open)} w-10 justify-center`} onClick={toggle} aria-expanded={open} aria-label={t("nav.menu")}>
                 <Menu size={16} />
               </button>
             )}
@@ -301,52 +312,60 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
           </span>
         )}
 
-        {/* Search is words and an icon in the bar, as everything in it is. */}
-        <button className={`${barButton(false)} hidden gap-2 px-3 text-ink-3 hover:text-ink md:flex`} onClick={onSearch} aria-label={t("nav.search")} data-toast-hide="beside">
+        {/* Search looks as the field it opens: cut into the glass. */}
+        <button
+          className="field !hidden !h-7 !w-[200px] flex-none items-center gap-2 !px-2.5 text-left text-ink-3 md:!flex"
+          onClick={onSearch}
+          aria-label={t("nav.search")}
+          data-toast-hide="beside"
+        >
           <Search size={14} />
-          <span>{t("nav.search")}</span>
+          <span className="flex-1">{t("nav.search")}</span>
           <kbd>/</kbd>
         </button>
         <button className={`${barButton(false)} w-10 justify-center md:hidden`} onClick={onSearch} aria-label={t("nav.search")} data-toast-hide="beside">
           <Search size={16} />
         </button>
 
-        {/* The account button's wash runs to the end of the bar's row, so its edge is the
-            bar's own: 8 px short of it would read as a second edge beside the first. */}
-        <div ref={last} className="-mr-4 flex-none lg:-mr-6">
+        {/* The name's end stands on the page's right edge: the button's own padding hangs over, on
+            a phone only as far as leaves 10 px to the window's edge. */}
+        <div ref={last} className="-mr-1.5 flex-none lg:-mr-2.5">
           <MenuSheet
             label={t("menu.account")}
+            width={300}
             button={(open, toggle) => (
-              <button className={`${barButton(open)} gap-2 px-4 lg:px-6`} onClick={toggle} aria-expanded={open} aria-label={t("menu.account")}>
-                <span className="grid h-7 w-7 place-items-center rounded-xs bg-[var(--brand-soft)] text-xs font-bold text-[var(--brand-ink)]">
-                  {(me.user.display_name || me.user.username).slice(0, 1).toUpperCase()}
-                </span>
+              <button className={`${barButton(open)} gap-1 px-2.5 font-medium`} onClick={toggle} aria-expanded={open} aria-label={t("menu.account")}>
+                <UserRound size={16} className="lg:hidden" />
                 <span className="hidden max-w-[140px] truncate lg:inline">{me.user.display_name || me.user.username}</span>
+                <ChevronDown size={14} className="hidden lg:inline" />
               </button>
             )}
           >
             {(close) => (
               <div className="flex flex-col">
-                <div className="px-3.5 pt-2.5 pb-2">
-                  <div className="font-semibold">{me.user.display_name || me.user.username}</div>
-                  <div className="mt-1 flex items-center gap-2 text-ink-3">
-                    <span className="mono">{me.user.username}</span>
-                    <span className="tag">{t(`role.${me.role}`)}</span>
+                <div className="flex items-center gap-3 px-3 pt-2 pb-1">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[14px] font-semibold">{me.user.display_name || me.user.username}</div>
+                    <div className="mono truncate text-ink-3">{me.user.username}</div>
                   </div>
+                  <span className="tag">{t(`role.${me.role}`)}</span>
                 </div>
                 <MenuLine />
-                <MenuTitle>{t("menu.theme")}</MenuTitle>
-                {(["", "light", "dark"] as const).map((th) => (
-                  <MenuRow key={th} checked={me.user.theme === th} onClick={() => prefs({ theme: th })}>
-                    {t(`menu.theme.${th || "system"}`)}
-                  </MenuRow>
-                ))}
-                <MenuTitle>{t("menu.language")}</MenuTitle>
-                {(["en", "ko"] as const).map((l) => (
-                  <MenuRow key={l} checked={locale === l} onClick={() => prefs({ locale: l })}>
-                    {l === "en" ? "English" : "한국어"}
-                  </MenuRow>
-                ))}
+                <MenuChoice
+                  label={t("menu.theme")}
+                  value={me.user.theme as "" | "light" | "dark"}
+                  options={(["", "light", "dark"] as const).map((th) => ({ value: th, label: t(`menu.theme.${th || "system"}`) }))}
+                  onPick={(theme) => prefs({ theme })}
+                />
+                <MenuChoice
+                  label={t("menu.language")}
+                  value={locale}
+                  options={[
+                    { value: "en", label: "English" },
+                    { value: "ko", label: "한국어" },
+                  ]}
+                  onPick={(l) => prefs({ locale: l })}
+                />
                 <MenuLine />
                 {me.via === "session" && (
                   <>

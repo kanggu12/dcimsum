@@ -1,6 +1,6 @@
-// Tabs are the parts of one page, as underlined words under its head: the same mark as the menu
-// in the header bar, so that "which part am I in" reads the same everywhere. Each tab is a link,
-// so a part can be sent to someone and the back button works.
+// Tabs are the parts of one page, as underlined words under its head: quieter than the block of
+// ink the menu in the header bar marks its page with, as a part is of that page. Each tab is a
+// link, so a part can be sent to someone and the back button works.
 import type { ReactNode } from "react";
 import { NavLink } from "react-router";
 
@@ -20,7 +20,7 @@ export function Tabs({ items, label }: { items: Tab[]; label: string }) {
             end={i.end}
             className={({ isActive }) =>
               `relative flex h-9 items-center gap-1.5 px-0.5 whitespace-nowrap transition-colors duration-150 ${
-                isActive ? "text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:bg-[var(--accent)]" : "text-ink-2 hover:text-ink"
+                isActive ? "text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:bg-[var(--ink)]" : "text-ink-2 hover:text-ink"
               }`
             }
           >

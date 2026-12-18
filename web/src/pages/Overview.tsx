@@ -13,7 +13,7 @@ import { inOrder } from "../lib/text";
 
 const statuses = ["planned", "staged", "active", "decommissioning", "failed", "offline"] as const;
 const kinds = ["server", "switch", "storage", "pdu", "patch_panel", "other"] as const;
-// Each kind of device takes a step of the celadon, the commonest the strongest; what is not one of
+// Each kind of device takes a step of the ice blue, the commonest the strongest; what is not one of
 // the named kinds is grey. Steps of one colour, so a kind is never read as a status.
 const kindPaint: Record<(typeof kinds)[number], string> = {
   server: "bg-[var(--data-1)]",
@@ -535,7 +535,7 @@ function Hall({
 }
 
 // EmptyRoom is what the first room will be, drawn small beside the words of an empty overview:
-// the floor's tiles in the grid's celadon ink, a room's walls, and a row of racks still to place,
+// the floor's tiles, a room's walls, and a row of racks still to place,
 // dashed as a planned rack is on the plan, with the line of their fronts. Only on a screen wide
 // enough to hold it.
 function EmptyRoom() {
@@ -544,7 +544,7 @@ function EmptyRoom() {
   for (let y = 20; y < 160; y += 20) tiles.push(<line key={`y${y}`} x1={0} y1={y} x2={380} y2={y} />);
   return (
     <svg viewBox="0 0 380 160" className="hidden h-[160px] w-full md:block" aria-hidden="true" data-drawing>
-      <g style={{ stroke: "var(--grid-major)", strokeWidth: 1 }}>{tiles}</g>
+      <g style={{ stroke: "var(--line-soft)", strokeWidth: 1 }}>{tiles}</g>
       <rect x={0.5} y={0.5} width={379} height={159} fill="none" style={{ stroke: "var(--line-2)" }} />
       {[0, 1, 2, 3, 4, 5, 6].map((i) => (
         <rect
@@ -553,7 +553,7 @@ function EmptyRoom() {
           y={41}
           width={30}
           height={38}
-          style={{ fill: "var(--brand-soft)", stroke: "var(--brand)", strokeDasharray: "4 3" }}
+          style={{ fill: "var(--accent-soft)", stroke: "var(--data)", strokeDasharray: "4 3" }}
         />
       ))}
       <line x1={81} y1={80} x2={303} y2={80} style={{ stroke: "var(--ink-3)", strokeWidth: 2 }} />
@@ -561,9 +561,9 @@ function EmptyRoom() {
   );
 }
 
-// Cabinet is one rack in small: the graphite frame, the units taken as celadon plates stacked from
+// Cabinet is one rack in small: the graphite frame, the units taken as ice-blue plates stacked from
 // the foot (a measure, in the measure's colour: in grey an empty rack was the darkest block of the
-// row and a full one the lightest), a light along the top (celadon while it holds devices, golden
+// row and a full one the lightest), a light along the top (ice blue while it holds devices, golden
 // yellow when it is nearly full), and its name under it.
 function Cabinet({ r, still }: { r: Rack; still: boolean }) {
   const { t } = useT();
@@ -611,7 +611,7 @@ function Part({ title, to, children }: { title: string; to?: string; children: R
   );
 }
 
-// Fill is the units taken of a rack or a room, a 6 px bar: celadon, golden yellow past 90%, as on
+// Fill is the units taken of a rack or a room, a 6 px bar: ice blue, golden yellow past 90%, as on
 // the plan.
 function Fill({ used, total }: { used: number; total: number }) {
   const pct = total ? Math.round((100 * used) / total) : 0;

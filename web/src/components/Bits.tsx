@@ -229,7 +229,7 @@ export function Bar({ parts, total }: { parts: { value: number; className: strin
   );
 }
 
-// Level is the part of a capacity taken, inside a track: celadon, as every measure, and golden
+// Level is the part of a capacity taken, inside a track: ice blue, as every measure, and golden
 // yellow only for the part past 90 %, so that a nearly full rack reads as nearly full and not as
 // an alarm (the whole bar in yellow made the warning colour outweigh the brand on the overview).
 export function Level({ pct, grow = true }: { pct: number; grow?: boolean }) {

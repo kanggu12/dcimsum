@@ -340,7 +340,7 @@ export function Plan3D({
           }
           // The front: a seam every two units, as the plates of a filled rack, under the light as
           // a band across its head. Painted by units used, the used share of it from the floor
-          // up, celadon and golden yellow past 90 %, as on the drawing.
+          // up, ice blue and golden yellow past 90 %, as on the drawing.
           fill(p, col("var(--face)", true));
           if (look?.gauge) {
             fill(to.poly(wall(s, f, 0, Math.min(look.gauge, FULL))), col(GAUGE, true));
@@ -379,7 +379,7 @@ export function Plan3D({
           fill(p, col(ghost ? mix(end ? 18 : 12) : mix(end ? 14 : 9)));
           stroke(p, col(ghost ? mix(30) : "var(--line-2)"));
         }
-        fill(roof, col(ghost ? mix(30) : "var(--panel-2)"));
+        fill(roof, col(ghost ? mix(30) : "var(--block)"));
         if (lit && roof) fill(roof, col("var(--hover)"));
         stroke(roof, col(ghost ? mix(30) : "var(--line-2)"));
       }
