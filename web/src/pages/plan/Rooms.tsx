@@ -88,19 +88,28 @@ export function Rooms({ me }: { me: S["Me"] }) {
                     <button className="btn btn-quiet btn-sm" onClick={() => setSiteForm({ site })}>
                       {t("plan.site.edit")}
                     </button>
-                    <button className="btn btn-quiet btn-sm" onClick={() => setRoomForm({ siteId: site.id })}>
-                      <Plus size={14} /> {t("plan.room.add")}
-                    </button>
+                    {/* With one site the head's button adds to it; a second one here was the same
+                        button twice. With more sites this one adds to its own. */}
+                    {sites.data.items.length > 1 && (
+                      <button className="btn btn-quiet btn-sm" onClick={() => setRoomForm({ siteId: site.id })}>
+                        <Plus size={14} /> {t("plan.room.add")}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
               {list.length === 0 ? (
                 <p className="text-ink-3">{t("plan.site.no_rooms")}</p>
               ) : (
-                <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                <ul className={`grid gap-4 ${roomCols(list.length)}`}>
                   {list.map((room) => (
                     <li key={room.id}>
-                      <RoomCard room={room} racks={byRoom.get(room.id) ?? []} onEdit={operator ? () => setRoomForm({ room }) : undefined} />
+                      <RoomCard
+                        room={room}
+                        racks={byRoom.get(room.id) ?? []}
+                        floor={floorHeight(list.length)}
+                        onEdit={operator ? () => setRoomForm({ room }) : undefined}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -125,9 +134,18 @@ export function Rooms({ me }: { me: S["Me"] }) {
   );
 }
 
+// roomCols is the grid of a site's n rooms: no more columns than rooms, so that two rooms are
+// not two cards and an empty half on a wide screen.
+const roomCols = (n: number) => (n >= 4 ? "sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" : n === 3 ? "sm:grid-cols-2 xl:grid-cols-3" : n === 2 ? "sm:grid-cols-2" : "");
+
+// floorHeight is how tall a card draws its floor: fewer rooms make wider cards, and a taller
+// drawing keeps the floor from being a small shape in a wide strip of desk. Never more than half
+// the window's width, for a phone.
+const floorHeight = (n: number) => (n === 1 ? "min(280px, 50vw)" : n === 2 ? "min(220px, 50vw)" : 150);
+
 // RoomCard is a room at a glance: its floor drawn small with the racks on it, its name and
 // size, and how many of its units are used.
-function RoomCard({ room, racks, onEdit }: { room: S["Room"]; racks: S["Rack"][]; onEdit?: () => void }) {
+function RoomCard({ room, racks, floor, onEdit }: { room: S["Room"]; racks: S["Rack"][]; floor: number | string; onEdit?: () => void }) {
   const { t } = useT();
   const used = racks.reduce((n, r) => n + r.used_u, 0);
   const total = racks.reduce((n, r) => n + r.height_u, 0);
@@ -136,7 +154,7 @@ function RoomCard({ room, racks, onEdit }: { room: S["Room"]; racks: S["Rack"][]
     <div className="panel group relative flex h-full flex-col transition-colors duration-150 hover:border-line-2">
       <Link to={`/plan/${room.id}`} className="flex flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]" aria-label={room.name}>
         <div className="border-b border-line bg-[var(--desk)] px-4 py-4">
-          <Floor room={room} racks={racks} height={150} />
+          <Floor room={room} racks={racks} height={floor} />
         </div>
         <div className="flex flex-col gap-2.5 px-4 pt-3 pb-4">
           <div className="flex items-baseline gap-3">
