@@ -41,8 +41,14 @@ func (s *Server) change(ctx context.Context, fn func(tx *sql.Tx) (*edit, error))
 		return nil, s.fail(ctx, err)
 	}
 	s.events.Changed(e.Entity, e.ID)
+	s.audited()
 	return e, nil
 }
+
+// audited tells open pages that an entry was written to the audit log, once the write that
+// holds it is committed. The log has its own event: pages refetched it on every change, and
+// collection, which writes no entry, changes devices many times a second.
+func (s *Server) audited() { s.events.Changed("audit", 0) }
 
 // audit writes an entry for e, with who made the request.
 func (s *Server) audit(ctx context.Context, tx *sql.Tx, e *edit) error {

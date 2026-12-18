@@ -70,4 +70,6 @@ export const affects: Record<string, string[]> = {
   token: ["tokens"],
   settings: ["settings", "info"],
   job: ["jobs"],
+  // Sent once for each entry written to the audit log.
+  audit: ["audit"],
 };

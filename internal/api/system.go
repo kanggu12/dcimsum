@@ -184,6 +184,7 @@ func (s *Server) registerSystem(api huma.API) {
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
+		s.audited()
 		// A job that ended by itself since the check has nothing left to stop: the entry
 		// records the cancel asked for, and the job its own end.
 		if err := s.jobs.Cancel(in.ID); err != nil && !errors.Is(err, jobs.ErrNotRunning) {

@@ -12,7 +12,7 @@ import (
 // Event is one thing that happened.
 type Event struct {
 	// Type is "changed" (Entity and ID say what), "job" (Job is the job as it is now), or
-	// "resync" (fetch everything again).
+	// "resync" (fetch everything again). Entity "audit" is an entry written to the audit log.
 	Type   string `json:"type" enum:"changed,job,resync"`
 	Entity string `json:"entity,omitempty"`
 	ID     int64  `json:"id,omitempty"`

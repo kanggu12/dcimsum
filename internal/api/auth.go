@@ -279,6 +279,7 @@ func (s *Server) registerAuth(api huma.API) {
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
+			s.audited()
 			return &out, nil
 		})
 
@@ -301,6 +302,7 @@ func (s *Server) registerAuth(api huma.API) {
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
+		s.audited()
 		return &LogoutOutput{SetCookie: s.cookie(ctx, "", -1)}, nil
 	})
 

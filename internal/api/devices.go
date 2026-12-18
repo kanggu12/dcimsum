@@ -511,6 +511,7 @@ func (s *Server) registerBulk(api huma.API) {
 				for _, r := range out.Body.Items {
 					s.events.Changed("device", r.ID)
 				}
+				s.audited()
 			}
 			return &out, nil
 		})
