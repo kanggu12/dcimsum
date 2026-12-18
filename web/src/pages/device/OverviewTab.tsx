@@ -9,7 +9,7 @@ import { formatTime, useT } from "../../i18n";
 import { bytes } from "../../lib/format";
 import { driftWhat } from "../../lib/drift";
 import { duration, isData, rowsOf } from "../../lib/facts";
-import { CollectState, collectState, Dash, Outcome, Since, useDevice, useErrorText, useFacts, useRuns, lastRun } from "./parts";
+import { CollectState, collectState, Dash, Outcome, Since, useDevice, useErrorText, useFacts, useRuns, lastRun, Why } from "./parts";
 
 // Addresses a machine always has, which say nothing about where it is reached.
 const local = (a: string) => a.startsWith("127.") || a === "::1" || a.toLowerCase().startsWith("fe80:");
@@ -220,19 +220,21 @@ function Collection() {
     const at = source === "ssh" ? o.last_ssh_at : o.last_bmc_at;
     const outcome = source === "ssh" ? o.last_ssh : o.last_bmc;
     const cls = source === "ssh" ? o.last_ssh_error : o.last_bmc_error;
+    // A refusal for a connection that waits for an admin is amber and says only that.
+    const held = cls === "reach_unconfirmed";
     if (!at) return <span className="text-ink-3">{t("detail.never")}</span>;
     const run = lastRun(runs.data?.items, source);
     return (
       <span className="flex flex-col gap-0.5">
         <span className="flex flex-wrap items-center gap-x-2">
-          <Outcome outcome={outcome} className={outcome === "failed" ? "text-bad" : ""} />
-          {outcome === "failed" && cls && <span className="text-bad">{errorText(cls)}</span>}
+          <Outcome outcome={outcome} cls={cls} className={outcome === "failed" ? (held ? "text-warn" : "text-bad") : ""} />
+          {outcome === "failed" && cls && !held && <span className="text-bad">{errorText(cls)}</span>}
           <Since at={at} className="text-ink-3" />
           {source === "bmc" && run && run.source !== "ssh" && <span className="text-ink-3">{run.source === "redfish" ? "Redfish" : "IPMI"}</span>}
         </span>
-        {/* A run refused because the connection waits for an admin says no more than the note
-            over the tabs, in the page's language; the server's English sentence is left out. */}
-        {outcome === "failed" && run?.error_detail && cls !== "reach_unconfirmed" && <span className="mono [overflow-wrap:anywhere] text-ink-2">{run.error_detail}</span>}
+        {/* Why in the page's language, with the link to put it right; the server's sentence
+            folded under it. */}
+        {outcome === "failed" && <Why cls={cls} detail={run?.error_detail} source={source} />}
       </span>
     );
   };
@@ -250,8 +252,11 @@ function Collection() {
     <section className="panel">
       <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("detail.collection")}</h2>
       {!d.collect_enabled ? (
-        <div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3 sm:px-5">
-          <span className="flex-1 text-ink-2">{t("detail.state.off")}</span>
+        // The button under the words, so that it is always what ends the pane: 16 px under it
+        // match the heading's capitals over the words. Without it the words end the pane, 12 px
+        // under them as over the heading.
+        <div className={`flex flex-wrap items-center gap-3 border-t border-line px-4 pt-3 sm:px-5 ${operator ? "pb-4" : "pb-3"}`}>
+          <span className="basis-full text-ink-2">{t("detail.state.off")}</span>
           {operator && (
             <button className="btn btn-sm" onClick={enableCollect}>
               {t("detail.state.turn_on")}

@@ -2,10 +2,12 @@
 // what collection saw, the sections of a tab, and what a tab says when there is nothing to show.
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
+import { can } from "../../components/Header";
 import { ago, formatTime, useT } from "../../i18n";
+import { kindsFor } from "../access/Credentials";
 
 // What every tab of the page may need: the device, who is looking, and the page's actions.
 export type DeviceCtx = {
@@ -103,6 +105,75 @@ export function useErrorText() {
 // The classes of failure that a person fixes on the access pages, not on the device.
 const accessClasses = new Set(["auth", "not_configured", "permission", "host_key_changed", "tls_pin_changed"]);
 
+// useFixLink is where a failure of a way of collecting is put right, as a link, for the people
+// who can do it there: a missing credential opens the new rule already aimed at this device (or
+// the new credential, when there is none of the kind yet), a changed key the page of keys, a
+// refused sign-in the credentials.
+function useFixLink(cls: string, source: "ssh" | "bmc") {
+  const { t } = useT();
+  const { device: d, me, operator } = useDevice();
+  const admin = can(me, "admin");
+  const creds = useQuery({ queryKey: ["credentials"], queryFn: () => call(api.GET("/credentials")), enabled: admin && cls === "not_configured" });
+  if (!operator || !accessClasses.has(cls)) return null;
+  if (cls === "not_configured") {
+    if (!admin || !creds.data) return null;
+    const any = creds.data.items.some((c) => kindsFor[source].includes(c.kind));
+    return any
+      ? { to: `/access/rules?new=1&device=${d.id}&purpose=${source}`, label: t("access.add.rules") }
+      : { to: "/access/credentials?new=1", label: t("access.add.credentials") };
+  }
+  if (cls === "host_key_changed" || cls === "tls_pin_changed") return { to: "/access/keys", label: t("detail.fix.keys") };
+  return { to: "/access/credentials", label: t("detail.state.access") };
+}
+
+// Why says why a way of collecting failed, in the page's language, and links to where it is put
+// right. The server's own sentence (English, with names in it) is kept under it folded to one
+// quiet line, for when the words are not enough. A refusal for a connection that waits for an
+// admin says no more than the note over the tabs.
+export function Why({ cls, detail, source }: { cls: string; detail?: string | null; source: "ssh" | "bmc" }) {
+  const { t } = useT();
+  const fix = useFixLink(cls, source);
+  if (!cls || cls === "reach_unconfirmed") return null;
+  const own = t(`collect.why.${cls}.${source}`);
+  const sentence = own !== `collect.why.${cls}.${source}` ? own : t(`collect.why.${cls}`);
+  const known = sentence !== `collect.why.${cls}`;
+  return (
+    <span className="flex min-w-0 flex-col gap-0.5">
+      {known && (
+        <span className="text-ink-2">
+          {sentence}
+          {fix && (
+            <>
+              {" "}
+              <Link to={fix.to} className="whitespace-nowrap text-ink underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
+                {fix.label}
+              </Link>
+            </>
+          )}
+        </span>
+      )}
+      {detail && <RawLine text={detail} />}
+    </span>
+  );
+}
+
+// RawLine is a server's sentence folded to one quiet line; a click unfolds it.
+export function RawLine({ text }: { text: string }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      title={open ? undefined : text}
+      onClick={() => setOpen(!open)}
+      className={`block max-w-full cursor-default text-left text-[12px] text-ink-3 ${open ? "whitespace-normal [overflow-wrap:anywhere]" : "truncate"}`}
+    >
+      {t("detail.raw")} <span className="mono">{text}</span>
+    </button>
+  );
+}
+
 // Since is a time as "3 h ago", with the clock time on hover.
 export function Since({ at, className = "" }: { at: string | null | undefined; className?: string }) {
   const ctx = useT();
@@ -120,10 +191,12 @@ export function lastRun(runs: S["Run"][] | undefined, source: "ssh" | "bmc") {
 }
 
 // The state of collection of one source of a device, as the empty state of a tab tells it.
-export type CollectStateKind = "off" | "no_address" | "no_bmc" | "never" | "failed" | "ok";
+// held is a device whose connection waits for an admin: nothing is sent to it until one confirms.
+export type CollectStateKind = "off" | "no_address" | "no_bmc" | "held" | "never" | "failed" | "ok";
 
 export function collectState(d: S["Device"], source: "ssh" | "bmc" | "any"): CollectStateKind {
   if (!d.collect_enabled) return "off";
+  if (d.reach_unconfirmed) return "held";
   const o = d.observed;
   const hasSSH = !!d.host_ip;
   const hasBMC = !!d.bmc_address && d.bmc_protocol !== "none";
@@ -144,8 +217,10 @@ export function collectState(d: S["Device"], source: "ssh" | "bmc" | "any"): Col
 }
 
 // CollectState is what a tab shows when collection has nothing for it: never collected, not
-// collected at all, nothing to reach the device by, or the last try failed and why. Each says
-// what to do next.
+// collected on the schedule, nothing to reach the device by, waiting for an admin, or the last
+// try failed and why. Each says what to do next. Compact is the line over the table of the
+// overview, beside the panel of collection that says why each way failed: it gives the state and
+// the button, and the panel the reasons.
 export function CollectState({ source, runs, compact }: { source: "ssh" | "bmc" | "any"; runs?: S["Run"][]; compact?: boolean }) {
   const { t } = useT();
   const { device: d, operator, collect, collecting, collectOff, edit, enableCollect } = useDevice();
@@ -153,6 +228,7 @@ export function CollectState({ source, runs, compact }: { source: "ssh" | "bmc" 
   const state = collectState(d, source);
   const run = source === "any" ? lastRun(runs, "ssh") ?? lastRun(runs, "bmc") : lastRun(runs, source);
   const cls = run?.error_class || (source === "bmc" ? d.observed.last_bmc_error : d.observed.last_ssh_error || d.observed.last_bmc_error);
+  const way: "ssh" | "bmc" = source === "any" ? (run && run.source !== "ssh" ? "bmc" : "ssh") : source;
 
   let title: ReactNode;
   let body: ReactNode = null;
@@ -170,6 +246,8 @@ export function CollectState({ source, runs, compact }: { source: "ssh" | "bmc" 
   );
   switch (state) {
     case "off":
+      // Off is the schedule only: collecting now still works, so it is offered beside turning
+      // the schedule on.
       title = t("detail.state.off");
       tone = "";
       if (operator)
@@ -177,7 +255,14 @@ export function CollectState({ source, runs, compact }: { source: "ssh" | "bmc" 
           <button key="on" className="btn" onClick={enableCollect}>
             {t("detail.state.turn_on")}
           </button>,
+          collectButton,
         );
+      break;
+    case "held":
+      // The note over the tabs says who changed the connection and has the button to confirm
+      // it; collecting is refused until then, so it is not offered.
+      title = t("detail.state.held");
+      tone = "dot-warn";
       break;
     case "no_address":
     case "no_bmc":
@@ -198,31 +283,38 @@ export function CollectState({ source, runs, compact }: { source: "ssh" | "bmc" 
     case "failed":
       title = t("detail.state.failed", { reason: errorText(cls) });
       tone = "dot-bad";
-      body = run && (
+      body = run && !compact && (
         <>
-          {/* The note over the tabs says a refusal for an unconfirmed connection in words. */}
-          {run.error_detail && cls !== "reach_unconfirmed" && <span className="mono block [overflow-wrap:anywhere] text-ink-2">{run.error_detail}</span>}
+          <Why cls={cls} detail={run.error_detail} source={way} />
           <Since at={run.finished_at} className="text-ink-3" />
         </>
       );
-      // A run refused because the connection waits for an admin fails the same way until one
-      // confirms it (the note over the tabs says so), so collecting again is not offered.
-      if (cls !== "reach_unconfirmed") actions.push(collectButton);
-      if (accessClasses.has(cls)) actions.push(accessLink);
+      // The reason and the link to put it right are in the words above, or, beside the table,
+      // in the panel of collection.
+      actions.push(collectButton);
       break;
     default:
       title = t("detail.state.nothing");
   }
-  if (collectOff && (state === "never" || state === "failed")) body = t("detail.state.server_off");
+  // A server that does not collect at all says so, about itself: the device has nothing wrong,
+  // and nothing on the access pages helps.
+  if (collectOff && (state === "never" || state === "failed")) {
+    title = t("detail.state.server_off");
+    body = null;
+    tone = "";
+    actions.length = 0;
+  }
   // Compact is the state inside a section of a tab that has other sections: it lines up with
   // them instead of standing in the middle. In the middle, the capitals stand as far from the
   // top as the buttons (or the last words' baseline) from the foot: 5 px less over the words.
   const acts = actions.some(Boolean);
   return (
     <div className={compact ? "flex flex-col items-start gap-3" : `flex flex-col items-center gap-3 px-6 pt-[51px] text-center ${acts ? "pb-14" : "pb-[51px]"}`}>
-      <div className="flex max-w-[60ch] items-start gap-2.5 text-left">
+      {/* As wide as the words, up to a line of 60 characters and never wider than the pane: a
+          folded line of the server's words inside is cut at the pane's edge. */}
+      <div className="flex max-w-[min(60ch,100%)] items-start gap-2.5 text-left">
         {tone && <span className={`dot ${tone} mt-1.5`} />}
-        <div>
+        <div className="min-w-0">
           <div className="font-medium">{title}</div>
           {body && <div className="mt-1 text-ink-2">{body}</div>}
         </div>
@@ -244,7 +336,7 @@ export function StaleNote({ source, runs }: { source: "ssh" | "bmc"; runs?: S["R
   const cls = run?.error_class || (source === "ssh" ? d.observed.last_ssh_error : d.observed.last_bmc_error);
   return (
     <div className="flex items-start gap-2.5 border-b border-line px-4 py-2.5 sm:px-5">
-      <span className="dot dot-bad mt-1.5" />
+      <span className={`dot mt-1.5 ${cls === "reach_unconfirmed" ? "dot-warn" : "dot-bad"}`} />
       <span className="min-w-0 flex-1 text-ink-2">
         {t(`detail.stale.${source}`, { reason: errorText(cls) })} <Since at={run?.finished_at ?? (source === "ssh" ? d.observed.last_ssh_at : d.observed.last_bmc_at)} className="text-ink-3" />
       </span>

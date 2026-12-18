@@ -19,7 +19,8 @@ export async function run({ page, base, width, ko, shot, fault }) {
   // hit says whether the point in the middle of the element holding text is in its layer: the
   // first box up from it that floats (fixed, or placed over the page) or the box itself.
   const hit = async (text, name) => {
-    const el = page.getByText(text, { exact: true }).first();
+    // Words, or the element itself when the same words are on the page too.
+    const el = typeof text === "string" ? page.getByText(text, { exact: true }).first() : text;
     await el.waitFor();
     const r = await el.evaluate((e) => {
       let layer = e;
@@ -63,12 +64,13 @@ export async function run({ page, base, width, ko, shot, fault }) {
 
   // Toasts. "Collect now" on a server that does not collect says so in a toast that stays for
   // eight seconds; the page is opened afresh for each, as the button then stays off.
-  const toastText = L("Collection is turned off on this server.", "이 서버는 수집이 꺼져 있습니다.");
+  // The device's panels say the same words, so the toast is found by its place.
+  const toastText = page.locator("[role=status] .toast-text", { hasText: L("Collection is off on this dcimsum server.", "이 dcimsum 서버에서 수집이 꺼져 있습니다.") }).first();
   const collect = async () => {
     await page.goto(base + `/devices/${device}`);
     await page.locator("main table").first().waitFor();
     await page.getByRole("button", { name: L("Collect now", "지금 수집") }).first().click();
-    await page.getByText(toastText).first().waitFor();
+    await toastText.waitFor();
     // The pointer would stay on the button, lit, in the picture.
     await page.mouse.move(1, 1);
   };

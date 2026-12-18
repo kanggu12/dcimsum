@@ -3,8 +3,8 @@
 // and certificates it trusts. Operators read all of it; only admins change it.
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useState } from "react";
-import { Link, Navigate, Route, Routes, useLocation } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { api, call, type S } from "../api/client";
 import { PageHead } from "../components/Bits";
 import { can } from "../components/Header";
@@ -29,6 +29,20 @@ export default function Access({ me }: { me: S["Me"] }) {
   const part: Part = parts.find((p) => loc.pathname.startsWith(`/access/${p}`)) ?? "credentials";
   const [adding, setAdding] = useState<Part | null>(null);
   const admin = can(me, "admin");
+  const nav = useNavigate();
+  // A link from elsewhere (a device that has no credential) opens the new one of its part with
+  // ?new=1, a new rule aimed at that device with &device= and &purpose=. Closing it takes the
+  // words out of the address, so that going back does not open it again.
+  const search = new URLSearchParams(loc.search);
+  const aim = { device: Number(search.get("device")) || 0, purpose: search.get("purpose") === "bmc" ? ("bmc" as const) : ("ssh" as const) };
+  useEffect(() => {
+    if (admin && search.get("new") === "1" && part !== "keys") setAdding(part);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loc.search, part]);
+  const added = () => {
+    setAdding(null);
+    if (loc.search) nav(loc.pathname, { replace: true });
+  };
 
   const creds = useQuery({ queryKey: ["credentials"], queryFn: () => call(api.GET("/credentials")) });
   const rules = useQuery({ queryKey: ["credential-rules"], queryFn: () => call(api.GET("/credential-rules")) });
@@ -78,8 +92,11 @@ export default function Access({ me }: { me: S["Me"] }) {
       />
       <Routes>
         <Route index element={<Navigate to="credentials" replace />} />
-        <Route path="credentials" element={<Credentials me={me} list={creds} adding={adding === "credentials"} onAdded={() => setAdding(null)} onAdd={() => setAdding("credentials")} />} />
-        <Route path="rules" element={<Rules me={me} list={rules} creds={creds.data?.items ?? []} adding={adding === "rules"} onAdded={() => setAdding(null)} onAdd={() => setAdding("rules")} />} />
+        <Route path="credentials" element={<Credentials me={me} list={creds} adding={adding === "credentials"} onAdded={added} onAdd={() => setAdding("credentials")} />} />
+        <Route
+          path="rules"
+          element={<Rules me={me} list={rules} creds={creds.data?.items ?? []} adding={adding === "rules"} aim={aim.device ? aim : undefined} onAdded={added} onAdd={() => setAdding("rules")} />}
+        />
         <Route path="paths" element={<Paths me={me} list={paths} creds={creds.data?.items ?? []} adding={adding === "paths"} onAdded={() => setAdding(null)} onAdd={() => setAdding("paths")} />} />
         <Route path="keys" element={<Keys me={me} hostKeys={hostKeys} pins={pins} />} />
         <Route path="*" element={<Navigate to="/access/credentials" replace />} />

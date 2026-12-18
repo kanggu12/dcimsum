@@ -17,6 +17,7 @@ import { ago, formatTime, useT } from "../i18n";
 import { bytes, lastSeen } from "../lib/format";
 import { pastEnd } from "../lib/route";
 import { useNavigateHere } from "../components/Leave";
+import { useErrorText } from "./device/parts";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 const kinds = ["server", "switch", "storage", "pdu", "patch_panel", "other"] as const;
@@ -26,6 +27,7 @@ const PAGE = 50;
 
 export function Devices({ me }: { me: S["Me"] }) {
   const { t } = useT();
+  const errorText = useErrorText();
   // Where it goes once a save or delete is answered: nowhere if the person left meanwhile.
   const nav = useNavigateHere();
   const qc = useQueryClient();
@@ -392,8 +394,11 @@ export function Devices({ me }: { me: S["Me"] }) {
                         ) : d.collect_enabled === false ? (
                           <span className="text-ink-3">{t("devices.not_collected")}</span>
                         ) : seen.failed ? (
-                          <span className="text-bad" title={seen.error}>
+                          // The reason in words beside it, smaller: a list of failures that
+                          // all say "Failed" sends someone into each to learn which is which.
+                          <span className="text-bad">
                             {t("devices.failed")}
+                            {seen.error && <span className="text-[12px]">: {errorText(seen.error)}</span>}
                           </span>
                         ) : seen.at ? (
                           <span className="text-ink-2" title={seen.at}>
@@ -547,12 +552,14 @@ function QuickLook({ device, me, onClose, onOpen }: { device: S["Device"]; me: S
   );
 }
 
+// CollectedAt is when a way of collecting last ran, and why it failed in words when it did.
 function CollectedAt({ at, outcome, error }: { at: string; outcome: string; error: string }) {
   const ctx = useT();
+  const errorText = useErrorText();
   return (
-    <span className={outcome === "failed" ? "text-bad" : ""} title={error || undefined}>
+    <span className={outcome === "failed" ? (error === "reach_unconfirmed" ? "text-warn" : "text-bad") : ""}>
       {formatTime(ctx, at)}
-      {outcome === "failed" && error ? ` (${error})` : ""}
+      {outcome === "failed" && error ? `, ${errorText(error)}` : ""}
     </span>
   );
 }

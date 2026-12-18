@@ -17,11 +17,16 @@ const purposes = ["ssh", "bmc", "snmp"] as const;
 const matches = ["all", "role", "tag", "room", "name_glob", "cidr"] as const;
 type Rule = S["CredentialRule"];
 
+// Aim is a device a new rule is for, from a link on its page: the rule starts as the pattern of
+// its name alone, for the way of collecting that had no credential.
+export type Aim = { device: number; purpose: "ssh" | "bmc" };
+
 export function Rules({
   me,
   list,
   creds,
   adding,
+  aim,
   onAdd,
   onAdded,
 }: {
@@ -29,6 +34,7 @@ export function Rules({
   list: ListQ<Rule>;
   creds: S["Credential"][];
   adding: boolean;
+  aim?: Aim;
   onAdd: () => void;
   onAdded: () => void;
 }) {
@@ -36,6 +42,11 @@ export function Rules({
   const [editing, setEditing] = useState<Rule | null>(null);
   const admin = can(me, "admin");
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
+  const aimed = useQuery({
+    queryKey: ["device", aim?.device ?? 0],
+    queryFn: () => call(api.GET("/devices/{id}", { params: { path: { id: aim!.device } } })),
+    enabled: adding && !!aim,
+  });
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
   const names = {
     role: new Map((roles.data?.items ?? []).map((r) => [String(r.id), r.name])),
@@ -95,9 +106,11 @@ export function Rules({
           )}
         </div>
       </div>
-      {(adding || editing) && (
+      {/* A new rule for a device waits for the device's name, so that it opens filled in. */}
+      {(editing || (adding && (!aim || !aimed.isPending))) && (
         <RuleForm
           rule={editing ?? undefined}
+          aim={!editing && aim && aimed.data ? { purpose: aim.purpose, name: aimed.data.name } : undefined}
           creds={creds}
           roles={roles.data?.items ?? []}
           rooms={rooms.data?.items ?? []}
@@ -131,11 +144,38 @@ type In = S["CredentialRuleInput"];
 // ruleShape is what the form holds of a rule, or of a new one.
 const ruleShape = (rule?: Rule): In => ({ purpose: rule?.purpose ?? "ssh", match: rule?.match ?? "all", value: rule?.value ?? "", credential_id: rule?.credential_id ?? 0, priority: rule?.priority ?? 0 });
 
-function RuleForm({ rule, creds, roles, rooms, onClose }: { rule?: Rule; creds: S["Credential"][]; roles: S["DeviceRole"][]; rooms: S["Room"][]; onClose: () => void }) {
+// globQuote writes a name as a pattern that matches only it: the server's patterns give * ? [
+// and \ a meaning, and a backslash before each takes it away.
+const globQuote = (name: string) => name.replace(/[*?[\\]/g, "\\$&");
+
+function RuleForm({
+  rule,
+  aim,
+  creds,
+  roles,
+  rooms,
+  onClose,
+}: {
+  rule?: Rule;
+  aim?: { purpose: "ssh" | "bmc"; name: string };
+  creds: S["Credential"][];
+  roles: S["DeviceRole"][];
+  rooms: S["Room"][];
+  onClose: () => void;
+}) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const start = useMemo(() => ruleShape(rule), [rule]);
+  const start = useMemo<In>(() => {
+    if (aim) {
+      // Aimed at one device: its name as the pattern, and the one credential that fits when
+      // there is only one.
+      const fit = creds.filter((c) => kindsFor[aim.purpose].includes(c.kind));
+      return { purpose: aim.purpose, match: "name_glob", value: globQuote(aim.name), credential_id: fit.length === 1 ? fit[0]!.id : 0, priority: 0 };
+    }
+    return ruleShape(rule);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rule]);
   const [f, setF] = useState<In>(start);
   const [deleting, setDeleting] = useState(false);
   const set = <K extends keyof In>(k: K, v: In[K]) => setF((x) => ({ ...x, [k]: v }));
