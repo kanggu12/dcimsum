@@ -90,6 +90,7 @@ function FormSheet({
   onSave,
   onKeepMine,
   onTakeTheirs,
+  onDropConflict,
   onClose,
   onDelete,
   children,
@@ -105,6 +106,8 @@ function FormSheet({
   onSave: () => void;
   onKeepMine: () => void;
   onTakeTheirs: () => void;
+  // onDropConflict closes the question and leaves the form as it is, as Escape does.
+  onDropConflict: () => void;
   onClose: () => void;
   onDelete?: () => void;
   children: ReactNode;
@@ -173,7 +176,9 @@ function FormSheet({
       {conflict && (
         <Dialog
           title={t("conflict.title")}
-          onClose={onTakeTheirs}
+          // Escape or a click beside it only closes the question: taking the newer version threw
+          // away what was typed, on a key that means "not now".
+          onClose={onDropConflict}
           actions={
             <>
               <button className="btn" onClick={onTakeTheirs}>
@@ -290,6 +295,7 @@ export function SiteForm({ me, site, onClose, onSaved }: { me: S["Me"]; site?: S
           qc.invalidateQueries({ queryKey: ["sites"] });
           onClose();
         }}
+        onDropConflict={() => s.setConflict(false)}
         onClose={onClose}
         onDelete={site && can(me, "admin") ? () => setDeleting(true) : undefined}
       >
@@ -410,6 +416,7 @@ export function RoomForm({
           if (room) qc.invalidateQueries({ queryKey: ["room", room.id] });
           onClose();
         }}
+        onDropConflict={() => s.setConflict(false)}
         onClose={onClose}
         onDelete={room && can(me, "admin") ? () => setDeleting(true) : undefined}
       >
@@ -560,6 +567,7 @@ export function RackForm({
           if (rack) qc.invalidateQueries({ queryKey: ["rack", rack.id] });
           onClose();
         }}
+        onDropConflict={() => s.setConflict(false)}
         onClose={onClose}
         onDelete={rack && can(me, "operator") ? () => setDeleting(true) : undefined}
       >
@@ -694,6 +702,7 @@ export function ObjectForm({
         qc.invalidateQueries({ queryKey: ["room-objects"] });
         onClose();
       }}
+      onDropConflict={() => s.setConflict(false)}
       onClose={onClose}
       onDelete={object ? onDelete : undefined}
     >
