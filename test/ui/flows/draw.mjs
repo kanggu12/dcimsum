@@ -207,6 +207,19 @@ export default async function (t) {
     await t.check("draw: a row is put down on free floor without a drag", r.length === before + 3 && apart, `${before} -> ${r.length}`);
   });
 
+  await t.step("Escape puts back what is held", async () => {
+    await page.keyboard.press("Escape");
+    const b = (await racks()).find((x) => x.name === "B05");
+    await page.mouse.move(...(await at(b.x_mm + 300, b.y_mm + 600)));
+    await page.mouse.down();
+    await page.mouse.move(...(await at(b.x_mm + 4300, b.y_mm + 3600)), { steps: 6 });
+    await page.keyboard.press("Escape");
+    await page.mouse.move(...(await at(b.x_mm + 4600, b.y_mm + 3600)), { steps: 3 });
+    await page.mouse.up();
+    await sleep(120);
+    await t.check("draw: Escape while moving a rack leaves it where it was", (await page.getByText(/not saved/).count()) === 0);
+  });
+
   await t.step("left behind and gone on with", async () => {
     await page.keyboard.press("5");
     await press(12300, 9900);

@@ -906,7 +906,13 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       if (p?.code === "version_conflict" && Array.isArray(p.current)) setConflicts(p.current as Conflict[]);
       // Someone else took the name meanwhile: which one it is, of all those in the drawing.
       else if (p?.code === "taken" && p.blockers?.[0]) toast(t("plan.name_taken", { name: p.blockers[0].name }), "bad");
-      else toast(problem(e), "bad");
+      else if (p?.code === "not_found") {
+        // Someone else deleted a thing changed here, and the page has not heard of it yet: read
+        // again, the change of it goes with it (prune).
+        qc.invalidateQueries({ queryKey: ["racks", { room: roomId }] });
+        qc.invalidateQueries({ queryKey: ["room-objects", roomId] });
+        toast(t("plan.gone"), "bad");
+      } else toast(problem(e), "bad");
       return false;
     } finally {
       setSaving(false);
@@ -1021,9 +1027,13 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       if (!mod && k === "v") return changeView(in3d ? "2d" : "3d");
       if (k === "escape") {
         // One step back at a time: what is being drawn, the tool, then the pick.
-        if (gesture.current?.kind === "draw" || gesture.current?.kind === "tape") {
+        const g = gesture.current?.kind;
+        if (g === "draw" || g === "tape" || g === "move" || g === "size") {
           gesture.current = null;
           setPen(null);
+          setPreview(null);
+          setSized(null);
+          setGuides([]);
           return setTape(null);
         }
         if (drawing) return take("select");
