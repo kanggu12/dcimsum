@@ -154,3 +154,27 @@ func TestAnswersAreCompressed(t *testing.T) {
 		t.Fatal("no event within 5 s: the stream is held back")
 	}
 }
+
+// TestTakesGzip: the names of Accept-Encoding in any case, q=0 as a refusal, and gzip named
+// outright over *.
+func TestTakesGzip(t *testing.T) {
+	for header, want := range map[string]bool{
+		"":                false,
+		"identity":        false,
+		"gzip":            true,
+		"GZIP":            true,
+		"x-gzip":          true,
+		"br, gzip;q=0.5":  true,
+		"gzip;q=0":        false,
+		"gzip; Q=0.0":     false,
+		"*":               true,
+		"*;q=0, gzip":     true,
+		"gzip;q=0, *":     false,
+		"deflate, *;q=0":  false,
+		"br;q=1, *;q=0.1": true,
+	} {
+		if got := takesGzip(header); got != want {
+			t.Errorf("takesGzip(%q) = %v, want %v", header, got, want)
+		}
+	}
+}

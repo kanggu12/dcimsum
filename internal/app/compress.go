@@ -52,22 +52,36 @@ func compress(next http.Handler) http.Handler {
 	})
 }
 
-// takesGzip says whether an Accept-Encoding header takes gzip: named, or *, and not with q=0.
+// takesGzip says whether an Accept-Encoding header takes gzip. Names are matched in any case; a
+// q of 0 refuses. gzip named outright counts over *, so that "*;q=0, gzip" takes it and
+// "gzip;q=0, *" does not.
 func takesGzip(header string) bool {
+	gzip, star := -1.0, -1.0 // -1: not named
 	for _, part := range strings.Split(header, ",") {
 		name, params, _ := strings.Cut(strings.TrimSpace(part), ";")
-		if name = strings.TrimSpace(name); name != "gzip" && name != "*" {
+		name = strings.ToLower(strings.TrimSpace(name))
+		if name != "gzip" && name != "x-gzip" && name != "*" {
 			continue
 		}
-		q := strings.TrimSpace(params)
-		if v, ok := strings.CutPrefix(q, "q="); ok {
-			if f, err := strconv.ParseFloat(v, 64); err == nil && f == 0 {
-				return false
+		q := 1.0
+		for _, p := range strings.Split(params, ";") {
+			k, v, _ := strings.Cut(strings.TrimSpace(p), "=")
+			if strings.EqualFold(strings.TrimSpace(k), "q") {
+				if f, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil {
+					q = f
+				}
 			}
 		}
-		return true
+		if name == "*" {
+			star = max(star, q)
+		} else {
+			gzip = max(gzip, q)
+		}
 	}
-	return false
+	if gzip >= 0 {
+		return gzip > 0
+	}
+	return star > 0
 }
 
 // gzipWriter compresses an answer once its headers say it is worth it. The choice is made when
