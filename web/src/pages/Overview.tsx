@@ -25,6 +25,11 @@ export function Overview({ me }: { me: S["Me"] }) {
   const { t } = useT();
   const o = useQuery({ queryKey: ["overview"], queryFn: () => call(api.GET("/overview")) });
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
+  // Every rack, for the fullest ones and each room's fill: one list, already kept for the plan.
+  const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) });
+  // What is left of the example data, which only an admin can see (and remove).
+  const admin = can(me, "admin");
+  const example = useQuery({ queryKey: ["example"], queryFn: () => call(api.GET("/example")), enabled: admin, retry: false });
   if (o.error) return <ErrorNote error={o.error} retry={() => o.refetch()} />;
   const d = o.data;
   if (!d) return null;
@@ -63,9 +68,38 @@ export function Overview({ me }: { me: S["Me"] }) {
     ] as [number, string, string][]
   ).filter(([n]) => n > 0);
 
+  const rackList = racks.data?.items ?? [];
+  const fullest = rackList
+    .filter((r) => r.height_u > 0 && r.used_u > 0)
+    .sort((a, b) => b.used_u / b.height_u - a.used_u / a.height_u || a.name.localeCompare(b.name, undefined, { numeric: true }))
+    .slice(0, 5);
+  const roomUnits = new Map<number, { used: number; total: number }>();
+  for (const r of rackList) {
+    const u = roomUnits.get(r.room_id) ?? { used: 0, total: 0 };
+    roomUnits.set(r.room_id, { used: u.used + r.used_u, total: u.total + r.height_u });
+  }
+  // The example data is removed from the import page; the head says it is there and leads to it.
+  const hasExample = Object.keys(example.data?.counts ?? {}).length > 0;
+
   return (
     <>
-      <PageHead title={t("overview.title")} />
+      <PageHead
+        title={t("overview.title")}
+        facts={
+          hasExample && (
+            // The words wrap under themselves on a phone, not under the dot.
+            <span className="flex items-start gap-2">
+              <span className="dot dot-info mt-[6px]" />
+              <span>
+                {t("overview.example")}{" "}
+                <Link to="/import" className="whitespace-nowrap underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
+                  {t("overview.example.remove")}
+                </Link>
+              </span>
+            </span>
+          )
+        }
+      />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <section className="panel md:col-span-2 xl:col-span-3">
           <h2 className="px-5 pt-4 pb-2">{t("overview.attention")}</h2>
@@ -91,90 +125,114 @@ export function Overview({ me }: { me: S["Me"] }) {
           )}
         </section>
 
-        <Tile title={t("overview.devices")} to="/devices" figure={d.devices}>
-          <Segments
-            total={d.devices}
-            parts={statuses.map((s) => ({ key: s, value: d.by_status[s] ?? 0, label: t(`status.${s}`), className: fill[s]! }))}
-          />
-          {/* One column on a phone: two did not hold a long status and its count. */}
-          <ul className="mt-3 grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
-            {statuses.map((s) => (
-              <li key={s}>
-                <Link to={`/devices?status=${s}`} className="flex items-center gap-2 hover:text-ink">
-                  <StatusDot status={s} />
-                  <span className="flex-1 text-ink-2">{t(`status.${s}`)}</span>
-                  <span className="mono">{d.by_status[s] ?? 0}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Tile>
-
-        <Tile title={t("overview.space")} to="/plan" figure={d.units_total ? `${Math.round((100 * d.units_used) / d.units_total)}%` : "0%"}>
-          <Segments
-            total={d.units_total}
-            parts={[{ key: "used", value: d.units_used, label: t("overview.units", { used: d.units_used, total: d.units_total }), className: "bg-[var(--ink-2)]" }]}
-          />
-          <ul className="mt-3 flex flex-col gap-1.5 text-ink-2">
-            <li>{t("overview.units", { used: d.units_used, total: d.units_total })}</li>
-            <li>{t("overview.racks", { n: d.racks })}</li>
-            {d.unplaced > 0 && (
-              <li>
-                <Link to="/devices?unplaced=1" className="underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
-                  {t("overview.unplaced", { n: d.unplaced })}
-                </Link>
-              </li>
-            )}
-          </ul>
-        </Tile>
-
-        <Tile
-          title={t("overview.power")}
-          to="/devices?power=off"
-          figure={
-            <>
-              {d.power.on ?? 0}
-              <span className="ml-1.5 text-[15px] font-normal text-ink-3">/ {d.devices}</span>
-            </>
-          }
-          className="md:col-span-2 xl:col-span-1"
-        >
-          <Segments
-            total={d.devices}
-            parts={[
-              { key: "on", value: d.power.on ?? 0, label: t("power.on"), className: "bg-[var(--ok-dot)]" },
-              { key: "off", value: d.power.off ?? 0, label: t("power.off"), className: "bg-[var(--ink-3)]" },
-              { key: "unknown", value: d.power.unknown ?? 0, label: t("power.unknown"), className: "bg-[var(--line-2)]" },
-            ]}
-          />
-          {/* One column on a phone, as the status legend: three did not hold "Unknown" and
-              its count. */}
-          <ul className="mt-3 grid gap-x-4 gap-y-1.5 sm:grid-cols-3">
-            {(["on", "off", "unknown"] as const).map((p) => (
-              <li key={p}>
-                <Link to={`/devices?power=${p}`} className="flex items-center gap-2 text-ink-2 hover:text-ink">
-                  <span className="flex-1">{t(`power.${p}`)}</span>
-                  <span className="mono text-ink">{d.power[p] ?? 0}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-4 border-t border-line pt-3">
-            <div className="mb-1.5 text-ink-3">{t("overview.by_kind")}</div>
-            <ul className="grid grid-cols-2 gap-x-4 gap-y-1">
-              {kinds
-                .filter((k) => (d.by_kind[k] ?? 0) > 0)
-                .map((k) => (
-                  <li key={k}>
-                    <Link to={`/devices?kind=${k}`} className="flex items-center text-ink-2 hover:text-ink">
-                      <span className="flex-1">{t(`kind.${k}`)}</span>
-                      <span className="mono text-ink">{d.by_kind[k]}</span>
+        {/* Two tiles, each a whole: the devices by status, power and kind, and the rack space
+            with the racks nearest full. Three tiles left the power tile holding the kinds to
+            fill it, and the other two some 90 px short of it. */}
+        <div className="grid gap-4 md:col-span-2 md:grid-cols-2 xl:col-span-3">
+          <Tile title={t("overview.devices")} to="/devices" figure={d.devices}>
+            <Segments
+              total={d.devices}
+              parts={statuses.map((s) => ({ key: s, value: d.by_status[s] ?? 0, label: t(`status.${s}`), className: fill[s]! }))}
+            />
+            {/* One column on a phone: two did not hold a long status and its count. Three on a
+                wide screen, where the tile is half the page. */}
+            <ul className={`mt-3 ${legend}`}>
+              {statuses.map((s) => (
+                <li key={s}>
+                  <Link to={`/devices?status=${s}`} className="flex items-center gap-2 hover:text-ink">
+                    <StatusDot status={s} />
+                    <span className="flex-1 text-ink-2">{t(`status.${s}`)}</span>
+                    <span className="mono">{d.by_status[s] ?? 0}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <Part title={t("overview.power")} to="/devices?power=off">
+              <Segments
+                total={d.devices}
+                parts={[
+                  { key: "on", value: d.power.on ?? 0, label: t("power.on"), className: "bg-[var(--ok-dot)]" },
+                  { key: "off", value: d.power.off ?? 0, label: t("power.off"), className: "bg-[var(--ink-3)]" },
+                  { key: "unknown", value: d.power.unknown ?? 0, label: t("power.unknown"), className: "bg-[var(--line-2)]" },
+                ]}
+              />
+              {/* One column on a phone, as the status legend: three did not hold "Unknown"
+                  and its count. */}
+              <ul className="mt-3 grid gap-x-4 gap-y-1.5 sm:grid-cols-3">
+                {(["on", "off", "unknown"] as const).map((p) => (
+                  <li key={p}>
+                    <Link to={`/devices?power=${p}`} className="flex items-center gap-2 text-ink-2 hover:text-ink">
+                      <span className="flex-1">{t(`power.${p}`)}</span>
+                      <span className="mono text-ink">{d.power[p] ?? 0}</span>
                     </Link>
                   </li>
                 ))}
+              </ul>
+            </Part>
+            {d.devices > 0 && (
+              <Part title={t("overview.by_kind")}>
+                <ul className={legend}>
+                  {kinds
+                    .filter((k) => (d.by_kind[k] ?? 0) > 0)
+                    .map((k) => (
+                      <li key={k}>
+                        <Link to={`/devices?kind=${k}`} className="flex items-center text-ink-2 hover:text-ink">
+                          <span className="flex-1">{t(`kind.${k}`)}</span>
+                          <span className="mono text-ink">{d.by_kind[k]}</span>
+                        </Link>
+                      </li>
+                    ))}
+                </ul>
+              </Part>
+            )}
+          </Tile>
+
+          <Tile title={t("overview.space")} to="/plan" figure={d.units_total ? `${Math.round((100 * d.units_used) / d.units_total)}%` : "-"}>
+            {/* With no rack there is no space to measure: a sentence, not "0%" over an empty
+                bar and "0 of 0 units". */}
+            {d.units_total > 0 && (
+              <Segments
+                total={d.units_total}
+                parts={[{ key: "used", value: d.units_used, label: t("overview.units", { used: d.units_used, total: d.units_total }), className: "bg-[var(--ink-2)]" }]}
+              />
+            )}
+            <ul className={`flex flex-col gap-1.5 text-ink-2 ${d.units_total > 0 ? "mt-3" : ""}`}>
+              {d.units_total > 0 ? (
+                <>
+                  <li>{t("overview.units", { used: d.units_used, total: d.units_total })}</li>
+                  <li>{t("overview.racks", { n: d.racks })}</li>
+                </>
+              ) : (
+                <li>{t("overview.no_racks")}</li>
+              )}
+              {d.unplaced > 0 && (
+                <li>
+                  <Link to="/devices?unplaced=1" className="underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
+                    {t("overview.unplaced", { n: d.unplaced })}
+                  </Link>
+                </li>
+              )}
             </ul>
-          </div>
-        </Tile>
+            {/* Where the room is running out: the five racks with the most of their units
+                taken, each a link to its rack. Five rows bring the tile level with the
+                devices tile beside it. */}
+            {fullest.length > 0 && (
+              <Part title={t("overview.fullest")}>
+                <ul className="grid grid-cols-[auto_minmax(48px,1fr)_auto] items-center gap-x-3 gap-y-1.5">
+                  {fullest.map((r) => (
+                    <li key={r.id} className="contents">
+                      <Link to={`/racks/${r.id}`} className="col-span-3 grid grid-cols-subgrid items-center text-ink-2 hover:text-ink">
+                        <span className="mono text-ink">{r.name}</span>
+                        <Fill used={r.used_u} total={r.height_u} />
+                        <span className="mono text-right">{t("rack.units", { used: r.used_u, total: r.height_u })}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </Part>
+            )}
+          </Tile>
+        </div>
 
         <section className="panel md:col-span-2 xl:col-span-3">
           <h2 className="px-5 pt-4 pb-2">{t("overview.rooms")}</h2>
@@ -182,20 +240,29 @@ export function Overview({ me }: { me: S["Me"] }) {
             <p className="px-5 pb-4 text-ink-2">{t("overview.no_rooms")}</p>
           ) : (
             // As many columns as there are rooms, up to three: one room is a row across the
-            // pane, not a third of a row. Rows of one line, as tall as the rows above.
+            // pane, not a third of a row. Rows of one line, as tall as the rows above. The
+            // middle of a row is the room's fill, so that on a wide screen the name and the
+            // count are not two words a pane apart.
             <ul className={`grid gap-px ${cols(rooms.data?.items.length ?? 0)}`}>
-              {(rooms.data?.items ?? []).map((r) => (
-                <li key={r.id}>
-                  <Link to={`/plan/${r.id}`} className="group flex h-[52px] items-center gap-3 px-5 hover:bg-[var(--hover)]">
-                    <span className="min-w-0 flex-1 truncate">
-                      <span className="font-medium">{r.name}</span>
-                      <span className="ml-2 text-ink-3">{r.site_name}</span>
-                    </span>
-                    <span className="text-ink-2">{t("overview.room_racks", { n: r.racks })}</span>
-                    <ChevronRight size={15} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
-                  </Link>
-                </li>
-              ))}
+              {(rooms.data?.items ?? []).map((r) => {
+                const u = roomUnits.get(r.id) ?? { used: 0, total: 0 };
+                return (
+                  <li key={r.id}>
+                    <Link to={`/plan/${r.id}`} className="group flex h-[52px] items-center gap-3 px-5 hover:bg-[var(--hover)]">
+                      <span className="max-w-[45%] min-w-0 truncate">
+                        <span className="font-medium">{r.name}</span>
+                        <span className="ml-2 text-ink-3">{r.site_name}</span>
+                      </span>
+                      {/* On a phone the bar gives its room to the name and the count; the
+                          percentage after them still says how full. */}
+                      <span className="flex flex-1 items-center sm:min-w-[48px]">{u.total > 0 && <span className="hidden w-full sm:block"><Fill used={u.used} total={u.total} /></span>}</span>
+                      <span className="whitespace-nowrap text-ink-2">{t("overview.room_racks", { n: r.racks })}</span>
+                      {u.total > 0 && <span className="mono w-10 text-right text-ink-3">{Math.round((100 * u.used) / u.total)}%</span>}
+                      <ChevronRight size={15} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
@@ -206,6 +273,38 @@ export function Overview({ me }: { me: S["Me"] }) {
 
 // cols is the grid of a list of n rooms: no more columns than rooms.
 const cols = (n: number) => (n >= 3 ? "sm:grid-cols-2 xl:grid-cols-3" : n === 2 ? "sm:grid-cols-2" : "");
+
+// legend is the grid of a tile's list of names and counts: one column on a phone, two, and three
+// on a wide screen where a tile is half the page.
+const legend = "grid gap-x-4 gap-y-1.5 sm:grid-cols-2 xl:grid-cols-3";
+
+// Part is a second breakdown in a tile: a line over it, its name (a link when it has a list of
+// its own), and what it holds. 12 px between the line and the name, as between any two parts.
+function Part({ title, to, children }: { title: string; to?: string; children: ReactNode }) {
+  return (
+    <div className="mt-4 border-t border-line pt-3">
+      {to ? (
+        <Link to={to} className="group mb-1.5 flex w-fit items-center gap-1 text-ink-3 hover:text-ink">
+          {title}
+          <ChevronRight size={13} className="transition-transform duration-150 group-hover:translate-x-0.5" />
+        </Link>
+      ) : (
+        <div className="mb-1.5 text-ink-3">{title}</div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+// Fill is the units taken of a rack or a room, a 4 px bar; amber from 90%, as on the plan.
+function Fill({ used, total }: { used: number; total: number }) {
+  const pct = total ? Math.round((100 * used) / total) : 0;
+  return (
+    <span data-drawing className="block h-1 w-full overflow-hidden rounded-xs bg-[var(--hover)]" aria-hidden="true">
+      <span className={`block h-full origin-left [animation:grow_500ms_ease-out] ${pct >= 90 ? "bg-[var(--warn-dot)]" : "bg-[var(--ink-2)]"}`} style={{ width: `${pct}%` }} />
+    </span>
+  );
+}
 
 // Tile is one count with its breakdown: the name, the number, then what it is made of.
 function Tile({ title, figure, to, children, className = "" }: { title: string; figure: ReactNode; to: string; children: ReactNode; className?: string }) {

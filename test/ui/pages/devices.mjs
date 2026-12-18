@@ -2,7 +2,16 @@
 export async function run({ page, base, width, ko, shot }) {
   await page.goto(base + "/");
   await page.locator("main h1").waitFor();
+  // The racks nearest full come from a list of their own: the picture waits for it.
+  await page.getByText(ko ? "가장 찬 랙" : "Fullest racks").waitFor();
   await shot("overview", true);
+  // With the example data in, the head says so and leads to where it is removed.
+  const example = "**/api/v1/example";
+  await page.route(example, (r) => r.fulfill({ json: { applied: false, counts: { device: { created: 0, deleted: 40, skipped: 0, updated: 0 } }, problems: [] } }));
+  await page.goto(base + "/");
+  await page.getByText(ko ? "예시 데이터가 들어 있습니다." : "This dcimsum holds the example data.").waitFor();
+  await shot("overview-example");
+  await page.unroute(example);
   await page.goto(base + "/devices");
   await page.locator("table tbody tr").first().waitFor();
   await shot("devices");
