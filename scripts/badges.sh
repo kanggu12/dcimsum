@@ -28,8 +28,8 @@ badge() {
   mv "$tmp" "$dir/$1.svg"
 }
 
-# The release in the green of a device that is fine, as the lights of the logo; the rest grey.
-badge release "release-v$version-20a04e"
+# The release in the blue of the logo's lid, the rest grey.
+badge release "release-v$version-2a7aa4"
 badge license "license-MIT-555"
 badge runs-on "runs%20on-Linux%2C%20macOS%20and%20Windows-555"
 
