@@ -115,15 +115,16 @@ export function Overview({ me }: { me: S["Me"] }) {
               {t("overview.calm")}
             </p>
           )}
-          {/* Before the first collection: grey, with the way to give dcimsum its credentials. The
-              button's foot stands as far from the pane's as the heading's capitals from its top. */}
+          {/* Before the first collection: grey, with the way to give dcimsum its credentials, for
+              an admin, who alone can. The button's foot stands as far from the pane's as the
+              heading's capitals from its top. */}
           {nothingSeen && (
             <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-5 ${attention.length ? "pb-2" : "pb-[15px]"}`}>
               <span className="flex min-w-0 flex-[1_1_auto] items-center gap-2.5 text-ink-2">
                 <span className="dot" />
                 {t("overview.nothing_seen")}
               </span>
-              {can(me, "operator") && (
+              {admin && (
                 <Link to="/access" className="btn">
                   {t("detail.state.access")}
                 </Link>

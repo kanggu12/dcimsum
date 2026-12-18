@@ -108,15 +108,16 @@ const accessClasses = new Set(["auth", "not_configured", "permission", "host_key
 // useFixLink is where a failure of a way of collecting is put right, as a link, for the people
 // who can do it there: a missing credential opens the new rule already aimed at this device (or
 // the new credential, when there is none of the kind yet), a changed key the page of keys, a
-// refused sign-in the credentials.
+// refused sign-in the credentials. Only an admin changes those pages; an operator reads them,
+// and was sent there to put right what they cannot.
 function useFixLink(cls: string, source: "ssh" | "bmc") {
   const { t } = useT();
-  const { device: d, me, operator } = useDevice();
+  const { device: d, me } = useDevice();
   const admin = can(me, "admin");
   const creds = useQuery({ queryKey: ["credentials"], queryFn: () => call(api.GET("/credentials")), enabled: admin && cls === "not_configured" });
-  if (!operator || !accessClasses.has(cls)) return null;
+  if (!admin || !accessClasses.has(cls)) return null;
   if (cls === "not_configured") {
-    if (!admin || !creds.data) return null;
+    if (!creds.data) return null;
     const any = creds.data.items.some((c) => kindsFor[source].includes(c.kind));
     return any
       ? { to: `/access/rules?new=1&device=${d.id}&purpose=${source}`, label: t("access.add.rules") }
@@ -223,7 +224,7 @@ export function collectState(d: S["Device"], source: "ssh" | "bmc" | "any"): Col
 // the button, and the panel the reasons.
 export function CollectState({ source, runs, compact }: { source: "ssh" | "bmc" | "any"; runs?: S["Run"][]; compact?: boolean }) {
   const { t } = useT();
-  const { device: d, operator, collect, collecting, collectOff, edit, enableCollect } = useDevice();
+  const { device: d, me, operator, collect, collecting, collectOff, edit, enableCollect } = useDevice();
   const errorText = useErrorText();
   const state = collectState(d, source);
   const run = source === "any" ? lastRun(runs, "ssh") ?? lastRun(runs, "bmc") : lastRun(runs, source);
@@ -239,7 +240,8 @@ export function CollectState({ source, runs, compact }: { source: "ssh" | "bmc" 
       <RefreshCw size={14} /> {collecting ? t("detail.collecting") : t("detail.collect")}
     </button>
   );
-  const accessLink = operator && (
+  // The access pages are an admin's to change (useFixLink).
+  const accessLink = can(me, "admin") && (
     <Link key="access" to="/access" className="btn btn-quiet">
       {t("detail.state.access")}
     </Link>

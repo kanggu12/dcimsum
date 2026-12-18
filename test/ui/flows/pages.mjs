@@ -1,8 +1,9 @@
 // Pages opened from an address: a page past the end of the list, ids that are not there or are
 // not ids at all, and the list's search after the menu link. The job list a page at a time and
-// its links, and a head button that is there only once its list is read.
+// its links, a head button that is there only once its list is read, and the links to the
+// access pages, which only an admin can change.
 import { DatabaseSync } from "node:sqlite";
-import { device, place, sleep, waitFor } from "./lib.mjs";
+import { device, place, sleep, user, waitFor } from "./lib.mjs";
 
 export default async function (t) {
   const { api } = t;
@@ -107,5 +108,39 @@ export default async function (t) {
     await sleep(2000);
     const loaded = await p.getByRole("button", { name: "Add credential" }).count();
     await t.check("access: the head's add button is not shown while the list is read", loading === 0 && loaded === 1, `while reading ${loading}, after ${loaded}`);
+  });
+
+  // The access pages are only changed by an admin: an operator is not sent there to put
+  // collection right, before the first collection or after a refused sign-in.
+  await t.step("access links", async () => {
+    await user(api, "otto", "operator");
+    const seen = { admin: {}, otto: {} };
+    const count = async (who, path, at) => {
+      const { page: p } = await t.open(who, path);
+      await p.locator("main h1").first().waitFor();
+      await sleep(800);
+      seen[who][at] = await p.getByRole("link", { name: "Set up access" }).count();
+      await p.context().close();
+    };
+    for (const who of ["admin", "otto"]) await count(who, "/", "overview");
+    // A device whose last SSH sign-in was refused, as a collection leaves it.
+    const d = await api.post("/devices", device("refused-01", { host_ip: "192.0.2.21" }));
+    const me = (await api.get("/auth/me")).user;
+    const db = new DatabaseSync(`/w/data/${t.area}/dcimsum.db`);
+    db.exec("PRAGMA busy_timeout = 10000");
+    const now = Date.now();
+    const job = Number(
+      db
+        .prepare("INSERT INTO jobs (kind, state, created_by, actor, created_at, started_at, finished_at, total, done, failed, params, summary) VALUES ('collect', 'done', ?, ?, ?, ?, ?, 1, 1, 1, '{}', '{}')")
+        .run(me.id, me.username, now, now, now + 1000).lastInsertRowid,
+    );
+    db.prepare("INSERT INTO runs (device_id, source, job_id, started_at, finished_at, outcome, error_class, error_detail, sudo_used, duration_ms) VALUES (?, 'ssh', ?, ?, ?, 'failed', 'auth', 'ssh: unable to authenticate', 0, 300)").run(d.id, job, now, now + 300);
+    db.close();
+    for (const who of ["admin", "otto"]) await count(who, `/devices/${d.id}`, "device");
+    await t.check(
+      "access: the link to set up access is an admin's, on the overview and beside a refused sign-in",
+      seen.admin.overview > 0 && seen.admin.device > 0 && seen.otto.overview === 0 && seen.otto.device === 0,
+      JSON.stringify(seen),
+    );
   });
 }

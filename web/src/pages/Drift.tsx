@@ -222,7 +222,8 @@ export default function Drift({ me }: { me: S["Me"] }) {
                 )
               }
               action={
-                !filtered && nothingSeen && operator ? (
+                // The access pages are an admin's to change.
+                !filtered && nothingSeen && admin ? (
                   <Link to="/access" className="btn">
                     {t("detail.state.access")}
                   </Link>
