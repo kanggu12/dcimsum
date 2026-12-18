@@ -329,7 +329,15 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
                       </td>
                       <td className="num tabular-nums">{r.duration_ms != null ? duration(locale, r.duration_ms / 1000) : ""}</td>
                       <td className="max-w-[480px] truncate" title={r.error_detail || undefined}>
-                        {r.error_class && <span className={r.outcome === "failed" ? "text-bad" : "text-ink-2"}>{errorText(r.error_class)}</span>}
+                        {r.error_class === "reach_unconfirmed" ? (
+                          // The device's page says who changed the connection, and an admin
+                          // confirms it there.
+                          <Link to={`/devices/${r.device_id}`} className="text-bad underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
+                            {errorText(r.error_class)}
+                          </Link>
+                        ) : (
+                          r.error_class && <span className={r.outcome === "failed" ? "text-bad" : "text-ink-2"}>{errorText(r.error_class)}</span>
+                        )}
                         {r.error_detail && <span className="mono ml-2 text-ink-3">{r.error_detail}</span>}
                       </td>
                     </tr>
