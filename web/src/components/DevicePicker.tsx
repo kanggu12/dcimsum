@@ -9,6 +9,7 @@ import { api, call } from "../api/client";
 import { useT } from "../i18n";
 import { StatusDot } from "./Bits";
 import { useDebounced } from "./Fields";
+import { useListPlace } from "./listPlace";
 
 export function DevicePicker({
   id,
@@ -37,7 +38,6 @@ export function DevicePicker({
   const q = useDebounced(text.trim(), 150);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ left: 0, top: 0, width: 0, up: false });
 
   const known = useQuery({
     queryKey: ["device", value],
@@ -57,30 +57,13 @@ export function DevicePicker({
   const settled = text.trim() === q && found.data !== undefined && !found.isPlaceholderData;
   const [waiting, setWaiting] = useState(false);
 
+  const pos = useListPlace(open, setOpen, button, list, 300);
   useLayoutEffect(() => {
-    if (!open || !button.current) return;
-    const r = button.current.getBoundingClientRect();
-    // The list opens upwards when there is no room under the field.
-    const up = window.innerHeight - r.bottom < 300 && r.top > 300;
-    setPos({ left: r.left, top: up ? r.top - 4 : r.bottom + 4, width: r.width, up });
+    if (!open) return;
     setText("");
     setActive(0);
   }, [open]);
   useEffect(() => setActive(0), [q]);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => {
-      if (!list.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const away = () => setOpen(false);
-    window.addEventListener("mousedown", close);
-    window.addEventListener("resize", away);
-    return () => {
-      window.removeEventListener("mousedown", close);
-      window.removeEventListener("resize", away);
-    };
-  }, [open]);
-
   const pick = (i: number) => {
     const d = items[i];
     if (d) onChange(d.id, d.name);

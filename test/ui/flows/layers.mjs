@@ -157,6 +157,24 @@ export default async function (t) {
     await sleep(400);
   });
 
+  // A sheet glides in for some 400 ms. A list opened in that time, by a quick hand, ends under its
+  // field as any other.
+  await t.step("a list opened while its sheet comes in", async () => {
+    const { page } = await t.open("admin", "/settings");
+    await page.locator('a[href="/settings/install"]').click();
+    const field = page.getByRole("dialog").getByLabel("Time zone");
+    // Pressed by script: a click by the test tool would wait until the sheet stands still.
+    const early = await field.evaluate((e) => {
+      const x = e.getBoundingClientRect().left;
+      e.click();
+      return x;
+    });
+    await page.getByRole("listbox").waitFor();
+    await sleep(900);
+    const [f, l] = [await field.boundingBox(), await page.getByRole("listbox").boundingBox()];
+    await t.check("a list opened while its sheet comes in stands under its field", Math.abs(f.x - l.x) < 1.5, `field ${Math.round(f.x)}, list ${Math.round(l.x)}, opened when the field was at ${Math.round(early)}`);
+  });
+
   await t.step("combo lists and Tab", async () => {
     await page.goto(t.base + "/devices");
     await page.getByRole("button", { name: "Add device" }).first().click();

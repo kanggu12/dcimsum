@@ -1,8 +1,9 @@
 // Form parts. One look for every field; the browser's own select is not used anywhere.
 import { Check, ChevronDown, Search, X } from "lucide-react";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../i18n";
+import { useListPlace } from "./listPlace";
 
 // Field is a label, the control, and a hint or an error under it.
 export function Field({
@@ -67,7 +68,7 @@ export function Combo<V extends string | number | null>({
   const [filter, setFilter] = useState("");
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ left: 0, top: 0, width: 0, up: false });
+  const pos = useListPlace(open, setOpen, button, list, 260);
   // The list's width: the button's, so that their sides run in one line. A list whose words need
   // more is wider by at least 12 px: 1 to 11 px past the button's side reads as two edges that
   // almost meet.
@@ -81,28 +82,16 @@ export function Combo<V extends string | number | null>({
     return options.filter((o) => (o.text ?? String(o.label)).toLowerCase().includes(f));
   }, [options, filter]);
 
-  // place puts the list under the button, or over it when there is no room under it; false
-  // when the button is out of sight.
-  const place = useCallback(() => {
-    if (!button.current) return false;
-    const r = button.current.getBoundingClientRect();
-    if (r.bottom < 0 || r.top > window.innerHeight || r.width === 0) return false;
-    const up = window.innerHeight - r.bottom < 260 && r.top > 260;
-    setPos({ left: r.left, top: up ? r.top - 4 : r.bottom + 4, width: r.width, up });
-    return true;
-  }, []);
-
   // When the list opens it starts at the value, with nothing typed. Only then: options are often
   // made anew on each render of the page, and a page that rendered again while the list was open
   // (a live refetch) cleared what was typed and the line the keys were on.
   useLayoutEffect(() => {
     if (!open) return;
-    place();
     setActive(Math.max(0, options.findIndex((o) => o.value === value)));
     setFilter("");
     setWidth(undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, place]);
+  }, [open]);
 
   // Measured once the list is drawn at its own width (no less than the button's).
   useLayoutEffect(() => {
@@ -110,28 +99,6 @@ export function Combo<V extends string | number | null>({
     const natural = list.current.offsetWidth;
     setWidth(natural <= pos.width ? pos.width : Math.max(natural, pos.width + 12));
   }, [open, width, pos.width]);
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => {
-      if (!list.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false);
-    };
-    // When the page or a sheet scrolls, or the window changes size, the list follows its
-    // button, and closes only once the button is out of sight. Closing on any scroll closed it
-    // when a sheet settled its scroll just after the click, and when the list scrolled itself.
-    const follow = (e: Event) => {
-      if (list.current?.contains(e.target as Node)) return;
-      if (!place()) setOpen(false);
-    };
-    window.addEventListener("mousedown", close);
-    window.addEventListener("resize", follow);
-    window.addEventListener("scroll", follow, true);
-    return () => {
-      window.removeEventListener("mousedown", close);
-      window.removeEventListener("resize", follow);
-      window.removeEventListener("scroll", follow, true);
-    };
-  }, [open, place]);
 
   useEffect(() => {
     list.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: "nearest" });
