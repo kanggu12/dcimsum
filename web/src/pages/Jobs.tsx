@@ -105,21 +105,24 @@ function JobList({ me }: { me: S["Me"] }) {
                   <tr>
                     <th>{t("jobs.col.job")}</th>
                     <th>{t("jobs.col.state")}</th>
-                    <th className="w-[34%]">{t("jobs.col.progress")}</th>
-                    <th className="num">{t("jobs.col.failed")}</th>
-                    {anyHeld && <th className="num">{t("jobs.col.held")}</th>}
+                    {/* On a phone the progress goes under the state: as a column it ran off the side. */}
+                    <th className="hidden w-[34%] sm:table-cell">{t("jobs.col.progress")}</th>
+                    {/* On a phone the state and the bar under it say enough, and the job's own page has
+                        the counts and Stop; with them here the last column was cut to its "F". */}
+                    <th className="num hidden sm:table-cell">{t("jobs.col.failed")}</th>
+                    {anyHeld && <th className="num hidden sm:table-cell">{t("jobs.col.held")}</th>}
                     <th className="hidden md:table-cell">{t("jobs.col.by")}</th>
                     <th className="hidden lg:table-cell">{t("jobs.col.started")}</th>
                     <th className="hidden lg:table-cell">{t("jobs.col.ended")}</th>
                     <th className="num hidden sm:table-cell">{t("jobs.col.took")}</th>
-                    {operator && <th className="w-[60px]" />}
+                    {operator && <th className="hidden w-[60px] sm:table-cell" />}
                   </tr>
                 </thead>
                 <tbody className={arrive}>
                   {!jobs.data && (
                     <SkeletonRows
                       rows={12}
-                      cols={["", "", "", "num", "hidden md:table-cell", "hidden lg:table-cell", "hidden lg:table-cell", "num hidden sm:table-cell", ...(operator ? [{ w: 0 }] : [])]}
+                      cols={["", "", "hidden sm:table-cell", "num hidden sm:table-cell", "hidden md:table-cell", "hidden lg:table-cell", "hidden lg:table-cell", "num hidden sm:table-cell", ...(operator ? [{ cls: "hidden sm:table-cell", w: 0 }] : [])]}
                     />
                   )}
                   {/* The whole row opens the job; the link in it is the way there by keyboard. A
@@ -133,20 +136,24 @@ function JobList({ me }: { me: S["Me"] }) {
                         </Link>
                         <span className="mono ml-2 text-ink-3">#{j.id}</span>
                       </td>
-                      <td>
+                      {/* 10 px above and below the two lines on a phone, where the row grew to hold them. */}
+                      <td className="max-sm:py-2.5">
                         <JobState job={j} />
+                        <div className="mt-1.5 sm:hidden">
+                          <JobProgress job={j} />
+                        </div>
                       </td>
-                      <td>
+                      <td className="hidden sm:table-cell">
                         <JobProgress job={j} />
                       </td>
-                      <td className={`num tabular-nums ${realFailed(j) > 0 ? "text-bad" : "text-ink-3"}`}>{realFailed(j)}</td>
-                      {anyHeld && <td className={`num tabular-nums ${j.held > 0 ? "text-warn" : "text-ink-3"}`}>{j.held}</td>}
+                      <td className={`num hidden tabular-nums sm:table-cell ${realFailed(j) > 0 ? "text-bad" : "text-ink-3"}`}>{realFailed(j)}</td>
+                      {anyHeld && <td className={`num hidden tabular-nums sm:table-cell ${j.held > 0 ? "text-warn" : "text-ink-3"}`}>{j.held}</td>}
                       <td className="hidden text-ink-2 md:table-cell">{j.actor || t("jobs.by_server")}</td>
                       <td className="hidden tabular-nums lg:table-cell">{formatTime(ctx, j.started_at || j.created_at)}</td>
                       <td className="hidden tabular-nums lg:table-cell">{formatTime(ctx, j.finished_at)}</td>
                       <td className="num hidden tabular-nums sm:table-cell">{took(locale, j)}</td>
                       {operator && (
-                        <td className="text-right">
+                        <td className="hidden text-right sm:table-cell">
                           {!jobEnded(j.state) && (
                             <button
                               className="btn btn-quiet btn-sm"

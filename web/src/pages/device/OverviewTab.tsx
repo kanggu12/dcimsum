@@ -264,7 +264,7 @@ function Collection() {
           )}
         </div>
       ) : (
-        <dl className="grid grid-cols-[minmax(96px,auto)_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-3 sm:px-5">
+        <dl className="grid grid-cols-[128px_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-3 sm:px-5">
           <dt className="text-ink-3">{t("collect.source.ssh")}</dt>
           <dd className="min-w-0">{line("ssh")}</dd>
           <dt className="text-ink-3">{t("collect.source.bmc")}</dt>
@@ -323,7 +323,7 @@ function About() {
   return (
     <section className="panel flex-1">
       <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("detail.about")}</h2>
-      <dl className="grid grid-cols-[minmax(96px,auto)_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-3 sm:px-5">
+      <dl className="grid grid-cols-[128px_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-3 sm:px-5">
         <dt className="text-ink-3">{t("device.kind")}</dt>
         <dd>{t(`kind.${d.kind}`)}</dd>
         <dt className="text-ink-3">{t("device.role")}</dt>

@@ -339,8 +339,10 @@ export default function Drift({ me }: { me: S["Me"] }) {
                           const box = operator && field && (
                             <input type="checkbox" className="check" checked={selected.has(key)} onChange={() => toggle([key], !selected.has(key))} aria-label={t("drift.select", { what: driftWhat(t, x) })} />
                           );
+                          // Quiet on each line, so a list of differences is not a column of boxes; the
+                          // device's "Take all" above them keeps its edge.
                           const button = operator && field && (
-                            <button className="btn btn-sm" disabled={take.isPending} onClick={() => take.mutate([key])}>
+                            <button className="btn btn-sm btn-quiet text-[var(--accent)]" disabled={take.isPending} onClick={() => take.mutate([key])}>
                               <Check size={13} /> {t("drift.take")}
                             </button>
                           );

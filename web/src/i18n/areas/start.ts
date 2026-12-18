@@ -40,7 +40,7 @@ export default {
     "setup.collect.name.ssh": "SSH for every device",
     "setup.collect.name.bmc": "BMC for every device",
     "setup.done": "dcimsum is already set up. Sign in.",
-    "setup.code.wrong": "The setup code is not right. Copy it from the server log or the setup-code file.",
+    "setup.code.wrong": "The setup code is wrong. Copy it from the server log or the setup-code file.",
     "setup.username.rule": "Use letters, digits and . _ @ - only, up to 100 characters.",
   },
   ko: {

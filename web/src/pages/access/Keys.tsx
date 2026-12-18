@@ -210,17 +210,29 @@ function KeyTable({
 }
 
 // FingerprintPair is a changed key's trusted fingerprint over the one offered now, each whole
-// (12 px, broken anywhere), to be compared before the new one is trusted. The labels share one
-// column so the two fingerprints start together.
+// (12 px) in two even halves, to be compared before the new one is trusted: broken where the
+// column ended, the last two or three characters went to a line of their own. The labels share
+// one column so the two fingerprints start together.
 function FingerprintPair({ trusted, offered, when, className = "" }: { trusted: string; offered: string; when: string; className?: string }) {
   const { t } = useT();
   return (
     <div className={`grid grid-cols-[auto_minmax(0,400px)] items-baseline gap-x-3 gap-y-1 ${className}`}>
       <span className="text-xs text-ink-3">{t("access.fp.trusted")}</span>
-      <span className="mono text-xs break-all whitespace-normal">{trusted}</span>
+      <Halves value={trusted} />
       <span className="text-xs text-ink-3">{t("access.fp.offered", { when })}</span>
-      <span className="mono text-xs break-all whitespace-normal text-warn">{offered}</span>
+      <Halves value={offered} className="text-warn" />
     </div>
+  );
+}
+
+// Halves sets a fingerprint as two lines of the same length, each kept whole.
+function Halves({ value, className = "" }: { value: string; className?: string }) {
+  const cut = Math.ceil(value.length / 2);
+  return (
+    <span className={`mono text-xs ${className}`}>
+      <span className="block whitespace-nowrap">{value.slice(0, cut)}</span>
+      <span className="block whitespace-nowrap">{value.slice(cut)}</span>
+    </span>
   );
 }
 

@@ -146,7 +146,7 @@ export function Devices({ me }: { me: S["Me"] }) {
       // Its end is told wherever the person is by then, with the way to the job.
       watch({ job: r.job_id, to: `/jobs/${r.job_id}`, n: ids.length });
     },
-    onError: (e) => toast(e instanceof ApiError && e.status === 503 ? t("devices.collect.off") : problem(e), "bad"),
+    onError: (e) => (e instanceof ApiError && e.status === 503 ? toast(t("devices.collect.off"), "info") : toast(problem(e), "bad")),
   });
   const bulk = useMutation({
     mutationFn: (set: S["BulkSet"]) =>
@@ -186,6 +186,8 @@ export function Devices({ me }: { me: S["Me"] }) {
     () => [{ value: 0, label: t("devices.any_room") }, ...(rooms.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))],
     [rooms.data, t],
   );
+  // The four "any …" filters share one width (150 px and an even share of what is left: they
+  // were 130 to 160 and looked ragged); what to show takes more, for its longer choices.
   // The filters, each a combo: in a row on a wide window, in a sheet of labelled fields on a
   // phone. The room's only when there is more than one room to choose. A combo is made for the
   // id its label names in the sheet: made once without one, the sheet's labels named nothing.
@@ -206,16 +208,16 @@ export function Devices({ me }: { me: S["Me"] }) {
     {
       key: "kind",
       label: t("device.kind"),
-      width: "sm:flex-[1_1_140px]",
+      width: "sm:flex-[1_1_150px]",
       combo: (id) => <Combo id={id} value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as Kind | "", label: t("devices.any_kind") }, ...kinds.map((k) => ({ value: k as Kind | "", label: t(`kind.${k}`) }))]} />,
     },
     ...(roomOptions.length > 2
-      ? [{ key: "room", label: t("devices.filter.room"), width: "sm:flex-[1_1_160px]", combo: (id?: string) => <Combo id={id} value={room} onChange={(v) => update({ room: v })} options={roomOptions} /> }]
+      ? [{ key: "room", label: t("devices.filter.room"), width: "sm:flex-[1_1_150px]", combo: (id?: string) => <Combo id={id} value={room} onChange={(v) => update({ room: v })} options={roomOptions} /> }]
       : []),
     {
       key: "power",
       label: t("devices.col.power"),
-      width: "sm:flex-[1_1_130px]",
+      width: "sm:flex-[1_1_150px]",
       combo: (id) => (
         <Combo
           id={id}
@@ -356,7 +358,8 @@ export function Devices({ me }: { me: S["Me"] }) {
                     {t("devices.col.ip")}
                   </Th>
                   <Th className="hidden xl:table-cell">{t("devices.col.model")}</Th>
-                  <Th className="w-[60px] text-center">{t("devices.col.power")}</Th>
+                  {/* 72 px: in 60 the word ran past the padding, and stood 18 px right of the dots under it. */}
+                  <Th className="w-[72px] text-center">{t("devices.col.power")}</Th>
                   <Th className="hidden sm:table-cell">{t("devices.col.seen")}</Th>
                   <Th className="num w-[64px]">{t("devices.col.drift")}</Th>
                 </tr>

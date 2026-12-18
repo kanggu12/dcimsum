@@ -2,7 +2,7 @@
 // settings and your own account. Keys start with the page they belong to.
 export default {
   en: {
-    "admin.field.invalid": "This is not right.",
+    "admin.field.invalid": "This value is not valid.",
     "admin.device.find": "Find a device",
 
     "cables.title": "Cables",

@@ -381,7 +381,7 @@ function CableForm({ cable, from, onClose }: { cable?: S["Cable"]; from?: number
         </Field>
         <Field label={t("cables.col.length")} error={fe("length_m")} optional>
           {(id) => (
-            <div className="flex items-center gap-2">
+            <div className="with-unit">
               <input
                 id={id}
                 className="field"
@@ -392,7 +392,7 @@ function CableForm({ cable, from, onClose }: { cable?: S["Cable"]; from?: number
                 onChange={(e) => set("length_m", e.target.value === "" ? null : Number(e.target.value))}
                 aria-invalid={!!fe("length_m")}
               />
-              <span className="text-ink-3">m</span>
+              <span className="unit">m</span>
             </div>
           )}
         </Field>

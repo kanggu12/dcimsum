@@ -27,43 +27,58 @@ export default function Transfer({ me }: { me: S["Me"] }) {
   return (
     <>
       <PageHead title={t("transfer.title")} />
-      {/* 16 px between tiles, as on every page of tiles. */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <Tile title={t("transfer.sheet.title")} body={t("transfer.sheet.body")}>
-          <button className="btn btn-primary" onClick={() => setOpen("sheet")}>
-            <FileUp size={15} />
-            {t("transfer.sheet.open")}
-          </button>
-        </Tile>
-        <Tile title={t("transfer.export.title")} body={t("transfer.export.body")}>
-          {/* A plain link: the browser saves the answer under the name the server gives it. */}
-          <a className="btn" href="/api/v1/export" download>
-            <Download size={15} />
-            {t("transfer.export.open")}
-          </a>
-        </Tile>
-        {admin && (
-          <Tile title={t("transfer.file.title")} body={t("transfer.file.body")}>
-            <button className="btn" onClick={() => setOpen("file")}>
+      {/* What comes in and what goes out, apart: two groups, each with its name, 16 px between
+          tiles as on every page of tiles and 24 px between the groups. */}
+      <div className="flex flex-col gap-6">
+        <Group title={t("transfer.group.in")}>
+          <Tile title={t("transfer.sheet.title")} body={t("transfer.sheet.body")}>
+            <button className="btn btn-primary" onClick={() => setOpen("sheet")}>
               <FileUp size={15} />
-              {t("transfer.file.open")}
+              {t("transfer.sheet.open")}
             </button>
           </Tile>
-        )}
-        {admin && (
-          <Tile title={t("transfer.netbox.title")} body={t("transfer.netbox.body")}>
-            <button className="btn" onClick={() => setOpen("netbox")}>
-              <Network size={15} />
-              {t("transfer.netbox.open")}
-            </button>
+          {admin && (
+            <Tile title={t("transfer.file.title")} body={t("transfer.file.body")}>
+              <button className="btn" onClick={() => setOpen("file")}>
+                <FileUp size={15} />
+                {t("transfer.file.open")}
+              </button>
+            </Tile>
+          )}
+          {admin && (
+            <Tile title={t("transfer.netbox.title")} body={t("transfer.netbox.body")}>
+              <button className="btn" onClick={() => setOpen("netbox")}>
+                <Network size={15} />
+                {t("transfer.netbox.open")}
+              </button>
+            </Tile>
+          )}
+          {admin && <ExampleTile />}
+        </Group>
+        <Group title={t("transfer.group.out")}>
+          <Tile title={t("transfer.export.title")} body={t("transfer.export.body")}>
+            {/* A plain link: the browser saves the answer under the name the server gives it. */}
+            <a className="btn" href="/api/v1/export" download>
+              <Download size={15} />
+              {t("transfer.export.open")}
+            </a>
           </Tile>
-        )}
-        {admin && <ExampleTile />}
+        </Group>
       </div>
       {open === "sheet" && <SheetImport onClose={() => setOpen("")} />}
       {open === "file" && <FileImport onClose={() => setOpen("")} />}
       {open === "netbox" && <NetBoxImport onClose={() => setOpen("")} />}
     </>
+  );
+}
+
+// Group is a named row of tiles: three across on a wide screen, two on a middle one.
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h2 className="mb-3 text-ink-2">{title}</h2>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{children}</div>
+    </section>
   );
 }
 

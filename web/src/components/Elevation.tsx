@@ -265,6 +265,9 @@ export function Elevation({
                       </span>
                     )}
                     {compact && p.mounted && <span className={`dot led-${d.status} !h-[6px] !w-[6px]`} />}
+                    {/* Seen from behind there is no light, but the name keeps the light's place: it
+                        stood against the dashed edge, 14 px left of the names on the front. */}
+                    {compact && !p.mounted && <span className="w-[6px] flex-none" aria-hidden="true" />}
                     <div className="min-w-0 flex-1">
                       <div className={`truncate ${compact ? "text-[11px] leading-[14px]" : "leading-4 font-medium"} ${p.mounted ? "" : "text-ink-3"}`}>{d.name}</div>
                       {tall && !compact && r.h >= uh * 2 && p.mounted && (

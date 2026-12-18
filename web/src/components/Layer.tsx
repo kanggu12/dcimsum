@@ -156,7 +156,8 @@ export function Sheet({
             </h2>
             {subtitle && <div className="mt-0.5 text-ink-3">{subtitle}</div>}
           </div>
-          <button className="btn btn-quiet btn-icon -mr-2" onClick={leave} aria-label={t("action.close")} title={t("action.close")}>
+          {/* 4 px up, so the 30 px button's middle meets the title's first line (22 px). */}
+          <button className="btn btn-quiet btn-icon -mt-1 -mr-2" onClick={leave} aria-label={t("action.close")} title={t("action.close")}>
             <X size={16} />
           </button>
         </header>
@@ -202,7 +203,9 @@ export function Dialog({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
-        className={`panel w-full max-w-[440px] rounded-[var(--r-xl)] outline-none ${leaving ? "[animation:pop-out_160ms_ease-in_forwards]" : "[animation:pop-in_420ms_var(--spring)]"}`}
+        // Opaque, as the sheet is: a dialog is read, and through the glass the black cabinets
+        // under it streaked its face from grey to white.
+        className={`panel w-full max-w-[440px] rounded-[var(--r-xl)] bg-panel outline-none backdrop-blur-none ${leaving ? "[animation:pop-out_160ms_ease-in_forwards]" : "[animation:pop-in_420ms_var(--spring)]"}`}
         style={{ boxShadow: "var(--shadow)" }}
         onMouseDown={(e) => e.stopPropagation()}
       >

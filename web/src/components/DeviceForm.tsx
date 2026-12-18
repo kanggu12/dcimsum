@@ -263,9 +263,9 @@ export function DeviceForm({
         </Field>
         <Field label={t("device.height")} error={fe("height_u")}>
           {(id) => (
-            <div className="flex items-center gap-2">
+            <div className="with-unit">
               <input id={id} className="field mono" type="number" min={0} max={100} placeholder="1" value={f.height_u ?? ""} onChange={usual("height_u")} aria-invalid={!!fe("height_u")} />
-              <span className="text-ink-3">{t("device.height.unit")}</span>
+              <span className="unit">{t("device.height.unit")}</span>
             </div>
           )}
         </Field>

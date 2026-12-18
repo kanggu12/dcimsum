@@ -3,6 +3,8 @@ export default {
   en: {
     "nav.transfer": "Import and export",
     "transfer.title": "Import and export",
+    "transfer.group.in": "Bring in",
+    "transfer.group.out": "Take out",
     "transfer.sheet.title": "Devices from a spreadsheet",
     "transfer.sheet.body": "A CSV or XLSX list of devices. Columns are matched to fields by their names, in English or Korean, and you can change any match.",
     "transfer.sheet.open": "Import a spreadsheet",
@@ -159,6 +161,8 @@ export default {
   ko: {
     "nav.transfer": "가져오기/내보내기",
     "transfer.title": "가져오기/내보내기",
+    "transfer.group.in": "가져오기",
+    "transfer.group.out": "내보내기",
     "transfer.sheet.title": "스프레드시트의 장비",
     "transfer.sheet.body": "장비 목록 CSV나 XLSX. 열 이름(영어나 한국어)으로 칸을 맞추고, 맞춘 것은 바꿀 수 있습니다.",
     "transfer.sheet.open": "스프레드시트 가져오기",
