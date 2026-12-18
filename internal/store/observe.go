@@ -670,24 +670,25 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 // source: the device list, the overview and drift read the last run, and without it a device
 // collected long ago showed as never collected, and its addresses were no longer compared.
 func (s *Store) Prune(ctx context.Context, tx *sql.Tx, changesBefore, runsBefore, auditBefore model.Millis) error {
-	for _, q := range []struct {
-		sql string
-		at  model.Millis
-	}{
-		{"DELETE FROM fact_changes WHERE at < ?", changesBefore},
-		// The last finished run is kept by source, not by SSH and BMC: the failing count looks
-		// at the last run of each source.
-		{`DELETE FROM runs WHERE finished_at IS NOT NULL AND finished_at < ?
-			AND id NOT IN (SELECT max(id) FROM runs WHERE finished_at IS NOT NULL GROUP BY device_id, source)`, runsBefore},
-		{"DELETE FROM jobs WHERE finished_at IS NOT NULL AND finished_at < ?", runsBefore},
-		{"DELETE FROM audit WHERE at < ?", auditBefore},
-	} {
-		if q.at <= 0 {
+	for i, at := range []model.Millis{changesBefore, runsBefore, runsBefore, auditBefore} {
+		if at <= 0 {
 			continue
 		}
-		if _, err := tx.ExecContext(ctx, q.sql, q.at); err != nil {
+		if _, err := tx.ExecContext(ctx, prunes[i], at); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// prunes are the deletes of Prune, in the order of its cut-off times: changes, runs, jobs
+// (by the time of runs) and audit entries.
+var prunes = []string{
+	"DELETE FROM fact_changes WHERE at < ?",
+	// The last finished run is kept by source, not by SSH and BMC: the failing count looks at
+	// the last run of each source.
+	`DELETE FROM runs WHERE finished_at IS NOT NULL AND finished_at < ?
+		AND id NOT IN (SELECT max(id) FROM runs WHERE finished_at IS NOT NULL GROUP BY device_id, source)`,
+	"DELETE FROM jobs WHERE finished_at IS NOT NULL AND finished_at < ?",
+	"DELETE FROM audit WHERE at < ?",
 }

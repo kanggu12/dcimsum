@@ -1,0 +1,200 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// recorder keeps every statement a store function sends, to read their query plans after.
+type recorder struct {
+	querier
+	seen []recorded
+}
+
+type recorded struct {
+	sql  string
+	args []any
+}
+
+func (r *recorder) QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
+	r.seen = append(r.seen, recorded{q, args})
+	return r.querier.QueryContext(ctx, q, args...)
+}
+
+func (r *recorder) QueryRowContext(ctx context.Context, q string, args ...any) *sql.Row {
+	r.seen = append(r.seen, recorded{q, args})
+	return r.querier.QueryRowContext(ctx, q, args...)
+}
+
+// plan is the query plan of each statement, one step a line.
+func plan(t *testing.T, s *Store, seen []recorded) string {
+	t.Helper()
+	var b strings.Builder
+	for _, st := range seen {
+		rows, err := s.Read().Query("EXPLAIN QUERY PLAN "+st.sql, st.args...)
+		if err != nil {
+			t.Fatalf("%v in %s", err, st.sql)
+		}
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			b.WriteString(detail + "\n")
+		}
+		if err := rows.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return b.String()
+}
+
+// The slow questions of a large site each have an index that answers them, and use it. On a
+// copy of 20,000 devices and 1.3 million facts they took: the device search 860 ms, the front
+// page 360 ms, the power and failing filters 200 and 95 ms, the people of the audit log 420 ms,
+// one person's entries 250 ms, the daily clean-up of the history 600 ms. The planner picks the
+// same steps for a small database: the app never gathers statistics for it to weigh.
+func TestSlowQueriesUseTheirIndexes(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	for _, c := range []struct {
+		name string
+		run  func(q querier) error
+		// want are steps the plan has, and not steps it must not have.
+		want, not []string
+	}{
+		{"search", func(q querier) error {
+			_, _, err := s.ListDevices(ctx, q, DeviceFilter{Q: "node", Limit: 10})
+			return err
+		}, []string{"facts_search"}, nil},
+		{"power on", func(q querier) error {
+			_, _, err := s.ListDevices(ctx, q, DeviceFilter{Power: "on", Limit: 10})
+			return err
+		}, []string{"facts_power"}, []string{"PRIMARY KEY (device_id=? AND key=?)"}},
+		{"power unknown", func(q querier) error {
+			_, _, err := s.ListDevices(ctx, q, DeviceFilter{Power: "unknown", Limit: 10})
+			return err
+		}, []string{"facts_power"}, []string{"PRIMARY KEY (device_id=? AND key=?)"}},
+		{"failing", func(q querier) error {
+			_, _, err := s.ListDevices(ctx, q, DeviceFilter{Failing: true, Limit: 10})
+			return err
+		}, []string{"runs_source"}, []string{"runs_device"}},
+		{"overview", func(q querier) error {
+			_, err := s.GetOverview(ctx, q)
+			return err
+		}, []string{"facts_power", "runs_source"}, []string{"PRIMARY KEY (device_id=? AND key=?)"}},
+		{"audit of a person", func(q querier) error {
+			_, err := s.ListAudit(ctx, q, AuditFilter{UserID: 1})
+			return err
+		}, nil, []string{"SCAN audit", "TEMP B-TREE FOR ORDER BY"}},
+		{"audit of a kind", func(q querier) error {
+			_, err := s.ListAudit(ctx, q, AuditFilter{Entity: "device"})
+			return err
+		}, nil, []string{"SCAN audit", "TEMP B-TREE FOR ORDER BY"}},
+		{"people of the audit log", func(q querier) error {
+			_, err := s.ListAuditActors(ctx, q, "user", "token")
+			return err
+		}, []string{"COVERING INDEX audit_actors"}, []string{"SCAN a\n", "TEMP B-TREE FOR GROUP BY"}},
+	} {
+		r := &recorder{querier: s.Read()}
+		if err := c.run(r); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		p := plan(t, s, r.seen)
+		for _, w := range c.want {
+			if !strings.Contains(p, w) {
+				t.Errorf("%s: the plan has no %q:\n%s", c.name, w, p)
+			}
+		}
+		for _, w := range c.not {
+			if strings.Contains(p, w) {
+				t.Errorf("%s: the plan has %q:\n%s", c.name, w, p)
+			}
+		}
+	}
+	p := plan(t, s, []recorded{{prunes[0], []any{1}}})
+	if !strings.Contains(p, "fact_changes_at") {
+		t.Errorf("the clean-up of changes reads the whole history:\n%s", p)
+	}
+}
+
+// The front page and the filters give the same devices for power and failing as before they
+// read the indexes: on and off as the BMC said, unknown for the rest (no BMC, or a state that
+// is neither), failing when the last run of any source failed.
+func TestPowerAndFailingAnswers(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	ids := map[string]int64{}
+	write(t, s, func(tx *sql.Tx) error {
+		for _, name := range []string{"on", "off", "odd", "none", "fixed"} {
+			in := device(name)
+			id, err := s.CreateDevice(ctx, tx, &in, false)
+			if err != nil {
+				return err
+			}
+			ids[name] = id
+		}
+		return nil
+	})
+	run := func(name, source, outcome string, facts map[string]any) {
+		write(t, s, func(tx *sql.Tx) error {
+			id, err := s.StartRun(ctx, tx, ids[name], source, nil)
+			if err != nil {
+				return err
+			}
+			var obs *Observation
+			if facts != nil {
+				obs = &Observation{Facts: facts}
+			}
+			return s.FinishRun(ctx, tx, id, ids[name], source, obs, outcome, "", "", 10)
+		})
+	}
+	run("on", "redfish", "ok", map[string]any{"bmc.power_state": "on"})
+	run("off", "redfish", "ok", map[string]any{"bmc.power_state": "off"})
+	run("odd", "redfish", "ok", map[string]any{"bmc.power_state": "poweringon"})
+	// Failing: the last ssh run failed though its redfish ran well.
+	run("on", "ssh", "ok", map[string]any{"os.hostname": "on"})
+	run("on", "ssh", "failed", nil)
+	// Not failing: a failed run followed by one that went well.
+	run("fixed", "ssh", "failed", nil)
+	run("fixed", "ssh", "ok", map[string]any{"os.hostname": "fixed"})
+	run("none", "ipmi", "failed", nil)
+
+	o, err := s.GetOverview(ctx, s.Read())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Power["on"] != 1 || o.Power["off"] != 1 || o.Power["unknown"] != 3 || o.Failing != 2 {
+		t.Fatalf("power %v, failing %d", o.Power, o.Failing)
+	}
+	names := func(f DeviceFilter) []string {
+		f.Limit = 10
+		ds, _, err := s.ListDevices(ctx, s.Read(), f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, d := range ds {
+			out = append(out, d.Name)
+		}
+		slices.Sort(out)
+		return out
+	}
+	for _, c := range []struct {
+		f    DeviceFilter
+		want []string
+	}{
+		{DeviceFilter{Power: "on"}, []string{"on"}},
+		{DeviceFilter{Power: "off"}, []string{"off"}},
+		{DeviceFilter{Power: "unknown"}, []string{"fixed", "none", "odd"}},
+		{DeviceFilter{Failing: true}, []string{"none", "on"}},
+	} {
+		if got := names(c.f); !slices.Equal(got, c.want) {
+			t.Errorf("%+v: %v, want %v", c.f, got, c.want)
+		}
+	}
+}

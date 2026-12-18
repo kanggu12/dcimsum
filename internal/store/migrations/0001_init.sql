@@ -397,6 +397,10 @@ CREATE TABLE runs (
 ) STRICT;
 CREATE INDEX runs_device ON runs (device_id, started_at DESC);
 CREATE INDEX runs_job ON runs (job_id);
+-- The last run of each device and source is the largest id in its part of this index (the id is
+-- in every index): what "failing" asks, on the front page and in the device filter. Counting the
+-- failing devices of 300,000 runs took 159 ms with a query for each run, 29 ms with this.
+CREATE INDEX runs_source ON runs (device_id, source);
 
 -- What collection saw last, one row per device and fact. changed_at is when the value last
 -- changed; observed_at is when it was last seen at all.
@@ -410,6 +414,14 @@ CREATE TABLE facts (
   changed_at  INTEGER NOT NULL,
   PRIMARY KEY (device_id, key)
 ) WITHOUT ROWID, STRICT;
+-- The facts the device search looks in, small enough to stay in memory. Without it the search
+-- read five rows of the table for each device, among rows holding whole package lists: 860 ms
+-- for a word over 20,000 devices; 55 ms with it. The keys are the ones the search names.
+CREATE INDEX facts_search ON facts (device_id, key, value)
+  WHERE key IN ('os.hostname', 'os.fqdn', 'system.serial', 'bmc.system.serial', 'system.product');
+-- The power each BMC said last, for the counts of the front page and the power filter: 215 ms
+-- to count 20,000 devices by reading each device's row, 0.5 ms from this.
+CREATE INDEX facts_power ON facts (value) WHERE key = 'bmc.power_state';
 
 -- The history: only what changed, not every value of every run.
 CREATE TABLE fact_changes (
@@ -422,6 +434,9 @@ CREATE TABLE fact_changes (
   at        INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX fact_changes_device ON fact_changes (device_id, at DESC);
+-- The history older than its keeping time, which the daily clean-up deletes: without this it read
+-- all 1.6 million changes to find them.
+CREATE INDEX fact_changes_at ON fact_changes (at);
 
 -- Facts the last run could not read, and why, so that a gap on a page says what it is.
 CREATE TABLE fact_missing (
@@ -505,11 +520,17 @@ CREATE INDEX audit_at ON audit (at DESC);
 -- The history of one thing, newest first: equal (entity, entity_id) keys are in id order.
 CREATE INDEX audit_entity ON audit (entity, entity_id);
 -- The log narrowed to one kind of thing, newest first. With only the index above, the entries
--- of a kind came in entity_id order and every one of them was sorted by id first: 57 ms for
--- the devices of 360,000 entries, and 81 s when the page held three entries of 12 MB, which the
--- sort carried whole. With this one the newest are read first and the page stops at its limit:
--- 0.8 ms.
+-- of a kind came in entity_id order and all of them were sorted by id first, the entries of a
+-- bulk edit of 12 MB with them: 18.6 ms for a page of the devices of 360,000 entries, 417 ms once
+-- the page held bulk edits. With this one the newest are read first and the page stops at its
+-- limit: 0.1 ms.
 CREATE INDEX audit_kind ON audit (entity);
+-- The log of one person, newest first, the same way: 249 ms for someone with few entries, as
+-- the whole log was read to find them; 0.07 ms.
+CREATE INDEX audit_user ON audit (user_id);
+-- Everyone in the log with their count and last time, for its filter of people, read from this
+-- index alone: 422 ms over 360,000 entries, 43 ms.
+CREATE INDEX audit_actors ON audit (user_id, entity, at, actor);
 
 -- Settings of this installation that an admin changes on the settings page.
 CREATE TABLE settings (
