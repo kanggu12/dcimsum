@@ -21,6 +21,9 @@ export function Rooms({ me }: { me: S["Me"] }) {
   const sites = useQuery({ queryKey: ["sites"], queryFn: () => call(api.GET("/sites")) });
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
   const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) });
+  // What else stands on the floors (walls, columns, cooling, UPS, doors), of all rooms at once:
+  // asked for by each card, a site of fifty rooms asked fifty times.
+  const objects = useQuery({ queryKey: ["room-objects"], queryFn: () => call(api.GET("/room-objects")) });
   const [siteForm, setSiteForm] = useState<{ site?: S["Site"] } | null>(null);
   const [roomForm, setRoomForm] = useState<{ room?: S["Room"]; siteId?: number } | null>(null);
   // Where it goes once a save or delete is answered: nowhere if the person left meanwhile.
@@ -59,8 +62,8 @@ export function Rooms({ me }: { me: S["Me"] }) {
     );
   }
 
-  const byRoom = new Map<number, S["Rack"][]>();
-  for (const r of racks.data.items) byRoom.set(r.room_id, [...(byRoom.get(r.room_id) ?? []), r]);
+  const byRoom = inRooms(racks.data.items);
+  const objectsOf = inRooms(objects.data?.items ?? []);
   const used = racks.data.items.reduce((n, r) => n + r.used_u, 0);
   const total = racks.data.items.reduce((n, r) => n + r.height_u, 0);
   const allRooms = rooms.data.items;
@@ -140,6 +143,7 @@ export function Rooms({ me }: { me: S["Me"] }) {
                       <RoomCard
                         room={room}
                         racks={byRoom.get(room.id) ?? []}
+                        objects={objectsOf.get(room.id) ?? []}
                         floor={floorHeight(list.length)}
                         onEdit={operator ? () => setRoomForm({ room }) : undefined}
                       />
@@ -167,6 +171,17 @@ export function Rooms({ me }: { me: S["Me"] }) {
   );
 }
 
+// inRooms sorts things into the rooms they stand in.
+function inRooms<T extends { room_id: number }>(things: T[]): Map<number, T[]> {
+  const out = new Map<number, T[]>();
+  for (const x of things) {
+    const list = out.get(x.room_id);
+    if (list) list.push(x);
+    else out.set(x.room_id, [x]);
+  }
+  return out;
+}
+
 // roomCols is the grid of a site's n rooms: no more columns than rooms, so that two rooms are
 // not two cards and an empty half on a wide screen.
 const roomCols = (n: number) => (n >= 4 ? "sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" : n === 3 ? "sm:grid-cols-2 xl:grid-cols-3" : n === 2 ? "sm:grid-cols-2" : "");
@@ -178,19 +193,16 @@ const floorHeight = (n: number) => (n === 1 ? "min(280px, 50vw)" : n === 2 ? "mi
 
 // RoomCard is a room at a glance: its floor drawn small with the racks on it, its name and
 // size, and how many of its units are used.
-function RoomCard({ room, racks, floor, onEdit }: { room: S["Room"]; racks: S["Rack"][]; floor: number | string; onEdit?: () => void }) {
+function RoomCard({ room, racks, objects, floor, onEdit }: { room: S["Room"]; racks: S["Rack"][]; objects: S["RoomObject"][]; floor: number | string; onEdit?: () => void }) {
   const { t } = useT();
   const used = racks.reduce((n, r) => n + r.used_u, 0);
   const total = racks.reduce((n, r) => n + r.height_u, 0);
   const pct = total ? Math.round((100 * used) / total) : 0;
-  // What else stands on the floor (walls, columns, cooling, UPS, doors), under the same key the
-  // plan uses, so the card and the plan share one copy.
-  const objects = useQuery({ queryKey: ["room-objects", room.id], queryFn: () => call(api.GET("/room-objects", { params: { query: { room_id: room.id } } })) });
   return (
     <div className="panel group relative flex h-full flex-col transition-colors duration-150 hover:border-line-2">
       <Link to={`/plan/${room.id}`} className="flex flex-1 flex-col focus-visible:outline-offset-[-2px]" aria-label={room.name}>
         <div className="border-b border-line bg-[var(--desk)] px-4 py-4">
-          <Floor room={room} racks={racks} objects={objects.data?.items ?? []} height={floor} />
+          <Floor room={room} racks={racks} objects={objects} height={floor} />
         </div>
         <div className="flex flex-col gap-2.5 px-4 pt-3 pb-4">
           <div className="flex items-baseline gap-3">

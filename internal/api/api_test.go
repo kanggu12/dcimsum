@@ -66,6 +66,22 @@ func TestLayoutTellsWhatMoved(t *testing.T) {
 	}
 }
 
+// The page of all rooms asks for the floor objects of every room at once, the plan for its own.
+func TestRoomObjectsOfEveryRoom(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	a.do("POST", "/sites", map[string]any{"name": "Main"}).want(t, 201)
+	for i, name := range []string{"Hall A", "Hall B"} {
+		a.do("POST", "/rooms", map[string]any{"site_id": 1, "name": name, "width_mm": 10000, "depth_mm": 8000}).want(t, 201)
+		a.do("POST", "/room-objects", map[string]any{"room_id": i + 1, "kind": "column", "x_mm": 3000, "y_mm": 3000, "w_mm": 600, "d_mm": 600}).want(t, 201)
+	}
+	for path, want := range map[string]int{"/room-objects": 2, "/room-objects?room_id=2": 1} {
+		if items := a.do("GET", path, nil).want(t, 200).body["items"].([]any); len(items) != want {
+			t.Errorf("%s: %d objects, want %d", path, len(items), want)
+		}
+	}
+}
+
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	ctx := context.Background()

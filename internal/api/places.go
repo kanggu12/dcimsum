@@ -42,9 +42,10 @@ func (s *Server) registerPlaces(api huma.API) {
 	}).register(s, api)
 
 	type ObjectsInput struct {
-		RoomID int64 `query:"room_id" required:"true" minimum:"1" doc:"The room whose objects to list."`
+		// Optional, as for racks: the page of all rooms asks once for the floors of all of them.
+		RoomID int64 `query:"room_id" minimum:"0" doc:"Only the objects of this room."`
 	}
-	huma.Register(api, op("listRoomObjects", http.MethodGet, "/room-objects", viewer, "List the things on a room's floor that are not racks", "Places"),
+	huma.Register(api, op("listRoomObjects", http.MethodGet, "/room-objects", viewer, "List the things on the rooms' floors that are not racks", "Places"),
 		func(ctx context.Context, in *ObjectsInput) (*List[model.RoomObject], error) {
 			v, err := s.store.ListRoomObjects(ctx, s.store.Read(), in.RoomID)
 			return listOf(s, ctx, v, err)

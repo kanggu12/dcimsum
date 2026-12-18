@@ -10531,15 +10531,14 @@
         "operationId": "listRoomObjects",
         "parameters": [
           {
-            "description": "The room whose objects to list.",
+            "description": "Only the objects of this room.",
             "explode": false,
             "in": "query",
             "name": "room_id",
-            "required": true,
             "schema": {
-              "description": "The room whose objects to list.",
+              "description": "Only the objects of this room.",
               "format": "int64",
-              "minimum": 1,
+              "minimum": 0,
               "type": "integer"
             }
           }
@@ -10574,7 +10573,7 @@
             "token": []
           }
         ],
-        "summary": "List the things on a room's floor that are not racks",
+        "summary": "List the things on the rooms' floors that are not racks",
         "tags": [
           "Places"
         ]
