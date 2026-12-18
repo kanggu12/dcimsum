@@ -25,8 +25,11 @@ func (s *Store) ListAuditActors(ctx context.Context, q querier, hidden ...string
 	for _, e := range hidden {
 		where, args = where+" AND a.entity <> ?", append(args, e)
 	}
+	// From the index that holds all it reads. With no kind left out (an admin's list) the planner
+	// took the smaller index of people instead and read each entry for its time and name: 420 ms
+	// over 360,000 entries, against 34 ms from this one.
 	rows, err := q.QueryContext(ctx, `SELECT a.user_id, COALESCE(u.username, max(a.actor)), count(*), max(a.at)
-		FROM audit a LEFT JOIN users u ON u.id = a.user_id
+		FROM audit a INDEXED BY audit_actors LEFT JOIN users u ON u.id = a.user_id
 		WHERE a.user_id IS NOT NULL`+where+`
 		GROUP BY a.user_id ORDER BY max(a.at) DESC, a.user_id`, args...)
 	if err != nil {

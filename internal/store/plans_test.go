@@ -102,6 +102,12 @@ func TestSlowQueriesUseTheirIndexes(t *testing.T) {
 			_, err := s.ListAuditActors(ctx, q, "user", "token")
 			return err
 		}, []string{"COVERING INDEX audit_actors"}, []string{"SCAN a\n", "TEMP B-TREE FOR GROUP BY"}},
+		// An admin sees every kind of entry: with no kind left out, the planner took the index of
+		// people alone and read every entry for its time and name, 420 ms.
+		{"people of the audit log for an admin", func(q querier) error {
+			_, err := s.ListAuditActors(ctx, q)
+			return err
+		}, []string{"COVERING INDEX audit_actors"}, []string{"audit_user"}},
 	} {
 		r := &recorder{querier: s.Read()}
 		if err := c.run(r); err != nil {
