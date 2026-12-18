@@ -83,9 +83,14 @@ type credentialRow struct {
 // the secret with the id bound in and stores it with SetCredentialSecret in the same write.
 func (s *Store) CreateCredential(ctx context.Context, tx *sql.Tx, in *model.CredentialInput) (int64, error) {
 	row := credentialRow{Name: in.Name, Kind: in.Kind, Username: in.Username, Sudo: in.Sudo, Description: in.Description}
+	// The name as insertRow would have it, which is not used here for the secret's sake.
+	cols, args := values(&row)
+	if err := tidyName(cols, args); err != nil {
+		return 0, err
+	}
 	now := model.Now()
-	res, err := tx.ExecContext(ctx, `INSERT INTO credentials (name, kind, username, sudo, description, secret, version, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, x'', 1, ?, ?)`, row.Name, row.Kind, row.Username, row.Sudo, row.Description, now, now)
+	res, err := tx.ExecContext(ctx, "INSERT INTO credentials ("+names(cols)+", secret, version, created_at, updated_at) VALUES ("+
+		strings.Repeat("?, ", len(cols))+"x'', 1, ?, ?)", append(args, now, now)...)
 	if err != nil {
 		return 0, mapError(err)
 	}

@@ -38,6 +38,24 @@ func TestNamesAreTidied(t *testing.T) {
 			t.Errorf("a site renamed to %q: %v", name, err)
 		}
 	}
+	// A credential, whose row is made apart for its secret, as well.
+	for _, name := range []string{" ", "two\nlines"} {
+		err := s.Write(ctx, func(tx *sql.Tx) error {
+			_, err := s.CreateCredential(ctx, tx, &model.CredentialInput{Name: name, Kind: "ssh_password", Username: "u", Sudo: "none"})
+			return err
+		})
+		var fe *FieldError
+		if !errors.As(err, &fe) || fe.Field != "name" {
+			t.Errorf("a credential named %q: %v", name, err)
+		}
+	}
+	write(t, s, func(tx *sql.Tx) (err error) {
+		id, err = s.CreateCredential(ctx, tx, &model.CredentialInput{Name: "ops ", Kind: "ssh_password", Username: "u", Sudo: "none"})
+		return err
+	})
+	if c, err := s.GetCredential(ctx, s.Read(), id); err != nil || c.Name != "ops" || c.Username != "u" || c.Version != 1 {
+		t.Errorf("%+v %v", c, err)
+	}
 	// The same name with a space after it is the same name.
 	err = s.Write(ctx, func(tx *sql.Tx) error {
 		_, err := s.CreateSite(ctx, tx, &model.SiteInput{Name: "North campus "})
