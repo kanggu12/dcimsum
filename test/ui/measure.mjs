@@ -11,13 +11,15 @@
 //   spill     a box or words sticking out of the drawn box they are in
 //   clip      words cut by the edge of a box, with no "..." at the cut; a field's text wider
 //             than the field
+//   read      words too faint for what is behind them (under 4.5:1, or 3:1 when large), at the
+//             worst of what can lie behind the glass they stand on
 //   covered   words with another box over them
 //   layer     a floating layer (toast, menu, band) lying across the edge of a box under it;
 //             a box wholly under the layer, one that holds the layer, and what passes under a
 //             bar at the window's edge are left out
 //   glass     a floating layer over the page whose glass is too thin to read on (blur under
 //             12 px or a face under .5)
-//   scrim     the shade behind a dialog, sheet or menu too light (under .6 black when dark)
+//   scrim     the shade behind a dialog or sheet too light (under .6 black when dark)
 //   near      two parallel edges 1 to 9 px apart; panes side by side on a wide window 1 to 11.
 //             Left out: the parts of one control, buttons of one group or tags of one list
 //             6 to 8 px apart (or touching), a tag or small control 4 px or more from the lines over and under
@@ -115,6 +117,7 @@ export function measure() {
   // (the hairlines here differ by 15 or more; a hover wash by 10).
   const SEEN = 6;
   const desk = rgba(cs(document.documentElement).backgroundColor);
+  const darkDesk = (desk[0] + desk[1] + desk[2]) / 3 < 128;
   const faces = new Map();
   // faceOf is the colour an element shows, laid over its parent's (glass taken as its tint).
   const faceOf = (e) => {
@@ -126,6 +129,15 @@ export function measure() {
     return f;
   };
   const alphaOf = (e) => rgba(cs(e).backgroundColor)[3];
+  // The shade under a menu, as the browser writes it.
+  const softShade = (() => {
+    const e = document.createElement("i");
+    e.style.background = "var(--scrim-soft)";
+    document.body.append(e);
+    const c = getComputedStyle(e).backgroundColor;
+    e.remove();
+    return c;
+  })();
 
   // ---- what is seen
   const shownCache = new Map();
@@ -379,6 +391,65 @@ export function measure() {
     }
   }
 
+  // ---- read: the contrast of every word against what is behind it, 4.5:1 and 3:1 for large
+  // words. Behind a pane is the desk, a picture: its darkest and its lightest tone both count.
+  // Behind a layer (a bar, a menu, a sheet) is whatever of the page lies there, blurred: from
+  // nearly the black of a row of cabinets to white in the light theme, and up to the grey that
+  // a blurred white button gives in the dark one.
+  {
+    const channel = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    const light = (c) => 0.2126 * channel(c[0]) + 0.7152 * channel(c[1]) + 0.0722 * channel(c[2]);
+    const ratio = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+    const token = (name) => rgba(cs(document.documentElement).getPropertyValue(name).trim());
+    const behindPane = [token("--desk-low"), token("--desk-high")];
+    const behindLayer = darkDesk ? [[0, 0, 0], [144, 144, 144]] : [[32, 32, 32], [255, 255, 255]];
+    const roots = new Set(layers.filter((l) => !l.scrim).map((l) => l.root));
+    // The faces an element is laid over, from its own outwards, to the first that hides the rest.
+    const stack = (e) => {
+      const up = [];
+      let behind = behindPane;
+      for (let p = e; p && p !== document.documentElement; p = p.parentElement) {
+        const c = rgba(cs(p).backgroundColor);
+        if (c[3] > 0) up.push(c);
+        if (c[3] === 1) break;
+        // A block drawn under it but beside it in the page (the bar's, which slides from word
+        // to word).
+        const r = p.getBoundingClientRect();
+        const block = [...(p.parentElement?.children ?? [])].find((b) => b !== p && cs(b).position === "absolute" && rgba(cs(b).backgroundColor)[3] === 1 && inside(r, b.getBoundingClientRect(), 1) && b.compareDocumentPosition(p) & 4);
+        if (block) {
+          up.push(rgba(cs(block).backgroundColor));
+          break;
+        }
+        if (roots.has(p)) {
+          behind = behindLayer;
+          break;
+        }
+      }
+      return behind.map((b) => up.reduceRight((under, c) => over(c, under), b));
+    };
+    const least = (e, colour, what) => {
+      // What cannot be used is drawn faint on purpose.
+      if (e.closest(":disabled, [aria-disabled=true]")) return;
+      let seen = 1;
+      for (let p = e; p && p !== document.body; p = p.parentElement) seen *= parseFloat(cs(p).opacity);
+      const s = cs(e);
+      const size = px(s.fontSize);
+      const need = size >= 24 || (size >= 18.6 && Number(s.fontWeight) >= 700) ? 3 : 4.5;
+      const c = rgba(colour);
+      const r = Math.min(...stack(e).map((b) => ratio(over([c[0], c[1], c[2], c[3] * seen], b), b)));
+      if (r < need - 0.01) add("read", path(e), `"${what}" has ${r.toFixed(2)}:1 at the worst, ${need} at least`);
+    };
+    const once = new Set();
+    for (const l of lines) {
+      if (once.has(l.host) || dimmed(l.host)) continue;
+      once.add(l.host);
+      least(l.host, cs(l.host).color, said(l.host));
+    }
+    for (const f of live.filter((e) => e.matches("input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]), textarea"))) {
+      if (!dimmed(f) && (f.value || f.placeholder)) least(f, f.value ? cs(f).color : getComputedStyle(f, "::placeholder").color, (f.value || f.placeholder).slice(0, 40));
+    }
+  }
+
   // ---- clip: words cut by an edge, with no "..." there
   for (const l of lines) {
     if (dimmed(l.host)) continue;
@@ -509,13 +580,14 @@ export function measure() {
       add("layer", path(L.el), `lies across the edge of ${path(B)} "${said(B)}"`, m.left, m.top);
     }
   }
-  const dark = (desk[0] + desk[1] + desk[2]) / 3 < 128;
   for (const L of layers) {
     const s = cs(L.el);
     const a = alphaOf(L.el);
     if (L.scrim) {
       const c = rgba(s.backgroundColor);
-      const least = dark ? 0.6 : 0.3;
+      const least = darkDesk ? 0.6 : 0.3;
+      // A menu's shade is only there to set it apart: the page is to show through its glass.
+      if (s.backgroundColor === softShade) continue;
       if (c[0] + c[1] + c[2] < 60 && a < least - 0.005) add("scrim", path(L.el), `shade is ${a.toFixed(2)} black, ${least} at least`);
       continue;
     }
