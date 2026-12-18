@@ -471,7 +471,8 @@
       opacity: 0.9;
     }
     to {
-      transform: scale(1.9);
+      /* Not as far as the word beside it. */
+      transform: scale(1.5);
       opacity: 0;
     }
   }
@@ -627,6 +628,10 @@
   }
   .with-unit > .field {
     padding-right: 32px;
+  }
+  /* A unit written out ("minutes"). */
+  .with-unit.with-word > .field {
+    padding-right: 66px;
   }
   .with-unit > .unit {
     position: absolute;
@@ -975,8 +980,8 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  /* On a phone the note may take two lines of the bar before it ends in "...". */
-  .toast-full .toast-text {
+  /* Where one line is not enough the note takes two of the bar before it ends in "...". */
+  .toast-lines .toast-text {
     white-space: normal;
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -991,7 +996,7 @@
   [data-toast-hide] {
     transition: opacity 150ms;
   }
-  header[data-toast="wide"] [data-toast-hide="wide"],
+  header[data-toast="beside"] [data-toast-hide="beside"],
   header[data-toast="full"] [data-toast-hide] {
     opacity: 0;
     pointer-events: none;

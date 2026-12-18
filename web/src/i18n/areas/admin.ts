@@ -771,7 +771,7 @@ export default {
     "users.display_name": "표시 이름",
     "users.password": "비밀번호",
     "users.password.hint": "10자 이상으로 합니다.",
-    "users.password2": "비밀번호 다시",
+    "users.password2": "비밀번호 확인",
     "users.role.viewer.hint": "비밀 말고 모두 보고, 아무것도 바꾸지 않습니다.",
     "users.role.operator.hint": "장비, 랙, 케이블, 주소를 바꾸고 수집을 시작합니다.",
     "users.role.admin.hint": "사용자, 자격증명, 설정까지 관리합니다.",

@@ -195,6 +195,7 @@ export function EditSheet({
       subtitle={subtitle}
       onClose={onClose}
       hold={hold}
+      problem={state.err}
       width={width}
       footer={
         <>

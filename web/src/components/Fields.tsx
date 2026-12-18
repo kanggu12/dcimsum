@@ -169,7 +169,8 @@ export function Combo<V extends string | number | null>({
     else if (e.key.length === 1) {
       const i = options.findIndex((o) => (o.text ?? String(o.label)).toLowerCase().startsWith(e.key.toLowerCase()));
       if (i >= 0) setActive(i);
-      return;
+      // The letter is the list's: passed on, it was also a shortcut of the plan under the list,
+      // and "r" for Role turned the picked rack.
     } else return;
     e.preventDefault();
     e.stopPropagation();

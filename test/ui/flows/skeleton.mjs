@@ -148,8 +148,7 @@ async function planWatch(t, page, width, again = "") {
       // The toolbar is the first glass box in the area; the block the biggest skeleton.
       const bar = r(document.querySelector("main .glass"));
       const blocks = [...document.querySelectorAll("main .skeleton")].map(r).sort((a, b) => b.w * b.h - a.w * a.h);
-      // The paper is the drawing's second rectangle (the first is its shadow).
-      const paper = r(document.querySelector("main svg[role=img] > rect:nth-of-type(2)"));
+      const paper = r(document.querySelector("main svg[role=img] [data-paper]"));
       return { bar, block: blocks[0] ?? null, paper };
     });
   const before = await read();

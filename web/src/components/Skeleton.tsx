@@ -456,8 +456,11 @@ export function SkeletonDevice({ tab = "overview", operator = false }: { tab?: s
 // and bottom are how far the drawing's room starts from the area's top and ends from its foot.
 export function SkeletonPaper({ top, bottom, side }: { top: number; bottom: number; side: number }) {
   return (
-    <div className="pointer-events-none absolute" style={{ top, bottom, left: side, right: side }}>
-      <Sk h="100%" />
+    <div className="pointer-events-none absolute flex items-start justify-center min-[1000px]:items-center" style={{ top, bottom, left: side, right: side }}>
+      {/* About a room's shape: as wide as the window, it was a slab that shrank to a room. */}
+      <div className="aspect-[4/3] max-h-full w-full min-[1000px]:h-full min-[1000px]:w-auto min-[1000px]:max-w-full">
+        <Sk h="100%" />
+      </div>
     </div>
   );
 }

@@ -1,10 +1,11 @@
 // Device search, opened with "/" from any page: type a name, an address, a serial or a MAC,
 // and Enter opens the device.
 import { useQuery } from "@tanstack/react-query";
-import { Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Search, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, call } from "../api/client";
+import { useManyRooms } from "../api/queries";
 import { useT } from "../i18n";
 import { StatusDot } from "./Bits";
 import { useDebounced } from "./Fields";
@@ -14,6 +15,10 @@ export function SearchPalette({ onClose, onPick }: { onClose: () => void; onPick
   const { t } = useT();
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
+  const manyRooms = useManyRooms();
+  // Where the pointer last was: the rows that come up under a pointer at rest are not pointed at,
+  // and Enter opened the one it happened to lie on instead of the first.
+  const pointer = useRef("");
   const dq = useDebounced(q.trim(), 150);
   const res = useQuery({
     queryKey: ["devices", "search", dq],
@@ -50,17 +55,21 @@ export function SearchPalette({ onClose, onPick }: { onClose: () => void; onPick
     <div className="fixed inset-0 z-[60] bg-[var(--scrim)] px-4 pt-[12vh] [animation:fade-in_120ms]" onMouseDown={onClose}>
       <div className="panel mx-auto w-full max-w-[600px] overflow-hidden rounded-[var(--r-xl)] [animation:pop-in_380ms_var(--spring)]" style={{ boxShadow: "var(--shadow)" }} onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2.5 px-4">
-          <Search size={16} className="text-ink-3" />
+          <Search size={16} className="flex-none text-ink-3" />
           <input
             autoFocus
-            className="h-12 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-3"
+            className="h-12 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-3"
             placeholder={t("nav.search.hint")}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={onKey}
             aria-label={t("nav.search")}
           />
-          <kbd>Esc</kbd>
+          <kbd className="max-sm:hidden!">Esc</kbd>
+          {/* A phone has no Escape key. */}
+          <button className="btn btn-quiet btn-icon -mr-2 sm:hidden" onClick={onClose} aria-label={t("action.close")}>
+            <X size={16} />
+          </button>
         </div>
         {items.length > 0 && (
           // The rows run from the rule to the foot: a row lit 4 px under the rule drew two
@@ -71,15 +80,22 @@ export function SearchPalette({ onClose, onPick }: { onClose: () => void; onPick
                 key={d.id}
                 role="option"
                 aria-selected={i === active}
-                className={`flex h-10 cursor-pointer items-center gap-3 px-4 ${i === active ? "bg-[var(--hover)]" : ""}`}
-                onMouseEnter={() => setActive(i)}
+                                // One line on a wide window; on a phone the name has a line of its own, over the
+                // address and the rack: beside them it was cut to its first letter.
+                className={`flex min-h-10 cursor-pointer flex-wrap items-center gap-x-3 px-4 py-2 sm:flex-nowrap sm:py-0 ${i === active ? "bg-[var(--hover)]" : ""}`}
+                onMouseMove={(e) => {
+                  const at = `${e.clientX},${e.clientY}`;
+                  if (pointer.current && pointer.current !== at) setActive(i);
+                  pointer.current = at;
+                }}
                 onClick={() => onPick(d.id)}
               >
                 <StatusDot status={d.status} />
-                <span className="min-w-0 flex-1 truncate font-medium">{d.name}</span>
-                <span className="mono truncate text-ink-3">{d.host_ip}</span>
+                <span className="min-w-0 flex-1 truncate font-medium max-sm:basis-[calc(100%-32px)]">{d.name}</span>
+                <span className="mono truncate text-ink-3 max-sm:ml-5 max-sm:flex-1">{d.host_ip}</span>
                 {/* The rack as the device list writes it: its name, the unit dimmer after it. */}
-                <span className="mono w-[140px] truncate text-right text-ink-2">
+                <span className="mono max-w-[60%] flex-none truncate text-right text-ink-2 sm:w-[200px]">
+                  {manyRooms && d.room_name && <span className="font-sans text-ink-3">{d.room_name} </span>}
                   {d.rack_name}
                   {d.rack_name && d.position_u ? <span className="text-ink-3"> U{d.position_u}</span> : null}
                 </span>

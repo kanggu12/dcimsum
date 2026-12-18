@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { translate } from "../i18n";
-import { cellText, duration, factLabel, humanize, isData, tableChange, tableColumns, toneOf, valueText, withUnit, type CatalogFact } from "./facts";
+import { cellText, duration, factLabel, humanize, isData, pairUp, sameText, tableChange, tableColumns, toneOf, valueText, withUnit, type CatalogFact } from "./facts";
 
 const en = (k: string) => translate("en", k);
 const ko = (k: string) => translate("ko", k);
@@ -95,5 +95,22 @@ describe("table facts", () => {
     const before = [{ name: "Inlet", value: 22, status: "ok" }];
     expect(tableChange(moving, before, [{ name: "Inlet", value: 23, status: "ok" }]).changed).toEqual([]);
     expect(tableChange(moving, before, [{ name: "Inlet", value: 23, status: "warning" }]).changed).toEqual(["Inlet"]);
+  });
+});
+
+describe("one fact from two sides", () => {
+  const pairs = (has: string[], named: string[] = []) => Object.fromEntries(pairUp((k) => has.includes(k), (k) => named.includes(k)));
+  it("joins what the system and its BMC both say", () => {
+    expect(pairs(["system.serial", "bmc.system.serial", "cpu.model"])).toEqual({ "system.serial": "bmc.system.serial" });
+  });
+  it("puts the BMC's beside the system's fact that could not be read", () => {
+    expect(pairs(["bmc.system.serial"], ["system.serial"])).toEqual({ "system.serial": "bmc.system.serial" });
+  });
+  it("leaves a fact only the BMC has as a line of its own", () => {
+    expect(pairs(["bmc.system.serial", "bmc.firmware"])).toEqual({});
+  });
+  it("reads the same words in another case as the same", () => {
+    expect(sameText("Dell Inc.", " DELL INC. ")).toBe(true);
+    expect(sameText("7XK2M13", "7XK2M14")).toBe(false);
   });
 });

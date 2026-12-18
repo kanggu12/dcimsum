@@ -3,6 +3,7 @@
 // checks that both have the same keys).
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { areas } from "./areas";
+import { recall } from "../lib/keep";
 
 export type Locale = "en" | "ko";
 type Dict = Record<string, string>;
@@ -31,13 +32,13 @@ export function translate(locale: Locale, key: string, vars?: Vars): string {
   return text;
 }
 
-function formatNumber(locale: Locale, n: number) {
+export function formatNumber(locale: Locale, n: number) {
   return new Intl.NumberFormat(locale === "ko" ? "ko-KR" : "en-US").format(n);
 }
 
 // The locale to start with when the user has not chosen one: the browser's.
 export function browserLocale(): Locale {
-  const stored = localStorage.getItem("dcimsum.locale");
+  const stored = recall("locale");
   if (stored === "en" || stored === "ko") return stored;
   return navigator.language.toLowerCase().startsWith("ko") ? "ko" : "en";
 }

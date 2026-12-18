@@ -4,13 +4,13 @@
 // it (Layer.tsx), in the room it leaves free.
 import { useIsFetching, useQuery } from "@tanstack/react-query";
 import { Check, ChevronDown, LogOut, Menu, Search, WifiOff } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, useLocation, useNavigate } from "react-router";
 import { api, call, type S } from "../api/client";
 import { queryClient, savePrefs, useInfo } from "../api/queries";
 import { useT } from "../i18n";
-import { useEscape, useToastSlot } from "./Layer";
+import { useEscape, useFocusLayer, useToastSlot } from "./Layer";
 import { askLeave } from "./Leave";
 import { Logo } from "./Logo";
 
@@ -55,7 +55,6 @@ function MenuSheet({
   // Closing plays the card's way out first; then it goes.
   const [leaving, setLeaving] = useState(false);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
-  const sheet = useRef<HTMLDivElement>(null);
   const close = () => {
     if (!open || leaving) return;
     setLeaving(true);
@@ -68,21 +67,14 @@ function MenuSheet({
   // Going to another page closes it: the person went where they chose.
   const { pathname } = useLocation();
   useEffect(() => setOpen(false), [pathname]);
-  useEffect(() => {
-    if (!open) return;
-    // The keyboard starts in the menu, and goes back to the button after.
-    const from = document.activeElement as HTMLElement | null;
-    sheet.current?.querySelector<HTMLElement>("button, a")?.focus({ preventScroll: true });
-    return () => from?.focus?.({ preventScroll: true });
-  }, [open]);
   const toggle = (e?: { currentTarget: EventTarget }) => {
     if (open) return close();
-    // Under the button, its right edge at the button's if it would run out of the window.
+    // Under the button, from its left edge; from its right where it would run out of the window.
     const el = (e?.currentTarget ?? document.activeElement) as HTMLElement | null;
     const r = el?.getBoundingClientRect();
     const top = (el?.closest("header")?.getBoundingClientRect().bottom ?? 48) + 10;
     const vw = window.innerWidth;
-    if (r && vw >= 640) setAt({ left: Math.max(16, Math.min(r.left, r.right - width, vw - width - 16)), top });
+    if (r && vw >= 640) setAt({ left: r.left + width <= vw - 16 ? r.left : Math.max(16, Math.min(r.right, vw - 16) - width), top });
     else setAt(null);
     setOpen(true);
   };
@@ -96,13 +88,9 @@ function MenuSheet({
               className={`fixed inset-x-0 top-12 bottom-0 z-40 bg-[var(--scrim-soft)] ${leaving ? "[animation:fade-out_140ms_ease-in_forwards]" : "[animation:fade-in_200ms]"}`}
               onMouseDown={close}
             />
-            <div
-              ref={sheet}
-              role="dialog"
-              // Modal: the plan's keys (Delete, the arrows) wait while a menu is open over it,
-              // as they do for any sheet.
-              aria-modal="true"
-              aria-label={label}
+            <MenuCard
+              label={label}
+              leaving={leaving}
               className="glass-strong fixed z-50 flex max-h-[calc(100dvh-72px)] origin-top flex-col overflow-y-auto rounded-[var(--r-xl)] p-2.5"
               style={{
                 ...(at ? { left: at.left, top: at.top, width } : { left: 16, right: 16, top: 58 }),
@@ -110,7 +98,7 @@ function MenuSheet({
               }}
             >
               {children(close)}
-            </div>
+            </MenuCard>
           </>,
           document.body,
         )}
@@ -118,8 +106,22 @@ function MenuSheet({
   );
 }
 
-// A row of a menu: a soft pill inside the card, lit under the pointer; the current page's in
-// the white of the bar's own pill.
+// MenuCard is the open menu's card. The keyboard starts on its first row, goes round inside it
+// with Tab, and goes back to the button after. It is modal: the plan's keys (Delete, the arrows)
+// wait while a menu is open over it, as they do for any sheet.
+function MenuCard({ label, leaving, className, style, children }: { label: string; leaving: boolean; className: string; style: CSSProperties; children: ReactNode }) {
+  const card = useRef<HTMLDivElement>(null);
+  const onKeyDown = useFocusLayer(card, leaving);
+  useEffect(() => card.current?.querySelector<HTMLElement>("button, a")?.focus({ preventScroll: true }), []);
+  return (
+    <div ref={card} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} onKeyDown={onKeyDown} className={`${className} outline-none`} style={style}>
+      {children}
+    </div>
+  );
+}
+
+// A row of a menu: lit under the pointer; the current page's has the celadon wash of the bar's
+// own tab.
 function MenuRow({ children, onClick, checked, to, current }: { children: ReactNode; onClick?: () => void; checked?: boolean; to?: string; current?: boolean }) {
   const nav = useNavigate();
   return (
@@ -151,7 +153,7 @@ function NavPill({ pathname }: { pathname: string }) {
     const nav = pill.current?.parentElement;
     if (!nav) return;
     const measure = (moved: boolean) => {
-      const a = nav.querySelector<HTMLElement>('a[aria-current="page"]');
+      const a = nav.querySelector<HTMLElement>('a[aria-current="page"], [data-current]');
       setBox((b) => (a ? { left: a.offsetLeft, width: a.offsetWidth, moved: moved && !!b } : null));
     };
     measure(true);
@@ -236,13 +238,13 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
         </NavLink>
         {/* Live: the server's events reach the page. Lost, the bar says so below instead. */}
         {online && (
-          <span className="hidden flex-none items-center gap-2 text-xs text-ink-2 sm:flex" title={t("nav.live.title")} data-toast-hide="wide">
+          <span className="hidden flex-none items-center gap-2 text-xs text-ink-2 sm:flex" title={t("nav.live.title")} data-toast-hide="full">
             <span className="live" />
             {t("nav.live")}
           </span>
         )}
 
-        <nav className="relative hidden h-12 items-center xl:flex" data-toast-hide="wide">
+        <nav className="relative hidden h-12 items-center xl:flex" data-toast-hide="full">
           <NavPill pathname={pathname} />
           {main.map((i) => (
             <NavLink key={i.to} to={i.to} end={i.to === "/"} className={link}>
@@ -252,8 +254,15 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
           {items.length > 0 && (
             <MenuSheet
               label={t("nav.more")}
+              width={200}
               button={(open, toggle) => (
-                <button className={`flex h-12 items-center gap-1 px-3 transition-colors duration-150 hover:bg-[var(--hover)] ${open ? "bg-[var(--hover)] text-ink" : "text-ink-2 hover:text-ink"}`} onClick={toggle} aria-expanded={open}>
+                // On one of its pages it is the menu's current word, as a page's own link is.
+                <button
+                  className={`${link({ isActive: items.some((i) => isCurrent(i.to)) })} gap-1 ${open ? "bg-[var(--hover)] text-ink" : ""}`}
+                  data-current={items.some((i) => isCurrent(i.to)) || undefined}
+                  onClick={toggle}
+                  aria-expanded={open}
+                >
                   {t("nav.more")} <ChevronDown size={14} />
                 </button>
               )}
@@ -267,7 +276,7 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
 
         {/* Below a wide screen the menu folds into one button, at the right beside the search:
             after the name it stood alone in the middle of the bar. */}
-        <div className="xl:hidden" data-toast-hide="wide">
+        <div className="xl:hidden" data-toast-hide="beside">
           <MenuSheet
             label={t("nav.more")}
             button={(open, toggle) => (
@@ -287,18 +296,18 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
         </div>
 
         {!online && (
-          <span className="flex items-center gap-1.5 text-warn" title={t("toast.offline")} data-toast-hide="wide">
+          <span className="flex items-center gap-1.5 text-warn" title={t("toast.offline")} data-toast-hide="beside">
             <WifiOff size={14} />
           </span>
         )}
 
         {/* Search is words and an icon in the bar, as everything in it is. */}
-        <button className={`${barButton(false)} hidden gap-2 px-3 text-ink-3 hover:text-ink md:flex`} onClick={onSearch} aria-label={t("nav.search")} data-toast-hide="wide">
+        <button className={`${barButton(false)} hidden gap-2 px-3 text-ink-3 hover:text-ink md:flex`} onClick={onSearch} aria-label={t("nav.search")} data-toast-hide="beside">
           <Search size={14} />
           <span>{t("nav.search")}</span>
           <kbd>/</kbd>
         </button>
-        <button className={`${barButton(false)} w-10 justify-center md:hidden`} onClick={onSearch} aria-label={t("nav.search")} data-toast-hide="wide">
+        <button className={`${barButton(false)} w-10 justify-center md:hidden`} onClick={onSearch} aria-label={t("nav.search")} data-toast-hide="beside">
           <Search size={16} />
         </button>
 

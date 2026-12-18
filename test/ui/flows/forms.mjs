@@ -160,6 +160,10 @@ export default async function (t) {
     await sleep(200);
     const cancel = dlg.getByRole("button", { name: "Cancel" });
     await t.check("device page: cancel is off while the delete is on its way", await cancel.isDisabled().catch(() => true));
+    // Closed by Escape now, whether it was deleted would never be said.
+    await page.keyboard.press("Escape");
+    await sleep(300);
+    await t.check("device page: Escape does not close the question while the delete is on its way", await dlg.isVisible());
     await page.goBack();
     await sleep(3000);
     await t.check("device page: an answer after going back does not move the page", page.url().endsWith("/cables"), page.url());

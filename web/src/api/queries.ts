@@ -1,6 +1,7 @@
 // Shared queries, keyed so that an event about a kind of thing refreshes every view of it.
 import { QueryClient, useQuery } from "@tanstack/react-query";
 import { ApiError, api, call, ifMatch, setCsrf, type S } from "./client";
+import { keep } from "../lib/keep";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -23,6 +24,13 @@ queryClient.getQueryCache().subscribe((e) => {
     }
   }
 });
+
+// useManyRooms is whether there is more than one server room: a rack is then named with its room,
+// as every room has its own A01.
+export function useManyRooms(): boolean {
+  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
+  return (rooms.data?.items.length ?? 0) > 1;
+}
 
 export function useInfo() {
   return useQuery({ queryKey: ["info"], queryFn: () => call(api.GET("/info")), staleTime: 60_000 });
@@ -56,8 +64,8 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<void> {
   const me = queryClient.getQueryData<S["Me"] | null>(["me"]);
   if (!me) return prefsQueue;
   queryClient.setQueryData<S["Me"]>(["me"], { ...me, user: { ...me.user, ...p } });
-  if (p.locale) localStorage.setItem("dcimsum.locale", p.locale);
-  if (p.theme !== undefined) localStorage.setItem("dcimsum.theme", p.theme);
+  if (p.locale) keep("locale", p.locale);
+  if (p.theme !== undefined) keep("theme", p.theme);
   prefsQueue = prefsQueue.then(async () => {
     const cur = queryClient.getQueryData<S["Me"] | null>(["me"]);
     if (!cur) return;

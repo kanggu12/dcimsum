@@ -214,6 +214,7 @@ export function DeviceForm({
       title={device ? device.name : t("devices.add")}
       onClose={onClose}
       hold={hold}
+      problem={err}
       width={560}
       footer={
         <>
@@ -321,18 +322,19 @@ export function DeviceForm({
         </Field>
         <Field label={t("device.interval")} error={fe("collect_interval_min")}>
           {(id) => (
-            <div className="flex items-center gap-2">
+            <div className="with-unit with-word">
               <input
                 id={id}
                 className="field mono"
                 type="number"
                 min={5}
+                max={10080}
                 placeholder={t("device.interval.default")}
                 value={f.collect_interval_min ?? ""}
                 onChange={num("collect_interval_min")}
                 aria-invalid={!!fe("collect_interval_min")}
               />
-              <span className="text-ink-3">{t("device.interval.min")}</span>
+              <span className="unit">{t("device.interval.min")}</span>
             </div>
           )}
         </Field>

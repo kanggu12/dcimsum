@@ -1,0 +1,61 @@
+// What stands in for a page that could not be drawn. Without it one value the page did not
+// expect took everything away, the bar and the menu too, and left an empty window.
+import { Component, type ReactNode } from "react";
+import { useT } from "../i18n";
+
+// at is where the person is: going elsewhere is a new try, also within one part of the app, where
+// the same boundary stays (a device that could not be drawn, and then the list of devices).
+export class Broken extends Component<{ children: ReactNode; whole?: boolean; at?: string }, { error: unknown; failed: boolean }> {
+  state = { error: null as unknown, failed: false };
+  static getDerivedStateFromError(error: unknown) {
+    return { error, failed: true };
+  }
+  componentDidUpdate(was: { at?: string }) {
+    if (this.state.failed && was.at !== this.props.at) this.setState({ error: null, failed: false });
+  }
+  render() {
+    return this.state.failed ? <BrokenNote error={this.state.error} whole={this.props.whole} /> : this.props.children;
+  }
+}
+
+// The error's own words go under the note, for a report.
+function BrokenNote({ error, whole }: { error: unknown; whole?: boolean }) {
+  const { t } = useT();
+  return (
+    <div className={`mx-auto max-w-[560px] ${whole ? "px-4 pt-24" : "pt-[26px]"}`}>
+      <div className="panel flex items-start gap-3 px-5 pt-4 pb-5" role="alert">
+        <span className="dot dot-bad mt-1.5" />
+        <div className="min-w-0 flex-1">
+          <div className="font-semibold">{t("broken.title")}</div>
+          <p className="mt-1 text-ink-2">{t("broken.body")}</p>
+          <p className="mono mt-2 text-xs break-words text-ink-3">{String(error)}</p>
+          <button className="btn btn-primary mt-4" onClick={() => window.location.reload()}>
+            {t("action.reload")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// A page's script that is no longer on the server: the server was upgraded while this tab was
+// open, and the new one serves files of other names. The whole page is read again, once, which
+// brings the new ones; a second failure within a minute is something else, and the note says so.
+// Only when the server answers: with it away, reading the page again would lose the page too.
+export function reloadWhenUpgraded() {
+  window.addEventListener("vite:preloadError", () => {
+    let last = 0;
+    try {
+      last = Number(sessionStorage.getItem("dcimsum.reloaded"));
+      sessionStorage.setItem("dcimsum.reloaded", String(Date.now()));
+    } catch {
+      // Nothing kept here: without knowing whether it was tried, it is not.
+      return;
+    }
+    if (Date.now() - last < 60_000) return;
+    fetch("/api/v1/info").then(
+      (r) => r.ok && window.location.reload(),
+      () => {},
+    );
+  });
+}

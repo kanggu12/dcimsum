@@ -142,6 +142,32 @@ export function freeSpot(size: Size, x: number, y: number, room: Box, taken: Box
   return null;
 }
 
+// nextRack is the rack the arrows go to from one: the nearest in that direction, one more or less
+// straight ahead before one off to the side. With none picked yet, the first of the room, at its
+// top left; null at the edge.
+export function nextRack(racks: { key: string; box: Box }[], from: string | undefined, [dx, dy]: [number, number]): string | null {
+  const at = racks.find((r) => r.key === from);
+  const mid = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.d / 2 });
+  let best: string | null = null;
+  let least = Infinity;
+  for (const r of racks) {
+    const m = mid(r.box);
+    let far: number;
+    if (!at) far = m.y * 1000 + m.x;
+    else {
+      const a = mid(at.box);
+      const ahead = (m.x - a.x) * dx + (m.y - a.y) * dy;
+      if (r === at || ahead < 1) continue;
+      far = ahead + 3 * Math.abs((m.x - a.x) * dy + (m.y - a.y) * dx);
+    }
+    if (far < least) {
+      least = far;
+      best = r.key;
+    }
+  }
+  return best;
+}
+
 // frontEdge is the segment of a footprint on the front side of a rack turned by rotation.
 export function frontEdge(b: Box, rotation: number): [number, number, number, number] {
   switch (rotation) {

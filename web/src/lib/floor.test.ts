@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atCorner, fit, footprint, freeSpot, frontEdge, snapGroup, toFloor, turnGroup, zoomAt, tileName } from "./floor";
+import { atCorner, fit, footprint, freeSpot, frontEdge, nextRack, snapGroup, toFloor, turnGroup, zoomAt, tileName } from "./floor";
 
 const rack = { w: 600, d: 1200 };
 
@@ -71,5 +71,27 @@ describe("tileName", () => {
   // The columns of a raised floor: letters, then two letters past Z.
   it("names columns as a raised floor marks them", () => {
     expect([0, 1, 25, 26, 27, 51, 52, 701, 702].map(tileName)).toEqual(["A", "B", "Z", "AA", "AB", "AZ", "BA", "ZZ", "AAA"]);
+  });
+});
+
+describe("the arrows on the plan", () => {
+  // Two rows of three, 600 mm racks with an aisle between the rows.
+  const racks = ["A01", "A02", "A03", "B01", "B02", "B03"].map((key, i) => ({ key, box: { x: (i % 3) * 600, y: i < 3 ? 0 : 2400, w: 600, d: 1200 } }));
+
+  it("start at the top left", () => {
+    expect(nextRack(racks, undefined, [1, 0])).toBe("A01");
+    expect(nextRack([], undefined, [1, 0])).toBe(null);
+  });
+
+  it("go to the next rack of the row, and across the aisle to the one opposite", () => {
+    expect(nextRack(racks, "A01", [1, 0])).toBe("A02");
+    expect(nextRack(racks, "A03", [-1, 0])).toBe("A02");
+    expect(nextRack(racks, "A02", [0, 1])).toBe("B02");
+    expect(nextRack(racks, "B03", [0, -1])).toBe("A03");
+  });
+
+  it("stop at the edge", () => {
+    expect(nextRack(racks, "A01", [-1, 0])).toBe(null);
+    expect(nextRack(racks, "B02", [0, 1])).toBe(null);
   });
 });

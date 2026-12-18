@@ -85,6 +85,12 @@ export function useProblemText() {
   };
 }
 
+// lost is whether a thing cannot be shown for its error: nothing of it has come yet, or the
+// answer says it is gone or no longer this person's to see. An answer that fails for another
+// reason while the thing is on the page leaves what is there.
+export const lost = (q: { data?: unknown; error: unknown }): boolean =>
+  !!q.error && (q.data === undefined || (q.error instanceof ApiError && (q.error.status === 404 || q.error.status === 403)));
+
 // ErrorNote shows an error where the thing would have been, with a way to try again.
 export function ErrorNote({ error, retry }: { error: unknown; retry?: () => void }) {
   const { t } = useT();

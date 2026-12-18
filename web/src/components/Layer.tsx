@@ -34,10 +34,22 @@ export function useEscape(fn: () => void, active = true) {
 // focuses itself, or on the layer), Tab and Shift+Tab go round inside it, and when the layer
 // closes the keyboard goes back to what had it before, often the row or button that opened it.
 // Without it Tab walked out to the page under the shade, and Escape left the keyboard on <body>.
-function useFocusLayer(panel: React.RefObject<HTMLElement | null>) {
+// leaving is set while the layer plays its way out: the keyboard goes back as that starts, as a
+// shortcut pressed right after Escape went to a field of the sheet on its way out and was lost.
+export function useFocusLayer(panel: React.RefObject<HTMLElement | null>, leaving = false) {
   // What had the keyboard is read while rendering: by the time an effect runs, a field of the
   // layer with autoFocus has taken it already.
   const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
+  // Given back once only: what opened during the way out (the search) has the keyboard by the time
+  // the layer is gone, and keeps it.
+  const given = useRef(false);
+  useEffect(() => {
+    if (!leaving || given.current) return;
+    given.current = true;
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+    // With no opener left on the page the field in the layer still lets go of it.
+    else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }, [leaving, opener]);
   useEffect(() => {
     // Only when nothing inside has it: taking it always moved it off the field a form had just
     // focused, so the first keys typed went nowhere.
@@ -45,7 +57,7 @@ function useFocusLayer(panel: React.RefObject<HTMLElement | null>) {
     return () => {
       // Back to the opener if it is still on the page; a sheet that replaced another one has an
       // opener that is gone, and the browser's own choice is as good as any then.
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
+      if (!given.current && opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, [panel, opener]);
   // onKeyDown goes on the layer's element: Tab from its last stop goes to its first, Shift+Tab
@@ -104,6 +116,7 @@ export function Sheet({
   subtitle,
   onClose,
   hold,
+  problem,
   footer,
   children,
   width = 520,
@@ -115,6 +128,9 @@ export function Sheet({
   // button: true keeps it open (a form with changes asks before it goes). Asked after it had
   // glided out, the question would stand over nothing, and "Stay" would keep a sheet unseen.
   hold?: () => boolean;
+  // problem is what the last save was refused for. The sheet then goes to the first field that
+  // says so: below the fold, a refused form looked as if its button had done nothing.
+  problem?: unknown;
   footer?: ReactNode;
   children: ReactNode;
   width?: number;
@@ -128,7 +144,17 @@ export function Sheet({
   }, [glide]);
   useEscape(leave);
   const panel = useRef<HTMLElement>(null);
-  const onKeyDown = useFocusLayer(panel);
+  const onKeyDown = useFocusLayer(panel, leaving);
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!problem) return;
+    const said = body.current?.querySelector<HTMLElement>(".error-text");
+    const field = said?.parentElement;
+    // Said at the top of the form instead (a refusal of no one field), that is where to look.
+    if (!field) return body.current?.scrollTo({ top: 0 });
+    field.scrollIntoView({ block: "center" });
+    field.querySelector<HTMLElement>("input, textarea, select, button")?.focus({ preventScroll: true });
+  }, [problem]);
   // The title names the sheet for a screen reader, as it does for the eye.
   const titleId = useId();
   return createPortal(
@@ -161,7 +187,9 @@ export function Sheet({
             <X size={16} />
           </button>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto border-t border-line px-5 py-4">{children}</div>
+        <div ref={body} className="min-h-0 flex-1 overflow-y-auto border-t border-line px-5 py-4">
+          {children}
+        </div>
         {footer && <footer className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</footer>}
       </aside>
     </>,
@@ -176,20 +204,28 @@ export function Dialog({
   actions,
   onClose,
   keep,
+  hold,
 }: {
   title: ReactNode;
   children?: ReactNode;
   actions: ReactNode;
   onClose: () => void;
+  // hold is asked first, as the sheet's: true keeps the dialog open (its change is under way).
+  // Faded out before it was asked, a dialog whose change was then refused lay over the whole
+  // window unseen, and nothing could be pressed until the page was read again.
+  hold?: () => boolean;
   // keep makes a click beside the dialog and Escape do nothing: for one that shows something
   // only once, which a slipped key would throw away. Its own button closes it.
   keep?: boolean;
 }) {
   // Escape is still taken by a dialog that keeps: the sheet under it must not close instead.
-  const [leaving, leave] = useLeave(onClose, 160);
+  const [leaving, fade] = useLeave(onClose, 160);
+  const leave = () => {
+    if (!hold?.()) fade();
+  };
   useEscape(keep ? () => {} : leave);
   const panel = useRef<HTMLDivElement>(null);
-  const onKeyDown = useFocusLayer(panel);
+  const onKeyDown = useFocusLayer(panel, leaving);
   const titleId = useId();
   return createPortal(
     <div
@@ -231,6 +267,7 @@ export function Confirm({
   name,
   danger = true,
   ownError = false,
+  again,
   onConfirm,
   onClose,
 }: {
@@ -241,6 +278,9 @@ export function Confirm({
   danger?: boolean;
   // ownError: the body says what went wrong itself, so the dialog only stays open.
   ownError?: boolean;
+  // again is what the person can change in the body after a refusal (a switch): a change of it
+  // brings the action back, as the answer may be another one now.
+  again?: unknown;
   onConfirm: () => Promise<unknown> | void;
   onClose: () => void;
 }) {
@@ -250,6 +290,7 @@ export function Confirm({
   // A refusal (still in use, the last admin) is shown in the dialog, with what is in the way,
   // so the person reads why before choosing what to do next.
   const [error, setError] = useState<unknown>(null);
+  useEffect(() => setError(null), [again]);
   // Spaces at either end are not read on either side: a name stored with one could not be typed
   // to match before, and the button never turned on.
   const ok = !name || typed.trim() === name.trim();
@@ -259,9 +300,6 @@ export function Confirm({
   const refused = error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
   // While the change is under way the dialog stays: closing it then left the page to go on as
   // if nothing had been asked, and an answer came back to a page that had moved on.
-  const close = () => {
-    if (!busy) onClose();
-  };
   const go = async () => {
     if (busy) return;
     setBusy(true);
@@ -278,10 +316,11 @@ export function Confirm({
   return (
     <Dialog
       title={title}
-      onClose={close}
+      onClose={onClose}
+      hold={() => busy}
       actions={
         <>
-          <button className="btn" onClick={close} disabled={busy} autoFocus={refused}>
+          <button className="btn" onClick={onClose} disabled={busy} autoFocus={refused}>
             {refused ? t("action.close") : t("action.cancel")}
           </button>
           {!refused && (
@@ -310,8 +349,9 @@ export function Confirm({
 
 // Toasts: short notes that something happened. They show in the header bar, where no part of
 // the page lies under them: in the bar's free room on a wide window; where that is too narrow,
-// over the menu and the search, which fade while it shows; on a phone, over all of the bar but
-// the account button. They are drawn over every shade, so an open confirmation or sheet does not
+// over the search beside it, which fades while it shows, on two lines if one is not enough; on a
+// phone, over all of the bar but the account button. The menu stays: with it gone for as long as
+// a note is read, there was no going anywhere. They are drawn over every shade, so an open confirmation or sheet does not
 // hide them. Before there is a bar (the first run, the sign-in) they take a band of their own
 // across the top of the window.
 type Action = { label: string; run: () => void };
@@ -327,9 +367,9 @@ export type ToastSlot = { bar: HTMLElement; free: HTMLElement; first: HTMLElemen
 const SlotCtx = createContext<(slot: ToastSlot | null) => void>(() => {});
 export const useToastSlot = () => useContext(SlotCtx);
 
-// How a toast sits: in the free room, over the menu and search ("wide"), over all but the
-// account ("full", two lines at most), or in a band of its own.
-type Place = { left: number; width: number; mode: "free" | "wide" | "full" | "band" };
+// How a toast sits: in the free room, over the search beside it too ("beside"), over all but the
+// account ("full"), or in a band of its own; on two lines where lines says so.
+type Place = { left: number; width: number; mode: "free" | "beside" | "full" | "band"; lines?: boolean };
 
 // How long a note stays: a failure is the one that needs reading, and one with a button gives
 // time to press it.
@@ -385,7 +425,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       return;
     }
     const free = slot.free.getBoundingClientRect();
-    const first = slot.first.getBoundingClientRect();
     const last = slot.last.getBoundingClientRect();
     // The bar's content is a column of its own, centred on a wide window: its padding is where
     // the bar's words start.
@@ -394,9 +433,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     let p: Place;
     // Each sits at the right end of its room, beside the account button, where the eye goes
     // after pressing something; 16 px keeps it off what stays.
+    const room = last.left - 16 - free.left;
     if (free.width >= need) p = { left: free.right - need, width: need, mode: "free" };
-    else if (last.left - 16 - (first.right + 16) >= need) p = { left: last.left - 16 - need, width: need, mode: "wide" };
-    else p = { left: inner, width: Math.max(0, last.left - 12 - inner), mode: "full" };
+    else if (room >= need) p = { left: last.left - 16 - need, width: need, mode: "beside" };
+    // Words do not break where the line ends, so two lines hold a little less than twice one.
+    else if (room >= 260 && room * 1.8 >= need) p = { left: free.left, width: room, mode: "beside", lines: true };
+    else p = { left: inner, width: Math.max(0, last.left - 12 - inner), mode: "full", lines: true };
     bar.dataset.toast = p.mode;
     setPlace(p);
   }, [current, slot]);
@@ -441,7 +483,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               key={current.id}
               ref={note}
               // A note lights up a stretch of the bar, so it has the bar's graphite (app.css, .lid).
-              className={`toast toast-row lid fixed top-0 z-[70] ${place?.mode === "full" ? "toast-full" : ""} ${place?.mode === "band" ? "toast-band" : ""} ${place ? "" : "invisible"}`}
+              className={`toast toast-row lid fixed top-0 z-[70] ${place?.lines ? "toast-lines" : ""} ${place?.mode === "band" ? "toast-band" : ""} ${place ? "" : "invisible"}`}
               style={place ? { left: place.left, width: place.width } : { left: 0, width: "max-content" }}
               // A note being read stays while the pointer is on it.
               onMouseEnter={() => window.clearTimeout(timer.current)}

@@ -5,12 +5,14 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useLocation, useNavigate } from "react-router";
 import { Logo } from "./components/Logo";
 import { SkeletonPage } from "./components/Skeleton";
+import { Broken } from "./components/Broken";
 import { ErrorNote } from "./components/Bits";
 import { Header, can } from "./components/Header";
 import { useToast } from "./components/Layer";
 import { JobWatch } from "./components/Watch";
 import { SearchPalette } from "./components/Search";
 import { I18nProvider, browserLocale, useT, type Locale } from "./i18n";
+import { keyOf } from "./lib/keys";
 import { useLive } from "./lib/live";
 import { storedTheme, useTheme, type Theme } from "./lib/theme";
 import { useInfo, useMe } from "./api/queries";
@@ -20,20 +22,37 @@ import { Devices } from "./pages/Devices";
 import type { S } from "./api/client";
 import { LeaveBlocker } from "./components/Leave";
 
-// Pages that are not the first thing anyone opens load when first visited.
-const Plan = lazy(() => import("./pages/Plan"));
-const RackPage = lazy(() => import("./pages/Rack"));
-const DevicePage = lazy(() => import("./pages/Device"));
-const Cables = lazy(() => import("./pages/Cables"));
-const Addresses = lazy(() => import("./pages/Addresses"));
-const Drift = lazy(() => import("./pages/Drift"));
-const Jobs = lazy(() => import("./pages/Jobs"));
-const Access = lazy(() => import("./pages/Access"));
-const Audit = lazy(() => import("./pages/Audit"));
-const Users = lazy(() => import("./pages/Users"));
-const Settings = lazy(() => import("./pages/Settings"));
-const Account = lazy(() => import("./pages/Account"));
-const Transfer = lazy(() => import("./pages/Transfer"));
+// Pages that are not the first thing anyone opens load when first visited, or a moment after the
+// first page has been drawn (Shell), so that going to one for the first time is as quick as
+// going back to it, and a tab left open through an upgrade of the server has them all.
+const load = {
+  Plan: () => import("./pages/Plan"),
+  Rack: () => import("./pages/Rack"),
+  Device: () => import("./pages/Device"),
+  Cables: () => import("./pages/Cables"),
+  Addresses: () => import("./pages/Addresses"),
+  Drift: () => import("./pages/Drift"),
+  Jobs: () => import("./pages/Jobs"),
+  Access: () => import("./pages/Access"),
+  Audit: () => import("./pages/Audit"),
+  Users: () => import("./pages/Users"),
+  Settings: () => import("./pages/Settings"),
+  Account: () => import("./pages/Account"),
+  Transfer: () => import("./pages/Transfer"),
+};
+const Plan = lazy(load.Plan);
+const RackPage = lazy(load.Rack);
+const DevicePage = lazy(load.Device);
+const Cables = lazy(load.Cables);
+const Addresses = lazy(load.Addresses);
+const Drift = lazy(load.Drift);
+const Jobs = lazy(load.Jobs);
+const Access = lazy(load.Access);
+const Audit = lazy(load.Audit);
+const Users = lazy(load.Users);
+const Settings = lazy(load.Settings);
+const Account = lazy(load.Account);
+const Transfer = lazy(load.Transfer);
 
 export function App() {
   const info = useInfo();
@@ -67,7 +86,7 @@ export function App() {
   }
   return (
     <I18nProvider locale={locale} tz={info.data?.timezone || "UTC"}>
-      {body}
+      <Broken whole>{body}</Broken>
     </I18nProvider>
   );
 }
@@ -105,7 +124,8 @@ function Shell({ me }: { me: S["Me"] }) {
   const nav = useNavigate();
   // A page comes in softly when the menu takes you to another one (not when its own tabs or
   // rows change the address).
-  const section = useLocation().pathname.split("/")[1] ?? "";
+  const { pathname } = useLocation();
+  const section = pathname.split("/")[1] ?? "";
   const onConnection = useCallback(
     (up: boolean) =>
       setOnline((was) => {
@@ -116,12 +136,18 @@ function Shell({ me }: { me: S["Me"] }) {
   );
   useLive(qc, true, onConnection);
 
+  useEffect(() => {
+    const id = window.setTimeout(() => Object.values(load).forEach((f) => void f().catch(() => {})), 1500);
+    return () => window.clearTimeout(id);
+  }, []);
+
   // "/" opens the device search from anywhere but a field.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (el.closest("input, textarea, [contenteditable]")) return;
-      if (e.key === "/" || (e.key === "k" && (e.metaKey || e.ctrlKey))) {
+      const k = keyOf(e);
+      if ((k === "/" && !e.metaKey && !e.ctrlKey && !e.altKey) || (k === "k" && (e.metaKey || e.ctrlKey))) {
         e.preventDefault();
         setSearch(true);
       }
@@ -139,28 +165,30 @@ function Shell({ me }: { me: S["Me"] }) {
       <main className="mx-auto max-w-[1680px] px-4 pb-16 lg:px-6">
         <Suspense fallback={<SkeletonPage />}>
           <div key={section} className="page-in">
-          <Routes>
-            <Route path="/" element={<Overview me={me} />} />
-            <Route path="/plan" element={<Plan me={me} />} />
-            <Route path="/plan/:room" element={<Plan me={me} />} />
-            <Route path="/racks/:id" element={<RackPage me={me} />} />
-            <Route path="/devices" element={<Devices me={me} />} />
-            <Route path="/devices/:id" element={<DevicePage me={me} />} />
-            <Route path="/devices/:id/:tab" element={<DevicePage me={me} />} />
-            <Route path="/cables" element={<Cables me={me} />} />
-            <Route path="/ip" element={<Addresses me={me} />} />
-            <Route path="/ip/:prefix" element={<Addresses me={me} />} />
-            <Route path="/drift" element={<Drift me={me} />} />
-            <Route path="/jobs" element={<Jobs me={me} />} />
-            <Route path="/jobs/:id" element={<Jobs me={me} />} />
-            {can(me, "operator") && <Route path="/access/*" element={<Access me={me} />} />}
-            {can(me, "operator") && <Route path="/audit" element={<Audit me={me} />} />}
-            {can(me, "operator") && <Route path="/import" element={<Transfer me={me} />} />}
-            {can(me, "admin") && <Route path="/users" element={<Users me={me} />} />}
-            {can(me, "admin") && <Route path="/settings/*" element={<Settings me={me} />} />}
-            <Route path="/account/*" element={<Account me={me} />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+            <Broken at={pathname}>
+              <Routes>
+                <Route path="/" element={<Overview me={me} />} />
+                <Route path="/plan" element={<Plan me={me} />} />
+                <Route path="/plan/:room" element={<Plan me={me} />} />
+                <Route path="/racks/:id" element={<RackPage me={me} />} />
+                <Route path="/devices" element={<Devices me={me} />} />
+                <Route path="/devices/:id" element={<DevicePage me={me} />} />
+                <Route path="/devices/:id/:tab" element={<DevicePage me={me} />} />
+                <Route path="/cables" element={<Cables me={me} />} />
+                <Route path="/ip" element={<Addresses me={me} />} />
+                <Route path="/ip/:prefix" element={<Addresses me={me} />} />
+                <Route path="/drift" element={<Drift me={me} />} />
+                <Route path="/jobs" element={<Jobs me={me} />} />
+                <Route path="/jobs/:id" element={<Jobs me={me} />} />
+                {can(me, "operator") && <Route path="/access/*" element={<Access me={me} />} />}
+                {can(me, "operator") && <Route path="/audit" element={<Audit me={me} />} />}
+                {can(me, "operator") && <Route path="/import" element={<Transfer me={me} />} />}
+                {can(me, "admin") && <Route path="/users" element={<Users me={me} />} />}
+                {can(me, "admin") && <Route path="/settings/*" element={<Settings me={me} />} />}
+                <Route path="/account/*" element={<Account me={me} />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Broken>
           </div>
         </Suspense>
       </main>

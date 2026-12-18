@@ -1,11 +1,12 @@
 // The theme: light, dark, or the system's. The choice is the user's (kept on the server with
 // their account) and, before sign-in, the browser's.
 import { useEffect } from "react";
+import { recall } from "./keep";
 
 export type Theme = "" | "light" | "dark";
 
 export function storedTheme(): Theme {
-  const v = localStorage.getItem("dcimsum.theme");
+  const v = recall("theme");
   return v === "light" || v === "dark" ? v : "";
 }
 

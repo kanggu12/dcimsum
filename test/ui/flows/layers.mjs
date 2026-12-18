@@ -126,6 +126,37 @@ export default async function (t) {
   // Tab from a combo's list: from the filter field of a long one, which is put at the end of
   // <body>, the keyboard went to the page under the sheet and the list stayed open; a short one's
   // list stayed open after the keyboard had left its button.
+  // A shortcut pressed right after Escape, while the sheet with the field still glides out.
+  await t.step("shortcut while a sheet goes", async () => {
+    await page.goto(t.base + "/devices");
+    await page.getByRole("button", { name: "Add device" }).first().click();
+    await sheet.waitFor();
+    await sleep(300);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("/");
+    const field = page.getByRole("textbox", { name: "Find a device" });
+    await t.check("the search opens", await field.waitFor({ timeout: 3000 }).then(() => true, () => false));
+    await page.keyboard.type("db");
+    // Past the end of the sheet's way out, which must not take the keyboard from the search.
+    await sleep(600);
+    await page.keyboard.type("-0");
+    await t.check("the search keeps the keyboard when the sheet is gone", (await field.inputValue().catch(() => "")) === "db-0", await focusInfo(page));
+    await page.keyboard.press("Escape");
+    await sleep(400);
+    // The same with a menu of the bar on its way out.
+    await page.getByRole("button", { name: "More" }).click();
+    await page.locator('[role=dialog][aria-modal="true"]').waitFor();
+    await sleep(300);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("/");
+    await field.waitFor({ timeout: 3000 }).catch(() => {});
+    await sleep(600);
+    await page.keyboard.type("web");
+    await t.check("the search keeps the keyboard when a menu is gone", (await field.inputValue().catch(() => "")) === "web", await focusInfo(page));
+    await page.keyboard.press("Escape");
+    await sleep(400);
+  });
+
   await t.step("combo lists and Tab", async () => {
     await page.goto(t.base + "/devices");
     await page.getByRole("button", { name: "Add device" }).first().click();

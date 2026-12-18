@@ -154,6 +154,39 @@ export function valueText(v: unknown, type: string, unit: string | undefined, lo
   return word(String(v), t);
 }
 
+// What the BMC says of the same thing the operating system does, by the operating system's key;
+// for the memory, the modules installed before what the system was left of them.
+const twins: Record<string, string[]> = {
+  "bmc.system.manufacturer": ["system.manufacturer"],
+  "bmc.system.model": ["system.product"],
+  "bmc.system.serial": ["system.serial"],
+  "bmc.system.uuid": ["system.uuid"],
+  "bmc.system.sku": ["system.sku"],
+  "bmc.chassis.serial": ["chassis.serial"],
+  "bmc.board.serial": ["baseboard.serial"],
+  "bmc.bios.version": ["bios.version"],
+  "bmc.cpu_model": ["cpu.model"],
+  "bmc.cpu_count": ["cpu.sockets"],
+  "bmc.cpu_cores": ["cpu.cores"],
+  "bmc.memory_total_bytes": ["memory.installed_bytes", "memory.total_bytes"],
+};
+
+// pairUp joins the two sides' facts of one thing: the BMC's key by the system's. One line then
+// says it, and both values only where they differ; a list of each thing twice hid the few that
+// do not agree among the many that do.
+export function pairUp(has: (key: string) => boolean, named: (key: string) => boolean): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [bmc, keys] of Object.entries(twins)) {
+    if (!has(bmc)) continue;
+    const own = keys.find(has) ?? keys.find(named);
+    if (own) out.set(own, bmc);
+  }
+  return out;
+}
+
+// sameText is whether two values read as one: "Dell Inc." and "DELL INC." do.
+export const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 // word puts the words collection uses in values (ok, warning, up, fan, ssd) into the page's
 // language; any other text is shown as collection read it.
 function word(v: string, t: Translate): string {
