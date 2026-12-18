@@ -76,6 +76,9 @@ async function selftest() {
     await page.goto(base + "/selftest");
     await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
     await page.evaluate(() => document.fonts.ready);
+    // The theme is set after the page loaded, so buttons and fields ease into its colours (150
+    // ms): measured at once, they still had the other theme's.
+    await page.waitForTimeout(400);
     const planted = await page.evaluate(() => [...document.querySelectorAll("[id^=d-]")].map((e) => e.id).filter((id) => id !== "d-scrim"));
     const expect = { "d-pagex": "page-x", "d-scrollx": "scroll-x", "d-spill": "spill", "d-clip": "clip", "d-clip-field": "clip", "d-covered": "covered", "d-layer": "layer", "d-glass": "glass", "d-near-a": "near", "d-near-b": "near", "d-near-in": "near", "d-double": "near", "d-label": "label", "d-label-x": "label", "d-pad": "pad", "d-row": "row", "d-hole": "hole" };
     const named = (f, id) => (f.what + " " + f.detail).includes("#" + id);
