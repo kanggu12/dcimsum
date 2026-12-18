@@ -8,6 +8,7 @@ import { useProblemText } from "../components/Bits";
 import { Combo, Field } from "../components/Fields";
 import { Logo } from "../components/Logo";
 import { I18nProvider, useT, type Locale } from "../i18n";
+import { CollectStep } from "./SetupCollect";
 
 // foot is a line under the card, outside it: a note about the form rather than part of it. The
 // card hangs from a fixed height, 12% of the window down: set in the middle, the mark and the
@@ -99,18 +100,20 @@ export function Login() {
   );
 }
 
-const steps = ["admin", "install", "start"] as const;
+// collect is a step of the browser alone, after the server's setup is done: an installation
+// started empty is asked for one credential before it opens, and may skip it.
+const steps = ["admin", "install", "start", "collect"] as const;
 
-// Steps is the wizard's progress: three named steps, the done ones ticked. On a phone only the
-// step being done keeps its name, so that the three fit on one line uncut.
+// Steps is the wizard's progress: the named steps, the done ones ticked. On a phone only the
+// step being done keeps its name, so that the four fit on one line uncut.
 function Steps({ at }: { at: (typeof steps)[number] }) {
   const { t } = useT();
   const n = steps.indexOf(at);
   return (
     <ol className="mb-6 flex items-center gap-2">
       {steps.map((s, i) => (
-        // The last step holds no line after it, so it takes only its own width: the room goes
-        // to the lines between the steps.
+        // The steps before the last take the room left, for the line that joins them to the next;
+        // the last holds no line after it, so it takes only its own width.
         <li key={s} className={`flex min-w-0 items-center gap-2 ${i < steps.length - 1 ? "flex-1" : "flex-none"}`}>
           <span
             className={`grid h-5 w-5 flex-none place-items-center rounded-full border text-xs ${
@@ -119,8 +122,8 @@ function Steps({ at }: { at: (typeof steps)[number] }) {
           >
             {i < n ? <Check size={12} /> : i + 1}
           </span>
-          <span className={`truncate ${i === n ? "font-semibold" : "hidden text-ink-3 sm:inline"}`}>{t(`setup.step.${s}`)}</span>
-          {i < steps.length - 1 && <span className="mx-1 h-px min-w-4 flex-1 bg-[var(--line-2)]" />}
+          <span className={`truncate ${i === n ? "font-semibold" : "hidden text-ink-3 sm:block"}`}>{t(`setup.step.${s}`)}</span>
+          {i < steps.length - 1 && <span className="mx-1 h-px min-w-3 flex-1 bg-[var(--line-2)]" />}
         </li>
       ))}
     </ol>
@@ -160,6 +163,10 @@ export function Setup({ state, me }: { state: S["SetupState"]; me: S["Me"] | nul
 // names on a phone; the heading's line has room at every width.
 function SetupCard({ state, me, locale, onLocale }: { state: S["SetupState"]; me: S["Me"] | null; locale: Locale; onLocale: (l: Locale) => void }) {
   const { t } = useT();
+  const qc = useQueryClient();
+  const [collect, setCollect] = useState(false);
+  // Reading everything again takes the app past the first run: the server says it is done.
+  const open = () => qc.invalidateQueries();
   return (
     <Card
       title={t("setup.title")}
@@ -177,10 +184,11 @@ function SetupCard({ state, me, locale, onLocale }: { state: S["SetupState"]; me
         />
       }
     >
-      <Steps at={state.step === "done" ? "start" : state.step} />
+      <Steps at={collect ? "collect" : state.step === "done" ? "start" : state.step} />
       {state.step === "admin" && <AdminStep />}
       {state.step === "install" && me && <InstallStep />}
-      {state.step === "start" && me && <StartStep example={state.example_available} />}
+      {state.step === "start" && me && !collect && <StartStep example={state.example_available} onEmpty={() => setCollect(true)} />}
+      {collect && <CollectStep done={open} />}
     </Card>
   );
 }
@@ -326,7 +334,9 @@ function InstallStep() {
   );
 }
 
-function StartStep({ example }: { example: boolean }) {
+// onEmpty goes on to the step of collection: an installation started with the example opens
+// at once, as its devices are made up and there is nothing to sign in to.
+function StartStep({ example, onEmpty }: { example: boolean; onEmpty: () => void }) {
   const { t } = useT();
   const qc = useQueryClient();
   const problem = useProblemText();
@@ -340,6 +350,7 @@ function StartStep({ example }: { example: boolean }) {
     setError("");
     try {
       await call(api.POST("/setup/finish", { body: { start } }));
+      if (start === "empty") return onEmpty();
       await qc.invalidateQueries();
     } catch (err) {
       setError(problem(err));
@@ -374,7 +385,7 @@ function StartStep({ example }: { example: boolean }) {
       {error && <div className="text-bad">{error}</div>}
       <div className="mt-1 flex justify-end">
         <button className="btn btn-primary" disabled={busy} onClick={finish} autoFocus>
-          {t("setup.finish")}
+          {start === "empty" ? t("action.next") : t("setup.finish")}
         </button>
       </div>
     </div>

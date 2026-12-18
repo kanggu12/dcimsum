@@ -150,10 +150,15 @@ try {
   await shot(page, "setup-after-restart");
   await page.getByLabel("Name of this installation").fill("Lab");
   await page.getByRole("button", { name: "Next" }).click();
-  await page.getByRole("button", { name: "Open dcimsum" }).waitFor();
+  await page.getByText("Start empty", { exact: true }).waitFor();
   await page.getByText("Start empty", { exact: true }).click();
   await shot(page, "setup-start");
-  await page.getByRole("button", { name: "Open dcimsum" }).click();
+  // Started empty, the next step offers a credential for collection; the access pages below
+  // make them one by one, so it is skipped.
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Skip" }).waitFor();
+  await shot(page, "setup-collect");
+  await page.getByRole("button", { name: "Skip" }).click();
   await page.getByRole("heading", { name: "Overview" }).waitFor();
   await shot(page, "overview-empty");
 

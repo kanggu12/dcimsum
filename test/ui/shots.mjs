@@ -130,9 +130,24 @@ await p.getByLabel("Name of this installation").waitFor();
 await p.getByLabel("Name of this installation").fill("North campus");
 await shot(p, "setup-2-install");
 await p.getByRole("button", { name: "Next" }).click();
-await p.getByRole("button", { name: "Open dcimsum" }).waitFor();
+await p.getByText("Start empty", { exact: true }).waitFor();
 await shot(p, "setup-3-start");
-await p.getByRole("button", { name: "Open dcimsum" }).click();
+// Started empty, the first run asks for a credential for collection next. It is filled in and
+// saved here, so that the save is walked too; what it made is taken away below, and the scenes
+// find the access pages as empty as a skip leaves them.
+await p.getByRole("button", { name: "Next" }).click();
+await p.getByRole("button", { name: "Skip" }).waitFor();
+await shot(p, "setup-4-collect");
+// The step on a phone, light and dark: the steps above it have to fit four in its width.
+await p.setViewportSize({ width: 360, height: 780 });
+await shot(p, "setup-4-collect-360");
+await p.emulateMedia({ colorScheme: "dark" });
+await shot(p, "setup-4-collect-360-dark");
+await p.emulateMedia({ colorScheme: "light" });
+await p.setViewportSize({ width: 1280, height: 800 });
+await p.getByLabel("User name").fill("dcimsum");
+await p.getByLabel("Password", { exact: true }).fill("Setup-Step-Pass1");
+await p.getByRole("button", { name: "Save and open" }).click();
 await p.getByRole("heading", { name: "Overview" }).waitFor();
 await shot(p, "overview-empty");
 
@@ -143,6 +158,26 @@ async function post(path, body) {
   const r = await p.request.post(base + "/api/v1" + path, { headers: H, data: body });
   if (!r.ok()) throw new Error(`${path}: ${r.status()} ${await r.text()}`);
   return r.json();
+}
+async function get(path) {
+  const r = await p.request.get(base + "/api/v1" + path);
+  if (!r.ok()) throw new Error(`${path}: ${r.status()} ${await r.text()}`);
+  return r.json();
+}
+async function remove(path, version) {
+  const r = await p.request.delete(base + "/api/v1" + path, { headers: { ...H, "If-Match": `"${version}"` } });
+  if (!r.ok()) throw new Error(`delete ${path}: ${r.status()} ${await r.text()}`);
+}
+// The step made one SSH password credential and one rule that gives it to every device.
+{
+  const creds = (await get("/credentials")).items;
+  const rules = (await get("/credential-rules")).items;
+  const c = creds[0];
+  const r = rules[0];
+  if (creds.length !== 1 || c.kind !== "ssh_password" || c.username !== "dcimsum") throw new Error("the setup step's credential: " + JSON.stringify(creds));
+  if (rules.length !== 1 || r.purpose !== "ssh" || r.match !== "all" || r.credential_id !== c.id) throw new Error("the setup step's rule: " + JSON.stringify(rules));
+  await remove(`/credential-rules/${r.id}`, r.version);
+  await remove(`/credentials/${c.id}`, c.version);
 }
 // The site has a name of its own, not the installation's: with the two the same, every picture
 // looked as if the site's name were filled in from the installation's.
