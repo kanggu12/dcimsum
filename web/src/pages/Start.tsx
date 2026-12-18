@@ -209,11 +209,17 @@ function AdminStep() {
   const [busy, setBusy] = useState(false);
   const mismatch = f.password2 !== "" && f.password !== f.password2;
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  // Each field's words in the page's language: the server's own detail is English only, and a
+  // user name with a letter it does not take showed its pattern as it came.
   const fieldError = (name: string) => {
     const p = err?.field(name);
     if (!p) return undefined;
     if (name === "code") return t("setup.code.wrong");
-    return p.code === "weak" ? t("error.weak") : p.message;
+    if (p.code === "weak") return t("error.weak");
+    if (name === "username") return t("setup.username.rule");
+    if (name === "display_name") return t("field.chars", { n: 100 });
+    if (name === "password") return t("field.chars", { n: 1024 });
+    return t("admin.field.invalid");
   };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -241,10 +247,10 @@ function AdminStep() {
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("setup.username")} error={fieldError("username")}>
-          {(id) => <input id={id} className="field" autoComplete="username" value={f.username} onChange={set("username")} />}
+          {(id) => <input id={id} className="field" autoComplete="username" value={f.username} onChange={set("username")} aria-invalid={!!fieldError("username")} />}
         </Field>
-        <Field label={t("setup.display")} optional>
-          {(id) => <input id={id} className="field" autoComplete="name" value={f.display_name} onChange={set("display_name")} />}
+        <Field label={t("setup.display")} optional error={fieldError("display_name")}>
+          {(id) => <input id={id} className="field" autoComplete="name" value={f.display_name} onChange={set("display_name")} aria-invalid={!!fieldError("display_name")} />}
         </Field>
         <Field label={t("setup.password")} hint={t("setup.password.hint")} error={fieldError("password")}>
           {(id) => <input id={id} className="field" type="password" autoComplete="new-password" autoFocus={codeGiven} value={f.password} onChange={set("password")} />}
@@ -274,27 +280,40 @@ function InstallStep() {
   const [name, setName] = useState("");
   const [tz, setTz] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
   const [error, setError] = useState("");
+  // A field the server refused is said under it, in the page's language.
+  const [fields, setFields] = useState<{ name?: string; timezone?: string }>({});
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError("");
+    setFields({});
     try {
-      await call(api.PUT("/setup/install", { body: { name: name.trim(), timezone: tz } }));
+      // An empty name is the one the field shows greyed: the installation is called dcimsum, as
+      // the header calls it until it is given a name. Sending it empty was refused, with words
+      // about a length nobody had typed.
+      await call(api.PUT("/setup/install", { body: { name: name.trim() || "dcimsum", timezone: tz } }));
       await qc.invalidateQueries({ queryKey: ["setup"] });
       qc.invalidateQueries({ queryKey: ["info"] });
     } catch (err) {
-      setError(problem(err));
+      const named = err instanceof ApiError ? (err.problem.fields ?? []) : [];
+      const at = {
+        // Empty is sent as the shown name, so a refused name is one that is too long.
+        name: named.some((p) => p.field === "name") ? t("field.chars", { n: 200 }) : undefined,
+        timezone: named.some((p) => p.field === "timezone") ? t("settings.error.timezone") : undefined,
+      };
+      if (at.name || at.timezone) setFields(at);
+      else setError(problem(err));
     } finally {
       setBusy(false);
     }
   };
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      <Field label={t("setup.name")} hint={t("setup.name.hint")}>
-        {(id) => <input id={id} className="field" autoFocus value={name} placeholder="dcimsum" onChange={(e) => setName(e.target.value)} />}
+      <Field label={t("setup.name")} hint={t("setup.name.hint")} error={fields.name}>
+        {(id) => <input id={id} className="field" autoFocus value={name} placeholder="dcimsum" onChange={(e) => setName(e.target.value)} aria-invalid={!!fields.name} />}
       </Field>
-      <Field label={t("setup.timezone")} hint={t("setup.timezone.hint")}>
+      <Field label={t("setup.timezone")} hint={t("setup.timezone.hint")} error={fields.timezone}>
         {(id) => <Combo id={id} value={tz} options={zones} onChange={setTz} />}
       </Field>
       {error && <div className="text-bad">{error}</div>}

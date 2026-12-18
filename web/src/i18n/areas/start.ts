@@ -33,6 +33,7 @@ export default {
     "setup.finish": "Open dcimsum",
     "setup.done": "dcimsum is already set up. Sign in.",
     "setup.code.wrong": "The setup code is not right. Copy it from the server log or the setup-code file.",
+    "setup.username.rule": "Use letters, digits and . _ @ - only, up to 100 characters.",
   },
   ko: {
     "login.title": "로그인",
@@ -67,5 +68,6 @@ export default {
     "setup.finish": "dcimsum 열기",
     "setup.done": "dcimsum은 이미 설정되었습니다. 로그인하세요.",
     "setup.code.wrong": "설정 코드가 맞지 않습니다. 서버 로그나 setup-code 파일에서 복사하세요.",
+    "setup.username.rule": "영문, 숫자와 . _ @ - 만 써서 100자까지 쓰세요.",
   },
 };
