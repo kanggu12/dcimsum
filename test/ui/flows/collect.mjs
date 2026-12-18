@@ -63,6 +63,38 @@ export default async function (t) {
     await page.getByRole("button", { name: "Next" }).click();
     await page.getByRole("radio", { name: "SSH key" }).waitFor();
 
+    await t.step("collect step key words", async () => {
+      await page.getByRole("radio", { name: "SSH key" }).click();
+      await page.getByLabel("User name").fill("root");
+      const key = page.getByLabel("Private key");
+      const under = (field) => field.locator("xpath=following-sibling::div[contains(@class,'error-text')]").innerText().catch(() => "");
+      const save = async () => {
+        await page.getByRole("button", { name: "Save and open" }).click();
+        await sleep(800);
+      };
+      await key.fill("this is not a key");
+      await save();
+      const bad = await under(key);
+      await t.check("first run: a key that is not one is said under the key", bad === "This is not a private key SSH reads. Paste the whole key, OpenSSH or PEM.", `"${bad}"`);
+      const { privateKey } = generateKeyPairSync("rsa", {
+        modulusLength: 2048,
+        publicKeyEncoding: { type: "pkcs1", format: "pem" },
+        privateKeyEncoding: { type: "pkcs1", format: "pem", cipher: "aes-256-cbc", passphrase: "open sesame" },
+      });
+      await key.fill(privateKey);
+      const pass = page.getByLabel("Passphrase");
+      const hasField = (await pass.count()) === 1;
+      await t.check("first run: the key step has a field for a key's passphrase", hasField);
+      if (!hasField) return;
+      await save();
+      const locked = await under(pass);
+      await t.check("first run: a locked key with no passphrase is said under the passphrase", locked === "This key is locked. Give its passphrase.", `"${locked}"`);
+      await pass.fill("not it");
+      await save();
+      const wrong = await under(pass);
+      await t.check("first run: a wrong passphrase is said under the passphrase", wrong === "The key does not open with this passphrase.", `"${wrong}"`);
+    });
+
     // The server's setup is done once the start is chosen; this step is the browser's own. A
     // read of the server's state after a minute (here, the network coming back) must not take
     // the app past it.
@@ -76,6 +108,20 @@ export default async function (t) {
       const step = await page.getByRole("radio", { name: "SSH key" }).isVisible().catch(() => false);
       const shell = await page.locator("main h1").count();
       await t.check("first run: the credential step stays when the server's state is read again", step && shell === 0, `step shown=${step}, app pages=${shell > 0}`);
+    });
+
+    await t.step("collect step saves a locked key", async () => {
+      await page.getByLabel("Passphrase").fill("open sesame");
+      await page.getByRole("button", { name: "Save and open" }).click();
+      const opened = await waitFor(async () => (await page.locator("main h1").count()) > 0, 5000);
+      const api = await login(t.base, "admin");
+      const creds = (await api.get("/credentials")).items;
+      const rules = (await api.get("/credential-rules")).items;
+      await t.check(
+        "first run: a locked key with its passphrase is saved with a rule for every device, and the app opens",
+        opened && creds.length === 1 && creds[0].kind === "ssh_key" && rules.length === 1 && rules[0].match === "all",
+        `opened=${!!opened}, credentials ${JSON.stringify(creds.map((c) => c.kind))}, rules ${JSON.stringify(rules.map((x) => x.match))}`,
+      );
     });
   } finally {
     await ctx.close();
