@@ -484,6 +484,22 @@ func (s *Store) ListDriftPage(ctx context.Context, q querier, f DriftFilter) ([]
 		order[d.id], names[d.id] = i, d.name
 	}
 	out := []model.DriftItem{}
+	if f.Limit <= 0 && f.Offset <= 0 {
+		// Every device that matches: their disagreements in one read, not one for each thousand
+		// devices with a list of a thousand to look up.
+		cols := columnsOf(typeFor[model.DriftItem]())
+		sel := make([]string, len(cols))
+		for i, c := range cols {
+			sel[i] = "x." + c.name
+		}
+		items, err := queryAll[model.DriftItem](ctx, q, "SELECT "+strings.Join(sel, ", ")+
+			" FROM drift_items x JOIN devices d ON d.id = x.device_id"+where+" ORDER BY x.device_id, x.kind, x.field", args...)
+		if err != nil {
+			return nil, 0, err
+		}
+		out = append(out, items...)
+		devs = nil
+	}
 	// fillChunk devices per query: each is a variable, and SQLite takes at most 32766.
 	for start := 0; start < len(devs); start += fillChunk {
 		chunk := devs[start:min(start+fillChunk, len(devs))]
