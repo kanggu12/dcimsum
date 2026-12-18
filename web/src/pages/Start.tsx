@@ -54,7 +54,8 @@ function Card({ title, children, wide, foot, aside }: { title: ReactNode; childr
           <div className={`panel page-in rounded-[var(--r-xl)] px-6 pb-6 ${aside ? "pt-6" : "pt-4"}`}>
             {aside ? (
               <div className="mb-5 flex items-center gap-4">
-                <h1 className="min-w-0 flex-1 font-sans text-[22px] leading-7">{title}</h1>
+                {/* A step smaller on a phone, where the box beside it left room for half of it. */}
+                <h1 className="min-w-0 flex-1 font-sans text-[18px] leading-7 sm:text-[22px]">{title}</h1>
                 {aside}
               </div>
             ) : (

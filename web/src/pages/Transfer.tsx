@@ -72,12 +72,13 @@ export default function Transfer({ me }: { me: S["Me"] }) {
   );
 }
 
-// Group is a named row of tiles: three across on a wide screen, two on a middle one.
+// Group is a named row of tiles: three across on a wide screen, or four when there are four, and
+// two on a middle one, where an odd last tile is as wide as the row.
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
       <h2 className="mb-3 text-ink-2">{title}</h2>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{children}</div>
+      <div className="grid gap-4 md:grid-cols-2 md:max-xl:[&>*:last-child:nth-child(odd):not(:only-child)]:col-span-2 xl:grid-cols-3 xl:has-[>:nth-child(4)]:grid-cols-4">{children}</div>
     </section>
   );
 }

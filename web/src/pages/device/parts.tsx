@@ -188,7 +188,14 @@ export function RawLine({ text }: { text: string }) {
     read();
     const ro = new ResizeObserver(read);
     ro.observe(el);
-    return () => ro.disconnect();
+    // The page's own letters come a moment after the first ones and can run a line longer; folded
+    // at two lines, the box keeps its size then, and the mark that opens it never came.
+    let here = true;
+    void document.fonts?.ready.then(() => here && read());
+    return () => {
+      here = false;
+      ro.disconnect();
+    };
   }, [text, open]);
   const words = (
     <span ref={line} className={`min-w-0 [overflow-wrap:anywhere] ${open ? "" : "line-clamp-2"}`}>
