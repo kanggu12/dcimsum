@@ -19,6 +19,8 @@ set -eu
 cd "$(dirname "$0")/.."
 out=${1:?usage: scripts/shots.sh OUT_DIR [filter]}
 mkdir -p "$out"
+# The mark of an earlier run into the same folder is not this one's.
+rm -f "$out/FAILED"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 

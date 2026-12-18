@@ -12,6 +12,8 @@ set -eu
 cd "$(dirname "$0")/.."
 out=${1:?usage: scripts/flows.sh OUT_DIR [areas]}
 mkdir -p "$out"
+# The mark of an earlier run into the same folder is not this one's.
+rm -f "$out/FAILED"
 [ -e internal/webui/dist/index.html ] || { echo "flows: run scripts/web.sh build first" >&2; exit 2; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

@@ -711,11 +711,25 @@ export function measure() {
     const had = cells.get(cell) ?? { top: Infinity, foot: -Infinity };
     cells.set(cell, { top: Math.min(had.top, base - k.up), foot: Math.max(had.foot, base) });
   }
+  // Only a line that is drawn counts: on a phone a fact's name and its value are two rows with
+  // none between them. A line is the cell's or the row's own, or that of the row beside it, and
+  // past the first and the last row stands the edge of what the table is in.
+  const rows = new Map();
+  const ruled = (cell, side) => {
+    const tr = cell.parentElement;
+    const table = cell.closest("table");
+    if (!rows.has(table)) rows.set(table, [...table.rows].filter(shown));
+    const all = rows.get(table);
+    const beside = all[all.indexOf(tr) + (side === "Top" ? -1 : 1)];
+    const other = side === "Top" ? "Bottom" : "Top";
+    const has = (e, s) => px(cs(e)[`border${s}Width`]) > 0 && rgba(cs(e)[`border${s}Color`])[3] > 0;
+    return !beside || has(cell, side) || has(tr, side) || [beside, ...beside.cells].some((e) => has(e, other));
+  };
   for (const [cell, v] of cells) {
     const r = cell.getBoundingClientRect();
-    const over = v.top - r.top;
-    const under = r.bottom - v.foot;
-    if (Math.min(over, under) < 7) add("tight", path(cell), `"${said(cell)}" stands ${Math.round(over)} px under the line over its row and ${Math.round(under)} px over the one under it`, r.left, r.top);
+    const over = ruled(cell, "Top") ? v.top - r.top : Infinity;
+    const under = ruled(cell, "Bottom") ? r.bottom - v.foot : Infinity;
+    if (Math.min(over, under) < 7) add("tight", path(cell), `"${said(cell)}" stands ${over < under ? Math.round(over) + " px under the line over" : Math.round(under) + " px over the line under"} its row`, r.left, r.top);
   }
 
   // ---- pad, row and hole: how panes hold their content and stand beside one another

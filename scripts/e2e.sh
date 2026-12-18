@@ -11,6 +11,8 @@ set -eu
 cd "$(dirname "$0")/.."
 out=${1:?usage: scripts/e2e.sh OUT_DIR}
 mkdir -p "$out"
+# The mark of an earlier run into the same folder is not this one's.
+rm -f "$out/FAILED"
 [ -e internal/webui/dist/index.html ] || { echo "e2e: run scripts/web.sh build first" >&2; exit 2; }
 work=$(mktemp -d)
 started=
