@@ -171,6 +171,14 @@ export function measure() {
     return w;
   };
   const cut = (r, w) => ({ left: Math.max(r.left, w.l), right: Math.min(r.right, w.r), top: Math.max(r.top, w.t), bottom: Math.min(r.bottom, w.b) });
+  // A line past the fold of a text cut at so many lines (line-clamp) is not drawn, though its box
+  // is still there.
+  const folded = (l, top) => {
+    for (let e = l.host; e && e !== top; e = e.parentElement) {
+      if (cs(e).webkitLineClamp !== "none" && l.r.top + l.r.height / 2 > e.getBoundingClientRect().bottom) return true;
+    }
+    return false;
+  };
   const area = (r) => Math.max(0, r.right - r.left) * Math.max(0, r.bottom - r.top);
   const inside = (a, b, slack = 0.5) => a.left >= b.left - slack && a.right <= b.right + slack && a.top >= b.top - slack && a.bottom <= b.bottom + slack;
   const meets = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
@@ -772,6 +780,7 @@ export function measure() {
     }
     for (const l of lines) {
       if (!p.contains(l.host) || (band && band.contains(l.host)) || kids.some((k) => k.contains(l.host))) continue;
+      if (folded(l, p)) continue;
       const k = ink(cs(l.host), "H");
       const base = l.r.top + (l.r.height - k.asc - k.desc) / 2 + k.asc;
       grow("left", l.r.left, l.host);
