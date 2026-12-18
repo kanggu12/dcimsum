@@ -37,16 +37,38 @@ type DeviceFilter struct {
 	Offset int
 }
 
-// sortColumns are the orders a list can have; anything else is refused so that no text from a
-// request reaches the SQL.
-var sortColumns = map[string]string{
-	"name":       "d.name",
-	"status":     "d.status",
-	"kind":       "d.kind",
-	"rack":       "r.name, d.position_u DESC",
-	"host_ip":    "d.host_ip",
-	"updated_at": "d.updated_at",
-	"created_at": "d.created_at",
+// sortColumns are the orders a list can have, each column with its own way; anything else is
+// refused so that no text from a request reaches the SQL. In a rack the top unit comes first,
+// as a rack is read from the top.
+var sortColumns = map[string][]string{
+	"name":       {"d.name"},
+	"status":     {"d.status"},
+	"kind":       {"d.kind"},
+	"rack":       {"r.name", "d.position_u DESC"},
+	"host_ip":    {"d.host_ip"},
+	"updated_at": {"d.updated_at"},
+	"created_at": {"d.created_at"},
+}
+
+// orderBy is the ORDER BY of a sort: "-" in front turns every column of the order the other
+// way, each from its own way. Adding DESC to the end of each did not: a column that was already
+// DESC became "DESC DESC", which SQLite refuses.
+func orderBy(sort string) string {
+	cols, ok := sortColumns[strings.TrimPrefix(sort, "-")]
+	if !ok {
+		cols = sortColumns["name"]
+	}
+	desc := strings.HasPrefix(sort, "-")
+	out := make([]string, len(cols))
+	for i, c := range cols {
+		col, down := strings.CutSuffix(c, " DESC")
+		// The column ends up DESC when exactly one of its own way and the request says so.
+		if down != desc {
+			col += " DESC"
+		}
+		out[i] = col
+	}
+	return strings.Join(out, ", ")
 }
 
 // deviceColumns are the device's own columns with the d. prefix, for queries that join.
@@ -146,15 +168,7 @@ func (s *Store) ListDevices(ctx context.Context, q querier, f DeviceFilter) ([]m
 	if err := q.QueryRowContext(ctx, "SELECT count(*)"+from+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	order := "d.name"
-	desc := strings.HasPrefix(f.Sort, "-")
-	if col, ok := sortColumns[strings.TrimPrefix(f.Sort, "-")]; ok {
-		order = col
-	}
-	if desc {
-		order = strings.ReplaceAll(order, ",", " DESC,") + " DESC"
-	}
-	query := "SELECT " + deviceColumns() + from + where + " ORDER BY " + order + ", d.id"
+	query := "SELECT " + deviceColumns() + from + where + " ORDER BY " + orderBy(f.Sort) + ", d.id"
 	if f.Limit > 0 {
 		query += fmt.Sprintf(" LIMIT %d OFFSET %d", f.Limit, max(f.Offset, 0))
 	}
