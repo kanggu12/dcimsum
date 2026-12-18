@@ -149,7 +149,9 @@ export function SidePanel({
           </button>
         </div>
       )}
-      <header className="flex items-start gap-3 px-5 pt-4 pb-3">
+      {/* 19 px over the name: its baseline then stands on the line of the room's name in the
+          bar over the plan beside it (top 12, padding 10, a 20 px line). */}
+      <header className="flex items-start gap-3 px-5 pt-[19px] pb-3">
         {/* What is picked names the panel at a size of its own, over the panel's 13 px rows. */}
         <h2 className="min-w-0 flex-1 truncate text-[17px] leading-6">{title}</h2>
         {picked.length > 0 && (
