@@ -46,7 +46,7 @@ export default function Users({ me }: { me: S["Me"] }) {
           </button>
         }
       />
-      {list.error ? (
+      {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
         <div className="panel overflow-hidden">

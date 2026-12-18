@@ -54,7 +54,7 @@ export function NetworkTab() {
     queryKey: ["cables", { device_id: d.id }],
     queryFn: () => call(api.GET("/cables", { params: { query: { device_id: d.id, limit: 1000 } } })),
   });
-  const error = facts.error || catalog.error || cables.error;
+  const error = facts.data && catalog.data && cables.data ? null : facts.error || catalog.error || cables.error;
   // The tab fades in where its skeleton stood, when it had to wait.
   const arrive = useArrive(!!(facts.data && catalog.data && cables.data));
   if (error) return <ErrorNote error={error} retry={() => (facts.refetch(), catalog.refetch(), cables.refetch())} />;

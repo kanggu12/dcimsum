@@ -43,14 +43,16 @@ export default async function (t) {
     await t.check("devices: the menu link empties the search field with the list", typed === "" && rows === 3, `field "${typed}", ${rows} rows`);
   });
 
-  // A name typed to confirm a delete matches the name as it is, spaces and all.
+  // A name typed to confirm a delete matches with a space after it, as a pasted one often has; the
+  // stored name has none.
   await t.step("confirm by name", async () => {
     const d = await api.post("/devices", device("ends-in-space "));
+    await t.check("a name is stored without the spaces around it", d.name === "ends-in-space", `"${d.name}"`);
     await page.goto(`${t.base}/devices/${d.id}`);
     await page.getByRole("button", { name: "Delete" }).click();
     const dlg = page.getByRole("alertdialog");
     await dlg.locator("input").fill("ends-in-space ");
-    await t.check("confirm: the exact name with its space turns the delete button on", await dlg.getByRole("button", { name: "Delete" }).isEnabled());
+    await t.check("confirm: the name with a space after it turns the delete button on", await dlg.getByRole("button", { name: "Delete" }).isEnabled());
     await page.keyboard.press("Escape");
   });
 

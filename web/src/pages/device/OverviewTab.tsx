@@ -92,7 +92,7 @@ export function OverviewTab() {
           {/* Headings here sit 12 px down: their capitals then stand as far from the top as the
               last row's words from the foot. */}
           <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("detail.compare")}</h2>
-          {facts.error && (
+          {facts.error && !facts.data && (
             <div className="px-4 pb-3 sm:px-5">
               <ErrorNote error={facts.error} retry={() => facts.refetch()} />
             </div>
@@ -329,7 +329,7 @@ function About() {
         <dt className="text-ink-3">{t("device.role")}</dt>
         <dd>{d.role_name || <Dash />}</dd>
         <dt className="text-ink-3">{t("device.tags")}</dt>
-        <dd className="flex flex-wrap gap-1.5">{d.tags?.length ? d.tags.map((x) => <span key={x} className="tag">{x}</span>) : <Dash />}</dd>
+        <dd className="flex flex-wrap gap-1.5">{d.tags?.length ? d.tags.map((x) => <span key={x} className="tag max-w-full" title={x}><span className="truncate">{x}</span></span>) : <Dash />}</dd>
         <dt className="text-ink-3">{t("device.asset_tag")}</dt>
         <dd className={d.asset_tag ? "mono" : ""}>{d.asset_tag || <Dash />}</dd>
         {d.rack_id && (

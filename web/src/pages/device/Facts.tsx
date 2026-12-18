@@ -11,7 +11,9 @@ import {
   groupLabel,
   isData,
   isTime,
+  pairUp,
   rowsOf,
+  sameText,
   tableColumns,
   toneOf,
   valueText,
@@ -104,9 +106,18 @@ export function FactSections({
   const { t } = ctx;
   const values = new Map(data.facts.map((f) => [f.key, f]));
   const missing = new Map(data.missing.map((m) => [m.key, m]));
+  // The BMC's word on what the operating system says too stands in the same line (g "bmc" is the
+  // BMC's own tab, where its facts are the subject).
+  const pairs = pairUp(
+    (k) => values.has(k),
+    (k) => missing.has(k),
+  );
+  const paired = new Set(pairs.values());
+  const byKey = new Map(catalog.map((c) => [c.key, c]));
+  const text = (c: CatalogFact, v: unknown) => valueText(v, c.type, c.unit, ctx.locale, t);
   const sections: ReactNode[] = [];
   for (const g of groups) {
-    const entries = catalog.filter((c) => c.group === g && !skip?.has(c.key) && (values.has(c.key) || missing.has(c.key))).sort(factOrder);
+    const entries = catalog.filter((c) => c.group === g && !skip?.has(c.key) && !(g !== "bmc" && paired.has(c.key)) && (values.has(c.key) || missing.has(c.key))).sort(factOrder);
     if (entries.length === 0) continue;
     const singles = entries.filter((c) => c.type !== "table");
     const tables = entries.filter((c) => c.type === "table");
@@ -120,7 +131,9 @@ export function FactSections({
             items={singles.map((c) => {
               const f = values.get(c.key);
               const m = missing.get(c.key);
-              const d = drift?.get(c.key);
+              const bc = g !== "bmc" ? byKey.get(pairs.get(c.key) ?? "") : undefined;
+              const bv = bc && values.get(bc.key)?.value;
+              const d = drift?.get(c.key) ?? (bc && drift?.get(bc.key));
               return {
                 key: c.key,
                 label: (
@@ -133,7 +146,13 @@ export function FactSections({
                 title: f ? t("detail.seen_changed", { seen: formatTime(ctx, f.observed_at), changed: formatTime(ctx, f.changed_at) }) : undefined,
                 value: (
                   <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-                    {f ? <FactValue fact={c} value={f.value} /> : m ? <Missing reason={m.reason} /> : null}
+                    {f ? <FactValue fact={c} value={f.value} /> : m && !bc ? <Missing reason={m.reason} /> : null}
+                    {bc && (!f || !sameText(text(c, f.value), text(bc, bv))) && (
+                      <span className="inline-flex items-center">
+                        <FactValue fact={bc} value={bv} />
+                        <BmcTag />
+                      </span>
+                    )}
                     {d && (
                       <span className="tag tag-warn" title={t("detail.drift.since", { since: formatTime(ctx, d.since) })}>
                         {t("detail.drift.record", { value: d.recorded })}

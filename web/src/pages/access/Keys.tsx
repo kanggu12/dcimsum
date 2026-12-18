@@ -124,7 +124,7 @@ function KeyTable({
         {title}
         {list.data && <span className="text-xs font-normal text-ink-3">{items.length}</span>}
       </h2>
-      {list.error ? (
+      {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
         <div className="panel overflow-hidden">

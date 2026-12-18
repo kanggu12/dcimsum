@@ -12,6 +12,7 @@ import { Combo, Field, Segmented } from "../components/Fields";
 import { Confirm, Dialog, useToast } from "../components/Layer";
 import { Tabs } from "../components/Tabs";
 import { ago, formatTime, useT, type Locale } from "../i18n";
+import { keep } from "../lib/keep";
 
 export default function Account({ me }: { me: S["Me"] }) {
   const { t } = useT();
@@ -62,8 +63,8 @@ function Prefs({ me }: { me: S["Me"] }) {
       const user = await call(api.PUT("/auth/prefs", { body, headers: ifMatch(u.version) }));
       // The page follows at once; the server keeps it for the next sign-in.
       qc.setQueryData(["me"], { ...me, user });
-      if (p.locale) localStorage.setItem("dcimsum.locale", p.locale);
-      if (p.theme !== undefined) localStorage.setItem("dcimsum.theme", p.theme);
+      if (p.locale) keep("locale", p.locale);
+      if (p.theme !== undefined) keep("theme", p.theme);
       toast(t("account.saved"));
     } catch (e) {
       setErr(e);
@@ -216,7 +217,7 @@ function Tokens({ me }: { me: S["Me"] }) {
           </button>
         )}
       </div>
-      {list.error ? (
+      {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
         <div className="panel overflow-hidden">

@@ -151,7 +151,7 @@ export default function Cables({ me }: { me: S["Me"] }) {
         )}
       </div>
 
-      {list.error ? (
+      {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
         <div className="panel overflow-hidden">
@@ -227,8 +227,10 @@ export default function Cables({ me }: { me: S["Me"] }) {
 function End({ end, differs }: { end: S["CableEnd"]; differs?: string }) {
   const { t } = useT();
   return (
-    <span className="flex items-center gap-2">
-      <Link to={`/devices/${end.device_id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
+    // On a phone the port is a line under its device: side by side, the B end and the cable's status
+    // ran out over the table's edge.
+    <span className="flex items-center gap-x-2 max-sm:flex-wrap max-sm:py-1.5">
+      <Link to={`/devices/${end.device_id}`} className="font-medium hover:underline max-sm:w-full" onClick={(e) => e.stopPropagation()}>
         {end.device_name}
       </Link>
       <span className={`mono ${differs ? "text-warn" : "text-ink-2"}`}>{end.port}</span>

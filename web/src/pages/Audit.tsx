@@ -125,7 +125,7 @@ export default function Audit(_: { me: S["Me"] }) {
         )}
       </div>
 
-      {log.error ? (
+      {log.error && !log.data ? (
         <ErrorNote error={log.error} retry={() => log.refetch()} />
       ) : (
         <div className="panel overflow-hidden">

@@ -6,7 +6,7 @@ import { ChevronRight, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, useParams } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
-import { ErrorNote, PageHead, PowerDot, StatusDot, useProblemText } from "../components/Bits";
+import { ErrorNote, PageHead, lost, PowerDot, StatusDot, useProblemText } from "../components/Bits";
 import { DeviceForm, inputOf } from "../components/DeviceForm";
 import { Toggle } from "../components/Fields";
 import { can } from "../components/Header";
@@ -115,11 +115,19 @@ function DeviceView({ me }: { me: S["Me"] }) {
   // The page fades in where its skeleton stood, when it had to wait for the device.
   const arrive = useArrive(!!device.data);
 
-  if (!(id > 0) || device.error) {
+  if (!(id > 0) || lost(device)) {
     return (
-      <div className="pt-6">
+      <>
+        <PageHead
+          title={t("detail.title")}
+          actions={
+            <Link to="/devices" className="btn">
+              {t("detail.all_devices")}
+            </Link>
+          }
+        />
         <ErrorNote error={id > 0 ? device.error : notThere} retry={id > 0 ? () => device.refetch() : undefined} />
-      </div>
+      </>
     );
   }
   const d = device.data;
@@ -206,7 +214,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
                 {/* A device whose connection waits for an admin is refused by collection until one
                     confirms it, so the button is not offered, as in the panels under it. */}
                 {!d.reach_unconfirmed && (
-                  <button className="btn" disabled={nowhere || collect.isPending || jobID !== null || collectOff} onClick={() => collect.mutate()}>
+                  <button className={`btn ${!d.observed.last_ssh_at && !d.observed.last_bmc_at && !nowhere && d.collect_enabled ? "btn-primary" : ""}`} disabled={nowhere || collect.isPending || jobID !== null || collectOff} onClick={() => collect.mutate()}>
                     <RefreshCw size={14} /> {jobID !== null ? t("detail.collecting") : t("detail.collect")}
                   </button>
                 )}
@@ -287,6 +295,7 @@ function DeleteDevice({ device: d, onClose, onDeleted }: { device: S["Device"]; 
       action={t("action.delete")}
       name={d.name}
       ownError
+      again={withCables}
       onClose={onClose}
       onConfirm={async () => {
         setErr(null);
@@ -305,7 +314,7 @@ function DeleteDevice({ device: d, onClose, onDeleted }: { device: S["Device"]; 
       body={
         <div className="flex flex-col gap-3">
           <p>{t("detail.delete.body")}</p>
-          {n > 0 && <Toggle checked={withCables} onChange={setWithCables} label={t("detail.delete.cables", { n })} />}
+          {n > 0 && <Toggle checked={withCables} onChange={(v) => (setWithCables(v), setErr(null))} label={t("detail.delete.cables", { n })} />}
           {blocked ? (
             // Cables in the way: say which, and that the switch above takes them along.
             <div className="flex items-start gap-2.5">

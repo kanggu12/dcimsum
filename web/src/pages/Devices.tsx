@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, Plus, RefreshCw, Search, ShieldCheck, X } from "luc
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
+import { useManyRooms } from "../api/queries";
 import { Empty, ErrorNote, PageHead, Pager, PowerDot, Status, StatusDot, useProblemText } from "../components/Bits";
 import { DeviceForm } from "../components/DeviceForm";
 import { Combo, Field, useDebounced } from "../components/Fields";
@@ -34,6 +35,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   const qc = useQueryClient();
   const toast = useToast();
   const problem = useProblemText();
+  const manyRooms = useManyRooms();
   const [params, setParams] = useSearchParams();
   const [text, setText] = useState(params.get("q") ?? "");
   const typed = useDebounced(text.trim(), 250);
@@ -329,10 +331,12 @@ export function Devices({ me }: { me: S["Me"] }) {
         </Sheet>
       )}
 
-      {list.error ? (
+      {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
-        <div className="panel overflow-hidden">
+        // The list scrolls in itself, and the page ends 8 px under it: with the room every page
+        // leaves at its foot, the window had a second scrollbar for 56 px of nothing.
+        <div className="panel overflow-hidden lg:-mb-14">
           <div className="max-h-[calc(100dvh-236px)] overflow-auto">
             <table className="table">
               <thead>
@@ -394,9 +398,13 @@ export function Devices({ me }: { me: S["Me"] }) {
                       <td className="hidden text-ink-2 md:table-cell">{t(`kind.${d.kind}`)}</td>
                       <td>
                         {d.rack_name ? (
-                          <span className="mono">
-                            {d.rack_name}
-                            {d.position_u ? <span className="text-ink-3"> U{d.position_u}</span> : null}
+                          <span className="mono flex items-baseline gap-1.5">
+                            {/* Every room has its A01: with more than one room, which it is. */}
+                            {manyRooms && <span className="hidden max-w-[130px] truncate font-sans text-ink-3 sm:inline">{d.room_name}</span>}
+                            <span className="whitespace-nowrap">
+                              {d.rack_name}
+                              {d.position_u ? <span className="text-ink-3"> U{d.position_u}</span> : null}
+                            </span>
                           </span>
                         ) : (
                           <span className="text-ink-3">{t("device.no_rack")}</span>
@@ -448,9 +456,15 @@ export function Devices({ me }: { me: S["Me"] }) {
                 title={filtered ? t("devices.none_match") : t("devices.none")}
                 action={
                   filtered ? undefined : operator ? (
-                    <button className="btn btn-primary" onClick={() => setAdding(true)}>
-                      <Plus size={15} /> {t("devices.add")}
-                    </button>
+                    <span className="flex flex-wrap justify-center gap-2">
+                      <button className="btn btn-primary" onClick={() => setAdding(true)}>
+                        <Plus size={15} /> {t("devices.add")}
+                      </button>
+                      {/* A list kept in a spreadsheet so far is the usual way in. */}
+                      <Link to="/import" className="btn">
+                        {t("overview.empty.import")}
+                      </Link>
+                    </span>
                   ) : undefined
                 }
               />

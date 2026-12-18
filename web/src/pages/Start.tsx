@@ -9,6 +9,7 @@ import { useProblemText } from "../components/Bits";
 import { Combo, Field } from "../components/Fields";
 import { Wordmark } from "../components/Logo";
 import { I18nProvider, useT, type Locale } from "../i18n";
+import { keep } from "../lib/keep";
 import { CollectStep } from "./SetupCollect";
 
 // foot is a line under the card, outside it: a note about the form rather than part of it. The
@@ -74,8 +75,8 @@ function useSignedIn() {
   const qc = useQueryClient();
   return (me: S["Me"]) => {
     setCsrf(me.csrf ?? "");
-    if (me.user.locale) localStorage.setItem("dcimsum.locale", me.user.locale);
-    localStorage.setItem("dcimsum.theme", me.user.theme);
+    if (me.user.locale) keep("locale", me.user.locale);
+    keep("theme", me.user.theme);
     qc.setQueryData(["me"], me);
   };
 }
@@ -165,9 +166,16 @@ function Steps({ at }: { at: (typeof steps)[number] }) {
 // reload) took the app past the step, and it was gone without a word.
 const COLLECTING = "dcimsum.collect-step";
 const collectWatchers = new Set<() => void>();
+// Held here too, for a browser that keeps nothing: there the step lasts until a reload.
+let collectingNow = false;
 function setCollecting(on: boolean) {
-  if (on) sessionStorage.setItem(COLLECTING, "1");
-  else sessionStorage.removeItem(COLLECTING);
+  collectingNow = on;
+  try {
+    if (on) sessionStorage.setItem(COLLECTING, "1");
+    else sessionStorage.removeItem(COLLECTING);
+  } catch {
+    // Nothing is kept in this browser.
+  }
   for (const f of collectWatchers) f();
 }
 export function useCollecting() {
@@ -176,7 +184,13 @@ export function useCollecting() {
       collectWatchers.add(f);
       return () => collectWatchers.delete(f);
     },
-    () => sessionStorage.getItem(COLLECTING) === "1",
+    () => {
+      try {
+        return collectingNow || sessionStorage.getItem(COLLECTING) === "1";
+      } catch {
+        return collectingNow;
+      }
+    },
   );
 }
 
@@ -188,7 +202,7 @@ export function Setup({ state, me }: { state: S["SetupState"]; me: S["Me"] | nul
   const [own, setOwn] = useState<Locale>(outer.locale);
   const locale = me ? outer.locale : own;
   const choose = (l: Locale) => {
-    localStorage.setItem("dcimsum.locale", l);
+    keep("locale", l);
     if (!me) return setOwn(l);
     void savePrefs({ locale: l });
   };
@@ -283,7 +297,7 @@ function AdminStep() {
       const me = await call(
         api.POST("/setup/admin", { body: { code: f.code.trim(), username: f.username, display_name: f.display_name, password: f.password, locale } }),
       );
-      localStorage.setItem("dcimsum.locale", locale);
+      keep("locale", locale);
       signedIn(me);
       await qc.invalidateQueries({ queryKey: ["setup"] });
     } catch (e) {

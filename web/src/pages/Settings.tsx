@@ -61,19 +61,6 @@ function useShow() {
   };
 }
 
-// numbersInMono sets the figures of a value in the mono face and leaves its words ("hours",
-// "On") in the text face: a whole value in mono drew its words as code.
-const numbersInMono = (text: string) =>
-  text.split(/(\d+(?:[.,]\d+)*)/).map((part, i) =>
-    i % 2 ? (
-      <span key={i} className="mono">
-        {part}
-      </span>
-    ) : (
-      part
-    ),
-  );
-
 function Tiles() {
   const ctx = useT();
   const { t } = ctx;
@@ -89,7 +76,13 @@ function Tiles() {
   }, [settings.data]);
   // The tiles fade in where their skeleton stood, when the page had to wait for them.
   const arrive = useArrive(!!settings.data);
-  if (settings.error) return <ErrorNote error={settings.error} retry={() => settings.refetch()} />;
+  if (settings.error && !settings.data)
+    return (
+      <>
+        <PageHead title={t("settings.title")} />
+        <ErrorNote error={settings.error} retry={() => settings.refetch()} />
+      </>
+    );
   const d = settings.data;
   // Waiting: the title, a block for the line of facts, and a tile for each group and the
   // import, so the page stands as it will.
@@ -133,7 +126,7 @@ function Tiles() {
               {items.map((s) => (
                 <div key={s.key} className="contents">
                   <dt className="min-w-0 truncate text-ink-2">{word(`settings.key.${s.key}`, s.key)}</dt>
-                  <dd className={`text-right whitespace-nowrap ${s.is_default ? "text-ink-2" : "font-medium"}`}>{s.type === "string" ? show(s) : numbersInMono(show(s))}</dd>
+                  <dd className={`text-right whitespace-nowrap ${s.is_default ? "text-ink-2" : "font-medium"}`}>{show(s)}</dd>
                 </div>
               ))}
             </dl>
@@ -239,17 +232,19 @@ function GroupSheet({ group, items, version, onClose }: { group: string; items: 
       >
         {(id) => (
           <div className="flex items-center gap-2">
-            <input
-              id={id}
-              className="field mono w-[140px]"
-              type="number"
-              min={s.min}
-              max={s.max}
-              value={typeof v === "number" && Number.isFinite(v) ? v : ""}
-              onChange={(e) => setF({ ...f, [s.key]: e.target.value === "" ? NaN : Number(e.target.value) })}
-              aria-invalid={!!err}
-            />
-            {unit && <span className="text-ink-3">{t(`settings.unit.${unit}`)}</span>}
+            <div className="with-unit with-word w-[160px]">
+              <input
+                id={id}
+                className="field mono"
+                type="number"
+                min={s.min}
+                max={s.max}
+                value={typeof v === "number" && Number.isFinite(v) ? v : ""}
+                onChange={(e) => setF({ ...f, [s.key]: e.target.value === "" ? NaN : Number(e.target.value) })}
+                aria-invalid={!!err}
+              />
+              {unit && <span className="unit">{t(`settings.unit.${unit}`)}</span>}
+            </div>
             {typeof v === "number" && unit === "min" && v >= 60 && <span className="text-ink-3">({show(s, v)})</span>}
           </div>
         )}

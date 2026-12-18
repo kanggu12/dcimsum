@@ -37,7 +37,7 @@ export function Paths({
   const items = list.data?.items ?? [];
   // The paths fade in where the skeleton stood, the first time they come.
   const arrive = useArrive(!!list.data);
-  if (list.error) return <ErrorNote error={list.error} retry={() => list.refetch()} />;
+  if (list.error && !list.data) return <ErrorNote error={list.error} retry={() => list.refetch()} />;
   return (
     <>
       <div className="panel overflow-hidden">

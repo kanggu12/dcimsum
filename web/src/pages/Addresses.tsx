@@ -3,11 +3,11 @@
 // BMC addresses, what collection saw on interfaces, and reservations made here; an address two
 // things claim is a conflict and is red.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { api, call, ifMatch, type S } from "../api/client";
-import { Empty, ErrorNote, Level, PageHead } from "../components/Bits";
+import { Empty, ErrorNote, Level, PageHead, lost } from "../components/Bits";
 import { SkButton, SkText, Sk, SkeletonRows, useArrive } from "../components/Skeleton";
 import { DevicePicker } from "../components/DevicePicker";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
@@ -38,7 +38,7 @@ export function Use({ used, size, wide }: { used: number; size: number; wide?: b
     <span className="flex items-center gap-3">
       {/* data-drawing: a picture of a share, its parts where the numbers put them (the layout
           checks in test/ui leave such pictures out). */}
-      <span data-drawing className={`flex h-2 overflow-hidden rounded-xs bg-[var(--hover)] ${wide ? "w-[96px] sm:w-[180px]" : "w-[96px]"}`}>
+      <span data-drawing className={`flex h-2 overflow-hidden rounded-xs bg-[var(--hover)] ${wide ? "w-[96px] sm:w-[180px]" : "w-[64px] sm:w-[96px]"}`}>
         {used > 0 && !huge && (
           <Level pct={Math.max(2, 100 * share)} />
         )}
@@ -88,7 +88,7 @@ function PrefixList({ me }: { me: S["Me"] }) {
           )
         }
       />
-      {list.error ? (
+      {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
         <div className="panel overflow-hidden">
@@ -187,7 +187,7 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
   const arrive = useArrive(!!res.data);
 
   // An address whose id is not one (/ip/abc) is a network that is not there.
-  if (!(id > 0) || res.error) {
+  if (!(id > 0) || lost(res)) {
     return (
       <>
         <PageHead title={<Crumb />} />
@@ -362,7 +362,8 @@ function Crumb({ cidr, waiting }: { cidr?: string; waiting?: boolean }) {
       <Link to="/ip" className="text-ink-3 hover:text-ink">
         {t("ip.title")}
       </Link>
-      <span className="text-ink-3">/</span>
+      {/* Not a slash: the network's own ends in one ("/24"). */}
+      <ChevronRight size={16} className="self-center text-ink-3" />
       {cidr && <span className="font-mono text-[19px] tracking-normal">{cidr}</span>}
       {/* On the words' baseline, about as wide and tall as an address in the title's size. */}
       {waiting && <Sk w={150} h={20} className="self-center" />}

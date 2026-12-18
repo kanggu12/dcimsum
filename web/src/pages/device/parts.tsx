@@ -1,8 +1,8 @@
 // Parts the tabs of a device page share: what the page knows about the device, the queries of
 // what collection saw, the sections of a tab, and what a tab says when there is nothing to show.
 import { useQuery } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { can } from "../../components/Header";
@@ -165,24 +165,42 @@ export function Why({ cls, detail, source }: { cls: string; detail?: string | nu
           )}
         </span>
       )}
-      {detail && <RawLine text={detail} />}
+      {detail && !toldInWords(cls, detail) && <RawLine text={detail} />}
     </span>
   );
 }
 
-// RawLine is a server's sentence folded to one quiet line; a click unfolds it.
+// toldInWords is whether a failure's detail is dcimsum's own English sentence for what the page
+// says in its own words already: the missing credential. A device's own words are always kept.
+export const toldInWords = (cls: string, detail: string) => cls === "not_configured" && / has no (SSH|BMC) credential:/.test(detail);
+
+// RawLine is a server's sentence folded to two quiet lines, with a sign that it unfolds when there is
+// more of it. On one line the reason, which comes last in such a sentence, was the part cut off.
 export function RawLine({ text }: { text: string }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
-  return (
-    <button
-      type="button"
-      aria-expanded={open}
-      title={open ? undefined : text}
-      onClick={() => setOpen(!open)}
-      className={`block max-w-full cursor-default text-left text-[12px] text-ink-3 ${open ? "whitespace-normal [overflow-wrap:anywhere]" : "truncate"}`}
-    >
+  const line = useRef<HTMLSpanElement>(null);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const el = line.current;
+    if (!el || open) return;
+    const read = () => setCut(el.scrollHeight > el.clientHeight + 1);
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, open]);
+  const words = (
+    <span ref={line} className={`min-w-0 [overflow-wrap:anywhere] ${open ? "" : "line-clamp-2"}`}>
       {t("detail.raw")} <span className="mono">{text}</span>
+    </span>
+  );
+  const look = "flex max-w-full items-end gap-1 text-left text-[12px] text-ink-3";
+  if (!cut && !open) return <span className={look}>{words}</span>;
+  return (
+    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`${look} cursor-pointer hover:text-ink-2`}>
+      {words}
+      <ChevronDown size={13} className={`mb-[3px] flex-none ${open ? "rotate-180" : ""}`} aria-hidden="true" />
     </button>
   );
 }
@@ -236,7 +254,7 @@ export function collectState(d: S["Device"], source: "ssh" | "bmc" | "any"): Col
 // the button, and the panel the reasons.
 export function CollectState({ source, runs, compact }: { source: "ssh" | "bmc" | "any"; runs?: S["Run"][]; compact?: boolean }) {
   const { t } = useT();
-  const { device: d, me, operator, collect, collecting, collectOff, edit, enableCollect } = useDevice();
+  const { device: d, me, operator, collectOff, edit, enableCollect } = useDevice();
   const errorText = useErrorText();
   const state = collectState(d, source);
   const run = source === "any" ? lastRun(runs, "ssh") ?? lastRun(runs, "bmc") : lastRun(runs, source);
@@ -247,21 +265,17 @@ export function CollectState({ source, runs, compact }: { source: "ssh" | "bmc" 
   let body: ReactNode = null;
   let tone = "dot-info";
   const actions: ReactNode[] = [];
-  const collectButton = operator && (
-    <button key="collect" className="btn" disabled={collecting || collectOff} onClick={collect}>
-      <RefreshCw size={14} /> {collecting ? t("detail.collecting") : t("detail.collect")}
-    </button>
-  );
+  // The button to collect is the one at the page's head, in sight from here: a second one with
+  // the same words a hand's width under it made people wonder which was which.
   // The access pages are an admin's to change (useFixLink).
   const accessLink = can(me, "admin") && (
-    <Link key="access" to="/access" className="btn btn-quiet">
+    <Link key="access" to="/access" className="btn">
       {t("detail.state.access")}
     </Link>
   );
   switch (state) {
     case "off":
-      // Off is the schedule only: collecting now still works, so it is offered beside turning
-      // the schedule on.
+      // Off is the schedule only: collecting now still works, as the words say.
       title = t("detail.state.off");
       tone = "";
       if (operator)
@@ -269,7 +283,6 @@ export function CollectState({ source, runs, compact }: { source: "ssh" | "bmc" 
           <button key="on" className="btn" onClick={enableCollect}>
             {t("detail.state.turn_on")}
           </button>,
-          collectButton,
         );
       break;
     case "held":
@@ -292,7 +305,7 @@ export function CollectState({ source, runs, compact }: { source: "ssh" | "bmc" 
     case "never":
       title = t("detail.state.never");
       body = t(`detail.state.never.${source}`);
-      actions.push(collectButton, accessLink);
+      actions.push(accessLink);
       break;
     case "failed":
       title = t("detail.state.failed", { reason: errorText(cls) });
@@ -305,7 +318,6 @@ export function CollectState({ source, runs, compact }: { source: "ssh" | "bmc" 
       );
       // The reason and the link to put it right are in the words above, or, beside the table,
       // in the panel of collection.
-      actions.push(collectButton);
       break;
     default:
       title = t("detail.state.nothing");
@@ -333,7 +345,8 @@ export function CollectState({ source, runs, compact }: { source: "ssh" | "bmc" 
           {body && <div className="mt-1 text-ink-2">{body}</div>}
         </div>
       </div>
-      {acts && <div className={`flex flex-wrap gap-2 ${compact ? "" : "justify-center"}`}>{actions}</div>}
+      {/* Under the words, not under their dot: 8 px of dot and the 10 px gap. */}
+      {acts && <div className={`flex flex-wrap gap-2 ${compact ? (tone ? "ml-[18px]" : "") : "justify-center"}`}>{actions}</div>}
     </div>
   );
 }

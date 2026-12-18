@@ -112,7 +112,7 @@ export function RawTab() {
   // The output fades in where its lines of blocks stood, when it had to wait for it.
   const arrive = useArrive(!!raw.data);
 
-  if (runs.error) return <ErrorNote error={runs.error} retry={() => runs.refetch()} />;
+  if (runs.error && !runs.data) return <ErrorNote error={runs.error} retry={() => runs.refetch()} />;
   // Waiting for the runs: the bar with its choice and buttons as blocks, then lines of output.
   if (!runs.data) {
     return (
@@ -194,7 +194,7 @@ export function RawTab() {
       </div>
       {notKept ? (
         <p className="px-6 py-14 text-center text-ink-2">{t("detail.raw.not_kept")}</p>
-      ) : raw.error ? (
+      ) : raw.error && !raw.data ? (
         <div className="p-4">
           <ErrorNote error={raw.error} retry={() => raw.refetch()} />
         </div>

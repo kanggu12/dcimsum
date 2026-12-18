@@ -73,7 +73,7 @@ export function Rules({
   for (const p of purposes) items.filter((r) => r.purpose === p).forEach((r, i) => order.set(r.id, i + 1));
   // The rules fade in where the skeleton stood, the first time they come.
   const arrive = useArrive(!!list.data);
-  if (list.error) return <ErrorNote error={list.error} retry={() => list.refetch()} />;
+  if (list.error && !list.data) return <ErrorNote error={list.error} retry={() => list.refetch()} />;
   return (
     <>
       <div className="panel overflow-hidden">
@@ -83,13 +83,16 @@ export function Rules({
               <tr>
                 <th>{t("access.col.purpose")}</th>
                 <th className="num w-[1%]">{t("access.col.order")}</th>
-                <th>{t("access.col.applies")}</th>
-                <th>{t("access.col.credential")}</th>
+                <th>
+                  {t("access.col.applies")}
+                  <span className="sm:hidden">, {t("access.col.credential")}</span>
+                </th>
+                <th className="hidden sm:table-cell">{t("access.col.credential")}</th>
                 <th className="num hidden sm:table-cell">{t("access.col.priority")}</th>
               </tr>
             </thead>
             <tbody className={arrive}>
-              {!list.data && <SkeletonRows rows={4} cols={["", { cls: "num", w: 16 }, "", "", "num hidden sm:table-cell"]} />}
+              {!list.data && <SkeletonRows rows={4} cols={["", { cls: "num", w: 16 }, "", "hidden sm:table-cell", "num hidden sm:table-cell"]} />}
               {items.map((r) => (
                 <tr
                   key={r.id}
@@ -102,8 +105,11 @@ export function Rules({
                   <td className="num">{order.get(r.id)}</td>
                   <td>
                     <Applies rule={r} names={names} />
+                    {/* On a phone the credential is a line under what it is for: as a column of
+                        its own its name was cut at the table's edge. */}
+                    <div className="pb-1.5 font-medium sm:hidden">{r.credential_name}</div>
                   </td>
-                  <td className="font-medium">{r.credential_name}</td>
+                  <td className="hidden font-medium sm:table-cell">{r.credential_name}</td>
                   <td className="num hidden text-ink-2 sm:table-cell">{r.priority ?? 0}</td>
                 </tr>
               ))}

@@ -8,7 +8,7 @@ import { api, call, type S } from "../api/client";
 import { ErrorNote, Level, PageHead, StatusDot } from "../components/Bits";
 import { can } from "../components/Header";
 import { Sk, SkText, useArrive } from "../components/Skeleton";
-import { useT } from "../i18n";
+import { formatNumber, useT } from "../i18n";
 
 const statuses = ["planned", "staged", "active", "decommissioning", "failed", "offline"] as const;
 const kinds = ["server", "switch", "storage", "pdu", "patch_panel", "other"] as const;
@@ -33,7 +33,8 @@ const fill: Record<string, string> = {
 };
 
 export function Overview({ me }: { me: S["Me"] }) {
-  const { t } = useT();
+  const { t, locale } = useT();
+  const number = (n: number) => formatNumber(locale, n);
   const o = useQuery({ queryKey: ["overview"], queryFn: () => call(api.GET("/overview")) });
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
   // Every rack, for the fullest ones and each room's fill: one list, already kept for the plan.
@@ -48,7 +49,13 @@ export function Overview({ me }: { me: S["Me"] }) {
   const ready = !!o.data && settled(rooms) && settled(racks) && !(admin && example.isPending);
   // It fades in where its skeleton stood, when it had to wait.
   const arrive = useArrive(ready);
-  if (o.error) return <ErrorNote error={o.error} retry={() => o.refetch()} />;
+  if (o.error && !o.data)
+    return (
+      <>
+        <PageHead title={t("overview.title")} />
+        <ErrorNote error={o.error} retry={() => o.refetch()} />
+      </>
+    );
   const d = o.data;
   if (!d || !ready) return <OverviewSkeleton />;
 
@@ -92,7 +99,9 @@ export function Overview({ me }: { me: S["Me"] }) {
   ).filter(([n]) => n > 0);
   // Green says that what collection saw agrees with the records, so it needs something seen:
   // before any device was collected there is nothing to agree, and the line says so in grey.
-  const nothingSeen = d.collected === 0;
+  // A collection that was tried and failed is said by its own tile: "nothing collected yet" beside
+  // it was not so.
+  const nothingSeen = d.collected === 0 && d.failing === 0;
   const calm = !nothingSeen && attention.every(([, key]) => key === "overview.collect_off");
 
   const rackList = racks.data?.items ?? [];
@@ -105,6 +114,14 @@ export function Overview({ me }: { me: S["Me"] }) {
     const u = roomUnits.get(r.room_id) ?? { used: 0, total: 0 };
     roomUnits.set(r.room_id, { used: u.used + r.used_u, total: u.total + r.height_u });
   }
+  // The rooms, with their racks drawn, come first. A site of many rooms has a page of them, so
+  // there the counts come first and the rooms after, a line each.
+  const manyRooms = (rooms.data?.items.length ?? 0) > 1;
+  const many = (rooms.data?.items.length ?? 0) > 6;
+  const roomsError = rooms.data && racks.data ? null : (rooms.error ?? racks.error);
+  const hall = (
+    <Hall rooms={rooms.data?.items} racks={rackList} racksReady={racks.isSuccess} error={roomsError} retry={() => (rooms.refetch(), racks.refetch())} roomUnits={roomUnits} short={many} />
+  );
   // The example data is removed from the import page; the head says it is there and leads to it.
   const hasExample = Object.keys(example.data?.counts ?? {}).length > 0;
 
@@ -161,7 +178,7 @@ export function Overview({ me }: { me: S["Me"] }) {
                   {/* The focus ring is drawn inside the tile: the list clips what is outside it. */}
                   <Link to={to} className="group flex h-full flex-col gap-1 px-5 pt-3.5 pb-4 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
                     <span className="flex items-center gap-2.5">
-                      <span className="readout text-[26px] leading-8">{n}</span>
+                      <span className="readout text-[26px] leading-8">{number(n)}</span>
                       <span className={`dot ${tone(key)}`} />
                       <ChevronRight size={15} className="ml-auto text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
                     </span>
@@ -173,7 +190,7 @@ export function Overview({ me }: { me: S["Me"] }) {
           )}
         </section>
 
-        <Hall rooms={rooms.data?.items} racks={rackList} racksReady={racks.isSuccess} error={rooms.error ?? racks.error} retry={() => (rooms.refetch(), racks.refetch())} roomUnits={roomUnits} />
+        {!many && hall}
 
         {/* Two tiles, each a whole: the devices by status, power and kind, and the rack space
             with the racks nearest full. They share two rows (Tile): the head, and the parts
@@ -182,7 +199,7 @@ export function Overview({ me }: { me: S["Me"] }) {
           <Tile
             title={t("overview.devices")}
             to="/devices"
-            figure={d.devices}
+            figure={number(d.devices)}
             head={
               <>
             <Segments
@@ -197,7 +214,7 @@ export function Overview({ me }: { me: S["Me"] }) {
                   <Link to={`/devices?status=${s}`} className="flex items-center gap-2 hover:text-ink">
                     <StatusDot status={s} />
                     <span className="flex-1 text-ink-2">{t(`status.${s}`)}</span>
-                    <span className="font-medium text-ink">{d.by_status[s] ?? 0}</span>
+                    <span className="font-medium text-ink">{number(d.by_status[s] ?? 0)}</span>
                   </Link>
                 </li>
               ))}
@@ -221,7 +238,7 @@ export function Overview({ me }: { me: S["Me"] }) {
                   <li key={p}>
                     <Link to={`/devices?power=${p}`} className="flex items-center gap-2 text-ink-2 hover:text-ink">
                       <span className="flex-1">{t(`power.${p}`)}</span>
-                      <span className="font-medium text-ink">{d.power[p] ?? 0}</span>
+                      <span className="font-medium text-ink">{number(d.power[p] ?? 0)}</span>
                     </Link>
                   </li>
                 ))}
@@ -239,7 +256,7 @@ export function Overview({ me }: { me: S["Me"] }) {
                           {/* A square, so the kind's swatch is not taken for a status light. */}
                           <span className={`h-2 w-2 flex-none ${kindPaint[k]}`} aria-hidden="true" />
                           <span className="flex-1">{t(`kind.${k}`)}</span>
-                          <span className="font-medium text-ink">{d.by_kind[k]}</span>
+                          <span className="font-medium text-ink">{number(d.by_kind[k] ?? 0)}</span>
                         </Link>
                       </li>
                     ))}
@@ -273,13 +290,13 @@ export function Overview({ me }: { me: S["Me"] }) {
                     </li>
                     <li className="flex items-center">
                       <span className="flex-1 text-ink-2">{t("overview.space.racks")}</span>
-                      <span className="font-medium">{d.racks}</span>
+                      <span className="font-medium">{number(d.racks)}</span>
                     </li>
                     {d.unplaced > 0 && (
                       <li>
                         <Link to="/devices?unplaced=1" className="flex items-center hover:text-ink">
                           <span className="flex-1 text-ink-2 underline decoration-line-2 underline-offset-2">{t("overview.space.unplaced")}</span>
-                          <span className="font-medium">{d.unplaced}</span>
+                          <span className="font-medium">{number(d.unplaced)}</span>
                         </Link>
                       </li>
                     )}
@@ -299,7 +316,10 @@ export function Overview({ me }: { me: S["Me"] }) {
                   {fullest.map((r) => (
                     <li key={r.id} className="contents">
                       <Link to={`/racks/${r.id}`} className="col-span-3 grid grid-cols-subgrid items-center text-ink-2 hover:text-ink">
-                        <span className="mono text-ink">{r.name}</span>
+                        <span className="flex items-baseline gap-1.5">
+                          {manyRooms && <span className="max-w-[140px] truncate text-ink-3">{r.room_name}</span>}
+                          <span className="mono text-ink">{r.name}</span>
+                        </span>
                         <Fill used={r.used_u} total={r.height_u} />
                         <span className="text-right">{t("rack.units", { used: r.used_u, total: r.height_u })}</span>
                       </Link>
@@ -310,7 +330,7 @@ export function Overview({ me }: { me: S["Me"] }) {
             )}
           </Tile>
         </div>
-
+        {many && hall}
       </div>
     </div>
   );
@@ -395,7 +415,7 @@ function OverviewSkeleton() {
 // Five tiles stand in one row on a wide screen and two columns below it, the last across both, so
 // no cell is left empty with a hairline broken over it.
 const tiles = (n: number) =>
-  n === 1 ? "" : n === 2 ? "sm:grid-cols-2" : n === 3 ? "sm:grid-cols-3" : n === 4 ? "sm:grid-cols-2 xl:grid-cols-4" : n === 5 ? "sm:grid-cols-2 xl:grid-cols-5" : "sm:grid-cols-2 xl:grid-cols-3";
+  n === 1 ? "sm:grid-cols-[minmax(0,400px)]" : n === 2 ? "sm:grid-cols-2" : n === 3 ? "sm:grid-cols-3" : n === 4 ? "sm:grid-cols-2 xl:grid-cols-4" : n === 5 ? "sm:grid-cols-2 xl:grid-cols-5" : "sm:grid-cols-2 xl:grid-cols-3";
 
 // tone is the light of a kind of attention: red what failed, amber what waits on someone, blue what
 // has not happened yet, grey what was chosen.
@@ -415,6 +435,7 @@ function Hall({
   error,
   retry,
   roomUnits,
+  short,
 }: {
   rooms?: S["Room"][];
   racks: Rack[];
@@ -422,6 +443,8 @@ function Hall({
   error: unknown;
   retry: () => void;
   roomUnits: Map<number, { used: number; total: number }>;
+  // short: a line for each room, without its racks.
+  short: boolean;
 }) {
   const { t } = useT();
   const byRoom = new Map<number, Rack[]>();
@@ -438,6 +461,26 @@ function Hall({
         </div>
       ) : rooms && rooms.length === 0 ? (
         <p className="px-5 pb-4 text-ink-2">{t("overview.no_rooms")}</p>
+      ) : short ? (
+        <ul className="grid md:grid-cols-2 md:gap-x-px xl:grid-cols-3">
+          {(rooms ?? []).map((room) => {
+            const u = roomUnits.get(room.id) ?? { used: 0, total: 0 };
+            return (
+              <li key={room.id} className="min-w-0 border-t border-line-soft">
+                <Link to={`/plan/${room.id}`} className="grid grid-cols-[minmax(0,1fr)_72px_44px] items-center gap-x-3 px-5 py-2.5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{room.name}</span>
+                    <span className="block truncate text-xs text-ink-3">
+                      {room.site_name}, {t("overview.room_racks", { n: room.racks })}
+                    </span>
+                  </span>
+                  {u.total > 0 ? <Fill used={u.used} total={u.total} /> : <span />}
+                  <span className="text-right text-ink-2">{u.total > 0 ? `${Math.round((100 * u.used) / u.total)}%` : ""}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       ) : (
         <ul>
           {(rooms ?? []).map((room) => {
@@ -450,9 +493,9 @@ function Hall({
                 {/* The room beside its racks: its name on their top line, the bar on their foot. */}
                 <Link to={`/plan/${room.id}`} className={`group flex flex-none flex-col gap-1 md:w-[200px] ${list.length ? "md:h-[88px]" : ""}`}>
                   {/* Pulled up 3 px, so its capitals stand on the racks' top edge. */}
-                  <span className={`flex items-center gap-1 font-medium ${list.length ? "md:-mt-[3px]" : ""}`}>
-                    {room.name}
-                    <ChevronRight size={14} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
+                  <span className={`flex items-center gap-1 font-medium ${list.length ? "md:-mt-[3px]" : ""}`} title={room.name}>
+                    <span className="truncate">{room.name}</span>
+                    <ChevronRight size={14} className="flex-none text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
                   </span>
                   <span className="text-ink-3">{room.site_name}</span>
                   <span className="mt-2 flex items-baseline gap-2 text-ink-2 md:mt-auto">

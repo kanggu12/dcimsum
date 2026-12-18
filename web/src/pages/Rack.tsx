@@ -7,7 +7,7 @@ import { ChevronRight, Map as MapIcon, Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
-import { ErrorNote, Level, PageHead, PowerDot, StatusDot } from "../components/Bits";
+import { ErrorNote, Level, PageHead, PowerDot, StatusDot, lost } from "../components/Bits";
 import { DeviceForm, inputOf } from "../components/DeviceForm";
 import { Elevation } from "../components/Elevation";
 import { can } from "../components/Header";
@@ -69,11 +69,11 @@ export default function Rack({ me }: { me: S["Me"] }) {
       onSaved={() => qc.invalidateQueries({ queryKey: ["rack", id] })}
     />
   );
-  if (!(id > 0)) return <ErrorNote error={notThere} />;
-  if (rackQ.error) {
+  if (!(id > 0) || lost(rackQ)) {
     return (
       <>
-        <ErrorNote key="error" error={rackQ.error} retry={() => rackQ.refetch()} />
+        <PageHead title={t("rack.title")} actions={<Link to="/plan" className="btn">{t("plan.rooms.back")}</Link>} />
+        <ErrorNote key="error" error={id > 0 ? rackQ.error : notThere} retry={id > 0 ? () => rackQ.refetch() : undefined} />
         {addForm}
       </>
     );
@@ -111,7 +111,7 @@ export default function Rack({ me }: { me: S["Me"] }) {
         title={
           <span className="flex items-center gap-3">
             <StatusDot status={rack.status} />
-            <span className="mono text-[20px]">{rack.name}</span>
+            <span className="mono min-w-0 text-[20px] [overflow-wrap:anywhere]">{rack.name}</span>
           </span>
         }
         facts={
@@ -171,7 +171,7 @@ export default function Rack({ me }: { me: S["Me"] }) {
           <ErrorNote error={moveError} retry={() => setMoveError(null)} />
         </div>
       )}
-      {devsQ.error && (
+      {devsQ.error && !devsQ.data && (
         <div className="mb-4">
           <ErrorNote error={devsQ.error} retry={() => devsQ.refetch()} />
         </div>
@@ -179,7 +179,7 @@ export default function Rack({ me }: { me: S["Me"] }) {
 
       <div className="grid items-start gap-x-6 gap-y-8 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
         {(["front", "rear"] as const).map((face) => (
-          <section key={face} aria-label={t(`rack.${face}`)}>
+          <section key={face} className="min-w-0" aria-label={t(`rack.${face}`)}>
             <div className="mb-2 flex items-baseline gap-3 pl-7">
               <h2>{t(`rack.${face}`)}</h2>
               {/* How much is free is known once the devices are. */}
@@ -212,8 +212,9 @@ export default function Rack({ me }: { me: S["Me"] }) {
 
         {/* Beside the drawings the list ends where they end: of no height of its own there
             (contain: size), it stretches to theirs and scrolls inside, where a long list ran
-            25 px below the drawings' foot. Stacked on a narrower window it is as tall as it is. */}
-        <aside className="panel flex flex-col self-stretch lg:mt-[30px] lg:[contain:size]" aria-label={t("rack.list")}>
+            25 px below the drawings' foot. Never under 260 px: beside a wall rack of six units
+            it showed one row. Stacked on a narrower window it is as tall as it is. */}
+        <aside className="panel flex min-w-0 flex-col self-stretch lg:mt-[30px] lg:min-h-[260px] lg:[contain:size]" aria-label={t("rack.list")}>
           <h2 className="px-4 pt-3 pb-2">{t("rack.list")}</h2>
           {devicesWaiting ? (
             <SkeletonRackList rows={Math.min(8, Math.max(1, rack.devices))} />

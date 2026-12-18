@@ -15,7 +15,7 @@ function useTabData() {
   const facts = useFacts(device.id);
   const runs = useRuns(device.id);
   const catalog = useCatalog();
-  const error = facts.error || catalog.error;
+  const error = facts.data && catalog.data ? null : facts.error || catalog.error;
   const retry = () => (facts.refetch(), catalog.refetch());
   // The tab fades in where its skeleton stood, when it had to wait for the facts.
   const arrive = useArrive(!!facts.data && !!catalog.data);

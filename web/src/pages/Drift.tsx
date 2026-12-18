@@ -176,7 +176,8 @@ export default function Drift({ me }: { me: S["Me"] }) {
         facts={drift.data ? <span>{t("drift.count", { n: drift.data.all.items, devices: drift.data.all.devices })}</span> : !drift.error && <SkText w={160} />}
       />
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="w-[230px]">
+        {/* On a phone the two share a row; from sm up each has its own width. */}
+        <div className="min-w-0 flex-1 sm:w-[230px] sm:flex-none">
           <Combo
             value={kind}
             onChange={(v) => update({ kind: v })}
@@ -187,7 +188,7 @@ export default function Drift({ me }: { me: S["Me"] }) {
           />
         </div>
         {roomOptions.length > 2 && (
-          <div className="w-[180px]">
+          <div className="min-w-0 flex-1 sm:w-[180px] sm:flex-none">
             <Combo value={room} onChange={(v) => update({ room: v })} options={roomOptions} />
           </div>
         )}
@@ -198,7 +199,7 @@ export default function Drift({ me }: { me: S["Me"] }) {
         )}
       </div>
 
-      {drift.error || devices.error ? (
+      {(drift.error && !drift.data) || (devices.error && !devices.data) ? (
         <ErrorNote error={drift.error || devices.error} retry={() => (drift.refetch(), devices.refetch())} />
       ) : (
         <div className="panel overflow-hidden">
@@ -346,6 +347,16 @@ export default function Drift({ me }: { me: S["Me"] }) {
                               <Check size={13} /> {t("drift.take")}
                             </button>
                           );
+                          // As high as the button of the other lines, so that its words stand on
+                          // the line of the values.
+                          // What cannot be taken as it is says where it is settled instead: which of
+                          // several addresses is the host's is chosen on the device, and a cable is
+                          // put right where the device's ports are.
+                          const elsewhere = operator && !field && (
+                            <Link to={`/devices/${id}${x.kind === "address" ? "" : "/network"}`} className="inline-flex h-[26px] items-center px-2 text-ink-3 underline decoration-line-2 underline-offset-2 hover:text-ink">
+                              {t(x.kind === "address" ? "drift.fix.address" : "drift.fix.cable")}
+                            </Link>
+                          );
                           return (
                             <Fragment key={`${x.kind}-${x.field}`}>
                               {/* On a phone what differs is a line of its own, above the two
@@ -369,7 +380,7 @@ export default function Drift({ me }: { me: S["Me"] }) {
                                 <td className="!h-auto hidden py-2 align-top text-ink-3 md:table-cell" title={formatTime(ctx, x.since, "long")}>
                                   {ago(ctx, x.since)}
                                 </td>
-                                {operator && <td className="!h-auto hidden py-1.5 text-right align-top sm:table-cell">{button}</td>}
+                                {operator && <td className="!h-auto hidden py-1.5 text-right align-top sm:table-cell">{button || elsewhere}</td>}
                               </tr>
                             </Fragment>
                           );

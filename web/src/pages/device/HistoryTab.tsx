@@ -54,7 +54,7 @@ function Changes() {
   const arrive = useArrive(!!q.data);
   return (
     <Section title={t("detail.history.changes")}>
-      {q.error ? (
+      {q.error && !q.data ? (
         <ErrorNote error={q.error} retry={() => q.refetch()} />
       ) : q.data && items.length === 0 ? (
         <p className="text-ink-2">{t("detail.history.no_changes")}</p>
@@ -173,7 +173,7 @@ function Runs() {
   const arrive = useArrive(!!runs.data);
   return (
     <Section title={t("detail.history.runs")} extra={items.length >= 100 ? t("detail.history.runs_newest") : undefined}>
-      {runs.error ? (
+      {runs.error && !runs.data ? (
         <ErrorNote error={runs.error} retry={() => runs.refetch()} />
       ) : runs.data && items.length === 0 ? (
         <p className="text-ink-2">{t("detail.history.no_runs")}</p>
@@ -294,7 +294,7 @@ function Edits() {
   };
   return (
     <Section title={t("detail.history.edits")}>
-      {q.error ? (
+      {q.error && !q.data ? (
         <ErrorNote error={q.error} retry={() => q.refetch()} />
       ) : q.data && items.length === 0 ? (
         <p className="text-ink-2">{t("detail.history.no_edits")}</p>
