@@ -50,6 +50,22 @@ export function LeaveBlocker() {
   return null;
 }
 
+// askLeave asks the questions of what is open with work not saved, the top one first, as a
+// navigation does, and says whether the person chose to leave. For what takes the pages away
+// without a navigation the router could hold: signing out dropped a form someone had typed into
+// without a word.
+export function askLeave(): Promise<boolean> {
+  const asking = guards.filter((g) => g.blocks()).reverse();
+  return new Promise((done) => {
+    const next = (i: number) => {
+      const g = asking[i];
+      if (!g) done(true);
+      else g.ask(() => next(i + 1), () => done(false));
+    };
+    next(0);
+  });
+}
+
 // useNavigateHere is useNavigate for where a page goes once an answer comes (a saved device's
 // page, the list after a delete): if the person went elsewhere while it was on its way, the
 // page is gone and the answer takes them nowhere. It pulled them back before.

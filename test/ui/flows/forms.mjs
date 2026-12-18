@@ -190,4 +190,28 @@ export default async function (t) {
       await t.check("device form: leave goes where the person went", page.url().endsWith("/cables") && !(await sheetOf(page).isVisible()), page.url());
     }
   });
+
+  // Signing out takes every page away, a form with changes too: it asks first, as a link does.
+  await t.step("device form: signing out", async () => {
+    const { page } = await t.open("admin", "/devices");
+    await page.getByRole("heading", { name: "Devices" }).waitFor();
+    await page.getByRole("button", { name: "Add device" }).first().click();
+    await sheetOf(page).getByLabel("Name", { exact: true }).fill("typed-before-signing-out");
+    await page.getByRole("button", { name: "Your account" }).click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await sleep(500);
+    const asked = await question(page).isVisible().catch(() => false);
+    const signedIn = (await page.context().request.get(t.base + "/api/v1/auth/me")).ok();
+    await t.check("device form: signing out with changes asks first", asked && signedIn, `asked=${asked}, still signed in=${signedIn}`);
+    if (!asked) return;
+    await question(page).getByRole("button", { name: "Stay" }).click();
+    await sleep(300);
+    const kept = await sheetOf(page).getByLabel("Name", { exact: true }).inputValue().catch(() => "");
+    await t.check("device form: staying keeps the form and what was typed", kept === "typed-before-signing-out", `"${kept}"`);
+    await page.getByRole("button", { name: "Your account" }).click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await question(page).getByRole("button", { name: "Leave" }).click();
+    const out = await waitFor(async () => !(await page.context().request.get(t.base + "/api/v1/auth/me")).ok(), 4000);
+    await t.check("device form: leaving signs out", out);
+  });
 }

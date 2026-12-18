@@ -10,6 +10,7 @@ import { api, call, type S } from "../api/client";
 import { queryClient, savePrefs, useInfo } from "../api/queries";
 import { useT } from "../i18n";
 import { useEscape, useToastSlot } from "./Layer";
+import { askLeave } from "./Leave";
 import { Logo } from "./Logo";
 
 type Item = { to: string; key: string; role?: "operator" | "admin" };
@@ -130,6 +131,8 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
   // Shown at once; the server keeps it for the next sign-in (api/queries.ts).
   const prefs = (p: Partial<S["PrefsInputBody"]>) => void savePrefs(p);
   const signOut = async () => {
+    // Work not saved on the page is asked about first, as a link asks.
+    if (!(await askLeave())) return;
     await call(api.POST("/auth/logout")).catch(() => {});
     // Nobody is signed in first: the app shows the sign-in page, and the pages go with their
     // queries. Emptying the cache first left the app watching a "me" that was no longer in it,
@@ -272,7 +275,14 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
                     <MenuLine />
                   </>
                 )}
-                <MenuRow onClick={signOut}>
+                {/* The menu closes first, so that a question about work not saved is not under
+                    it, and staying goes back to that work. */}
+                <MenuRow
+                  onClick={() => {
+                    close();
+                    void signOut();
+                  }}
+                >
                   <span className="flex items-center gap-2">
                     <LogOut size={14} /> {t("menu.signout")}
                   </span>
