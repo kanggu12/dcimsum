@@ -120,4 +120,28 @@ export default async function (t) {
     const zoomed = await waitFor(async () => (await zoomText.textContent()) !== z0);
     await t.check("plan 3D: the drawing zooms with the wheel after the 3D view", zoomed, `zoom ${z0} -> ${await zoomText.textContent()}`);
   });
+
+  // Another person makes the room larger: the names go with their racks, without a touch here.
+  // Not by so much that the racks come out too small for a name each.
+  await t.step("the room changes size", async () => {
+    const { page } = await t.open("admin", `/plan/${room.id}`);
+    const scene = page.getByRole("img", { name: "R1 in 3D" });
+    // The choice of the view is kept by the browser; this one is new.
+    if (!(await scene.isVisible().catch(() => false))) await page.getByRole("button", { name: "3D", exact: true }).click();
+    const tag = scene.locator(`[data-key="rack:${rack.id}"]`);
+    await tag.waitFor();
+    const before = await tag.boundingBox();
+    const now = await api.get(`/rooms/${room.id}`);
+    await api.put(`/rooms/${room.id}`, { site_id: now.site_id, name: now.name, width_mm: now.width_mm * 1.4, depth_mm: now.depth_mm, tile_mm: now.tile_mm, description: now.description ?? "" }, now.version);
+    await waitFor(async () => Math.abs((await tag.boundingBox())?.x - before.x) > 5, 5000);
+    const after = await tag.boundingBox();
+    // A turn and back puts every name anew: they were right if they come back where they were.
+    await scene.focus();
+    await page.keyboard.press("ArrowLeft");
+    await sleep(700);
+    await page.keyboard.press("ArrowRight");
+    await sleep(900);
+    const anew = await tag.boundingBox();
+    await t.check("plan 3D: the names follow a room that changes size", Math.abs(after.x - before.x) > 5 && Math.abs(anew.x - after.x) < 3 && Math.abs(anew.y - after.y) < 3, `x ${Math.round(before.x)}, then ${Math.round(after.x)}, put anew ${Math.round(anew.x)}`);
+  });
 }

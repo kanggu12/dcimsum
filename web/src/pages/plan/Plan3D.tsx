@@ -564,9 +564,10 @@ export function Plan3D({
       }
     }
     setTags(kept);
-    // lensNow reads the view, whose every change makes still false first.
+    // lensNow reads the view, whose every change makes still false first, and the room's size,
+    // which another person may change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [still, solids, items, posOf, looks, selected, top, bottom, t]);
+  }, [still, solids, items, posOf, looks, selected, top, bottom, t, room.width_mm, room.depth_mm]);
 
   // at is what is drawn at a point of the page.
   const at = (e: { clientX: number; clientY: number }): string | null => {
