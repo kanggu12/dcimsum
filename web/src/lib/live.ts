@@ -20,111 +20,134 @@ const COST_TIMES = 20;
 const GATHER = 250;
 
 export function useLive(qc: QueryClient, enabled: boolean, onConnection: (up: boolean) => void) {
-  useEffect(() => {
-    if (!enabled) return;
-    let es: EventSource | null = null;
-    let timer: number | undefined;
-    let retry: number | undefined;
-    let wait = 1000;
-    // The query keys to fetch again, by their text.
-    const pending = new Map<string, readonly unknown[]>();
-    let all = false;
-    // What the last fetch of each kind (the first part of a key) took, in ms, and when each
-    // kind was last fetched again because of an event.
-    const cost = new Map<string, number>();
-    const last = new Map<string, number>();
-    const started = new Map<string, number>();
-    const unwatch = qc.getQueryCache().subscribe((e) => {
-      if (e.type !== "updated") return;
-      const kind = String(e.query.queryKey[0]);
-      if (e.action.type === "fetch") started.set(e.query.queryHash, performance.now());
-      else if (e.action.type === "success" || e.action.type === "error") {
-        const t0 = started.get(e.query.queryHash);
-        if (t0 === undefined) return;
-        started.delete(e.query.queryHash);
-        // The dearest query of a kind sets its pace; an old cost fades as cheaper fetches come.
-        cost.set(kind, Math.max(performance.now() - t0, 0.7 * (cost.get(kind) ?? 0)));
-      }
-    });
-    const gap = (kind: string) => Math.max(MIN_GAP, COST_TIMES * (cost.get(kind) ?? 0));
+  useEffect(() => (enabled ? startLive(qc, onConnection) : undefined), [qc, enabled, onConnection]);
+}
 
-    const flush = () => {
-      timer = undefined;
-      const now = Date.now();
-      if (all) {
-        all = false;
-        pending.clear();
-        qc.invalidateQueries();
+// startLive listens to the server's events and fetches again what they name, until the function
+// it gives back is called.
+export function startLive(qc: QueryClient, onConnection: (up: boolean) => void): () => void {
+  let es: EventSource | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // When the timer goes off: an event that can be acted on sooner brings it forward.
+  let timerAt = 0;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let wait = 1000;
+  // The query keys to fetch again, by their text.
+  const pending = new Map<string, readonly unknown[]>();
+  let all = false;
+  // What the last fetch of each kind (the first part of a key) took, in ms, and when each
+  // kind was last fetched again because of an event.
+  const cost = new Map<string, number>();
+  const last = new Map<string, number>();
+  const started = new Map<string, number>();
+  const unwatch = qc.getQueryCache().subscribe((e) => {
+    if (e.type !== "updated") return;
+    const kind = String(e.query.queryKey[0]);
+    if (e.action.type === "fetch") started.set(e.query.queryHash, performance.now());
+    else if (e.action.type === "success" || e.action.type === "error") {
+      const t0 = started.get(e.query.queryHash);
+      if (t0 === undefined) return;
+      started.delete(e.query.queryHash);
+      // The dearest query of a kind sets its pace; an old cost fades as cheaper fetches come.
+      cost.set(kind, Math.max(performance.now() - t0, 0.7 * (cost.get(kind) ?? 0)));
+    }
+  });
+  const gap = (kind: string) => Math.max(MIN_GAP, COST_TIMES * (cost.get(kind) ?? 0));
+
+  const flush = () => {
+    timer = undefined;
+    const now = Date.now();
+    if (all) {
+      all = false;
+      pending.clear();
+      qc.invalidateQueries();
+      return;
+    }
+    let next = Infinity;
+    for (const [text, key] of pending) {
+      const kind = String(key[0]);
+      // A key no query uses any more (its page was left) costs nothing and holds up no other.
+      if (!qc.getQueryCache().find({ queryKey: key, exact: false })) {
+        pending.delete(text);
+        continue;
+      }
+      const due = (last.get(kind) ?? -Infinity) + gap(kind);
+      // One still being fetched is left to finish, and fetched again after: cancelling it
+      // would throw away the work the server is doing for it.
+      if (due > now || qc.isFetching({ queryKey: key }) > 0) {
+        next = Math.min(next, Math.max(due, now + GATHER));
+        continue;
+      }
+      pending.delete(text);
+      last.set(kind, now);
+      qc.invalidateQueries({ queryKey: key }, { cancelRefetch: false });
+    }
+    if (next < Infinity) {
+      timer = setTimeout(flush, next - now);
+      timerAt = next;
+    }
+  };
+  // The first fetches come GATHER after an event; a timer set further off for a kind that must
+  // wait would otherwise hold back a kind that need not.
+  const schedule = () => {
+    const at = Date.now() + GATHER;
+    if (timer !== undefined && timerAt <= at) return;
+    clearTimeout(timer);
+    timer = setTimeout(flush, GATHER);
+    timerAt = at;
+  };
+  // Only keys some query uses are kept: collection changes devices all over the site, and a key
+  // for each of those with no page open would make the open page's own wait its turn.
+  const add = (key: readonly unknown[]) => {
+    if (qc.getQueryCache().find({ queryKey: key, exact: false })) pending.set(JSON.stringify(key), key);
+  };
+  const connect = () => {
+    es = new EventSource("/api/v1/events");
+    es.onopen = () => {
+      // After a gap, anything may have changed: fetch everything once.
+      if (wait > 1000) {
+        all = true;
+        schedule();
+      }
+      wait = 1000;
+      onConnection(true);
+    };
+    es.onmessage = (m) => {
+      let e: Event;
+      try {
+        e = JSON.parse(m.data);
+      } catch {
         return;
       }
-      let next = Infinity;
-      for (const [text, key] of pending) {
-        const kind = String(key[0]);
-        const due = (last.get(kind) ?? -Infinity) + gap(kind);
-        // One still being fetched is left to finish, and fetched again after: cancelling it
-        // would throw away the work the server is doing for it.
-        if (due > now || qc.isFetching({ queryKey: key }) > 0) {
-          next = Math.min(next, Math.max(due, now + GATHER));
-          continue;
+      if (e.type === "resync") all = true;
+      else if (e.type === "job") {
+        if (e.id) qc.setQueryData(["job", e.id], e.job);
+        add(["jobs"]);
+        // A job that collected changes devices; their own events follow.
+      } else if (e.entity) {
+        for (const k of affects[e.entity] ?? [e.entity + "s"]) {
+          // A device's own page is fetched again for a change of that device only: collection
+          // changes others all the time.
+          add(k === "device" && e.entity === "device" && e.id ? [k, e.id] : [k]);
         }
-        pending.delete(text);
-        last.set(kind, now);
-        qc.invalidateQueries({ queryKey: key }, { cancelRefetch: false });
+        // The audit log has an event of its own, sent once per entry written: collection
+        // changes devices without writing one.
       }
-      if (next < Infinity) timer = window.setTimeout(flush, next - now);
+      schedule();
     };
-    const schedule = () => {
-      if (timer === undefined) timer = window.setTimeout(flush, GATHER);
-    };
-    const add = (key: readonly unknown[]) => pending.set(JSON.stringify(key), key);
-    const connect = () => {
-      es = new EventSource("/api/v1/events");
-      es.onopen = () => {
-        // After a gap, anything may have changed: fetch everything once.
-        if (wait > 1000) {
-          all = true;
-          schedule();
-        }
-        wait = 1000;
-        onConnection(true);
-      };
-      es.onmessage = (m) => {
-        let e: Event;
-        try {
-          e = JSON.parse(m.data);
-        } catch {
-          return;
-        }
-        if (e.type === "resync") all = true;
-        else if (e.type === "job") {
-          if (e.id) qc.setQueryData(["job", e.id], e.job);
-          add(["jobs"]);
-          // A job that collected changes devices; their own events follow.
-        } else if (e.entity) {
-          for (const k of affects[e.entity] ?? [e.entity + "s"]) {
-            // A device's own page is fetched again for a change of that device only: collection
-            // changes others all the time.
-            add(k === "device" && e.entity === "device" && e.id ? [k, e.id] : [k]);
-          }
-          // The audit log has an event of its own, sent once per entry written: collection
-          // changes devices without writing one.
-        }
-        schedule();
-      };
-      es.onerror = () => {
-        es?.close();
-        onConnection(false);
-        // Back off up to 30 s, so a stopped server is not asked every second.
-        retry = window.setTimeout(connect, wait);
-        wait = Math.min(30_000, wait * 2);
-      };
-    };
-    connect();
-    return () => {
+    es.onerror = () => {
       es?.close();
-      unwatch();
-      window.clearTimeout(timer);
-      window.clearTimeout(retry);
+      onConnection(false);
+      // Back off up to 30 s, so a stopped server is not asked every second.
+      retry = setTimeout(connect, wait);
+      wait = Math.min(30_000, wait * 2);
     };
-  }, [qc, enabled, onConnection]);
+  };
+  connect();
+  return () => {
+    es?.close();
+    unwatch();
+    clearTimeout(timer);
+    clearTimeout(retry);
+  };
 }
