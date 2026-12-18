@@ -144,7 +144,9 @@ async function post(path, body) {
   if (!r.ok()) throw new Error(`${path}: ${r.status()} ${await r.text()}`);
   return r.json();
 }
-const site = await post("/sites", { name: "North campus" });
+// The site has a name of its own, not the installation's: with the two the same, every picture
+// looked as if the site's name were filled in from the installation's.
+const site = await post("/sites", { name: "East building" });
 const hall = await post("/rooms", { site_id: site.id, name: "Hall A", width_mm: 12000, depth_mm: 9000, tile_mm: 600 });
 await post("/rooms", { site_id: site.id, name: "Hall B", width_mm: 9000, depth_mm: 7200, tile_mm: 600 });
 const roles = {};
