@@ -128,12 +128,22 @@ describe("live updates", () => {
     FakeSource.last!.onerror!();
     await vi.advanceTimersByTimeAsync(100);
     expect([says, me.fetches]).toEqual([[true, false], asked + 1]);
+    // The stream comes back while the question about its end is still out: the late answer to that
+    // one says nothing about the new one.
+    vi.stubGlobal("fetch", () => new Promise((_, no) => setTimeout(() => no(new Error("timed out")), 1500)));
+    await vi.advanceTimersByTimeAsync(2000);
+    FakeSource.last!.onopen!();
+    FakeSource.last!.onerror!();
+    await vi.advanceTimersByTimeAsync(1100);
+    FakeSource.last!.onopen!();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(says).toEqual([true, false, true, true]);
     // A page being left says nothing, and listens again when it is come back to.
     const last = FakeSource.last!;
     window.dispatchEvent(new Event("pagehide"));
     last.onerror!();
     await vi.advanceTimersByTimeAsync(10_000);
-    expect([FakeSource.last, says.length]).toEqual([last, 2]);
+    expect([FakeSource.last, says.length]).toEqual([last, 4]);
     window.dispatchEvent(new Event("pageshow"));
     expect(FakeSource.last).not.toBe(last);
     stop();

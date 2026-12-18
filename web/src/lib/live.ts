@@ -42,6 +42,8 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
   // Whether this tab has stopped listening for being hidden, and the timer until it does.
   let asleep = false;
   let nap: ReturnType<typeof setTimeout> | undefined;
+  // Whether a stream is open now: an answer about the last one that failed may come after it.
+  let open = false;
   // Whether the page is being left, or was put aside.
   let left = false;
   // The query keys to fetch again, by their text.
@@ -123,6 +125,7 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
         schedule();
       }
       wait = 1000;
+      open = true;
       onConnection(true);
     };
     es.onmessage = (m) => {
@@ -154,13 +157,14 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
     };
     es.onerror = () => {
       es?.close();
+      open = false;
       // A page being left loses its stream as well, and has nothing to ask or say.
       if (left) return;
       // A stream fails the same way when the server is gone and when the person has signed out in
       // another tab. Asking who is signed in tells the two apart, and shows the sign-in page in
       // place of a notice about a server that is there.
       void signedOut().then((out) => {
-        if (left) return;
+        if (left || open) return;
         if (out) qc.invalidateQueries({ queryKey: ["me"] });
         else onConnection(false);
       });
