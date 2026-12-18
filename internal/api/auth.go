@@ -46,6 +46,19 @@ func (s *Server) identify(hctx huma.Context) (*auth.Principal, error) {
 	return p, err
 }
 
+// errUnread is for a request whose sender could not be looked up. It is the server's fault and
+// not a wrong sign-in: told 401, the web app signed the person out because a disk was slow.
+var errUnread = errors.New("Who is asking could not be looked up: the database did not answer.")
+
+// unread is errUnread for an error of reading, and nil for "not there" or no error.
+func (s *Server) unread(err error) error {
+	if err == nil || errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	s.log.Error("looking up who a request is from", "error", err)
+	return errUnread
+}
+
 // tokenPrincipal checks a token. The answer for an unknown token and a wrong secret is the
 // same, so that it does not tell which prefixes exist.
 func (s *Server) tokenPrincipal(ctx context.Context, text string) (*auth.Principal, error) {
@@ -55,6 +68,9 @@ func (s *Server) tokenPrincipal(ctx context.Context, text string) (*auth.Princip
 		return nil, unknown
 	}
 	t, err := s.store.TokenByPrefix(ctx, s.store.Read(), prefix)
+	if s.unread(err) != nil {
+		return nil, errUnread
+	}
 	if err != nil || !auth.SameHash(t.SecretHash, auth.HashToken(secret)) {
 		return nil, unknown
 	}
@@ -66,6 +82,9 @@ func (s *Server) tokenPrincipal(ctx context.Context, text string) (*auth.Princip
 		return nil, errors.New("The token has expired.")
 	}
 	u, err := s.store.GetUser(ctx, s.store.Read(), t.UserID)
+	if s.unread(err) != nil {
+		return nil, errUnread
+	}
 	if err != nil || u.Disabled {
 		return nil, errors.New("The token's user is disabled.")
 	}
@@ -121,7 +140,7 @@ func (s *Server) sessionPrincipal(ctx context.Context, cookie string) (p *auth.P
 	hash := auth.HashToken(cookie)
 	sess, err := s.store.GetSession(ctx, s.store.Read(), hash)
 	if err != nil {
-		return nil, 0, nil
+		return nil, 0, s.unread(err)
 	}
 	now := time.Now()
 	// However often it is used, a session ends a while after its sign-in.
@@ -130,7 +149,10 @@ func (s *Server) sessionPrincipal(ctx context.Context, cookie string) (p *auth.P
 		return nil, 0, nil
 	}
 	u, err := s.store.GetUser(ctx, s.store.Read(), sess.UserID)
-	if err != nil || u.Disabled {
+	if err != nil {
+		return nil, 0, s.unread(err)
+	}
+	if u.Disabled {
 		return nil, 0, nil
 	}
 	// A session used again is kept alive; writing that at most every five minutes keeps a busy
@@ -265,6 +287,17 @@ func (s *Server) registerAuth(api huma.API) {
 			s.limiter.Succeed(name, ip)
 			var out SessionOutput
 			err = s.store.Write(ctx, func(tx *sql.Tx) error {
+				// Checking a password takes a moment. An account whose password was changed in it,
+				// or that was disabled, has had its sessions ended: one made now with the old
+				// password would outlive that.
+				cur, err := s.store.UserByName(ctx, tx, name)
+				if errors.Is(err, store.ErrNotFound) || err == nil && (cur.ID != u.ID || cur.Disabled || cur.PasswordHash != u.PasswordHash) {
+					return problem(http.StatusUnauthorized, "bad_login", "The username or password is wrong, or the account is disabled.")
+				}
+				if err != nil {
+					return err
+				}
+				u = cur
 				c, csrf, err := s.startSession(ctx, tx, u)
 				if err != nil {
 					return err

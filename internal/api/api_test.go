@@ -16,6 +16,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -563,5 +564,38 @@ func TestPausedCredentials(t *testing.T) {
 	p := r.body["paused"].([]any)
 	if len(p) != 1 || p[0].(map[string]any)["name"] != "ops" || p[0].(map[string]any)["failures"].(float64) != 3 {
 		t.Fatalf("paused: %s", r.raw)
+	}
+}
+
+// A sign-in with the old password that is under way while the password is changed does not
+// leave a session behind: changing a password ends the others' sessions, these too.
+func TestSignInWhilePasswordChanges(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	old := "correct horse battery"
+	for i := range 6 {
+		next := "another long one " + itoa(i)
+		var mu sync.Mutex
+		var in []*client
+		var wg sync.WaitGroup
+		for range 3 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				c := e.client()
+				r := c.do("POST", "/auth/login", map[string]any{"username": "admin", "password": old})
+				if r.status == 200 {
+					mu.Lock()
+					in = append(in, c)
+					mu.Unlock()
+				}
+			}()
+		}
+		a.do("PUT", "/auth/password", map[string]any{"current": old, "new": next}).want(t, 204)
+		wg.Wait()
+		for _, c := range in {
+			c.do("GET", "/auth/me", nil).want(t, 401)
+		}
+		old = next
 	}
 }

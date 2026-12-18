@@ -327,6 +327,9 @@ func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
 		s.log.Error("operation has no access rule", "operation", op.OperationID)
 		huma.WriteErr(s.api, ctx, http.StatusInternalServerError, "This operation has no access rule.")
 		return
+	case errors.Is(perr, errUnread):
+		huma.WriteErr(s.api, ctx, http.StatusInternalServerError, perr.Error())
+		return
 	case perr != nil:
 		huma.WriteErr(s.api, ctx, http.StatusUnauthorized, perr.Error())
 		return
