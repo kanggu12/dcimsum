@@ -253,7 +253,7 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
           <Logo size={24} busy={busy} />
           {/* Capped only beside the full menu: below it the name takes what the bar has. */}
           <span className="truncate font-semibold tracking-tight xl:max-w-[180px]">{info?.name || "dcimsum"}</span>
-          <span className="mono text-xs text-ink-3">{info?.version}</span>
+          <span className="mono text-xs whitespace-nowrap text-ink-3">{info?.version}</span>
         </NavLink>
         <nav className="relative hidden h-12 items-center gap-0.5 xl:flex" data-toast-hide="full">
           <NavBlock pathname={pathname} />
@@ -321,7 +321,10 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
         >
           <Search size={14} />
           <span className="flex-1">{t("nav.search")}</span>
-          <kbd>/</kbd>
+          {/* The key in plain type: a keycap here was a box 3 px inside the field's own. */}
+          <span className="mono" aria-hidden="true">
+            /
+          </span>
         </button>
         <button className={`${barButton(false)} w-10 justify-center md:hidden`} onClick={onSearch} aria-label={t("nav.search")} data-toast-hide="beside">
           <Search size={16} />

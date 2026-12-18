@@ -290,7 +290,7 @@ export function Devices({ me }: { me: S["Me"] }) {
           {/* Words and the count only: with an icon too, the search beside it was too narrow
               for its placeholder once a filter was set. */}
           {t("devices.filters")}
-          {chosen > 0 && <span className="text-ink-3">{chosen}</span>}
+          {chosen > 0 && <span className="text-ink-2">{chosen}</span>}
         </button>
         {filterBy.map((f) => (
           <div key={f.key} className={`hidden min-w-0 sm:block ${f.width}`}>

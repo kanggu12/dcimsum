@@ -358,7 +358,7 @@ function FirstRoom({ sites, onMade }: { sites: S["Site"][]; onMade: (room: numbe
   return (
     <div className="panel grid overflow-hidden lg:grid-cols-[minmax(0,1.25fr)_minmax(340px,1fr)]">
       {/* The preview is small on a phone, so the form starts on the first screen. */}
-      <div className="flex flex-col justify-center gap-3 border-b border-line bg-[var(--desk)] px-6 py-5 sm:py-8 lg:border-r lg:border-b-0">
+      <div className="flex flex-col justify-center gap-3 border-b border-line bg-[var(--desk)] px-6 py-6 lg:border-r lg:border-b-0">
         <div className="h-[150px] sm:h-[300px]">
           <Floor room={room} racks={[]} height="100%" />
         </div>

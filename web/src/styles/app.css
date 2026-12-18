@@ -203,7 +203,7 @@
   --ok-dot: oklch(0.74 0.17 150);
   --warn: oklch(0.87 0.13 92);
   --warn-dot: oklch(0.83 0.15 90);
-  --bad: oklch(0.75 0.15 27);
+  --bad: oklch(0.77 0.14 27);
   --bad-dot: oklch(0.67 0.2 25);
   --danger-fill: oklch(0.52 0.19 26);
   --info: oklch(0.8 0.1 240);
@@ -502,7 +502,9 @@
     background: var(--glass);
     -webkit-backdrop-filter: blur(24px) saturate(1.6);
     backdrop-filter: blur(24px) saturate(1.6);
-    border-bottom: 1px solid var(--glass-line);
+    /* Its foot line lies outside its height, so that what stands in the middle of the bar is as
+       far from the line as from the window's edge. */
+    box-shadow: 0 1px 0 var(--glass-line);
   }
 
   /* Buttons: a flat face and a 1px edge; a press gives a little and springs back. */
@@ -592,7 +594,7 @@
     width: 26px;
   }
   /* A button that is on (2D or 3D, a choice of several): a soft fill, no edge. */
-  .btn[aria-pressed="true"] {
+  .btn[aria-pressed="true"]:not(.btn-primary) {
     background: var(--accent-soft);
     border-color: transparent;
   }

@@ -55,7 +55,9 @@ export function Section({ title, extra, children, id }: { title: ReactNode; extr
         <h2>{title}</h2>
         {extra && <div className="mt-0.5 text-ink-3">{extra}</div>}
       </div>
-      <div className="min-w-0">{children}</div>
+      {/* A table beside the title starts 20 px down, as far as its last rule is from the foot: its
+          head is a band one can see, not only words. */}
+      <div className="min-w-0 lg:has-[>div>table]:mt-1 lg:has-[>div>div>table]:mt-1">{children}</div>
     </section>
   );
 }
