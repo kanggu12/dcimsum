@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { ErrorNote, Status } from "../../components/Bits";
+import { FieldsNote, useFieldText } from "../../components/EditSheet";
 import { Combo, Field, TagInput, type Option } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { Confirm, Dialog, Sheet, useToast } from "../../components/Layer";
@@ -64,16 +65,39 @@ function useKeepMine<F extends object>(start: F) {
   };
 }
 
-// fieldError is the words for a field the server refused, in the page's language when it has
-// them.
-function useFieldError(err: ApiError | null) {
+// useFieldError gives the words for a field the server refused, in the page's language: for a
+// value that is not right ("invalid"), the field's rules as the API states them; for another
+// code its common words. The server's own detail is English only, and was shown as it came.
+function useFieldError(err: ApiError | null, form: "site" | "room" | "rack" | "object") {
   const { t } = useT();
-  return (name: string) => {
-    const p = err?.field(name);
-    if (!p) return undefined;
-    const w = t(`error.${p.code}`);
-    return w === `error.${p.code}` ? p.message : w;
-  };
+  return useFieldText(err, (field, code) => {
+    if (code !== "invalid") return undefined;
+    switch (field) {
+      case "name":
+        return t("field.name", { n: 100 });
+      case "label":
+        return t("field.chars", { n: 100 });
+      case "row_label":
+        return t("field.chars", { n: 50 });
+      case "description":
+        return t("field.chars", { n: 2000 });
+      case "tags":
+        return t("field.tags", { n: 50 });
+      case "width_mm":
+      case "depth_mm":
+        // A room is typed in metres, a rack in millimetres.
+        return form === "room" ? t("plan.error.room_size") : t("field.range", { min: 100, max: 3000 });
+      case "tile_mm":
+        return t("field.range", { min: 100, max: 5000 });
+      case "height_u":
+        return t("field.range", { min: 1, max: 100 });
+      case "power_budget_w":
+      case "w_mm":
+      case "d_mm":
+        return t("field.min", { min: 1 });
+    }
+    return undefined;
+  });
 }
 
 // FormSheet is the frame every place form shares: the sheet, its buttons, the error that
@@ -86,6 +110,7 @@ function FormSheet({
   busy,
   canSave,
   err,
+  stray,
   conflict,
   onSave,
   onKeepMine,
@@ -102,6 +127,8 @@ function FormSheet({
   busy: boolean;
   canSave: boolean;
   err: ApiError | null;
+  // stray is the problems of fields the form does not show (useFieldText).
+  stray: () => { field: string; text: string }[];
   conflict: boolean;
   onSave: () => void;
   onKeepMine: () => void;
@@ -115,7 +142,9 @@ function FormSheet({
   const { t } = useT();
   const [leaving, setLeaving] = useState(false);
   const close = () => (dirty ? setLeaving(true) : onClose());
+  // A problem of no field is said at the top; so are the fields the form has no place for.
   const general = err && !err.problem.fields?.length && err.code !== "version_conflict" ? err : null;
+  const others = err && err.problem.fields?.length ? stray() : [];
   return (
     <Sheet
       title={title}
@@ -144,6 +173,7 @@ function FormSheet({
           <ErrorNote error={general} />
         </div>
       )}
+      {err && others.length > 0 && <FieldsNote error={err} stray={others} />}
       <form
         className="grid grid-cols-2 gap-x-4 gap-y-4"
         onSubmit={(e) => {
@@ -257,7 +287,7 @@ export function SiteForm({ me, site, onClose, onSaved }: { me: S["Me"]; site?: S
   const [deleting, setDeleting] = useState(false);
   const s = useSave();
   const keep = useKeepMine(start);
-  const fe = useFieldError(s.err);
+  const { fe, stray } = useFieldError(s.err, "site");
   const save = (from = base, v = f) =>
     s.run(async () => {
       const body = { ...v, name: v.name.trim() };
@@ -279,6 +309,7 @@ export function SiteForm({ me, site, onClose, onSaved }: { me: S["Me"]; site?: S
         busy={s.busy}
         canSave={!!f.name.trim()}
         err={s.err}
+        stray={stray}
         conflict={s.conflict}
         onSave={() => save()}
         onKeepMine={() => {
@@ -304,8 +335,8 @@ export function SiteForm({ me, site, onClose, onSaved }: { me: S["Me"]; site?: S
             <input id={id} className="field" autoFocus={!site} value={f.name} placeholder={t("plan.site.name.example")} onChange={(e) => setF({ ...f, name: e.target.value })} />
           )}
         </Field>
-        <Field label={t("plan.notes")} optional className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={(e) => setF({ ...f, description: e.target.value })} />}
+        <Field label={t("plan.notes")} optional error={fe("description")} className="col-span-2">
+          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={(e) => setF({ ...f, description: e.target.value })} aria-invalid={!!fe("description")} />}
         </Field>
       </FormSheet>
       {deleting && site && (
@@ -366,7 +397,7 @@ export function RoomForm({
   const [deleting, setDeleting] = useState(false);
   const s = useSave();
   const keep = useKeepMine(start);
-  const fe = useFieldError(s.err);
+  const { fe, stray } = useFieldError(s.err, "room");
   const ok = !!f.name.trim() && !!f.site_id && (f.width ?? 0) >= 1 && (f.depth ?? 0) >= 1 && (f.tile_mm ?? 0) >= 100;
   const save = (from = base, v = f) =>
     s.run(async () => {
@@ -399,6 +430,7 @@ export function RoomForm({
         busy={s.busy}
         canSave={ok}
         err={s.err}
+        stray={stray}
         conflict={s.conflict}
         onSave={() => save()}
         onKeepMine={() => {
@@ -438,8 +470,8 @@ export function RoomForm({
           {(id) => <NumberIn id={id} unit="mm" min={100} max={5000} step={10} value={f.tile_mm} onChange={(v) => setF({ ...f, tile_mm: v })} invalid={!!fe("tile_mm")} />}
         </Field>
         <div />
-        <Field label={t("plan.notes")} optional className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={(e) => setF({ ...f, description: e.target.value })} />}
+        <Field label={t("plan.notes")} optional error={fe("description")} className="col-span-2">
+          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={(e) => setF({ ...f, description: e.target.value })} aria-invalid={!!fe("description")} />}
         </Field>
       </FormSheet>
       {deleting && room && (
@@ -521,7 +553,7 @@ export function RackForm({
   const [deleting, setDeleting] = useState(false);
   const s = useSave();
   const keep = useKeepMine(from);
-  const fe = useFieldError(s.err);
+  const { fe, stray } = useFieldError(s.err, "rack");
   const set = <K extends keyof S["RackInput"]>(k: K, v: S["RackInput"][K]) => setF((x) => ({ ...x, [k]: v }));
   const ok = !!f.name.trim() && f.width_mm >= 100 && f.depth_mm >= 100 && f.height_u >= 1;
   // The place on the floor is not in the form: moves are saved with the plan, all at once, so
@@ -550,6 +582,7 @@ export function RackForm({
         busy={s.busy}
         canSave={ok}
         err={s.err}
+        stray={stray}
         conflict={s.conflict}
         onSave={() => save()}
         onKeepMine={() => {
@@ -592,11 +625,11 @@ export function RackForm({
         <Field label={t("plan.rack.budget")} optional hint={t("plan.rack.budget.hint")} error={fe("power_budget_w")}>
           {(id) => <NumberIn id={id} unit="W" min={0} step={100} value={f.power_budget_w ?? null} onChange={(v) => set("power_budget_w", v)} invalid={!!fe("power_budget_w")} />}
         </Field>
-        <Field label={t("device.tags")} hint={t("device.tags.hint")} className="col-span-2">
+        <Field label={t("device.tags")} hint={t("device.tags.hint")} error={fe("tags")} className="col-span-2">
           {(id) => <TagInput id={id} value={f.tags ?? []} onChange={(v) => set("tags", v)} />}
         </Field>
-        <Field label={t("plan.notes")} optional className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={(e) => set("description", e.target.value)} />}
+        <Field label={t("plan.notes")} optional error={fe("description")} className="col-span-2">
+          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={(e) => set("description", e.target.value)} aria-invalid={!!fe("description")} />}
         </Field>
       </FormSheet>
       {deleting && rack && <DeleteRack rack={rack} onClose={() => setDeleting(false)} onDeleted={() => (onDeleted?.(), onClose())} />}
@@ -663,7 +696,7 @@ export function ObjectForm({
   const [base, setBase] = useState(object?.version ?? 0);
   const s = useSave();
   const keep = useKeepMine(from);
-  const fe = useFieldError(s.err);
+  const { fe, stray } = useFieldError(s.err, "object");
   const ok = f.w_mm >= 1 && f.d_mm >= 1;
   // As for a rack, the place over a newer version is the stored one: the form does not move it.
   const save = (from = base, v = f) =>
@@ -686,6 +719,7 @@ export function ObjectForm({
       busy={s.busy}
       canSave={ok}
       err={s.err}
+      stray={stray}
       conflict={s.conflict}
       onSave={() => save()}
       onKeepMine={() => {

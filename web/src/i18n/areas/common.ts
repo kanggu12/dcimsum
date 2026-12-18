@@ -128,6 +128,14 @@ export default {
     "error.offer_changed": "The address shows another key than the one you looked at. Look at it again.",
     "error.not_changed": "Nothing waits to be trusted here any more.",
     "error.in_use.blockers": "Used by:",
+
+    // The rules of a field the server found not right, said under the field.
+    "field.name": "Use 1 to {n} characters.",
+    "field.chars": "Use {n} characters or fewer.",
+    "field.range": "Use a number from {min} to {max}.",
+    "field.min": "Use {min} or more.",
+    "field.tags": "Use {n} tags or fewer.",
+    "field.ip": "Use an IP address, like 192.0.2.10.",
   },
   ko: {
     "app.name": "dcimsum",
@@ -257,5 +265,12 @@ export default {
     "error.offer_changed": "본 것과 다른 키를 그 주소가 내밀고 있습니다. 다시 보고 정하세요.",
     "error.not_changed": "신뢰를 기다리는 것이 더는 없습니다.",
     "error.in_use.blockers": "쓰는 곳:",
+
+    "field.name": "1자에서 {n}자 사이로 쓰세요.",
+    "field.chars": "{n}자 이하로 쓰세요.",
+    "field.range": "{min}에서 {max} 사이의 수를 쓰세요.",
+    "field.min": "{min} 이상으로 쓰세요.",
+    "field.tags": "태그는 {n}개까지 쓸 수 있습니다.",
+    "field.ip": "192.0.2.10 같은 IP 주소를 쓰세요.",
   },
 };

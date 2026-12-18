@@ -7,6 +7,7 @@ import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { useT } from "../i18n";
 import { mergeMine } from "../lib/merge";
 import { ErrorNote, Status } from "./Bits";
+import { FieldsNote, useFieldText } from "./EditSheet";
 import { Combo, Field, Segmented, TagInput, Toggle, type Option } from "./Fields";
 import { Dialog, Sheet, useToast } from "./Layer";
 
@@ -49,6 +50,39 @@ export function inputOf(d: S["Device"]): In {
   for (const k of Object.keys(b)) out[k] = (d as unknown as Record<string, unknown>)[k] ?? (b as unknown as Record<string, unknown>)[k];
   return out as In;
 }
+
+// deviceWords are the words for a field the server found not right ("invalid"): its rules, as
+// the API states them. Other codes (taken, overlap, out of the rack, not there) have common words.
+const deviceWords = (t: (k: string, v?: Record<string, string | number>) => string) => (field: string, code: string) => {
+  if (code !== "invalid") return undefined;
+  switch (field) {
+    case "name":
+      return t("field.name", { n: 100 });
+    case "position_u":
+      return t("field.range", { min: 1, max: 100 });
+    case "height_u":
+      return t("field.range", { min: 0, max: 100 });
+    case "host_ip":
+      return t("field.ip");
+    case "ssh_port":
+      return t("field.range", { min: 1, max: 65535 });
+    case "collect_interval_min":
+      return t("device.error.interval");
+    case "bmc_address":
+    case "recorded_manufacturer":
+    case "recorded_model":
+    case "recorded_serial":
+    case "recorded_hostname":
+      return t("field.chars", { n: 255 });
+    case "asset_tag":
+      return t("field.chars", { n: 100 });
+    case "description":
+      return t("field.chars", { n: 4000 });
+    case "tags":
+      return t("field.tags", { n: 50 });
+  }
+  return undefined;
+};
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -100,13 +134,13 @@ export function DeviceForm({
   const text = (k: keyof In) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => set(k, e.target.value as never);
   const nullable = (k: keyof In) => (e: React.ChangeEvent<HTMLInputElement>) => set(k, (e.target.value.trim() || null) as never);
   const num = (k: keyof In) => (e: React.ChangeEvent<HTMLInputElement>) => set(k, (e.target.value === "" ? null : Number(e.target.value)) as never);
-  const fe = (name: string) => {
-    const p = err?.field(name);
-    if (!p) return undefined;
-    const key = `error.${p.code}`;
-    const w = t(key);
-    return w === key ? p.message : w;
-  };
+  // A number field with a usual value is left out of the request when emptied, so the server
+  // gives it that value: an empty SSH port was sent as 0 before, and refused or stored as 0.
+  // The API's types call the two required because they have a usual value; left out, the
+  // server fills it in.
+  const usual = (k: "ssh_port" | "height_u") => (e: React.ChangeEvent<HTMLInputElement>) =>
+    set(k, (e.target.value === "" ? undefined : Number(e.target.value)) as unknown as In[typeof k]);
+  const { fe, stray } = useFieldText(err, deviceWords(t));
 
   const rackOptions: Option<number | null>[] = [
     { value: null, label: t("device.no_rack") },
@@ -146,7 +180,9 @@ export function DeviceForm({
 
   const close = () => (dirty ? setLeaving(true) : onClose());
   const overlap = err?.problem.fields?.some((x) => x.code === "overlap");
+  // A problem of no field is said at the top; so are the fields the form has no place for.
   const general = err && !err.problem.fields?.length && err.code !== "version_conflict" ? err : null;
+  const others = err && err.problem.fields?.length ? stray() : [];
 
   return (
     <Sheet
@@ -171,6 +207,7 @@ export function DeviceForm({
           <ErrorNote error={general} />
         </div>
       )}
+      {err && others.length > 0 && <FieldsNote error={err} stray={others} />}
       <Section title={t("device.section.identity")}>
         <Field label={t("device.name")} error={fe("name")} className="col-span-2">
           {(id) => <input id={id} className="field" autoFocus={!device} value={f.name} onChange={text("name")} aria-invalid={!!fe("name")} />}
@@ -181,17 +218,17 @@ export function DeviceForm({
         <Field label={t("device.status")}>
           {(id) => <Combo id={id} value={f.status} onChange={(v) => set("status", v)} options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))} />}
         </Field>
-        <Field label={t("device.role")}>
-          {(id) => <Combo id={id} value={f.role_id ?? null} onChange={(v) => set("role_id", v)} options={roleOptions} />}
+        <Field label={t("device.role")} error={fe("role_id")}>
+          {(id) => <Combo id={id} value={f.role_id ?? null} onChange={(v) => set("role_id", v)} options={roleOptions} invalid={!!fe("role_id")} />}
         </Field>
-        <Field label={t("device.tags")} hint={t("device.tags.hint")}>
+        <Field label={t("device.tags")} hint={t("device.tags.hint")} error={fe("tags")}>
           {(id) => <TagInput id={id} value={f.tags ?? []} onChange={(v) => set("tags", v)} />}
         </Field>
       </Section>
 
       <Section title={t("device.section.place")}>
-        <Field label={t("device.rack")} className="col-span-2">
-          {(id) => <Combo id={id} value={f.rack_id ?? null} onChange={(v) => set("rack_id", v)} options={rackOptions} />}
+        <Field label={t("device.rack")} error={fe("rack_id")} className="col-span-2">
+          {(id) => <Combo id={id} value={f.rack_id ?? null} onChange={(v) => set("rack_id", v)} options={rackOptions} invalid={!!fe("rack_id")} />}
         </Field>
         <Field label={t("device.position")} error={fe("position_u")}>
           {(id) => (
@@ -201,7 +238,7 @@ export function DeviceForm({
         <Field label={t("device.height")} error={fe("height_u")}>
           {(id) => (
             <div className="flex items-center gap-2">
-              <input id={id} className="field mono" type="number" min={0} max={60} value={f.height_u} onChange={(e) => set("height_u", Number(e.target.value))} />
+              <input id={id} className="field mono" type="number" min={0} max={100} placeholder="1" value={f.height_u ?? ""} onChange={usual("height_u")} aria-invalid={!!fe("height_u")} />
               <span className="text-ink-3">{t("device.height.unit")}</span>
             </div>
           )}
@@ -225,10 +262,10 @@ export function DeviceForm({
           {(id) => <input id={id} className="field mono" spellCheck={false} value={f.host_ip ?? ""} onChange={nullable("host_ip")} aria-invalid={!!fe("host_ip")} />}
         </Field>
         <Field label={t("device.ssh_port")} error={fe("ssh_port")}>
-          {(id) => <input id={id} className="field mono" type="number" min={1} max={65535} value={f.ssh_port} onChange={(e) => set("ssh_port", Number(e.target.value))} />}
+          {(id) => <input id={id} className="field mono" type="number" min={1} max={65535} placeholder="22" value={f.ssh_port ?? ""} onChange={usual("ssh_port")} aria-invalid={!!fe("ssh_port")} />}
         </Field>
-        <Field label={t("device.access_path")} className="col-span-2">
-          {(id) => <Combo id={id} value={f.access_path_id ?? null} onChange={(v) => set("access_path_id", v)} options={pathOptions} />}
+        <Field label={t("device.access_path")} error={fe("access_path_id")} className="col-span-2">
+          {(id) => <Combo id={id} value={f.access_path_id ?? null} onChange={(v) => set("access_path_id", v)} options={pathOptions} invalid={!!fe("access_path_id")} />}
         </Field>
         <Field label={t("device.bmc_address")} error={fe("bmc_address")}>
           {(id) => <input id={id} className="field mono" spellCheck={false} value={f.bmc_address ?? ""} onChange={nullable("bmc_address")} aria-invalid={!!fe("bmc_address")} />}
@@ -250,16 +287,25 @@ export function DeviceForm({
         </Field>
         {/* A BMC is often on a management network of its own, reached through another host
             than the operating system's address. */}
-        <Field label={t("device.bmc_access_path")} className="col-span-2">
-          {(id) => <Combo id={id} value={f.bmc_access_path_id ?? null} onChange={(v) => set("bmc_access_path_id", v)} options={pathOptions} />}
+        <Field label={t("device.bmc_access_path")} error={fe("bmc_access_path_id")} className="col-span-2">
+          {(id) => <Combo id={id} value={f.bmc_access_path_id ?? null} onChange={(v) => set("bmc_access_path_id", v)} options={pathOptions} invalid={!!fe("bmc_access_path_id")} />}
         </Field>
         <Field label={t("device.bmc_tls")}>
           {(id) => <Combo id={id} value={f.bmc_tls} onChange={(v) => set("bmc_tls", v)} options={(["pin", "verify", "insecure"] as const).map((v) => ({ value: v, label: t(`device.bmc_tls.${v}`) }))} />}
         </Field>
-        <Field label={t("device.interval")}>
+        <Field label={t("device.interval")} error={fe("collect_interval_min")}>
           {(id) => (
             <div className="flex items-center gap-2">
-              <input id={id} className="field mono" type="number" min={5} placeholder={t("device.interval.default")} value={f.collect_interval_min ?? ""} onChange={num("collect_interval_min")} />
+              <input
+                id={id}
+                className="field mono"
+                type="number"
+                min={5}
+                placeholder={t("device.interval.default")}
+                value={f.collect_interval_min ?? ""}
+                onChange={num("collect_interval_min")}
+                aria-invalid={!!fe("collect_interval_min")}
+              />
               <span className="text-ink-3">{t("device.interval.min")}</span>
             </div>
           )}
@@ -267,13 +313,23 @@ export function DeviceForm({
       </Section>
 
       <Section title={t("device.section.record")}>
-        <Field label={t("device.manufacturer")}>{(id) => <input id={id} className="field" value={f.recorded_manufacturer ?? ""} onChange={text("recorded_manufacturer")} />}</Field>
-        <Field label={t("device.model")}>{(id) => <input id={id} className="field" value={f.recorded_model ?? ""} onChange={text("recorded_model")} />}</Field>
-        <Field label={t("device.serial")}>{(id) => <input id={id} className="field mono" value={f.recorded_serial ?? ""} onChange={text("recorded_serial")} />}</Field>
-        <Field label={t("device.hostname")}>{(id) => <input id={id} className="field mono" value={f.recorded_hostname ?? ""} onChange={text("recorded_hostname")} />}</Field>
-        <Field label={t("device.asset_tag")}>{(id) => <input id={id} className="field mono" value={f.asset_tag ?? ""} onChange={text("asset_tag")} />}</Field>
-        <Field label={t("device.description")} className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={text("description")} />}
+        <Field label={t("device.manufacturer")} error={fe("recorded_manufacturer")}>
+          {(id) => <input id={id} className="field" value={f.recorded_manufacturer ?? ""} onChange={text("recorded_manufacturer")} aria-invalid={!!fe("recorded_manufacturer")} />}
+        </Field>
+        <Field label={t("device.model")} error={fe("recorded_model")}>
+          {(id) => <input id={id} className="field" value={f.recorded_model ?? ""} onChange={text("recorded_model")} aria-invalid={!!fe("recorded_model")} />}
+        </Field>
+        <Field label={t("device.serial")} error={fe("recorded_serial")}>
+          {(id) => <input id={id} className="field mono" value={f.recorded_serial ?? ""} onChange={text("recorded_serial")} aria-invalid={!!fe("recorded_serial")} />}
+        </Field>
+        <Field label={t("device.hostname")} error={fe("recorded_hostname")}>
+          {(id) => <input id={id} className="field mono" value={f.recorded_hostname ?? ""} onChange={text("recorded_hostname")} aria-invalid={!!fe("recorded_hostname")} />}
+        </Field>
+        <Field label={t("device.asset_tag")} error={fe("asset_tag")}>
+          {(id) => <input id={id} className="field mono" value={f.asset_tag ?? ""} onChange={text("asset_tag")} aria-invalid={!!fe("asset_tag")} />}
+        </Field>
+        <Field label={t("device.description")} error={fe("description")} className="col-span-2">
+          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={text("description")} aria-invalid={!!fe("description")} />}
         </Field>
       </Section>
 

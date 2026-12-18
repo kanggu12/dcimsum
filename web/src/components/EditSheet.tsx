@@ -2,8 +2,8 @@
 // questions that come with that (someone else saved first; leave without saving), and the
 // server's words for a field under that field. The device form does the same by hand; the
 // smaller forms share this.
-import { useState, type ReactNode } from "react";
-import { ApiError } from "../api/client";
+import { useRef, useState, type ReactNode } from "react";
+import { ApiError, type S } from "../api/client";
 import { useT } from "../i18n";
 import { mergeMine } from "../lib/merge";
 import { ProblemLine } from "./Bits";
@@ -19,7 +19,55 @@ export type Save = {
   dropConflict: () => void;
   // fe is the words to show under a field the server found wrong, or nothing.
   fe: (field: string) => string | undefined;
+  // stray is the problems of fields the form does not show (useFieldText).
+  stray: () => { field: string; text: string }[];
 };
+
+// useFieldText gives the words for the fields a save was refused for. fe is those of one field,
+// for under it: a page's own words (words), the common words of a code that has them, or else a
+// plain "not right", since the server's detail is English only. stray is the problems of fields
+// the form never asked fe about: a 422 for a field the form does not show (or one the server
+// named no field for) was said nowhere, and the form looked as if nothing had happened.
+export function useFieldText(err: ApiError | null, words?: (field: string, code: string) => string | undefined) {
+  const { t } = useT();
+  // Every field the form has shown an error place for, over all its renders: by the time a save
+  // is refused the form has drawn each of its fields at least once.
+  const asked = useRef(new Set<string>());
+  const text = (p: S["FieldProblem"]) => {
+    const own = words?.(p.field, p.code);
+    if (own) return own;
+    const key = `error.${p.code}`;
+    const common = t(key);
+    return p.code !== "invalid" && common !== key ? common : t("admin.field.invalid");
+  };
+  const fe = (field: string) => {
+    asked.current.add(field);
+    const p = err?.field(field);
+    return p ? text(p) : undefined;
+  };
+  const stray = () => (err?.problem.fields ?? []).filter((p) => !asked.current.has(p.field)).map((p) => ({ field: p.field, text: text(p) }));
+  return { fe, stray };
+}
+
+// FieldsNote says a refusal at the top of a form: the problem, and under it the fields the form
+// has no place for, by their API names, each with its words.
+export function FieldsNote({ error, stray }: { error: ApiError; stray: { field: string; text: string }[] }) {
+  return (
+    <div className="mb-4">
+      <ProblemLine error={error} />
+      {stray.length > 0 && (
+        <ul className="mt-1 pl-[18px] text-ink-2">
+          {stray.map((x, i) => (
+            <li key={i}>
+              {x.field && <span className="mono">{x.field}: </span>}
+              {x.text}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 // useSave runs a save. run gets the version to name in If-Match: the one the form was opened
 // at, or after "keep my changes", the newest one; and the values to save, which are the form's
@@ -42,7 +90,6 @@ export function useSave<T, F = undefined>({
   // With it only the fields changed here go over the newer version (lib/merge.ts).
   form?: { start: F; value: F; set: (v: F) => void; from: (current: never) => F };
 }): Save {
-  const { t } = useT();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<ApiError | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -63,15 +110,7 @@ export function useSave<T, F = undefined>({
       setBusy(false);
     }
   };
-  const fe = (field: string) => {
-    const p = err?.field(field);
-    if (!p) return undefined;
-    const own = words?.(field, p.code);
-    if (own) return own;
-    const key = `error.${p.code}`;
-    const common = t(key);
-    return p.code !== "invalid" && common !== key ? common : t("admin.field.invalid");
-  };
+  const { fe, stray } = useFieldText(err, words);
   return {
     busy,
     err,
@@ -93,6 +132,7 @@ export function useSave<T, F = undefined>({
     },
     dropConflict: () => setConflict(false),
     fe,
+    stray,
   };
 }
 
@@ -146,11 +186,7 @@ export function EditSheet({
         </>
       }
     >
-      {general && (
-        <div className="mb-4">
-          <ProblemLine error={general} />
-        </div>
-      )}
+      {general && <FieldsNote error={general} stray={state.stray()} />}
       {children}
       {leaving && (
         <Dialog
