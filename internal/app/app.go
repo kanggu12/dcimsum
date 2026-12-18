@@ -120,7 +120,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	mux.Handle("/api/", http.NotFoundHandler())
 	mux.Handle("/", webui.Handler())
 	srv := &http.Server{
-		Handler: logRequests(log, mux),
+		Handler: logRequests(log, compress(mux)),
 		// Slow clients cannot hold connections open by sending headers a byte at a time.
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
