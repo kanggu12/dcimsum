@@ -7,16 +7,17 @@
 package settings
 
 import (
+	// The time zones go into the binary: Windows has no zone files that Go reads, and a release
+	// binary does not know where Go was installed when it was built, so without them a Windows
+	// server knew no zone but UTC.
 	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
 	"sync/atomic"
 	"time"
-	// The time zones go into the binary: Windows has no zone files that Go reads, and a release
-	// binary does not know where Go was installed when it was built, so without them a Windows
-	// server knew no zone but UTC.
 	_ "time/tzdata"
+	"unicode/utf8"
 
 	"github.com/kanggu12/dcimsum/internal/store"
 )
@@ -88,7 +89,7 @@ func Check(key string, value json.RawMessage) (string, error) {
 		if err := json.Unmarshal(value, &str); err != nil {
 			return "", fmt.Errorf("%s is text", key)
 		}
-		if len(str) > 200 {
+		if utf8.RuneCountInString(str) > 200 {
 			return "", fmt.Errorf("%s is at most 200 characters", key)
 		}
 		if key == "install.timezone" {

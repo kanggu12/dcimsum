@@ -49,7 +49,9 @@ func TestReadKoreanCSV(t *testing.T) {
 // fields and statuses they show.
 func TestReadTheKoreanPagesWords(t *testing.T) {
 	tbl := &Table{Columns: []string{"별명", "서버룸", "호스트네임", "상태"}, FirstRow: 2, Rows: [][]string{
-		{"a", "A 서버룸", "a.example", "정상"}, {"b", "A 서버룸", "", "오프라인"}, {"c", "", "", "해체"}, {"d", "", "", "실패"},
+		{"a", "A 서버룸", "a.example", "정상"}, {"b", "A 서버룸", "", "오프라인"}, {"c", "", "", "해체"}, {"d", "", "", "실패"}, {"e", "", "", "계획"}, {"f", "", "", "준비"},
+		// Other words people write for the same.
+		{"g", "", "", "예정"}, {"h", "", "", "철거 중"}, {"i", "", "", "운영 중"}, {"j", "", "", "고장"},
 	}}
 	m := GuessMapping(tbl.Columns)
 	if m["name"] != 0 || m["room"] != 1 || m["hostname"] != 2 || m["status"] != 3 {
@@ -63,8 +65,24 @@ func TestReadTheKoreanPagesWords(t *testing.T) {
 	for _, v := range d.Devices {
 		got = append(got, v.Status)
 	}
-	if strings.Join(got, ",") != "active,offline,decommissioning,failed" || d.Devices[0].Hostname != "a.example" {
+	if strings.Join(got, ",") != "active,offline,decommissioning,failed,planned,staged,planned,decommissioning,active,failed" || d.Devices[0].Hostname != "a.example" {
 		t.Fatalf("%v %+v", got, d.Devices[0])
+	}
+}
+
+// What is wrong in a sheet is told in the order of its rows, with the value that is wrong.
+func TestTableProblemsInRowOrder(t *testing.T) {
+	tbl := &Table{Columns: []string{"name", "status"}, FirstRow: 2, Rows: [][]string{
+		{"gpu-01", ""}, {"gpu-02", ""}, {"gpu-03", "asleep"}, {"gpu-02", ""}, {"gpu-01", ""},
+	}}
+	_, problems := FromTable(tbl, GuessMapping(tbl.Columns), Place{})
+	var got []string
+	for _, p := range problems {
+		got = append(got, p.Key+" "+p.Code+" "+p.Value)
+	}
+	want := "row 2 duplicate gpu-01; row 3 duplicate gpu-02; row 4 invalid asleep; row 5 duplicate gpu-02; row 6 duplicate gpu-01"
+	if strings.Join(got, "; ") != want {
+		t.Fatalf("%v", got)
 	}
 }
 

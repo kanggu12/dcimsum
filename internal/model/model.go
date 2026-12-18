@@ -181,10 +181,10 @@ type RoomObjectInput struct {
 	RoomID   int64  `db:"room_id" json:"room_id" minimum:"1"`
 	Kind     string `db:"kind" json:"kind" enum:"cooling,ups,door,column,wall,zone,label,other"`
 	Label    string `db:"label" json:"label,omitempty" maxLength:"100"`
-	XMM      int64  `db:"x_mm" json:"x_mm"`
-	YMM      int64  `db:"y_mm" json:"y_mm"`
-	WMM      int64  `db:"w_mm" json:"w_mm" minimum:"1"`
-	DMM      int64  `db:"d_mm" json:"d_mm" minimum:"1"`
+	XMM      int64  `db:"x_mm" json:"x_mm" minimum:"-1000000" maximum:"2000000"`
+	YMM      int64  `db:"y_mm" json:"y_mm" minimum:"-1000000" maximum:"2000000"`
+	WMM      int64  `db:"w_mm" json:"w_mm" minimum:"1" maximum:"1000000"`
+	DMM      int64  `db:"d_mm" json:"d_mm" minimum:"1" maximum:"1000000"`
 	Rotation int64  `db:"rotation" json:"rotation,omitempty" enum:"0,90,180,270"`
 }
 
@@ -200,8 +200,8 @@ type RackInput struct {
 	RoomID       int64  `db:"room_id" json:"room_id" minimum:"1"`
 	Name         string `db:"name" json:"name" minLength:"1" maxLength:"100"`
 	RowLabel     string `db:"row_label" json:"row_label,omitempty" maxLength:"50"`
-	XMM          int64  `db:"x_mm" json:"x_mm"`
-	YMM          int64  `db:"y_mm" json:"y_mm"`
+	XMM          int64  `db:"x_mm" json:"x_mm" minimum:"-1000000" maximum:"2000000"`
+	YMM          int64  `db:"y_mm" json:"y_mm" minimum:"-1000000" maximum:"2000000"`
 	Rotation     int64  `db:"rotation" json:"rotation,omitempty" enum:"0,90,180,270"`
 	WidthMM      int64  `db:"width_mm" json:"width_mm,omitempty" minimum:"100" maximum:"3000" default:"600"`
 	DepthMM      int64  `db:"depth_mm" json:"depth_mm,omitempty" minimum:"100" maximum:"3000" default:"1200"`
@@ -271,7 +271,7 @@ type DeviceInput struct {
 	Tags                 Tags   `db:"tags" json:"tags,omitempty" nullable:"false" maxItems:"50"`
 
 	CollectEnabled     bool   `db:"collect_enabled" json:"collect_enabled" required:"false" doc:"Collect from this device on the schedule. Left out, true."`
-	CollectIntervalMin *int64 `db:"collect_interval_min" json:"collect_interval_min" required:"false" minimum:"5" doc:"Minutes between collections over SSH; null for the setting of the installation."`
+	CollectIntervalMin *int64 `db:"collect_interval_min" json:"collect_interval_min" required:"false" minimum:"5" maximum:"10080" doc:"Minutes between collections over SSH, a week at most; null for the setting of the installation."`
 }
 
 // Device is a stored device, with the names of what it points at and a short view of what

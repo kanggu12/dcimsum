@@ -46,7 +46,7 @@ type Problem struct {
 	Message string `json:"message"`
 	// Value is the wrong value itself, for a problem about one: the page shows it beside its own
 	// words, as the message's words are the schema's and do not say which value it was.
-	Value string `json:"value,omitempty" doc:"For an invalid value, the value as the file or sheet had it."`
+	Value string `json:"value,omitempty" doc:"The value that is not right, as the file or sheet had it: one refused, or a name that is not there or given twice."`
 }
 
 // Result is what an import did, or with DryRun what it would do.
@@ -136,6 +136,13 @@ func (a *applier) count(entity string) *Count {
 
 func (a *applier) problem(entity, key, field, code, message string) {
 	a.res.Problems = append(a.res.Problems, Problem{Entity: entity, Key: key, Field: field, Code: code, Message: message})
+}
+
+// unknown notes a name that leads to nothing, or to more than one thing. The name goes with it on
+// its own, so that the page can say which one in its own language.
+func (a *applier) unknown(entity, key, field, what, name string, err error) {
+	a.res.Problems = append(a.res.Problems, Problem{Entity: entity, Key: key, Field: field, Code: codeOf(err),
+		Message: fmt.Sprintf("%s %q: %s", what, name, messageOf(err)), Value: name})
 }
 
 // fail turns an error of a store call into a problem of the thing, or returns it when it is a
@@ -298,7 +305,7 @@ func (a *applier) siteID(entity, key, name string) (int64, error) {
 		return id, a.env.Audit(a.tx, "site", "create", id, name, nil, in)
 	}
 	if err != nil {
-		a.problem(entity, key, "site", codeOf(err), fmt.Sprintf("site %q: %s", name, messageOf(err)))
+		a.unknown(entity, key, "site", "site", name, err)
 		return 0, nil
 	}
 	return id, nil
@@ -392,7 +399,7 @@ func (a *applier) roomID(entity, key, site, room string) (int64, error) {
 		return id, a.env.Audit(a.tx, "room", "create", id, room, nil, in)
 	}
 	if err != nil {
-		a.problem(entity, key, "room", codeOf(err), fmt.Sprintf("room %q: %s", strings.Trim(site+"/"+room, "/"), messageOf(err)))
+		a.unknown(entity, key, "room", "room", strings.Trim(site+"/"+room, "/"), err)
 		return 0, nil
 	}
 	return id, nil
@@ -434,7 +441,7 @@ func (a *applier) roleID(entity, key, name string) (int64, error) {
 		return id, a.env.Audit(a.tx, "role", "create", id, name, nil, in)
 	}
 	if err != nil {
-		a.problem(entity, key, "role", codeOf(err), fmt.Sprintf("role %q: %s", name, messageOf(err)))
+		a.unknown(entity, key, "role", "role", name, err)
 		return 0, nil
 	}
 	return id, nil
@@ -559,7 +566,7 @@ func (a *applier) rackID(entity, key, site, room, rack string) (int64, error) {
 		return id, a.env.Audit(a.tx, "rack", "create", id, rack, nil, in)
 	}
 	if err != nil {
-		a.problem(entity, key, "rack", codeOf(err), fmt.Sprintf("rack %q: %s", strings.Trim(site+"/"+room+"/"+rack, "/"), messageOf(err)))
+		a.unknown(entity, key, "rack", "rack", strings.Trim(site+"/"+room+"/"+rack, "/"), err)
 		return 0, nil
 	}
 	return id, nil
@@ -685,7 +692,7 @@ func (a *applier) credentials(d *Document) error {
 func (a *applier) credentialID(entity, key, field, name string) int64 {
 	id, err := a.st.CredentialIDByName(a.ctx, a.tx, name)
 	if err != nil {
-		a.problem(entity, key, field, codeOf(err), fmt.Sprintf("credential %q: %s", name, messageOf(err)))
+		a.unknown(entity, key, field, "credential", name, err)
 		return 0
 	}
 	return id
@@ -787,7 +794,7 @@ func (a *applier) pathID(entity, key, field, name string) (*int64, bool) {
 	}
 	id, err := a.st.AccessPathIDByName(a.ctx, a.tx, name)
 	if err != nil {
-		a.problem(entity, key, field, codeOf(err), fmt.Sprintf("access path %q: %s", name, messageOf(err)))
+		a.unknown(entity, key, field, "access path", name, err)
 		return nil, false
 	}
 	return &id, true
@@ -1014,7 +1021,7 @@ func (a *applier) device(v Device) error {
 func (a *applier) deviceID(entity, key, field, name string) int64 {
 	id, err := a.st.DeviceIDByName(a.ctx, a.tx, name)
 	if err != nil {
-		a.problem(entity, key, field, codeOf(err), fmt.Sprintf("device %q: %s", name, messageOf(err)))
+		a.unknown(entity, key, field, "device", name, err)
 		return 0
 	}
 	return id

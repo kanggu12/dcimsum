@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -378,8 +379,9 @@ var (
 		"decommissioned": "decommissioning", "broken": "failed",
 		// The Korean words the pages show come first, so that a sheet typed from the screen
 		// reads back; the older words people still write follow.
-		"정상": "active", "운영": "active", "운영중": "active", "사용": "active", "사용중": "active", "계획": "planned", "준비": "staged", "입고": "staged",
+		"정상": "active", "운영": "active", "운영중": "active", "사용": "active", "사용중": "active", "계획": "planned", "예정": "planned", "준비": "staged", "입고": "staged",
 		"오프라인": "offline", "꺼둠": "offline", "중지": "offline", "해체": "decommissioning", "철수": "decommissioning", "철수중": "decommissioning",
+		"철거": "decommissioning", "철거중": "decommissioning",
 		"실패": "failed", "고장": "failed", "장애": "failed",
 	}
 	faceWords = map[string]string{"front": "front", "rear": "rear", "back": "rear", "앞": "front", "앞면": "front", "전면": "front", "뒤": "rear", "뒷면": "rear", "후면": "rear"}
@@ -396,6 +398,12 @@ func number(s string) (int64, bool) {
 type Place struct {
 	Site string `json:"site,omitempty" doc:"The site of the racks the rows name, for rows with no site; may be left out when there is one."`
 	Room string `json:"room,omitempty" doc:"The room of the racks the rows name, for rows with no room; may be left out when there is one."`
+}
+
+// rowOf is the sheet row a problem of a table names.
+func rowOf(p Problem) int {
+	n, _ := strconv.Atoi(strings.TrimPrefix(p.Key, "row "))
+	return n
 }
 
 // FromTable turns the rows of a table into devices with the mapping. An empty cell leaves the
@@ -534,9 +542,12 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 				}
 			}
 			problems = append(problems, Problem{Entity: "device", Key: fmt.Sprintf("row %d", n), Field: "name", Code: "duplicate",
-				Message: fmt.Sprintf("%s is also the name on row %s", short(v.Name), strings.Join(others, ", "))})
+				Message: fmt.Sprintf("%s is also the name on row %s", short(v.Name), strings.Join(others, ", ")), Value: v.Name})
 		}
 	}
 	d.Devices = kept
+	// In the order of the sheet, as a person goes down it to put them right: the names given
+	// twice came in the order of the names, rows 3, 2 and 4.
+	slices.SortStableFunc(problems, func(a, b Problem) int { return rowOf(a) - rowOf(b) })
 	return d, problems
 }

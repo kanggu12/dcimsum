@@ -1069,8 +1069,9 @@
             "type": "boolean"
           },
           "collect_interval_min": {
-            "description": "Minutes between collections over SSH; null for the setting of the installation.",
+            "description": "Minutes between collections over SSH, a week at most; null for the setting of the installation.",
             "format": "int64",
+            "maximum": 10080,
             "minimum": 5,
             "type": [
               "integer",
@@ -1362,8 +1363,9 @@
             "type": "boolean"
           },
           "collect_interval_min": {
-            "description": "Minutes between collections over SSH; null for the setting of the installation.",
+            "description": "Minutes between collections over SSH, a week at most; null for the setting of the installation.",
             "format": "int64",
+            "maximum": 10080,
             "minimum": 5,
             "type": [
               "integer",
@@ -2624,7 +2626,7 @@
             "type": "string"
           },
           "value": {
-            "description": "For an invalid value, the value as the file or sheet had it.",
+            "description": "The value that is not right, as the file or sheet had it: one refused, or a name that is not there or given twice.",
             "type": "string"
           }
         },
@@ -4361,10 +4363,14 @@
           },
           "x_mm": {
             "format": "int64",
+            "maximum": 2000000,
+            "minimum": -1000000,
             "type": "integer"
           },
           "y_mm": {
             "format": "int64",
+            "maximum": 2000000,
+            "minimum": -1000000,
             "type": "integer"
           }
         },
@@ -4465,10 +4471,14 @@
           },
           "x_mm": {
             "format": "int64",
+            "maximum": 2000000,
+            "minimum": -1000000,
             "type": "integer"
           },
           "y_mm": {
             "format": "int64",
+            "maximum": 2000000,
+            "minimum": -1000000,
             "type": "integer"
           }
         },
@@ -4697,6 +4707,7 @@
           },
           "d_mm": {
             "format": "int64",
+            "maximum": 1000000,
             "minimum": 1,
             "type": "integer"
           },
@@ -4746,15 +4757,20 @@
           },
           "w_mm": {
             "format": "int64",
+            "maximum": 1000000,
             "minimum": 1,
             "type": "integer"
           },
           "x_mm": {
             "format": "int64",
+            "maximum": 2000000,
+            "minimum": -1000000,
             "type": "integer"
           },
           "y_mm": {
             "format": "int64",
+            "maximum": 2000000,
+            "minimum": -1000000,
             "type": "integer"
           }
         },
@@ -4777,6 +4793,7 @@
         "properties": {
           "d_mm": {
             "format": "int64",
+            "maximum": 1000000,
             "minimum": 1,
             "type": "integer"
           },
@@ -4814,15 +4831,20 @@
           },
           "w_mm": {
             "format": "int64",
+            "maximum": 1000000,
             "minimum": 1,
             "type": "integer"
           },
           "x_mm": {
             "format": "int64",
+            "maximum": 2000000,
+            "minimum": -1000000,
             "type": "integer"
           },
           "y_mm": {
             "format": "int64",
+            "maximum": 2000000,
+            "minimum": -1000000,
             "type": "integer"
           }
         },
