@@ -44,6 +44,22 @@ export default async function (t) {
     await sheet.waitFor({ state: "hidden" });
   });
 
+  // A NetBox that cannot be read is said in the page's words first; the server's English, which
+  // names what went wrong, follows.
+  await t.step("netbox: an address that does not answer", async () => {
+    await page.getByRole("button", { name: "Read a NetBox" }).click();
+    await sheet.getByLabel("Address", { exact: true }).fill("http://127.0.0.1:9");
+    await sheet.getByLabel("API token", { exact: true }).fill("not-a-token");
+    await sheet.getByRole("button", { name: "Read", exact: true }).click();
+    await sheet.locator(".error-text").first().waitFor({ timeout: 15000 });
+    const said = await sheet.locator(".error-text").first().innerText();
+    await t.check("netbox: an address that does not answer is said in the page's words", said.startsWith("NetBox could not be read at this address."), `"${said.slice(0, 90)}"`);
+    await page.keyboard.press("Escape");
+    const leave = page.getByRole("alertdialog").getByRole("button", { name: "Leave" });
+    if (await leave.isVisible().catch(() => false)) await leave.click();
+    await sheet.waitFor({ state: "hidden" });
+  });
+
   // A file over the limit says it is too large, not that the page is out of date.
   await t.step("spreadsheet: too large", async () => {
     await page.getByRole("button", { name: "Import a spreadsheet" }).click();
