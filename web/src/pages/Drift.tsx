@@ -285,10 +285,16 @@ export default function Drift({ me }: { me: S["Me"] }) {
                           <td colSpan={5} className="!h-10 border-t-0 bg-panel-2 py-1.5">
                             <span className="flex items-center gap-3">
                               <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
-                                {d && <StatusDot status={d.status} />}
-                                <Link to={`/devices/${id}`} className="font-medium hover:underline">
-                                  {items[0]?.device_name}
-                                </Link>
+                                {/* The light, the name and the count are one piece, so that on a
+                                    phone the place goes under them: last in the row, the count
+                                    alone went under the light beside the button. */}
+                                <span className="inline-flex min-w-0 items-center gap-3">
+                                  {d && <StatusDot status={d.status} />}
+                                  <Link to={`/devices/${id}`} className="font-medium hover:underline">
+                                    {items[0]?.device_name}
+                                  </Link>
+                                  <span className="tag tag-warn mono">{items.length}</span>
+                                </span>
                                 {d?.rack_name && (
                                   <span className="inline-flex items-center gap-1.5 text-ink-2">
                                     {d.room_name}
@@ -299,7 +305,6 @@ export default function Drift({ me }: { me: S["Me"] }) {
                                     </span>
                                   </span>
                                 )}
-                                <span className="tag tag-warn mono">{items.length}</span>
                               </span>
                               {/* Every line of the device that can be taken, at once; there only
                                   when there are two, else the line's own button is the same. */}
