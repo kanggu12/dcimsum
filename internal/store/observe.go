@@ -446,6 +446,9 @@ func (s *Store) ListDriftPage(ctx context.Context, q querier, f DriftFilter) ([]
 	type dev struct {
 		id   int64
 		name string
+		// key is the name in lower case, made once: comparing makes it otherwise, twice for
+		// each of the 200,000 comparisons of 16,000 devices.
+		key string
 	}
 	var devs []dev
 	rows, err := q.QueryContext(ctx, "SELECT DISTINCT x.device_id, d.name FROM drift_items x JOIN devices d ON d.id = x.device_id"+where, args...)
@@ -458,6 +461,7 @@ func (s *Store) ListDriftPage(ctx context.Context, q querier, f DriftFilter) ([]
 			rows.Close()
 			return nil, 0, err
 		}
+		d.key = strings.ToLower(d.name)
 		devs = append(devs, d)
 	}
 	if err := closeRows(rows); err != nil {
@@ -465,10 +469,10 @@ func (s *Store) ListDriftPage(ctx context.Context, q querier, f DriftFilter) ([]
 	}
 	// node-9 before node-10, as the page has always shown them; SQL orders by letters only.
 	sort.Slice(devs, func(i, j int) bool {
-		if model.NaturalLess(devs[i].name, devs[j].name) {
+		if model.NaturalLess(devs[i].key, devs[j].key) {
 			return true
 		}
-		if model.NaturalLess(devs[j].name, devs[i].name) {
+		if model.NaturalLess(devs[j].key, devs[i].key) {
 			return false
 		}
 		return devs[i].id < devs[j].id
@@ -492,8 +496,12 @@ func (s *Store) ListDriftPage(ctx context.Context, q querier, f DriftFilter) ([]
 		for i, c := range cols {
 			sel[i] = "x." + c.name
 		}
-		items, err := queryAll[model.DriftItem](ctx, q, "SELECT "+strings.Join(sel, ", ")+
-			" FROM drift_items x JOIN devices d ON d.id = x.device_id"+where+" ORDER BY x.device_id, x.kind, x.field", args...)
+		// The devices are joined only to find a room's; the names are known already.
+		from := " FROM drift_items x"
+		if f.RoomID != 0 {
+			from += " JOIN devices d ON d.id = x.device_id"
+		}
+		items, err := queryAll[model.DriftItem](ctx, q, "SELECT "+strings.Join(sel, ", ")+from+where+" ORDER BY x.device_id, x.kind, x.field", args...)
 		if err != nil {
 			return nil, 0, err
 		}
