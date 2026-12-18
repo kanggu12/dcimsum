@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -54,11 +55,16 @@ func loadClient() (*apiClient, error) {
 			}
 		}
 	}
+	token := os.Getenv("DCIMSUM_TOKEN")
 	if s := os.Getenv("DCIMSUM_SERVER"); s != "" {
+		// The saved token is for the server it was made on, and goes to no other.
+		if token == "" && c.Token != "" && strings.TrimRight(s, "/") != strings.TrimRight(c.Server, "/") {
+			return nil, fmt.Errorf("the saved sign-in is for %s, not for DCIMSUM_SERVER=%s: set DCIMSUM_TOKEN too, or run dcimsum login %s", c.Server, s, s)
+		}
 		c.Server = s
 	}
-	if t := os.Getenv("DCIMSUM_TOKEN"); t != "" {
-		c.Token = t
+	if token != "" {
+		c.Token = token
 	}
 	if c.Server == "" || c.Token == "" {
 		return nil, errors.New("not signed in: run dcimsum login URL, or set DCIMSUM_SERVER and DCIMSUM_TOKEN")
@@ -413,9 +419,10 @@ func collectCmd(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// Names are told apart as the server does it: in any case.
 	byName := map[string]int64{}
 	for _, d := range list {
-		byName[d.Name] = d.ID
+		byName[strings.ToLower(d.Name)] = d.ID
 	}
 	var ids []int64
 	if *all {
@@ -432,11 +439,14 @@ func collectCmd(args []string, stdout, stderr io.Writer) error {
 		}
 	}
 	for _, name := range names {
-		id, ok := byName[name]
+		id, ok := byName[strings.ToLower(strings.TrimSpace(name))]
 		if !ok {
 			return fmt.Errorf("there is no device %q", name)
 		}
-		ids = append(ids, id)
+		// Named twice, or named beside --all, it is still one device.
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
 	}
 	body := map[string]any{"device_ids": ids}
 	if *source != "" {
@@ -448,7 +458,11 @@ func collectCmd(args []string, stdout, stderr io.Writer) error {
 	if _, err := c.do(http.MethodPost, "/collect", body, &job); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "Collecting from %d devices: job %d.\n", len(ids), job.JobID)
+	devices := "devices"
+	if len(ids) == 1 {
+		devices = "device"
+	}
+	fmt.Fprintf(stdout, "Collecting from %d %s: job %d.\n", len(ids), devices, job.JobID)
 	return nil
 }
 
@@ -474,8 +488,26 @@ func exportCmd(args []string, stdout, stderr io.Writer) error {
 		_, err := stdout.Write(visibleJSON(b.Bytes()))
 		return err
 	}
+	dst := *out
+	if fi, err := os.Stat(dst); err == nil && !fi.Mode().IsRegular() {
+		// A device or a pipe is written to. Moved over it, the file took its place: as root,
+		// --out /dev/null left a plain file where /dev/null had been.
+		if fi.IsDir() {
+			return fmt.Errorf("%s is a folder; give a file", dst)
+		}
+		f, err := os.OpenFile(dst, os.O_WRONLY, 0)
+		if err != nil {
+			return err
+		}
+		_, err = c.do(http.MethodGet, "/export", nil, f)
+		return errors.Join(err, f.Close())
+	}
+	// A link stays a link: what it leads to is what is written.
+	if real, err := filepath.EvalSymlinks(dst); err == nil {
+		dst = real
+	}
 	// Written next to the file and moved over it, so that a cut connection leaves no half file.
-	tmp := *out + ".part"
+	tmp := dst + ".part"
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
@@ -488,11 +520,25 @@ func exportCmd(args []string, stdout, stderr io.Writer) error {
 		os.Remove(tmp)
 		return err
 	}
-	if err := os.Rename(tmp, *out); err != nil {
+	if err := os.Rename(tmp, dst); err != nil {
 		return err
 	}
 	fmt.Fprintln(stderr, "Wrote", *out)
 	return nil
+}
+
+// validJSON says what is wrong with text that should be JSON, and on which line.
+func validJSON(data []byte) error {
+	if len(bytes.TrimSpace(data)) == 0 {
+		return errors.New("it is empty")
+	}
+	var v any
+	err := json.Unmarshal(data, &v)
+	var at *json.SyntaxError
+	if errors.As(err, &at) {
+		return fmt.Errorf("it is not JSON (line %d: %w)", 1+bytes.Count(data[:min(int(at.Offset), len(data))], []byte("\n")), err)
+	}
+	return err
 }
 
 // importResult is what an import answered.
@@ -547,6 +593,11 @@ func importCmd(args []string, stdout, stderr io.Writer) error {
 	var res importResult
 	if strings.EqualFold(filepath.Ext(file), ".json") {
 		q := url.Values{"mode": {mode}, "dry_run": {strconv.FormatBool(*dry)}, "create_missing": {strconv.FormatBool(*missing)}}
+		// Some editors put a byte order mark before the text.
+		data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
+		if err := validJSON(data); err != nil {
+			return fmt.Errorf("%s is not a dcimsum file: %w", file, err)
+		}
 		var doc json.RawMessage = data
 		if _, err := c.do(http.MethodPost, "/import?"+q.Encode(), doc, &res); err != nil {
 			return err

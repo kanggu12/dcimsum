@@ -314,3 +314,84 @@ func TestLoginSavesTheTokenForTheUserOnly(t *testing.T) {
 		t.Fatalf("files beside the saved sign-in: %v", left)
 	}
 }
+
+// The saved token goes to the server it was made on and to no other; a file that is not JSON is
+// said to be that; a device is named in any case and collected from once; and what is written to
+// with --out stays what it is.
+func TestClientEdges(t *testing.T) {
+	ownConfig(t)
+	t.Setenv("DCIMSUM_SERVER", "")
+	t.Setenv("DCIMSUM_TOKEN", "")
+	col := &fakeCollector{}
+	url := serverWith(t, col)
+	if _, errs, code := cli(t, "correct horse battery\n", "login", "--user", "admin", url); code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	asked := false
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked = true }))
+	defer other.Close()
+	t.Setenv("DCIMSUM_SERVER", other.URL)
+	if _, errs, code := cli(t, "", "devices"); code != 1 || asked || !strings.Contains(errs, "DCIMSUM_TOKEN") {
+		t.Fatalf("the saved token went to another server: %v, %d %s", asked, code, errs)
+	}
+	// The same server written with a slash is the same server.
+	t.Setenv("DCIMSUM_SERVER", url+"/")
+	if _, errs, code := cli(t, "", "devices"); code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	t.Setenv("DCIMSUM_SERVER", "")
+
+	out, errs, code := cli(t, "", "collect", "cn007", "CN007", "cn008")
+	ids, _ := col.asked()
+	if code != 0 || len(ids) != 2 || !strings.Contains(out, "from 2 devices") {
+		t.Fatalf("%d %s %s %v", code, out, errs, ids)
+	}
+
+	dir := t.TempDir()
+	for text, want := range map[string]string{"": "it is empty", "{\n\"sites\": [\n}": "line 3", "not json": "line 1"} {
+		file := filepath.Join(dir, "bad.json")
+		os.WriteFile(file, []byte(text), 0o600)
+		if _, errs, code := cli(t, "", "import", file); code != 1 || !strings.Contains(errs, want) || strings.Contains(errs, "MarshalJSON") {
+			t.Fatalf("%q: %d %s", text, code, errs)
+		}
+	}
+	// With a byte order mark, as some editors save it.
+	whole := filepath.Join(dir, "whole.json")
+	if _, errs, code := cli(t, "", "export", "--out", whole); code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	b, _ := os.ReadFile(whole)
+	os.WriteFile(whole, append([]byte("\xef\xbb\xbf"), b...), 0o600)
+	if _, errs, code := cli(t, "", "import", whole); code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+
+	if runtime.GOOS == "windows" {
+		return
+	}
+	// A link stays a link, and what it leads to is written.
+	link := filepath.Join(dir, "latest.json")
+	if err := os.Symlink(whole, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, errs, code := cli(t, "", "export", "--out", link); code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the link was replaced: %v %v", fi, err)
+	}
+	if now, _ := os.ReadFile(whole); !bytes.Equal(now, b) && bytes.HasPrefix(now, []byte("\xef\xbb\xbf")) {
+		t.Fatal("what the link leads to was not written")
+	}
+	// A device is written to, not replaced. A link to one, so that a failure replaces the link.
+	null := filepath.Join(dir, "null")
+	if err := os.Symlink("/dev/null", null); err != nil {
+		t.Fatal(err)
+	}
+	if _, errs, code := cli(t, "", "export", "--out", null); code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	if fi, err := os.Stat(null); err != nil || fi.Mode()&os.ModeDevice == 0 {
+		t.Fatalf("the device was replaced: %v %v", fi, err)
+	}
+}
