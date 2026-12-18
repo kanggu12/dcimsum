@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
 import { footprint, gridLines, tileName, type Box, type Pos, type Size, type View } from "../../lib/floor";
-import type { Look } from "./paint";
+import { FULL, GAUGE, type Look } from "./paint";
 
 export type Item = {
   key: string;
@@ -45,6 +45,9 @@ function every(tilePx: number, min: number): number {
   for (const k of [1, 2, 5, 10, 20, 50, 100, 200, 500]) if (k * tilePx >= min) return k;
   return 1000;
 }
+
+// HALO is a rack name's edge of graphite, drawn under the letters.
+const HALO = { paintOrder: "stroke", stroke: "var(--panel)", strokeWidth: 3, strokeLinejoin: "round" } as const;
 
 export function Drawing({
   room,
@@ -162,17 +165,32 @@ export function Drawing({
             // A cabinet: graphite in either theme, as racks are drawn everywhere (app.css).
             <g key={i.key} data-key={i.key} className={`cabinet ${cls}`} transform={turn}>
               <title>{i.rack.name}</title>
-              <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: look?.fill ?? "var(--panel)", strokeDasharray: look?.dashed ? "4 3" : undefined }} />
+              <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: "var(--panel)", strokeDasharray: look?.dashed ? "4 3" : undefined }} />
               {look?.gauge != null && look.gauge > 0 && rh > 6 && (
-                // The units used, as a level rising from the front edge.
-                <rect x={rx + 1} y={ry + rh - 1 - (rh - 2) * look.gauge} width={Math.max(0, rw - 2)} height={(rh - 2) * look.gauge} style={{ fill: look.gaugeFill, pointerEvents: "none" }} />
+                // The units used, as a level rising from the front edge: celadon, and golden
+                // yellow for the part past 90 %.
+                <>
+                  <rect x={rx + 1} y={ry + rh - 1 - (rh - 2) * Math.min(look.gauge, FULL)} width={Math.max(0, rw - 2)} height={(rh - 2) * Math.min(look.gauge, FULL)} style={{ fill: GAUGE, pointerEvents: "none" }} />
+                  {look.gauge > FULL && (
+                    <rect x={rx + 1} y={ry + rh - 1 - (rh - 2) * look.gauge} width={Math.max(0, rw - 2)} height={(rh - 2) * (look.gauge - FULL)} style={{ fill: "var(--warn-dot)", pointerEvents: "none" }} />
+                  )}
+                </>
+              )}
+              {look?.mark && look.ring && (
+                // Trouble outlines the rack in its colour, inside the edge that hover and the
+                // selection take.
+                <rect x={rx + 1.25} y={ry + 1.25} width={Math.max(0, rw - 2.5)} height={Math.max(0, rh - 2.5)} style={{ fill: "none", stroke: look.mark, strokeWidth: 1.5, pointerEvents: "none" }} />
               )}
               {rw >= 12 && rh >= 12 && (
                 // The cabinet's frame inside its outline: a rack seen from above, not a box.
                 <rect x={rx + 2.5} y={ry + 2.5} width={rw - 5} height={Math.max(0, rh - 5 - thick)} style={{ fill: "none", stroke: "color-mix(in oklab, var(--ink) 16%, transparent)", pointerEvents: "none" }} />
               )}
-              {/* The front of the rack, in its own frame before the turn: the bottom edge. */}
-              <line x1={rx + 0.5} y1={ry + rh - thick / 2} x2={rx + rw - 0.5} y2={ry + rh - thick / 2} style={{ stroke: "var(--ink)", strokeWidth: thick, pointerEvents: "none" }} />
+              {/* The front of the rack, in its own frame before the turn: the bottom edge. Its
+                  light when it has one, a strip at full strength, a little thicker. */}
+              {(() => {
+                const w = look?.mark ? Math.max(3, thick) : thick;
+                return <line x1={rx + 0.5} y1={ry + rh - w / 2} x2={rx + rw - 0.5} y2={ry + rh - w / 2} style={{ stroke: look?.mark ?? "var(--ink)", strokeWidth: w, pointerEvents: "none" }} />;
+              })()}
             </g>
           );
         }
@@ -195,7 +213,8 @@ export function Drawing({
             const cy = by + bh / 2 + (note ? -5 : 0);
             return (
               <g key={`n${i.key}`} className="cabinet">
-                <text className="mono" x={bx + bw / 2} y={cy + 4} textAnchor="middle" style={{ fill: "var(--ink)", fontSize: 11, fontWeight: 500 }}>
+                {/* A graphite halo round the letters, so a name reads over the gauge's celadon. */}
+                <text className="mono" x={bx + bw / 2} y={cy + 4} textAnchor="middle" style={{ fill: "var(--ink)", fontSize: 11, fontWeight: 500, ...HALO }}>
                   {name}
                 </text>
                 {note && (
@@ -206,7 +225,7 @@ export function Drawing({
                     textAnchor="middle"
                     // In the ink of the name: the rack's fill already says how bad it is, and a
                     // red or amber on that fill was too faint to read.
-                    style={{ fill: look?.noteTone ? "var(--ink)" : "var(--ink-2)", fontSize: 10.5, fontWeight: look?.noteTone ? 600 : 400 }}
+                    style={{ fill: look?.noteTone ? "var(--ink)" : "var(--ink-2)", fontSize: 10.5, fontWeight: look?.noteTone ? 600 : 400, ...HALO }}
                   >
                     {note}
                   </text>

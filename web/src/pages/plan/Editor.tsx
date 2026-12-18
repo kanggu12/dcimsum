@@ -1,6 +1,6 @@
 // The plan of one room, the page the app is built around. It fills the window under the header:
 // the room on its paper, a floating toolbar at the top left, the legend of what the racks are
-// painted by at the bottom left, a minimap at the bottom right, a strip of shortcuts along the
+// painted by at the bottom left, a minimap at the top right, a strip of shortcuts along the
 // bottom, and a side panel on the right for what is picked.
 //
 // Looking is the default. An operator turns editing on to move, turn, add and delete racks and
@@ -8,14 +8,14 @@
 // at once (POST /rooms/{id}/layout): all are saved or none, each checked against the version it
 // was made from. Adding and deleting a rack or object is saved at once, as a form is.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, Maximize, Minus, Plus, Redo2, RotateCw, Trash2, Undo2 } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, Maximize, Minus, Plus, Redo2, RotateCw, Settings2, Trash2, Undo2 } from "lucide-react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { ErrorNote, useProblemText } from "../../components/Bits";
 import { Combo } from "../../components/Fields";
 import { can } from "../../components/Header";
-import { Confirm, Dialog, useToast } from "../../components/Layer";
+import { Confirm, Dialog, useEscape, useToast } from "../../components/Layer";
 import { formatTime, useT } from "../../i18n";
 import {
   atCorner,
@@ -36,7 +36,7 @@ import { fetchAll } from "../../lib/pages";
 import { Plan3D, camHome, type Cam } from "./Plan3D";
 import { Drawing, Minimap, nameOf, type Item } from "./Drawing";
 import { DeleteRack, ObjectForm, RackForm, RoomForm, nextName, objectSizes } from "./forms";
-import { legend, look, paints, rackStats, type Paint } from "./paint";
+import { FULL, GAUGE, legend, look, paints, rackStats, type Paint } from "./paint";
 import { SidePanel } from "./Panel";
 import { useLeaveGuard } from "../../components/Leave";
 import { SkText, SkeletonLegend, SkeletonPaper, useArrive } from "../../components/Skeleton";
@@ -165,6 +165,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // wraps to two lines on a phone, and its buttons differ while editing.
   const tools = useRef<HTMLDivElement>(null);
   const [toolsBottom, setToolsBottom] = useState(64);
+  // The list of all the shortcuts, open over the strip's right end; Escape or "?" closes it.
+  const [keysOpen, setKeysOpen] = useState(false);
+  useEscape(() => setKeysOpen(false), keysOpen);
   useLayoutEffect(() => {
     const el = tools.current;
     if (!el) return;
@@ -595,6 +598,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         if (editing) save();
         return;
       }
+      if (!mod && e.key === "?") return setKeysOpen((o) => !o);
       if (!mod && (k === "f" || k === "0")) return in3d ? setCam(() => camHome) : fitView();
       if (!mod && (k === "+" || k === "=")) return in3d ? zoom3d(1.25) : zoomBy(1.25);
       if (!mod && (k === "-" || k === "_")) return in3d ? zoom3d(0.8) : zoomBy(0.8);
@@ -686,7 +690,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // The minimap is for finding one's way in a room bigger than the screen: drawn bigger than the
   // room between the toolbar and the shortcuts, at the zoom it is at. A room that would fit but
   // is only moved part off the side (as when the side panel opens) does not need it: shown
-  // then, it lay over the room's far corner and pushed the legend onto two lines.
+  // then, it lay over the room's far corner.
   const showMini = !in3d && !!room && !!view && !narrow && (room.width_mm * view.s > size.w || room.depth_mm * view.s > size.h - 76 - 48);
   const sep = <span className="mx-1 h-5 w-px flex-none bg-[var(--glass-line)]" aria-hidden="true" />;
   // The edit tools, put in one line or two by the width.
@@ -720,13 +724,15 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       </button>
     </>
   );
+  // On a phone the room's settings are a sign alone, so the tools below the name keep one line.
   const roomButton = (
-    <button className="btn btn-quiet" onClick={() => setForm({ kind: "room" })}>
-      {t("plan.room.settings")}
+    <button className={`btn btn-quiet ${narrow ? "btn-icon" : ""}`} onClick={() => setForm({ kind: "room" })} title={t("plan.room.settings")} aria-label={t("plan.room.settings")}>
+      {narrow ? <Settings2 size={15} /> : t("plan.room.settings")}
     </button>
   );
+  // Done is framed, not filled: while editing, Save in the side panel is the one filled button.
   const done = (
-    <button className="btn btn-primary" onClick={() => (dirty ? setLeavingEdit(true) : setEditing(false))}>
+    <button className="btn" onClick={() => (dirty ? setLeavingEdit(true) : setEditing(false))}>
       {t("action.done")}
     </button>
   );
@@ -742,6 +748,66 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       else out.push(k);
       return out;
     }, []);
+
+  // The shortcuts of the mode the plan is in, from the most used.
+  const keyRows: [string[], string][] = editing
+              ? ([
+                  [[t("plan.keys.click")], t("plan.keys.pick")],
+                  [[t("plan.keys.drag")], t("plan.keys.box_or_move")],
+                  [["Shift"], t("plan.keys.more")],
+                  [["Ctrl", "Z"], t("plan.undo")],
+                  [["R"], t("plan.turn")],
+                  [[t("plan.keys.arrows")], t("plan.keys.nudge")],
+                  [["Del"], t("action.delete")],
+                  [["Alt"], t("plan.keys.no_snap")],
+                  [["Ctrl", "S"], t("action.save")],
+                  [["Ctrl", "Shift", "Z"], t("plan.redo")],
+                  [["Space"], t("plan.keys.pan")],
+                ] as [string[], string][])
+              : in3d
+                ? ([
+                    [[t("plan.keys.drag"), OR, t("plan.keys.arrows")], t("plan.keys.turn")],
+                    [["Shift", t("plan.keys.drag")], t("plan.keys.pan")],
+                    [[t("plan.keys.wheel")], t("plan.zoom")],
+                    [[t("plan.keys.click")], t("plan.keys.pick")],
+                    [["F"], t("plan.view.home")],
+                    [["V"], t("plan.view.2d_title")],
+                    ...(operator ? ([[["E"], t("plan.edit")]] as [string[], string][]) : []),
+                  ] as [string[], string][])
+                : ([
+                    [[t("plan.keys.drag")], t("plan.keys.pan")],
+                    [[t("plan.keys.wheel")], t("plan.zoom")],
+                    [["F"], t("plan.fit")],
+                    [[t("plan.keys.click")], t("plan.keys.pick")],
+                    [["V"], t("plan.view.3d_title")],
+                    ...(operator ? ([[["E"], t("plan.edit")]] as [string[], string][]) : []),
+                  ] as [string[], string][]);
+  // keyCaps sets the keys of one shortcut: a key in its keycap, what the mouse does (click, drag,
+  // wheel) in words, as it is not a key, and "or" between two ways to do the same. Keys pressed
+  // together share one keycap ("Ctrl+Z"): keycaps side by side 4 px apart read as a pair of
+  // boxes crowding each other.
+  const keyCaps = (keys: string[]) =>
+    group(keys).map((k) =>
+                  k === OR ? (
+                    <span key={k} className="text-ink-3">
+                      {t("plan.keys.or")}
+                    </span>
+                  ) : mouse.has(k) ? (
+                    <span key={k} className="font-semibold text-ink">
+                      {k}
+                    </span>
+                  ) : (
+                    <kbd key={k}>{k}</kbd>
+                  ),
+                );
+  // keyEntry is one shortcut along the bottom strip. What a key does reads on from the key, in
+  // lower case: some of these words are also buttons' names, which start with a capital.
+  const keyEntry = ([keys, what]: [string[], string]) => (
+    <span key={keys.join("+") + what} className="flex h-9 items-center gap-1">
+      {keyCaps(keys)}
+      <span className="ml-0.5">{what.charAt(0).toLowerCase() + what.slice(1)}</span>
+    </span>
+  );
 
   return (
     <div ref={frame} className="fixed inset-x-0 top-12 bottom-0 flex">
@@ -802,10 +868,13 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           <Link to="/plan" className="btn btn-quiet btn-icon" title={t("plan.rooms.back")} aria-label={t("plan.rooms.back")}>
             <ChevronLeft size={16} />
           </Link>
-          <div className="mr-2 min-w-0 leading-tight">
+          {/* Editing on a phone, the name takes what the line leaves and the size line goes (the
+              room's settings have it), so Done stays on the name's line: it fell to a line of its
+              own, and the tools took four lines over the plan. */}
+          <div className={`mr-2 min-w-0 leading-tight ${narrow && editing ? "flex-1 basis-0" : ""}`}>
             {/* Waiting, blocks in the name's and the size's lines, which keep their heights. */}
             <h1 className="truncate text-[15px] leading-5">{room ? room.name : <SkText w={96} h={11} />}</h1>
-            <div className="truncate text-xs text-ink-3">{room ? t("plan.room.size_tiles", { w: metresOf(room.width_mm), d: metresOf(room.depth_mm), tile: room.tile_mm || 600 }) : <SkText w={140} h={8} />}</div>
+            <div className={`truncate text-xs text-ink-3 ${narrow && editing ? "hidden" : ""}`}>{room ? t("plan.room.size_tiles", { w: metresOf(room.width_mm), d: metresOf(room.depth_mm), tile: room.tile_mm || 600 }) : <SkText w={140} h={8} />}</div>
           </div>
           {sep}
           {/* Zooming by buttons is for a mouse; on a phone two fingers do it. */}
@@ -896,12 +965,16 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         {/* What the racks are painted by, in words: one bar along the bottom left. */}
         {room && (
           <div
-            className={`glass absolute left-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-[var(--r-lg)] py-2.5 pr-3 pl-2 ${narrow ? "bottom-3" : "bottom-12"}`}
-            style={{ maxWidth: `calc(100% - ${showMini ? 236 : 24}px)` }}
+            // 14 px between entries and a 150 px chooser, so that the whole legend keeps one line
+            // beside the open side panel at 1280.
+            className={`glass absolute left-3 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-[var(--r-lg)] px-3 py-2.5 ${narrow ? "bottom-3" : "bottom-12"}`}
+            // The strong glass: the racks' colours under it read as stains through the light one.
+            style={{ maxWidth: "calc(100% - 24px)", background: "var(--glass-strong)" }}
           >
             <div className="flex items-center gap-2">
-              <span className="pl-1 text-ink-2">{t("plan.paint")}</span>
-              <div className="w-[164px]">
+              {/* One inset for the whole legend, so a line it wraps onto starts under this word. */}
+              <span className="text-ink-2">{t("plan.paint")}</span>
+              <div className="w-[150px]">
                 <Combo
                   value={paint}
                   onChange={(v) => {
@@ -917,9 +990,15 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                 {/* A plan is hatched here as well as dashed: at this size a dashed edge alone looks
                     like the solid one of an empty rack. */}
                 <svg width={18} height={12} aria-hidden="true" className="cabinet flex-none">
-                  <rect x={0.5} y={0.5} width={17} height={11} style={{ fill: r.fill, stroke: "var(--ink-3)", strokeDasharray: r.dashed ? "3 2" : undefined }} />
+                  <rect x={0.5} y={0.5} width={17} height={11} style={{ fill: "var(--panel)", stroke: "var(--ink-3)", strokeDasharray: r.dashed ? "3 2" : undefined }} />
                   {r.dashed && <path d="M2 11 8 1M8 11 14 1M14 11 17.5 5.2" style={{ stroke: "var(--ink-3)", strokeWidth: 1.2 }} />}
-                  {r.gauge && <rect x={1} y={5} width={16} height={6} style={{ fill: r.gauge }} />}
+                  {/* The gauge's level, golden yellow past 90 % as on the racks. */}
+                  {r.gauge != null && <rect x={1} y={11 - 10 * Math.min(r.gauge, FULL)} width={16} height={10 * Math.min(r.gauge, FULL)} style={{ fill: GAUGE }} />}
+                  {/* At least 2 px of it: a tenth of a 10 px swatch is too thin to see. */}
+                  {r.gauge != null && r.gauge > FULL && <rect x={1} y={1} width={16} height={Math.max(2, 10 * (r.gauge - FULL))} style={{ fill: "var(--warn-dot)" }} />}
+                  {/* The light: the outline for trouble, and the strip along the front. */}
+                  {r.mark && r.ring && <rect x={1.25} y={1.25} width={15.5} height={9.5} style={{ fill: "none", stroke: r.mark, strokeWidth: 1.5 }} />}
+                  {r.mark && <rect x={0.5} y={8.5} width={17} height={3} style={{ fill: r.mark }} />}
                 </svg>
                 <span className="text-ink-2">{r.label}</span>
                 <span className="text-ink-3">{r.count}</span>
@@ -930,9 +1009,11 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           </div>
         )}
 
-        {/* The whole room, small, with the part on screen. */}
+        {/* The whole room, small, with the part on screen: on the right just under the
+            toolbar's line (which can run the whole width while editing), so the legend along the
+            bottom keeps its one line. */}
         {room && view && showMini && (
-          <div className="glass absolute right-3 bottom-12 rounded-[var(--r-lg)] p-2">
+          <div className="glass absolute right-3 rounded-[var(--r-lg)] p-2" style={{ top: toolsBottom + 12 }}>
             <Minimap
               room={room}
               boxes={miniBoxes}
@@ -944,68 +1025,40 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           </div>
         )}
 
-        {/* Shortcuts, along the bottom. */}
+        {/* Shortcuts, along the bottom: as many as the width holds, the most used first, and
+            at the end "?" for all of them. Entries wrap onto a second line that is cut off, so
+            the last ones drop out whole rather than being cut through a word; in English, while
+            editing, four of them dropped out, so the whole list is one press away. */}
         {!narrow && (
-          // Entries wrap onto a second line that is cut off, so on a narrower window the last
-          // ones drop out whole rather than being cut through a word; the list runs from the
-          // most used.
-          <div className="glass absolute inset-x-0 bottom-0 flex h-9 flex-wrap content-start items-center gap-x-5 overflow-hidden border-x-0 border-b-0 px-4 text-xs whitespace-nowrap text-ink-2">
-            {/* Each entry is the keys pressed together, then what they do. */}
-            {(editing
-              ? ([
-                  [[t("plan.keys.click")], t("plan.keys.pick")],
-                  [[t("plan.keys.drag")], t("plan.keys.box_or_move")],
-                  [["Shift"], t("plan.keys.more")],
-                  [["Ctrl", "Z"], t("plan.undo")],
-                  [["R"], t("plan.turn")],
-                  [[t("plan.keys.arrows")], t("plan.keys.nudge")],
-                  [["Del"], t("action.delete")],
-                  [["Alt"], t("plan.keys.no_snap")],
-                  [["Ctrl", "S"], t("action.save")],
-                  [["Ctrl", "Shift", "Z"], t("plan.redo")],
-                  [["Space"], t("plan.keys.pan")],
-                ] as [string[], string][])
-              : in3d
-                ? ([
-                    [[t("plan.keys.drag"), OR, t("plan.keys.arrows")], t("plan.keys.turn")],
-                    [["Shift", t("plan.keys.drag")], t("plan.keys.pan")],
-                    [[t("plan.keys.wheel")], t("plan.zoom")],
-                    [[t("plan.keys.click")], t("plan.keys.pick")],
-                    [["F"], t("plan.view.home")],
-                    [["V"], t("plan.view.2d_title")],
-                    ...(operator ? ([[["E"], t("plan.edit")]] as [string[], string][]) : []),
-                  ] as [string[], string][])
-                : ([
-                    [[t("plan.keys.drag")], t("plan.keys.pan")],
-                    [[t("plan.keys.wheel")], t("plan.zoom")],
-                    [["F"], t("plan.fit")],
-                    [[t("plan.keys.click")], t("plan.keys.pick")],
-                    [["V"], t("plan.view.3d_title")],
-                    ...(operator ? ([[["E"], t("plan.edit")]] as [string[], string][]) : []),
-                  ] as [string[], string][])
-            ).map(([keys, what]) => (
-              <span key={keys.join("+") + what} className="flex h-9 items-center gap-1">
-                {/* A key in its keycap; what the mouse does (click, drag, wheel) in words, as
-                    it is not a key; "or" between two ways to do the same. */}
-                {/* Keys pressed together share one keycap ("Ctrl+Z"): keycaps side by side 4 px
-                    apart read as a pair of boxes crowding each other. */}
-                {group(keys).map((k) =>
-                  k === OR ? (
-                    <span key={k} className="text-ink-3">
-                      {t("plan.keys.or")}
-                    </span>
-                  ) : mouse.has(k) ? (
-                    <span key={k} className="font-semibold text-ink">
-                      {k}
-                    </span>
-                  ) : (
-                    <kbd key={k}>{k}</kbd>
-                  ),
-                )}
-                {/* What a key does reads on from the key, in lower case: some of these words are
-                    also buttons' names, which start with a capital. */}
-                <span className="ml-0.5">{what.charAt(0).toLowerCase() + what.slice(1)}</span>
-              </span>
+          <div className="glass absolute inset-x-0 bottom-0 flex h-9 items-start border-x-0 border-b-0 px-4 text-xs whitespace-nowrap text-ink-2">
+            {/* The strip's full height inside its top edge: 36 px stood 1 px out of it. */}
+            <div className="flex h-full min-w-0 flex-1 flex-wrap content-start items-center gap-x-5 overflow-hidden">
+              {/* Each entry is the keys pressed together, then what they do. */}
+              {keyRows.map(keyEntry)}
+            </div>
+            <button
+              className="ml-4 flex h-full flex-none items-center gap-1 text-ink-2 hover:text-ink"
+              onClick={() => setKeysOpen((o) => !o)}
+              aria-expanded={keysOpen}
+            >
+              <kbd>?</kbd>
+              <span className="ml-0.5">{t("plan.keys.all")}</span>
+            </button>
+          </div>
+        )}
+        {/* All the shortcuts, in two columns: the keys, then what they do. */}
+        {!narrow && keysOpen && (
+          <div
+            className="glass absolute right-3 bottom-12 grid grid-cols-[auto_auto] items-center gap-x-4 gap-y-2 rounded-[var(--r-lg)] px-4 py-3 text-xs whitespace-nowrap text-ink-2"
+            style={{ background: "var(--glass-strong)" }}
+            role="dialog"
+            aria-label={t("plan.keys.all")}
+          >
+            {keyRows.map(([keys, what]) => (
+              <Fragment key={keys.join("+") + what}>
+                <span className="flex items-center gap-1">{keyCaps(keys)}</span>
+                <span>{what.charAt(0).toUpperCase() + what.slice(1)}</span>
+              </Fragment>
             ))}
           </div>
         )}

@@ -243,7 +243,7 @@ function FormSheet({
   );
 }
 
-// NumberIn is a number field with its unit written after it.
+// NumberIn is a number field with its unit written inside it, at the right.
 function NumberIn({
   id,
   value,
@@ -266,7 +266,7 @@ function NumberIn({
   placeholder?: string;
 }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="with-unit">
       <input
         id={id}
         className="field mono"
@@ -280,7 +280,7 @@ function NumberIn({
         aria-invalid={invalid || undefined}
         onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
       />
-      <span className="w-6 flex-none text-ink-3">{unit}</span>
+      <span className="unit">{unit}</span>
     </div>
   );
 }

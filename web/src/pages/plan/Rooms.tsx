@@ -6,7 +6,7 @@ import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
-import { Empty, ErrorNote, PageHead } from "../../components/Bits";
+import { Empty, ErrorNote, Level, PageHead } from "../../components/Bits";
 import { SkButton, SkText, SkeletonRooms, useArrive } from "../../components/Skeleton";
 import { Combo, Field } from "../../components/Fields";
 import { can } from "../../components/Header";
@@ -175,11 +175,14 @@ function RoomCard({ room, racks, floor, onEdit }: { room: S["Room"]; racks: S["R
   const used = racks.reduce((n, r) => n + r.used_u, 0);
   const total = racks.reduce((n, r) => n + r.height_u, 0);
   const pct = total ? Math.round((100 * used) / total) : 0;
+  // What else stands on the floor (walls, columns, cooling, UPS, doors), under the same key the
+  // plan uses, so the card and the plan share one copy.
+  const objects = useQuery({ queryKey: ["room-objects", room.id], queryFn: () => call(api.GET("/room-objects", { params: { query: { room_id: room.id } } })) });
   return (
     <div className="panel group relative flex h-full flex-col transition-colors duration-150 hover:border-line-2">
       <Link to={`/plan/${room.id}`} className="flex flex-1 flex-col focus-visible:outline-offset-[-2px]" aria-label={room.name}>
         <div className="border-b border-line bg-[var(--desk)] px-4 py-4">
-          <Floor room={room} racks={racks} height={floor} />
+          <Floor room={room} racks={racks} objects={objects.data?.items ?? []} height={floor} />
         </div>
         <div className="flex flex-col gap-2.5 px-4 pt-3 pb-4">
           <div className="flex items-baseline gap-3">
@@ -191,7 +194,7 @@ function RoomCard({ room, racks, floor, onEdit }: { room: S["Room"]; racks: S["R
             <span>{total ? `${used} / ${total} U` : ""}</span>
           </div>
           <div className="track flex h-1.5 w-full" role="img" aria-label={t("plan.units.share", { pct })}>
-            <div className={`h-full origin-left [animation:grow_500ms_ease-out] ${pct >= 90 ? "bg-[var(--warn-dot)]" : "bg-[var(--ink-2)]"}`} style={{ width: `${pct}%` }} />
+            <Level pct={pct} />
           </div>
         </div>
       </Link>
@@ -204,9 +207,23 @@ function RoomCard({ room, racks, floor, onEdit }: { room: S["Room"]; racks: S["R
   );
 }
 
-// Floor draws a room small: the paper with its tiles and the racks on it, the front edge of each
-// darker. It is a picture, not a control.
-export function Floor({ room, racks, height, tile = true }: { room: { width_mm: number; depth_mm: number; tile_mm: number }; racks: S["Rack"][]; height: number | string; tile?: boolean }) {
+// Floor draws a room small: the paper with its tiles, what stands on it (walls and columns solid,
+// units such as cooling and UPS as light boxes, doors and zones as outlines) and the racks as the
+// graphite cabinets they are everywhere else, a planned one dashed. It is a picture, not a
+// control.
+export function Floor({
+  room,
+  racks,
+  objects = [],
+  height,
+  tile = true,
+}: {
+  room: { width_mm: number; depth_mm: number; tile_mm: number };
+  racks: S["Rack"][];
+  objects?: S["RoomObject"][];
+  height: number | string;
+  tile?: boolean;
+}) {
   const W = room.width_mm;
   const D = room.depth_mm;
   // A thin line on screen whatever the room's size: the viewBox is in millimetres.
@@ -225,8 +242,31 @@ export function Floor({ room, racks, height, tile = true }: { room: { width_mm: 
           ))}
         </g>
       )}
+      {objects
+        .filter((o) => o.kind !== "label")
+        .map((o) => {
+          const b = footprint({ x: o.x_mm, y: o.y_mm, rotation: o.rotation ?? 0 }, { w: o.w_mm, d: o.d_mm });
+          const solid = o.kind === "wall" || o.kind === "column";
+          const outline = o.kind === "door" || o.kind === "zone";
+          return (
+            <rect
+              key={`o${o.id}`}
+              x={b.x}
+              y={b.y}
+              width={b.w}
+              height={b.d}
+              style={{
+                fill: solid ? "var(--ink-3)" : outline ? "none" : "color-mix(in oklab, var(--ink-3) 18%, var(--panel))",
+                stroke: solid ? "none" : "var(--ink-3)",
+                strokeWidth: px,
+                strokeDasharray: o.kind === "zone" ? `${px * 3} ${px * 2}` : undefined,
+              }}
+            />
+          );
+        })}
       {racks.map((r) => {
         const b = footprint({ x: r.x_mm, y: r.y_mm, rotation: r.rotation ?? 0 }, { w: r.width_mm, d: r.depth_mm });
+        const planned = r.status === "planned";
         return (
           <rect
             key={r.id}
@@ -235,10 +275,10 @@ export function Floor({ room, racks, height, tile = true }: { room: { width_mm: 
             width={b.w}
             height={b.d}
             style={{
-              fill: "color-mix(in oklab, var(--ink-2) 22%, var(--panel))",
-              stroke: "var(--ink-3)",
+              fill: planned ? "none" : "#262626",
+              stroke: planned ? "var(--ink-3)" : "#0d0d0d",
               strokeWidth: px,
-              strokeDasharray: r.status === "planned" ? `${px * 3} ${px * 2}` : undefined,
+              strokeDasharray: planned ? `${px * 3} ${px * 2}` : undefined,
             }}
           />
         );
@@ -334,25 +374,25 @@ function FirstRoom({ sites, onMade }: { sites: S["Site"][]; onMade: (room: numbe
         <div className="grid grid-cols-3 gap-3">
           <Field label={t("plan.room.width")}>
             {(id) => (
-              <div className="flex items-center gap-1.5">
+              <div className="with-unit">
                 <input id={id} className="field" type="number" min={1} step={0.1} value={w ?? ""} onChange={(e) => setW(e.target.value === "" ? null : Number(e.target.value))} />
-                <span className="text-ink-3">m</span>
+                <span className="unit">m</span>
               </div>
             )}
           </Field>
           <Field label={t("plan.room.depth")}>
             {(id) => (
-              <div className="flex items-center gap-1.5">
+              <div className="with-unit">
                 <input id={id} className="field" type="number" min={1} step={0.1} value={d ?? ""} onChange={(e) => setD(e.target.value === "" ? null : Number(e.target.value))} />
-                <span className="text-ink-3">m</span>
+                <span className="unit">m</span>
               </div>
             )}
           </Field>
           <Field label={t("plan.room.tile")}>
             {(id) => (
-              <div className="flex items-center gap-1.5">
+              <div className="with-unit">
                 <input id={id} className="field" type="number" min={100} step={10} value={tile ?? ""} onChange={(e) => setTile(e.target.value === "" ? null : Number(e.target.value))} />
-                <span className="text-ink-3">mm</span>
+                <span className="unit">mm</span>
               </div>
             )}
           </Field>

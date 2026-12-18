@@ -9,7 +9,7 @@ import type { S } from "../../api/client";
 import { useT } from "../../i18n";
 import type { Pos } from "../../lib/floor";
 import { nameOf, type Item } from "./Drawing";
-import type { Look } from "./paint";
+import { FULL, GAUGE, type Look } from "./paint";
 
 // Cam is where the plan is seen from: turned about the vertical by yaw, tipped from looking
 // straight down by pitch (degrees), zoomed, and moved by pan (pixels).
@@ -239,14 +239,22 @@ export function Plan3D({
             d={d}
             h={h}
             rot={p.rotation}
-            top={look?.fill ?? "var(--panel)"}
-            // The front: a seam every two units, as the plates of a filled rack. Painted by units
-            // used, the used share of it from the floor up, in the gauge's colour, as on the drawing.
+            // The top: graphite, with the rack's light as a strip along its front edge, as on the
+            // drawing; the top is the face always in sight.
+            top={look?.mark ? `linear-gradient(to top, ${look.mark} 0 3px, transparent 3px), var(--panel)` : "var(--panel)"}
+            // The front: a seam every two units, as the plates of a filled rack, under the light
+            // as a band across its head. Painted by units used, the used share of it from the
+            // floor up, celadon and golden yellow past 90 %, as on the drawing.
             front="var(--face)"
             frontStyle={{
               backgroundImage: [
+                ...(look?.mark ? [`linear-gradient(to bottom, ${look.mark} 0 4px, transparent 4px)`] : []),
                 `repeating-linear-gradient(to bottom, transparent 0 ${Math.max(2, 44.45 * k * 2) - 1}px, rgb(0 0 0 / 0.35) 0 ${Math.max(2, 44.45 * k * 2)}px)`,
-                ...(look?.gauge ? [`linear-gradient(to top, ${look.gaugeFill} 0 ${look.gauge * 100}%, transparent ${look.gauge * 100}%)`] : []),
+                ...(look?.gauge
+                  ? [
+                      `linear-gradient(to top, ${GAUGE} 0 ${Math.min(look.gauge, FULL) * 100}%, var(--warn-dot) ${Math.min(look.gauge, FULL) * 100}% ${look.gauge * 100}%, transparent ${look.gauge * 100}%)`,
+                    ]
+                  : []),
               ].join(", "),
             }}
             back="#151515"
@@ -256,7 +264,9 @@ export function Plan3D({
               outline: picked ? "2px solid var(--page-accent)" : undefined,
               outlineOffset: picked ? -2 : undefined,
               borderStyle: look?.dashed ? "dashed" : "solid",
-              borderColor: look?.dashed ? "var(--ink-3)" : clash ? "var(--bad-dot)" : "rgb(0 0 0 / 0.55)",
+              // Trouble outlines the top in its colour, 2 px.
+              borderWidth: look?.ring && look.mark && !clash ? 2 : undefined,
+              borderColor: look?.dashed ? "var(--ink-3)" : clash ? "var(--bad-dot)" : look?.ring && look.mark ? look.mark : "rgb(0 0 0 / 0.55)",
             }}
           />,
         );
@@ -266,9 +276,12 @@ export function Plan3D({
       const label = nameOf(i, t);
       if (o.kind === "zone" || o.kind === "door" || o.kind === "label") {
         // Flat on the floor: a zone's dashed outline, a door's opening, a label's words.
+        // A zone's name is not drawn on the floor, where the racks in front hid all but its first
+        // letter: it is a tag over the view, as the racks' names are (below).
         flats.push(
           <div
             key={i.key}
+            data-zone={o.kind === "zone" && o.label ? o.label : undefined}
             className="pointer-events-none absolute grid place-items-start"
             style={{
               left: x,
@@ -280,9 +293,9 @@ export function Plan3D({
               background: o.kind === "zone" ? "color-mix(in oklab, var(--ink-3) 7%, transparent)" : undefined,
             }}
           >
-            {(o.label || o.kind !== "zone") && (
+            {o.kind !== "zone" && (
               <span className={`px-1.5 py-0.5 text-ink-2 ${o.kind === "label" ? "text-[13px] font-semibold" : "text-[11px]"}`} style={{ transform: upright(p.rotation) }}>
-                {o.kind === "zone" || o.kind === "label" ? o.label : label}
+                {o.kind === "label" ? o.label : label}
               </span>
             )}
           </div>,
@@ -368,6 +381,19 @@ export function Plan3D({
       return { l: g.x - w / 2, r: g.x + w / 2, t: g.y - h / 2, b: g.y + h / 2 };
     };
     for (const g of found) {
+      const a = box(g);
+      if (a.r < 0 || a.l > at.width || a.b < top || a.t > at.height - bottom) continue;
+      if (kept.some((k) => {
+        const b = box(k);
+        return a.l < b.r + 2 && b.l < a.r + 2 && a.t < b.b + 2 && b.t < a.b + 2;
+      })) continue;
+      kept.push(g);
+    }
+    // Then the zones' names, at the middle of each zone (an aisle's floor between its rows), where
+    // no rack's name already is.
+    for (const z of frame.current.querySelectorAll<HTMLElement>("[data-zone]")) {
+      const r = z.getBoundingClientRect();
+      const g = { key: `zone-${z.dataset.zone}-${Math.round(r.left)}`, x: r.left + r.width / 2 - at.left, y: r.top + r.height / 2 - at.top, name: z.dataset.zone!, picked: false, rack: false };
       const a = box(g);
       if (a.r < 0 || a.l > at.width || a.b < top || a.t > at.height - bottom) continue;
       if (kept.some((k) => {

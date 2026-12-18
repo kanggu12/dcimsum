@@ -7,7 +7,7 @@ import { RotateCw, Trash2, X } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { S } from "../../api/client";
-import { Status } from "../../components/Bits";
+import { Level, Status } from "../../components/Bits";
 import { Elevation } from "../../components/Elevation";
 import { can } from "../../components/Header";
 import { useT } from "../../i18n";
@@ -223,7 +223,7 @@ function RackBody({
           </span>
         </div>
         <div className="track flex h-1.5" role="img" aria-label={t("plan.units.share", { pct })}>
-          <div className={`h-full origin-left [animation:grow_500ms_ease-out] ${pct >= 90 ? "bg-[var(--warn-dot)]" : "bg-[var(--ink-2)]"}`} style={{ width: `${pct}%` }} />
+          <Level pct={pct} />
         </div>
       </div>
       <dl className="grid grid-cols-[110px_1fr] gap-x-4 gap-y-2">
@@ -245,7 +245,8 @@ function RackBody({
         ))}
       </div>
       <div className="mt-5 flex flex-wrap gap-2">
-        <Link to={`/racks/${rack.id}`} className="btn btn-primary">
+        {/* Filled while looking, framed while editing: then Save is the one filled button. */}
+        <Link to={`/racks/${rack.id}`} className={`btn ${editing ? "" : "btn-primary"}`}>
           {t("plan.rack.open")}
         </Link>
         {operator && (

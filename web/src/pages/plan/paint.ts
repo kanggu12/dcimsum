@@ -1,7 +1,9 @@
 // What a rack on the plan is painted by. Each way reads the devices in the rack as the device
 // list has them, so the plan needs no API of its own: status, role, power, inlet temperature,
-// drift and units used. Colours are the status colours of the app, mixed into the paper, so the
-// plan stays quiet where nothing is wrong.
+// drift and units used. A rack stays graphite whatever it is painted by, and says it with a light:
+// a strip along its front in the colour at full strength, and its outline too where something is
+// wrong. Mixed into the graphite, the status colours went to mud (red to brick, yellow to olive
+// and brass), and matched nothing else in the app.
 import type { S } from "../../api/client";
 
 export const paints = ["health", "role", "power", "temp", "drift", "fill"] as const;
@@ -68,12 +70,20 @@ export function rackStats(devices: S["Device"][]): Map<number, RackStats> {
   return out;
 }
 
-// A colour mixed into the paper: strong for trouble, light for what is fine.
-const tint = (v: string, pct: number) => `color-mix(in oklab, var(${v}) ${pct}%, var(--panel))`;
+// lit is a rack's light in one of the app's colours; ring is whether its outline takes the colour
+// too, for trouble. What is fine has the strip alone.
+const lit = (v: string, ring = false) => ({ mark: `var(${v})`, ring });
+// The level of units used: celadon, as every measure, mixed with the graphite only enough that a
+// name over it still reads; the part past 90 % is golden yellow at full strength.
+export const GAUGE = "color-mix(in oklab, var(--data) 72%, var(--panel))";
+export const FULL = 0.9;
 
 // Roles without a colour of their own get one of these, in the order of the roles, so the plan
 // can still tell them apart. They are muted, and not the status colours.
-const spare = ["oklch(0.62 0.09 285)", "oklch(0.64 0.09 200)", "oklch(0.66 0.08 120)", "oklch(0.62 0.1 330)", "oklch(0.66 0.07 60)", "oklch(0.6 0.05 240)"];
+// No violet, magenta or orange among them: a deep celadon, a sand yellow, a sky blue, a rose and a
+// leaf green, in an order whose neighbours stay apart for colour-blind eyes too (checked with
+// the dataviz palette check, dark and light). The rack's legend names each one in words.
+const spare = ["oklch(0.56 0.11 172)", "oklch(0.7 0.12 95)", "oklch(0.6 0.13 245)", "oklch(0.69 0.13 10)", "oklch(0.55 0.12 135)"];
 
 export function roleColour(roles: S["DeviceRole"][], id: number): string {
   const i = roles.findIndex((r) => r.id === id);
@@ -81,27 +91,19 @@ export function roleColour(roles: S["DeviceRole"][], id: number): string {
   return own ? own : spare[Math.max(0, i) % spare.length]!;
 }
 
-// Look is how one rack is drawn: the fill, whether its outline is dashed (not real yet), the
-// legend entry it counts under, a short note under its name, and how much of it a gauge fills.
-export type Look = { fill: string; dashed?: boolean; key: string; note?: string; noteTone?: "warn" | "bad"; gauge?: number; gaugeFill?: string };
+// Look is how one rack is drawn: its light (the colour of the strip along its front, and whether
+// its outline takes it), whether its outline is dashed (not real yet), the legend entry it counts
+// under, a short note under its name, and how much of it the gauge of units used fills.
+export type Look = { mark?: string; ring?: boolean; dashed?: boolean; key: string; note?: string; noteTone?: "warn" | "bad"; gauge?: number };
 
 export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, roles: S["DeviceRole"][]): Look {
-  const plain = "var(--panel)";
   switch (paint) {
     case "health": {
       const w = s?.worst ?? null;
       // An empty rack shows its own status: a planned rack is the dashed outline of a plan.
       const st = w ?? rack.status;
-      const fill = {
-        failed: tint("--bad-dot", 42),
-        decommissioning: tint("--warn-dot", 38),
-        offline: tint("--off-dot", 40),
-        staged: tint("--teal-dot", 26),
-        planned: plain,
-        active: tint("--ok-dot", 18),
-      }[st];
       return {
-        fill: w === null && rack.status === "active" ? plain : fill,
+        ...(w === null && rack.status === "active" ? {} : healthLight[st]),
         dashed: st === "planned",
         key: w === null ? (rack.status === "planned" ? "planned" : "empty") : st,
         note: s && s.failed > 0 ? String(s.failed) : undefined,
@@ -109,50 +111,59 @@ export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, ro
       };
     }
     case "role": {
-      if (!s || s.role === null) return { fill: plain, key: s ? "none" : "empty" };
-      return { fill: `color-mix(in oklab, ${roleColour(roles, s.role)} 38%, var(--panel))`, key: `role-${s.role}` };
+      if (!s || s.role === null) return { key: s ? "none" : "empty" };
+      return { mark: roleColour(roles, s.role), key: `role-${s.role}` };
     }
     case "power": {
-      if (!s || s.devices.length === 0) return { fill: plain, key: "empty" };
+      if (!s || s.devices.length === 0) return { key: "empty" };
       const kw = s.watts != null ? s.watts / 1000 : null;
       const note = kw != null ? `${kw < 10 ? kw.toFixed(1) : Math.round(kw)} kW` : undefined;
-      if (s.watts != null && rack.power_budget_w && s.watts > rack.power_budget_w) return { fill: tint("--bad-dot", 40), key: "over", note, noteTone: "bad" };
-      if (s.on === 0 && s.off === 0) return { fill: plain, key: "unknown", note };
-      if (s.off === 0) return { fill: tint("--ok-dot", 24), key: "on", note };
-      if (s.on === 0) return { fill: tint("--off-dot", 42), key: "off", note };
-      return { fill: tint("--ok-dot", 10), key: "some", note };
+      if (s.watts != null && rack.power_budget_w && s.watts > rack.power_budget_w) return { ...lit("--bad-dot", true), key: "over", note, noteTone: "bad" };
+      if (s.on === 0 && s.off === 0) return { key: "unknown", note };
+      if (s.off === 0) return { ...lit("--ok-dot"), key: "on", note };
+      if (s.on === 0) return { ...lit("--off-dot", true), key: "off", note };
+      return { mark: SOME, key: "some", note };
     }
     case "temp": {
-      if (!s || s.inlet === null) return { fill: plain, key: s?.devices.length ? "unknown" : "empty" };
+      if (!s || s.inlet === null) return { key: s?.devices.length ? "unknown" : "empty" };
       const note = `${Math.round(s.inlet)} °C`;
-      if (s.inlet > HOT) return { fill: tint("--bad-dot", 40), key: "hot", note, noteTone: "bad" };
-      if (s.inlet > WARM) return { fill: tint("--warn-dot", 36), key: "warm", note, noteTone: "warn" };
-      return { fill: tint("--ok-dot", 18), key: "ok", note };
+      if (s.inlet > HOT) return { ...lit("--bad-dot", true), key: "hot", note, noteTone: "bad" };
+      if (s.inlet > WARM) return { ...lit("--warn-dot", true), key: "warm", note, noteTone: "warn" };
+      return { ...lit("--ok-dot"), key: "ok", note };
     }
     case "drift": {
-      if (!s || s.devices.length === 0) return { fill: plain, key: "empty" };
-      if (s.drift > 0) return { fill: tint("--warn-dot", 36), key: "drift", note: String(s.drift), noteTone: "warn" };
-      return { fill: plain, key: "same" };
+      if (!s || s.devices.length === 0) return { key: "empty" };
+      if (s.drift > 0) return { ...lit("--warn-dot", true), key: "drift", note: String(s.drift), noteTone: "warn" };
+      return { key: "same" };
     }
     case "fill": {
       const share = rack.height_u > 0 ? Math.min(1, rack.used_u / rack.height_u) : 0;
-      const full = share >= 0.9;
+      const full = share >= FULL;
       return {
-        fill: plain,
         key: rack.used_u === 0 ? "empty" : full ? "full" : "part",
         note: `${Math.round(share * 100)}%`,
         noteTone: full ? "warn" : undefined,
         gauge: share,
-        // Amber when nearly full, mixed so the rack's name in light ink still reads on it.
-        gaugeFill: full ? tint("--warn-dot", 42) : "color-mix(in oklab, var(--ink-3) 30%, var(--panel))",
       };
     }
   }
 }
 
-// LegendRow is one line of the legend: a swatch like the racks it counts, its words and how
-// many racks it has.
-export type LegendRow = { key: string; label: string; fill: string; dashed?: boolean; gauge?: string; count: number };
+// The lights of the statuses, trouble outlined. "Some off" is between on and off: a green gone
+// half grey.
+const healthLight: Record<string, { mark?: string; ring?: boolean }> = {
+  failed: lit("--bad-dot", true),
+  decommissioning: lit("--warn-dot", true),
+  offline: lit("--off-dot", true),
+  staged: lit("--teal-dot"),
+  planned: {},
+  active: lit("--ok-dot"),
+};
+const SOME = "color-mix(in oklab, var(--ok-dot) 50%, var(--off-dot))";
+
+// LegendRow is one line of the legend: a swatch like the racks it counts (its light, dashed for
+// a plan, or the gauge's level), its words and how many racks it has.
+export type LegendRow = { key: string; label: string; mark?: string; ring?: boolean; dashed?: boolean; gauge?: number; count: number };
 
 // legend lists the entries of a paint in a fixed order, with the racks counted under each;
 // entries no rack has are left out, so the legend says only what the plan shows.
@@ -168,58 +179,57 @@ export function legend(
     const k = look(paint, r, stats.get(r.id), roles).key;
     counts.set(k, (counts.get(k) ?? 0) + 1);
   }
-  const plain = "var(--panel)";
   let rows: Omit<LegendRow, "count">[] = [];
   switch (paint) {
     case "health":
       rows = [
-        { key: "failed", label: t("status.failed"), fill: tint("--bad-dot", 42) },
-        { key: "decommissioning", label: t("status.decommissioning"), fill: tint("--warn-dot", 38) },
-        { key: "offline", label: t("status.offline"), fill: tint("--off-dot", 40) },
-        { key: "staged", label: t("status.staged"), fill: tint("--teal-dot", 26) },
-        { key: "planned", label: t("status.planned"), fill: plain, dashed: true },
-        { key: "active", label: t("status.active"), fill: tint("--ok-dot", 18) },
-        { key: "empty", label: t("plan.paint.empty"), fill: plain },
+        { key: "failed", label: t("status.failed"), ...healthLight.failed },
+        { key: "decommissioning", label: t("status.decommissioning"), ...healthLight.decommissioning },
+        { key: "offline", label: t("status.offline"), ...healthLight.offline },
+        { key: "staged", label: t("status.staged"), ...healthLight.staged },
+        { key: "planned", label: t("status.planned"), dashed: true },
+        { key: "active", label: t("status.active"), ...healthLight.active },
+        { key: "empty", label: t("plan.paint.empty") },
       ];
       break;
     case "role":
       rows = [
-        ...roles.map((r) => ({ key: `role-${r.id}`, label: r.name, fill: `color-mix(in oklab, ${roleColour(roles, r.id)} 38%, var(--panel))` })),
-        { key: "none", label: t("plan.paint.no_role"), fill: plain },
-        { key: "empty", label: t("plan.paint.empty"), fill: plain },
+        ...roles.map((r) => ({ key: `role-${r.id}`, label: r.name, mark: roleColour(roles, r.id) })),
+        { key: "none", label: t("plan.paint.no_role") },
+        { key: "empty", label: t("plan.paint.empty") },
       ];
       break;
     case "power":
       rows = [
-        { key: "over", label: t("plan.paint.over"), fill: tint("--bad-dot", 40) },
-        { key: "on", label: t("plan.paint.on"), fill: tint("--ok-dot", 24) },
-        { key: "some", label: t("plan.paint.some_off"), fill: tint("--ok-dot", 10) },
-        { key: "off", label: t("plan.paint.off"), fill: tint("--off-dot", 42) },
-        { key: "unknown", label: t("plan.paint.no_reading"), fill: plain },
-        { key: "empty", label: t("plan.paint.empty"), fill: plain },
+        { key: "over", label: t("plan.paint.over"), ...lit("--bad-dot", true) },
+        { key: "on", label: t("plan.paint.on"), ...lit("--ok-dot") },
+        { key: "some", label: t("plan.paint.some_off"), mark: SOME },
+        { key: "off", label: t("plan.paint.off"), ...lit("--off-dot", true) },
+        { key: "unknown", label: t("plan.paint.no_reading") },
+        { key: "empty", label: t("plan.paint.empty") },
       ];
       break;
     case "temp":
       rows = [
-        { key: "hot", label: t("plan.paint.hot", { n: HOT }), fill: tint("--bad-dot", 40) },
-        { key: "warm", label: t("plan.paint.warm", { from: WARM, to: HOT }), fill: tint("--warn-dot", 36) },
-        { key: "ok", label: t("plan.paint.cool", { n: WARM }), fill: tint("--ok-dot", 18) },
-        { key: "unknown", label: t("plan.paint.no_reading"), fill: plain },
-        { key: "empty", label: t("plan.paint.empty"), fill: plain },
+        { key: "hot", label: t("plan.paint.hot", { n: HOT }), ...lit("--bad-dot", true) },
+        { key: "warm", label: t("plan.paint.warm", { from: WARM, to: HOT }), ...lit("--warn-dot", true) },
+        { key: "ok", label: t("plan.paint.cool", { n: WARM }), ...lit("--ok-dot") },
+        { key: "unknown", label: t("plan.paint.no_reading") },
+        { key: "empty", label: t("plan.paint.empty") },
       ];
       break;
     case "drift":
       rows = [
-        { key: "drift", label: t("plan.paint.differs"), fill: tint("--warn-dot", 36) },
-        { key: "same", label: t("plan.paint.same"), fill: plain },
-        { key: "empty", label: t("plan.paint.empty"), fill: plain },
+        { key: "drift", label: t("plan.paint.differs"), ...lit("--warn-dot", true) },
+        { key: "same", label: t("plan.paint.same") },
+        { key: "empty", label: t("plan.paint.empty") },
       ];
       break;
     case "fill":
       rows = [
-        { key: "full", label: t("plan.paint.full"), fill: plain, gauge: tint("--warn-dot", 55) },
-        { key: "part", label: t("plan.paint.part"), fill: plain, gauge: "color-mix(in oklab, var(--ink-3) 30%, var(--panel))" },
-        { key: "empty", label: t("plan.paint.empty"), fill: plain },
+        { key: "full", label: t("plan.paint.full"), gauge: 1 },
+        { key: "part", label: t("plan.paint.part"), gauge: 0.5 },
+        { key: "empty", label: t("plan.paint.empty") },
       ];
       break;
   }
