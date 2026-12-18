@@ -73,8 +73,8 @@ export function NumField({
   );
 }
 
-// WordField is a name or a few words, taken the same way. focus puts the caret in it when it
-// changes to something other than 0.
+// WordField is a name or a few words, taken the same way. focus puts the caret in it, and
+// onFocused says that it is there, so that it is asked for once.
 export function WordField({
   label,
   value,
@@ -83,7 +83,10 @@ export function WordField({
   optional,
   mono = true,
   needed = false,
-  focus = 0,
+  max = 100,
+  focus = false,
+  onFocused,
+  again = false,
   className,
 }: {
   label: string;
@@ -94,24 +97,31 @@ export function WordField({
   mono?: boolean;
   // needed puts back what was there instead of leaving it empty.
   needed?: boolean;
-  focus?: number;
+  max?: number;
+  focus?: boolean;
+  onFocused?: () => void;
+  // again lets Enter take the same words once more, for a field that does something with them.
+  again?: boolean;
   className?: string;
 }) {
   const [text, setText] = useState<string | null>(null);
   const dropped = useRef(false);
+  const entered = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => setText(null), [value]);
   useEffect(() => {
-    if (focus) {
-      input.current?.focus();
-      input.current?.select();
-    }
+    if (!focus) return;
+    input.current?.focus();
+    input.current?.select();
+    onFocused?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- asked for by focus alone
   }, [focus]);
   const take = () => {
-    const v = dropped.current ? undefined : text?.trim();
-    dropped.current = false;
+    const same = again && entered.current;
+    const v = dropped.current ? undefined : (text ?? (same ? value : undefined))?.trim();
+    dropped.current = entered.current = false;
     setText(null);
-    if (v === undefined || v === value || (needed && !v)) return;
+    if (v === undefined || (v === value && !same) || (needed && !v)) return;
     onSet(v);
   };
   return (
@@ -123,11 +133,12 @@ export function WordField({
           className={`field ${mono ? "mono" : ""}`}
           value={text ?? value}
           placeholder={placeholder}
-          maxLength={100}
+          maxLength={max}
           onChange={(e) => setText(e.target.value)}
           onBlur={take}
           onKeyDown={(e) => {
             if (e.key === "Escape") dropped.current = true;
+            if (e.key === "Enter") entered.current = true;
             if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
           }}
         />

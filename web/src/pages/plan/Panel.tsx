@@ -75,6 +75,7 @@ export function SidePanel({
   acts,
   tool,
   naming,
+  onNamed,
   onSave,
   onDiscard,
   onClose,
@@ -99,8 +100,9 @@ export function SidePanel({
   acts: Acts;
   // tool is the tool in hand and what it can be set to; it takes the panel while it is.
   tool: { title: string; body: ReactNode } | null;
-  // naming counts up when the words of the one picked are to be typed next.
-  naming: number;
+  // naming is the thing whose words are to be typed next; onNamed, that the caret is there.
+  naming: string | null;
+  onNamed: () => void;
   onSave: () => void;
   onDiscard: () => void;
   onClose: () => void;
@@ -124,7 +126,8 @@ export function SidePanel({
     );
     body = (
       <>
-        {editing && <RackFields item={one} acts={acts} onMore={() => onEditRack(one.rack!)} />}
+        {/* Fields of their own for each thing: what is half typed for one is not the next one's. */}
+        {editing && <RackFields key={one.key} item={one} acts={acts} onMore={() => onEditRack(one.rack!)} />}
         {/* A rack not saved yet has nothing in it to show. */}
         {!isNew(one) && (
           <div className={editing ? "mt-5 border-t border-line pt-5" : undefined}>
@@ -137,7 +140,7 @@ export function SidePanel({
     const o = one.obj;
     title = o.label || t(`plan.obj.${o.kind}`);
     body = editing ? (
-      <ThingFields item={one} acts={acts} naming={naming} />
+      <ThingFields key={one.key} item={one} acts={acts} naming={naming === one.key} onNamed={onNamed} />
     ) : (
       <dl className="grid grid-cols-[110px_1fr] gap-x-4 gap-y-2.5">
         <dt className="text-ink-3">{t("plan.obj.kind")}</dt>
@@ -247,7 +250,10 @@ export function SidePanel({
           </button>
         )}
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">{body}</div>
+      {/* Nothing in it can be changed while the plan is being saved, as on the drawing. */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5" inert={saving}>
+        {body}
+      </div>
     </aside>
   );
 }
@@ -270,14 +276,18 @@ function Buttons({ acts }: { acts: Acts }) {
   );
 }
 
+// far is how far from the room a thing may be put by typing, well within what the server takes:
+// a number typed with a digit too many was taken, and the whole plan refused for it.
+const far = { min: -900_000, max: 1_900_000 };
+
 // Places are where a thing is, from the room's left and top wall to the floor it covers.
 function Places({ item, acts }: { item: Item; acts: Acts }) {
   const { t } = useT();
   const b = footprint(item.pos, item.size);
   return (
     <>
-      <NumField label={t("plan.place.x")} step={100} value={b.x} onSet={(x) => acts.corner(item.key, { x })} />
-      <NumField label={t("plan.place.y")} step={100} value={b.y} onSet={(y) => acts.corner(item.key, { y })} />
+      <NumField label={t("plan.place.x")} {...far} step={100} value={b.x} onSet={(x) => acts.corner(item.key, { x })} />
+      <NumField label={t("plan.place.y")} {...far} step={100} value={b.y} onSet={(y) => acts.corner(item.key, { y })} />
     </>
   );
 }
@@ -289,7 +299,7 @@ function RackFields({ item, acts, onMore }: { item: Item; acts: Acts; onMore: ()
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-2 gap-4">
         <WordField label={t("plan.rack.name")} value={r.name} needed onSet={(name) => acts.set(item.key, { name })} />
-        <WordField label={t("plan.rack.row")} optional value={r.row_label ?? ""} onSet={(row) => acts.set(item.key, { row })} />
+        <WordField label={t("plan.rack.row")} optional max={50} value={r.row_label ?? ""} onSet={(row) => acts.set(item.key, { row })} />
         <Places item={item} acts={acts} />
         <NumField label={t("plan.rack.width")} min={100} max={3000} value={item.size.w} onSet={(w) => acts.set(item.key, { w })} />
         <NumField label={t("plan.rack.depth")} min={100} max={3000} value={item.size.d} onSet={(d) => acts.set(item.key, { d })} />
@@ -304,7 +314,7 @@ function RackFields({ item, acts, onMore }: { item: Item; acts: Acts; onMore: ()
   );
 }
 
-function ThingFields({ item, acts, naming }: { item: Item; acts: Acts; naming: number }) {
+function ThingFields({ item, acts, naming, onNamed }: { item: Item; acts: Acts; naming: boolean; onNamed: () => void }) {
   const { t } = useT();
   const o = item.obj!;
   const b = footprint(item.pos, item.size);
@@ -320,19 +330,19 @@ function ThingFields({ item, acts, naming }: { item: Item; acts: Acts; naming: n
   return (
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-2 gap-4">
-        <WordField className="col-span-2" label={t("plan.obj.name")} optional={o.kind !== "label"} mono={false} value={o.label ?? ""} placeholder={t(`plan.obj.${o.kind}.example`)} focus={naming} onSet={(name) => acts.set(item.key, { name })} />
+        <WordField className="col-span-2" label={t("plan.obj.name")} optional={o.kind !== "label"} mono={false} value={o.label ?? ""} placeholder={t(`plan.obj.${o.kind}.example`)} focus={naming} onFocused={onNamed} onSet={(name) => acts.set(item.key, { name })} />
         <Places item={item} acts={acts} />
         {o.kind === "wall" ? (
           <>
-            <NumField label={t("plan.wall.length")} min={10} step={100} value={long ? b.w : b.d} onSet={(v) => wall(v, null)} />
+            <NumField label={t("plan.wall.length")} min={10} max={1_000_000} step={100} value={long ? b.w : b.d} onSet={(v) => wall(v, null)} />
             <NumField label={t("plan.wall.thick")} min={10} max={2000} value={long ? b.d : b.w} onSet={(v) => wall(null, v)} />
           </>
         ) : o.kind === "door" ? (
           <NumField label={t("plan.obj.width")} min={300} max={5000} value={item.size.w} onSet={(w) => acts.set(item.key, { w, d: w })} />
         ) : (
           <>
-            <NumField label={t("plan.obj.width")} min={10} value={item.size.w} onSet={(w) => acts.set(item.key, { w })} />
-            <NumField label={t("plan.obj.depth")} min={10} value={item.size.d} onSet={(d) => acts.set(item.key, { d })} />
+            <NumField label={t("plan.obj.width")} min={10} max={1_000_000} value={item.size.w} onSet={(w) => acts.set(item.key, { w })} />
+            <NumField label={t("plan.obj.depth")} min={10} max={1_000_000} value={item.size.d} onSet={(d) => acts.set(item.key, { d })} />
           </>
         )}
       </div>
@@ -380,11 +390,17 @@ function ManyFields({ picked, acts }: { picked: Item[]; acts: Acts }) {
       {racks.length > 1 && (
         <>
           <div className="border-t border-line pt-5">
-            <WordField label={t("plan.number")} value={first} needed onSet={(name) => acts.number(name, false)} />
+            <WordField label={t("plan.number")} value={first} needed again onSet={(name) => acts.number(name, false)} />
             <p className="mt-1.5 text-ink-2">{t("plan.number.hint")}</p>
-            <button className="btn mt-2.5" onClick={() => acts.number(first, forward)}>
-              {t("plan.number.back")}
-            </button>
+            <div className="mt-2.5 flex flex-wrap gap-2.5">
+              {/* From the name they begin with now: closes the gaps a deleted rack left. */}
+              <button className="btn" onClick={() => acts.number(first, false)}>
+                {t("plan.number.go")}
+              </button>
+              <button className="btn" onClick={() => acts.number(first, forward)}>
+                {t("plan.number.back")}
+              </button>
+            </div>
           </div>
           <Facing label={t("plan.face")} value={faces.size === 1 ? [...faces][0]! : null} onSet={acts.face} />
         </>

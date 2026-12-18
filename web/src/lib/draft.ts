@@ -122,28 +122,33 @@ export function drawn(racks: S["Rack"][], objects: S["RoomObject"][], d: Draft, 
 }
 
 // change gives things a new look: each key with the fields that change. A stored thing that ends
-// up as it was stored is no change any more.
+// up as it was stored is no change any more. Where nothing changes the draft is the same one, so
+// that it is no step either and what was undone can still be brought back.
 export function change(d: Draft, items: ReadonlyMap<string, Item>, to: Record<string, Partial<Look>>): Draft {
   const edits = { ...d.edits };
   const added = { ...d.added };
+  let changed = false;
   for (const [key, part] of Object.entries(to)) {
     const it = items.get(key);
     if (!it) continue;
     const a = added[key];
     if (a) {
-      added[key] =
-        a.entity === "rack"
-          ? { ...a, rack: rackWith(a.rack, whole({ ...lookOf({ rack: a.rack }), ...part })) }
-          : { ...a, object: objectWith(a.object, whole({ ...lookOf({ obj: a.object }), ...part })) };
+      const was = a.entity === "rack" ? lookOf({ rack: a.rack }) : lookOf({ obj: a.object });
+      const look = whole({ ...was, ...part });
+      if (alike(look, was)) continue;
+      changed = true;
+      added[key] = a.entity === "rack" ? { ...a, rack: rackWith(a.rack, look) } : { ...a, object: objectWith(a.object, look) };
       continue;
     }
     // Without an edit yet, the thing is as stored: what it is drawn from is what it is.
     const e = edits[key] ?? { entity: it.entity, id: it.id, version: it.version, base: lookOf(it), now: lookOf(it) };
     const now = whole({ ...e.now, ...part });
+    if (alike(now, e.now)) continue;
+    changed = true;
     if (alike(now, e.base)) delete edits[key];
     else edits[key] = { ...e, now };
   }
-  return { ...d, edits, added };
+  return changed ? { ...d, edits, added } : d;
 }
 
 // add puts new things on the plan, each under its key (see keyFor, with a negative id).
@@ -225,8 +230,12 @@ export function drop(d: Draft, keys: string[]): Draft {
   return { ...d, edits, gone };
 }
 
-// request is the draft as the server takes it, with the keys of what is added in the order it is
-// sent: the answer gives their ids in that order.
+// most is how many things of one kind a save takes: the server refuses a longer list.
+export const most = 5000;
+
+// request is the draft as the server takes it, with the keys of what is in it in the order it is
+// sent: the answer gives the ids of what was added in that order, and a refusal the place in the
+// list of what it is about.
 export function request(d: Draft) {
   const racks: string[] = [];
   const objects: string[] = [];
@@ -254,7 +263,7 @@ export function request(d: Draft) {
     ...(e.now.name !== e.base.name ? { name: e.now.name } : {}),
     ...(e.now.row !== e.base.row ? { row_label: e.now.row } : {}),
   }));
-  return { body: { moves, add_racks, add_objects, remove: Object.values(d.gone) }, racks, objects };
+  return { body: { moves, add_racks, add_objects, remove: Object.values(d.gone) }, racks, objects, moved: Object.keys(d.edits) };
 }
 
 // Steps back and forth

@@ -25,6 +25,11 @@ describe("a plan being drawn", () => {
     expect(countOf(change(d, map(d), { "rack:1": { x: 0 } }))).toBe(0);
   });
 
+  it("is the same draft when nothing changes", () => {
+    const d = change(add(blank, { "rack:-1": fresh }), map(blank), { "rack:1": { x: 1200 } });
+    expect(change(d, map(d), { "rack:1": { x: 1200 }, "rack:-1": { name: "B01" }, "rack:2": { x: 600 } })).toBe(d);
+  });
+
   it("forgets a new thing that is deleted, and marks a stored one", () => {
     let d = add(blank, { "rack:-1": fresh });
     d = change(d, map(d), { "rack:2": { x: 1200 } });

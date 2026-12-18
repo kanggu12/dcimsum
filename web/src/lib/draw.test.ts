@@ -11,6 +11,10 @@ describe("names", () => {
   it("counts up and keeps the width of the number", () => {
     expect([0, 1, 9].map((n) => follow("A01", n))).toEqual(["A01", "A02", "A10"]);
     expect([0, 1].map((n) => follow("Spare", n))).toEqual(["Spare", "Spare-2"]);
+    // A long asset number is counted exactly, and a long name stays within what is taken.
+    expect([0, 1].map((n) => follow("12345678901234567", n))).toEqual(["12345678901234567", "12345678901234568"]);
+    expect(follow("x".repeat(100), 1)).toBe("x".repeat(98) + "-2");
+    expect(rowLabel("Seoul-datacenter-building-two-third-floor-east-wing-hall-01")).toBe("");
   });
 
   it("steps over names someone has, whatever their case", () => {
@@ -29,6 +33,11 @@ describe("names", () => {
     // B is begun already, so the next row nobody has begun is C.
     expect(nextRow("A12", new Set(["b07"]))).toBe("C01");
     expect(nextRow("Spare", new Set())).toBe("");
+    // Rows past Z count on; a word before the number is no row.
+    expect(nextRow("Z9", new Set(["aa1"]))).toBe("AB1");
+    expect(nextRow("BB3", new Set(["cc1"]))).toBe("DD1");
+    for (const word of ["Rack-01", "Alpha-3", "SR-12"]) expect(nextRow(word, new Set())).toBe("");
+    expect(copyNames(["Rack-01", "Rack-02"], new Set(["rack-01", "rack-02"]))).toEqual(["Rack-03", "Rack-04"]);
   });
 
   it("names the copy of a row as the next row, and of one rack as the next rack", () => {

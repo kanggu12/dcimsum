@@ -30,6 +30,7 @@ import {
   fill,
   isNew,
   keyFor,
+  most,
   prune,
   rebase,
   redo,
@@ -138,8 +139,13 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // a minute) leaves the plan, with the moves made on it: only with nothing to show does the
   // error take its place.
   const failed = loaded && !lost(roomQ) ? null : roomQ.error || racksQ.error || objsQ.error;
-  const racks = useMemo(() => racksQ.data?.items ?? [], [racksQ.data]);
-  const objects = useMemo(() => objsQ.data?.items ?? [], [objsQ.data]);
+  // While the plan is being saved the page goes on showing what was stored before: the event that
+  // tells of the save can come ahead of its answer, and each new rack stood there twice until it
+  // did, drawn and stored, with a warning of names given twice.
+  const [before, setBefore] = useState<{ racks: S["Rack"][]; objects: S["RoomObject"][] } | null>(null);
+  const saving = !!before;
+  const racks = useMemo(() => before?.racks ?? racksQ.data?.items ?? [], [before, racksQ.data]);
+  const objects = useMemo(() => before?.objects ?? objsQ.data?.items ?? [], [before, objsQ.data]);
   const devices = useMemo(() => devsQ.data?.items ?? [], [devsQ.data]);
   const roles = useMemo(() => rolesQ.data?.items ?? [], [rolesQ.data]);
 
@@ -169,7 +175,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // Whether a phone shows what the tool is set to, over the lower half of the drawing.
   const [toolOpen, setToolOpen] = useState(false);
   // Counts up when the words of the thing just put down are to be typed.
-  const [naming, setNaming] = useState(0);
+  const [naming, setNaming] = useState<string | null>(null);
   const [touch, setTouch] = useState(false);
   const [preview, setPreview] = useState<Record<string, Pos> | null>(null);
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
@@ -190,7 +196,6 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const shownView = editing ? editView : mode;
   const changeView = (m: "2d" | "3d") => (editing ? setEditView(m) : setMode(m));
   const in3d = shownView === "3d";
-  const [saving, setSaving] = useState(false);
   const [conflicts, setConflicts] = useState<Conflict[] | null>(null);
   // The open form: a stored rack's, one drawn and not saved yet, or the room's.
   const [form, setForm] = useState<{ kind: "rack"; rack: S["Rack"] } | { kind: "draft"; key: string; rack: S["RackInput"] } | { kind: "room" } | null>(null);
@@ -393,8 +398,13 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     return () => window.removeEventListener("beforeunload", stop);
   }, [dirty]);
 
+  // edit is every change a person makes to the drawing. None is taken while the plan is being
+  // saved: the answer clears what was sent, and what was drawn meanwhile went with it.
+  const edit = (f: (h: Steps) => Steps) => {
+    if (!saving) setSteps(f);
+  };
   // commit gives things a new look as one step that undo takes back.
-  const commit = (to: Record<string, Partial<Look>>) => setSteps((h) => step(h, change(h.now, byKey, to)));
+  const commit = (to: Record<string, Partial<Look>>) => edit((h) => step(h, change(h.now, byKey, to)));
   // What is drawn and not saved is kept in this browser as it grows (lib/draftkeep.ts), and what
   // was left behind is offered when the room is opened again.
   const [left, setLeft] = useState(() => (operator ? readKept(me.user.id, roomId) : null));
@@ -419,15 +429,25 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     startEditing();
     setLeft(null);
   };
-  const back = () => setSteps(undo);
-  const forth = () => setSteps(redo);
+  // A step back or forth may lead to a change of what someone else deleted since.
+  const clean = (h: Steps): Steps => ({ ...h, now: prune(h.now, stored) });
+  const back = () => edit((h) => clean(undo(h)));
+  const forth = () => edit((h) => clean(redo(h)));
   // put adds new things to the drawing and picks them. Until they are saved they are known by
-  // numbers below 0, which no stored thing has.
+  // numbers below 0, which no stored thing has. It gives their keys: none when they are not
+  // taken, as more than a save can hold are not.
   const lastNew = useRef(0);
-  const put = (list: Added[]) => {
+  const put = (list: Added[]): string[] => {
+    if (saving) return [];
+    const of = (e: Added["entity"]) => [...Object.values(draft.added), ...list].filter((a) => a.entity === e).length;
+    if (of("rack") > most || of("room_object") > most) {
+      toast(t("plan.too_many", { n: most.toLocaleString("en") }), "bad");
+      return [];
+    }
     const made = Object.fromEntries(list.map((a) => [keyFor(a.entity, --lastNew.current), a]));
     setSteps((h) => step(h, add(h.now, made)));
     setSelected(new Set(Object.keys(made)));
+    return Object.keys(made);
   };
 
   // Snapping is to half a floor tile, the grid racks are set out on.
@@ -501,12 +521,15 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
 
   // Racks that stand on another rack or on a solid floor object are outlined in red.
   const clashes = useMemo(() => {
-    const firm = boxes.filter((x) => solid(x.i));
+    // From left to right, each against those that begin before it ends: in a hall of thousands
+    // every one against every other took a second at each move.
+    const firm = boxes.filter((x) => solid(x.i)).sort((a, b) => a.b.x - b.b.x);
     const out = new Set<string>();
     for (let a = 0; a < firm.length; a++) {
+      const A = firm[a]!;
       for (let b = a + 1; b < firm.length; b++) {
-        const A = firm[a]!;
         const B = firm[b]!;
+        if (B.b.x >= A.b.x + A.b.w) break;
         if (!A.i.rack && !B.i.rack) continue;
         if (overlaps(A.b, B.b)) {
           if (A.i.rack) out.add(A.i.key);
@@ -559,10 +582,20 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // take picks up a tool, or puts it down for the hand.
   const take = (to: ToolId) => {
     setTool(to);
+    setToolOpen(false);
+    letGo();
+  };
+  // letGo ends what the pointer is doing with nothing changed: what it held is where it was.
+  const letGo = () => {
+    const g = gesture.current;
+    if (g?.kind === "box") setSelected(new Set(g.base));
+    gesture.current = null;
     setPen(null);
     setTape(null);
-    setToolOpen(false);
-    gesture.current = null;
+    setPreview(null);
+    setSized(null);
+    setMarquee(null);
+    setGuides([]);
   };
   // lay puts on the plan what a tool has drawn. The tool stays in hand: rows, walls and units
   // come several at a time. Words are typed in the panel, so a label without any ends it.
@@ -570,8 +603,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     const g = sketch(p);
     if (!g) return;
     const list = things(g, roomId, choices.rack);
-    if (!list.length) return;
-    put(list);
+    const [key] = put(list);
+    if (!key) return;
     if (tool === "rack") {
       setDrew(g.racks.map((r) => r.name));
       setChoices({ ...choices, rack: { ...choices.rack, name: "" } });
@@ -581,7 +614,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       if (typed && /\d$/.test(typed)) setChoices({ ...choices, things: { ...choices.things, [kind]: { ...choices.things[kind], label: nameRun(typed, 1, new Set([typed.toLowerCase()]))[0]! } } });
       if (kind === "label" && !label) {
         take("select");
-        setNaming((n) => n + 1);
+        setNaming(key);
       }
     }
   };
@@ -632,25 +665,25 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     if (i) bring(i);
   };
 
+  // pinch starts zooming about the point between the first two fingers, from where they are now.
+  const pinch = (from: View) => {
+    const [a, b] = [...pointers.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
+    letGo();
+    gesture.current = { kind: "pinch", d0: Math.hypot(a.x - b.x, a.y - b.y), s0: from, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+  };
+
   const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!view) return;
     const p = local(e);
     pointers.current.set(e.pointerId, p);
     e.currentTarget.setPointerCapture(e.pointerId);
-    if (pointers.current.size === 2) {
-      // Two fingers: pinch to zoom, about the point between them.
-      const [a, b] = [...pointers.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
-      gesture.current = { kind: "pinch", d0: Math.hypot(a.x - b.x, a.y - b.y), s0: view, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
-      setPreview(null);
-      setMarquee(null);
-      setPen(null);
-      setSized(null);
-      setGuides([]);
-      return;
-    }
+    // Two fingers: pinch to zoom. A third one changes nothing: it drew a rack of its own.
+    if (pointers.current.size > 2) return;
+    if (pointers.current.size === 2) return pinch(view);
     setTouch(e.pointerType !== "mouse");
     const key = keyAt(e.target);
-    const panning = e.button === 1 || space.current || !editing;
+    // The plan can be looked about while it is being saved, and changed when it is.
+    const panning = e.button === 1 || space.current || !editing || saving;
     if (panning) {
       gesture.current = { kind: "pan", x0: p.x, y0: p.y, tx: view.tx, ty: view.ty, tap: key, moved: false };
       return;
@@ -712,6 +745,11 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   };
 
   const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    // A button let go where the page could not hear it: nothing is held any more.
+    if (gesture.current && e.pointerType === "mouse" && e.buttons === 0) {
+      pointers.current.clear();
+      letGo();
+    }
     const g = gesture.current;
     if (!g && drawing && tool !== "measure" && view && e.pointerType === "mouse") {
       // A tool shows under the resting pointer what a press would put down.
@@ -802,8 +840,10 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     const g = gesture.current;
     if (!g) return;
     if (g.kind === "pinch") {
-      // The remaining finger, if any, starts nothing new until it is lifted.
+      // The remaining finger, if any, starts nothing new until it is lifted; two of three go on
+      // from where they are.
       if (pointers.current.size === 0) gesture.current = null;
+      else if (pointers.current.size > 1 && view) pinch(view);
       return;
     }
     gesture.current = null;
@@ -838,6 +878,21 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     }
   };
 
+  // A touch the system takes back (a swipe from the edge, a call) was not a press: what it held
+  // goes back to where it was.
+  const onPointerCancel = (e: React.PointerEvent<SVGSVGElement>) => {
+    pointers.current.delete(e.pointerId);
+    if (gesture.current?.kind !== "pinch") letGo();
+    else if (pointers.current.size === 0) gesture.current = null;
+  };
+  // Going to 3D or ending the editing takes the drawing from under the pointer, and no release of
+  // it is heard then: a rack held stuck to the pointer afterwards.
+  useEffect(() => {
+    pointers.current.clear();
+    letGo();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the drawing comes or goes
+  }, [in3d, editing]);
+
   // A second press on a rack picks its whole row, and on a floor object goes to its words.
   const onDoubleClick = (e: React.MouseEvent<SVGSVGElement>) => {
     // The drawing holds the pointer from the press on, so the event itself names only the drawing.
@@ -845,7 +900,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     const p = local(e);
     const it = byKey.get(keyAt(document.elementFromPoint(e.clientX, e.clientY)) ?? "") ?? zoneAt(toFloor(view, p.x, p.y));
     if (!it) return;
-    if (!it.rack) return setNaming((n) => n + 1);
+    if (!it.rack) return setNaming(it.key);
     const rowOf = (r: S["Rack"]) => r.row_label || rowLabel(r.name);
     const row = rowOf(it.rack);
     if (row) setSelected(new Set(items.filter((i) => i.rack && rowOf(i.rack) === row).map((i) => i.key)));
@@ -886,9 +941,14 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       toast(`${t("plan.same_name")} ${[...new Set(sameName.map((i) => i.rack!.name))].slice(0, 5).join(", ")}`, "bad");
       return false;
     }
-    setSaving(true);
+    const r = request(d);
+    if (Math.max(r.moved.length, r.racks.length, r.objects.length, r.body.remove.length) > most) {
+      toast(t("plan.too_many", { n: most.toLocaleString("en") }), "bad");
+      return false;
+    }
+    letGo();
+    setBefore({ racks, objects });
     try {
-      const r = request(d);
       const out = await call(api.POST("/rooms/{id}/layout", { params: { path: { id: roomId } }, body: r.body }));
       // The answer is the room's racks and objects as saved: shown at once, before the event
       // that tells every page arrives.
@@ -912,16 +972,25 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         qc.invalidateQueries({ queryKey: ["racks", { room: roomId }] });
         qc.invalidateQueries({ queryKey: ["room-objects", roomId] });
         toast(t("plan.gone"), "bad");
-      } else toast(problem(e), "bad");
+      } else {
+        // A value the server does not take: which thing it is of, out of all those drawn.
+        const at = /\b(moves|add_racks|add_objects)\[(\d+)\]/.exec(p?.fields?.[0]?.field ?? "");
+        const it = at && byKey.get({ moves: r.moved, add_racks: r.racks, add_objects: r.objects }[at[1] as "moves"][Number(at[2])] ?? "");
+        if (it) {
+          setSelected(new Set([it.key]));
+          bring(it);
+        }
+        toast(it ? t("plan.refused", { name: it.rack?.name || it.obj?.label || t(`plan.obj.${it.obj!.kind}`) }) : problem(e), "bad");
+      }
       return false;
     } finally {
-      setSaving(false);
+      setBefore(null);
     }
   };
 
   // discard drops the drawing as one step, which undo brings back; forget drops it for good, on
   // the way out of editing.
-  const discard = () => setSteps((h) => step(h, blank));
+  const discard = () => edit((h) => step(h, blank));
   const forget = () => {
     keepDraft(me.user.id, roomId, blank, new Date());
     setSteps(started);
@@ -935,7 +1004,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     const go = picked.filter((i) => !full.includes(i));
     if (full.length) toast(full.length === 1 ? t("plan.full.one", { name: full[0]!.rack!.name, n: full[0]!.rack!.devices }) : t("plan.full.many", { n: full.length }), "bad");
     if (!go.length) return;
-    setSteps((h) => step(h, remove(h.now, go)));
+    edit((h) => step(h, remove(h.now, go)));
     setSelected(new Set(full.map((i) => i.key)));
   };
 
@@ -1015,6 +1084,12 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         e.preventDefault();
         return;
       }
+      // While the pointer holds something, the only key is the one that lets go of it: a tool
+      // taken or a view changed in the middle of a drag left what was dragged where it was not.
+      if (gesture.current && k !== "escape") {
+        if (mod && "sazyd".includes(k)) e.preventDefault();
+        return;
+      }
       if (mod && k === "s") {
         e.preventDefault();
         if (editing) save();
@@ -1027,15 +1102,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       if (!mod && k === "v") return changeView(in3d ? "2d" : "3d");
       if (k === "escape") {
         // One step back at a time: what is being drawn, the tool, then the pick.
-        const g = gesture.current?.kind;
-        if (g === "draw" || g === "tape" || g === "move" || g === "size") {
-          gesture.current = null;
-          setPen(null);
-          setPreview(null);
-          setSized(null);
-          setGuides([]);
-          return setTape(null);
-        }
+        if (gesture.current) return letGo();
         if (drawing) return take("select");
         return setSelected(new Set());
       }
@@ -1129,7 +1196,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       }
       const arrows: Record<string, [number, number]> = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] };
       const a = arrows[k];
-      if (a && selected.size) {
+      // Not from a field of choices, which they open.
+      if (a && selected.size && !(e.target as HTMLElement)?.closest?.("[aria-haspopup], [role=menu]")) {
         e.preventDefault();
         // Arrows step half a tile; with Alt, 10 mm, for what does not sit on the grid.
         const step = e.altKey ? 10 : grid;
@@ -1178,10 +1246,10 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // The edit tools, put in one line or two by the width.
   const history = (
     <>
-      <button className="btn btn-quiet btn-icon" disabled={!steps.past.length} onClick={back} title={t("plan.undo")} aria-label={t("plan.undo")}>
+      <button className="btn btn-quiet btn-icon" disabled={!steps.past.length || saving} onClick={back} title={t("plan.undo")} aria-label={t("plan.undo")}>
         <Undo2 size={15} />
       </button>
-      <button className="btn btn-quiet btn-icon" disabled={!steps.future.length} onClick={forth} title={t("plan.redo")} aria-label={t("plan.redo")}>
+      <button className="btn btn-quiet btn-icon" disabled={!steps.future.length || saving} onClick={forth} title={t("plan.redo")} aria-label={t("plan.redo")}>
         <Redo2 size={15} />
       </button>
     </>
@@ -1325,7 +1393,17 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
 
   return (
     <div ref={frame} className="fixed inset-x-0 top-12 bottom-0 flex">
-      <div ref={area} className="relative min-w-0 flex-1 overflow-hidden" tabIndex={-1}>
+      <div
+        ref={area}
+        className={`relative min-w-0 flex-1 overflow-hidden ${saving ? "cursor-progress" : ""}`}
+        tabIndex={-1}
+        // What is typed in a field of the panel is taken before the press does anything: by the
+        // time the field lost the caret another rack was picked, and that one got the number.
+        onPointerDownCapture={() => {
+          const el = document.activeElement;
+          if (el instanceof HTMLElement && el.matches("input, textarea")) flushSync(() => el.blur());
+        }}
+      >
         {/* Waiting: the paper's place, where the drawing will fit the room under the toolbar
             (the same room left as fitted below), and the legend's bar at its foot. */}
         {(!loaded || (!in3d && !view)) && size.w > 0 && (
@@ -1387,7 +1465,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                 )
               }
               svgRef={svg}
-              handlers={{ onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp, onPointerLeave: () => !gesture.current && setPen(null), onDoubleClick }}
+              handlers={{ onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave: () => !gesture.current && setPen(null), onDoubleClick }}
             />
           </div>
         )}
@@ -1544,6 +1622,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               <span className="text-ink-2">{t("plan.paint")}</span>
               <div className="w-[150px]">
                 <Combo
+                  label={t("plan.paint")}
                   value={paint}
                   onChange={(v) => {
                     setPaint(v);
@@ -1680,6 +1759,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               : null
           }
           naming={naming}
+          onNamed={() => setNaming(null)}
           onSave={() => void save()}
           onDiscard={discard}
           onClose={() => (drawing ? take("select") : setSelected(new Set()))}
@@ -1711,7 +1791,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           onDeleted={() => setSelected(new Set())}
         />
       )}
-      {form?.kind === "draft" && <RackForm me={me} draft={form.rack} onDraft={(r) => setSteps((h) => step(h, fill(h.now, form.key, r)))} onClose={() => setForm(null)} />}
+      {form?.kind === "draft" && <RackForm me={me} draft={form.rack} onDraft={(r) => edit((h) => step(h, fill(h.now, form.key, r)))} onClose={() => setForm(null)} />}
       {form?.kind === "room" && room && sitesQ.data && <RoomForm me={me} room={room} sites={sitesQ.data.items} onClose={() => setForm(null)} />}
 
       {conflicts && room && (

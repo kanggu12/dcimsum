@@ -22,17 +22,24 @@ export const sizeOf = coverOf;
 // Names
 
 // rowLabel is the row a rack's name says it stands in: what comes before its number, without the
-// mark between them ("A" of A01, "R1" of R1-07); none for a name that does not end in a number.
+// mark between them ("A" of A01, "R1" of R1-07); none for a name that does not end in a number,
+// nor for more than a row's name may hold (50): a whole address before the number is no row.
 export function rowLabel(name: string): string {
-  return /^(.*?)[\s._-]*\d+$/.exec(name)?.[1] ?? "";
+  const row = /^(.*?)[\s._-]*\d+$/.exec(name)?.[1] ?? "";
+  return row.length > 50 ? "" : row;
 }
+
+// A number in a name may be longer than a double counts exactly (an asset tag of 17 digits), so
+// it is counted whole. A name is cut to the 100 letters the server takes, in front of its number.
+const counted = (digits: string, n: number) => String(BigInt(digits) + BigInt(n)).padStart(digits.length, "0");
+const fitted = (front: string, end: string) => front.slice(0, Math.max(0, 100 - end.length)) + end;
 
 // follow is the name n steps after one: the number at its end counts up and keeps its width.
 // A name without a number gets one from its second on.
 export function follow(name: string, n: number): string {
   const m = /^(.*?)(\d+)$/.exec(name);
-  if (m) return m[1] + String(Number(m[2]) + n).padStart(m[2]!.length, "0");
-  return n === 0 ? name : `${name}${/[\s._-]$/.test(name) || !name ? "" : "-"}${n + 1}`;
+  if (m) return fitted(m[1]!, counted(m[2]!, n));
+  return n === 0 ? name : fitted(name, `${/[\s._-]$/.test(name) || !name ? "" : "-"}${n + 1}`);
 }
 
 // nameRun is n names from the first one on that nobody has yet: taken ones are stepped over.
@@ -65,15 +72,19 @@ function nextLetters(s: string): string {
 
 // nextRow is the first name of the row after the one a name stands in: the letters or the number
 // just before its own number count up, and the count starts again ("A12" to "B01", "R1-12" to
-// "R2-01"). A row someone has begun is stepped over. Empty when the name says no row.
+// "R2-01"). A row someone has begun is stepped over. Letters are a row when they are counted as
+// rows are, A to Z and then AA, or BB to CC: those of "Rack-01" are a word, and RACL is no row
+// after it. Empty when the name says no row.
 export function nextRow(name: string, taken: ReadonlySet<string>): string {
   const m = /^(.*?)([\s._-]*)(\d+)$/.exec(name);
   const row = m && /^(.*?)([A-Za-z]+|\d+)$/.exec(m[1]!);
   if (!m || !row) return "";
   let part = row[2]!;
+  const twice = (s: string) => /^([b-y])\1$/i.test(s);
+  if (!/^(\d+|[a-z]|a[a-z])$/i.test(part) && !twice(part)) return "";
   const begun = (prefix: string) => [...taken].some((t) => t.startsWith(prefix.toLowerCase()) && /^\d+$/.test(t.slice(prefix.length)));
   for (let i = 0; i < 1000; i++) {
-    part = /\d/.test(part) ? String(Number(part) + 1).padStart(part.length, "0") : nextLetters(part);
+    part = /\d/.test(part) ? counted(part, 1) : twice(part) ? nextLetters(part[0]!).repeat(2) : nextLetters(part);
     const prefix = row[1]! + part + m[2]!;
     if (!begun(prefix)) return prefix + "1".padStart(m[3]!.length, "0");
   }
