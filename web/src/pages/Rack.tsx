@@ -76,17 +76,6 @@ export default function Rack({ me }: { me: S["Me"] }) {
 
   return (
     <>
-      <nav className="flex items-center gap-1 pt-5 text-ink-3" aria-label={t("rack.where")}>
-        <Link to="/plan" className="hover:text-ink">
-          {t("nav.plan")}
-        </Link>
-        <ChevronRight size={13} />
-        {roomQ.data && <span>{roomQ.data.site_name}</span>}
-        {roomQ.data && <ChevronRight size={13} />}
-        <Link to={`/plan/${rack.room_id}?rack=${rack.id}`} className="hover:text-ink">
-          {rack.room_name}
-        </Link>
-      </nav>
       <PageHead
         title={
           <span className="flex items-center gap-3">
@@ -96,6 +85,18 @@ export default function Rack({ me }: { me: S["Me"] }) {
         }
         facts={
           <>
+            {/* Where the rack is, under its name, where a device's page has its place too. */}
+            <nav className="flex min-w-0 flex-wrap items-center gap-x-1.5" aria-label={t("rack.where")}>
+              {roomQ.data && (
+                <>
+                  <span>{roomQ.data.site_name}</span>
+                  <ChevronRight size={13} className="text-ink-3" />
+                </>
+              )}
+              <Link to={`/plan/${rack.room_id}?rack=${rack.id}`} className="hover:text-ink hover:underline">
+                {rack.room_name}
+              </Link>
+            </nav>
             {rack.row_label && <span>{t("rack.row", { row: rack.row_label })}</span>}
             <span className="flex items-center gap-2">
               <span data-drawing className="inline-block h-1.5 w-16 overflow-hidden rounded-xs bg-[var(--hover)]" aria-hidden="true">
@@ -239,15 +240,16 @@ function useNarrow() {
   return narrow;
 }
 
+// DeviceRow is a device in the list beside the drawing, at the unit the drawing shows on its
+// plate (its lowest), so that the two say the same.
 function DeviceRow({ d, warn }: { d: S["Device"]; warn?: boolean }) {
-  const top = d.position_u != null ? d.position_u + Math.max(1, d.height_u) - 1 : null;
   return (
     <li>
       <Link to={`/devices/${d.id}`} className="flex h-8 items-center gap-2.5 px-4 hover:bg-[var(--hover)]">
         <StatusDot status={d.status} />
         <span className={`min-w-0 flex-1 truncate ${warn ? "text-bad" : ""}`}>{d.name}</span>
         <PowerDot state={d.observed.power_state} />
-        <span className="mono w-14 text-right text-ink-3">{d.position_u == null ? "" : top !== d.position_u ? `U${d.position_u}-${top}` : `U${d.position_u}`}</span>
+        <span className="mono w-10 text-right text-ink-3">{d.position_u == null ? "" : `U${d.position_u}`}</span>
       </Link>
     </li>
   );
