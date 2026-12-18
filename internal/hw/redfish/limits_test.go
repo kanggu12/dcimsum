@@ -1,8 +1,10 @@
 package redfish
 
 import (
+	"bytes"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/kanggu12/dcimsum/internal/collect"
@@ -11,15 +13,40 @@ import (
 
 // A list answered with "null" costs that list: the rest of the BMC is read.
 func TestNullList(t *testing.T) {
-	for _, path := range []string{"EthernetInterfaces", "LogServices", "Sensors", "SimpleStorage", "Storage", "PowerSupplies"} {
+	const system = "/redfish/v1/Systems/437XR1138R2"
+	for _, path := range []string{"EthernetInterfaces", "LogServices", "Sensors", "SimpleStorage", "PowerSupplies", "Storage", "Managers", "Chassis"} {
 		f := newFixture(t, "rackmount1.json")
+		// The recorded system has no Storage, and names its manager and its chassis, so that the
+		// lists of all of them are not asked for: told otherwise here.
 		for uri, r := range f.responses {
-			if strings.HasSuffix(uri, "/"+path) {
-				r.Body = []byte("null")
-				f.responses[uri] = r
+			if !strings.HasPrefix(uri, "/redfish/v1/Systems?") {
+				continue
 			}
+			switch path {
+			case "Storage":
+				r.Body = bytes.Replace(r.Body, []byte(`"SimpleStorage"`), []byte(`"Storage":{"@odata.id":"`+system+`/Storage"},"SimpleStorage"`), 1)
+			case "Managers":
+				r.Body = bytes.Replace(r.Body, []byte(`"ManagedBy"`), []byte(`"NotManagedBy"`), 1)
+			case "Chassis":
+				r.Body = bytes.Replace(r.Body, []byte(`"Chassis"`), []byte(`"NotChassis"`), 1)
+			}
+			f.responses[uri] = r
+		}
+		// By the path alone: what is asked for ends with ?$expand=.
+		var nulls atomic.Int64
+		f.hook = func(w http.ResponseWriter, r *http.Request) bool {
+			if r.Method != http.MethodGet || !strings.HasSuffix(strings.TrimSuffix(r.URL.Path, "/"), "/"+path) {
+				return false
+			}
+			nulls.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte("null"))
+			return true
 		}
 		res := read(t, f.target(), collect.Full)
+		if nulls.Load() == 0 {
+			t.Errorf("%s was not asked for: nothing was tried", path)
+		}
 		if res.Facts["bmc.power_state"] == nil || res.Facts["bmc.system.serial"] == nil {
 			t.Errorf("%s null: the rest was lost: %v", path, res.Facts)
 		}

@@ -78,7 +78,7 @@ func (rd *reading) systemFacts() error {
 		return nil
 	}
 	// The summary is optional; the processors themselves always say what they are.
-	procs, err := s.Processors()
+	procs, err := safely(s.Processors)
 	if err := rd.soft(err, "reading the processors", "bmc.cpu_model", "bmc.cpu_count"); err != nil {
 		return err
 	}
@@ -117,14 +117,14 @@ func (rd *reading) systemFacts() error {
 func (rd *reading) managerFacts() error {
 	var mgrs []*schemas.Manager
 	if rd.system != nil {
-		list, err := rd.system.ManagedBy()
+		list, err := safely(rd.system.ManagedBy)
 		if err := rd.soft(err, "reading the system's manager", "bmc.firmware"); err != nil {
 			return err
 		}
 		mgrs = list
 	}
 	if len(mgrs) == 0 {
-		list, err := rd.api.Service.Managers()
+		list, err := safely(rd.api.Service.Managers)
 		if err := rd.soft(err, "reading the managers", "bmc.firmware"); err != nil {
 			return err
 		}
@@ -280,7 +280,7 @@ func (rd *reading) psus() error {
 			p.CapacityWatts = copyOf(u.PowerCapacityWatts)
 			if p.State != "absent" {
 				// The draw is in the supply's metrics, one more request each.
-				m, err := u.Metrics()
+				m, err := safely(u.Metrics)
 				if err := rd.soft(err, "reading a power supply's metrics"); err != nil {
 					return err
 				}
@@ -372,7 +372,7 @@ func (rd *reading) drives() error {
 		return nil
 	}
 	var rows []map[string]any
-	storages, err := rd.system.Storage()
+	storages, err := safely(rd.system.Storage)
 	if err := rd.soft(err, "reading the storage", "bmc.drives"); err != nil {
 		return err
 	}
@@ -380,7 +380,7 @@ func (rd *reading) drives() error {
 		if len(rows) >= maxDrives {
 			break
 		}
-		drives, err := st.Drives()
+		drives, err := safely(st.Drives)
 		if err := rd.soft(err, "reading the drives", "bmc.drives"); err != nil {
 			return err
 		}

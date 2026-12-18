@@ -308,7 +308,7 @@ func (rd *reading) readWatts() error {
 		return nil
 	}
 	if rd.links.EnvironmentMetrics.ID != "" {
-		em, err := rd.chassis.EnvironmentMetrics()
+		em, err := safely(rd.chassis.EnvironmentMetrics)
 		if err := rd.soft(err, "reading EnvironmentMetrics", "bmc.power_watts"); err != nil {
 			return err
 		}
@@ -370,12 +370,12 @@ func (rd *reading) readInlet() error {
 	// it sits.
 	var summary *schemas.TemperatureSummary
 	if rd.chassis != nil && rd.links.ThermalSubsystem.ID != "" {
-		ts, err := rd.chassis.ThermalSubsystem()
+		ts, err := safely(rd.chassis.ThermalSubsystem)
 		if err := rd.soft(err, "reading ThermalSubsystem", "bmc.inlet_temp_c"); err != nil {
 			return err
 		}
 		if ts != nil {
-			tm, err := ts.ThermalMetrics()
+			tm, err := safely(ts.ThermalMetrics)
 			if err := rd.soft(err, "reading ThermalMetrics", "bmc.inlet_temp_c"); err != nil {
 				return err
 			}

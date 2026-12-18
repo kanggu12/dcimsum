@@ -198,7 +198,7 @@ func (rd *reading) state() error {
 	}
 	if rd.chassis == nil {
 		// No link from the system: pick from all chassis.
-		list, err := rd.api.Service.Chassis()
+		list, err := safely(rd.api.Service.Chassis)
 		if err := rd.soft(err, "reading the chassis", "bmc.sensors"); err != nil {
 			return err
 		}
