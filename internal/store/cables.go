@@ -74,8 +74,20 @@ func (s *Store) GetCable(ctx context.Context, q querier, id int64) (*model.Cable
 	return &one[0], err
 }
 
-// fillCables adds both ends of each cable.
+// fillCables adds both ends of each cable, fillChunk cables per query: each cable is a variable
+// of the query, and SQLite takes at most 32766 in one statement, fewer than the cables of a
+// large site that the export and an unpaged list read.
 func fillCables(ctx context.Context, q querier, cables []model.Cable) error {
+	for start := 0; start < len(cables); start += fillChunk {
+		if err := fillSomeCables(ctx, q, cables[start:min(start+fillChunk, len(cables))]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// fillSomeCables is fillCables for at most fillChunk cables.
+func fillSomeCables(ctx context.Context, q querier, cables []model.Cable) error {
 	if len(cables) == 0 {
 		return nil
 	}
