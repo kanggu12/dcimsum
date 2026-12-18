@@ -11,6 +11,7 @@ import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { Combo, Toggle } from "../components/Fields";
 import { Sheet } from "../components/Layer";
 import { formatTime, useT } from "../i18n";
+import { bookkeeping, partsOf, rowsOf, type Row } from "../lib/auditdiff";
 import { olderThan, shownOf } from "../lib/pages";
 
 const LIMIT = 100;
@@ -206,17 +207,8 @@ function Thing({ entry }: { entry: S["AuditEntry"] }) {
   );
 }
 
-// flatten turns a thing into "field: value" pairs, nested objects as "a.port"; lists stay whole,
-// as one value, since a list that changed is read as a whole.
-function flatten(v: unknown, prefix = "", out: Record<string, unknown> = {}): Record<string, unknown> {
-  if (v && typeof v === "object" && !Array.isArray(v)) {
-    for (const [k, x] of Object.entries(v as Record<string, unknown>)) flatten(x, prefix ? `${prefix}.${k}` : k, out);
-  } else if (prefix) out[prefix] = v;
-  return out;
-}
-
-// Fields every row has that change with every save; they are shown only with everything else.
-const bookkeeping = new Set(["version", "updated_at", "created_at"]);
+// Parts shown of an entry of many: a whole hall drawn at once is hundreds of racks.
+const PARTS = 200;
 
 function Entry({ entry: listed, onClose }: { entry: S["AuditEntry"]; onClose: () => void }) {
   const ctx = useT();
@@ -232,17 +224,12 @@ function Entry({ entry: listed, onClose }: { entry: S["AuditEntry"]; onClose: ()
     staleTime: Infinity,
   });
   const entry = full.data ?? listed;
-  const before = flatten(entry.before);
-  const after = flatten(entry.after);
   const has = { before: entry.before != null, after: entry.after != null };
-  const rows = [...new Set([...Object.keys(before), ...Object.keys(after)])].map((k) => ({
-    k,
-    b: before[k],
-    a: after[k],
-    changed: has.before && has.after ? JSON.stringify(before[k]) !== JSON.stringify(after[k]) : true,
-  }));
-  const shown = rows.filter((r) => all || (r.changed && !bookkeeping.has(r.k)));
-  const hidden = rows.length - shown.length;
+  // An entry of many things is told one after another; of one, by its fields.
+  const parts = useMemo(() => partsOf(entry.before, entry.after), [entry]);
+  const rows = useMemo(() => (parts ? parts.flatMap((p) => p.rows) : rowsOf(entry.before, entry.after)), [parts, entry]);
+  const visible = (r: Row) => all || (r.changed && !bookkeeping.has(r.k));
+  const hidden = rows.some((r) => !visible(r)) || !!parts?.some((p) => p.kind !== "changed");
   const href = entry.action.endsWith(".delete") ? undefined : entityHref(entry.entity, entry.entity_id);
   const meta: [string, ReactNode][] = [
     [t("audit.col.when"), formatTime(ctx, entry.at, "long")],
@@ -282,30 +269,59 @@ function Entry({ entry: listed, onClose }: { entry: S["AuditEntry"]; onClose: ()
       {full.data && rows.length > 0 && (
         <section className="mt-5 border-t border-line pt-4">
           <div className="mb-3 flex items-center gap-3">
-            <h2 className="flex-1">{has.before && has.after ? t("audit.changes") : has.after ? t("audit.created_with") : t("audit.deleted_with")}</h2>
-            {(hidden > 0 || all) && <Toggle checked={all} onChange={setAll} label={t("audit.show_all")} />}
+            <h2 className="flex-1">{parts || (has.before && has.after) ? t("audit.changes") : has.after ? t("audit.created_with") : t("audit.deleted_with")}</h2>
+            {(hidden || all) && <Toggle checked={all} onChange={setAll} label={t("audit.show_all")} />}
           </div>
-          <div className="grid grid-cols-[minmax(110px,auto)_1fr_1fr] text-[13px]">
-            <div className="border-b border-line pb-1.5 text-ink-3">{t("audit.col.field")}</div>
-            <div className="border-b border-line pb-1.5 text-ink-3">{has.before ? t("audit.before") : ""}</div>
-            <div className="border-b border-line pb-1.5 text-ink-3">{has.after ? t("audit.after") : ""}</div>
-            {shown.map((r) => (
-              <div key={r.k} className="contents">
-                <div className={`flex items-start gap-2 border-b border-line py-1.5 pr-3 ${r.changed ? "font-medium" : "text-ink-3"}`}>
-                  {has.before && has.after && <span className={`dot mt-1.5 ${r.changed && !bookkeeping.has(r.k) ? "dot-warn" : "opacity-0"}`} />}
-                  <span className="mono break-all">{r.k}</span>
-                </div>
-                <div className={`border-b border-line py-1.5 pr-3 ${has.after && r.changed ? "text-ink-3 line-through decoration-[var(--line-2)]" : r.changed ? "" : "text-ink-3"}`}>
-                  {has.before && <Value v={r.b} />}
-                </div>
-                <div className={`border-b border-line py-1.5 ${r.changed ? "" : "text-ink-3"}`}>{has.after && <Value v={r.a} />}</div>
-              </div>
-            ))}
-          </div>
-          {shown.length === 0 && <p className="mt-3 text-ink-3">{t("audit.no_field_changes")}</p>}
+          {parts ? (
+            <div className="flex flex-col gap-5">
+              {parts.slice(0, PARTS).map((p, n) => {
+                const fields = p.rows.filter(visible);
+                return (
+                  <div key={n}>
+                    <h3 className="flex items-baseline gap-2.5">
+                      <span className="mono min-w-0 truncate">{word(`plan.obj.${p.name}`, p.name)}</span>
+                      {p.kind !== "changed" && <span className={`tag ${p.kind === "gone" ? "tag-bad" : ""}`}>{t(p.kind === "new" ? "audit.part.new" : "audit.part.gone")}</span>}
+                    </h3>
+                    {/* A thing made or deleted is told by its name; its fields wait for the switch. */}
+                    {(p.kind === "changed" || all) && fields.length > 0 && <Fields rows={fields} before={p.kind !== "new"} after={p.kind !== "gone"} />}
+                  </div>
+                );
+              })}
+              {parts.length > PARTS && <p className="text-ink-2">{t("audit.part.more", { n: parts.length - PARTS })}</p>}
+            </div>
+          ) : (
+            <>
+              <Fields rows={rows.filter(visible)} before={has.before} after={has.after} />
+              {!rows.some(visible) && <p className="mt-3 text-ink-3">{t("audit.no_field_changes")}</p>}
+            </>
+          )}
         </section>
       )}
     </Sheet>
+  );
+}
+
+// Fields is a thing's fields with their values before and after side by side.
+function Fields({ rows, before, after }: { rows: Row[]; before: boolean; after: boolean }) {
+  const { t } = useT();
+  return (
+    <div className="grid grid-cols-[minmax(110px,auto)_1fr_1fr] text-[13px]">
+      <div className="border-b border-line pb-1.5 text-ink-3">{t("audit.col.field")}</div>
+      <div className="border-b border-line pb-1.5 text-ink-3">{before ? t("audit.before") : ""}</div>
+      <div className="border-b border-line pb-1.5 text-ink-3">{after ? t("audit.after") : ""}</div>
+      {rows.map((r) => (
+        <div key={r.k} className="contents">
+          <div className={`flex items-start gap-2 border-b border-line py-1.5 pr-3 ${r.changed ? "font-medium" : "text-ink-3"}`}>
+            {before && after && <span className={`dot mt-1.5 ${r.changed && !bookkeeping.has(r.k) ? "dot-warn" : "opacity-0"}`} />}
+            <span className="mono break-all">{r.k}</span>
+          </div>
+          <div className={`border-b border-line py-1.5 pr-3 ${after && r.changed ? "text-ink-3 line-through decoration-[var(--line-2)]" : r.changed ? "" : "text-ink-3"}`}>
+            {before && <Value v={r.b} />}
+          </div>
+          <div className={`border-b border-line py-1.5 ${r.changed ? "" : "text-ink-3"}`}>{after && <Value v={r.a} />}</div>
+        </div>
+      ))}
+    </div>
   );
 }
 
