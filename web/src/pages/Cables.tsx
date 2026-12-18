@@ -13,6 +13,7 @@ import { Combo, Field, useDebounced } from "../components/Fields";
 import { can } from "../components/Header";
 import { Confirm, useToast } from "../components/Layer";
 import { useT } from "../i18n";
+import { nearestName } from "../lib/colour";
 
 const kinds = ["copper", "fiber", "dac", "aoc", "infiniband", "power", "other"] as const;
 const statuses = ["connected", "planned", "decommissioning"] as const;
@@ -218,13 +219,16 @@ function End({ end, differs }: { end: S["CableEnd"]; differs?: string }) {
 }
 
 // Swatch is a cable's colour as written on record, with a chip of it when it is a colour the
-// browser knows; a word it does not know shows the word alone.
+// browser knows; a word it does not know shows the word alone. A code ("#2f6fb3") reads as the
+// name of the colour nearest it, the code itself on hover.
 function Swatch({ color }: { color: string }) {
+  const { t } = useT();
   const known = typeof CSS !== "undefined" && CSS.supports("color", color);
+  const near = nearestName(color);
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="inline-flex items-center gap-2" title={near ? color : undefined}>
       {known && <span className="h-2.5 w-2.5 flex-none rounded-xs border border-line-2" style={{ background: color }} />}
-      <span className="text-ink-2">{color}</span>
+      <span className="text-ink-2">{near ? t(`cables.colour.${near}`) : color}</span>
     </span>
   );
 }
