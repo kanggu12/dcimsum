@@ -26,7 +26,8 @@ const changedFirst = <T extends Key>(items: T[]) =>
   );
 
 export function Keys({ me, hostKeys, pins }: { me: S["Me"]; hostKeys: ListQ<S["HostKey"]>; pins: ListQ<S["TLSPin"]> }) {
-  const { t } = useT();
+  const ctx = useT();
+  const { t } = ctx;
   const toast = useToast();
   const qc = useQueryClient();
   const [act, setAct] = useState<Act | null>(null);
@@ -58,7 +59,18 @@ export function Keys({ me, hostKeys, pins }: { me: S["Me"]; hostKeys: ListQ<S["H
       {act && (
         <Confirm
           title={t(`access.keys.${act.what}.title`, { where: where(act.key) })}
-          body={t(`access.keys.${act.what}.body.${act.kind}`)}
+          body={
+            act.what === "accept" && act.key.offered_fingerprint ? (
+              // The two fingerprints in full, where the choice is made: cut to the width in the
+              // table, they could not be compared with what the device's console shows.
+              <>
+                <p>{t(`access.keys.accept.body.${act.kind}`)}</p>
+                <FingerprintPair trusted={act.key.fingerprint} offered={act.key.offered_fingerprint} when={ago(ctx, act.key.offered_at)} className="mt-4" />
+              </>
+            ) : (
+              t(`access.keys.${act.what}.body.${act.kind}`)
+            )
+          }
           action={t(`access.keys.${act.what}`)}
           danger={act.what === "forget"}
           onClose={() => setAct(null)}
@@ -154,12 +166,7 @@ function KeyTable({
                         {/* A changed key shows the trusted one and, under it, the one offered now; the
                             labels share one column so the two fingerprints start together. */}
                         {changed && k.offered_fingerprint ? (
-                          <div className="grid grid-cols-[auto_minmax(0,360px)] items-baseline gap-x-3 py-1.5">
-                            <span className="text-xs text-ink-3">{t("access.fp.trusted")}</span>
-                            <Fingerprint value={k.fingerprint} />
-                            <span className="text-xs text-ink-3">{t("access.fp.offered", { when: ago(ctx, k.offered_at) })}</span>
-                            <Fingerprint value={k.offered_fingerprint} tone="text-warn" />
-                          </div>
+                          <FingerprintPair trusted={k.fingerprint} offered={k.offered_fingerprint} when={ago(ctx, k.offered_at)} className="py-1.5" />
                         ) : (
                           <Fingerprint value={k.fingerprint} />
                         )}
@@ -198,10 +205,25 @@ function KeyTable({
   );
 }
 
-// Fingerprint is a key's fingerprint in mono, cut to the width with the whole of it on hover.
-function Fingerprint({ value, tone = "" }: { value: string; tone?: string }) {
+// FingerprintPair is a changed key's trusted fingerprint over the one offered now, each whole
+// (12 px, broken anywhere), to be compared before the new one is trusted. The labels share one
+// column so the two fingerprints start together.
+function FingerprintPair({ trusted, offered, when, className = "" }: { trusted: string; offered: string; when: string; className?: string }) {
+  const { t } = useT();
   return (
-    <span className={`mono block max-w-[360px] truncate ${tone}`} title={value}>
+    <div className={`grid grid-cols-[auto_minmax(0,400px)] items-baseline gap-x-3 gap-y-1 ${className}`}>
+      <span className="text-xs text-ink-3">{t("access.fp.trusted")}</span>
+      <span className="mono text-xs break-all whitespace-normal">{trusted}</span>
+      <span className="text-xs text-ink-3">{t("access.fp.offered", { when })}</span>
+      <span className="mono text-xs break-all whitespace-normal text-warn">{offered}</span>
+    </div>
+  );
+}
+
+// Fingerprint is a key's fingerprint in mono, cut to the width with the whole of it on hover.
+function Fingerprint({ value }: { value: string }) {
+  return (
+    <span className="mono block max-w-[360px] truncate" title={value}>
       {value}
     </span>
   );
