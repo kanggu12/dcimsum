@@ -52,8 +52,26 @@ export default function Rack({ me }: { me: S["Me"] }) {
   const fit = useMemo(() => fitRack(rack?.height_u ?? 42, devices), [rack?.height_u, devices]);
   const byId = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices]);
 
+  // The device form a person is typing in stays when the rack goes away meanwhile: the error
+  // takes the page's place, the form keeps its place by its key, and the rack field says the
+  // rack is not there when it is saved.
+  const addForm = adding && (
+    <DeviceForm
+      key="add"
+      initial={{ rack_id: id, position_u: adding.u, face: adding.face, height_u: 1 }}
+      onClose={() => setAdding(null)}
+      onSaved={() => qc.invalidateQueries({ queryKey: ["rack", id] })}
+    />
+  );
   if (!(id > 0)) return <ErrorNote error={notThere} />;
-  if (rackQ.error) return <ErrorNote error={rackQ.error} retry={() => rackQ.refetch()} />;
+  if (rackQ.error) {
+    return (
+      <>
+        <ErrorNote key="error" error={rackQ.error} retry={() => rackQ.refetch()} />
+        {addForm}
+      </>
+    );
+  }
   if (!rack) return null;
 
   // Moving a device is a change of the device: the whole device is sent, at the version shown.
@@ -213,13 +231,7 @@ export default function Rack({ me }: { me: S["Me"] }) {
         </aside>
       </div>
 
-      {adding && (
-        <DeviceForm
-          initial={{ rack_id: rack.id, position_u: adding.u, face: adding.face, height_u: 1 }}
-          onClose={() => setAdding(null)}
-          onSaved={() => qc.invalidateQueries({ queryKey: ["rack", id] })}
-        />
-      )}
+      {addForm}
       {editing && <RackForm me={me} rack={rack} onClose={() => setEditing(false)} onDeleted={() => nav(`/plan/${rack.room_id}`)} />}
     </>
   );
