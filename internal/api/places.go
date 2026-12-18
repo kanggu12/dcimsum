@@ -143,7 +143,8 @@ func (s *Server) registerLayout(api huma.API) {
 					if err != nil {
 						return nil, err
 					}
-					before, after = append(before, b), append(after, a)
+					cb, ca := changedFields(b, a)
+					before, after = append(before, cb), append(after, ca)
 				}
 				if len(conflicts) > 0 {
 					p := problem(http.StatusConflict, "version_conflict", "Someone else changed some of these in the meantime. Nothing was saved.")

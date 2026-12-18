@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -72,6 +73,47 @@ func jsonOf(v any) model.RawJSON {
 		return nil
 	}
 	return b
+}
+
+// changedFields is a thing before and after with only the fields that differ, for an entry of
+// the audit log about many things at once (a bulk edit, a save of a plan). Every field of each
+// thing twice made the entry of a bulk edit of 5000 devices 12 MB, and the log read it whole.
+// The fields that say which thing it is stay in both; updated_at is left out, as the entry has
+// its own time.
+func changedFields(before, after any) (map[string]json.RawMessage, map[string]json.RawMessage) {
+	b, a := fieldsOf(before), fieldsOf(after)
+	ob, oa := map[string]json.RawMessage{}, map[string]json.RawMessage{}
+	for k, v := range a {
+		if k == "updated_at" {
+			continue
+		}
+		w, had := b[k]
+		if names[k] || !had || !bytes.Equal(v, w) {
+			oa[k] = v
+			if had {
+				ob[k] = w
+			}
+		}
+	}
+	// A field the thing no longer has is a change too.
+	for k, w := range b {
+		if _, ok := a[k]; !ok && k != "updated_at" {
+			ob[k] = w
+		}
+	}
+	return ob, oa
+}
+
+// names are the fields that say which thing an entry of many things is about.
+var names = map[string]bool{"id": true, "name": true, "label": true, "kind": true}
+
+// fieldsOf is v as its JSON fields, each as the API writes it.
+func fieldsOf(v any) map[string]json.RawMessage {
+	out := map[string]json.RawMessage{}
+	if b, err := json.Marshal(v); err == nil {
+		json.Unmarshal(b, &out)
+	}
+	return out
 }
 
 // IDInput is a thing's id in the path.

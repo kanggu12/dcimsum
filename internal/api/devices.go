@@ -334,7 +334,8 @@ func (s *Server) registerReach(api huma.API) {
 				if err != nil {
 					return nil, err
 				}
-				before, after = append(before, b), append(after, a)
+				cb, ca := changedFields(b, a)
+				before, after = append(before, cb), append(after, ca)
 				out.Body.Items = append(out.Body.Items, *a)
 			}
 			if len(conflicts) > 0 {
@@ -469,12 +470,13 @@ func (s *Server) registerBulk(api huma.API) {
 					// check the real run would.
 					return errDry
 				}
-				// Each device as it was and as it is, as the save of a plan records its moves: which
-				// devices changed, and from what, is told by the entry alone.
+				// What changed on each device, from what to what, as the save of a plan records its
+				// moves: which devices changed, and how, is told by the entry alone.
 				var before, after []any
 				var changed []model.Device
 				for _, r := range out.Body.Items {
-					before, after, changed = append(before, r.Before), append(after, r.After), append(changed, r.After)
+					b, a := changedFields(r.Before, r.After)
+					before, after, changed = append(before, b), append(after, a), append(changed, r.After)
 				}
 				return s.audit(ctx, tx, &edit{Action: "bulk", Entity: "device", Summary: deviceNames(changed), Before: before, After: after})
 			})
