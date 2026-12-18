@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -27,8 +28,9 @@ var errLocked = errors.New("the lock is held")
 var holdWait = 30 * time.Second
 
 // holdDataFolder takes the data folder for a server, alone, for as long as it runs; the function
-// it returns lets go. It waits a while when another has it, and says so.
-func holdDataFolder(dir string, log *slog.Logger) (func(), error) {
+// it returns lets go. It waits a while when another has it, and says so; being told to stop ends
+// the wait.
+func holdDataFolder(ctx context.Context, dir string, log *slog.Logger) (func(), error) {
 	f, err := openLock(dir)
 	if err != nil {
 		return nil, err
@@ -50,7 +52,12 @@ func holdDataFolder(dir string, log *slog.Logger) (func(), error) {
 			log.Info("waiting for another dcimsum to let go of the data folder", "data", dir)
 			said = true
 		}
-		time.Sleep(100 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			f.Close()
+			return nil, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
 }
 

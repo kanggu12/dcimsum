@@ -60,7 +60,14 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	// The server has the folder alone while it runs: a second one on it would mark the jobs of
 	// this one interrupted and collect from every device twice, and a command that must not run
 	// beside it (forget-secrets, which may change the key the server has loaded) can tell.
-	release, err := holdDataFolder(c.Data, log)
+	release, err := holdDataFolder(ctx, c.Data, log)
+	if ctx.Err() != nil {
+		// Told to stop while it waited: an end as any other, not a failure.
+		if err == nil {
+			release()
+		}
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -71,7 +78,9 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	}
 	defer st.Close()
 	keyPath := filepath.Join(c.Data, keyFile)
-	_, statErr := os.Stat(keyPath)
+	// An empty file holds no key, and vault.Load writes one in its place as when there is none.
+	had, statErr := os.Stat(keyPath)
+	newKey := c.SecretKey == "" && (statErr != nil || had.Size() == 0)
 	v, err := vault.Load(keyPath, c.SecretKey)
 	if err != nil {
 		return err
@@ -81,9 +90,9 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 		where = "DCIMSUM_SECRET_KEY"
 	}
 	if err := CheckKey(ctx, st, v, where); err != nil {
-		if c.SecretKey == "" && statErr != nil {
-			// The key was made just now and is not the database's: it goes again, so that the
-			// folder is as it was and the old key can be put back in its place.
+		if newKey {
+			// The key was made just now and is not the database's: it goes again, so that nobody
+			// takes it for the old one, which can be put back in its place.
 			os.Remove(keyPath)
 		}
 		return err
@@ -107,6 +116,12 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	}
 	// Closed again by the server below; here for the ways out before it serves.
 	defer ln.Close()
+	// Read before anything is stored with the clock as it is now: jobs.New ends the runs that a
+	// crash cut off, at the present time, and the clean-up of old history counts from this.
+	last, err := st.LastActivity(ctx)
+	if err != nil {
+		return err
+	}
 	ev := events.New()
 	jm, err := jobs.New(ctx, st, ev, log)
 	if err != nil {
@@ -148,7 +163,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 		fmt.Fprintf(out, "\nSet up dcimsum by opening:\n\n    %s/setup?code=%s\n\nThe code is also in %s.\n\n",
 			addr, code, filepath.Join(c.Data, setupCodeFile))
 	}
-	go maintain(ctx, st, sc, log)
+	go maintain(ctx, st, sc, last, log)
 	errc := make(chan error, 1)
 	go func() {
 		if c.TLSCert != "" {
@@ -222,8 +237,9 @@ func setupCode(ctx context.Context, st *store.Store, data string) (string, error
 }
 
 // maintain does the housekeeping: expired sessions every hour, old history once a day by the
-// retention settings.
-func maintain(ctx context.Context, st *store.Store, sc *settings.Cache, log *slog.Logger) {
+// retention settings. last is when something was last stored before this start.
+func maintain(ctx context.Context, st *store.Store, sc *settings.Cache, last time.Time, log *slog.Logger) {
+	started := time.Now()
 	hourly := time.NewTicker(time.Hour)
 	defer hourly.Stop()
 	lastPrune := time.Time{}
@@ -233,11 +249,13 @@ func maintain(ctx context.Context, st *store.Store, sc *settings.Cache, log *slo
 		}
 		if time.Since(lastPrune) > 24*time.Hour {
 			lastPrune = time.Now()
-			// Counted back from the last thing that was stored when that is long ago: a server
-			// started with its clock years ahead would delete all of its history at once.
+			// Counted back from now, but from no later than a day after the last thing stored
+			// before this start and the time the server has run since (time.Since does not follow
+			// the clock when that is set): a server with its clock years ahead would delete all of
+			// its history, at its start or a day later.
 			from := time.Now()
-			if last, err := st.LastActivity(ctx); err == nil && !last.IsZero() && last.Add(24*time.Hour).Before(from) {
-				from = last.Add(24 * time.Hour)
+			if limit := last.Add(24*time.Hour + time.Since(started)); !last.IsZero() && limit.Before(from) {
+				from = limit
 			}
 			days := func(key string, def int) model.Millis {
 				return model.Millis(from.Add(-time.Duration(sc.Int(key, def)) * 24 * time.Hour).UnixMilli())

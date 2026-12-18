@@ -22,11 +22,11 @@ func TestDataFolderLock(t *testing.T) {
 	defer func() { holdWait = wait }()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	dir := t.TempDir()
-	one, err := holdDataFolder(dir, log)
+	one, err := holdDataFolder(context.Background(), dir, log)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := holdDataFolder(dir, log); err == nil || !strings.Contains(err.Error(), "another dcimsum is using the data folder") {
+	if _, err := holdDataFolder(context.Background(), dir, log); err == nil || !strings.Contains(err.Error(), "another dcimsum is using the data folder") {
 		t.Fatalf("a second server beside the first: %v", err)
 	}
 	if _, err := LockDataFolder(dir); !errors.Is(err, ErrServerRunning) {
@@ -38,7 +38,7 @@ func TestDataFolderLock(t *testing.T) {
 		time.Sleep(300 * time.Millisecond)
 		one()
 	}()
-	two, err := holdDataFolder(dir, log)
+	two, err := holdDataFolder(context.Background(), dir, log)
 	if err != nil {
 		t.Fatalf("after the first let go: %v", err)
 	}
@@ -48,7 +48,7 @@ func TestDataFolderLock(t *testing.T) {
 		t.Fatalf("taken alone with no server: %v", err)
 	}
 	holdWait = 300 * time.Millisecond
-	if _, err := holdDataFolder(dir, log); err == nil {
+	if _, err := holdDataFolder(context.Background(), dir, log); err == nil {
 		t.Fatal("a server started beside a command that has the folder alone")
 	}
 	alone()
@@ -72,5 +72,25 @@ func TestPortBeforeWriting(t *testing.T) {
 	// The setup code is the first thing a new folder gets after the database and the key.
 	if m, _ := filepath.Glob(filepath.Join(dir, "setup-code")); len(m) != 0 {
 		t.Fatal("the folder was written to before the port was this server's")
+	}
+}
+
+// A server told to stop while it waits for the data folder stops then, not when the wait is over.
+func TestStopWhileWaiting(t *testing.T) {
+	dir := t.TempDir()
+	log := slog.New(slog.DiscardHandler)
+	release, err := holdDataFolder(context.Background(), dir, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if err := Run(ctx, &config.Config{Data: dir, Listen: "127.0.0.1:0", NoCollect: true}, log, io.Discard); err != nil {
+		t.Fatalf("being told to stop is no failure: %v", err)
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("it took %v to stop", took)
 	}
 }

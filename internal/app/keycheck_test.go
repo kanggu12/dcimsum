@@ -120,3 +120,23 @@ func TestRunRefusesAnotherKey(t *testing.T) {
 		t.Fatalf("the new key was left in the data folder: %v", err)
 	}
 }
+
+// An empty key file beside a database sealed with another key: the key written in its place is
+// not left there to be taken for the old one.
+func TestEmptyKeyFileIsNotFilled(t *testing.T) {
+	dir := t.TempDir()
+	key := filepath.Join(dir, "secret.key")
+	withSecret(t, dir, key)
+	if err := os.WriteFile(key, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	err := Run(ctx, &config.Config{Data: dir, Listen: "127.0.0.1:0", NoCollect: true}, slog.New(slog.DiscardHandler), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "secret.key") {
+		t.Fatalf("started with a new key: %v", err)
+	}
+	if b, err := os.ReadFile(key); err == nil && len(b) > 0 {
+		t.Fatalf("a key that is not the database's was left: %d bytes", len(b))
+	}
+}
