@@ -1,6 +1,6 @@
 // Pages opened from an address: a page past the end of the list, ids that are not there or are
 // not ids at all, and the list's search after the menu link. The job list a page at a time and
-// its links.
+// its links, and a head button that is there only once its list is read.
 import { DatabaseSync } from "node:sqlite";
 import { device, place, sleep, waitFor } from "./lib.mjs";
 
@@ -89,5 +89,23 @@ export default async function (t) {
     await sleep(300);
     const h1 = await page.evaluate(() => history.length);
     await t.check("jobs: opening a job by its link adds one entry to the history", h1 - h0 === 1, `history ${h0} -> ${h1}`);
+  });
+
+  // With no credential yet the empty list has the one button to add one; the head's is not
+  // shown while the list is still on its way and then taken away.
+  await t.step("access head button", async () => {
+    const { page: p } = await t.open("admin", "/");
+    await p.locator("main h1").first().waitFor();
+    await p.route("**/api/v1/credentials", async (route) => {
+      await sleep(1500);
+      await route.continue();
+    });
+    await p.goto(t.base + "/access/credentials");
+    await p.getByRole("heading", { name: "Access" }).waitFor();
+    await sleep(300);
+    const loading = await p.getByRole("button", { name: "Add credential" }).count();
+    await sleep(2000);
+    const loaded = await p.getByRole("button", { name: "Add credential" }).count();
+    await t.check("access: the head's add button is not shown while the list is read", loading === 0 && loaded === 1, `while reading ${loading}, after ${loaded}`);
   });
 }
