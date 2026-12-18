@@ -79,6 +79,22 @@ jobs:
       - name: scripts/sshtest.sh
         run: sh scripts/sshtest.sh
 
+  flows:
+    name: flows in a real browser
+    runs-on: ubuntu-latest
+    # About a minute and a half of checks, and the pulls of the Node, Go and Playwright images.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Both scripts work in throwaway containers: the pages are built in one, the binary in a
+      # second, and the browser and its checks run in a third (test/ui/flows).
+      - name: scripts/web.sh build
+        run: sh scripts/web.sh build
+      - name: scripts/flows.sh
+        run: sh scripts/flows.sh "$RUNNER_TEMP/flows"
+
   docs:
     name: third-party notices
     runs-on: ubuntu-latest
