@@ -1,51 +1,76 @@
 package app
 
 import (
+	"context"
 	"errors"
-	"os"
+	"io"
+	"log/slog"
+	"net"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/kanggu12/dcimsum/internal/config"
 )
 
-// Servers share the data folder; a command that takes it alone is kept out while one holds
-// it, and keeps a starting server out while it works.
+// One holder has the data folder at a time: a second server is refused and told why, a command
+// that takes it alone is kept out while a server runs, and each gets it once it is let go.
 func TestDataFolderLock(t *testing.T) {
+	wait := holdWait
+	holdWait = 300 * time.Millisecond
+	defer func() { holdWait = wait }()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	dir := t.TempDir()
-	one, err := holdDataFolder(dir)
+	one, err := holdDataFolder(dir, log)
 	if err != nil {
 		t.Fatal(err)
 	}
-	two, err := holdDataFolder(dir)
+	if _, err := holdDataFolder(dir, log); err == nil || !strings.Contains(err.Error(), "another dcimsum is using the data folder") {
+		t.Fatalf("a second server beside the first: %v", err)
+	}
+	if _, err := LockDataFolder(dir); !errors.Is(err, ErrServerRunning) {
+		t.Fatalf("taken alone beside a server: %v", err)
+	}
+	// A server that takes another's place waits for it to let go.
+	holdWait = 10 * time.Second
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		one()
+	}()
+	two, err := holdDataFolder(dir, log)
 	if err != nil {
-		t.Fatalf("a second server's hold: %v", err)
-	}
-	if _, err := LockDataFolder(dir); !errors.Is(err, ErrServerRunning) {
-		t.Fatalf("taken alone beside two servers: %v", err)
-	}
-	one()
-	if _, err := LockDataFolder(dir); !errors.Is(err, ErrServerRunning) {
-		t.Fatalf("taken alone beside one server: %v", err)
+		t.Fatalf("after the first let go: %v", err)
 	}
 	two()
 	alone, err := LockDataFolder(dir)
 	if err != nil {
 		t.Fatalf("taken alone with no server: %v", err)
 	}
-	if err := tryLock(mustOpen(t, dir), false); !errors.Is(err, errLocked) {
-		t.Fatalf("a server's hold beside a command: %v", err)
+	holdWait = 300 * time.Millisecond
+	if _, err := holdDataFolder(dir, log); err == nil {
+		t.Fatal("a server started beside a command that has the folder alone")
 	}
 	alone()
-	if err := tryLock(mustOpen(t, dir), false); err != nil {
-		t.Fatalf("a server's hold after the command: %v", err)
-	}
 }
 
-// mustOpen opens the lock file, closed at the end of the test.
-func mustOpen(t *testing.T, dir string) *os.File {
-	t.Helper()
-	f, err := openLock(dir)
+// A server that cannot have its port ends without writing: the jobs of the data folder stay as
+// they were.
+func TestPortBeforeWriting(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { f.Close() })
-	return f
+	defer ln.Close()
+	dir := filepath.Join(t.TempDir(), "data")
+	var said strings.Builder
+	log := slog.New(slog.NewTextHandler(&said, nil))
+	err = Run(context.Background(), &config.Config{Data: dir, Listen: ln.Addr().String()}, log, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "listening on") {
+		t.Fatalf("the port is taken: %v", err)
+	}
+	// The setup code is the first thing a new folder gets after the database and the key.
+	if m, _ := filepath.Glob(filepath.Join(dir, "setup-code")); len(m) != 0 {
+		t.Fatal("the folder was written to before the port was this server's")
+	}
 }

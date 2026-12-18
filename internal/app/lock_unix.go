@@ -8,15 +8,10 @@ import (
 	"syscall"
 )
 
-// tryLock takes a lock on f without waiting: alone keeps everyone else out, otherwise it keeps
-// out only those who want it alone. flock locks belong to the open file, so two opens in one
+// tryLock takes the lock on f, alone, without waiting. flock locks belong to the open file, so two opens in one
 // process keep each other out as two processes do.
-func tryLock(f *os.File, alone bool) error {
-	how := syscall.LOCK_SH
-	if alone {
-		how = syscall.LOCK_EX
-	}
-	err := syscall.Flock(int(f.Fd()), how|syscall.LOCK_NB)
+func tryLock(f *os.File) error {
+	err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 	if errors.Is(err, syscall.EWOULDBLOCK) {
 		return errLocked
 	}

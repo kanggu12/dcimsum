@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"crypto/tls"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -56,9 +57,10 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	if err := makeDataFolder(c.Data); err != nil {
 		return fmt.Errorf("making the data folder: %w", err)
 	}
-	// The server holds the folder while it runs, so that a command that must not run beside
-	// it (forget-secrets, which may change the key the server has loaded) can tell.
-	release, err := holdDataFolder(c.Data)
+	// The server has the folder alone while it runs: a second one on it would mark the jobs of
+	// this one interrupted and collect from every device twice, and a command that must not run
+	// beside it (forget-secrets, which may change the key the server has loaded) can tell.
+	release, err := holdDataFolder(c.Data, log)
 	if err != nil {
 		return err
 	}
@@ -90,6 +92,21 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	if err != nil {
 		return err
 	}
+	// Read here to be told apart: served with a certificate that is not there, the server said it
+	// had started and ended without a word about the file.
+	if c.TLSCert != "" {
+		if _, err := tls.LoadX509KeyPair(c.TLSCert, c.TLSKey); err != nil {
+			return fmt.Errorf("reading the certificate: %w", err)
+		}
+	}
+	// The port comes before anything that writes: a server that cannot have it ends without
+	// having changed what is stored.
+	ln, err := net.Listen("tcp", c.Listen)
+	if err != nil {
+		return fmt.Errorf("listening on %s: %w", c.Listen, err)
+	}
+	// Closed again by the server below; here for the ways out before it serves.
+	defer ln.Close()
 	ev := events.New()
 	jm, err := jobs.New(ctx, st, ev, log)
 	if err != nil {
@@ -98,10 +115,6 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	code, err := setupCode(ctx, st, c.Data)
 	if err != nil {
 		return err
-	}
-	ln, err := net.Listen("tcp", c.Listen)
-	if err != nil {
-		return fmt.Errorf("listening on %s: %w", c.Listen, err)
 	}
 	apiCfg := api.Config{
 		Version: version.String(), PublicURL: c.PublicURL, TrustedProxies: c.TrustedProxies, SetupCode: code,
@@ -220,8 +233,14 @@ func maintain(ctx context.Context, st *store.Store, sc *settings.Cache, log *slo
 		}
 		if time.Since(lastPrune) > 24*time.Hour {
 			lastPrune = time.Now()
+			// Counted back from the last thing that was stored when that is long ago: a server
+			// started with its clock years ahead would delete all of its history at once.
+			from := time.Now()
+			if last, err := st.LastActivity(ctx); err == nil && !last.IsZero() && last.Add(24*time.Hour).Before(from) {
+				from = last.Add(24 * time.Hour)
+			}
 			days := func(key string, def int) model.Millis {
-				return model.Millis(time.Now().Add(-time.Duration(sc.Int(key, def)) * 24 * time.Hour).UnixMilli())
+				return model.Millis(from.Add(-time.Duration(sc.Int(key, def)) * 24 * time.Hour).UnixMilli())
 			}
 			err := st.Write(ctx, func(tx *sql.Tx) error {
 				return st.Prune(ctx, tx, days("retention.fact_changes_days", 365), days("retention.runs_days", 90), days("retention.audit_days", 730))

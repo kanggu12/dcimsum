@@ -65,14 +65,17 @@ func Load(path, env string) (*Vault, error) {
 // there but not a key is an error, never replaced: replacing it would lose every secret.
 func readOrMake(path string) ([]byte, error) {
 	b, err := os.ReadFile(path)
-	if err == nil {
+	// An empty file is no key: it is what a start that was cut off, or that met a full disk, left
+	// behind in versions that wrote the key in place. There is nothing in it to lose, and refusing
+	// it kept such an installation from ever starting again.
+	if err == nil && len(b) > 0 {
 		k, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(b)))
 		if err != nil || len(k) != 32 {
 			return nil, fmt.Errorf("%s is not a dcimsum secret key (32 bytes of base64)", path)
 		}
 		return k, nil
 	}
-	if !errors.Is(err, os.ErrNotExist) {
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 	k := make([]byte, 32)
@@ -82,17 +85,20 @@ func readOrMake(path string) ([]byte, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
-	// O_EXCL: if two processes start at once, the second reads the first one's key instead of
-	// writing its own over it.
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if errors.Is(err, os.ErrExist) {
-		return readOrMake(path)
-	}
+	// Written beside its place and moved there when it is whole and on the disk. Only one process
+	// makes it: whoever calls this holds the data folder alone.
+	f, err := os.CreateTemp(filepath.Dir(path), ".secret-*.key")
 	if err != nil {
 		return nil, err
 	}
+	// Gone after the move; on a failure before it, nothing half written stays.
+	defer os.Remove(f.Name())
+	// CreateTemp makes the file for this user only (0600), which the move keeps.
 	_, werr := f.WriteString(base64.StdEncoding.EncodeToString(k) + "\n")
 	if err := errors.Join(werr, f.Sync(), f.Close()); err != nil {
+		return nil, fmt.Errorf("writing a new secret key: %w", err)
+	}
+	if err := os.Rename(f.Name(), path); err != nil {
 		return nil, err
 	}
 	return k, nil

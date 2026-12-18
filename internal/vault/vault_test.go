@@ -102,3 +102,32 @@ func TestSecretRoundTrip(t *testing.T) {
 		t.Fatalf("an empty secret: %+v, %v", got, err)
 	}
 }
+
+// An empty key file is what a first start left that was cut off while writing it: the next start
+// makes the key, whole, and leaves nothing else in the folder.
+func TestEmptyKeyFileIsMadeAnew(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "secret.key")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	v, err := Load(path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := v.Seal(1, []byte("pw"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The key that was made is the one that is kept.
+	again, err := Load(path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := again.Open(1, sealed); err != nil || string(got) != "pw" {
+		t.Fatalf("%q %v", got, err)
+	}
+	if left, _ := os.ReadDir(dir); len(left) != 1 {
+		t.Fatalf("left in the folder: %v", left)
+	}
+}
