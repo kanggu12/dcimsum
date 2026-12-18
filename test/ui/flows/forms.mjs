@@ -142,7 +142,13 @@ export default async function (t) {
   await t.step("device page: back while deleting", async () => {
     const d = await api.post("/devices", device("slow-delete"));
     const { page } = await t.open("admin", "/cables");
-    await page.goto(`${t.base}/devices/${d.id}`);
+    // The device page is opened from the app's search, so that Back stays in the app.
+    await page.getByRole("heading", { name: "Cables" }).waitFor();
+    await page.locator("body").click({ position: { x: 5, y: 300 } });
+    await page.keyboard.press("/");
+    await page.getByRole("textbox", { name: "Find a device" }).fill("slow-delete");
+    await page.getByRole("option", { name: /slow-delete/ }).click();
+    await page.waitForURL(new RegExp(`/devices/${d.id}$`));
     await page.getByRole("button", { name: "Delete" }).click();
     await page.route(/\/api\/v1\/devices\/\d+(\?.*)?$/, async (route) => {
       if (route.request().method() === "DELETE") await sleep(1500);
@@ -159,10 +165,13 @@ export default async function (t) {
     await t.check("device page: an answer after going back does not move the page", page.url().endsWith("/cables"), page.url());
   });
 
-  // A form with changes asks before a link or the back button takes the page away.
+  // A form with changes asks before a link or the back button takes the page away. The list is
+  // opened by the app's own link, so that Back stays in the app (a back across two loads of the
+  // page is the browser's, which no page can hold).
   await t.step("device form: leaving by a link or back", async () => {
     const { page } = await t.open("admin", "/cables");
-    await page.goto(`${t.base}/devices`);
+    await page.locator("header").getByRole("link", { name: "Devices" }).click();
+    await page.getByRole("heading", { name: "Devices" }).waitFor();
     await page.getByRole("button", { name: "Add device" }).first().click();
     await sheetOf(page).getByLabel("Name", { exact: true }).fill("typed-not-saved");
     await page.locator("header").getByRole("link", { name: "Cables" }).click();
