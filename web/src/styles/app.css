@@ -1,9 +1,12 @@
-/* dcimsum's look. Flat: surfaces are one neutral colour each with a hairline edge, no gradients,
-   bevels or sunken fields. The only depth is the frosted glass of what floats (the bar, menus,
-   sheets, toasts); what is read is opaque. Corners are 2px. Colour means something: a status, a
-   measure, a painted rack. The main action is ink. The one bold thing is the rack: wherever a
-   rack is drawn it is a flat graphite cabinet, in the light theme too. The brand is the mark's
-   bamboo steamer: its straw is in the mark, the name and under the current page, nowhere else. */
+/* dcimsum's look: soft and friendly, like the steamer basket in its mark. Surfaces are flat, one
+   neutral colour each, with round corners that grow with the size of what they round: a tag or
+   a button is a pill, a field 10px, a panel 16px, a dialog 20px. No gradients, bevels or deep
+   shadows: a panel has a hairline edge and a faint short shadow, and only what floats (the bar,
+   menus, sheets, toasts) is frosted glass. Colour means something: a status, a measure, a
+   painted rack, the page you are on. The main action is ink. The brand is the steamer's straw:
+   the mark, the name and the pill of the current page. Motion is soft and a little springy, and
+   only answers a change: a press gives, a sheet glides in, a dialog pops, a check bounces, the
+   bar's pill slides to the page; nothing moves for its own sake. */
 @import "tailwindcss";
 @import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 @import "@fontsource/jetbrains-mono/400.css";
@@ -18,14 +21,26 @@
   --panel-2: #f8f8f9;
   --line: #e7e7e9;
   --line-soft: #efeff1;
-  --line-2: #d6d6da;
+  --line-2: #d4d4da;
+  /* A field's edge: darker than a panel's, so an empty field is seen. */
+  --field-line: #c9c9d1;
   --ink: #18181b;
   --ink-2: #52525b;
   --ink-3: #6b6b74;
   --field: #ffffff;
   --track: #ececee;
-  --hover: rgb(16 16 20 / 0.04);
+  --hover: rgb(16 16 20 / 0.045);
   --press: rgb(16 16 20 / 0.08);
+  /* Round corners, by the size of what they round. */
+  --r-sm: 8px;
+  --r-field: 10px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 20px;
+  /* Motion: spring overshoots a little and settles, for what gives and comes back (a press, a
+     pop); glide eases out long, for what travels (a sheet, the bar's pill). */
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --glide: cubic-bezier(0.22, 1, 0.36, 1);
   /* The main action is ink, its text white. */
   --primary: #18181b;
   --on-primary: #ffffff;
@@ -42,8 +57,9 @@
   --straw: #d9a55a;
   --straw-rim: #b07a33;
   --straw-line: #c48f45;
-  --steam: #a1a1aa;
   --brand-ink: #a86f27;
+  /* The current page's pill in the bar: the straw, faint. */
+  --brand-soft: rgb(217 165 90 / 0.2);
   --ring: rgb(16 16 20 / 0.14);
   --glass: rgb(255 255 255 / 0.68);
   --glass-strong: rgb(255 255 255 / 0.88);
@@ -52,9 +68,11 @@
   --glass-toast: rgb(255 255 255 / 0.56);
   --glass-edge: rgb(255 255 255 / 0.8);
   --glass-line: rgb(16 16 20 / 0.08);
-  /* A panel lies on the desk: its edge, and the faintest shadow under it. */
-  --lift: 0 1px 2px rgb(16 16 20 / 0.035);
-  --shadow: 0 1px 0 rgb(16 16 20 / 0.04), 0 12px 32px -8px rgb(16 16 20 / 0.16);
+  /* A panel lies on the desk: its edge, and a faint short shadow under it. What floats has one
+     a little longer, never a dark band. */
+  --lift: 0 1px 2px rgb(16 16 20 / 0.04), 0 2px 6px -3px rgb(16 16 20 / 0.05);
+  --lift-hover: 0 2px 4px rgb(16 16 20 / 0.05), 0 8px 18px -8px rgb(16 16 20 / 0.12);
+  --shadow: 0 2px 6px -2px rgb(16 16 20 / 0.06), 0 10px 24px -10px rgb(16 16 20 / 0.14);
   --ground: 0 1px 0 rgb(16 16 20 / 0.05);
   --scrim: rgb(16 16 20 / 0.34);
   /* Status, weighed the same in OKLCH: text tones and dot/bar tones. */
@@ -84,6 +102,7 @@
   --line: #2c2d31;
   --line-soft: #26272b;
   --line-2: #3b3c42;
+  --field-line: #46474e;
   --ink: #e6e6e8;
   --ink-2: #b4b4ba;
   --ink-3: #8f9097;
@@ -97,8 +116,8 @@
   --accent: #ececee;
   --accent-soft: rgb(255 255 255 / 0.08);
   --page-accent: #ececee;
-  --steam: #6b6b74;
   --brand-ink: #d9a55a;
+  --brand-soft: rgb(217 165 90 / 0.16);
   --ring: rgb(255 255 255 / 0.18);
   --glass: rgb(28 29 32 / 0.66);
   --glass-strong: rgb(28 29 32 / 0.88);
@@ -106,7 +125,8 @@
   --glass-edge: rgb(255 255 255 / 0.07);
   --glass-line: rgb(255 255 255 / 0.08);
   --lift: none;
-  --shadow: 0 1px 0 rgb(0 0 0 / 0.3), 0 14px 36px -8px rgb(0 0 0 / 0.6);
+  --lift-hover: 0 8px 18px -10px rgb(0 0 0 / 0.5);
+  --shadow: 0 2px 6px -2px rgb(0 0 0 / 0.3), 0 12px 28px -12px rgb(0 0 0 / 0.55);
   --ground: 0 1px 0 rgb(0 0 0 / 0.35);
   /* Dark enough that what waits behind a dialog or menu reads as waiting: .55 did not. */
   --scrim: rgb(0 0 0 / 0.6);
@@ -123,8 +143,8 @@
   --teal: oklch(0.8 0.1 215);
   --teal-dot: oklch(0.74 0.11 215);
   --off-dot: oklch(0.56 0 0);
-  --lit: 0 0 6px 0;
-  --lit-fade: 45%;
+  --lit: 0 0 0 0;
+  --lit-fade: 100%;
 }
 
 /* A rack, wherever it is drawn: a graphite cabinet in either theme. What is inside it takes the
@@ -177,7 +197,11 @@
   --color-warn: var(--warn);
   --color-bad: var(--bad);
   --color-info: var(--info);
-  --radius-xs: 2px;
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
   --text-xs: 12px;
   --text-xs--line-height: 16px;
   --text-sm: 13px;
@@ -231,22 +255,23 @@
     font-feature-settings: "zero" 1;
   }
   h1 {
-    font-size: 22px;
-    line-height: 28px;
-    font-weight: 650;
-    letter-spacing: -0.025em;
+    font-size: 26px;
+    line-height: 32px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
   }
   h2 {
-    font-size: 14px;
+    font-size: 15px;
     line-height: 22px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    font-weight: 650;
+    letter-spacing: -0.015em;
   }
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
     *::after {
       animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
       transition-duration: 1ms !important;
     }
   }
@@ -254,11 +279,33 @@
 
 @layer components {
   /* Reading surface: opaque, hairline, one soft shadow. */
+  /* It clips what it holds to its round corners: a table's header or a picked row would
+     otherwise show square corners at its edge. Menus and pickers open in a layer of their own. */
   .panel {
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 2px;
+    border-radius: var(--r-lg);
     box-shadow: var(--lift);
+    overflow: clip;
+  }
+  /* What is clipped draws its focus inside its edge. */
+  .panel :focus-visible {
+    outline-offset: -2px;
+  }
+  /* A panel that is a link or opens something rises a little under the pointer. */
+  .panel-link {
+    transition:
+      transform 260ms var(--spring),
+      box-shadow 200ms,
+      border-color 200ms;
+  }
+  .panel-link:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--lift-hover);
+    border-color: var(--line-2);
+  }
+  .panel-link:active {
+    transform: translateY(0) scale(0.99);
   }
   /* Floating layer: frosted glass with a light top edge. */
   /* The prefixed backdrop-filter comes first: the build's minifier keeps only the last of the
@@ -278,26 +325,30 @@
     box-shadow: var(--shadow);
   }
 
-  /* Buttons: flat face and a visible 1px edge, nothing more. */
+  /* Buttons: pills, a flat face and a 1px edge; a press gives a little and springs back. */
   .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
-    height: 30px;
-    padding: 0 12px;
-    border-radius: 2px;
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 999px;
     border: 1px solid var(--line-2);
     background: var(--panel);
     color: var(--ink);
-    font-weight: 550;
+    font-weight: 600;
     white-space: nowrap;
     transition:
-      background 150ms,
-      border-color 150ms,
-      transform 150ms,
-      color 150ms;
+      background 160ms,
+      border-color 160ms,
+      color 160ms,
+      transform 320ms var(--spring);
     user-select: none;
+  }
+  .btn:active:not(:disabled) {
+    transform: scale(0.95);
+    transition-duration: 160ms, 160ms, 160ms, 90ms;
   }
   .btn:hover:not(:disabled) {
     background: var(--panel-2);
@@ -342,47 +393,52 @@
     border-color: transparent;
   }
   .btn-sm {
-    height: 26px;
-    padding: 0 8px;
+    height: 28px;
+    padding: 0 11px;
   }
   .btn-icon {
-    width: 30px;
+    width: 32px;
     padding: 0;
   }
   .btn-sm.btn-icon {
-    width: 26px;
+    width: 28px;
+  }
+  /* A button that is on (2D or 3D, a choice of several): a soft fill, no edge. */
+  .btn[aria-pressed="true"] {
+    background: var(--accent-soft);
+    border-color: transparent;
   }
 
   /* Fields: one flat look everywhere; the focus ring is all that changes. */
   .field {
     display: block;
     width: 100%;
-    height: 30px;
-    padding: 0 9px;
-    border-radius: 2px;
-    border: 1px solid var(--line-2);
+    height: 34px;
+    padding: 0 11px;
+    border-radius: var(--r-field);
+    border: 1px solid var(--field-line);
     background: var(--field);
     color: var(--ink);
     transition:
-      border-color 150ms,
-      box-shadow 150ms;
+      border-color 160ms,
+      box-shadow 220ms var(--glide);
   }
   textarea.field {
     height: auto;
-    padding: 6px 9px;
+    padding: 7px 11px;
     resize: vertical;
   }
   .field::placeholder {
     color: var(--ink-3);
   }
   .field:hover:not(:disabled) {
-    border-color: color-mix(in oklab, var(--line-2), var(--ink) 25%);
+    border-color: color-mix(in oklab, var(--field-line), var(--ink) 25%);
   }
   .field:focus,
   .field:focus-visible {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--ring);
+    box-shadow: 0 0 0 4px var(--ring);
   }
   .field[aria-invalid="true"] {
     border-color: var(--bad-dot);
@@ -411,55 +467,65 @@
   }
 
   /* An on/off switch: round, as switches are. */
+  /* An on/off switch. Its knob springs across, and stretches while it is held. */
   .switch {
     position: relative;
     flex: none;
-    width: 30px;
-    height: 18px;
+    width: 36px;
+    height: 22px;
     border-radius: 999px;
-    border: 1px solid var(--line-2);
-    background: var(--field);
+    border: 1px solid var(--field-line);
+    background: var(--track);
     transition:
-      background 150ms,
-      border-color 150ms;
+      background 200ms,
+      border-color 200ms;
   }
   .switch::after {
     content: "";
     position: absolute;
     top: 2px;
     left: 2px;
-    width: 12px;
-    height: 12px;
+    width: 16px;
+    height: 16px;
     border-radius: 999px;
-    background: var(--ink-3);
+    background: var(--panel);
+    box-shadow: 0 1px 2px rgb(16 16 20 / 0.25);
     transition:
-      transform 150ms,
-      background 150ms;
+      transform 380ms var(--spring),
+      width 200ms var(--glide),
+      background 200ms;
+  }
+  .switch:active::after {
+    width: 20px;
   }
   .switch[aria-checked="true"] {
     background: var(--primary);
     border-color: var(--primary);
   }
   .switch[aria-checked="true"]::after {
-    transform: translateX(12px);
+    transform: translateX(14px);
     background: var(--on-primary);
+  }
+  .switch[aria-checked="true"]:active::after {
+    transform: translateX(10px);
   }
 
   /* A check box in the same hand as the fields. */
+  /* A check box: soft corners; ticked, it bounces once and its tick is drawn. */
   .check {
     appearance: none;
     flex: none;
-    width: 14px;
-    height: 14px;
-    border-radius: 2px;
-    border: 1px solid var(--line-2);
+    width: 16px;
+    height: 16px;
+    border-radius: 5px;
+    border: 1px solid var(--field-line);
     background: var(--field);
     display: inline-grid;
     place-content: center;
     vertical-align: middle;
     transition:
-      background 120ms,
-      border-color 120ms;
+      background 140ms,
+      border-color 140ms;
   }
   .check:hover {
     border-color: var(--ink-3);
@@ -467,14 +533,17 @@
   .check:checked {
     background: var(--primary);
     border-color: var(--primary);
+    animation: check-pop 360ms var(--spring);
   }
   .check:checked::after {
     content: "";
-    width: 8px;
+    width: 9px;
     height: 5px;
-    border-left: 1.5px solid var(--on-primary);
-    border-bottom: 1.5px solid var(--on-primary);
+    border-left: 2px solid var(--on-primary);
+    border-bottom: 2px solid var(--on-primary);
+    border-radius: 0 0 0 1px;
     transform: translateY(-1px) rotate(-45deg);
+    animation: tick 220ms var(--glide) 60ms both;
   }
   .check:indeterminate {
     background: var(--primary);
@@ -497,7 +566,7 @@
   /* A track a measure runs in: one flat grey. */
   .track {
     background: var(--track);
-    border-radius: 2px;
+    border-radius: 999px;
     overflow: hidden;
   }
   /* A device's front plate in a rack (Elevation draws its ears). */
@@ -594,7 +663,7 @@
     white-space: nowrap;
   }
   .table tbody tr {
-    transition: background 120ms;
+    transition: background 160ms;
   }
   .table tbody tr:hover {
     background: var(--hover);
@@ -611,9 +680,9 @@
   .tag {
     display: inline-flex;
     align-items: center;
-    height: 20px;
-    padding: 0 6px;
-    border-radius: 2px;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 999px;
     border: 1px solid var(--line);
     color: var(--ink-2);
     font-size: 12px;
@@ -647,7 +716,7 @@
     -webkit-backdrop-filter: blur(16px) saturate(1.7);
     backdrop-filter: blur(16px) saturate(1.7);
     border-bottom: 1px solid var(--glass-line);
-    animation: fade-in 160ms ease-out;
+    animation: toast-in 420ms var(--spring);
   }
   .toast-text {
     overflow: hidden;
@@ -679,10 +748,11 @@
   kbd {
     display: inline-flex;
     align-items: center;
-    height: 18px;
-    padding: 0 5px;
+    height: 20px;
+    padding: 0 6px;
     border: 1px solid var(--line-2);
-    border-radius: 2px;
+    border-bottom-width: 2px;
+    border-radius: 6px;
     font-size: 11px;
     color: var(--ink-2);
     background: var(--panel);
@@ -701,19 +771,42 @@
 .flash {
   animation: flash 1.2s ease-out 1;
 }
+/* A sheet glides in from its edge; a menu drops from its button. */
 @keyframes sheet-in {
   from {
-    transform: translateX(16px);
+    transform: translateX(40px);
     opacity: 0;
   }
   to {
     transform: none;
     opacity: 1;
+  }
+}
+@keyframes sheet-out {
+  to {
+    transform: translateX(40px);
+    opacity: 0;
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(48px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes sheet-down {
+  to {
+    transform: translateY(48px);
+    opacity: 0;
   }
 }
 @keyframes menu-in {
   from {
-    transform: translateX(16px);
+    transform: translateY(-6px) scale(0.97);
     opacity: 0;
   }
   to {
@@ -721,43 +814,21 @@
     opacity: 1;
   }
 }
-/* The mark's steam while work runs: each wisp rises and fades in turn, and comes back. */
-.logo-busy .logo-steam {
-  animation: steam 1.6s ease-in-out infinite;
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-}
-.logo-busy .logo-steam:nth-child(2) {
-  animation-delay: 0.25s;
-}
-.logo-busy .logo-steam:nth-child(3) {
-  animation-delay: 0.5s;
-}
-@keyframes steam {
-  0%,
-  100% {
-    transform: none;
-    opacity: 1;
-  }
-  50% {
-    transform: translateY(-18%) scaleY(1.08);
-    opacity: 0.35;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  /* Stands still: the shortened animations of reduced motion would make it flicker. */
-  .logo-busy .logo-steam {
-    animation: none;
-  }
-}
+/* A dialog pops: it grows from a little smaller and settles. */
 @keyframes pop-in {
   from {
-    transform: translateY(-4px);
+    transform: translateY(6px) scale(0.94);
     opacity: 0;
   }
   to {
     transform: none;
     opacity: 1;
+  }
+}
+@keyframes pop-out {
+  to {
+    transform: scale(0.96);
+    opacity: 0;
   }
 }
 @keyframes fade-in {
@@ -766,6 +837,51 @@
   }
   to {
     opacity: 1;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes toast-in {
+  from {
+    transform: translateY(-10px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+/* A page comes in from a little lower, softly. */
+@keyframes page-in {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.page-in {
+  animation: page-in 320ms var(--glide) both;
+}
+@keyframes check-pop {
+  0% {
+    transform: scale(0.8);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes tick {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
   }
 }
 @keyframes rise {
@@ -783,4 +899,116 @@
   to {
     transform: scaleX(1);
   }
+}
+
+/* The mark's lid hops under the pointer, and now and then while work runs. */
+.logo-lid {
+  transform-box: view-box;
+  transform-origin: 50% 40%;
+}
+a:hover > .logo .logo-lid {
+  animation: lid-hop 620ms var(--glide);
+}
+.logo-busy .logo-lid {
+  animation: lid-hop 620ms var(--glide) infinite;
+  animation-duration: 1800ms;
+}
+@keyframes lid-hop {
+  0%,
+  40%,
+  100% {
+    transform: none;
+  }
+  12% {
+    transform: translateY(-9%) rotate(-4deg);
+  }
+  24% {
+    transform: translateY(0);
+  }
+  32% {
+    transform: translateY(-3%) rotate(2deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .logo-busy .logo-lid,
+  a:hover > .logo .logo-lid {
+    animation: none;
+  }
+}
+
+/* Waiting for what a page shows: soft blocks where it will be, with a light passing over them. */
+.skeleton {
+  display: block;
+  border-radius: var(--r-sm);
+  background: var(--track);
+  position: relative;
+  overflow: hidden;
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, var(--sheen), transparent);
+  animation: sheen 1.4s ease-in-out infinite;
+}
+:root {
+  --sheen: rgb(255 255 255 / 0.65);
+}
+:root[data-theme="dark"] {
+  --sheen: rgb(255 255 255 / 0.06);
+}
+@keyframes sheen {
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after {
+    animation: none;
+  }
+}
+/* What came in place of the skeleton fades in. */
+.arrive {
+  animation: fade-in 260ms var(--glide) both;
+}
+
+/* While the page asks the server again, a thin line slides along the foot of the bar. */
+.fetching {
+  position: absolute;
+  inset: auto 0 -1px 0;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 300ms;
+}
+.fetching[data-on="true"] {
+  opacity: 1;
+  transition-delay: 300ms;
+}
+.fetching::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 30%;
+  border-radius: 999px;
+  background: var(--straw);
+  animation: fetching 1.1s var(--glide) infinite;
+}
+@keyframes fetching {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+/* The theme turns with a soft fade of the whole page (lib/theme.ts). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 360ms;
+  animation-timing-function: var(--glide);
 }

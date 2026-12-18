@@ -148,7 +148,7 @@ export function DevicePicker({
           <div
             ref={list}
             role="listbox"
-            className="panel fixed z-[80] flex max-h-[320px] flex-col [animation:pop-in_120ms_ease-out]"
+            className="panel fixed z-[80] flex max-h-[320px] flex-col rounded-[var(--r-md)] [animation:menu-in_220ms_var(--spring)]"
             style={{
               left: pos.left,
               top: pos.up ? undefined : pos.top,
@@ -176,7 +176,7 @@ export function DevicePicker({
                   key={d.id}
                   role="option"
                   aria-selected={d.id === value}
-                  className={`flex h-8 cursor-default items-center gap-2 px-2.5 ${i === active ? "bg-[var(--hover)]" : ""}`}
+                  className={`mx-1 flex h-8 cursor-default items-center gap-2 rounded-[var(--r-sm)] px-2 ${i === active ? "bg-[var(--hover)]" : ""}`}
                   onMouseEnter={() => setActive(i)}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => pick(i)}

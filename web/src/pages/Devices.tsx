@@ -555,7 +555,7 @@ function QuickLook({ device, me, onClose, onOpen }: { device: S["Device"]; me: S
           ))}
       </dl>
       {d.drift_count > 0 && (
-        <Link to={`/devices/${d.id}/hardware`} className="mt-5 flex items-center gap-2 rounded-xs border border-line px-3 py-2 hover:bg-[var(--hover)]">
+        <Link to={`/devices/${d.id}/hardware`} className="mt-5 flex items-center gap-2 rounded-[var(--r-md)] border border-line px-3 py-2 hover:bg-[var(--hover)]">
           <span className="tag tag-warn mono">{d.drift_count}</span>
           {t("nav.drift")}
         </Link>

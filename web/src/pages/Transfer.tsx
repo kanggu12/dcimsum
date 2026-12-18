@@ -154,7 +154,7 @@ function Pick({ accept, onFile, busy, error }: { accept: string; onFile: (f: Fil
   return (
     <div>
       <div
-        className={`flex flex-col items-center gap-3 rounded-xs border border-dashed px-6 py-10 text-center transition-colors duration-150 ${
+        className={`flex flex-col items-center gap-3 rounded-[var(--r-lg)] border-2 border-dashed px-6 py-10 text-center transition-colors duration-150 ${
           over ? "border-[var(--accent)] bg-[var(--hover)]" : "border-line-2"
         }`}
         onDragOver={(e) => {

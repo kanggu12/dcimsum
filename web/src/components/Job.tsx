@@ -65,7 +65,7 @@ export function JobProgress({ job, wide }: { job: S["Job"]; wide?: boolean }) {
     // On a job's page the numbers go under the bar when both do not fit on a line (a phone).
     <span className={`flex items-center gap-3 ${wide ? "flex-wrap gap-y-1.5" : "min-w-[180px]"}`}>
       <span
-        className={`flex overflow-hidden rounded-xs bg-[var(--hover)] ${wide ? "h-2.5 flex-[1_1_200px]" : "h-1.5 flex-1"}`}
+        className={`flex overflow-hidden rounded-full bg-[var(--hover)] ${wide ? "h-2.5 flex-[1_1_200px]" : "h-1.5 flex-1"}`}
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={job.total}

@@ -48,7 +48,7 @@ export function SearchPalette({ onClose, onPick }: { onClose: () => void; onPick
   };
   return createPortal(
     <div className="fixed inset-0 z-[60] bg-[var(--scrim)] px-4 pt-[12vh] [animation:fade-in_120ms]" onMouseDown={onClose}>
-      <div className="panel mx-auto w-full max-w-[600px] overflow-hidden [animation:pop-in_150ms_ease-out]" style={{ boxShadow: "var(--shadow)" }} onMouseDown={(e) => e.stopPropagation()}>
+      <div className="panel mx-auto w-full max-w-[600px] overflow-hidden rounded-[var(--r-xl)] [animation:pop-in_380ms_var(--spring)]" style={{ boxShadow: "var(--shadow)" }} onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2.5 px-4">
           <Search size={16} className="text-ink-3" />
           <input

@@ -2,7 +2,9 @@
 // wizard; with nobody signed in, the sign-in card; otherwise the header and the pages.
 import { useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useNavigate } from "react-router";
+import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useLocation, useNavigate } from "react-router";
+import { Logo } from "./components/Logo";
+import { SkeletonPage } from "./components/Skeleton";
 import { ErrorNote } from "./components/Bits";
 import { Header, can } from "./components/Header";
 import { useToast } from "./components/Layer";
@@ -52,7 +54,7 @@ export function App() {
       </div>
     );
   } else if (!info.data || me.data === undefined || (setupNeeded && !setup.data)) {
-    body = null;
+    body = <Splash />;
   } else if (setupNeeded && setup.data && (setup.data.step === "admin" || me.data)) {
     body = <Setup state={setup.data} me={me.data} />;
   } else if (!me.data) {
@@ -67,6 +69,16 @@ export function App() {
     <I18nProvider locale={locale} tz={info.data?.timezone || "UTC"}>
       {body}
     </I18nProvider>
+  );
+}
+
+// Splash is what shows while the app asks who is signed in: the same as index.html's, which
+// it takes the place of, so a reload goes from one to the other without a change.
+function Splash() {
+  return (
+    <div className="splash" aria-hidden="true">
+      <Logo size={56} busy />
+    </div>
   );
 }
 
@@ -91,6 +103,9 @@ function Shell({ me }: { me: S["Me"] }) {
   const [online, setOnline] = useState(true);
   const [search, setSearch] = useState(false);
   const nav = useNavigate();
+  // A page comes in softly when the menu takes you to another one (not when its own tabs or
+  // rows change the address).
+  const section = useLocation().pathname.split("/")[1] ?? "";
   const onConnection = useCallback(
     (up: boolean) =>
       setOnline((was) => {
@@ -122,7 +137,8 @@ function Shell({ me }: { me: S["Me"] }) {
       <LeaveBlocker />
       <Header me={me} online={online} onSearch={() => setSearch(true)} />
       <main className="mx-auto max-w-[1680px] px-4 pb-16 lg:px-6">
-        <Suspense fallback={null}>
+        <Suspense fallback={<SkeletonPage />}>
+          <div key={section} className="page-in">
           <Routes>
             <Route path="/" element={<Overview me={me} />} />
             <Route path="/plan" element={<Plan me={me} />} />
@@ -145,6 +161,7 @@ function Shell({ me }: { me: S["Me"] }) {
             <Route path="/account/*" element={<Account me={me} />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </div>
         </Suspense>
       </main>
       {search && <SearchPalette onClose={() => setSearch(false)} onPick={(id) => (setSearch(false), nav(`/devices/${id}`))} />}

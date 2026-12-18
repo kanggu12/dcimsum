@@ -37,7 +37,7 @@ export function Use({ used, size, wide }: { used: number; size: number; wide?: b
     <span className="flex items-center gap-3">
       {/* data-drawing: a picture of a share, its parts where the numbers put them (the layout
           checks in test/ui leave such pictures out). */}
-      <span data-drawing className={`flex h-2 overflow-hidden rounded-xs bg-[var(--hover)] ${wide ? "w-[96px] sm:w-[180px]" : "w-[96px]"}`}>
+      <span data-drawing className={`flex h-2 overflow-hidden rounded-full bg-[var(--hover)] ${wide ? "w-[96px] sm:w-[180px]" : "w-[96px]"}`}>
         {used > 0 && !huge && (
           <span
             className={`h-full origin-left [animation:grow_500ms_ease-out] ${full ? "bg-[var(--warn-dot)]" : "bg-[var(--ink-2)]"}`}

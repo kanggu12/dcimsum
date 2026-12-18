@@ -76,11 +76,28 @@ function useFocusLayer(panel: React.RefObject<HTMLElement | null>) {
   };
 }
 
+// useLeave plays a layer's way out before it goes: leave() marks it leaving, and onClose follows
+// when the animation has had its time. A layer its owner takes away at once (a saved form) just
+// goes.
+function useLeave(onClose: () => void, ms: number): [boolean, () => void] {
+  const [leaving, setLeaving] = useState(false);
+  const done = useRef(onClose);
+  done.current = onClose;
+  const leave = useCallback(() => {
+    setLeaving((was) => {
+      if (!was) window.setTimeout(() => done.current(), ms);
+      return true;
+    });
+  }, [ms]);
+  return [leaving, leave];
+}
+
 // What Tab stops on: what a person can press or type in, and nothing turned off or taken out.
 const focusable = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-// Sheet is a pane docked to the right edge of the window, under the header bar, for a form or
-// a summary next to the list it came from. It is read, so it is opaque.
+// Sheet is a card at the right edge of the window, under the header bar, for a form or a
+// summary next to the list it came from; on a phone it comes up from the foot. It is read, so it
+// is opaque. It glides in, and out again when closed.
 export function Sheet({
   title,
   subtitle,
@@ -97,14 +114,18 @@ export function Sheet({
   width?: number;
 }) {
   const { t } = useT();
-  useEscape(onClose);
+  const [leaving, leave] = useLeave(onClose, 200);
+  useEscape(leave);
   const panel = useRef<HTMLElement>(null);
   const onKeyDown = useFocusLayer(panel);
   // The title names the sheet for a screen reader, as it does for the eye.
   const titleId = useId();
   return createPortal(
     <>
-      <div className="fixed inset-x-0 top-12 bottom-0 z-40 bg-[var(--scrim)] [animation:fade-in_150ms]" onClick={onClose} />
+      <div
+        className={`fixed inset-x-0 top-12 bottom-0 z-40 bg-[var(--scrim)] ${leaving ? "[animation:fade-out_200ms_ease-in_forwards]" : "[animation:fade-in_200ms]"}`}
+        onClick={leave}
+      />
       <aside
         ref={panel}
         tabIndex={-1}
@@ -112,8 +133,10 @@ export function Sheet({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
-        className="fixed top-12 right-0 bottom-0 z-50 flex flex-col border-l border-line bg-panel outline-none [animation:sheet-in_180ms_ease-out]"
-        style={{ width: `min(${width}px, 100vw)`, boxShadow: "var(--shadow)" }}
+        className={`fixed inset-x-0 top-14 bottom-0 z-50 flex flex-col overflow-hidden rounded-t-[var(--r-xl)] border border-line bg-panel outline-none sm:top-14 sm:right-2 sm:bottom-2 sm:left-auto sm:w-[min(var(--w),calc(100vw-16px))] sm:rounded-[var(--r-xl)] ${
+          leaving ? "[animation:sheet-down_200ms_ease-in_forwards] sm:[animation:sheet-out_200ms_ease-in_forwards]" : "[animation:sheet-up_380ms_var(--glide)] sm:[animation:sheet-in_380ms_var(--glide)]"
+        }`}
+        style={{ "--w": `${width}px`, boxShadow: "var(--shadow)" } as React.CSSProperties}
       >
         <header className="flex items-start gap-3 px-5 pt-4 pb-3">
           <div className="min-w-0 flex-1">
@@ -122,7 +145,7 @@ export function Sheet({
             </h2>
             {subtitle && <div className="mt-0.5 text-ink-3">{subtitle}</div>}
           </div>
-          <button className="btn btn-quiet btn-icon -mr-2" onClick={onClose} aria-label={t("action.close")} title={t("action.close")}>
+          <button className="btn btn-quiet btn-icon -mr-2" onClick={leave} aria-label={t("action.close")} title={t("action.close")}>
             <X size={16} />
           </button>
         </header>
@@ -151,12 +174,16 @@ export function Dialog({
   keep?: boolean;
 }) {
   // Escape is still taken by a dialog that keeps: the sheet under it must not close instead.
-  useEscape(keep ? () => {} : onClose);
+  const [leaving, leave] = useLeave(onClose, 160);
+  useEscape(keep ? () => {} : leave);
   const panel = useRef<HTMLDivElement>(null);
   const onKeyDown = useFocusLayer(panel);
   const titleId = useId();
   return createPortal(
-    <div className="fixed inset-0 z-[60] grid place-items-center bg-[var(--scrim)] p-4 [animation:fade-in_120ms]" onMouseDown={keep ? undefined : onClose}>
+    <div
+      className={`fixed inset-0 z-[60] grid place-items-center bg-[var(--scrim)] p-4 ${leaving ? "[animation:fade-out_160ms_ease-in_forwards]" : "[animation:fade-in_160ms]"}`}
+      onMouseDown={keep ? undefined : leave}
+    >
       <div
         ref={panel}
         tabIndex={-1}
@@ -164,7 +191,7 @@ export function Dialog({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
-        className="panel w-full max-w-[440px] outline-none [animation:pop-in_150ms_ease-out]"
+        className={`panel w-full max-w-[440px] rounded-[var(--r-xl)] outline-none ${leaving ? "[animation:pop-out_160ms_ease-in_forwards]" : "[animation:pop-in_420ms_var(--spring)]"}`}
         style={{ boxShadow: "var(--shadow)" }}
         onMouseDown={(e) => e.stopPropagation()}
       >

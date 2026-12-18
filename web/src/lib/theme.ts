@@ -9,12 +9,19 @@ export function storedTheme(): Theme {
   return v === "light" || v === "dark" ? v : "";
 }
 
+// A change of theme fades the whole page from the one to the other, where the browser can
+// (a view transition); the first one, as the page opens, is just set.
 export function useTheme(theme: Theme) {
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {
-      const dark = theme === "dark" || (theme === "" && media.matches);
-      document.documentElement.dataset.theme = dark ? "dark" : "light";
+      const next = theme === "dark" || (theme === "" && media.matches) ? "dark" : "light";
+      const root = document.documentElement;
+      if (root.dataset.theme === next) return;
+      const set = () => void (root.dataset.theme = next);
+      const fade = root.dataset.theme && "startViewTransition" in document && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (fade) (document as Document & { startViewTransition: (f: () => void) => unknown }).startViewTransition(set);
+      else set();
     };
     apply();
     media.addEventListener("change", apply);

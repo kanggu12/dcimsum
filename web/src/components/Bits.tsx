@@ -1,4 +1,5 @@
 // Small parts shared by the pages: status lights, the page head, the pager, error notes.
+import { Logo } from "./Logo";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
@@ -90,7 +91,7 @@ export function ErrorNote({ error, retry }: { error: unknown; retry?: () => void
   // box's padding is then one on all sides, counted from the words' capitals at the top and the
   // button (or the words' baseline) at the foot.
   return (
-    <div className={`flex items-start gap-3 rounded-xs border border-line bg-panel px-4 pt-3 ${retry ? "pb-4" : "pb-2.5"}`}>
+    <div className={`flex items-start gap-3 rounded-[var(--r-md)] border border-line bg-panel px-4 pt-3 ${retry ? "pb-4" : "pb-2.5"}`}>
       <span className="dot dot-bad mt-1.5" />
       <div className="min-w-0 flex-1">
         <div>{text}</div>
@@ -187,7 +188,11 @@ export function ProblemLine({ error }: { error: unknown }) {
 // capitals, so the top is 5 px less.
 export function Empty({ title, action }: { title: ReactNode; action?: ReactNode }) {
   return (
-    <div className={`flex flex-col items-center gap-3 px-6 pt-[59px] text-center ${action ? "pb-16" : "pb-[59px]"}`}>
+    <div className={`arrive flex flex-col items-center gap-3 px-6 pt-[43px] text-center ${action ? "pb-16" : "pb-[59px]"}`}>
+      {/* An empty steamer: nothing in it yet. */}
+      <span className="opacity-60">
+        <Logo size={40} />
+      </span>
       <div className="text-ink-2">{title}</div>
       {action}
     </div>
@@ -198,7 +203,7 @@ export function Empty({ title, action }: { title: ReactNode; action?: ReactNode 
 // picture whose parts stand where the numbers put them (the layout checks leave it out).
 export function Bar({ parts, total }: { parts: { value: number; className: string; label: string }[]; total: number }) {
   return (
-    <div data-drawing className="flex h-2 w-full overflow-hidden rounded-xs bg-[var(--hover)]">
+    <div data-drawing className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--hover)]">
       {parts.map((p) =>
         p.value > 0 ? (
           <div

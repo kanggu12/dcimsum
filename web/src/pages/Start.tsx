@@ -20,12 +20,12 @@ function Card({ title, children, wide, foot, aside }: { title: ReactNode; childr
     <div className="flex min-h-dvh items-start justify-center px-4 pt-[12vh] pb-10">
       <div className={`w-full ${wide ? "max-w-[560px]" : "max-w-[380px]"}`}>
         <div className="mb-7 flex justify-center">
-          <Wordmark height={44} />
+          <Wordmark height={40} />
         </div>
         {/* The heading's capitals stand 24 px in, as the sides and the button's foot do: its
             line has some 8 px over the capitals. With a box beside it, the box's top edge is
             what stands 24 px in. */}
-        <div className={`panel px-6 pb-6 ${aside ? "pt-6" : "pt-4"}`} style={{ boxShadow: "var(--shadow)" }}>
+        <div className={`panel page-in rounded-[var(--r-xl)] px-6 pb-6 ${aside ? "pt-6" : "pt-4"}`}>
           {aside ? (
             <div className="mb-5 flex items-center gap-4">
               <h1 className="min-w-0 flex-1">{title}</h1>
@@ -380,7 +380,7 @@ function StartStep({ example, onEmpty }: { example: boolean; onEmpty: () => void
       role="radio"
       aria-checked={start === value}
       onClick={() => setStart(value)}
-      className={`flex items-start gap-3 rounded-xs border px-4 py-3 text-left transition-colors duration-150 ${
+      className={`flex items-start gap-3 rounded-[var(--r-md)] border px-4 py-3 text-left transition-colors duration-150 ${
         start === value ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-line-2 hover:border-[var(--ink-3)]"
       }`}
     >
