@@ -256,7 +256,7 @@ const api = async (method, path, body, headers = {}) => {
   if (!r.ok()) throw new Error(`${method} ${path}: ${r.status()} ${await r.text()}`);
   return r.status() === 204 ? null : r.json();
 };
-for (const a of areas) if (a.seed) await a.seed({ api, ids });
+for (const a of areas) if (a.seed) await a.seed({ api, ids, base });
 await seedCtx.close();
 
 // A phone, the narrowest tablet, a tablet on its side, a laptop, a desktop, and a 4K screen at
@@ -286,7 +286,9 @@ try {
         for (const a of areas) {
           // fault adds what a page's own test of a layer found to its last picture.
           const fault = (check, what, detail) => measured.at(-1)?.findings.push({ check, what, detail, n: 1 });
-          await a.run({ page, base, ids, width, theme, locale, ko: locale === "ko", shot: (name, full) => shot(page, `${name}-${tag}`, full), fault });
+          // shot takes another page as its third argument, for a picture of what someone else
+          // sees (another account, in a context of its own).
+          await a.run({ page, base, ids, width, theme, locale, ko: locale === "ko", shot: (name, full, other) => shot(other ?? page, `${name}-${tag}`, full), fault });
         }
         await ctx.close();
       }
