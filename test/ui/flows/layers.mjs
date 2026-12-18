@@ -1,11 +1,20 @@
 // Sheets, dialogs and the search over the page: where the keyboard is when one opens, that Tab
-// stays in it, where the keyboard goes after it closes, and which one Escape closes.
+// stays in it, where the keyboard goes after it closes, and which one Escape closes. Lists of a
+// combo close when the keyboard leaves them, also the ones put at the end of <body>.
 import { device, focusInfo, sleep } from "./lib.mjs";
 
 export default async function (t) {
   const { api } = t;
   const d = await api.post("/devices", device("db-01"));
   await api.post("/devices", device("web-01"));
+  // Two rooms, so that the devices' filters have a room; more than twelve racks, so that the
+  // rack of the device form is a combo with a field to filter its list.
+  const site = await api.post("/sites", { name: "S1" });
+  const rooms = [];
+  for (const name of ["R1", "R2"]) rooms.push(await api.post("/rooms", { site_id: site.id, name, width_mm: 6000, depth_mm: 6000, tile_mm: 600 }));
+  for (let i = 0; i < 14; i++) {
+    await api.post("/racks", { room_id: rooms[0].id, name: `RK${String(i).padStart(2, "0")}`, x_mm: 600 + (i % 4) * 700, y_mm: 600 + Math.floor(i / 4) * 1300, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active" });
+  }
   const { page } = await t.open("admin", "/devices");
   await page.getByRole("heading", { name: "Devices" }).waitFor();
   const sheet = page.locator("aside[role=dialog]");
@@ -112,5 +121,35 @@ export default async function (t) {
     await page.keyboard.press("Escape");
     await sleep(200);
     await t.check("Escape in an open list closes the list and leaves the sheet", !(await page.getByRole("listbox").isVisible().catch(() => false)) && (await sheet.isVisible()));
+  });
+
+  // Tab from a combo's list: from the filter field of a long one, which is put at the end of
+  // <body>, the keyboard went to the page under the sheet and the list stayed open; a short one's
+  // list stayed open after the keyboard had left its button.
+  await t.step("combo lists and Tab", async () => {
+    await page.goto(t.base + "/devices");
+    await page.getByRole("button", { name: "Add device" }).first().click();
+    await sheet.waitFor();
+    await sleep(300);
+    const list = page.getByRole("listbox");
+    for (const key of ["Tab", "Shift+Tab"]) {
+      await sheet.getByLabel("Rack", { exact: true }).click();
+      await list.waitFor();
+      const inFilter = await page.evaluate(() => !!document.activeElement?.closest("[role=listbox]"));
+      await page.keyboard.press(key);
+      await sleep(200);
+      const f = await focusInfo(page, "aside[role=dialog]");
+      const open = await list.count();
+      await t.check(`${key} from a long combo's filter keeps the keyboard in the sheet and closes the list`, inFilter && f.inside && open === 0, `in filter=${inFilter}, focus ${f.desc} inside=${f.inside}, list open=${open > 0}`);
+    }
+    await sheet.getByLabel("Kind", { exact: true }).click();
+    await list.waitFor();
+    await page.keyboard.press("Tab");
+    await sleep(200);
+    const f = await focusInfo(page, "aside[role=dialog]");
+    const open = await list.count();
+    await t.check("Tab off a short combo closes its list", open === 0 && f.inside, `list open=${open > 0}, focus ${f.desc}`);
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
   });
 }

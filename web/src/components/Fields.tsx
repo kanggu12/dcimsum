@@ -150,6 +150,15 @@ export function Combo<V extends string | number | null>({
       return;
     }
     if (!open) return;
+    // Tab leaves the combo as it would leave a closed one, and the list closes. From the filter
+    // of a long list, which is at the end of <body>, the keyboard first goes back to the button,
+    // so that Tab goes on from there: it went on from the end of the page instead, out of a sheet
+    // the combo was in, and left the list open.
+    if (e.key === "Tab") {
+      setOpen(false);
+      if (document.activeElement !== button.current) button.current?.focus();
+      return;
+    }
     if (e.key === "ArrowDown") setActive((a) => Math.min(shown.length - 1, a + 1));
     else if (e.key === "ArrowUp") setActive((a) => Math.max(0, a - 1));
     else if (e.key === "Enter") pick(active);

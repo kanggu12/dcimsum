@@ -51,7 +51,11 @@ function useFocusLayer(panel: React.RefObject<HTMLElement | null>) {
   // from its first (or from the layer itself) to its last.
   return (e: React.KeyboardEvent) => {
     const box = panel.current;
-    if (e.key !== "Tab" || !box || !box.contains(e.target as Node)) return;
+    // The key's own target, or where a handler before this one put the keyboard: Tab in the list
+    // of a combo (at the end of <body>) gives it back to the combo's button in the layer first,
+    // and the turn round from the last stop to the first still applies from there.
+    const inside = !!box && (box.contains(e.target as Node) || box.contains(document.activeElement));
+    if (e.key !== "Tab" || !box || !inside) return;
     // A layer opened from this one (a dialog over a sheet) is in the sheet's React tree, so its
     // keys come here too; it keeps its own keyboard.
     e.stopPropagation();
