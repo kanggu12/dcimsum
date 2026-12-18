@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -158,11 +159,21 @@ func (f DeviceFilter) where() (string, []any) {
 	if f.Unplaced {
 		conds = append(conds, "d.rack_id IS NULL")
 	}
-	if len(f.IDs) > 0 {
-		conds = append(conds, "d.id IN ("+marks(len(f.IDs))+")")
-		for _, id := range f.IDs {
-			args = append(args, id)
+	if len(f.IDs) == 1 {
+		// One device, as GetDevice reads it: the plain lookup.
+		conds, args = append(conds, "d.id = ?"), append(args, f.IDs[0])
+	} else if len(f.IDs) > 1 {
+		// One JSON array, whatever the count: one mark each stopped at SQLite's 32766.
+		var ids strings.Builder
+		ids.WriteByte('[')
+		for i, id := range f.IDs {
+			if i > 0 {
+				ids.WriteByte(',')
+			}
+			ids.WriteString(strconv.FormatInt(id, 10))
 		}
+		ids.WriteByte(']')
+		conds, args = append(conds, "d.id IN (SELECT value FROM json_each(?))"), append(args, ids.String())
 	}
 	if len(conds) == 0 {
 		return "", nil
