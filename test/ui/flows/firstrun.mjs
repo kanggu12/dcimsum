@@ -37,15 +37,18 @@ export default async function (t) {
     await page.getByLabel("이 dcimsum의 이름").waitFor();
     const placeholder = await page.getByLabel("이 dcimsum의 이름").getAttribute("placeholder");
     await page.getByRole("button", { name: "다음" }).click();
+    // The next step is the choice of how to start, an empty installation first.
     const on = await page
-      .getByRole("button", { name: "dcimsum 열기" })
+      .getByRole("radio", { name: /빈 상태로 시작/ })
       .waitFor({ timeout: 3000 })
       .then(() => true)
       .catch(() => false);
     const info = await (await fetch(t.base + "/api/v1/info")).json();
     await t.check("first run: an empty installation name takes the name its field shows", on && info.name === placeholder, `went on=${on}, name "${info.name}", placeholder "${placeholder}"`);
     if (!on) return;
-    await page.getByRole("button", { name: "dcimsum 열기" }).click();
+    // Started empty, the wizard asks for a credential to collect with, which may be skipped.
+    await page.getByRole("button", { name: "다음" }).click();
+    await page.getByRole("button", { name: "건너뛰기" }).click();
     await page.locator("main h1").first().waitFor();
     // The admin made here signs in over the API too.
     await login(t.base, "admin");
