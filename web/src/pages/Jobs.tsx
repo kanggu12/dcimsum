@@ -13,11 +13,13 @@ import { JobProgress, JobState, jobEnded, useJobKind } from "../components/Job";
 import { Confirm, useToast } from "../components/Layer";
 import { formatTime, useT } from "../i18n";
 import { duration, humanize, isData } from "../lib/facts";
+import { idOf, notThere } from "../lib/route";
 import { Outcome, Pairs, Section, useErrorText } from "./device/parts";
 
 export default function Jobs({ me }: { me: S["Me"] }) {
   const { id } = useParams();
-  return id ? <JobPage id={Number(id)} me={me} /> : <JobList me={me} />;
+  // A job's page starts afresh for each job: a filter or page of runs belongs to the job.
+  return id ? <JobPage key={id} id={idOf(id)} me={me} /> : <JobList me={me} />;
 }
 
 // took is how long a job ran, or has been running.
@@ -163,12 +165,13 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
   const [failedOnly, setFailedOnly] = useState(false);
   const [offset, setOffset] = useState(0);
   // The job itself; events replace it in the cache as it moves on.
-  const job = useQuery({ queryKey: ["job", id], queryFn: () => call(api.GET("/jobs/{id}", { params: { path: { id } } })) });
+  const job = useQuery({ queryKey: ["job", id], queryFn: () => call(api.GET("/jobs/{id}", { params: { path: { id } } })), enabled: id > 0 });
   const runQuery = { failed: failedOnly || undefined, limit: RUNS, offset };
   const runs = useQuery({
     queryKey: ["jobs", "runs", id, runQuery],
     queryFn: () => call(api.GET("/jobs/{id}/runs", { params: { path: { id }, query: runQuery } })),
     placeholderData: keepPreviousData,
+    enabled: id > 0,
   });
   const j = job.data;
   const params = (j?.params && typeof j.params === "object" ? j.params : {}) as Record<string, unknown>;
@@ -182,11 +185,11 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
     enabled: shownIDs.length > 0,
   });
 
-  if (job.error) {
+  if (!(id > 0) || job.error) {
     return (
       <>
         <PageHead title={<JobsCrumb />} />
-        <ErrorNote error={job.error} retry={() => job.refetch()} />
+        <ErrorNote error={id > 0 ? job.error : notThere} retry={id > 0 ? () => job.refetch() : undefined} />
       </>
     );
   }

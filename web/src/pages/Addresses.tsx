@@ -14,10 +14,11 @@ import { Combo, Field } from "../components/Fields";
 import { can } from "../components/Header";
 import { Confirm, useToast } from "../components/Layer";
 import { useT } from "../i18n";
+import { idOf, notThere } from "../lib/route";
 
 export default function Addresses({ me }: { me: S["Me"] }) {
   const { prefix } = useParams();
-  return prefix ? <PrefixPage key={prefix} id={Number(prefix)} me={me} /> : <PrefixList me={me} />;
+  return prefix ? <PrefixPage key={prefix} id={idOf(prefix)} me={me} /> : <PrefixList me={me} />;
 }
 
 // A network bigger than this is counted as "many": a /64 has more addresses than a page can
@@ -170,16 +171,17 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
   const [reserving, setReserving] = useState(false);
   const [freeing, setFreeing] = useState<S["IPReservation"] | null>(null);
   const operator = can(me, "operator");
-  const res = useQuery({ queryKey: ["addresses", id], queryFn: () => call(api.GET("/prefixes/{id}/addresses", { params: { path: { id } } })) });
+  const res = useQuery({ queryKey: ["addresses", id], queryFn: () => call(api.GET("/prefixes/{id}/addresses", { params: { path: { id } } })), enabled: id > 0 });
   // Reservations by address, so that a reserved row can be freed from here.
   const reservations = useQuery({ queryKey: ["reservations"], queryFn: () => call(api.GET("/reservations")) });
   const byAddress = useMemo(() => new Map((reservations.data?.items ?? []).map((r) => [r.address, r])), [reservations.data]);
 
-  if (res.error) {
+  // An address whose id is not one (/ip/abc) is a network that is not there.
+  if (!(id > 0) || res.error) {
     return (
       <>
         <PageHead title={<Crumb />} />
-        <ErrorNote error={res.error} retry={() => res.refetch()} />
+        <ErrorNote error={id > 0 ? res.error : notThere} retry={id > 0 ? () => res.refetch() : undefined} />
       </>
     );
   }

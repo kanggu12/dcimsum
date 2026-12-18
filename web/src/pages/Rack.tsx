@@ -13,6 +13,7 @@ import { Elevation } from "../components/Elevation";
 import { can } from "../components/Header";
 import { useToast } from "../components/Layer";
 import { useT } from "../i18n";
+import { idOf, notThere } from "../lib/route";
 import { fitRack, type Face } from "../lib/rackfit";
 import { RackForm } from "./plan/forms";
 
@@ -24,12 +25,14 @@ export default function Rack({ me }: { me: S["Me"] }) {
   const toast = useToast();
   const qc = useQueryClient();
   const nav = useNavigate();
-  const id = Number(useParams().id);
+  // An address whose id is not one (/racks/abc, /racks/0) is a rack that is not there.
+  const id = idOf(useParams().id);
   const operator = can(me, "operator");
-  const rackQ = useQuery({ queryKey: ["rack", id], queryFn: () => call(api.GET("/racks/{id}", { params: { path: { id } } })) });
+  const rackQ = useQuery({ queryKey: ["rack", id], queryFn: () => call(api.GET("/racks/{id}", { params: { path: { id } } })), enabled: id > 0 });
   const devsQ = useQuery({
     queryKey: ["devices", { rack: id, limit: 5000 }],
     queryFn: () => call(api.GET("/devices", { params: { query: { rack: id, limit: 5000, sort: "name" } } })),
+    enabled: id > 0,
   });
   const rack = rackQ.data;
   const roomQ = useQuery({
@@ -47,6 +50,7 @@ export default function Rack({ me }: { me: S["Me"] }) {
   const fit = useMemo(() => fitRack(rack?.height_u ?? 42, devices), [rack?.height_u, devices]);
   const byId = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices]);
 
+  if (!(id > 0)) return <ErrorNote error={notThere} />;
   if (rackQ.error) return <ErrorNote error={rackQ.error} retry={() => rackQ.refetch()} />;
   if (!rack) return null;
 

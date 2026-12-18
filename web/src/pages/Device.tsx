@@ -14,6 +14,7 @@ import { Confirm, useToast } from "../components/Layer";
 import { ReachNote } from "../components/Reach";
 import { useWatchJob } from "../components/Watch";
 import { useT } from "../i18n";
+import { idOf, notThere } from "../lib/route";
 import { BmcTab, HardwareTab } from "./device/FactTabs";
 import { HistoryTab } from "./device/HistoryTab";
 import { NetworkTab } from "./device/NetworkTab";
@@ -36,7 +37,8 @@ export default function DevicePage({ me }: { me: S["Me"] }) {
 function DeviceView({ me }: { me: S["Me"] }) {
   const { t } = useT();
   const params = useParams();
-  const id = Number(params.id);
+  // /devices/abc is a device that is not there, as /devices/9999 is: it went to the list before.
+  const id = idOf(params.id);
   const tab = (params.tab ?? "overview") as Tab;
   const operator = can(me, "operator");
   const qc = useQueryClient();
@@ -103,11 +105,10 @@ function DeviceView({ me }: { me: S["Me"] }) {
     },
   });
 
-  if (!(id > 0)) return <Navigate to="/devices" replace />;
-  if (device.error) {
+  if (!(id > 0) || device.error) {
     return (
       <div className="pt-6">
-        <ErrorNote error={device.error} retry={() => device.refetch()} />
+        <ErrorNote error={id > 0 ? device.error : notThere} retry={id > 0 ? () => device.refetch() : undefined} />
       </div>
     );
   }

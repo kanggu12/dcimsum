@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { pastEnd } from "./route";
+import { idOf, pastEnd } from "./route";
+
+describe("ids in an address", () => {
+  it("reads a whole number over 0", () => {
+    expect(idOf("12")).toBe(12);
+    expect(idOf("1")).toBe(1);
+  });
+  it("gives 0 for anything else", () => {
+    for (const s of [undefined, "", "abc", "0", "007", "-3", "1.5", "1e3", "12abc", " 12", "99999999999999999"]) expect(idOf(s), String(s)).toBe(0);
+  });
+});
 
 describe("a page past the end", () => {
   it("leaves an offset in range alone", () => {
