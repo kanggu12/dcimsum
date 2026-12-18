@@ -11,6 +11,7 @@ import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { ago, formatTime, useT } from "../../i18n";
 import type { ListQ } from "./Credentials";
+import { inOrder } from "../../lib/text";
 
 type Key = S["HostKey"] | S["TLSPin"];
 type Kind = "host_key" | "tls_pin";
@@ -20,7 +21,7 @@ type Act = { kind: Kind; key: Key; what: "accept" | "forget" };
 const changedFirst = <T extends Key>(items: T[]) =>
   [...items].sort((a, b) =>
     a.state === b.state
-      ? a.address.localeCompare(b.address, undefined, { numeric: true }) || a.port - b.port || a.via.localeCompare(b.via)
+      ? inOrder(a.address, b.address) || a.port - b.port || a.via.localeCompare(b.via)
       : a.state === "changed"
         ? -1
         : 1,

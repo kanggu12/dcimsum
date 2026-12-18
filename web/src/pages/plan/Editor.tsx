@@ -43,6 +43,7 @@ import { FULL, GAUGE, legend, look as lookOf, paints, rackStats, type Paint } fr
 import { SidePanel } from "./Panel";
 import { useLeaveGuard } from "../../components/Leave";
 import { SkText, SkeletonLegend, SkeletonPaper, useArrive } from "../../components/Skeleton";
+import { inOrder } from "../../lib/text";
 
 // Entry is one item moved on the page: the version it was moved from, where the server had it
 // then, and where it is now.
@@ -589,7 +590,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     // row, on the nearest free spot; the first of a room, or with the last one out of sight, goes
     // in the middle of what is on the screen.
     const picked = [...selected].map((k) => byKey.get(k)?.rack).find((r) => !!r);
-    const like = picked ?? [...racks].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).at(-1);
+    const like = picked ?? [...racks].sort((a, b) => inOrder(a.name, b.name)).at(-1);
     const rotation = like?.rotation ?? 0;
     const sz = { w: like?.width_mm ?? 600, d: like?.depth_mm ?? 1200 };
     const turnedSz = rotation === 90 || rotation === 270 ? { w: sz.d, d: sz.w } : sz;

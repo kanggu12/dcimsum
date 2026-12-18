@@ -9,6 +9,7 @@ import { ErrorNote, Level, PageHead, StatusDot } from "../components/Bits";
 import { can } from "../components/Header";
 import { Sk, SkText, useArrive } from "../components/Skeleton";
 import { formatNumber, useT } from "../i18n";
+import { inOrder } from "../lib/text";
 
 const statuses = ["planned", "staged", "active", "decommissioning", "failed", "offline"] as const;
 const kinds = ["server", "switch", "storage", "pdu", "patch_panel", "other"] as const;
@@ -107,7 +108,7 @@ export function Overview({ me }: { me: S["Me"] }) {
   const rackList = racks.data?.items ?? [];
   const fullest = rackList
     .filter((r) => r.height_u > 0 && r.used_u > 0)
-    .sort((a, b) => b.used_u / b.height_u - a.used_u / a.height_u || a.name.localeCompare(b.name, undefined, { numeric: true }))
+    .sort((a, b) => b.used_u / b.height_u - a.used_u / a.height_u || inOrder(a.name, b.name))
     .slice(0, 5);
   const roomUnits = new Map<number, { used: number; total: number }>();
   for (const r of rackList) {
@@ -448,8 +449,15 @@ function Hall({
 }) {
   const { t } = useT();
   const byRoom = new Map<number, Rack[]>();
-  for (const r of racks) byRoom.set(r.room_id, [...(byRoom.get(r.room_id) ?? []), r]);
-  for (const list of byRoom.values()) list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  for (const r of racks) {
+    const list = byRoom.get(r.room_id);
+    if (list) list.push(r);
+    else byRoom.set(r.room_id, [r]);
+  }
+  for (const list of byRoom.values()) list.sort((a, b) => inOrder(a.name, b.name));
+  // Each rack's plates rise by themselves, which is a layer of its own for the browser: past a
+  // few rows of racks they only fade in with the page.
+  const still = racks.length > 150;
   return (
     <section className="panel md:col-span-2 xl:col-span-3">
       <div className="pane-head">
@@ -513,7 +521,7 @@ function Hall({
                 ) : (
                   <div className="flex min-w-0 flex-1 flex-wrap content-start gap-x-2 gap-y-3">
                     {list.map((r) => (
-                      <Cabinet key={r.id} r={r} />
+                      <Cabinet key={r.id} r={r} still={still} />
                     ))}
                   </div>
                 )}
@@ -557,7 +565,7 @@ function EmptyRoom() {
 // the foot (a measure, in the measure's colour: in grey an empty rack was the darkest block of the
 // row and a full one the lightest), a light along the top (celadon while it holds devices, golden
 // yellow when it is nearly full), and its name under it.
-function Cabinet({ r }: { r: Rack }) {
+function Cabinet({ r, still }: { r: Rack; still: boolean }) {
   const { t } = useT();
   const pct = r.height_u ? Math.min(100, (100 * r.used_u) / r.height_u) : 0;
   const full = pct >= 90;
@@ -570,7 +578,7 @@ function Cabinet({ r }: { r: Rack }) {
         <span className="relative block h-full w-full overflow-hidden bg-[var(--bay)]">
           {/* The plates: a unit's face every 3 px with a dark seam between. */}
           <span
-            className="absolute inset-x-0 bottom-0 block origin-bottom [animation:rise_500ms_ease-out]"
+            className={`absolute inset-x-0 bottom-0 block origin-bottom ${still ? "" : "[animation:rise_500ms_ease-out]"}`}
             style={{ height: `${pct}%`, backgroundImage: "repeating-linear-gradient(to top, color-mix(in oklab, var(--data) 62%, var(--bay)) 0 2.5px, var(--bay) 2.5px 3.5px)" }}
           />
         </span>

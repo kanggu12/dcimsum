@@ -9,6 +9,7 @@ import { useT } from "../../i18n";
 import { useCatalog } from "../../lib/facts";
 import { FactSections } from "./Facts";
 import { CollectState, Section, StaleNote, useDevice, useFacts, useRuns } from "./parts";
+import { inOrder } from "../../lib/text";
 
 // LLDP neighbors are shown in the table of ports, against the cables; the same list again as a
 // table of its own would only repeat it.
@@ -41,7 +42,7 @@ export function ports(deviceID: number, cables: S["Cable"][], neighbors: S["Obse
   }
   for (const n of neighbors) at(n.local_port).neighbor = n;
   for (const x of drift) if (x.kind === "cable" || x.kind === "neighbor") at(x.field).drift = x;
-  return [...by.values()].sort((a, b) => a.port.localeCompare(b.port, undefined, { numeric: true }));
+  return [...by.values()].sort((a, b) => inOrder(a.port, b.port));
 }
 
 export function NetworkTab() {
