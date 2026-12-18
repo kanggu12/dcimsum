@@ -499,8 +499,12 @@ type Job struct {
 	Total      int64   `db:"total" json:"total"`
 	Done       int64   `db:"done" json:"done"`
 	Failed     int64   `db:"failed" json:"failed"`
-	Params     RawJSON `db:"params" json:"params"`
-	Summary    RawJSON `db:"summary" json:"summary"`
+	// Held counts the devices of failed that were not tried because their connection waits for
+	// an admin to confirm it. Read from the runs, not stored: a page tells them apart from the
+	// devices that broke, which need another kind of look.
+	Held    int64   `db:"-" json:"held"`
+	Params  RawJSON `db:"params" json:"params"`
+	Summary RawJSON `db:"summary" json:"summary"`
 }
 
 // Run is one collection from one device by one way.

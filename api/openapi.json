@@ -2874,6 +2874,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "held": {
+            "format": "int64",
+            "type": "integer"
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -2915,6 +2919,7 @@
           "total",
           "done",
           "failed",
+          "held",
           "params",
           "summary"
         ],
@@ -3370,6 +3375,14 @@
             },
             "type": "object"
           },
+          "collect_off": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "collected": {
+            "format": "int64",
+            "type": "integer"
+          },
           "devices": {
             "format": "int64",
             "type": "integer"
@@ -3430,6 +3443,8 @@
           "drift",
           "failing",
           "never_collected",
+          "collected",
+          "collect_off",
           "unplaced",
           "racks",
           "units_used",
@@ -7263,6 +7278,16 @@
             "name": "unconfirmed",
             "schema": {
               "description": "Only devices that wait for an admin to confirm how they are reached.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices that are not collected on the schedule.",
+            "explode": false,
+            "in": "query",
+            "name": "collect_off",
+            "schema": {
+              "description": "Only devices that are not collected on the schedule.",
               "type": "boolean"
             }
           },

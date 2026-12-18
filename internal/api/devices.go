@@ -30,6 +30,7 @@ type DevicesInput struct {
 	Never   bool     `query:"never" doc:"Only devices set to be collected that never were."`
 	// Unconfirmed is the list an admin works through: the devices collection sends nothing to.
 	Unconfirmed bool    `query:"unconfirmed" doc:"Only devices that wait for an admin to confirm how they are reached."`
+	CollectOff  bool    `query:"collect_off" doc:"Only devices that are not collected on the schedule."`
 	Power       string  `query:"power" enum:",on,off,unknown"`
 	Unplaced    bool    `query:"unplaced" doc:"Only devices in no rack."`
 	IDs         []int64 `query:"id" doc:"Only these devices."`
@@ -90,7 +91,7 @@ func (s *Server) registerDevices(api huma.API) {
 	huma.Register(api, op("listDevices", http.MethodGet, "/devices", viewer, "List devices", "Devices"),
 		func(ctx context.Context, in *DevicesInput) (*List[model.Device], error) {
 			f := store.DeviceFilter{Q: in.Q, Status: in.Status, Kind: in.Kind, RoleID: in.Role, RoomID: in.Room, RackID: in.Rack,
-				Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Never: in.Never, Unconfirmed: in.Unconfirmed, Power: in.Power, Unplaced: in.Unplaced, IDs: in.IDs,
+				Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Never: in.Never, Unconfirmed: in.Unconfirmed, CollectOff: in.CollectOff, Power: in.Power, Unplaced: in.Unplaced, IDs: in.IDs,
 				Sort: in.Sort, Limit: in.Limit, Offset: in.Offset}
 			items, total, err := s.store.ListDevices(ctx, s.store.Read(), f)
 			if err != nil {

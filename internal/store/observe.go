@@ -80,12 +80,24 @@ func (s *Store) ListJobs(ctx context.Context, q querier, before int64, limit int
 	if before > 0 {
 		where, args = " WHERE id < ?", []any{before}
 	}
-	return queryAll[model.Job](ctx, q, selectFrom[model.Job]("jobs")+where+" ORDER BY id DESC LIMIT "+itoa(pageLimit(limit, 50)), args...)
+	jobs, err := queryAll[model.Job](ctx, q, selectFrom[model.Job]("jobs")+where+" ORDER BY id DESC LIMIT "+itoa(pageLimit(limit, 50)), args...)
+	if err != nil {
+		return nil, err
+	}
+	ps := make([]*model.Job, len(jobs))
+	for i := range jobs {
+		ps[i] = &jobs[i]
+	}
+	return jobs, fillHeld(ctx, q, ps...)
 }
 
 // GetJob is one job.
 func (s *Store) GetJob(ctx context.Context, q querier, id int64) (*model.Job, error) {
-	return queryOne[model.Job](ctx, q, selectFrom[model.Job]("jobs")+" WHERE id = ?", id)
+	j, err := queryOne[model.Job](ctx, q, selectFrom[model.Job]("jobs")+" WHERE id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	return j, fillHeld(ctx, q, j)
 }
 
 // Runs

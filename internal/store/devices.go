@@ -28,9 +28,11 @@ type DeviceFilter struct {
 	Never bool
 	// Unconfirmed is devices whose way of being reached waits for an admin to confirm it.
 	Unconfirmed bool
-	Power       string
-	Unplaced    bool
-	IDs         []int64
+	// CollectOff is devices that are not collected on the schedule.
+	CollectOff bool
+	Power      string
+	Unplaced   bool
+	IDs        []int64
 	// Sort is a column name, with "-" in front for the other way.
 	Sort   string
 	Limit  int
@@ -128,9 +130,11 @@ func (f DeviceFilter) where() (string, []any) {
 	}
 	if f.Failing {
 		// The newest run of any source failed: the last runs from the runs_source index in one
-		// pass, as the front page counts them.
+		// pass, as the front page counts them. A run refused while the connection waits for an
+		// admin is not a failure, as the overview counts it: the list it links to has to hold
+		// the devices it counts.
 		conds = append(conds, `d.id IN (SELECT device_id FROM runs
-			WHERE id IN (SELECT max(id) FROM runs GROUP BY device_id, source) AND outcome = 'failed')`)
+			WHERE id IN (SELECT max(id) FROM runs GROUP BY device_id, source) AND outcome = 'failed' AND error_class <> 'reach_unconfirmed')`)
 	}
 	if f.Never {
 		conds = append(conds, "d.collect_enabled = 1 AND NOT EXISTS (SELECT 1 FROM runs n WHERE n.device_id = d.id)")
@@ -139,6 +143,9 @@ func (f DeviceFilter) where() (string, []any) {
 		// The same mark the collection checks before it opens a credential, so that the list
 		// holds exactly the devices it sends nothing to.
 		conds = append(conds, "d.reach_unconfirmed = 1")
+	}
+	if f.CollectOff {
+		conds = append(conds, "d.collect_enabled = 0")
 	}
 	// The devices of a power state from the facts_power index, not a read of each device's facts:
 	// 200 ms over 20,000 devices that way.

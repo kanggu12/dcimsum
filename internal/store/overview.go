@@ -16,12 +16,21 @@ type Overview struct {
 	Power map[string]int64 `json:"power"`
 	// Drift counts devices whose record disagrees with what collection saw.
 	Drift int64 `json:"drift"`
-	// Failing counts devices whose last collection, of either source, failed.
+	// Failing counts devices whose last collection, of either source, failed. A run refused
+	// because the device's connection waits for an admin is not a failure: nothing was tried,
+	// and ReachUnconfirmed counts those devices. Counted in both, a device that only waited
+	// showed as broken, and a front page of such devices hid the ones that were.
 	Failing int64 `json:"failing"`
 	// NeverCollected counts devices that are set to be collected and never were.
 	NeverCollected int64 `json:"never_collected"`
-	Unplaced       int64 `json:"unplaced"`
-	Racks          int64 `json:"racks"`
+	// Collected counts devices collection has seen: those it holds any fact of. With none, the
+	// record has nothing to be compared with, and no drift means nothing.
+	Collected int64 `json:"collected"`
+	// CollectOff counts devices that are not collected on the schedule: the example data is
+	// all such, and a page that says what was compared has to say what was not.
+	CollectOff int64 `json:"collect_off"`
+	Unplaced   int64 `json:"unplaced"`
+	Racks      int64 `json:"racks"`
 	// UnitsUsed and UnitsTotal are rack units taken and there are, over all racks.
 	UnitsUsed  int64 `json:"units_used"`
 	UnitsTotal int64 `json:"units_total"`
@@ -61,10 +70,15 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 		{&o.Devices, "SELECT count(*) FROM devices"},
 		{&o.Drift, "SELECT count(DISTINCT device_id) FROM drift_items"},
 		// The last run of each device and source, from the runs_source index in one pass; a query
-		// for each run that failed took 159 ms over 300,000 runs, this 29 ms.
+		// for each run that failed took 159 ms over 300,000 runs, this 29 ms. A run held for an
+		// admin's confirmation is counted apart, not as a failure.
 		{&o.Failing, `SELECT count(DISTINCT device_id) FROM runs
-			WHERE id IN (SELECT max(id) FROM runs GROUP BY device_id, source) AND outcome = 'failed'`},
+			WHERE id IN (SELECT max(id) FROM runs GROUP BY device_id, source) AND outcome = 'failed' AND error_class <> 'reach_unconfirmed'`},
 		{&o.NeverCollected, "SELECT count(*) FROM devices d WHERE collect_enabled = 1 AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.device_id = d.id)"},
+		// One look into the facts' index per device: counting distinct devices over all the
+		// facts reads every fact, and the page is read again on every change of a device.
+		{&o.Collected, "SELECT count(*) FROM devices d WHERE EXISTS (SELECT 1 FROM facts f WHERE f.device_id = d.id)"},
+		{&o.CollectOff, "SELECT count(*) FROM devices WHERE collect_enabled = 0"},
 		{&o.Unplaced, "SELECT count(*) FROM devices WHERE rack_id IS NULL"},
 		{&o.Racks, "SELECT count(*) FROM racks"},
 		{&o.UnitsTotal, "SELECT ifnull(sum(height_u), 0) FROM racks"},
