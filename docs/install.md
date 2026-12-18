@@ -185,6 +185,9 @@ The folder holds the database `dcimsum.db`, the key `secret.key` that the stored
 account, SYSTEM and the administrators and nobody else. A folder that is already there keeps the permissions it has. A
 forgotten password is set again with `dcimsum admin reset-password USER --data FOLDER`, with the server running or not.
 
+One server uses a data folder at a time. A second one started on the same folder waits half a minute for the first to
+stop, as one that takes its place may need, and then ends with a message.
+
 ## Settings
 
 Each setting is a flag of `dcimsum serve`, or the environment variable of the same name. A flag wins over the

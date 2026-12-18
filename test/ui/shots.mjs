@@ -305,7 +305,7 @@ const heights = { 360: 780, 744: 1000, 1024: 768, 1280: 800, 1440: 900, 2560: 13
 const widths = (process.env.WIDTHS || "360,744,1024,1280,1440,2560").split(",").map(Number);
 // A stop part of the way (a page that did not load) still writes what was measured until then.
 try {
-  for (const theme of ["light", "dark"]) {
+  for (const theme of (process.env.THEMES || "light,dark").split(",")) {
     for (const locale of ["en", "ko"]) {
       for (const width of widths) {
         const ctx = await browser.newContext({

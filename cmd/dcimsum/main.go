@@ -63,7 +63,8 @@ Talking to a server, from any machine that reaches it:
                                         --skip-problems takes the rest when some cannot come over)
   dcimsum remove-example [--dry-run]    delete the example installation a first run started with
 
-DCIMSUM_SERVER and DCIMSUM_TOKEN stand in for a saved sign-in.
+DCIMSUM_SERVER and DCIMSUM_TOKEN stand in for a saved sign-in. The token of a saved one is sent
+only to the server it was made on.
 `
 
 func main() {
