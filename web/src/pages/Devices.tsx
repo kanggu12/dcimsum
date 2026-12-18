@@ -2,7 +2,7 @@
 // sent as a link), sorting by column, paging, and actions on a selection. A row opens a quick
 // look on the right; the name opens the device's page.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Plus, RefreshCw, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
@@ -11,6 +11,7 @@ import { DeviceForm } from "../components/DeviceForm";
 import { Combo, useDebounced } from "../components/Fields";
 import { can } from "../components/Header";
 import { Sheet, useToast } from "../components/Layer";
+import { ConfirmReach, ReachMark } from "../components/Reach";
 import { useWatchJob } from "../components/Watch";
 import { ago, formatTime, useT } from "../i18n";
 import { bytes, lastSeen } from "../lib/format";
@@ -33,6 +34,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [peek, setPeek] = useState<S["Device"] | null>(null);
   const [adding, setAdding] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const watch = useWatchJob();
 
   // The filters live in the address bar.
@@ -42,8 +44,8 @@ export function Devices({ me }: { me: S["Me"] }) {
   const room = Number(get("room")) || 0;
   const power = get("power") as "" | "on" | "off" | "unknown";
   // "Show" narrows to one kind of trouble; it is one of these at a time.
-  const show = (["drift", "failing", "never", "unplaced"] as const).find((k) => get(k) === "1") ?? "";
-  const flags = { drift: show === "drift", failing: show === "failing", never: show === "never", unplaced: show === "unplaced" };
+  const show = (["drift", "failing", "never", "unconfirmed", "unplaced"] as const).find((k) => get(k) === "1") ?? "";
+  const flags = { drift: show === "drift", failing: show === "failing", never: show === "never", unconfirmed: show === "unconfirmed", unplaced: show === "unplaced" };
   const sort = get("sort") || "name";
   const offset = Number(get("offset")) || 0;
   const update = (changes: Record<string, string | number | null>, keepPage = false) => {
@@ -69,6 +71,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     drift: flags.drift || undefined,
     failing: flags.failing || undefined,
     never: flags.never || undefined,
+    unconfirmed: flags.unconfirmed || undefined,
     unplaced: flags.unplaced || undefined,
     sort,
     limit: PAGE,
@@ -82,7 +85,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
-  const filtered = !!(q || status || kind || room || power || flags.drift || flags.failing || flags.never || flags.unplaced);
+  const filtered = !!(q || status || kind || room || power || show);
 
   // A selection is of devices on the page being looked at; another page or filter starts again.
   useEffect(() => setSelected(new Set()), [params]);
@@ -118,6 +121,10 @@ export function Devices({ me }: { me: S["Me"] }) {
   });
 
   const operator = can(me, "operator");
+  const admin = can(me, "admin");
+  // The selected devices that wait for an admin to confirm how they are reached: an admin can
+  // confirm them from the bar, the others in the selection are left as they are.
+  const waiting = items.filter((d) => selected.has(d.id) && d.reach_unconfirmed);
   const sortBy = (col: string) => update({ sort: sort === col ? `-${col}` : col });
   const Th = ({ col, children, className = "" }: { col?: string; children?: React.ReactNode; className?: string }) => {
     const on = col && (sort === col || sort === `-${col}`);
@@ -188,13 +195,13 @@ export function Devices({ me }: { me: S["Me"] }) {
             ]}
           />
         </div>
-        <div className="sm:w-[170px]">
+        <div className="sm:w-[196px]">
           <Combo
             value={show}
-            onChange={(v) => update({ drift: null, failing: null, never: null, unplaced: null, ...(v ? { [v]: "1" } : {}) })}
+            onChange={(v) => update({ drift: null, failing: null, never: null, unconfirmed: null, unplaced: null, ...(v ? { [v]: "1" } : {}) })}
             options={[
               { value: "" as typeof show, label: t("devices.show_all") },
-              ...(["failing", "drift", "never", "unplaced"] as const).map((k) => ({ value: k as typeof show, label: t(`devices.only_${k}`) })),
+              ...(["failing", "drift", "unconfirmed", "never", "unplaced"] as const).map((k) => ({ value: k as typeof show, label: t(`devices.only_${k}`) })),
             ]}
           />
         </div>
@@ -260,6 +267,8 @@ export function Devices({ me }: { me: S["Me"] }) {
                             {d.name}
                           </Link>
                           {d.role_name && <span className="hidden text-ink-3 2xl:inline">{d.role_name}</span>}
+                          {/* On a phone the column that says it in words is not shown. */}
+                          {d.reach_unconfirmed && <ReachMark iconOnly className="sm:hidden" />}
                         </span>
                       </td>
                       <td className="hidden text-ink-2 md:table-cell">{t(`kind.${d.kind}`)}</td>
@@ -279,7 +288,11 @@ export function Devices({ me }: { me: S["Me"] }) {
                         <PowerDot state={d.observed.power_state} />
                       </td>
                       <td className="hidden sm:table-cell">
-                        {d.collect_enabled === false ? (
+                        {/* Waiting comes first: collection sends the device nothing, so its last
+                            result says less than this. */}
+                        {d.reach_unconfirmed ? (
+                          <ReachMark />
+                        ) : d.collect_enabled === false ? (
                           <span className="text-ink-3">{t("devices.not_collected")}</span>
                         ) : seen.failed ? (
                           <span className="text-bad" title={seen.error}>
@@ -322,34 +335,46 @@ export function Devices({ me }: { me: S["Me"] }) {
 
       {/* With devices selected, their actions are a bar across the foot of the window. The list
           passes under it as it passes under the header; a box floating over the list would lie
-          across the edges of its rows. */}
+          across the edges of its rows. On a phone the count and the clear button are one row
+          and the actions a grid of two columns under it, a last one alone taking both: in one
+          row they ran off the window. */}
       {selected.size > 0 && (
         <div className="glass-strong fixed inset-x-0 bottom-0 z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
-          <div className="mx-auto flex h-14 max-w-[1680px] items-center gap-2 px-4 lg:px-6">
-          <span className="mr-2 font-medium">{t("devices.selected", { n: selected.size })}</span>
-          {operator && (
-            <>
-              <button className="btn" disabled={collect.isPending} onClick={() => collect.mutate([...selected])}>
-                <RefreshCw size={14} /> {t("devices.collect_now")}
-              </button>
-              <div className="w-[170px]">
-                <Combo<Status | "">
-                  value=""
-                  placeholder={t("devices.set_status")}
-                  onChange={(v) => v && bulk.mutate({ status: v })}
-                  options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))}
-                />
+          <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2 px-4 py-3 sm:h-14 sm:flex-nowrap sm:py-0 lg:px-6">
+            <span className="mr-2 font-medium">{t("devices.selected", { n: selected.size })}</span>
+            {(operator || (admin && waiting.length > 0)) && (
+              <div className="order-2 grid w-full grid-cols-2 gap-2 sm:order-1 sm:flex sm:w-auto sm:items-center [&>:last-child:nth-child(odd)]:col-span-2">
+                {operator && (
+                  <>
+                    <button className="btn" disabled={collect.isPending} onClick={() => collect.mutate([...selected])}>
+                      <RefreshCw size={14} /> {t("devices.collect_now")}
+                    </button>
+                    <div className="sm:w-[170px]">
+                      <Combo<Status | "">
+                        value=""
+                        placeholder={t("devices.set_status")}
+                        onChange={(v) => v && bulk.mutate({ status: v })}
+                        options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))}
+                      />
+                    </div>
+                  </>
+                )}
+                {/* Only the selected devices that wait are confirmed; the dialog names them. */}
+                {admin && waiting.length > 0 && (
+                  <button className="btn" onClick={() => setConfirming(true)}>
+                    <ShieldCheck size={14} /> {t("reach.confirm")}
+                  </button>
+                )}
               </div>
-            </>
-          )}
-          <div className="flex-1" />
-          <button className="btn btn-quiet btn-icon" onClick={() => setSelected(new Set())} aria-label={t("action.clear")} title={t("action.clear")}>
-            <X size={15} />
-          </button>
+            )}
+            <button className="btn btn-quiet btn-icon order-1 ml-auto sm:order-2" onClick={() => setSelected(new Set())} aria-label={t("action.clear")} title={t("action.clear")}>
+              <X size={15} />
+            </button>
           </div>
         </div>
       )}
 
+      {confirming && <ConfirmReach devices={waiting} onClose={() => setConfirming(false)} onDone={() => setSelected(new Set())} />}
       {peek && <QuickLook device={peek} me={me} onClose={() => setPeek(null)} onOpen={() => nav(`/devices/${peek.id}`)} />}
       {adding && <DeviceForm onClose={() => setAdding(false)} onSaved={(id) => nav(`/devices/${id}`)} />}
     </>
