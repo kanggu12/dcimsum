@@ -87,16 +87,18 @@ async function shot(page, name) {
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US", colorScheme: "light", timezoneId: "Asia/Seoul" });
 const page = await ctx.newPage();
+// The event stream is cut when the server stops, and the page then asks whether it is the server
+// or the sign-in that went: both are the walk's own doing.
+const cut = /\/api\/v1\/(events|auth\/me)$/;
 page.on("pageerror", (e) => problems.push(`${step}: page error: ${e.message}`));
 page.on("console", (m) => {
-  if (m.type() === "error" && !/status of 40[13]/.test(m.text())) problems.push(`${step}: console: ${m.text()}`);
+  if (m.type() === "error" && !/status of 40[13]/.test(m.text()) && !cut.test(m.location().url)) problems.push(`${step}: console: ${m.text()}`);
 });
 page.on("response", (r) => {
   if (r.status() >= 500) problems.push(`${step}: ${r.status()} ${r.request().method()} ${r.url()}`);
 });
 page.on("requestfailed", (r) => {
-  // The event stream is cut when the server stops; that one is the walk's own doing.
-  if (!r.url().endsWith("/api/v1/events")) problems.push(`${step}: failed ${r.method()} ${r.url()}: ${r.failure()?.errorText}`);
+  if (!cut.test(r.url())) problems.push(`${step}: failed ${r.method()} ${r.url()}: ${r.failure()?.errorText}`);
 });
 const sheet = () => page.getByRole("dialog");
 

@@ -40,6 +40,7 @@ describe("live updates", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date", "performance"] });
     vi.stubGlobal("EventSource", FakeSource);
     vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible" }));
+    vi.stubGlobal("window", new EventTarget());
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -106,6 +107,35 @@ describe("live updates", () => {
     FakeSource.last!.onopen!();
     await vi.advanceTimersByTimeAsync(1000);
     expect(racks.fetches).toBe(before + 1);
+    stop();
+  });
+
+  it("tells a server that is gone from a person who signed out", async () => {
+    const qc = new QueryClient();
+    const me = watch(qc, ["me"], 10);
+    const says: boolean[] = [];
+    const stop = startLive(qc, (up) => says.push(up));
+    FakeSource.last!.onopen!();
+    await vi.advanceTimersByTimeAsync(100);
+    const asked = me.fetches;
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("no server")));
+    FakeSource.last!.onerror!();
+    await vi.advanceTimersByTimeAsync(100);
+    expect([says, me.fetches]).toEqual([[true, false], asked]);
+    // It tries again after a second, and is refused.
+    await vi.advanceTimersByTimeAsync(1000);
+    vi.stubGlobal("fetch", () => Promise.resolve({ status: 401 }));
+    FakeSource.last!.onerror!();
+    await vi.advanceTimersByTimeAsync(100);
+    expect([says, me.fetches]).toEqual([[true, false], asked + 1]);
+    // A page being left says nothing, and listens again when it is come back to.
+    const last = FakeSource.last!;
+    window.dispatchEvent(new Event("pagehide"));
+    last.onerror!();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect([FakeSource.last, says.length]).toEqual([last, 2]);
+    window.dispatchEvent(new Event("pageshow"));
+    expect(FakeSource.last).not.toBe(last);
     stop();
   });
 });

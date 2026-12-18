@@ -42,6 +42,8 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
   // Whether this tab has stopped listening for being hidden, and the timer until it does.
   let asleep = false;
   let nap: ReturnType<typeof setTimeout> | undefined;
+  // Whether the page is being left, or was put aside.
+  let left = false;
   // The query keys to fetch again, by their text.
   const pending = new Map<string, readonly unknown[]>();
   let all = false;
@@ -152,10 +154,16 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
     };
     es.onerror = () => {
       es?.close();
-      onConnection(false);
+      // A page being left loses its stream as well, and has nothing to ask or say.
+      if (left) return;
       // A stream fails the same way when the server is gone and when the person has signed out in
-      // another tab: asking who is signed in tells the two apart, and shows the sign-in page.
-      qc.invalidateQueries({ queryKey: ["me"] });
+      // another tab. Asking who is signed in tells the two apart, and shows the sign-in page in
+      // place of a notice about a server that is there.
+      void signedOut().then((out) => {
+        if (left) return;
+        if (out) qc.invalidateQueries({ queryKey: ["me"] });
+        else onConnection(false);
+      });
       // Back off up to 30 s, so a stopped server is not asked every second.
       retry = setTimeout(connect, wait);
       wait = Math.min(30_000, wait * 2);
@@ -174,15 +182,38 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
     } else if (asleep && !es) connect();
   };
   document.addEventListener("visibilitychange", seen);
+  const leave = () => {
+    left = true;
+    es?.close();
+    es = null;
+    clearTimeout(retry);
+  };
+  // Back on a page the browser had put aside whole: as a tab that was hidden.
+  const back = () => {
+    if (!left) return;
+    left = false;
+    asleep = true;
+    seen();
+  };
+  window.addEventListener("pagehide", leave);
+  window.addEventListener("pageshow", back);
   // A tab opened in the background loads its page, and listens once it is looked at.
   if (hidden()) asleep = true;
   else connect();
   return () => {
     document.removeEventListener("visibilitychange", seen);
+    window.removeEventListener("pagehide", leave);
+    window.removeEventListener("pageshow", back);
     clearTimeout(nap);
-    es?.close();
+    leave();
     unwatch();
     clearTimeout(timer);
-    clearTimeout(retry);
   };
 }
+
+// signedOut is whether the server is there and knows nobody by this browser's session. No answer
+// in a moment is a server that is not there.
+const signedOut = () => fetch("/api/v1/auth/me", { signal: AbortSignal.timeout(1500) }).then(
+  (r) => r.status === 401,
+  () => false,
+);
