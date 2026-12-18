@@ -8,6 +8,7 @@ import { api, call } from "../api/client";
 import { useT } from "../i18n";
 import { StatusDot } from "./Bits";
 import { useDebounced } from "./Fields";
+import { useEscape } from "./Layer";
 
 export function SearchPalette({ onClose, onPick }: { onClose: () => void; onPick: (id: number) => void }) {
   const { t } = useT();
@@ -22,11 +23,9 @@ export function SearchPalette({ onClose, onPick }: { onClose: () => void; onPick
   });
   const items = dq ? (res.data?.items ?? []) : [];
   useEffect(() => setActive(0), [dq]);
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [onClose]);
+  // Escape closes the search only: it is the top layer, over any sheet it was opened on. A key
+  // listener of its own closed the sheet under it too.
+  useEscape(onClose);
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") setActive((a) => Math.min(items.length - 1, a + 1));
     else if (e.key === "ArrowUp") setActive((a) => Math.max(0, a - 1));
