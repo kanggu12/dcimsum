@@ -92,13 +92,17 @@ export function Combo<V extends string | number | null>({
     return true;
   }, []);
 
+  // When the list opens it starts at the value, with nothing typed. Only then: options are often
+  // made anew on each render of the page, and a page that rendered again while the list was open
+  // (a live refetch) cleared what was typed and the line the keys were on.
   useLayoutEffect(() => {
     if (!open) return;
     place();
     setActive(Math.max(0, options.findIndex((o) => o.value === value)));
     setFilter("");
     setWidth(undefined);
-  }, [open, options, value, place]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, place]);
 
   // Measured once the list is drawn at its own width (no less than the button's).
   useLayoutEffect(() => {
