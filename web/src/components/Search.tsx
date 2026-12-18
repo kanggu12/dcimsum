@@ -66,8 +66,10 @@ export function SearchPalette({ onClose, onPick }: { onClose: () => void; onPick
                 <StatusDot status={d.status} />
                 <span className="min-w-0 flex-1 truncate font-medium">{d.name}</span>
                 <span className="mono truncate text-ink-3">{d.host_ip}</span>
-                <span className="w-[140px] truncate text-right text-ink-3">
-                  {d.rack_name ? `${d.rack_name}${d.position_u ? ` U${d.position_u}` : ""}` : ""}
+                {/* The rack as the device list writes it: its name, the unit dimmer after it. */}
+                <span className="mono w-[140px] truncate text-right text-ink-2">
+                  {d.rack_name}
+                  {d.rack_name && d.position_u ? <span className="text-ink-3"> U{d.position_u}</span> : null}
                 </span>
               </li>
             ))}
