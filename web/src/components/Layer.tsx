@@ -142,10 +142,12 @@ export function Dialog({
   children?: ReactNode;
   actions: ReactNode;
   onClose: () => void;
-  // keep makes a click beside the dialog do nothing: for one that shows something only once.
+  // keep makes a click beside the dialog and Escape do nothing: for one that shows something
+  // only once, which a slipped key would throw away. Its own button closes it.
   keep?: boolean;
 }) {
-  useEscape(onClose);
+  // Escape is still taken by a dialog that keeps: the sheet under it must not close instead.
+  useEscape(keep ? () => {} : onClose);
   const panel = useRef<HTMLDivElement>(null);
   const onKeyDown = useFocusLayer(panel);
   const titleId = useId();
