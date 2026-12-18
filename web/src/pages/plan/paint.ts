@@ -143,7 +143,8 @@ export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, ro
         note: `${Math.round(share * 100)}%`,
         noteTone: full ? "warn" : undefined,
         gauge: share,
-        gaugeFill: full ? tint("--warn-dot", 55) : "color-mix(in oklab, var(--ink-3) 30%, var(--panel))",
+        // Amber when nearly full, mixed so the rack's name in light ink still reads on it.
+        gaugeFill: full ? tint("--warn-dot", 42) : "color-mix(in oklab, var(--ink-3) 30%, var(--panel))",
       };
     }
   }

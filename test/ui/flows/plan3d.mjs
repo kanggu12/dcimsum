@@ -8,6 +8,8 @@ export default async function (t) {
   const { room } = await place(api);
   await api.post("/racks", { room_id: room.id, name: "RK2", x_mm: 1200, y_mm: 600, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active" });
   await api.post("/racks", { room_id: room.id, name: "RK3", x_mm: 3000, y_mm: 3000, width_mm: 600, depth_mm: 1200, height_u: 24, status: "planned" });
+  // A wall just in front of RK3, taller than it: it is see-through in 3D, and lets a click through.
+  await api.post("/room-objects", { room_id: room.id, kind: "wall", label: "", x_mm: 2700, y_mm: 4220, w_mm: 1200, d_mm: 100, rotation: 0 });
 
   await t.step("2D and 3D", async () => {
     const { page } = await t.open("admin", `/plan/${room.id}`);
@@ -63,5 +65,23 @@ export default async function (t) {
     const noScene = (await page.locator(".p3-rack").count()) === 0;
     const noToggle = (await page.getByRole("button", { name: "3D", exact: true }).count()) === 0;
     await t.check("plan 3D: editing goes back to the drawing", noScene && noToggle, `3D gone ${noScene}, toggle gone ${noToggle}`);
+
+    // Done with editing, the 3D view comes back: editing does not change the choice.
+    await page.getByRole("button", { name: "Done" }).click();
+    const back = await waitFor(async () => (await page.locator(".p3-rack").count()) === 3);
+    await t.check("plan 3D: the choice comes back when editing ends", back, `3D after editing: ${back}`);
+
+    // The drawing still zooms with the wheel after the 3D view: its listener follows the
+    // drawing that is drawn again.
+    await page.keyboard.press("v");
+    const svg = page.locator("svg[role=img]").first();
+    await svg.waitFor();
+    const zoomText = page.locator("text=/^\\d+%$/").first();
+    const z0 = await zoomText.textContent();
+    const sb2 = await svg.boundingBox();
+    await page.mouse.move(sb2.x + sb2.width / 2, sb2.y + sb2.height / 2);
+    await page.mouse.wheel(0, -400);
+    const zoomed = await waitFor(async () => (await zoomText.textContent()) !== z0);
+    await t.check("plan 3D: the drawing zooms with the wheel after the 3D view", zoomed, `zoom ${z0} -> ${await zoomText.textContent()}`);
   });
 }

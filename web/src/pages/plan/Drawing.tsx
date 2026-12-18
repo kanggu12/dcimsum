@@ -31,9 +31,9 @@ const css = `
 .pl-edit .pl-item { cursor: grab; }
 .pl-body { stroke: var(--ink-3); stroke-width: 1; transition: stroke 120ms; }
 .pl-item:hover .pl-body { stroke: var(--ink); }
-.pl-sel .pl-body, .pl-sel:hover .pl-body { stroke: var(--page-accent); stroke-width: 3; }
+.pl-sel .pl-body, .pl-sel:hover .pl-body { stroke: var(--ink); stroke-width: 3; }
 .pl-clash .pl-body { stroke: var(--bad-dot); stroke-width: 1.5; }
-.pl-sel.pl-clash .pl-body { stroke: var(--page-accent); }
+.pl-sel.pl-clash .pl-body { stroke: var(--ink); }
 .pl-hit { fill: transparent; stroke: transparent; stroke-width: 10; }
 `;
 
@@ -204,7 +204,9 @@ export function Drawing({
                     x={bx + bw / 2}
                     y={cy + 17}
                     textAnchor="middle"
-                    style={{ fill: look?.noteTone === "bad" ? "var(--bad)" : look?.noteTone === "warn" ? "var(--warn)" : "var(--ink-2)", fontSize: 10.5 }}
+                    // In the ink of the name: the rack's fill already says how bad it is, and a
+                    // red or amber on that fill was too faint to read.
+                    style={{ fill: look?.noteTone ? "var(--ink)" : "var(--ink-2)", fontSize: 10.5, fontWeight: look?.noteTone ? 600 : 400 }}
                   >
                     {note}
                   </text>

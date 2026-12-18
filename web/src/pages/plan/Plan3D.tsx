@@ -65,6 +65,7 @@ function Box({
   dataKey,
   title,
   sides,
+  ghost,
 }: {
   x: number;
   y: number;
@@ -84,6 +85,8 @@ function Box({
   dataKey?: string;
   title?: string;
   sides: Sides;
+  // A see-through solid (a wall, a column) lets clicks through to what is behind it.
+  ghost?: boolean;
 }) {
   const face: CSSProperties = { position: "absolute", border: `1px solid ${edge}`, backfaceVisibility: "visible" };
   return (
@@ -91,7 +94,7 @@ function Box({
       data-key={dataKey}
       title={title}
       className={`p3-box ${className}`}
-      style={{ position: "absolute", left: x, top: y, width: w, height: d, transformStyle: "preserve-3d", transform: rot ? `rotateZ(${rot}deg)` : undefined }}
+      style={{ position: "absolute", left: x, top: y, width: w, height: d, transformStyle: "preserve-3d", transform: rot ? `rotateZ(${rot}deg)` : undefined, pointerEvents: ghost ? "none" : undefined }}
     >
       {/* The solid rises from the floor once, when the view opens. */}
       <div className="p3-rise" style={{ position: "absolute", inset: 0, transformStyle: "preserve-3d" }}>
@@ -110,8 +113,8 @@ function Box({
 const css = `
 .p3-rise { animation: p3-rise 450ms cubic-bezier(.2,.7,.2,1) both; transform-origin: 50% 50% 0; }
 @keyframes p3-rise { from { transform: scale3d(1, 1, 0.02); } to { transform: none; } }
-.p3-rack { cursor: pointer; }
-.p3-rack:hover .p3-top { filter: brightness(1.18); }
+.p3-pick { cursor: pointer; }
+.p3-pick:hover .p3-top { filter: brightness(1.18); }
 `;
 
 export function Plan3D({
@@ -125,6 +128,7 @@ export function Plan3D({
   height,
   top,
   bottom,
+  maxZoom,
   cam,
   setCam,
   onPick,
@@ -141,6 +145,8 @@ export function Plan3D({
   // room is shown in what is left between them.
   top: number;
   bottom: number;
+  // How far in the view may zoom (as a share of the fitted room).
+  maxZoom: number;
   cam: Cam;
   setCam: (f: (c: Cam) => Cam) => void;
   onPick: (key: string | null) => void;
@@ -158,8 +164,14 @@ export function Plan3D({
   const D = room.depth_mm;
   const tile = room.tile_mm || 600;
   // Pixels per millimetre: the room's diagonal fills most of the view whichever way it is turned.
+  // The room is built at the zoom rounded to a quarter of a doubling and scaled the rest of the
+  // way, so a turn of the wheel scales one element instead of rebuilding every rack; the most
+  // it is scaled is 9%, which leaves the words sharp.
   const room_h = Math.max(120, height - top - bottom);
-  const k = (Math.min(width, room_h * 1.5) * 0.8 * cam.zoom) / Math.hypot(W, D);
+  const k0 = (Math.min(width, room_h * 1.5) * 0.8) / Math.hypot(W, D);
+  const zq = Math.pow(2, Math.round(Math.log2(cam.zoom) * 4) / 4);
+  const k = k0 * zq;
+  const rest = cam.zoom / zq;
   const step = tile * every(tile * k, 8) * k;
 
   // The wheel zooms the view, not the page: a listener that may prevent the page's scroll.
@@ -168,17 +180,22 @@ export function Plan3D({
     if (!el) return;
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
-      setCam((c) => ({ ...c, zoom: Math.min(6, Math.max(0.3, c.zoom * Math.exp(-e.deltaY * 0.0015))) }));
+      // A pinch on a trackpad arrives as a wheel with ctrl; its steps are small, so they count more.
+      setCam((c) => ({ ...c, zoom: Math.min(maxZoom, Math.max(0.3, c.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)))) }));
     };
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
-  }, [setCam]);
+  }, [setCam, maxZoom]);
 
   // Turning the view redraws the room only when it passes a quarter turn (a step of 15 degrees is
   // finer than any side's turn toward or away from it needs): between those, only the floor's
   // transform changes, so a drag over a room of hundreds of racks does not rebuild them.
   const yawStep = Math.round(cam.yaw / 15) * 15;
+  // Looking down less than 40 degrees, the perspective turns the sides near the frame's edges
+  // too far for the rule above: every side is drawn.
+  const cull = cam.pitch >= 40;
   const scene = useMemo(() => {
+    const sidesOf = (rot: number): Sides => (cull ? facing(yawStep, rot) : { front: true, back: true, left: true, right: true });
     // A name reads upright from where the view stands, whichever way its rack or unit is turned: it
     // is turned back by the item's own turn, and half round when the view looks from the far side.
     const yaw = ((yawStep % 360) + 360) % 360;
@@ -199,14 +216,19 @@ export function Plan3D({
         const clash = clashes.has(i.key);
         const h = rackHeight(i.rack.height_u) * k;
         const name = i.rack.name;
-        const fits = w >= name.length * 6.6 + 6 && d >= 14;
+        // The name runs across the view, so on a rack turned a quarter it runs along the depth.
+        const quarter = Math.abs(p.rotation % 180) === 90;
+        const along = quarter ? d : w;
+        const across = quarter ? w : d;
+        const fits = along >= name.length * 6.6 + 6 && across >= 14;
+        const note = look?.note && across >= 30 ? look.note : null;
         solids.push(
           <Box
             key={i.key}
             dataKey={i.key}
             title={name}
-            sides={facing(yawStep, p.rotation)}
-            className="p3-rack cabinet"
+            sides={sidesOf(p.rotation)}
+            className="p3-rack p3-pick cabinet"
             x={x}
             y={y}
             w={w}
@@ -214,9 +236,15 @@ export function Plan3D({
             h={h}
             rot={p.rotation}
             top={look?.fill ?? "var(--panel)"}
-            // The front: a seam every unit, as the plates of a filled rack; the rest plain.
+            // The front: a seam every two units, as the plates of a filled rack. Painted by units
+            // used, the used share of it from the floor up, in the gauge's colour, as on the drawing.
             front="var(--face)"
-            frontStyle={{ backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${Math.max(2, 44.45 * k * 2) - 1}px, rgb(0 0 0 / 0.35) 0 ${Math.max(2, 44.45 * k * 2)}px)` }}
+            frontStyle={{
+              backgroundImage: [
+                `repeating-linear-gradient(to bottom, transparent 0 ${Math.max(2, 44.45 * k * 2) - 1}px, rgb(0 0 0 / 0.35) 0 ${Math.max(2, 44.45 * k * 2)}px)`,
+                ...(look?.gauge ? [`linear-gradient(to top, ${look.gaugeFill} 0 ${look.gauge * 100}%, transparent ${look.gauge * 100}%)`] : []),
+              ].join(", "),
+            }}
             back="#1d1e21"
             side="#232428"
             edge={clash ? "var(--bad-dot)" : "rgb(0 0 0 / 0.55)"}
@@ -228,8 +256,12 @@ export function Plan3D({
             }}
           >
             {fits && (
-              <span className="mono pointer-events-none" style={{ color: "var(--ink)", fontSize: 11, fontWeight: 500, transform: upright(p.rotation), whiteSpace: "nowrap" }}>
-                {name}
+              <span className="pointer-events-none flex flex-col items-center leading-tight" style={{ transform: upright(p.rotation) }}>
+                <span className="mono" style={{ color: "var(--ink)", fontSize: 11, fontWeight: 500, whiteSpace: "nowrap" }}>
+                  {name}
+                </span>
+                {/* What the paint counts (failed devices, kW, °C, the share used), as on the drawing. */}
+                {note && <span style={{ color: "var(--ink-2)", fontSize: 10, whiteSpace: "nowrap" }}>{note}</span>}
               </span>
             )}
           </Box>,
@@ -268,7 +300,11 @@ export function Plan3D({
       solids.push(
         <Box
           key={i.key}
-          sides={facing(yawStep, p.rotation)}
+          dataKey={plain ? undefined : i.key}
+          title={plain ? undefined : label}
+          className={plain ? "" : "p3-pick"}
+          ghost={plain}
+          sides={sidesOf(p.rotation)}
           x={x}
           y={y}
           w={w}
@@ -282,8 +318,9 @@ export function Plan3D({
           back={plain ? "color-mix(in oklab, var(--ink) 12%, transparent)" : "color-mix(in oklab, var(--ink) 9%, var(--panel))"}
           side={plain ? "color-mix(in oklab, var(--ink) 18%, transparent)" : "color-mix(in oklab, var(--ink) 14%, var(--panel))"}
           edge={plain ? "color-mix(in oklab, var(--ink) 30%, transparent)" : "var(--line-2)"}
+      topStyle={selected.has(i.key) ? { outline: "2px solid var(--ink)", outlineOffset: -2 } : undefined}
         >
-          {!plain && w >= label.length * 6.4 + 8 && d >= 14 && (
+          {!plain && (Math.abs(p.rotation % 180) === 90 ? d : w) >= label.length * 6.4 + 8 && (Math.abs(p.rotation % 180) === 90 ? w : d) >= 14 && (
             <span className="pointer-events-none text-[11px] whitespace-nowrap text-ink-2" style={{ transform: upright(p.rotation) }}>
               {label}
             </span>
@@ -297,7 +334,7 @@ export function Plan3D({
         {solids}
       </>
     );
-  }, [items, posOf, looks, selected, clashes, k, yawStep, t]);
+  }, [items, posOf, looks, selected, clashes, k, yawStep, cull, t]);
 
   const end = (e: React.PointerEvent) => {
     const g = drag.current;
@@ -325,7 +362,7 @@ export function Plan3D({
           drag.current = null;
           return;
         }
-        const hit = (e.target as HTMLElement).closest?.(".p3-rack") as HTMLElement | null;
+        const hit = (e.target as HTMLElement).closest?.(".p3-pick") as HTMLElement | null;
         drag.current = { x: e.clientX, y: e.clientY, moved: false, pan: e.shiftKey || e.button === 2, id: e.pointerId, key: hit?.dataset.key ?? null };
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       }}
@@ -336,7 +373,7 @@ export function Plan3D({
           const dist = Math.hypot(a.x - b.x, a.y - b.y);
           const f = dist / pinch.current;
           pinch.current = dist;
-          setCam((c) => ({ ...c, zoom: Math.min(6, Math.max(0.3, c.zoom * f)) }));
+          setCam((c) => ({ ...c, zoom: Math.min(maxZoom, Math.max(0.3, c.zoom * f)) }));
           return;
         }
         const g = drag.current;
@@ -374,7 +411,7 @@ export function Plan3D({
           width: W * k,
           height: D * k,
           transformStyle: "preserve-3d",
-          transform: `rotateX(${cam.pitch}deg) rotateZ(${cam.yaw}deg)`,
+          transform: `rotateX(${cam.pitch}deg) rotateZ(${cam.yaw}deg)${rest !== 1 ? ` scale3d(${rest}, ${rest}, ${rest})` : ""}`,
           background: "var(--panel)",
           backgroundImage: `linear-gradient(to right, var(--line) 1px, transparent 1px), linear-gradient(to bottom, var(--line) 1px, transparent 1px)`,
           backgroundSize: `${step}px ${step}px`,

@@ -123,13 +123,15 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     return p && (paints as readonly string[]).includes(p) ? p : "health";
   });
   // The plan drawn from above (2D) or standing up to look at (3D); kept for the next visit.
-  // Editing is on the drawing, so editing turns the 3D view back to it.
-  const [mode, setModeState] = useState<"2d" | "3d">(() => (localStorage.getItem("dcimsum.planView") === "3d" && params.get("edit") !== "1" ? "3d" : "2d"));
+  // Editing is on the drawing: while editing the drawing is shown, and the choice comes back
+  // when editing ends, whichever way editing was begun.
+  const [mode, setModeState] = useState<"2d" | "3d">(() => (localStorage.getItem("dcimsum.planView") === "3d" ? "3d" : "2d"));
   const setMode = (m: "2d" | "3d") => {
     setModeState(m);
     localStorage.setItem("dcimsum.planView", m);
   };
   const [cam, setCam] = useState<Cam>(camHome);
+  const in3d = mode === "3d" && !editing;
   const [saving, setSaving] = useState(false);
   const [conflicts, setConflicts] = useState<Conflict[] | null>(null);
   const [form, setForm] = useState<
@@ -152,6 +154,19 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const frame = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  // Where the floating toolbar ends, measured: the room is fitted under it, in 2D and 3D. It
+  // wraps to two lines on a phone, and its buttons differ while editing.
+  const tools = useRef<HTMLDivElement>(null);
+  const [toolsBottom, setToolsBottom] = useState(64);
+  useLayoutEffect(() => {
+    const el = tools.current;
+    if (!el) return;
+    const read = () => setToolsBottom(el.offsetTop + el.offsetHeight);
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const [frameW, setFrameW] = useState(0);
   const [view, setView] = useState<View | null>(null);
   useLayoutEffect(() => {
@@ -177,19 +192,15 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // legend and shortcut strip below it. The zoom shown in the toolbar is relative to it.
   const fitted = useMemo(() => {
     if (!room || !size.w) return null;
-    // The toolbar takes two lines on a phone while editing.
-    const top = narrow && editing ? 124 : 76;
+    // Under the toolbar, as tall as it is: on a phone it takes two lines.
+    const top = toolsBottom + 12;
     const bottom = narrow ? 120 : 104;
     const v = fit({ x: 0, y: 0, w: room.width_mm, d: room.depth_mm }, size.w, Math.max(120, size.h - top - bottom), narrow ? 28 : 56);
     // On a phone the paper sits just under the toolbar, since a picked rack's sheet rises
     // over the lower half; on a wider screen it is centred.
     return { ...v, ty: narrow ? top + 28 : v.ty + top };
-  }, [room, size.w, size.h, narrow, editing]);
+  }, [room, size.w, size.h, narrow, toolsBottom]);
   const fitView = useCallback(() => fitted && setView(fitted), [fitted]);
-  useEffect(() => {
-    if (editing && mode === "3d") setMode("2d");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing]);
   // When the toolbar grows or shrinks (on a phone, entering editing adds a line) and the plan
   // is still as fitted, it moves with it, so the toolbar does not cover the rulers. Only that:
   // when the side panel narrows the area the plan stays put, under the rack just clicked.
@@ -436,10 +447,16 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-    // The drawing appears once the view is known, so the listener waits for it.
-  }, [room, size.w, view === null]);
+    // The drawing appears once the view is known, and again after the 3D view, so the listener
+    // waits for it and moves to the new one.
+  }, [room, size.w, view === null, in3d]);
 
   const zoomBy = (f: number) => setView((v) => (v ? zoomAt(v, f, size.w / 2, size.h / 2) : v));
+  // The 3D view zooms from a third of the fitted room to as close as the drawing goes (0.6 px a
+  // millimetre, a rack 360 px wide), however big the room: at six times the fit a big hall's
+  // racks stayed too small to name.
+  const zoom3dMax = room ? Math.max(6, 0.6 / ((Math.min(size.w, Math.max(120, size.h - toolsBottom - 116) * 1.5) * 0.8) / Math.hypot(room.width_mm, room.depth_mm))) : 6;
+  const zoom3d = (f: number) => setCam((c) => ({ ...c, zoom: Math.min(zoom3dMax, Math.max(0.3, c.zoom * f)) }));
 
   // save sends every move in one request; list is given when the moves were just remade, as
   // after a conflict, before the state holding them is read again.
@@ -551,9 +568,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         if (editing) save();
         return;
       }
-      if (!mod && (k === "f" || k === "0")) return mode === "3d" ? setCam(() => camHome) : fitView();
-      if (!mod && (k === "+" || k === "=")) return mode === "3d" ? setCam((c) => ({ ...c, zoom: Math.min(6, c.zoom * 1.25) })) : zoomBy(1.25);
-      if (!mod && (k === "-" || k === "_")) return mode === "3d" ? setCam((c) => ({ ...c, zoom: Math.max(0.3, c.zoom * 0.8) })) : zoomBy(0.8);
+      if (!mod && (k === "f" || k === "0")) return in3d ? setCam(() => camHome) : fitView();
+      if (!mod && (k === "+" || k === "=")) return in3d ? zoom3d(1.25) : zoomBy(1.25);
+      if (!mod && (k === "-" || k === "_")) return in3d ? zoom3d(0.8) : zoomBy(0.8);
       if (!mod && k === "v" && !editing) return setMode(mode === "3d" ? "2d" : "3d");
       if (k === "escape") return setSelected(new Set());
       if (!mod && k === "e" && operator) {
@@ -562,8 +579,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         return;
       }
       // In 3D the arrows turn the view (left and right about the room, up and down to tip it), as a
-      // drag does, for whoever moves with the keyboard.
-      if (mode === "3d" && !editing && !mod) {
+      // drag does, for whoever moves with the keyboard; not in a menu, a field of choices or the
+      // side panel, where the arrows are theirs.
+      if (in3d && !mod && !(e.target as HTMLElement)?.closest?.("aside, select, [role=combobox], [role=menu], [aria-haspopup], [aria-expanded=true]")) {
         const turn: Record<string, [number, number]> = { arrowleft: [-15, 0], arrowright: [15, 0], arrowup: [0, 6], arrowdown: [0, -6] };
         const d = turn[k];
         if (d) {
@@ -642,7 +660,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // room between the toolbar and the shortcuts, at the zoom it is at. A room that would fit but
   // is only moved part off the side (as when the side panel opens) does not need it: shown
   // then, it lay over the room's far corner and pushed the legend onto two lines.
-  const showMini = mode === "2d" && !!room && !!view && !narrow && (room.width_mm * view.s > size.w || room.depth_mm * view.s > size.h - 76 - 48);
+  const showMini = !in3d && !!room && !!view && !narrow && (room.width_mm * view.s > size.w || room.depth_mm * view.s > size.h - 76 - 48);
   const sep = <span className="mx-1 h-5 w-px flex-none bg-[var(--glass-line)]" aria-hidden="true" />;
   // The edit tools, put in one line or two by the width.
   const adds = (
@@ -689,7 +707,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   return (
     <div ref={frame} className="fixed inset-x-0 top-12 bottom-0 flex">
       <div ref={area} className="relative min-w-0 flex-1 overflow-hidden" tabIndex={-1}>
-        {room && size.w > 0 && mode === "3d" && (
+        {room && size.w > 0 && in3d && (
           <Plan3D
             room={room}
             items={items}
@@ -697,16 +715,19 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             looks={looks}
             selected={selected}
             clashes={clashes}
-            width={size.w}
+            // The side panel narrows the area; the view keeps its place under it, as the drawing
+            // does, instead of jumping to the middle of what is left.
+            width={size.w + (panelOpen && !narrow ? PANEL : 0)}
             height={size.h}
-            top={narrow ? 160 : 76}
+            top={toolsBottom + 12}
             bottom={narrow ? (panelOpen ? Math.round(window.innerHeight * 0.52) : 72) : 104}
+            maxZoom={zoom3dMax}
             cam={cam}
             setCam={setCam}
             onPick={(key) => setSelected(key ? new Set([key]) : new Set())}
           />
         )}
-        {room && view && size.w > 0 && mode === "2d" && (
+        {room && view && size.w > 0 && !in3d && (
           <Drawing
             room={room}
             view={view}
@@ -726,7 +747,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
 
         {/* The toolbar: where this is, zoom, and the edit tools. Framed buttons stand 10 px in
             from its edges and 6 px from each other: closer, two edges read as a double line. */}
-        <div className="glass absolute top-3 left-3 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-1.5 rounded-xs p-2.5">
+        <div ref={tools} className="glass absolute top-3 left-3 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-1.5 rounded-xs p-2.5">
           <Link to="/plan" className="btn btn-quiet btn-icon" title={t("plan.rooms.back")} aria-label={t("plan.rooms.back")}>
             <ChevronLeft size={16} />
           </Link>
@@ -759,18 +780,18 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             <>
               <button
                 className="btn btn-quiet btn-icon"
-                onClick={() => (mode === "3d" ? setCam((c) => ({ ...c, zoom: Math.max(0.3, c.zoom * 0.8) })) : zoomBy(0.8))}
+                onClick={() => (in3d ? zoom3d(0.8) : zoomBy(0.8))}
                 title={t("plan.zoom_out")}
                 aria-label={t("plan.zoom_out")}
               >
                 <Minus size={15} />
               </button>
               <span className="mono w-11 text-center text-ink-2" title={t("plan.zoom")}>
-                {mode === "3d" ? `${Math.round(100 * cam.zoom)}%` : view && fitted ? `${Math.round((100 * view.s) / fitted.s)}%` : ""}
+                {in3d ? `${Math.round(100 * cam.zoom)}%` : view && fitted ? `${Math.round((100 * view.s) / fitted.s)}%` : ""}
               </span>
               <button
                 className="btn btn-quiet btn-icon"
-                onClick={() => (mode === "3d" ? setCam((c) => ({ ...c, zoom: Math.min(6, c.zoom * 1.25) })) : zoomBy(1.25))}
+                onClick={() => (in3d ? zoom3d(1.25) : zoomBy(1.25))}
                 title={t("plan.zoom_in")}
                 aria-label={t("plan.zoom_in")}
               >
@@ -778,7 +799,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               </button>
             </>
           )}
-          <button className={`btn btn-quiet ${narrow ? "btn-icon" : ""}`} onClick={() => (mode === "3d" ? setCam(() => camHome) : fitView())} title={t("plan.fit")} aria-label={t("plan.fit")}>
+          <button className={`btn btn-quiet ${narrow ? "btn-icon" : ""}`} onClick={() => (in3d ? setCam(() => camHome) : fitView())} title={t("plan.fit")} aria-label={t("plan.fit")}>
             <Maximize size={14} /> {!narrow && t("plan.fit")}
           </button>
           {operator && !editing && (
@@ -786,10 +807,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               {sep}
               <button
                 className="btn"
-                onClick={() => {
-                  setMode("2d");
-                  setEditing(true);
-                }}
+                onClick={() => setEditing(true)}
               >
                 {t("plan.edit")}
               </button>
@@ -891,7 +909,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                   [["Ctrl", "Shift", "Z"], t("plan.redo")],
                   [["Space"], t("plan.keys.pan")],
                 ] as [string[], string][])
-              : mode === "3d"
+              : in3d
                 ? ([
                     [[t("plan.keys.drag")], t("plan.keys.turn")],
                     [[t("plan.keys.arrows")], t("plan.keys.turn")],
@@ -900,6 +918,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                     [[t("plan.keys.click")], t("plan.keys.pick")],
                     [["F"], t("plan.view.home")],
                     [["V"], t("plan.view.2d_title")],
+                    ...(operator ? ([[["E"], t("plan.edit")]] as [string[], string][]) : []),
                   ] as [string[], string][])
                 : ([
                     [[t("plan.keys.drag")], t("plan.keys.pan")],

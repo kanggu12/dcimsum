@@ -135,9 +135,10 @@ export function Overview({ me }: { me: S["Me"] }) {
             // One tile each: the count, big, and what it counts under it. Hairlines between the
             // tiles, none at the pane's edges; the tile's wash, when lit, meets them.
             <ul className={`grid overflow-hidden border-t border-line-soft ${tiles(attention.length)}`}>
-              {attention.map(([n, key, to]) => (
-                <li key={key} className="-mt-px -ml-px border-t border-l border-line-soft">
-                  <Link to={to} className="group flex h-full flex-col gap-1 px-5 pt-3.5 pb-4 hover:bg-[var(--hover)]">
+              {attention.map(([n, key, to], i) => (
+                <li key={key} className={`-mt-px -ml-px border-t border-l border-line-soft ${attention.length === 5 && i === 4 ? "sm:max-xl:col-span-2" : ""}`}>
+                  {/* The focus ring is drawn inside the tile: the list clips what is outside it. */}
+                  <Link to={to} className="group flex h-full flex-col gap-1 px-5 pt-3.5 pb-4 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
                     <span className="flex items-center gap-2.5">
                       <span className="readout text-[26px] leading-8">{n}</span>
                       <span className={`dot ${tone(key)}`} />
@@ -151,7 +152,7 @@ export function Overview({ me }: { me: S["Me"] }) {
           )}
         </section>
 
-        <Hall rooms={rooms.data?.items} racks={rackList} roomUnits={roomUnits} />
+        <Hall rooms={rooms.data?.items} racks={rackList} racksReady={racks.isSuccess} error={rooms.error ?? racks.error} retry={() => (rooms.refetch(), racks.refetch())} roomUnits={roomUnits} />
 
         {/* Two tiles, each a whole: the devices by status, power and kind, and the rack space
             with the racks nearest full. Three tiles left the power tile holding the kinds to
@@ -269,8 +270,10 @@ export function Overview({ me }: { me: S["Me"] }) {
 
 // tiles is the grid of n tiles of what needs a look: no more columns than tiles, at most four on a
 // wide screen and two on a narrow one; five and six are rows of three.
+// Five tiles stand in one row on a wide screen and two columns below it, the last across both, so
+// no cell is left empty with a hairline broken over it.
 const tiles = (n: number) =>
-  n === 1 ? "" : n === 2 ? "sm:grid-cols-2" : n === 3 ? "sm:grid-cols-3" : n === 4 ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-2 xl:grid-cols-3";
+  n === 1 ? "" : n === 2 ? "sm:grid-cols-2" : n === 3 ? "sm:grid-cols-3" : n === 4 ? "sm:grid-cols-2 xl:grid-cols-4" : n === 5 ? "sm:grid-cols-2 xl:grid-cols-5" : "sm:grid-cols-2 xl:grid-cols-3";
 
 // tone is the light of a kind of attention: red what failed, amber what waits on someone, blue what
 // has not happened yet, grey what was chosen.
@@ -281,7 +284,23 @@ type Rack = S["Rack"];
 
 // Hall is every room with its racks drawn as they stand, a small cabinet each, filled to the units
 // taken: where the room is full shows before any number is read. Each cabinet leads to its rack.
-function Hall({ rooms, racks, roomUnits }: { rooms?: S["Room"][]; racks: Rack[]; roomUnits: Map<number, { used: number; total: number }> }) {
+// Until the racks have come, a room says nothing of them rather than that it has none; when the
+// rooms or the racks cannot be read, that is said in the pane.
+function Hall({
+  rooms,
+  racks,
+  racksReady,
+  error,
+  retry,
+  roomUnits,
+}: {
+  rooms?: S["Room"][];
+  racks: Rack[];
+  racksReady: boolean;
+  error: unknown;
+  retry: () => void;
+  roomUnits: Map<number, { used: number; total: number }>;
+}) {
   const { t } = useT();
   const byRoom = new Map<number, Rack[]>();
   for (const r of racks) byRoom.set(r.room_id, [...(byRoom.get(r.room_id) ?? []), r]);
@@ -289,7 +308,11 @@ function Hall({ rooms, racks, roomUnits }: { rooms?: S["Room"][]; racks: Rack[];
   return (
     <section className="panel md:col-span-2 xl:col-span-3">
       <h2 className="px-5 pt-4 pb-2">{t("overview.rooms")}</h2>
-      {rooms && rooms.length === 0 ? (
+      {error ? (
+        <div className="px-5 pb-4">
+          <ErrorNote error={error} retry={retry} />
+        </div>
+      ) : rooms && rooms.length === 0 ? (
         <p className="px-5 pb-4 text-ink-2">{t("overview.no_rooms")}</p>
       ) : (
         <ul>
@@ -317,7 +340,7 @@ function Hall({ rooms, racks, roomUnits }: { rooms?: S["Room"][]; racks: Rack[];
                   )}
                 </Link>
                 {list.length === 0 ? (
-                  <p className="self-center text-ink-3">{t("overview.no_racks")}</p>
+                  racksReady && <p className="self-center text-ink-3">{t("overview.no_racks")}</p>
                 ) : (
                   <div className="flex min-w-0 flex-1 flex-wrap content-start gap-x-2 gap-y-3">
                     {list.map((r) => (
@@ -344,7 +367,7 @@ function Cabinet({ r }: { r: Rack }) {
     <Link to={`/racks/${r.id}`} title={`${r.name}: ${t("rack.units", { used: r.used_u, total: r.height_u })}`} className="group flex w-10 flex-col items-center gap-1.5">
       <span
         data-drawing
-        className="cabinet relative block h-[88px] w-full rounded-[2px] border border-black/60 bg-[var(--rail)] p-[3px] transition-colors duration-150 group-hover:border-[var(--page-accent)]"
+        className="cabinet relative block h-[88px] w-full rounded-[2px] border border-black/60 bg-[var(--rail)] p-[3px] transition-colors duration-150 group-hover:border-[var(--ink-2)]"
       >
         <span className="relative block h-full w-full overflow-hidden bg-[var(--bay)]">
           {/* The plates: a unit's face every 3 px with a dark seam between, lit at the top edge. */}

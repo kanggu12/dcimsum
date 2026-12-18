@@ -154,7 +154,7 @@ function RoomCard({ room, racks, floor, onEdit }: { room: S["Room"]; racks: S["R
   const pct = total ? Math.round((100 * used) / total) : 0;
   return (
     <div className="panel group relative flex h-full flex-col transition-colors duration-150 hover:border-line-2">
-      <Link to={`/plan/${room.id}`} className="flex flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]" aria-label={room.name}>
+      <Link to={`/plan/${room.id}`} className="flex flex-1 flex-col focus-visible:outline-offset-[-2px]" aria-label={room.name}>
         <div className="border-b border-line bg-[var(--desk)] px-4 py-4">
           <Floor room={room} racks={racks} height={floor} />
         </div>
