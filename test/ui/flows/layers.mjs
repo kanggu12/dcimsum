@@ -1,0 +1,116 @@
+// Sheets, dialogs and the search over the page: where the keyboard is when one opens, that Tab
+// stays in it, where the keyboard goes after it closes, and which one Escape closes.
+import { device, focusInfo, sleep } from "./lib.mjs";
+
+export default async function (t) {
+  const { api } = t;
+  const d = await api.post("/devices", device("db-01"));
+  await api.post("/devices", device("web-01"));
+  const { page } = await t.open("admin", "/devices");
+  await page.getByRole("heading", { name: "Devices" }).waitFor();
+  const sheet = page.locator("aside[role=dialog]");
+
+  // A form that opens with a field to type in has the keyboard in that field.
+  await t.step("autofocus", async () => {
+    for (const [path, button] of [
+      ["/devices", "Add device"],
+      ["/users", "Add user"],
+      ["/account/tokens", "Make token"],
+    ]) {
+      await page.goto(t.base + path);
+      await page.getByRole("button", { name: button }).first().click();
+      await sheet.waitFor();
+      await sleep(300);
+      const f = await focusInfo(page, "aside[role=dialog]");
+      await t.check(`"${button}" opens with the keyboard in its first field`, f.tag === "input" && f.inside, f.desc);
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "hidden" });
+    }
+  });
+
+  // Tab goes round inside an open sheet, the sheet has a name, and Escape gives the keyboard back
+  // to what opened it.
+  await t.step("sheet focus", async () => {
+    await page.goto(t.base + "/users");
+    const row = page.locator("tbody tr").filter({ hasText: "admin" });
+    await row.focus();
+    await page.keyboard.press("Enter");
+    await sheet.waitFor();
+    let out = 0;
+    for (let i = 0; i < 15; i++) {
+      await page.keyboard.press("Tab");
+      if (!(await focusInfo(page, "aside[role=dialog]")).inside) out++;
+    }
+    await t.check("Tab stays inside an open sheet", out === 0, `${out} of 15 presses left it`);
+    await page.keyboard.press("Shift+Tab");
+    await t.check("Shift+Tab stays inside an open sheet", (await focusInfo(page, "aside[role=dialog]")).inside);
+    const named = await sheet.evaluate((el) => {
+      const id = el.getAttribute("aria-labelledby");
+      return (id && document.getElementById(id)?.textContent) || el.getAttribute("aria-label") || "";
+    });
+    await t.check("a sheet is named by its title", named.includes("Avery Admin"), `name "${named}"`);
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
+    const back = await page.evaluate(() => document.activeElement?.tagName.toLowerCase() === "tr" && document.activeElement.textContent.includes("admin"));
+    await t.check("Escape gives the keyboard back to the row that opened the sheet", back, (await focusInfo(page)).desc);
+  });
+
+  await t.step("dialog focus", async () => {
+    await page.goto(`${t.base}/devices/${d.id}`);
+    const opener = page.getByRole("button", { name: "Delete" });
+    await opener.click();
+    const dlg = page.getByRole("alertdialog");
+    await dlg.waitFor();
+    let out = 0;
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press("Tab");
+      if (!(await focusInfo(page, "[role=alertdialog]")).inside) out++;
+    }
+    await t.check("Tab stays inside an open dialog", out === 0, `${out} of 8 presses left it`);
+    const named = await dlg.evaluate((el) => {
+      const id = el.getAttribute("aria-labelledby");
+      return (id && document.getElementById(id)?.textContent) || el.getAttribute("aria-label") || "";
+    });
+    await t.check("a dialog is named by its title", named.includes("db-01"), `name "${named}"`);
+    await page.keyboard.press("Escape");
+    await dlg.waitFor({ state: "hidden" });
+    await t.check("Escape gives the keyboard back to the button that opened the dialog", await opener.evaluate((el) => el === document.activeElement), (await focusInfo(page)).desc);
+  });
+
+  // The token is shown once: a slipped Escape must not throw it away.
+  await t.step("token shown once", async () => {
+    await page.goto(t.base + "/account/tokens");
+    await page.getByRole("button", { name: "Make token" }).first().click();
+    await sheet.getByLabel("Name").fill("nightly");
+    await sheet.getByRole("button", { name: "Make", exact: true }).click();
+    const dlg = page.getByRole("alertdialog");
+    await dlg.waitFor();
+    await page.mouse.click(5, 400);
+    await page.keyboard.press("Escape");
+    await sleep(300);
+    await t.check("the token shown once stays on a click beside it and on Escape", await dlg.isVisible());
+  });
+
+  // Escape closes the top one only: the search over a sheet, then the sheet.
+  await t.step("escape order", async () => {
+    await page.goto(t.base + "/devices");
+    await page.locator("tbody tr").filter({ hasText: "db-01" }).locator("td").nth(3).click();
+    await sheet.waitFor();
+    await page.keyboard.press("/");
+    const input = page.getByRole("textbox", { name: "Find a device" });
+    await input.waitFor();
+    await page.keyboard.press("Escape");
+    await sleep(300);
+    const searchOpen = await input.isVisible().catch(() => false);
+    await t.check("Escape over a sheet closes the search and leaves the sheet", !searchOpen && (await sheet.isVisible()), `search open=${searchOpen}`);
+    // A list open in a sheet: Escape closes the list and leaves the sheet (as it did before).
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "Add device" }).first().click();
+    await sheet.getByLabel("Kind").click();
+    await page.getByRole("listbox").waitFor();
+    await page.keyboard.press("Escape");
+    await sleep(200);
+    await t.check("Escape in an open list closes the list and leaves the sheet", !(await page.getByRole("listbox").isVisible().catch(() => false)) && (await sheet.isVisible()));
+  });
+}

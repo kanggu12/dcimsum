@@ -1,0 +1,191 @@
+// Helpers for the flow tests: a fresh server for each file, a small API client beside the
+// browser, and pages opened signed in. Run by run.mjs in a throwaway container (scripts/flows.sh);
+// nothing here is meant for a machine anyone works on.
+import { spawn } from "node:child_process";
+import { mkdirSync, openSync, readFileSync } from "node:fs";
+
+export const password = "correct horse battery";
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Server is one dcimsum with a data folder of its own, so that one file's data and sessions
+// never reach the next file's checks.
+export class Server {
+  constructor(name, port) {
+    this.name = name;
+    this.port = port;
+    this.base = `http://127.0.0.1:${port}`;
+    this.data = `/w/data/${name}`;
+    this.proc = null;
+  }
+  start() {
+    mkdirSync(this.data, { recursive: true });
+    // No collection: the made-up devices cannot be reached, and a scheduled run that fails
+    // halfway would change what a check reads.
+    // Its output goes to a file of its own beside the pictures: the setup link it prints would
+    // only clutter the test log, and a server error is looked for there.
+    const log = openSync(`/w/out/server-${this.name}.log`, "a");
+    this.proc = spawn("./dcimsum", ["serve", "--data", this.data, "--listen", `127.0.0.1:${this.port}`, "--log-level", "warn", "--no-collect"], {
+      cwd: "/w",
+      stdio: ["ignore", log, log],
+    });
+    return this.up();
+  }
+  // up waits until the server answers: up to 20 s, as a cold container starts slowly.
+  async up() {
+    for (let i = 0; i < 200; i++) {
+      try {
+        if ((await fetch(this.base + "/api/v1/info")).ok) return;
+      } catch {}
+      await sleep(100);
+    }
+    throw new Error(`the server of ${this.name} did not start`);
+  }
+  async stop() {
+    if (!this.proc || this.proc.exitCode !== null) return;
+    const done = new Promise((r) => this.proc.once("exit", r));
+    this.proc.kill("SIGTERM");
+    // A server that does not stop in 10 s is killed: the next file must not wait on it.
+    const timer = setTimeout(() => this.proc.kill("SIGKILL"), 10000);
+    await done;
+    clearTimeout(timer);
+  }
+  setupCode() {
+    return readFileSync(`${this.data}/setup-code`, "utf8").trim();
+  }
+}
+
+// Api is a client with a session cookie, for setting data up and reading what the server holds
+// beside what the page shows.
+export class Api {
+  constructor(base, cookie, csrf) {
+    this.base = base;
+    this.cookie = cookie;
+    this.csrf = csrf;
+  }
+  async req(method, path, body, headers = {}) {
+    const r = await fetch(this.base + "/api/v1" + path, {
+      method,
+      headers: { Cookie: this.cookie, "X-CSRF-Token": this.csrf, "Content-Type": "application/json", ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await r.text();
+    let data = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      data = text;
+    }
+    return { status: r.status, data };
+  }
+  async ok(method, path, body, headers) {
+    const r = await this.req(method, path, body, headers);
+    if (r.status >= 300) throw new Error(`${method} ${path}: ${r.status} ${JSON.stringify(r.data)}`);
+    return r.data;
+  }
+  get(p) {
+    return this.ok("GET", p);
+  }
+  post(p, b) {
+    return this.ok("POST", p, b ?? {});
+  }
+  put(p, b, version) {
+    return this.ok("PUT", p, b, version ? { "If-Match": `"${version}"` } : {});
+  }
+  del(p, version) {
+    return this.ok("DELETE", p, undefined, version ? { "If-Match": `"${version}"` } : {});
+  }
+}
+
+// login signs in over the API and gives a client with that session.
+export async function login(base, username, pw = password) {
+  const r = await fetch(base + "/api/v1/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, password: pw }) });
+  if (!r.ok) throw new Error(`login ${username}: ${r.status}`);
+  const cookie = r.headers.getSetCookie()[0].split(";")[0];
+  return new Api(base, cookie, (await r.json()).csrf);
+}
+
+// setup walks the first run through the API: the admin "admin", an installation, empty data.
+export async function setup(server) {
+  const r = await fetch(server.base + "/api/v1/setup/admin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code: server.setupCode(), username: "admin", display_name: "Avery Admin", password, locale: "en" }),
+  });
+  if (!r.ok) throw new Error(`setup admin: ${r.status} ${await r.text()}`);
+  const api = new Api(server.base, r.headers.getSetCookie()[0].split(";")[0], (await r.json()).csrf);
+  await api.put("/setup/install", { name: "Test", timezone: "UTC" });
+  await api.post("/setup/finish", { start: "empty" });
+  return api;
+}
+
+// user makes a person of a role and signs them in over the API.
+export async function user(api, username, role) {
+  await api.post("/users", { username, display_name: "", password, role, locale: "en" });
+  return login(api.base, username);
+}
+
+// device is a device as the API takes it, every field given, for the made-up rows of a test.
+export function device(name, extra = {}) {
+  return {
+    name,
+    kind: "server",
+    status: "active",
+    role_id: null,
+    tags: [],
+    description: "",
+    rack_id: null,
+    position_u: null,
+    height_u: 1,
+    face: "front",
+    full_depth: true,
+    bay: "full",
+    host_ip: null,
+    ssh_port: 22,
+    access_path_id: null,
+    bmc_address: null,
+    bmc_protocol: "none",
+    bmc_tls: "pin",
+    bmc_access_path_id: null,
+    collect_enabled: true,
+    collect_interval_min: null,
+    recorded_manufacturer: "",
+    recorded_model: "",
+    recorded_serial: "",
+    recorded_hostname: "",
+    asset_tag: "",
+    ...extra,
+  };
+}
+
+// place makes a site, a room and a rack, which most device checks need.
+export async function place(api) {
+  const site = await api.post("/sites", { name: "S1" });
+  const room = await api.post("/rooms", { site_id: site.id, name: "R1", width_mm: 6000, depth_mm: 6000, tile_mm: 600 });
+  const rack = await api.post("/racks", { room_id: room.id, name: "RK1", x_mm: 600, y_mm: 600, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active" });
+  return { site, room, rack };
+}
+
+// focusInfo says where the keyboard focus is: a short description of the element, and whether
+// it is inside sel.
+export async function focusInfo(page, sel) {
+  return page.evaluate((sel) => {
+    const a = document.activeElement;
+    const box = sel ? document.querySelector(sel) : null;
+    const label = a?.getAttribute("aria-label");
+    const desc = a ? `${a.tagName.toLowerCase()}${label ? `[${label}]` : ""} "${(a.textContent || a.value || "").trim().slice(0, 30)}"` : "none";
+    return { desc, inside: box ? box.contains(a) : null, tag: a?.tagName.toLowerCase() ?? "" };
+  }, sel);
+}
+
+// waitFor polls fn until it gives a true value or ms pass, and gives the last value: checks of
+// what a page shows after an event or an answer wait for it without a fixed sleep.
+export async function waitFor(fn, ms = 4000) {
+  const end = Date.now() + ms;
+  let v;
+  do {
+    v = await fn();
+    if (v) return v;
+    await sleep(100);
+  } while (Date.now() < end);
+  return v;
+}

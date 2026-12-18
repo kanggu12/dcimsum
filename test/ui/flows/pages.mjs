@@ -1,0 +1,53 @@
+// Pages opened from an address: a page past the end of the list, ids that are not there or are
+// not ids at all, and the list's search after the menu link.
+import { device, place, sleep } from "./lib.mjs";
+
+export default async function (t) {
+  const { api } = t;
+  await place(api);
+  for (const n of ["web-01", "web-02", "db-01"]) await api.post("/devices", device(n));
+  const { page } = await t.open("admin", "/");
+  await page.locator("main h1").first().waitFor();
+
+  // An offset past the last device (an old link, a deleted page) shows the last page.
+  await t.step("offset past the end", async () => {
+    await page.goto(t.base + "/devices?offset=100");
+    await page.getByRole("heading", { name: "Devices" }).waitFor();
+    await sleep(800);
+    const rows = await page.locator("tbody tr").count();
+    const empty = await page.getByText("No devices yet.").isVisible().catch(() => false);
+    await t.check("devices: an offset past the end shows the last page", rows === 3 && !empty, `${rows} rows, "No devices yet." shown=${empty}`);
+  });
+
+  // Every page of one thing says the same when its id is not there.
+  await t.step("ids", async () => {
+    for (const path of ["/devices/9999", "/devices/abc", "/devices/abc/hardware", "/racks/abc", "/plan/abc", "/jobs/abc", "/ip/abc", "/racks/0"]) {
+      await page.goto(t.base + path);
+      await sleep(900);
+      const text = (await page.locator("main").innerText()).replace(/\n/g, " | ");
+      await t.check(`${path} says it is not there`, text.includes("It is not there.") && page.url().endsWith(path), `${page.url().replace(t.base, "")}: "${text.slice(0, 80)}"`);
+    }
+  });
+
+  // The menu's link to the list after a search: the list and its search field both start empty.
+  await t.step("search field after the menu link", async () => {
+    await page.goto(t.base + "/devices?q=web");
+    await page.getByRole("heading", { name: "Devices" }).waitFor();
+    await page.locator("header").getByRole("link", { name: "Devices" }).click();
+    await sleep(600);
+    const typed = await page.getByRole("textbox", { name: "Filter by name, address, serial, MAC, tag" }).inputValue();
+    const rows = await page.locator("tbody tr").count();
+    await t.check("devices: the menu link empties the search field with the list", typed === "" && rows === 3, `field "${typed}", ${rows} rows`);
+  });
+
+  // A name typed to confirm a delete matches the name as it is, spaces and all.
+  await t.step("confirm by name", async () => {
+    const d = await api.post("/devices", device("ends-in-space "));
+    await page.goto(`${t.base}/devices/${d.id}`);
+    await page.getByRole("button", { name: "Delete" }).click();
+    const dlg = page.getByRole("alertdialog");
+    await dlg.locator("input").fill("ends-in-space ");
+    await t.check("confirm: the exact name with its space turns the delete button on", await dlg.getByRole("button", { name: "Delete" }).isEnabled());
+    await page.keyboard.press("Escape");
+  });
+}

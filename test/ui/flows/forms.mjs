@@ -1,0 +1,184 @@
+// Forms in sheets: two people editing one thing, what the server refuses, and leaving a form
+// while it saves or with changes in it.
+import { device, place, sleep, user, waitFor } from "./lib.mjs";
+
+export default async function (t) {
+  const { api } = t;
+  const { rack } = await place(api);
+  const sheetOf = (page) => page.locator("aside[role=dialog]");
+  const question = (page) => page.getByRole("alertdialog");
+
+  // Someone else saves another field while the form is open: "keep my changes" puts what this
+  // person changed on top of the newer version and leaves the other field as they saved it.
+  await t.step("device form: keep my changes", async () => {
+    const d = await api.post("/devices", device("conflict-1", { rack_id: rack.id, position_u: 10 }));
+    const { page } = await t.open("admin", `/devices/${d.id}`);
+    await page.locator("main").getByRole("button", { name: "Edit", exact: true }).first().click();
+    await sheetOf(page).getByLabel("Notes").fill("mine");
+    const cur = await api.get(`/devices/${d.id}`);
+    await api.put(`/devices/${d.id}`, device("conflict-1", { rack_id: rack.id, position_u: 10, recorded_serial: "THEIRS" }), cur.version);
+    await sheetOf(page).getByRole("button", { name: "Save" }).click();
+    await question(page).getByRole("button", { name: "Keep my changes" }).click();
+    await waitFor(async () => !(await sheetOf(page).isVisible()));
+    const now = await api.get(`/devices/${d.id}`);
+    await t.check("device form: keep my changes saves mine and keeps theirs", now.description === "mine" && now.recorded_serial === "THEIRS", `notes=${now.description} serial=${now.recorded_serial}`);
+  });
+
+  await t.step("user form: keep my changes", async () => {
+    await user(api, "olive", "operator");
+    const olive = (await api.get("/users")).items.find((u) => u.username === "olive");
+    const { page } = await t.open("admin", "/users");
+    await page.locator("tbody tr").filter({ hasText: "olive" }).click();
+    await sheetOf(page).getByLabel("Display name").fill("Olive Mine");
+    await api.put(`/users/${olive.id}`, { display_name: "", role: "viewer", disabled: false }, olive.version);
+    await sheetOf(page).getByRole("button", { name: "Save" }).click();
+    await question(page).getByRole("button", { name: "Keep my changes" }).click();
+    await waitFor(async () => !(await sheetOf(page).isVisible()));
+    const now = (await api.get("/users")).items.find((u) => u.username === "olive");
+    await t.check("user form: keep my changes saves mine and keeps theirs", now.display_name === "Olive Mine" && now.role === "viewer", `name=${now.display_name} role=${now.role}`);
+  });
+
+  await t.step("rack form: keep my changes", async () => {
+    const { page } = await t.open("admin", `/racks/${rack.id}`);
+    await page.getByRole("button", { name: "Edit rack" }).click();
+    await sheetOf(page).getByLabel("Notes").fill("mine");
+    const cur = await api.get(`/racks/${rack.id}`);
+    const input = { room_id: cur.room_id, name: cur.name, row_label: "THEIRS", x_mm: cur.x_mm, y_mm: cur.y_mm, rotation: cur.rotation, width_mm: cur.width_mm, depth_mm: cur.depth_mm, height_u: cur.height_u, status: cur.status, power_budget_w: cur.power_budget_w ?? null, description: cur.description ?? "", tags: cur.tags ?? [] };
+    await api.put(`/racks/${rack.id}`, input, cur.version);
+    await sheetOf(page).getByRole("button", { name: "Save" }).click();
+    // Escape on the question keeps the form and what was typed in it.
+    await question(page).waitFor();
+    await page.keyboard.press("Escape");
+    await sleep(300);
+    const kept = (await sheetOf(page).isVisible()) && (await sheetOf(page).getByLabel("Notes").inputValue()) === "mine";
+    await t.check("rack form: Escape on the conflict question keeps the form", kept);
+    if (!kept) return;
+    await sheetOf(page).getByRole("button", { name: "Save" }).click();
+    await question(page).getByRole("button", { name: "Keep my changes" }).click();
+    await waitFor(async () => !(await sheetOf(page).isVisible()));
+    const now = await api.get(`/racks/${rack.id}`);
+    await t.check("rack form: keep my changes saves mine and keeps theirs", now.description === "mine" && now.row_label === "THEIRS", `notes=${now.description} row=${now.row_label}`);
+  });
+
+  // A field the server refuses is said where the person sees it, whatever field it is. The rack
+  // that goes away while the form is open is there when the page loads.
+  const gone = await api.post("/racks", { room_id: rack.room_id, name: "GONE", x_mm: 2400, y_mm: 600, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active" });
+  const { page } = await t.open("admin", "/devices");
+  await page.getByRole("heading", { name: "Devices" }).waitFor();
+  async function refused(label, fill) {
+    await page.getByRole("button", { name: "Add device" }).first().click();
+    const sheet = sheetOf(page);
+    await sheet.getByLabel("Name", { exact: true }).fill("refused-" + label.replace(/\W+/g, "-"));
+    await fill(sheet);
+    const answer = page.waitForResponse((r) => r.url().includes("/api/v1/devices") && r.request().method() === "POST");
+    await sheet.getByRole("button", { name: "Create" }).click();
+    const r = await answer;
+    await sleep(300);
+    const said = await sheet.evaluate((el) => [...el.querySelectorAll(".error-text,[role=alert],div:has(> .dot-bad)")].map((e) => e.textContent.trim()).filter(Boolean).join(" | "));
+    await t.check(`device form: ${label} is said`, r.status() === 422 && said !== "", `HTTP ${r.status()}, shown "${said}"`);
+    await page.keyboard.press("Escape");
+    const leave = question(page).getByRole("button", { name: "Leave" });
+    if (await leave.isVisible().catch(() => false)) await leave.click();
+    await sheet.waitFor({ state: "hidden" });
+  }
+  await t.step("device form: interval", () => refused("an interval under 5 minutes", (s) => s.getByLabel("Every").fill("1")));
+  await t.step("device form: notes", () => refused("notes over 4000 characters", (s) => s.getByLabel("Notes").fill("x".repeat(4001))));
+  await t.step("device form: rack gone", () =>
+    refused("a rack deleted while the form was open", async (s) => {
+      await s.getByLabel("Rack", { exact: true }).click();
+      await page.getByRole("option", { name: /GONE/ }).click();
+      await api.del(`/racks/${gone.id}`, gone.version);
+    }),
+  );
+
+  // An emptied number field is not sent as 0: the device takes the usual port.
+  await t.step("device form: empty port", async () => {
+    await page.getByRole("button", { name: "Add device" }).first().click();
+    const sheet = sheetOf(page);
+    await sheet.getByLabel("Name", { exact: true }).fill("empty-port");
+    await sheet.getByLabel("SSH port").fill("");
+    await sheet.getByRole("button", { name: "Create" }).click();
+    await waitFor(() => page.url().match(/\/devices\/\d+$/));
+    const list = await api.get("/devices?q=empty-port");
+    await t.check("device form: an empty SSH port saves the usual port", list.items[0]?.ssh_port === 22, `stored ${JSON.stringify(list.items.map((x) => x.ssh_port))}`);
+  });
+
+  // Leaving while the save is on its way: no question that says nothing was saved, and the page
+  // goes where the person went, not where the answer would have taken it.
+  await t.step("device form: leave while saving", async () => {
+    const { page } = await t.open("admin", "/devices");
+    await page.getByRole("heading", { name: "Devices" }).waitFor();
+    await page.route(/\/api\/v1\/devices(\?.*)?$/, async (route) => {
+      if (route.request().method() === "POST") await sleep(1500);
+      await route.continue();
+    });
+    await page.getByRole("button", { name: "Add device" }).first().click();
+    await sheetOf(page).getByLabel("Name", { exact: true }).fill("slow-save");
+    await sheetOf(page).getByRole("button", { name: "Create" }).click();
+    await sleep(200);
+    await page.keyboard.press("Escape");
+    await sleep(200);
+    const asked = await question(page).isVisible().catch(() => false);
+    await t.check("device form: Escape while saving does not ask to leave unsaved", !asked);
+    if (asked) await question(page).getByRole("button", { name: "Leave" }).click();
+    await sleep(2500);
+    await t.check("device form: the saved device opens after a save that was not left", /\/devices\/\d+$/.test(page.url()), page.url());
+  });
+  await t.step("device form: go elsewhere while saving", async () => {
+    const { page } = await t.open("admin", "/devices");
+    await page.getByRole("heading", { name: "Devices" }).waitFor();
+    await page.route(/\/api\/v1\/devices(\?.*)?$/, async (route) => {
+      if (route.request().method() === "POST") await sleep(1500);
+      await route.continue();
+    });
+    await page.getByRole("button", { name: "Add device" }).first().click();
+    await sheetOf(page).getByLabel("Name", { exact: true }).fill("slow-save-2");
+    await sheetOf(page).getByRole("button", { name: "Create" }).click();
+    await sleep(200);
+    await page.locator("header").getByRole("link", { name: "Cables" }).click();
+    await sleep(3000);
+    await t.check("device form: a link pressed while saving wins over the answer", page.url().endsWith("/cables"), page.url());
+  });
+  await t.step("device page: back while deleting", async () => {
+    const d = await api.post("/devices", device("slow-delete"));
+    const { page } = await t.open("admin", "/cables");
+    await page.goto(`${t.base}/devices/${d.id}`);
+    await page.getByRole("button", { name: "Delete" }).click();
+    await page.route(/\/api\/v1\/devices\/\d+(\?.*)?$/, async (route) => {
+      if (route.request().method() === "DELETE") await sleep(1500);
+      await route.continue();
+    });
+    const dlg = question(page);
+    await dlg.locator("input").fill("slow-delete");
+    await dlg.getByRole("button", { name: "Delete" }).click();
+    await sleep(200);
+    const cancel = dlg.getByRole("button", { name: "Cancel" });
+    await t.check("device page: cancel is off while the delete is on its way", await cancel.isDisabled().catch(() => true));
+    await page.goBack();
+    await sleep(3000);
+    await t.check("device page: an answer after going back does not move the page", page.url().endsWith("/cables"), page.url());
+  });
+
+  // A form with changes asks before a link or the back button takes the page away.
+  await t.step("device form: leaving by a link or back", async () => {
+    const { page } = await t.open("admin", "/cables");
+    await page.goto(`${t.base}/devices`);
+    await page.getByRole("button", { name: "Add device" }).first().click();
+    await sheetOf(page).getByLabel("Name", { exact: true }).fill("typed-not-saved");
+    await page.locator("header").getByRole("link", { name: "Cables" }).click();
+    await sleep(500);
+    const asked = await question(page).isVisible().catch(() => false);
+    await t.check("device form: a header link asks first", asked && page.url().endsWith("/devices") && (await sheetOf(page).isVisible()), page.url());
+    if (asked) await question(page).getByRole("button", { name: "Stay" }).click();
+    await sleep(200);
+    await page.goBack();
+    await sleep(500);
+    const askedBack = await question(page).isVisible().catch(() => false);
+    await t.check("device form: the back button asks first", askedBack && page.url().endsWith("/devices"), page.url());
+    if (askedBack) {
+      await question(page).getByRole("button", { name: "Leave" }).click();
+      await sleep(500);
+      await t.check("device form: leave goes where the person went", page.url().endsWith("/cables") && !(await sheetOf(page).isVisible()), page.url());
+    }
+  });
+}

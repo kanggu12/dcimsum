@@ -1,0 +1,43 @@
+#!/bin/sh
+# Run the flow tests of the web app (test/ui/flows): what a person does on the pages, in a real
+# browser against a real server, each area with a fresh data folder. The binary is built with
+# the embedded pages in a throwaway Go container, and the tests run in a throwaway Playwright
+# container; nothing of this machine is mounted. The log and a picture of each failed check come
+# back to OUT_DIR.
+#
+#   scripts/flows.sh OUT_DIR [areas]     areas: a comma-separated list of parts of file names
+#
+# Run scripts/web.sh build first: the binary embeds whatever is in internal/webui/dist.
+set -eu
+cd "$(dirname "$0")/.."
+out=${1:?usage: scripts/flows.sh OUT_DIR [areas]}
+mkdir -p "$out"
+[ -e internal/webui/dist/index.html ] || { echo "flows: run scripts/web.sh build first" >&2; exit 2; }
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# The binary, built in a throwaway Go container and passed back on stdout.
+ALSO=internal/webui/dist scripts/throwaway.sh sh -c \
+  'CGO_ENABLED=0 go build -trimpath -o /tmp/dcimsum ./cmd/dcimsum >&2 && cat /tmp/dcimsum' > "$work/dcimsum"
+chmod +x "$work/dcimsum"
+cp -R test/ui/flows "$work/flows"
+
+status=0
+tar -c -C "$work" dcimsum flows | docker run --rm -i \
+  --security-opt no-new-privileges --memory 4g --pids-limit 4096 --ipc=host \
+  -v dcimsum-npm-cache:/root/.npm -e DCIMSUM_THROWAWAY=1 -e FLOWS="${2-}" \
+  mcr.microsoft.com/playwright:v1.60.0-noble sh -c '
+    set -e
+    mkdir /w && cd /w && tar -x
+    npm init -y >/dev/null 2>&1 && npm install --no-audit --no-fund playwright@1.60.0 >/dev/null 2>&1
+    mkdir -p /w/out
+    # The log goes to the terminal as it is written and into the folder that comes back.
+    node flows/run.mjs 2>&1 | tee /w/out/log.txt >&2 || true
+    grep -q "^flows: .* 0 failed" /w/out/log.txt || touch /w/out/FAILED
+    tar -c -C /w/out .
+  ' | tar -x -C "$out" || status=$?
+if [ -e "$out/FAILED" ] || [ "$status" != 0 ]; then
+  echo "flows: FAILED, the log and pictures of the failed checks are in $out" >&2
+  exit 1
+fi
+echo "flows: passed, the log is in $out/log.txt" >&2

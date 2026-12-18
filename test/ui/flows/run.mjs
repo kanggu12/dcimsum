@@ -1,0 +1,93 @@
+// The flow tests: what a person does on the pages, in a real browser against a real server,
+// with the result read back from the server. Each file in this folder (but lib.mjs and this one)
+// is one area; it gets a server of its own with a fresh data folder, set up through the API
+// unless the file says `export const fresh = true` (the first run itself is tested there).
+//
+// A file exports `default async function (t)`. t.check(name, ok, detail) records one check and
+// goes on, so that one run shows every failure at once; t.step(name, fn) runs a part and turns
+// what it throws into a failed check of that name. A failed check leaves a picture of the page
+// it was on in /w/out.
+//
+// Run by scripts/flows.sh; FLOWS=forms,layers runs only the files whose names contain those.
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { chromium } from "playwright";
+import { Server, setup, password } from "./lib.mjs";
+
+const out = "/w/out";
+mkdirSync(out, { recursive: true });
+const only = (process.env.FLOWS || "").split(",").filter(Boolean);
+const files = readdirSync(new URL(".", import.meta.url))
+  .filter((f) => f.endsWith(".mjs") && f !== "lib.mjs" && f !== "run.mjs")
+  .filter((f) => !only.length || only.some((o) => f.includes(o)))
+  .sort();
+
+const browser = await chromium.launch();
+const results = [];
+const started = Date.now();
+
+for (const [i, file] of files.entries()) {
+  const area = file.replace(/\.mjs$/, "");
+  const mod = await import(`./${file}`);
+  // A port of its own as well: a server still stopping cannot hold the next one's.
+  const server = new Server(area, 8741 + i);
+  const pages = [];
+  const t = {
+    area,
+    base: server.base,
+    server,
+    browser,
+    password,
+    api: null,
+    // open signs a browser context in and opens path; the page's own errors are kept on it.
+    async open(username, path = "/", opts = {}) {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US", colorScheme: "light", timezoneId: "UTC", ...opts.ctx });
+      if (username) {
+        const r = await ctx.request.post(server.base + "/api/v1/auth/login", { data: { username, password: opts.password ?? password } });
+        if (!r.ok()) throw new Error(`browser login ${username}: ${r.status()}`);
+      }
+      const page = await ctx.newPage();
+      page.errors = [];
+      page.on("pageerror", (e) => page.errors.push(e.message));
+      pages.push(page);
+      await page.goto(server.base + path);
+      return { ctx, page };
+    },
+    async check(name, ok, detail = "") {
+      results.push({ area, name, ok: !!ok, detail });
+      console.log(`${ok ? "PASS" : "FAIL"} ${area}: ${name}${detail ? ` (${detail})` : ""}`);
+      if (!ok) await picture(name);
+    },
+    async step(name, fn) {
+      try {
+        await fn();
+      } catch (e) {
+        await t.check(name, false, "threw: " + String(e.message || e).split("\n")[0]);
+      }
+    },
+  };
+  // picture keeps what the last page opened looked like when a check failed.
+  async function picture(name) {
+    const page = pages.filter((p) => !p.isClosed()).at(-1);
+    if (!page) return;
+    await page.screenshot({ path: `${out}/${area}-${name.replace(/[^a-z0-9]+/gi, "-")}.png` }).catch(() => {});
+  }
+  const t0 = Date.now();
+  try {
+    await server.start();
+    if (!mod.fresh) t.api = await setup(server);
+    await mod.default(t);
+  } catch (e) {
+    await t.check("file ran to its end", false, String(e.stack || e).split("\n").slice(0, 3).join(" | "));
+  } finally {
+    for (const p of pages) await p.context().close().catch(() => {});
+    await server.stop();
+  }
+  console.log(`---- ${area}: ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+}
+await browser.close();
+
+const failed = results.filter((r) => !r.ok);
+writeFileSync(`${out}/results.json`, JSON.stringify(results, null, 2));
+console.log(`flows: ${results.length - failed.length} passed, ${failed.length} failed, in ${((Date.now() - started) / 1000).toFixed(0)} s`);
+for (const f of failed) console.log(`  FAIL ${f.area}: ${f.name}${f.detail ? ` (${f.detail})` : ""}`);
+process.exit(failed.length || !results.length ? 1 : 0);
