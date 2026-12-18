@@ -163,3 +163,16 @@ export function gridLines(length: number, step: number): number[] {
   for (let v = 0; v <= length + 0.5; v += step) out.push(v);
   return out;
 }
+
+// tileName is a column of floor tiles named as a raised floor marks it: A to Z, then AA, AB and
+// on, from 0 for the first column.
+export function tileName(i: number): string {
+  let n = i + 1;
+  let out = "";
+  while (n > 0) {
+    const r = (n - 1) % 26;
+    out = String.fromCharCode(65 + r) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+}

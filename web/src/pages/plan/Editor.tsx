@@ -691,7 +691,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           </Link>
           <div className="mr-2 min-w-0 leading-tight">
             <h1 className="truncate text-[15px] leading-5">{room?.name}</h1>
-            <div className="truncate text-xs text-ink-3">{room && t("plan.room.size", { w: metresOf(room.width_mm), d: metresOf(room.depth_mm) })}</div>
+            <div className="truncate text-xs text-ink-3">{room && t("plan.room.size_tiles", { w: metresOf(room.width_mm), d: metresOf(room.depth_mm), tile: room.tile_mm || 600 })}</div>
           </div>
           {sep}
           {/* Zooming by buttons is for a mouse; on a phone two fingers do it. */}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atCorner, fit, footprint, freeSpot, frontEdge, snapGroup, toFloor, turnGroup, zoomAt } from "./floor";
+import { atCorner, fit, footprint, freeSpot, frontEdge, snapGroup, toFloor, turnGroup, zoomAt, tileName } from "./floor";
 
 const rack = { w: 600, d: 1200 };
 
@@ -64,5 +64,12 @@ describe("floor", () => {
     expect(b.x >= 0 && b.y >= 0 && b.x + b.w <= 3000 && b.y + b.d <= 3000).toBe(true);
     expect(b.x + b.w <= 1200 || b.x >= 1800 || b.y + b.d <= 900 || b.y >= 2100).toBe(true);
     expect(freeSpot(rack, 100, 100, { x: 0, y: 0, w: 500, d: 500 }, [], 300)).toBeNull();
+  });
+});
+
+describe("tileName", () => {
+  // The columns of a raised floor: letters, then two letters past Z.
+  it("names columns as a raised floor marks them", () => {
+    expect([0, 1, 25, 26, 27, 51, 52, 701, 702].map(tileName)).toEqual(["A", "B", "Z", "AA", "AB", "AZ", "BA", "ZZ", "AAA"]);
   });
 });

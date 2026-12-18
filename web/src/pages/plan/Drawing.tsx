@@ -1,11 +1,11 @@
-// The plan as drawn: the room as a sheet of paper with its floor tiles and a slightly stronger
-// line every metre, rulers in metres along two edges, the floor objects, and the racks seen
-// from above with their front edge thick. Everything is computed in screen pixels from the view,
+// The plan as drawn: the room as a sheet of paper with its floor tiles, rulers that name the
+// tiles as a raised floor is marked (letters across, numbers down), the floor objects, and the
+// racks seen from above with their front edge thick. Everything is computed in screen pixels from the view,
 // so lines stay one pixel thin at any zoom and the names stay upright and readable.
 import type { ReactNode } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
-import { footprint, gridLines, type Box, type Pos, type Size, type View } from "../../lib/floor";
+import { footprint, gridLines, tileName, type Box, type Pos, type Size, type View } from "../../lib/floor";
 import type { Look } from "./paint";
 
 export type Item = {
@@ -40,10 +40,9 @@ const css = `
 // A line's screen position, on the half pixel so a one-pixel line is sharp.
 const crisp = (v: number) => Math.round(v) + 0.5;
 
-// rulerStep is the metres between labels on a ruler: the smallest of 1, 2, 5, 10... that keeps
-// them at least 40 pixels apart.
-function rulerStep(s: number): number {
-  for (const m of [1, 2, 5, 10, 20, 50, 100, 200, 500]) if (m * 1000 * s >= 40) return m;
+// every is the smallest of 1, 2, 5, 10... tiles that keeps marks at least min pixels apart.
+function every(tilePx: number, min: number): number {
+  for (const k of [1, 2, 5, 10, 20, 50, 100, 200, 500]) if (k * tilePx >= min) return k;
   return 1000;
 }
 
@@ -84,28 +83,31 @@ export function Drawing({
   const D = room.depth_mm;
   const tile = room.tile_mm || 600;
 
-  // Lines: tiles when they are at least 6 pixels apart, metres when they are; beyond that only
-  // every fifth metre.
-  const tileOn = tile * s >= 6;
-  const metreStep = 1000 * s >= 6 ? 1000 : 5000;
+  // One grid, the floor's tiles: racks are set out on them. A line every metre as well did not
+  // fall on the tiles' lines (600 mm and 1000 mm do not nest) and cut the floor into cells of
+  // three widths. Zoomed out, the lines go every 2, 5, 10 tiles, still on tile edges.
+  const tilePx = tile * s;
+  const lineStep = tile * every(tilePx, 6);
   const lines: ReactNode[] = [];
-  const addLines = (step: number, tone: string, key: string, skip?: number) => {
-    for (const x of gridLines(W, step).slice(1, -1)) {
-      if (skip && x % skip === 0) continue;
-      lines.push(<line key={`${key}x${x}`} x1={crisp(X(x))} y1={Y(0)} x2={crisp(X(x))} y2={Y(D)} style={{ stroke: tone }} />);
-    }
-    for (const y of gridLines(D, step).slice(1, -1)) {
-      if (skip && y % skip === 0) continue;
-      lines.push(<line key={`${key}y${y}`} x1={X(0)} y1={crisp(Y(y))} x2={X(W)} y2={crisp(Y(y))} style={{ stroke: tone }} />);
-    }
-  };
-  // Tile lines are drawn where no metre line lies, so the stronger one is not doubled.
-  if (tileOn) addLines(tile, "var(--line)", "t", metreStep);
-  addLines(metreStep, "color-mix(in oklab, var(--ink-3) 34%, var(--panel))", "m");
+  for (const x of gridLines(W, lineStep).slice(1, -1)) {
+    lines.push(<line key={`x${x}`} x1={crisp(X(x))} y1={Y(0)} x2={crisp(X(x))} y2={Y(D)} style={{ stroke: "var(--line)" }} />);
+  }
+  for (const y of gridLines(D, lineStep).slice(1, -1)) {
+    lines.push(<line key={`y${y}`} x1={X(0)} y1={crisp(Y(y))} x2={X(W)} y2={crisp(Y(y))} style={{ stroke: "var(--line)" }} />);
+  }
 
-  const step = rulerStep(s);
-  const ticksX = gridLines(W, step * 1000);
-  const ticksY = gridLines(D, step * 1000);
+  // The rulers name the tiles, at their middles: columns by letters, rows by numbers, as the
+  // tiles of a raised floor are marked, so that "rack at C4" on the plan is the tile in the room.
+  // Two letters need more room than one number.
+  const cols = Math.ceil(W / tile - 1e-6);
+  const rows = Math.ceil(D / tile - 1e-6);
+  const colEvery = every(tilePx, cols > 26 ? 24 : 16);
+  const rowEvery = every(tilePx, 16);
+  const ticksX: number[] = [];
+  for (let i = 0; i < cols; i += colEvery) ticksX.push(i);
+  const ticksY: number[] = [];
+  for (let i = 0; i < rows; i += rowEvery) ticksY.push(i);
+  const mid = (i: number, length: number) => (i * tile + Math.min((i + 1) * tile, length)) / 2;
 
   // Zones first, then the other objects, then the racks; what is picked goes over the rest, so a
   // rack being moved is not hidden under the one it passes. Labels go above them all.
@@ -129,16 +131,16 @@ export function Drawing({
       <g>{lines}</g>
       <rect x={crisp(X(0)) - 0.5} y={crisp(Y(0)) - 0.5} width={Math.round(W * s)} height={Math.round(D * s)} style={{ fill: "none", stroke: "var(--line-2)" }} />
 
-      {/* Rulers: metres along the top and the left edge, outside the paper. */}
+      {/* Rulers: the tiles' names along the top and the left edge, outside the paper. */}
       <g className="mono" style={{ fill: "var(--ink-3)", fontSize: 10.5 }}>
-        {ticksX.map((m) => (
-          <text key={`rx${m}`} x={X(m)} y={Y(0) - 8} textAnchor="middle">
-            {m === ticksX[ticksX.length - 1] ? `${m / 1000} m` : m / 1000}
+        {ticksX.map((i) => (
+          <text key={`rx${i}`} x={X(mid(i, W))} y={Y(0) - 8} textAnchor="middle">
+            {tileName(i)}
           </text>
         ))}
-        {ticksY.slice(1).map((m) => (
-          <text key={`ry${m}`} x={X(0) - 8} y={Y(m) + 3.5} textAnchor="end">
-            {m / 1000}
+        {ticksY.map((i) => (
+          <text key={`ry${i}`} x={X(0) - 8} y={Y(mid(i, D)) + 3.5} textAnchor="end">
+            {i + 1}
           </text>
         ))}
       </g>
