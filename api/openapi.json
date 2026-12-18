@@ -5673,7 +5673,7 @@
     },
     "/audit": {
       "get": {
-        "description": "Needs the operator role. Entries about users and tokens are for admins only.",
+        "description": "Needs the operator role. Entries come without before and after (null); getAudit has them. The history of one thing, with entity and entity_id both given, keeps them for each entry of up to 64 KiB. Entries about users and tokens are for admins only.",
         "operationId": "listAudit",
         "parameters": [
           {

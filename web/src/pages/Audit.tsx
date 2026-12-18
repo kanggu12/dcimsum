@@ -209,11 +209,20 @@ function flatten(v: unknown, prefix = "", out: Record<string, unknown> = {}): Re
 // Fields every row has that change with every save; they are shown only with everything else.
 const bookkeeping = new Set(["version", "updated_at", "created_at"]);
 
-function Entry({ entry, onClose }: { entry: S["AuditEntry"]; onClose: () => void }) {
+function Entry({ entry: listed, onClose }: { entry: S["AuditEntry"]; onClose: () => void }) {
   const ctx = useT();
   const { t } = ctx;
   const word = useWord();
   const [all, setAll] = useState(false);
+  // The list leaves before and after out (an entry of a large bulk edit is megabytes), so they
+  // are read when the entry is opened. An entry never changes once written: its key is outside
+  // "audit", which every new entry refreshes.
+  const full = useQuery({
+    queryKey: ["audit-entry", listed.id],
+    queryFn: () => call(api.GET("/audit/{id}", { params: { path: { id: listed.id } } })),
+    staleTime: Infinity,
+  });
+  const entry = full.data ?? listed;
   const before = flatten(entry.before);
   const after = flatten(entry.after);
   const has = { before: entry.before != null, after: entry.after != null };
@@ -256,7 +265,12 @@ function Entry({ entry, onClose }: { entry: S["AuditEntry"]; onClose: () => void
             </div>
           ))}
       </dl>
-      {rows.length > 0 && (
+      {full.error && (
+        <div className="mt-5">
+          <ErrorNote error={full.error} retry={() => full.refetch()} />
+        </div>
+      )}
+      {full.data && rows.length > 0 && (
         <section className="mt-5 border-t border-line pt-4">
           <div className="mb-3 flex items-center gap-3">
             <h2 className="flex-1">{has.before && has.after ? t("audit.changes") : has.after ? t("audit.created_with") : t("audit.deleted_with")}</h2>

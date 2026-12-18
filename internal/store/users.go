@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"strings"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 )
@@ -306,9 +307,37 @@ func (s *Store) AddAudit(ctx context.Context, tx *sql.Tx, e *model.AuditEntry) e
 	return err
 }
 
+// auditDetailInList is the most that before and after of one entry may hold together, in bytes,
+// and still come with the history of one thing. Each is one row of the thing, a few kilobytes;
+// a save of a plan with its moves is the largest that names one thing.
+const auditDetailInList = 64 << 10
+
 // ListAudit lists the newest changes first, before the entry id Before when it is not 0.
+//
+// The list leaves before and after out (nil): GetAudit has them. A bulk edit of 5000 devices
+// wrote an entry of 12 MB, and with them a page of 100 entries was 60 MB, and twenty such pages
+// at once took a server of 4 GiB down. The history of one thing (Entity and EntityID both set)
+// keeps them, as a device's page shows what each edit changed, unless an entry holds more than
+// auditDetailInList.
 func (s *Store) ListAudit(ctx context.Context, q querier, f AuditFilter) ([]model.AuditEntry, error) {
-	query := selectFrom[model.AuditEntry]("audit") + " WHERE 1 = 1"
+	before, after := "NULL", "NULL"
+	if f.Entity != "" && f.EntityID != 0 {
+		// octet_length reads the size from the row's header, not the text itself.
+		fits := "ifnull(octet_length(before), 0) + ifnull(octet_length(after), 0) <= " + itoa(auditDetailInList)
+		before, after = "CASE WHEN "+fits+" THEN before END", "CASE WHEN "+fits+" THEN after END"
+	}
+	cols := []string{}
+	for _, c := range columnsOf(typeFor[model.AuditEntry]()) {
+		switch c.name {
+		case "before":
+			cols = append(cols, before)
+		case "after":
+			cols = append(cols, after)
+		default:
+			cols = append(cols, c.name)
+		}
+	}
+	query := "SELECT " + strings.Join(cols, ", ") + " FROM audit WHERE 1 = 1"
 	var args []any
 	if f.Entity != "" {
 		query, args = query+" AND entity = ?", append(args, f.Entity)

@@ -124,6 +124,9 @@ func (s *Server) registerSystem(api huma.API) {
 		Limit int       `query:"limit" minimum:"1" maximum:"1000" default:"200"`
 	}
 	la := op("listAudit", http.MethodGet, "/audit", operator, "The audit log, newest first", "System")
+	// An entry of a large bulk edit is megabytes: a list that carried them all ran a server out of
+	// memory. The history of one thing, which a page of that thing shows, keeps them.
+	la.Description += " Entries come without before and after (null); getAudit has them. The history of one thing, with entity and entity_id both given, keeps them for each entry of up to 64 KiB."
 	la.Description += adminsOnlyAudit
 	huma.Register(api, la,
 		func(ctx context.Context, in *AuditInput) (*List[model.AuditEntry], error) {
