@@ -1,13 +1,19 @@
 // The plan in three dimensions, to look at: the floor with its tiles, the racks standing on it
-// as graphite cabinets as tall as their units, their tops painted as the plan paints them, and
-// the room's walls, columns and units around them. Drawn with CSS 3D transforms, each face one
-// flat colour, so it needs no library and no WebGL. Dragging turns it, Shift-dragging moves it,
-// the wheel or two fingers zoom; a rack is picked by clicking it, as on the drawing. Nothing is
-// edited here.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+// as graphite cabinets as tall as their units, lit as the plan lights them, and the room's
+// walls, columns and units around them. Each face is one flat colour. Dragging turns it,
+// Shift-dragging moves it, the wheel or two fingers zoom; a rack is picked by clicking it, as on
+// the drawing. Nothing is edited here.
+//
+// It is drawn on one canvas, the geometry in lib/scene.ts, so it needs no library and no WebGL.
+// Made of elements with CSS 3D transforms, a hall of 320 racks was 900 surfaces for the browser
+// to put together on every frame: 70 ms a frame without a graphics card, as on the jump hosts
+// and remote desktops a server room is often looked at from, and half a second for a step of a
+// zoom.
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
-import type { Pos } from "../../lib/floor";
+import { footprint, type Pos } from "../../lib/floor";
+import { backToFront, inside, lens, type Block, type Point3 } from "../../lib/scene";
 import { nameOf, type Item } from "./Drawing";
 import { FULL, GAUGE, type Look } from "./paint";
 
@@ -21,101 +27,87 @@ export const camHome: Cam = { yaw: -28, pitch: 56, zoom: 1, panX: 0, panY: 0 };
 const rackHeight = (u: number) => Math.round((u || 42) * 44.45 + 140);
 const objectHeight: Record<string, number> = { wall: 2600, column: 2800, cooling: 2000, ups: 1900, other: 1200 };
 
+// Walls and columns are the building, see-through so that they hide no rack behind them, and
+// clicks go through them too.
+const seeThrough = (i: Item) => i.obj?.kind === "wall" || i.obj?.kind === "column";
+// What lies flat on the floor and does not stand: an aisle, a door's opening, a word.
+const flat = (i: Item) => i.obj?.kind === "zone" || i.obj?.kind === "door" || i.obj?.kind === "label";
+
 // every is the smallest of 1, 2, 5, 10... tiles that keeps the floor's lines min pixels apart.
 function every(tilePx: number, min: number): number {
   for (const k of [1, 2, 5, 10, 20, 50, 100]) if (k * tilePx >= min) return k;
   return 200;
 }
 
-// Which of a box's four sides face the view, for a box turned by rot in a view turned by yaw: the
-// view always looks down, so the top is always seen, and of the sides only the two (or one) that
-// face it. The others are left out, which saves the browser two of every five planes to sort.
-type Sides = { front: boolean; back: boolean; left: boolean; right: boolean };
-function facing(yaw: number, rot: number): Sides {
-  // The direction the view looks from, in the box's own turn (the floor and the box are turned
-  // clockwise on the screen by yaw and rot): 0 is from its front, +x from its right side.
-  const a = (((yaw + rot) % 360) + 360) % 360 * (Math.PI / 180);
-  const fx = Math.sin(a);
-  const fy = Math.cos(a);
-  // A side is drawn unless it faces clearly away: within 21 degrees of edge-on it stays, as the
-  // view is worked out to the nearest 15 degrees (7.5 off at most) and a box near the side of the
-  // frame is seen up to 12 degrees askew through the perspective. No sliver of a side goes missing.
-  const near = 0.36;
-  return { front: fy > -near, back: fy < near, left: fx < near, right: fx > -near };
+// A solid of the room as it is drawn: its item, its box on the floor, and which of the box's
+// sides is the front (a rack's front faces +y unturned, and turns clockwise with it).
+type Side = "y1" | "x0" | "y0" | "x1";
+type Solid = Block & { item: Item; front: Side };
+const fronts: Record<number, Side> = { 0: "y1", 90: "x0", 180: "y0", 270: "x1" };
+
+// The corners of one side of a box, from its foot on the left as one faces it, to its top; only
+// the part between the shares lo and hi of its height.
+function wall(b: Block, side: Side, lo = 0, hi = 1): Point3[] {
+  const z0 = b.h * lo;
+  const z1 = b.h * hi;
+  const [ax, ay, bx, by] =
+    side === "y1" ? [b.x0, b.y1, b.x1, b.y1] : side === "x1" ? [b.x1, b.y1, b.x1, b.y0] : side === "y0" ? [b.x1, b.y0, b.x0, b.y0] : [b.x0, b.y0, b.x0, b.y1];
+  return [
+    [ax, ay, z0],
+    [bx, by, z0],
+    [bx, by, z1],
+    [ax, ay, z1],
+  ];
 }
 
-// Box is one solid on the floor: its footprint at (x, y) turned by rot about its middle, h tall,
-// with a colour for each face. The front is the footprint's bottom edge, as on the drawing.
-function Box({
-  x,
-  y,
-  w,
-  d,
-  h,
-  rot,
-  top,
-  front,
-  back,
-  side,
-  edge,
-  className = "",
-  topStyle,
-  frontStyle,
-  children,
-  dataKey,
-  title,
-  sides,
-  ghost,
-}: {
-  x: number;
-  y: number;
-  w: number;
-  d: number;
-  h: number;
-  rot: number;
-  top: string;
-  front: string;
-  back: string;
-  side: string;
-  edge: string;
-  className?: string;
-  topStyle?: CSSProperties;
-  frontStyle?: CSSProperties;
-  children?: ReactNode;
-  dataKey?: string;
-  title?: string;
-  sides: Sides;
-  // A see-through solid (a wall, a column) lets clicks through to what is behind it.
-  ghost?: boolean;
-}) {
-  const face: CSSProperties = { position: "absolute", border: `1px solid ${edge}`, backfaceVisibility: "visible" };
-  return (
-    <div
-      data-key={dataKey}
-      title={title}
-      className={`p3-box ${className}`}
-      style={{ position: "absolute", left: x, top: y, width: w, height: d, transformStyle: "preserve-3d", transform: rot ? `rotateZ(${rot}deg)` : undefined, pointerEvents: ghost ? "none" : undefined }}
-    >
-      {/* The solid rises from the floor once, when the view opens. */}
-      <div className="p3-rise" style={{ position: "absolute", inset: 0, transformStyle: "preserve-3d" }}>
-        {sides.back && <div style={{ ...face, left: 0, top: 0, width: w, height: h, background: back, transformOrigin: "top", transform: "rotateX(90deg)" }} />}
-        {sides.left && <div style={{ ...face, left: 0, top: 0, width: h, height: d, background: side, transformOrigin: "left", transform: "rotateY(-90deg)" }} />}
-        {sides.right && <div style={{ ...face, left: w, top: 0, width: h, height: d, background: side, transformOrigin: "left", transform: "rotateY(-90deg)" }} />}
-        {sides.front && <div style={{ ...face, left: 0, top: d, width: w, height: h, background: front, transformOrigin: "top", transform: "rotateX(90deg)", ...frontStyle }} />}
-        <div className="p3-top" style={{ ...face, left: 0, top: 0, width: w, height: d, background: top, transform: `translateZ(${h}px)`, display: "grid", placeItems: "center", ...topStyle }}>
-          {children}
-        </div>
-      </div>
-    </div>
+// The strip of a box's top along its front edge, deep millimetres wide.
+function strip(b: Block, side: Side, deep: number): Point3[] {
+  const x0 = side === "x1" ? Math.max(b.x0, b.x1 - deep) : b.x0;
+  const x1 = side === "x0" ? Math.min(b.x1, b.x0 + deep) : b.x1;
+  const y0 = side === "y1" ? Math.max(b.y0, b.y1 - deep) : b.y0;
+  const y1 = side === "y0" ? Math.min(b.y1, b.y0 + deep) : b.y1;
+  return [
+    [x0, y0, b.h],
+    [x1, y0, b.h],
+    [x1, y1, b.h],
+    [x0, y1, b.h],
+  ];
+}
+
+type Tag = { key: string; x: number; y: number; name: string; note?: string; tone?: string; picked: boolean; rack: boolean };
+
+// Colours are the app's, named as in its CSS. A canvas knows no variables, so each is read once
+// through an element that wears it: one among the page's colours, one among a cabinet's
+// graphite. They are read again when the theme changes.
+function usePalette() {
+  const page = useRef<HTMLSpanElement>(null);
+  const cabinet = useRef<HTMLSpanElement>(null);
+  const read = useRef(new Map<string, string>());
+  const get = useCallback((css: string, rack = false) => {
+    const id = (rack ? "r " : "p ") + css;
+    let v = read.current.get(id);
+    if (v === undefined) {
+      const el = (rack ? cabinet : page).current;
+      if (!el) return css;
+      el.style.color = css;
+      v = getComputedStyle(el).color;
+      read.current.set(id, v);
+    }
+    return v;
+  }, []);
+  const probes = (
+    <span hidden aria-hidden="true">
+      <span ref={page} />
+      <span className="cabinet">
+        <span ref={cabinet} />
+      </span>
+    </span>
   );
+  return { get, forget: useCallback(() => read.current.clear(), []), probes };
 }
 
-const css = `
-.p3-rise { animation: p3-rise 450ms cubic-bezier(.2,.7,.2,1) both; transform-origin: 50% 50% 0; }
-@keyframes p3-rise { from { transform: scale3d(1, 1, 0.02); } to { transform: none; } }
-.p3-pick { cursor: pointer; }
-.p3-pick:hover .p3-top { filter: brightness(1.18); }
-`;
+// calm is whether the person asked for less motion.
+const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function Plan3D({
   room,
@@ -153,36 +145,288 @@ export function Plan3D({
 }) {
   const { t } = useT();
   const frame = useRef<HTMLDivElement>(null);
-  // A press: where it was, whether it has moved (a drag) and what it was on (a click picks that;
-  // the pointer is captured, so what the release is on is the frame).
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const palette = usePalette();
+  // A press: where it was, whether it has moved (a drag) and what it was on (a click picks that).
   const drag = useRef<{ x: number; y: number; moved: boolean; pan: boolean; id: number; key: string | null } | null>(null);
   // Fingers on the view: two of them pinch to zoom.
   const touches = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<number | null>(null);
-  // For a moment after the frame's width changes, the floor glides to its new middle.
-  const [gliding, setGliding] = useState(false);
-  const lastWidth = useRef(width);
-  useEffect(() => {
-    if (lastWidth.current === width) return;
-    lastWidth.current = width;
-    setGliding(true);
-    const t = window.setTimeout(() => setGliding(false), 450);
-    return () => window.clearTimeout(t);
-  }, [width]);
 
-  const W = room.width_mm;
-  const D = room.depth_mm;
-  const tile = room.tile_mm || 600;
-  // Pixels per millimetre: the room's diagonal fills most of the view whichever way it is turned.
-  // The room is built at the zoom rounded to a quarter of a doubling and scaled the rest of the
-  // way, so a turn of the wheel scales one element instead of rebuilding every rack; the most
-  // it is scaled is 9%, which leaves the words sharp.
-  const room_h = Math.max(120, height - top - bottom);
-  const k0 = (Math.min(width, room_h * 1.5) * 0.8) / Math.hypot(W, D);
-  const zq = Math.pow(2, Math.round(Math.log2(cam.zoom) * 4) / 4);
-  const k = k0 * zq;
-  const rest = cam.zoom / zq;
-  const step = tile * every(tile * k, 8) * k;
+  const solids = useMemo<Solid[]>(() => {
+    const out: Solid[] = [];
+    for (const i of items) {
+      if (flat(i)) continue;
+      const p = posOf(i);
+      const f = footprint(p, i.size);
+      const h = i.rack ? rackHeight(i.rack.height_u) : (objectHeight[i.obj!.kind] ?? 1200);
+      out.push({ item: i, x0: f.x, y0: f.y, x1: f.x + f.w, y1: f.y + f.d, h, front: fronts[p.rotation] ?? "y1" });
+    }
+    return out;
+  }, [items, posOf]);
+
+  // What moves by itself: the racks rise from the floor once, when the view opens (rise, from 0
+  // to 1), and the room glides to its new place when the frame widens or narrows, as the side
+  // panel closes or opens beside it (wide is the width it is drawn for on the way).
+  const rise = useRef(calm() ? 1 : 0);
+  const wide = useRef(width);
+  // What the pointer is on, brightened; and the shapes of the last drawing, to find it by.
+  const hover = useRef<string | null>(null);
+  const shapes = useRef<{ key: string; polys: number[][] }[]>([]);
+
+  // viewOf is the lens for the view as it is now. The room's diagonal fills most of the view
+  // whichever way it is turned; its middle is a little below the frame's, as the racks rise above
+  // the floor.
+  const lensNow = () => {
+    const tall = Math.max(120, height - top - bottom);
+    const w = wide.current;
+    const k = ((Math.min(w, tall * 1.5) * 0.8) / Math.hypot(room.width_mm, room.depth_mm)) * cam.zoom;
+    return {
+      k,
+      to: lens({
+        W: room.width_mm,
+        D: room.depth_mm,
+        k,
+        yaw: cam.yaw,
+        pitch: cam.pitch,
+        cx: w / 2 + cam.panX,
+        cy: top + tall / 2 + cam.panY + tall * 0.06,
+        ox: w / 2,
+        oy: height / 2,
+        eye: Math.max(w, height) * 2.4,
+      }),
+    };
+  };
+
+  // draw draws the view as it is now.
+  const draw = () => {
+    const el = canvas.current;
+    const c = el?.getContext("2d");
+    if (!el || !c || !width || !height) return;
+    const col = palette.get;
+    // As sharp as the screen, up to twice: a phone's three times as many pixels cost more than
+    // they show.
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const pw = Math.round(width * dpr);
+    const ph = Math.round(height * dpr);
+    if (el.width !== pw || el.height !== ph) {
+      el.width = pw;
+      el.height = ph;
+    }
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, width, height);
+    c.lineJoin = "round";
+    const { k, to } = lensNow();
+    const W = room.width_mm;
+    const D = room.depth_mm;
+
+    const trace = (p: number[], close = true) => {
+      c.moveTo(p[0]!, p[1]!);
+      for (let i = 2; i < p.length; i += 2) c.lineTo(p[i]!, p[i + 1]!);
+      if (close) c.closePath();
+    };
+    const fill = (p: number[] | null, colour: string) => {
+      if (!p) return;
+      c.fillStyle = colour;
+      c.beginPath();
+      trace(p);
+      c.fill();
+    };
+    const stroke = (p: number[] | null, colour: string, w = 1, dash?: number[]) => {
+      if (!p) return;
+      c.strokeStyle = colour;
+      c.lineWidth = w;
+      if (dash) c.setLineDash(dash);
+      c.beginPath();
+      trace(p);
+      c.stroke();
+      if (dash) c.setLineDash([]);
+    };
+    const onFloor = (x0: number, y0: number, x1: number, y1: number): Point3[] => [
+      [x0, y0, 0],
+      [x1, y0, 0],
+      [x1, y1, 0],
+      [x0, y1, 0],
+    ];
+
+    // The floor: the room's slab with its tiles' lines.
+    const slab = to.poly(onFloor(0, 0, W, D));
+    fill(slab, col("var(--panel)"));
+    const tile = room.tile_mm || 600;
+    const step = tile * every(tile * k, 8);
+    c.strokeStyle = col("var(--line)");
+    c.lineWidth = 1;
+    c.beginPath();
+    for (let x = step; x < W; x += step) {
+      const l = to.line([x, 0, 0], [x, D, 0]);
+      if (l) trace(l, false);
+    }
+    for (let y = step; y < D; y += step) {
+      const l = to.line([0, y, 0], [W, y, 0]);
+      if (l) trace(l, false);
+    }
+    c.stroke();
+    stroke(slab, col("var(--line-2)"));
+
+    // Flat on the floor: a zone's dashed outline, a door's opening, a label's words. A zone's
+    // name is not here, where the racks in front hid all but its first letter: it is a tag over
+    // the view, as the racks' names are.
+    const yaw = ((cam.yaw % 360) + 360) % 360;
+    for (const i of items) {
+      if (!flat(i)) continue;
+      const f = footprint(posOf(i), i.size);
+      const kind = i.obj!.kind;
+      const p = to.poly(onFloor(f.x, f.y, f.x + f.w, f.y + f.d));
+      if (!p) continue;
+      if (kind === "zone") fill(p, col("color-mix(in oklab, var(--ink-3) 7%, transparent)"));
+      if (kind !== "label") stroke(p, col("var(--ink-3)"), 1, kind === "zone" ? [4, 3] : undefined);
+      if (kind === "zone") continue;
+      // Words lie on the floor, upright from where the view stands: turned half round when it
+      // looks from the far side. The floor's lean at their middle is close enough to the
+      // perspective's over so short a line.
+      const text = kind === "label" ? i.obj!.label : nameOf(i, t);
+      const x = f.x + f.w / 2;
+      const y = f.y + f.d / 2;
+      const ax = to.line([x, y, 0], [x + 100, y, 0]);
+      const ay = to.line([x, y, 0], [x, y + 100, 0]);
+      if (!text || !ax || !ay) continue;
+      const s = (yaw > 90 && yaw < 270 ? -1 : 1) / (100 * k);
+      c.save();
+      c.transform((ax[2]! - ax[0]!) * s, (ax[3]! - ax[1]!) * s, (ay[2]! - ay[0]!) * s, (ay[3]! - ay[1]!) * s, ax[0]!, ax[1]!);
+      c.font = `${kind === "label" ? "600 13px" : "400 11px"} ${getComputedStyle(frame.current!).fontFamily}`;
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.fillStyle = col("var(--ink-2)");
+      c.fillText(text, 0, 0);
+      c.restore();
+    }
+
+    // What stands, the far ones first, each with the sides that face the eye.
+    const edge = "rgb(0 0 0 / 0.55)";
+    const found: typeof shapes.current = [];
+    for (const n of backToFront(solids, to.at)) {
+      const whole = solids[n]!;
+      const s: Solid = rise.current < 1 ? { ...whole, h: Math.max(1, whole.h * rise.current) } : whole;
+      const i = s.item;
+      const sides = (["y0", "x0", "x1", "y1"] as const).filter((f) => (f === "y1" ? to.at.y > s.y1 : f === "y0" ? to.at.y < s.y0 : f === "x1" ? to.at.x > s.x1 : to.at.x < s.x0));
+      const roof = to.at.z > s.h ? to.poly(strip(s, s.front, Infinity)) : null;
+      const faces = sides.map((f) => [f, to.poly(wall(s, f))] as const);
+      // Nothing of it in the frame: zoomed in, most of a hall is not.
+      const all = [roof, ...faces.map((f) => f[1])].filter((p): p is number[] => !!p);
+      if (!all.some((p) => seen(p, width, height))) continue;
+      const picked = selected.has(i.key);
+      const lit = hover.current === i.key;
+
+      if (i.rack) {
+        const look = looks.get(i.id);
+        const clash = clashes.has(i.key);
+        const mark = look?.mark ? col(look.mark, true) : null;
+        const bad = col("var(--bad-dot)", true);
+        for (const [f, p] of faces) {
+          if (f !== s.front) {
+            fill(p, f === opposite[s.front] ? "#151515" : "#1b1b1b");
+            stroke(p, clash ? bad : edge);
+            continue;
+          }
+          // The front: a seam every two units, as the plates of a filled rack, under the light as
+          // a band across its head. Painted by units used, the used share of it from the floor
+          // up, celadon and golden yellow past 90 %, as on the drawing.
+          fill(p, col("var(--face)", true));
+          if (look?.gauge) {
+            fill(to.poly(wall(s, f, 0, Math.min(look.gauge, FULL))), col(GAUGE, true));
+            if (look.gauge > FULL) fill(to.poly(wall(s, f, FULL, Math.min(1, look.gauge))), col("var(--warn-dot)", true));
+          }
+          // Seams closer than three pixels are only a grey, and the most of the work.
+          const seam = 44.45 * 2;
+          if (seam * k * rise.current >= 3) {
+            c.strokeStyle = "rgb(0 0 0 / 0.35)";
+            c.lineWidth = 1;
+            c.beginPath();
+            for (let z = seam; z < s.h; z += seam) {
+              const [a, b] = wall(s, f, z / s.h, 1);
+              const l = to.line(a!, b!);
+              if (l) trace(l, false);
+            }
+            c.stroke();
+          }
+          if (mark) fill(to.poly(wall(s, f, Math.max(0, 1 - 4 / (s.h * k)), 1)), mark);
+          stroke(p, clash ? bad : edge);
+        }
+        if (roof) {
+          // The top: graphite, with the rack's light as a strip along its front edge, as on the
+          // drawing; the top is the face always in sight. Trouble outlines it, 2 px.
+          fill(roof, col("var(--panel)", true));
+          if (lit) fill(roof, "rgb(255 255 255 / 0.09)");
+          if (mark) fill(to.poly(strip(s, s.front, 3 / k)), mark);
+          const ring = !!look?.ring && !!mark && !clash;
+          stroke(roof, look?.dashed ? col("var(--ink-3)", true) : clash ? bad : ring ? mark : edge, ring ? 2 : 1, look?.dashed ? [4, 3] : undefined);
+        }
+      } else {
+        const ghost = seeThrough(i);
+        const mix = (share: number) => (ghost ? `color-mix(in oklab, var(--ink) ${share}%, transparent)` : `color-mix(in oklab, var(--ink) ${share}%, var(--panel))`);
+        for (const [f, p] of faces) {
+          const end = f === "x0" || f === "x1";
+          fill(p, col(ghost ? mix(end ? 18 : 12) : mix(end ? 14 : 9)));
+          stroke(p, col(ghost ? mix(30) : "var(--line-2)"));
+        }
+        fill(roof, col(ghost ? mix(30) : "var(--panel-2)"));
+        if (lit && roof) fill(roof, col("var(--hover)"));
+        stroke(roof, col(ghost ? mix(30) : "var(--line-2)"));
+      }
+      if (picked) stroke(roof, col("var(--page-accent)"), 2);
+      if (!seeThrough(i)) found.push({ key: i.key, polys: all });
+    }
+    shapes.current = found;
+  };
+  // The newest draw, for what calls it later: a frame of a movement, a change of theme.
+  const latest = useRef(draw);
+  latest.current = draw;
+  // Drawn with every change of what it shows, before the browser paints.
+  useLayoutEffect(() => latest.current());
+
+  // A movement: each frame of it draws the view on the way.
+  const [gliding, setGliding] = useState(false);
+  const run = useCallback((ms: number, at: (p: number) => void, done?: () => void) => {
+    const t0 = performance.now();
+    let id = requestAnimationFrame(function next(now) {
+      const p = Math.min(1, Math.max(0, (now - t0) / ms));
+      at(1 - (1 - p) ** 4);
+      latest.current();
+      if (p < 1) id = requestAnimationFrame(next);
+      else done?.();
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
+  useEffect(() => (rise.current < 1 ? run(450, (e) => (rise.current = e)) : undefined), [run]);
+  useLayoutEffect(() => {
+    const from = wide.current;
+    if (from === width) return;
+    if (calm() || !from) {
+      wide.current = width;
+      latest.current();
+      return;
+    }
+    setGliding(true);
+    const stop = run(420, (e) => (wide.current = from + (width - from) * e), () => setGliding(false));
+    return stop;
+  }, [width, run]);
+
+  // A change of theme is a change of every colour; the words wait for their font.
+  const forget = palette.forget;
+  useEffect(() => {
+    const again = () => {
+      forget();
+      latest.current();
+    };
+    const mo = new MutationObserver(again);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    let on = true;
+    document.fonts?.ready.then(() => on && again());
+    return () => {
+      on = false;
+      mo.disconnect();
+    };
+  }, [forget]);
 
   // The wheel zooms the view, not the page: a listener that may prevent the page's scroll.
   useEffect(() => {
@@ -197,213 +441,93 @@ export function Plan3D({
     return () => el.removeEventListener("wheel", wheel);
   }, [setCam, maxZoom]);
 
-  // Turning the view redraws the room only when it passes a quarter turn (a step of 15 degrees is
-  // finer than any side's turn toward or away from it needs): between those, only the floor's
-  // transform changes, so a drag over a room of hundreds of racks does not rebuild them.
-  const yawStep = Math.round(cam.yaw / 15) * 15;
-  // Looking down less than 40 degrees, the perspective turns the sides near the frame's edges
-  // too far for the rule above: every side is drawn.
-  const cull = cam.pitch >= 40;
-  const scene = useMemo(() => {
-    const sidesOf = (rot: number): Sides => (cull ? facing(yawStep, rot) : { front: true, back: true, left: true, right: true });
-    // A name reads upright from where the view stands, whichever way its rack or unit is turned: it
-    // is turned back by the item's own turn, and half round when the view looks from the far side.
-    const yaw = ((yawStep % 360) + 360) % 360;
-    const back = yaw > 90 && yaw < 270 ? 180 : 0;
-    const upright = (rot: number) => `rotate(${back - rot}deg)`;
-
-    const solids: ReactNode[] = [];
-    const flats: ReactNode[] = [];
-    for (const i of items) {
-      const p = posOf(i);
-      const x = p.x * k;
-      const y = p.y * k;
-      const w = i.size.w * k;
-      const d = i.size.d * k;
-      if (i.rack) {
-        const look = looks.get(i.id);
-        const picked = selected.has(i.key);
-        const clash = clashes.has(i.key);
-        const h = rackHeight(i.rack.height_u) * k;
-        const name = i.rack.name;
-        solids.push(
-          <Box
-            key={i.key}
-            dataKey={i.key}
-            title={name}
-            sides={sidesOf(p.rotation)}
-            className="p3-rack p3-pick cabinet"
-            x={x}
-            y={y}
-            w={w}
-            d={d}
-            h={h}
-            rot={p.rotation}
-            // The top: graphite, with the rack's light as a strip along its front edge, as on the
-            // drawing; the top is the face always in sight.
-            top={look?.mark ? `linear-gradient(to top, ${look.mark} 0 3px, transparent 3px), var(--panel)` : "var(--panel)"}
-            // The front: a seam every two units, as the plates of a filled rack, under the light
-            // as a band across its head. Painted by units used, the used share of it from the
-            // floor up, celadon and golden yellow past 90 %, as on the drawing.
-            front="var(--face)"
-            frontStyle={{
-              backgroundImage: [
-                ...(look?.mark ? [`linear-gradient(to bottom, ${look.mark} 0 4px, transparent 4px)`] : []),
-                `repeating-linear-gradient(to bottom, transparent 0 ${Math.max(2, 44.45 * k * 2) - 1}px, rgb(0 0 0 / 0.35) 0 ${Math.max(2, 44.45 * k * 2)}px)`,
-                ...(look?.gauge
-                  ? [
-                      `linear-gradient(to top, ${GAUGE} 0 ${Math.min(look.gauge, FULL) * 100}%, var(--warn-dot) ${Math.min(look.gauge, FULL) * 100}% ${look.gauge * 100}%, transparent ${look.gauge * 100}%)`,
-                    ]
-                  : []),
-              ].join(", "),
-            }}
-            back="#151515"
-            side="#1b1b1b"
-            edge={clash ? "var(--bad-dot)" : "rgb(0 0 0 / 0.55)"}
-            topStyle={{
-              outline: picked ? "2px solid var(--page-accent)" : undefined,
-              outlineOffset: picked ? -2 : undefined,
-              borderStyle: look?.dashed ? "dashed" : "solid",
-              // Trouble outlines the top in its colour, 2 px.
-              borderWidth: look?.ring && look.mark && !clash ? 2 : undefined,
-              borderColor: look?.dashed ? "var(--ink-3)" : clash ? "var(--bad-dot)" : look?.ring && look.mark ? look.mark : "rgb(0 0 0 / 0.55)",
-            }}
-          />,
-        );
-        continue;
-      }
-      const o = i.obj!;
-      const label = nameOf(i, t);
-      if (o.kind === "zone" || o.kind === "door" || o.kind === "label") {
-        // Flat on the floor: a zone's dashed outline, a door's opening, a label's words.
-        // A zone's name is not drawn on the floor, where the racks in front hid all but its first
-        // letter: it is a tag over the view, as the racks' names are (below).
-        flats.push(
-          <div
-            key={i.key}
-            data-zone={o.kind === "zone" && o.label ? o.label : undefined}
-            className="pointer-events-none absolute grid place-items-start"
-            style={{
-              left: x,
-              top: y,
-              width: w,
-              height: d,
-              transform: p.rotation ? `rotateZ(${p.rotation}deg)` : undefined,
-              border: o.kind === "label" ? undefined : `1px ${o.kind === "zone" ? "dashed" : "solid"} var(--ink-3)`,
-              background: o.kind === "zone" ? "color-mix(in oklab, var(--ink-3) 7%, transparent)" : undefined,
-            }}
-          >
-            {o.kind !== "zone" && (
-              <span className={`px-1.5 py-0.5 text-ink-2 ${o.kind === "label" ? "text-[13px] font-semibold" : "text-[11px]"}`} style={{ transform: upright(p.rotation) }}>
-                {o.kind === "label" ? o.label : label}
-              </span>
-            )}
-          </div>,
-        );
-        continue;
-      }
-      const h = (objectHeight[o.kind] ?? 1200) * k;
-      const plain = o.kind === "wall" || o.kind === "column";
-      solids.push(
-        <Box
-          key={i.key}
-          dataKey={plain ? undefined : i.key}
-          title={plain ? undefined : label}
-          className={plain ? "" : "p3-pick"}
-          ghost={plain}
-          sides={sidesOf(p.rotation)}
-          x={x}
-          y={y}
-          w={w}
-          d={d}
-          h={h}
-          rot={p.rotation}
-          // Walls and columns are the building, see-through so that they hide no rack behind them;
-          // the units standing in the room are solid.
-          top={plain ? "color-mix(in oklab, var(--ink) 30%, transparent)" : "var(--panel-2)"}
-          front={plain ? "color-mix(in oklab, var(--ink) 12%, transparent)" : "color-mix(in oklab, var(--ink) 9%, var(--panel))"}
-          back={plain ? "color-mix(in oklab, var(--ink) 12%, transparent)" : "color-mix(in oklab, var(--ink) 9%, var(--panel))"}
-          side={plain ? "color-mix(in oklab, var(--ink) 18%, transparent)" : "color-mix(in oklab, var(--ink) 14%, var(--panel))"}
-          edge={plain ? "color-mix(in oklab, var(--ink) 30%, transparent)" : "var(--line-2)"}
-          topStyle={selected.has(i.key) ? { outline: "2px solid var(--page-accent)", outlineOffset: -2 } : undefined}
-        />,
-      );
-    }
-    return (
-      <>
-        {flats}
-        {solids}
-      </>
-    );
-  }, [items, posOf, looks, selected, clashes, k, yawStep, cull, t]);
-
   // The racks' names: laid flat on a top, the perspective squeezed them to 5 or 6 px, so they
-  // stand upright over the view instead, each at the middle of its rack's top as drawn. Where
-  // the tops are is read from the page once the view is still: while it turns, moves, zooms or
-  // glides, the names are hidden, and they come back where the racks have gone.
+  // stand upright over the view instead, each at the middle of its rack's top as drawn. Which
+  // ones there is room for changes with every step of a turn, so they are hidden while the view
+  // turns, moves, zooms or glides, and come back where the racks have gone. A change of what
+  // stands in the room (the live updates) keeps them: only the view's own movement hides them.
   const [still, setStill] = useState(false);
-  const [tags, setTags] = useState<{ key: string; x: number; y: number; name: string; note?: string; tone?: string; picked: boolean; rack: boolean }[]>([]);
+  const [tags, setTags] = useState<Tag[]>([]);
   const settle = useRef(0);
   useEffect(() => () => window.clearTimeout(settle.current), []);
-  // Any change of the view or of what is in it hides the names until it is still again (a
-  // wheel or a key gives no end: still is when nothing has moved it for a moment); the first
-  // time, until the racks have risen.
+  // Still is when nothing has moved the view for a moment (a wheel or a key gives no end); the
+  // first time, once the racks have risen.
   const first = useRef(true);
   useLayoutEffect(() => {
     setStill(false);
     window.clearTimeout(settle.current);
     settle.current = window.setTimeout(() => setStill(true), first.current ? 480 : gliding ? 460 : 160);
     first.current = false;
-  }, [cam, scene, width, height, gliding]);
+  }, [cam, width, height, gliding]);
   useLayoutEffect(() => {
-    if (!still || !frame.current) return;
-    const at = frame.current.getBoundingClientRect();
-    const byKey = new Map(items.map((i) => [i.key, i]));
-    const found: typeof tags = [];
+    if (!still) return;
+    const { to } = lensNow();
+    const found: Tag[] = [];
     // Racks and the units standing in the room (a unit with no label is named by its kind).
-    for (const face of frame.current.querySelectorAll<HTMLElement>(".p3-pick .p3-top")) {
-      const key = face.closest<HTMLElement>(".p3-pick")?.dataset.key;
-      const i = key ? byKey.get(key) : undefined;
-      if (!i) continue;
-      const r = face.getBoundingClientRect();
+    for (const s of solids) {
+      const i = s.item;
+      if (seeThrough(i)) continue;
+      const p = to.poly(strip(s, s.front, Infinity));
+      if (!p) continue;
+      const r = bounds(p);
       // A top seen smaller than a few pixels is too far off for a name to belong to it.
-      if (r.width < 10 || r.height < 4) continue;
+      if (r.x1 - r.x0 < 10 || r.y1 - r.y0 < 4) continue;
       const look = i.rack ? looks.get(i.id) : undefined;
-      const name = i.rack ? i.rack.name : nameOf(i, t);
-      found.push({ key: i.key, x: r.left + r.width / 2 - at.left, y: r.top + r.height / 2 - at.top, name, note: look?.note, tone: look?.noteTone, picked: selected.has(i.key), rack: !!i.rack });
+      found.push({ key: i.key, x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, name: nameOf(i, t), note: look?.note, tone: look?.noteTone, picked: selected.has(i.key), rack: !!i.rack });
     }
-    // Where two names would overlap, the nearer rack's (lower on the screen) keeps its own.
+    // The nearer rack's name (lower on the screen) first: where two would overlap, it keeps its own.
     found.sort((a, b) => b.y - a.y);
-    const kept: typeof tags = [];
-    const box = (g: (typeof tags)[number]) => {
-      const w = g.name.length * (g.rack ? 7 : 6.2) + 10;
-      const h = g.note ? 30 : 18;
-      return { l: g.x - w / 2, r: g.x + w / 2, t: g.y - h / 2, b: g.y + h / 2 };
-    };
-    for (const g of found) {
-      const a = box(g);
-      if (a.r < 0 || a.l > at.width || a.b < top || a.t > at.height - bottom) continue;
-      if (kept.some((k) => {
-        const b = box(k);
-        return a.l < b.r + 2 && b.l < a.r + 2 && a.t < b.b + 2 && b.t < a.b + 2;
-      })) continue;
-      kept.push(g);
-    }
     // Then the zones' names, at the middle of each zone (an aisle's floor between its rows), where
     // no rack's name already is.
-    for (const z of frame.current.querySelectorAll<HTMLElement>("[data-zone]")) {
-      const r = z.getBoundingClientRect();
-      const g = { key: `zone-${z.dataset.zone}-${Math.round(r.left)}`, x: r.left + r.width / 2 - at.left, y: r.top + r.height / 2 - at.top, name: z.dataset.zone!, picked: false, rack: false };
-      const a = box(g);
-      if (a.r < 0 || a.l > at.width || a.b < top || a.t > at.height - bottom) continue;
-      if (kept.some((k) => {
-        const b = box(k);
-        return a.l < b.r + 2 && b.l < a.r + 2 && a.t < b.b + 2 && b.t < a.b + 2;
-      })) continue;
+    for (const i of items) {
+      if (i.obj?.kind !== "zone" || !i.obj.label) continue;
+      const f = footprint(posOf(i), i.size);
+      const p = to.poly([
+        [f.x, f.y, 0],
+        [f.x + f.w, f.y, 0],
+        [f.x + f.w, f.y + f.d, 0],
+        [f.x, f.y + f.d, 0],
+      ]);
+      if (!p) continue;
+      const r = bounds(p);
+      found.push({ key: i.key, x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, name: i.obj.label, picked: false, rack: false });
+    }
+    const kept: Tag[] = [];
+    const taken: { l: number; r: number; t: number; b: number }[] = [];
+    for (const g of found) {
+      const w = g.name.length * (g.rack ? 7 : 6.2) + 10;
+      const h = g.note ? 30 : 18;
+      const a = { l: g.x - w / 2, r: g.x + w / 2, t: g.y - h / 2, b: g.y + h / 2 };
+      if (a.r < 0 || a.l > width || a.b < top || a.t > height - bottom) continue;
+      if (taken.some((b) => a.l < b.r + 2 && b.l < a.r + 2 && a.t < b.b + 2 && b.t < a.b + 2)) continue;
+      taken.push(a);
       kept.push(g);
     }
     setTags(kept);
-  }, [still, items, looks, selected, top, bottom, t]);
+    // lensNow reads the view, whose every change makes still false first.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [still, solids, items, posOf, looks, selected, top, bottom, t]);
+
+  // at is what is drawn at a point of the page: the last drawn of what covers it.
+  const at = (e: { clientX: number; clientY: number }): string | null => {
+    const r = frame.current!.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    for (let n = shapes.current.length - 1; n >= 0; n--) {
+      const s = shapes.current[n]!;
+      if (s.polys.some((p) => inside(p, x, y))) return s.key;
+    }
+    return null;
+  };
+  const point = (key: string | null) => {
+    if (hover.current === key) return;
+    hover.current = key;
+    const el = frame.current!;
+    const i = key ? items.find((i) => i.key === key) : undefined;
+    el.style.cursor = key ? "pointer" : "grab";
+    el.title = i ? nameOf(i, t) : "";
+    latest.current();
+  };
 
   const end = (e: React.PointerEvent) => {
     const g = drag.current;
@@ -420,7 +544,7 @@ export function Plan3D({
       role="img"
       aria-label={t("plan.view.3d_label", { name: room.name })}
       className="absolute inset-0 touch-none overflow-hidden select-none"
-      style={{ perspective: Math.max(width, height) * 2.4, cursor: "grab" }}
+      style={{ cursor: "grab" }}
       onPointerDown={(e) => {
         if (e.button !== 0 && e.button !== 2) return;
         touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -431,8 +555,7 @@ export function Plan3D({
           drag.current = null;
           return;
         }
-        const hit = (e.target as HTMLElement).closest?.(".p3-pick") as HTMLElement | null;
-        drag.current = { x: e.clientX, y: e.clientY, moved: false, pan: e.shiftKey || e.button === 2, id: e.pointerId, key: hit?.dataset.key ?? null };
+        drag.current = { x: e.clientX, y: e.clientY, moved: false, pan: e.shiftKey || e.button === 2, id: e.pointerId, key: at(e) };
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
@@ -446,7 +569,8 @@ export function Plan3D({
           return;
         }
         const g = drag.current;
-        if (!g || g.id !== e.pointerId) return;
+        if (!g) return point(e.pointerType === "touch" ? null : at(e));
+        if (g.id !== e.pointerId) return;
         const dx = e.clientX - g.x;
         const dy = e.clientY - g.y;
         if (!g.moved && Math.hypot(dx, dy) < 4) return;
@@ -467,36 +591,17 @@ export function Plan3D({
         pinch.current = null;
         drag.current = null;
       }}
+      onPointerLeave={() => !drag.current && point(null)}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <style>{css}</style>
-      {/* The floor: the room's slab with its tiles, turned and tipped about its middle. When the
-          frame narrows or widens (the side panel opens or closes) it glides to its new middle;
-          a drag moves it at once. The
-          view's middle is a little below the frame's, as the racks rise above the floor. */}
-      <div
-        style={{
-          position: "absolute",
-          left: width / 2 + cam.panX - (W * k) / 2,
-          transition: gliding ? "left 420ms var(--glide)" : undefined,
-          top: top + room_h / 2 + cam.panY - (D * k) / 2 + room_h * 0.06,
-          width: W * k,
-          height: D * k,
-          transformStyle: "preserve-3d",
-          transform: `rotateX(${cam.pitch}deg) rotateZ(${cam.yaw}deg)${rest !== 1 ? ` scale3d(${rest}, ${rest}, ${rest})` : ""}`,
-          background: "var(--panel)",
-          backgroundImage: `linear-gradient(to right, var(--line) 1px, transparent 1px), linear-gradient(to bottom, var(--line) 1px, transparent 1px)`,
-          backgroundSize: `${step}px ${step}px`,
-          outline: "1px solid var(--line-2)",
-        }}
-      >
-        {scene}
-      </div>
+      {palette.probes}
+      <canvas ref={canvas} className="block size-full" />
       {still && (
         <div className="pointer-events-none absolute inset-0 [animation:fade-in_160ms]" aria-hidden="true">
           {tags.map((g) => (
             <span
               key={g.key}
+              data-key={g.key}
               className={`absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-xs px-1.5 py-px leading-4 ${g.picked ? "bg-[var(--primary)] text-[var(--on-primary)]" : g.rack ? "lid bg-[var(--panel)]" : "bg-[var(--panel-2)] text-ink-2"}`}
               style={{ left: g.x, top: g.y }}
             >
@@ -510,4 +615,27 @@ export function Plan3D({
       )}
     </div>
   );
+}
+
+const opposite: Record<Side, Side> = { y1: "y0", y0: "y1", x0: "x1", x1: "x0" };
+
+// bounds is the upright box around a polygon.
+function bounds(p: number[]) {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (let i = 0; i < p.length; i += 2) {
+    x0 = Math.min(x0, p[i]!);
+    x1 = Math.max(x1, p[i]!);
+    y0 = Math.min(y0, p[i + 1]!);
+    y1 = Math.max(y1, p[i + 1]!);
+  }
+  return { x0, y0, x1, y1 };
+}
+
+// seen is whether any of a polygon may be in the frame.
+function seen(p: number[], w: number, h: number): boolean {
+  const b = bounds(p);
+  return b.x1 > 0 && b.x0 < w && b.y1 > 0 && b.y0 < h;
 }

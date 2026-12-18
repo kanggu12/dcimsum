@@ -117,10 +117,9 @@ export async function run({ page, base, ids, width, ko, shot }) {
 
   // The 3D view: the racks standing, then one picked by a click on its top; back to 2D after.
   await page.getByRole("button", { name: "3D", exact: true }).click();
-  await page.locator(".p3-rack").first().waitFor();
-  await page.waitForTimeout(700);
+  const top3 = page.locator(`[data-drawing] [data-key="rack:${extra.a03}"]`);
+  await top3.waitFor();
   await shot("plan-3d");
-  const top3 = page.locator(`.p3-rack[data-key="rack:${extra.a03}"] .p3-top`);
   const tb = await top3.boundingBox();
   if (tb) await page.mouse.click(tb.x + tb.width / 2, tb.y + tb.height / 2);
   await page.locator("aside").getByRole("link", { name: ko ? "랙 열기" : "Open rack" }).waitFor();

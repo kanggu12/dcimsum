@@ -5,9 +5,9 @@ import { place, sleep, waitFor } from "./lib.mjs";
 
 export default async function (t) {
   const { api } = t;
-  const { room } = await place(api);
-  await api.post("/racks", { room_id: room.id, name: "RK2", x_mm: 1200, y_mm: 600, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active" });
-  await api.post("/racks", { room_id: room.id, name: "RK3", x_mm: 3000, y_mm: 3000, width_mm: 600, depth_mm: 1200, height_u: 24, status: "planned" });
+  const { room, rack } = await place(api);
+  const rk2 = await api.post("/racks", { room_id: room.id, name: "RK2", x_mm: 1200, y_mm: 600, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active" });
+  const rk3 = await api.post("/racks", { room_id: room.id, name: "RK3", x_mm: 3000, y_mm: 3000, width_mm: 600, depth_mm: 1200, height_u: 24, status: "planned" });
   // A wall just in front of RK3, taller than it: it is see-through in 3D, and lets a click through.
   await api.post("/room-objects", { room_id: room.id, kind: "wall", label: "", x_mm: 2700, y_mm: 4220, w_mm: 1200, d_mm: 100, rotation: 0 });
 
@@ -19,56 +19,92 @@ export default async function (t) {
     await page.getByRole("button", { name: "3D", exact: true }).click();
     const scene = page.getByRole("img", { name: "R1 in 3D" });
     await scene.waitFor();
-    await sleep(600);
-    const standing = await page.locator(".p3-rack").count();
-    await t.check("plan 3D: every rack of the drawing stands in the 3D view", drawn === 3 && standing === 3, `drawing ${drawn}, 3D ${standing}`);
+    // The view is a picture on a canvas; the racks' names stand over it once it is still, each at
+    // the middle of its rack's top, and say where the racks are.
+    const names = scene.locator("[data-key^='rack:']");
+    const middle = async (r) => {
+      const b = await scene.locator(`[data-key="rack:${r.id}"]`).boundingBox();
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    };
+    const standing = await waitFor(async () => (await names.count()) === 3);
+    await t.check("plan 3D: every rack of the drawing stands in the 3D view", drawn === 3 && standing, `drawing ${drawn}, 3D ${await names.count()}`);
+    // Something is drawn under the names: the picture is not of one colour.
+    const colours = await scene.locator("canvas").evaluate((c) => {
+      const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      const seen = new Set();
+      for (let i = 0; i < d.length; i += 4 * 97) seen.add(`${d[i]},${d[i + 1]},${d[i + 2]},${d[i + 3]}`);
+      return seen.size;
+    });
+    await t.check("plan 3D: the room is drawn", colours > 5, `${colours} colours`);
     const svgGone = (await page.locator("main svg[aria-label^='Floor plan'], svg [data-key^='rack:']").count()) === 0;
     await t.check("plan 3D: the drawing gives way to the 3D view", svgGone, `drawing still there: ${!svgGone}`);
     const pressed = await page.getByRole("button", { name: "3D", exact: true }).getAttribute("aria-pressed");
     await t.check("plan 3D: the 3D button says it is chosen", pressed === "true", `aria-pressed=${pressed}`);
 
     // A rack is picked by a click on its top, as on the drawing: its panel opens.
-    const top = page.locator(".p3-rack[title='RK3'] .p3-top");
-    const box = await top.boundingBox();
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    const opened = await waitFor(async () => (await page.locator("aside").getByText("RK3").count()) > 0);
-    await t.check("plan 3D: a click on a rack opens its panel", opened, `panel with RK3: ${opened}`);
+    for (const [r, name] of [[rack, "RK1"], [rk2, "RK2"], [rk3, "RK3"]]) {
+      await waitFor(async () => (await names.count()) === 3);
+      const p = await middle(r);
+      await page.mouse.move(p.x, p.y);
+      const hovered = await scene.getAttribute("title");
+      await page.mouse.click(p.x, p.y);
+      const opened = await waitFor(async () => (await page.locator("aside").getByText(name).count()) > 0);
+      await t.check(`plan 3D: a click on ${name} opens its panel`, opened && hovered === name, `panel ${opened}, under the pointer "${hovered}"`);
+      // The room glides beside the panel the first time.
+      await sleep(700);
+    }
 
     // Dragging turns the view and does not pick anything.
-    const before = await page.locator(".p3-rack").first().evaluate((e) => e.parentElement.style.transform);
+    await waitFor(async () => (await names.count()) === 3);
+    const before = await middle(rk3);
     const sb = await scene.boundingBox();
     // From the empty right of the view, clear of the toolbar and the legend.
     await page.mouse.move(sb.x + sb.width * 0.8, sb.y + sb.height * 0.3);
     await page.mouse.down();
     await page.mouse.move(sb.x + sb.width * 0.8 - 160, sb.y + sb.height * 0.3 + 20, { steps: 8 });
     await page.mouse.up();
-    const after = await page.locator(".p3-rack").first().evaluate((e) => e.parentElement.style.transform);
-    await t.check("plan 3D: dragging turns the view", before !== after, `before "${before}", after "${after}"`);
+    // The names step aside while the view turns, and come back where the racks have gone.
+    const away = await waitFor(async () => (await names.count()) === 0, 1000);
+    await waitFor(async () => (await names.count()) === 3);
+    const after = await middle(rk3);
+    const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    await t.check("plan 3D: dragging turns the view", far(before, after) > 20, `RK3 moved ${far(before, after).toFixed(0)} px; names hidden meanwhile ${away}`);
 
     // The arrow keys turn it too, for the keyboard.
     await page.keyboard.press("ArrowRight");
-    const keyed = await page.locator(".p3-rack").first().evaluate((e) => e.parentElement.style.transform);
-    await t.check("plan 3D: an arrow key turns the view", keyed !== after, `before "${after}", after "${keyed}"`);
+    await sleep(400);
+    await waitFor(async () => (await names.count()) === 3);
+    const keyed = await middle(rk3);
+    await t.check("plan 3D: an arrow key turns the view", far(after, keyed) > 2, `RK3 moved ${far(after, keyed).toFixed(0)} px`);
 
-    // A box draws only the sides that can face the view: never all four, never fewer than two.
-    const sides = await page.locator(".p3-rack .p3-rise").evaluateAll((els) => els.map((e) => e.children.length - 1));
-    await t.check("plan 3D: a rack draws only the sides that face the view", sides.every((n) => n >= 2 && n <= 3), `sides per rack ${sides.join(", ")}`);
+    // What changes in the room leaves the names standing: only the view's own movement hides
+    // them, or they would blink with every reading that comes in.
+    let gone = 0;
+    const watch = (async () => {
+      for (let i = 0; i < 40; i++) {
+        if ((await names.count()) === 0) gone++;
+        await sleep(25);
+      }
+    })();
+    await api.post("/devices", { name: "fresh", kind: "server", status: "active", rack_id: rk2.id, position_u: 3, height_u: 1 });
+    await watch;
+    await t.check("plan 3D: the names stay while the room's devices change", gone === 0, `hidden at ${gone} of 40 looks`);
 
     // The choice is kept: the next visit opens in 3D.
     await page.reload();
     await scene.waitFor();
-    await t.check("plan 3D: the view is kept for the next visit", (await page.locator(".p3-rack").count()) === 3, "3D after reload");
+    await t.check("plan 3D: the view is kept for the next visit", await waitFor(async () => (await names.count()) === 3), "3D after reload");
 
     // Editing is on the drawing: Edit plan goes back to 2D and the 3D buttons step aside.
     await page.getByRole("button", { name: "Edit plan" }).click();
     await page.locator("svg [data-key^='rack:']").first().waitFor();
-    const noScene = (await page.locator(".p3-rack").count()) === 0;
+    const noScene = (await scene.count()) === 0;
     const noToggle = (await page.getByRole("button", { name: "3D", exact: true }).count()) === 0;
     await t.check("plan 3D: editing goes back to the drawing", noScene && noToggle, `3D gone ${noScene}, toggle gone ${noToggle}`);
 
     // Done with editing, the 3D view comes back: editing does not change the choice.
     await page.getByRole("button", { name: "Done" }).click();
-    const back = await waitFor(async () => (await page.locator(".p3-rack").count()) === 3);
+    const back = await waitFor(async () => (await names.count()) === 3);
     await t.check("plan 3D: the choice comes back when editing ends", back, `3D after editing: ${back}`);
 
     // The drawing still zooms with the wheel after the 3D view: its listener follows the
