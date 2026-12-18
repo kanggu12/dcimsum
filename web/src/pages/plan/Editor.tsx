@@ -45,7 +45,7 @@ import {
   type Look,
   type Steps,
 } from "../../lib/draft";
-import { answerFor, bornOf, dropCopy, keepCopy, lowest, nameCopy, openElsewhere, readKept, sameThings, type Kept } from "../../lib/draftkeep";
+import { answerFor, bornOf, dropCopy, hasCopy, keepCopy, lowest, nameCopy, openElsewhere, readKept, sameThings, type Kept } from "../../lib/draftkeep";
 import {
   acrossRun,
   alignBoxes,
@@ -363,9 +363,17 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // been made all the same, or be made yet. Until one has an answer, the plan is read before
   // anything is sent again, as a wall sent twice stood there twice.
   const unsure = useRef(false);
+  // So it is when the copy kept of it (below) is gone and this editor did not let go of it: a tab
+  // too busy or put to sleep to say that it is open had its drawing offered in another one.
+  const [copy] = useState(() => nameCopy(me.user.id, roomId));
+  const kept = useRef(false);
+  const checkCopy = () => {
+    if (kept.current && !hasCopy(copy)) unsure.current = true;
+  };
   // So do changes to what someone else deleted meanwhile.
   useEffect(() => {
     if (!racksQ.data || !objsQ.data) return;
+    checkCopy();
     setSteps((h) => {
       const now = settle(h.now, racks, objects, unsure.current);
       return now === h.now ? h : { ...h, now };
@@ -409,10 +417,12 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const commit = (to: Record<string, Partial<Look>>) => edit((h) => step(h, change(h.now, byKey, to)));
   // What is drawn and not saved is kept in this browser as it grows (lib/draftkeep.ts), under a
   // name of this editor's own, and what was left behind is offered when the room is opened again.
-  const [copy] = useState(() => nameCopy(me.user.id, roomId));
   const born = useMemo(() => bornOf(racks, objects), [racks, objects]);
   useEffect(() => {
-    if (room) keepCopy(copy, room, born, draft, new Date());
+    if (!room) return;
+    checkCopy();
+    keepCopy(copy, room, born, draft, new Date());
+    kept.current = hasCopy(copy);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- written as the drawing grows
   }, [draft, copy, room?.created_at]);
   useEffect(() => answerFor(copy), [copy]);
@@ -1001,6 +1011,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     return true;
   };
   const save = async (d: Draft = draft): Promise<boolean> => {
+    checkCopy();
     d = settle(d, racks, objects, unsure.current);
     let n = countOf(d);
     if (!n || saving) return false;
@@ -1073,6 +1084,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const discard = () => edit((h) => step(h, blank));
   const forget = () => {
     dropCopy(copy);
+    kept.current = false;
     setSteps(started);
     setPreview(null);
   };

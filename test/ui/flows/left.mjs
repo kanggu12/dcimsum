@@ -111,6 +111,27 @@ export default async function (t) {
     await t.check("left: once saved it is on the plan once, and offered no more", (await walls(room)) === 1 && (await offered(e)) === 0, `${await walls(room)}`);
   });
 
+  await t.step("a tab that does not answer", async () => {
+    const { room, page, ctx } = await begin();
+    // Too busy to say that it has the drawing open, as one put to sleep is.
+    const busy = page.evaluate(() => {
+      const until = Date.now() + 4000;
+      while (Date.now() < until);
+    });
+    const b = await another(ctx, room.id);
+    const was = await offered(b);
+    await b.getByRole("button", { name: "Go on drawing" }).click();
+    await sleep(200);
+    await b.keyboard.press("Control+s");
+    await waitFor(async () => (await unsaved(b)) === "");
+    await busy;
+    await page.bringToFront();
+    await page.keyboard.press("Control+s");
+    const settled = await waitFor(async () => (await unsaved(page)) === "");
+    await sleep(500);
+    await t.check("left: a drawing taken over from a tab that was asleep is stored once", was === 1 && settled && (await walls(room)) === 1, `${was} ${settled} ${await walls(room)}`);
+  });
+
   await t.step("someone else in the same browser", async () => {
     const { room, page, ctx } = await begin();
     await ctx.request.post(`${t.base}/api/v1/auth/login`, { data: { username: "bob", password: t.password } });

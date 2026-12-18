@@ -59,6 +59,9 @@ export function keepCopy(name: string, room: S["Room"], born: ReadonlyMap<string
 
 export const dropCopy = forget;
 
+// hasCopy is whether a copy is still kept: gone without its editor, another tab has taken it up.
+export const hasCopy = (name: string) => recall(name) !== null;
+
 // sameThings is a kept drawing without its changes of things that are others by now.
 export function sameThings(k: Kept, born: ReadonlyMap<string, string>): Draft {
   const own = <T>(r: Readonly<Record<string, T>>) => Object.fromEntries(Object.entries(r).filter(([key]) => k.born[key] !== undefined && k.born[key] === born.get(key)));
