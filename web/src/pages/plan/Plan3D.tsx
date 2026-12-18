@@ -4,7 +4,7 @@
 // flat colour, so it needs no library and no WebGL. Dragging turns it, Shift-dragging moves it,
 // the wheel or two fingers zoom; a rack is picked by clicking it, as on the drawing. Nothing is
 // edited here.
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
 import type { Pos } from "../../lib/floor";
@@ -27,6 +27,23 @@ function every(tilePx: number, min: number): number {
   return 200;
 }
 
+// Which of a box's four sides face the view, for a box turned by rot in a view turned by yaw: the
+// view always looks down, so the top is always seen, and of the sides only the two (or one) that
+// face it. The others are left out, which saves the browser two of every five planes to sort.
+type Sides = { front: boolean; back: boolean; left: boolean; right: boolean };
+function facing(yaw: number, rot: number): Sides {
+  // The direction the view looks from, in the box's own turn (the floor and the box are turned
+  // clockwise on the screen by yaw and rot): 0 is from its front, +x from its right side.
+  const a = (((yaw + rot) % 360) + 360) % 360 * (Math.PI / 180);
+  const fx = Math.sin(a);
+  const fy = Math.cos(a);
+  // A side is drawn unless it faces clearly away: within 21 degrees of edge-on it stays, as the
+  // view is worked out to the nearest 15 degrees (7.5 off at most) and a box near the side of the
+  // frame is seen up to 12 degrees askew through the perspective. No sliver of a side goes missing.
+  const near = 0.36;
+  return { front: fy > -near, back: fy < near, left: fx < near, right: fx > -near };
+}
+
 // Box is one solid on the floor: its footprint at (x, y) turned by rot about its middle, h tall,
 // with a colour for each face. The front is the footprint's bottom edge, as on the drawing.
 function Box({
@@ -47,6 +64,7 @@ function Box({
   children,
   dataKey,
   title,
+  sides,
 }: {
   x: number;
   y: number;
@@ -65,6 +83,7 @@ function Box({
   children?: ReactNode;
   dataKey?: string;
   title?: string;
+  sides: Sides;
 }) {
   const face: CSSProperties = { position: "absolute", border: `1px solid ${edge}`, backfaceVisibility: "visible" };
   return (
@@ -76,10 +95,10 @@ function Box({
     >
       {/* The solid rises from the floor once, when the view opens. */}
       <div className="p3-rise" style={{ position: "absolute", inset: 0, transformStyle: "preserve-3d" }}>
-        <div style={{ ...face, left: 0, top: 0, width: w, height: h, background: back, transformOrigin: "top", transform: "rotateX(90deg)" }} />
-        <div style={{ ...face, left: 0, top: 0, width: h, height: d, background: side, transformOrigin: "left", transform: "rotateY(-90deg)" }} />
-        <div style={{ ...face, left: w, top: 0, width: h, height: d, background: side, transformOrigin: "left", transform: "rotateY(-90deg)" }} />
-        <div style={{ ...face, left: 0, top: d, width: w, height: h, background: front, transformOrigin: "top", transform: "rotateX(90deg)", ...frontStyle }} />
+        {sides.back && <div style={{ ...face, left: 0, top: 0, width: w, height: h, background: back, transformOrigin: "top", transform: "rotateX(90deg)" }} />}
+        {sides.left && <div style={{ ...face, left: 0, top: 0, width: h, height: d, background: side, transformOrigin: "left", transform: "rotateY(-90deg)" }} />}
+        {sides.right && <div style={{ ...face, left: w, top: 0, width: h, height: d, background: side, transformOrigin: "left", transform: "rotateY(-90deg)" }} />}
+        {sides.front && <div style={{ ...face, left: 0, top: d, width: w, height: h, background: front, transformOrigin: "top", transform: "rotateX(90deg)", ...frontStyle }} />}
         <div className="p3-top" style={{ ...face, left: 0, top: 0, width: w, height: d, background: top, transform: `translateZ(${h}px)`, display: "grid", placeItems: "center", ...topStyle }}>
           {children}
         </div>
@@ -155,118 +174,130 @@ export function Plan3D({
     return () => el.removeEventListener("wheel", wheel);
   }, [setCam]);
 
-  // A name reads upright from where the view stands, whichever way its rack or unit is turned: it
-  // is turned back by the item's own turn, and half round when the view looks from the far side.
-  const upright = (rot: number) => {
-    const yaw = ((cam.yaw % 360) + 360) % 360;
+  // Turning the view redraws the room only when it passes a quarter turn (a step of 15 degrees is
+  // finer than any side's turn toward or away from it needs): between those, only the floor's
+  // transform changes, so a drag over a room of hundreds of racks does not rebuild them.
+  const yawStep = Math.round(cam.yaw / 15) * 15;
+  const scene = useMemo(() => {
+    // A name reads upright from where the view stands, whichever way its rack or unit is turned: it
+    // is turned back by the item's own turn, and half round when the view looks from the far side.
+    const yaw = ((yawStep % 360) + 360) % 360;
     const back = yaw > 90 && yaw < 270 ? 180 : 0;
-    return `rotate(${back - rot}deg)`;
-  };
+    const upright = (rot: number) => `rotate(${back - rot}deg)`;
 
-  const solids: ReactNode[] = [];
-  const flats: ReactNode[] = [];
-  for (const i of items) {
-    const p = posOf(i);
-    const x = p.x * k;
-    const y = p.y * k;
-    const w = i.size.w * k;
-    const d = i.size.d * k;
-    if (i.rack) {
-      const look = looks.get(i.id);
-      const picked = selected.has(i.key);
-      const clash = clashes.has(i.key);
-      const h = rackHeight(i.rack.height_u) * k;
-      const name = i.rack.name;
-      const fits = w >= name.length * 6.6 + 6 && d >= 14;
+    const solids: ReactNode[] = [];
+    const flats: ReactNode[] = [];
+    for (const i of items) {
+      const p = posOf(i);
+      const x = p.x * k;
+      const y = p.y * k;
+      const w = i.size.w * k;
+      const d = i.size.d * k;
+      if (i.rack) {
+        const look = looks.get(i.id);
+        const picked = selected.has(i.key);
+        const clash = clashes.has(i.key);
+        const h = rackHeight(i.rack.height_u) * k;
+        const name = i.rack.name;
+        const fits = w >= name.length * 6.6 + 6 && d >= 14;
+        solids.push(
+          <Box
+            key={i.key}
+            dataKey={i.key}
+            title={name}
+            sides={facing(yawStep, p.rotation)}
+            className="p3-rack cabinet"
+            x={x}
+            y={y}
+            w={w}
+            d={d}
+            h={h}
+            rot={p.rotation}
+            top={look?.fill ?? "var(--panel)"}
+            // The front: a seam every unit, as the plates of a filled rack; the rest plain.
+            front="var(--face)"
+            frontStyle={{ backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${Math.max(2, 44.45 * k * 2) - 1}px, rgb(0 0 0 / 0.35) 0 ${Math.max(2, 44.45 * k * 2)}px)` }}
+            back="#1d1e21"
+            side="#232428"
+            edge={clash ? "var(--bad-dot)" : "rgb(0 0 0 / 0.55)"}
+            topStyle={{
+              outline: picked ? "2px solid var(--ink)" : undefined,
+              outlineOffset: picked ? -2 : undefined,
+              borderStyle: look?.dashed ? "dashed" : "solid",
+              borderColor: look?.dashed ? "var(--ink-3)" : clash ? "var(--bad-dot)" : "rgb(0 0 0 / 0.55)",
+            }}
+          >
+            {fits && (
+              <span className="mono pointer-events-none" style={{ color: "var(--ink)", fontSize: 11, fontWeight: 500, transform: upright(p.rotation), whiteSpace: "nowrap" }}>
+                {name}
+              </span>
+            )}
+          </Box>,
+        );
+        continue;
+      }
+      const o = i.obj!;
+      const label = nameOf(i, t);
+      if (o.kind === "zone" || o.kind === "door" || o.kind === "label") {
+        // Flat on the floor: a zone's dashed outline, a door's opening, a label's words.
+        flats.push(
+          <div
+            key={i.key}
+            className="pointer-events-none absolute grid place-items-start"
+            style={{
+              left: x,
+              top: y,
+              width: w,
+              height: d,
+              transform: p.rotation ? `rotateZ(${p.rotation}deg)` : undefined,
+              border: o.kind === "label" ? undefined : `1px ${o.kind === "zone" ? "dashed" : "solid"} var(--ink-3)`,
+              background: o.kind === "zone" ? "color-mix(in oklab, var(--ink-3) 7%, transparent)" : undefined,
+            }}
+          >
+            {(o.label || o.kind !== "zone") && (
+              <span className={`px-1.5 py-0.5 text-ink-2 ${o.kind === "label" ? "text-[13px] font-semibold" : "text-[11px]"}`} style={{ transform: upright(p.rotation) }}>
+                {o.kind === "zone" || o.kind === "label" ? o.label : label}
+              </span>
+            )}
+          </div>,
+        );
+        continue;
+      }
+      const h = (objectHeight[o.kind] ?? 1200) * k;
+      const plain = o.kind === "wall" || o.kind === "column";
       solids.push(
         <Box
           key={i.key}
-          dataKey={i.key}
-          title={name}
-          className="p3-rack cabinet"
+          sides={facing(yawStep, p.rotation)}
           x={x}
           y={y}
           w={w}
           d={d}
           h={h}
           rot={p.rotation}
-          top={look?.fill ?? "var(--panel)"}
-          // The front: a seam every unit, as the plates of a filled rack; the rest plain.
-          front="var(--face)"
-          frontStyle={{ backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${Math.max(2, 44.45 * k * 2) - 1}px, rgb(0 0 0 / 0.35) 0 ${Math.max(2, 44.45 * k * 2)}px)` }}
-          back="#1d1e21"
-          side="#232428"
-          edge={clash ? "var(--bad-dot)" : "rgb(0 0 0 / 0.55)"}
-          topStyle={{
-            outline: picked ? "2px solid var(--ink)" : undefined,
-            outlineOffset: picked ? -2 : undefined,
-            borderStyle: look?.dashed ? "dashed" : "solid",
-            borderColor: look?.dashed ? "var(--ink-3)" : clash ? "var(--bad-dot)" : "rgb(0 0 0 / 0.55)",
-          }}
+          // Walls and columns are the building, see-through so that they hide no rack behind them;
+          // the units standing in the room are solid.
+          top={plain ? "color-mix(in oklab, var(--ink) 30%, transparent)" : "var(--panel-2)"}
+          front={plain ? "color-mix(in oklab, var(--ink) 12%, transparent)" : "color-mix(in oklab, var(--ink) 9%, var(--panel))"}
+          back={plain ? "color-mix(in oklab, var(--ink) 12%, transparent)" : "color-mix(in oklab, var(--ink) 9%, var(--panel))"}
+          side={plain ? "color-mix(in oklab, var(--ink) 18%, transparent)" : "color-mix(in oklab, var(--ink) 14%, var(--panel))"}
+          edge={plain ? "color-mix(in oklab, var(--ink) 30%, transparent)" : "var(--line-2)"}
         >
-          {fits && (
-            <span className="mono pointer-events-none" style={{ color: "var(--ink)", fontSize: 11, fontWeight: 500, transform: upright(p.rotation), whiteSpace: "nowrap" }}>
-              {name}
+          {!plain && w >= label.length * 6.4 + 8 && d >= 14 && (
+            <span className="pointer-events-none text-[11px] whitespace-nowrap text-ink-2" style={{ transform: upright(p.rotation) }}>
+              {label}
             </span>
           )}
         </Box>,
       );
-      continue;
     }
-    const o = i.obj!;
-    const label = nameOf(i, t);
-    if (o.kind === "zone" || o.kind === "door" || o.kind === "label") {
-      // Flat on the floor: a zone's dashed outline, a door's opening, a label's words.
-      flats.push(
-        <div
-          key={i.key}
-          className="pointer-events-none absolute grid place-items-start"
-          style={{
-            left: x,
-            top: y,
-            width: w,
-            height: d,
-            transform: p.rotation ? `rotateZ(${p.rotation}deg)` : undefined,
-            border: o.kind === "label" ? undefined : `1px ${o.kind === "zone" ? "dashed" : "solid"} var(--ink-3)`,
-            background: o.kind === "zone" ? "color-mix(in oklab, var(--ink-3) 7%, transparent)" : undefined,
-          }}
-        >
-          {(o.label || o.kind !== "zone") && (
-            <span className={`px-1.5 py-0.5 text-ink-2 ${o.kind === "label" ? "text-[13px] font-semibold" : "text-[11px]"}`} style={{ transform: upright(p.rotation) }}>
-              {o.kind === "zone" || o.kind === "label" ? o.label : label}
-            </span>
-          )}
-        </div>,
-      );
-      continue;
-    }
-    const h = (objectHeight[o.kind] ?? 1200) * k;
-    const plain = o.kind === "wall" || o.kind === "column";
-    solids.push(
-      <Box
-        key={i.key}
-        x={x}
-        y={y}
-        w={w}
-        d={d}
-        h={h}
-        rot={p.rotation}
-        // Walls and columns are the building, see-through so that they hide no rack behind them;
-        // the units standing in the room are solid.
-        top={plain ? "color-mix(in oklab, var(--ink) 30%, transparent)" : "var(--panel-2)"}
-        front={plain ? "color-mix(in oklab, var(--ink) 12%, transparent)" : "color-mix(in oklab, var(--ink) 9%, var(--panel))"}
-        back={plain ? "color-mix(in oklab, var(--ink) 12%, transparent)" : "color-mix(in oklab, var(--ink) 9%, var(--panel))"}
-        side={plain ? "color-mix(in oklab, var(--ink) 18%, transparent)" : "color-mix(in oklab, var(--ink) 14%, var(--panel))"}
-        edge={plain ? "color-mix(in oklab, var(--ink) 30%, transparent)" : "var(--line-2)"}
-      >
-        {!plain && w >= label.length * 6.4 + 8 && d >= 14 && (
-          <span className="pointer-events-none text-[11px] whitespace-nowrap text-ink-2" style={{ transform: upright(p.rotation) }}>
-            {label}
-          </span>
-        )}
-      </Box>,
+    return (
+      <>
+        {flats}
+        {solids}
+      </>
     );
-  }
+  }, [items, posOf, looks, selected, clashes, k, yawStep, t]);
 
   const end = (e: React.PointerEvent) => {
     const g = drag.current;
@@ -350,8 +381,7 @@ export function Plan3D({
           outline: "1px solid var(--line-2)",
         }}
       >
-        {flats}
-        {solids}
+        {scene}
       </div>
     </div>
   );

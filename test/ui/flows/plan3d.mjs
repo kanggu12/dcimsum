@@ -43,6 +43,15 @@ export default async function (t) {
     const after = await page.locator(".p3-rack").first().evaluate((e) => e.parentElement.style.transform);
     await t.check("plan 3D: dragging turns the view", before !== after, `before "${before}", after "${after}"`);
 
+    // The arrow keys turn it too, for the keyboard.
+    await page.keyboard.press("ArrowRight");
+    const keyed = await page.locator(".p3-rack").first().evaluate((e) => e.parentElement.style.transform);
+    await t.check("plan 3D: an arrow key turns the view", keyed !== after, `before "${after}", after "${keyed}"`);
+
+    // A box draws only the sides that can face the view: never all four, never fewer than two.
+    const sides = await page.locator(".p3-rack .p3-rise").evaluateAll((els) => els.map((e) => e.children.length - 1));
+    await t.check("plan 3D: a rack draws only the sides that face the view", sides.every((n) => n >= 2 && n <= 3), `sides per rack ${sides.join(", ")}`);
+
     // The choice is kept: the next visit opens in 3D.
     await page.reload();
     await scene.waitFor();

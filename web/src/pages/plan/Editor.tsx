@@ -561,6 +561,16 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         else setEditing(!editing);
         return;
       }
+      // In 3D the arrows turn the view (left and right about the room, up and down to tip it), as a
+      // drag does, for whoever moves with the keyboard.
+      if (mode === "3d" && !editing && !mod) {
+        const turn: Record<string, [number, number]> = { arrowleft: [-15, 0], arrowright: [15, 0], arrowup: [0, 6], arrowdown: [0, -6] };
+        const d = turn[k];
+        if (d) {
+          e.preventDefault();
+          return setCam((c) => ({ ...c, yaw: c.yaw + d[0], pitch: Math.min(72, Math.max(0, c.pitch + d[1])) }));
+        }
+      }
       if (!editing) return;
       if (mod && k === "z") {
         e.preventDefault();
@@ -884,6 +894,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               : mode === "3d"
                 ? ([
                     [[t("plan.keys.drag")], t("plan.keys.turn")],
+                    [[t("plan.keys.arrows")], t("plan.keys.turn")],
                     [["Shift", t("plan.keys.drag")], t("plan.keys.pan")],
                     [[t("plan.keys.wheel")], t("plan.zoom")],
                     [[t("plan.keys.click")], t("plan.keys.pick")],
@@ -903,7 +914,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                 {keys.map((k) => (
                   <kbd key={k}>{k}</kbd>
                 ))}
-                <span className="ml-0.5">{what}</span>
+                {/* What a key does reads on from the key, in lower case: some of these words are
+                    also buttons' names, which start with a capital. */}
+                <span className="ml-0.5">{what.charAt(0).toLowerCase() + what.slice(1)}</span>
               </span>
             ))}
           </div>

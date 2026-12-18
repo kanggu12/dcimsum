@@ -17,7 +17,7 @@ reads from the devices themselves what each one is.
 - Sites, server rooms drawn to scale, racks, devices, cables, networks and reserved addresses, edited in the web
   pages and through a REST API described by OpenAPI 3.1. Two people editing the same thing at once are told, instead
   of one overwriting the other.
-- A room plan to place racks and room objects in, and the front and back of each rack.
+- A room plan to place racks and room objects in, seen from above or in 3D, and the front and back of each rack.
 - Collection over SSH, through chains of jump hosts, with host keys pinned on first use: hardware, operating system,
   disks, network interfaces and LLDP neighbors, also without root.
 - Collection from BMCs over Redfish, with the certificate pinned, or IPMI: power state, sensors, the event log and

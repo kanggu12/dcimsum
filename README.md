@@ -77,8 +77,8 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
 ## What it does
 
 - **The room as it stands.** Sites, rooms drawn to scale on a tile grid, racks in rows, and devices in their units,
-  front or rear, full or half width. The plan is edited by dragging; two people moving the same rack get asked which
-  move to keep.
+  front or rear, full or half width. The plan is seen from above or in 3D, with each rack as tall as its units, and
+  edited by dragging on the drawing; two people moving the same rack get asked which move to keep.
 - **The record against the machines.** Each device's page puts what is on record beside what was seen: maker, model,
   serial, hostname, addresses, and for every port the cable on record beside the neighbour LLDP sees. Where they
   disagree, the device is listed under Drift until one side is fixed; when the machine is right, the value seen is
