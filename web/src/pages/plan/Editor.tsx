@@ -359,11 +359,15 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   useEffect(() => {
     if (racksQ.data && objsQ.data && [...selected].some((k) => !byKey.has(k))) setSelected(new Set([...selected].filter((k) => byKey.has(k))));
   }, [byKey, selected, racksQ.data, objsQ.data]);
+  // unsure is whether what is drawn may be on the plan already: a save had no answer, and may have
+  // been made all the same, or be made yet. Until one has an answer, the plan is read before
+  // anything is sent again, as a wall sent twice stood there twice.
+  const unsure = useRef(false);
   // So do changes to what someone else deleted meanwhile.
   useEffect(() => {
     if (!racksQ.data || !objsQ.data) return;
     setSteps((h) => {
-      const now = settle(h.now, racks, objects);
+      const now = settle(h.now, racks, objects, unsure.current);
       return now === h.now ? h : { ...h, now };
     });
   }, [racks, objects, racksQ.data, objsQ.data]);
@@ -413,20 +417,25 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   }, [draft, copy, room?.created_at]);
   useEffect(() => answerFor(copy), [copy]);
   // Asked once, when the plan has come: a drawing open in another tab is that tab's to save.
+  const drawnYet = useRef(false);
+  drawnYet.current = dirty;
   const [left, setLeft] = useState<Kept | null>(null);
   useEffect(() => {
     if (!operator || !loaded || !room) return;
     const copies = readKept(me.user.id, room, new Date()).filter((k) => k.name !== copy);
     if (!copies.length) return;
     let gone = false;
-    void openElsewhere().then((open) => !gone && setLeft(copies.find((k) => !open.has(k.name)) ?? null));
+    void openElsewhere().then((open) => {
+      // Someone quick has begun to draw: theirs goes on, and the copy waits for the next visit.
+      if (!gone && !drawnYet.current && !gesture.current) setLeft(copies.find((k) => !open.has(k.name)) ?? null);
+    });
     return () => {
       gone = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for the room
   }, [loaded]);
   // Less what is on the plan by now; with nothing left of it there is nothing to ask.
-  const offer = useMemo(() => (left ? settle(sameThings(left, born), racks, objects) : null), [left, born, racks, objects]);
+  const offer = useMemo(() => (left ? settle(sameThings(left, born), racks, objects, true) : null), [left, born, racks, objects]);
   const offered = offer ? countOf(offer) : 0;
   const letBe = () => {
     if (left) dropCopy(left.name);
@@ -438,6 +447,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   }, [offer, offered]);
   const takeUp = (d: Draft) => {
     lastNew.current = Math.min(lastNew.current, lowest(d));
+    // Its tab may have sent it before it went.
+    unsure.current = true;
     // Under this editor's name before the old copy goes.
     if (room) keepCopy(copy, room, born, d, new Date());
     setSteps((h) => step(h, d));
@@ -446,7 +457,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   };
   // A step back or forth may lead to a change of what someone else deleted since, or to what has
   // been saved.
-  const clean = (h: Steps): Steps => ({ ...h, now: settle(h.now, racks, objects) });
+  const clean = (h: Steps): Steps => ({ ...h, now: settle(h.now, racks, objects, unsure.current) });
   const back = () => edit((h) => clean(undo(h)));
   const forth = () => edit((h) => clean(redo(h)));
   // put adds new things to the drawing and picks them. Until they are saved they are known by
@@ -542,7 +553,12 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     // every one against every other took a second at each move.
     const firm = boxes.filter((x) => solid(x.i)).sort((a, b) => a.b.x - b.b.x);
     const out = new Map<string, string[]>();
-    const meets = (key: string, other: string) => out.set(key, [...(out.get(key) ?? []), other].slice(0, 50));
+    // Fifty of them are enough to tell, however many are stacked in one place.
+    const meets = (key: string, other: string) => {
+      const others = out.get(key);
+      if (!others) out.set(key, [other]);
+      else if (others.length < 50) others.push(other);
+    };
     for (let a = 0; a < firm.length; a++) {
       const A = firm[a]!;
       for (let b = a + 1; b < firm.length; b++) {
@@ -962,19 +978,21 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // save sends the whole drawing in one request, and says whether it was saved: a refusal or a
   // conflict leaves it to be saved. It is given the draft when that was just remade, as after a
   // conflict, before the state holding it is read again.
-  // unsure is whether a save had no answer, and may have been made all the same, or be made yet:
-  // until one has an answer, what is on the plan is read before anything is sent again, as a wall
-  // sent twice stood there twice.
-  const unsure = useRef(false);
-  const reread = async (d: Draft): Promise<Draft | null> => {
-    try {
-      const [r, o] = await Promise.all([call(api.GET("/racks", { params: { query: { room_id: roomId } } })), call(api.GET("/room-objects", { params: { query: { room_id: roomId } } }))]);
-      qc.setQueryData(["racks", { room: roomId }], r);
-      qc.setQueryData(["room-objects", roomId], o);
-      return settle(d, r.items, o.items);
-    } catch {
-      return null;
-    }
+  // reread asks for the plan as it is stored, and what of a drawing that may be on it is still to
+  // be saved. lost is whether it changes something that is there no more.
+  const reread = async (d: Draft): Promise<{ rest: Draft; lost: boolean }> => {
+    const [r, o] = await Promise.all([call(api.GET("/racks", { params: { query: { room_id: roomId } } })), call(api.GET("/room-objects", { params: { query: { room_id: roomId } } }))]);
+    qc.setQueryData(["racks", { room: roomId }], r);
+    qc.setQueryData(["room-objects", roomId], o);
+    const there = bornOf(r.items, o.items);
+    return { rest: settle(d, r.items, o.items, true), lost: Object.keys(d.edits).some((k) => !there.has(k)) };
+  };
+  // ended is the end of a save that turns out to need no more sending: told as saved when all of it
+  // is on the plan, and as it is when a thing it changed was deleted.
+  const ended = (n: number, lost: boolean) => {
+    if (!lost) return saved(n);
+    toast(t("plan.gone"), "bad");
+    return false;
   };
   const saved = (n: number) => {
     unsure.current = false;
@@ -983,8 +1001,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     return true;
   };
   const save = async (d: Draft = draft): Promise<boolean> => {
-    d = settle(d, racks, objects);
-    const n = countOf(d);
+    d = settle(d, racks, objects, unsure.current);
+    let n = countOf(d);
     if (!n || saving) return false;
     if (sameName.length) {
       toast(`${t("plan.same_name")} ${[...new Set(sameName.map((i) => i.rack!.name))].slice(0, 5).join(", ")}`, "bad");
@@ -999,9 +1017,10 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     setBefore({ racks, objects });
     try {
       if (unsure.current) {
-        const rest = await reread(d);
-        if (rest && !countOf(rest)) return saved(n);
-        if (rest) r = request(rest);
+        const { rest, lost } = await reread(d);
+        if (!countOf(rest)) return ended(n, lost);
+        r = request(rest);
+        n = countOf(rest);
       }
       const out = await call(api.POST("/rooms/{id}/layout", { params: { path: { id: roomId } }, body: r.body }));
       // The answer is the room's racks and objects as saved: shown at once, before the event
@@ -1018,8 +1037,11 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       // No answer, or one from something in between: whether it was saved is on the plan.
       if (e instanceof ApiError && (e.status === 0 || e.status > 500)) {
         unsure.current = true;
-        const rest = await reread(d);
-        if (rest && !countOf(rest)) return saved(n);
+        const now = await reread(d).catch(() => null);
+        if (now && !countOf(now.rest)) return ended(n, now.lost);
+        // The page may have heard of the save already, before it was known to be in doubt.
+        const heard = { r: qc.getQueryData<{ items: S["Rack"][] }>(["racks", { room: roomId }])?.items, o: qc.getQueryData<{ items: S["RoomObject"][] }>(["room-objects", roomId])?.items };
+        if (heard.r && heard.o) setSteps((h) => ({ ...h, now: settle(h.now, heard.r!, heard.o!, true) }));
       }
       if (p?.code === "version_conflict" && Array.isArray(p.current)) setConflicts(p.current as Conflict[]);
       // Someone else took the name meanwhile: which one it is, of all those in the drawing.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { S } from "../api/client";
-import { add, blank, change, countOf, drawn, drop, rebase, redo, remove, request, settle, started, step, undo, type Draft, type Item } from "./draft";
+import { add, blank, change, countOf, drawn, drop, rebase, redo, remove, request, settle, started, step, undo, type Added, type Draft, type Item } from "./draft";
 
 const rack = (id: number, name: string, x: number, more: object = {}) =>
   ({ id, version: 1, room_id: 1, room_name: "Hall", name, row_label: "A", x_mm: x, y_mm: 0, rotation: 0, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active", used_u: 3, devices: 2, tags: [], power_budget_w: null, ...more }) as unknown as S["Rack"];
@@ -73,11 +73,28 @@ describe("a plan being drawn", () => {
     d = add(d, { "rack:-1": fresh, "room_object:-2": { entity: "room_object", object: { room_id: 1, kind: "column", label: "", x_mm: 9000, y_mm: 0, w_mm: 600, d_mm: 600, rotation: 0 } } });
     // Saved meanwhile: the first rack where it was drawn and the new rack. The rest is still to do.
     const now = [rack(1, "A01", 1200, { version: 2 }), racks[1]!, rack(3, "B01", 0, { y_mm: 4000, row_label: "" })];
-    const rest = settle(d, now, [column]);
+    expect(Object.keys(settle(d, now, [column]).added)).toEqual(["rack:-1", "room_object:-2"]);
+    const rest = settle(d, now, [column], true);
     expect([Object.keys(rest.edits), Object.keys(rest.added)]).toEqual([["rack:2"], ["room_object:-2"]]);
     // A column of the same size elsewhere, or a wall in its place, is another thing.
-    expect(countOf(settle(rest, now, [column, { ...column, id: 2, kind: "wall", x_mm: 9000, y_mm: 0 }]))).toBe(2);
-    expect(countOf(settle(rest, now, [column, { ...column, id: 2, x_mm: 9000, y_mm: 0 }]))).toBe(1);
+    expect(countOf(settle(rest, now, [column, { ...column, id: 2, kind: "wall", x_mm: 9000, y_mm: 0 }], true))).toBe(2);
+    expect(countOf(settle(rest, now, [column, { ...column, id: 2, x_mm: 9000, y_mm: 0 }], true))).toBe(1);
+  });
+
+  it("keeps a new thing where an old one is taken away or moved off", () => {
+    // Drawn anew in the old one's place, the same in name and size.
+    const a01: Added = { entity: "rack", rack: { ...fresh.rack, name: "A01", x_mm: 0, y_mm: 0, row_label: racks[0]!.row_label } } as Added;
+    const same: Added = { entity: "room_object", object: { room_id: 1, kind: column.kind, label: column.label, x_mm: column.x_mm, y_mm: column.y_mm, w_mm: column.w_mm, d_mm: column.d_mm, rotation: column.rotation } };
+    const gone = add(remove(blank, [map(blank).get("rack:1")!]), { "rack:-1": a01 });
+    const off = add(change(blank, map(blank), { "room_object:1": { x: 9000 } }), { "room_object:-2": same });
+    for (const maybe of [false, true]) {
+      expect(settle(gone, racks, [column], maybe)).toBe(gone);
+      expect(settle(off, racks, [column], maybe)).toBe(off);
+    }
+    // Two drawn alike, one of them there: the other is still to be saved.
+    const two = add(blank, { "room_object:-3": same, "room_object:-4": same });
+    expect(countOf(settle(two, racks, [column], true))).toBe(1);
+    expect(countOf(settle(two, racks, [column]))).toBe(2);
   });
 
   it("goes back and forth one step at a time", () => {

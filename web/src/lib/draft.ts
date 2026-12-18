@@ -179,23 +179,34 @@ export function remove(d: Draft, things: Item[]): Draft {
 // countOf is how many things the draft changes.
 export const countOf = (d: Draft) => Object.keys(d.edits).length + Object.keys(d.added).length + Object.keys(d.gone).length;
 
-// settle leaves out of a draft what the plan already has, and changes of what is there no more: a
-// save whose answer never came back (the page was closed, the line dropped) was made all the
-// same, and so was one from another tab that went on with the same drawing. Drawn again, it would
-// stand there twice. A draft with nothing to leave out is given back as it is.
-export function settle(d: Draft, racks: S["Rack"][], objects: S["RoomObject"][]): Draft {
+// settle leaves out of a draft the changes that the plan already has, and those of what is there
+// no more. A draft with nothing to leave out is given back as it is.
+//
+// maybeSaved is whether the same drawing may be on the plan already: a save whose answer never
+// came back (the page was closed, the line dropped) was made all the same, and drawn again its
+// new things would stand there twice. Only then is a new thing left out for one like it on the
+// plan, and never for one that this draft moves or takes away: a rack deleted and drawn anew in
+// its place is a new rack.
+export function settle(d: Draft, racks: S["Rack"][], objects: S["RoomObject"][], maybeSaved = false): Draft {
   if (!countOf(d)) return d;
   const text = (kind: string, l: Look) => [kind, ...fields.map((f) => l[f])].join("\n");
   const now = new Map<string, string>([
     ...racks.map((r) => [keyFor("rack", r.id), text("rack", lookOf({ rack: r }))] as const),
     ...objects.map((o) => [keyFor("room_object", o.id), text(o.kind, lookOf({ obj: o }))] as const),
   ]);
-  const there = new Set(now.values());
+  // How many of each look there are to be one of the new things, each for one of them.
+  const there = new Map<string, number>();
+  if (maybeSaved) for (const [k, v] of now) if (!d.edits[k] && !d.gone[k]) there.set(v, (there.get(v) ?? 0) + 1);
+  const isThere = (look: string) => {
+    const n = there.get(look) ?? 0;
+    if (n) there.set(look, n - 1);
+    return n > 0;
+  };
   const kindOf = new Map(objects.map((o) => [keyFor("room_object", o.id), o.kind as string]));
   const left = <T>(r: Readonly<Record<string, T>>, keeps: (k: string, v: T) => boolean) => Object.fromEntries(Object.entries(r).filter(([k, v]) => keeps(k, v))) as Record<string, T>;
   const out = {
     edits: left(d.edits, (k, e) => now.has(k) && now.get(k) !== text(kindOf.get(k) ?? "rack", e.now)),
-    added: left(d.added, (_, a) => !there.has(a.entity === "rack" ? text("rack", lookOf({ rack: a.rack })) : text(a.object.kind, lookOf({ obj: a.object })))),
+    added: left(d.added, (_, a) => !isThere(a.entity === "rack" ? text("rack", lookOf({ rack: a.rack })) : text(a.object.kind, lookOf({ obj: a.object })))),
     gone: left(d.gone, (k) => now.has(k)),
   };
   return countOf(out) === countOf(d) ? d : out;

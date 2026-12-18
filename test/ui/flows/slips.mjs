@@ -160,6 +160,30 @@ export default async function (t) {
     await t.check("slips: a step forth to a change of a rack deleted since leaves nothing to save", (await h.unsaved()) === "", await h.unsaved());
   });
 
+  await t.step("drawn anew in the old one's place", async () => {
+    const h = await hall([]);
+    // An empty room opens with the tool in hand, and its key puts it down again: from the hand up.
+    const lay = async () => {
+      await h.page.keyboard.press("Escape");
+      await h.page.keyboard.press("1");
+      await h.press(6000, 6000);
+      await h.page.keyboard.press("Escape");
+    };
+    await lay();
+    await h.save();
+    const [old] = await h.racks();
+    await h.press(old.x_mm + 300, old.y_mm + 600);
+    await h.page.keyboard.press("Delete");
+    await lay();
+    // A change of someone else's has the page read the plan again, before the save as well.
+    await api.post("/room-objects", { room_id: h.room.id, kind: "column", label: "C1", x_mm: 12000, y_mm: 600, w_mm: 600, d_mm: 600, rotation: 0 });
+    await h.page.locator('svg [data-key^="room_object:"]').first().waitFor();
+    const waits = await h.unsaved();
+    await h.save();
+    const now = await h.racks();
+    await t.check("slips: a rack deleted and drawn anew in its place is saved", /2 changes/.test(waits) && now.length === 1 && now[0].id !== old.id && now[0].name === old.name, note([waits, now.map((r) => [r.id, r.name])]));
+  });
+
   await t.step("numbers", async () => {
     const h = await hall(["A01", "A04", "A07"]);
     await h.page.keyboard.press("Control+a");
@@ -182,7 +206,7 @@ export default async function (t) {
 
   await t.step("one on another", async () => {
     const h = await hall(["A01", "A02", "A03"]);
-    const shared = h.page.locator("[data-overlaps] > rect");
+    const shared = { count: async () => Number(await h.page.locator("[data-shared]").getAttribute("data-shared", { timeout: 200 }).catch(() => 0)) };
     const says = h.panel.getByText("Stands on the same floor as");
     await t.check("slips: nothing is hatched while each stands on its own floor", (await shared.count()) === 0);
     await h.hold(mid(0), mid(1));
