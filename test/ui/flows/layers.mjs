@@ -164,4 +164,20 @@ export default async function (t) {
     for (const name of ["Status", "Kind", "Room", "Power", "Show"]) found.push(`${name}: ${await s.getByLabel(name, { exact: true }).count()}`);
     await t.check("each of the phone's five filter labels names its combo", found.every((x) => x.endsWith(": 1")), found.join(", "));
   });
+
+  // The device search is a layer too: Tab stays in it.
+  await t.step("search palette Tab", async () => {
+    await page.goto(t.base + "/devices");
+    await page.getByRole("heading", { name: "Devices" }).waitFor();
+    await page.keyboard.press("/");
+    const input = page.getByRole("textbox", { name: "Find a device" });
+    await input.waitFor();
+    let out = 0;
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.press(i === 1 ? "Shift+Tab" : "Tab");
+      if (!(await input.evaluate((el) => el === document.activeElement))) out++;
+    }
+    await t.check("Tab stays in the device search", out === 0, `${out} of 3 presses left it; focus ${(await focusInfo(page)).desc}`);
+    await page.keyboard.press("Escape");
+  });
 }

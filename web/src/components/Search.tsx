@@ -41,7 +41,9 @@ export function SearchPalette({ onClose, onPick }: { onClose: () => void; onPick
     else if (e.key === "ArrowUp") setActive((a) => Math.max(0, a - 1));
     else if (e.key === "Enter" && !settled) setWaiting(true);
     else if (e.key === "Enter" && items[active]) onPick(items[active].id);
-    else return;
+    // The field is the one stop of the search, so Tab stays on it: it went on to the page under
+    // the shade, where the next keys typed went.
+    else if (e.key !== "Tab") return;
     e.preventDefault();
   };
   return createPortal(
