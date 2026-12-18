@@ -155,7 +155,7 @@ export async function run({ page, base, ids, width, ko, shot }) {
   await page.keyboard.press("Escape");
   // Leaving editing with moves asks whether to save; the moves are dropped here.
   await page.getByRole("button", { name: ko ? "완료" : "Done" }).click();
-  await page.getByRole("button", { name: ko ? "옮김 버리기" : "Discard moves" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: ko ? "버리기" : "Discard" }).click();
 
   if (wide) await conflict({ page, base, ids, ko, shot });
 

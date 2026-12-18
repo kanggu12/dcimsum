@@ -14,7 +14,8 @@ import type { S } from "../../api/client";
 import { useT } from "../../i18n";
 import { footprint, type Pos } from "../../lib/floor";
 import { backToFront, inside, lens, type Block, type Point3 } from "../../lib/scene";
-import { nameOf, type Item } from "./Drawing";
+import { textWidth } from "../../lib/text";
+import { nameOf, rowsOf, type Item } from "./Drawing";
 import { FULL, GAUGE, type Look } from "./paint";
 
 // Cam is where the plan is seen from: turned about the vertical by yaw, tipped from looking
@@ -74,7 +75,7 @@ function strip(b: Block, side: Side, deep: number): Point3[] {
   ];
 }
 
-type Tag = { key: string; x: number; y: number; name: string; note?: string; tone?: string; picked: boolean; rack: boolean };
+type Tag = { key: string; x: number; y: number; name: string; note?: string; tone?: string; picked: boolean; rack: boolean; row?: boolean };
 
 // Colours are the app's, named as in its CSS. A canvas knows no variables, so each is read once
 // through an element that wears it: one among the page's colours, one among a cabinet's
@@ -174,7 +175,16 @@ export function Plan3D({
   const hover = useRef<string | null>(null);
   const shapes = useRef<{ key: string; polys: number[][] }[]>([]);
 
-  // viewOf is the lens for the view as it is now. The room's diagonal fills most of the view
+  // drawnAt is what is drawn at a point of the frame: the last drawn of what covers it.
+  const drawnAt = (x: number, y: number): string | null => {
+    for (let n = shapes.current.length - 1; n >= 0; n--) {
+      const s = shapes.current[n]!;
+      if (s.polys.some((p) => inside(p, x, y))) return s.key;
+    }
+    return null;
+  };
+
+  // lensNow is the lens for the view as it is now. The room's diagonal fills most of the view
   // whichever way it is turned; its middle is a little below the frame's, as the racks rise above
   // the floor.
   const lensNow = () => {
@@ -462,8 +472,11 @@ export function Plan3D({
   useLayoutEffect(() => {
     if (!still) return;
     const { to } = lensNow();
-    const found: Tag[] = [];
+    // The size of a tag on the screen: its name in letters of one width, and the number beside it.
+    const sizeOf = (g: Tag) => ({ w: textWidth(g.name, g.rack ? 7 : 6.2) + (g.note ? textWidth(g.note, 6.2) + 5 : 0) + 12, h: 18 });
     // Racks and the units standing in the room (a unit with no label is named by its kind).
+    const racks: Tag[] = [];
+    const units: Tag[] = [];
     for (const s of solids) {
       const i = s.item;
       if (seeThrough(i)) continue;
@@ -473,51 +486,92 @@ export function Plan3D({
       // A top seen smaller than a few pixels is too far off for a name to belong to it.
       if (r.x1 - r.x0 < 10 || r.y1 - r.y0 < 4) continue;
       const look = i.rack ? looks.get(i.id) : undefined;
-      found.push({ key: i.key, x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, name: nameOf(i, t), note: look?.note, tone: look?.noteTone, picked: selected.has(i.key), rack: !!i.rack });
-    }
-    // The nearer rack's name (lower on the screen) first: where two would overlap, it keeps its own.
-    found.sort((a, b) => b.y - a.y);
-    // Then the zones' names, at the middle of each zone (an aisle's floor between its rows), where
-    // no rack's name already is.
-    for (const i of items) {
-      if (i.obj?.kind !== "zone" || !i.obj.label) continue;
-      const f = footprint(posOf(i), i.size);
-      const p = to.poly([
-        [f.x, f.y, 0],
-        [f.x + f.w, f.y, 0],
-        [f.x + f.w, f.y + f.d, 0],
-        [f.x, f.y + f.d, 0],
-      ]);
-      if (!p) continue;
-      const r = bounds(p);
-      found.push({ key: i.key, x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, name: i.obj.label, picked: false, rack: false });
+      const g: Tag = { key: i.key, x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, name: nameOf(i, t), note: look?.note, tone: look?.noteTone, picked: selected.has(i.key), rack: !!i.rack };
+      const { w, h } = sizeOf(g);
+      // On the top only where that has room round the name: a top covered by it hid the rack's
+      // light. Else under the top's near edge, on the side that faces the view the most.
+      if (i.rack && (r.x1 - r.x0 < w + 14 || r.y1 - r.y0 < h + 14)) {
+        const sides = (["y0", "x0", "x1", "y1"] as const)
+          .filter((f) => (f === "y1" ? to.at.y > s.y1 : f === "y0" ? to.at.y < s.y0 : f === "x1" ? to.at.x > s.x1 : to.at.x < s.x0))
+          .map((f) => to.poly(wall(s, f)))
+          .filter((f): f is number[] => !!f)
+          .map(bounds)
+          .sort((a, b) => b.x1 - b.x0 - (a.x1 - a.x0));
+        const face = sides[0];
+        // Not where the row in front hides that side: there the name would read as that row's.
+        if (face && face.y1 - face.y0 > h + 6) {
+          const [x, y] = [(face.x0 + face.x1) / 2, (r.y1 + face.y0) / 2 + h / 2 + 4];
+          if (drawnAt(x, y + h / 2) === i.key) [g.x, g.y] = [x, y];
+        }
+      }
+      // Out of the frame, or under the toolbar or the legend, it is not there to be named.
+      if (g.x + w / 2 < 0 || g.x - w / 2 > width || g.y + h / 2 < top || g.y - h / 2 > height - bottom) continue;
+      (i.rack ? racks : units).push(g);
     }
     const kept: Tag[] = [];
     const taken: { l: number; r: number; t: number; b: number }[] = [];
-    for (const g of found) {
-      const w = g.name.length * (g.rack ? 7 : 6.2) + 10;
-      const h = g.note ? 30 : 18;
+    // put keeps a tag if nothing is where it would stand.
+    const put = (g: Tag) => {
+      const { w, h } = sizeOf(g);
       const a = { l: g.x - w / 2, r: g.x + w / 2, t: g.y - h / 2, b: g.y + h / 2 };
-      if (a.r < 0 || a.l > width || a.b < top || a.t > height - bottom) continue;
-      if (taken.some((b) => a.l < b.r + 2 && b.l < a.r + 2 && a.t < b.b + 2 && b.t < a.b + 2)) continue;
+      if (taken.some((o) => a.l < o.r + 2 && a.r > o.l - 2 && a.t < o.b + 2 && a.b > o.t - 2)) return false;
       taken.push(a);
       kept.push(g);
+      return true;
+    };
+    // What is picked keeps its name whatever is near it; then the nearer (lower on the screen).
+    racks.sort((a, b) => +b.picked - +a.picked || b.y - a.y);
+    const fit = racks.filter(put).length;
+    if (fit < racks.length * 0.8) {
+      // No room for the racks' names: every second one named said less than none. Each row is
+      // named at its near end instead, and what is picked keeps its own.
+      kept.length = 0;
+      taken.length = 0;
+      racks.filter((g) => g.picked).forEach(put);
+      for (const row of rowsOf(items, posOf)) {
+        const b = row.box;
+        const h = Math.max(...solids.filter((s) => s.item.rack && s.x0 >= b.x && s.x1 <= b.x + b.w && s.y0 >= b.y && s.y1 <= b.y + b.d).map((s) => s.h), 0);
+        const ends: Point3[] =
+          b.w >= b.d
+            ? [
+                [b.x - 350, b.y + b.d / 2, h],
+                [b.x + b.w + 350, b.y + b.d / 2, h],
+              ]
+            : [
+                [b.x + b.w / 2, b.y - 350, h],
+                [b.x + b.w / 2, b.y + b.d + 350, h],
+              ];
+        const on = ends.map((e) => to.line(e, [e[0] + 1, e[1], e[2]])).filter((l): l is number[] => !!l);
+        on.sort((a, b) => b[1]! - a[1]!);
+        if (on[0]) put({ key: `row:${row.name}`, x: on[0][0]!, y: on[0][1]!, name: row.name, picked: false, rack: false, row: true });
+      }
+    }
+    units.sort((a, b) => b.y - a.y).forEach(put);
+    // Then the zones' names, on a spot of each zone's floor that is in sight, the nearest to its
+    // middle: at the middle itself an aisle's name stood on the row in front and read as that
+    // row's. One with no floor in sight has no name.
+    for (const i of items) {
+      if (i.obj?.kind !== "zone" || !i.obj.label) continue;
+      const f = footprint(posOf(i), i.size);
+      for (const share of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9]) {
+        const x = f.w >= f.d ? f.x + f.w * share : f.x + f.w / 2;
+        const y = f.w >= f.d ? f.y + f.d / 2 : f.y + f.d * share;
+        const l = to.line([x, y, 0], [x + 1, y, 0]);
+        if (!l) continue;
+        const [sx, sy] = [l[0]!, l[1]!];
+        if (drawnAt(sx, sy) || sx < 0 || sx > width || sy < top || sy > height - bottom) continue;
+        if (put({ key: i.key, x: sx, y: sy, name: i.obj.label, picked: false, rack: false })) break;
+      }
     }
     setTags(kept);
     // lensNow reads the view, whose every change makes still false first.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [still, solids, items, posOf, looks, selected, top, bottom, t]);
 
-  // at is what is drawn at a point of the page: the last drawn of what covers it.
+  // at is what is drawn at a point of the page.
   const at = (e: { clientX: number; clientY: number }): string | null => {
     const r = frame.current!.getBoundingClientRect();
-    const x = e.clientX - r.left;
-    const y = e.clientY - r.top;
-    for (let n = shapes.current.length - 1; n >= 0; n--) {
-      const s = shapes.current[n]!;
-      if (s.polys.some((p) => inside(p, x, y))) return s.key;
-    }
-    return null;
+    return drawnAt(e.clientX - r.left, e.clientY - r.top);
   };
   const point = (key: string | null) => {
     if (hover.current === key) return;
@@ -602,13 +656,13 @@ export function Plan3D({
             <span
               key={g.key}
               data-key={g.key}
-              className={`absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-xs px-1.5 py-px leading-4 ${g.picked ? "bg-[var(--primary)] text-[var(--on-primary)]" : g.rack ? "lid bg-[var(--panel)]" : "bg-[var(--panel-2)] text-ink-2"}`}
+              className={`absolute flex -translate-x-1/2 -translate-y-1/2 items-baseline gap-1 rounded-xs px-1.5 py-px leading-4 ${g.picked ? "bg-[var(--primary)] text-[var(--on-primary)]" : g.rack ? "lid bg-[var(--panel)]" : `bg-[var(--panel-2)] ${g.row ? "font-semibold text-ink" : "text-ink-2"}`}`}
               style={{ left: g.x, top: g.y }}
             >
               {/* A rack's name is an identifier, in mono; a unit's is words. */}
               <span className={`whitespace-nowrap ${g.rack ? "mono text-[11px] font-medium" : "text-[11px]"}`}>{g.name}</span>
               {/* What the paint counts (failed devices, kW, °C, the share used), as on the drawing. */}
-              {g.note && <span className={`text-[10px] whitespace-nowrap ${g.picked ? "" : g.tone === "bad" ? "text-bad" : g.tone === "warn" ? "text-warn" : "text-ink-2"}`}>{g.note}</span>}
+              {g.note && <span className={`text-[10.5px] whitespace-nowrap ${g.picked ? "" : g.tone === "bad" ? "font-semibold text-bad" : g.tone === "warn" ? "font-semibold text-warn" : "text-ink-2"}`}>{g.note}</span>}
             </span>
           ))}
         </div>

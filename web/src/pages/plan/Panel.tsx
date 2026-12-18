@@ -113,6 +113,15 @@ export function SidePanel({
         )}
       </>
     );
+  } else if (changes.length === 0) {
+    // Editing with nothing picked: the panel says what picking does, and keeps its place.
+    title = t("plan.edit");
+    body = (
+      <div className="flex flex-col gap-2 text-ink-2">
+        <p>{t("plan.panel.none")}</p>
+        <p>{t("plan.panel.none_many")}</p>
+      </div>
+    );
   } else {
     title = t("plan.changes");
     body = (

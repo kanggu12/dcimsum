@@ -1,11 +1,13 @@
 // The plan as drawn: the room as a sheet of paper with its floor tiles, rulers that name the
 // tiles as a raised floor is marked (letters across, numbers down), the floor objects, and the
-// racks seen from above with their front edge thick. Everything is computed in screen pixels from the view,
-// so lines stay one pixel thin at any zoom and the names stay upright and readable.
-import type { ReactNode } from "react";
+// racks seen from above with their front edge thick. Everything is computed in screen pixels from
+// the view's scale, so lines stay one pixel thin at any zoom and the names stay upright and
+// readable; moving the view only shifts what is drawn.
+import { memo, type ReactNode } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
-import { footprint, gridLines, tileName, type Box, type Pos, type Size, type View } from "../../lib/floor";
+import { bounds, footprint, gridLines, tileName, type Box, type Pos, type Size, type View } from "../../lib/floor";
+import { textWidth } from "../../lib/text";
 import { FULL, GAUGE, type Look } from "./paint";
 
 export type Item = {
@@ -79,9 +81,88 @@ export function Drawing({
   handlers: React.SVGProps<SVGSVGElement>;
 }) {
   const { t } = useT();
-  const { s, tx, ty } = view;
-  const X = (mm: number) => tx + mm * s;
-  const Y = (mm: number) => ty + mm * s;
+  return (
+    <svg
+      ref={svgRef}
+      width={width}
+      height={height}
+      className={`block touch-none select-none ${editing ? "pl-edit" : ""}`}
+      role="img"
+      aria-label={t("plan.drawing", { name: room.name })}
+      {...handlers}
+    >
+      <style>{css}</style>
+      {/* In whole pixels, as the one-pixel lines of the sheet stand on the half pixel. */}
+      <g transform={`translate(${Math.round(view.tx)} ${Math.round(view.ty)})`}>
+        <Sheet room={room} s={view.s} items={items} posOf={posOf} looks={looks} selected={selected} clashes={clashes} editing={editing} />
+      </g>
+      {marquee && (
+        <rect x={marquee.x} y={marquee.y} width={marquee.w} height={marquee.h} style={{ fill: "var(--accent-soft)", stroke: "var(--accent)", strokeWidth: 1, pointerEvents: "none" }} />
+      )}
+    </svg>
+  );
+}
+
+// nameFits is whether a rack's name can be read on it, drawn w by h pixels: with 2 px at least
+// on either side, which a name of three letters has on a small laptop's whole room.
+const nameFits = (name: string, w: number, h: number) => w >= textWidth(name, 6.8) + 4 && h >= 16;
+// noteFits is whether the number under the name (failed devices, kW) has its line as well.
+const noteFits = (h: number) => h >= 34;
+
+// notesShown is whether any rack of the plan has its number drawn at this scale: the legend then
+// says what the number is.
+export function notesShown(items: Item[], posOf: (i: Item) => Pos, looks: Map<number, Look>, s: number): boolean {
+  return items.some((i) => {
+    if (!i.rack || !looks.get(i.id)?.note) return false;
+    const b = footprint(posOf(i), i.size);
+    return nameFits(i.rack.name, b.w * s, b.d * s) && noteFits(b.d * s);
+  });
+}
+
+// rowsOf is the rows of racks with their place on the floor: by the row each rack says it is in,
+// or else by what its name starts with before the number ("A" of A01). mid is where most of its
+// racks stand: one carried out of the row stretches the box, and the row's name followed it into
+// the aisle.
+export function rowsOf(items: Item[], posOf: (i: Item) => Pos): { name: string; box: Box; mid: { x: number; y: number } }[] {
+  const rows = new Map<string, Box[]>();
+  for (const i of items) {
+    if (!i.rack) continue;
+    const name = i.rack.row_label || i.rack.name.match(/^(.*?)[\s._-]*\d+$/)?.[1] || "";
+    if (name) rows.set(name, [...(rows.get(name) ?? []), footprint(posOf(i), i.size)]);
+  }
+  const median = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1]!;
+  return [...rows].map(([name, boxes]) => ({
+    name,
+    box: bounds(boxes)!,
+    mid: { x: median(boxes.map((b) => b.x + b.w / 2)), y: median(boxes.map((b) => b.y + b.d / 2)) },
+  }));
+}
+
+// Sheet is everything of the room at one scale, its corner at the origin. It is kept apart from
+// the view's place and drawn again only when something in it changes: drawn with the place, a
+// step of a drag computed every rack of a big hall anew.
+const Sheet = memo(function Sheet({
+  room,
+  s,
+  items,
+  posOf,
+  looks,
+  selected,
+  clashes,
+  editing,
+}: {
+  room: S["Room"];
+  s: number;
+  items: Item[];
+  posOf: (i: Item) => Pos;
+  looks: Map<number, Look>;
+  selected: Set<string>;
+  clashes: Set<string>;
+  editing: boolean;
+}) {
+  const { t } = useT();
+  const X = (mm: number) => mm * s;
+  const Y = X;
   const W = room.width_mm;
   const D = room.depth_mm;
   const tile = room.tile_mm || 600;
@@ -117,20 +198,20 @@ export function Drawing({
   const order = (i: Item) => (i.obj?.kind === "zone" ? 0 : (i.obj ? 1 : 2) + (selected.has(i.key) ? 2 : 0));
   const sorted = [...items].sort((a, b) => order(a) - order(b));
 
+  // Zoomed out, the racks are too small for their names: each row of them is named at its end
+  // instead, so that a big room is not a field of boxes without a word.
+  const racks = items.filter((i) => i.rack);
+  const named = racks.filter((i) => {
+    const b = footprint(posOf(i), i.size);
+    return nameFits(i.rack!.name, b.w * s, b.d * s);
+  }).length;
+  const rowNames = named * 2 < racks.length ? rowsOf(racks, posOf) : [];
+
   return (
-    <svg
-      ref={svgRef}
-      width={width}
-      height={height}
-      className={`block touch-none select-none ${editing ? "pl-edit" : ""}`}
-      role="img"
-      aria-label={t("plan.drawing", { name: room.name })}
-      {...handlers}
-    >
-      <style>{css}</style>
+    <>
       {/* The paper, with a hairline edge and a one-pixel ground below it. */}
       <rect x={X(0)} y={Y(0) + 1} width={W * s} height={D * s} style={{ fill: "var(--line)" }} />
-      <rect x={X(0)} y={Y(0)} width={W * s} height={D * s} style={{ fill: "var(--panel)" }} />
+      <rect data-paper="" x={X(0)} y={Y(0)} width={W * s} height={D * s} style={{ fill: "var(--panel)" }} />
       <g>{lines}</g>
       <rect x={crisp(X(0)) - 0.5} y={crisp(Y(0)) - 0.5} width={Math.round(W * s)} height={Math.round(D * s)} style={{ fill: "none", stroke: "var(--line-2)" }} />
 
@@ -148,124 +229,166 @@ export function Drawing({
         ))}
       </g>
 
-      {sorted.map((i) => {
-        const p = posOf(i);
-        const rx = X(p.x);
-        const ry = Y(p.y);
-        const rw = i.size.w * s;
-        const rh = i.size.d * s;
-        const cx = rx + rw / 2;
-        const cy = ry + rh / 2;
-        const turn = p.rotation ? `rotate(${p.rotation} ${cx} ${cy})` : undefined;
-        const cls = `pl-item ${selected.has(i.key) ? "pl-sel" : ""} ${clashes.has(i.key) ? "pl-clash" : ""}`;
-        if (i.rack) {
-          const look = looks.get(i.id);
-          const thick = Math.min(3, Math.max(1.5, Math.min(rw, rh) / 10));
-          return (
-            // A cabinet: graphite in either theme, as racks are drawn everywhere (app.css).
-            <g key={i.key} data-key={i.key} className={`cabinet ${cls}`} transform={turn}>
-              <title>{i.rack.name}</title>
-              <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: "var(--panel)", strokeDasharray: look?.dashed ? "4 3" : undefined }} />
-              {look?.gauge != null && look.gauge > 0 && rh > 6 && (
-                // The units used, as a level rising from the front edge: celadon, and golden
-                // yellow for the part past 90 %.
-                <>
-                  <rect x={rx + 1} y={ry + rh - 1 - (rh - 2) * Math.min(look.gauge, FULL)} width={Math.max(0, rw - 2)} height={(rh - 2) * Math.min(look.gauge, FULL)} style={{ fill: GAUGE, pointerEvents: "none" }} />
-                  {look.gauge > FULL && (
-                    <rect x={rx + 1} y={ry + rh - 1 - (rh - 2) * look.gauge} width={Math.max(0, rw - 2)} height={(rh - 2) * (look.gauge - FULL)} style={{ fill: "var(--warn-dot)", pointerEvents: "none" }} />
-                  )}
-                </>
-              )}
-              {look?.mark && look.ring && (
-                // Trouble outlines the rack in its colour, inside the edge that hover and the
-                // selection take.
-                <rect x={rx + 1.25} y={ry + 1.25} width={Math.max(0, rw - 2.5)} height={Math.max(0, rh - 2.5)} style={{ fill: "none", stroke: look.mark, strokeWidth: 1.5, pointerEvents: "none" }} />
-              )}
-              {rw >= 12 && rh >= 12 && (
-                // The cabinet's frame inside its outline: a rack seen from above, not a box.
-                <rect x={rx + 2.5} y={ry + 2.5} width={rw - 5} height={Math.max(0, rh - 5 - thick)} style={{ fill: "none", stroke: "color-mix(in oklab, var(--ink) 16%, transparent)", pointerEvents: "none" }} />
-              )}
-              {/* The front of the rack, in its own frame before the turn: the bottom edge. Its
-                  light when it has one, a strip at full strength, a little thicker. */}
-              {(() => {
-                const w = look?.mark ? Math.max(3, thick) : thick;
-                return <line x1={rx + 0.5} y1={ry + rh - w / 2} x2={rx + rw - 0.5} y2={ry + rh - w / 2} style={{ stroke: look?.mark ?? "var(--ink)", strokeWidth: w, pointerEvents: "none" }} />;
-              })()}
-            </g>
-          );
-        }
-        return <FloorObject key={i.key} item={i} cls={cls} rx={rx} ry={ry} rw={rw} rh={rh} turn={turn} editing={editing} />;
+      {/* What is not picked, its names over it, then what is, its names over that: a rack carried
+          across another hides that one's name with it. */}
+      {[false, true].map((up) => {
+        // A picked area stays under the racks in it.
+        const layer = sorted.filter((i) => (selected.has(i.key) && i.obj?.kind !== "zone") === up);
+        return (
+          <g key={String(up)}>
+            {layer.map(shape)}
+            <g style={{ pointerEvents: "none" }}>{layer.map(label)}</g>
+          </g>
+        );
       })}
-
-      {/* Names, upright whatever the turn, where they fit. */}
-      <g style={{ pointerEvents: "none" }}>
-        {sorted.map((i) => {
-          const b = footprint(posOf(i), i.size);
-          const bx = X(b.x);
-          const by = Y(b.y);
-          const bw = b.w * s;
-          const bh = b.d * s;
-          if (i.rack) {
-            const look = looks.get(i.id);
-            const name = i.rack.name;
-            if (bw < name.length * 6.8 + 6 || bh < 16) return null;
-            const note = look?.note && bh >= 34 ? look.note : null;
-            const cy = by + bh / 2 + (note ? -5 : 0);
-            return (
-              <g key={`n${i.key}`} className="cabinet">
-                {/* A graphite halo round the letters, so a name reads over the gauge's celadon. */}
-                <text className="mono" x={bx + bw / 2} y={cy + 4} textAnchor="middle" style={{ fill: "var(--ink)", fontSize: 11, fontWeight: 500, ...HALO }}>
-                  {name}
-                </text>
-                {note && (
-                  <text
-                    className="mono"
-                    x={bx + bw / 2}
-                    y={cy + 17}
-                    textAnchor="middle"
-                    // In the ink of the name: the rack's fill already says how bad it is, and a
-                    // red or amber on that fill was too faint to read.
-                    style={{ fill: look?.noteTone ? "var(--ink)" : "var(--ink-2)", fontSize: 10.5, fontWeight: look?.noteTone ? 600 : 400, ...HALO }}
-                  >
-                    {note}
-                  </text>
-                )}
-              </g>
-            );
-          }
-          const o = i.obj!;
-          // Walls, columns and doors are plain by their shape; the rest say what they are.
-          const text = o.label || (["label", "wall", "column", "door"].includes(o.kind) ? "" : t(`plan.obj.${o.kind}`));
-          if (!text) return null;
-          const big = o.kind === "label";
-          if (!big && (bw < text.length * 6.5 + 8 || bh < 14)) return null;
-          // A zone's name sits in its corner, out of the way of the racks inside it.
-          if (o.kind === "zone")
-            return (
-              <text key={`n${i.key}`} x={bx + 6} y={by + 14} style={{ fill: "var(--ink-3)", fontSize: 11.5 }}>
-                {text}
-              </text>
-            );
-          return (
-            <text
-              key={`n${i.key}`}
-              x={bx + bw / 2}
-              y={by + bh / 2 + 4}
-              textAnchor="middle"
-              style={{ fill: o.kind === "wall" || o.kind === "column" ? "var(--panel)" : "var(--ink-2)", fontSize: big ? 13 : 11.5, fontWeight: big ? 600 : 400 }}
-            >
-              {text}
-            </text>
-          );
-        })}
-      </g>
-
-      {marquee && (
-        <rect x={marquee.x} y={marquee.y} width={marquee.w} height={marquee.h} style={{ fill: "var(--accent-soft)", stroke: "var(--accent)", strokeWidth: 1, pointerEvents: "none" }} />
-      )}
-    </svg>
+      {rowNames.map(({ name, box, mid: row }) => {
+        // At the left end of a row that runs across, at the head of one that runs down.
+        const across = box.w >= box.d;
+        return (
+          <text
+            key={`row-${name}`}
+            x={across ? X(box.x) - 6 : X(row.x)}
+            y={across ? Y(row.y) + 4 : Y(box.y) - 6}
+            textAnchor={across ? "end" : "middle"}
+            style={{ fill: "var(--ink-2)", fontSize: 11.5, fontWeight: 600, pointerEvents: "none", ...HALO }}
+          >
+            {name}
+          </text>
+        );
+      })}
+    </>
   );
-}
+
+  // shape is one thing on the floor.
+  function shape(i: Item) {
+    const p = posOf(i);
+    const rx = X(p.x);
+    const ry = Y(p.y);
+    const rw = i.size.w * s;
+    const rh = i.size.d * s;
+    const cx = rx + rw / 2;
+    const cy = ry + rh / 2;
+    const turn = p.rotation ? `rotate(${p.rotation} ${cx} ${cy})` : undefined;
+    const cls = `pl-item ${selected.has(i.key) ? "pl-sel" : ""} ${clashes.has(i.key) ? "pl-clash" : ""}`;
+    if (i.rack) {
+      const look = looks.get(i.id);
+      const thick = Math.min(3, Math.max(1.5, Math.min(rw, rh) / 10));
+      return (
+        // A cabinet: graphite in either theme, as racks are drawn everywhere (app.css).
+        <g key={i.key} data-key={i.key} className={`cabinet ${cls}`} transform={turn}>
+          <title>{i.rack.name}</title>
+          <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: "var(--panel)", strokeDasharray: look?.dashed ? "4 3" : undefined }} />
+          {look?.gauge != null && look.gauge > 0 && rh > 6 && (
+            // The units used, as a level rising from the front edge: celadon, and golden
+            // yellow for the part past 90 %.
+            <>
+              <rect x={rx + 1} y={ry + rh - 1 - (rh - 2) * Math.min(look.gauge, FULL)} width={Math.max(0, rw - 2)} height={(rh - 2) * Math.min(look.gauge, FULL)} style={{ fill: GAUGE, pointerEvents: "none" }} />
+              {look.gauge > FULL && (
+                <rect x={rx + 1} y={ry + rh - 1 - (rh - 2) * look.gauge} width={Math.max(0, rw - 2)} height={(rh - 2) * (look.gauge - FULL)} style={{ fill: "var(--warn-dot)", pointerEvents: "none" }} />
+              )}
+            </>
+          )}
+          {look?.mark && look.ring && (
+            // Trouble outlines the rack in its colour, inside the edge that hover and the
+            // selection take.
+            <rect x={rx + 1.25} y={ry + 1.25} width={Math.max(0, rw - 2.5)} height={Math.max(0, rh - 2.5)} style={{ fill: "none", stroke: look.mark, strokeWidth: 1.5, pointerEvents: "none" }} />
+          )}
+          {rw >= 12 && rh >= 12 && (
+            // The cabinet's frame inside its outline: a rack seen from above, not a box.
+            <rect x={rx + 2.5} y={ry + 2.5} width={rw - 5} height={Math.max(0, rh - 5 - thick)} style={{ fill: "none", stroke: "color-mix(in oklab, var(--ink) 16%, transparent)", pointerEvents: "none" }} />
+          )}
+          {/* The front of the rack, in its own frame before the turn: the bottom edge. Its
+              light when it has one, a strip at full strength, a little thicker. */}
+          {(() => {
+            const w = look?.mark ? Math.max(3, thick) : thick;
+            return <line x1={rx + 0.5} y1={ry + rh - w / 2} x2={rx + rw - 0.5} y2={ry + rh - w / 2} style={{ stroke: look?.mark ?? "var(--ink)", strokeWidth: w, pointerEvents: "none" }} />;
+          })()}
+        </g>
+      );
+    }
+    return <FloorObject key={i.key} item={i} cls={cls} rx={rx} ry={ry} rw={rw} rh={rh} turn={turn} editing={editing} />;
+  }
+
+  // label is its name, upright whatever the turn, where it fits.
+  function label(i: Item) {
+    const b = footprint(posOf(i), i.size);
+    const bx = X(b.x);
+    const by = Y(b.y);
+    const bw = b.w * s;
+    const bh = b.d * s;
+    if (i.rack) {
+      const look = looks.get(i.id);
+      const name = i.rack.name;
+      if (!nameFits(name, bw, bh)) return null;
+      const note = look?.note && noteFits(bh) ? look.note : null;
+      // Zoomed in, or on a very wide screen, the name grows a step with its rack.
+      const big = bw >= textWidth(name, 8) + 24 && bw >= 60;
+      const cy = by + bh / 2 + (note ? (big ? -6 : -5) : 0);
+      return (
+        <g key={`n${i.key}`} className="cabinet">
+          {/* A graphite halo round the letters, so a name reads over the gauge's celadon. */}
+          <text className="mono" x={bx + bw / 2} y={cy + 4} textAnchor="middle" style={{ fill: "var(--ink)", fontSize: big ? 13 : 11, fontWeight: 500, ...HALO }}>
+            {name}
+          </text>
+          {note && (
+            <text
+              className="mono"
+              x={bx + bw / 2}
+              y={cy + (big ? 20 : 17)}
+              textAnchor="middle"
+              // In the ink of the name: the rack's fill already says how bad it is, and a
+              // red or amber on that fill was too faint to read.
+              style={{ fill: look?.noteTone ? "var(--ink)" : "var(--ink-2)", fontSize: big ? 12 : 10.5, fontWeight: look?.noteTone ? 600 : 400, ...HALO }}
+            >
+              {note}
+            </text>
+          )}
+        </g>
+      );
+    }
+    const o = i.obj!;
+    // Walls, columns and doors are plain by their shape; the rest say what they are.
+    const text = o.label || (["label", "wall", "column", "door"].includes(o.kind) ? "" : t(`plan.obj.${o.kind}`));
+    if (!text) return null;
+    const big = o.kind === "label";
+    const long = textWidth(text, 6.5);
+    if (o.kind === "door") {
+      // Inside the swing of the leaf, off the hinge: in the middle of its box the name lay on
+      // the arc. The hinge is the corner at the front left before the turn.
+      const r = Math.min(i.size.w, i.size.d) * s;
+      if (long > r * 0.82 || r < 28) return null;
+      const a = (posOf(i).rotation * Math.PI) / 180;
+      const at = (x: number, y: number) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)] as const;
+      // From the middle of the door to its hinge, and from there across the swing.
+      const [hx, hy] = at((-i.size.w * s) / 2, (i.size.d * s) / 2);
+      const [dx, dy] = at(1, -1);
+      return (
+        <text key={`n${i.key}`} x={bx + bw / 2 + hx + Math.sign(dx) * r * 0.42} y={by + bh / 2 + hy + Math.sign(dy) * r * 0.3 + 4} textAnchor="middle" style={{ fill: "var(--ink-2)", fontSize: 11.5 }}>
+          {text}
+        </text>
+      );
+    }
+    if (!big && (bw < long + 8 || bh < 14)) return null;
+    // A zone's name sits in its corner, out of the way of the racks inside it.
+    if (o.kind === "zone")
+      return (
+        <text key={`n${i.key}`} x={bx + 6} y={by + 14} style={{ fill: "var(--ink-3)", fontSize: 11.5 }}>
+          {text}
+        </text>
+      );
+    return (
+      <text
+        key={`n${i.key}`}
+        x={bx + bw / 2}
+        y={by + bh / 2 + 4}
+        textAnchor="middle"
+        style={{ fill: o.kind === "wall" || o.kind === "column" ? "var(--panel)" : "var(--ink-2)", fontSize: big ? 13 : 11.5, fontWeight: big ? 600 : 400 }}
+      >
+        {text}
+      </text>
+    );
+  }
+});
 
 // FloorObject draws one thing on the floor that is not a rack, each kind by its silhouette, all
 // in the grey of the paper: colour is kept for what the racks mean.

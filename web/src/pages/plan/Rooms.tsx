@@ -29,8 +29,14 @@ export function Rooms({ me }: { me: S["Me"] }) {
   // The rooms fade in where their skeleton stood, when the page had to wait for them.
   const arrive = useArrive(!!(sites.data && rooms.data && racks.data));
 
-  const error = sites.error || rooms.error || racks.error;
-  if (error) return <ErrorNote error={error} retry={() => (sites.refetch(), rooms.refetch(), racks.refetch())} />;
+  const error = sites.data && rooms.data && racks.data ? null : sites.error || rooms.error || racks.error;
+  if (error)
+    return (
+      <>
+        <PageHead title={t("nav.plan")} />
+        <ErrorNote error={error} retry={() => (sites.refetch(), rooms.refetch(), racks.refetch())} />
+      </>
+    );
   // Waiting: the title, a block for the counts, the buttons an operator will have, and a site
   // of room cards, so the page stands as it will.
   if (!sites.data || !rooms.data || !racks.data) {
@@ -109,7 +115,9 @@ export function Rooms({ me }: { me: S["Me"] }) {
                 <span className="text-ink-3">{t("plan.rooms.count", { n: list.length })}</span>
                 <span className="flex-1" />
                 {operator && (
-                  <div className="flex gap-1">
+                  // Out by the padding of a button without edges, so that its words end where the
+                  // cards and the buttons over them do.
+                  <div className="-mr-[9px] flex gap-1">
                     <button className="btn btn-quiet btn-sm" onClick={() => setSiteForm({ site })}>
                       {t("plan.site.edit")}
                     </button>
@@ -128,7 +136,7 @@ export function Rooms({ me }: { me: S["Me"] }) {
               ) : (
                 <ul className={`grid gap-4 ${roomCols(list.length)}`}>
                   {list.map((room) => (
-                    <li key={room.id}>
+                    <li key={room.id} className="min-w-0">
                       <RoomCard
                         room={room}
                         racks={byRoom.get(room.id) ?? []}
@@ -186,8 +194,8 @@ function RoomCard({ room, racks, floor, onEdit }: { room: S["Room"]; racks: S["R
         </div>
         <div className="flex flex-col gap-2.5 px-4 pt-3 pb-4">
           <div className="flex items-baseline gap-3">
-            <span className="min-w-0 flex-1 truncate font-medium">{room.name}</span>
-            <span className="text-ink-3">{t("plan.room.size", { w: metres(room.width_mm), d: metres(room.depth_mm) })}</span>
+            <span className="min-w-0 flex-1 truncate font-medium" title={room.name}>{room.name}</span>
+            <span className="whitespace-nowrap text-ink-3">{t("plan.room.size", { w: metres(room.width_mm), d: metres(room.depth_mm) })}</span>
           </div>
           <div className="flex items-center gap-3 text-ink-2">
             <span className="flex-1">{t("plan.racks.count", { n: racks.length })}</span>
@@ -199,7 +207,9 @@ function RoomCard({ room, racks, floor, onEdit }: { room: S["Room"]; racks: S["R
         </div>
       </Link>
       {onEdit && (
-        <button className="btn btn-sm absolute top-2 right-2 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100" onClick={onEdit}>
+        <button // Seen when the card is pointed at; always where nothing points (a phone): unseen there,
+          // it still took the touches of the card's corner.
+          className="btn btn-sm absolute top-2 right-2 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100" onClick={onEdit}>
           {t("action.edit")}
         </button>
       )}
@@ -209,8 +219,8 @@ function RoomCard({ room, racks, floor, onEdit }: { room: S["Room"]; racks: S["R
 
 // Floor draws a room small: the paper with its tiles, what stands on it (walls and columns solid,
 // units such as cooling and UPS as light boxes, doors and zones as outlines) and the racks as the
-// graphite cabinets they are everywhere else, a planned one dashed. It is a picture, not a
-// control.
+// graphite cabinets they are everywhere else, a planned one dashed, one in trouble in its colour.
+// It is a picture, not a control.
 export function Floor({
   room,
   racks,
@@ -267,6 +277,7 @@ export function Floor({
       {racks.map((r) => {
         const b = footprint({ x: r.x_mm, y: r.y_mm, rotation: r.rotation ?? 0 }, { w: r.width_mm, d: r.depth_mm });
         const planned = r.status === "planned";
+        const light = r.status === "failed" ? "var(--bad-dot)" : r.status === "decommissioning" ? "var(--warn-dot)" : null;
         return (
           <rect
             key={r.id}
@@ -275,9 +286,11 @@ export function Floor({
             width={b.w}
             height={b.d}
             style={{
+              // Outlined as on the plan: without it the graphite was lost on the dark floor, and
+              // the card was an empty black box.
               fill: planned ? "none" : "#262626",
-              stroke: planned ? "var(--ink-3)" : "#0d0d0d",
-              strokeWidth: px,
+              stroke: light ?? "var(--ink-3)",
+              strokeWidth: light ? px * 1.6 : px,
               strokeDasharray: planned ? `${px * 3} ${px * 2}` : undefined,
             }}
           />

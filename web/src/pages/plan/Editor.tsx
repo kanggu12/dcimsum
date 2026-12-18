@@ -10,9 +10,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, Maximize, Minus, Plus, Redo2, RotateCw, Settings2, Trash2, Undo2 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
-import { ErrorNote, useProblemText } from "../../components/Bits";
+import { ErrorNote, lost, useProblemText } from "../../components/Bits";
 import { Combo } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { Confirm, Dialog, useToast } from "../../components/Layer";
@@ -23,6 +23,7 @@ import {
   fit,
   footprint,
   freeSpot,
+  nextRack,
   overlaps,
   snapGroup,
   toFloor,
@@ -33,10 +34,12 @@ import {
   type View,
 } from "../../lib/floor";
 import { fetchAll } from "../../lib/pages";
+import { keep, recall } from "../../lib/keep";
+import { keyOf } from "../../lib/keys";
 import { Plan3D, camHome, type Cam } from "./Plan3D";
-import { Drawing, Minimap, nameOf, type Item } from "./Drawing";
+import { Drawing, Minimap, nameOf, notesShown, type Item } from "./Drawing";
 import { DeleteRack, ObjectForm, RackForm, RoomForm, nextName, objectSizes } from "./forms";
-import { FULL, GAUGE, legend, look, paints, rackStats, type Paint } from "./paint";
+import { FULL, GAUGE, legend, look as lookOf, paints, rackStats, type Paint } from "./paint";
 import { SidePanel } from "./Panel";
 import { useLeaveGuard } from "../../components/Leave";
 import { SkText, SkeletonLegend, SkeletonPaper, useArrive } from "../../components/Skeleton";
@@ -67,6 +70,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const qc = useQueryClient();
   const operator = can(me, "operator");
   const [params, setParams] = useSearchParams();
+  const nav = useNavigate();
 
   const roomQ = useQuery({ queryKey: ["room", roomId], queryFn: () => call(api.GET("/rooms/{id}", { params: { path: { id: roomId } } })) });
   const racksQ = useQuery({ queryKey: ["racks", { room: roomId }], queryFn: () => call(api.GET("/racks", { params: { query: { room_id: roomId } } })) });
@@ -86,6 +90,10 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const loaded = !!room && !!racksQ.data && !!objsQ.data;
   // The drawing fades in where the block stood, when the plan had to wait for it.
   const arrive = useArrive(loaded);
+  // An answer that fails while the plan is on the page (the server restarting, a network away for
+  // a minute) leaves the plan, with the moves made on it: only with nothing to show does the
+  // error take its place.
+  const failed = loaded && !lost(roomQ) ? null : roomQ.error || racksQ.error || objsQ.error;
   const racks = useMemo(() => racksQ.data?.items ?? [], [racksQ.data]);
   const objects = useMemo(() => objsQ.data?.items ?? [], [objsQ.data]);
   const devices = useMemo(() => devsQ.data?.items ?? [], [devsQ.data]);
@@ -126,16 +134,16 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const [preview, setPreview] = useState<Record<string, Pos> | null>(null);
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [paint, setPaint] = useState<Paint>(() => {
-    const p = localStorage.getItem("dcimsum.paint") as Paint | null;
+    const p = recall("paint") as Paint | null;
     return p && (paints as readonly string[]).includes(p) ? p : "health";
   });
   // The plan drawn from above (2D) or standing up to look at (3D); kept for the next visit.
   // Editing is on the drawing: while editing the drawing is shown, and the choice comes back
   // when editing ends, whichever way editing was begun.
-  const [mode, setModeState] = useState<"2d" | "3d">(() => (localStorage.getItem("dcimsum.planView") === "3d" ? "3d" : "2d"));
+  const [mode, setModeState] = useState<"2d" | "3d">(() => (recall("planView") === "3d" ? "3d" : "2d"));
   const setMode = (m: "2d" | "3d") => {
     setModeState(m);
-    localStorage.setItem("dcimsum.planView", m);
+    keep("planView", m);
   };
   const [cam, setCam] = useState<Cam>(camHome);
   const in3d = mode === "3d" && !editing;
@@ -175,7 +183,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     const ro = new ResizeObserver(read);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+    // The toolbar is another element after an error took the plan's place.
+  }, [!failed]);
   const [frameW, setFrameW] = useState(0);
   const [view, setView] = useState<View | null>(null);
   useLayoutEffect(() => {
@@ -191,12 +200,27 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     ro.observe(all);
     measure();
     return () => ro.disconnect();
-  }, [room]);
-  const roomBox: Box | null = room ? { x: 0, y: 0, w: room.width_mm, d: room.depth_mm } : null;
+  }, [room, !failed]);
   // The phone's layout (the panel rising from the foot) wherever the side panel would leave the
   // drawing under 640 px. Judged by the whole editor, not the drawing: the drawing narrows when
   // the side panel opens, and judging by it flipped the layout back and forth on a tablet.
   const narrow = frameW > 0 && frameW < 640 + PANEL;
+  // What is picked has the side panel: beside the drawing, or on a phone over its lower half.
+  // While editing the panel stays beside it, picked or not: opening under the hand that had just
+  // taken hold of a rack, it moved the plan and the rack slid away from the pointer.
+  const picked = [...selected].map((k) => byKey.get(k)).filter((i): i is Item => !!i);
+  const panelOpen = picked.length > 0 || (editing && (dirty || !narrow));
+  // middle is the middle of the drawing that can be seen once the panel is open, and viewAt the
+  // view that puts a box there.
+  const middle = () => ({
+    x: (narrow ? frameW : frameW - PANEL) / 2,
+    y: narrow ? (toolsBottom + size.h - window.innerHeight * 0.52) / 2 : size.h / 2,
+  });
+  const viewAt = (b: Box, s: number): View => {
+    const m = middle();
+    return { s, tx: m.x - (b.x + b.w / 2) * s, ty: m.y - (b.y + b.d / 2) * s };
+  };
+  const roomBox: Box | null = room ? { x: 0, y: 0, w: room.width_mm, d: room.depth_mm } : null;
   // The view that shows the whole room, leaving room for the toolbar above the paper and the
   // legend and shortcut strip below it. The zoom shown in the toolbar is relative to it.
   const fitted = useMemo(() => {
@@ -209,25 +233,36 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     // over the lower half; on a wider screen it is centred.
     return { ...v, ty: narrow ? top + 28 : v.ty + top };
   }, [room, size.w, size.h, narrow, toolsBottom]);
-  const fitView = useCallback(() => fitted && setView(fitted), [fitted]);
   // glideTo moves the view to another one smoothly, in 420 ms that ease out: the drawing is
   // drawn by its viewBox, which CSS cannot animate, so each frame sets the view on the way.
   const viewNow = useRef(view);
   viewNow.current = view;
   const glide = useRef(0);
+  // Where a glide under way is going, or null.
+  const goal = useRef<View | null>(null);
+  // look sets the view at once, as the person moves it: a glide under way ends where it is, or
+  // its next frame would take the wheel's step back.
+  const look = useCallback((to: View | null | ((v: View | null) => View | null)) => {
+    cancelAnimationFrame(glide.current);
+    goal.current = null;
+    setView(to);
+  }, []);
+  const fitView = useCallback(() => fitted && look(fitted), [fitted, look]);
   const glideTo = useCallback((to: View) => {
     cancelAnimationFrame(glide.current);
     const from = viewNow.current;
-    if (!from || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return setView(to);
+    if (!from || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return look(to);
+    goal.current = to;
     const t0 = performance.now();
     const step = (now: number) => {
       const p = Math.min(1, (now - t0) / 420);
       const e = 1 - (1 - p) ** 4;
       setView({ s: from.s + (to.s - from.s) * e, tx: from.tx + (to.tx - from.tx) * e, ty: from.ty + (to.ty - from.ty) * e });
       if (p < 1) glide.current = requestAnimationFrame(step);
+      else goal.current = null;
     };
     glide.current = requestAnimationFrame(step);
-  }, []);
+  }, [look]);
   useEffect(() => () => cancelAnimationFrame(glide.current), []);
   // While the plan is as fitted, it stays fitted when the room it has changes: the toolbar
   // grows or shrinks (on a phone, entering editing adds a line), or the side panel opens or
@@ -238,20 +273,26 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     const was = lastFit.current;
     lastFit.current = fitted;
     if (!fitted || !was || !view) return;
-    const atFit = Math.abs(view.s - was.s) < 1e-9 && Math.abs(view.tx - was.tx) < 0.5 && Math.abs(view.ty - was.ty) < 0.5;
+    // On the way to a fit that has changed meanwhile (the toolbar's lines come after the panel)
+    // it is the fit it was going to that counts, not where it is: it stopped short of both.
+    const at = goal.current ?? view;
+    const atFit = Math.abs(at.s - was.s) < 1e-9 && Math.abs(at.tx - was.tx) < 0.5 && Math.abs(at.ty - was.ty) < 0.5;
     if (atFit && (was.s !== fitted.s || was.tx !== fitted.tx || was.ty !== fitted.ty)) glideTo(fitted);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitted]);
   useEffect(() => {
     if (view || !room || !size.w || !racksQ.data) return;
+    // Opened with its panel: first the panel takes its place, or the plan would slide over.
+    if (panelOpen && !narrow && size.w > frameW - PANEL) return;
     const first = [...selected][0];
     const it = first ? byKey.get(first) : undefined;
-    if (it) {
+    // A room whose rack names can be read with all of it in sight is shown whole: closer, the
+    // plan of a small room stood half out of the window for nothing.
+    if (it && !(fitted && fitted.s * 600 >= 36)) {
       // Opened at a rack: centre on it, close enough to read the names around it.
-      const b = footprint(it.pos, it.size);
-      const s = clamp(Math.min(size.w / 9000, size.h / 7000), 0.03, 0.2);
-      setView({ s, tx: (size.w - (selected.size ? PANEL : 0)) / 2 - (b.x + b.w / 2) * s, ty: size.h / 2 - (b.y + b.d / 2) * s });
+      setView(viewAt(footprint(it.pos, it.size), clamp(Math.min(size.w / 9000, size.h / 7000), 0.03, 0.2)));
     } else fitView();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, room, size.w, size.h, racksQ.data, byKey, selected, fitView]);
 
   // The address keeps the picked rack and editing, so a link or a reload opens the same.
@@ -267,10 +308,28 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, editing]);
 
-  // Items deleted elsewhere drop out of the selection.
+  // Items deleted elsewhere drop out of the selection. One just made here waits for the list that
+  // has it: dropped meanwhile, the next rack did not know which one to stand beside.
+  const coming = useRef(new Set<string>());
   useEffect(() => {
-    if ([...selected].some((k) => !byKey.has(k)) && racksQ.data && objsQ.data) setSelected(new Set([...selected].filter((k) => byKey.has(k))));
+    for (const k of coming.current) if (byKey.has(k)) coming.current.delete(k);
+    const gone = (k: string) => !byKey.has(k) && !coming.current.has(k);
+    if ([...selected].some(gone) && racksQ.data && objsQ.data) setSelected(new Set([...selected].filter((k) => !gone(k))));
   }, [byKey, selected, racksQ.data, objsQ.data]);
+  const pickNew = (key: string) => {
+    coming.current.add(key);
+    setSelected(new Set([key]));
+  };
+  // bring moves the view to something picked out of sight, at the zoom it is at.
+  const bring = (i: Item) => {
+    if (!view) return;
+    const b = footprint(posOf(i), i.size);
+    const x0 = view.tx + b.x * view.s;
+    const y0 = view.ty + b.y * view.s;
+    const right = narrow ? size.w : frameW - PANEL;
+    const foot = narrow ? size.h - window.innerHeight * 0.52 : size.h - 48;
+    if (x0 < 0 || x0 + b.w * view.s > right || y0 < toolsBottom || y0 + b.d * view.s > foot) glideTo(viewAt(b, view.s));
+  };
 
   // Leaving with moves not saved asks first, inside the app and when the tab is closed. Inside
   // the app it is the shell's one blocker that holds the navigation (components/Leave.tsx): a
@@ -344,7 +403,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   }, [items, posOf]);
 
   const stats = useMemo(() => rackStats(devices), [devices]);
-  const looks = useMemo(() => new Map(racks.map((r) => [r.id, look(paint, r, stats.get(r.id), roles)])), [racks, paint, stats, roles]);
+  const looks = useMemo(() => new Map(racks.map((r) => [r.id, lookOf(paint, r, stats.get(r.id), roles)])), [racks, paint, stats, roles]);
   const legendRows = useMemo(() => legend(paint, racks, stats, roles, t), [paint, racks, stats, roles, t]);
 
   // Pointer gestures on the drawing.
@@ -402,7 +461,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       const [a, b] = [...pointers.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
       if (!a || !b) return;
       const d = Math.hypot(a.x - b.x, a.y - b.y);
-      setView(zoomAt(g.s0, d / Math.max(1, g.d0), g.mx, g.my));
+      look(zoomAt(g.s0, d / Math.max(1, g.d0), g.mx, g.my));
       return;
     }
     const dx = p.x - g.x0;
@@ -411,7 +470,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     if (g.kind === "pan") {
       if (!g.moved && !far) return;
       g.moved = true;
-      setView({ s: view.s, tx: g.tx + dx, ty: g.ty + dy });
+      look({ s: view.s, tx: g.tx + dx, ty: g.ty + dy });
     } else if (g.kind === "move") {
       if ((!g.moved && !far) || !g.keys.length) return;
       g.moved = true;
@@ -472,15 +531,15 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       const r = el.getBoundingClientRect();
       // A pinch on a trackpad arrives as a wheel with ctrl; its steps are small, so they count more.
       const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
-      setView((v) => (v ? zoomAt(v, f, e.clientX - r.left, e.clientY - r.top) : v));
+      look((v) => (v ? zoomAt(v, f, e.clientX - r.left, e.clientY - r.top) : v));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
     // The drawing appears once the view is known, and again after the 3D view, so the listener
     // waits for it and moves to the new one.
-  }, [room, size.w, view === null, in3d]);
+  }, [room, size.w, view === null, in3d, !failed]);
 
-  const zoomBy = (f: number) => setView((v) => (v ? zoomAt(v, f, size.w / 2, size.h / 2) : v));
+  const zoomBy = (f: number) => look((v) => (v ? zoomAt(v, f, size.w / 2, size.h / 2) : v));
   // The 3D view zooms from a third of the fitted room to as close as the drawing goes (0.6 px a
   // millimetre, a rack 360 px wide), however big the room: at six times the fit a big hall's
   // racks stayed too small to name.
@@ -526,8 +585,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const addRack = () => {
     if (!room || !view) return;
     // A new rack is like the one picked, or the last one: same size, row and turn, the next
-    // name. It goes beside the picked one along its row, else in the middle of the screen,
-    // on the nearest free spot.
+    // name. It goes beside that one along its row, so that racks added one after another make a
+    // row, on the nearest free spot; the first of a room, or with the last one out of sight, goes
+    // in the middle of what is on the screen.
     const picked = [...selected].map((k) => byKey.get(k)?.rack).find((r) => !!r);
     const like = picked ?? [...racks].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).at(-1);
     const rotation = like?.rotation ?? 0;
@@ -535,14 +595,16 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     const turnedSz = rotation === 90 || rotation === 270 ? { w: sz.d, d: sz.w } : sz;
     let cx: number;
     let cy: number;
-    if (picked) {
-      const it = byKey.get(`rack:${picked.id}`)!;
-      const b = footprint(posOf(it), it.size);
+    const beside = like && byKey.get(`rack:${like.id}`);
+    const b = beside && footprint(posOf(beside), beside.size);
+    const onScreen = (b: Box) => view.tx + (b.x + b.w) * view.s > 0 && view.tx + b.x * view.s < size.w && view.ty + (b.y + b.d) * view.s > 0 && view.ty + b.y * view.s < size.h;
+    if (b && (picked || onScreen(b))) {
       const alongX = rotation === 0 || rotation === 180;
       cx = alongX ? b.x + b.w * 1.5 : b.x + b.w / 2;
       cy = alongX ? b.y + b.d / 2 : b.y + b.d * 1.5;
     } else {
-      const c = toFloor(view, (size.w - (selected.size ? PANEL : 0)) / 2, size.h / 2);
+      const m = middle();
+      const c = toFloor(view, m.x, m.y);
       cx = c.x;
       cy = c.y;
     }
@@ -572,7 +634,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
 
   const addObject = () => {
     if (!room || !view) return;
-    const c = toFloor(view, (size.w - (selected.size ? PANEL : 0)) / 2, size.h / 2);
+    const m = middle();
+    const c = toFloor(view, m.x, m.y);
     const sz = objectSizes.cooling;
     const taken = items.filter((i) => i.rack || (i.obj && i.obj.kind !== "zone" && i.obj.kind !== "label")).map((i) => footprint(posOf(i), i.size));
     const spot = freeSpot(sz, c.x, c.y, roomBox!, taken, grid) ?? { x: 0, y: 0, rotation: 0 };
@@ -582,11 +645,13 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // Keys. Nothing here when typing in a field or when a dialog or sheet is open over the plan.
   useEffect(() => {
     const typing = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.("input, textarea, [contenteditable], [role=listbox]");
+    // Where the arrows are the control's own: the side panel, a menu, a field of choices.
+    const theirs = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.("aside, select, [role=combobox], [role=menu], [aria-haspopup], [aria-expanded=true]");
     const overlay = () => !!document.querySelector('[aria-modal="true"]');
     const down = (e: KeyboardEvent) => {
       if (typing(e.target) || overlay()) return;
       const mod = e.ctrlKey || e.metaKey;
-      const k = e.key.toLowerCase();
+      const k = keyOf(e);
       if (e.key === " " && !(e.target as HTMLElement)?.closest?.("button, a")) {
         space.current = true;
         e.preventDefault();
@@ -597,7 +662,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         if (editing) save();
         return;
       }
-      if (!mod && e.key === "?") return setKeysOpen(true);
+      if (!mod && k === "?") return setKeysOpen(true);
       if (!mod && (k === "f" || k === "0")) return in3d ? setCam(() => camHome) : fitView();
       if (!mod && (k === "+" || k === "=")) return in3d ? zoom3d(1.25) : zoomBy(1.25);
       if (!mod && (k === "-" || k === "_")) return in3d ? zoom3d(0.8) : zoomBy(0.8);
@@ -611,13 +676,30 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       // In 3D the arrows turn the view (left and right about the room, up and down to tip it), as a
       // drag does, for whoever moves with the keyboard; not in a menu, a field of choices or the
       // side panel, where the arrows are theirs.
-      if (in3d && !mod && !(e.target as HTMLElement)?.closest?.("aside, select, [role=combobox], [role=menu], [aria-haspopup], [aria-expanded=true]")) {
+      if (in3d && !mod && !theirs(e.target)) {
         const turn: Record<string, [number, number]> = { arrowleft: [-15, 0], arrowright: [15, 0], arrowup: [0, 6], arrowdown: [0, -6] };
         const d = turn[k];
         if (d) {
           e.preventDefault();
           return setCam((c) => ({ ...c, yaw: c.yaw + d[0], pitch: Math.min(72, Math.max(0, c.pitch + d[1])) }));
         }
+      }
+      // On the drawing, when not editing (there they move things), the arrows go from rack to
+      // rack, and Enter opens the picked one's page.
+      if (!in3d && !editing && !mod && !theirs(e.target)) {
+        const way = ({ arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] } as Record<string, [number, number]>)[k];
+        const from = [...selected].map((x) => byKey.get(x)).find((i) => i?.rack);
+        if (way) {
+          e.preventDefault();
+          const to = nextRack(items.filter((i) => i.rack).map((i) => ({ key: i.key, box: footprint(posOf(i), i.size) })), from?.key, way);
+          const it = to && byKey.get(to);
+          if (it) {
+            setSelected(new Set([it.key]));
+            bring(it);
+          }
+          return;
+        }
+        if (k === "enter" && from && !(e.target as HTMLElement)?.closest?.("button, a")) return nav(`/racks/${from.id}`);
       }
       if (!editing) return;
       if (mod && k === "z") {
@@ -671,11 +753,10 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     });
   };
 
-  const loadError = roomQ.error || racksQ.error || objsQ.error;
-  if (loadError) {
+  if (failed) {
     return (
       <div className="pt-6">
-        <ErrorNote error={loadError} retry={() => (roomQ.refetch(), racksQ.refetch(), objsQ.refetch())} />
+        <ErrorNote error={failed} retry={() => (roomQ.refetch(), racksQ.refetch(), objsQ.refetch())} />
         <Link to="/plan" className="btn mt-4">
           <ChevronLeft size={14} /> {t("plan.rooms.back")}
         </Link>
@@ -683,19 +764,28 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     );
   }
 
-  const picked = [...selected].map((k) => byKey.get(k)).filter((i): i is Item => !!i);
-  const panelOpen = picked.length > 0 || (editing && dirty);
+  // Whether a rack's number is on the drawing at this zoom: the legend then says what it counts.
+  const numbers = in3d ? racks.some((r) => looks.get(r.id)?.note) : !!view && notesShown(items, posOf, looks, view.s);
   const miniBoxes = items.map((i) => ({ key: i.key, box: footprint(posOf(i), i.size), rack: !!i.rack, selected: selected.has(i.key) }));
   // The minimap is for finding one's way in a room bigger than the screen: drawn bigger than the
   // room between the toolbar and the shortcuts, at the zoom it is at. A room that would fit but
   // is only moved part off the side (as when the side panel opens) does not need it: shown
   // then, it lay over the room's far corner.
   const showMini = !in3d && !!room && !!view && !narrow && (room.width_mm * view.s > size.w || room.depth_mm * view.s > size.h - 76 - 48);
+  // The toolbar folds by its own width, not by where the side panel goes: a tablet has room for one
+  // line. Editing has more tools: on a tablet two lines of them, and beside the panel of a laptop
+  // one line with two of them as signs alone.
+  const slim = editing ? narrow : size.w < 640;
+  const tight = editing && (narrow || frameW - PANEL < 1060);
+  // Beside the panel of a small laptop the edit tools are two lines, broken where one group ends:
+  // left to wrap, the second line started with the mark between two groups.
+  const twoLines = editing && !narrow && frameW - PANEL < 910;
   const sep = <span className="mx-1 h-5 w-px flex-none bg-[var(--glass-line)]" aria-hidden="true" />;
   // The edit tools, put in one line or two by the width.
   const adds = (
     <>
-      <button className="btn" onClick={addRack}>
+      {/* The first thing to do in an empty room is its filled button. */}
+      <button className={`btn ${racksQ.data && racks.length === 0 ? "btn-primary" : ""}`} onClick={addRack}>
         <Plus size={14} /> {t(narrow ? "plan.rack.add_short" : "plan.rack.add")}
       </button>
       <button className="btn" onClick={addObject}>
@@ -723,10 +813,10 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       </button>
     </>
   );
-  // On a phone the room's settings are a sign alone, so the tools below the name keep one line.
+  // The room's settings are a sign alone where the tools would not keep their line.
   const roomButton = (
-    <button className={`btn btn-quiet ${narrow ? "btn-icon" : ""}`} onClick={() => setForm({ kind: "room" })} title={t("plan.room.settings")} aria-label={t("plan.room.settings")}>
-      {narrow ? <Settings2 size={15} /> : t("plan.room.settings")}
+    <button className={`btn btn-quiet ${tight ? "btn-icon" : ""}`} onClick={() => setForm({ kind: "room" })} title={t("plan.room.settings")} aria-label={t("plan.room.settings")}>
+      {tight ? <Settings2 size={15} /> : t("plan.room.settings")}
     </button>
   );
   // Done is framed, not filled: while editing, Save in the side panel is the one filled button.
@@ -777,7 +867,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                     [[t("plan.keys.drag")], t("plan.keys.pan")],
                     [[t("plan.keys.wheel")], t("plan.zoom")],
                     [["F"], t("plan.fit")],
-                    [[t("plan.keys.click")], t("plan.keys.pick")],
+                    [[t("plan.keys.click"), OR, t("plan.keys.arrows")], t("plan.keys.pick_rack")],
+                    [["Enter"], t("plan.rack.open")],
                     [["V"], t("plan.view.3d_title")],
                     ...(operator ? ([[["E"], t("plan.edit")]] as [string[], string][]) : []),
                   ] as [string[], string][]);
@@ -867,13 +958,13 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           <Link to="/plan" className="btn btn-quiet btn-icon" title={t("plan.rooms.back")} aria-label={t("plan.rooms.back")}>
             <ChevronLeft size={16} />
           </Link>
-          {/* Editing on a phone, the name takes what the line leaves and the size line goes (the
-              room's settings have it), so Done stays on the name's line: it fell to a line of its
-              own, and the tools took four lines over the plan. */}
-          <div className={`mr-2 min-w-0 leading-tight ${narrow && editing ? "flex-1 basis-0" : ""}`}>
+          {/* On a phone the name takes what its line leaves, and editing there the size line goes
+              (the room's settings have it), so Done stays on the name's line: a long name took
+              lines of its own, and the tools up to four over the plan. */}
+          <div className={`mr-2 min-w-0 leading-tight ${slim ? "flex-1 basis-0" : "max-w-[260px]"}`} title={room?.name}>
             {/* Waiting, blocks in the name's and the size's lines, which keep their heights. */}
             <h1 className="truncate text-[15px] leading-5">{room ? room.name : <SkText w={96} h={11} />}</h1>
-            <div className={`truncate text-xs text-ink-3 ${narrow && editing ? "hidden" : ""}`}>{room ? t("plan.room.size_tiles", { w: metresOf(room.width_mm), d: metresOf(room.depth_mm), tile: room.tile_mm || 600 }) : <SkText w={140} h={8} />}</div>
+            <div className={`truncate text-xs text-ink-3 ${slim && editing ? "hidden" : ""}`}>{room ? t("plan.room.size_tiles", { w: metresOf(room.width_mm), d: metresOf(room.depth_mm), tile: room.tile_mm || 600 }) : <SkText w={140} h={8} />}</div>
           </div>
           {sep}
           {/* Zooming by buttons is for a mouse; on a phone two fingers do it. */}
@@ -895,8 +986,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             </div>
           )}
           {/* On a phone the rest goes to a second line, so the first does not end in a separator. */}
-          {!editing && (narrow ? <div className="h-0 basis-full" /> : sep)}
-          {!narrow && (
+          {!editing && (slim ? <div className="h-0 basis-full" /> : sep)}
+          {!slim && (
             <>
               <button
                 className="btn btn-quiet btn-icon"
@@ -919,8 +1010,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               </button>
             </>
           )}
-          <button className={`btn btn-quiet ${narrow ? "btn-icon" : ""}`} onClick={() => (in3d ? setCam(() => camHome) : fitView())} title={t("plan.fit")} aria-label={t("plan.fit")}>
-            <Maximize size={14} /> {!narrow && t("plan.fit")}
+          <button className={`btn btn-quiet ${slim || tight ? "btn-icon" : ""}`} onClick={() => (in3d ? setCam(() => camHome) : fitView())} title={t("plan.fit")} aria-label={t("plan.fit")}>
+            <Maximize size={14} /> {!slim && !tight && t("plan.fit")}
           </button>
           {operator && !editing && (
             <>
@@ -934,7 +1025,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             </>
           )}
           {editing &&
-            (narrow ? (
+            (slim ? (
               // On a phone the tools take two lines: the history and Done beside the name,
               // the rest below, so no line ends in a separator.
               <>
@@ -951,7 +1042,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               <>
                 {sep}
                 {adds}
-                {sep}
+                {twoLines ? <div className="h-0 basis-full" /> : sep}
                 {history}
                 {picks}
                 {sep}
@@ -961,12 +1052,13 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             ))}
         </div>
 
-        {/* What the racks are painted by, in words: one bar along the bottom left. */}
-        {room && (
+        {/* What the racks are painted by, in words: one bar along the bottom left. A room without a
+            rack has nothing to paint. */}
+        {room && racksQ.data && racks.length > 0 && (
           <div
             // 14 px between entries and a 150 px chooser, so that the whole legend keeps one line
             // beside the open side panel at 1280.
-            className={`glass absolute left-3 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-[var(--r-lg)] px-3 py-2.5 ${narrow ? "bottom-3" : "bottom-12"}`}
+            className={`glass absolute left-3 flex flex-wrap items-center gap-x-3.5 select-none gap-y-1.5 rounded-[var(--r-lg)] px-3 py-2.5 ${narrow ? "bottom-3" : "bottom-12"}`}
             // The strong glass: the racks' colours under it read as stains through the light one.
             style={{ maxWidth: "calc(100% - 24px)", background: "var(--glass-strong)" }}
           >
@@ -978,13 +1070,16 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                   value={paint}
                   onChange={(v) => {
                     setPaint(v);
-                    localStorage.setItem("dcimsum.paint", v);
+                    keep("paint", v);
                   }}
                   options={paints.map((p) => ({ value: p, label: t(`plan.paint.by.${p}`) }))}
                 />
               </div>
             </div>
-            {legendRows.map((r) => (
+            {/* Until the devices have come there is nothing to count: counted then, every rack
+                was one without devices. */}
+            {!devsQ.data && (devsQ.error ? <span className="text-ink-3">{t("plan.legend.no_devices")}</span> : <SkText w={180} />)}
+            {devsQ.data && legendRows.map((r) => (
               <span key={r.key} className="flex items-center gap-1.5 whitespace-nowrap">
                 {/* A plan is hatched here as well as dashed: at this size a dashed edge alone looks
                     like the solid one of an empty rack. */}
@@ -1004,7 +1099,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               </span>
             ))}
             {/* What the bare number under a rack's name counts; the other notes carry a unit. */}
-            {(paint === "health" || paint === "drift") && <span className="whitespace-nowrap text-ink-3">{t(`plan.legend.note.${paint}`)}</span>}
+            {(paint === "health" || paint === "drift") && numbers && <span className="whitespace-nowrap text-ink-3">{t(`plan.legend.note.${paint}`)}</span>}
           </div>
         )}
 
@@ -1019,7 +1114,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               view={view}
               width={size.w}
               height={size.h}
-              onJump={(x, y) => setView((v) => (v ? { ...v, tx: size.w / 2 - x * v.s, ty: size.h / 2 - y * v.s } : v))}
+              onJump={(x, y) => look((v) => (v ? { ...v, tx: size.w / 2 - x * v.s, ty: size.h / 2 - y * v.s } : v))}
             />
           </div>
         )}
@@ -1049,7 +1144,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
 
       {/* All the shortcuts, in two columns: the keys, then what they do. In a dialog, since over
           the plan the list lay across the legend. */}
-      {!narrow && keysOpen && (
+      {keysOpen && (
         <Dialog
           title={t("plan.keys.title")}
           onClose={() => setKeysOpen(false)}
@@ -1099,7 +1194,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           create={form.create}
           onClose={() => setForm(null)}
           onSaved={(r) => {
-            if (!form.rack) setSelected(new Set([`rack:${r.id}`]));
+            if (!form.rack) pickNew(`rack:${r.id}`);
             else rebase(`rack:${r.id}`, form.rack.version, r.version);
           }}
           onDeleted={() => setSelected(new Set())}
@@ -1111,7 +1206,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           create={form.create}
           onClose={() => setForm(null)}
           onSaved={(o) => {
-            if (!form.object) setSelected(new Set([`room_object:${o.id}`]));
+            if (!form.object) pickNew(`room_object:${o.id}`);
             else rebase(`room_object:${o.id}`, form.object.version, o.version);
           }}
           onDelete={form.object ? () => (setDeleting([byKey.get(`room_object:${form.object!.id}`)!]), setForm(null)) : undefined}
@@ -1192,7 +1287,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       )}
       {leavingEdit && (
         <Dialog
-          title={t("plan.unsaved.title", { n: changes.length })}
+          title={t("plan.finish.title", { n: changes.length })}
           onClose={() => setLeavingEdit(false)}
           actions={
             <>
@@ -1204,7 +1299,10 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                   setLeavingEdit(false);
                 }}
               >
-                {t("plan.unsaved.drop")}
+                {t("plan.discard")}
+              </button>
+              <button className="btn" onClick={() => setLeavingEdit(false)}>
+                {t("plan.finish.stay")}
               </button>
               <button
                 className="btn btn-primary"
@@ -1221,7 +1319,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             </>
           }
         >
-          {t("plan.unsaved.body")}
+          {t("plan.finish.body")}
         </Dialog>
       )}
     </div>

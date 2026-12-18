@@ -35,7 +35,7 @@ export default async function (t) {
     // The move is still there to be saved: leaving editing asks about it.
     await page.keyboard.press("e");
     await sleep(300);
-    const kept = await question(page).getByText(/Leave 1 move/).isVisible().catch(() => false);
+    const kept = await question(page).getByText(/Save 1 move/).isVisible().catch(() => false);
     await t.check("plan: Escape at the conflict question keeps the move", kept);
   });
 

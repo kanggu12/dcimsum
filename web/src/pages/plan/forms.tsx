@@ -166,6 +166,7 @@ function FormSheet({
       subtitle={subtitle}
       onClose={onClose}
       hold={hold}
+      problem={err}
       width={480}
       footer={
         <>
