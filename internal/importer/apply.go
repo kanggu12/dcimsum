@@ -92,6 +92,7 @@ func Apply(ctx context.Context, env Env, tx *sql.Tx, d *Document, opts Options) 
 	}
 	a := &applier{ctx: ctx, env: env, st: env.Store, tx: tx, opts: opts,
 		res: &Result{Counts: map[string]*Count{}, Problems: []Problem{}}, placed: map[int64]*slots{}, madeRooms: map[int64]bool{}}
+	d.tidyNames()
 	steps := []func(*Document) error{a.sites, a.rooms, a.roles, a.racks, a.roomObjects, a.credentials, a.accessPaths,
 		a.credentialRules, a.devices, a.cables, a.prefixes, a.reservations}
 	for _, step := range steps {

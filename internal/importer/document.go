@@ -8,6 +8,7 @@ package importer
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 )
@@ -236,4 +237,70 @@ type Reservation struct {
 	Name        string `json:"name,omitempty"`
 	Description string `json:"description,omitempty"`
 	Device      string `json:"device,omitempty"`
+}
+
+// tidyNames takes the spaces off the ends of every name in the file, and of every place that
+// points at one: they are stored without (store.tidyName), so "Seoul " written the same way all
+// through a file would be a site that its own rooms did not find.
+func (d *Document) tidyNames() {
+	trim := func(names ...*string) {
+		for _, n := range names {
+			*n = strings.TrimSpace(*n)
+		}
+	}
+	for i := range d.Sites {
+		trim(&d.Sites[i].Name)
+	}
+	for i := range d.Rooms {
+		trim(&d.Rooms[i].Site, &d.Rooms[i].Name)
+	}
+	for i := range d.RoomObjects {
+		trim(&d.RoomObjects[i].Site, &d.RoomObjects[i].Room)
+	}
+	for i := range d.Roles {
+		trim(&d.Roles[i].Name)
+	}
+	for i := range d.Racks {
+		trim(&d.Racks[i].Site, &d.Racks[i].Room, &d.Racks[i].Name)
+	}
+	for i := range d.Credentials {
+		trim(&d.Credentials[i].Name)
+	}
+	for i := range d.AccessPaths {
+		trim(&d.AccessPaths[i].Name)
+		for k := range d.AccessPaths[i].Hops {
+			trim(&d.AccessPaths[i].Hops[k].Credential)
+		}
+	}
+	for i := range d.CredentialRules {
+		r := &d.CredentialRules[i]
+		trim(&r.Credential)
+		switch r.Match {
+		case "role":
+			trim(&r.Value)
+		case "room":
+			// "site/room": the two names, each with its own spaces.
+			site, room, two := strings.Cut(r.Value, "/")
+			trim(&site, &room)
+			if r.Value = site; two {
+				r.Value += "/" + room
+			}
+		}
+	}
+	for i := range d.Devices {
+		v := &d.Devices[i]
+		trim(&v.Name, &v.Role, &v.Site, &v.Room, &v.Rack, &v.AccessPath, &v.BMCAccessPath)
+		for purpose, name := range v.Credentials {
+			v.Credentials[purpose] = strings.TrimSpace(name)
+		}
+	}
+	for i := range d.Cables {
+		trim(&d.Cables[i].A.Device, &d.Cables[i].B.Device)
+	}
+	for i := range d.Prefixes {
+		trim(&d.Prefixes[i].Name, &d.Prefixes[i].Site)
+	}
+	for i := range d.Reservations {
+		trim(&d.Reservations[i].Name, &d.Reservations[i].Device)
+	}
 }
