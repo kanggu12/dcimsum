@@ -14,6 +14,7 @@ import { can } from "../components/Header";
 import { Confirm, useToast } from "../components/Layer";
 import { useT } from "../i18n";
 import { nearestName } from "../lib/colour";
+import { pastEnd } from "../lib/route";
 
 const kinds = ["copper", "fiber", "dac", "aoc", "infiniband", "power", "other"] as const;
 const statuses = ["connected", "planned", "decommissioning"] as const;
@@ -65,6 +66,12 @@ export default function Cables({ me }: { me: S["Me"] }) {
     queryFn: () => call(api.GET("/cables", { params: { query } })),
     placeholderData: keepPreviousData,
   });
+  // An offset past the end goes to the last page, as on the device list.
+  const past = list.data && !list.isPlaceholderData ? pastEnd(offset, PAGE, list.data.total) : null;
+  useEffect(() => {
+    if (past !== null) update({ offset: past }, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [past]);
   // What LLDP saw differently at a recorded cable's port, by device and port.
   const drift = useQuery({ queryKey: ["drift"], queryFn: () => call(api.GET("/drift")) });
   const differs = useMemo(() => {
@@ -172,7 +179,7 @@ export default function Cables({ me }: { me: S["Me"] }) {
                 ))}
               </tbody>
             </table>
-            {list.data && items.length === 0 && (
+            {list.data && items.length === 0 && past === null && (
               <Empty
                 title={filtered ? t("cables.none_match") : t("cables.none")}
                 action={

@@ -15,6 +15,7 @@ import { ConfirmReach, ReachMark } from "../components/Reach";
 import { useWatchJob } from "../components/Watch";
 import { ago, formatTime, useT } from "../i18n";
 import { bytes, lastSeen } from "../lib/format";
+import { pastEnd } from "../lib/route";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 const kinds = ["server", "switch", "storage", "pdu", "patch_panel", "other"] as const;
@@ -87,6 +88,13 @@ export function Devices({ me }: { me: S["Me"] }) {
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
   const filtered = !!(q || status || kind || room || power || show);
+  // An offset past the end (an old link, the last rows deleted) goes to the last page; until it
+  // has, the list is not called empty.
+  const past = list.data && !list.isPlaceholderData ? pastEnd(offset, PAGE, total) : null;
+  useEffect(() => {
+    if (past !== null) update({ offset: past }, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [past]);
 
   // A selection is of devices on the page being looked at; another page or filter starts again.
   useEffect(() => setSelected(new Set()), [params]);
@@ -383,7 +391,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 })}
               </tbody>
             </table>
-            {list.data && items.length === 0 && (
+            {list.data && items.length === 0 && past === null && (
               <Empty
                 title={filtered ? t("devices.none_match") : t("devices.none")}
                 action={

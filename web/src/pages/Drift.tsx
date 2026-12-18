@@ -3,7 +3,7 @@
 // address bar, so a filtered list can be sent as a link.
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, X } from "lucide-react";
-import { Fragment, useMemo } from "react";
+import { Fragment, useEffect, useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Pager, StatusDot } from "../components/Bits";
@@ -11,6 +11,7 @@ import { Combo } from "../components/Fields";
 import { ago, formatTime, useT } from "../i18n";
 import { driftKinds, driftWhat } from "../lib/drift";
 import { isData } from "../lib/facts";
+import { pastEnd } from "../lib/route";
 
 type Kind = (typeof driftKinds)[number];
 // Devices a page shows; a device's differences are never split over two pages.
@@ -56,6 +57,12 @@ export default function Drift(_: { me: S["Me"] }) {
     return [...m.entries()].sort((a, b) => (a[1][0]?.device_name ?? "").localeCompare(b[1][0]?.device_name ?? "", undefined, { numeric: true }));
   }, [shown]);
   const page = groups.slice(offset, offset + PAGE);
+  // An offset past the end (the last drift on a page cleared) goes to the last page.
+  const past = drift.data && devices.data ? pastEnd(offset, PAGE, groups.length) : null;
+  useEffect(() => {
+    if (past !== null) update({ offset: past });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [past]);
   const filtered = !!(kind || room);
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
