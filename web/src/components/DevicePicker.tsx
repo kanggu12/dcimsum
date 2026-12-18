@@ -52,6 +52,10 @@ export function DevicePicker({
     placeholderData: keepPreviousData,
   });
   const items = found.data?.items ?? [];
+  // As in the search: until the typing has settled and its answer is in, the list is of the text
+  // before, and Enter waits for the list of the whole text to pick its first device.
+  const settled = text.trim() === q && found.data !== undefined && !found.isPlaceholderData;
+  const [waiting, setWaiting] = useState(false);
 
   useLayoutEffect(() => {
     if (!open || !button.current) return;
@@ -83,9 +87,20 @@ export function DevicePicker({
     setOpen(false);
     button.current?.focus();
   };
+  useEffect(() => {
+    if (!waiting || !settled) return;
+    setWaiting(false);
+    pick(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting, settled]);
+  // A list closed by other means drops a wait that was left.
+  useEffect(() => {
+    if (!open) setWaiting(false);
+  }, [open]);
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") setActive((a) => Math.min(items.length - 1, a + 1));
     else if (e.key === "ArrowUp") setActive((a) => Math.max(0, a - 1));
+    else if (e.key === "Enter" && !settled) setWaiting(true);
     else if (e.key === "Enter") pick(active);
     else if (e.key === "Escape") {
       setOpen(false);

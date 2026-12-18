@@ -23,12 +23,23 @@ export function SearchPalette({ onClose, onPick }: { onClose: () => void; onPick
   });
   const items = dq ? (res.data?.items ?? []) : [];
   useEffect(() => setActive(0), [dq]);
+  // The list is of what is typed now only once the typing has settled and its answer is in; until
+  // then it still shows what the text before found. Enter pressed before that waits for it, and
+  // then opens the first device the whole text finds: "web-0" then "2" and Enter opened web-01.
+  const settled = q.trim() === dq && (!dq || (res.data !== undefined && !res.isPlaceholderData));
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    if (!waiting || !settled) return;
+    setWaiting(false);
+    if (items[0]) onPick(items[0].id);
+  }, [waiting, settled, items, onPick]);
   // Escape closes the search only: it is the top layer, over any sheet it was opened on. A key
   // listener of its own closed the sheet under it too.
   useEscape(onClose);
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") setActive((a) => Math.min(items.length - 1, a + 1));
     else if (e.key === "ArrowUp") setActive((a) => Math.max(0, a - 1));
+    else if (e.key === "Enter" && !settled) setWaiting(true);
     else if (e.key === "Enter" && items[active]) onPick(items[active].id);
     else return;
     e.preventDefault();
