@@ -204,9 +204,10 @@ function Collection() {
   const errorText = useErrorText();
   const runs = useRuns(d.id);
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => call(api.GET("/settings")) });
-  // Which credential each way uses is for operators: the API does not tell viewers.
+  // Which credential each way uses is for operators: the API does not tell viewers. Its key is
+  // its own kind, as the events of credentials and rules name it (api/queries.ts).
   const creds = useQuery({
-    queryKey: ["device", d.id, "credentials"],
+    queryKey: ["device-credentials", d.id],
     queryFn: () => call(api.GET("/devices/{id}/credentials", { params: { path: { id: d.id } } })),
     enabled: operator,
   });

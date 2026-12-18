@@ -46,13 +46,16 @@ export function useMe() {
   });
 }
 
-// Which query keys an event about an entity makes stale. A device moves rack counts, drift,
-// address use and cable names with it.
+// Which query keys an event about an entity makes stale, by the first part of the key. A
+// device moves rack counts, drift, address use and cable names with it, and its tags and role
+// decide which credentials reach it. A user's new password revokes their tokens. Every key
+// here is one a page asks with (a test reads the pages for them): a key no query has makes the
+// event refresh nothing.
 export const affects: Record<string, string[]> = {
-  device: ["devices", "device", "racks", "rack", "drift", "prefixes", "addresses", "cables", "overview"],
-  rack: ["racks", "rack", "rooms", "devices", "overview", "layout"],
-  room: ["rooms", "room", "racks", "layout", "overview"],
-  room_object: ["room-objects", "layout"],
+  device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "overview"],
+  rack: ["racks", "rack", "rooms", "devices", "overview"],
+  room: ["rooms", "room", "racks", "overview"],
+  room_object: ["room-objects"],
   site: ["sites", "rooms", "prefixes"],
   role: ["roles", "devices"],
   cable: ["cables", "device", "drift"],
@@ -63,7 +66,7 @@ export const affects: Record<string, string[]> = {
   access_path: ["access-paths", "devices"],
   host_key: ["host-keys"],
   tls_pin: ["tls-pins"],
-  user: ["users", "me"],
+  user: ["users", "me", "tokens"],
   token: ["tokens"],
   settings: ["settings", "info"],
   job: ["jobs"],
