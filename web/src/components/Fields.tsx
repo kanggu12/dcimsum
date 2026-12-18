@@ -153,7 +153,8 @@ export function Combo<V extends string | number | null>({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-invalid={invalid || undefined}
-        aria-label={label}
+        // Named by what it is of and what is chosen: by the first alone, the choice was not told.
+        aria-label={label && chosen ? `${label}: ${chosen.text ?? (typeof chosen.label === "string" ? chosen.label : "")}` : label}
         title={label}
         className={`field flex items-center gap-2 text-left ${className}`}
         onClick={() => setOpen((o) => !o)}
