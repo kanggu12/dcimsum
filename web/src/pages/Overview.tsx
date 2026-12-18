@@ -57,6 +57,8 @@ export function Overview({ me }: { me: S["Me"] }) {
       [d.failing, "overview.failing", "/devices?failing=1"],
       [d.drift, "overview.drift", "/drift"],
       [d.keys_changed, "overview.keys", "/access/keys"],
+      // Collection sends these devices nothing until an admin confirms how they are reached.
+      [d.reach_unconfirmed, "overview.reach", "/devices?unconfirmed=1"],
       [d.never_collected, "overview.never", "/devices?never=1"],
     ] as [number, string, string][]
   ).filter(([n]) => n > 0);
@@ -79,7 +81,7 @@ export function Overview({ me }: { me: S["Me"] }) {
               {attention.map(([n, key, to]) => (
                 <li key={key}>
                   <Link to={to} className="group flex h-[52px] items-center gap-3 px-5 hover:bg-[var(--hover)]">
-                    <span className={`dot ${key === "overview.never" ? "dot-info" : key === "overview.drift" ? "dot-warn" : "dot-bad"}`} />
+                    <span className={`dot ${key === "overview.never" ? "dot-info" : key === "overview.drift" || key === "overview.reach" ? "dot-warn" : "dot-bad"}`} />
                     <span className="flex-1">{t(key, { n })}</span>
                     <ChevronRight size={15} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
                   </Link>
