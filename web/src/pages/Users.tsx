@@ -4,6 +4,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { Link } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, ProblemLine } from "../components/Bits";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
@@ -188,9 +189,18 @@ function EditUser({ user, me, onClose }: { user: S["User"]; me: S["Me"]; onClose
           <button className="btn btn-quiet btn-danger" onClick={() => setDeleting(true)}>
             <Trash2 size={14} /> {t("action.delete")}
           </button>
-          <button className="btn" onClick={() => setPassword(true)}>
-            <KeyRound size={14} /> {t("users.set_password")}
-          </button>
+          {/* One's own password is changed on one's account page, with the current one, and the
+              session stays. Set here, as for someone who forgot theirs, it ended every session,
+              this one too, and signed the admin out. */}
+          {self ? (
+            <Link className="btn" to="/account">
+              <KeyRound size={14} /> {t("users.set_password")}
+            </Link>
+          ) : (
+            <button className="btn" onClick={() => setPassword(true)}>
+              <KeyRound size={14} /> {t("users.set_password")}
+            </button>
+          )}
         </>
       }
     >
