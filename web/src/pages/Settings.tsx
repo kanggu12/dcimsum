@@ -60,6 +60,19 @@ function useShow() {
   };
 }
 
+// numbersInMono sets the figures of a value in the mono face and leaves its words ("hours",
+// "On") in the text face: a whole value in mono drew its words as code.
+const numbersInMono = (text: string) =>
+  text.split(/(\d+(?:[.,]\d+)*)/).map((part, i) =>
+    i % 2 ? (
+      <span key={i} className="mono">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+
 function Tiles() {
   const ctx = useT();
   const { t } = ctx;
@@ -108,7 +121,7 @@ function Tiles() {
               {items.map((s) => (
                 <div key={s.key} className="contents">
                   <dt className="min-w-0 truncate text-ink-2">{word(`settings.key.${s.key}`, s.key)}</dt>
-                  <dd className={`text-right whitespace-nowrap ${s.type === "string" ? "" : "mono"} ${s.is_default ? "text-ink-2" : "font-medium"}`}>{show(s)}</dd>
+                  <dd className={`text-right whitespace-nowrap ${s.is_default ? "text-ink-2" : "font-medium"}`}>{s.type === "string" ? show(s) : numbersInMono(show(s))}</dd>
                 </div>
               ))}
             </dl>
