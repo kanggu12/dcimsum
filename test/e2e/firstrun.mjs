@@ -216,11 +216,14 @@ try {
   // reaches.
   begin("devices");
   const jumpIP = (await lookup("jump", { family: 4 })).address;
+  await page.goto(base + "/devices");
   for (const d of [
     { name: "lab-jump", host: jumpIP, bmc: "bmc-rf1" },
     { name: "lab-catfish", bmc: "bmc-rf3", through: "Through the jump host" },
   ]) {
-    await page.goto(base + "/devices");
+    // Back to the list as a person goes, by the bar's link once the new device's page is up: a
+    // reload of the address cut the page's own reads of the device halfway.
+    if (!page.url().endsWith("/devices")) await page.getByRole("navigation").getByRole("link", { name: "Devices", exact: true }).first().click();
     await page.getByRole("button", { name: "Add device" }).first().click();
     const s = sheet();
     await s.getByLabel("Name", { exact: true }).fill(d.name);
@@ -230,8 +233,12 @@ try {
     await shot(page, `add-${d.name}`);
     await s.getByRole("button", { name: "Create", exact: true }).click();
     await s.waitFor({ state: "detached" });
+    // A device made opens its page.
+    await page.waitForURL(/\/devices\/\d+$/);
+    await page.locator("main h1").filter({ hasText: d.name }).first().waitFor();
+    await page.getByRole("heading", { name: "Collection", exact: true }).waitFor();
   }
-  await page.goto(base + "/devices");
+  await page.getByRole("navigation").getByRole("link", { name: "Devices", exact: true }).first().click();
   await page.getByRole("link", { name: "lab-catfish" }).waitFor();
   await shot(page, "devices");
 
