@@ -726,3 +726,39 @@ func TestPruneKeepsTheLastRuns(t *testing.T) {
 		t.Fatalf("runs of b: %d", len(runs))
 	}
 }
+
+// A network counts the addresses inside it, and only those, also next to a larger network
+// that holds it and for IPv6.
+func TestPrefixUseCountsByRange(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	write(t, s, func(tx *sql.Tx) error {
+		for _, c := range []string{"10.0.0.0/16", "10.0.1.0/24", "10.0.2.0/24", "10.1.0.0/24", "fd00::/64"} {
+			if _, err := s.CreatePrefix(ctx, tx, &model.PrefixInput{CIDR: c}); err != nil {
+				return err
+			}
+		}
+		for i, a := range []string{"10.0.1.1", "10.0.1.255", "10.0.2.0", "10.0.3.4", "9.255.255.255", "10.1.1.0", "fd00::1", "fd00:0:0:1::1"} {
+			in := device("n" + itoa(i))
+			in.HostIP = ptr(a)
+			if _, err := s.CreateDevice(ctx, tx, &in, false); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	ps, err := s.ListPrefixes(ctx, s.Read())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int64{}
+	for _, p := range ps {
+		got[p.CIDR] = p.Used
+	}
+	want := map[string]int64{"10.0.0.0/16": 4, "10.0.1.0/24": 2, "10.0.2.0/24": 1, "10.1.0.0/24": 0, "fd00::/64": 1}
+	for c, n := range want {
+		if got[c] != n {
+			t.Errorf("%s uses %d, want %d", c, got[c], n)
+		}
+	}
+}
