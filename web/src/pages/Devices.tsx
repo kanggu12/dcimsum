@@ -98,6 +98,13 @@ export function Devices({ me }: { me: S["Me"] }) {
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
+  // A device that left the page (deleted elsewhere, or filtered out by a change) leaves the
+  // selection too: a bulk action went on to name it, and was refused for a device not shown.
+  useEffect(() => {
+    if (!list.data || list.isPlaceholderData) return;
+    const shown = new Set(list.data.items.map((d) => d.id));
+    setSelected((s) => ([...s].every((id) => shown.has(id)) ? s : new Set([...s].filter((id) => shown.has(id)))));
+  }, [list.data, list.isPlaceholderData]);
   const filtered = !!(q || status || kind || room || power || show);
   // An offset past the end (an old link, the last rows deleted) goes to the last page; until it
   // has, the list is not called empty.
