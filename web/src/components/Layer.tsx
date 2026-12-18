@@ -206,7 +206,13 @@ export function Confirm({
   // so the person reads why before choosing what to do next.
   const [error, setError] = useState<unknown>(null);
   const ok = !name || typed.trim() === name;
+  // While the change is under way the dialog stays: closing it then left the page to go on as
+  // if nothing had been asked, and an answer came back to a page that had moved on.
+  const close = () => {
+    if (!busy) onClose();
+  };
   const go = async () => {
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -221,10 +227,10 @@ export function Confirm({
   return (
     <Dialog
       title={title}
-      onClose={onClose}
+      onClose={close}
       actions={
         <>
-          <button className="btn" onClick={onClose}>
+          <button className="btn" onClick={close} disabled={busy}>
             {t("action.cancel")}
           </button>
           <button className={`btn btn-primary ${danger ? "btn-danger" : ""}`} disabled={!ok || busy} onClick={go} autoFocus={!name}>
