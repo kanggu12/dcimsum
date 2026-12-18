@@ -1,5 +1,6 @@
 // Pages opened from an address: a page past the end of the list, ids that are not there or are
-// not ids at all, and the list's search after the menu link. The job list a page at a time.
+// not ids at all, and the list's search after the menu link. The job list a page at a time and
+// its links.
 import { DatabaseSync } from "node:sqlite";
 import { device, place, sleep, waitFor } from "./lib.mjs";
 
@@ -75,5 +76,18 @@ export default async function (t) {
     await sleep(300);
     const left = await older.count();
     await t.check("jobs: after the last full page there is no 'Show older'", (await rows.count()) === 200 && left === 0, `${await rows.count()} rows, 'Show older' shown=${left > 0}`);
+  });
+
+  // The job's name is a link in a row that opens the job too: one entry in the history.
+  await t.step("job link", async () => {
+    await page.goto(t.base + "/jobs");
+    await page.locator("main table").waitFor();
+    const rows = page.locator("main tbody tr");
+    const h0 = await page.evaluate(() => history.length);
+    await rows.nth(3).locator("a").click();
+    await page.waitForURL(/\/jobs\/\d+$/);
+    await sleep(300);
+    const h1 = await page.evaluate(() => history.length);
+    await t.check("jobs: opening a job by its link adds one entry to the history", h1 - h0 === 1, `history ${h0} -> ${h1}`);
   });
 }

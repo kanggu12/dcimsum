@@ -107,11 +107,13 @@ function JobList({ me }: { me: S["Me"] }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {/* The whole row opens the job; the link in it is the way there by keyboard. */}
+                  {/* The whole row opens the job; the link in it is the way there by keyboard. A
+                      press on the link is the link's alone: the row went there too, and Back
+                      then had two entries to go through. */}
                   {items.map((j) => (
                     <tr key={j.id} className="cursor-default" onClick={() => nav(`/jobs/${j.id}`)}>
                       <td>
-                        <Link to={`/jobs/${j.id}`} className="font-medium hover:underline">
+                        <Link to={`/jobs/${j.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
                           {kind(j.kind)}
                         </Link>
                         <span className="mono ml-2 text-ink-3">#{j.id}</span>
