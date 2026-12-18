@@ -143,17 +143,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
     >
       <PageHead
         title={
-          // The device's own front plate: graphite, screwed to the rails by its ears, its light
-          // and its name on it, as it is in its rack.
-          <span
-            data-drawing
-            className="cabinet face relative inline-flex h-11 max-w-full min-w-0 items-center gap-3 rounded-[2px] border border-black/60 pr-5 pl-6 align-middle"
-            style={{ boxShadow: "inset 10px 0 0 var(--face-ear), inset -10px 0 0 var(--face-ear), inset 0 1px 0 var(--face-edge), 0 1px 2px rgb(0 0 0 / 0.2), 0 6px 16px -8px rgb(0 0 0 / 0.45)" }}
-            title={t(`status.${d.status}`)}
-          >
-            {/* The screws in the ears. */}
-            <span className="absolute top-1/2 left-[3px] h-1 w-1 -translate-y-1/2 rounded-full bg-black/70 shadow-[0_1px_0_rgb(255_255_255/0.12)]" />
-            <span className="absolute top-1/2 right-[3px] h-1 w-1 -translate-y-1/2 rounded-full bg-black/70 shadow-[0_1px_0_rgb(255_255_255/0.12)]" />
+          <span className="flex min-w-0 items-center gap-3" title={t(`status.${d.status}`)}>
             <StatusDot status={d.status} />
             <span className="truncate">{d.name}</span>
           </span>

@@ -33,6 +33,7 @@ import {
   type View,
 } from "../../lib/floor";
 import { fetchAll } from "../../lib/pages";
+import { Plan3D, camHome, type Cam } from "./Plan3D";
 import { Drawing, Minimap, nameOf, type Item } from "./Drawing";
 import { DeleteRack, ObjectForm, RackForm, RoomForm, nextName, objectSizes } from "./forms";
 import { legend, look, paints, rackStats, type Paint } from "./paint";
@@ -121,6 +122,14 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     const p = localStorage.getItem("dcimsum.paint") as Paint | null;
     return p && (paints as readonly string[]).includes(p) ? p : "health";
   });
+  // The plan drawn from above (2D) or standing up to look at (3D); kept for the next visit.
+  // Editing is on the drawing, so editing turns the 3D view back to it.
+  const [mode, setModeState] = useState<"2d" | "3d">(() => (localStorage.getItem("dcimsum.planView") === "3d" && params.get("edit") !== "1" ? "3d" : "2d"));
+  const setMode = (m: "2d" | "3d") => {
+    setModeState(m);
+    localStorage.setItem("dcimsum.planView", m);
+  };
+  const [cam, setCam] = useState<Cam>(camHome);
   const [saving, setSaving] = useState(false);
   const [conflicts, setConflicts] = useState<Conflict[] | null>(null);
   const [form, setForm] = useState<
@@ -177,6 +186,10 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     return { ...v, ty: narrow ? top + 28 : v.ty + top };
   }, [room, size.w, size.h, narrow, editing]);
   const fitView = useCallback(() => fitted && setView(fitted), [fitted]);
+  useEffect(() => {
+    if (editing && mode === "3d") setMode("2d");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing]);
   // When the toolbar grows or shrinks (on a phone, entering editing adds a line) and the plan
   // is still as fitted, it moves with it, so the toolbar does not cover the rulers. Only that:
   // when the side panel narrows the area the plan stays put, under the rack just clicked.
@@ -538,9 +551,10 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         if (editing) save();
         return;
       }
-      if (!mod && (k === "f" || k === "0")) return fitView();
-      if (!mod && (k === "+" || k === "=")) return zoomBy(1.25);
-      if (!mod && (k === "-" || k === "_")) return zoomBy(0.8);
+      if (!mod && (k === "f" || k === "0")) return mode === "3d" ? setCam(() => camHome) : fitView();
+      if (!mod && (k === "+" || k === "=")) return mode === "3d" ? setCam((c) => ({ ...c, zoom: Math.min(6, c.zoom * 1.25) })) : zoomBy(1.25);
+      if (!mod && (k === "-" || k === "_")) return mode === "3d" ? setCam((c) => ({ ...c, zoom: Math.max(0.3, c.zoom * 0.8) })) : zoomBy(0.8);
+      if (!mod && k === "v" && !editing) return setMode(mode === "3d" ? "2d" : "3d");
       if (k === "escape") return setSelected(new Set());
       if (!mod && k === "e" && operator) {
         if (editing && dirty) setLeavingEdit(true);
@@ -618,7 +632,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // room between the toolbar and the shortcuts, at the zoom it is at. A room that would fit but
   // is only moved part off the side (as when the side panel opens) does not need it: shown
   // then, it lay over the room's far corner and pushed the legend onto two lines.
-  const showMini = !!room && !!view && !narrow && (room.width_mm * view.s > size.w || room.depth_mm * view.s > size.h - 76 - 48);
+  const showMini = mode === "2d" && !!room && !!view && !narrow && (room.width_mm * view.s > size.w || room.depth_mm * view.s > size.h - 76 - 48);
   const sep = <span className="mx-1 h-5 w-px flex-none bg-[var(--glass-line)]" aria-hidden="true" />;
   // The edit tools, put in one line or two by the width.
   const adds = (
@@ -665,7 +679,22 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   return (
     <div ref={frame} className="fixed inset-x-0 top-12 bottom-0 flex">
       <div ref={area} className="relative min-w-0 flex-1 overflow-hidden" tabIndex={-1}>
-        {room && view && size.w > 0 && (
+        {room && size.w > 0 && mode === "3d" && (
+          <Plan3D
+            room={room}
+            items={items}
+            posOf={posOf}
+            looks={looks}
+            selected={selected}
+            clashes={clashes}
+            width={size.w}
+            height={size.h}
+            cam={cam}
+            setCam={setCam}
+            onPick={(key) => setSelected(key ? new Set([key]) : new Set())}
+          />
+        )}
+        {room && view && size.w > 0 && mode === "2d" && (
           <Drawing
             room={room}
             view={view}
@@ -695,26 +724,60 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           </div>
           {sep}
           {/* Zooming by buttons is for a mouse; on a phone two fingers do it. */}
+          {/* From above to edit, or standing up to look at: two words, the chosen one on a
+              lighter face. */}
+          {!editing && (
+            <div className="flex items-center" role="group" aria-label={t("plan.view")}>
+              {(["2d", "3d"] as const).map((m) => (
+                <button
+                  key={m}
+                  className={`btn btn-quiet w-10 px-0 ${mode === m ? "!bg-[var(--press)] text-ink" : "text-ink-2"}`}
+                  aria-pressed={mode === m}
+                  onClick={() => setMode(m)}
+                  title={t(`plan.view.${m}_title`)}
+                >
+                  {t(`plan.view.${m}`)}
+                </button>
+              ))}
+            </div>
+          )}
+          {!editing && sep}
           {!narrow && (
             <>
-              <button className="btn btn-quiet btn-icon" onClick={() => zoomBy(0.8)} title={t("plan.zoom_out")} aria-label={t("plan.zoom_out")}>
+              <button
+                className="btn btn-quiet btn-icon"
+                onClick={() => (mode === "3d" ? setCam((c) => ({ ...c, zoom: Math.max(0.3, c.zoom * 0.8) })) : zoomBy(0.8))}
+                title={t("plan.zoom_out")}
+                aria-label={t("plan.zoom_out")}
+              >
                 <Minus size={15} />
               </button>
               <span className="mono w-11 text-center text-ink-2" title={t("plan.zoom")}>
-                {view && fitted ? `${Math.round((100 * view.s) / fitted.s)}%` : ""}
+                {mode === "3d" ? `${Math.round(100 * cam.zoom)}%` : view && fitted ? `${Math.round((100 * view.s) / fitted.s)}%` : ""}
               </span>
-              <button className="btn btn-quiet btn-icon" onClick={() => zoomBy(1.25)} title={t("plan.zoom_in")} aria-label={t("plan.zoom_in")}>
+              <button
+                className="btn btn-quiet btn-icon"
+                onClick={() => (mode === "3d" ? setCam((c) => ({ ...c, zoom: Math.min(6, c.zoom * 1.25) })) : zoomBy(1.25))}
+                title={t("plan.zoom_in")}
+                aria-label={t("plan.zoom_in")}
+              >
                 <Plus size={15} />
               </button>
             </>
           )}
-          <button className={`btn btn-quiet ${narrow ? "btn-icon" : ""}`} onClick={fitView} title={t("plan.fit")} aria-label={t("plan.fit")}>
+          <button className={`btn btn-quiet ${narrow ? "btn-icon" : ""}`} onClick={() => (mode === "3d" ? setCam(() => camHome) : fitView())} title={t("plan.fit")} aria-label={t("plan.fit")}>
             <Maximize size={14} /> {!narrow && t("plan.fit")}
           </button>
           {operator && !editing && (
             <>
               {sep}
-              <button className="btn" onClick={() => setEditing(true)}>
+              <button
+                className="btn"
+                onClick={() => {
+                  setMode("2d");
+                  setEditing(true);
+                }}
+              >
                 {t("plan.edit")}
               </button>
             </>
@@ -815,13 +878,23 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                   [["Ctrl", "Shift", "Z"], t("plan.redo")],
                   [["Space"], t("plan.keys.pan")],
                 ] as [string[], string][])
-              : ([
-                  [[t("plan.keys.drag")], t("plan.keys.pan")],
-                  [[t("plan.keys.wheel")], t("plan.zoom")],
-                  [["F"], t("plan.fit")],
-                  [[t("plan.keys.click")], t("plan.keys.pick")],
-                  ...(operator ? ([[["E"], t("plan.edit")]] as [string[], string][]) : []),
-                ] as [string[], string][])
+              : mode === "3d"
+                ? ([
+                    [[t("plan.keys.drag")], t("plan.keys.turn")],
+                    [["Shift", t("plan.keys.drag")], t("plan.keys.pan")],
+                    [[t("plan.keys.wheel")], t("plan.zoom")],
+                    [[t("plan.keys.click")], t("plan.keys.pick")],
+                    [["F"], t("plan.view.home")],
+                    [["V"], t("plan.view.2d_title")],
+                  ] as [string[], string][])
+                : ([
+                    [[t("plan.keys.drag")], t("plan.keys.pan")],
+                    [[t("plan.keys.wheel")], t("plan.zoom")],
+                    [["F"], t("plan.fit")],
+                    [[t("plan.keys.click")], t("plan.keys.pick")],
+                    [["V"], t("plan.view.3d_title")],
+                    ...(operator ? ([[["E"], t("plan.edit")]] as [string[], string][]) : []),
+                  ] as [string[], string][])
             ).map(([keys, what]) => (
               <span key={keys.join("+") + what} className="flex h-9 items-center gap-1">
                 {keys.map((k) => (

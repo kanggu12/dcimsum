@@ -335,7 +335,7 @@ function Hall({ rooms, racks, roomUnits }: { rooms?: S["Room"][]; racks: Rack[];
 }
 
 // Cabinet is one rack in small: the graphite frame, its devices as plates stacked from the foot to
-// the units taken, an amber lamp on the top when it is nearly full, and its name under it.
+// the units taken, an amber line along the top when it is nearly full, and its name under it.
 function Cabinet({ r }: { r: Rack }) {
   const { t } = useT();
   const pct = r.height_u ? Math.min(100, (100 * r.used_u) / r.height_u) : 0;
@@ -344,17 +344,16 @@ function Cabinet({ r }: { r: Rack }) {
     <Link to={`/racks/${r.id}`} title={`${r.name}: ${t("rack.units", { used: r.used_u, total: r.height_u })}`} className="group flex w-10 flex-col items-center gap-1.5">
       <span
         data-drawing
-        className="cabinet relative block h-[88px] w-full rounded-[2px] border border-black/60 bg-[var(--rail)] p-[3px] transition-transform duration-150 group-hover:-translate-y-0.5"
-        style={{ boxShadow: "inset 0 1px 0 var(--rail-edge), 0 1px 2px rgb(0 0 0 / 0.2), 0 6px 14px -8px rgb(0 0 0 / 0.5)" }}
+        className="cabinet relative block h-[88px] w-full rounded-[2px] border border-black/60 bg-[var(--rail)] p-[3px] transition-colors duration-150 group-hover:border-[var(--page-accent)]"
       >
         <span className="relative block h-full w-full overflow-hidden bg-[var(--bay)]">
           {/* The plates: a unit's face every 3 px with a dark seam between, lit at the top edge. */}
           <span
             className="absolute inset-x-0 bottom-0 block origin-bottom [animation:rise_500ms_ease-out]"
-            style={{ height: `${pct}%`, backgroundImage: "repeating-linear-gradient(to top, #3d4046 0 2.5px, #26282c 2.5px 3.5px)" }}
+            style={{ height: `${pct}%`, backgroundImage: "repeating-linear-gradient(to top, var(--face) 0 2.5px, var(--bay) 2.5px 3.5px)" }}
           />
         </span>
-        {full && <span className="absolute inset-x-[3px] top-[1px] h-[2px] rounded-full bg-[var(--warn-dot)]" style={{ boxShadow: "0 0 6px 1px color-mix(in oklab, var(--warn-dot), transparent 40%)" }} />}
+        {full && <span className="absolute inset-x-[3px] top-[1px] h-[2px] bg-[var(--warn-dot)]" />}
       </span>
       <span className="mono text-[11px] leading-3 text-ink-3 group-hover:text-ink">{r.name}</span>
     </Link>

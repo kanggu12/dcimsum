@@ -164,15 +164,8 @@ export function Elevation({
       {scale === "left" && scaleCol}
       <div
         className="cabinet relative min-w-0 flex-1 rounded-xs border border-black/60"
-        style={{
-          // The cabinet stands on the desk: its own shadow, a lit top edge on its frame.
-          boxShadow: "inset 0 1px 0 var(--rail-edge), 0 1px 2px rgb(0 0 0 / 0.25), 0 8px 24px -10px rgb(0 0 0 / 0.45)",
-          // The frame: two rails of metal, a mounting hole at the middle of each unit.
-          backgroundColor: "var(--rail)",
-          backgroundImage: `radial-gradient(circle at 3px ${uh / 2}px, var(--rail-hole) 1px, transparent 1.6px), radial-gradient(circle at calc(100% - 3px) ${uh / 2}px, var(--rail-hole) 1px, transparent 1.6px)`,
-          backgroundSize: `100% ${uh}px`,
-          backgroundRepeat: "repeat-y",
-        }}
+        // The frame: one flat graphite, its rails the strip each side of the bay.
+        style={{ backgroundColor: "var(--rail)" }}
         onPointerLeave={() => setHover(null)}
       >
         {/* The rails: a strip each side, as on a real frame; between them the units. */}
@@ -183,7 +176,7 @@ export function Elevation({
             height: h,
             // Free units: the dark of the bay, a faint hatch and a hairline between units.
             backgroundColor: "var(--bay)",
-            backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${uh - 1}px, rgb(255 255 255 / 0.05) ${uh - 1}px ${uh}px), repeating-linear-gradient(135deg, rgb(255 255 255 / 0.045) 0 1px, transparent 1px 6px)`,
+            backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${uh - 1}px, rgb(255 255 255 / 0.05) ${uh - 1}px ${uh}px), repeating-linear-gradient(135deg, rgb(255 255 255 / 0.04) 0 1px, transparent 1px 6px)`,
           }}
         >
           {runs.map((r) => (
@@ -254,9 +247,6 @@ export function Elevation({
                   width: `${r.w}%`,
                   top: top + 1,
                   height: r.h - 1,
-                  // A front plate: its ears at both ends, where it is screwed to the rails, and a lit
-                  // top edge.
-                  boxShadow: p.mounted ? `inset ${compact ? 3 : 4}px 0 0 var(--face-ear), inset -${compact ? 3 : 4}px 0 0 var(--face-ear), inset 0 1px 0 var(--face-edge), var(--ground)` : undefined,
                   // Half-hidden: the far end of a device is behind the one mounted on this face.
                 }}
                 onPointerDown={(e) => down(e, p)}
