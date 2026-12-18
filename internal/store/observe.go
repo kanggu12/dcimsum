@@ -401,23 +401,127 @@ func (s *Store) ListNeighbors(ctx context.Context, q querier, deviceID int64) ([
 
 // ListDrift lists the disagreements, of one device when deviceID is not 0.
 func (s *Store) ListDrift(ctx context.Context, q querier, deviceID int64) ([]model.DriftItem, error) {
-	query := selectFrom[model.DriftItem]("drift_items")
+	items, _, err := s.ListDriftPage(ctx, q, DriftFilter{DeviceID: deviceID})
+	return items, err
+}
+
+// DriftFilter narrows the disagreements. Zero values do not filter.
+type DriftFilter struct {
+	DeviceID int64
+	Kind     string
+	RoomID   int64
+	// Limit and Offset count devices, not disagreements: a device's are never split over two
+	// pages. Limit 0 is every device.
+	Limit  int
+	Offset int
+}
+
+// ListDriftPage lists the disagreements that match f, device by device in the order of their
+// names as people number them, and how many devices match. The page filters here, on the
+// server: it filtered a list of devices cut at 5000 instead, and a room whose devices were not
+// among the first 5000 by name showed no disagreement at all.
+func (s *Store) ListDriftPage(ctx context.Context, q querier, f DriftFilter) ([]model.DriftItem, int64, error) {
+	var conds []string
 	var args []any
-	if deviceID != 0 {
-		query, args = query+" WHERE device_id = ?", append(args, deviceID)
+	if f.DeviceID != 0 {
+		conds, args = append(conds, "x.device_id = ?"), append(args, f.DeviceID)
 	}
-	out, err := queryAll[model.DriftItem](ctx, q, query+" ORDER BY device_id, kind, field", args...)
+	if f.Kind != "" {
+		conds, args = append(conds, "x.kind = ?"), append(args, f.Kind)
+	}
+	if f.RoomID != 0 {
+		conds, args = append(conds, "d.rack_id IN (SELECT id FROM racks WHERE room_id = ?)"), append(args, f.RoomID)
+	}
+	where := ""
+	if len(conds) > 0 {
+		where = " WHERE " + strings.Join(conds, " AND ")
+	}
+	// The devices that match, by name; only their own disagreements are read after.
+	type dev struct {
+		id   int64
+		name string
+	}
+	var devs []dev
+	rows, err := q.QueryContext(ctx, "SELECT DISTINCT x.device_id, d.name FROM drift_items x JOIN devices d ON d.id = x.device_id"+where, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	names, err := namesBy(ctx, q, "SELECT id, name FROM devices WHERE id IN (SELECT device_id FROM drift_items)")
-	if err != nil {
-		return nil, err
+	for rows.Next() {
+		var d dev
+		if err := rows.Scan(&d.id, &d.name); err != nil {
+			rows.Close()
+			return nil, 0, err
+		}
+		devs = append(devs, d)
 	}
+	if err := closeRows(rows); err != nil {
+		return nil, 0, err
+	}
+	// node-9 before node-10, as the page has always shown them; SQL orders by letters only.
+	sort.Slice(devs, func(i, j int) bool {
+		if model.NaturalLess(devs[i].name, devs[j].name) {
+			return true
+		}
+		if model.NaturalLess(devs[j].name, devs[i].name) {
+			return false
+		}
+		return devs[i].id < devs[j].id
+	})
+	total := int64(len(devs))
+	devs = devs[min(max(f.Offset, 0), len(devs)):]
+	if f.Limit > 0 && len(devs) > f.Limit {
+		devs = devs[:f.Limit]
+	}
+	order := make(map[int64]int, len(devs))
+	names := make(map[int64]string, len(devs))
+	for i, d := range devs {
+		order[d.id], names[d.id] = i, d.name
+	}
+	out := []model.DriftItem{}
+	// fillChunk devices per query: each is a variable, and SQLite takes at most 32766.
+	for start := 0; start < len(devs); start += fillChunk {
+		chunk := devs[start:min(start+fillChunk, len(devs))]
+		ids := make([]any, len(chunk))
+		for i, d := range chunk {
+			ids[i] = d.id
+		}
+		query := selectFrom[model.DriftItem]("drift_items") + " WHERE device_id IN (" + marks(len(ids)) + ")"
+		if f.Kind != "" {
+			query, ids = query+" AND kind = ?", append(ids, f.Kind)
+		}
+		items, err := queryAll[model.DriftItem](ctx, q, query+" ORDER BY device_id, kind, field", ids...)
+		if err != nil {
+			return nil, 0, err
+		}
+		out = append(out, items...)
+	}
+	// In the order of the devices; within a device as read, by kind and field.
+	sort.SliceStable(out, func(i, j int) bool { return order[out[i].DeviceID] < order[out[j].DeviceID] })
 	for i := range out {
 		out[i].DeviceName = names[out[i].DeviceID]
 	}
-	return out, nil
+	return out, total, nil
+}
+
+// DriftCounts counts every disagreement, whatever a filter says: what the page's title and its
+// filter of kinds show.
+type DriftCounts struct {
+	Items   int64            `json:"items"`
+	Devices int64            `json:"devices"`
+	Kinds   map[string]int64 `json:"kinds"`
+}
+
+// CountDrift counts the disagreements, by kind, and the devices that have any.
+func (s *Store) CountDrift(ctx context.Context, q querier) (*DriftCounts, error) {
+	c := &DriftCounts{Kinds: map[string]int64{"identity": 0, "hostname": 0, "address": 0, "cable": 0, "neighbor": 0}}
+	if err := groupCount(ctx, q, "SELECT kind, count(*) FROM drift_items GROUP BY kind", c.Kinds); err != nil {
+		return nil, err
+	}
+	for _, n := range c.Kinds {
+		c.Items += n
+	}
+	err := q.QueryRowContext(ctx, "SELECT count(DISTINCT device_id) FROM drift_items").Scan(&c.Devices)
+	return c, err
 }
 
 // RecomputeDrift works out a device's disagreements again from what is stored now, keeping the

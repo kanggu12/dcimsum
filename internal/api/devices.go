@@ -251,10 +251,34 @@ func (s *Server) registerDevices(api huma.API) {
 		return &RawOutput{ContentType: "text/plain; charset=utf-8", LastModified: at.Time().Format(http.TimeFormat), Body: b}, nil
 	})
 
-	huma.Register(api, op("listDrift", http.MethodGet, "/drift", viewer, "Every place where a record disagrees with what collection saw", "Devices"),
-		func(ctx context.Context, _ *struct{}) (*List[model.DriftItem], error) {
-			v, err := s.store.ListDrift(ctx, s.store.Read(), 0)
-			return listOf(s, ctx, v, err)
+	// The page of disagreements filters and pages here: it read every disagreement and a list of
+	// devices cut at 5000 and filtered those, which showed a room with 1600 devices that disagree
+	// as having none, and fetched 10 MB again on every change.
+	type DriftInput struct {
+		Kind   string `query:"kind" enum:",identity,hostname,address,cable,neighbor"`
+		Room   int64  `query:"room" minimum:"0"`
+		Limit  int    `query:"limit" minimum:"0" maximum:"1000" doc:"Devices on a page, with all their disagreements that match. 0 is every device."`
+		Offset int    `query:"offset" minimum:"0" doc:"Devices to skip."`
+	}
+	type DriftPage struct {
+		Items []model.DriftItem `json:"items" nullable:"false"`
+		// Total counts the devices that match, as a page holds whole devices.
+		Total int64 `json:"total" doc:"How many devices have a disagreement that matches."`
+		// All is for the page's title and its filter of kinds.
+		All store.DriftCounts `json:"all" doc:"Every disagreement, whatever the filters: how many, on how many devices, and by kind."`
+	}
+	huma.Register(api, op("listDrift", http.MethodGet, "/drift", viewer, "Every place where a record disagrees with what collection saw, device by device", "Devices"),
+		func(ctx context.Context, in *DriftInput) (*struct{ Body DriftPage }, error) {
+			q := s.store.Read()
+			items, total, err := s.store.ListDriftPage(ctx, q, store.DriftFilter{Kind: in.Kind, RoomID: in.Room, Limit: in.Limit, Offset: in.Offset})
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			all, err := s.store.CountDrift(ctx, q)
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			return &struct{ Body DriftPage }{Body: DriftPage{Items: items, Total: total, All: *all}}, nil
 		})
 
 	type CollectInput struct {

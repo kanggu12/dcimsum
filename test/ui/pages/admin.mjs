@@ -146,7 +146,9 @@ function drift() {
     { device_id: sw.id, device_name: sw.name, kind: "cable", field: "Ethernet3", recorded: "gpu010 eth0", observed: "gpu014 eth0", since: ago(20) },
     { device_id: sw.id, device_name: sw.name, kind: "neighbor", field: "Ethernet40", recorded: "", observed: "cn077 eth1", since: ago(20) },
   ];
-  return { items, total: items.length };
+  // The cable page asks for the cable kind only, and the server filters.
+  const cables = items.filter((x) => x.kind === "cable");
+  return { items: cables, total: 1, all: { items: items.length, devices: 1, kinds: { identity: 0, hostname: 0, address: 0, cable: 1, neighbor: 1 } } };
 }
 const json = (body) => (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
 

@@ -1,7 +1,7 @@
 // Drift: every place where what people recorded and what collection saw disagree, by device.
 // Each line is the recorded value beside the one found; the filters (kind, room) live in the
 // address bar, so a filtered list can be sent as a link.
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronRight, X } from "lucide-react";
 import { Fragment, useEffect, useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -34,41 +34,45 @@ export default function Drift(_: { me: S["Me"] }) {
     setParams(next, { replace: true });
   };
 
-  const drift = useQuery({ queryKey: ["drift"], queryFn: () => call(api.GET("/drift")) });
-  // The devices that have drift, for their place and status: one request for all of them.
+  // The server filters and pages by device, in the order of the device names: the page read every
+  // difference and a device list cut at 5000 to filter by room, which missed whole rooms.
+  const query = { kind: kind || undefined, room: room || undefined, limit: PAGE, offset };
+  const drift = useQuery({
+    queryKey: ["drift", query],
+    queryFn: () => call(api.GET("/drift", { params: { query } })),
+    placeholderData: keepPreviousData,
+  });
+  // The devices of the page, for their place and status.
+  const ids = useMemo(() => [...new Set((drift.data?.items ?? []).map((x) => x.device_id))], [drift.data]);
   const devices = useQuery({
-    queryKey: ["devices", { drift: true, limit: 5000 }],
-    queryFn: () => call(api.GET("/devices", { params: { query: { drift: true, limit: 5000 } } })),
+    queryKey: ["devices", { id: ids }],
+    queryFn: () => call(api.GET("/devices", { params: { query: { id: ids, limit: PAGE } } })),
+    enabled: ids.length > 0,
+    placeholderData: keepPreviousData,
   });
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
   const overview = useQuery({ queryKey: ["overview"], queryFn: () => call(api.GET("/overview")) });
 
   const byID = useMemo(() => new Map((devices.data?.items ?? []).map((d) => [d.id, d])), [devices.data]);
-  const all = drift.data?.items ?? [];
-  const shown = all.filter((x) => (!kind || x.kind === kind) && (!room || byID.get(x.device_id)?.room_id === room));
-  // Grouped by device, in the order the server gives (by device id), named by device name.
-  const groups = useMemo(() => {
+  // Grouped by device, in the order the server gives.
+  const page = useMemo(() => {
     const m = new Map<number, S["DriftItem"][]>();
-    for (const x of shown) {
+    for (const x of drift.data?.items ?? []) {
       const g = m.get(x.device_id);
       if (g) g.push(x);
       else m.set(x.device_id, [x]);
     }
-    return [...m.entries()].sort((a, b) => (a[1][0]?.device_name ?? "").localeCompare(b[1][0]?.device_name ?? "", undefined, { numeric: true }));
-  }, [shown]);
-  const page = groups.slice(offset, offset + PAGE);
+    return [...m.entries()];
+  }, [drift.data]);
+  const total = drift.data?.total ?? 0;
   // An offset past the end (the last drift on a page cleared) goes to the last page.
-  const past = drift.data && devices.data ? pastEnd(offset, PAGE, groups.length) : null;
+  const past = drift.data ? pastEnd(offset, PAGE, total) : null;
   useEffect(() => {
     if (past !== null) update({ offset: past });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [past]);
   const filtered = !!(kind || room);
-  const counts = useMemo(() => {
-    const c: Record<string, number> = {};
-    for (const x of all) c[x.kind] = (c[x.kind] ?? 0) + 1;
-    return c;
-  }, [all]);
+  const counts = drift.data?.all.kinds ?? {};
 
   const roomOptions = [
     { value: 0, label: t("devices.any_room") },
@@ -80,7 +84,7 @@ export default function Drift(_: { me: S["Me"] }) {
     <>
       <PageHead
         title={t("drift.title")}
-        facts={drift.data && <span>{t("drift.count", { n: all.length, devices: new Set(all.map((x) => x.device_id)).size })}</span>}
+        facts={drift.data && <span>{t("drift.count", { n: drift.data.all.items, devices: drift.data.all.devices })}</span>}
       />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="w-[230px]">
@@ -109,7 +113,7 @@ export default function Drift(_: { me: S["Me"] }) {
         <ErrorNote error={drift.error || devices.error} retry={() => (drift.refetch(), devices.refetch())} />
       ) : (
         <div className="panel overflow-hidden">
-          {drift.data && groups.length === 0 ? (
+          {drift.data && page.length === 0 ? (
             <Empty
               title={
                 filtered ? (
@@ -202,9 +206,9 @@ export default function Drift(_: { me: S["Me"] }) {
               </table>
             </div>
           )}
-          {groups.length > PAGE && (
+          {total > PAGE && (
             <div className="flex justify-end border-t border-line px-3 py-2">
-              <Pager offset={offset} limit={PAGE} total={groups.length} onChange={(o) => update({ offset: o })} />
+              <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o })} />
             </div>
           )}
         </div>

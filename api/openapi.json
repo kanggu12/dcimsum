@@ -1559,6 +1559,32 @@
         ],
         "type": "object"
       },
+      "DriftCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kinds": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "items",
+          "devices",
+          "kinds"
+        ],
+        "type": "object"
+      },
       "DriftItem": {
         "additionalProperties": false,
         "properties": {
@@ -1601,6 +1627,32 @@
           "observed",
           "since",
           "device_name"
+        ],
+        "type": "object"
+      },
+      "DriftPage": {
+        "additionalProperties": false,
+        "properties": {
+          "all": {
+            "$ref": "#/components/schemas/DriftCounts",
+            "description": "Every disagreement, whatever the filters: how many, on how many devices, and by kind."
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DriftItem"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "How many devices have a disagreement that matches.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "all"
         ],
         "type": "object"
       },
@@ -3526,26 +3578,6 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/DeviceRole"
-            },
-            "type": "array"
-          },
-          "total": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total"
-        ],
-        "type": "object"
-      },
-      "PageDriftItem": {
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/DriftItem"
             },
             "type": "array"
           },
@@ -8119,12 +8151,65 @@
       "get": {
         "description": "Needs the viewer role.",
         "operationId": "listDrift",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "enum": [
+                "",
+                "identity",
+                "hostname",
+                "address",
+                "cable",
+                "neighbor"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Devices on a page, with all their disagreements that match. 0 is every device.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "Devices on a page, with all their disagreements that match. 0 is every device.",
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Devices to skip.",
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "description": "Devices to skip.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PageDriftItem"
+                  "$ref": "#/components/schemas/DriftPage"
                 }
               }
             },
@@ -8149,7 +8234,7 @@
             "token": []
           }
         ],
-        "summary": "Every place where a record disagrees with what collection saw",
+        "summary": "Every place where a record disagrees with what collection saw, device by device",
         "tags": [
           "Devices"
         ]

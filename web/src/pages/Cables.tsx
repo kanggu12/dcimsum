@@ -80,13 +80,14 @@ export default function Cables({ me }: { me: S["Me"] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [past]);
   // What LLDP saw differently at a recorded cable's port, by device and port.
-  const drift = useQuery({ queryKey: ["drift"], queryFn: () => call(api.GET("/drift")) });
+  // Only the cable kind, filtered on the server: every difference was megabytes on a large site.
+  const drift = useQuery({ queryKey: ["drift", { kind: "cable" }], queryFn: () => call(api.GET("/drift", { params: { query: { kind: "cable" } } })) });
   const differs = useMemo(() => {
     const m = new Map<string, string>();
-    for (const d of drift.data?.items ?? []) if (d.kind === "cable") m.set(`${d.device_id}|${d.field}`, d.observed);
+    for (const d of drift.data?.items ?? []) m.set(`${d.device_id}|${d.field}`, d.observed);
     return m;
   }, [drift.data]);
-  const driftCount = useMemo(() => (drift.data?.items ?? []).filter((d) => d.kind === "cable").length, [drift.data]);
+  const driftCount = drift.data?.items.length ?? 0;
 
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
