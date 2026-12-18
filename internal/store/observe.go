@@ -7,8 +7,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"io"
+	"math"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/kanggu12/dcimsum/internal/drift"
@@ -339,6 +341,12 @@ func sanitize(v any) any {
 			return t
 		}
 		return strings.ToValidUTF8(t, "\uFFFD")
+	case float64:
+		// No JSON can hold these, and one of them would cost everything else the run read.
+		if math.IsNaN(t) || math.IsInf(t, 0) {
+			return nil
+		}
+		return t
 	case []any:
 		for i := range t {
 			t[i] = sanitize(t[i])
@@ -721,6 +729,17 @@ func (s *Store) Prune(ctx context.Context, tx *sql.Tx, changesBefore, runsBefore
 		}
 	}
 	return nil
+}
+
+// LastActivity is when something was last stored in the histories: the end of a run or an entry
+// of the audit log. It is zero when there is neither.
+func (s *Store) LastActivity(ctx context.Context) (time.Time, error) {
+	var at int64
+	err := s.Read().QueryRowContext(ctx, "SELECT max(coalesce((SELECT max(finished_at) FROM runs), 0), coalesce((SELECT max(at) FROM audit), 0))").Scan(&at)
+	if err != nil || at == 0 {
+		return time.Time{}, err
+	}
+	return model.Millis(at).Time(), nil
 }
 
 // The pages a clean-up frees stay in the file for new history: a day's clean-up frees about a

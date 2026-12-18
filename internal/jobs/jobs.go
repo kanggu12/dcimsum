@@ -123,7 +123,7 @@ func (m *Manager) Start(ctx context.Context, spec Spec, fn func(ctx context.Cont
 			summary = map[string]string{"error": err.Error()}
 		}
 		// The end is written with a context of its own: the job's own may be canceled.
-		m.update(func(tx *sql.Tx) error { return m.store.FinishJob(context.Background(), tx, id, state, summary) })
+		m.settle(func(tx *sql.Tx) error { return m.store.FinishJob(context.Background(), tx, id, state, summary) })
 		m.publish(id)
 	}()
 	m.publish(id)
@@ -145,6 +145,24 @@ func run(ctx context.Context, j *Job, fn func(ctx context.Context, j *Job) (any,
 func (m *Manager) update(fn func(tx *sql.Tx) error) {
 	if err := m.store.Write(context.Background(), fn); err != nil {
 		m.log.Error("writing a job's state", "error", err)
+	}
+}
+
+// settle is update for what has to be written: it tries again until it is, or the server stops
+// (the next start marks the job interrupted). A job whose end met a full disk showed as running
+// for good, and could not be canceled either.
+func (m *Manager) settle(fn func(tx *sql.Tx) error) {
+	for wait := time.Second; ; wait = min(2*wait, 30*time.Second) {
+		err := m.store.Write(context.Background(), fn)
+		if err == nil {
+			return
+		}
+		m.log.Error("writing a job's end", "error", err, "again_in", wait)
+		select {
+		case <-m.base.Done():
+			return
+		case <-time.After(wait):
+		}
 	}
 }
 

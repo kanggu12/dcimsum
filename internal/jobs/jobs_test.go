@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"database/sql"
 	"io"
 	"log/slog"
 	"path/filepath"
@@ -55,4 +56,43 @@ func TestStartWhileShuttingDown(t *testing.T) {
 			t.Fatalf("%d jobs ran after Shutdown returned", n)
 		}
 	}
+}
+
+// A job whose end cannot be written (the disk was full) is ended when it can be, and not left
+// running for good.
+func TestEndIsWrittenLater(t *testing.T) {
+	ctx := context.Background()
+	s, err := store.Open(ctx, filepath.Join(t.TempDir(), "dcimsum.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	m, err := New(ctx, s, events.New(), slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Shutdown(ctx)
+	do := func(q string) {
+		t.Helper()
+		if err := s.Write(ctx, func(tx *sql.Tx) error { _, err := tx.Exec(q); return err }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	do("CREATE TRIGGER no_end BEFORE UPDATE ON jobs WHEN NEW.state = 'done' BEGIN SELECT RAISE(ABORT, 'no room'); END")
+	id, err := m.Start(ctx, Spec{Kind: "test"}, func(context.Context, *Job) (any, error) { return nil, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if j, err := s.GetJob(ctx, s.Read(), id); err != nil || j.State != "running" {
+		t.Fatalf("%+v %v", j, err)
+	}
+	do("DROP TRIGGER no_end")
+	for range 50 {
+		if j, err := s.GetJob(ctx, s.Read(), id); err == nil && j.State == "done" {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatal("the job still shows as running")
 }

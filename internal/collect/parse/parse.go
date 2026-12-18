@@ -10,6 +10,7 @@ package parse
 
 import (
 	"bytes"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -224,10 +225,11 @@ func atoi(s string) int64 {
 	return n
 }
 
-// atof reads a number, 0 when it is not one.
+// atof reads a number, 0 when it is not one. "nan" and "inf" are not: Go reads them as numbers,
+// and no JSON can hold them.
 func atof(s string) float64 {
 	f, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
-	if err != nil {
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 		return 0
 	}
 	return f
@@ -244,8 +246,8 @@ func isInt(s string) bool {
 
 // isNum tells whether text is a number.
 func isNum(s string) bool {
-	_, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
-	return err == nil
+	f, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	return err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
 }
 
 // table is the rows of a table fact, as the store keeps them: a list of objects.

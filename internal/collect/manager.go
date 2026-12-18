@@ -93,6 +93,8 @@ type Manager struct {
 
 	sshLimit *limiter
 	bmcLimit *limiter
+	// left are the ends of runs that could not be written, kept for closeLeft.
+	left []func(tx *sql.Tx) error
 	// tick is how often the schedule is looked at; now is the clock. Tests change both.
 	tick time.Duration
 	now  func() time.Time
@@ -158,6 +160,7 @@ func (m *Manager) Start(ctx context.Context) {
 		t := time.NewTicker(m.tick)
 		defer t.Stop()
 		for {
+			m.closeLeft(ctx)
 			m.schedule(ctx)
 			select {
 			case <-ctx.Done():
@@ -193,10 +196,14 @@ func (m *Manager) minutes(key string, def int) time.Duration {
 	return time.Duration(max(m.setting(key, def), 1)) * time.Minute
 }
 
+// maxInterval is the longest time between runs, in minutes: a week, as the API takes it. A
+// number past what a Duration holds came out negative, and collected every minute.
+const maxInterval = 7 * 24 * 60
+
 // sshInterval is a device's time between SSH runs.
 func (m *Manager) sshInterval(d *model.Device) time.Duration {
 	if d.CollectIntervalMin != nil && *d.CollectIntervalMin > 0 {
-		return time.Duration(*d.CollectIntervalMin) * time.Minute
+		return time.Duration(min(*d.CollectIntervalMin, maxInterval)) * time.Minute
 	}
 	return m.minutes(SettingSSHInterval, DefaultSSHInterval)
 }
@@ -240,9 +247,17 @@ func (m *Manager) due(k runKey, lastStored *model.Millis, interval time.Duration
 	if _, busy := m.running[k]; busy {
 		return false
 	}
-	last := m.started[k]
-	if lastStored != nil && lastStored.Time().After(last) {
-		last = lastStored.Time()
+	// A time still to come is from before the clock was set back, and says nothing about when the
+	// last run was: waiting for it, a server whose clock had been a month ahead collected nothing
+	// for that month.
+	var last time.Time
+	if at := m.started[k]; !at.After(now) {
+		last = at
+	}
+	if lastStored != nil {
+		if at := lastStored.Time(); at.After(last) && !at.After(now) {
+			last = at
+		}
 	}
 	return last.IsZero() || now.Sub(last) >= interval
 }
@@ -267,7 +282,8 @@ func (m *Manager) fullDue(d *model.Device, now time.Time) bool {
 		last = now.Add(-time.Duration(h.Sum64() % uint64(interval)))
 		m.lastFull[d.ID] = last
 	}
-	return now.Sub(last) >= interval
+	// As in due: a time still to come is from before the clock was set back.
+	return last.After(now) || now.Sub(last) >= interval
 }
 
 // launch starts a scheduled run in the background.
@@ -543,7 +559,8 @@ func (m *Manager) startRun(ctx context.Context, device int64, source string, job
 
 // finish stores a run's end, notes the credentials as used when the run signed in, and tells
 // the pages. It is written even when the run's context was canceled: a run is never left open.
-func (m *Manager) finish(ctx context.Context, runID, device int64, source string, obs *store.Observation, outcome string, err error, start time.Time, used []int64) {
+// It returns the outcome as stored: a run whose reading could not be kept has failed.
+func (m *Manager) finish(ctx context.Context, runID, device int64, source string, obs *store.Observation, outcome string, err error, start time.Time, used []int64) string {
 	ctx = context.WithoutCancel(ctx)
 	class, detail := "", ""
 	if err != nil {
@@ -562,9 +579,39 @@ func (m *Manager) finish(ctx context.Context, runID, device int64, source string
 	})
 	if werr != nil {
 		m.log.Error("storing a run", "device", device, "source", source, "error", werr)
+		// What was read is lost, and the run says so. It is closed without it now, or when the
+		// disk has room again: left open, it showed as going on until the server was restarted.
+		outcome = OutcomeFailed
+		ms := time.Since(start).Milliseconds()
+		end := func(tx *sql.Tx) error {
+			return m.store.FinishRun(ctx, tx, runID, device, source, nil, OutcomeFailed, Internal, "what was read could not be stored: "+werr.Error(), ms)
+		}
+		if err := m.store.Write(ctx, end); err != nil {
+			m.mu.Lock()
+			m.left = append(m.left, end)
+			m.mu.Unlock()
+		}
 	}
 	if m.events != nil {
 		m.events.Changed("device", device)
+	}
+	return outcome
+}
+
+// closeLeft closes the runs whose end could not be written when they ended.
+func (m *Manager) closeLeft(ctx context.Context) {
+	m.mu.Lock()
+	left := m.left
+	m.left = nil
+	m.mu.Unlock()
+	for i, end := range left {
+		if ctx.Err() != nil || m.store.Write(ctx, end) != nil {
+			// Still no room: this one and those after it wait for the next time.
+			m.mu.Lock()
+			m.left = append(m.left, left[i:]...)
+			m.mu.Unlock()
+			return
+		}
 	}
 }
 
@@ -599,8 +646,7 @@ func (m *Manager) runSSH(ctx context.Context, d *model.Device, jobID *int64, man
 		rerr = Errorf(Unsupported, "this server cannot collect over SSH")
 	}
 	if rerr != nil {
-		m.finish(ctx, runID, d.ID, SourceSSH, nil, OutcomeFailed, rerr, start, nil)
-		return OutcomeFailed
+		return m.finish(ctx, runID, d.ID, SourceSSH, nil, OutcomeFailed, rerr, start, nil)
 	}
 	rctx, cancel := m.budget(ctx)
 	var res *Result
@@ -616,8 +662,7 @@ func (m *Manager) runSSH(ctx context.Context, d *model.Device, jobID *int64, man
 		used = append([]int64{t.credential}, t.hopCredentials...)
 	}
 	m.countAuth(d.ID, cerr, signedIn, t.credential, t.hopCredentials)
-	m.finish(ctx, runID, d.ID, SourceSSH, obs, outcome, cerr, start, used)
-	return outcome
+	return m.finish(ctx, runID, d.ID, SourceSSH, obs, outcome, cerr, start, used)
 }
 
 // runBMC reads a device's BMC. With bmc_protocol auto the reader says which protocol answered,
@@ -664,8 +709,7 @@ func (m *Manager) runBMC(ctx context.Context, d *model.Device, full bool, jobID 
 		if source == "" && !open("redfish") {
 			return OutcomeFailed
 		}
-		m.finish(ctx, runID, d.ID, sourceOr(source), nil, OutcomeFailed, rerr, start, nil)
-		return OutcomeFailed
+		return m.finish(ctx, runID, d.ID, sourceOr(source), nil, OutcomeFailed, rerr, start, nil)
 	}
 	scope := Status
 	if full {
@@ -692,8 +736,7 @@ func (m *Manager) runBMC(ctx context.Context, d *model.Device, full bool, jobID 
 		used = append([]int64{t.credential}, t.hopCredentials...)
 	}
 	m.countAuth(d.ID, err, signedIn, t.credential, t.hopCredentials)
-	m.finish(ctx, runID, d.ID, source, obs, outcome, err, start, used)
-	return outcome
+	return m.finish(ctx, runID, d.ID, source, obs, outcome, err, start, used)
 }
 
 // guard calls a collector and turns a panic in it (a parser meeting output it did not expect)
@@ -717,8 +760,7 @@ func (m *Manager) refuse(ctx context.Context, d *model.Device, source string, jo
 		m.log.Error("opening a run", "device", d.ID, "error", err)
 		return OutcomeFailed
 	}
-	m.finish(ctx, runID, d.ID, source, nil, OutcomeFailed, unconfirmed(d), start, nil)
-	return OutcomeFailed
+	return m.finish(ctx, runID, d.ID, source, nil, OutcomeFailed, unconfirmed(d), start, nil)
 }
 
 // sourceOr is a BMC run's source: what the reader said, or Redfish.

@@ -239,7 +239,13 @@ func num(v *float64) any {
 }
 
 // Round rounds to thousandths, which is finer than any BMC sensor reads.
-func Round(v float64) float64 { return math.Round(v*1000) / 1000 }
+// A number too large to be rounded so is left as it is: it would come out as infinite.
+func Round(v float64) float64 {
+	if math.Abs(v) > 1e15 {
+		return v
+	}
+	return math.Round(v*1000) / 1000
+}
 
 // Float is a pointer to v, for the optional numbers of a row.
 func Float(v float64) *float64 { return &v }
