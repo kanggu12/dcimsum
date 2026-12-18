@@ -20,7 +20,7 @@ export function Tabs({ items, label }: { items: Tab[]; label: string }) {
             end={i.end}
             className={({ isActive }) =>
               `relative flex h-9 items-center gap-1.5 px-0.5 whitespace-nowrap transition-colors duration-150 ${
-                isActive ? "text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:bg-[var(--ink)]" : "text-ink-2 hover:text-ink"
+                isActive ? "text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:bg-[var(--accent)]" : "text-ink-2 hover:text-ink"
               }`
             }
           >

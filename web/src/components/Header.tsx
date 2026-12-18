@@ -145,7 +145,7 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
 
   const link = ({ isActive }: { isActive: boolean }) =>
     `relative flex h-12 items-center px-0.5 transition-colors duration-150 ${
-      isActive ? "text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[var(--ink)]" : "text-ink-2 hover:text-ink"
+      isActive ? "text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[var(--accent)]" : "text-ink-2 hover:text-ink"
     }`;
   // A button of the bar is as tall as the bar: its wash, when lit, meets the bar's edges.
   const barButton = (open: boolean) => `flex h-12 flex-none items-center transition-colors duration-150 hover:bg-[var(--hover)] ${open ? "bg-[var(--hover)] text-ink" : ""}`;

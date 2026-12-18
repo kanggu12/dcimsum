@@ -1,5 +1,9 @@
 /* dcimsum's look. Surfaces are neutral; colour means something (status, the main action,
-   selection). Floating layers are frosted glass; what is read is opaque. Corners are 2px. */
+   selection). Floating layers are frosted glass; what is read is opaque. Corners are 2px.
+   Its own colour is phosphor, the green of a lit terminal and of the logo's lit unit: the main
+   action, what is picked, where one is, and the line along the top of the window. The desk is
+   a raised floor, its tiles faint and fading downwards; status dots are lit like the LEDs on a
+   device's front. */
 @import "tailwindcss";
 @import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 @import "@fontsource/jetbrains-mono/400.css";
@@ -9,7 +13,8 @@
 /* The theme follows the system unless the user chose one; data-theme on <html> says which. */
 :root {
   color-scheme: light;
-  --desk: #f4f4f4;
+  --desk: #f1f1f1;
+  --desk-top: #fafafa;
   --panel: #ffffff;
   --panel-2: #fafafa;
   --line: #e5e5e5;
@@ -21,19 +26,22 @@
   --field-shade: rgb(0 0 0 / 0.04);
   --hover: rgb(0 0 0 / 0.04);
   --press: rgb(0 0 0 / 0.08);
-  --primary: #171717;
+  /* Phosphor: the main action is lit, its white text at 5:1. */
+  --primary: oklch(0.5 0.115 165);
   --on-primary: #ffffff;
-  --primary-hover: #2e2e2e;
-  --accent: oklch(0.55 0.19 255);
-  --accent-soft: oklch(0.55 0.19 255 / 0.1);
-  --ring: oklch(0.55 0.19 255 / 0.28);
+  --primary-hover: oklch(0.45 0.11 165);
+  --accent: oklch(0.52 0.12 165);
+  --accent-soft: oklch(0.6 0.13 165 / 0.12);
+  --ring: oklch(0.6 0.13 165 / 0.3);
+  --phosphor: oklch(0.66 0.15 162);
   --glass: rgb(255 255 255 / 0.66);
   --glass-strong: rgb(255 255 255 / 0.86);
   --glass-edge: rgb(255 255 255 / 0.7);
+  --panel-edge: rgb(255 255 255 / 0.9);
   --glass-line: rgb(0 0 0 / 0.08);
   --shadow: 0 1px 0 rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.08);
   --ground: 0 1px 0 rgb(0 0 0 / 0.05);
-  --dot: rgb(0 0 0 / 0.07);
+  --tile: rgb(0 0 0 / 0.045);
   --scrim: rgb(0 0 0 / 0.32);
   /* Status, weighed the same in OKLCH: text tones and dot/bar tones. */
   --ok: oklch(0.52 0.14 150);
@@ -47,11 +55,15 @@
   --teal: oklch(0.5 0.1 215);
   --teal-dot: oklch(0.58 0.12 215);
   --off-dot: oklch(0.72 0 0);
+  /* A lit LED: a soft glow of its own colour around it. */
+  --lit: 0 0 5px 0.5px;
+  --lit-fade: 55%;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --desk: #161719;
+  --desk: #141517;
+  --desk-top: #1a1b1e;
   --panel: #1e1f22;
   --panel-2: #222326;
   --line: #2e2f33;
@@ -63,19 +75,22 @@
   --field-shade: rgb(0 0 0 / 0.25);
   --hover: rgb(255 255 255 / 0.05);
   --press: rgb(255 255 255 / 0.09);
-  --primary: #ededed;
-  --on-primary: #161719;
-  --primary-hover: #ffffff;
-  --accent: oklch(0.7 0.15 255);
-  --accent-soft: oklch(0.7 0.15 255 / 0.16);
-  --ring: oklch(0.7 0.15 255 / 0.35);
+  /* On the dark desk phosphor glows: bright, with dark text on it. */
+  --primary: oklch(0.82 0.15 163);
+  --on-primary: #0d1612;
+  --primary-hover: oklch(0.87 0.14 163);
+  --accent: oklch(0.8 0.14 163);
+  --accent-soft: oklch(0.8 0.14 163 / 0.14);
+  --ring: oklch(0.8 0.14 163 / 0.32);
+  --phosphor: oklch(0.8 0.15 162);
   --glass: rgb(30 31 34 / 0.62);
   --glass-strong: rgb(30 31 34 / 0.86);
   --glass-edge: rgb(255 255 255 / 0.08);
+  --panel-edge: rgb(255 255 255 / 0.035);
   --glass-line: rgb(255 255 255 / 0.08);
   --shadow: 0 1px 0 rgb(0 0 0 / 0.3), 0 10px 30px rgb(0 0 0 / 0.45);
   --ground: 0 1px 0 rgb(0 0 0 / 0.35);
-  --dot: rgb(255 255 255 / 0.06);
+  --tile: rgb(255 255 255 / 0.04);
   /* Dark enough that what waits behind a dialog or menu reads as waiting: .55 did not. */
   --scrim: rgb(0 0 0 / 0.6);
   /* On a dark desk colours are lighter, not dimmer. */
@@ -90,6 +105,8 @@
   --teal: oklch(0.78 0.1 215);
   --teal-dot: oklch(0.7 0.11 215);
   --off-dot: oklch(0.55 0 0);
+  --lit: 0 0 7px 1px;
+  --lit-fade: 40%;
 }
 
 @theme inline {
@@ -129,7 +146,8 @@
   html {
     font-family: var(--font-sans);
     color: var(--ink);
-    background: var(--desk);
+    background: linear-gradient(to bottom, var(--desk-top), var(--desk) 480px) var(--desk);
+    background-attachment: fixed;
     -webkit-font-smoothing: antialiased;
     font-feature-settings: "tnum" 1;
   }
@@ -146,16 +164,30 @@
     word-break: keep-all;
     overflow-wrap: break-word;
   }
-  /* The desk: a faint dot grid that fades downwards, fixed, so frosted layers have something to
-     blur and the page is not a flat grey. */
+  /* The desk: a raised floor, its tiles faint and fading downwards, fixed, so frosted layers
+     have something to blur and the page is not a flat grey. */
   body::before {
     content: "";
     position: fixed;
     inset: 0;
     z-index: -1;
-    background-image: radial-gradient(var(--dot) 1px, transparent 1.2px);
-    background-size: 22px 22px;
-    mask-image: linear-gradient(to bottom, black, transparent 70%);
+    background-image:
+      linear-gradient(var(--tile) 1px, transparent 1px),
+      linear-gradient(90deg, var(--tile) 1px, transparent 1px);
+    background-size: 48px 48px;
+    background-position: -1px -1px;
+    mask-image: linear-gradient(to bottom, black, transparent 75%);
+    pointer-events: none;
+  }
+  /* The lit line along the top of the window: dcimsum's colour, once, where it marks nothing
+     else. */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    height: 2px;
+    z-index: 70;
+    background: var(--phosphor);
     pointer-events: none;
   }
   ::selection {
@@ -170,7 +202,8 @@
   .mono {
     font-family: var(--font-mono);
     font-size: 12.5px;
-    font-feature-settings: "zero" 0;
+    /* A slashed zero: in serials and addresses 0 and O are not the same. */
+    font-feature-settings: "zero" 1;
   }
   h1 {
     font-size: 20px;
@@ -200,7 +233,9 @@
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: 2px;
-    box-shadow: var(--ground);
+    box-shadow:
+      inset 0 1px 0 var(--panel-edge),
+      var(--ground);
   }
   /* Floating layer: frosted glass with a light top edge. */
   /* The prefixed backdrop-filter comes first: the build's minifier keeps only the last of the
@@ -433,6 +468,19 @@
     background: var(--on-primary);
   }
 
+  /* A figure read off the room, as an instrument shows it: the mono face, a slashed zero. */
+  .readout {
+    font-family: var(--font-mono);
+    font-weight: 500;
+    letter-spacing: -0.04em;
+    font-feature-settings: "zero" 1;
+  }
+  /* A share of rack space drawn as units: the bar notched every 4 px, a unit's edge each. */
+  .units {
+    -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 4px);
+    mask-image: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 4px);
+  }
+
   /* A status dot, the device's front-panel LED. */
   .dot {
     display: inline-block;
@@ -444,15 +492,15 @@
   }
   .dot-ok {
     background: var(--ok-dot);
-    box-shadow: 0 0 0 2px color-mix(in oklab, var(--ok-dot), transparent 80%);
+    box-shadow: var(--lit) color-mix(in oklab, var(--ok-dot), transparent var(--lit-fade));
   }
   .dot-warn {
     background: var(--warn-dot);
-    box-shadow: 0 0 0 2px color-mix(in oklab, var(--warn-dot), transparent 80%);
+    box-shadow: var(--lit) color-mix(in oklab, var(--warn-dot), transparent var(--lit-fade));
   }
   .dot-bad {
     background: var(--bad-dot);
-    box-shadow: 0 0 0 2px color-mix(in oklab, var(--bad-dot), transparent 80%);
+    box-shadow: var(--lit) color-mix(in oklab, var(--bad-dot), transparent var(--lit-fade));
   }
   .dot-info {
     background: var(--info-dot);
@@ -467,9 +515,11 @@
      vision; for colour-blind eyes the shapes and the words beside them carry the rest. */
   .led-active {
     background: var(--ok-dot);
+    box-shadow: var(--lit) color-mix(in oklab, var(--ok-dot), transparent var(--lit-fade));
   }
   .led-staged {
     background: var(--teal-dot);
+    box-shadow: var(--lit) color-mix(in oklab, var(--teal-dot), transparent var(--lit-fade));
   }
   .led-planned {
     background: transparent;
@@ -490,6 +540,7 @@
     border-radius: 1px;
     transform: rotate(45deg);
     background: var(--bad-dot);
+    box-shadow: var(--lit) color-mix(in oklab, var(--bad-dot), transparent var(--lit-fade));
   }
 
   /* Tables: dense rows, a hairline between them, the header stuck to the top of the pane. */

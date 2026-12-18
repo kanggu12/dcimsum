@@ -119,7 +119,7 @@ function Steps({ at }: { at: (typeof steps)[number] }) {
         <li key={s} className={`flex min-w-0 items-center gap-2 ${i < steps.length - 1 ? "flex-auto" : "flex-none"}`}>
           <span
             className={`grid h-5 w-5 flex-none place-items-center rounded-full border text-xs ${
-              i < n ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--panel)]" : i === n ? "border-[var(--ink)] text-ink" : "border-line-2 text-ink-3"
+              i < n ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]" : i === n ? "border-[var(--accent)] text-ink" : "border-line-2 text-ink-3"
             }`}
           >
             {i < n ? <Check size={12} /> : i + 1}
@@ -382,11 +382,11 @@ function StartStep({ example, onEmpty }: { example: boolean; onEmpty: () => void
       aria-checked={start === value}
       onClick={() => setStart(value)}
       className={`flex items-start gap-3 rounded-xs border px-4 py-3 text-left transition-colors duration-150 ${
-        start === value ? "border-[var(--ink)] bg-[var(--panel-2)]" : "border-line-2 hover:border-[var(--ink-3)]"
+        start === value ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-line-2 hover:border-[var(--ink-3)]"
       }`}
     >
-      <span className={`mt-0.5 grid h-4 w-4 flex-none place-items-center rounded-full border ${start === value ? "border-[var(--ink)]" : "border-line-2"}`}>
-        {start === value && <span className="h-2 w-2 rounded-full bg-[var(--ink)]" />}
+      <span className={`mt-0.5 grid h-4 w-4 flex-none place-items-center rounded-full border ${start === value ? "border-[var(--accent)]" : "border-line-2"}`}>
+        {start === value && <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />}
       </span>
       <span>
         <span className="block font-semibold">{title}</span>

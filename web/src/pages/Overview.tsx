@@ -218,6 +218,7 @@ export function Overview({ me }: { me: S["Me"] }) {
                 bar and "0 of 0 units". */}
             {d.units_total > 0 && (
               <Segments
+                units
                 total={d.units_total}
                 parts={[{ key: "used", value: d.units_used, label: t("overview.units", { used: d.units_used, total: d.units_total }), className: "bg-[var(--ink-2)]" }]}
               />
@@ -326,7 +327,7 @@ function Part({ title, to, children }: { title: string; to?: string; children: R
 function Fill({ used, total }: { used: number; total: number }) {
   const pct = total ? Math.round((100 * used) / total) : 0;
   return (
-    <span data-drawing className="block h-1 w-full overflow-hidden rounded-xs bg-[var(--hover)]" aria-hidden="true">
+    <span data-drawing className="units block h-1.5 w-full overflow-hidden bg-[var(--hover)]" aria-hidden="true">
       <span className={`block h-full origin-left [animation:grow_500ms_ease-out] ${pct >= 90 ? "bg-[var(--warn-dot)]" : "bg-[var(--ink-2)]"}`} style={{ width: `${pct}%` }} />
     </span>
   );
@@ -340,7 +341,7 @@ function Tile({ title, figure, to, children, className = "" }: { title: string; 
         <h2 className="text-[13px] font-medium">{title}</h2>
         <ChevronRight size={14} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
       </Link>
-      <div className="mt-1 mb-3 text-[28px] leading-[34px] font-semibold tracking-tight tabular-nums">{figure}</div>
+      <div className="readout mt-1 mb-3 text-[28px] leading-[34px]">{figure}</div>
       {children}
     </section>
   );
@@ -348,10 +349,11 @@ function Tile({ title, figure, to, children, className = "" }: { title: string; 
 
 // Segments is one whole split into parts: a thin bar, a 2px gap between parts, and each part's
 // name and count on hover. The legend beside it names the parts in words.
-function Segments({ parts, total }: { parts: { key: string; value: number; label: string; className: string }[]; total: number }) {
+// units draws the bar as a rack's units, one notch each, for a share of rack space.
+function Segments({ parts, total, units }: { parts: { key: string; value: number; label: string; className: string }[]; total: number; units?: boolean }) {
   const shown = parts.filter((p) => p.value > 0);
   return (
-    <div className="flex h-2 w-full gap-[2px] overflow-hidden rounded-xs bg-[var(--hover)]" role="img" aria-label={shown.map((p) => `${p.label} ${p.value}`).join(", ")}>
+    <div className={`flex h-2 w-full gap-[2px] overflow-hidden bg-[var(--hover)] ${units ? "units" : "rounded-xs"}`} role="img" aria-label={shown.map((p) => `${p.label} ${p.value}`).join(", ")}>
       {shown.map((p) => (
         <div
           key={p.key}

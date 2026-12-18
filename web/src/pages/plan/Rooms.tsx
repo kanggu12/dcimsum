@@ -167,7 +167,7 @@ function RoomCard({ room, racks, floor, onEdit }: { room: S["Room"]; racks: S["R
             <span className="flex-1">{t("plan.racks.count", { n: racks.length })}</span>
             <span className="mono">{total ? `${used} / ${total} U` : ""}</span>
           </div>
-          <div className="flex h-1.5 w-full overflow-hidden rounded-xs bg-[var(--hover)]" role="img" aria-label={t("plan.units.share", { pct })}>
+          <div className="units flex h-1.5 w-full overflow-hidden bg-[var(--hover)]" role="img" aria-label={t("plan.units.share", { pct })}>
             <div className={`h-full origin-left [animation:grow_500ms_ease-out] ${pct >= 90 ? "bg-[var(--warn-dot)]" : "bg-[var(--ink-2)]"}`} style={{ width: `${pct}%` }} />
           </div>
         </div>
