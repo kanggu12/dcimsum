@@ -689,6 +689,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             clashes={clashes}
             width={size.w}
             height={size.h}
+            top={narrow ? 160 : 76}
+            bottom={narrow ? (panelOpen ? Math.round(window.innerHeight * 0.52) : 72) : 104}
             cam={cam}
             setCam={setCam}
             onPick={(key) => setSelected(key ? new Set([key]) : new Set())}
@@ -731,7 +733,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               {(["2d", "3d"] as const).map((m) => (
                 <button
                   key={m}
-                  className={`btn btn-quiet w-10 px-0 ${mode === m ? "!bg-[var(--press)] text-ink" : "text-ink-2"}`}
+                  className={`btn btn-quiet ${mode === m ? "!bg-[var(--press)] text-ink" : "text-ink-2"}`}
                   aria-pressed={mode === m}
                   onClick={() => setMode(m)}
                   title={t(`plan.view.${m}_title`)}
@@ -741,7 +743,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               ))}
             </div>
           )}
-          {!editing && sep}
+          {/* On a phone the rest goes to a second line, so the first does not end in a separator. */}
+          {!editing && (narrow ? <div className="h-0 basis-full" /> : sep)}
           {!narrow && (
             <>
               <button

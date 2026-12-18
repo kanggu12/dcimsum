@@ -2,7 +2,8 @@
 // as graphite cabinets as tall as their units, their tops painted as the plan paints them, and
 // the room's walls, columns and units around them. Drawn with CSS 3D transforms, each face one
 // flat colour, so it needs no library and no WebGL. Dragging turns it, Shift-dragging moves it,
-// the wheel zooms; a rack is picked by clicking it, as on the drawing. Nothing is edited here.
+// the wheel or two fingers zoom; a rack is picked by clicking it, as on the drawing. Nothing is
+// edited here.
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
@@ -103,6 +104,8 @@ export function Plan3D({
   clashes,
   width,
   height,
+  top,
+  bottom,
   cam,
   setCam,
   onPick,
@@ -115,6 +118,10 @@ export function Plan3D({
   clashes: Set<string>;
   width: number;
   height: number;
+  // What the toolbar above and the legend, strip or a phone's panel below take of the frame: the
+  // room is shown in what is left between them.
+  top: number;
+  bottom: number;
   cam: Cam;
   setCam: (f: (c: Cam) => Cam) => void;
   onPick: (key: string | null) => void;
@@ -124,12 +131,16 @@ export function Plan3D({
   // A press: where it was, whether it has moved (a drag) and what it was on (a click picks that;
   // the pointer is captured, so what the release is on is the frame).
   const drag = useRef<{ x: number; y: number; moved: boolean; pan: boolean; id: number; key: string | null } | null>(null);
+  // Fingers on the view: two of them pinch to zoom.
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<number | null>(null);
 
   const W = room.width_mm;
   const D = room.depth_mm;
   const tile = room.tile_mm || 600;
   // Pixels per millimetre: the room's diagonal fills most of the view whichever way it is turned.
-  const k = (Math.min(width, height * 1.5) * 0.8 * cam.zoom) / Math.hypot(W, D);
+  const room_h = Math.max(120, height - top - bottom);
+  const k = (Math.min(width, room_h * 1.5) * 0.8 * cam.zoom) / Math.hypot(W, D);
   const step = tile * every(tile * k, 8) * k;
 
   // The wheel zooms the view, not the page: a listener that may prevent the page's scroll.
@@ -144,9 +155,13 @@ export function Plan3D({
     return () => el.removeEventListener("wheel", wheel);
   }, [setCam]);
 
-  // A name on a top reads upright from where the view stands: turned half round when the room is.
-  const yaw = ((cam.yaw % 360) + 360) % 360;
-  const flip = yaw > 90 && yaw < 270 ? "rotate(180deg)" : undefined;
+  // A name reads upright from where the view stands, whichever way its rack or unit is turned: it
+  // is turned back by the item's own turn, and half round when the view looks from the far side.
+  const upright = (rot: number) => {
+    const yaw = ((cam.yaw % 360) + 360) % 360;
+    const back = yaw > 90 && yaw < 270 ? 180 : 0;
+    return `rotate(${back - rot}deg)`;
+  };
 
   const solids: ReactNode[] = [];
   const flats: ReactNode[] = [];
@@ -190,7 +205,7 @@ export function Plan3D({
           }}
         >
           {fits && (
-            <span className="mono pointer-events-none" style={{ color: "var(--ink)", fontSize: 11, fontWeight: 500, transform: flip, whiteSpace: "nowrap" }}>
+            <span className="mono pointer-events-none" style={{ color: "var(--ink)", fontSize: 11, fontWeight: 500, transform: upright(p.rotation), whiteSpace: "nowrap" }}>
               {name}
             </span>
           )}
@@ -217,7 +232,7 @@ export function Plan3D({
           }}
         >
           {(o.label || o.kind !== "zone") && (
-            <span className={`px-1.5 py-0.5 text-ink-2 ${o.kind === "label" ? "text-[13px] font-semibold" : "text-[11px]"}`} style={{ transform: flip }}>
+            <span className={`px-1.5 py-0.5 text-ink-2 ${o.kind === "label" ? "text-[13px] font-semibold" : "text-[11px]"}`} style={{ transform: upright(p.rotation) }}>
               {o.kind === "zone" || o.kind === "label" ? o.label : label}
             </span>
           )}
@@ -236,15 +251,16 @@ export function Plan3D({
         d={d}
         h={h}
         rot={p.rotation}
-        // Walls and columns are the building: a darker grey than the units standing in the room.
-        top={plain ? "color-mix(in oklab, var(--ink) 34%, var(--panel))" : "var(--panel-2)"}
-        front={plain ? "color-mix(in oklab, var(--ink) 22%, var(--panel))" : "color-mix(in oklab, var(--ink) 9%, var(--panel))"}
-        back={plain ? "color-mix(in oklab, var(--ink) 22%, var(--panel))" : "color-mix(in oklab, var(--ink) 9%, var(--panel))"}
-        side={plain ? "color-mix(in oklab, var(--ink) 28%, var(--panel))" : "color-mix(in oklab, var(--ink) 14%, var(--panel))"}
-        edge="var(--line-2)"
+        // Walls and columns are the building, see-through so that they hide no rack behind them;
+        // the units standing in the room are solid.
+        top={plain ? "color-mix(in oklab, var(--ink) 30%, transparent)" : "var(--panel-2)"}
+        front={plain ? "color-mix(in oklab, var(--ink) 12%, transparent)" : "color-mix(in oklab, var(--ink) 9%, var(--panel))"}
+        back={plain ? "color-mix(in oklab, var(--ink) 12%, transparent)" : "color-mix(in oklab, var(--ink) 9%, var(--panel))"}
+        side={plain ? "color-mix(in oklab, var(--ink) 18%, transparent)" : "color-mix(in oklab, var(--ink) 14%, var(--panel))"}
+        edge={plain ? "color-mix(in oklab, var(--ink) 30%, transparent)" : "var(--line-2)"}
       >
         {!plain && w >= label.length * 6.4 + 8 && d >= 14 && (
-          <span className="pointer-events-none text-[11px] whitespace-nowrap text-ink-2" style={{ transform: flip }}>
+          <span className="pointer-events-none text-[11px] whitespace-nowrap text-ink-2" style={{ transform: upright(p.rotation) }}>
             {label}
           </span>
         )}
@@ -270,11 +286,28 @@ export function Plan3D({
       style={{ perspective: Math.max(width, height) * 2.4, cursor: "grab" }}
       onPointerDown={(e) => {
         if (e.button !== 0 && e.button !== 2) return;
+        touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touches.current.size === 2) {
+          // A second finger: the turn stops and the pinch begins.
+          const [a, b] = [...touches.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
+          pinch.current = Math.hypot(a.x - b.x, a.y - b.y);
+          drag.current = null;
+          return;
+        }
         const hit = (e.target as HTMLElement).closest?.(".p3-rack") as HTMLElement | null;
         drag.current = { x: e.clientX, y: e.clientY, moved: false, pan: e.shiftKey || e.button === 2, id: e.pointerId, key: hit?.dataset.key ?? null };
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
+        if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pinch.current && touches.current.size === 2) {
+          const [a, b] = [...touches.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
+          const dist = Math.hypot(a.x - b.x, a.y - b.y);
+          const f = dist / pinch.current;
+          pinch.current = dist;
+          setCam((c) => ({ ...c, zoom: Math.min(6, Math.max(0.3, c.zoom * f)) }));
+          return;
+        }
         const g = drag.current;
         if (!g || g.id !== e.pointerId) return;
         const dx = e.clientX - g.x;
@@ -287,8 +320,16 @@ export function Plan3D({
           g.pan ? { ...c, panX: c.panX + dx, panY: c.panY + dy } : { ...c, yaw: c.yaw + dx * 0.35, pitch: Math.min(72, Math.max(0, c.pitch - dy * 0.3)) },
         );
       }}
-      onPointerUp={end}
-      onPointerCancel={() => (drag.current = null)}
+      onPointerUp={(e) => {
+        touches.current.delete(e.pointerId);
+        if (touches.current.size < 2) pinch.current = null;
+        end(e);
+      }}
+      onPointerCancel={(e) => {
+        touches.current.delete(e.pointerId);
+        pinch.current = null;
+        drag.current = null;
+      }}
       onContextMenu={(e) => e.preventDefault()}
     >
       <style>{css}</style>
@@ -298,7 +339,7 @@ export function Plan3D({
         style={{
           position: "absolute",
           left: width / 2 + cam.panX - (W * k) / 2,
-          top: height / 2 + cam.panY - (D * k) / 2 + height * 0.06,
+          top: top + room_h / 2 + cam.panY - (D * k) / 2 + room_h * 0.06,
           width: W * k,
           height: D * k,
           transformStyle: "preserve-3d",
