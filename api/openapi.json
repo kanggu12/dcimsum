@@ -1563,6 +1563,38 @@
         ],
         "type": "object"
       },
+      "DriftAcceptInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DriftTake"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "DriftAcceptOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Device"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "DriftCounts": {
         "additionalProperties": false,
         "properties": {
@@ -1657,6 +1689,43 @@
           "items",
           "total",
           "all"
+        ],
+        "type": "object"
+      },
+      "DriftTake": {
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "fields": {
+            "items": {
+              "enum": [
+                "serial",
+                "manufacturer",
+                "model",
+                "hostname",
+                "host_ip"
+              ],
+              "type": "string"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "version": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "device_id",
+          "version",
+          "fields"
         ],
         "type": "object"
       },
@@ -8268,6 +8337,56 @@
           }
         ],
         "summary": "Every place where a record disagrees with what collection saw, device by device",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/drift/accept": {
+      "post": {
+        "description": "Needs the operator role. Each field named gets the value its disagreement shows. All the devices change or none. A device at another version than the one named is a version_conflict with it as it is now; a field that no longer disagrees is a conflict, and the page reads the drift again. A host address taken by someone who is not an admin waits for an admin to confirm it, as one typed in the device form does.",
+        "operationId": "acceptDrift",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DriftAcceptInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriftAcceptOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Take what collection saw into the record",
         "tags": [
           "Devices"
         ]
