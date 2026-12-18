@@ -102,6 +102,7 @@ export function Sheet({
   title,
   subtitle,
   onClose,
+  hold,
   footer,
   children,
   width = 520,
@@ -109,12 +110,21 @@ export function Sheet({
   title: ReactNode;
   subtitle?: ReactNode;
   onClose: () => void;
+  // hold is asked first when the sheet is closed by Escape, a click beside it or its close
+  // button: true keeps it open (a form with changes asks before it goes). Asked after it had
+  // glided out, the question would stand over nothing, and "Stay" would keep a sheet unseen.
+  hold?: () => boolean;
   footer?: ReactNode;
   children: ReactNode;
   width?: number;
 }) {
   const { t } = useT();
-  const [leaving, leave] = useLeave(onClose, 200);
+  const [leaving, glide] = useLeave(onClose, 200);
+  const holdRef = useRef(hold);
+  holdRef.current = hold;
+  const leave = useCallback(() => {
+    if (!holdRef.current?.()) glide();
+  }, [glide]);
   useEscape(leave);
   const panel = useRef<HTMLElement>(null);
   const onKeyDown = useFocusLayer(panel);

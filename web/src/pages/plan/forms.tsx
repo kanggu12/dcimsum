@@ -148,10 +148,14 @@ function FormSheet({
     () => dirty && !busy,
     (go, stay) => setLeaving({ go, stay }),
   );
-  const close = () => {
-    if (busy) return;
+  // hold keeps the form open while its save is on its way, and asks first when it has changes.
+  const hold = () => {
+    if (busy) return true;
     if (dirty) setLeaving({});
-    else onClose();
+    return dirty;
+  };
+  const close = () => {
+    if (!hold()) onClose();
   };
   // A problem of no field is said at the top; so are the fields the form has no place for.
   const general = err && !err.problem.fields?.length && err.code !== "version_conflict" ? err : null;
@@ -160,7 +164,8 @@ function FormSheet({
     <Sheet
       title={title}
       subtitle={subtitle}
-      onClose={close}
+      onClose={onClose}
+      hold={hold}
       width={480}
       footer={
         <>

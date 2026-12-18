@@ -192,10 +192,14 @@ export function DeviceForm({
 
   // While the save is on its way the form stays: asking then whether to leave without saving
   // was a question about a save that went through anyway.
-  const close = () => {
-    if (busy) return;
+  // hold keeps the form open while its save is on its way, and asks first when it has changes.
+  const hold = () => {
+    if (busy) return true;
     if (dirty) setLeaving({});
-    else onClose();
+    return dirty;
+  };
+  const close = () => {
+    if (!hold()) onClose();
   };
   const overlap = err?.problem.fields?.some((x) => x.code === "overlap");
   // A problem of no field is said at the top; so are the fields the form has no place for.
@@ -208,7 +212,8 @@ export function DeviceForm({
   return (
     <Sheet
       title={device ? device.name : t("devices.add")}
-      onClose={close}
+      onClose={onClose}
+      hold={hold}
       width={560}
       footer={
         <>

@@ -177,10 +177,14 @@ export function EditSheet({
     (go, stay) => setLeaving({ go, stay }),
   );
   // While the save is on its way the sheet stays, and asks nothing.
-  const close = () => {
-    if (state.busy) return;
+  // hold keeps the form open while its save is on its way, and asks first when it has changes.
+  const hold = () => {
+    if (state.busy) return true;
     if (dirty) setLeaving({});
-    else onClose();
+    return dirty;
+  };
+  const close = () => {
+    if (!hold()) onClose();
   };
   // A conflict has its own question; every other problem is said once at the top, with the
   // fields' own words under the fields.
@@ -189,7 +193,8 @@ export function EditSheet({
     <Sheet
       title={title}
       subtitle={subtitle}
-      onClose={close}
+      onClose={onClose}
+      hold={hold}
       width={width}
       footer={
         <>
