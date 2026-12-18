@@ -32,6 +32,7 @@ import {
   type Pos,
   type View,
 } from "../../lib/floor";
+import { fetchAll } from "../../lib/pages";
 import { Drawing, Minimap, nameOf, type Item } from "./Drawing";
 import { DeleteRack, ObjectForm, RackForm, RoomForm, nextName, objectSizes } from "./forms";
 import { legend, look, paints, rackStats, type Paint } from "./paint";
@@ -68,10 +69,11 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const roomQ = useQuery({ queryKey: ["room", roomId], queryFn: () => call(api.GET("/rooms/{id}", { params: { path: { id: roomId } } })) });
   const racksQ = useQuery({ queryKey: ["racks", { room: roomId }], queryFn: () => call(api.GET("/racks", { params: { query: { room_id: roomId } } })) });
   const objsQ = useQuery({ queryKey: ["room-objects", roomId], queryFn: () => call(api.GET("/room-objects", { params: { query: { room_id: roomId } } })) });
-  // Every device in the room, for what the racks are painted by and the panel's elevation.
+  // Every device in the room, for what the racks are painted by and the panel's elevation: all
+  // its pages, as a hall can hold more devices than one page.
   const devsQ = useQuery({
-    queryKey: ["devices", { room: roomId, limit: 5000 }],
-    queryFn: () => call(api.GET("/devices", { params: { query: { room: roomId, limit: 5000 } } })),
+    queryKey: ["devices", { room: roomId, all: true }],
+    queryFn: () => fetchAll((offset, limit) => call(api.GET("/devices", { params: { query: { room: roomId, limit, offset } } })), 5000),
   });
   const rolesQ = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
 
