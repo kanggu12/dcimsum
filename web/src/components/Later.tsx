@@ -1,0 +1,57 @@
+// A page whose code comes when the page is first wanted.
+//
+// React.lazy does the same, but once the stand-in has been drawn React keeps what it waited for
+// back until 300 ms have passed, against flicker. A page's code is here in some 20 ms, so each
+// first opening stood on its skeleton for 300 ms more, and asked for its data only after that.
+import { useEffect, useState, type ComponentType } from "react";
+import { SkeletonPage } from "./Skeleton";
+
+// load brings the code ahead of time; a second call waits for the first.
+export type LaterPage<P> = ComponentType<P> & { load: () => Promise<void> };
+
+export function later<P extends object>(from: () => Promise<{ default: ComponentType<P> }>): LaterPage<P> {
+  let Here: ComponentType<P> | undefined;
+  let asked: Promise<void> | undefined;
+  // That the code did not come, once a person has been told so.
+  let told: { error: unknown } | undefined;
+  const load = () =>
+    (asked ??= from().then(
+      (m) => {
+        Here = m.default;
+      },
+    ));
+  function Later(props: P) {
+    const [, setCome] = useState(false);
+    const [failed, setFailed] = useState<{ error: unknown } | null>(null);
+    useEffect(() => {
+      if (Here) return;
+      // The person may have gone elsewhere before it came.
+      let on = true;
+      const fail = (error: unknown) => {
+        if (!on) return;
+        told = { error };
+        setFailed(told);
+      };
+      if (told) {
+        // It did not come before, and a browser keeps that answer for as long as the page is
+        // open: the whole page is read again, if the server answers. Only for a person who saw
+        // the note, went elsewhere and came back: without that a script that never comes would
+        // have the page read again for ever.
+        const { error } = told;
+        fetch("/api/v1/info").then(
+          (r) => on && (r.ok ? window.location.reload() : fail(error)),
+          () => fail(error),
+        );
+      } else {
+        load().then(() => on && setCome(true), fail);
+      }
+      return () => {
+        on = false;
+      };
+    }, []);
+    // Thrown while drawing, so that the boundary around the page says it (Broken).
+    if (failed) throw failed.error;
+    return Here ? <Here {...props} /> : <SkeletonPage />;
+  }
+  return Object.assign(Later, { load });
+}

@@ -49,6 +49,29 @@ export default async function (t) {
     });
   }
 
+  // A page's code comes a moment after the skeleton, and the page asks for its data at once:
+  // held back for 300 ms by the skeleton drawn before it, every first opening took that longer.
+  // The quickest of four, as a busy machine is slow now and then.
+  await t.step("a page's code, then its data", async () => {
+    const { page } = await t.open("admin", "/");
+    const waits = [];
+    for (let i = 0; i < 4; i++) {
+      await page.goto(t.base + "/plan");
+      await page.locator("main a[href^='/plan/']").first().waitFor();
+      waits.push(
+        await page.evaluate(() => {
+          const all = performance.getEntriesByType("resource");
+          const code = all.find((r) => /\/assets\/Plan-/.test(r.name));
+          const data = all.find((r) => r.name.endsWith("/api/v1/rooms"));
+          // The account is asked beside the code, and the page waits for both.
+          const me = all.find((r) => r.name.endsWith("/api/v1/auth/me"));
+          return Math.round(data.startTime - Math.max(code.responseEnd, me.responseEnd));
+        }),
+      );
+    }
+    await t.check("a page asks for its data once its code is here", Math.min(...waits) < 200, `${waits.join(", ")} ms after`);
+  });
+
   // Paging the device list keeps the rows it has, dimmed, until the next page comes: the blocks
   // are for the first wait only.
   await t.step("devices next page", async () => {
@@ -145,8 +168,8 @@ async function planWatch(t, page, width, again = "") {
         const b = e.getBoundingClientRect();
         return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height) };
       };
-      // The toolbar is the first glass box in the area; the block the biggest skeleton.
-      const bar = r(document.querySelector("main .glass"));
+      // The toolbar is the highest glass box in the area; the block the biggest skeleton.
+      const bar = [...document.querySelectorAll("main .glass")].map(r).sort((a, b) => a.y - b.y)[0] ?? null;
       const blocks = [...document.querySelectorAll("main .skeleton")].map(r).sort((a, b) => b.w * b.h - a.w * a.h);
       const paper = r(document.querySelector("main svg[role=img] [data-paper]"));
       return { bar, block: blocks[0] ?? null, paper };
@@ -158,10 +181,11 @@ async function planWatch(t, page, width, again = "") {
   const after = await read();
   await page.screenshot({ path: `${out}/skeleton-plan-${width}${again}-in.png` });
   await t.check(`${label}: a block where the paper will be, then the drawing`, waiting && came, `blocks shown ${!!waiting}, drawing ${!!came}`);
-  // The paper lies inside the block, and fills it one way (the room is fitted to it).
+  // The paper lies inside the block, and fills it one way (the room is fitted to it). On a phone
+  // it starts at the block's corner and is as wide: how deep the room is, the block cannot know.
   const b = before.block;
   const p = after.paper;
-  const inside = b && p && p.x >= b.x - 1 && p.y >= b.y - 1 && p.x + p.w <= b.x + b.w + 1 && p.y + p.h <= b.y + b.h + 1;
+  const inside = b && p && p.x >= b.x - 1 && p.y >= b.y - 1 && p.x + p.w <= b.x + b.w + 1 && (p.y + p.h <= b.y + b.h + 1 || width < 1000);
   const fills = b && p && ((Math.abs(p.y - b.y) <= 1 && Math.abs(p.h - b.h) <= 2) || (Math.abs(p.x - b.x) <= 1 && Math.abs(p.w - b.w) <= 2) || (Math.abs(p.y - b.y) <= 1 && Math.abs(p.x - b.x) <= 1));
   const bar = before.bar && after.bar && before.bar.h === after.bar.h;
   await t.check(`${label}: the drawing comes where the block stood, under a toolbar as tall`, inside && fills && bar, `block ${JSON.stringify(b)}, paper ${JSON.stringify(p)}, toolbar ${JSON.stringify(before.bar)} -> ${JSON.stringify(after.bar)}`);

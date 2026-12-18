@@ -19,6 +19,24 @@ export default async function (t) {
     await t.check("another page opens after it", await waitFor(async () => (await page.getByText("web-01").count()) > 0));
   });
 
+  // The script of a page that does not come. The page is read again once by itself, for a server
+  // upgraded meanwhile; after that the page says so, and going to it again asks again.
+  await t.step("a page whose script does not come", async () => {
+    const { page, ctx } = await t.open("admin", "/devices");
+    const script = "**/assets/Cables-*.js";
+    await ctx.route(script, (r) => r.abort());
+    await page.goto(t.base + "/cables");
+    const said = await waitFor(async () => (await page.getByText("This page could not be drawn.").count()) > 0);
+    const bar = await page.getByRole("link", { name: "Devices" }).first().isVisible();
+    await t.check("a page whose script does not come says so, and the menu stays", said && bar, `note ${said}, menu ${bar}`);
+    await ctx.unroute(script);
+    await page.getByRole("link", { name: "Devices" }).first().click();
+    await page.getByText("web-01").first().waitFor();
+    await page.getByRole("link", { name: "Cables" }).first().click();
+    const came = await waitFor(async () => (await page.locator("main h1", { hasText: "Cables" }).count()) > 0 && (await page.getByText("This page could not be drawn.").count()) === 0);
+    await t.check("and opens once the script can be had", came);
+  });
+
   await t.step("no storage", async () => {
     const ctx = await t.browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US" });
     // As a browser set to keep nothing for sites does: the getter itself throws.

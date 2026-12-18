@@ -456,14 +456,21 @@ export function SkeletonDevice({ tab = "overview", operator = false }: { tab?: s
 // and bottom are how far the drawing's room starts from the area's top and ends from its foot.
 export function SkeletonPaper({ top, bottom, side }: { top: number; bottom: number; side: number }) {
   return (
-    <div className="pointer-events-none absolute flex items-start justify-center min-[1000px]:items-center" style={{ top, bottom, left: side, right: side }}>
-      {/* About a room's shape: as wide as the window, it was a slab that shrank to a room. */}
-      <div className="aspect-[4/3] max-h-full w-full min-[1000px]:h-full min-[1000px]:w-auto min-[1000px]:max-w-full">
-        <Sk h="100%" />
-      </div>
+    <div className={`pointer-events-none absolute ${paperIn}`} style={{ top, bottom, left: side, right: side }}>
+      <Paper />
     </div>
   );
 }
+
+// Paper is the block itself, about a room's shape: as wide as the window, it was a slab that
+// shrank to a room. paperIn sets it in its place: at the top on a phone, in the middle on a
+// wider screen, as the plan sets a room.
+const paperIn = "flex items-start justify-center min-[1000px]:items-center";
+const Paper = () => (
+  <div className="aspect-[4/3] max-h-full w-full min-[1000px]:h-full min-[1000px]:w-auto min-[1000px]:max-w-full">
+    <Sk h="100%" />
+  </div>
+);
 
 // SkeletonLegend is the plan's bar of what the racks are painted by, at its place at the
 // bottom left: as tall as the bar with its field. Over the shortcuts' strip on a wide screen, at
@@ -527,8 +534,8 @@ function SkeletonPlan({ operator }: { operator: boolean }) {
         </div>
         {/* The paper fills the rest, as the plan fits a room under that toolbar: 12 px under it,
             then 28 px round (56 wide), clear of the legend and the shortcuts below. */}
-        <div className="mx-7 mt-10 mb-[148px] min-h-0 flex-1 min-[1000px]:mx-14 min-[1000px]:mt-[68px] min-[1000px]:mb-[160px]">
-          <Sk h="100%" />
+        <div className={`mx-7 mt-10 mb-[148px] min-h-0 flex-1 min-[1000px]:mx-14 min-[1000px]:mt-[68px] min-[1000px]:mb-[160px] ${paperIn}`}>
+          <Paper />
         </div>
       </div>
       <SkeletonLegend />

@@ -1,10 +1,10 @@
 // The app: who is signed in decides what is shown. Before setup is done, the first-run
 // wizard; with nobody signed in, the sign-in card; otherwise the header and the pages.
 import { useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useLocation, useNavigate } from "react-router";
 import { Logo } from "./components/Logo";
-import { SkeletonPage } from "./components/Skeleton";
+import { later, type LaterPage } from "./components/Later";
 import { Broken } from "./components/Broken";
 import { ErrorNote } from "./components/Bits";
 import { Header, can } from "./components/Header";
@@ -25,34 +25,43 @@ import { LeaveBlocker } from "./components/Leave";
 // Pages that are not the first thing anyone opens load when first visited, or a moment after the
 // first page has been drawn (Shell), so that going to one for the first time is as quick as
 // going back to it, and a tab left open through an upgrade of the server has them all.
-const load = {
-  Plan: () => import("./pages/Plan"),
-  Rack: () => import("./pages/Rack"),
-  Device: () => import("./pages/Device"),
-  Cables: () => import("./pages/Cables"),
-  Addresses: () => import("./pages/Addresses"),
-  Drift: () => import("./pages/Drift"),
-  Jobs: () => import("./pages/Jobs"),
-  Access: () => import("./pages/Access"),
-  Audit: () => import("./pages/Audit"),
-  Users: () => import("./pages/Users"),
-  Settings: () => import("./pages/Settings"),
-  Account: () => import("./pages/Account"),
-  Transfer: () => import("./pages/Transfer"),
+type Mine = { me: S["Me"] };
+const Plan = later<Mine>(() => import("./pages/Plan"));
+const RackPage = later<Mine>(() => import("./pages/Rack"));
+const DevicePage = later<Mine>(() => import("./pages/Device"));
+const Cables = later<Mine>(() => import("./pages/Cables"));
+const Addresses = later<Mine>(() => import("./pages/Addresses"));
+const Drift = later<Mine>(() => import("./pages/Drift"));
+const Jobs = later<Mine>(() => import("./pages/Jobs"));
+const Access = later<Mine>(() => import("./pages/Access"));
+const Audit = later<Mine>(() => import("./pages/Audit"));
+const Users = later<Mine>(() => import("./pages/Users"));
+const Settings = later<Mine>(() => import("./pages/Settings"));
+const Account = later<Mine>(() => import("./pages/Account"));
+const Transfer = later<Mine>(() => import("./pages/Transfer"));
+
+// By the first part of the address.
+const pages: Record<string, LaterPage<Mine>> = {
+  plan: Plan,
+  racks: RackPage,
+  devices: DevicePage,
+  cables: Cables,
+  ip: Addresses,
+  drift: Drift,
+  jobs: Jobs,
+  access: Access,
+  audit: Audit,
+  users: Users,
+  settings: Settings,
+  account: Account,
+  import: Transfer,
 };
-const Plan = lazy(load.Plan);
-const RackPage = lazy(load.Rack);
-const DevicePage = lazy(load.Device);
-const Cables = lazy(load.Cables);
-const Addresses = lazy(load.Addresses);
-const Drift = lazy(load.Drift);
-const Jobs = lazy(load.Jobs);
-const Access = lazy(load.Access);
-const Audit = lazy(load.Audit);
-const Users = lazy(load.Users);
-const Settings = lazy(load.Settings);
-const Account = lazy(load.Account);
-const Transfer = lazy(load.Transfer);
+
+// loadPage asks for the code of the page at an address, beside the questions the app starts with
+// (who is signed in), not after their answers.
+export function loadPage(path: string) {
+  void pages[path.split("/")[1] ?? ""]?.load().catch(() => {});
+}
 
 export function App() {
   const info = useInfo();
@@ -137,7 +146,7 @@ function Shell({ me }: { me: S["Me"] }) {
   useLive(qc, true, onConnection);
 
   useEffect(() => {
-    const id = window.setTimeout(() => Object.values(load).forEach((f) => void f().catch(() => {})), 1500);
+    const id = window.setTimeout(() => Object.values(pages).forEach((p) => void p.load().catch(() => {})), 1500);
     return () => window.clearTimeout(id);
   }, []);
 
@@ -163,34 +172,32 @@ function Shell({ me }: { me: S["Me"] }) {
       <LeaveBlocker />
       <Header me={me} online={online} onSearch={() => setSearch(true)} />
       <main className="mx-auto max-w-[1680px] px-4 pb-16 lg:px-6">
-        <Suspense fallback={<SkeletonPage />}>
-          <div key={section} className="page-in">
-            <Broken at={pathname}>
-              <Routes>
-                <Route path="/" element={<Overview me={me} />} />
-                <Route path="/plan" element={<Plan me={me} />} />
-                <Route path="/plan/:room" element={<Plan me={me} />} />
-                <Route path="/racks/:id" element={<RackPage me={me} />} />
-                <Route path="/devices" element={<Devices me={me} />} />
-                <Route path="/devices/:id" element={<DevicePage me={me} />} />
-                <Route path="/devices/:id/:tab" element={<DevicePage me={me} />} />
-                <Route path="/cables" element={<Cables me={me} />} />
-                <Route path="/ip" element={<Addresses me={me} />} />
-                <Route path="/ip/:prefix" element={<Addresses me={me} />} />
-                <Route path="/drift" element={<Drift me={me} />} />
-                <Route path="/jobs" element={<Jobs me={me} />} />
-                <Route path="/jobs/:id" element={<Jobs me={me} />} />
-                {can(me, "operator") && <Route path="/access/*" element={<Access me={me} />} />}
-                {can(me, "operator") && <Route path="/audit" element={<Audit me={me} />} />}
-                {can(me, "operator") && <Route path="/import" element={<Transfer me={me} />} />}
-                {can(me, "admin") && <Route path="/users" element={<Users me={me} />} />}
-                {can(me, "admin") && <Route path="/settings/*" element={<Settings me={me} />} />}
-                <Route path="/account/*" element={<Account me={me} />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </Broken>
-          </div>
-        </Suspense>
+        <div key={section} className="page-in">
+          <Broken at={pathname}>
+            <Routes>
+              <Route path="/" element={<Overview me={me} />} />
+              <Route path="/plan" element={<Plan me={me} />} />
+              <Route path="/plan/:room" element={<Plan me={me} />} />
+              <Route path="/racks/:id" element={<RackPage me={me} />} />
+              <Route path="/devices" element={<Devices me={me} />} />
+              <Route path="/devices/:id" element={<DevicePage me={me} />} />
+              <Route path="/devices/:id/:tab" element={<DevicePage me={me} />} />
+              <Route path="/cables" element={<Cables me={me} />} />
+              <Route path="/ip" element={<Addresses me={me} />} />
+              <Route path="/ip/:prefix" element={<Addresses me={me} />} />
+              <Route path="/drift" element={<Drift me={me} />} />
+              <Route path="/jobs" element={<Jobs me={me} />} />
+              <Route path="/jobs/:id" element={<Jobs me={me} />} />
+              {can(me, "operator") && <Route path="/access/*" element={<Access me={me} />} />}
+              {can(me, "operator") && <Route path="/audit" element={<Audit me={me} />} />}
+              {can(me, "operator") && <Route path="/import" element={<Transfer me={me} />} />}
+              {can(me, "admin") && <Route path="/users" element={<Users me={me} />} />}
+              {can(me, "admin") && <Route path="/settings/*" element={<Settings me={me} />} />}
+              <Route path="/account/*" element={<Account me={me} />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Broken>
+        </div>
       </main>
       {search && <SearchPalette onClose={() => setSearch(false)} onPick={(id) => (setSearch(false), nav(`/devices/${id}`))} />}
     </JobWatch>
