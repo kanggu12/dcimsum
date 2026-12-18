@@ -184,14 +184,16 @@ export function Devices({ me }: { me: S["Me"] }) {
     [rooms.data, t],
   );
   // The filters, each a combo: in a row on a wide window, in a sheet of labelled fields on a
-  // phone. The room's only when there is more than one room to choose.
-  const filterBy: { key: string; label: string; width: string; combo: ReactNode }[] = [
+  // phone. The room's only when there is more than one room to choose. A combo is made for the
+  // id its label names in the sheet: made once without one, the sheet's labels named nothing.
+  const filterBy: { key: string; label: string; width: string; combo: (id?: string) => ReactNode }[] = [
     {
       key: "status",
       label: t("device.status"),
       width: "w-[150px]",
-      combo: (
+      combo: (id) => (
         <Combo
+          id={id}
           value={status}
           onChange={(v) => update({ status: v })}
           options={[{ value: "" as Status | "", label: t("devices.any_status") }, ...statuses.map((s) => ({ value: s as Status | "", label: <Status status={s} />, text: t(`status.${s}`) }))]}
@@ -202,17 +204,18 @@ export function Devices({ me }: { me: S["Me"] }) {
       key: "kind",
       label: t("device.kind"),
       width: "w-[140px]",
-      combo: <Combo value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as Kind | "", label: t("devices.any_kind") }, ...kinds.map((k) => ({ value: k as Kind | "", label: t(`kind.${k}`) }))]} />,
+      combo: (id) => <Combo id={id} value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as Kind | "", label: t("devices.any_kind") }, ...kinds.map((k) => ({ value: k as Kind | "", label: t(`kind.${k}`) }))]} />,
     },
     ...(roomOptions.length > 2
-      ? [{ key: "room", label: t("devices.filter.room"), width: "w-[160px]", combo: <Combo value={room} onChange={(v) => update({ room: v })} options={roomOptions} /> }]
+      ? [{ key: "room", label: t("devices.filter.room"), width: "w-[160px]", combo: (id?: string) => <Combo id={id} value={room} onChange={(v) => update({ room: v })} options={roomOptions} /> }]
       : []),
     {
       key: "power",
       label: t("devices.col.power"),
       width: "w-[130px]",
-      combo: (
+      combo: (id) => (
         <Combo
+          id={id}
           value={power}
           onChange={(v) => update({ power: v })}
           options={[
@@ -228,8 +231,9 @@ export function Devices({ me }: { me: S["Me"] }) {
       key: "show",
       label: t("devices.filter.show"),
       width: "w-[196px]",
-      combo: (
+      combo: (id) => (
         <Combo
+          id={id}
           value={show}
           onChange={(v) => update({ drift: null, failing: null, never: null, unconfirmed: null, unplaced: null, collect_off: null, ...(v ? { [v]: "1" } : {}) })}
           options={[
@@ -280,7 +284,7 @@ export function Devices({ me }: { me: S["Me"] }) {
         </button>
         {filterBy.map((f) => (
           <div key={f.key} className={`hidden sm:block ${f.width}`}>
-            {f.combo}
+            {f.combo()}
           </div>
         ))}
         {filtered && (
@@ -310,7 +314,7 @@ export function Devices({ me }: { me: S["Me"] }) {
           <div className="grid gap-4">
             {filterBy.map((f) => (
               <Field key={f.key} label={f.label}>
-                {() => f.combo}
+                {(id) => f.combo(id)}
               </Field>
             ))}
           </div>

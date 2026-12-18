@@ -152,4 +152,16 @@ export default async function (t) {
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
   });
+
+  // The filters of a phone are labelled fields; each label names its combo.
+  await t.step("phone filter labels", async () => {
+    const { page: p } = await t.open("admin", "/devices", { ctx: { viewport: { width: 360, height: 740 } } });
+    await p.getByRole("heading", { name: "Devices" }).waitFor();
+    await p.getByRole("button", { name: "Filters" }).click();
+    const s = p.locator("aside[role=dialog]");
+    await s.waitFor();
+    const found = [];
+    for (const name of ["Status", "Kind", "Room", "Power", "Show"]) found.push(`${name}: ${await s.getByLabel(name, { exact: true }).count()}`);
+    await t.check("each of the phone's five filter labels names its combo", found.every((x) => x.endsWith(": 1")), found.join(", "));
+  });
 }
