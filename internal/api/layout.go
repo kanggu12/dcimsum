@@ -191,7 +191,18 @@ func (w *layoutWrite) run(ctx context.Context, tx *sql.Tx, b *layoutBody) (*edit
 // are now, so that the page can show them all at once.
 func (w *layoutWrite) clashes(ctx context.Context, tx *sql.Tx, b *layoutBody) error {
 	conflicts := []LayoutConflict{}
+	type thing struct {
+		entity string
+		id     int64
+	}
+	seen := map[thing]bool{}
 	look := func(entity string, id, version int64) error {
+		// Two changes of one thing have no order between them, and the second would be refused as
+		// made from an older version than the first one left.
+		if seen[thing{entity, id}] {
+			return &store.FieldError{Code: "invalid", Field: "moves", Detail: fmt.Sprintf("%s %d is in moves and remove more than once", entity, id)}
+		}
+		seen[thing{entity, id}] = true
 		now, err := w.read(ctx, tx, entity, id)
 		if err != nil {
 			return err

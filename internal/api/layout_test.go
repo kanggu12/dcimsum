@@ -104,6 +104,8 @@ func TestLayoutIsAllOrNone(t *testing.T) {
 		"two new of one name":      {map[string]any{"moves": moved, "add_racks": []any{rack("B01"), rack("B01")}}, 409, "taken"},
 		"a rack with devices":      {map[string]any{"moves": moved, "remove": []map[string]any{{"entity": "rack", "id": 2, "version": 1}}}, 409, "in_use"},
 		"removed at an old place":  {map[string]any{"moves": moved, "remove": []map[string]any{{"entity": "room_object", "id": 1, "version": 7}}}, 409, "version_conflict"},
+		"one thing moved twice":    {map[string]any{"moves": append(moved, moved...)}, 422, "invalid"},
+		"moved and removed":        {map[string]any{"moves": moved, "remove": []map[string]any{{"entity": "rack", "id": 1, "version": 1}}}, 422, "invalid"},
 		"a rack without a name":    {map[string]any{"moves": []map[string]any{{"entity": "rack", "id": 1, "version": 1, "x_mm": 0, "y_mm": 0, "rotation": 0, "name": ""}}}, 422, "invalid"},
 		"a rack 5 m wide":          {map[string]any{"moves": []map[string]any{{"entity": "rack", "id": 1, "version": 1, "x_mm": 0, "y_mm": 0, "rotation": 0, "w_mm": 5000}}}, 422, "invalid"},
 		"a thing of no known kind": {map[string]any{"add_objects": []map[string]any{{"room_id": 1, "kind": "pool", "x_mm": 0, "y_mm": 0, "w_mm": 10, "d_mm": 10}}}, 422, ""},
