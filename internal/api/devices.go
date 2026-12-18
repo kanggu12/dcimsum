@@ -336,10 +336,14 @@ func (s *Server) registerReach(api huma.API) {
 	huma.Register(api, co, func(ctx context.Context, in *ConfirmInput) (*ConfirmOutput, error) {
 		var out ConfirmOutput
 		out.Body.Items = []model.Device{}
+		items, err := oneEach(in.Body.Items)
+		if err != nil {
+			return nil, err
+		}
 		var conflicts []LayoutConflict
-		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
+		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
 			var before, after []any
-			for _, it := range uniq(in.Body.Items) {
+			for _, it := range items {
 				b, err := s.store.GetDevice(ctx, tx, it.ID)
 				if err != nil {
 					return nil, err
@@ -404,11 +408,14 @@ func nonNil[T any](v []T) []T {
 	return v
 }
 
-// uniq drops repeats, keeping the order.
+// uniq drops repeats, keeping the order. A collection asked for 10,000 devices looked through
+// the list kept so far for each: 50 million comparisons.
 func uniq[T comparable](v []T) []T {
+	seen := make(map[T]bool, len(v))
 	out := make([]T, 0, len(v))
 	for _, x := range v {
-		if !slices.Contains(out, x) {
+		if !seen[x] {
+			seen[x] = true
 			out = append(out, x)
 		}
 	}
@@ -429,6 +436,25 @@ type BulkSet struct {
 type BulkItem struct {
 	ID      int64 `json:"id" minimum:"1"`
 	Version int64 `json:"version" minimum:"1"`
+}
+
+// oneEach is the devices of a list once each. A device named twice at the same version is one
+// device: it was confirmed or changed once, and then conflicted with itself. Named at two
+// versions it is a mistake of the caller, said as such rather than as a conflict.
+func oneEach(items []BulkItem) ([]BulkItem, error) {
+	at := make(map[int64]int64, len(items))
+	out := make([]BulkItem, 0, len(items))
+	for i, it := range items {
+		v, seen := at[it.ID]
+		switch {
+		case !seen:
+			at[it.ID] = it.Version
+			out = append(out, it)
+		case v != it.Version:
+			return nil, fieldProblem("items["+itoa(i)+"].version", "duplicate", "Device "+itoa(int(it.ID))+" is in the list twice, at versions "+itoa(int(v))+" and "+itoa(int(it.Version))+".")
+		}
+	}
+	return out, nil
 }
 
 // BulkResult is one device before and after.
@@ -460,9 +486,13 @@ func (s *Server) registerBulk(api huma.API) {
 		func(ctx context.Context, in *BulkInput) (*BulkOutput, error) {
 			var out BulkOutput
 			out.Body.Items = []BulkResult{}
+			items, err := oneEach(in.Body.Items)
+			if err != nil {
+				return nil, err
+			}
 			var conflicts []LayoutConflict
-			err := s.store.Write(ctx, func(tx *sql.Tx) error {
-				for _, it := range in.Body.Items {
+			err = s.store.Write(ctx, func(tx *sql.Tx) error {
+				for _, it := range items {
 					before, err := s.store.GetDevice(ctx, tx, it.ID)
 					if err != nil {
 						return err
