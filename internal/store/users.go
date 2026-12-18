@@ -333,6 +333,8 @@ func (s *Store) ListAudit(ctx context.Context, q querier, f AuditFilter) ([]mode
 			cols = append(cols, before)
 		case "after":
 			cols = append(cols, after)
+		case "items":
+			cols = append(cols, auditItems)
 		default:
 			cols = append(cols, c.name)
 		}
@@ -365,5 +367,18 @@ func (s *Store) ListAudit(ctx context.Context, q querier, f AuditFilter) ([]mode
 
 // GetAudit is one audit entry.
 func (s *Store) GetAudit(ctx context.Context, q querier, id int64) (*model.AuditEntry, error) {
-	return queryOne[model.AuditEntry](ctx, q, selectFrom[model.AuditEntry]("audit")+" WHERE id = ?", id)
+	cols := []string{}
+	for _, c := range columnsOf(typeFor[model.AuditEntry]()) {
+		if c.name == "items" {
+			cols = append(cols, auditItems)
+		} else {
+			cols = append(cols, c.name)
+		}
+	}
+	return queryOne[model.AuditEntry](ctx, q, "SELECT "+strings.Join(cols, ", ")+" FROM audit WHERE id = ?", id)
 }
+
+// auditItems counts the moves of a saved plan, the one kind of entry whose after is a list. Only
+// those rows are read for it (CASE stops at the action): the after of a large bulk edit is
+// megabytes, which the list does not read.
+const auditItems = "CASE WHEN action = 'room.layout' AND json_valid(after) THEN json_array_length(after) END AS items"

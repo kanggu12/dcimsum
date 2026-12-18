@@ -271,6 +271,10 @@
           "ip": {
             "type": "string"
           },
+          "items": {
+            "format": "int64",
+            "type": "integer"
+          },
           "request_id": {
             "type": "string"
           },

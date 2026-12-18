@@ -192,7 +192,7 @@ function Thing({ entry }: { entry: S["AuditEntry"] }) {
         <span className="font-medium">{name}</span>
       )}
       {/* A saved plan is one record for many things moved: how many, after the room's name. */}
-      {entry.action === "room.layout" && Array.isArray(entry.after) && <span className="text-ink-3">{t("audit.moved", { n: entry.after.length })}</span>}
+      {entry.action === "room.layout" && entry.items != null && <span className="text-ink-3">{t("audit.moved", { n: entry.items })}</span>}
     </span>
   );
 }

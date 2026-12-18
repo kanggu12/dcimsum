@@ -453,7 +453,7 @@ func TestDevicesAndLayout(t *testing.T) {
 	}
 	// The saved plan's record is named by its room and holds each thing moved.
 	rec := a.do("GET", "/audit?limit=1", nil).want(t, 200).body["items"].([]any)[0].(map[string]any)
-	if rec["action"] != "room.layout" || rec["summary"] != "Hall" || len(rec["after"].([]any)) != 2 {
+	if rec["action"] != "room.layout" || rec["summary"] != "Hall" || rec["items"] != float64(2) {
 		t.Fatalf("layout record: %v", rec)
 	}
 	// A bulk edit tried first changes nothing, then changes all.

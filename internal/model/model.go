@@ -564,6 +564,9 @@ type AuditEntry struct {
 	After     RawJSON `db:"after" json:"after"`
 	RequestID string  `db:"request_id" json:"request_id"`
 	IP        string  `db:"ip" json:"ip"`
+	// Items is how many things a saved plan moved, worked out when the entry is read: the list
+	// leaves after out, and a plan's record is one entry for many moves.
+	Items *int64 `db:"items" json:"items,omitempty"`
 }
 
 // Roles of the people who sign in, from least to most.

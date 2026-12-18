@@ -80,6 +80,11 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"example_items":      "kind and id only, read by ExampleItems",
 		"auth_strikes":       "counts only, read by AuthPaused",
 	}
+	// Fields worked out when a row is read, each listed with the readers that work it out: a plain
+	// selectFrom of the type would ask for a column that is not there.
+	computed := map[string]string{
+		"audit.items": "a saved plan's moves, counted by ListAudit and GetAudit",
+	}
 	rows, err := s.Read().QueryContext(ctx, "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
 	if err != nil {
 		t.Fatal(err)
@@ -120,6 +125,9 @@ func TestEveryColumnHasAField(t *testing.T) {
 			}
 		}
 		for _, f := range fields {
+			if _, ok := computed[table+"."+f]; ok {
+				continue
+			}
 			if !slices.Contains(cols, f) {
 				t.Errorf("%s has field %s with no column in %s", typ, f, table)
 			}
