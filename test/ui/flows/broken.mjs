@@ -37,6 +37,23 @@ export default async function (t) {
     await t.check("and opens once the script can be had", came);
   });
 
+  // The other pages' scripts are fetched ahead, a moment after the first page. One that does not
+  // come is no reason to read the page again, which would take away what is being typed.
+  await t.step("a script fetched ahead that does not come", async () => {
+    const { page, ctx } = await t.open(null);
+    await ctx.request.post(t.base + "/api/v1/auth/login", { data: { username: "admin", password: t.password } });
+    let refused = 0;
+    await ctx.route("**/assets/Users-*.js", (r) => (refused++, r.abort()));
+    await page.goto(t.base + "/devices");
+    await page.getByRole("button", { name: "Add device" }).first().click();
+    const name = page.getByRole("dialog").getByLabel("Name", { exact: true });
+    await name.fill("half typed");
+    await waitFor(async () => refused > 0, 8000);
+    await sleep(1500);
+    const kept = (await name.count()) > 0 ? await name.inputValue() : "(no form)";
+    await t.check("a script fetched ahead that does not come leaves the form be", refused > 0 && kept === "half typed", `refused ${refused}, the form holds "${kept}"`);
+  });
+
   await t.step("no storage", async () => {
     const ctx = await t.browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US" });
     // As a browser set to keep nothing for sites does: the getter itself throws.

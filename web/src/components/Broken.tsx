@@ -38,24 +38,33 @@ function BrokenNote({ error, whole }: { error: unknown; whole?: boolean }) {
   );
 }
 
-// A page's script that is no longer on the server: the server was upgraded while this tab was
-// open, and the new one serves files of other names. The whole page is read again, once, which
-// brings the new ones; a second failure within a minute is something else, and the note says so.
-// Only when the server answers: with it away, reading the page again would lose the page too.
-export function reloadWhenUpgraded() {
-  window.addEventListener("vite:preloadError", () => {
-    let last = 0;
-    try {
-      last = Number(sessionStorage.getItem("dcimsum.reloaded"));
-      sessionStorage.setItem("dcimsum.reloaded", String(Date.now()));
-    } catch {
-      // Nothing kept here: without knowing whether it was tried, it is not.
-      return;
-    }
-    if (Date.now() - last < 60_000) return;
-    fetch("/api/v1/info").then(
-      (r) => r.ok && window.location.reload(),
-      () => {},
-    );
-  });
+// readAgain is for a page's script that did not come, most likely because the server was upgraded
+// while this tab was open and the new one serves files of other names. The whole page is read
+// again, once, which brings the new ones; a second failure within a minute is something else, and
+// the note says so. Only when the server answers: with it away, reading the page again would lose
+// the page too. True when it is being read again.
+//
+// Only for a page the person went to, which the way there has asked about work not saved. A
+// script that was fetched ahead and did not come is no reason to take a form away.
+export async function readAgain(here: () => boolean): Promise<boolean> {
+  let last = 0;
+  try {
+    last = Number(sessionStorage.getItem("dcimsum.reloaded"));
+    sessionStorage.setItem("dcimsum.reloaded", String(Date.now()));
+  } catch {
+    // Nothing kept here: without knowing whether it was tried, it is not.
+    return false;
+  }
+  return Date.now() - last >= 60_000 && (await reload(here));
+}
+
+// reload reads the page again if the server answers, and if the person is still here by then:
+// one who went to another page while it was asked may be typing there.
+export async function reload(here: () => boolean): Promise<boolean> {
+  const up = await fetch("/api/v1/info").then(
+    (r) => r.ok,
+    () => false,
+  );
+  if (up && here()) window.location.reload();
+  return up;
 }
