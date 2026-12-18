@@ -151,6 +151,10 @@ func TestImportTable(t *testing.T) {
 	// A viewer cannot import.
 	viewer := e.user(a, "vic", "viewer")
 	viewer.do("POST", "/import/table", map[string]any{"filename": "list.csv", "file": []byte(csv)}).want(t, 403)
+	// A file over the limit is refused as too large, a code of its own: the page then says the
+	// file is too large, not that it is out of date. Base64 makes the body a third larger than
+	// the file.
+	op.do("POST", "/import/table", map[string]any{"filename": "big.csv", "file": bytes.Repeat([]byte("x"), maxTableBytes*3/4+1024)}).want(t, 413, "too_large")
 }
 
 // The example comes out again whole, and an admin sees first what that would delete.

@@ -22,7 +22,7 @@ type Problem struct {
 	// Code is an enum in the API description, so that a client can know every code it may meet
 	// and have words for each; a test reads the code that makes problems and fails when this
 	// list leaves one out or names one nothing sends.
-	Code string `json:"code" enum:"bad_request,invalid,unauthorized,forbidden,csrf,not_found,conflict,version_conflict,precondition_required,unsupported_media_type,taken,in_use,overlap,out_of_rack,too_short,last_admin,self,setup_done,setup_code,bad_login,wrong,weak,required,too_high,offer_changed,not_changed,too_many_attempts,busy,locked,disk_full,not_running,stopping,gone,internal" doc:"What went wrong, for programs. A problem about one field has the same code as that field's entry in fields."`
+	Code string `json:"code" enum:"bad_request,invalid,unauthorized,forbidden,csrf,not_found,conflict,version_conflict,precondition_required,unsupported_media_type,taken,in_use,overlap,out_of_rack,too_short,last_admin,self,setup_done,setup_code,bad_login,wrong,weak,required,too_high,offer_changed,not_changed,too_many_attempts,too_large,busy,locked,disk_full,not_running,stopping,gone,internal" doc:"What went wrong, for programs. A problem about one field has the same code as that field's entry in fields."`
 	// Fields says which fields of the request were wrong and how.
 	Fields []FieldProblem `json:"fields,omitempty"`
 	// Current is the thing as it is stored now, sent with a version_conflict so that a page can
@@ -85,6 +85,10 @@ func codeOf(status int) string {
 		return "version_conflict"
 	case http.StatusPreconditionRequired:
 		return "precondition_required"
+	case http.StatusRequestEntityTooLarge:
+		// A body over an operation's limit (a spreadsheet or a dcimsum file too large to take in):
+		// its own code, so that a page says the file is too large rather than "reload the page".
+		return "too_large"
 	case http.StatusUnsupportedMediaType:
 		return "unsupported_media_type"
 	case http.StatusUnprocessableEntity:

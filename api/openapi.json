@@ -4094,6 +4094,7 @@
               "offer_changed",
               "not_changed",
               "too_many_attempts",
+              "too_large",
               "busy",
               "locked",
               "disk_full",
