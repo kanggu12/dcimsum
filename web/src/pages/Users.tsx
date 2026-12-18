@@ -58,7 +58,7 @@ export default function Users({ me }: { me: S["Me"] }) {
                   <tr key={u.id} className="cursor-default" onClick={() => setEditing(u)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setEditing(u)}>
                     <td>
                       <span className="flex items-center gap-2.5">
-                        <span className={`grid h-6 w-6 flex-none place-items-center rounded-full text-xs font-semibold ${u.disabled ? "border border-line-2 text-ink-3" : "bg-[var(--ink)] text-[var(--panel)]"}`}>
+                        <span className={`grid h-6 w-6 flex-none place-items-center rounded-xs text-xs font-semibold ${u.disabled ? "border border-line-2 text-ink-3" : "bg-[var(--ink)] text-[var(--panel)]"}`}>
                           {(u.display_name || u.username).slice(0, 1).toUpperCase()}
                         </span>
                         <span className={`font-medium ${u.disabled ? "text-ink-3" : ""}`}>{u.display_name || u.username}</span>

@@ -2,10 +2,11 @@
 export default {
   en: {
     "login.title": "Sign in",
+    "login.tagline": "Where every machine is, what it is, and whether that is still true.",
     "login.username": "User name",
     "login.password": "Password",
     "login.submit": "Sign in",
-    "login.wrong": "The user name or the password is not right.",
+    "login.wrong": "Wrong user name or password.",
     "login.reset": "Forgot the password? An admin can set a new one, or on the server run {cmd}.",
 
     "setup.title": "Set up dcimsum",
@@ -33,7 +34,7 @@ export default {
     "setup.start.example.body": "A small data centre with racks, devices and cables to look around in. Delete it when you are done.",
     "setup.finish": "Open dcimsum",
     "setup.collect.lead": "The account dcimsum signs in to every device with. More accounts and rules go on the access page later.",
-    "setup.collect.way": "Way",
+    "setup.collect.way": "Method",
     "setup.collect.skip": "Skip",
     "setup.collect.save": "Save and open",
     "setup.collect.name.ssh": "SSH for every device",
@@ -44,6 +45,7 @@ export default {
   },
   ko: {
     "login.title": "로그인",
+    "login.tagline": "장비가 어디에 있고 무엇인지, 그 기록이 아직 맞는지.",
     "login.username": "사용자 이름",
     "login.password": "비밀번호",
     "login.submit": "로그인",
@@ -70,9 +72,9 @@ export default {
     "setup.timezone": "시간대",
     "setup.timezone.hint": "모든 화면의 시각을 이 시간대로 보여 줍니다.",
     "setup.start.empty": "빈 상태로 시작",
-    "setup.start.empty.body": "사이트·서버룸·랙을 직접 넣거나 스프레드시트로 가져옵니다.",
+    "setup.start.empty.body": "사이트, 서버룸, 랙을 직접 넣거나 스프레드시트로 가져옵니다.",
     "setup.start.example": "예시로 시작",
-    "setup.start.example.body": "랙·장비·케이블이 있는 작은 데이터센터를 둘러봅니다. 다 보면 지우세요.",
+    "setup.start.example.body": "랙, 장비, 케이블이 있는 작은 데이터센터를 둘러봅니다. 다 보면 지우세요.",
     "setup.finish": "dcimsum 열기",
     "setup.collect.lead": "dcimsum이 모든 장비에 로그인할 때 쓸 계정입니다. 계정과 규칙은 나중에 접근 화면에서 더 넣습니다.",
     "setup.collect.way": "방식",

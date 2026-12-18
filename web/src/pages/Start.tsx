@@ -15,30 +15,45 @@ import { CollectStep } from "./SetupCollect";
 // card hangs from a fixed height, 12% of the window down: set in the middle, the mark and the
 // steps moved 78 to 150 px up and down between the wizard's steps, whose cards differ in height.
 // aside goes at the right end of the heading's line.
+//
+// On a wide window the left of the page is the lid: graphite, as the bar over the app is, with
+// the name and what dcimsum is for, set large in the name's face. On a narrower one the name
+// stands over the card.
 function Card({ title, children, wide, foot, aside }: { title: ReactNode; children: ReactNode; wide?: boolean; foot?: ReactNode; aside?: ReactNode }) {
+  const { t } = useT();
   return (
-    <div className="flex min-h-dvh items-start justify-center px-4 pt-[12vh] pb-10">
-      <div className={`w-full ${wide ? "max-w-[560px]" : "max-w-[380px]"}`}>
-        <div className="mb-7 flex justify-center">
-          <Wordmark height={40} />
+    <div className="flex min-h-dvh">
+      <div className="lid hidden w-[38%] max-w-[560px] flex-none flex-col justify-between bg-[var(--panel)] p-12 lg:flex">
+        {/* The steamer is drawn 8 units into its box: pulled back by as much, so that its edge
+            and the words' stand on one line. */}
+        <div className="-ml-[7px]">
+          <Wordmark height={44} />
         </div>
-        {/* The heading's capitals stand 24 px in, as the sides and the button's foot do: its
-            line has some 8 px over the capitals. With a box beside it, the box's top edge is
-            what stands 24 px in. */}
-        {/* The card's title is the form's, in the body's face: the name's face is in the mark
-            just above it. */}
-        <div className={`panel page-in rounded-[var(--r-xl)] px-6 pb-6 ${aside ? "pt-6" : "pt-4"}`}>
-          {aside ? (
-            <div className="mb-5 flex items-center gap-4">
-              <h1 className="min-w-0 flex-1 font-sans text-[22px] leading-7">{title}</h1>
-              {aside}
-            </div>
-          ) : (
-            <h1 className="mb-5 font-sans text-[22px] leading-7">{title}</h1>
-          )}
-          {children}
+        <p className="max-w-[400px] font-display text-[30px] leading-[40px] font-semibold tracking-[-0.02em] text-balance">{t("login.tagline")}</p>
+      </div>
+      <div className="flex min-w-0 flex-1 items-start justify-center px-4 pt-[12vh] pb-10">
+        <div className={`w-full ${wide ? "max-w-[560px]" : "max-w-[380px]"}`}>
+          <div className="mb-7 flex justify-center lg:hidden">
+            <Wordmark height={40} />
+          </div>
+          {/* The heading's capitals stand 24 px in, as the sides and the button's foot do: its
+              line has some 8 px over the capitals. With a box beside it, the box's top edge is
+              what stands 24 px in. */}
+          {/* The card's title is the form's, in the body's face: the name's face is in the mark
+              beside it or above it. */}
+          <div className={`panel page-in rounded-[var(--r-xl)] px-6 pb-6 ${aside ? "pt-6" : "pt-4"}`}>
+            {aside ? (
+              <div className="mb-5 flex items-center gap-4">
+                <h1 className="min-w-0 flex-1 font-sans text-[22px] leading-7">{title}</h1>
+                {aside}
+              </div>
+            ) : (
+              <h1 className="mb-5 font-sans text-[22px] leading-7">{title}</h1>
+            )}
+            {children}
+          </div>
+          {foot && <div className="mt-4 px-6 text-center text-xs text-ink-3">{foot}</div>}
         </div>
-        {foot && <div className="mt-4 px-6 text-center text-xs text-ink-3">{foot}</div>}
       </div>
     </div>
   );
@@ -119,7 +134,7 @@ function Steps({ at }: { at: (typeof steps)[number] }) {
         // longer English names at 1280. The last holds no line after it, so it takes only its own.
         <li key={s} className={`flex min-w-0 items-center gap-2 ${i < steps.length - 1 ? "flex-auto" : "flex-none"}`}>
           <span
-            className={`grid h-5 w-5 flex-none place-items-center rounded-full border text-xs ${
+            className={`grid h-5 w-5 flex-none place-items-center rounded-xs border text-xs ${
               i < n ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]" : i === n ? "border-[var(--accent)] text-ink" : "border-line-2 text-ink-3"
             }`}
           >

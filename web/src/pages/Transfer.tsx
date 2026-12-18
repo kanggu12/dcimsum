@@ -133,7 +133,7 @@ function Steps({ names, at }: { names: string[]; at: number }) {
         <li key={name} className="flex items-center gap-2">
           {i > 0 && <span className="h-px w-6 bg-[var(--line-2)]" />}
           <span
-            className={`grid h-5 w-5 place-items-center rounded-full border text-xs ${
+            className={`grid h-5 w-5 place-items-center rounded-xs border text-xs ${
               i < at ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]" : i === at ? "border-[var(--accent)]" : "border-line-2 text-ink-3"
             }`}
           >

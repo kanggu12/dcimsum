@@ -302,7 +302,7 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
             label={t("menu.account")}
             button={(open, toggle) => (
               <button className={`${barButton(open)} gap-2 px-4 lg:px-6`} onClick={toggle} aria-expanded={open} aria-label={t("menu.account")}>
-                <span className="grid h-7 w-7 place-items-center rounded-full bg-[var(--brand-soft)] text-xs font-bold text-[var(--brand-ink)]">
+                <span className="grid h-7 w-7 place-items-center rounded-xs bg-[var(--brand-soft)] text-xs font-bold text-[var(--brand-ink)]">
                   {(me.user.display_name || me.user.username).slice(0, 1).toUpperCase()}
                 </span>
                 <span className="hidden max-w-[140px] truncate lg:inline">{me.user.display_name || me.user.username}</span>

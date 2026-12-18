@@ -142,7 +142,7 @@ export default {
     "devices.col.drift": "차이",
     "devices.never": "수집 전",
     "devices.not_collected": "꺼짐",
-    "devices.failed": "실패",
+    "devices.failed": "수집 실패",
     "devices.selected": "{n}대 선택",
     "devices.collect_now": "지금 수집",
     "devices.collect.started": "장비 {n}대의 수집을 시작했습니다.",

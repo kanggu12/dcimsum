@@ -138,7 +138,7 @@ export default {
     "access.col.applies": "Applies to",
     "access.col.credential": "Credential",
     "access.col.priority": "Priority",
-    "access.col.hops": "Hosts on the way",
+    "access.col.hops": "Jump hosts",
     "access.col.devices": "Devices",
     "access.col.address": "Address",
     "access.keys.via": "through {via}",

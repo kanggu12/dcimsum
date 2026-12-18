@@ -100,6 +100,6 @@ export default {
     "job.no_failed": "실패한 것이 없습니다.",
     "job.col.device": "장비",
     "job.summary": "요약",
-    "job.error": "실패 까닭",
+    "job.error": "실패 원인",
   },
 };
