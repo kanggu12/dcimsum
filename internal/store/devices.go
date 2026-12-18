@@ -229,12 +229,12 @@ func (s *Store) DeviceIDByName(ctx context.Context, q querier, name string) (int
 	return id, err
 }
 
-// glanceKeys are the facts a device list shows.
-var glanceKeys = []string{
-	"os.hostname", "os.name", "system.manufacturer", "system.product", "system.serial", "cpu.model", "memory.total_bytes",
-	"bmc.system.manufacturer", "bmc.system.model", "bmc.system.serial", "bmc.memory_total_bytes", "bmc.cpu_model",
-	"bmc.power_state", "bmc.power_watts", "bmc.inlet_temp_c",
-}
+// glanceKeys are the facts a device list shows. They are written into the query, not bound to it:
+// SQLite uses the facts_glance index only for a query that names the keys the index was made
+// for, and a bound value it cannot see while planning.
+const glanceKeys = `'os.hostname', 'os.name', 'system.manufacturer', 'system.product', 'system.serial', 'cpu.model',
+	'memory.total_bytes', 'bmc.system.manufacturer', 'bmc.system.model', 'bmc.system.serial', 'bmc.memory_total_bytes',
+	'bmc.cpu_model', 'bmc.power_state', 'bmc.power_watts', 'bmc.inlet_temp_c'`
 
 // fillChunk is how many devices fillDevices looks up per query. Each device is a variable of
 // the query, and SQLite takes at most 32766 in one statement: the schedule lists every device.
@@ -316,12 +316,8 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 		}
 	}
 	// The facts of the glance, for all these devices in one query.
-	keyArgs := append([]any{}, ids...)
-	for _, k := range glanceKeys {
-		keyArgs = append(keyArgs, k)
-	}
 	facts := map[int64]map[string]json.RawMessage{}
-	rows, err = q.QueryContext(ctx, "SELECT device_id, key, value FROM facts WHERE device_id IN "+in+" AND key IN ("+marks(len(glanceKeys))+")", keyArgs...)
+	rows, err = q.QueryContext(ctx, "SELECT device_id, key, value FROM facts WHERE device_id IN "+in+" AND key IN ("+glanceKeys+")", ids...)
 	if err != nil {
 		return err
 	}

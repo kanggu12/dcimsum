@@ -422,6 +422,13 @@ CREATE INDEX facts_search ON facts (device_id, key, value)
 -- The power each BMC said last, for the counts of the front page and the power filter: 215 ms
 -- to count 20,000 devices by reading each device's row, 0.5 ms from this.
 CREATE INDEX facts_power ON facts (value) WHERE key = 'bmc.power_state';
+-- The facts every device list shows beside the record (glanceKeys in devices.go, the same keys in
+-- the same order, which is what lets SQLite use this). Read from the table they were 220 ms for
+-- each 1,000 devices, nearly all of a list's time; 18 ms from this, at 7 MB for 20,000 devices.
+CREATE INDEX facts_glance ON facts (device_id, key, value)
+  WHERE key IN ('os.hostname', 'os.name', 'system.manufacturer', 'system.product', 'system.serial', 'cpu.model',
+    'memory.total_bytes', 'bmc.system.manufacturer', 'bmc.system.model', 'bmc.system.serial', 'bmc.memory_total_bytes',
+    'bmc.cpu_model', 'bmc.power_state', 'bmc.power_watts', 'bmc.inlet_temp_c');
 
 -- The history: only what changed, not every value of every run.
 CREATE TABLE fact_changes (

@@ -64,6 +64,12 @@ func plan(t *testing.T, s *Store, seen []recorded) string {
 func TestSlowQueriesUseTheirIndexes(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
+	// One device, as a list of none looks nothing up for its rows.
+	write(t, s, func(tx *sql.Tx) error {
+		in := device("one")
+		_, err := s.CreateDevice(ctx, tx, &in, false)
+		return err
+	})
 	for _, c := range []struct {
 		name string
 		run  func(q querier) error
@@ -74,6 +80,10 @@ func TestSlowQueriesUseTheirIndexes(t *testing.T) {
 			_, _, err := s.ListDevices(ctx, q, DeviceFilter{Q: "node", Limit: 10})
 			return err
 		}, []string{"facts_search"}, nil},
+		{"list", func(q querier) error {
+			_, _, err := s.ListDevices(ctx, q, DeviceFilter{Limit: 10})
+			return err
+		}, []string{"COVERING INDEX facts_glance"}, []string{"PRIMARY KEY (device_id=? AND key=?)"}},
 		{"power on", func(q querier) error {
 			_, _, err := s.ListDevices(ctx, q, DeviceFilter{Power: "on", Limit: 10})
 			return err
@@ -89,7 +99,7 @@ func TestSlowQueriesUseTheirIndexes(t *testing.T) {
 		{"overview", func(q querier) error {
 			_, err := s.GetOverview(ctx, q)
 			return err
-		}, []string{"facts_power", "runs_source"}, []string{"PRIMARY KEY (device_id=? AND key=?)"}},
+		}, []string{"facts_power", "runs_source", "facts_search"}, []string{"PRIMARY KEY (device_id=? AND key=?)"}},
 		{"audit of a person", func(q querier) error {
 			_, err := s.ListAudit(ctx, q, AuditFilter{UserID: 1})
 			return err
@@ -177,8 +187,10 @@ func TestPowerAndFailingAnswers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.Power["on"] != 1 || o.Power["off"] != 1 || o.Power["unknown"] != 3 || o.Failing != 2 {
-		t.Fatalf("power %v, failing %d", o.Power, o.Failing)
+	// Collected: the two with a host name, and the two that only said their power state, which the
+	// search's index does not hold.
+	if o.Power["on"] != 1 || o.Power["off"] != 1 || o.Power["unknown"] != 3 || o.Failing != 2 || o.Collected != 4 {
+		t.Fatalf("power %v, failing %d, collected %d", o.Power, o.Failing, o.Collected)
 	}
 	names := func(f DeviceFilter) []string {
 		f.Limit = 10
