@@ -428,8 +428,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
 
   // save sends every move in one request; list is given when the moves were just remade, as
   // after a conflict, before the state holding them is read again.
-  const save = async (list: Entry[] = changes) => {
-    if (!list.length || saving) return;
+  // save says whether the moves were saved: a refusal or a conflict leaves them to be saved.
+  const save = async (list: Entry[] = changes): Promise<boolean> => {
+    if (!list.length || saving) return false;
     setSaving(true);
     try {
       const moves = list.map((e) => ({ entity: e.entity, id: e.id, version: e.version, x_mm: e.pos.x, y_mm: e.pos.y, rotation: e.pos.rotation as 0 | 90 | 180 | 270 }));
@@ -441,9 +442,11 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       qc.invalidateQueries({ queryKey: ["racks"], exact: true });
       setHist(fresh);
       toast(t("plan.saved", { n: moves.length }));
+      return true;
     } catch (e) {
       if (e instanceof ApiError && e.code === "version_conflict" && Array.isArray(e.problem.current)) setConflicts(e.problem.current as Conflict[]);
       else toast(problem(e), "bad");
+      return false;
     } finally {
       setSaving(false);
     }
@@ -970,8 +973,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                 autoFocus
                 onClick={async () => {
                   setLeavingEdit(false);
-                  await save();
-                  setEditing(false);
+                  // Editing ends only when the moves are saved: a refused save left the plan
+                  // out of editing with its moves still waiting, and no way to see them.
+                  if (await save()) setEditing(false);
                 }}
               >
                 {t("action.save")}
