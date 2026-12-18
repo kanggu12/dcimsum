@@ -16,7 +16,7 @@ import { formatTime, useT } from "../i18n";
 import { duration, humanize, isData } from "../lib/facts";
 import { olderThan, shownOf } from "../lib/pages";
 import { idOf, notThere } from "../lib/route";
-import { Outcome, Pairs, Section, toldInWords, useErrorText } from "./device/parts";
+import { FixLink, Outcome, Pairs, Section, toldInWords, useErrorText } from "./device/parts";
 
 export default function Jobs({ me }: { me: S["Me"] }) {
   const { id } = useParams();
@@ -410,12 +410,10 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
                           r.error_class && <span className={r.outcome === "failed" ? "text-bad" : "text-ink-2"}>{errorText(r.error_class)}</span>
                         )}
                         {r.error_detail && toldInWords(r.error_class ?? "", r.error_detail) && (
-                          // Where it is put right is a click away: the rule that gives it one.
+                          // Where it is put right is a click away, for the people who can do it there.
                           <span className="ml-2 text-ink-2">
-                            {t(`collect.why.not_configured.${r.source === "ssh" ? "ssh" : "bmc"}`)}{" "}
-                            <Link to={`/access/rules?new=1&device=${r.device_id}&purpose=${r.source === "ssh" ? "ssh" : "bmc"}`} className="whitespace-nowrap text-ink underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
-                              {t("access.add.rules")}
-                            </Link>
+                            {t(`collect.why.not_configured.${r.source === "ssh" ? "ssh" : "bmc"}`)}
+                            <FixLink cls="not_configured" source={r.source === "ssh" ? "ssh" : "bmc"} device={r.device_id} admin={can(me, "admin")} />
                           </span>
                         )}
                         {r.error_detail && r.error_class !== "reach_unconfirmed" && !toldInWords(r.error_class ?? "", r.error_detail) && <span className="mono ml-2 text-[12px] text-ink-3">{r.error_detail}</span>}

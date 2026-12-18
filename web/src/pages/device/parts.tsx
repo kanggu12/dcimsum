@@ -112,21 +112,33 @@ const accessClasses = new Set(["auth", "not_configured", "permission", "host_key
 // the new credential, when there is none of the kind yet), a changed key the page of keys, a
 // refused sign-in the credentials. Only an admin changes those pages; an operator reads them,
 // and was sent there to put right what they cannot.
-function useFixLink(cls: string, source: "ssh" | "bmc") {
+function useFixLink(cls: string, source: "ssh" | "bmc", device: number, admin: boolean) {
   const { t } = useT();
-  const { device: d, me } = useDevice();
-  const admin = can(me, "admin");
   const creds = useQuery({ queryKey: ["credentials"], queryFn: () => call(api.GET("/credentials")), enabled: admin && cls === "not_configured" });
   if (!admin || !accessClasses.has(cls)) return null;
   if (cls === "not_configured") {
     if (!creds.data) return null;
     const any = creds.data.items.some((c) => kindsFor[source].includes(c.kind));
     return any
-      ? { to: `/access/rules?new=1&device=${d.id}&purpose=${source}`, label: t("access.add.rules") }
+      ? { to: `/access/rules?new=1&device=${device}&purpose=${source}`, label: t("access.add.rules") }
       : { to: "/access/credentials?new=1", label: t("access.add.credentials") };
   }
   if (cls === "host_key_changed" || cls === "tls_pin_changed") return { to: "/access/keys", label: t("detail.fix.keys") };
   return { to: "/access/credentials", label: t("detail.state.access") };
+}
+
+// FixLink is that link after a sentence, or nothing.
+export function FixLink(p: { cls: string; source: "ssh" | "bmc"; device: number; admin: boolean }) {
+  const fix = useFixLink(p.cls, p.source, p.device, p.admin);
+  if (!fix) return null;
+  return (
+    <>
+      {" "}
+      <Link to={fix.to} className="whitespace-nowrap text-ink underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
+        {fix.label}
+      </Link>
+    </>
+  );
 }
 
 // Why says why a way of collecting failed, in the page's language, and links to where it is put
@@ -135,7 +147,7 @@ function useFixLink(cls: string, source: "ssh" | "bmc") {
 // admin says no more than the note over the tabs.
 export function Why({ cls, detail, source }: { cls: string; detail?: string | null; source: "ssh" | "bmc" }) {
   const { t } = useT();
-  const { device: d, operator } = useDevice();
+  const { device: d, me, operator } = useDevice();
   // A credential given since the try that had none (a rule made after it): the try is told in
   // the past, with when it is tried again, and no new rule is offered. Said as it was, the
   // sentence stood beside the panel's line naming the credential that applies, and the rule it
@@ -146,8 +158,6 @@ export function Why({ cls, detail, source }: { cls: string; detail?: string | nu
     enabled: operator && cls === "not_configured",
   });
   const since = cls === "not_configured" && !!creds.data?.items.some((c) => c.purpose === source && c.name);
-  const link = useFixLink(cls, source);
-  const fix = since ? null : link;
   if (!cls || cls === "reach_unconfirmed") return null;
   const own = t(since ? `collect.why.not_configured.since.${source}` : `collect.why.${cls}.${source}`);
   const sentence = own !== `collect.why.${cls}.${source}` ? own : t(`collect.why.${cls}`);
@@ -157,14 +167,7 @@ export function Why({ cls, detail, source }: { cls: string; detail?: string | nu
       {known && (
         <span className="text-ink-2">
           {sentence}
-          {fix && (
-            <>
-              {" "}
-              <Link to={fix.to} className="whitespace-nowrap text-ink underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
-                {fix.label}
-              </Link>
-            </>
-          )}
+          {!since && <FixLink cls={cls} source={source} device={d.id} admin={can(me, "admin")} />}
         </span>
       )}
       {detail && !toldInWords(cls, detail) && <RawLine text={detail} />}
