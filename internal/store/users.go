@@ -331,11 +331,7 @@ func (s *Store) ListAudit(ctx context.Context, q querier, f AuditFilter) ([]mode
 	for _, e := range f.Hidden {
 		query, args = query+" AND entity <> ?", append(args, e)
 	}
-	limit := f.Limit
-	if limit <= 0 || limit > 500 {
-		limit = 100
-	}
-	return queryAll[model.AuditEntry](ctx, q, query+" ORDER BY id DESC LIMIT "+itoa(limit), args...)
+	return queryAll[model.AuditEntry](ctx, q, query+" ORDER BY id DESC LIMIT "+itoa(pageLimit(f.Limit, 100)), args...)
 }
 
 // GetAudit is one audit entry.

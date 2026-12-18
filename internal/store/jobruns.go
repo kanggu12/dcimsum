@@ -24,9 +24,7 @@ type JobRunFilter struct {
 
 // ListJobRuns lists the runs of a job, the newest first, and how many there are in all.
 func (s *Store) ListJobRuns(ctx context.Context, q querier, jobID int64, f JobRunFilter) ([]JobRun, int64, error) {
-	if f.Limit <= 0 || f.Limit > 1000 {
-		f.Limit = 100
-	}
+	f.Limit = pageLimit(f.Limit, 100)
 	where := " WHERE job_id = ?"
 	args := []any{jobID}
 	if f.Failed {

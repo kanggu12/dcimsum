@@ -208,3 +208,17 @@ func typeFor[T any]() reflect.Type { return reflect.TypeFor[T]() }
 
 // itoa writes a number for SQL that is put together in code (LIMIT, OFFSET).
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// MaxPage is the most entries a list of history (the audit log, jobs, runs, changes) gives at
+// once. The API declares the same maximum for its limit: a store that cut a larger limit back
+// to its default gave a caller who asked for 1000 entries 100 of them, with nothing to say so.
+const MaxPage = 1000
+
+// pageLimit is the number of entries a list of history gives: def when none was asked, and at
+// most MaxPage.
+func pageLimit(limit, def int) int {
+	if limit <= 0 {
+		return def
+	}
+	return min(limit, MaxPage)
+}

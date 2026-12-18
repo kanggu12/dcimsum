@@ -74,10 +74,7 @@ func (s *Store) InterruptJobs(ctx context.Context, tx *sql.Tx) (int64, error) {
 
 // ListJobs lists the newest jobs first.
 func (s *Store) ListJobs(ctx context.Context, q querier, limit int) ([]model.Job, error) {
-	if limit <= 0 || limit > 500 {
-		limit = 50
-	}
-	return queryAll[model.Job](ctx, q, selectFrom[model.Job]("jobs")+" ORDER BY id DESC LIMIT "+itoa(limit))
+	return queryAll[model.Job](ctx, q, selectFrom[model.Job]("jobs")+" ORDER BY id DESC LIMIT "+itoa(pageLimit(limit, 50)))
 }
 
 // GetJob is one job.
@@ -98,10 +95,7 @@ func (s *Store) StartRun(ctx context.Context, tx *sql.Tx, deviceID int64, source
 
 // ListRuns lists a device's newest runs first.
 func (s *Store) ListRuns(ctx context.Context, q querier, deviceID int64, limit int) ([]model.Run, error) {
-	if limit <= 0 || limit > 500 {
-		limit = 50
-	}
-	return queryAll[model.Run](ctx, q, selectFrom[model.Run]("runs")+" WHERE device_id = ? ORDER BY id DESC LIMIT "+itoa(limit), deviceID)
+	return queryAll[model.Run](ctx, q, selectFrom[model.Run]("runs")+" WHERE device_id = ? ORDER BY id DESC LIMIT "+itoa(pageLimit(limit, 50)), deviceID)
 }
 
 // Observation is what one run saw.
@@ -366,9 +360,7 @@ func (s *Store) ListMissing(ctx context.Context, q querier, deviceID int64) ([]m
 
 // ListFactChanges lists a device's history, the newest first, before id when it is not 0.
 func (s *Store) ListFactChanges(ctx context.Context, q querier, deviceID, before int64, limit int) ([]model.FactChange, error) {
-	if limit <= 0 || limit > 1000 {
-		limit = 200
-	}
+	limit = pageLimit(limit, 200)
 	query := selectFrom[model.FactChange]("fact_changes") + " WHERE device_id = ?"
 	args := []any{deviceID}
 	if before != 0 {
