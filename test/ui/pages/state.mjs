@@ -158,7 +158,7 @@ export async function run({ page, base, width, ko, shot }) {
   // The front page as it is: what failed is apart from what waits, and the devices left off
   // the schedule are a grey line at the foot.
   await go("/");
-  await page.getByText(L("not collected on the schedule", "정기 수집이 꺼진 장비")).waitFor();
+  await page.getByText(L("not collected on the schedule", "정기 수집이 꺼져 있습니다")).waitFor();
   await shot("overview-attention");
 
   // Drift with the buttons that take what was seen into the record, then two devices' lines
