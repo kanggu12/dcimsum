@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { rowsOf, type Item } from "./Drawing";
+import type { Item } from "../../lib/draft";
+import { rowsOf } from "./Drawing";
 
 const rack = (name: string, x: number, y: number) => ({ key: name, pos: { x, y, rotation: 0 }, size: { w: 600, d: 1200 }, rack: { name } }) as unknown as Item;
 const rows = (items: Item[]) => rowsOf(items, (i) => i.pos);

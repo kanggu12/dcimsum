@@ -3,7 +3,18 @@
 // moves wait to be saved, so the button is always in the same place and never floats over the
 // drawing; its body is what is picked: a rack with its numbers and a small elevation, a floor
 // object, or several things.
-import { RotateCw, Trash2, X } from "lucide-react";
+import {
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  Copy,
+  RotateCw,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { S } from "../../api/client";
@@ -11,9 +22,42 @@ import { Level, Status } from "../../components/Bits";
 import { Elevation } from "../../components/Elevation";
 import { can } from "../../components/Header";
 import { useT } from "../../i18n";
+import { isNew, type Item, type Look } from "../../lib/draft";
+import { alignments, readingOrder, type Align, type Point, type Rotation } from "../../lib/draw";
+import { footprint } from "../../lib/floor";
 import { fitRack } from "../../lib/rackfit";
-import { nameOf, type Item } from "./Drawing";
+import { Facing, NumField, WordField } from "./Choice";
+import { nameOf } from "./Drawing";
+import { racksRun } from "./tools";
 import { HOT, WARM, type RackStats } from "./paint";
+
+// What the panel can do to what is picked, while editing. All of it is a step of the drawing that
+// can be taken back.
+export type Acts = {
+  // set gives one thing a new look.
+  set: (key: string, to: Partial<Look>) => void;
+  // corner moves one thing so that the corner of the floor it covers is there.
+  corner: (key: string, to: Partial<Point>) => void;
+  // face turns each of the racks picked where it stands.
+  face: (r: Rotation) => void;
+  align: (how: Align) => void;
+  // spread evens out the spaces between things, or sets each to the one given.
+  spread: (gap?: number) => void;
+  // number names the racks in their order from a first name, or back from the other end.
+  number: (first: string, back: boolean) => void;
+  turn: () => void;
+  copy: () => void;
+  remove: () => void;
+};
+
+const aligns: Record<Align, typeof AlignStartVertical> = {
+  left: AlignStartVertical,
+  center: AlignCenterVertical,
+  right: AlignEndVertical,
+  top: AlignStartHorizontal,
+  middle: AlignCenterHorizontal,
+  bottom: AlignEndHorizontal,
+};
 
 export function SidePanel({
   me,
@@ -23,15 +67,18 @@ export function SidePanel({
   picked,
   stats,
   devices,
+  count,
   changes,
+  gone,
+  same,
   saving,
+  acts,
+  tool,
+  naming,
   onSave,
   onDiscard,
   onClose,
-  onTurn,
-  onDelete,
   onEditRack,
-  onEditObject,
   onPick,
 }: {
   me: S["Me"];
@@ -41,15 +88,23 @@ export function SidePanel({
   picked: Item[];
   stats: Map<number, RackStats>;
   devices: S["Device"][];
+  // count is how many things the drawing changes; changes are those still on the plan, gone the
+  // names of those taken off it.
+  count: number;
   changes: Item[];
+  gone: string[];
+  // same is the racks that share their name with another: the server takes a name once.
+  same: Item[];
   saving: boolean;
+  acts: Acts;
+  // tool is the tool in hand and what it can be set to; it takes the panel while it is.
+  tool: { title: string; body: ReactNode } | null;
+  // naming counts up when the words of the one picked are to be typed next.
+  naming: number;
   onSave: () => void;
   onDiscard: () => void;
   onClose: () => void;
-  onTurn: () => void;
-  onDelete: () => void;
   onEditRack: (r: S["Rack"]) => void;
-  onEditObject: (o: S["RoomObject"]) => void;
   onPick: (key: string) => void;
 }) {
   const { t } = useT();
@@ -58,66 +113,63 @@ export function SidePanel({
 
   let title: ReactNode;
   let body: ReactNode;
-  if (one?.rack) {
+  if (tool) {
+    title = tool.title;
+    body = tool.body;
+  } else if (one?.rack) {
     title = (
       <span className="flex items-center gap-2.5">
         <span className="mono text-[17px]">{one.rack.name}</span>
       </span>
     );
-    body = <RackBody rack={one.rack} stats={stats.get(one.rack.id)} devices={devices} editing={editing} operator={operator} onEdit={onEditRack} onDelete={onDelete} />;
-  } else if (one?.obj) {
-    const o = one.obj;
-    title = o.label || t(`plan.obj.${o.kind}`);
     body = (
       <>
-        <dl className="grid grid-cols-[110px_1fr] gap-x-4 gap-y-2.5">
-          <dt className="text-ink-3">{t("plan.obj.kind")}</dt>
-          <dd>{t(`plan.obj.${o.kind}`)}</dd>
-          <dt className="text-ink-3">{t("plan.size")}</dt>
-          <dd>{t("plan.mm", { w: o.w_mm, d: o.d_mm })}</dd>
-        </dl>
-        {editing && (
-          <div className="mt-5 flex gap-2">
-            <button className="btn" onClick={() => onEditObject(o)}>
-              {t("action.edit")}
-            </button>
-            <button className="btn btn-danger" onClick={onDelete}>
-              {t("action.delete")}
-            </button>
+        {editing && <RackFields item={one} acts={acts} onMore={() => onEditRack(one.rack!)} />}
+        {/* A rack not saved yet has nothing in it to show. */}
+        {!isNew(one) && (
+          <div className={editing ? "mt-5 border-t border-line pt-5" : undefined}>
+            <RackBody rack={one.rack} stats={stats.get(one.rack.id)} devices={devices} editing={editing} operator={operator} onEdit={onEditRack} />
           </div>
         )}
       </>
+    );
+  } else if (one?.obj) {
+    const o = one.obj;
+    title = o.label || t(`plan.obj.${o.kind}`);
+    body = editing ? (
+      <ThingFields item={one} acts={acts} naming={naming} />
+    ) : (
+      <dl className="grid grid-cols-[110px_1fr] gap-x-4 gap-y-2.5">
+        <dt className="text-ink-3">{t("plan.obj.kind")}</dt>
+        <dd>{t(`plan.obj.${o.kind}`)}</dd>
+        <dt className="text-ink-3">{t("plan.size")}</dt>
+        <dd>{t("plan.mm", { w: o.w_mm, d: o.d_mm })}</dd>
+      </dl>
     );
   } else if (picked.length > 1) {
     title = t("plan.picked", { n: picked.length });
     body = (
       <>
-        <ul className="flex flex-wrap gap-1.5">
-          {picked.map((i) => (
+        {editing && <ManyFields picked={picked} acts={acts} />}
+        <ul className={`flex flex-wrap gap-2.5 ${editing ? "mt-5 border-t border-line pt-5" : ""}`}>
+          {picked.slice(0, 60).map((i) => (
             <li key={i.key}>
               <button className="tag mono hover:border-line-2 hover:text-ink" onClick={() => onPick(i.key)}>
                 {nameOf(i, t)}
               </button>
             </li>
           ))}
+          {/* The rest of a whole hall picked at once, counted instead of listed. */}
+          {picked.length > 60 && <li className="text-ink-2">{t("plan.picked.more", { n: picked.length - 60 })}</li>}
         </ul>
-        {editing && (
-          <div className="mt-5 flex gap-2">
-            <button className="btn" onClick={onTurn}>
-              <RotateCw size={14} /> {t("plan.turn")}
-            </button>
-            <button className="btn btn-danger" onClick={onDelete}>
-              <Trash2 size={14} /> {t("action.delete")}
-            </button>
-          </div>
-        )}
       </>
     );
-  } else if (changes.length === 0) {
+  } else if (count === 0) {
     // Editing with nothing picked: the panel says what picking does, and keeps its place.
     title = t("plan.edit");
     body = (
       <div className="flex flex-col gap-2 text-ink-2">
+        <p>{t("plan.panel.draw")}</p>
         <p>{t("plan.panel.none")}</p>
         <p>{t("plan.panel.none_many")}</p>
       </div>
@@ -126,11 +178,18 @@ export function SidePanel({
     title = t("plan.changes");
     body = (
       <ul className="flex flex-col gap-1.5">
-        {changes.map((i) => (
-          <li key={i.key}>
-            <button className="mono text-left hover:underline" onClick={() => onPick(i.key)}>
+        {changes.slice(0, 200).map((i) => (
+          <li key={i.key} className="flex items-baseline gap-3">
+            <button className="mono min-w-0 truncate text-left hover:underline" onClick={() => onPick(i.key)}>
               {nameOf(i, t)}
             </button>
+            {isNew(i) && <span className="text-ink-2">{t("plan.changes.new")}</span>}
+          </li>
+        ))}
+        {gone.map((name, n) => (
+          <li key={`gone${n}`} className="flex items-baseline gap-3">
+            <span className="mono text-ink-2 line-through">{name}</span>
+            <span className="text-ink-2">{t("plan.changes.gone")}</span>
           </li>
         ))}
       </ul>
@@ -145,17 +204,36 @@ export function SidePanel({
       style={{ width: narrow ? undefined : width, boxShadow: narrow ? "var(--shadow)" : undefined }}
       aria-label={t("plan.panel")}
     >
-      {editing && changes.length > 0 && (
+      {editing && count > 0 && (
         // The save of the plan, at the head of the panel.
-        <div className="flex items-center gap-2 border-b border-line bg-[var(--panel-2)] px-5 py-2.5">
-          <span className="dot dot-info" />
-          <span className="min-w-0 flex-1 truncate">{t("plan.unsaved", { n: changes.length })}</span>
-          <button className="btn btn-sm" onClick={onDiscard} disabled={saving}>
-            {t("plan.discard")}
-          </button>
-          <button className="btn btn-sm btn-primary" onClick={() => onSave()} disabled={saving}>
-            {saving ? t("action.saving") : t("action.save")}
-          </button>
+        <div className="border-b border-line bg-[var(--panel-2)] px-5 py-2.5">
+          <div className="flex items-center gap-2">
+            <span className="dot dot-info" />
+            <span className="min-w-0 flex-1 truncate">{t("plan.unsaved", { n: count })}</span>
+            <button className="btn btn-sm" onClick={onDiscard} disabled={saving}>
+              {t("plan.discard")}
+            </button>
+            <button className="btn btn-sm btn-primary" onClick={() => onSave()} disabled={saving || same.length > 0}>
+              {saving ? t("action.saving") : t("action.save")}
+            </button>
+          </div>
+          {same.length > 0 && (
+            <div className="mt-2 flex items-start gap-2 pb-0.5 text-bad" role="alert">
+              <span className="dot dot-bad mt-1.5" />
+              <span className="min-w-0">
+                {t("plan.same_name")}{" "}
+                {same.slice(0, 8).map((i, n) => (
+                  <span key={i.key}>
+                    {n > 0 && ", "}
+                    <button className="mono underline underline-offset-2" onClick={() => onPick(i.key)}>
+                      {i.rack!.name}
+                    </button>
+                  </span>
+                ))}
+                {same.length > 8 && ` ${t("plan.picked.more", { n: same.length - 8 })}`}
+              </span>
+            </div>
+          )}
         </div>
       )}
       {/* 19 px over the name: its baseline then stands on the line of the room's name in the
@@ -163,7 +241,7 @@ export function SidePanel({
       <header className="flex items-start gap-3 px-5 pt-[19px] pb-3">
         {/* What is picked names the panel at a size of its own, over the panel's 13 px rows. */}
         <h2 className="min-w-0 flex-1 truncate text-[17px] leading-6">{title}</h2>
-        {picked.length > 0 && (
+        {(picked.length > 0 || tool) && (
           <button className="btn btn-quiet btn-icon -mt-1 -mr-2" onClick={onClose} aria-label={t("action.close")} title={t("action.close")}>
             <X size={16} />
           </button>
@@ -171,6 +249,148 @@ export function SidePanel({
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">{body}</div>
     </aside>
+  );
+}
+
+// Buttons are what can be done to anything picked: turn it, copy it, take it away.
+function Buttons({ acts }: { acts: Acts }) {
+  const { t } = useT();
+  return (
+    <div className="flex flex-wrap gap-2.5">
+      <button className="btn" onClick={acts.turn}>
+        <RotateCw size={14} /> {t("plan.turn")}
+      </button>
+      <button className="btn" onClick={acts.copy}>
+        <Copy size={14} /> {t("plan.copy")}
+      </button>
+      <button className="btn btn-danger" onClick={acts.remove}>
+        <Trash2 size={14} /> {t("action.delete")}
+      </button>
+    </div>
+  );
+}
+
+// Places are where a thing is, from the room's left and top wall to the floor it covers.
+function Places({ item, acts }: { item: Item; acts: Acts }) {
+  const { t } = useT();
+  const b = footprint(item.pos, item.size);
+  return (
+    <>
+      <NumField label={t("plan.place.x")} step={100} value={b.x} onSet={(x) => acts.corner(item.key, { x })} />
+      <NumField label={t("plan.place.y")} step={100} value={b.y} onSet={(y) => acts.corner(item.key, { y })} />
+    </>
+  );
+}
+
+function RackFields({ item, acts, onMore }: { item: Item; acts: Acts; onMore: () => void }) {
+  const { t } = useT();
+  const r = item.rack!;
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="grid grid-cols-2 gap-4">
+        <WordField label={t("plan.rack.name")} value={r.name} needed onSet={(name) => acts.set(item.key, { name })} />
+        <WordField label={t("plan.rack.row")} optional value={r.row_label ?? ""} onSet={(row) => acts.set(item.key, { row })} />
+        <Places item={item} acts={acts} />
+        <NumField label={t("plan.rack.width")} min={100} max={3000} value={item.size.w} onSet={(w) => acts.set(item.key, { w })} />
+        <NumField label={t("plan.rack.depth")} min={100} max={3000} value={item.size.d} onSet={(d) => acts.set(item.key, { d })} />
+      </div>
+      <Facing label={t("plan.face")} value={item.pos.rotation} onSet={acts.face} />
+      <Buttons acts={acts} />
+      {/* The rest of a rack (height, status, budget, tags, notes) has a form of its own. */}
+      <button className="btn" onClick={onMore}>
+        {t("plan.rack.more")}
+      </button>
+    </div>
+  );
+}
+
+function ThingFields({ item, acts, naming }: { item: Item; acts: Acts; naming: number }) {
+  const { t } = useT();
+  const o = item.obj!;
+  const b = footprint(item.pos, item.size);
+  const long = b.w >= b.d;
+  // A wall is as long as it runs and as thick as it is across, whichever way it was stored.
+  const wall = (length: number | null, thick: number | null) => {
+    const side = (v: number | null, was: number) => v ?? was;
+    const w = long ? side(length, b.w) : side(thick, b.w);
+    const d = long ? side(thick, b.d) : side(length, b.d);
+    const turn = item.pos.rotation === 90 || item.pos.rotation === 270;
+    acts.set(item.key, turn ? { w: d, d: w } : { w, d });
+  };
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="grid grid-cols-2 gap-4">
+        <WordField className="col-span-2" label={t("plan.obj.name")} optional={o.kind !== "label"} mono={false} value={o.label ?? ""} placeholder={t(`plan.obj.${o.kind}.example`)} focus={naming} onSet={(name) => acts.set(item.key, { name })} />
+        <Places item={item} acts={acts} />
+        {o.kind === "wall" ? (
+          <>
+            <NumField label={t("plan.wall.length")} min={10} step={100} value={long ? b.w : b.d} onSet={(v) => wall(v, null)} />
+            <NumField label={t("plan.wall.thick")} min={10} max={2000} value={long ? b.d : b.w} onSet={(v) => wall(null, v)} />
+          </>
+        ) : o.kind === "door" ? (
+          <NumField label={t("plan.obj.width")} min={300} max={5000} value={item.size.w} onSet={(w) => acts.set(item.key, { w, d: w })} />
+        ) : (
+          <>
+            <NumField label={t("plan.obj.width")} min={10} value={item.size.w} onSet={(w) => acts.set(item.key, { w })} />
+            <NumField label={t("plan.obj.depth")} min={10} value={item.size.d} onSet={(d) => acts.set(item.key, { d })} />
+          </>
+        )}
+      </div>
+      <Buttons acts={acts} />
+    </div>
+  );
+}
+
+// ManyFields is what is done to several things at once: lined up, spread, faced and numbered.
+function ManyFields({ picked, acts }: { picked: Item[]; acts: Acts }) {
+  const { t } = useT();
+  const racks = picked.filter((i) => i.rack);
+  const order = readingOrder(
+    racks.map((i) => footprint(i.pos, i.size)),
+    racksRun(racks),
+  );
+  // The lowest name is where the numbers begin, whichever end of the row it stands at.
+  const first = racks.map((i) => i.rack!.name).sort((a, b) => a.localeCompare(b, "en", { numeric: true }))[0] ?? "";
+  const forward = racks[order[0] ?? 0]?.rack?.name === first;
+  const faces = new Set(racks.map((i) => i.pos.rotation));
+  return (
+    <div className="flex flex-col gap-5">
+      <div>
+        <div className="mb-1.5 text-ink-2">{t("plan.align")}</div>
+        <div className="flex flex-wrap gap-2.5">
+          {alignments.map((how) => {
+            const Icon = aligns[how];
+            return (
+              <button key={how} className="btn btn-icon" onClick={() => acts.align(how)} aria-label={t(`plan.align.${how}`)} title={t(`plan.align.${how}`)}>
+                <Icon size={15} />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2.5">
+        {/* Two things have one space between them: nothing to even out. */}
+        <button className="btn" onClick={() => acts.spread()} disabled={picked.length < 3}>
+          {t("plan.spread")}
+        </button>
+        <button className="btn" onClick={() => acts.spread(0)}>
+          {t("plan.close_up")}
+        </button>
+      </div>
+      {racks.length > 1 && (
+        <>
+          <div className="border-t border-line pt-5">
+            <WordField label={t("plan.number")} value={first} needed onSet={(name) => acts.number(name, false)} />
+            <p className="mt-1.5 text-ink-2">{t("plan.number.hint")}</p>
+            <button className="btn mt-2.5" onClick={() => acts.number(first, forward)}>
+              {t("plan.number.back")}
+            </button>
+          </div>
+          <Facing label={t("plan.face")} value={faces.size === 1 ? [...faces][0]! : null} onSet={acts.face} />
+        </>
+      )}
+      <Buttons acts={acts} />
+    </div>
   );
 }
 
@@ -183,7 +403,6 @@ function RackBody({
   editing,
   operator,
   onEdit,
-  onDelete,
 }: {
   rack: S["Rack"];
   stats?: RackStats;
@@ -191,7 +410,6 @@ function RackBody({
   editing: boolean;
   operator: boolean;
   onEdit: (r: S["Rack"]) => void;
-  onDelete: () => void;
 }) {
   const { t } = useT();
   const mine = useMemo(() => devices.filter((d) => d.rack_id === rack.id), [devices, rack.id]);
@@ -202,8 +420,9 @@ function RackBody({
   const uh = Math.max(4, Math.min(8, Math.floor(330 / rack.height_u)));
   const rows: [string, ReactNode][] = [
     [t("plan.rack.status"), <Status status={rack.status} />],
-    [t("plan.rack.row"), rack.row_label ? <span className="mono">{rack.row_label}</span> : null],
-    [t("plan.size"), <span>{t("plan.rack.size", { w: rack.width_mm, d: rack.depth_mm, u: rack.height_u })}</span>],
+    // While editing, the row and the size are fields above.
+    [t("plan.rack.row"), rack.row_label && !editing ? <span className="mono">{rack.row_label}</span> : null],
+    [t("plan.size"), editing ? null : <span>{t("plan.rack.size", { w: rack.width_mm, d: rack.depth_mm, u: rack.height_u })}</span>],
     [t("plan.rack.devices"), <span>{rack.devices}</span>],
     [t("plan.rack.failed"), stats && stats.failed > 0 ? <span className="text-bad">{stats.failed}</span> : null],
     [t("plan.rack.drift"), stats && stats.drift > 0 ? <span className="tag tag-warn">{stats.drift}</span> : null],
@@ -258,14 +477,10 @@ function RackBody({
         <Link to={`/racks/${rack.id}`} className={`btn ${editing ? "" : "btn-primary"}`}>
           {t("plan.rack.open")}
         </Link>
-        {operator && (
+        {/* While editing, its fields and their buttons stand above. */}
+        {operator && !editing && (
           <button className="btn" onClick={() => onEdit(rack)}>
             {t("action.edit")}
-          </button>
-        )}
-        {operator && editing && (
-          <button className="btn btn-danger" onClick={onDelete}>
-            {t("action.delete")}
           </button>
         )}
       </div>

@@ -139,6 +139,34 @@ export async function run({ page, base, ids, width, ko, shot }) {
   }
   await page.keyboard.press("r");
   await shot("plan-editing");
+  // The tools: two rows of racks under the pointer, and the same put down; a cooling unit picked,
+  // with its handles and the distances to what stands around it; a whole row picked.
+  const floor = async (x, y) => {
+    const p = await page.locator("[data-paper]").boundingBox();
+    const s = p.width / 12000;
+    return [p.x + x * s, p.y + y * s];
+  };
+  const tool = (en, k) => page.getByRole("group", { name: ko ? "그리기 도구" : "Drawing tools" }).getByRole("button", { name: ko ? k : en }).click();
+  await tool("Racks", "랙");
+  await page.mouse.move(...(await floor(6900, 900)));
+  await page.mouse.down();
+  await page.mouse.move(...(await floor(9300, 2500)), { steps: 8 });
+  await shot("plan-drawing");
+  await page.mouse.up();
+  await shot("plan-drawn");
+  await tool("Measure", "거리 재기");
+  await page.mouse.move(...(await floor(6000, 5000)));
+  await page.mouse.down();
+  await page.mouse.move(...(await floor(10500, 5000)), { steps: 8 });
+  await page.mouse.up();
+  await shot("plan-measure");
+  await tool("Pick", "고르기");
+  await page.mouse.click(...(await floor(10950, 5400)));
+  await shot("plan-object");
+  if (wide) {
+    await page.mouse.dblclick(...(await floor(1500, 4800)));
+    await shot("plan-row");
+  }
   if (wide) {
     // Every shortcut of the mode, in the list that "?" opens; Escape closes it and nothing else.
     await page.keyboard.press("?");
@@ -149,11 +177,11 @@ export async function run({ page, base, ids, width, ko, shot }) {
     await list.waitFor({ state: "detached" });
   }
 
+  // What was drawn is taken off again without a question; what holds devices stays and says so.
   await page.keyboard.press("Delete");
-  await page.getByRole("alertdialog").waitFor();
+  if (wide) await page.getByText(ko ? /먼저 옮기세요/ : /out first/).first().waitFor();
   await shot("plan-delete");
-  await page.keyboard.press("Escape");
-  // Leaving editing with moves asks whether to save; the moves are dropped here.
+  // Leaving editing with a drawing not saved asks whether to save it; it is dropped here.
   await page.getByRole("button", { name: ko ? "완료" : "Done" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: ko ? "버리기" : "Discard" }).click();
 
@@ -222,11 +250,11 @@ async function conflict({ page, base, ids, ko, shot }) {
   // Someone else moves the same rack meanwhile.
   await moveTo(was.x_mm + 1200);
   await page.keyboard.press("Control+s");
-  await page.getByRole("alertdialog").getByText(ko ? "상대 자리 받기" : "Take theirs").waitFor();
+  await page.getByRole("alertdialog").getByText(ko ? "상대 것 받기" : "Take theirs").waitFor();
   await page.getByRole("alertdialog").getByText(/\d\d:\d\d/).waitFor();
   await shot("plan-conflict");
-  await page.getByRole("alertdialog").getByRole("button", { name: ko ? "내 자리로 저장" : "Keep mine and save" }).click();
-  await page.getByText(ko ? "옮김 1건을 저장했습니다." : "Saved 1 move.").waitFor();
+  await page.getByRole("alertdialog").getByRole("button", { name: ko ? "내 것으로 저장" : "Keep mine and save" }).click();
+  await page.getByText(ko ? "변경 1건을 저장했습니다." : "Saved 1 change.").waitFor();
   const after = await call("GET", `/racks/${id}`);
   if (after.x_mm !== was.x_mm + 600) throw new Error(`kept move not saved: x ${after.x_mm}, want ${was.x_mm + 600}`);
   await moveTo(was.x_mm);

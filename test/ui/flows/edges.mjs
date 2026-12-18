@@ -29,13 +29,13 @@ export default async function (t) {
     await bump(rack, "B1");
     await sleep(800);
     await page.keyboard.press("Control+s");
-    await question(page).getByText(/Someone else moved/).waitFor();
+    await question(page).getByText(/Someone else changed/).waitFor();
     await page.keyboard.press("Escape");
     await sleep(300);
     // The move is still there to be saved: leaving editing asks about it.
     await page.keyboard.press("e");
     await sleep(300);
-    const kept = await question(page).getByText(/Save 1 move/).isVisible().catch(() => false);
+    const kept = await question(page).getByText(/Save 1 change/).isVisible().catch(() => false);
     await t.check("plan: Escape at the conflict question keeps the move", kept);
   });
 
@@ -47,7 +47,7 @@ export default async function (t) {
     await sleep(800);
     await page.keyboard.press("e");
     await question(page).getByRole("button", { name: "Save" }).click();
-    await question(page).getByText(/Someone else moved/).waitFor();
+    await question(page).getByText(/Someone else changed/).waitFor();
     await sleep(300);
     await t.check("plan: a refused save when leaving editing stays in editing", page.url().includes("edit=1"), page.url());
   });

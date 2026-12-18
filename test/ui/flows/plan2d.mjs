@@ -1,5 +1,5 @@
-// The plan's drawing: a rack picked and moved by keyboard, the racks added one after another, and
-// the three ways out of editing with moves not saved.
+// The plan's drawing: a rack picked and moved by keyboard and by hand, and the three ways out of
+// editing with a change not saved. Drawing with the tools is in draw.mjs.
 import { device, place, sleep, waitFor } from "./lib.mjs";
 
 export default async function (t) {
@@ -10,6 +10,7 @@ export default async function (t) {
   const { page } = await t.open("admin", `/plan/${room.id}`);
   const drawn = (id) => page.locator(`svg [data-key="rack:${id}"]`);
   const question = page.getByRole("alertdialog");
+  const tools = page.getByRole("group", { name: "Drawing tools" });
   const place1 = async () => (({ x_mm, y_mm }) => `${x_mm},${y_mm}`)(await api.get(`/racks/${rack.id}`));
   const boxOf = async (id) => drawn(id).first().boundingBox();
 
@@ -33,7 +34,7 @@ export default async function (t) {
     await drawn(rack.id).first().waitFor();
     await sleep(600);
     await page.keyboard.press("e");
-    await page.getByRole("button", { name: "Add rack" }).waitFor();
+    await tools.waitFor();
     // The plan may glide to make room for the panel: it has come to rest before the drag.
     await sleep(700);
     const b = await boxOf(rack.id);
@@ -55,41 +56,24 @@ export default async function (t) {
   await t.step("ways out", async () => {
     const before = await place1();
     await page.keyboard.press("e");
-    await question.getByText(/Save 1 move/).waitFor();
+    await question.getByText(/Save 1 change/).waitFor();
     await question.getByRole("button", { name: "Keep editing" }).click();
-    await t.check("plan: keep editing leaves the move to be saved", await page.getByText("1 move not saved").first().isVisible());
+    await t.check("plan: keep editing leaves the move to be saved", await page.getByText("1 change not saved").first().isVisible());
     await page.keyboard.press("e");
     await question.getByRole("button", { name: "Discard" }).click();
-    const ended = await waitFor(async () => (await page.getByRole("button", { name: "Add rack" }).count()) === 0);
+    const ended = await waitFor(async () => (await tools.count()) === 0);
     await t.check("plan: discard ends editing and stores nothing", ended && (await place1()) === before, `${before} -> ${await place1()}`);
     await page.keyboard.press("e");
-    await page.getByRole("button", { name: "Add rack" }).waitFor();
+    await tools.waitFor();
     await drawn(rack.id).first().click();
     await page.keyboard.press("ArrowDown");
     await sleep(200);
     await page.keyboard.press("e");
     await question.getByRole("button", { name: "Save" }).click();
     const stored = await waitFor(async () => (await place1()) !== before);
-    const out = await waitFor(async () => (await page.getByRole("button", { name: "Add rack" }).count()) === 0);
+    const out = await waitFor(async () => (await tools.count()) === 0);
     await t.check("plan: save stores the move and ends editing", stored && out, `${before} -> ${await place1()}, ended ${out}`);
   });
 
-  // Racks are put in a row one after another: each beside the last, and none on top of another.
-  await t.step("racks in a row", async () => {
-    if ((await page.getByRole("button", { name: "Add rack" }).count()) === 0) await page.keyboard.press("e");
-    const sheet = page.locator("aside[role=dialog]");
-    for (const name of ["RK3", "RK4"]) {
-      await page.getByRole("button", { name: "Add rack" }).click();
-      await sheet.getByLabel("Name", { exact: true }).fill(name);
-      await sheet.getByRole("button", { name: /^(Add|Create|Save)/ }).last().click();
-      await sheet.waitFor({ state: "hidden" });
-      await waitFor(() => page.url().includes("rack="));
-    }
-    const racks = (await api.get(`/racks?room_id=${room.id}&limit=100`)).items;
-    const places = racks.map((r) => `${r.x_mm},${r.y_mm}`);
-    const last = racks.find((r) => r.name === "RK4");
-    await t.check("plan: racks added one after another stand apart", racks.length === 4 && new Set(places).size === 4, racks.map((r) => `${r.name} ${r.x_mm},${r.y_mm}`).join("; "));
-    await t.check("plan: the rack just added is the one picked", await waitFor(() => page.url().includes(`rack=${last?.id}`)), page.url().replace(t.base, ""));
-  });
   await t.check("plan: no error on the page", page.errors.length === 0, page.errors.join(" | "));
 }

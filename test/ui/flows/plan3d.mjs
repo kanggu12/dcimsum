@@ -95,12 +95,12 @@ export default async function (t) {
     await scene.waitFor();
     await t.check("plan 3D: the view is kept for the next visit", await waitFor(async () => (await names.count()) === 3), "3D after reload");
 
-    // Editing is on the drawing: Edit plan goes back to 2D and the 3D buttons step aside.
+    // Editing begins on the drawing, where the tools are; 3D is still a press away.
     await page.getByRole("button", { name: "Edit plan" }).click();
     await page.locator("svg [data-key^='rack:']").first().waitFor();
     const noScene = (await scene.count()) === 0;
-    const noToggle = (await page.getByRole("button", { name: "3D", exact: true }).count()) === 0;
-    await t.check("plan 3D: editing goes back to the drawing", noScene && noToggle, `3D gone ${noScene}, toggle gone ${noToggle}`);
+    const on2d = (await page.getByRole("button", { name: "2D", exact: true }).getAttribute("aria-pressed")) === "true";
+    await t.check("plan 3D: editing goes back to the drawing", noScene && on2d, `3D gone ${noScene}, 2D pressed ${on2d}`);
 
     // Done with editing, the 3D view comes back: editing does not change the choice.
     await page.getByRole("button", { name: "Done" }).click();

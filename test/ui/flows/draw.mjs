@@ -1,0 +1,234 @@
+// Drawing the plan, as someone does with an empty room: rows of racks in one drag, a wall, an
+// area and the rest; then what is drawn is sized, copied, lined up, named, taken back and saved.
+// The server is read beside the page, so that what is checked is what was stored.
+import { device, place, sleep, waitFor } from "./lib.mjs";
+
+const W = 18000;
+const D = 12000;
+
+export default async function (t) {
+  const { api } = t;
+  const { site, rack: far } = await place(api);
+  const room = await api.post("/rooms", { site_id: site.id, name: "Empty hall", width_mm: W, depth_mm: D, tile_mm: 600 });
+  const { page } = await t.open("admin", `/plan/${room.id}`);
+  const racks = async () => (await api.get(`/racks?room_id=${room.id}&limit=1000`)).items;
+  const objects = async () => (await api.get(`/room-objects?room_id=${room.id}&limit=1000`)).items;
+  const tools = page.getByRole("group", { name: "Drawing tools" });
+  const panel = page.locator("aside");
+  const drawnRacks = page.locator('svg [data-key^="rack:"]');
+  const picked = async () => page.locator("svg .pl-sel").evaluateAll((list) => list.map((e) => e.getAttribute("data-key")));
+  const note = (o) => JSON.stringify(o);
+
+  // at is where a point of the floor is on the screen now; drag goes from one to another by hand.
+  const at = async (x, y) => {
+    const p = await page.locator("[data-paper]").boundingBox();
+    const s = p.width / W;
+    return [p.x + x * s, p.y + y * s];
+  };
+  const drag = async (from, to, held = []) => {
+    await page.mouse.move(...(await at(...from)));
+    await page.mouse.down();
+    for (const k of held) await page.keyboard.down(k);
+    await page.mouse.move(...(await at((from[0] + to[0]) / 2, (from[1] + to[1]) / 2)), { steps: 4 });
+    await page.mouse.move(...(await at(...to)), { steps: 4 });
+    await page.mouse.up();
+    for (const k of held) await page.keyboard.up(k);
+    await sleep(120);
+  };
+  const press = async (x, y) => {
+    await page.mouse.click(...(await at(x, y)));
+    await sleep(120);
+  };
+  const save = async () => {
+    await page.keyboard.press("Control+s");
+    await waitFor(async () => (await page.getByText(/not saved/).count()) === 0);
+  };
+
+  await t.step("an empty room", async () => {
+    await page.getByRole("button", { name: "Draw the plan" }).click();
+    await tools.waitFor();
+    await sleep(600);
+    const on = await tools.locator('[aria-pressed="true"]').textContent();
+    await t.check("draw: an empty room begins with the tool for racks", /Racks/.test(on ?? ""), on ?? "");
+  });
+
+  await t.step("two rows in one drag", async () => {
+    await drag([1800, 1800], [1800 + 600 * 7, 1800 + 2700]);
+    const n = await drawnRacks.count();
+    await t.check("draw: one drag lays two rows, and nothing is stored yet", n === 16 && (await racks()).length === 0, `${n} drawn`);
+    await save();
+    const r = await racks();
+    const of = (name) => r.find((x) => x.name === name);
+    const a = of("A01");
+    const b = of("B01");
+    await t.check("draw: the rows are named and numbered", r.length === 16 && !!of("A08") && !!of("B08"), r.map((x) => x.name).join(" "));
+    await t.check(
+      "draw: the second row faces the first over the aisle",
+      a && b && (a.rotation ?? 0) === 0 && b.rotation === 180 && b.y_mm - (a.y_mm + a.depth_mm) === 1200 && a.x_mm === b.x_mm,
+      note([a, b].map((x) => x && [x.name, x.x_mm, x.y_mm, x.rotation])),
+    );
+    await t.check("draw: racks of a row touch and stand on the grid", of("A02").x_mm - a.x_mm === 600 && a.x_mm % 300 === 0 && a.y_mm % 300 === 0, `${a.x_mm},${a.y_mm}`);
+    await t.check("draw: a saved row stays picked under its new numbers", (await picked()).length === 16 && (await picked()).every((k) => !k.includes("-")), (await picked()).join(" "));
+  });
+
+  await t.step("the next row goes on from the last name", async () => {
+    const next = await panel.getByLabel("First name").inputValue();
+    await t.check("draw: the next row is offered the next letter", next === "C01", next);
+  });
+
+  await t.step("wall, area, cooling and door", async () => {
+    await page.keyboard.press("2");
+    await drag([0, 9000], [7200, 9100]);
+    await page.keyboard.press("3");
+    await drag([1850, 3050], [6550, 4150]);
+    await page.keyboard.press("6");
+    await press(15000, 3000);
+    await press(15000, 6000);
+    await page.keyboard.press("4");
+    await press(9000, 11500);
+    await page.keyboard.press("Escape");
+    await save();
+    const o = await objects();
+    const one = (k) => o.filter((x) => x.kind === k);
+    const wall = one("wall")[0];
+    const zone = one("zone")[0];
+    await t.check("draw: a wall is as long as the drag and level", wall && wall.w_mm === 7200 && wall.d_mm < 400, note(wall && [wall.x_mm, wall.y_mm, wall.w_mm, wall.d_mm]));
+    await t.check("draw: an area drawn in the aisle fills it edge to edge", zone && zone.x_mm === 1800 && zone.y_mm === 3000 && zone.w_mm === 4800 && zone.d_mm === 1200, note(zone && [zone.x_mm, zone.y_mm, zone.w_mm, zone.d_mm]));
+    await t.check("draw: a click puts down one of the size chosen, numbered", one("cooling").length === 2 && new Set(one("cooling").map((x) => x.label)).size === 2, one("cooling").map((x) => x.label).join(", "));
+    const door = one("door")[0];
+    await t.check("draw: a door is as deep as it is wide, inside the room", door && door.w_mm === door.d_mm && door.y_mm + door.d_mm <= D, note(door && [door.x_mm, door.y_mm, door.w_mm, door.d_mm]));
+  });
+
+  await t.step("sizes by hand and by number", async () => {
+    await press(3000, 9050);
+    const end = await page.locator('[data-handle="e"]').boundingBox();
+    await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(...(await at(10800, 9400)), { steps: 8 });
+    await page.mouse.up();
+    await sleep(150);
+    const length = await panel.getByLabel("Length").inputValue();
+    await t.check("draw: a wall is pulled longer by its end", length === "10800", length);
+    // Saved from the field, before it was left.
+    await panel.getByLabel("Thickness").fill("300");
+    await save();
+    const wall = (await objects()).find((x) => x.kind === "wall");
+    await t.check("draw: a size typed in the panel is stored, and its corner stays", wall.w_mm === 10800 && wall.d_mm === 300 && wall.x_mm === 0, note([wall.x_mm, wall.y_mm, wall.w_mm, wall.d_mm]));
+  });
+
+  await t.step("a row picked, copied and numbered", async () => {
+    await page.keyboard.press("Escape");
+    await page.mouse.dblclick(...(await at(2100, 2400)));
+    await sleep(150);
+    await t.check("draw: a double click on a rack picks its row", (await picked()).length === 8, (await picked()).join(" "));
+    await page.keyboard.press("Control+d");
+    await sleep(150);
+    await save();
+    const r = await racks();
+    const c = r.filter((x) => x.name.startsWith("C"));
+    const apart = r.every((p) => r.every((q) => p === q || p.x_mm + 600 <= q.x_mm || q.x_mm + 600 <= p.x_mm || p.y_mm + 1200 <= q.y_mm || q.y_mm + 1200 <= p.y_mm));
+    await t.check("draw: a copied row is the next row, over no other rack", c.length === 8 && apart, c.map((x) => `${x.name} ${x.x_mm},${x.y_mm}`).join("; "));
+    const field = panel.getByLabel("Number from");
+    await field.fill("X11");
+    await field.press("Enter");
+    await save();
+    const names = (await racks()).map((x) => x.name);
+    await t.check("draw: numbering names the row from the first name on", names.includes("X11") && names.includes("X18") && !names.includes("C01"), names.filter((n) => /^[CX]/.test(n)).join(" "));
+  });
+
+  await t.step("copied into another room", async () => {
+    await page.keyboard.press("Control+c");
+    const before = (await api.get(`/racks?room_id=${far.room_id}&limit=100`)).items.length;
+    await page.evaluate((to) => {
+      history.pushState({}, "", to);
+      dispatchEvent(new PopStateEvent("popstate", { state: {} }));
+    }, `/plan/${far.room_id}?edit=1`);
+    await page.locator(`svg [data-key="rack:${far.id}"]`).first().waitFor();
+    await sleep(700);
+    await page.keyboard.press("Control+v");
+    await sleep(150);
+    await save();
+    const there = (await api.get(`/racks?room_id=${far.room_id}&limit=100`)).items;
+    await t.check("draw: what is copied in one room is put down in another", there.length === before + 8, `${before} -> ${there.length}: ${there.map((x) => x.name).join(" ")}`);
+    await page.goto(`${t.base}/plan/${room.id}?edit=1`);
+    await drawnRacks.first().waitFor();
+    await sleep(600);
+  });
+
+  await t.step("delete, undo and what holds devices", async () => {
+    const full = (await racks()).find((x) => x.name === "A01");
+    await api.post("/devices", device("web-01", { rack_id: full.id, position_u: 1 }));
+    await waitFor(async () => (await api.get(`/racks/${full.id}`)).devices === 1);
+    await sleep(900);
+    const before = await drawnRacks.count();
+    await page.mouse.dblclick(...(await at(2100, 2400)));
+    await sleep(150);
+    await page.keyboard.press("Delete");
+    await sleep(200);
+    const left = await drawnRacks.count();
+    await t.check("draw: a row deleted leaves the rack with a device in it, and says so", before - left === 7 && (await page.getByText(/A01 has a device/).count()) > 0, `${before} -> ${left}`);
+    await page.keyboard.press("Control+z");
+    await sleep(150);
+    await t.check("draw: undo brings them back", (await drawnRacks.count()) === before, `${await drawnRacks.count()}`);
+    await page.keyboard.press("Control+Shift+z");
+    await sleep(150);
+    await save();
+    const names = (await racks()).map((x) => x.name);
+    await t.check("draw: the deletion is stored with the save", names.includes("A01") && !names.includes("A02"), names.filter((n) => n.startsWith("A")).join(" "));
+  });
+
+  await t.step("a name that is taken", async () => {
+    await page.keyboard.press("Escape");
+    await press(2100, 4800);
+    const field = panel.getByLabel("Name", { exact: true });
+    await field.fill("A01");
+    await field.press("Enter");
+    await sleep(150);
+    const said = await panel.getByRole("alert").textContent();
+    const off = await panel.getByRole("button", { name: "Save" }).isDisabled();
+    await t.check("draw: two racks of one name are told apart before the save", /same name/.test(said ?? "") && off, said ?? "");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Control+z");
+  });
+
+  await t.step("without the mouse", async () => {
+    await page.keyboard.press("Escape");
+    const before = (await racks()).length;
+    await page.keyboard.press("1");
+    await sleep(100);
+    const n = panel.getByLabel("Racks in a row");
+    await n.fill("3");
+    await n.press("Enter");
+    await panel.getByRole("button", { name: "Put down 3 racks" }).click();
+    await page.keyboard.press("Escape");
+    await save();
+    const r = await racks();
+    const apart = r.every((p) => r.every((q) => p === q || p.x_mm + 600 <= q.x_mm || q.x_mm + 600 <= p.x_mm || p.y_mm + 1200 <= q.y_mm || q.y_mm + 1200 <= p.y_mm));
+    await t.check("draw: a row is put down on free floor without a drag", r.length === before + 3 && apart, `${before} -> ${r.length}`);
+  });
+
+  await t.step("3D of what is drawn", async () => {
+    await page.keyboard.press("1");
+    await drag([9600, 7000], [11300, 7100]);
+    // The row just drawn, by its letter: a picked rack or its row is named in 3D as well.
+    const letter = (await page.locator('svg [data-key^="rack:-"] title').last().textContent()).replace(/\d+$/, "");
+    await page.keyboard.press("v");
+    const tags = page.locator("[data-drawing] [data-key]");
+    const in3d = await waitFor(async () => (await tools.count()) === 0 && (await tags.allTextContents()).some((x) => x.startsWith(letter)));
+    await page.keyboard.press("v");
+    await tools.waitFor();
+    await t.check("draw: 3D shows what is drawn before it is saved, and 2D comes back to it", in3d && (await page.getByText(/not saved/).count()) > 0);
+  });
+
+  await t.step("the log tells it", async () => {
+    await page.keyboard.press("Escape");
+    await save();
+    await page.goto(`${t.base}/audit`);
+    await page.getByText("Drew the plan").first().click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByText("What changed").waitFor();
+    const text = await sheet.textContent();
+    await t.check("draw: the log names each thing drawn", /new/.test(text ?? "") && (await sheet.locator("h3").count()) >= 2, (text ?? "").slice(0, 160));
+  });
+  await t.check("draw: no error on the page", page.errors.length === 0, page.errors.join(" | "));
+}

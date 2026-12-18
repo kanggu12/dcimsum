@@ -6,21 +6,10 @@
 import { memo, type ReactNode } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
-import { bounds, footprint, gridLines, tileName, type Box, type Pos, type Size, type View } from "../../lib/floor";
+import type { Item } from "../../lib/draft";
+import { bounds, footprint, gridLines, tileName, type Box, type Pos, type View } from "../../lib/floor";
 import { textWidth } from "../../lib/text";
 import { FULL, GAUGE, type Look } from "./paint";
-
-export type Item = {
-  key: string;
-  entity: "rack" | "room_object";
-  id: number;
-  version: number;
-  // pos is where the server has it; the drawing is given where the plan has it now.
-  pos: Pos;
-  size: Size;
-  rack?: S["Rack"];
-  obj?: S["RoomObject"];
-};
 
 // nameOf is what an item is called: a rack's name, an object's label or else its kind.
 export function nameOf(i: Item, t: (k: string) => string): string {
@@ -31,8 +20,10 @@ export function nameOf(i: Item, t: (k: string) => string): string {
 const css = `
 .pl-item { cursor: default; }
 .pl-edit .pl-item { cursor: grab; }
+.pl-draw, .pl-draw .pl-item { cursor: crosshair; }
 .pl-body { stroke: var(--ink-3); stroke-width: 1; transition: stroke 120ms; }
 .pl-item:hover .pl-body { stroke: var(--page-accent); }
+.pl-draw .pl-item:hover:not(.pl-sel) .pl-body { stroke: var(--ink-3); }
 .pl-sel .pl-body, .pl-sel:hover .pl-body { stroke: var(--page-accent); stroke-width: 3; }
 .pl-clash .pl-body { stroke: var(--bad-dot); stroke-width: 1.5; }
 .pl-sel.pl-clash .pl-body { stroke: var(--page-accent); }
@@ -62,7 +53,9 @@ export function Drawing({
   selected,
   clashes,
   editing,
+  drawing,
   marquee,
+  marks,
   svgRef,
   handlers,
 }: {
@@ -76,7 +69,11 @@ export function Drawing({
   selected: Set<string>;
   clashes: Set<string>;
   editing: boolean;
+  // drawing is whether a tool is in hand: the pointer then draws wherever it is.
+  drawing: boolean;
   marquee: { x: number; y: number; w: number; h: number } | null;
+  // marks is what editing draws over the plan (Marks.tsx).
+  marks?: ReactNode;
   svgRef: React.Ref<SVGSVGElement>;
   handlers: React.SVGProps<SVGSVGElement>;
 }) {
@@ -86,7 +83,7 @@ export function Drawing({
       ref={svgRef}
       width={width}
       height={height}
-      className={`block touch-none select-none ${editing ? "pl-edit" : ""}`}
+      className={`block touch-none select-none ${editing ? "pl-edit" : ""} ${drawing ? "pl-draw" : ""}`}
       role="img"
       aria-label={t("plan.drawing", { name: room.name })}
       {...handlers}
@@ -99,6 +96,7 @@ export function Drawing({
       {marquee && (
         <rect x={marquee.x} y={marquee.y} width={marquee.w} height={marquee.h} style={{ fill: "var(--accent-soft)", stroke: "var(--accent)", strokeWidth: 1, pointerEvents: "none" }} />
       )}
+      {marks}
     </svg>
   );
 }
@@ -373,7 +371,9 @@ const Sheet = memo(function Sheet({
         </text>
       );
     }
-    if (!big && (bw < long + 8 || bh < 14)) return null;
+    // A tall narrow unit has its words running up it, as its louvres do.
+    const upright = !big && o.kind !== "zone" && bw < long + 8 && bh >= long + 12 && bw >= 16;
+    if (!big && !upright && (bw < long + 8 || bh < 14)) return null;
     // A zone's name sits in its corner, out of the way of the racks inside it.
     if (o.kind === "zone")
       return (
@@ -387,6 +387,7 @@ const Sheet = memo(function Sheet({
         x={bx + bw / 2}
         y={by + bh / 2 + 4}
         textAnchor="middle"
+        transform={upright ? `rotate(-90 ${bx + bw / 2} ${by + bh / 2})` : undefined}
         style={{ fill: o.kind === "wall" || o.kind === "column" ? "var(--panel)" : "var(--ink-2)", fontSize: big ? 13 : 11.5, fontWeight: big ? 600 : 400 }}
       >
         {text}

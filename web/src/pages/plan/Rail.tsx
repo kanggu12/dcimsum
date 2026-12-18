@@ -1,0 +1,141 @@
+// The tools the plan is drawn with, in a rail at the left of the drawing, and what each can be
+// set to, in the side panel. On a phone the rail is a strip under the toolbar that scrolls.
+import { AirVent, BatteryCharging, Box as BoxIcon, BrickWall, Columns3, DoorOpen, MousePointer2, Pilcrow, RulerDimensionLine, SquareDashed, SquareX } from "lucide-react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { Status } from "../../components/Bits";
+import { Combo, Field } from "../../components/Fields";
+import { useT } from "../../i18n";
+import { Facing, NumField, WordField } from "./Choice";
+import { statuses } from "./forms";
+import { tools, type Choices, type ObjectKind, type RackChoice, type ThingChoice, type ToolId } from "./tools";
+
+const icons: Record<ToolId, typeof BoxIcon> = {
+  select: MousePointer2,
+  rack: Columns3,
+  wall: BrickWall,
+  zone: SquareDashed,
+  door: DoorOpen,
+  column: SquareX,
+  cooling: AirVent,
+  ups: BatteryCharging,
+  other: BoxIcon,
+  label: Pilcrow,
+  measure: RulerDimensionLine,
+};
+
+export function Rail({ tool, onTool, strip }: { tool: ToolId; onTool: (t: ToolId) => void; strip: boolean }) {
+  const { t } = useT();
+  const list = useRef<HTMLDivElement>(null);
+  // In the strip the tool in hand is kept in sight, whichever way it was taken up.
+  useEffect(() => {
+    if (strip) list.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [tool, strip]);
+  return (
+    <div
+      ref={list}
+      role="group"
+      aria-label={t("plan.tools")}
+      className={strip ? // The edge fades, as more tools stand past it; the last one scrolls clear of the fade.
+        "-mx-2.5 flex basis-[calc(100%+20px)] gap-1 overflow-x-auto pr-9 pl-2.5 [mask-image:linear-gradient(90deg,#000_calc(100%-32px),transparent)] [scrollbar-width:none]" : "flex flex-col"}
+    >
+      {tools.map(({ id, key }) => {
+        const Icon = icons[id];
+        const on = tool === id;
+        return (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onTool(id)}
+            // The tool in hand is a block of ink, as the page one is on is in the menu.
+            className={`flex h-[30px] flex-none items-center gap-2.5 px-2.5 text-left whitespace-nowrap transition-colors duration-150 ${strip ? "" : "w-full"} ${
+              on ? "bg-[var(--ink)] font-semibold text-[var(--desk)]" : "text-ink hover:bg-[var(--hover)]"
+            }`}
+          >
+            <Icon size={15} className="flex-none" />
+            <span className="flex-1">{t(id === "select" || id === "rack" || id === "measure" ? `plan.tool.${id}` : `plan.obj.${id}`)}</span>
+            {!strip && key && <span className={`mono text-xs ${on ? "" : "text-ink-2"}`}>{key}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ToolPanel is what the tool in hand is set to: how to use it in a line, its sizes, the name the
+// next thing gets, and a button that puts one down without a drag.
+export function ToolPanel({
+  tool,
+  choices,
+  first,
+  label,
+  onRack,
+  onThing,
+  onPlace,
+}: {
+  tool: ToolId;
+  choices: Choices;
+  // first is the name the next rack gets, and label the words of the next thing.
+  first: string;
+  label: string;
+  onRack: (c: Partial<RackChoice>) => void;
+  onThing: (kind: ObjectKind, c: Partial<ThingChoice>) => void;
+  onPlace: () => void;
+}) {
+  const { t } = useT();
+  const how = (key: string): ReactNode => <p className="text-ink-2">{t(key)}</p>;
+  if (tool === "measure") return how("plan.how.measure");
+  if (tool === "select") return null;
+  if (tool === "rack") {
+    const c = choices.rack;
+    return (
+      <div className="flex flex-col gap-5">
+        {how("plan.how.rack")}
+        <div className="grid grid-cols-2 gap-4">
+          <WordField label={t("plan.rack.first")} value={first} onSet={(name) => onRack({ name })} />
+          <NumField label={t("plan.rack.count")} unit={t("plan.rack.count.unit")} min={1} max={200} step={1} value={c.count} onSet={(count) => onRack({ count })} />
+        </div>
+        <button type="button" className="btn" onClick={onPlace}>
+          {t("plan.rack.place", { n: c.count })}
+        </button>
+        <div className="grid grid-cols-2 gap-4 border-t border-line pt-5">
+          <NumField label={t("plan.rack.width")} min={100} max={3000} value={c.size.w} onSet={(w) => onRack({ size: { ...c.size, w } })} />
+          <NumField label={t("plan.rack.depth")} min={100} max={3000} value={c.size.d} onSet={(d) => onRack({ size: { ...c.size, d } })} />
+          <NumField label={t("plan.rack.height")} unit="U" min={1} max={100} step={1} value={c.height} onSet={(height) => onRack({ height })} />
+          <NumField label={t("plan.rack.gap")} min={0} max={5000} value={c.gap} onSet={(gap) => onRack({ gap })} />
+          <NumField label={t("plan.rack.aisle")} min={0} max={10000} step={100} value={c.aisle} onSet={(aisle) => onRack({ aisle })} />
+          <Field label={t("plan.rack.status")}>
+            {(id) => <Combo id={id} value={c.status ?? "active"} onChange={(status) => onRack({ status })} options={statuses.map((x) => ({ value: x, label: <Status status={x} />, text: t(`status.${x}`) }))} />}
+          </Field>
+        </div>
+        <Facing label={t("plan.face")} value={c.rotation} onSet={(rotation) => onRack({ rotation })} />
+      </div>
+    );
+  }
+  const c = choices.things[tool];
+  return (
+    <div className="flex flex-col gap-5">
+      {how(tool === "wall" ? "plan.how.wall" : tool === "label" ? "plan.how.label" : "plan.how.thing")}
+      {tool !== "wall" && tool !== "column" && <WordField label={t("plan.obj.name")} optional={tool !== "label"} mono={false} value={label} placeholder={t(`plan.obj.${tool}.example`)} onSet={(v) => onThing(tool, { label: v })} />}
+      <div className="grid grid-cols-2 gap-4">
+        {tool === "wall" ? (
+          <>
+            <NumField label={t("plan.wall.length")} min={100} max={100000} value={c.size.w} onSet={(w) => onThing(tool, { size: { ...c.size, w } })} />
+            <NumField label={t("plan.wall.thick")} min={10} max={2000} value={c.size.d} onSet={(d) => onThing(tool, { size: { ...c.size, d } })} />
+          </>
+        ) : tool === "door" ? (
+          // A leaf is as deep as it is wide: it sweeps that much floor.
+          <NumField label={t("plan.obj.width")} min={300} max={5000} value={c.size.w} onSet={(w) => onThing(tool, { size: { w, d: w } })} />
+        ) : (
+          <>
+            <NumField label={t("plan.obj.width")} min={10} max={100000} value={c.size.w} onSet={(w) => onThing(tool, { size: { ...c.size, w } })} />
+            <NumField label={t("plan.obj.depth")} min={10} max={100000} value={c.size.d} onSet={(d) => onThing(tool, { size: { ...c.size, d } })} />
+          </>
+        )}
+      </div>
+      <button type="button" className="btn" onClick={onPlace}>
+        {t("plan.place")}
+      </button>
+    </div>
+  );
+}

@@ -1,0 +1,165 @@
+import { describe, expect, it } from "vitest";
+import { alignBoxes, copyNames, follow, gapsOf, guidesOf, handleAt, layRows, lengthText, nameRun, nextRow, posOfBox, readingOrder, resizeBox, rowLabel, snapBox, spread, wallBox } from "./draw";
+import { footprint, type Box } from "./floor";
+
+const room: Box = { x: 0, y: 0, w: 12000, d: 9000 };
+const size = { w: 600, d: 1200 };
+const opts = { size, rotation: 0 as const, gap: 0, aisle: 1200 };
+const at = (x: number, y: number, w = 600, d = 1200): Box => ({ x, y, w, d });
+
+describe("names", () => {
+  it("counts up and keeps the width of the number", () => {
+    expect([0, 1, 9].map((n) => follow("A01", n))).toEqual(["A01", "A02", "A10"]);
+    expect([0, 1].map((n) => follow("Spare", n))).toEqual(["Spare", "Spare-2"]);
+  });
+
+  it("steps over names someone has, whatever their case", () => {
+    expect(nameRun("A01", 3, new Set(["a02", "a03"]))).toEqual(["A01", "A04", "A05"]);
+  });
+
+  it("reads the row from the name", () => {
+    expect(["A01", "R1-07", "row 3 12", "Spare"].map(rowLabel)).toEqual(["A", "R1", "row 3", ""]);
+  });
+
+  it("starts the next row", () => {
+    expect(nextRow("A12", new Set(["a01", "a12"]))).toBe("B01");
+    expect(nextRow("R1-12", new Set())).toBe("R2-01");
+    expect(nextRow("Z9", new Set())).toBe("AA1");
+    expect(nextRow("rack-a3", new Set())).toBe("rack-b1");
+    // B is begun already, so the next row nobody has begun is C.
+    expect(nextRow("A12", new Set(["b07"]))).toBe("C01");
+    expect(nextRow("Spare", new Set())).toBe("");
+  });
+
+  it("names the copy of a row as the next row, and of one rack as the next rack", () => {
+    const taken = new Set(["a01", "a02", "a03"]);
+    expect(copyNames(["A02", "A03"], taken)).toEqual(["B02", "B03"]);
+    expect(copyNames(["A01"], taken)).toEqual(["A04"]);
+    expect(copyNames(["A01", "B01"], new Set(["a01", "b01"]))).toEqual(["A02", "B02"]);
+  });
+});
+
+describe("rows of racks", () => {
+  it("puts one rack where it was clicked", () => {
+    const p = layRows({ x: 1500, y: 1800 }, { x: 1510, y: 1790 }, opts, room);
+    expect(p).toEqual([{ box: at(1200, 1200), rotation: 0, row: 0, n: 0 }]);
+  });
+
+  it("draws as many side by side as the drag is long", () => {
+    const p = layRows({ x: 1500, y: 1800 }, { x: 1500 + 9 * 600, y: 1900 }, opts, room);
+    expect(p.length).toBe(10);
+    expect(p.map((r) => r.box.x)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => 1200 + i * 600));
+    expect(new Set(p.map((r) => r.box.y))).toEqual(new Set([1200]));
+  });
+
+  it("numbers from where the drag began, also to the left", () => {
+    const p = layRows({ x: 3300, y: 1800 }, { x: 2100, y: 1800 }, opts, room);
+    expect(p.map((r) => r.box.x)).toEqual([3000, 2400, 1800]);
+  });
+
+  it("turns the row when the drag goes down the plan", () => {
+    const p = layRows({ x: 1800, y: 1500 }, { x: 1800, y: 3300 }, opts, room);
+    expect(p.length).toBe(4);
+    expect(p[0]!.rotation).toBe(90);
+    expect(p.map((r) => [r.box.w, r.box.d])).toEqual(Array(4).fill([1200, 600]));
+    // Each stands against the one before.
+    expect(p.map((r) => r.box.y)).toEqual([1200, 1800, 2400, 3000]);
+  });
+
+  it("faces every second row to the one before, with an aisle between", () => {
+    const p = layRows({ x: 1500, y: 1800 }, { x: 2700, y: 1800 + 2400 * 2 }, opts, room);
+    expect(p.length).toBe(9);
+    expect([0, 1, 2].map((r) => p.find((x) => x.row === r)!.rotation)).toEqual([0, 180, 0]);
+    expect([0, 1, 2].map((r) => p.find((x) => x.row === r)!.box.y)).toEqual([1200, 3600, 6000]);
+  });
+
+  it("does not start a second row on a hand that wavers", () => {
+    expect(new Set(layRows({ x: 1500, y: 1800 }, { x: 5100, y: 2600 }, opts, room).map((r) => r.row))).toEqual(new Set([0]));
+  });
+
+  it("ends at the wall", () => {
+    const p = layRows({ x: 10500, y: 1800 }, { x: 14000, y: 1800 }, opts, room);
+    expect(p.map((r) => r.box.x)).toEqual([10200, 10800, 11400]);
+  });
+
+  it("leaves the space asked for between two", () => {
+    expect(layRows({ x: 1500, y: 1800 }, { x: 2900, y: 1800 }, { ...opts, gap: 100 }, room).map((r) => r.box.x)).toEqual([1200, 1900, 2600]);
+  });
+});
+
+describe("snapping", () => {
+  it("sits flush against what is near, else on the grid", () => {
+    // 40 mm off the side of a rack that is itself off the grid.
+    const s = snapBox(at(1890, 1210), [at(1250, 1200)], room, 300, 60);
+    expect([s.dx, s.dy]).toEqual([-40, -10]);
+    const g = snapBox(at(5110, 4190), [at(1250, 1200)], room, 300, 60);
+    expect([g.dx, g.dy]).toEqual([-10, 10]);
+  });
+
+  it("shows a line where two things apart are in line, not where they touch", () => {
+    const g = guidesOf(at(1200, 4800), [at(1200, 1200), at(1800, 4800)]);
+    expect(g).toContainEqual({ axis: "x", at: 1200, from: 1200, to: 6000 });
+    expect(g.filter((l) => l.axis === "y")).toEqual([]);
+  });
+});
+
+describe("distances", () => {
+  it("measures to the next thing on each side, or to the wall", () => {
+    const gaps = gapsOf(at(1200, 1200), [at(1200, 3600), at(3000, 1800), at(9000, 8000)], room);
+    expect(Object.fromEntries(gaps.map((g) => [g.side, g.mm]))).toEqual({ left: 1200, right: 1200, top: 1200, bottom: 1200 });
+    // The line to the rack on the right stands in what the two share.
+    expect(gaps.find((g) => g.side === "right")!.from).toEqual({ x: 1800, y: 2100 });
+  });
+
+  it("gives nothing where two things touch", () => {
+    expect(gapsOf(at(1200, 1200), [at(1800, 1200)], room).map((g) => g.side)).toEqual(["left", "top", "bottom"]);
+  });
+
+  it("says metres from a metre on", () => {
+    expect([450, 1000, 1250, 12345].map(lengthText)).toEqual(["450 mm", "1 m", "1.25 m", "12.35 m"]);
+  });
+});
+
+describe("walls and sizes", () => {
+  it("draws a wall straight, along the longer way, inside the room", () => {
+    expect(wallBox({ x: 600, y: 3000 }, { x: 4200, y: 3300 }, 200, room)).toEqual({ x: 600, y: 2900, w: 3600, d: 200 });
+    expect(wallBox({ x: 0, y: 600 }, { x: 100, y: 4200 }, 200, room)).toEqual({ x: 0, y: 600, w: 200, d: 3600 });
+  });
+
+  it("moves the sides a handle holds and keeps the rest", () => {
+    const b = at(1200, 1200, 1800, 900);
+    expect(handleAt(b, "se")).toEqual({ x: 3000, y: 2100 });
+    expect(resizeBox(b, "se", { x: 3600, y: 2400 }, 100)).toEqual(at(1200, 1200, 2400, 1200));
+    expect(resizeBox(b, "w", { x: 600, y: 0 }, 100)).toEqual(at(600, 1200, 2400, 900));
+    // Pulled past the far side it stops, instead of turning inside out.
+    expect(resizeBox(b, "n", { x: 0, y: 9000 }, 100)).toEqual(at(1200, 2000, 1800, 100));
+  });
+
+  it("finds the stored place of a turned thing from the floor it covers", () => {
+    const p = posOfBox({ x: 1200, y: 600, w: 1200, d: 600 }, size, 90);
+    expect(footprint(p, size)).toEqual({ x: 1200, y: 600, w: 1200, d: 600 });
+  });
+});
+
+describe("lining up", () => {
+  const row = [at(0, 0), at(900, 100), at(3000, 50)];
+  it("puts things on one line", () => {
+    expect(alignBoxes(row, "top").map((d) => d.y)).toEqual([0, -100, -50]);
+    expect(alignBoxes(row, "right").map((d) => d.x)).toEqual([3000, 2100, 0]);
+  });
+
+  it("spreads them evenly, or closes them up", () => {
+    expect(spread(row).map((d, i) => row[i]!.x + d.x)).toEqual([0, 1500, 3000]);
+    expect(spread(row, 0).map((d, i) => row[i]!.x + d.x)).toEqual([0, 600, 1200]);
+  });
+
+  it("numbers row by row", () => {
+    const two = [at(600, 4000), at(0, 0), at(1200, 4010), at(600, 20), at(0, 4000), at(1200, 0)];
+    expect(readingOrder(two, true)).toEqual([1, 3, 5, 4, 0, 2]);
+  });
+
+  it("numbers a row that runs down the plan from its top", () => {
+    const down = [at(0, 1200, 1200, 600), at(10, 0, 1200, 600), at(0, 600, 1200, 600)];
+    expect(readingOrder(down)).toEqual([1, 2, 0]);
+  });
+});

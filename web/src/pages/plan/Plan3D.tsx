@@ -15,7 +15,8 @@ import { useT } from "../../i18n";
 import { footprint, type Pos } from "../../lib/floor";
 import { backToFront, inside, lens, type Block, type Point3 } from "../../lib/scene";
 import { textWidth } from "../../lib/text";
-import { nameOf, rowsOf, type Item } from "./Drawing";
+import type { Item } from "../../lib/draft";
+import { nameOf, rowsOf } from "./Drawing";
 import { FULL, GAUGE, type Look } from "./paint";
 
 // Cam is where the plan is seen from: turned about the vertical by yaw, tipped from looking

@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import type { S } from "../api/client";
+import { add, blank, change, countOf, drawn, drop, prune, rebase, redo, remove, request, started, step, undo, type Draft, type Item } from "./draft";
+
+const rack = (id: number, name: string, x: number, more: object = {}) =>
+  ({ id, version: 1, room_id: 1, room_name: "Hall", name, row_label: "A", x_mm: x, y_mm: 0, rotation: 0, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active", used_u: 3, devices: 2, tags: [], power_budget_w: null, ...more }) as unknown as S["Rack"];
+const column = { id: 1, version: 4, room_id: 1, kind: "column", label: "", x_mm: 3000, y_mm: 3000, w_mm: 600, d_mm: 600, rotation: 0 } as unknown as S["RoomObject"];
+const racks = [rack(1, "A01", 0), rack(2, "A02", 600)];
+const map = (d: Draft) => new Map<string, Item>(drawn(racks, [column], d).map((i) => [i.key, i]));
+const fresh = { entity: "rack" as const, rack: { room_id: 1, name: "B01", x_mm: 0, y_mm: 4000, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active" as const, power_budget_w: null } };
+
+describe("a plan being drawn", () => {
+  it("lays changes over what is stored", () => {
+    let d = change(blank, map(blank), { "rack:1": { x: 1200.4, name: "A09" }, "room_object:1": { w: 900 } });
+    d = add(d, { "rack:-1": fresh });
+    const items = map(d);
+    expect(items.get("rack:1")).toMatchObject({ pos: { x: 1200 }, rack: { name: "A09", devices: 2 } });
+    expect(items.get("room_object:1")!.size).toEqual({ w: 900, d: 600 });
+    expect(items.get("rack:-1")).toMatchObject({ version: 0, rack: { name: "B01", devices: 0, used_u: 0 } });
+    expect(countOf(d)).toBe(3);
+  });
+
+  it("is no change once a thing is back where it was", () => {
+    const d = change(blank, map(blank), { "rack:1": { x: 1200 } });
+    expect(countOf(change(d, map(d), { "rack:1": { x: 0 } }))).toBe(0);
+  });
+
+  it("forgets a new thing that is deleted, and marks a stored one", () => {
+    let d = add(blank, { "rack:-1": fresh });
+    d = change(d, map(d), { "rack:2": { x: 1200 } });
+    d = remove(d, [map(d).get("rack:-1")!, map(d).get("rack:2")!]);
+    expect(d).toEqual({ edits: {}, added: {}, gone: { "rack:2": { entity: "rack", id: 2, version: 1 } } });
+    expect([...map(d).keys()]).toEqual(["room_object:1", "rack:1"]);
+  });
+
+  it("sends only what changed", () => {
+    let d = change(blank, map(blank), { "rack:1": { x: 1200 }, "rack:2": { name: "A01" }, "room_object:1": { d: 300, name: "C1" } });
+    d = add(d, { "rack:-1": fresh });
+    const r = request(d);
+    expect(r.racks).toEqual(["rack:-1"]);
+    expect(r.body.add_racks).toEqual([fresh.rack]);
+    expect(r.body.moves).toEqual([
+      { entity: "rack", id: 1, version: 1, x_mm: 1200, y_mm: 0, rotation: 0 },
+      { entity: "rack", id: 2, version: 1, x_mm: 600, y_mm: 0, rotation: 0, name: "A01" },
+      { entity: "room_object", id: 1, version: 4, x_mm: 3000, y_mm: 3000, rotation: 0, d_mm: 300, name: "C1" },
+    ]);
+  });
+
+  it("keeps what was drawn over a newer version, and takes the rest from it", () => {
+    const d = change(blank, map(blank), { "rack:1": { x: 1200 } });
+    const newer = rebase(d, "rack:1", { rack: rack(1, "A77", 300, { version: 5, y_mm: 600 }) });
+    expect(newer.edits["rack:1"]).toMatchObject({ version: 5, now: { x: 1200, y: 600, name: "A77" } });
+    // Someone else put it just where it was drawn: nothing is left to save.
+    expect(countOf(rebase(d, "rack:1", { rack: rack(1, "A01", 1200, { version: 5 }) }))).toBe(0);
+    const gone = remove(blank, [map(blank).get("rack:1")!]);
+    expect(rebase(gone, "rack:1", { rack: rack(1, "A01", 0, { version: 5 }) }).gone["rack:1"]!.version).toBe(5);
+  });
+
+  it("drops changes of what someone else deleted", () => {
+    const d = change(blank, map(blank), { "rack:1": { x: 1200 }, "rack:2": { x: 1800 } });
+    expect(Object.keys(prune(d, new Set(["rack:2"])).edits)).toEqual(["rack:2"]);
+    expect(prune(d, new Set(["rack:1", "rack:2"]))).toBe(d);
+    expect(Object.keys(drop(d, ["rack:2"]).edits)).toEqual(["rack:1"]);
+  });
+
+  it("goes back and forth one step at a time", () => {
+    const a = add(blank, { "rack:-1": fresh });
+    const b = remove(a, [map(a).get("rack:1")!]);
+    let h = step(step(started, a), b);
+    expect(step(h, b)).toBe(h);
+    h = undo(h);
+    expect(h.now).toBe(a);
+    h = undo(undo(h));
+    expect(h.now).toBe(blank);
+    expect(redo(redo(h)).now).toBe(b);
+  });
+});

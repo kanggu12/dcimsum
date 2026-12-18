@@ -1,0 +1,255 @@
+// A plan as it is being drawn: what is stored, with what was moved, resized, renamed, added and
+// taken away since laid over it. Nothing of it is on the server until Save sends all of it in
+// one request (POST /rooms/{id}/layout). The whole draft is one value that is never changed in
+// place, so that a step back is the value before.
+import type { S } from "../api/client";
+import type { Pos, Size } from "./floor";
+
+export type Entity = "rack" | "room_object";
+
+// Item is one thing on the plan as it is drawn now: a rack or a floor object. A thing not saved
+// yet has a negative id and version 0.
+export type Item = {
+  key: string;
+  entity: Entity;
+  id: number;
+  version: number;
+  pos: Pos;
+  size: Size;
+  rack?: S["Rack"];
+  obj?: S["RoomObject"];
+};
+
+// Look is what the drawing can change of a thing: its place, its size, its name (a floor
+// object's words), and the row a rack stands in.
+export type Look = { x: number; y: number; rotation: number; w: number; d: number; name: string; row: string };
+// Edit is a change of a stored thing: the version and the look it was made from, and the look now.
+export type Edit = { entity: Entity; id: number; version: number; base: Look; now: Look };
+export type Added = { entity: "rack"; rack: S["RackInput"] } | { entity: "room_object"; object: S["RoomObjectInput"] };
+export type Gone = { entity: Entity; id: number; version: number };
+
+export type Draft = {
+  edits: Readonly<Record<string, Edit>>;
+  // In the order they were drawn, by their keys.
+  added: Readonly<Record<string, Added>>;
+  gone: Readonly<Record<string, Gone>>;
+};
+export const blank: Draft = { edits: {}, added: {}, gone: {} };
+
+export const keyFor = (entity: Entity, id: number) => `${entity}:${id}`;
+export const isNew = (i: { id: number }) => i.id < 0;
+
+// lookOf is the look of a stored or drawn rack or object.
+export function lookOf(i: { rack?: S["Rack"] | S["RackInput"]; obj?: S["RoomObject"] | S["RoomObjectInput"] }): Look {
+  if (i.rack) {
+    const r = i.rack;
+    return { x: r.x_mm, y: r.y_mm, rotation: r.rotation ?? 0, w: r.width_mm ?? 600, d: r.depth_mm ?? 1200, name: r.name, row: r.row_label ?? "" };
+  }
+  const o = i.obj!;
+  return { x: o.x_mm, y: o.y_mm, rotation: o.rotation ?? 0, w: o.w_mm, d: o.d_mm, name: o.label ?? "", row: "" };
+}
+
+const fields = ["x", "y", "rotation", "w", "d", "name", "row"] as const;
+const alike = (a: Look, b: Look) => fields.every((f) => a[f] === b[f]);
+// whole rounds what is measured to whole millimetres, as it is stored.
+const whole = (l: Look): Look => ({ ...l, x: Math.round(l.x), y: Math.round(l.y), w: Math.round(l.w), d: Math.round(l.d) });
+
+type Turn = 0 | 90 | 180 | 270;
+// rackWith and objectWith put a look onto a rack or a floor object.
+const rackWith = <R extends S["RackInput"]>(r: R, l: Look): R => ({ ...r, x_mm: l.x, y_mm: l.y, rotation: l.rotation as Turn, width_mm: l.w, depth_mm: l.d, name: l.name, row_label: l.row });
+const objectWith = <O extends S["RoomObjectInput"]>(o: O, l: Look): O => ({ ...o, x_mm: l.x, y_mm: l.y, rotation: l.rotation as Turn, w_mm: l.w, d_mm: l.d, label: l.name });
+
+// rackInput and objectInput are the fields of a stored thing that a person gives it.
+export const rackInput = (r: S["Rack"]): S["RackInput"] => ({
+  room_id: r.room_id,
+  name: r.name,
+  row_label: r.row_label ?? "",
+  x_mm: r.x_mm,
+  y_mm: r.y_mm,
+  rotation: r.rotation ?? 0,
+  width_mm: r.width_mm,
+  depth_mm: r.depth_mm,
+  height_u: r.height_u,
+  status: r.status,
+  power_budget_w: r.power_budget_w ?? null,
+  description: r.description ?? "",
+  tags: r.tags ?? [],
+});
+export const objectInput = (o: S["RoomObject"]): S["RoomObjectInput"] => ({
+  room_id: o.room_id,
+  kind: o.kind,
+  label: o.label ?? "",
+  x_mm: o.x_mm,
+  y_mm: o.y_mm,
+  w_mm: o.w_mm,
+  d_mm: o.d_mm,
+  rotation: o.rotation ?? 0,
+});
+// asAdded is a thing on the plan as one to add: what a copy is made from.
+export const asAdded = (i: Item): Added => (i.rack ? { entity: "rack", rack: rackInput(i.rack) } : { entity: "room_object", object: objectInput(i.obj!) });
+
+function itemOf(entity: Entity, id: number, version: number, it: { rack?: S["Rack"]; obj?: S["RoomObject"] }): Item {
+  const l = lookOf(it);
+  return { key: keyFor(entity, id), entity, id, version, pos: { x: l.x, y: l.y, rotation: l.rotation }, size: { w: l.w, d: l.d }, ...it };
+}
+
+// drawn is every thing on the plan with the draft laid over it.
+export function drawn(racks: S["Rack"][], objects: S["RoomObject"][], d: Draft, roomName = ""): Item[] {
+  const out: Item[] = [];
+  for (const o of objects) {
+    const key = keyFor("room_object", o.id);
+    if (d.gone[key]) continue;
+    const e = d.edits[key];
+    out.push(itemOf("room_object", o.id, o.version, { obj: e ? objectWith(o, e.now) : o }));
+  }
+  for (const [key, a] of Object.entries(d.added)) {
+    if (a.entity !== "room_object") continue;
+    const id = Number(key.split(":")[1]);
+    out.push(itemOf("room_object", id, 0, { obj: { ...a.object, id, version: 0, created_at: 0, updated_at: 0 } as unknown as S["RoomObject"] }));
+  }
+  for (const r of racks) {
+    const key = keyFor("rack", r.id);
+    if (d.gone[key]) continue;
+    const e = d.edits[key];
+    out.push(itemOf("rack", r.id, r.version, { rack: e ? rackWith(r, e.now) : r }));
+  }
+  for (const [key, a] of Object.entries(d.added)) {
+    if (a.entity !== "rack") continue;
+    const id = Number(key.split(":")[1]);
+    out.push(itemOf("rack", id, 0, { rack: { ...a.rack, id, version: 0, room_name: roomName, used_u: 0, devices: 0, created_at: 0, updated_at: 0 } as unknown as S["Rack"] }));
+  }
+  return out;
+}
+
+// change gives things a new look: each key with the fields that change. A stored thing that ends
+// up as it was stored is no change any more.
+export function change(d: Draft, items: ReadonlyMap<string, Item>, to: Record<string, Partial<Look>>): Draft {
+  const edits = { ...d.edits };
+  const added = { ...d.added };
+  for (const [key, part] of Object.entries(to)) {
+    const it = items.get(key);
+    if (!it) continue;
+    const a = added[key];
+    if (a) {
+      added[key] =
+        a.entity === "rack"
+          ? { ...a, rack: rackWith(a.rack, whole({ ...lookOf({ rack: a.rack }), ...part })) }
+          : { ...a, object: objectWith(a.object, whole({ ...lookOf({ obj: a.object }), ...part })) };
+      continue;
+    }
+    // Without an edit yet, the thing is as stored: what it is drawn from is what it is.
+    const e = edits[key] ?? { entity: it.entity, id: it.id, version: it.version, base: lookOf(it), now: lookOf(it) };
+    const now = whole({ ...e.now, ...part });
+    if (alike(now, e.base)) delete edits[key];
+    else edits[key] = { ...e, now };
+  }
+  return { ...d, edits, added };
+}
+
+// add puts new things on the plan, each under its key (see keyFor, with a negative id).
+export const add = (d: Draft, things: Record<string, Added>): Draft => ({ ...d, added: { ...d.added, ...things } });
+
+// fill puts the whole of a new rack's form into it. A stored rack's form is saved on its own.
+export function fill(d: Draft, key: string, rack: S["RackInput"]): Draft {
+  return d.added[key]?.entity === "rack" ? { ...d, added: { ...d.added, [key]: { entity: "rack", rack } } } : d;
+}
+
+// remove takes things off the plan: one not saved yet is simply gone, a stored one is marked.
+export function remove(d: Draft, things: Item[]): Draft {
+  const edits = { ...d.edits };
+  const added = { ...d.added };
+  const gone = { ...d.gone };
+  for (const i of things) {
+    if (added[i.key]) {
+      delete added[i.key];
+      continue;
+    }
+    // Deleted from the version its changes were made from, if it had some.
+    gone[i.key] = { entity: i.entity, id: i.id, version: edits[i.key]?.version ?? i.version };
+    delete edits[i.key];
+  }
+  return { edits, added, gone };
+}
+
+// countOf is how many things the draft changes.
+export const countOf = (d: Draft) => Object.keys(d.edits).length + Object.keys(d.added).length + Object.keys(d.gone).length;
+
+// prune drops changes of things that are stored no more: someone else deleted them.
+export function prune(d: Draft, stored: ReadonlySet<string>): Draft {
+  const left = <T>(r: Readonly<Record<string, T>>) => Object.fromEntries(Object.entries(r).filter(([k]) => stored.has(k))) as Record<string, T>;
+  const edits = left(d.edits);
+  const gone = left(d.gone);
+  const same = Object.keys(edits).length === Object.keys(d.edits).length && Object.keys(gone).length === Object.keys(d.gone).length;
+  return same ? d : { ...d, edits, gone };
+}
+
+// rebase puts the change of one thing onto a newer version of it: what the draft changed stays
+// changed, the rest is as it is stored now. Done after its own form saved it, or when a person
+// keeps their drawing over what someone else saved.
+export function rebase(d: Draft, key: string, stored: { rack?: S["Rack"]; obj?: S["RoomObject"] }): Draft {
+  const version = (stored.rack ?? stored.obj)!.version;
+  const g = d.gone[key];
+  if (g) return { ...d, gone: { ...d.gone, [key]: { ...g, version } } };
+  const e = d.edits[key];
+  if (!e) return d;
+  const base = lookOf(stored);
+  const now = { ...base };
+  for (const f of fields) if (e.now[f] !== e.base[f]) (now as Record<string, unknown>)[f] = e.now[f];
+  const edits = { ...d.edits };
+  if (alike(now, base)) delete edits[key];
+  else edits[key] = { ...e, version, base, now };
+  return { ...d, edits };
+}
+
+// drop forgets the changes of some things, and leaves the rest of the draft.
+export function drop(d: Draft, keys: string[]): Draft {
+  const edits = { ...d.edits };
+  const gone = { ...d.gone };
+  for (const k of keys) {
+    delete edits[k];
+    delete gone[k];
+  }
+  return { ...d, edits, gone };
+}
+
+// request is the draft as the server takes it, with the keys of what is added in the order it is
+// sent: the answer gives their ids in that order.
+export function request(d: Draft) {
+  const racks: string[] = [];
+  const objects: string[] = [];
+  const add_racks: S["RackInput"][] = [];
+  const add_objects: S["RoomObjectInput"][] = [];
+  for (const [key, a] of Object.entries(d.added)) {
+    if (a.entity === "rack") {
+      racks.push(key);
+      add_racks.push(a.rack);
+    } else {
+      objects.push(key);
+      add_objects.push(a.object);
+    }
+  }
+  const moves = Object.values(d.edits).map((e) => ({
+    entity: e.entity,
+    id: e.id,
+    version: e.version,
+    x_mm: e.now.x,
+    y_mm: e.now.y,
+    rotation: e.now.rotation as Turn,
+    // Only what changed: the rest stays as whoever else has it.
+    ...(e.now.w !== e.base.w ? { w_mm: e.now.w } : {}),
+    ...(e.now.d !== e.base.d ? { d_mm: e.now.d } : {}),
+    ...(e.now.name !== e.base.name ? { name: e.now.name } : {}),
+    ...(e.now.row !== e.base.row ? { row_label: e.now.row } : {}),
+  }));
+  return { body: { moves, add_racks, add_objects, remove: Object.values(d.gone) }, racks, objects };
+}
+
+// Steps back and forth
+
+export type Steps = { past: Draft[]; now: Draft; future: Draft[] };
+export const started: Steps = { past: [], now: blank, future: [] };
+// step makes a new draft the present one, which undo takes back. A draft that changed nothing is
+// no step.
+export const step = (h: Steps, now: Draft): Steps => (now === h.now ? h : { past: [...h.past.slice(-199), h.now], now, future: [] });
+export const undo = (h: Steps): Steps => (h.past.length ? { past: h.past.slice(0, -1), now: h.past.at(-1)!, future: [h.now, ...h.future] } : h);
+export const redo = (h: Steps): Steps => (h.future.length ? { past: [...h.past, h.now], now: h.future[0]!, future: h.future.slice(1) } : h);

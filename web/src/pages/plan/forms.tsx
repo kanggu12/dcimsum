@@ -12,25 +12,10 @@ import { can } from "../../components/Header";
 import { Confirm, Dialog, Sheet, useToast } from "../../components/Layer";
 import { useLeaveGuard } from "../../components/Leave";
 import { useT } from "../../i18n";
+import { rackInput } from "../../lib/draft";
 import { mergeMine } from "../../lib/merge";
 
 export const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
-export const objectKinds = ["cooling", "ups", "door", "column", "wall", "zone", "label", "other"] as const;
-export type ObjectKind = (typeof objectKinds)[number];
-
-// The size a new floor object starts with, in millimetres: a cooling unit and a UPS cabinet of a
-// common size, a door leaf, a building column, a stretch of wall, an aisle, a label.
-export const objectSizes: Record<ObjectKind, { w: number; d: number }> = {
-  cooling: { w: 1800, d: 900 },
-  ups: { w: 1200, d: 800 },
-  door: { w: 900, d: 900 },
-  column: { w: 600, d: 600 },
-  wall: { w: 3000, d: 200 },
-  zone: { w: 4800, d: 1200 },
-  label: { w: 1800, d: 600 },
-  other: { w: 600, d: 600 },
-};
-
 // useSave runs a save and keeps what went wrong for the form: the error, and whether it was a
 // version conflict, for the dialog that asks what to keep.
 function useSave() {
@@ -69,15 +54,13 @@ function useKeepMine<F extends object>(start: F) {
 // useFieldError gives the words for a field the server refused, in the page's language: for a
 // value that is not right ("invalid"), the field's rules as the API states them; for another
 // code its common words. The server's own detail is English only, and was shown as it came.
-function useFieldError(err: ApiError | null, form: "site" | "room" | "rack" | "object") {
+function useFieldError(err: ApiError | null, form: "site" | "room" | "rack") {
   const { t } = useT();
   return useFieldText(err, (field, code) => {
     if (code !== "invalid") return undefined;
     switch (field) {
       case "name":
         return t("field.name", { n: 100 });
-      case "label":
-        return t("field.chars", { n: 100 });
       case "row_label":
         return t("field.chars", { n: 50 });
       case "description":
@@ -93,8 +76,6 @@ function useFieldError(err: ApiError | null, form: "site" | "room" | "rack" | "o
       case "height_u":
         return t("field.range", { min: 1, max: 100 });
       case "power_budget_w":
-      case "w_mm":
-      case "d_mm":
         return t("field.min", { min: 1 });
     }
     return undefined;
@@ -107,6 +88,7 @@ function FormSheet({
   title,
   subtitle,
   creating,
+  saveText,
   dirty,
   busy,
   canSave,
@@ -124,6 +106,8 @@ function FormSheet({
   title: ReactNode;
   subtitle?: ReactNode;
   creating: boolean;
+  // saveText is the save button's words where they are not the usual ones.
+  saveText?: string;
   dirty: boolean;
   busy: boolean;
   canSave: boolean;
@@ -180,7 +164,7 @@ function FormSheet({
             {t("action.cancel")}
           </button>
           <button className="btn btn-primary" disabled={busy || !canSave} onClick={onSave}>
-            {busy ? t("action.saving") : creating ? t("action.create") : t("action.save")}
+            {busy ? t("action.saving") : (saveText ?? (creating ? t("action.create") : t("action.save")))}
           </button>
         </>
       }
@@ -514,49 +498,24 @@ export function RoomForm({
 
 // Racks
 
-// nextName guesses the name of the next rack after one: the number at its end goes up by one,
-// with the same width ("A08" to "A09"). Without a number there is no guess.
-export function nextName(name: string, taken: Set<string>): string {
-  const m = /^(.*?)(\d+)$/.exec(name);
-  if (!m) return "";
-  let n = Number(m[2]);
-  for (let i = 0; i < 1000; i++) {
-    n++;
-    const next = m[1] + String(n).padStart(m[2]!.length, "0");
-    if (!taken.has(next.toLowerCase())) return next;
-  }
-  return "";
-}
-
 // rackShape is what the rack form holds of a rack.
-const rackShape = (rack: S["Rack"]): S["RackInput"] => ({
-  room_id: rack.room_id,
-  name: rack.name,
-  row_label: rack.row_label ?? "",
-  x_mm: rack.x_mm,
-  y_mm: rack.y_mm,
-  rotation: rack.rotation ?? 0,
-  width_mm: rack.width_mm,
-  depth_mm: rack.depth_mm,
-  height_u: rack.height_u,
-  status: rack.status,
-  power_budget_w: rack.power_budget_w ?? null,
-  description: rack.description ?? "",
-  tags: rack.tags ?? [],
-});
+const rackShape = rackInput;
 
 export function RackForm({
   me,
   rack,
-  create,
+  draft,
+  onDraft,
   onClose,
   onSaved,
   onDeleted,
 }: {
   me: S["Me"];
   rack?: S["Rack"];
-  // create is the new rack's starting values: room, place and the sizes of its neighbour.
-  create?: S["RackInput"];
+  // draft is a rack drawn on the plan and not saved yet: what the form holds goes back to the
+  // drawing (onDraft), and to the server with the rest of it.
+  draft?: S["RackInput"];
+  onDraft?: (r: S["RackInput"]) => void;
   onClose: () => void;
   onSaved?: (r: S["Rack"]) => void;
   onDeleted?: () => void;
@@ -564,7 +523,7 @@ export function RackForm({
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const from: S["RackInput"] = rack ? rackShape(rack) : create!;
+  const from: S["RackInput"] = rack ? rackShape(rack) : draft!;
   const [f, setF] = useState(from);
   const [base, setBase] = useState(rack?.version ?? 0);
   const [deleting, setDeleting] = useState(false);
@@ -578,13 +537,15 @@ export function RackForm({
   const save = (from = base, v = f) =>
     s.run(async () => {
       const body = { ...v, name: v.name.trim() };
-      const out = rack
-        ? await call(api.PUT("/racks/{id}", { params: { path: { id: rack.id } }, body, headers: ifMatch(from) }))
-        : await call(api.POST("/racks", { body }));
+      if (!rack) {
+        onDraft?.(body);
+        return onClose();
+      }
+      const out = await call(api.PUT("/racks/{id}", { params: { path: { id: rack.id } }, body, headers: ifMatch(from) }));
       qc.invalidateQueries({ queryKey: ["racks"] });
       qc.invalidateQueries({ queryKey: ["rack", out.id] });
       qc.invalidateQueries({ queryKey: ["rooms"] });
-      toast(rack ? t("toast.saved") : t("plan.rack.created", { name: out.name }));
+      toast(t("toast.saved"));
       onSaved?.(out);
       onClose();
     });
@@ -592,9 +553,10 @@ export function RackForm({
   return (
     <>
       <FormSheet
-        title={rack ? rack.name : t("plan.rack.add")}
+        title={from.name}
         subtitle={rack?.room_name}
-        creating={!rack}
+        creating={false}
+        saveText={rack ? undefined : t("action.apply")}
         dirty={JSON.stringify(f) !== JSON.stringify(from)}
         busy={s.busy}
         canSave={ok}
@@ -622,7 +584,7 @@ export function RackForm({
         onDelete={rack && can(me, "operator") ? () => setDeleting(true) : undefined}
       >
         <Field label={t("plan.rack.name")} error={fe("name")}>
-          {(id) => <input id={id} className="field mono" autoFocus={!rack} value={f.name} onChange={(e) => set("name", e.target.value)} aria-invalid={!!fe("name")} />}
+          {(id) => <input id={id} className="field mono" value={f.name} onChange={(e) => set("name", e.target.value)} aria-invalid={!!fe("name")} />}
         </Field>
         <Field label={t("plan.rack.row")} optional error={fe("row_label")}>
           {(id) => <input id={id} className="field mono" value={f.row_label ?? ""} onChange={(e) => set("row_label", e.target.value)} />}
@@ -675,111 +637,5 @@ export function DeleteRack({ rack, onClose, onDeleted }: { rack: S["Rack"]; onCl
         onDeleted?.();
       }}
     />
-  );
-}
-
-// Floor objects
-
-// objectShape is what the floor object form holds of an object.
-const objectShape = (o: S["RoomObject"]): S["RoomObjectInput"] => ({
-  room_id: o.room_id,
-  kind: o.kind,
-  label: o.label ?? "",
-  x_mm: o.x_mm,
-  y_mm: o.y_mm,
-  w_mm: o.w_mm,
-  d_mm: o.d_mm,
-  rotation: o.rotation ?? 0,
-});
-
-export function ObjectForm({
-  object,
-  create,
-  onClose,
-  onSaved,
-  onDelete,
-}: {
-  object?: S["RoomObject"];
-  create?: S["RoomObjectInput"];
-  onClose: () => void;
-  onSaved?: (o: S["RoomObject"]) => void;
-  onDelete?: () => void;
-}) {
-  const { t } = useT();
-  const toast = useToast();
-  const qc = useQueryClient();
-  const from: S["RoomObjectInput"] = object ? objectShape(object) : create!;
-  const [f, setF] = useState(from);
-  const [base, setBase] = useState(object?.version ?? 0);
-  const s = useSave();
-  const keep = useKeepMine(from);
-  const { fe, stray } = useFieldError(s.err, "object");
-  const ok = f.w_mm >= 1 && f.d_mm >= 1;
-  // As for a rack, the place over a newer version is the stored one: the form does not move it.
-  const save = (from = base, v = f) =>
-    s.run(async () => {
-      const body = { ...v, label: (v.label ?? "").trim() };
-      const out = object
-        ? await call(api.PUT("/room-objects/{id}", { params: { path: { id: object.id } }, body, headers: ifMatch(from) }))
-        : await call(api.POST("/room-objects", { body }));
-      qc.invalidateQueries({ queryKey: ["room-objects"] });
-      toast(object ? t("toast.saved") : t("toast.created"));
-      onSaved?.(out);
-      onClose();
-    });
-  const kindOptions: Option<ObjectKind>[] = objectKinds.map((k) => ({ value: k, label: t(`plan.obj.${k}`) }));
-  return (
-    <FormSheet
-      title={object ? object.label || t(`plan.obj.${object.kind}`) : t("plan.obj.add")}
-      creating={!object}
-      dirty={JSON.stringify(f) !== JSON.stringify(from)}
-      busy={s.busy}
-      canSave={ok}
-      err={s.err}
-      stray={stray}
-      conflict={s.conflict}
-      onSave={() => save()}
-      onKeepMine={() => {
-        const cur = s.err?.problem.current as S["RoomObject"] | undefined;
-        s.setConflict(false);
-        if (cur) {
-          const merged = keep(f, objectShape(cur));
-          setF(merged);
-          setBase(cur.version);
-          save(cur.version, merged);
-        }
-      }}
-      onTakeTheirs={() => {
-        qc.invalidateQueries({ queryKey: ["room-objects"] });
-        onClose();
-      }}
-      onDropConflict={() => s.setConflict(false)}
-      onClose={onClose}
-      onDelete={object ? onDelete : undefined}
-    >
-      <Field label={t("plan.obj.kind")}>
-        {(id) => (
-          <Combo
-            id={id}
-            value={f.kind}
-            onChange={(k) =>
-              // A new object of another kind takes that kind's usual size; an existing one keeps
-              // the size it was given.
-              setF((x) => ({ ...x, kind: k, ...(object ? {} : { w_mm: objectSizes[k].w, d_mm: objectSizes[k].d }) }))
-            }
-            options={kindOptions}
-          />
-        )}
-      </Field>
-      <Field label={t("plan.obj.name")} optional error={fe("label")}>
-        {(id) => <input id={id} className="field" autoFocus value={f.label ?? ""} placeholder={t(`plan.obj.${f.kind}.example`)} onChange={(e) => setF({ ...f, label: e.target.value })} />}
-      </Field>
-      <Field label={t("plan.obj.width")} error={fe("w_mm")}>
-        {(id) => <NumberIn id={id} unit="mm" min={1} step={10} value={f.w_mm} onChange={(v) => setF({ ...f, w_mm: v ?? 0 })} invalid={!!fe("w_mm")} />}
-      </Field>
-      <Field label={t("plan.obj.depth")} error={fe("d_mm")}>
-        {(id) => <NumberIn id={id} unit="mm" min={1} step={10} value={f.d_mm} onChange={(v) => setF({ ...f, d_mm: v ?? 0 })} invalid={!!fe("d_mm")} />}
-      </Field>
-    </FormSheet>
   );
 }

@@ -1,0 +1,395 @@
+// The arithmetic of drawing a plan: rows of racks from one drag, names that follow on, snapping
+// to what already stands there, distances, resizing, lining up. Pure functions in millimetres, on
+// boxes (the floor a thing covers once turned), so that each can be tested without a browser.
+import { bounds, clamp, overlaps, snap, turned, within, type Box, type Pos, type Size } from "./floor";
+
+export type Point = { x: number; y: number };
+// Rotation is a quarter turn; the front of a rack faces down the plan at 0, left at 90, up at
+// 180 and right at 270 (floor.ts).
+export type Rotation = 0 | 90 | 180 | 270;
+
+// posOfBox is the stored place of a thing of the given size that covers box b when turned.
+export function posOfBox(b: Box, s: Size, rotation: number): Pos {
+  const cx = b.x + b.w / 2;
+  const cy = b.y + b.d / 2;
+  return { x: cx - s.w / 2, y: cy - s.d / 2, rotation };
+}
+
+// coverOf is the size of the floor a thing covers once turned, and sizeOf the way back.
+export const coverOf = (s: Size, rotation: number): Size => (turned(rotation) ? { w: s.d, d: s.w } : s);
+export const sizeOf = coverOf;
+
+// Names
+
+// rowLabel is the row a rack's name says it stands in: what comes before its number, without the
+// mark between them ("A" of A01, "R1" of R1-07); none for a name that does not end in a number.
+export function rowLabel(name: string): string {
+  return /^(.*?)[\s._-]*\d+$/.exec(name)?.[1] ?? "";
+}
+
+// follow is the name n steps after one: the number at its end counts up and keeps its width.
+// A name without a number gets one from its second on.
+export function follow(name: string, n: number): string {
+  const m = /^(.*?)(\d+)$/.exec(name);
+  if (m) return m[1] + String(Number(m[2]) + n).padStart(m[2]!.length, "0");
+  return n === 0 ? name : `${name}${/[\s._-]$/.test(name) || !name ? "" : "-"}${n + 1}`;
+}
+
+// nameRun is n names from the first one on that nobody has yet: taken ones are stepped over.
+// The set holds names in lower case, as the server counts A01 and a01 as one.
+export function nameRun(first: string, n: number, taken: ReadonlySet<string>): string[] {
+  const out: string[] = [];
+  for (let i = 0; out.length < n && i < n + taken.size + 1; i++) {
+    const name = follow(first, i);
+    if (!taken.has(name.toLowerCase())) out.push(name);
+  }
+  return out;
+}
+
+// nextLetters is the letters after some, as columns are counted: A to B, Z to AA, in the case
+// they were written in.
+function nextLetters(s: string): string {
+  const up = s.toUpperCase();
+  let i = up.length - 1;
+  let out = "";
+  for (; i >= 0; i--) {
+    if (up[i] !== "Z") {
+      out = String.fromCharCode(up.charCodeAt(i) + 1) + out;
+      break;
+    }
+    out = "A" + out;
+  }
+  out = i < 0 ? "A" + out : up.slice(0, i) + out;
+  return s === s.toLowerCase() ? out.toLowerCase() : out;
+}
+
+// nextRow is the first name of the row after the one a name stands in: the letters or the number
+// just before its own number count up, and the count starts again ("A12" to "B01", "R1-12" to
+// "R2-01"). A row someone has begun is stepped over. Empty when the name says no row.
+export function nextRow(name: string, taken: ReadonlySet<string>): string {
+  const m = /^(.*?)([\s._-]*)(\d+)$/.exec(name);
+  const row = m && /^(.*?)([A-Za-z]+|\d+)$/.exec(m[1]!);
+  if (!m || !row) return "";
+  let part = row[2]!;
+  const begun = (prefix: string) => [...taken].some((t) => t.startsWith(prefix.toLowerCase()) && /^\d+$/.test(t.slice(prefix.length)));
+  for (let i = 0; i < 1000; i++) {
+    part = /\d/.test(part) ? String(Number(part) + 1).padStart(part.length, "0") : nextLetters(part);
+    const prefix = row[1]! + part + m[2]!;
+    if (!begun(prefix)) return prefix + "1".padStart(m[3]!.length, "0");
+  }
+  return "";
+}
+
+// copyNames names the copies of some racks, in their order. A copied row becomes the next row
+// with the numbers it had; one rack, or a mixture, takes the next free name after each.
+export function copyNames(names: string[], taken: ReadonlySet<string>): string[] {
+  const rows = new Set(names.map(rowLabel));
+  const first = names[0];
+  if (first !== undefined && names.length > 1 && rows.size === 1 && !rows.has("")) {
+    const start = nextRow(first, taken);
+    if (start) {
+      const prefix = start.replace(/\d+$/, "");
+      return names.map((n) => prefix + /\d+$/.exec(n)![0]);
+    }
+  }
+  const used = new Set(taken);
+  return names.map((n) => {
+    const [next = `${n}-2`] = nameRun(n, 1, used);
+    used.add(next.toLowerCase());
+    return next;
+  });
+}
+
+// Rows of racks
+
+// Row is how racks are laid out by one drag: their size, the way their fronts face, the space
+// between two in a row and the aisle between two rows.
+export type RowOptions = { size: Size; rotation: Rotation; gap: number; aisle: number };
+export type Placed = { box: Box; rotation: Rotation; row: number; n: number };
+
+// layRows is the racks a drag from one point to another draws. Dragged along, they stand side by
+// side from where the drag began, as many as it is long. Dragged across as well, they make rows
+// with an aisle between, every second one turned to face the one before it, as cold aisles are
+// set out. The way of the drag decides which way a single row runs; the fronts stay on the side
+// the options say, as far as that row allows.
+export function layRows(from: Point, to: Point, o: RowOptions, room: Box): Placed[] {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const pitch = o.size.w + o.gap;
+  // The run of a row: along x when the fronts face up or down. A drag clearly the other way
+  // turns the row, so that one can be drawn down the plan without choosing it first.
+  let rotation = o.rotation;
+  const alongX = () => !turned(rotation);
+  const [run, off] = alongX() ? [dx, dy] : [dy, dx];
+  if (Math.abs(run) < pitch * 0.75 && Math.abs(off) > pitch * 1.25) rotation = ((rotation + 90) % 360) as Rotation;
+  const across = alongX();
+  const cover = coverOf(o.size, rotation);
+  const step = across ? cover.w + o.gap : cover.d + o.gap;
+  const depth = (across ? cover.d : cover.w) + o.aisle;
+  const along = across ? dx : dy;
+  const over = across ? dy : dx;
+  // One more rack for each whole rack the drag goes past the middle of the first.
+  const many = 1 + Math.round(Math.abs(along) / step);
+  // A second row only once the drag is well into it: a hand does not draw a straight line.
+  const rows = 1 + Math.floor((Math.abs(over) + depth * 0.35) / depth);
+  const way = along < 0 ? -1 : 1;
+  const down = over < 0 ? -1 : 1;
+  const first: Box = { x: from.x - cover.w / 2, y: from.y - cover.d / 2, ...cover };
+  const out: Placed[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let i = 0; i < many; i++) {
+      const a = i * step * way;
+      const b = r * depth * down;
+      const box = { ...first, x: first.x + (across ? a : b), y: first.y + (across ? b : a) };
+      // What would stand outside the room is not drawn: a row ends at the wall.
+      if (!within(shrink(box), room)) continue;
+      out.push({ box, rotation: r % 2 ? (((rotation + 180) % 360) as Rotation) : rotation, row: r, n: i });
+    }
+  }
+  return out;
+}
+
+// shrink takes half a millimetre off each side, so that a thing exactly against a wall is inside.
+const shrink = (b: Box): Box => ({ x: b.x + 0.5, y: b.y + 0.5, w: b.w - 1, d: b.d - 1 });
+
+// Snapping
+
+// Guide is a line along which two things are in line, to be drawn while one of them is held:
+// down the plan at x, or across it at y, from one end to the other.
+export type Guide = { axis: "x" | "y"; at: number; from: number; to: number };
+export type Snapped = { dx: number; dy: number; guides: Guide[] };
+
+// snapBox moves a box to the nearest edge of something near, or else to the grid. An edge counts
+// within the reach given; both flush (its left to the other's right) and in line (left to left).
+export function snapBox(b: Box, others: Box[], room: Box, grid: number, reach: number): Snapped {
+  const near = [...others, room];
+  const pull = (axis: "x" | "y") => {
+    const lo = axis === "x" ? b.x : b.y;
+    const hi = axis === "x" ? b.x + b.w : b.y + b.d;
+    let best: { d: number; at: number } | null = null;
+    for (const o of near) {
+      const edges = axis === "x" ? [o.x, o.x + o.w] : [o.y, o.y + o.d];
+      for (const at of edges) {
+        for (const mine of [lo, hi]) {
+          const d = at - mine;
+          if (Math.abs(d) <= reach && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, at };
+        }
+      }
+    }
+    return best ?? { d: snap(lo, grid) - lo, at: null };
+  };
+  const px = pull("x");
+  const py = pull("y");
+  const moved = { ...b, x: b.x + px.d, y: b.y + py.d };
+  return { dx: px.d, dy: py.d, guides: guidesOf(moved, others) };
+}
+
+// snapAt moves a single coordinate to the nearest edge on its axis within reach, or to the grid.
+export function snapAt(v: number, axis: "x" | "y", others: Box[], room: Box, grid: number, reach: number): number {
+  let best = Infinity;
+  for (const o of [...others, room]) {
+    for (const at of axis === "x" ? [o.x, o.x + o.w] : [o.y, o.y + o.d]) {
+      if (Math.abs(at - v) <= reach && Math.abs(at - v) < Math.abs(best)) best = at - v;
+    }
+  }
+  return Number.isFinite(best) ? v + best : snap(v, grid);
+}
+
+// guidesOf is the lines on which a box's edges are in line with those of others: one for each
+// edge that is, as long as the things it joins.
+export function guidesOf(b: Box, others: Box[]): Guide[] {
+  const out: Guide[] = [];
+  const eq = (a: number, c: number) => Math.abs(a - c) < 0.6;
+  const add = (axis: "x" | "y", at: number) => {
+    let from = axis === "x" ? b.y : b.x;
+    let to = axis === "x" ? b.y + b.d : b.x + b.w;
+    let met = false;
+    for (const o of others) {
+      const hit = axis === "x" ? eq(o.x, at) || eq(o.x + o.w, at) : eq(o.y, at) || eq(o.y + o.d, at);
+      if (!hit) continue;
+      const lo = axis === "x" ? o.y : o.x;
+      const hi = axis === "x" ? o.y + o.d : o.x + o.w;
+      // One that only touches it needs no line to show that they are in line.
+      if (lo <= to + 0.6 && from <= hi + 0.6) continue;
+      met = true;
+      from = Math.min(from, lo);
+      to = Math.max(to, hi);
+    }
+    if (met) out.push({ axis, at, from, to });
+  };
+  add("x", b.x);
+  add("x", b.x + b.w);
+  add("y", b.y);
+  add("y", b.y + b.d);
+  return out;
+}
+
+// Distances
+
+// Gap is the free floor between a box and what is next to it on one side, or the wall.
+export type Gap = { side: "left" | "right" | "top" | "bottom"; mm: number; from: Point; to: Point };
+
+// gapsOf measures from a box to the nearest thing on each side. Nothing is given for a side where
+// it touches or lies over something, nor for one that is outside the room.
+export function gapsOf(b: Box, others: Box[], room: Box): Gap[] {
+  const out: Gap[] = [];
+  const side = (name: Gap["side"]) => {
+    const lies = name === "left" || name === "right";
+    const back = name === "left" || name === "top";
+    const edge = name === "left" ? b.x : name === "right" ? b.x + b.w : name === "top" ? b.y : b.y + b.d;
+    let far = name === "left" ? room.x : name === "right" ? room.x + room.w : name === "top" ? room.y : room.y + room.d;
+    let met: Box | null = null;
+    for (const o of others) {
+      // Only what stands in the way, not what passes beside it.
+      if (lies ? o.y + o.d <= b.y + 0.5 || o.y >= b.y + b.d - 0.5 : o.x + o.w <= b.x + 0.5 || o.x >= b.x + b.w - 0.5) continue;
+      const at = name === "left" ? o.x + o.w : name === "right" ? o.x : name === "top" ? o.y + o.d : o.y;
+      if (overlaps(shrink(b), o)) continue;
+      if (back ? at <= edge + 0.5 && at > far : at >= edge - 0.5 && at < far) {
+        far = at;
+        met = o;
+      }
+    }
+    const mm = back ? edge - far : far - edge;
+    if (mm < 1) return;
+    // The line stands in the middle of what the two share, or of the box itself against a wall.
+    const lo = lies ? Math.max(b.y, met?.y ?? b.y) : Math.max(b.x, met?.x ?? b.x);
+    const hi = lies ? Math.min(b.y + b.d, met ? met.y + met.d : b.y + b.d) : Math.min(b.x + b.w, met ? met.x + met.w : b.x + b.w);
+    const mid = (lo + hi) / 2;
+    out.push({ side: name, mm: Math.round(mm), from: lies ? { x: edge, y: mid } : { x: mid, y: edge }, to: lies ? { x: far, y: mid } : { x: mid, y: far } });
+  };
+  side("left");
+  side("right");
+  side("top");
+  side("bottom");
+  return out;
+}
+
+// lengthText says a length as a person would on a plan: metres from one metre on, millimetres
+// under it.
+export function lengthText(mm: number): string {
+  const v = Math.abs(Math.round(mm));
+  return v >= 1000 ? `${Number((v / 1000).toFixed(2))} m` : `${v} mm`;
+}
+
+// Walls and areas
+
+// wallBox is a wall of a thickness drawn from one point to another: straight, along the longer
+// way of the drag, its middle on the line that was drawn and the whole of it inside the room.
+export function wallBox(from: Point, to: Point, thick: number, room: Box): Box {
+  const across = Math.abs(to.x - from.x) >= Math.abs(to.y - from.y);
+  const lo = across ? Math.min(from.x, to.x) : Math.min(from.y, to.y);
+  const hi = across ? Math.max(from.x, to.x) : Math.max(from.y, to.y);
+  const len = Math.max(hi - lo, thick);
+  const t = Math.min(thick, across ? room.d : room.w);
+  return across
+    ? { x: lo, y: clamp(from.y - t / 2, room.y, room.y + room.d - t), w: len, d: t }
+    : { x: clamp(from.x - t / 2, room.x, room.x + room.w - t), y: lo, w: t, d: len };
+}
+
+// spanBox is the box between two points, at least min on each side.
+export function spanBox(a: Point, b: Point, min: number): Box {
+  return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.max(min, Math.abs(a.x - b.x)), d: Math.max(min, Math.abs(a.y - b.y)) };
+}
+
+// Resizing
+
+// Handle is a corner or side of a box, by the points of the compass.
+export const handles = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
+export type Handle = (typeof handles)[number];
+
+// handleAt is where a handle of a box is.
+export function handleAt(b: Box, h: Handle): Point {
+  return {
+    x: h.includes("w") ? b.x : h.includes("e") ? b.x + b.w : b.x + b.w / 2,
+    y: h.includes("n") ? b.y : h.includes("s") ? b.y + b.d : b.y + b.d / 2,
+  };
+}
+
+// resizeBox drags one handle of a box to a point: the sides it holds move there, the others stay.
+// It never turns inside out: at least min stays on each side.
+export function resizeBox(b: Box, h: Handle, to: Point, min: number): Box {
+  let x0 = b.x;
+  let y0 = b.y;
+  let x1 = b.x + b.w;
+  let y1 = b.y + b.d;
+  if (h.includes("w")) x0 = Math.min(to.x, x1 - min);
+  if (h.includes("e")) x1 = Math.max(to.x, x0 + min);
+  if (h.includes("n")) y0 = Math.min(to.y, y1 - min);
+  if (h.includes("s")) y1 = Math.max(to.y, y0 + min);
+  return { x: x0, y: y0, w: x1 - x0, d: y1 - y0 };
+}
+
+// Lining up
+
+export const alignments = ["left", "center", "right", "top", "middle", "bottom"] as const;
+export type Align = (typeof alignments)[number];
+
+// alignBoxes is how far each box moves to stand on one line with the others.
+export function alignBoxes(boxes: Box[], how: Align): Point[] {
+  const g = bounds(boxes);
+  if (!g) return [];
+  return boxes.map((b) => {
+    switch (how) {
+      case "left":
+        return { x: g.x - b.x, y: 0 };
+      case "center":
+        return { x: g.x + g.w / 2 - (b.x + b.w / 2), y: 0 };
+      case "right":
+        return { x: g.x + g.w - (b.x + b.w), y: 0 };
+      case "top":
+        return { x: 0, y: g.y - b.y };
+      case "middle":
+        return { x: 0, y: g.y + g.d / 2 - (b.y + b.d / 2) };
+      default:
+        return { x: 0, y: g.y + g.d - (b.y + b.d) };
+    }
+  });
+}
+
+// acrossRun is whether things stand more along x than down the plan: the way their row runs.
+export function acrossRun(boxes: Box[]): boolean {
+  const mid = bounds(boxes.map((b) => ({ x: b.x + b.w / 2, y: b.y + b.d / 2, w: 0, d: 0 })));
+  return !mid || mid.w >= mid.d;
+}
+
+// spread moves boxes along their run so that the spaces between them are all the same: those at
+// the two ends stay. With a space given they close up to it from the first one on.
+export function spread(boxes: Box[], gap?: number): Point[] {
+  const across = acrossRun(boxes);
+  const lo = (b: Box) => (across ? b.x : b.y);
+  const len = (b: Box) => (across ? b.w : b.d);
+  const order = boxes.map((_, i) => i).sort((a, b) => lo(boxes[a]!) - lo(boxes[b]!));
+  const first = boxes[order[0]!];
+  const last = boxes[order.at(-1)!];
+  if (!first || !last) return [];
+  const all = lo(last) + len(last) - lo(first);
+  const space = gap ?? (all - boxes.reduce((s, b) => s + len(b), 0)) / Math.max(1, boxes.length - 1);
+  const out: Point[] = boxes.map(() => ({ x: 0, y: 0 }));
+  let at = lo(first);
+  for (const i of order) {
+    const d = at - lo(boxes[i]!);
+    out[i] = across ? { x: d, y: 0 } : { x: 0, y: d };
+    at += len(boxes[i]!) + space;
+  }
+  return out;
+}
+
+// readingOrder is the order in which things are numbered: row by row, each from its start. Things
+// whose middles lie within half their depth of each other are one row. Racks stand side by side,
+// so which way their rows run is known from how they face; of two short rows far apart the
+// places alone say the other way.
+export function readingOrder(boxes: Box[], across = acrossRun(boxes)): number[] {
+  // The place along the row, and the place across it that says which row.
+  const along = (b: Box) => (across ? b.x + b.w / 2 : b.y + b.d / 2);
+  const over = (b: Box) => (across ? b.y + b.d / 2 : b.x + b.w / 2);
+  const half = (b: Box) => (across ? b.d : b.w) / 2;
+  const list = boxes.map((_, i) => i).sort((a, b) => over(boxes[a]!) - over(boxes[b]!));
+  const rows: number[][] = [];
+  for (const i of list) {
+    const row = rows.at(-1);
+    const lead = row && boxes[row[0]!]!;
+    if (row && lead && over(boxes[i]!) - over(lead) < half(lead)) row.push(i);
+    else rows.push([i]);
+  }
+  return rows.flatMap((r) => r.sort((a, b) => along(boxes[a]!) - along(boxes[b]!)));
+}

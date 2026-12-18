@@ -1,0 +1,223 @@
+// What the plan can be drawn with, and how each tool lays down what it draws: a press and a drag
+// in, the things to add out. The editor holds the pointer, the panel the choices; what is drawn
+// is worked out here, where a test can reach it.
+import type { S } from "../../api/client";
+import { coverOf, layRows, nameRun, nextRow, posOfBox, rowLabel, snapAt, snapBox, spanBox, wallBox, type Guide, type Point, type Rotation } from "../../lib/draw";
+import type { Added } from "../../lib/draft";
+import { overlaps, type Box, type Size } from "../../lib/floor";
+import { inOrder } from "../../lib/text";
+
+export const objectKinds = ["cooling", "ups", "door", "column", "wall", "zone", "label", "other"] as const;
+export type ObjectKind = (typeof objectKinds)[number];
+
+// The tools in the order they stand in, each with the key that takes it up. The digits go down
+// the list, so that the key is known from the place; they are the same in every language.
+export const tools = [
+  { id: "select", key: "" },
+  { id: "rack", key: "1" },
+  { id: "wall", key: "2" },
+  { id: "zone", key: "3" },
+  { id: "door", key: "4" },
+  { id: "column", key: "5" },
+  { id: "cooling", key: "6" },
+  { id: "ups", key: "7" },
+  { id: "other", key: "8" },
+  { id: "label", key: "9" },
+  { id: "measure", key: "M" },
+] as const;
+export type ToolId = (typeof tools)[number]["id"];
+
+// The size a new floor object starts with, in millimetres: a cooling unit and a UPS cabinet of a
+// common size, a door leaf, a building column, a wall's thickness, an aisle, a label.
+export const objectSizes: Record<ObjectKind, Size> = {
+  cooling: { w: 1800, d: 900 },
+  ups: { w: 1200, d: 800 },
+  door: { w: 900, d: 900 },
+  column: { w: 600, d: 600 },
+  wall: { w: 3000, d: 200 },
+  zone: { w: 4800, d: 1200 },
+  label: { w: 1800, d: 600 },
+  other: { w: 600, d: 600 },
+};
+
+// solid is whether a thing stands in the way: nothing else can stand where it does.
+export const solid = (i: { rack?: unknown; obj?: { kind: string } }) => !!i.rack || (!!i.obj && ["cooling", "ups", "column", "wall", "other"].includes(i.obj.kind));
+
+// racksRun is whether the rows of some racks run along x: most of them face up or down the plan.
+export const racksRun = (racks: { pos: { rotation: number } }[]) => racks.filter((r) => r.pos.rotation % 180 === 0).length * 2 >= racks.length;
+
+// RackChoice is what the rack tool draws: one rack's size and how a row of them is laid out.
+export type RackChoice = {
+  // name is the first name as typed; empty, it follows on from what stands there (firstName).
+  name: string;
+  size: Size;
+  height: number;
+  rotation: Rotation;
+  gap: number;
+  aisle: number;
+  count: number;
+  status: S["RackInput"]["status"];
+  power: number | null;
+};
+// ThingChoice is the same for a floor object: its words as typed (null until then), size and turn.
+export type ThingChoice = { label: string | null; size: Size; rotation: Rotation };
+export type Choices = { rack: RackChoice; things: Record<ObjectKind, ThingChoice> };
+
+// choicesFor is what the tools start with in a room: racks like the last one there, or the
+// commonest size in an empty room.
+export function choicesFor(racks: S["Rack"][]): Choices {
+  const like = [...racks].sort((a, b) => inOrder(a.name, b.name)).at(-1);
+  return {
+    rack: {
+      name: "",
+      size: { w: like?.width_mm ?? 600, d: like?.depth_mm ?? 1200 },
+      height: like?.height_u ?? 42,
+      rotation: 0,
+      gap: 0,
+      aisle: 1200,
+      count: 10,
+      status: "active",
+      power: like?.power_budget_w ?? null,
+    },
+    things: Object.fromEntries(objectKinds.map((k) => [k, { label: null, size: objectSizes[k], rotation: 0 }])) as Choices["things"],
+  };
+}
+
+// firstName is the name the next rack drawn starts from: the one typed, or else what follows on.
+// After a row it is the next row, after one rack the next number; in a room with racks the row
+// after the last, and A01 in an empty one. drew is the names of what was drawn last, which counts
+// while it stands: after an undo the name is free again.
+export function firstName(typed: string, names: string[], drew: string[]): string {
+  if (typed.trim()) return typed.trim();
+  const taken = new Set(names.map((n) => n.toLowerCase()));
+  const last = drew.at(-1);
+  if (last !== undefined && drew.every((n) => taken.has(n.toLowerCase()))) {
+    if (drew.length === 1) return nameRun(last, 1, taken)[0] ?? "";
+    const row = nextRow(last, taken);
+    if (row) return row;
+    return nameRun(last, 1, taken)[0] ?? "";
+  }
+  const end = [...names].sort(inOrder).at(-1);
+  if (end === undefined) return "A01";
+  return nextRow(end, taken) || (nameRun(end, 1, taken)[0] ?? "");
+}
+
+// thingLabel is the words the next floor object gets: those typed, or the next of its kind's
+// numbered names ("CRAC-2" after "CRAC-1"). start is the name the first one gets, if its kind has
+// one.
+export function thingLabel(typed: string | null, labels: string[], start: string): string {
+  if (typed !== null) return typed.trim();
+  const numbered = labels.filter((l) => /\d$/.test(l)).sort(inOrder).at(-1);
+  if (numbered) return nameRun(numbered, 1, new Set(labels.map((l) => l.toLowerCase())))[0] ?? "";
+  return labels.length ? "" : start;
+}
+
+// Floor is what a tool draws on: the room, its grid, what stands there and what is in the way,
+// and how near an edge pulls; free turns snapping off.
+export type Floor = { room: Box; grid: number; edges: Box[]; walls: Box[]; solids: Box[]; reach: number; free: boolean };
+
+// Ghost is what would be drawn if the pointer were let go now.
+export type Ghost = {
+  racks: { box: Box; rotation: number; name: string }[];
+  // thing is a floor object, with whether it lies over something solid.
+  thing: { kind: ObjectKind; box: Box; rotation: number; label: string } | null;
+  over: boolean;
+  guides: Guide[];
+};
+
+// drawRacks is the racks from one point to another: as many as the drag is long, off what stands
+// in the way, each with its name. A press without a drag is one rack.
+export function drawRacks(c: RackChoice, from: Point, to: Point, f: Floor, first: string, names: string[]): Ghost {
+  const o = { size: c.size, rotation: c.rotation, gap: c.gap, aisle: c.aisle };
+  const raw = layRows(from, to, o, { x: -1e9, y: -1e9, w: 2e9, d: 2e9 });
+  // The first rack finds its place, and the rest stand where they do beside it.
+  const s = f.free ? { dx: 0, dy: 0 } : snapBox(raw[0]!.box, f.edges, f.room, f.grid, f.reach);
+  const shift = (p: Point) => ({ x: p.x + s.dx, y: p.y + s.dy });
+  const laid = layRows(shift(from), shift(to), o, f.room).filter((r) => !f.solids.some((b) => overlaps(r.box, b)));
+  const taken = new Set(names.map((n) => n.toLowerCase()));
+  const racks: Ghost["racks"] = [];
+  let start = first;
+  for (const row of new Set(laid.map((r) => r.row))) {
+    const these = laid.filter((r) => r.row === row);
+    const run = nameRun(start || "A01", these.length, taken);
+    these.forEach((r, i) => racks.push({ box: r.box, rotation: r.rotation, name: run[i]! }));
+    run.forEach((n) => taken.add(n.toLowerCase()));
+    start = nextRow(run[0]!, taken) || (nameRun(run.at(-1)!, 1, taken)[0] ?? "");
+  }
+  return { racks, thing: null, over: racks.length === 0, guides: [] };
+}
+
+// drawThing is a floor object from one point to another. Pressed without a drag it has the size
+// chosen; dragged, the size of the drag: a wall along it, a door as wide as it is deep, the rest
+// the box between.
+export function drawThing(kind: ObjectKind, c: ThingChoice, from: Point, to: Point, dragged: boolean, f: Floor, label: string): Ghost {
+  // Walls meet walls, not the racks near them; an area or a cabinet goes by every edge.
+  const edges = kind === "wall" ? f.walls : f.edges;
+  const at = (p: Point): Point => (f.free ? p : { x: snapAt(p.x, "x", edges, f.room, f.grid, f.reach), y: snapAt(p.y, "y", edges, f.room, f.grid, f.reach) });
+  let box: Box;
+  let guides: Guide[] = [];
+  if (kind === "wall" && dragged) box = wallBox(at(from), at(to), c.size.d, f.room);
+  else if (dragged) {
+    const a = at(from);
+    box = spanBox(a, at(to), 100);
+    if (kind === "door") {
+      // A leaf sweeps a quarter circle, so its box is square; it grows the way it is pulled.
+      const side = Math.max(300, box.w, box.d);
+      box = { x: to.x < from.x ? a.x - side : a.x, y: to.y < from.y ? a.y - side : a.y, w: side, d: side };
+    }
+  } else {
+    const cover = coverOf(c.size, c.rotation);
+    const b = { x: from.x - cover.w / 2, y: from.y - cover.d / 2, w: cover.w, d: cover.d };
+    const s = f.free ? { dx: 0, dy: 0, guides: [] } : snapBox(b, edges, f.room, f.grid, f.reach);
+    box = { ...b, x: b.x + s.dx, y: b.y + s.dy };
+    guides = s.guides;
+  }
+  // A size that was dragged is as it lies on the plan; a turn is kept where it shows.
+  const rotation = dragged && kind !== "door" ? 0 : c.rotation;
+  const over = !["zone", "label", "door"].includes(kind) && f.solids.some((b) => overlaps(box, b));
+  return { racks: [], thing: { kind, box, rotation, label }, over, guides };
+}
+
+// things is what a ghost adds to the plan.
+export function things(g: Ghost, room: number, c: RackChoice): Added[] {
+  const racks = g.racks.map((r): Added => {
+    const p = posOfBox(r.box, c.size, r.rotation);
+    return {
+      entity: "rack",
+      rack: {
+        room_id: room,
+        name: r.name,
+        row_label: rowLabel(r.name),
+        x_mm: Math.round(p.x),
+        y_mm: Math.round(p.y),
+        rotation: r.rotation as Rotation,
+        width_mm: c.size.w,
+        depth_mm: c.size.d,
+        height_u: c.height,
+        status: c.status,
+        power_budget_w: c.power,
+        description: "",
+        tags: [],
+      },
+    };
+  });
+  if (!g.thing) return racks;
+  const size = coverOf({ w: g.thing.box.w, d: g.thing.box.d }, g.thing.rotation);
+  const p = posOfBox(g.thing.box, size, g.thing.rotation);
+  return [
+    ...racks,
+    {
+      entity: "room_object",
+      object: {
+        room_id: room,
+        kind: g.thing.kind,
+        label: g.thing.label,
+        x_mm: Math.round(p.x),
+        y_mm: Math.round(p.y),
+        w_mm: Math.round(size.w),
+        d_mm: Math.round(size.d),
+        rotation: g.thing.rotation as Rotation,
+      },
+    },
+  ];
+}
