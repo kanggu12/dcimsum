@@ -128,7 +128,7 @@ export async function run({ page, base, theme, locale, ko, shot }) {
   await page.goto(base + "/devices?unconfirmed=1");
   await page.locator("table tbody tr").first().waitFor();
   await shot("reach-list");
-  await page.getByRole("checkbox", { name: L("Select all on this page", "이 쪽 모두 선택") }).check();
+  await page.getByRole("checkbox", { name: L("Select all on this page", "이 페이지 모두 선택") }).check();
   await page.getByRole("button", { name: L("Confirm connection", "연결 확인") }).click();
   await dialog.waitFor();
   await shot("reach-confirm");

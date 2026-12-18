@@ -44,7 +44,7 @@ export async function run({ page, base, width, ko, shot }) {
   await shot("import-problems");
   // The racks are to be made, in Hall B.
   await page.getByRole("switch").click();
-  await page.getByLabel(ko ? "랙이 있는 전산실" : "Room of the racks").click();
+  await page.getByLabel(ko ? "랙이 있는 서버룸" : "Room of the racks").click();
   await page.getByRole("option", { name: /Hall B/ }).click();
   await page.getByRole("button", { name: ko ? "확인" : "Check" }).click();
   await page.waitForTimeout(400);

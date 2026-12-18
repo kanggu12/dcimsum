@@ -264,8 +264,8 @@ export default {
     "missing.forbidden": "계정 권한 없음",
     "missing.needs_root.hint": "자격증명에 sudo를 허용하면 읽습니다.",
 
-    "fact.os.hostname": "호스트 이름",
-    "fact.os.fqdn": "전체 호스트 이름",
+    "fact.os.hostname": "호스트네임",
+    "fact.os.fqdn": "전체 호스트네임",
     "fact.os.name": "운영체제",
     "fact.os.id": "OS ID",
     "fact.os.version": "OS 판",

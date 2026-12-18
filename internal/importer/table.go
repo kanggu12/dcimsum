@@ -288,12 +288,12 @@ type Field struct {
 
 // TableFields are the fields a column can be mapped to, in the order a form shows them.
 var TableFields = []Field{
-	{"name", []string{"name", "device", "device name", "node", "node name", "server", "server name", "이름", "장비", "장비명", "장비 이름", "서버명", "노드", "노드명"}},
+	{"name", []string{"name", "device", "device name", "node", "node name", "server", "server name", "이름", "별명", "장비", "장비명", "장비 이름", "장비 별명", "서버명", "노드", "노드명"}},
 	{"kind", []string{"kind", "type", "device type", "category", "종류", "유형", "장비 종류", "장비 유형"}},
 	{"role", []string{"role", "function", "purpose", "역할", "용도"}},
 	{"status", []string{"status", "state", "상태"}},
 	{"site", []string{"site", "building", "campus", "사이트", "건물", "센터"}},
-	{"room", []string{"room", "hall", "server room", "data hall", "전산실", "서버실", "룸", "홀"}},
+	{"room", []string{"room", "hall", "server room", "data hall", "서버룸", "전산실", "서버실", "룸", "홀"}},
 	{"rack", []string{"rack", "rack name", "cabinet", "랙", "랙 이름", "랙 번호", "랙번호", "캐비닛"}},
 	{"position_u", []string{"position", "u", "unit", "rack unit", "u position", "start u", "lowest u", "위치(u)", "u 위치", "시작 u", "유닛", "실장 위치"}},
 	{"height_u", []string{"height", "u height", "size", "size u", "units", "높이", "크기", "크기(u)", "u 수", "높이(u)"}},
@@ -303,7 +303,7 @@ var TableFields = []Field{
 	{"manufacturer", []string{"manufacturer", "vendor", "make", "brand", "제조사", "제조업체", "벤더"}},
 	{"model", []string{"model", "product", "device model", "모델", "모델명"}},
 	{"serial", []string{"serial", "serial number", "s/n", "sn", "service tag", "시리얼", "시리얼 번호", "일련번호", "제조번호"}},
-	{"hostname", []string{"hostname", "host name", "fqdn", "호스트명", "호스트 이름"}},
+	{"hostname", []string{"hostname", "host name", "fqdn", "호스트네임", "호스트명", "호스트 이름"}},
 	{"asset_tag", []string{"asset", "asset tag", "asset number", "asset no", "자산번호", "자산 번호", "자산 태그", "자산태그"}},
 	{"tags", []string{"tags", "labels", "태그"}},
 	{"description", []string{"description", "notes", "note", "comment", "comments", "remarks", "비고", "메모", "설명"}},
@@ -376,8 +376,11 @@ var (
 		"active": "active", "planned": "planned", "staged": "staged", "offline": "offline", "decommissioning": "decommissioning", "failed": "failed",
 		"inservice": "active", "production": "active", "online": "active", "plan": "planned", "inventory": "staged", "off": "offline",
 		"decommissioned": "decommissioning", "broken": "failed",
-		"운영": "active", "운영중": "active", "사용": "active", "사용중": "active", "계획": "planned", "준비": "staged", "입고": "staged",
-		"꺼둠": "offline", "중지": "offline", "철수": "decommissioning", "철수중": "decommissioning", "고장": "failed", "장애": "failed",
+		// The Korean words the pages show come first, so that a sheet typed from the screen
+		// reads back; the older words people still write follow.
+		"정상": "active", "운영": "active", "운영중": "active", "사용": "active", "사용중": "active", "계획": "planned", "준비": "staged", "입고": "staged",
+		"오프라인": "offline", "꺼둠": "offline", "중지": "offline", "해체": "decommissioning", "철수": "decommissioning", "철수중": "decommissioning",
+		"실패": "failed", "고장": "failed", "장애": "failed",
 	}
 	faceWords = map[string]string{"front": "front", "rear": "rear", "back": "rear", "앞": "front", "앞면": "front", "전면": "front", "뒤": "rear", "뒷면": "rear", "후면": "rear"}
 )

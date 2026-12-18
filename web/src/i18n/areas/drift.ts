@@ -28,7 +28,7 @@ export default {
     "drift.count": "차이 {n}개, 장비 {devices}대",
     "drift.any_kind": "모든 종류",
     "drift.kind.identity": "시리얼, 모델, 제조사",
-    "drift.kind.hostname": "호스트 이름",
+    "drift.kind.hostname": "호스트네임",
     "drift.kind.address": "호스트 주소",
     "drift.kind.cable": "케이블",
     "drift.kind.neighbor": "케이블 없는 이웃",

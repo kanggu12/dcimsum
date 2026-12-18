@@ -45,6 +45,29 @@ func TestReadKoreanCSV(t *testing.T) {
 	}
 }
 
+// A sheet typed from the Korean pages: their column names and status words read back as the
+// fields and statuses they show.
+func TestReadTheKoreanPagesWords(t *testing.T) {
+	tbl := &Table{Columns: []string{"별명", "서버룸", "호스트네임", "상태"}, FirstRow: 2, Rows: [][]string{
+		{"a", "A 서버룸", "a.example", "정상"}, {"b", "A 서버룸", "", "오프라인"}, {"c", "", "", "해체"}, {"d", "", "", "실패"},
+	}}
+	m := GuessMapping(tbl.Columns)
+	if m["name"] != 0 || m["room"] != 1 || m["hostname"] != 2 || m["status"] != 3 {
+		t.Fatalf("%v", m)
+	}
+	d, problems := FromTable(tbl, m, Place{})
+	if len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	var got []string
+	for _, v := range d.Devices {
+		got = append(got, v.Status)
+	}
+	if strings.Join(got, ",") != "active,offline,decommissioning,failed" || d.Devices[0].Hostname != "a.example" {
+		t.Fatalf("%v %+v", got, d.Devices[0])
+	}
+}
+
 // A list kept by host name alone: the host name column names the devices. With a name column
 // as well, the two stay apart.
 func TestGuessHostNameAsName(t *testing.T) {
