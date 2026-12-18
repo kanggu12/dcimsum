@@ -603,10 +603,11 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const picked = [...selected].map((k) => byKey.get(k)).filter((i): i is Item => !!i);
   const panelOpen = picked.length > 0 || (editing && dirty);
   const miniBoxes = items.map((i) => ({ key: i.key, box: footprint(posOf(i), i.size), rack: !!i.rack, selected: selected.has(i.key) }));
-  // The minimap is for finding one's way in a room bigger than the screen: with the whole
-  // room in view it would only repeat the plan, so it is not shown.
-  const showMini =
-    !!room && !!view && !narrow && (view.tx < 0 || view.ty < 64 || view.tx + room.width_mm * view.s > size.w || view.ty + room.depth_mm * view.s > size.h - 48);
+  // The minimap is for finding one's way in a room bigger than the screen: drawn bigger than the
+  // room between the toolbar and the shortcuts, at the zoom it is at. A room that would fit but
+  // is only moved part off the side (as when the side panel opens) does not need it: shown
+  // then, it lay over the room's far corner and pushed the legend onto two lines.
+  const showMini = !!room && !!view && !narrow && (room.width_mm * view.s > size.w || room.depth_mm * view.s > size.h - 76 - 48);
   const sep = <span className="mx-1 h-5 w-px flex-none bg-[var(--glass-line)]" aria-hidden="true" />;
   // The edit tools, put in one line or two by the width.
   const adds = (
