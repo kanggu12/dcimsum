@@ -76,6 +76,11 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
 
 ## What it does
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-overview-dark.png">
+  <img alt="The overview of a sample room: what needs a look (devices that failed their last collection, that differ from their record, that wait for an admin), the racks of each room drawn small with how full they are, the devices by status, power and kind, and the rack space with the fullest racks." src="docs/assets/screen-overview-light.png" width="100%">
+</picture>
+
 - **The room as it stands.** Sites, rooms drawn to scale on a tile grid, racks in rows, and devices in their units,
   front or rear, full or half width. The plan is seen from above or in 3D, with each rack as tall as its units, and
   edited by dragging on the drawing; two people moving the same rack get asked which move to keep.
