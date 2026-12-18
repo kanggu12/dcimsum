@@ -190,7 +190,7 @@ export async function run({ page, base, width, ko, shot }) {
   }
   await toast.filter({ hasText: L("Took 1 value into the record.", "값 1개를 기록으로 받았습니다.") }).waitFor();
   const item = sent?.items?.[0];
-  if (sent?.items?.length !== 1 || item.device_id !== at.swapped || !(item.version > 0) || JSON.stringify(item.fields) !== '["serial"]') {
+  if (sent?.items?.length !== 1 || item.device_id !== at.swapped || !(item.version > 0) || JSON.stringify(item.seen) !== '{"serial":"7Q2K9X4"}') {
     throw new Error("taking the serial sent " + JSON.stringify(sent));
   }
   await page.mouse.move(1, 1);

@@ -1700,21 +1700,12 @@
             "minimum": 1,
             "type": "integer"
           },
-          "fields": {
-            "items": {
-              "enum": [
-                "serial",
-                "manufacturer",
-                "model",
-                "hostname",
-                "host_ip"
-              ],
+          "seen": {
+            "additionalProperties": {
               "type": "string"
             },
-            "maxItems": 5,
-            "minItems": 1,
-            "type": "array",
-            "uniqueItems": true
+            "description": "Each field taken (serial, manufacturer, model, hostname, host_ip) with the value of what collection saw that the page showed.",
+            "type": "object"
           },
           "version": {
             "format": "int64",
@@ -1725,7 +1716,7 @@
         "required": [
           "device_id",
           "version",
-          "fields"
+          "seen"
         ],
         "type": "object"
       },
@@ -7243,10 +7234,12 @@
                 ],
                 "type": "string"
               },
+              "maxItems": 6,
               "type": [
                 "array",
                 "null"
-              ]
+              ],
+              "uniqueItems": true
             }
           },
           {
@@ -7265,10 +7258,12 @@
                 ],
                 "type": "string"
               },
+              "maxItems": 6,
               "type": [
                 "array",
                 "null"
-              ]
+              ],
+              "uniqueItems": true
             }
           },
           {
@@ -7385,16 +7380,17 @@
             }
           },
           {
-            "description": "Only these devices.",
+            "description": "Only these devices, at most 5000.",
             "explode": false,
             "in": "query",
             "name": "id",
             "schema": {
-              "description": "Only these devices.",
+              "description": "Only these devices, at most 5000.",
               "items": {
                 "format": "int64",
                 "type": "integer"
               },
+              "maxItems": 5000,
               "type": [
                 "array",
                 "null"
@@ -8344,7 +8340,7 @@
     },
     "/drift/accept": {
       "post": {
-        "description": "Needs the operator role. Each field named gets the value its disagreement shows. All the devices change or none. A device at another version than the one named is a version_conflict with it as it is now; a field that no longer disagrees is a conflict, and the page reads the drift again. A host address taken by someone who is not an admin waits for an admin to confirm it, as one typed in the device form does.",
+        "description": "Needs the operator role. Each field named gets the value given for it, which is the one its disagreement showed. All the devices change or none. A device at another version than the one named is a version_conflict with it as it is now; a field that no longer disagrees, or whose disagreement now shows another value, is a conflict, and the page reads the drift again. A host address taken by someone who is not an admin waits for an admin to confirm it, as one typed in the device form does.",
         "operationId": "acceptDrift",
         "requestBody": {
           "content": {

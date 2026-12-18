@@ -19,8 +19,8 @@ import (
 // DevicesInput filters and sorts the device list.
 type DevicesInput struct {
 	Q       string   `query:"q" maxLength:"200" doc:"Text found in the name, addresses, serials, tags, description, or what collection saw (hostname, MAC, any interface address)."`
-	Status  []string `query:"status" enum:"active,planned,staged,offline,decommissioning,failed"`
-	Kind    []string `query:"kind" enum:"server,switch,storage,pdu,patch_panel,other"`
+	Status  []string `query:"status" maxItems:"6" uniqueItems:"true" enum:"active,planned,staged,offline,decommissioning,failed"`
+	Kind    []string `query:"kind" maxItems:"6" uniqueItems:"true" enum:"server,switch,storage,pdu,patch_panel,other"`
 	Role    int64    `query:"role" minimum:"0"`
 	Room    int64    `query:"room" minimum:"0"`
 	Rack    int64    `query:"rack" minimum:"0"`
@@ -33,7 +33,7 @@ type DevicesInput struct {
 	CollectOff  bool    `query:"collect_off" doc:"Only devices that are not collected on the schedule."`
 	Power       string  `query:"power" enum:",on,off,unknown"`
 	Unplaced    bool    `query:"unplaced" doc:"Only devices in no rack."`
-	IDs         []int64 `query:"id" doc:"Only these devices."`
+	IDs         []int64 `query:"id" maxItems:"5000" doc:"Only these devices, at most 5000."`
 	Sort        string  `query:"sort" doc:"A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip."`
 	Limit       int     `query:"limit" minimum:"1" maximum:"5000" default:"500"`
 	Offset      int     `query:"offset" minimum:"0"`
@@ -372,7 +372,7 @@ func (s *Server) registerReach(api huma.API) {
 				p.Current = conflicts
 				return nil, p
 			}
-			return &edit{Action: "reach_confirm", Entity: "device", Summary: deviceNames(out.Body.Items), Before: before, After: after}, nil
+			return &edit{Action: "reach_confirm", Entity: "device", ID: soleDevice(out.Body.Items), Summary: deviceNames(out.Body.Items), Before: before, After: after}, nil
 		})
 		if err != nil {
 			return nil, err
@@ -533,7 +533,7 @@ func (s *Server) registerBulk(api huma.API) {
 					b, a := changedFields(r.Before, r.After)
 					before, after, changed = append(before, b), append(after, a), append(changed, r.After)
 				}
-				return s.audit(ctx, tx, &edit{Action: "bulk", Entity: "device", Summary: deviceNames(changed), Before: before, After: after})
+				return s.audit(ctx, tx, &edit{Action: "bulk", Entity: "device", ID: soleDevice(changed), Summary: deviceNames(changed), Before: before, After: after})
 			})
 			if err != nil && !errors.Is(err, errDry) {
 				return nil, s.fail(ctx, err)

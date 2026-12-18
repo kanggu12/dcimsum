@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -65,8 +66,20 @@ func TestDriftAccept(t *testing.T) {
 	if got := fmt.Sprint(driftOf(t, a, id1)); got != "[address host_ip hostname hostname identity serial]" {
 		t.Fatalf("web1 disagrees on %s", got)
 	}
+	// take names fields of a device with the values its disagreements show now, as the page
+	// sends what it showed. A field that does not disagree goes with an empty value.
 	take := func(dev map[string]any, fields ...string) map[string]any {
-		return map[string]any{"device_id": dev["id"], "version": dev["version"], "fields": fields}
+		now := map[string]string{}
+		for _, it := range a.do("GET", "/drift", nil).want(t, 200).body["items"].([]any) {
+			if x := it.(map[string]any); x["device_id"] == dev["id"] {
+				now[x["field"].(string)] = x["observed"].(string)
+			}
+		}
+		seen := map[string]string{}
+		for _, f := range fields {
+			seen[f] = now[f]
+		}
+		return map[string]any{"device_id": dev["id"], "version": dev["version"], "seen": seen}
 	}
 
 	// A viewer reads drift and takes nothing.
@@ -133,5 +146,51 @@ func TestDriftAccept(t *testing.T) {
 	}
 	if found != 3 {
 		t.Fatalf("%d audit entries of taking drift, want 3", found)
+	}
+
+	// The entry of one device's taking is in that device's history, and it holds what changed
+	// and the names, not the whole rows: 5000 whole rows made one entry of 10 MB.
+	var entry map[string]any
+	for _, it := range a.do("GET", fmt.Sprintf("/audit?entity=device&entity_id=%v", web3["id"]), nil).want(t, 200).body["items"].([]any) {
+		if it.(map[string]any)["action"] == "device.drift_accept" {
+			entry = it.(map[string]any)
+		}
+	}
+	if entry == nil {
+		t.Fatal("web3's history has no entry of taking its address")
+	}
+	after := entry["after"].([]any)[0].(map[string]any)
+	if _, whole := after["observed"]; whole || after["host_ip"] != "192.0.2.78" || after["name"] != "web3" {
+		t.Fatalf("the entry of taking web3's address holds %v", after)
+	}
+
+	// A newer collection saw other values after the page showed some. Collection does not move
+	// the device's version, and still nothing is taken: what is stored is what the person saw,
+	// and an admin's credentials do not go to an address nobody looked at.
+	web5 := mk("web5", "192.0.2.14")
+	id5 := int64(web5["id"].(float64))
+	observe(t, e, id5, map[string]any{"system.serial": "SN-A"}, "192.0.2.90")
+	shown := take(web5, "serial", "host_ip")
+	observe(t, e, id5, map[string]any{"system.serial": "SN-B"}, "192.0.2.99")
+	a.do("POST", "/drift/accept", map[string]any{"items": []any{shown}}).want(t, 409, "conflict")
+	if d := a.do("GET", fmt.Sprintf("/devices/%d", id5), nil).want(t, 200).body; d["recorded_serial"] != "SN-OLD-web5" || d["host_ip"] != "192.0.2.14" {
+		t.Fatalf("web5 took values nobody saw: %v, %v", d["recorded_serial"], d["host_ip"])
+	}
+
+	// A device named twice in one request is taken once, with the fields of both.
+	r = a.do("POST", "/drift/accept", map[string]any{"items": []any{take(web5, "serial"), take(web5, "host_ip")}}).want(t, 200)
+	if got := r.body["items"].([]any); len(got) != 1 || got[0].(map[string]any)["recorded_serial"] != "SN-B" || got[0].(map[string]any)["host_ip"] != "192.0.2.99" {
+		t.Fatalf("web5 named twice: %s", r.raw)
+	}
+	// Named at two versions, it is a request to fix.
+	w5 := a.do("GET", fmt.Sprintf("/devices/%d", id5), nil).want(t, 200).body
+	stale := take(w5, "model")
+	stale["version"] = web5["version"]
+	a.do("POST", "/drift/accept", map[string]any{"items": []any{take(w5, "hostname"), stale}}).want(t, 422, "invalid")
+
+	// Of two devices, the one refused is named, and where it is in the request.
+	r = a.do("POST", "/drift/accept", map[string]any{"items": []any{take(web2, "serial"), take(web4, "host_ip")}}).want(t, 422, "invalid")
+	if f := r.body["fields"].([]any)[0].(map[string]any); f["field"] != "items[1].seen.host_ip" || !strings.HasPrefix(r.body["detail"].(string), "web4: ") {
+		t.Fatalf("the refusal does not name web4: %s", r.raw)
 	}
 }

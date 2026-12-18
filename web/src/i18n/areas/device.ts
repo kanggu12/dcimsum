@@ -165,7 +165,9 @@ export default {
     "detail.audit.update": "Changed",
     "detail.audit.delete": "Deleted",
     "detail.audit.credential": "Set a credential",
-    "detail.audit.bulk": "Changed with others",
+    "detail.audit.bulk": "Changed in bulk",
+    "detail.audit.drift_accept": "Took drift into record",
+    "detail.audit.reach_confirm": "Confirmed how it is reached",
 
     "detail.raw.none": "Not collected yet, so there is no raw output.",
     "detail.raw.not_kept": "No raw output is kept for this way. The last run may have failed before the device printed anything.",
@@ -344,7 +346,9 @@ export default {
     "detail.audit.update": "바꿈",
     "detail.audit.delete": "삭제",
     "detail.audit.credential": "자격증명 지정",
-    "detail.audit.bulk": "여럿과 함께 바꿈",
+    "detail.audit.bulk": "일괄 변경",
+    "detail.audit.drift_accept": "차이를 기록으로 받음",
+    "detail.audit.reach_confirm": "접근 경로 확인",
 
     "detail.raw.none": "아직 수집하지 않아 원문이 없습니다.",
     "detail.raw.not_kept": "이 방식의 원문이 없습니다. 마지막 수집이 장비가 출력하기 전에 실패했을 수 있습니다.",

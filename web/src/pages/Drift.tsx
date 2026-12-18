@@ -107,18 +107,26 @@ export default function Drift({ me }: { me: S["Me"] }) {
       return n;
     });
 
-  // take sends the lines named to the server, each device at the version this page has: a
-  // device saved since is refused whole, and the page reads it again.
+  // take sends the lines named to the server, each device at the version this page has and
+  // each value as this page shows it: a device saved since, or a value a newer collection saw
+  // since, is refused whole, and the page reads it again.
   const take = useMutation({
     mutationFn: (keys: string[]) => {
-      const fields = new Map<number, string[]>();
+      const shown = new Map<string, string>();
+      for (const [id, items] of page) {
+        for (const x of items) {
+          const f = takeField(x);
+          if (f) shown.set(keyOf(id, f), x.observed);
+        }
+      }
+      const seen = new Map<number, Record<string, string>>();
       for (const k of keys) {
         const [id, field] = k.split(":");
-        const list = fields.get(Number(id)) ?? [];
-        list.push(field!);
-        fields.set(Number(id), list);
+        const v = shown.get(k);
+        if (v === undefined) continue;
+        seen.set(Number(id), { ...seen.get(Number(id)), [field!]: v });
       }
-      const items = [...fields].filter(([id]) => byID.has(id)).map(([id, f]) => ({ device_id: id, version: byID.get(id)!.version, fields: f as S["DriftTake"]["fields"] }));
+      const items = [...seen].filter(([id]) => byID.has(id)).map(([id, v]) => ({ device_id: id, version: byID.get(id)!.version, seen: v }));
       return call(api.POST("/drift/accept", { body: { items } }));
     },
     onSuccess: (r, keys) => {
