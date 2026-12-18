@@ -183,6 +183,19 @@ export function prune(d: Draft, stored: ReadonlySet<string>): Draft {
   return same ? d : { ...d, edits, gone };
 }
 
+// settle leaves out of a draft what the plan already has: a save whose answer never came back (the
+// page was closed, the line dropped) was made all the same, and drawing it again would double it.
+export function settle(d: Draft, racks: S["Rack"][], objects: S["RoomObject"][]): Draft {
+  const looks = new Map<string, Look>([...racks.map((r) => [keyFor("rack", r.id), lookOf({ rack: r })] as const), ...objects.map((o) => [keyFor("room_object", o.id), lookOf({ obj: o })] as const)]);
+  const there = (a: Added) =>
+    a.entity === "rack" ? racks.some((r) => alike(lookOf({ rack: r }), lookOf({ rack: a.rack }))) : objects.some((o) => o.kind === a.object.kind && alike(lookOf({ obj: o }), lookOf({ obj: a.object })));
+  return {
+    edits: Object.fromEntries(Object.entries(d.edits).filter(([k, e]) => looks.has(k) && !alike(looks.get(k)!, e.now))),
+    added: Object.fromEntries(Object.entries(d.added).filter(([, a]) => !there(a))),
+    gone: Object.fromEntries(Object.entries(d.gone).filter(([k]) => looks.has(k))),
+  };
+}
+
 // rebase puts the change of one thing onto a newer version of it: what the draft changed stays
 // changed, the rest is as it is stored now. Done after its own form saved it, or when a person
 // keeps their drawing over what someone else saved.

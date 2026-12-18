@@ -207,6 +207,28 @@ export default async function (t) {
     await t.check("draw: a row is put down on free floor without a drag", r.length === before + 3 && apart, `${before} -> ${r.length}`);
   });
 
+  await t.step("left behind and gone on with", async () => {
+    await page.keyboard.press("5");
+    await press(12300, 9900);
+    await page.keyboard.press("Escape");
+    await page.getByText("1 change not saved").first().waitFor();
+    // The session ends while the plan is being drawn, and the person signs in again.
+    page.once("dialog", (d) => d.accept());
+    await page.goto(t.base + "/devices");
+    await page.goto(`${t.base}/plan/${room.id}`);
+    const ask = page.getByRole("alertdialog");
+    await ask.getByText(/1 change you made here/).waitFor();
+    await ask.getByRole("button", { name: "Go on drawing" }).click();
+    await page.getByText("1 change not saved").first().waitFor();
+    await page.keyboard.press("Control+s");
+    const stored = await waitFor(async () => (await objects()).some((x) => x.kind === "column"));
+    await t.check("draw: a drawing left unsaved is offered when the room is opened again, and saved", stored);
+    await page.goto(`${t.base}/plan/${room.id}?edit=1`);
+    await drawnRacks.first().waitFor();
+    await sleep(700);
+    await t.check("draw: once saved it is not offered again", (await ask.count()) === 0);
+  });
+
   await t.step("3D of what is drawn", async () => {
     await page.keyboard.press("1");
     await drag([9600, 7000], [11300, 7100]);

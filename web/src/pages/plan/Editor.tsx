@@ -35,6 +35,7 @@ import {
   redo,
   remove,
   request,
+  settle,
   started,
   step,
   undo,
@@ -44,6 +45,7 @@ import {
   type Look,
   type Steps,
 } from "../../lib/draft";
+import { keepDraft, lowest, readKept } from "../../lib/draftkeep";
 import {
   acrossRun,
   alignBoxes,
@@ -105,7 +107,8 @@ type Pen = { from: Point; to: Point; dragged: boolean; free: boolean };
 let clip: Added[] = [];
 
 export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
-  const { t } = useT();
+  const ctx = useT();
+  const { t } = ctx;
   const toast = useToast();
   const problem = useProblemText();
   const qc = useQueryClient();
@@ -392,6 +395,30 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
 
   // commit gives things a new look as one step that undo takes back.
   const commit = (to: Record<string, Partial<Look>>) => setSteps((h) => step(h, change(h.now, byKey, to)));
+  // What is drawn and not saved is kept in this browser as it grows (lib/draftkeep.ts), and what
+  // was left behind is offered when the room is opened again.
+  const [left, setLeft] = useState(() => (operator ? readKept(me.user.id, roomId) : null));
+  const wrote = useRef(false);
+  useEffect(() => {
+    // Nothing drawn yet says nothing about what was kept before.
+    if (!dirty && !wrote.current) return;
+    wrote.current = dirty;
+    keepDraft(me.user.id, roomId, draft, new Date());
+  }, [draft, dirty, me.user.id, roomId]);
+  // Less what is on the plan by now; with nothing left of it there is nothing to ask.
+  const offer = useMemo(() => (left && loaded ? settle(left.draft, racks, objects) : null), [left, loaded, racks, objects]);
+  const offered = offer ? countOf(offer) : 0;
+  useEffect(() => {
+    if (!offer || offered) return;
+    keepDraft(me.user.id, roomId, blank, new Date());
+    setLeft(null);
+  }, [offer, offered, me.user.id, roomId]);
+  const takeUp = (d: Draft) => {
+    lastNew.current = Math.min(lastNew.current, lowest(d));
+    setSteps((h) => step(h, d));
+    startEditing();
+    setLeft(null);
+  };
   const back = () => setSteps(undo);
   const forth = () => setSteps(redo);
   // put adds new things to the drawing and picks them. Until they are saved they are known by
@@ -890,6 +917,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // the way out of editing.
   const discard = () => setSteps((h) => step(h, blank));
   const forget = () => {
+    keepDraft(me.user.id, roomId, blank, new Date());
     setSteps(started);
     setPreview(null);
   };
@@ -1701,6 +1729,25 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         />
       )}
 
+      {left && offer && offered > 0 && (
+        <Dialog
+          title={t("plan.left.title")}
+          // Not now: it stays kept, and is offered the next time, unless something else is drawn.
+          onClose={() => setLeft(null)}
+          actions={
+            <>
+              <button className="btn btn-danger" onClick={() => (keepDraft(me.user.id, roomId, blank, new Date()), setLeft(null))}>
+                {t("plan.unsaved.drop")}
+              </button>
+              <button className="btn btn-primary" onClick={() => takeUp(offer)} autoFocus>
+                {t("plan.left.go")}
+              </button>
+            </>
+          }
+        >
+          {t("plan.left.body", { n: offered, when: formatTime(ctx, left.at) })}
+        </Dialog>
+      )}
       {held && (
         <Dialog
           title={t("plan.unsaved.title", { n: count })}
@@ -1710,7 +1757,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               <button className="btn" onClick={() => (held.stay(), setHeld(null))} autoFocus>
                 {t("unsaved.stay")}
               </button>
-              <button className="btn btn-primary btn-danger" onClick={() => (setHeld(null), held.go())}>
+              <button className="btn btn-primary btn-danger" onClick={() => (setHeld(null), forget(), held.go())}>
                 {t("plan.unsaved.drop")}
               </button>
             </>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { S } from "../api/client";
-import { add, blank, change, countOf, drawn, drop, prune, rebase, redo, remove, request, started, step, undo, type Draft, type Item } from "./draft";
+import { add, blank, change, countOf, drawn, drop, prune, rebase, redo, remove, request, settle, started, step, undo, type Draft, type Item } from "./draft";
 
 const rack = (id: number, name: string, x: number, more: object = {}) =>
   ({ id, version: 1, room_id: 1, room_name: "Hall", name, row_label: "A", x_mm: x, y_mm: 0, rotation: 0, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active", used_u: 3, devices: 2, tags: [], power_budget_w: null, ...more }) as unknown as S["Rack"];
@@ -61,6 +61,18 @@ describe("a plan being drawn", () => {
     expect(Object.keys(prune(d, new Set(["rack:2"])).edits)).toEqual(["rack:2"]);
     expect(prune(d, new Set(["rack:1", "rack:2"]))).toBe(d);
     expect(Object.keys(drop(d, ["rack:2"]).edits)).toEqual(["rack:1"]);
+  });
+
+  it("leaves out what the plan already has", () => {
+    let d = change(blank, map(blank), { "rack:1": { x: 1200 }, "rack:2": { x: 1800 } });
+    d = add(d, { "rack:-1": fresh, "room_object:-2": { entity: "room_object", object: { room_id: 1, kind: "column", label: "", x_mm: 9000, y_mm: 0, w_mm: 600, d_mm: 600, rotation: 0 } } });
+    // Saved meanwhile: the first rack where it was drawn and the new rack. The rest is still to do.
+    const now = [rack(1, "A01", 1200, { version: 2 }), racks[1]!, rack(3, "B01", 0, { y_mm: 4000, row_label: "" })];
+    const rest = settle(d, now, [column]);
+    expect([Object.keys(rest.edits), Object.keys(rest.added)]).toEqual([["rack:2"], ["room_object:-2"]]);
+    // A column of the same size elsewhere, or a wall in its place, is another thing.
+    expect(countOf(settle(rest, now, [column, { ...column, id: 2, kind: "wall", x_mm: 9000, y_mm: 0 }]))).toBe(2);
+    expect(countOf(settle(rest, now, [column, { ...column, id: 2, x_mm: 9000, y_mm: 0 }]))).toBe(1);
   });
 
   it("goes back and forth one step at a time", () => {
