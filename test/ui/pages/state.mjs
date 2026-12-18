@@ -145,7 +145,7 @@ export async function run({ page, base, width, ko, shot }) {
     const real = await (await r.fetch()).json();
     await r.fulfill({ json: { ...real, collected: 0, failing: 0, drift: 0, keys_changed: 0, reach_unconfirmed: 0 } });
   });
-  await page.route(drift, (r) => r.fulfill({ json: { items: [], total: 0 } }));
+  await page.route(drift, (r) => r.fulfill({ json: { items: [], total: 0, all: { items: 0, devices: 0, kinds: {} } } }));
   await go("/");
   await page.getByText(L("No device has been collected yet", "아직 수집한 장비가 없어")).waitFor();
   await shot("overview-unseen");
