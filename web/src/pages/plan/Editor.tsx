@@ -768,7 +768,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             </div>
             {legendRows.map((r) => (
               <span key={r.key} className="flex items-center gap-1.5 whitespace-nowrap">
-                <svg width={18} height={12} aria-hidden="true" className="flex-none">
+                <svg width={18} height={12} aria-hidden="true" className="cabinet flex-none">
                   <rect x={0.5} y={0.5} width={17} height={11} style={{ fill: r.fill, stroke: "var(--ink-3)", strokeDasharray: r.dashed ? "3 2" : undefined }} />
                   {r.gauge && <rect x={1} y={5} width={16} height={6} style={{ fill: r.gauge }} />}
                   <line x1={1} y1={10.5} x2={17} y2={10.5} style={{ stroke: "var(--ink)", strokeWidth: 2 }} />

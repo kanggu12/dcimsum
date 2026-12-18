@@ -123,14 +123,14 @@ export default function Rack({ me }: { me: S["Me"] }) {
             </nav>
             {rack.row_label && <span>{t("rack.row", { row: rack.row_label })}</span>}
             <span className="flex items-center gap-2">
-              <span data-drawing className="units inline-block h-1.5 w-16 overflow-hidden bg-[var(--hover)]" aria-hidden="true">
+              <span data-drawing className="track inline-block h-1.5 w-16" aria-hidden="true">
                 <span className={`block h-full ${pct >= 90 ? "bg-[var(--warn-dot)]" : "bg-[var(--ink-2)]"}`} style={{ width: `${pct}%` }} />
               </span>
-              <span className="mono">{t("rack.units", { used: rack.used_u, total: rack.height_u })}</span>
+              <span>{t("rack.units", { used: rack.used_u, total: rack.height_u })}</span>
             </span>
             <span>{t("plan.racks.devices", { n: rack.devices })}</span>
             {(watts != null || rack.power_budget_w) && (
-              <span className={`mono ${watts != null && rack.power_budget_w && watts > rack.power_budget_w ? "text-bad" : ""}`}>
+              <span className={watts != null && rack.power_budget_w && watts > rack.power_budget_w ? "text-bad" : ""}>
                 {watts != null && rack.power_budget_w
                   ? t("rack.power_of", { now: (watts / 1000).toFixed(1), budget: (rack.power_budget_w / 1000).toFixed(1) })
                   : watts != null
@@ -213,17 +213,17 @@ export default function Rack({ me }: { me: S["Me"] }) {
           )}
           <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-line px-4 py-3 text-xs text-ink-3">
             <span className="flex items-center gap-1.5">
-              <span className="inline-block h-3 w-4 rounded-[1px] border border-dashed border-line-2" />
+              <span className="cabinet inline-block h-3 w-4 rounded-[1px] border border-dashed border-line-2 bg-[var(--bay)]" />
               {t("rack.legend.behind")}
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="inline-block h-3 w-4 rounded-[1px] border-[1.5px] border-[var(--bad-dot)]" />
+              <span className="cabinet inline-block h-3 w-4 rounded-[1px] border-[1.5px] border-[var(--bad-dot)] bg-[var(--bay)]" />
               {t("rack.legend.overlap")}
             </span>
             <span className="flex items-center gap-1.5">
               <span
-                className="inline-block h-3 w-4 rounded-[1px] border border-line"
-                style={{ backgroundImage: "repeating-linear-gradient(135deg, color-mix(in oklab, var(--ink-3) 30%, transparent) 0 1px, transparent 1px 4px)" }}
+                className="cabinet inline-block h-3 w-4 rounded-[1px] border border-black/50 bg-[var(--bay)]"
+                style={{ backgroundImage: "repeating-linear-gradient(135deg, rgb(255 255 255 / 0.14) 0 1px, transparent 1px 4px)" }}
               />
               {t("rack.legend.free")}
             </span>

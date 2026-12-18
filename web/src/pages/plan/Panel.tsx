@@ -219,7 +219,7 @@ function RackBody({
             {rack.used_u} / {rack.height_u} U
           </span>
         </div>
-        <div className="units flex h-1.5 overflow-hidden bg-[var(--hover)]" role="img" aria-label={t("plan.units.share", { pct })}>
+        <div className="track flex h-1.5" role="img" aria-label={t("plan.units.share", { pct })}>
           <div className={`h-full origin-left [animation:grow_500ms_ease-out] ${pct >= 90 ? "bg-[var(--warn-dot)]" : "bg-[var(--ink-2)]"}`} style={{ width: `${pct}%` }} />
         </div>
       </div>

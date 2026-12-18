@@ -181,7 +181,10 @@ export function RawTab() {
           <ErrorNote error={raw.error} retry={() => raw.refetch()} />
         </div>
       ) : (
-        parts.map((p, i) => (
+        // In a box of their own, so that the first part's line is not a second one under the
+        // bar's.
+        <div>
+        {parts.map((p, i) => (
           <div key={`${p.name}-${i}`} id={p.name ? `raw-${p.name}` : undefined} className="scroll-mt-14 border-t border-line first:border-t-0">
             {p.name && (
               <div className="flex items-center gap-3 bg-panel-2 px-4 py-1.5 sm:px-5">
@@ -191,7 +194,8 @@ export function RawTab() {
             )}
             <pre className="mono overflow-x-auto px-4 py-2.5 text-[12px] leading-[18px] whitespace-pre text-ink-2 sm:px-5">{p.text || " "}</pre>
           </div>
-        ))
+        ))}
+        </div>
       )}
     </div>
   );

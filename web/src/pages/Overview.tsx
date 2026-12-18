@@ -132,24 +132,26 @@ export function Overview({ me }: { me: S["Me"] }) {
             </div>
           )}
           {attention.length > 0 && (
-            // Rows reach the foot of the pane, so a row's wash, when lit, meets the pane's edge;
-            // 16 px over and under a line (52 px for one) leaves the same room under the last
-            // row's words as over the heading, also when they take two lines on a phone.
-            <ul>
+            // One tile each: the count, big, and what it counts under it. Hairlines between the
+            // tiles, none at the pane's edges; the tile's wash, when lit, meets them.
+            <ul className={`grid overflow-hidden border-t border-line-soft ${tiles(attention.length)}`}>
               {attention.map(([n, key, to]) => (
-                <li key={key}>
-                  <Link to={to} className="group flex min-h-[52px] items-center gap-3 px-5 py-4 hover:bg-[var(--hover)]">
-                    <span
-                      className={`dot ${key === "overview.collect_off" ? "" : key === "overview.never" ? "dot-info" : key === "overview.drift" || key === "overview.reach" ? "dot-warn" : "dot-bad"}`}
-                    />
-                    <span className={`flex-1 ${key === "overview.collect_off" ? "text-ink-2" : ""}`}>{t(key, { n })}</span>
-                    <ChevronRight size={15} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
+                <li key={key} className="-mt-px -ml-px border-t border-l border-line-soft">
+                  <Link to={to} className="group flex h-full flex-col gap-1 px-5 pt-3.5 pb-4 hover:bg-[var(--hover)]">
+                    <span className="flex items-center gap-2.5">
+                      <span className="readout text-[26px] leading-8">{n}</span>
+                      <span className={`dot ${tone(key)}`} />
+                      <ChevronRight size={15} className="ml-auto text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
+                    </span>
+                    <span className={key === "overview.collect_off" ? "text-ink-3" : "text-ink-2"}>{t(`${key}.tile`)}</span>
                   </Link>
                 </li>
               ))}
             </ul>
           )}
         </section>
+
+        <Hall rooms={rooms.data?.items} racks={rackList} roomUnits={roomUnits} />
 
         {/* Two tiles, each a whole: the devices by status, power and kind, and the rack space
             with the racks nearest full. Three tiles left the power tile holding the kinds to
@@ -168,7 +170,7 @@ export function Overview({ me }: { me: S["Me"] }) {
                   <Link to={`/devices?status=${s}`} className="flex items-center gap-2 hover:text-ink">
                     <StatusDot status={s} />
                     <span className="flex-1 text-ink-2">{t(`status.${s}`)}</span>
-                    <span className="mono">{d.by_status[s] ?? 0}</span>
+                    <span className="font-medium text-ink">{d.by_status[s] ?? 0}</span>
                   </Link>
                 </li>
               ))}
@@ -189,7 +191,7 @@ export function Overview({ me }: { me: S["Me"] }) {
                   <li key={p}>
                     <Link to={`/devices?power=${p}`} className="flex items-center gap-2 text-ink-2 hover:text-ink">
                       <span className="flex-1">{t(`power.${p}`)}</span>
-                      <span className="mono text-ink">{d.power[p] ?? 0}</span>
+                      <span className="font-medium text-ink">{d.power[p] ?? 0}</span>
                     </Link>
                   </li>
                 ))}
@@ -204,7 +206,7 @@ export function Overview({ me }: { me: S["Me"] }) {
                       <li key={k}>
                         <Link to={`/devices?kind=${k}`} className="flex items-center text-ink-2 hover:text-ink">
                           <span className="flex-1">{t(`kind.${k}`)}</span>
-                          <span className="mono text-ink">{d.by_kind[k]}</span>
+                          <span className="font-medium text-ink">{d.by_kind[k]}</span>
                         </Link>
                       </li>
                     ))}
@@ -218,7 +220,6 @@ export function Overview({ me }: { me: S["Me"] }) {
                 bar and "0 of 0 units". */}
             {d.units_total > 0 && (
               <Segments
-                units
                 total={d.units_total}
                 parts={[{ key: "used", value: d.units_used, label: t("overview.units", { used: d.units_used, total: d.units_total }), className: "bg-[var(--ink-2)]" }]}
               />
@@ -251,7 +252,7 @@ export function Overview({ me }: { me: S["Me"] }) {
                       <Link to={`/racks/${r.id}`} className="col-span-3 grid grid-cols-subgrid items-center text-ink-2 hover:text-ink">
                         <span className="mono text-ink">{r.name}</span>
                         <Fill used={r.used_u} total={r.height_u} />
-                        <span className="mono text-right">{t("rack.units", { used: r.used_u, total: r.height_u })}</span>
+                        <span className="text-right">{t("rack.units", { used: r.used_u, total: r.height_u })}</span>
                       </Link>
                     </li>
                   ))}
@@ -261,45 +262,104 @@ export function Overview({ me }: { me: S["Me"] }) {
           </Tile>
         </div>
 
-        <section className="panel md:col-span-2 xl:col-span-3">
-          <h2 className="px-5 pt-4 pb-2">{t("overview.rooms")}</h2>
-          {rooms.data && rooms.data.items.length === 0 ? (
-            <p className="px-5 pb-4 text-ink-2">{t("overview.no_rooms")}</p>
-          ) : (
-            // As many columns as there are rooms, up to three: one room is a row across the
-            // pane, not a third of a row. Rows of one line, as tall as the rows above. The
-            // middle of a row is the room's fill, so that on a wide screen the name and the
-            // count are not two words a pane apart.
-            <ul className={`grid gap-px ${cols(rooms.data?.items.length ?? 0)}`}>
-              {(rooms.data?.items ?? []).map((r) => {
-                const u = roomUnits.get(r.id) ?? { used: 0, total: 0 };
-                return (
-                  <li key={r.id}>
-                    <Link to={`/plan/${r.id}`} className="group flex h-[52px] items-center gap-3 px-5 hover:bg-[var(--hover)]">
-                      <span className="max-w-[45%] min-w-0 truncate">
-                        <span className="font-medium">{r.name}</span>
-                        <span className="ml-2 text-ink-3">{r.site_name}</span>
-                      </span>
-                      {/* On a phone the bar gives its room to the name and the count; the
-                          percentage after them still says how full. */}
-                      <span className="flex flex-1 items-center sm:min-w-[48px]">{u.total > 0 && <span className="hidden w-full sm:block"><Fill used={u.used} total={u.total} /></span>}</span>
-                      <span className="whitespace-nowrap text-ink-2">{t("overview.room_racks", { n: r.racks })}</span>
-                      {u.total > 0 && <span className="mono w-10 text-right text-ink-3">{Math.round((100 * u.used) / u.total)}%</span>}
-                      <ChevronRight size={15} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
       </div>
     </>
   );
 }
 
-// cols is the grid of a list of n rooms: no more columns than rooms.
-const cols = (n: number) => (n >= 3 ? "sm:grid-cols-2 xl:grid-cols-3" : n === 2 ? "sm:grid-cols-2" : "");
+// tiles is the grid of n tiles of what needs a look: no more columns than tiles, at most four on a
+// wide screen and two on a narrow one; five and six are rows of three.
+const tiles = (n: number) =>
+  n === 1 ? "" : n === 2 ? "sm:grid-cols-2" : n === 3 ? "sm:grid-cols-3" : n === 4 ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-2 xl:grid-cols-3";
+
+// tone is the light of a kind of attention: red what failed, amber what waits on someone, blue what
+// has not happened yet, grey what was chosen.
+const tone = (key: string) =>
+  key === "overview.collect_off" ? "" : key === "overview.never" ? "dot-info" : key === "overview.drift" || key === "overview.reach" || key === "overview.keys" ? "dot-warn" : "dot-bad";
+
+type Rack = S["Rack"];
+
+// Hall is every room with its racks drawn as they stand, a small cabinet each, filled to the units
+// taken: where the room is full shows before any number is read. Each cabinet leads to its rack.
+function Hall({ rooms, racks, roomUnits }: { rooms?: S["Room"][]; racks: Rack[]; roomUnits: Map<number, { used: number; total: number }> }) {
+  const { t } = useT();
+  const byRoom = new Map<number, Rack[]>();
+  for (const r of racks) byRoom.set(r.room_id, [...(byRoom.get(r.room_id) ?? []), r]);
+  for (const list of byRoom.values()) list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  return (
+    <section className="panel md:col-span-2 xl:col-span-3">
+      <h2 className="px-5 pt-4 pb-2">{t("overview.rooms")}</h2>
+      {rooms && rooms.length === 0 ? (
+        <p className="px-5 pb-4 text-ink-2">{t("overview.no_rooms")}</p>
+      ) : (
+        <ul>
+          {(rooms ?? []).map((room) => {
+            const u = roomUnits.get(room.id) ?? { used: 0, total: 0 };
+            const list = byRoom.get(room.id) ?? [];
+            const pct = u.total ? Math.round((100 * u.used) / u.total) : 0;
+            return (
+              <li key={room.id} className="flex flex-col gap-3 border-t border-line-soft px-5 py-4 md:flex-row md:gap-6">
+                {/* The room: its name and where it is, how many racks and how full. */}
+                <Link to={`/plan/${room.id}`} className="group flex flex-none flex-col gap-1 md:w-[200px]">
+                  <span className="flex items-center gap-1 font-medium">
+                    {room.name}
+                    <ChevronRight size={14} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
+                  </span>
+                  <span className="text-ink-3">{room.site_name}</span>
+                  <span className="mt-2 flex items-baseline gap-2 text-ink-2">
+                    {u.total > 0 && <span className={`readout text-[20px] leading-6 ${pct >= 90 ? "text-warn" : "text-ink"}`}>{pct}%</span>}
+                    <span>{t("overview.room_racks", { n: room.racks })}</span>
+                  </span>
+                  {u.total > 0 && (
+                    <span className="mt-1 block w-full max-w-[200px]">
+                      <Fill used={u.used} total={u.total} />
+                    </span>
+                  )}
+                </Link>
+                {list.length === 0 ? (
+                  <p className="self-center text-ink-3">{t("overview.no_racks")}</p>
+                ) : (
+                  <div className="flex min-w-0 flex-1 flex-wrap content-start gap-x-2 gap-y-3">
+                    {list.map((r) => (
+                      <Cabinet key={r.id} r={r} />
+                    ))}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+// Cabinet is one rack in small: the graphite frame, its devices as plates stacked from the foot to
+// the units taken, an amber lamp on the top when it is nearly full, and its name under it.
+function Cabinet({ r }: { r: Rack }) {
+  const { t } = useT();
+  const pct = r.height_u ? Math.min(100, (100 * r.used_u) / r.height_u) : 0;
+  const full = pct >= 90;
+  return (
+    <Link to={`/racks/${r.id}`} title={`${r.name}: ${t("rack.units", { used: r.used_u, total: r.height_u })}`} className="group flex w-10 flex-col items-center gap-1.5">
+      <span
+        data-drawing
+        className="cabinet relative block h-[88px] w-full rounded-[2px] border border-black/60 bg-[var(--rail)] p-[3px] transition-transform duration-150 group-hover:-translate-y-0.5"
+        style={{ boxShadow: "inset 0 1px 0 var(--rail-edge), 0 1px 2px rgb(0 0 0 / 0.2), 0 6px 14px -8px rgb(0 0 0 / 0.5)" }}
+      >
+        <span className="relative block h-full w-full overflow-hidden bg-[var(--bay)]">
+          {/* The plates: a unit's face every 3 px with a dark seam between, lit at the top edge. */}
+          <span
+            className="absolute inset-x-0 bottom-0 block origin-bottom [animation:rise_500ms_ease-out]"
+            style={{ height: `${pct}%`, backgroundImage: "repeating-linear-gradient(to top, #3d4046 0 2.5px, #26282c 2.5px 3.5px)" }}
+          />
+        </span>
+        {full && <span className="absolute inset-x-[3px] top-[1px] h-[2px] rounded-full bg-[var(--warn-dot)]" style={{ boxShadow: "0 0 6px 1px color-mix(in oklab, var(--warn-dot), transparent 40%)" }} />}
+      </span>
+      <span className="mono text-[11px] leading-3 text-ink-3 group-hover:text-ink">{r.name}</span>
+    </Link>
+  );
+}
 
 // legend is the grid of a tile's list of names and counts: one column on a phone, two, and three
 // on a wide screen where a tile is half the page.
@@ -327,7 +387,7 @@ function Part({ title, to, children }: { title: string; to?: string; children: R
 function Fill({ used, total }: { used: number; total: number }) {
   const pct = total ? Math.round((100 * used) / total) : 0;
   return (
-    <span data-drawing className="units block h-1.5 w-full overflow-hidden bg-[var(--hover)]" aria-hidden="true">
+    <span data-drawing className="track block h-1.5 w-full" aria-hidden="true">
       <span className={`block h-full origin-left [animation:grow_500ms_ease-out] ${pct >= 90 ? "bg-[var(--warn-dot)]" : "bg-[var(--ink-2)]"}`} style={{ width: `${pct}%` }} />
     </span>
   );
@@ -349,11 +409,10 @@ function Tile({ title, figure, to, children, className = "" }: { title: string; 
 
 // Segments is one whole split into parts: a thin bar, a 2px gap between parts, and each part's
 // name and count on hover. The legend beside it names the parts in words.
-// units draws the bar as a rack's units, one notch each, for a share of rack space.
-function Segments({ parts, total, units }: { parts: { key: string; value: number; label: string; className: string }[]; total: number; units?: boolean }) {
+function Segments({ parts, total }: { parts: { key: string; value: number; label: string; className: string }[]; total: number }) {
   const shown = parts.filter((p) => p.value > 0);
   return (
-    <div className={`flex h-2 w-full gap-[2px] overflow-hidden bg-[var(--hover)] ${units ? "units" : "rounded-xs"}`} role="img" aria-label={shown.map((p) => `${p.label} ${p.value}`).join(", ")}>
+    <div className="track flex h-2 w-full gap-[2px]" role="img" aria-label={shown.map((p) => `${p.label} ${p.value}`).join(", ")}>
       {shown.map((p) => (
         <div
           key={p.key}

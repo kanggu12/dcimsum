@@ -163,9 +163,10 @@ export function Elevation({
     <div data-drawing className="flex items-start">
       {scale === "left" && scaleCol}
       <div
-        className="relative min-w-0 flex-1 rounded-xs border border-line-2"
+        className="cabinet relative min-w-0 flex-1 rounded-xs border border-black/60"
         style={{
-          boxShadow: "var(--ground)",
+          // The cabinet stands on the desk: its own shadow, a lit top edge on its frame.
+          boxShadow: "inset 0 1px 0 var(--rail-edge), 0 1px 2px rgb(0 0 0 / 0.25), 0 8px 24px -10px rgb(0 0 0 / 0.45)",
           // The frame: two rails of metal, a mounting hole at the middle of each unit.
           backgroundColor: "var(--rail)",
           backgroundImage: `radial-gradient(circle at 3px ${uh / 2}px, var(--rail-hole) 1px, transparent 1.6px), radial-gradient(circle at calc(100% - 3px) ${uh / 2}px, var(--rail-hole) 1px, transparent 1.6px)`,
@@ -177,11 +178,12 @@ export function Elevation({
         {/* The rails: a strip each side, as on a real frame; between them the units. */}
         <div
           ref={rails}
-          className="relative mx-[6px] border-x border-line bg-panel"
+          className="relative mx-[6px] border-x border-black/50"
           style={{
             height: h,
-            // Free units: a faint hatch, with a hairline between units.
-            backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${uh - 1}px, var(--line) ${uh - 1}px ${uh}px), repeating-linear-gradient(135deg, color-mix(in oklab, var(--ink-3) 14%, transparent) 0 1px, transparent 1px 6px)`,
+            // Free units: the dark of the bay, a faint hatch and a hairline between units.
+            backgroundColor: "var(--bay)",
+            backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${uh - 1}px, rgb(255 255 255 / 0.05) ${uh - 1}px ${uh}px), repeating-linear-gradient(135deg, rgb(255 255 255 / 0.045) 0 1px, transparent 1px 6px)`,
           }}
         >
           {runs.map((r) => (

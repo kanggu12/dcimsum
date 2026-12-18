@@ -31,9 +31,9 @@ const css = `
 .pl-edit .pl-item { cursor: grab; }
 .pl-body { stroke: var(--ink-3); stroke-width: 1; transition: stroke 120ms; }
 .pl-item:hover .pl-body { stroke: var(--ink); }
-.pl-sel .pl-body, .pl-sel:hover .pl-body { stroke: var(--accent); stroke-width: 2; }
+.pl-sel .pl-body, .pl-sel:hover .pl-body { stroke: var(--page-accent); stroke-width: 3; }
 .pl-clash .pl-body { stroke: var(--bad-dot); stroke-width: 1.5; }
-.pl-sel.pl-clash .pl-body { stroke: var(--accent); }
+.pl-sel.pl-clash .pl-body { stroke: var(--page-accent); }
 .pl-hit { fill: transparent; stroke: transparent; stroke-width: 10; }
 `;
 
@@ -159,7 +159,8 @@ export function Drawing({
           const look = looks.get(i.id);
           const thick = Math.min(3, Math.max(1.5, Math.min(rw, rh) / 10));
           return (
-            <g key={i.key} data-key={i.key} className={cls} transform={turn}>
+            // A cabinet: graphite in either theme, as racks are drawn everywhere (app.css).
+            <g key={i.key} data-key={i.key} className={`cabinet ${cls}`} transform={turn}>
               <title>{i.rack.name}</title>
               <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: look?.fill ?? "var(--panel)", strokeDasharray: look?.dashed ? "4 3" : undefined }} />
               {look?.gauge != null && look.gauge > 0 && rh > 6 && (
@@ -193,7 +194,7 @@ export function Drawing({
             const note = look?.note && bh >= 34 ? look.note : null;
             const cy = by + bh / 2 + (note ? -5 : 0);
             return (
-              <g key={`n${i.key}`}>
+              <g key={`n${i.key}`} className="cabinet">
                 <text className="mono" x={bx + bw / 2} y={cy + 4} textAnchor="middle" style={{ fill: "var(--ink)", fontSize: 11, fontWeight: 500 }}>
                   {name}
                 </text>

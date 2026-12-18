@@ -1,9 +1,8 @@
-/* dcimsum's look. Surfaces are neutral; colour means something (status, the main action,
-   selection). Floating layers are frosted glass; what is read is opaque. Corners are 2px.
-   Its own colour is phosphor, the green of a lit terminal and of the logo's lit unit: the main
-   action, what is picked, where one is, and the line along the top of the window. The desk is
-   a raised floor, its tiles faint and fading downwards; status dots are lit like the LEDs on a
-   device's front. */
+/* dcimsum's look. The page is a quiet, neutral hall; depth comes from light and shadow, not
+   from colour. Floating layers (the bar, menus, sheets, toasts) are frosted glass; what is read
+   is opaque. Corners are 2px. Colour means something: a status, a measure, a painted rack. The
+   main action is ink. The one bold thing is the rack itself: wherever a rack is drawn it is a
+   graphite cabinet with its devices' front plates and their lit LEDs, in the light theme too. */
 @import "tailwindcss";
 @import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 @import "@fontsource/jetbrains-mono/400.css";
@@ -13,53 +12,58 @@
 /* The theme follows the system unless the user chose one; data-theme on <html> says which. */
 :root {
   color-scheme: light;
-  --desk: #f1f1f1;
-  --desk-top: #fafafa;
+  --desk: #f3f3f4;
+  /* The light the hall is lit by, from above: a little brighter at the top of the window. */
+  --desk-light: #fbfbfc;
   --panel: #ffffff;
-  --panel-2: #fafafa;
-  --line: #e5e5e5;
-  --line-2: #d4d4d4;
-  --ink: #171717;
-  --ink-2: #525252;
-  --ink-3: #6b6b6b;
+  --panel-2: #f8f8f9;
+  --line: #e7e7e9;
+  --line-soft: #efeff1;
+  --line-2: #d6d6da;
+  --ink: #18181b;
+  --ink-2: #52525b;
+  --ink-3: #6b6b74;
   --field: #ffffff;
-  --field-shade: rgb(0 0 0 / 0.04);
-  --hover: rgb(0 0 0 / 0.04);
-  --press: rgb(0 0 0 / 0.08);
-  /* Phosphor: the main action is lit, its white text at 5:1. */
-  --primary: oklch(0.5 0.115 165);
+  /* Sunken: a field or a track sits a little below the surface, shaded at its top edge. */
+  --sunk: inset 0 1px 1.5px rgb(16 16 20 / 0.07);
+  --track: #ededef;
+  --hover: rgb(16 16 20 / 0.04);
+  --press: rgb(16 16 20 / 0.08);
+  /* The main action is ink, its text white. */
+  --primary: #18181b;
   --on-primary: #ffffff;
-  --primary-hover: oklch(0.45 0.11 165);
-  --accent: oklch(0.52 0.12 165);
-  --accent-soft: oklch(0.6 0.13 165 / 0.12);
-  --ring: oklch(0.6 0.13 165 / 0.3);
-  --phosphor: oklch(0.66 0.15 162);
-  --glass: rgb(255 255 255 / 0.66);
-  --glass-strong: rgb(255 255 255 / 0.86);
-  --glass-edge: rgb(255 255 255 / 0.7);
+  --primary-hover: #000000;
+  /* What is picked, where one is and what has the focus: ink too, never a brand tint. */
+  --accent: #18181b;
+  --accent-soft: rgb(16 16 20 / 0.06);
+  /* The page's accent, kept for what is drawn inside a cabinet but marks it on the page (a
+     picked rack on the plan). */
+  --page-accent: #18181b;
+  --ring: rgb(16 16 20 / 0.14);
+  --glass: rgb(255 255 255 / 0.68);
+  --glass-strong: rgb(255 255 255 / 0.88);
+  /* A note in the bar shows the page through it, blurred: it is there for a moment, not to read
+     at length. */
+  --glass-toast: rgb(255 255 255 / 0.56);
+  --glass-edge: rgb(255 255 255 / 0.8);
+  --glass-line: rgb(16 16 20 / 0.08);
   --panel-edge: rgb(255 255 255 / 0.9);
-  /* A device's front plate and the rack's rails, drawn in a rack. */
-  --face: linear-gradient(to bottom, #fdfdfd, #ededee);
-  --face-ear: #dcdcdf;
-  --face-edge: rgb(255 255 255 / 0.95);
-  --rail: #e4e4e6;
-  --rail-hole: rgb(0 0 0 / 0.28);
-  --glass-line: rgb(0 0 0 / 0.08);
-  --shadow: 0 1px 0 rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.08);
-  --ground: 0 1px 0 rgb(0 0 0 / 0.05);
-  --tile: rgb(0 0 0 / 0.045);
-  --scrim: rgb(0 0 0 / 0.32);
+  /* A panel stands on the desk: a hairline shadow under it and a soft one around. */
+  --lift: 0 1px 2px rgb(16 16 20 / 0.04), 0 3px 10px -4px rgb(16 16 20 / 0.06);
+  --shadow: 0 1px 0 rgb(16 16 20 / 0.04), 0 12px 32px -8px rgb(16 16 20 / 0.16);
+  --ground: 0 1px 0 rgb(16 16 20 / 0.05);
+  --scrim: rgb(16 16 20 / 0.34);
   /* Status, weighed the same in OKLCH: text tones and dot/bar tones. */
   --ok: oklch(0.52 0.14 150);
-  --ok-dot: oklch(0.62 0.16 150);
+  --ok-dot: oklch(0.64 0.17 150);
   --warn: oklch(0.55 0.13 70);
-  --warn-dot: oklch(0.7 0.16 66);
+  --warn-dot: oklch(0.72 0.16 66);
   --bad: oklch(0.52 0.18 27);
-  --bad-dot: oklch(0.56 0.21 25);
+  --bad-dot: oklch(0.6 0.21 25);
   --info: oklch(0.52 0.14 250);
   --info-dot: oklch(0.64 0.15 250);
   --teal: oklch(0.5 0.1 215);
-  --teal-dot: oklch(0.58 0.12 215);
+  --teal-dot: oklch(0.62 0.12 215);
   --off-dot: oklch(0.72 0 0);
   /* A lit LED: a soft glow of its own colour around it. */
   --lit: 0 0 5px 0.5px;
@@ -69,55 +73,89 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --desk: #141517;
-  --desk-top: #1a1b1e;
-  --panel: #1e1f22;
-  --panel-2: #222326;
-  --line: #2e2f33;
-  --line-2: #3d3e43;
-  --ink: #e3e4e5;
-  --ink-2: #b0b1b4;
-  --ink-3: #8f9094;
-  --field: #18191b;
-  --field-shade: rgb(0 0 0 / 0.25);
+  --desk-light: #1b1c1f;
+  --panel: #1c1d20;
+  --panel-2: #212226;
+  --line: #2c2d31;
+  --line-soft: #26272b;
+  --line-2: #3b3c42;
+  --ink: #e6e6e8;
+  --ink-2: #b4b4ba;
+  --ink-3: #8f9097;
+  --field: #161719;
+  --sunk: inset 0 1px 2px rgb(0 0 0 / 0.45);
+  --track: #161719;
   --hover: rgb(255 255 255 / 0.05);
   --press: rgb(255 255 255 / 0.09);
-  /* On the dark desk phosphor glows: bright, with dark text on it. */
-  --primary: oklch(0.82 0.15 163);
-  --on-primary: #0d1612;
-  --primary-hover: oklch(0.87 0.14 163);
-  --accent: oklch(0.8 0.14 163);
-  --accent-soft: oklch(0.8 0.14 163 / 0.14);
-  --ring: oklch(0.8 0.14 163 / 0.32);
-  --phosphor: oklch(0.8 0.15 162);
-  --glass: rgb(30 31 34 / 0.62);
-  --glass-strong: rgb(30 31 34 / 0.86);
-  --glass-edge: rgb(255 255 255 / 0.08);
-  --panel-edge: rgb(255 255 255 / 0.035);
-  --face: linear-gradient(to bottom, #2f3135, #26282b);
-  --face-ear: #3a3d42;
-  --face-edge: rgb(255 255 255 / 0.07);
-  --rail: #18191b;
-  --rail-hole: rgb(0 0 0 / 0.7);
+  --primary: #ececee;
+  --on-primary: #141517;
+  --primary-hover: #ffffff;
+  --accent: #ececee;
+  --accent-soft: rgb(255 255 255 / 0.08);
+  --page-accent: #ececee;
+  --ring: rgb(255 255 255 / 0.18);
+  --glass: rgb(28 29 32 / 0.66);
+  --glass-strong: rgb(28 29 32 / 0.88);
+  --glass-toast: rgb(28 29 32 / 0.54);
+  --glass-edge: rgb(255 255 255 / 0.07);
   --glass-line: rgb(255 255 255 / 0.08);
-  --shadow: 0 1px 0 rgb(0 0 0 / 0.3), 0 10px 30px rgb(0 0 0 / 0.45);
+  --panel-edge: rgb(255 255 255 / 0.04);
+  --lift: 0 1px 0 rgb(0 0 0 / 0.4), 0 4px 14px -6px rgb(0 0 0 / 0.5);
+  --shadow: 0 1px 0 rgb(0 0 0 / 0.3), 0 14px 36px -8px rgb(0 0 0 / 0.6);
   --ground: 0 1px 0 rgb(0 0 0 / 0.35);
-  --tile: rgb(255 255 255 / 0.04);
   /* Dark enough that what waits behind a dialog or menu reads as waiting: .55 did not. */
   --scrim: rgb(0 0 0 / 0.6);
   /* On a dark desk colours are lighter, not dimmer. */
-  --ok: oklch(0.76 0.14 150);
-  --ok-dot: oklch(0.7 0.16 150);
-  --warn: oklch(0.8 0.13 75);
-  --warn-dot: oklch(0.74 0.14 70);
-  --bad: oklch(0.74 0.15 27);
-  --bad-dot: oklch(0.64 0.2 25);
-  --info: oklch(0.76 0.12 250);
-  --info-dot: oklch(0.7 0.14 250);
-  --teal: oklch(0.78 0.1 215);
-  --teal-dot: oklch(0.7 0.11 215);
-  --off-dot: oklch(0.55 0 0);
+  --ok: oklch(0.78 0.15 150);
+  --ok-dot: oklch(0.74 0.17 150);
+  --warn: oklch(0.82 0.13 75);
+  --warn-dot: oklch(0.78 0.15 70);
+  --bad: oklch(0.75 0.15 27);
+  --bad-dot: oklch(0.67 0.2 25);
+  --info: oklch(0.78 0.12 250);
+  --info-dot: oklch(0.72 0.14 250);
+  --teal: oklch(0.8 0.1 215);
+  --teal-dot: oklch(0.74 0.11 215);
+  --off-dot: oklch(0.56 0 0);
   --lit: 0 0 7px 1px;
   --lit-fade: 40%;
+}
+
+/* A rack, wherever it is drawn: a graphite cabinet in either theme. What is inside it takes the
+   cabinet's own tones, so its plates, names and LEDs read as they would on the real thing. */
+.cabinet {
+  --panel: #24262a;
+  --panel-2: #2a2c31;
+  --line: #34363b;
+  --line-soft: #2e3035;
+  --line-2: #44474d;
+  --ink: #ececee;
+  --ink-2: #b9bac0;
+  --ink-3: #94959c;
+  --hover: rgb(255 255 255 / 0.06);
+  --accent: #ececee;
+  --accent-soft: rgb(255 255 255 / 0.1);
+  --ground: 0 1px 0 rgb(0 0 0 / 0.45);
+  --ok: oklch(0.8 0.15 150);
+  --warn: oklch(0.84 0.13 75);
+  --bad: oklch(0.77 0.15 27);
+  --ok-dot: oklch(0.76 0.18 150);
+  --warn-dot: oklch(0.8 0.15 70);
+  --bad-dot: oklch(0.68 0.21 25);
+  --info-dot: oklch(0.74 0.14 250);
+  --teal-dot: oklch(0.76 0.12 215);
+  --off-dot: oklch(0.58 0 0);
+  --lit: 0 0 6px 1px;
+  --lit-fade: 35%;
+  /* The frame and its rails, a device's front plate and the ears it is screwed on by. */
+  --rail: #17181b;
+  --rail-hole: rgb(0 0 0 / 0.85);
+  --rail-edge: rgb(255 255 255 / 0.06);
+  --face: linear-gradient(to bottom, #303237, #26282c 55%, #222428);
+  --face-ear: #3a3c42;
+  --face-edge: rgb(255 255 255 / 0.09);
+  --bay: #1b1c1f;
+  color: var(--ink);
 }
 
 @theme inline {
@@ -127,6 +165,7 @@
   --color-panel: var(--panel);
   --color-panel-2: var(--panel-2);
   --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
   --color-line-2: var(--line-2);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
@@ -157,8 +196,9 @@
   html {
     font-family: var(--font-sans);
     color: var(--ink);
-    background: linear-gradient(to bottom, var(--desk-top), var(--desk) 480px) var(--desk);
-    background-attachment: fixed;
+    /* The hall is lit from above: the desk a little brighter at the top of the window, fixed, so
+       the frosted bar has light to gather and the page is not one flat grey. */
+    background: radial-gradient(120% 60% at 50% -10%, var(--desk-light), transparent 70%) fixed, var(--desk);
     -webkit-font-smoothing: antialiased;
     font-feature-settings: "tnum" 1;
   }
@@ -175,38 +215,12 @@
     word-break: keep-all;
     overflow-wrap: break-word;
   }
-  /* The desk: a raised floor, its tiles faint and fading downwards, fixed, so frosted layers
-     have something to blur and the page is not a flat grey. */
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    background-image:
-      linear-gradient(var(--tile) 1px, transparent 1px),
-      linear-gradient(90deg, var(--tile) 1px, transparent 1px);
-    background-size: 48px 48px;
-    background-position: -1px -1px;
-    mask-image: linear-gradient(to bottom, black, transparent 75%);
-    pointer-events: none;
-  }
-  /* The lit line along the top of the window: dcimsum's colour, once, where it marks nothing
-     else. */
-  body::after {
-    content: "";
-    position: fixed;
-    inset: 0 0 auto;
-    height: 2px;
-    z-index: 70;
-    background: var(--phosphor);
-    pointer-events: none;
-  }
   ::selection {
     background: var(--accent-soft);
   }
   :focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline: 2px solid color-mix(in oklab, var(--ink), transparent 30%);
+    outline-offset: 2px;
   }
   code,
   kbd,
@@ -217,13 +231,13 @@
     font-feature-settings: "zero" 1;
   }
   h1 {
-    font-size: 20px;
+    font-size: 22px;
     line-height: 28px;
     font-weight: 650;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
   }
   h2 {
-    font-size: 15px;
+    font-size: 14px;
     line-height: 22px;
     font-weight: 600;
     letter-spacing: -0.01em;
@@ -246,7 +260,7 @@
     border-radius: 2px;
     box-shadow:
       inset 0 1px 0 var(--panel-edge),
-      var(--ground);
+      var(--lift);
   }
   /* Floating layer: frosted glass with a light top edge. */
   /* The prefixed backdrop-filter comes first: the build's minifier keeps only the last of the
@@ -352,7 +366,7 @@
     border: 1px solid var(--line-2);
     background: var(--field);
     color: var(--ink);
-    box-shadow: inset 0 1px 1px var(--field-shade);
+    box-shadow: var(--sunk);
     transition:
       border-color 150ms,
       box-shadow 150ms;
@@ -373,7 +387,7 @@
     outline: none;
     border-color: var(--accent);
     box-shadow:
-      inset 0 1px 1px var(--field-shade),
+      var(--sunk),
       0 0 0 3px var(--ring);
   }
   .field[aria-invalid="true"] {
@@ -411,6 +425,7 @@
     border-radius: 999px;
     border: 1px solid var(--line-2);
     background: var(--field);
+    box-shadow: var(--sunk);
     transition:
       background 150ms,
       border-color 150ms;
@@ -431,6 +446,7 @@
   .switch[aria-checked="true"] {
     background: var(--primary);
     border-color: var(--primary);
+    box-shadow: none;
   }
   .switch[aria-checked="true"]::after {
     transform: translateX(12px);
@@ -446,6 +462,7 @@
     border-radius: 2px;
     border: 1px solid var(--line-2);
     background: var(--field);
+    box-shadow: var(--sunk);
     display: inline-grid;
     place-content: center;
     vertical-align: middle;
@@ -479,19 +496,20 @@
     background: var(--on-primary);
   }
 
-  /* A figure read off the room, as an instrument shows it: the mono face, a slashed zero. */
+  /* A figure that is the point of its tile: big, tight and with figures of one width, so a
+     number that changes does not shift. */
   .readout {
-    font-family: var(--font-mono);
-    font-weight: 500;
-    letter-spacing: -0.04em;
-    font-feature-settings: "zero" 1;
+    font-weight: 650;
+    letter-spacing: -0.03em;
+    font-feature-settings: "tnum" 1;
   }
-  /* A share of rack space drawn as units: the bar notched every 4 px, a unit's edge each. */
-  .units {
-    -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 4px);
-    mask-image: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 4px);
+  /* A track a measure runs in: sunken a little, as fields are. */
+  .track {
+    background: var(--track);
+    box-shadow: var(--sunk);
+    border-radius: 2px;
+    overflow: hidden;
   }
-
   /* A device's front plate in a rack (Elevation draws its ears). */
   .face {
     background: var(--face);
@@ -569,8 +587,9 @@
     position: sticky;
     top: 0;
     z-index: 1;
-    background: var(--panel-2);
-    color: var(--ink-2);
+    background: var(--panel);
+    color: var(--ink-3);
+    font-size: 12px;
     font-weight: 550;
     text-align: left;
     height: 32px;
@@ -579,9 +598,9 @@
     white-space: nowrap;
   }
   .table td {
-    height: 34px;
+    height: 36px;
     padding: 0 10px;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--line-soft);
     white-space: nowrap;
   }
   .table tbody tr {
@@ -634,9 +653,9 @@
     padding: 0 16px;
   }
   .toast {
-    background: var(--glass-strong);
-    -webkit-backdrop-filter: blur(24px) saturate(1.8);
-    backdrop-filter: blur(24px) saturate(1.8);
+    background: var(--glass-toast);
+    -webkit-backdrop-filter: blur(16px) saturate(1.7);
+    backdrop-filter: blur(16px) saturate(1.7);
     border-bottom: 1px solid var(--glass-line);
     animation: fade-in 160ms ease-out;
   }
@@ -731,6 +750,14 @@
   }
   to {
     opacity: 1;
+  }
+}
+@keyframes rise {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
   }
 }
 @keyframes grow {
