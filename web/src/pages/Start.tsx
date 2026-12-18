@@ -1,5 +1,5 @@
-// Sign-in and the first run. Both are a single card on the desk, with the mark above it: nothing
-// else is on the page until someone is signed in.
+// Sign-in and the first run. Both are a single card on the desk, with the mark and the name above
+// it: nothing else is on the page until someone is signed in.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { useMemo, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
@@ -7,7 +7,7 @@ import { ApiError, api, call, setCsrf, type S } from "../api/client";
 import { savePrefs } from "../api/queries";
 import { useProblemText } from "../components/Bits";
 import { Combo, Field } from "../components/Fields";
-import { Logo } from "../components/Logo";
+import { Wordmark } from "../components/Logo";
 import { I18nProvider, useT, type Locale } from "../i18n";
 import { CollectStep } from "./SetupCollect";
 
@@ -19,9 +19,8 @@ function Card({ title, children, wide, foot, aside }: { title: ReactNode; childr
   return (
     <div className="flex min-h-dvh items-start justify-center px-4 pt-[12vh] pb-10">
       <div className={`w-full ${wide ? "max-w-[560px]" : "max-w-[380px]"}`}>
-        <div className="mb-6 flex items-center justify-center gap-2.5 text-ink">
-          <Logo size={28} />
-          <span className="text-[20px] font-semibold tracking-tight">dcimsum</span>
+        <div className="mb-7 flex justify-center">
+          <Wordmark height={44} />
         </div>
         {/* The heading's capitals stand 24 px in, as the sides and the button's foot do: its
             line has some 8 px over the capitals. With a box beside it, the box's top edge is

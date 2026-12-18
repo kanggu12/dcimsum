@@ -1,21 +1,55 @@
-// The mark: a stack of steamer baskets seen from the side, which is also a rack of three units
-// with a status light each. The lid's knob gives off one wisp of steam.
-export function Logo({ size = 20, steam = true }: { size?: number; steam?: boolean }) {
+// The mark: a bamboo steamer of two baskets under a domed lid, steam rising from it. Each basket
+// has a server's light, so the steamer is also a rack of two units, running warm. The shapes are
+// drawn once, by one script, for these pages and the README alike (logoArt.ts).
+import type { CSSProperties } from "react";
+import { markFull, markSmall, nameBox, nameLetters, type Shape } from "./logoArt";
+
+// Each shape's paint is a theme variable: the straw and its rim and slats keep their colour in
+// both themes, the steam is a grey that reads on either, and the light is a fine device's.
+const paints: Record<string, string> = {
+  steam: "var(--steam)",
+  straw: "var(--straw)",
+  rim: "var(--straw-rim)",
+  line: "var(--straw-line)",
+  knob: "var(--straw-rim)",
+  led: "var(--ok-dot)",
+};
+
+function Shapes({ list }: { list: Shape[] }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" className="flex-none">
-      {steam && size >= 18 && (
-        <path d="M12.6 0.8c-1.1 0.9 0.9 1.5-0.2 2.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" opacity="0.55" />
-      )}
-      {/* The lid and its knob. */}
-      <path d="M5.2 8.2 7.4 5.6h9.2l2.2 2.6" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-      <circle cx="12" cy="4.6" r="1.1" fill="currentColor" />
-      {/* The baskets, which are the rack's units. */}
-      <rect x="4" y="8.6" width="16" height="12.6" rx="1.4" stroke="currentColor" strokeWidth="1.6" />
-      <path d="M4.8 12.8h14.4M4.8 17h14.4" stroke="currentColor" strokeWidth="1.3" />
-      {/* One light per unit. */}
-      <circle cx="16.6" cy="10.7" r="0.95" fill="currentColor" />
-      <circle cx="16.6" cy="14.9" r="0.95" fill="currentColor" />
-      <circle cx="16.6" cy="19.1" r="0.95" fill="currentColor" />
+    <>
+      {list.map(({ tag: Tag, attrs, paint }, i) => {
+        // The file keeps SVG's attribute names; React wants camelCase for the hyphenated ones.
+        const a: Record<string, string | number> = {};
+        for (const [k, v] of Object.entries(attrs)) a[k.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())] = v;
+        return <Tag key={i} {...a} {...(paint === "steam" ? { stroke: paints[paint], className: "logo-steam" } : { fill: paints[paint] })} />;
+      })}
+    </>
+  );
+}
+
+// Logo is the mark alone. Below 40 px it is drawn without the bamboo's slats and with bolder
+// steam, which at that size would be lines thinner than a pixel. busy: work is running (a
+// collection), and the steam rises; at rest it stands still.
+export function Logo({ size = 24, steam = true, busy = false }: { size?: number; steam?: boolean; busy?: boolean }) {
+  const list = size >= 40 ? markFull : markSmall;
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" className={`flex-none ${busy ? "logo-busy" : ""}`}>
+      <Shapes list={steam ? list : list.filter((s) => s.paint !== "steam")} />
+    </svg>
+  );
+}
+
+// Wordmark is the mark with the name: "dcim" in ink and "sum" in the steamer's straw, set in
+// Unbounded and kept as outlines, so the pages carry no extra font for six letters.
+export function Wordmark({ height = 40, style }: { height?: number; style?: CSSProperties }) {
+  const w = nameBox.x + nameBox.width + 1;
+  return (
+    <svg height={height} width={(height * w) / 64} viewBox={`0 0 ${w} 64`} role="img" aria-label="dcimsum" className="flex-none" style={style}>
+      <Shapes list={height >= 40 ? markFull : markSmall} />
+      {nameLetters.map((d, i) => (
+        <path key={i} d={d} fill={i >= 4 ? "var(--brand-ink)" : "var(--ink)"} />
+      ))}
     </svg>
   );
 }

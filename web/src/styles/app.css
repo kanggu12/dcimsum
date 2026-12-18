@@ -2,7 +2,8 @@
    bevels or sunken fields. The only depth is the frosted glass of what floats (the bar, menus,
    sheets, toasts); what is read is opaque. Corners are 2px. Colour means something: a status, a
    measure, a painted rack. The main action is ink. The one bold thing is the rack: wherever a
-   rack is drawn it is a flat graphite cabinet, in the light theme too. */
+   rack is drawn it is a flat graphite cabinet, in the light theme too. The brand is the mark's
+   bamboo steamer: its straw is in the mark, the name and under the current page, nowhere else. */
 @import "tailwindcss";
 @import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 @import "@fontsource/jetbrains-mono/400.css";
@@ -35,6 +36,14 @@
   /* The page's accent, kept for what is drawn inside a cabinet but marks it on the page (a
      picked rack on the plan). */
   --page-accent: #18181b;
+  /* The mark's steamer: straw, its rims and slats, the same in both themes; its steam a grey that
+     reads on the bar. brand-ink is the straw dark enough for the name and the current page's
+     mark under the menu, against white. The brand stays there: nothing else takes its colour. */
+  --straw: #d9a55a;
+  --straw-rim: #b07a33;
+  --straw-line: #c48f45;
+  --steam: #a1a1aa;
+  --brand-ink: #a86f27;
   --ring: rgb(16 16 20 / 0.14);
   --glass: rgb(255 255 255 / 0.68);
   --glass-strong: rgb(255 255 255 / 0.88);
@@ -51,10 +60,12 @@
   /* Status, weighed the same in OKLCH: text tones and dot/bar tones. */
   --ok: oklch(0.52 0.14 150);
   --ok-dot: oklch(0.64 0.17 150);
-  --warn: oklch(0.55 0.13 70);
+  --warn: oklch(0.53 0.13 70);
   --warn-dot: oklch(0.72 0.16 66);
   --bad: oklch(0.52 0.18 27);
   --bad-dot: oklch(0.6 0.21 25);
+  /* A red deep enough for white words on it: the main button of a deletion. */
+  --danger-fill: oklch(0.53 0.2 26);
   --info: oklch(0.52 0.14 250);
   --info-dot: oklch(0.64 0.15 250);
   --teal: oklch(0.5 0.1 215);
@@ -86,6 +97,8 @@
   --accent: #ececee;
   --accent-soft: rgb(255 255 255 / 0.08);
   --page-accent: #ececee;
+  --steam: #6b6b74;
+  --brand-ink: #d9a55a;
   --ring: rgb(255 255 255 / 0.18);
   --glass: rgb(28 29 32 / 0.66);
   --glass-strong: rgb(28 29 32 / 0.88);
@@ -104,6 +117,7 @@
   --warn-dot: oklch(0.78 0.15 70);
   --bad: oklch(0.75 0.15 27);
   --bad-dot: oklch(0.67 0.2 25);
+  --danger-fill: oklch(0.52 0.19 26);
   --info: oklch(0.78 0.12 250);
   --info-dot: oklch(0.72 0.14 250);
   --teal: oklch(0.8 0.1 215);
@@ -304,15 +318,19 @@
   .btn-primary:hover:not(:disabled) {
     background: var(--primary-hover);
     border-color: var(--primary-hover);
-    transform: translateY(-1px);
   }
   .btn-danger {
     color: var(--bad);
   }
   .btn-danger.btn-primary {
-    background: var(--bad-dot);
-    border-color: var(--bad-dot);
+    background: var(--danger-fill);
+    border-color: var(--danger-fill);
     color: #fff;
+  }
+  /* Its own hover: the main button's would turn it ink, or white under white words in the dark. */
+  .btn-danger.btn-primary:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--danger-fill), black 14%);
+    border-color: color-mix(in oklab, var(--danger-fill), black 14%);
   }
   .btn-quiet {
     border-color: transparent;
@@ -701,6 +719,35 @@
   to {
     transform: none;
     opacity: 1;
+  }
+}
+/* The mark's steam while work runs: each wisp rises and fades in turn, and comes back. */
+.logo-busy .logo-steam {
+  animation: steam 1.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.logo-busy .logo-steam:nth-child(2) {
+  animation-delay: 0.25s;
+}
+.logo-busy .logo-steam:nth-child(3) {
+  animation-delay: 0.5s;
+}
+@keyframes steam {
+  0%,
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+  50% {
+    transform: translateY(-18%) scaleY(1.08);
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Stands still: the shortened animations of reduced motion would make it flicker. */
+  .logo-busy .logo-steam {
+    animation: none;
   }
 }
 @keyframes pop-in {

@@ -2,6 +2,7 @@
 // the version beside it, the menu as underlined words, device search, and the account menu.
 // The bar holds words and icons only. Its two menus open as sheets under it, and toasts show in
 // it (Layer.tsx), in the room it leaves free.
+import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronDown, LogOut, Menu, Search, WifiOff } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -114,6 +115,10 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
   const { t, locale } = useT();
   const info = useInfo().data;
   const { pathname } = useLocation();
+  // Whether work is running (a collection, an import): the mark's steam rises while it does. The
+  // newest few jobs are enough, as the list is newest first; the live updates refresh it.
+  const jobs = useQuery({ queryKey: ["jobs", "busy"], queryFn: () => call(api.GET("/jobs", { params: { query: { limit: 5 } } })), retry: false });
+  const busy = !!jobs.data?.items.some((j) => j.state === "queued" || j.state === "running");
   const items = more.filter((i) => !i.role || can(me, i.role));
   const isCurrent = (to: string) => (to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(to + "/"));
 
@@ -145,7 +150,7 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
 
   const link = ({ isActive }: { isActive: boolean }) =>
     `relative flex h-12 items-center px-0.5 transition-colors duration-150 ${
-      isActive ? "text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[var(--accent)]" : "text-ink-2 hover:text-ink"
+      isActive ? "text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[var(--brand-ink)]" : "text-ink-2 hover:text-ink"
     }`;
   // A button of the bar is as tall as the bar: its wash, when lit, meets the bar's edges.
   const barButton = (open: boolean) => `flex h-12 flex-none items-center transition-colors duration-150 hover:bg-[var(--hover)] ${open ? "bg-[var(--hover)] text-ink" : ""}`;
@@ -162,7 +167,7 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
           name to a few letters with room to spare at the right. */}
       <div className="mx-auto flex h-full max-w-[1680px] items-center gap-3 px-4 lg:px-6 xl:gap-5">
         <NavLink ref={first} to="/" className="flex min-w-0 items-center gap-2 text-ink" title={info?.name} data-toast-hide="full">
-          <Logo size={20} />
+          <Logo size={24} busy={busy} />
           {/* Capped only beside the full menu: below it the name takes what the bar has. */}
           <span className="truncate font-semibold tracking-tight xl:max-w-[180px]">{info?.name || "dcimsum"}</span>
           <span className="mono text-xs text-ink-3">{info?.version}</span>

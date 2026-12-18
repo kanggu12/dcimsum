@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-    <img alt="dcimsum" src="docs/assets/logo-light.svg" width="351">
+    <img alt="dcimsum" src="docs/assets/logo-light.svg" width="380">
   </picture>
 </p>
 
