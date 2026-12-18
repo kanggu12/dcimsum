@@ -390,6 +390,11 @@ wait:
 			}
 		}
 		res.memory, res.took, res.err = mem, time.Duration(took)*time.Millisecond, errText
+		// Held to the time it worked when that is shorter: on a computer busy with other things
+		// the clock also counts the wait for a processor, 22 s for a file that takes 5.
+		if p := cmd.ProcessState; p != nil {
+			res.took = min(res.took, p.UserTime()+p.SystemTime())
+		}
 		return res
 	}
 	t.Fatalf("the reading process gave no result: %s", out.String())
