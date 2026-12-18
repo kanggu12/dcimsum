@@ -915,6 +915,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             qc.invalidateQueries({ queryKey: ["racks", { room: roomId }] });
             qc.invalidateQueries({ queryKey: ["room-objects", roomId] });
           }}
+          onLater={() => setConflicts(null)}
           onMine={() => {
             // Keep the moves, now made over the newest versions, and save them at once.
             const now = { ...hist.now };
@@ -998,12 +999,15 @@ function ConflictDialog({
   byKey,
   onTheirs,
   onMine,
+  onLater,
 }: {
   roomId: number;
   conflicts: Conflict[];
   byKey: Map<string, Item>;
   onTheirs: () => void;
   onMine: () => void;
+  // onLater closes the question and keeps every move to be saved, as Escape does.
+  onLater: () => void;
 }) {
   const { t } = useT();
   const ctx = useT();
@@ -1028,7 +1032,9 @@ function ConflictDialog({
   return (
     <Dialog
       title={t("plan.conflict.title", { n: conflicts.length })}
-      onClose={onTheirs}
+      // Escape or a click beside it only closes the question: taking their version dropped the
+      // moves that clashed, on a key that means "not now".
+      onClose={onLater}
       actions={
         <>
           <button className="btn" onClick={onTheirs}>
