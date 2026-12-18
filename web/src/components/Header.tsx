@@ -116,8 +116,9 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
   const info = useInfo().data;
   const { pathname } = useLocation();
   // Whether work is running (a collection, an import): the mark's steam rises while it does. The
-  // newest few jobs are enough, as the list is newest first; the live updates refresh it.
-  const jobs = useQuery({ queryKey: ["jobs", "busy"], queryFn: () => call(api.GET("/jobs", { params: { query: { limit: 5 } } })), retry: false });
+  // newest few jobs are enough, as the list is newest first. Asked once; after that the live
+  // updates put each job into it (lib/live.ts), and a reconnection asks again.
+  const jobs = useQuery({ queryKey: ["busy-jobs"], queryFn: () => call(api.GET("/jobs", { params: { query: { limit: 5 } } })), retry: false, staleTime: Infinity });
   const busy = !!jobs.data?.items.some((j) => j.state === "queued" || j.state === "running");
   const items = more.filter((i) => !i.role || can(me, i.role));
   const isCurrent = (to: string) => (to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(to + "/"));

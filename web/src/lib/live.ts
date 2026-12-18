@@ -122,6 +122,10 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
       if (e.type === "resync") all = true;
       else if (e.type === "job") {
         if (e.id) qc.setQueryData(["job", e.id], e.job);
+        // The bar's newest jobs (whether work runs) take the job from the event itself: asked
+        // again, they would be asked of a server that is stopping as its jobs end.
+        const job = e.job as { id: number; state: string } | undefined;
+        if (job) qc.setQueryData<{ items: { id: number; state: string }[] }>(["busy-jobs"], (p) => (p ? { ...p, items: [job, ...p.items.filter((j) => j.id !== job.id)].slice(0, 5) } : p));
         add(["jobs"]);
         // A job that collected changes devices; their own events follow.
       } else if (e.entity) {
