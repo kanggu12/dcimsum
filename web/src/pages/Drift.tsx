@@ -97,6 +97,18 @@ export default function Drift({ me }: { me: S["Me"] }) {
 
   // A selection is of the lines in sight; another filter or page starts again.
   useEffect(() => setSelected(new Set()), [params]);
+  // A line that left the page (settled elsewhere, or found gone when a take was refused and the
+  // list read again) leaves the selection too. Kept, it was counted in the bar and sent with the
+  // next take, which the server refused every time, so the bar could only be cleared.
+  useEffect(() => {
+    if (!drift.data || drift.isPlaceholderData) return;
+    const shown = new Set<string>();
+    for (const x of drift.data.items) {
+      const f = takeField(x);
+      if (f) shown.add(keyOf(x.device_id, f));
+    }
+    setSelected((s) => ([...s].every((k) => shown.has(k)) ? s : new Set([...s].filter((k) => shown.has(k)))));
+  }, [drift.data, drift.isPlaceholderData]);
   const toggle = (keys: string[], on: boolean) =>
     setSelected((cur) => {
       const n = new Set(cur);
@@ -109,9 +121,10 @@ export default function Drift({ me }: { me: S["Me"] }) {
 
   // take sends the lines named to the server, each device at the version this page has and
   // each value as this page shows it: a device saved since, or a value a newer collection saw
-  // since, is refused whole, and the page reads it again.
+  // since, is refused whole, and the page reads it again. It gives back which values it sent,
+  // for the note: a line no longer shown is not sent, and the note counted it all the same.
   const take = useMutation({
-    mutationFn: (keys: string[]) => {
+    mutationFn: async (keys: string[]) => {
       const shown = new Map<string, string>();
       for (const [id, items] of page) {
         for (const x of items) {
@@ -127,13 +140,17 @@ export default function Drift({ me }: { me: S["Me"] }) {
         seen.set(Number(id), { ...seen.get(Number(id)), [field!]: v });
       }
       const items = [...seen].filter(([id]) => byID.has(id)).map(([id, v]) => ({ device_id: id, version: byID.get(id)!.version, seen: v }));
-      return call(api.POST("/drift/accept", { body: { items } }));
+      // Nothing left to send is said as a refusal is: what was asked for is no longer there.
+      if (!items.length) throw new ApiError(409, { status: 409, title: "", code: "conflict", detail: "" });
+      const sent = items.flatMap((x) => Object.keys(x.seen).map((f) => keyOf(x.device_id, f)));
+      return { r: await call(api.POST("/drift/accept", { body: { items } })), sent };
     },
-    onSuccess: (r, keys) => {
+    onSuccess: ({ r, sent }) => {
       for (const d of r.items) qc.setQueryData(["device", d.id], d);
       // An address taken by someone who is not an admin waits for one, as one typed in the form.
-      const waits = !admin && keys.some((k) => k.endsWith(":host_ip")) && r.items.some((d) => d.reach_unconfirmed);
-      toast([t("drift.taken", { n: keys.length }), waits ? t("drift.taken.waits") : ""].filter(Boolean).join(" "), waits ? "warn" : "ok");
+      const waits = !admin && sent.some((k) => k.endsWith(":host_ip")) && r.items.some((d) => d.reach_unconfirmed);
+      // All of it was taken or none: the values sent are the values taken.
+      toast([t("drift.taken", { n: sent.length }), waits ? t("drift.taken.waits") : ""].filter(Boolean).join(" "), waits ? "warn" : "ok");
       setSelected(new Set());
       for (const k of ["drift", "devices", "overview"]) qc.invalidateQueries({ queryKey: [k] });
     },
