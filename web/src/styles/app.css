@@ -1,16 +1,18 @@
 /* dcimsum's look: a server room's control room at night, staged as a gallery would stage it.
-   Black and greys, no hue: the desk is near black (near white in the light theme) with a faint
-   blueprint grid, the floor plan's own, and a soft white light falls on it from the top left, as
-   a lamp on a work in a dark room. The panels on it are glass, almost opaque so their words
-   read: the light shows through at their edge, and catches their top edge as a thin line. The
-   bar across the top is black in both themes, with a light that breathes while the page is live.
-   The mark is a composition of plain shapes (a half disc, a dot, two bars) in ink.
-   There is no brand colour: what you act on is white on the dark desk and black on the light one
-   (the main button, what is picked, the focus, the page you are on). Colour means a status (green,
-   golden yellow, red, blue, teal, weighed alike in OKLCH), a measure or a painted rack, nothing
-   else. Titles and big figures are set in Unbounded, the name's wide face. Corners are 2px and
-   square; only what is round by nature is round (a switch, a status light, a radio button). No
-   bevels or deep shadows. Motion is soft and a little springy, and only answers a change. */
+   Black and greys carry the page: the desk is near black (near white in the light theme) with a
+   faint blueprint grid, the floor plan's own, drawn in a celadon ink. A celadon glow falls on it
+   from the top left, as off a wall of screens, and a faint warm porcelain light from the bottom
+   right. The panels on it are glass, almost opaque so their words read: the light shows through
+   at their edge, and catches their top edge as a thin line. The bar across the top is black in
+   both themes, with a light that breathes while the page is live.
+   Celadon, the glaze of a tea bowl, is the one colour of dcimsum: the mark's lid, the main
+   button, what is picked, the focus, the page you are on, and what a measure fills (a rack's
+   units, a room's space, the kinds of device in its steps). Every other colour is a status
+   (green, golden yellow, red, sky blue, weighed alike in OKLCH), shaped as well as coloured.
+   No indigo, violet or orange. Titles and big figures are set in Unbounded, the name's wide
+   face. Corners are 2px and square; only what is round by nature is round (a switch, a status
+   light, a radio button). No bevels or deep shadows. Motion is soft and a little springy, and
+   only answers a change. */
 @import "tailwindcss";
 @import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 @import "@fontsource/jetbrains-mono/400.css";
@@ -33,10 +35,13 @@
   --panel: #ffffff;
   /* The desk's grid, a panel's glass and its edge. --panel stays opaque for what must hide
      what is under it (a sticky header, a menu, a rack's plate). */
-  --grid: rgb(0 0 0 / 0.04);
-  --grid-major: rgb(0 0 0 / 0.065);
-  /* The room's light: a soft white from the top left, a little shade to the bottom right. */
-  --room-light: rgb(255 255 255 / 0.85);
+  /* The grid is drawn in a celadon ink, as a blueprint's lines are blue: faint, but the desk is
+     not a plain grey. */
+  --grid: oklch(0.45 0.07 185 / 0.07);
+  --grid-major: oklch(0.45 0.07 185 / 0.11);
+  /* The room's light: a soft celadon from the top left, as off a monitoring wall, and a little
+     shade to the bottom right. */
+  --room-light: oklch(0.93 0.045 183 / 0.9);
   --room-light-2: rgb(0 0 0 / 0.035);
   --glass-panel: rgb(255 255 255 / 0.86);
   --panel-edge: rgb(0 0 0 / 0.1);
@@ -46,8 +51,9 @@
   --line: #e4e4e4;
   --line-soft: #ececec;
   --line-2: #d0d0d0;
-  /* A field's edge: darker than a panel's, so an empty field is seen. */
-  --field-line: #c2c2c2;
+  /* A field's edge: 3:1 against the field, the least for the edge of a control to be seen; at
+     1.8:1 an empty field on the sign-in page all but vanished. */
+  --field-line: #959595;
   --ink: #141414;
   --ink-2: #474747;
   --ink-3: #5e5e5e;
@@ -65,22 +71,33 @@
      pop); glide eases out long, for what travels (a sheet, the bar's pill). */
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --glide: cubic-bezier(0.22, 1, 0.36, 1);
-  /* The main action: black, its words white. */
-  --primary: #171717;
+  /* Celadon, the glaze of a tea bowl and of the steamer's porcelain: the one colour of dcimsum.
+     It marks what you act on and where you are: the main button, what is picked, the focus, the
+     page you are on, the mark's lid, and a measure (how full). Deep on the light desk, so white
+     words hold on it (6.3:1). */
+  --primary: oklch(0.48 0.075 185);
   --on-primary: #ffffff;
-  --primary-hover: #2e2e2e;
-  /* What is picked and what has the focus: the ink, and a faint wash of it. */
-  --accent: #141414;
-  --accent-soft: rgb(0 0 0 / 0.06);
-  --focus: #141414;
+  --primary-hover: oklch(0.43 0.075 185);
+  /* What is picked and what has the focus, and a faint wash of it. */
+  --accent: oklch(0.46 0.075 185);
+  --accent-soft: oklch(0.48 0.075 185 / 0.09);
+  --focus: oklch(0.48 0.075 185);
   /* The page's accent, kept for what is drawn inside a cabinet but marks it on the page (a
      picked rack on the plan). */
-  --page-accent: #141414;
-  /* The mark and the current page's line: the ink. */
-  --brand: #141414;
-  --brand-ink: #141414;
-  --brand-soft: rgb(0 0 0 / 0.05);
-  --ring: rgb(0 0 0 / 0.22);
+  --page-accent: oklch(0.52 0.08 185);
+  /* The mark's lid and the current page's line. */
+  --brand: oklch(0.5 0.08 185);
+  --brand-ink: oklch(0.46 0.075 185);
+  --brand-soft: oklch(0.48 0.075 185 / 0.07);
+  --ring: oklch(0.48 0.075 185 / 0.32);
+  /* A measure (units taken, how full): a lighter celadon, as a bar is not words. Kinds of
+     device take its steps, light to deep. */
+  --data: oklch(0.6 0.08 185);
+  --data-1: oklch(0.42 0.075 185);
+  --data-2: oklch(0.52 0.08 185);
+  --data-3: oklch(0.62 0.08 185);
+  --data-4: oklch(0.72 0.07 185);
+  --data-5: oklch(0.8 0.055 185);
   --glass: rgb(255 255 255 / 0.72);
   --glass-strong: rgb(255 255 255 / 0.9);
   /* A note in the bar shows the page through it, blurred: it is there for a moment, not to read
@@ -110,8 +127,9 @@
   --danger-fill: oklch(0.53 0.2 26);
   --info: oklch(0.52 0.13 245);
   --info-dot: oklch(0.64 0.14 240);
-  --teal: oklch(0.5 0.1 200);
-  --teal-dot: oklch(0.62 0.12 200);
+  /* Staged: a clear sky blue, kept off the celadon so a status is never read as the brand. */
+  --teal: oklch(0.5 0.1 228);
+  --teal-dot: oklch(0.62 0.12 228);
   --off-dot: oklch(0.72 0 0);
   /* A status light: flat on a light surface; on a dark one it glows a little (below). */
   --lit: 0 0 0 0;
@@ -126,14 +144,16 @@
   --line: #2a2a2a;
   --line-soft: #222222;
   --line-2: #3a3a3a;
-  --grid: rgb(255 255 255 / 0.035);
-  --grid-major: rgb(255 255 255 / 0.06);
-  --room-light: rgb(255 255 255 / 0.075);
-  --room-light-2: rgb(255 255 255 / 0.03);
+  --grid: oklch(0.8 0.07 183 / 0.045);
+  --grid-major: oklch(0.8 0.07 183 / 0.075);
+  /* A celadon glow from the top left, as off the wall of screens, and a faint warm porcelain
+     light to the bottom right, so the dark has a depth and a temperature. */
+  --room-light: oklch(0.72 0.09 183 / 0.17);
+  --room-light-2: oklch(0.85 0.035 85 / 0.045);
   --glass-panel: rgb(22 22 22 / 0.86);
   --panel-edge: rgb(255 255 255 / 0.09);
   --rim: rgb(255 255 255 / 0.2);
-  --field-line: #474747;
+  --field-line: #636363;
   --ink: #ededed;
   --ink-2: #c4c4c4;
   --ink-3: #a0a0a0;
@@ -141,17 +161,24 @@
   --track: #2a2a2a;
   --hover: rgb(255 255 255 / 0.05);
   --press: rgb(255 255 255 / 0.09);
-  --primary: #ededed;
+  /* On the dark desk the celadon is light, as glaze catching a lamp; its words are black. */
+  --primary: oklch(0.82 0.08 181);
   --on-primary: #0b0b0b;
-  --primary-hover: #ffffff;
-  --accent: #ffffff;
-  --accent-soft: rgb(255 255 255 / 0.08);
-  --focus: #ededed;
-  --page-accent: #ffffff;
-  --brand: #ededed;
-  --brand-ink: #ffffff;
-  --brand-soft: rgb(255 255 255 / 0.07);
-  --ring: rgb(255 255 255 / 0.28);
+  --primary-hover: oklch(0.87 0.08 181);
+  --accent: oklch(0.84 0.08 181);
+  --accent-soft: oklch(0.82 0.08 181 / 0.12);
+  --focus: oklch(0.82 0.08 181);
+  --page-accent: oklch(0.82 0.08 181);
+  --brand: oklch(0.82 0.08 181);
+  --brand-ink: oklch(0.86 0.08 181);
+  --brand-soft: oklch(0.82 0.08 181 / 0.1);
+  --ring: oklch(0.82 0.08 181 / 0.38);
+  --data: oklch(0.74 0.085 181);
+  --data-1: oklch(0.86 0.07 181);
+  --data-2: oklch(0.76 0.085 181);
+  --data-3: oklch(0.66 0.085 181);
+  --data-4: oklch(0.56 0.075 181);
+  --data-5: oklch(0.46 0.06 181);
   --glass: rgb(24 24 24 / 0.72);
   --glass-strong: rgb(24 24 24 / 0.9);
   --glass-toast: rgb(24 24 24 / 0.6);
@@ -174,8 +201,8 @@
   --danger-fill: oklch(0.52 0.19 26);
   --info: oklch(0.8 0.1 240);
   --info-dot: oklch(0.74 0.12 238);
-  --teal: oklch(0.8 0.1 200);
-  --teal-dot: oklch(0.74 0.11 200);
+  --teal: oklch(0.8 0.1 228);
+  --teal-dot: oklch(0.74 0.11 228);
   --off-dot: oklch(0.56 0 0);
   /* On the dark desk a status light glows, as an LED on a monitoring wall does. */
   --lit: 0 0 7px 0;
@@ -194,8 +221,10 @@
   --ink-2: #c4c4c4;
   --ink-3: #a3a3a3;
   --hover: rgb(255 255 255 / 0.06);
-  --accent: #ffffff;
-  --accent-soft: rgb(255 255 255 / 0.1);
+  /* What is picked in a rack: the celadon, light as on the dark desk. */
+  --accent: oklch(0.84 0.08 181);
+  --accent-soft: oklch(0.82 0.08 181 / 0.14);
+  --data: oklch(0.74 0.085 181);
   --ground: none;
   --ok: oklch(0.8 0.15 150);
   --warn: oklch(0.88 0.13 92);
@@ -204,7 +233,7 @@
   --warn-dot: oklch(0.84 0.15 90);
   --bad-dot: oklch(0.68 0.21 25);
   --info-dot: oklch(0.76 0.12 238);
-  --teal-dot: oklch(0.76 0.12 200);
+  --teal-dot: oklch(0.76 0.12 228);
   --off-dot: oklch(0.58 0 0);
   --lit: 0 0 5px 0;
   --lit-fade: 45%;
@@ -223,21 +252,21 @@
   --line: #2a2a2a;
   --line-soft: #202020;
   --line-2: #393939;
-  --field-line: #474747;
+  --field-line: #636363;
   --ink: #eeeeee;
   --ink-2: #c4c4c4;
   --ink-3: #a3a3a3;
   --hover: rgb(255 255 255 / 0.07);
   --press: rgb(255 255 255 / 0.12);
-  --accent: #ffffff;
-  --accent-soft: rgb(255 255 255 / 0.1);
-  --brand: #eeeeee;
-  --brand-ink: #ffffff;
-  --brand-soft: rgb(255 255 255 / 0.08);
-  --focus: #eeeeee;
-  --primary: #eeeeee;
+  --accent: oklch(0.84 0.08 181);
+  --accent-soft: oklch(0.82 0.08 181 / 0.12);
+  --brand: oklch(0.82 0.08 181);
+  --brand-ink: oklch(0.86 0.08 181);
+  --brand-soft: oklch(0.82 0.08 181 / 0.1);
+  --focus: oklch(0.82 0.08 181);
+  --primary: oklch(0.82 0.08 181);
   --on-primary: #0b0b0b;
-  --primary-hover: #ffffff;
+  --primary-hover: oklch(0.87 0.08 181);
   --glass: rgb(12 12 12 / 0.92);
   --glass-toast: rgb(24 24 24 / 0.92);
   --glass-line: rgb(255 255 255 / 0.07);
@@ -323,8 +352,9 @@
     word-break: keep-all;
     overflow-wrap: break-word;
   }
+  /* Selected text in celadon, the one colour. */
   ::selection {
-    background: rgb(217 165 90 / 0.3);
+    background: var(--ring);
   }
   :focus-visible {
     outline: 2px solid var(--focus);
@@ -589,6 +619,32 @@
     transition:
       border-color 160ms,
       box-shadow 220ms var(--glide);
+  }
+  /* A field with its unit inside it at the right ("m", "mm", "U"), so that a field with a unit
+     is as wide as the field above it: written after the box, the unit made it 17 to 32 px short. */
+  .with-unit {
+    position: relative;
+  }
+  .with-unit > .field {
+    padding-right: 32px;
+  }
+  .with-unit > .unit {
+    position: absolute;
+    top: 50%;
+    right: 10px;
+    transform: translateY(-50%);
+    color: var(--ink-3);
+    pointer-events: none;
+  }
+  /* A number field has no spin buttons: they took a third of a narrow field (a floor tile's
+     "600" was cut on a phone), and a size is typed, not stepped. */
+  .field[type="number"] {
+    appearance: textfield;
+  }
+  .field[type="number"]::-webkit-inner-spin-button,
+  .field[type="number"]::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
   }
   textarea.field {
     height: auto;
@@ -946,8 +1002,8 @@
     align-items: center;
     height: 20px;
     padding: 0 6px;
+    /* One even edge: a thicker foot was a keycap's bevel, the half-3D the flat style has none of. */
     border: 1px solid var(--line-2);
-    border-bottom-width: 2px;
     border-radius: 2px;
     font-size: 11px;
     color: var(--ink-2);

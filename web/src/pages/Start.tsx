@@ -27,8 +27,8 @@ function Card({ title, children, wide, foot, aside }: { title: ReactNode; childr
         {/* The mark's lid and knob, large, as a poster would set them: a half disc running off
             the edge between the name and the line under it, lit softly, and the dot above. */}
         <svg className="pointer-events-none absolute top-[34%] -right-[72px] h-[150px] w-[300px] overflow-visible" viewBox="0 0 300 150" aria-hidden="true">
-          <path d="M0 150A150 150 0 0 1 300 150Z" fill="var(--brand)" style={{ filter: "drop-shadow(0 0 36px rgb(255 255 255 / 0.1))" }} />
-          <circle cx="58" cy="-30" r="14" fill="var(--brand)" />
+          <path d="M0 150A150 150 0 0 1 300 150Z" fill="var(--brand)" style={{ filter: "drop-shadow(0 0 40px oklch(0.82 0.08 181 / 0.22))" }} />
+          <circle cx="58" cy="-30" r="14" fill="var(--ink)" />
         </svg>
         {/* The steamer is drawn 8 units into its box: pulled back by as much, so that its edge
             and the words' stand on one line; and 4 units down: pulled up by as much, so that its
@@ -136,12 +136,14 @@ function Steps({ at }: { at: (typeof steps)[number] }) {
   const { t } = useT();
   const n = steps.indexOf(at);
   return (
-    <ol className="mb-6 flex items-center gap-2">
+    // Tighter on a phone, so the step being done keeps its whole name ("Admin account" was cut by
+    // a few pixels at 360).
+    <ol className="mb-6 flex items-center gap-1.5 sm:gap-2">
       {steps.map((s, i) => (
         // Each step takes its name's width first and the steps before the last share what is left,
         // for the line that joins them to the next: shared evenly from nothing, the four cut the
         // longer English names at 1280. The last holds no line after it, so it takes only its own.
-        <li key={s} className={`flex min-w-0 items-center gap-2 ${i < steps.length - 1 ? "flex-auto" : "flex-none"}`}>
+        <li key={s} className={`flex min-w-0 items-center gap-1.5 sm:gap-2 ${i < steps.length - 1 ? "flex-auto" : "flex-none"}`}>
           <span
             className={`grid h-5 w-5 flex-none place-items-center rounded-xs border text-xs ${
               i < n ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]" : i === n ? "border-[var(--accent)] text-ink" : "border-line-2 text-ink-3"
@@ -150,7 +152,7 @@ function Steps({ at }: { at: (typeof steps)[number] }) {
             {i < n ? <Check size={12} /> : i + 1}
           </span>
           <span className={`truncate ${i === n ? "font-semibold" : "hidden text-ink-3 sm:block"}`}>{t(`setup.step.${s}`)}</span>
-          {i < steps.length - 1 && <span className="mx-1 h-px min-w-3 flex-1 bg-[var(--line-2)]" />}
+          {i < steps.length - 1 && <span className="mx-0.5 h-px min-w-2 flex-1 bg-[var(--line-2)] sm:mx-1 sm:min-w-3" />}
         </li>
       ))}
     </ol>

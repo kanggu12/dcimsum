@@ -7,7 +7,7 @@ import { ChevronRight, Map as MapIcon, Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
-import { ErrorNote, PageHead, PowerDot, StatusDot } from "../components/Bits";
+import { ErrorNote, Level, PageHead, PowerDot, StatusDot } from "../components/Bits";
 import { DeviceForm, inputOf } from "../components/DeviceForm";
 import { Elevation } from "../components/Elevation";
 import { can } from "../components/Header";
@@ -131,7 +131,7 @@ export default function Rack({ me }: { me: S["Me"] }) {
             {rack.row_label && <span>{t("rack.row", { row: rack.row_label })}</span>}
             <span className="flex items-center gap-2">
               <span data-drawing className="track inline-block h-1.5 w-16" aria-hidden="true">
-                <span className={`block h-full ${pct >= 90 ? "bg-[var(--warn-dot)]" : "bg-[var(--ink-2)]"}`} style={{ width: `${pct}%` }} />
+                <Level pct={pct} grow={false} />
               </span>
               <span>{t("rack.units", { used: rack.used_u, total: rack.height_u })}</span>
             </span>
@@ -210,7 +210,10 @@ export default function Rack({ me }: { me: S["Me"] }) {
           </section>
         ))}
 
-        <aside className="panel flex flex-col self-stretch lg:mt-[30px]" aria-label={t("rack.list")}>
+        {/* Beside the drawings the list ends where they end: of no height of its own there
+            (contain: size), it stretches to theirs and scrolls inside, where a long list ran
+            25 px below the drawings' foot. Stacked on a narrower window it is as tall as it is. */}
+        <aside className="panel flex flex-col self-stretch lg:mt-[30px] lg:[contain:size]" aria-label={t("rack.list")}>
           <h2 className="px-4 pt-3 pb-2">{t("rack.list")}</h2>
           {devicesWaiting ? (
             <SkeletonRackList rows={Math.min(8, Math.max(1, rack.devices))} />

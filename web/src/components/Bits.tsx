@@ -95,7 +95,8 @@ export function ErrorNote({ error, retry }: { error: unknown; retry?: () => void
   // button (or the words' baseline) at the foot.
   return (
     <div className={`flex items-start gap-3 rounded-[var(--r-md)] border border-line bg-panel px-4 pt-3 ${retry ? "pb-4" : "pb-2.5"}`}>
-      <span className="dot dot-bad mt-1.5" />
+      {/* Something gone is not a failure: grey for "not there", red for the rest. */}
+      <span className={`dot mt-1.5 ${error instanceof ApiError && error.status === 404 ? "" : "dot-bad"}`} />
       <div className="min-w-0 flex-1">
         <div>{text}</div>
         {blockers && blockers.length > 0 && <Blockers blockers={blockers} />}
@@ -219,5 +220,18 @@ export function Bar({ parts, total }: { parts: { value: number; className: strin
         ) : null,
       )}
     </div>
+  );
+}
+
+// Level is the part of a capacity taken, inside a track: celadon, as every measure, and golden
+// yellow only for the part past 90 %, so that a nearly full rack reads as nearly full and not as
+// an alarm (the whole bar in yellow made the warning colour outweigh the brand on the overview).
+export function Level({ pct, grow = true }: { pct: number; grow?: boolean }) {
+  const ok = Math.min(pct, 90);
+  return (
+    <span className={`flex h-full w-full ${grow ? "origin-left [animation:grow_500ms_ease-out]" : ""}`}>
+      <span className="block h-full flex-none bg-[var(--data)]" style={{ width: `${ok}%` }} />
+      {pct > 90 && <span className="block h-full flex-none bg-[var(--warn-dot)]" style={{ width: `${pct - 90}%` }} />}
+    </span>
   );
 }

@@ -92,7 +92,8 @@ function DeviceView({ me }: { me: S["Me"] }) {
       // 503 is a server that does not collect at all; the page then says so where it matters.
       if (e instanceof ApiError && e.status === 503) {
         setCollectOff(true);
-        toast(t("devices.collect.off"), "bad");
+        // Not a failure but how the server is set: said in the colour of advice.
+        toast(t("devices.collect.off"), "info");
       } else toast(problem(e), "bad");
     },
   });
@@ -239,7 +240,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
                 // On a phone a tab not shown draws the line of its row, at the foot of its own edge.
                 `relative -mb-px flex h-9 min-w-0 items-center justify-center gap-1.5 border-b-2 px-0.5 transition-colors duration-150 sm:flex-none sm:justify-start ${
                   isActive
-                    ? "border-[var(--ink)] text-ink"
+                    ? "border-[var(--accent)] text-ink"
                     : "border-transparent text-ink-2 after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:bg-line hover:text-ink sm:after:hidden"
                 }`
               }

@@ -5,13 +5,23 @@ import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../api/client";
-import { ErrorNote, PageHead, StatusDot } from "../components/Bits";
+import { ErrorNote, Level, PageHead, StatusDot } from "../components/Bits";
 import { can } from "../components/Header";
 import { Sk, SkText, useArrive } from "../components/Skeleton";
 import { useT } from "../i18n";
 
 const statuses = ["planned", "staged", "active", "decommissioning", "failed", "offline"] as const;
 const kinds = ["server", "switch", "storage", "pdu", "patch_panel", "other"] as const;
+// Each kind of device takes a step of the celadon, the commonest the strongest; what is not one of
+// the named kinds is grey. Steps of one colour, so a kind is never read as a status.
+const kindPaint: Record<(typeof kinds)[number], string> = {
+  server: "bg-[var(--data-1)]",
+  switch: "bg-[var(--data-2)]",
+  storage: "bg-[var(--data-3)]",
+  pdu: "bg-[var(--data-4)]",
+  patch_panel: "bg-[var(--data-5)]",
+  other: "bg-[var(--off-dot)]",
+};
 // The fill of each status in the bar: the same colour as its light.
 const fill: Record<string, string> = {
   planned: "bg-[repeating-linear-gradient(135deg,var(--ink-3)_0_1.5px,transparent_1.5px_4px)]",
@@ -46,20 +56,23 @@ export function Overview({ me }: { me: S["Me"] }) {
     return (
       <div className={arrive}>
         <PageHead title={t("overview.title")} />
-        {/* The heading's capitals stand as far in as the buttons' foot: 5 px less over it. */}
-        <div className="panel flex flex-col items-start gap-3 px-6 pt-5 pb-6 sm:px-8 sm:pt-7 sm:pb-8">
-          <h2>{t("overview.empty.title")}</h2>
-          <p className="max-w-[60ch] text-ink-2">{t("overview.empty.body")}</p>
-          {can(me, "operator") && (
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Link to="/plan" className="btn btn-primary">
-                {t("overview.empty.plan")}
-              </Link>
-              <Link to="/import" className="btn">
-                {t("overview.empty.import")}
-              </Link>
-            </div>
-          )}
+        {/* 20 px in, as every pane: the words on the left, the first room still to draw on the right. */}
+        <div className="panel grid items-center gap-8 p-5 md:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
+          <div className="flex flex-col items-start gap-3">
+            <h2>{t("overview.empty.title")}</h2>
+            <p className="max-w-[60ch] text-ink-2">{t("overview.empty.body")}</p>
+            {can(me, "operator") && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Link to="/plan" className="btn btn-primary">
+                  {t("overview.empty.plan")}
+                </Link>
+                <Link to="/import" className="btn">
+                  {t("overview.empty.import")}
+                </Link>
+              </div>
+            )}
+          </div>
+          <EmptyRoom />
         </div>
       </div>
     );
@@ -216,12 +229,15 @@ export function Overview({ me }: { me: S["Me"] }) {
             </Part>
             {d.devices > 0 && (
               <Part title={t("overview.by_kind")}>
-                <ul className={legend}>
+                <Segments total={d.devices} parts={kinds.map((k) => ({ key: k, value: d.by_kind[k] ?? 0, label: t(`kind.${k}`), className: kindPaint[k] }))} />
+                <ul className={`mt-3 ${legend}`}>
                   {kinds
                     .filter((k) => (d.by_kind[k] ?? 0) > 0)
                     .map((k) => (
                       <li key={k}>
-                        <Link to={`/devices?kind=${k}`} className="flex items-center text-ink-2 hover:text-ink">
+                        <Link to={`/devices?kind=${k}`} className="flex items-center gap-2 text-ink-2 hover:text-ink">
+                          {/* A square, so the kind's swatch is not taken for a status light. */}
+                          <span className={`h-2 w-2 flex-none ${kindPaint[k]}`} aria-hidden="true" />
                           <span className="flex-1">{t(`kind.${k}`)}</span>
                           <span className="font-medium text-ink">{d.by_kind[k]}</span>
                         </Link>
@@ -244,7 +260,7 @@ export function Overview({ me }: { me: S["Me"] }) {
                 <>
                   <Segments
                     total={d.units_total}
-                    parts={[{ key: "used", value: d.units_used, label: t("overview.units", { used: d.units_used, total: d.units_total }), className: "bg-[var(--ink-2)]" }]}
+                    parts={[{ key: "used", value: d.units_used, label: t("overview.units", { used: d.units_used, total: d.units_total }), className: "bg-[var(--data)]" }]}
                   />
                   <ul className={`mt-3 ${legend}`}>
                     <li className="flex items-center">
@@ -467,8 +483,37 @@ function Hall({
   );
 }
 
-// Cabinet is one rack in small: the graphite frame, its devices as plates stacked from the foot to
-// the units taken, an amber line along the top when it is nearly full, and its name under it.
+// EmptyRoom is what the first room will be, drawn small beside the words of an empty overview:
+// the floor's tiles in the grid's celadon ink, a room's walls, and a row of racks still to place,
+// dashed as a planned rack is on the plan, with the line of their fronts. Only on a screen wide
+// enough to hold it.
+function EmptyRoom() {
+  const tiles = [];
+  for (let x = 20; x < 380; x += 20) tiles.push(<line key={`x${x}`} x1={x} y1={0} x2={x} y2={160} />);
+  for (let y = 20; y < 160; y += 20) tiles.push(<line key={`y${y}`} x1={0} y1={y} x2={380} y2={y} />);
+  return (
+    <svg viewBox="0 0 380 160" className="hidden h-[160px] w-full md:block" aria-hidden="true" data-drawing>
+      <g style={{ stroke: "var(--grid-major)", strokeWidth: 1 }}>{tiles}</g>
+      <rect x={0.5} y={0.5} width={379} height={159} fill="none" style={{ stroke: "var(--line-2)" }} />
+      {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+        <rect
+          key={i}
+          x={80 + i * 32 + 1}
+          y={41}
+          width={30}
+          height={38}
+          style={{ fill: "var(--brand-soft)", stroke: "var(--brand)", strokeDasharray: "4 3" }}
+        />
+      ))}
+      <line x1={81} y1={80} x2={303} y2={80} style={{ stroke: "var(--ink-3)", strokeWidth: 2 }} />
+    </svg>
+  );
+}
+
+// Cabinet is one rack in small: the graphite frame, the units taken as celadon plates stacked from
+// the foot (a measure, in the measure's colour: in grey an empty rack was the darkest block of the
+// row and a full one the lightest), a light along the top (celadon while it holds devices, golden
+// yellow when it is nearly full), and its name under it.
 function Cabinet({ r }: { r: Rack }) {
   const { t } = useT();
   const pct = r.height_u ? Math.min(100, (100 * r.used_u) / r.height_u) : 0;
@@ -480,13 +525,13 @@ function Cabinet({ r }: { r: Rack }) {
         className="cabinet relative block h-[88px] w-full rounded-[2px] border border-black/60 bg-[var(--rail)] p-[3px] transition-colors duration-150 group-hover:border-[var(--ink-2)]"
       >
         <span className="relative block h-full w-full overflow-hidden bg-[var(--bay)]">
-          {/* The plates: a unit's face every 3 px with a dark seam between, lit at the top edge. */}
+          {/* The plates: a unit's face every 3 px with a dark seam between. */}
           <span
             className="absolute inset-x-0 bottom-0 block origin-bottom [animation:rise_500ms_ease-out]"
-            style={{ height: `${pct}%`, backgroundImage: "repeating-linear-gradient(to top, var(--face) 0 2.5px, var(--bay) 2.5px 3.5px)" }}
+            style={{ height: `${pct}%`, backgroundImage: "repeating-linear-gradient(to top, color-mix(in oklab, var(--data) 62%, var(--bay)) 0 2.5px, var(--bay) 2.5px 3.5px)" }}
           />
         </span>
-        {full && <span className="absolute inset-x-[3px] top-[1px] h-[2px] bg-[var(--warn-dot)]" />}
+        {pct > 0 && <span className={`absolute inset-x-[3px] top-[1px] h-[2px] ${full ? "bg-[var(--warn-dot)]" : "bg-[var(--data)]"}`} />}
       </span>
       <span className="mono text-[11px] leading-3 text-ink-2 group-hover:text-ink">{r.name}</span>
     </Link>
@@ -515,12 +560,13 @@ function Part({ title, to, children }: { title: string; to?: string; children: R
   );
 }
 
-// Fill is the units taken of a rack or a room, a 4 px bar; amber from 90%, as on the plan.
+// Fill is the units taken of a rack or a room, a 6 px bar: celadon, golden yellow past 90%, as on
+// the plan.
 function Fill({ used, total }: { used: number; total: number }) {
   const pct = total ? Math.round((100 * used) / total) : 0;
   return (
     <span data-drawing className="track block h-1.5 w-full" aria-hidden="true">
-      <span className={`block h-full origin-left [animation:grow_500ms_ease-out] ${pct >= 90 ? "bg-[var(--warn-dot)]" : "bg-[var(--ink-2)]"}`} style={{ width: `${pct}%` }} />
+      <Level pct={pct} />
     </span>
   );
 }

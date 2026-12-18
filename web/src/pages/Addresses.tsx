@@ -7,7 +7,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { api, call, ifMatch, type S } from "../api/client";
-import { Empty, ErrorNote, PageHead } from "../components/Bits";
+import { Empty, ErrorNote, Level, PageHead } from "../components/Bits";
 import { SkButton, SkText, Sk, SkeletonRows, useArrive } from "../components/Skeleton";
 import { DevicePicker } from "../components/DevicePicker";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
@@ -40,10 +40,7 @@ export function Use({ used, size, wide }: { used: number; size: number; wide?: b
           checks in test/ui leave such pictures out). */}
       <span data-drawing className={`flex h-2 overflow-hidden rounded-xs bg-[var(--hover)] ${wide ? "w-[96px] sm:w-[180px]" : "w-[96px]"}`}>
         {used > 0 && !huge && (
-          <span
-            className={`h-full origin-left [animation:grow_500ms_ease-out] ${full ? "bg-[var(--warn-dot)]" : "bg-[var(--ink-2)]"}`}
-            style={{ width: `${Math.max(2, 100 * share)}%` }}
-          />
+          <Level pct={Math.max(2, 100 * share)} />
         )}
       </span>
       <span className={`whitespace-nowrap ${full ? "text-warn" : "text-ink-2"}`}>

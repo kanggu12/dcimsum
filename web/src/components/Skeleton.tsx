@@ -350,7 +350,7 @@ function SkeletonDeviceTabs({ tab, operator }: { tab: string; operator: boolean 
           <span
             key={x}
             className={`relative -mb-px flex h-9 min-w-0 items-center justify-center gap-1.5 border-b-2 px-0.5 sm:flex-none sm:justify-start ${
-              x === tab ? "border-[var(--ink)] text-ink" : "border-transparent text-ink-2 after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:bg-line sm:after:hidden"
+              x === tab ? "border-[var(--accent)] text-ink" : "border-transparent text-ink-2 after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:bg-line sm:after:hidden"
             }`}
           >
             {t(`detail.tab.${x}`)}

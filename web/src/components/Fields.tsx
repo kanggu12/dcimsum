@@ -281,7 +281,9 @@ export function TagInput({ id, value, onChange, placeholder }: { id?: string; va
     // a double line.
     <div className="field flex h-auto min-h-[30px] flex-wrap items-center gap-1.5 py-[4px] pl-2.5" onClick={(e) => (e.currentTarget.querySelector("input") as HTMLInputElement)?.focus()}>
       {value.map((tag) => (
-        <span key={tag} className="tag gap-1 border-transparent bg-[var(--hover)]">
+        // 20 px tall in the field (22 elsewhere), so a field with a tag stays 30 px, as the fields
+        // beside it: 4 px above and below and the frame.
+        <span key={tag} className="tag h-5 gap-1 border-transparent bg-[var(--hover)] leading-[18px]">
           {tag}
           <button type="button" className="text-ink-3 hover:text-ink" onClick={() => onChange(value.filter((x) => x !== tag))} aria-label={`- ${tag}`}>
             <X size={12} />
@@ -317,7 +319,7 @@ export function Segmented<V extends string>({ value, options, onChange }: { valu
           role="radio"
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`h-7 border-b-2 px-0.5 transition-colors duration-150 ${o.value === value ? "border-[var(--ink)] text-ink" : "border-transparent text-ink-3 hover:text-ink-2"}`}
+          className={`h-7 border-b-2 px-0.5 transition-colors duration-150 ${o.value === value ? "border-[var(--accent)] text-ink" : "border-transparent text-ink-3 hover:text-ink-2"}`}
         >
           {o.label}
         </button>

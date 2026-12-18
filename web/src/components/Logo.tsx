@@ -1,4 +1,4 @@
-// The mark: a steamer as a composition of plain shapes in ink, as on a modern art poster: a half
+// The mark: a steamer as a composition of plain shapes, as on a modern art poster: a celadon half
 // disc for the lid, set off to the left, a dot for its knob thrown up to the right, and two bars
 // for the baskets, each with a server's light, so the steamer is also a rack of two units. The
 // shapes are drawn once, by
@@ -6,10 +6,11 @@
 import type { CSSProperties } from "react";
 import { markFull, markSmall, nameBox, nameLetters, type Shape } from "./logoArt";
 
-// Each shape's paint is a theme variable: the mark's (the ink, white in the black bar) for all.
+// Each shape's paint is a theme variable: the lid and its knob in celadon, the baskets in the ink
+// (white in the black bar).
 const paints: Record<string, string> = {
   brand: "var(--brand)",
-  ink: "var(--brand)",
+  ink: "var(--ink)",
 };
 
 function Shape({ tag: Tag, attrs, paint }: Shape) {
@@ -49,7 +50,7 @@ export function Wordmark({ height = 40, style }: { height?: number; style?: CSSP
     <svg height={height} width={(height * w) / nameBox.height} viewBox={`0 ${nameBox.top} ${w} ${nameBox.height}`} role="img" aria-label="dcimsum" className="logo flex-none" style={style}>
       <Shapes list={markFull} />
       {nameLetters.map((d, i) => (
-        <path key={i} d={d} fill="var(--brand)" />
+        <path key={i} d={d} fill="var(--ink)" />
       ))}
     </svg>
   );
