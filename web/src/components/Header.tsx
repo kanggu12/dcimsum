@@ -72,6 +72,9 @@ function MenuSheet({
             <div
               ref={sheet}
               role="dialog"
+              // Modal, as its shade makes it: the plan's keys (Delete, the arrows) wait while a
+              // menu is open over it, as they do for any sheet.
+              aria-modal="true"
               aria-label={label}
               className="fixed top-12 right-0 bottom-0 z-50 flex w-full flex-col overflow-y-auto border-line bg-panel [animation:menu-in_160ms_ease-out] sm:w-[320px] sm:border-l"
               style={{ boxShadow: "var(--shadow)" }}
