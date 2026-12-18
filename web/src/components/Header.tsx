@@ -158,10 +158,13 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
 
   return (
     <header ref={bar} className="glass sticky top-0 z-30 h-12 border-x-0 border-t-0">
-      <div className="mx-auto flex h-full max-w-[1680px] items-center gap-5 px-4 lg:px-6">
+      {/* 12 px between the parts below a wide screen: at 20 a phone cut the installation's
+          name to a few letters with room to spare at the right. */}
+      <div className="mx-auto flex h-full max-w-[1680px] items-center gap-3 px-4 lg:px-6 xl:gap-5">
         <NavLink ref={first} to="/" className="flex min-w-0 items-center gap-2 text-ink" title={info?.name} data-toast-hide="full">
           <Logo size={20} />
-          <span className="max-w-[180px] truncate font-semibold tracking-tight">{info?.name || "dcimsum"}</span>
+          {/* Capped only beside the full menu: below it the name takes what the bar has. */}
+          <span className="truncate font-semibold tracking-tight xl:max-w-[180px]">{info?.name || "dcimsum"}</span>
           <span className="mono text-xs text-ink-3">{info?.version}</span>
         </NavLink>
 
@@ -185,8 +188,11 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
           )}
         </nav>
 
-        {/* Below a wide screen the menu folds into one button. */}
-        <div className="-ml-2 xl:hidden" data-toast-hide="wide">
+        <div ref={free} className="min-w-0 flex-1 self-stretch" />
+
+        {/* Below a wide screen the menu folds into one button, at the right beside the search:
+            after the name it stood alone in the middle of the bar. */}
+        <div className="xl:hidden" data-toast-hide="wide">
           <MenuSheet
             label={t("nav.more")}
             button={(open, toggle) => (
@@ -204,8 +210,6 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
             )}
           </MenuSheet>
         </div>
-
-        <div ref={free} className="min-w-0 flex-1 self-stretch" />
 
         {!online && (
           <span className="flex items-center gap-1.5 text-warn" title={t("toast.offline")} data-toast-hide="wide">
