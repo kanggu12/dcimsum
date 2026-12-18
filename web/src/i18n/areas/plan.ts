@@ -85,6 +85,7 @@ export default {
     "plan.keys.box_or_move": "move or box-pick",
     "plan.keys.no_snap": "no snapping",
     "plan.keys.all": "all shortcuts",
+    "plan.keys.title": "Shortcuts",
     "plan.keys.nudge": "nudge",
     "plan.keys.pan": "move the plan",
 
@@ -274,6 +275,7 @@ export default {
     "plan.keys.box_or_move": "옮기기, 상자 고르기",
     "plan.keys.no_snap": "격자 맞춤 끄기",
     "plan.keys.all": "모든 단축키",
+    "plan.keys.title": "단축키",
     "plan.keys.nudge": "조금씩 옮기기",
     "plan.keys.pan": "도면 이동",
 

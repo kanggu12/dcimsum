@@ -15,7 +15,7 @@ import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { ErrorNote, useProblemText } from "../../components/Bits";
 import { Combo } from "../../components/Fields";
 import { can } from "../../components/Header";
-import { Confirm, Dialog, useEscape, useToast } from "../../components/Layer";
+import { Confirm, Dialog, useToast } from "../../components/Layer";
 import { formatTime, useT } from "../../i18n";
 import {
   atCorner,
@@ -165,9 +165,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // wraps to two lines on a phone, and its buttons differ while editing.
   const tools = useRef<HTMLDivElement>(null);
   const [toolsBottom, setToolsBottom] = useState(64);
-  // The list of all the shortcuts, open over the strip's right end; Escape or "?" closes it.
+  // Whether the list of all the shortcuts is open.
   const [keysOpen, setKeysOpen] = useState(false);
-  useEscape(() => setKeysOpen(false), keysOpen);
   useLayoutEffect(() => {
     const el = tools.current;
     if (!el) return;
@@ -598,7 +597,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         if (editing) save();
         return;
       }
-      if (!mod && e.key === "?") return setKeysOpen((o) => !o);
+      if (!mod && e.key === "?") return setKeysOpen(true);
       if (!mod && (k === "f" || k === "0")) return in3d ? setCam(() => camHome) : fitView();
       if (!mod && (k === "+" || k === "=")) return in3d ? zoom3d(1.25) : zoomBy(1.25);
       if (!mod && (k === "-" || k === "_")) return in3d ? zoom3d(0.8) : zoomBy(0.8);
@@ -1038,22 +1037,29 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             </div>
             <button
               className="ml-4 flex h-full flex-none items-center gap-1 text-ink-2 hover:text-ink"
-              onClick={() => setKeysOpen((o) => !o)}
-              aria-expanded={keysOpen}
+              onClick={() => setKeysOpen(true)}
+              aria-haspopup="dialog"
             >
               <kbd>?</kbd>
               <span className="ml-0.5">{t("plan.keys.all")}</span>
             </button>
           </div>
         )}
-        {/* All the shortcuts, in two columns: the keys, then what they do. */}
-        {!narrow && keysOpen && (
-          <div
-            className="glass absolute right-3 bottom-12 grid grid-cols-[auto_auto] items-center gap-x-4 gap-y-2 rounded-[var(--r-lg)] px-4 py-3 text-xs whitespace-nowrap text-ink-2"
-            style={{ background: "var(--glass-strong)" }}
-            role="dialog"
-            aria-label={t("plan.keys.all")}
-          >
+      </div>
+
+      {/* All the shortcuts, in two columns: the keys, then what they do. In a dialog, since over
+          the plan the list lay across the legend. */}
+      {!narrow && keysOpen && (
+        <Dialog
+          title={t("plan.keys.title")}
+          onClose={() => setKeysOpen(false)}
+          actions={
+            <button className="btn" onClick={() => setKeysOpen(false)}>
+              {t("action.close")}
+            </button>
+          }
+        >
+          <div className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-5 gap-y-2.5">
             {keyRows.map(([keys, what]) => (
               <Fragment key={keys.join("+") + what}>
                 <span className="flex items-center gap-1">{keyCaps(keys)}</span>
@@ -1061,8 +1067,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               </Fragment>
             ))}
           </div>
-        )}
-      </div>
+        </Dialog>
+      )}
 
       {panelOpen && room && (
         <SidePanel

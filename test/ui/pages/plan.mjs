@@ -140,6 +140,15 @@ export async function run({ page, base, ids, width, ko, shot }) {
   }
   await page.keyboard.press("r");
   await shot("plan-editing");
+  if (wide) {
+    // Every shortcut of the mode, in the list that "?" opens; Escape closes it and nothing else.
+    await page.keyboard.press("?");
+    const list = page.getByRole("alertdialog", { name: ko ? "단축키" : "Shortcuts" });
+    await list.waitFor();
+    await shot("plan-keys");
+    await page.keyboard.press("Escape");
+    await list.waitFor({ state: "detached" });
+  }
 
   await page.keyboard.press("Delete");
   await page.getByRole("alertdialog").waitFor();
