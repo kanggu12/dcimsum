@@ -31,7 +31,6 @@ import {
   isNew,
   keyFor,
   most,
-  prune,
   rebase,
   redo,
   remove,
@@ -46,7 +45,7 @@ import {
   type Look,
   type Steps,
 } from "../../lib/draft";
-import { keepDraft, lowest, readKept } from "../../lib/draftkeep";
+import { answerFor, bornOf, dropCopy, keepCopy, lowest, nameCopy, openElsewhere, readKept, sameThings, type Kept } from "../../lib/draftkeep";
 import {
   acrossRun,
   alignBoxes,
@@ -361,14 +360,13 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     if (racksQ.data && objsQ.data && [...selected].some((k) => !byKey.has(k))) setSelected(new Set([...selected].filter((k) => byKey.has(k))));
   }, [byKey, selected, racksQ.data, objsQ.data]);
   // So do changes to what someone else deleted meanwhile.
-  const stored = useMemo(() => new Set([...racks.map((r) => keyFor("rack", r.id)), ...objects.map((o) => keyFor("room_object", o.id))]), [racks, objects]);
   useEffect(() => {
     if (!racksQ.data || !objsQ.data) return;
     setSteps((h) => {
-      const now = prune(h.now, stored);
+      const now = settle(h.now, racks, objects);
       return now === h.now ? h : { ...h, now };
     });
-  }, [stored, racksQ.data, objsQ.data]);
+  }, [racks, objects, racksQ.data, objsQ.data]);
   // bring moves the view to something picked out of sight, at the zoom it is at.
   const bring = (i: Item) => {
     if (!view) return;
@@ -405,32 +403,50 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   };
   // commit gives things a new look as one step that undo takes back.
   const commit = (to: Record<string, Partial<Look>>) => edit((h) => step(h, change(h.now, byKey, to)));
-  // What is drawn and not saved is kept in this browser as it grows (lib/draftkeep.ts), and what
-  // was left behind is offered when the room is opened again.
-  const [left, setLeft] = useState(() => (operator ? readKept(me.user.id, roomId) : null));
-  const wrote = useRef(false);
+  // What is drawn and not saved is kept in this browser as it grows (lib/draftkeep.ts), under a
+  // name of this editor's own, and what was left behind is offered when the room is opened again.
+  const [copy] = useState(() => nameCopy(me.user.id, roomId));
+  const born = useMemo(() => bornOf(racks, objects), [racks, objects]);
   useEffect(() => {
-    // Nothing drawn yet says nothing about what was kept before.
-    if (!dirty && !wrote.current) return;
-    wrote.current = dirty;
-    keepDraft(me.user.id, roomId, draft, new Date());
-  }, [draft, dirty, me.user.id, roomId]);
+    if (room) keepCopy(copy, room, born, draft, new Date());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- written as the drawing grows
+  }, [draft, copy, room?.created_at]);
+  useEffect(() => answerFor(copy), [copy]);
+  // Asked once, when the plan has come: a drawing open in another tab is that tab's to save.
+  const [left, setLeft] = useState<Kept | null>(null);
+  useEffect(() => {
+    if (!operator || !loaded || !room) return;
+    const copies = readKept(me.user.id, room, new Date()).filter((k) => k.name !== copy);
+    if (!copies.length) return;
+    let gone = false;
+    void openElsewhere().then((open) => !gone && setLeft(copies.find((k) => !open.has(k.name)) ?? null));
+    return () => {
+      gone = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for the room
+  }, [loaded]);
   // Less what is on the plan by now; with nothing left of it there is nothing to ask.
-  const offer = useMemo(() => (left && loaded ? settle(left.draft, racks, objects) : null), [left, loaded, racks, objects]);
+  const offer = useMemo(() => (left ? settle(sameThings(left, born), racks, objects) : null), [left, born, racks, objects]);
   const offered = offer ? countOf(offer) : 0;
-  useEffect(() => {
-    if (!offer || offered) return;
-    keepDraft(me.user.id, roomId, blank, new Date());
-    setLeft(null);
-  }, [offer, offered, me.user.id, roomId]);
-  const takeUp = (d: Draft) => {
-    lastNew.current = Math.min(lastNew.current, lowest(d));
-    setSteps((h) => step(h, d));
-    startEditing();
+  const letBe = () => {
+    if (left) dropCopy(left.name);
     setLeft(null);
   };
-  // A step back or forth may lead to a change of what someone else deleted since.
-  const clean = (h: Steps): Steps => ({ ...h, now: prune(h.now, stored) });
+  useEffect(() => {
+    if (offer && !offered) letBe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- by what is offered alone
+  }, [offer, offered]);
+  const takeUp = (d: Draft) => {
+    lastNew.current = Math.min(lastNew.current, lowest(d));
+    // Under this editor's name before the old copy goes.
+    if (room) keepCopy(copy, room, born, d, new Date());
+    setSteps((h) => step(h, d));
+    startEditing();
+    letBe();
+  };
+  // A step back or forth may lead to a change of what someone else deleted since, or to what has
+  // been saved.
+  const clean = (h: Steps): Steps => ({ ...h, now: settle(h.now, racks, objects) });
   const back = () => edit((h) => clean(undo(h)));
   const forth = () => edit((h) => clean(redo(h)));
   // put adds new things to the drawing and picks them. Until they are saved they are known by
@@ -933,15 +949,35 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // save sends the whole drawing in one request, and says whether it was saved: a refusal or a
   // conflict leaves it to be saved. It is given the draft when that was just remade, as after a
   // conflict, before the state holding it is read again.
+  // unsure is whether a save had no answer, and may have been made all the same, or be made yet:
+  // until one has an answer, what is on the plan is read before anything is sent again, as a wall
+  // sent twice stood there twice.
+  const unsure = useRef(false);
+  const reread = async (d: Draft): Promise<Draft | null> => {
+    try {
+      const [r, o] = await Promise.all([call(api.GET("/racks", { params: { query: { room_id: roomId } } })), call(api.GET("/room-objects", { params: { query: { room_id: roomId } } }))]);
+      qc.setQueryData(["racks", { room: roomId }], r);
+      qc.setQueryData(["room-objects", roomId], o);
+      return settle(d, r.items, o.items);
+    } catch {
+      return null;
+    }
+  };
+  const saved = (n: number) => {
+    unsure.current = false;
+    setSteps(started);
+    toast(t("plan.saved", { n }));
+    return true;
+  };
   const save = async (d: Draft = draft): Promise<boolean> => {
-    d = prune(d, stored);
+    d = settle(d, racks, objects);
     const n = countOf(d);
     if (!n || saving) return false;
     if (sameName.length) {
       toast(`${t("plan.same_name")} ${[...new Set(sameName.map((i) => i.rack!.name))].slice(0, 5).join(", ")}`, "bad");
       return false;
     }
-    const r = request(d);
+    let r = request(d);
     if (Math.max(r.moved.length, r.racks.length, r.objects.length, r.body.remove.length) > most) {
       toast(t("plan.too_many", { n: most.toLocaleString("en") }), "bad");
       return false;
@@ -949,6 +985,11 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     letGo();
     setBefore({ racks, objects });
     try {
+      if (unsure.current) {
+        const rest = await reread(d);
+        if (rest && !countOf(rest)) return saved(n);
+        if (rest) r = request(rest);
+      }
       const out = await call(api.POST("/rooms/{id}/layout", { params: { path: { id: roomId } }, body: r.body }));
       // The answer is the room's racks and objects as saved: shown at once, before the event
       // that tells every page arrives.
@@ -958,17 +999,21 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       // What was drawn now has an id of its own, and stays picked under it.
       const ids = new Map([...r.racks.map((k, i) => [k, keyFor("rack", out.added_racks[i]!)] as const), ...r.objects.map((k, i) => [k, keyFor("room_object", out.added_objects[i]!)] as const)]);
       setSelected((s) => new Set([...s].map((k) => ids.get(k) ?? k)));
-      setSteps(started);
-      toast(t("plan.saved", { n }));
-      return true;
+      return saved(n);
     } catch (e) {
       const p = e instanceof ApiError ? e.problem : null;
+      // No answer, or one from something in between: whether it was saved is on the plan.
+      if (e instanceof ApiError && (e.status === 0 || e.status > 500)) {
+        unsure.current = true;
+        const rest = await reread(d);
+        if (rest && !countOf(rest)) return saved(n);
+      }
       if (p?.code === "version_conflict" && Array.isArray(p.current)) setConflicts(p.current as Conflict[]);
       // Someone else took the name meanwhile: which one it is, of all those in the drawing.
       else if (p?.code === "taken" && p.blockers?.[0]) toast(t("plan.name_taken", { name: p.blockers[0].name }), "bad");
       else if (p?.code === "not_found") {
         // Someone else deleted a thing changed here, and the page has not heard of it yet: read
-        // again, the change of it goes with it (prune).
+        // again, the change of it goes with it (settle).
         qc.invalidateQueries({ queryKey: ["racks", { room: roomId }] });
         qc.invalidateQueries({ queryKey: ["room-objects", roomId] });
         toast(t("plan.gone"), "bad");
@@ -992,7 +1037,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // the way out of editing.
   const discard = () => edit((h) => step(h, blank));
   const forget = () => {
-    keepDraft(me.user.id, roomId, blank, new Date());
+    dropCopy(copy);
     setSteps(started);
     setPreview(null);
   };
@@ -1826,7 +1871,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           onClose={() => setLeft(null)}
           actions={
             <>
-              <button className="btn btn-danger" onClick={() => (keepDraft(me.user.id, roomId, blank, new Date()), setLeft(null))}>
+              <button className="btn btn-danger" onClick={letBe}>
                 {t("plan.unsaved.drop")}
               </button>
               <button className="btn btn-primary" onClick={() => takeUp(offer)} autoFocus>

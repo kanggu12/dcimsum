@@ -15,8 +15,9 @@ export default function Plan({ me }: { me: S["Me"] }) {
   // An address whose id is not one (/plan/abc) is a room that is not there, said as the plan
   // says it of a room that is not stored.
   if (!id) return <NoRoom />;
-  // A new room starts a new editor: its view, picks and moves belong to the room.
-  return <Editor key={room} me={me} roomId={id} />;
+  // A new room starts a new editor: its view, picks and moves belong to the room, and what is
+  // drawn to the person, who may change in an open tab by signing in from another one.
+  return <Editor key={`${me.user.id}.${room}`} me={me} roomId={id} />;
 }
 
 function NoRoom() {

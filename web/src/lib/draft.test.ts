@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { S } from "../api/client";
-import { add, blank, change, countOf, drawn, drop, prune, rebase, redo, remove, request, settle, started, step, undo, type Draft, type Item } from "./draft";
+import { add, blank, change, countOf, drawn, drop, rebase, redo, remove, request, settle, started, step, undo, type Draft, type Item } from "./draft";
 
 const rack = (id: number, name: string, x: number, more: object = {}) =>
   ({ id, version: 1, room_id: 1, room_name: "Hall", name, row_label: "A", x_mm: x, y_mm: 0, rotation: 0, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active", used_u: 3, devices: 2, tags: [], power_budget_w: null, ...more }) as unknown as S["Rack"];
@@ -63,8 +63,8 @@ describe("a plan being drawn", () => {
 
   it("drops changes of what someone else deleted", () => {
     const d = change(blank, map(blank), { "rack:1": { x: 1200 }, "rack:2": { x: 1800 } });
-    expect(Object.keys(prune(d, new Set(["rack:2"])).edits)).toEqual(["rack:2"]);
-    expect(prune(d, new Set(["rack:1", "rack:2"]))).toBe(d);
+    expect(Object.keys(settle(d, [racks[1]!], [column]).edits)).toEqual(["rack:2"]);
+    expect(settle(d, racks, [column])).toBe(d);
     expect(Object.keys(drop(d, ["rack:2"]).edits)).toEqual(["rack:1"]);
   });
 

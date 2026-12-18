@@ -179,26 +179,26 @@ export function remove(d: Draft, things: Item[]): Draft {
 // countOf is how many things the draft changes.
 export const countOf = (d: Draft) => Object.keys(d.edits).length + Object.keys(d.added).length + Object.keys(d.gone).length;
 
-// prune drops changes of things that are stored no more: someone else deleted them.
-export function prune(d: Draft, stored: ReadonlySet<string>): Draft {
-  const left = <T>(r: Readonly<Record<string, T>>) => Object.fromEntries(Object.entries(r).filter(([k]) => stored.has(k))) as Record<string, T>;
-  const edits = left(d.edits);
-  const gone = left(d.gone);
-  const same = Object.keys(edits).length === Object.keys(d.edits).length && Object.keys(gone).length === Object.keys(d.gone).length;
-  return same ? d : { ...d, edits, gone };
-}
-
-// settle leaves out of a draft what the plan already has: a save whose answer never came back (the
-// page was closed, the line dropped) was made all the same, and drawing it again would double it.
+// settle leaves out of a draft what the plan already has, and changes of what is there no more: a
+// save whose answer never came back (the page was closed, the line dropped) was made all the
+// same, and so was one from another tab that went on with the same drawing. Drawn again, it would
+// stand there twice. A draft with nothing to leave out is given back as it is.
 export function settle(d: Draft, racks: S["Rack"][], objects: S["RoomObject"][]): Draft {
-  const looks = new Map<string, Look>([...racks.map((r) => [keyFor("rack", r.id), lookOf({ rack: r })] as const), ...objects.map((o) => [keyFor("room_object", o.id), lookOf({ obj: o })] as const)]);
-  const there = (a: Added) =>
-    a.entity === "rack" ? racks.some((r) => alike(lookOf({ rack: r }), lookOf({ rack: a.rack }))) : objects.some((o) => o.kind === a.object.kind && alike(lookOf({ obj: o }), lookOf({ obj: a.object })));
-  return {
-    edits: Object.fromEntries(Object.entries(d.edits).filter(([k, e]) => looks.has(k) && !alike(looks.get(k)!, e.now))),
-    added: Object.fromEntries(Object.entries(d.added).filter(([, a]) => !there(a))),
-    gone: Object.fromEntries(Object.entries(d.gone).filter(([k]) => looks.has(k))),
+  if (!countOf(d)) return d;
+  const text = (kind: string, l: Look) => [kind, ...fields.map((f) => l[f])].join("\n");
+  const now = new Map<string, string>([
+    ...racks.map((r) => [keyFor("rack", r.id), text("rack", lookOf({ rack: r }))] as const),
+    ...objects.map((o) => [keyFor("room_object", o.id), text(o.kind, lookOf({ obj: o }))] as const),
+  ]);
+  const there = new Set(now.values());
+  const kindOf = new Map(objects.map((o) => [keyFor("room_object", o.id), o.kind as string]));
+  const left = <T>(r: Readonly<Record<string, T>>, keeps: (k: string, v: T) => boolean) => Object.fromEntries(Object.entries(r).filter(([k, v]) => keeps(k, v))) as Record<string, T>;
+  const out = {
+    edits: left(d.edits, (k, e) => now.has(k) && now.get(k) !== text(kindOf.get(k) ?? "rack", e.now)),
+    added: left(d.added, (_, a) => !there.has(a.entity === "rack" ? text("rack", lookOf({ rack: a.rack })) : text(a.object.kind, lookOf({ obj: a.object })))),
+    gone: left(d.gone, (k) => now.has(k)),
   };
+  return countOf(out) === countOf(d) ? d : out;
 }
 
 // rebase puts the change of one thing onto a newer version of it: what the draft changed stays

@@ -10,6 +10,17 @@ export function recall(key: string): string | null {
   }
 }
 
+// recalled is the names of what is kept under names that begin this way.
+export function recalled(prefix: string): string[] {
+  try {
+    return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? "")
+      .filter((k) => k.startsWith(`dcimsum.${prefix}`))
+      .map((k) => k.slice("dcimsum.".length));
+  } catch {
+    return [];
+  }
+}
+
 export function keep(key: string, value: string): void {
   try {
     localStorage.setItem(`dcimsum.${key}`, value);
