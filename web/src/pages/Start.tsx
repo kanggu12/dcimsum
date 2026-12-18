@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, api, call, setCsrf, type S } from "../api/client";
+import { savePrefs } from "../api/queries";
 import { useProblemText } from "../components/Bits";
 import { Combo, Field } from "../components/Fields";
 import { Logo } from "../components/Logo";
@@ -133,23 +134,15 @@ function Steps({ at }: { at: (typeof steps)[number] }) {
 
 export function Setup({ state, me }: { state: S["SetupState"]; me: S["Me"] | null }) {
   const outer = useT();
-  const qc = useQueryClient();
   // Before the admin exists nobody is signed in: the language is this page's own, kept in the
   // browser and given to the new admin. After that it is the admin's, saved as the account menu
   // saves it, and the whole app follows.
   const [own, setOwn] = useState<Locale>(outer.locale);
   const locale = me ? outer.locale : own;
-  const choose = async (l: Locale) => {
+  const choose = (l: Locale) => {
     localStorage.setItem("dcimsum.locale", l);
     if (!me) return setOwn(l);
-    const u = me.user;
-    const body = { display_name: u.display_name, locale: l, theme: u.theme };
-    qc.setQueryData(["me"], { ...me, user: { ...u, ...body } });
-    try {
-      await call(api.PUT("/auth/prefs", { body, headers: { "If-Match": `"${u.version}"` } }));
-    } finally {
-      qc.invalidateQueries({ queryKey: ["me"] });
-    }
+    void savePrefs({ locale: l });
   };
   return (
     <I18nProvider locale={locale} tz={outer.tz}>

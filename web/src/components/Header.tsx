@@ -7,8 +7,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { createPortal } from "react-dom";
 import { NavLink, useLocation, useNavigate } from "react-router";
 import { api, call, type S } from "../api/client";
-import { queryClient, useInfo } from "../api/queries";
-import { useT, type Locale } from "../i18n";
+import { queryClient, savePrefs, useInfo } from "../api/queries";
+import { useT } from "../i18n";
 import { useEscape, useToastSlot } from "./Layer";
 import { Logo } from "./Logo";
 
@@ -127,19 +127,8 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
     return () => setSlot(null);
   }, [setSlot]);
 
-  const prefs = async (p: Partial<S["PrefsInputBody"]>) => {
-    const u = me.user;
-    const body = { display_name: u.display_name, locale: (u.locale || "") as "" | Locale, theme: u.theme, ...p };
-    // Shown at once; the server keeps it for the next sign-in.
-    queryClient.setQueryData(["me"], { ...me, user: { ...u, ...body } });
-    if (p.locale) localStorage.setItem("dcimsum.locale", p.locale);
-    if (p.theme !== undefined) localStorage.setItem("dcimsum.theme", p.theme);
-    try {
-      await call(api.PUT("/auth/prefs", { body, headers: { "If-Match": `"${u.version}"` } }));
-    } finally {
-      queryClient.invalidateQueries({ queryKey: ["me"] });
-    }
-  };
+  // Shown at once; the server keeps it for the next sign-in (api/queries.ts).
+  const prefs = (p: Partial<S["PrefsInputBody"]>) => void savePrefs(p);
   const signOut = async () => {
     await call(api.POST("/auth/logout")).catch(() => {});
     // Nobody is signed in first: the app shows the sign-in page, and the pages go with their

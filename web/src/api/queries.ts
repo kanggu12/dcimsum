@@ -1,6 +1,6 @@
 // Shared queries, keyed so that an event about a kind of thing refreshes every view of it.
 import { QueryClient, useQuery } from "@tanstack/react-query";
-import { ApiError, api, call, setCsrf } from "./client";
+import { ApiError, api, call, ifMatch, setCsrf, type S } from "./client";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -44,6 +44,36 @@ export function useMe() {
     },
     staleTime: Infinity,
   });
+}
+
+// savePrefs saves the signed-in person's own language and theme as they are picked: shown at
+// once, kept by the server for the next sign-in. The saves go one after another, each with the
+// version the one before it left and all that has been picked by then: two picks in a row sent
+// the second at a version the first had moved on from, it was refused, and the page went back
+// to the first pick.
+let prefsQueue: Promise<void> = Promise.resolve();
+export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<void> {
+  const me = queryClient.getQueryData<S["Me"] | null>(["me"]);
+  if (!me) return prefsQueue;
+  queryClient.setQueryData<S["Me"]>(["me"], { ...me, user: { ...me.user, ...p } });
+  if (p.locale) localStorage.setItem("dcimsum.locale", p.locale);
+  if (p.theme !== undefined) localStorage.setItem("dcimsum.theme", p.theme);
+  prefsQueue = prefsQueue.then(async () => {
+    const cur = queryClient.getQueryData<S["Me"] | null>(["me"]);
+    if (!cur) return;
+    const u = cur.user;
+    const body = { display_name: u.display_name, locale: (u.locale || "") as S["PrefsInputBody"]["locale"], theme: u.theme as S["PrefsInputBody"]["theme"] };
+    try {
+      const saved = await call(api.PUT("/auth/prefs", { body, headers: ifMatch(u.version) }));
+      // Only the version is taken: a pick made while this save was on its way is shown already,
+      // and is the next save's.
+      queryClient.setQueryData<S["Me"] | null>(["me"], (m) => (m ? { ...m, user: { ...m.user, version: saved.version } } : m));
+    } catch {
+      // Refused or not sent: the page shows what the server keeps.
+      await queryClient.invalidateQueries({ queryKey: ["me"] });
+    }
+  });
+  return prefsQueue;
 }
 
 // Which query keys an event about an entity makes stale, by the first part of the key. A
