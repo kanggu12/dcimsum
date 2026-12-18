@@ -73,8 +73,14 @@ func (s *Store) InterruptJobs(ctx context.Context, tx *sql.Tx) (int64, error) {
 }
 
 // ListJobs lists the newest jobs first.
-func (s *Store) ListJobs(ctx context.Context, q querier, limit int) ([]model.Job, error) {
-	return queryAll[model.Job](ctx, q, selectFrom[model.Job]("jobs")+" ORDER BY id DESC LIMIT "+itoa(pageLimit(limit, 50)))
+func (s *Store) ListJobs(ctx context.Context, q querier, before int64, limit int) ([]model.Job, error) {
+	// Paged by "older than this one", as the audit log is: new jobs come in at the top while
+	// someone reads further down, and an offset would show some twice.
+	where, args := "", []any{}
+	if before > 0 {
+		where, args = " WHERE id < ?", []any{before}
+	}
+	return queryAll[model.Job](ctx, q, selectFrom[model.Job]("jobs")+where+" ORDER BY id DESC LIMIT "+itoa(pageLimit(limit, 50)), args...)
 }
 
 // GetJob is one job.

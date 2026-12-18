@@ -150,11 +150,12 @@ func (s *Server) registerSystem(api huma.API) {
 		})
 
 	type JobsInput struct {
-		Limit int `query:"limit" minimum:"1" maximum:"1000" default:"100"`
+		Limit  int   `query:"limit" minimum:"1" maximum:"1000" default:"100"`
+		Before int64 `query:"before" minimum:"0" doc:"Only jobs with an id below this, for the next page."`
 	}
 	huma.Register(api, op("listJobs", http.MethodGet, "/jobs", viewer, "Long-running work, newest first", "System"),
 		func(ctx context.Context, in *JobsInput) (*List[model.Job], error) {
-			v, err := s.store.ListJobs(ctx, s.store.Read(), in.Limit)
+			v, err := s.store.ListJobs(ctx, s.store.Read(), in.Before, in.Limit)
 			return listOf(s, ctx, v, err)
 		})
 	huma.Register(api, op("getJob", http.MethodGet, "/jobs/{id}", viewer, "One job", "System"),

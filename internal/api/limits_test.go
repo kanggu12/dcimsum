@@ -97,3 +97,36 @@ func TestHistoryListsGiveTheLimitAsked(t *testing.T) {
 		t.Errorf("found the limit of %d lists, want %d", seen, len(historyLists))
 	}
 }
+
+// The list of jobs pages on past its newest, as the audit log does: before an id gives the jobs
+// older than it, so that none is shown twice or skipped while new ones come in at the top.
+func TestJobsPageOn(t *testing.T) {
+	e := newEnv(t)
+	c := e.setup()
+	err := e.st.Write(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec("WITH RECURSIVE i(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM i WHERE n < 250) INSERT INTO jobs (kind, state, created_at) SELECT 'collect', 'done', n FROM i")
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[float64]bool{}
+	before := 0.0
+	for page := 0; page < 4; page++ {
+		items := c.do("GET", fmt.Sprintf("/jobs?limit=100&before=%d", int(before)), nil).want(t, 200).body["items"].([]any)
+		for _, it := range items {
+			id := it.(map[string]any)["id"].(float64)
+			if seen[id] || (before > 0 && id >= before) {
+				t.Fatalf("page %d: job %v again or out of order", page, id)
+			}
+			seen[id] = true
+			before = id
+		}
+		if len(items) < 100 {
+			break
+		}
+	}
+	if len(seen) != 250 {
+		t.Fatalf("paged through %d jobs of 250", len(seen))
+	}
+}

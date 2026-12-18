@@ -8890,6 +8890,18 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "description": "Only jobs with an id below this, for the next page.",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "Only jobs with an id below this, for the next page.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
           }
         ],
         "responses": {

@@ -1,9 +1,9 @@
 // Jobs: long work, such as collecting from many devices, that goes on after the page that
 // started it. The list shows each job's state and progress as events move it on; a job's page
 // shows what was asked, how each device went and what the job said at the end.
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Square } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Pager, useProblemText } from "../components/Bits";
@@ -21,6 +21,9 @@ export default function Jobs({ me }: { me: S["Me"] }) {
   // A job's page starts afresh for each job: a filter or page of runs belongs to the job.
   return id ? <JobPage key={id} id={idOf(id)} me={me} /> : <JobList me={me} />;
 }
+
+// PAGE is how many jobs the list shows at first and adds each time.
+const PAGE = 100;
 
 // took is how long a job ran, or has been running.
 function took(locale: "en" | "ko", j: { started_at: string | null; finished_at: string | null }): string {
@@ -52,9 +55,15 @@ function JobList({ me }: { me: S["Me"] }) {
   const operator = can(me, "operator");
   const [stopping, setStopping] = useState<S["Job"] | null>(null);
   const cancel = useCancel();
-  // The newest jobs; events about jobs fetch the list again, so progress moves without a reload.
-  const jobs = useQuery({ queryKey: ["jobs", { limit: 100 }], queryFn: () => call(api.GET("/jobs", { params: { query: { limit: 100 } } })) });
-  const items = jobs.data?.items ?? [];
+  // The newest jobs, and older ones a page at a time by "older than the last shown", as the audit
+  // log pages; events about jobs fetch the list again, so progress moves without a reload.
+  const jobs = useInfiniteQuery({
+    queryKey: ["jobs", { limit: PAGE }],
+    queryFn: ({ pageParam }) => call(api.GET("/jobs", { params: { query: { limit: PAGE, before: pageParam || undefined } } })),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.items.length === PAGE ? last.items.at(-1)?.id : undefined),
+  });
+  const items = useMemo(() => jobs.data?.pages.flatMap((p) => p.items) ?? [], [jobs.data]);
   const running = items.filter((j) => !jobEnded(j.state)).length;
   return (
     <>
@@ -64,7 +73,7 @@ function JobList({ me }: { me: S["Me"] }) {
           jobs.data &&
           items.length > 0 && (
             <>
-              <span>{items.length >= 100 ? t("jobs.newest", { n: items.length }) : t("jobs.count", { n: items.length })}</span>
+              <span>{jobs.hasNextPage ? t("jobs.newest", { n: items.length }) : t("jobs.count", { n: items.length })}</span>
               {running > 0 && <span>{t("jobs.running", { n: running })}</span>}
             </>
           )
@@ -123,6 +132,13 @@ function JobList({ me }: { me: S["Me"] }) {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+          {jobs.hasNextPage && (
+            <div className="flex justify-center border-t border-line px-3 py-2">
+              <button className="btn" disabled={jobs.isFetchingNextPage} onClick={() => jobs.fetchNextPage()}>
+                {jobs.isFetchingNextPage ? t("loading") : t("jobs.older")}
+              </button>
             </div>
           )}
           {jobs.data && items.length === 0 && (
