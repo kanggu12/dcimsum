@@ -88,7 +88,7 @@ func (rd *reading) readSensors() error {
 	}
 	var list []sensor
 	if rd.links.Sensors.ID != "" {
-		got, err := rd.chassis.Sensors()
+		got, err := safely(rd.chassis.Sensors)
 		if err := rd.soft(err, "reading the sensors", "bmc.sensors"); err != nil {
 			return err
 		}

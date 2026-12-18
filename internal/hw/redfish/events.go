@@ -99,14 +99,14 @@ func (rd *reading) pickLog() (string, error) {
 		}
 	}
 	if rd.system != nil {
-		list, err := rd.system.LogServices()
+		list, err := safely(rd.system.LogServices)
 		if err := rd.soft(err, "reading the system's logs", "bmc.sel"); err != nil {
 			return "", err
 		}
 		consider(list, true)
 	}
 	if rd.manager != nil {
-		list, err := rd.manager.LogServices()
+		list, err := safely(rd.manager.LogServices)
 		if err := rd.soft(err, "reading the BMC's logs", "bmc.sel"); err != nil {
 			return "", err
 		}

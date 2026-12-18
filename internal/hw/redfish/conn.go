@@ -34,7 +34,18 @@ const (
 	// maxBody is the most one reply may hold. A sensors collection of a large server is a
 	// few hundred KiB; anything near this is not a BMC answering.
 	maxBody = 8 << 20
+	// maxObjects is the most JSON objects one reply may hold, and maxAllObjects all the replies
+	// of one read. Read into gofish's types an object can take kilobytes whatever it holds, so
+	// 8 MiB of "{}" took all the memory of the machine. A page of a long log is a few thousand.
+	maxObjects    = 10_000
+	maxAllObjects = 60_000
+	// maxReplies is the most replies one read may take: a large server takes a few hundred, and a
+	// list whose next page never ends would be read until the time is up.
+	maxReplies = 3000
 )
+
+// errTooMuch is for a BMC that answers more than any BMC has to say.
+var errTooMuch = errors.New("the BMC answered more than a BMC has to say; the rest was not read")
 
 // ErrNoService marks a read that found no Redfish service at the address: nothing answered,
 // or what answered is not Redfish. In auto mode the reader tries IPMI after it.
@@ -49,6 +60,7 @@ type conn struct {
 	host string
 	port int
 	hc   *http.Client
+	tr   *http.Transport
 	raw  *rawLog
 	// token and session are the open session's token and URI; empty when using basic auth.
 	token   string
@@ -138,6 +150,7 @@ func newConn(t collect.BMCTarget, log *slog.Logger, wrap func(http.RoundTripper)
 	} else {
 		tr.DialContext = (&net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}).DialContext
 	}
+	c.tr = tr
 	// The raw log keeps what the BMC said, for parsing again later. Below it, nothing leaves
 	// for another place than the BMC.
 	c.raw = &rawLog{next: &proof{ok: &c.proven, next: &sameOrigin{base: c.base, next: tr}}}
@@ -472,8 +485,13 @@ func (c *conn) logout(ctx context.Context) {
 	}
 	// Forget the token whatever the answer: it must not be used after this.
 	c.session, c.token = "", ""
-	c.hc.CloseIdleConnections()
+	c.close()
 }
+
+// close lets go of every connection of the read, now or when it falls idle. The transport is
+// asked itself: the client passes the wish on only to a transport that can do it, and ours is
+// wrapped, so connections stayed open for half a minute, each holding a place on a jump host.
+func (c *conn) close() { c.tr.CloseIdleConnections() }
 
 // rawLog keeps the JSON the BMC sent for GET requests, up to the size a result may hold.
 type rawLog struct {
@@ -482,6 +500,8 @@ type rawLog struct {
 	items []rawItem
 	size  int
 	cut   bool
+	// replies and objects count what the read has taken in, against its limits.
+	replies, objects int
 }
 
 // rawItem is one reply in the raw log.
@@ -502,6 +522,16 @@ func (r *rawLog) RoundTrip(req *http.Request) (*http.Response, error) {
 	resp.Body.Close()
 	if err != nil {
 		return nil, err
+	}
+	// Counted before anything is made of it.
+	n := bytes.Count(data, []byte("{"))
+	r.mu.Lock()
+	r.replies++
+	r.objects += n
+	over := n > maxObjects || r.objects > maxAllObjects || r.replies > maxReplies
+	r.mu.Unlock()
+	if over {
+		return nil, errTooMuch
 	}
 	// Hand the body on unchanged.
 	resp.Body = io.NopCloser(bytes.NewReader(data))

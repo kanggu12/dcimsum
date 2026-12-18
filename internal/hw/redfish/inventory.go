@@ -152,7 +152,7 @@ func (rd *reading) managerFacts() error {
 	}
 	bmc.SetString(f, "bmc.firmware", m.FirmwareVersion)
 	bmc.SetString(f, "bmc.model", m.Model)
-	ifaces, err := m.EthernetInterfaces()
+	ifaces, err := safely(m.EthernetInterfaces)
 	if err := rd.soft(err, "reading the BMC's network ports", "bmc.mac", "bmc.ip"); err != nil {
 		return err
 	}
@@ -264,13 +264,13 @@ func withPrefix(ip string, bits int) string {
 func (rd *reading) psus() error {
 	var rows []map[string]any
 	if rd.chassis != nil && rd.links.PowerSubsystem.ID != "" {
-		ps, err := rd.chassis.PowerSubsystem()
+		ps, err := safely(rd.chassis.PowerSubsystem)
 		if err := rd.soft(err, "reading PowerSubsystem", "bmc.psus"); err != nil {
 			return err
 		}
 		var units []*schemas.PowerSupplyUnit
 		if ps != nil {
-			units, err = ps.PowerSupplies()
+			units, err = safely(ps.PowerSupplies)
 			if err := rd.soft(err, "reading the power supplies", "bmc.psus"); err != nil {
 				return err
 			}
@@ -326,7 +326,7 @@ func (rd *reading) nics() error {
 	if rd.system == nil {
 		return nil
 	}
-	list, err := rd.system.EthernetInterfaces()
+	list, err := safely(rd.system.EthernetInterfaces)
 	if err := rd.soft(err, "reading the network ports", "bmc.nics"); err != nil {
 		return err
 	}
@@ -401,7 +401,7 @@ func (rd *reading) drives() error {
 		}
 	}
 	if len(rows) == 0 {
-		simple, err := rd.system.SimpleStorage()
+		simple, err := safely(rd.system.SimpleStorage)
 		if err := rd.soft(err, "reading the simple storage", "bmc.drives"); err != nil {
 			return err
 		}

@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -44,7 +45,7 @@ func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.BM
 		return nil, err
 	}
 	// Whatever happens, no connection stays open after the read.
-	defer c.hc.CloseIdleConnections()
+	defer c.close()
 	if err := c.probe(ctx); err != nil {
 		return nil, err
 	}
@@ -151,6 +152,18 @@ func (rd *reading) soft(err error, what string, keys ...string) error {
 	return nil
 }
 
+// safely calls one of gofish's readers and turns a panic in it into that reader's error: a list
+// answered with "null" makes it follow a pointer to nothing, and the whole BMC's reading went
+// with it, the parts that had been read well too.
+func safely[T any](read func() (T, error)) (got T, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("the BMC's answer is not in a form that can be read (%v)", r)
+		}
+	}()
+	return read()
+}
+
 // getJSON reads a resource into v, for the resources gofish does not model fully.
 func (rd *reading) getJSON(uri string, v any) error {
 	resp, err := rd.api.Get(uri)
@@ -168,14 +181,14 @@ func (rd *reading) getJSON(uri string, v any) error {
 // state reads what a status read covers: power state, health, sensors, power draw and inlet
 // temperature.
 func (rd *reading) state() error {
-	systems, err := rd.api.Service.Systems()
+	systems, err := safely(rd.api.Service.Systems)
 	if err := rd.soft(err, "reading the systems", "bmc.power_state", "bmc.health"); err != nil {
 		return err
 	}
 	rd.system = pickSystem(systems)
 	if rd.system != nil {
 		// The chassis the system is in holds its sensors.
-		list, err := rd.system.Chassis()
+		list, err := safely(rd.system.Chassis)
 		if err := rd.soft(err, "reading the system's chassis", "bmc.sensors"); err != nil {
 			return err
 		}
