@@ -502,11 +502,22 @@ function Outcome({ result }: { result: Result }) {
   );
 }
 
+// The kinds of field a refused value can be in, by the field's name (the last part of a path
+// such as interfaces[2].address): each has a sentence of its own on the page.
+const addressFields = new Set(["host_ip", "bmc_address", "address", "mgmt_address", "network"]);
+const choiceFields = new Set(["kind", "status", "face", "bay", "bmc_protocol", "bmc_tls", "purpose", "match", "side"]);
+const numberFields = new Set(["position_u", "height_u", "u_height", "ssh_port", "length_m", "priority", "collect_interval_min", "x", "y", "width", "depth"]);
+function fieldKind(field: string): "address" | "choice" | "number" | "text" {
+  const last = field.split(".").pop()!.replace(/\[\d+\]$/, "");
+  return addressFields.has(last) ? "address" : choiceFields.has(last) ? "choice" : numberFields.has(last) ? "number" : "text";
+}
+
 // The page's own words for a problem, by its code; the server's English is kept under it where
-// it carries what the words cannot (which value, what is in the way).
+// it carries what the words cannot (what is in the way). A refused value is said by the kind
+// of its field, with the value itself beside it.
 function useProblemWords() {
   const { t } = useT();
-  return (p: S["ImportProblem"]): { text: string; detail?: string } => {
+  return (p: S["ImportProblem"]): { text: string; detail?: string; value?: string } => {
     const own = (key: string) => (t(key) === key ? "" : t(key));
     switch (p.code) {
       case "required":
@@ -522,12 +533,17 @@ function useProblemWords() {
         const names = p.message.includes(": ") ? p.message.slice(p.message.indexOf(": ") + 2) : "";
         return { text: t("error.in_use"), detail: names || undefined };
       }
+      case "invalid":
+        if (p.field === "name" && !p.value) return { text: t("transfer.problem.no_name") };
+        if (!p.field) return { text: t("error.invalid"), detail: p.message };
+        // A text refused without its value (too long, say) keeps the server's words.
+        return { text: t(`transfer.problem.invalid.${fieldKind(p.field)}`), value: p.value || undefined, detail: p.value ? undefined : p.message };
       default: {
         // A code with no words of its own is still said in the page's language; the server's
         // English goes under it, as for a value that is not right.
         const words = own(`error.${p.code}`);
         if (!words) return { text: t("admin.field.invalid"), detail: p.message };
-        return { text: words, detail: p.code === "invalid" ? p.message : undefined };
+        return { text: words };
       }
     }
   };
@@ -558,6 +574,7 @@ function Problems({ problems }: { problems: S["ImportProblem"][] }) {
                 return (
                   <>
                     <div>{w.text}</div>
+                    {w.value && <div className="mono break-all text-ink-2">{w.value}</div>}
                     {w.detail && <div className="mono text-xs text-ink-3">{w.detail}</div>}
                   </>
                 );
