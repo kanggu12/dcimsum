@@ -66,9 +66,12 @@ export async function run({ page, base, width, ko, shot }) {
     reads++;
     const body = JSON.parse(route.request().postData() || "{}");
     const skip = !!body.skip_problems;
+    // As internal/importer/netbox.go words them: a device with no name, a cable to a circuit,
+    // and a cable to that device, which is left out with it.
     const problems = [
-      { entity: "device", key: "device (no name) (id 51)", field: "name", code: "required", message: "NetBox has no name for this device" },
-      { entity: "cable", key: "cable #12 (id 12)", code: "invalid", message: "one end is a circuit termination, which dcimsum does not keep" },
+      { entity: "netbox", key: "device (id 51)", field: "name", code: "invalid", message: "it has no name, and dcimsum knows devices by name; name it in NetBox (it is a PowerEdge R650 in rack A03, unit 12 at North campus)" },
+      { entity: "netbox", key: "cable WAN-2 (id 12)", field: "a_terminations", code: "invalid", message: "side A is circuit termination CID-4410: Termination A, and dcimsum keeps cables between interfaces, front ports and rear ports of devices" },
+      { entity: "netbox", key: "cable (id 14)", field: "b_terminations", code: "not_found", message: "side B is on device id 51, which is not carried over: it has no name" },
     ];
     route.fulfill({
       status: 200,
@@ -81,7 +84,7 @@ export async function run({ page, base, width, ko, shot }) {
         result: {
           applied: false,
           dry_run: true,
-          counts: { site: { created: 3 }, room: { created: 4 }, rack: { created: 12 }, device: { created: skip ? 63 : 64 }, cable: { created: skip ? 79 : 80 } },
+          counts: { site: { created: 3 }, room: { created: 4 }, rack: { created: 12 }, device: { created: skip ? 63 : 64 }, cable: { created: skip ? 78 : 80 } },
           problems: skip ? [] : problems,
         },
       }),

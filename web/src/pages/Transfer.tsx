@@ -519,6 +519,20 @@ function useProblemWords() {
   const { t } = useT();
   return (p: S["ImportProblem"]): { text: string; detail?: string; value?: string } => {
     const own = (key: string) => (t(key) === key ? "" : t(key));
+    // What NetBox could not give is said in the page's words for its code, and always with the
+    // server's words under it: they name what to put right in NetBox (where a device with no name
+    // is, the other end of a cable, the id of the one with the same name), which the page's words
+    // cannot. Said as a sheet's rows are, a device with no name was a row with no name, and a
+    // cable to a circuit had a value too long.
+    if (p.entity === "netbox") {
+      const text =
+        p.code === "invalid" && p.field === "name"
+          ? t("transfer.problem.no_name_netbox")
+          : p.code === "not_found"
+            ? t("transfer.problem.netbox_gone")
+            : own(`error.${p.code}`) || t("admin.field.invalid");
+      return { text, detail: p.message };
+    }
     switch (p.code) {
       case "required":
         // No name given and none there: the row needs one.
@@ -534,7 +548,9 @@ function useProblemWords() {
         return { text: t("error.in_use"), detail: names || undefined };
       }
       case "invalid":
-        if (p.field === "name" && !p.value) return { text: t("transfer.problem.no_name") };
+        // A name that is not there: a device's name has a word of its own, and a site or a rack
+        // of a file was said to be a row with no device name.
+        if (p.field === "name" && !p.value) return { text: t(p.entity === "device" ? "transfer.problem.no_name" : "transfer.problem.no_name_other") };
         if (!p.field) return { text: t("error.invalid"), detail: p.message };
         // A text refused without its value (too long, say) keeps the server's words.
         return { text: t(`transfer.problem.invalid.${fieldKind(p.field)}`), value: p.value || undefined, detail: p.value ? undefined : p.message };
@@ -549,9 +565,27 @@ function useProblemWords() {
   };
 }
 
+// NetBox things are named by the server kind first, as NetBox names them ("device cn01 (id 5)"):
+// the kind is said in the page's language, the names and ids as they are. Shown as sent, the
+// column of where was in English on a Korean page.
+const netboxKinds = ["IP address", "device", "rack", "cable", "prefix", "site"] as const;
+function useNetboxKey() {
+  const { t } = useT();
+  return (key: string) => {
+    const k = netboxKinds.find((x) => key === x || key.startsWith(x + " "));
+    return k ? t(`transfer.netbox.kind.${k === "IP address" ? "ip" : k}`) + key.slice(k.length) : key;
+  };
+}
+
 function Problems({ problems }: { problems: S["ImportProblem"][] }) {
   const { t } = useT();
   const words = useProblemWords();
+  const netboxKey = useNetboxKey();
+  const fieldWords = (p: S["ImportProblem"]) => {
+    const device = p.entity === "device" || (p.entity === "netbox" && p.key.startsWith("device"));
+    const key = p.field === "name" && !device ? "transfer.field.name_other" : `transfer.field.${p.field}`;
+    return t(key) === key ? p.field : t(key);
+  };
   return (
     <table className="table">
       <thead>
@@ -564,9 +598,10 @@ function Problems({ problems }: { problems: S["ImportProblem"][] }) {
         {problems.map((p, i) => (
           <tr key={i} className="[&>td]:py-1.5 [&>td]:break-words [&>td]:whitespace-normal">
             <td className="align-top">
-              <div>{p.key || t(`transfer.entity.${p.entity}`)}</div>
-              {/* The field, in the page's words when it is one of a sheet's. */}
-              {p.field && <div className="text-xs text-ink-3">{t(`transfer.field.${p.field}`) === `transfer.field.${p.field}` ? p.field : t(`transfer.field.${p.field}`)}</div>}
+              <div>{p.entity === "netbox" ? netboxKey(p.key) : p.key || t(`transfer.entity.${p.entity}`)}</div>
+              {/* The field, in the page's words when it is one of a sheet's. A device's name has
+                  a word of its own; the name of anything else is a name. */}
+              {p.field && <div className="text-xs text-ink-3">{fieldWords(p)}</div>}
             </td>
             <td className="align-top">
               {(() => {
@@ -701,6 +736,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
   const { t } = useT();
   const qc = useQueryClient();
   const problem = useProblemText();
+  const netboxKey = useNetboxKey();
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -836,7 +872,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
                 <tbody>
                   {out.notes.map((n, i) => (
                     <tr key={i} className="[&>td]:py-1.5 [&>td]:break-words [&>td]:whitespace-normal">
-                      <td className="w-[34%] align-top">{n.key}</td>
+                      <td className="w-[34%] align-top">{netboxKey(n.key)}</td>
                       <td className="mono align-top text-xs text-ink-2">{n.message}</td>
                     </tr>
                   ))}

@@ -1,5 +1,6 @@
-// Imports: what was checked is what is imported, and a file over the size limit says so.
-import { sleep } from "./lib.mjs";
+// Imports: what was checked is what is imported, a file over the size limit says so, and the
+// problems found are said in the page's language.
+import { password, sleep } from "./lib.mjs";
 
 export default async function (t) {
   const { api } = t;
@@ -58,6 +59,72 @@ export default async function (t) {
     const leave = page.getByRole("alertdialog").getByRole("button", { name: "Leave" });
     if (await leave.isVisible().catch(() => false)) await leave.click();
     await sheet.waitFor({ state: "hidden" });
+  });
+
+  // Problems on a Korean page: a site with no name is not said to be a row with no device name,
+  // and what NetBox could not give is named in Korean, with the server's words on where it is in
+  // NetBox kept under it. The NetBox answer is made up, in the shape internal/importer/netbox.go
+  // gives it: the page's server has no NetBox to read.
+  await t.step("problems in Korean", async () => {
+    await api.post("/users", { username: "kora", display_name: "", password, role: "admin", locale: "ko" });
+    const { page: p } = await t.open("kora", "/import");
+    const s = p.locator("aside[role=dialog]");
+    await p.getByRole("button", { name: "파일 가져오기" }).click();
+    const file = { format: "dcimsum", version: 1, sites: [{ name: "" }] };
+    await s.locator("input[type=file]").setInputFiles({ name: "nameless.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
+    await s.getByRole("button", { name: "확인", exact: true }).click();
+    const found = s.locator("table").filter({ has: p.locator("th", { hasText: "어디" }) });
+    await found.waitFor();
+    const site = await found.locator("tbody").innerText();
+    await t.check("file: a site with no name is said to have no name", site.includes("이름이 없습니다.") && !site.includes("별명"), `"${site.replace(/\n/g, " | ")}"`);
+    await p.keyboard.press("Escape");
+    await s.waitFor({ state: "hidden" });
+
+    const problems = [
+      { entity: "netbox", key: "device (id 51)", field: "name", code: "invalid", message: "it has no name, and dcimsum knows devices by name; name it in NetBox (it is a PowerEdge R650 in rack A03, unit 12 at North campus)" },
+      { entity: "netbox", key: "cable (id 14)", field: "b_terminations", code: "not_found", message: "side B is on device id 51, which is not carried over: it has no name" },
+      { entity: "netbox", key: "cable WAN-2 (id 12)", field: "a_terminations", code: "invalid", message: "side A is circuit termination CID-4410: Termination A, and dcimsum keeps cables between interfaces, front ports and rear ports of devices" },
+    ];
+    await p.route(/\/api\/v1\/import\/netbox$/, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          netbox_version: "4.7.7",
+          read: { sites: 1, locations: 1, racks: 1, device_roles: 1, device_types: 1, devices: 2, cables: 1, prefixes: 0, ip_addresses: 0 },
+          left_out: [],
+          notes: [{ key: "rack A03 (id 3)", message: "NetBox numbers its units from 0 and dcimsum from 1: unit 0 is unit 1, and every device is -1 lower in the numbering" }],
+          result: { applied: false, dry_run: true, counts: { site: { created: 1 } }, problems },
+        }),
+      }),
+    );
+    await p.getByRole("button", { name: "NetBox 읽기" }).click();
+    await s.getByLabel("주소", { exact: true }).fill("https://netbox.example.net");
+    await s.getByLabel("API 토큰", { exact: true }).fill("nbt_example");
+    await s.getByRole("button", { name: "읽기", exact: true }).click();
+    // The table of problems, under the counts.
+    const table = s.locator("table").filter({ has: p.locator("th", { hasText: "어디" }) });
+    await table.waitFor();
+    const nb = await table.locator("tbody").innerText();
+    await t.check(
+      "netbox: what NetBox could not give is named in Korean, with where it is in NetBox",
+      nb.includes("장비 (id 51)") &&
+        nb.includes("NetBox에서 별명이 비어 있습니다.") &&
+        nb.includes("PowerEdge R650 in rack A03") &&
+        nb.includes("케이블 (id 14)") &&
+        nb.includes("B쪽") &&
+        nb.includes("옮기지 않습니다") &&
+        nb.includes("which is not carried over: it has no name") &&
+        nb.includes("케이블 WAN-2 (id 12)") &&
+        nb.includes("circuit termination CID-4410") &&
+        !/device \(id|cable |_terminations|별명이 없습니다|찾을 수 없습니다|너무 길거나/.test(nb),
+      `"${nb.replace(/\n/g, " | ")}"`,
+    );
+    const changed = s.locator("details", { hasText: "바꿔서 옮기는 것" });
+    await changed.locator("summary").click();
+    const notes = await changed.innerText();
+    await t.check("netbox: a thing carried over with a change is named in Korean", notes.includes("랙 A03 (id 3)") && !notes.includes("rack A03"), `"${notes.replace(/\n/g, " | ")}"`);
+    await p.context().close();
   });
 
   // A file over the limit says it is too large, not that the page is out of date.
