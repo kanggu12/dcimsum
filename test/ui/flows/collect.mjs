@@ -62,6 +62,21 @@ export default async function (t) {
     await page.getByRole("radio", { name: /Start empty/ }).click();
     await page.getByRole("button", { name: "Next" }).click();
     await page.getByRole("radio", { name: "SSH key" }).waitFor();
+
+    // The server's setup is done once the start is chosen; this step is the browser's own. A
+    // read of the server's state after a minute (here, the network coming back) must not take
+    // the app past it.
+    await t.step("collect step over a fresh read", async () => {
+      await page.clock.fastForward("01:05");
+      await page.evaluate(() => {
+        window.dispatchEvent(new Event("offline"));
+        window.dispatchEvent(new Event("online"));
+      });
+      await sleep(1500);
+      const step = await page.getByRole("radio", { name: "SSH key" }).isVisible().catch(() => false);
+      const shell = await page.locator("main h1").count();
+      await t.check("first run: the credential step stays when the server's state is read again", step && shell === 0, `step shown=${step}, app pages=${shell > 0}`);
+    });
   } finally {
     await ctx.close();
   }

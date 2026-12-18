@@ -2,7 +2,7 @@
 // else is on the page until someone is signed in.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useMemo, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { ApiError, api, call, setCsrf, type S } from "../api/client";
 import { savePrefs } from "../api/queries";
 import { useProblemText } from "../components/Bits";
@@ -132,6 +132,27 @@ function Steps({ at }: { at: (typeof steps)[number] }) {
   );
 }
 
+// The step of collection is the browser's own: the server's setup is done once the start is
+// chosen. A mark in the tab's session storage keeps the step until it is saved or skipped; held
+// in the page alone, any new read of the server's state (the network back after a minute, a
+// reload) took the app past the step, and it was gone without a word.
+const COLLECTING = "dcimsum.collect-step";
+const collectWatchers = new Set<() => void>();
+function setCollecting(on: boolean) {
+  if (on) sessionStorage.setItem(COLLECTING, "1");
+  else sessionStorage.removeItem(COLLECTING);
+  for (const f of collectWatchers) f();
+}
+export function useCollecting() {
+  return useSyncExternalStore(
+    (f) => {
+      collectWatchers.add(f);
+      return () => collectWatchers.delete(f);
+    },
+    () => sessionStorage.getItem(COLLECTING) === "1",
+  );
+}
+
 export function Setup({ state, me }: { state: S["SetupState"]; me: S["Me"] | null }) {
   const outer = useT();
   // Before the admin exists nobody is signed in: the language is this page's own, kept in the
@@ -158,9 +179,12 @@ export function Setup({ state, me }: { state: S["SetupState"]; me: S["Me"] | nul
 function SetupCard({ state, me, locale, onLocale }: { state: S["SetupState"]; me: S["Me"] | null; locale: Locale; onLocale: (l: Locale) => void }) {
   const { t } = useT();
   const qc = useQueryClient();
-  const [collect, setCollect] = useState(false);
+  const collect = useCollecting();
   // Reading everything again takes the app past the first run: the server says it is done.
-  const open = () => qc.invalidateQueries();
+  const open = () => {
+    setCollecting(false);
+    qc.invalidateQueries();
+  };
   return (
     <Card
       title={t("setup.title")}
@@ -181,7 +205,7 @@ function SetupCard({ state, me, locale, onLocale }: { state: S["SetupState"]; me
       <Steps at={collect ? "collect" : state.step === "done" ? "start" : state.step} />
       {state.step === "admin" && <AdminStep />}
       {state.step === "install" && me && <InstallStep />}
-      {state.step === "start" && me && !collect && <StartStep example={state.example_available} onEmpty={() => setCollect(true)} />}
+      {state.step === "start" && me && !collect && <StartStep example={state.example_available} onEmpty={() => setCollecting(true)} />}
       {collect && <CollectStep done={open} />}
     </Card>
   );

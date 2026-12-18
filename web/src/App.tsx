@@ -12,7 +12,7 @@ import { I18nProvider, browserLocale, useT, type Locale } from "./i18n";
 import { useLive } from "./lib/live";
 import { storedTheme, useTheme, type Theme } from "./lib/theme";
 import { useInfo, useMe } from "./api/queries";
-import { Login, Setup, useSetup } from "./pages/Start";
+import { Login, Setup, useCollecting, useSetup } from "./pages/Start";
 import { Overview } from "./pages/Overview";
 import { Devices } from "./pages/Devices";
 import type { S } from "./api/client";
@@ -38,6 +38,7 @@ export function App() {
   const me = useMe();
   const setupNeeded = info.data ? !info.data.setup_done : false;
   const setup = useSetup(setupNeeded);
+  const collecting = useCollecting();
   const user = me.data?.user;
   const locale: Locale = (user?.locale as Locale) || browserLocale();
   const theme: Theme = user ? (user.theme as Theme) : storedTheme();
@@ -56,6 +57,9 @@ export function App() {
     body = <Setup state={setup.data} me={me.data} />;
   } else if (!me.data) {
     body = <Login />;
+  } else if (collecting && can(me.data, "admin")) {
+    // The first run's last step, after the server's setup is done (pages/Start.tsx).
+    body = <Setup state={setup.data ?? { step: "done", code_required: false, example_available: false }} me={me.data} />;
   } else {
     body = <RouterProvider router={routerOnce()} />;
   }
