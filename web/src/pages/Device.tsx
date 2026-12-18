@@ -11,6 +11,7 @@ import { DeviceForm, inputOf } from "../components/DeviceForm";
 import { Toggle } from "../components/Fields";
 import { can } from "../components/Header";
 import { Confirm, useToast } from "../components/Layer";
+import { ReachNote } from "../components/Reach";
 import { useWatchJob } from "../components/Watch";
 import { useT } from "../i18n";
 import { BmcTab, HardwareTab } from "./device/FactTabs";
@@ -199,6 +200,10 @@ function DeviceView({ me }: { me: S["Me"] }) {
           )
         }
       />
+
+      {/* A device whose connection waits for an admin says so over the tabs, so that each tab
+          has it: collection sends it nothing until then. */}
+      <ReachNote device={d} admin={can(me, "admin")} />
 
       {/* On a phone the tabs are two rows of three, each row on its own line: in one row they do
           not fit, and a row that scrolls hides tabs without saying so. */}

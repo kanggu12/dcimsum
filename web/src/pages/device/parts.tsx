@@ -198,11 +198,14 @@ export function CollectState({ source, runs, compact }: { source: "ssh" | "bmc" 
       tone = "dot-bad";
       body = run && (
         <>
-          {run.error_detail && <span className="mono block [overflow-wrap:anywhere] text-ink-2">{run.error_detail}</span>}
+          {/* The note over the tabs says a refusal for an unconfirmed connection in words. */}
+          {run.error_detail && cls !== "reach_unconfirmed" && <span className="mono block [overflow-wrap:anywhere] text-ink-2">{run.error_detail}</span>}
           <Since at={run.finished_at} className="text-ink-3" />
         </>
       );
-      actions.push(collectButton);
+      // A run refused because the connection waits for an admin fails the same way until one
+      // confirms it (the note over the tabs says so), so collecting again is not offered.
+      if (cls !== "reach_unconfirmed") actions.push(collectButton);
       if (accessClasses.has(cls)) actions.push(accessLink);
       break;
     default:

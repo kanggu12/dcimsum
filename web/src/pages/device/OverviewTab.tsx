@@ -229,7 +229,9 @@ function Collection() {
           <Since at={at} className="text-ink-3" />
           {source === "bmc" && run && run.source !== "ssh" && <span className="text-ink-3">{run.source === "redfish" ? "Redfish" : "IPMI"}</span>}
         </span>
-        {outcome === "failed" && run?.error_detail && <span className="mono [overflow-wrap:anywhere] text-ink-2">{run.error_detail}</span>}
+        {/* A run refused because the connection waits for an admin says no more than the note
+            over the tabs, in the page's language; the server's English sentence is left out. */}
+        {outcome === "failed" && run?.error_detail && cls !== "reach_unconfirmed" && <span className="mono [overflow-wrap:anywhere] text-ink-2">{run.error_detail}</span>}
       </span>
     );
   };
