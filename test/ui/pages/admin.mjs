@@ -318,6 +318,13 @@ export async function run({ page, base, width, ko, shot }) {
     await page.keyboard.press("Escape");
     // Leaving with the change typed asks first.
     await dialog.getByRole("button", { name: L("Leave", "나가기") }).click();
+    // A long list's combo: the list as wide as its button, the filter a row of the list.
+    await page.goto(base + "/settings/install");
+    await sheet.waitFor();
+    await sheet.getByLabel(L("Time zone", "시간대")).click();
+    await page.getByRole("listbox").waitFor();
+    await shot("settings-timezone");
+    await page.keyboard.press("Escape");
   }
 
   // Your account and your tokens, with a new token shown the one time it can be.

@@ -26,6 +26,7 @@ export default {
     "menu.tokens": "API tokens",
     "menu.password": "Change password",
     "menu.signout": "Sign out",
+    "combo.filter": "Type to narrow the list",
 
     "action.save": "Save",
     "action.saving": "Saving",
@@ -153,6 +154,7 @@ export default {
     "menu.tokens": "API 토큰",
     "menu.password": "비밀번호 바꾸기",
     "menu.signout": "로그아웃",
+    "combo.filter": "글자를 넣어 거르기",
 
     "action.save": "저장",
     "action.saving": "저장 중",

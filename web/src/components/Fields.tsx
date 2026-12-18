@@ -1,5 +1,5 @@
 // Form parts. One look for every field; the browser's own select is not used anywhere.
-import { Check, ChevronDown, X } from "lucide-react";
+import { Check, ChevronDown, Search, X } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../i18n";
@@ -48,6 +48,7 @@ export function Combo<V extends string | number | null>({
   disabled,
   className = "",
   invalid,
+  label,
 }: {
   id?: string;
   value: V;
@@ -57,13 +58,20 @@ export function Combo<V extends string | number | null>({
   disabled?: boolean;
   className?: string;
   invalid?: boolean;
+  // label names a combo that has no field label of its own (one standing alone in a row).
+  label?: string;
 }) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [filter, setFilter] = useState("");
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: 0, top: 0, width: 0, up: false });
+  // The list's width: the button's, so that their sides run in one line. A list whose words need
+  // more is wider by at least 12 px: 1 to 11 px past the button's side reads as two edges that
+  // almost meet.
+  const [width, setWidth] = useState<number | undefined>(undefined);
   const chosen = options.find((o) => o.value === value);
   // A long list (time zones, racks) gets a filter field at its top.
   const searchable = options.length > 12;
@@ -89,7 +97,15 @@ export function Combo<V extends string | number | null>({
     place();
     setActive(Math.max(0, options.findIndex((o) => o.value === value)));
     setFilter("");
+    setWidth(undefined);
   }, [open, options, value, place]);
+
+  // Measured once the list is drawn at its own width (no less than the button's).
+  useLayoutEffect(() => {
+    if (!open || width !== undefined || !list.current || !pos.width) return;
+    const natural = list.current.offsetWidth;
+    setWidth(natural <= pos.width ? pos.width : Math.max(natural, pos.width + 12));
+  }, [open, width, pos.width]);
 
   useEffect(() => {
     if (!open) return;
@@ -156,6 +172,8 @@ export function Combo<V extends string | number | null>({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-invalid={invalid || undefined}
+        aria-label={label}
+        title={label}
         className={`field flex items-center gap-2 text-left ${className}`}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={onKey}
@@ -174,14 +192,20 @@ export function Combo<V extends string | number | null>({
               top: pos.up ? undefined : pos.top,
               bottom: pos.up ? window.innerHeight - pos.top : undefined,
               minWidth: pos.width,
+              width,
               boxShadow: "var(--shadow)",
             }}
           >
+            {/* The filter is a row of the list, with the line under it: a field of its own 6 px
+                inside the list's frame read as a second frame. */}
             {searchable && (
-              <div className="border-b border-line p-1.5">
+              <label className="flex h-9 flex-none items-center gap-2 border-b border-line px-2.5 text-ink-3 focus-within:text-ink-2">
+                <Search size={14} className="flex-none" />
                 <input
                   autoFocus
-                  className="field h-7"
+                  className="h-full min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-ink-3"
+                  placeholder={t("combo.filter")}
+                  aria-label={t("combo.filter")}
                   value={filter}
                   onChange={(e) => {
                     setFilter(e.target.value);
@@ -189,7 +213,7 @@ export function Combo<V extends string | number | null>({
                   }}
                   onKeyDown={onKey}
                 />
-              </div>
+              </label>
             )}
             <div className="min-h-0 flex-1 overflow-y-auto py-1">
             {shown.map((o, i) => (
