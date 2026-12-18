@@ -455,7 +455,9 @@ function ReserveForm({ suggest, cidr, onClose }: { suggest: string; cidr: string
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const start = useMemo<RIn>(() => ({ address: suggest, name: "", description: "", device_id: null }), [suggest]);
+  // The address suggested when the form opened: a refetch that suggests another one (someone
+  // took it) does not make the form look changed.
+  const [start] = useState<RIn>(() => ({ address: suggest, name: "", description: "", device_id: null }));
   const [f, setF] = useState<RIn>(start);
   const set = <K extends keyof RIn>(k: K, v: RIn[K]) => setF((x) => ({ ...x, [k]: v }));
   const state = useSave({
