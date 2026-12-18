@@ -133,9 +133,21 @@ function useFixLink(cls: string, source: "ssh" | "bmc") {
 // admin says no more than the note over the tabs.
 export function Why({ cls, detail, source }: { cls: string; detail?: string | null; source: "ssh" | "bmc" }) {
   const { t } = useT();
-  const fix = useFixLink(cls, source);
+  const { device: d, operator } = useDevice();
+  // A credential given since the try that had none (a rule made after it): the try is told in
+  // the past, with when it is tried again, and no new rule is offered. Said as it was, the
+  // sentence stood beside the panel's line naming the credential that applies, and the rule it
+  // offered lost to the one that already did. The API tells operators which credential applies.
+  const creds = useQuery({
+    queryKey: ["device-credentials", d.id],
+    queryFn: () => call(api.GET("/devices/{id}/credentials", { params: { path: { id: d.id } } })),
+    enabled: operator && cls === "not_configured",
+  });
+  const since = cls === "not_configured" && !!creds.data?.items.some((c) => c.purpose === source && c.name);
+  const link = useFixLink(cls, source);
+  const fix = since ? null : link;
   if (!cls || cls === "reach_unconfirmed") return null;
-  const own = t(`collect.why.${cls}.${source}`);
+  const own = t(since ? `collect.why.not_configured.since.${source}` : `collect.why.${cls}.${source}`);
   const sentence = own !== `collect.why.${cls}.${source}` ? own : t(`collect.why.${cls}`);
   const known = sentence !== `collect.why.${cls}`;
   return (

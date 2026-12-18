@@ -206,7 +206,15 @@ export async function run({ page, base, width, ko, shot }) {
   await shot("job-failed", true);
 
   // Why a device is not collected, in words, with the link to the rule it lacks; the same on a
-  // tab of its own; the rule that link opens; and a device left off the schedule.
+  // tab of its own; the rule that link opens; and a device left off the schedule. The access
+  // pictures left rules that give every device an SSH and a BMC credential, and the page says
+  // when one applies since the collections that had none: cn047 is shown as the server answers
+  // for a device no rule reaches, with no SSH or BMC credential.
+  const noCredCreds = new RegExp(`/api/v1/devices/${at.noCred}/credentials$`);
+  await page.route(noCredCreds, async (r) => {
+    const real = await (await r.fetch()).json();
+    await r.fulfill({ json: { ...real, items: real.items.filter((c) => c.purpose !== "ssh" && c.purpose !== "bmc") } });
+  });
   await go(`/devices/${at.noCred}`, "main table");
   await page.getByText(L("No SSH credential applies", "이 장비에 쓸 SSH 자격증명이 없습니다")).first().waitFor();
   await shot("device-why", true);
@@ -217,6 +225,7 @@ export async function run({ page, base, width, ko, shot }) {
   await page.locator("aside input.mono").first().waitFor();
   await shot("rule-aimed");
   await page.keyboard.press("Escape");
+  await page.unroute(noCredCreds);
   await go(`/devices/${at.off}`, "main table");
   await shot("device-schedule-off");
 

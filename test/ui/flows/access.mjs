@@ -1,0 +1,38 @@
+// A device whose last collection had no credential, and a rule made since that gives it one:
+// the device's page does not offer a rule any more.
+import { DatabaseSync } from "node:sqlite";
+import { device, sleep } from "./lib.mjs";
+
+export default async function (t) {
+  const { api } = t;
+  const cred = await api.post("/credentials", { name: "ops key", kind: "ssh_password", username: "ops", secret: "made-up-password-7", sudo: "none" });
+  const d = await api.post("/devices", device("cn01", { host_ip: "192.0.2.31" }));
+  // The last collection found no credential for it, as the server writes that run.
+  const me = (await api.get("/auth/me")).user;
+  const db = new DatabaseSync(`/w/data/${t.area}/dcimsum.db`);
+  db.exec("PRAGMA busy_timeout = 10000");
+  const now = Date.now();
+  const job = Number(
+    db
+      .prepare("INSERT INTO jobs (kind, state, created_by, actor, created_at, started_at, finished_at, total, done, failed, params, summary) VALUES ('collect', 'done', ?, ?, ?, ?, ?, 1, 1, 1, '{}', '{}')")
+      .run(me.id, me.username, now, now, now + 1000).lastInsertRowid,
+  );
+  db.prepare("INSERT INTO runs (device_id, source, job_id, started_at, finished_at, outcome, error_class, error_detail, sudo_used, duration_ms) VALUES (?, 'ssh', ?, ?, ?, 'failed', 'not_configured', 'no ssh credential applies to this device', 0, 5)").run(d.id, job, now, now + 5);
+  db.close();
+  // Since then a rule of priority 5 gives it the credential.
+  await api.post("/credential-rules", { purpose: "ssh", match: "name_glob", value: "cn0*", credential_id: cred.id, priority: 5 });
+
+  await t.step("device page after a rule was made", async () => {
+    const { page } = await t.open("admin", `/devices/${d.id}`);
+    await page.locator("main h1").first().waitFor();
+    await sleep(1000);
+    const panel = page.locator("section", { has: page.getByRole("heading", { name: "Collection" }) });
+    const offer = await panel.getByRole("link", { name: "Add rule" }).count();
+    const credLine = await panel.innerText();
+    await t.check(
+      "device: with a credential that applies now, the panel offers no rule for the missing one",
+      offer === 0 && credLine.includes("ops key"),
+      `"Add rule" links ${offer}; panel "${credLine.replace(/\n/g, " | ")}"`,
+    );
+  });
+}
