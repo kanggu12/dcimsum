@@ -109,9 +109,9 @@ export async function run({ page, base, ids, width, ko, shot }) {
   if (wide) {
     // Painted by units used.
     await page.getByRole("button", { name: ko ? "장비 상태" : "Device status" }).click();
-    await page.getByRole("option", { name: ko ? "U 채움" : "Units used" }).click();
+    await page.getByRole("option", { name: ko ? "U 사용" : "Units used" }).click();
     await shot("plan-paint-fill");
-    await page.getByRole("button", { name: ko ? "U 채움" : "Units used" }).click();
+    await page.getByRole("button", { name: ko ? "U 사용" : "Units used" }).click();
     await page.getByRole("option", { name: ko ? "장비 상태" : "Device status" }).click();
   }
 

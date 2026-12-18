@@ -122,7 +122,7 @@ function KeyTable({
     <section>
       <h2 className="mb-2.5 flex items-baseline gap-2">
         {title}
-        {list.data && <span className="mono text-xs font-normal text-ink-3">{items.length}</span>}
+        {list.data && <span className="text-xs font-normal text-ink-3">{items.length}</span>}
       </h2>
       {list.error ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />

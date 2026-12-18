@@ -305,7 +305,7 @@ export default function Drift({ me }: { me: S["Me"] }) {
                                   <Link to={`/devices/${id}`} className="font-medium hover:underline">
                                     {items[0]?.device_name}
                                   </Link>
-                                  <span className="tag tag-warn mono">{items.length}</span>
+                                  <span className="tag tag-warn">{items.length}</span>
                                 </span>
                                 {d?.rack_name && (
                                   <span className="inline-flex items-center gap-1.5 text-ink-2">

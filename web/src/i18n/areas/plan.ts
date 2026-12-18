@@ -89,6 +89,8 @@ export default {
 
     "plan.paint": "Paint by",
     "plan.paint.by.health": "Device status",
+    "plan.legend.note.health": "Number under a name: failed devices",
+    "plan.legend.note.drift": "Number under a name: devices that differ",
     "plan.paint.by.role": "Role",
     "plan.paint.by.power": "Power",
     "plan.paint.by.temp": "Inlet temperature",
@@ -275,6 +277,8 @@ export default {
 
     "plan.paint": "색 기준",
     "plan.paint.by.health": "장비 상태",
+    "plan.legend.note.health": "이름 아래 숫자: 고장 장비 수",
+    "plan.legend.note.drift": "이름 아래 숫자: 기록과 다른 장비 수",
     "plan.paint.by.role": "역할",
     "plan.paint.by.power": "전원",
     "plan.paint.by.temp": "흡기 온도",

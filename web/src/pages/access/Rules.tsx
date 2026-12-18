@@ -99,12 +99,12 @@ export function Rules({
                   onKeyDown={admin ? (e) => e.key === "Enter" && setEditing(r) : undefined}
                 >
                   <td className="text-ink-2">{t(`access.purpose.${r.purpose}`)}</td>
-                  <td className="num mono">{order.get(r.id)}</td>
+                  <td className="num">{order.get(r.id)}</td>
                   <td>
                     <Applies rule={r} names={names} />
                   </td>
                   <td className="font-medium">{r.credential_name}</td>
-                  <td className="num mono hidden text-ink-2 sm:table-cell">{r.priority ?? 0}</td>
+                  <td className="num hidden text-ink-2 sm:table-cell">{r.priority ?? 0}</td>
                 </tr>
               ))}
             </tbody>
@@ -270,7 +270,7 @@ function RuleForm({
           )}
         </Field>
         <Field label={t("access.col.priority")} hint={t("access.priority.hint")} className="col-span-2">
-          {(id) => <input id={id} className="field mono w-[120px]" type="number" value={f.priority ?? 0} onChange={(e) => set("priority", Number(e.target.value) || 0)} />}
+          {(id) => <input id={id} className="field w-[120px]" type="number" value={f.priority ?? 0} onChange={(e) => set("priority", Number(e.target.value) || 0)} />}
         </Field>
       </FormSection>
       {deleting && rule && (

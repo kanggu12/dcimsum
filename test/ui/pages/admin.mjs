@@ -219,7 +219,8 @@ export async function run({ page, base, width, ko, shot }) {
     await dialog.getByRole("button", { name: L("Delete", "삭제") }).click();
     await dialog.getByRole("alert").waitFor();
     await shot("access-credential-in-use");
-    await dialog.getByRole("button", { name: L("Cancel", "취소") }).click();
+    // Refused, the dialog has nothing to press again: Cancel reads Close.
+    await dialog.getByRole("button", { name: L("Close", "닫기") }).click();
     await page.keyboard.press("Escape");
   }
   await page.goto(base + "/access/rules");
@@ -296,7 +297,7 @@ export async function run({ page, base, width, ko, shot }) {
     await dialog.getByRole("button", { name: L("Delete", "삭제") }).click();
     await dialog.getByRole("alert").waitFor();
     await shot("users-delete-self");
-    await dialog.getByRole("button", { name: L("Cancel", "취소") }).click();
+    await dialog.getByRole("button", { name: L("Close", "닫기") }).click();
     await page.keyboard.press("Escape");
 
     await page.locator("main table tbody tr", { hasText: "riley" }).click();

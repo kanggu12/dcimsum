@@ -285,7 +285,7 @@ export function Devices({ me }: { me: S["Me"] }) {
           {/* Words and the count only: with an icon too, the search beside it was too narrow
               for its placeholder once a filter was set. */}
           {t("devices.filters")}
-          {chosen > 0 && <span className="mono text-ink-3">{chosen}</span>}
+          {chosen > 0 && <span className="text-ink-3">{chosen}</span>}
         </button>
         {filterBy.map((f) => (
           <div key={f.key} className={`hidden sm:block ${f.width}`}>
@@ -433,7 +433,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                           <span className="text-ink-3">{t("devices.never")}</span>
                         )}
                       </td>
-                      <td className="num">{d.drift_count > 0 && <span className="tag tag-warn mono">{d.drift_count}</span>}</td>
+                      <td className="num">{d.drift_count > 0 && <span className="tag tag-warn">{d.drift_count}</span>}</td>
                     </tr>
                   );
                 })}
@@ -569,7 +569,7 @@ function QuickLook({ device, me, onClose, onOpen }: { device: S["Device"]; me: S
       </dl>
       {d.drift_count > 0 && (
         <Link to={`/devices/${d.id}/hardware`} className="mt-5 flex items-center gap-2 rounded-[var(--r-md)] border border-line px-3 py-2 hover:bg-[var(--hover)]">
-          <span className="tag tag-warn mono">{d.drift_count}</span>
+          <span className="tag tag-warn">{d.drift_count}</span>
           {t("nav.drift")}
         </Link>
       )}

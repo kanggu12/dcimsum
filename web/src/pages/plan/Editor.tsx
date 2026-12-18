@@ -838,7 +838,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               >
                 <Minus size={15} />
               </button>
-              <span className="mono w-11 text-center text-ink-2" title={t("plan.zoom")}>
+              <span className="w-11 text-center text-ink-2" title={t("plan.zoom")}>
                 {in3d ? `${Math.round(100 * cam.zoom)}%` : view && fitted ? `${Math.round((100 * view.s) / fitted.s)}%` : ""}
               </span>
               <button
@@ -914,15 +914,19 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             </div>
             {legendRows.map((r) => (
               <span key={r.key} className="flex items-center gap-1.5 whitespace-nowrap">
+                {/* A plan is hatched here as well as dashed: at this size a dashed edge alone looks
+                    like the solid one of an empty rack. */}
                 <svg width={18} height={12} aria-hidden="true" className="cabinet flex-none">
                   <rect x={0.5} y={0.5} width={17} height={11} style={{ fill: r.fill, stroke: "var(--ink-3)", strokeDasharray: r.dashed ? "3 2" : undefined }} />
+                  {r.dashed && <path d="M2 11 8 1M8 11 14 1M14 11 17.5 5.2" style={{ stroke: "var(--ink-3)", strokeWidth: 1.2 }} />}
                   {r.gauge && <rect x={1} y={5} width={16} height={6} style={{ fill: r.gauge }} />}
-                  <line x1={1} y1={10.5} x2={17} y2={10.5} style={{ stroke: "var(--ink)", strokeWidth: 2 }} />
                 </svg>
                 <span className="text-ink-2">{r.label}</span>
-                <span className="mono text-ink-3">{r.count}</span>
+                <span className="text-ink-3">{r.count}</span>
               </span>
             ))}
+            {/* What the bare number under a rack's name counts; the other notes carry a unit. */}
+            {(paint === "health" || paint === "drift") && <span className="whitespace-nowrap text-ink-3">{t(`plan.legend.note.${paint}`)}</span>}
           </div>
         )}
 

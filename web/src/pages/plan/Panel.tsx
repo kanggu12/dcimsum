@@ -61,7 +61,7 @@ export function SidePanel({
   if (one?.rack) {
     title = (
       <span className="flex items-center gap-2.5">
-        <span className="mono">{one.rack.name}</span>
+        <span className="mono text-[17px]">{one.rack.name}</span>
       </span>
     );
     body = <RackBody rack={one.rack} stats={stats.get(one.rack.id)} devices={devices} editing={editing} operator={operator} onEdit={onEditRack} onDelete={onDelete} />;
@@ -74,7 +74,7 @@ export function SidePanel({
           <dt className="text-ink-3">{t("plan.obj.kind")}</dt>
           <dd>{t(`plan.obj.${o.kind}`)}</dd>
           <dt className="text-ink-3">{t("plan.size")}</dt>
-          <dd className="mono">{t("plan.mm", { w: o.w_mm, d: o.d_mm })}</dd>
+          <dd>{t("plan.mm", { w: o.w_mm, d: o.d_mm })}</dd>
         </dl>
         {editing && (
           <div className="mt-5 flex gap-2">
@@ -150,7 +150,8 @@ export function SidePanel({
         </div>
       )}
       <header className="flex items-start gap-3 px-5 pt-4 pb-3">
-        <h2 className="min-w-0 flex-1 truncate">{title}</h2>
+        {/* What is picked names the panel at a size of its own, over the panel's 13 px rows. */}
+        <h2 className="min-w-0 flex-1 truncate text-[17px] leading-6">{title}</h2>
         {picked.length > 0 && (
           <button className="btn btn-quiet btn-icon -mt-1 -mr-2" onClick={onClose} aria-label={t("action.close")} title={t("action.close")}>
             <X size={16} />
@@ -191,14 +192,14 @@ function RackBody({
   const rows: [string, ReactNode][] = [
     [t("plan.rack.status"), <Status status={rack.status} />],
     [t("plan.rack.row"), rack.row_label ? <span className="mono">{rack.row_label}</span> : null],
-    [t("plan.size"), <span className="mono">{t("plan.rack.size", { w: rack.width_mm, d: rack.depth_mm, u: rack.height_u })}</span>],
-    [t("plan.rack.devices"), <span className="mono">{rack.devices}</span>],
-    [t("plan.rack.failed"), stats && stats.failed > 0 ? <span className="mono text-bad">{stats.failed}</span> : null],
-    [t("plan.rack.drift"), stats && stats.drift > 0 ? <span className="tag tag-warn mono">{stats.drift}</span> : null],
+    [t("plan.size"), <span>{t("plan.rack.size", { w: rack.width_mm, d: rack.depth_mm, u: rack.height_u })}</span>],
+    [t("plan.rack.devices"), <span>{rack.devices}</span>],
+    [t("plan.rack.failed"), stats && stats.failed > 0 ? <span className="text-bad">{stats.failed}</span> : null],
+    [t("plan.rack.drift"), stats && stats.drift > 0 ? <span className="tag tag-warn">{stats.drift}</span> : null],
     [
       t("plan.rack.power"),
       stats?.watts != null ? (
-        <span className="mono">
+        <span>
           {(stats.watts / 1000).toFixed(1)} kW{rack.power_budget_w ? <span className="text-ink-3"> / {(rack.power_budget_w / 1000).toFixed(1)} kW</span> : null}
         </span>
       ) : rack.power_budget_w ? (
@@ -207,7 +208,7 @@ function RackBody({
     ],
     [
       t("plan.rack.inlet"),
-      stats?.inlet != null ? <span className={`mono ${stats.inlet > HOT ? "text-bad" : stats.inlet > WARM ? "text-warn" : ""}`}>{Math.round(stats.inlet)} °C</span> : null,
+      stats?.inlet != null ? <span className={`${stats.inlet > HOT ? "text-bad" : stats.inlet > WARM ? "text-warn" : ""}`}>{Math.round(stats.inlet)} °C</span> : null,
     ],
   ];
   return (
@@ -215,7 +216,7 @@ function RackBody({
       <div className="mb-4">
         <div className="mb-1.5 flex items-baseline justify-between text-ink-2">
           <span>{t("plan.rack.units")}</span>
-          <span className="mono text-ink">
+          <span className="text-ink">
             {rack.used_u} / {rack.height_u} U
           </span>
         </div>

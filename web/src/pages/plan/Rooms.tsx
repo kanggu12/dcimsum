@@ -184,11 +184,11 @@ function RoomCard({ room, racks, floor, onEdit }: { room: S["Room"]; racks: S["R
         <div className="flex flex-col gap-2.5 px-4 pt-3 pb-4">
           <div className="flex items-baseline gap-3">
             <span className="min-w-0 flex-1 truncate font-medium">{room.name}</span>
-            <span className="mono text-ink-3">{t("plan.room.size", { w: metres(room.width_mm), d: metres(room.depth_mm) })}</span>
+            <span className="text-ink-3">{t("plan.room.size", { w: metres(room.width_mm), d: metres(room.depth_mm) })}</span>
           </div>
           <div className="flex items-center gap-3 text-ink-2">
             <span className="flex-1">{t("plan.racks.count", { n: racks.length })}</span>
-            <span className="mono">{total ? `${used} / ${total} U` : ""}</span>
+            <span>{total ? `${used} / ${total} U` : ""}</span>
           </div>
           <div className="track flex h-1.5 w-full" role="img" aria-label={t("plan.units.share", { pct })}>
             <div className={`h-full origin-left [animation:grow_500ms_ease-out] ${pct >= 90 ? "bg-[var(--warn-dot)]" : "bg-[var(--ink-2)]"}`} style={{ width: `${pct}%` }} />
@@ -297,7 +297,7 @@ function FirstRoom({ sites, onMade }: { sites: S["Site"][]; onMade: (room: numbe
         <div className="h-[150px] sm:h-[300px]">
           <Floor room={room} racks={[]} height="100%" />
         </div>
-        <p className="mono text-center text-ink-3">{t("plan.first.tiles", { cols, rows, tile: room.tile_mm })}</p>
+        <p className="text-center text-ink-3">{t("plan.first.tiles", { cols, rows, tile: room.tile_mm })}</p>
       </div>
       <form
         className="flex flex-col gap-4 px-6 py-6"
@@ -335,7 +335,7 @@ function FirstRoom({ sites, onMade }: { sites: S["Site"][]; onMade: (room: numbe
           <Field label={t("plan.room.width")}>
             {(id) => (
               <div className="flex items-center gap-1.5">
-                <input id={id} className="field mono" type="number" min={1} step={0.1} value={w ?? ""} onChange={(e) => setW(e.target.value === "" ? null : Number(e.target.value))} />
+                <input id={id} className="field" type="number" min={1} step={0.1} value={w ?? ""} onChange={(e) => setW(e.target.value === "" ? null : Number(e.target.value))} />
                 <span className="text-ink-3">m</span>
               </div>
             )}
@@ -343,7 +343,7 @@ function FirstRoom({ sites, onMade }: { sites: S["Site"][]; onMade: (room: numbe
           <Field label={t("plan.room.depth")}>
             {(id) => (
               <div className="flex items-center gap-1.5">
-                <input id={id} className="field mono" type="number" min={1} step={0.1} value={d ?? ""} onChange={(e) => setD(e.target.value === "" ? null : Number(e.target.value))} />
+                <input id={id} className="field" type="number" min={1} step={0.1} value={d ?? ""} onChange={(e) => setD(e.target.value === "" ? null : Number(e.target.value))} />
                 <span className="text-ink-3">m</span>
               </div>
             )}
@@ -351,7 +351,7 @@ function FirstRoom({ sites, onMade }: { sites: S["Site"][]; onMade: (room: numbe
           <Field label={t("plan.room.tile")}>
             {(id) => (
               <div className="flex items-center gap-1.5">
-                <input id={id} className="field mono" type="number" min={100} step={10} value={tile ?? ""} onChange={(e) => setTile(e.target.value === "" ? null : Number(e.target.value))} />
+                <input id={id} className="field" type="number" min={100} step={10} value={tile ?? ""} onChange={(e) => setTile(e.target.value === "" ? null : Number(e.target.value))} />
                 <span className="text-ink-3">mm</span>
               </div>
             )}

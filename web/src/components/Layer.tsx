@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { ApiError } from "../api/client";
 import { useT } from "../i18n";
 import { ProblemLine } from "./Bits";
 
@@ -249,6 +250,10 @@ export function Confirm({
   // Spaces at either end are not read on either side: a name stored with one could not be typed
   // to match before, and the button never turned on.
   const ok = !name || typed.trim() === name.trim();
+  // A refusal (the server said no: still in use, the last admin, yourself) leaves nothing to
+  // press again, so the action goes and Cancel reads Close; a lost connection or a busy server
+  // can be tried again.
+  const refused = error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
   // While the change is under way the dialog stays: closing it then left the page to go on as
   // if nothing had been asked, and an answer came back to a page that had moved on.
   const close = () => {
@@ -273,12 +278,14 @@ export function Confirm({
       onClose={close}
       actions={
         <>
-          <button className="btn" onClick={close} disabled={busy}>
-            {t("action.cancel")}
+          <button className="btn" onClick={close} disabled={busy} autoFocus={refused}>
+            {refused ? t("action.close") : t("action.cancel")}
           </button>
-          <button className={`btn btn-primary ${danger ? "btn-danger" : ""}`} disabled={!ok || busy} onClick={go} autoFocus={!name}>
-            {action}
-          </button>
+          {!refused && (
+            <button className={`btn btn-primary ${danger ? "btn-danger" : ""}`} disabled={!ok || busy} onClick={go} autoFocus={!name}>
+              {action}
+            </button>
+          )}
         </>
       }
     >

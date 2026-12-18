@@ -186,7 +186,7 @@ export default function Cables({ me }: { me: S["Me"] }) {
                       <End end={c.b} differs={differs.get(`${c.b.device_id}|${c.b.port}`)} />
                     </td>
                     <td className="hidden text-ink-2 md:table-cell">{t(`cables.kind.${c.kind}`)}</td>
-                    <td className="num mono hidden lg:table-cell">{c.length_m != null ? `${c.length_m} m` : ""}</td>
+                    <td className="num hidden lg:table-cell">{c.length_m != null ? `${c.length_m} m` : ""}</td>
                     <td className="hidden lg:table-cell">{c.color && <Swatch color={c.color} />}</td>
                     <td className="mono hidden max-w-[220px] truncate md:table-cell">{c.label}</td>
                     <td>
@@ -384,7 +384,7 @@ function CableForm({ cable, from, onClose }: { cable?: S["Cable"]; from?: number
             <div className="flex items-center gap-2">
               <input
                 id={id}
-                className="field mono"
+                className="field"
                 type="number"
                 min={0}
                 step="0.1"

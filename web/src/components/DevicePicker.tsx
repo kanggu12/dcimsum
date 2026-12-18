@@ -176,7 +176,7 @@ export function DevicePicker({
                   key={d.id}
                   role="option"
                   aria-selected={d.id === value}
-                  className={`mx-1 flex h-8 cursor-default items-center gap-2 rounded-[var(--r-sm)] px-2 ${i === active ? "bg-[var(--hover)]" : ""}`}
+                  className={`flex h-8 cursor-default items-center gap-2 px-3 ${i === active ? "bg-[var(--hover)]" : ""}`}
                   onMouseEnter={() => setActive(i)}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => pick(i)}

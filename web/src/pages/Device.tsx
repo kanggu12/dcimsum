@@ -245,7 +245,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
               }
             >
               {t(`detail.tab.${x}`)}
-              {x === "overview" && d.drift_count > 0 && <span className="tag tag-warn mono h-[18px] px-1">{d.drift_count}</span>}
+              {x === "overview" && d.drift_count > 0 && <span className="tag tag-warn h-[18px] px-1">{d.drift_count}</span>}
             </NavLink>
           ))}
       </nav>

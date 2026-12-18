@@ -4,7 +4,7 @@
 // flat colour, so it needs no library and no WebGL. Dragging turns it, Shift-dragging moves it,
 // the wheel or two fingers zoom; a rack is picked by clicking it, as on the drawing. Nothing is
 // edited here.
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
 import type { Pos } from "../../lib/floor";
@@ -226,12 +226,6 @@ export function Plan3D({
         const clash = clashes.has(i.key);
         const h = rackHeight(i.rack.height_u) * k;
         const name = i.rack.name;
-        // The name runs across the view, so on a rack turned a quarter it runs along the depth.
-        const quarter = Math.abs(p.rotation % 180) === 90;
-        const along = quarter ? d : w;
-        const across = quarter ? w : d;
-        const fits = along >= name.length * 6.6 + 6 && across >= 14;
-        const note = look?.note && across >= 30 ? look.note : null;
         solids.push(
           <Box
             key={i.key}
@@ -264,17 +258,7 @@ export function Plan3D({
               borderStyle: look?.dashed ? "dashed" : "solid",
               borderColor: look?.dashed ? "var(--ink-3)" : clash ? "var(--bad-dot)" : "rgb(0 0 0 / 0.55)",
             }}
-          >
-            {fits && (
-              <span className="pointer-events-none flex flex-col items-center leading-tight" style={{ transform: upright(p.rotation) }}>
-                <span className="mono" style={{ color: "var(--ink)", fontSize: 11, fontWeight: 500, whiteSpace: "nowrap" }}>
-                  {name}
-                </span>
-                {/* What the paint counts (failed devices, kW, °C, the share used), as on the drawing. */}
-                {note && <span style={{ color: "var(--ink-2)", fontSize: 10, whiteSpace: "nowrap" }}>{note}</span>}
-              </span>
-            )}
-          </Box>,
+          />,
         );
         continue;
       }
@@ -328,14 +312,8 @@ export function Plan3D({
           back={plain ? "color-mix(in oklab, var(--ink) 12%, transparent)" : "color-mix(in oklab, var(--ink) 9%, var(--panel))"}
           side={plain ? "color-mix(in oklab, var(--ink) 18%, transparent)" : "color-mix(in oklab, var(--ink) 14%, var(--panel))"}
           edge={plain ? "color-mix(in oklab, var(--ink) 30%, transparent)" : "var(--line-2)"}
-      topStyle={selected.has(i.key) ? { outline: "2px solid var(--page-accent)", outlineOffset: -2 } : undefined}
-        >
-          {!plain && (Math.abs(p.rotation % 180) === 90 ? d : w) >= label.length * 6.4 + 8 && (Math.abs(p.rotation % 180) === 90 ? w : d) >= 14 && (
-            <span className="pointer-events-none text-[11px] whitespace-nowrap text-ink-2" style={{ transform: upright(p.rotation) }}>
-              {label}
-            </span>
-          )}
-        </Box>,
+          topStyle={selected.has(i.key) ? { outline: "2px solid var(--page-accent)", outlineOffset: -2 } : undefined}
+        />,
       );
     }
     return (
@@ -345,6 +323,61 @@ export function Plan3D({
       </>
     );
   }, [items, posOf, looks, selected, clashes, k, yawStep, cull, t]);
+
+  // The racks' names: laid flat on a top, the perspective squeezed them to 5 or 6 px, so they
+  // stand upright over the view instead, each at the middle of its rack's top as drawn. Where
+  // the tops are is read from the page once the view is still: while it turns, moves, zooms or
+  // glides, the names are hidden, and they come back where the racks have gone.
+  const [still, setStill] = useState(false);
+  const [tags, setTags] = useState<{ key: string; x: number; y: number; name: string; note?: string; tone?: string; picked: boolean; rack: boolean }[]>([]);
+  const settle = useRef(0);
+  useEffect(() => () => window.clearTimeout(settle.current), []);
+  // Any change of the view or of what is in it hides the names until it is still again (a
+  // wheel or a key gives no end: still is when nothing has moved it for a moment); the first
+  // time, until the racks have risen.
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    setStill(false);
+    window.clearTimeout(settle.current);
+    settle.current = window.setTimeout(() => setStill(true), first.current ? 480 : gliding ? 460 : 160);
+    first.current = false;
+  }, [cam, scene, width, height, gliding]);
+  useLayoutEffect(() => {
+    if (!still || !frame.current) return;
+    const at = frame.current.getBoundingClientRect();
+    const byKey = new Map(items.map((i) => [i.key, i]));
+    const found: typeof tags = [];
+    // Racks and the units standing in the room (a unit with no label is named by its kind).
+    for (const face of frame.current.querySelectorAll<HTMLElement>(".p3-pick .p3-top")) {
+      const key = face.closest<HTMLElement>(".p3-pick")?.dataset.key;
+      const i = key ? byKey.get(key) : undefined;
+      if (!i) continue;
+      const r = face.getBoundingClientRect();
+      // A top seen smaller than a few pixels is too far off for a name to belong to it.
+      if (r.width < 10 || r.height < 4) continue;
+      const look = i.rack ? looks.get(i.id) : undefined;
+      const name = i.rack ? i.rack.name : nameOf(i, t);
+      found.push({ key: i.key, x: r.left + r.width / 2 - at.left, y: r.top + r.height / 2 - at.top, name, note: look?.note, tone: look?.noteTone, picked: selected.has(i.key), rack: !!i.rack });
+    }
+    // Where two names would overlap, the nearer rack's (lower on the screen) keeps its own.
+    found.sort((a, b) => b.y - a.y);
+    const kept: typeof tags = [];
+    const box = (g: (typeof tags)[number]) => {
+      const w = g.name.length * (g.rack ? 7 : 6.2) + 10;
+      const h = g.note ? 30 : 18;
+      return { l: g.x - w / 2, r: g.x + w / 2, t: g.y - h / 2, b: g.y + h / 2 };
+    };
+    for (const g of found) {
+      const a = box(g);
+      if (a.r < 0 || a.l > at.width || a.b < top || a.t > at.height - bottom) continue;
+      if (kept.some((k) => {
+        const b = box(k);
+        return a.l < b.r + 2 && b.l < a.r + 2 && a.t < b.b + 2 && b.t < a.b + 2;
+      })) continue;
+      kept.push(g);
+    }
+    setTags(kept);
+  }, [still, items, looks, selected, top, bottom, t]);
 
   const end = (e: React.PointerEvent) => {
     const g = drag.current;
@@ -433,6 +466,22 @@ export function Plan3D({
       >
         {scene}
       </div>
+      {still && (
+        <div className="pointer-events-none absolute inset-0 [animation:fade-in_160ms]" aria-hidden="true">
+          {tags.map((g) => (
+            <span
+              key={g.key}
+              className={`absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-xs px-1.5 py-px leading-4 ${g.picked ? "bg-[var(--straw)] text-[#2a1c0a]" : g.rack ? "lid bg-[var(--panel)]" : "bg-[var(--panel-2)] text-ink-2"}`}
+              style={{ left: g.x, top: g.y }}
+            >
+              {/* A rack's name is an identifier, in mono; a unit's is words. */}
+              <span className={`whitespace-nowrap ${g.rack ? "mono text-[11px] font-medium" : "text-[11px]"}`}>{g.name}</span>
+              {/* What the paint counts (failed devices, kW, °C, the share used), as on the drawing. */}
+              {g.note && <span className={`text-[10px] whitespace-nowrap ${g.picked ? "" : g.tone === "bad" ? "text-bad" : g.tone === "warn" ? "text-warn" : "text-ink-2"}`}>{g.note}</span>}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -46,7 +46,7 @@ export function Use({ used, size, wide }: { used: number; size: number; wide?: b
           />
         )}
       </span>
-      <span className={`mono whitespace-nowrap ${full ? "text-warn" : "text-ink-2"}`}>
+      <span className={`whitespace-nowrap ${full ? "text-warn" : "text-ink-2"}`}>
         {huge ? t("ip.used_of_many", { used }) : `${used} / ${size.toLocaleString("en-US")}`}
       </span>
     </span>
@@ -116,7 +116,7 @@ function PrefixList({ me }: { me: S["Me"] }) {
                       </Link>
                     </td>
                     <td className="hidden max-w-[280px] truncate sm:table-cell">{p.name}</td>
-                    <td className="num mono hidden text-ink-2 md:table-cell">{p.vlan ?? ""}</td>
+                    <td className="num hidden text-ink-2 md:table-cell">{p.vlan ?? ""}</td>
                     <td className="hidden text-ink-2 lg:table-cell">{p.site_name}</td>
                     <td>
                       <Use used={p.used} size={p.size} />
@@ -242,7 +242,7 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
             {p.name && <span className="text-ink">{p.name}</span>}
             {p.vlan != null && (
               <span>
-                {t("ip.col.vlan")} <span className="mono">{p.vlan}</span>
+                {t("ip.col.vlan")} <span>{p.vlan}</span>
               </span>
             )}
             {p.site_name && <span>{p.site_name}</span>}

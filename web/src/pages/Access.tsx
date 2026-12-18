@@ -21,7 +21,7 @@ type Part = (typeof parts)[number];
 
 // Count is a quiet number beside a tab's name.
 function Count({ n }: { n?: number }) {
-  return n ? <span className="mono text-xs text-ink-3">{n}</span> : null;
+  return n ? <span className="text-xs text-ink-3">{n}</span> : null;
 }
 
 export default function Access({ me }: { me: S["Me"] }) {
@@ -97,7 +97,7 @@ export default function Access({ me }: { me: S["Me"] }) {
           {
             to: "/access/keys",
             label: t("access.tab.keys"),
-            badge: changed > 0 ? <span className="tag tag-bad mono">{changed}</span> : <Count n={(hostKeys.data?.items.length ?? 0) + (pins.data?.items.length ?? 0)} />,
+            badge: changed > 0 ? <span className="tag tag-bad">{changed}</span> : <Count n={(hostKeys.data?.items.length ?? 0) + (pins.data?.items.length ?? 0)} />,
           },
         ]}
       />
