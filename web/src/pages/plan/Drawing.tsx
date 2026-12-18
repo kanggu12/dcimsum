@@ -166,6 +166,10 @@ export function Drawing({
                 // The units used, as a level rising from the front edge.
                 <rect x={rx + 1} y={ry + rh - 1 - (rh - 2) * look.gauge} width={Math.max(0, rw - 2)} height={(rh - 2) * look.gauge} style={{ fill: look.gaugeFill, pointerEvents: "none" }} />
               )}
+              {rw >= 12 && rh >= 12 && (
+                // The cabinet's frame inside its outline: a rack seen from above, not a box.
+                <rect x={rx + 2.5} y={ry + 2.5} width={rw - 5} height={Math.max(0, rh - 5 - thick)} style={{ fill: "none", stroke: "color-mix(in oklab, var(--ink) 16%, transparent)", pointerEvents: "none" }} />
+              )}
               {/* The front of the rack, in its own frame before the turn: the bottom edge. */}
               <line x1={rx + 0.5} y1={ry + rh - thick / 2} x2={rx + rw - 0.5} y2={ry + rh - thick / 2} style={{ stroke: "var(--ink)", strokeWidth: thick, pointerEvents: "none" }} />
             </g>

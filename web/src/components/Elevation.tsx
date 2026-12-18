@@ -163,14 +163,21 @@ export function Elevation({
     <div data-drawing className="flex items-start">
       {scale === "left" && scaleCol}
       <div
-        className="relative min-w-0 flex-1 rounded-xs border border-line-2 bg-panel"
-        style={{ boxShadow: "var(--ground)" }}
+        className="relative min-w-0 flex-1 rounded-xs border border-line-2"
+        style={{
+          boxShadow: "var(--ground)",
+          // The frame: two rails of metal, a mounting hole at the middle of each unit.
+          backgroundColor: "var(--rail)",
+          backgroundImage: `radial-gradient(circle at 3px ${uh / 2}px, var(--rail-hole) 1px, transparent 1.6px), radial-gradient(circle at calc(100% - 3px) ${uh / 2}px, var(--rail-hole) 1px, transparent 1.6px)`,
+          backgroundSize: `100% ${uh}px`,
+          backgroundRepeat: "repeat-y",
+        }}
         onPointerLeave={() => setHover(null)}
       >
         {/* The rails: a strip each side, as on a real frame; between them the units. */}
         <div
           ref={rails}
-          className="relative mx-[6px] border-x border-line"
+          className="relative mx-[6px] border-x border-line bg-panel"
           style={{
             height: h,
             // Free units: a faint hatch, with a hairline between units.
@@ -236,7 +243,7 @@ export function Elevation({
                         : t("rack.from_behind", { name: d.name })
                 }
                 className={`absolute flex overflow-hidden rounded-[1px] border ${tone} ${
-                  p.mounted ? "bg-[var(--panel)]" : "bg-[color-mix(in_oklab,var(--panel)_55%,transparent)]"
+                  p.mounted ? "face" : "bg-[color-mix(in_oklab,var(--panel)_55%,transparent)]"
                 } ${compact ? "" : "cursor-grab hover:border-[color-mix(in_oklab,var(--line-2),var(--ink)_30%)] focus-visible:outline-2"} ${
                   moving ? "z-10 cursor-grabbing outline-2 outline-[var(--accent)]" : ""
                 } ${pending?.id === p.id ? "opacity-70" : ""}`}
@@ -245,7 +252,9 @@ export function Elevation({
                   width: `${r.w}%`,
                   top: top + 1,
                   height: r.h - 1,
-                  boxShadow: p.mounted ? "var(--ground)" : undefined,
+                  // A front plate: its ears at both ends, where it is screwed to the rails, and a lit
+                  // top edge.
+                  boxShadow: p.mounted ? `inset ${compact ? 3 : 4}px 0 0 var(--face-ear), inset -${compact ? 3 : 4}px 0 0 var(--face-ear), inset 0 1px 0 var(--face-edge), var(--ground)` : undefined,
                   // Half-hidden: the far end of a device is behind the one mounted on this face.
                 }}
                 onPointerDown={(e) => down(e, p)}

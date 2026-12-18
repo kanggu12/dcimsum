@@ -38,6 +38,12 @@
   --glass-strong: rgb(255 255 255 / 0.86);
   --glass-edge: rgb(255 255 255 / 0.7);
   --panel-edge: rgb(255 255 255 / 0.9);
+  /* A device's front plate and the rack's rails, drawn in a rack. */
+  --face: linear-gradient(to bottom, #fdfdfd, #ededee);
+  --face-ear: #dcdcdf;
+  --face-edge: rgb(255 255 255 / 0.95);
+  --rail: #e4e4e6;
+  --rail-hole: rgb(0 0 0 / 0.28);
   --glass-line: rgb(0 0 0 / 0.08);
   --shadow: 0 1px 0 rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.08);
   --ground: 0 1px 0 rgb(0 0 0 / 0.05);
@@ -87,6 +93,11 @@
   --glass-strong: rgb(30 31 34 / 0.86);
   --glass-edge: rgb(255 255 255 / 0.08);
   --panel-edge: rgb(255 255 255 / 0.035);
+  --face: linear-gradient(to bottom, #2f3135, #26282b);
+  --face-ear: #3a3d42;
+  --face-edge: rgb(255 255 255 / 0.07);
+  --rail: #18191b;
+  --rail-hole: rgb(0 0 0 / 0.7);
   --glass-line: rgb(255 255 255 / 0.08);
   --shadow: 0 1px 0 rgb(0 0 0 / 0.3), 0 10px 30px rgb(0 0 0 / 0.45);
   --ground: 0 1px 0 rgb(0 0 0 / 0.35);
@@ -479,6 +490,11 @@
   .units {
     -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 4px);
     mask-image: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 4px);
+  }
+
+  /* A device's front plate in a rack (Elevation draws its ears). */
+  .face {
+    background: var(--face);
   }
 
   /* A status dot, the device's front-panel LED. */
