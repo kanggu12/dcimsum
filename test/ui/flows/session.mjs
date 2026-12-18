@@ -45,6 +45,42 @@ export default async function (t) {
     await t.check("an open plan fetches the room objects again after a saved move", fetched > 0, `${fetched} fetches`);
   });
 
+  // Many tabs of one person, opened in the background as from a list, share the six connections a
+  // browser has for a server: each loads, and the one looked at keeps up with what changes.
+  await t.step("many tabs", async () => {
+    const { page, ctx } = await t.open("admin", "/devices");
+    await ctx.addInitScript(() => Object.defineProperty(document, "visibilityState", { get: () => (window.shown ? "visible" : "hidden") }));
+    const show = (p, on) => p.evaluate((on) => ((window.shown = on), document.dispatchEvent(new Event("visibilitychange"))), on);
+    await page.locator("main table tbody tr").first().waitFor();
+    const tabs = [];
+    for (let i = 0; i < 8; i++) {
+      const p = await ctx.newPage();
+      tabs.push(p);
+      const ok = await p.goto(`${t.base}/devices`, { timeout: 5000 }).then(
+        () => p.locator("main table tbody tr").first().waitFor({ timeout: 5000 }).then(() => true),
+        () => false,
+      ).catch(() => false);
+      if (!ok) break;
+    }
+    const rows = await tabs.at(-1).locator("main table tbody tr").count().catch(() => 0);
+    await t.check("nine tabs of one browser all load", tabs.length === 8 && rows > 0, `${tabs.length} opened behind the first, ${rows} rows in the last`);
+    if (tabs.length < 8) return;
+    const last = tabs.at(-1);
+    await show(last, true);
+    await sleep(600);
+    await api.post("/devices", device("tab-01"));
+    await t.check("a tab looked at hears of a change", await waitFor(() => last.getByText("tab-01").first().isVisible(), 4000));
+    // Hidden for longer than it goes on listening, it misses a change and makes up for it.
+    await show(last, false);
+    await sleep(5600);
+    await api.post("/devices", device("tab-02"));
+    await sleep(1500);
+    const missed = (await last.getByText("tab-02").count()) === 0;
+    await show(last, true);
+    const caught = await waitFor(() => last.getByText("tab-02").first().isVisible(), 4000);
+    await t.check("a hidden tab stops listening, and catches up when it is looked at again", missed && caught, `${missed} ${caught}`);
+  });
+
   // A new password revokes the person's tokens: the tokens tab shows them revoked.
   await t.step("tokens after a new password", async () => {
     await api.post("/tokens", { name: "script-1", scope: "viewer", expires_days: 30 });

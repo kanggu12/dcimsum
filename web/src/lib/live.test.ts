@@ -11,7 +11,10 @@ class FakeSource {
   constructor() {
     FakeSource.last = this;
   }
-  close() {}
+  closed = false;
+  close() {
+    this.closed = true;
+  }
   send(e: object) {
     this.onmessage?.({ data: JSON.stringify(e) });
   }
@@ -36,6 +39,7 @@ describe("live updates", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date", "performance"] });
     vi.stubGlobal("EventSource", FakeSource);
+    vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible" }));
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -72,6 +76,36 @@ describe("live updates", () => {
     FakeSource.last!.send({ type: "changed", entity: "audit", id: 0 });
     await vi.advanceTimersByTimeAsync(1000);
     expect(audit.fetches - first.audit).toBe(1);
+    stop();
+  });
+
+  it("lets go of its events while the tab is hidden, and fetches all once it is seen again", async () => {
+    const qc = new QueryClient();
+    const racks = watch(qc, ["racks"], 10);
+    const stop = startLive(qc, () => {});
+    const first = FakeSource.last!;
+    first.onopen!();
+    await vi.advanceTimersByTimeAsync(1000);
+    const look = (how: string) => {
+      (document as { visibilityState: string }).visibilityState = how;
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    // A look at another tab and back keeps the connection.
+    look("hidden");
+    await vi.advanceTimersByTimeAsync(2000);
+    look("visible");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(first.closed).toBe(false);
+    const before = racks.fetches;
+    look("hidden");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(first.closed).toBe(true);
+    expect(FakeSource.last).toBe(first);
+    look("visible");
+    expect(FakeSource.last).not.toBe(first);
+    FakeSource.last!.onopen!();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(racks.fetches).toBe(before + 1);
     stop();
   });
 });

@@ -7,6 +7,11 @@
 // second then costs the server a few percent of a core whatever it shows. Fetching everything
 // again every 250 ms made one open drift page take 2.3 cores of the server and 393 MB in 20 s,
 // at 30 changes a second; a large site's collection makes more than that.
+//
+// Only a tab that can be seen listens. Over plain HTTP a browser holds six connections to a
+// server at a time, for all of its tabs, and the events of each tab keep one: with six tabs of
+// the app open, the seventh never loaded and the others could ask nothing more. A tab that is
+// hidden lets go of its own after a moment, and catches up when it is looked at again.
 import { useEffect } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import { affects } from "../api/queries";
@@ -18,6 +23,8 @@ type Event = { type: "changed" | "job" | "resync"; entity?: string; id?: number;
 const MIN_GAP = 1000;
 const COST_TIMES = 20;
 const GATHER = 250;
+// How long a hidden tab goes on listening: long enough to look at another one and come back.
+const LINGER = 5000;
 
 export function useLive(qc: QueryClient, enabled: boolean, onConnection: (up: boolean) => void) {
   useEffect(() => (enabled ? startLive(qc, onConnection) : undefined), [qc, enabled, onConnection]);
@@ -32,6 +39,9 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
   let timerAt = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let wait = 1000;
+  // Whether this tab has stopped listening for being hidden, and the timer until it does.
+  let asleep = false;
+  let nap: ReturnType<typeof setTimeout> | undefined;
   // The query keys to fetch again, by their text.
   const pending = new Map<string, readonly unknown[]>();
   let all = false;
@@ -105,8 +115,9 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
     es = new EventSource("/api/v1/events");
     es.onopen = () => {
       // After a gap, anything may have changed: fetch everything once.
-      if (wait > 1000) {
+      if (wait > 1000 || asleep) {
         all = true;
+        asleep = false;
         schedule();
       }
       wait = 1000;
@@ -147,8 +158,25 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
       wait = Math.min(30_000, wait * 2);
     };
   };
-  connect();
+  const hidden = () => document.visibilityState === "hidden";
+  const seen = () => {
+    clearTimeout(nap);
+    if (hidden()) {
+      nap = setTimeout(() => {
+        asleep = true;
+        es?.close();
+        es = null;
+        clearTimeout(retry);
+      }, LINGER);
+    } else if (asleep && !es) connect();
+  };
+  document.addEventListener("visibilitychange", seen);
+  // A tab opened in the background loads its page, and listens once it is looked at.
+  if (hidden()) asleep = true;
+  else connect();
   return () => {
+    document.removeEventListener("visibilitychange", seen);
+    clearTimeout(nap);
     es?.close();
     unwatch();
     clearTimeout(timer);
