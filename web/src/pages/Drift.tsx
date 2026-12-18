@@ -1,15 +1,19 @@
 // Drift: every place where what people recorded and what collection saw disagree, by device.
 // Each line is the recorded value beside the one found; the filters (kind, room) live in the
-// address bar, so a filtered list can be sent as a link.
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ChevronRight, X } from "lucide-react";
-import { Fragment, useEffect, useMemo } from "react";
+// address bar, so a filtered list can be sent as a link. When what was seen is right (a board
+// swapped, a host renamed), an operator takes it into the record from here: one line, all of a
+// device's, or the lines selected.
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, ChevronRight, X } from "lucide-react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { api, call, type S } from "../api/client";
-import { Empty, ErrorNote, PageHead, Pager, StatusDot } from "../components/Bits";
+import { ApiError, api, call, type S } from "../api/client";
+import { Empty, ErrorNote, PageHead, Pager, StatusDot, useProblemText } from "../components/Bits";
 import { Combo } from "../components/Fields";
+import { can } from "../components/Header";
+import { useToast } from "../components/Layer";
 import { ago, formatTime, useT } from "../i18n";
-import { driftKinds, driftWhat } from "../lib/drift";
+import { driftKinds, driftWhat, takeField } from "../lib/drift";
 import { isData } from "../lib/facts";
 import { pastEnd } from "../lib/route";
 
@@ -17,9 +21,18 @@ type Kind = (typeof driftKinds)[number];
 // Devices a page shows; a device's differences are never split over two pages.
 const PAGE = 40;
 
-export default function Drift(_: { me: S["Me"] }) {
+// A line taken is named by its device and the field of the record it goes into.
+const keyOf = (deviceID: number, field: string) => `${deviceID}:${field}`;
+
+export default function Drift({ me }: { me: S["Me"] }) {
   const ctx = useT();
   const { t } = ctx;
+  const operator = can(me, "operator");
+  const admin = can(me, "admin");
+  const qc = useQueryClient();
+  const toast = useToast();
+  const problem = useProblemText();
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [params, setParams] = useSearchParams();
   const kind = (params.get("kind") ?? "") as Kind | "";
   const room = Number(params.get("room")) || 0;
@@ -79,6 +92,52 @@ export default function Drift(_: { me: S["Me"] }) {
     ...(rooms.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name })),
   ];
   const never = overview.data?.never_collected ?? 0;
+  // Green needs something seen to agree with: before the first collection the page says so.
+  const nothingSeen = overview.data?.collected === 0;
+
+  // A selection is of the lines in sight; another filter or page starts again.
+  useEffect(() => setSelected(new Set()), [params]);
+  const toggle = (keys: string[], on: boolean) =>
+    setSelected((cur) => {
+      const n = new Set(cur);
+      for (const k of keys) {
+        if (on) n.add(k);
+        else n.delete(k);
+      }
+      return n;
+    });
+
+  // take sends the lines named to the server, each device at the version this page has: a
+  // device saved since is refused whole, and the page reads it again.
+  const take = useMutation({
+    mutationFn: (keys: string[]) => {
+      const fields = new Map<number, string[]>();
+      for (const k of keys) {
+        const [id, field] = k.split(":");
+        const list = fields.get(Number(id)) ?? [];
+        list.push(field!);
+        fields.set(Number(id), list);
+      }
+      const items = [...fields].filter(([id]) => byID.has(id)).map(([id, f]) => ({ device_id: id, version: byID.get(id)!.version, fields: f as S["DriftTake"]["fields"] }));
+      return call(api.POST("/drift/accept", { body: { items } }));
+    },
+    onSuccess: (r, keys) => {
+      for (const d of r.items) qc.setQueryData(["device", d.id], d);
+      // An address taken by someone who is not an admin waits for one, as one typed in the form.
+      const waits = !admin && keys.some((k) => k.endsWith(":host_ip")) && r.items.some((d) => d.reach_unconfirmed);
+      toast([t("drift.taken", { n: keys.length }), waits ? t("drift.taken.waits") : ""].filter(Boolean).join(" "), waits ? "warn" : "ok");
+      setSelected(new Set());
+      for (const k of ["drift", "devices", "overview"]) qc.invalidateQueries({ queryKey: [k] });
+    },
+    onError: (e) => {
+      // Something changed under the page: what is shown is read again, and nothing was taken.
+      toast(e instanceof ApiError && e.code === "conflict" ? t("drift.take.gone") : problem(e), "bad");
+      for (const k of ["drift", "devices"]) qc.invalidateQueries({ queryKey: [k] });
+    },
+  });
+  // The lines in sight that can be taken, for the box that selects them all.
+  const takeable = page.flatMap(([id, items]) => items.flatMap((x) => (takeField(x) ? [keyOf(id, takeField(x)!)] : [])));
+  const allSelected = takeable.length > 0 && takeable.every((k) => selected.has(k));
 
   return (
     <>
@@ -118,6 +177,11 @@ export default function Drift(_: { me: S["Me"] }) {
               title={
                 filtered ? (
                   t("drift.none_match")
+                ) : nothingSeen ? (
+                  <span className="inline-flex items-center gap-2.5">
+                    <span className="dot" />
+                    {t("overview.nothing_seen")}
+                  </span>
                 ) : (
                   <span className="flex flex-col items-center gap-1.5">
                     <span className="inline-flex items-center gap-2.5 text-ink">
@@ -132,59 +196,124 @@ export default function Drift(_: { me: S["Me"] }) {
                   </span>
                 )
               }
+              action={
+                !filtered && nothingSeen && operator ? (
+                  <Link to="/access" className="btn">
+                    {t("detail.state.access")}
+                  </Link>
+                ) : undefined
+              }
             />
           ) : (
             <div className="overflow-x-auto">
               <table className="table">
                 <thead>
                   <tr>
+                    {operator && (
+                      <th className="w-[36px] !pr-0">
+                        <input
+                          type="checkbox"
+                          className="check"
+                          ref={(el) => {
+                            if (el) el.indeterminate = selected.size > 0 && !allSelected;
+                          }}
+                          checked={allSelected}
+                          disabled={takeable.length === 0}
+                          onChange={() => setSelected(allSelected ? new Set() : new Set(takeable))}
+                          aria-label={t("drift.select_all")}
+                        />
+                      </th>
+                    )}
                     <th className="hidden w-[28%] sm:table-cell">{t("drift.col.what")}</th>
                     <th>{t("detail.recorded")}</th>
                     <th>{t("detail.seen")}</th>
                     <th className="hidden md:table-cell">{t("drift.col.since")}</th>
+                    {operator && <th className="hidden w-[1%] sm:table-cell" />}
                   </tr>
                 </thead>
                 <tbody>
                   {page.map(([id, items]) => {
                     const d = byID.get(id);
+                    const keys = items.flatMap((x) => (takeField(x) ? [keyOf(id, takeField(x)!)] : []));
+                    const all = keys.length > 0 && keys.every((k) => selected.has(k));
                     return (
                       <Fragment key={id}>
                         <tr className="hover:!bg-transparent">
-                          <td colSpan={4} className="!h-10 border-t-0 bg-panel-2">
-                            <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                              {d && <StatusDot status={d.status} />}
-                              <Link to={`/devices/${id}`} className="font-medium hover:underline">
-                                {items[0]?.device_name}
-                              </Link>
-                              {d?.rack_name && (
-                                <span className="inline-flex items-center gap-1.5 text-ink-2">
-                                  {d.room_name}
-                                  <ChevronRight size={13} className="text-ink-3" />
-                                  <span className="mono">
-                                    {d.rack_name}
-                                    {d.position_u ? ` U${d.position_u}` : ""}
-                                  </span>
-                                </span>
+                          {operator && (
+                            <td className="!h-10 border-t-0 bg-panel-2 !pr-0">
+                              {keys.length > 0 && (
+                                <input
+                                  type="checkbox"
+                                  className="check"
+                                  checked={all}
+                                  ref={(el) => {
+                                    if (el) el.indeterminate = !all && keys.some((k) => selected.has(k));
+                                  }}
+                                  onChange={() => toggle(keys, !all)}
+                                  aria-label={t("drift.select_device", { name: items[0]?.device_name ?? "" })}
+                                />
                               )}
-                              <span className="tag tag-warn mono">{items.length}</span>
+                            </td>
+                          )}
+                          {/* 6 px over and under when the name and the button take two lines (a phone). */}
+                          <td colSpan={5} className="!h-10 border-t-0 bg-panel-2 py-1.5">
+                            <span className="flex items-center gap-3">
+                              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
+                                {d && <StatusDot status={d.status} />}
+                                <Link to={`/devices/${id}`} className="font-medium hover:underline">
+                                  {items[0]?.device_name}
+                                </Link>
+                                {d?.rack_name && (
+                                  <span className="inline-flex items-center gap-1.5 text-ink-2">
+                                    {d.room_name}
+                                    <ChevronRight size={13} className="text-ink-3" />
+                                    <span className="mono">
+                                      {d.rack_name}
+                                      {d.position_u ? ` U${d.position_u}` : ""}
+                                    </span>
+                                  </span>
+                                )}
+                                <span className="tag tag-warn mono">{items.length}</span>
+                              </span>
+                              {/* Every line of the device that can be taken, at once; there only
+                                  when there are two, else the line's own button is the same. */}
+                              {operator && keys.length > 1 && (
+                                <button className="btn btn-sm flex-none" disabled={take.isPending} onClick={() => take.mutate(keys)}>
+                                  {t("drift.take_all")}
+                                </button>
+                              )}
                             </span>
                           </td>
                         </tr>
                         {items.map((x) => {
+                          const field = takeField(x);
+                          const key = field ? keyOf(id, field) : "";
                           const what = (
                             <Link to={`/devices/${id}/${x.kind === "identity" || x.kind === "hostname" ? "hardware" : "network"}`} className="hover:underline">
                               {driftWhat(t, x)}
                             </Link>
                           );
+                          const box = operator && field && (
+                            <input type="checkbox" className="check" checked={selected.has(key)} onChange={() => toggle([key], !selected.has(key))} aria-label={t("drift.select", { what: driftWhat(t, x) })} />
+                          );
+                          const button = operator && field && (
+                            <button className="btn btn-sm" disabled={take.isPending} onClick={() => take.mutate([key])}>
+                              <Check size={13} /> {t("drift.take")}
+                            </button>
+                          );
                           return (
                             <Fragment key={`${x.kind}-${x.field}`}>
-                              {/* On a phone what differs is a line of its own, above the two values. */}
-                              <tr className="sm:hidden">
-                                <td colSpan={2} className="!h-auto !border-b-0 pt-2">
+                              {/* On a phone what differs is a line of its own, above the two
+                                  values, with the box; lines are taken from the bar there, as
+                                  a button on each would leave the values no room. */}
+                              <tr className="sm:hidden" aria-selected={selected.has(key) || undefined}>
+                                {operator && <td className="!h-auto !border-b-0 pt-2 !pr-0 align-top">{box}</td>}
+                                <td colSpan={2} className="!h-auto !border-b-0 pt-2 align-top">
                                   {what}
                                 </td>
                               </tr>
-                              <tr>
+                              <tr aria-selected={selected.has(key) || undefined}>
+                                {operator && <td className="!h-auto py-2 !pr-0 align-top [&>*]:hidden sm:[&>*]:inline-grid">{box}</td>}
                                 <td className="!h-auto hidden py-2 align-top sm:table-cell">{what}</td>
                                 <td className={`!h-auto max-w-[420px] pt-0.5 pb-2 align-top !whitespace-normal break-words sm:pt-2 ${isData(x.recorded) ? "mono" : ""}`}>
                                   {x.recorded || <span className="text-ink-3">{t("drift.nothing_recorded")}</span>}
@@ -195,6 +324,7 @@ export default function Drift(_: { me: S["Me"] }) {
                                 <td className="!h-auto hidden py-2 align-top text-ink-3 md:table-cell" title={formatTime(ctx, x.since, "long")}>
                                   {ago(ctx, x.since)}
                                 </td>
+                                {operator && <td className="!h-auto hidden py-1.5 text-right align-top sm:table-cell">{button}</td>}
                               </tr>
                             </Fragment>
                           );
@@ -211,6 +341,22 @@ export default function Drift(_: { me: S["Me"] }) {
               <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o })} />
             </div>
           )}
+        </div>
+      )}
+
+      {/* With lines selected, taking them is a bar across the foot of the window, as on the
+          list of devices. */}
+      {operator && selected.size > 0 && (
+        <div className="glass-strong fixed inset-x-0 bottom-0 z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
+          <div className="mx-auto flex h-14 max-w-[1680px] items-center gap-2 px-4 lg:px-6">
+            <span className="mr-2 font-medium">{t("drift.selected", { n: selected.size })}</span>
+            <button className="btn" disabled={take.isPending} onClick={() => take.mutate([...selected])}>
+              <Check size={14} /> {t("drift.take")}
+            </button>
+            <button className="btn btn-quiet btn-icon ml-auto" onClick={() => setSelected(new Set())} aria-label={t("action.clear")} title={t("action.clear")}>
+              <X size={15} />
+            </button>
+          </div>
         </div>
       )}
     </>
