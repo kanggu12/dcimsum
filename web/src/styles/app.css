@@ -138,6 +138,14 @@
     font-size: 13px;
     line-height: 20px;
   }
+  /* Korean wraps between words, as it is read: by default a browser breaks it between any two
+     syllables, which splits a word across lines. A word longer than its line still breaks rather
+     than run out of its box; break-word, not anywhere, so that a table column keeps the width of
+     its longest word and scrolls inside its panel as it does in English. */
+  html:lang(ko) {
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
   /* The desk: a faint dot grid that fades downwards, fixed, so frosted layers have something to
      blur and the page is not a flat grey. */
   body::before {
