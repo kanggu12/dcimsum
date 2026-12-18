@@ -4,7 +4,7 @@
 // flat colour, so it needs no library and no WebGL. Dragging turns it, Shift-dragging moves it,
 // the wheel or two fingers zoom; a rack is picked by clicking it, as on the drawing. Nothing is
 // edited here.
-import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
 import type { Pos } from "../../lib/floor";
@@ -159,6 +159,16 @@ export function Plan3D({
   // Fingers on the view: two of them pinch to zoom.
   const touches = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<number | null>(null);
+  // For a moment after the frame's width changes, the floor glides to its new middle.
+  const [gliding, setGliding] = useState(false);
+  const lastWidth = useRef(width);
+  useEffect(() => {
+    if (lastWidth.current === width) return;
+    lastWidth.current = width;
+    setGliding(true);
+    const t = window.setTimeout(() => setGliding(false), 450);
+    return () => window.clearTimeout(t);
+  }, [width]);
 
   const W = room.width_mm;
   const D = room.depth_mm;
@@ -249,7 +259,7 @@ export function Plan3D({
             side="#232428"
             edge={clash ? "var(--bad-dot)" : "rgb(0 0 0 / 0.55)"}
             topStyle={{
-              outline: picked ? "2px solid var(--ink)" : undefined,
+              outline: picked ? "2px solid var(--page-accent)" : undefined,
               outlineOffset: picked ? -2 : undefined,
               borderStyle: look?.dashed ? "dashed" : "solid",
               borderColor: look?.dashed ? "var(--ink-3)" : clash ? "var(--bad-dot)" : "rgb(0 0 0 / 0.55)",
@@ -318,7 +328,7 @@ export function Plan3D({
           back={plain ? "color-mix(in oklab, var(--ink) 12%, transparent)" : "color-mix(in oklab, var(--ink) 9%, var(--panel))"}
           side={plain ? "color-mix(in oklab, var(--ink) 18%, transparent)" : "color-mix(in oklab, var(--ink) 14%, var(--panel))"}
           edge={plain ? "color-mix(in oklab, var(--ink) 30%, transparent)" : "var(--line-2)"}
-      topStyle={selected.has(i.key) ? { outline: "2px solid var(--ink)", outlineOffset: -2 } : undefined}
+      topStyle={selected.has(i.key) ? { outline: "2px solid var(--page-accent)", outlineOffset: -2 } : undefined}
         >
           {!plain && (Math.abs(p.rotation % 180) === 90 ? d : w) >= label.length * 6.4 + 8 && (Math.abs(p.rotation % 180) === 90 ? w : d) >= 14 && (
             <span className="pointer-events-none text-[11px] whitespace-nowrap text-ink-2" style={{ transform: upright(p.rotation) }}>
@@ -401,12 +411,15 @@ export function Plan3D({
       onContextMenu={(e) => e.preventDefault()}
     >
       <style>{css}</style>
-      {/* The floor: the room's slab with its tiles, turned and tipped about its middle. The
+      {/* The floor: the room's slab with its tiles, turned and tipped about its middle. When the
+          frame narrows or widens (the side panel opens or closes) it glides to its new middle;
+          a drag moves it at once. The
           view's middle is a little below the frame's, as the racks rise above the floor. */}
       <div
         style={{
           position: "absolute",
           left: width / 2 + cam.panX - (W * k) / 2,
+          transition: gliding ? "left 420ms var(--glide)" : undefined,
           top: top + room_h / 2 + cam.panY - (D * k) / 2 + room_h * 0.06,
           width: W * k,
           height: D * k,

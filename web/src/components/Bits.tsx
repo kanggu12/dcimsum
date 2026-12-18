@@ -40,7 +40,7 @@ export function PageHead({ title, facts, actions }: { title: ReactNode; facts?: 
         <h1>{title}</h1>
         {facts && <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-ink-2">{facts}</div>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
     </div>
   );
 }
@@ -188,7 +188,8 @@ export function ProblemLine({ error }: { error: unknown }) {
 // capitals, so the top is 5 px less.
 export function Empty({ title, action }: { title: ReactNode; action?: ReactNode }) {
   return (
-    <div className={`arrive flex flex-col items-center gap-3 px-6 pt-[43px] text-center ${action ? "pb-16" : "pb-[59px]"}`}>
+    // The mark's box is its top edge; the words' or the button's foot the bottom: 64 px each.
+    <div className={`arrive flex flex-col items-center gap-3 px-6 pt-16 text-center ${action ? "pb-16" : "pb-[59px]"}`}>
       {/* An empty steamer: nothing in it yet. */}
       <span className="opacity-60">
         <Logo size={40} />
@@ -203,7 +204,7 @@ export function Empty({ title, action }: { title: ReactNode; action?: ReactNode 
 // picture whose parts stand where the numbers put them (the layout checks leave it out).
 export function Bar({ parts, total }: { parts: { value: number; className: string; label: string }[]; total: number }) {
   return (
-    <div data-drawing className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--hover)]">
+    <div data-drawing className="flex h-2 w-full overflow-hidden rounded-xs bg-[var(--hover)]">
       {parts.map((p) =>
         p.value > 0 ? (
           <div

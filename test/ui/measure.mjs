@@ -436,8 +436,11 @@ export function measure() {
     for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
       if (fixedish(p) && !isDrawn(drawnSides(p))) return null;
       const s = cs(p);
-      // A box that hides or scrolls what is past it: the clip check sees the rest.
-      if (s.overflowX !== "visible" || s.overflowY !== "visible") return null;
+      // A box that hides or scrolls what is past it: the clip check sees the rest. A panel that
+      // clips only to keep its round corners (overflow: clip) still has its edge drawn, and what
+      // sticks past it is cut there: a spill all the same.
+      const keeps = (v) => v === "visible" || v === "clip";
+      if (!keeps(s.overflowX) || !keeps(s.overflowY)) return null;
       if (isDrawn(drawnSides(p)) && !control(p) || pane(p)) return p;
       if (s.position === "fixed" || s.position === "absolute") return null;
     }

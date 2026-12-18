@@ -146,4 +146,4 @@ tests and the lab, and where things are in the code.
 
 ## License
 
-MIT. The fonts in the pages, Pretendard and JetBrains Mono, are under the SIL Open Font License 1.1.
+MIT. The fonts in the pages, Pretendard, JetBrains Mono and Unbounded, are under the SIL Open Font License 1.1.

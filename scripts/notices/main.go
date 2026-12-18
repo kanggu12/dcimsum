@@ -269,7 +269,22 @@ func npmPackages() ([]component, error) {
 		}
 		pkgs = append(pkgs, component{name: name, version: e.Version, license: e.License, source: "https://www.npmjs.com/package/" + name, what: bundledTools[name], text: text})
 	}
+	// Fonts kept in the repository rather than taken from npm: a cut of one, each with its
+	// license beside it.
+	for _, v := range vendored {
+		text, err := os.ReadFile(filepath.FromSlash(v.file))
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", v.name, err)
+		}
+		pkgs = append(pkgs, component{name: v.name, version: v.version, license: "OFL-1.1", source: v.source, what: v.what, text: text})
+	}
 	return pkgs, nil
+}
+
+// vendored are the fonts in web/src/styles/fonts: the files there are cut from the font named,
+// and the license file is the one its project publishes.
+var vendored = []struct{ name, version, source, what, file string }{
+	{"Unbounded", "1.701", "https://github.com/googlefonts/unbounded", "font, Latin letters, weights 500 to 800", "web/src/styles/fonts/Unbounded-OFL.txt"},
 }
 
 // npmName is the name of the package at a path of the lock file: what follows its last
@@ -329,8 +344,8 @@ func write(b *bytes.Buffer, mods []component, std component, npm []component) {
 	p("")
 	p("dcimsum's own code is under the MIT License ([LICENSE](../LICENSE)). The dcimsum binary is built from the Go")
 	p("modules and the Go standard library below, and embeds web pages built from the npm packages below, the fonts")
-	p("Pretendard and JetBrains Mono among them. Their licenses follow. `make notices` writes this file from what a")
-	p("release is built from.")
+	p("Pretendard and JetBrains Mono among them, and the font Unbounded. Their licenses follow. `make notices` writes")
+	p("this file from what a release is built from.")
 	p("")
 	p("The recorded answers some tests read are under licenses of their own, kept beside them in the repository")
 	p("(`internal/hw/redfish/testdata`, `internal/importer/testdata/netbox`). They are not part of the binary.")

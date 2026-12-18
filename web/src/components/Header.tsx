@@ -4,7 +4,7 @@
 // it (Layer.tsx), in the room it leaves free.
 import { useIsFetching, useQuery } from "@tanstack/react-query";
 import { Check, ChevronDown, LogOut, Menu, Search, WifiOff } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, useLocation, useNavigate } from "react-router";
 import { api, call, type S } from "../api/client";
@@ -36,9 +36,10 @@ const rank = { viewer: 0, operator: 1, admin: 2 };
 export const can = (me: S["Me"] | null | undefined, role: "viewer" | "operator" | "admin") => !!me && rank[me.role] >= rank[role];
 
 // MenuSheet is a menu of the bar: a card that drops from under its button, as tall as what it
-// holds; on a phone it spans the window but for a margin. A click beside it closes it, with
-// nothing dimmed: a menu is a moment, not a place. It is put at the end of <body>: inside the
-// sticky bar it would be drawn under what floats over the page, whatever its own z-index.
+// holds, 10 px under the bar; on a phone it spans the page's width. The page under it is dimmed a
+// little, so the card's edges do not lie across the edges of the panes as if part of them, and
+// a click there closes it. It is put at the end of <body>: inside the sticky bar it would be
+// drawn under what floats over the page, whatever its own z-index.
 function MenuSheet({
   label,
   button,
@@ -77,9 +78,11 @@ function MenuSheet({
   const toggle = (e?: { currentTarget: EventTarget }) => {
     if (open) return close();
     // Under the button, its right edge at the button's if it would run out of the window.
-    const r = ((e?.currentTarget ?? document.activeElement) as HTMLElement | null)?.getBoundingClientRect();
+    const el = (e?.currentTarget ?? document.activeElement) as HTMLElement | null;
+    const r = el?.getBoundingClientRect();
+    const top = (el?.closest("header")?.getBoundingClientRect().bottom ?? 48) + 10;
     const vw = window.innerWidth;
-    if (r && vw >= 640) setAt({ left: Math.max(8, Math.min(r.left, r.right - width, vw - width - 8)), top: r.bottom + 6 });
+    if (r && vw >= 640) setAt({ left: Math.max(16, Math.min(r.left, r.right - width, vw - width - 16)), top });
     else setAt(null);
     setOpen(true);
   };
@@ -89,7 +92,10 @@ function MenuSheet({
       {open &&
         createPortal(
           <>
-            <div className="fixed inset-0 z-40" onMouseDown={close} />
+            <div
+              className={`fixed inset-x-0 top-12 bottom-0 z-40 bg-[var(--scrim-soft)] ${leaving ? "[animation:fade-out_140ms_ease-in_forwards]" : "[animation:fade-in_200ms]"}`}
+              onMouseDown={close}
+            />
             <div
               ref={sheet}
               role="dialog"
@@ -97,9 +103,9 @@ function MenuSheet({
               // as they do for any sheet.
               aria-modal="true"
               aria-label={label}
-              className="glass-strong fixed z-50 flex max-h-[calc(100dvh-64px)] origin-top flex-col overflow-y-auto rounded-[var(--r-xl)] p-1.5"
+              className="glass-strong fixed z-50 flex max-h-[calc(100dvh-72px)] origin-top flex-col overflow-y-auto rounded-[var(--r-xl)] p-2.5"
               style={{
-                ...(at ? { left: at.left, top: at.top, width } : { left: 8, right: 8, top: 54 }),
+                ...(at ? { left: at.left, top: at.top, width } : { left: 16, right: 16, top: 58 }),
                 animation: leaving ? "pop-out 140ms ease-in forwards" : "menu-in 260ms var(--spring)",
               }}
             >
@@ -118,7 +124,7 @@ function MenuRow({ children, onClick, checked, to, current }: { children: ReactN
   const nav = useNavigate();
   return (
     <button
-      className={`flex h-9 w-full flex-none items-center gap-2.5 rounded-[var(--r-md)] px-3.5 text-left transition-colors duration-150 hover:bg-[var(--hover)] ${current ? "bg-[var(--brand-soft)] font-semibold text-ink hover:bg-[var(--brand-soft)]" : ""}`}
+      className={`flex h-9 w-full flex-none items-center gap-2.5 rounded-[var(--r-md)] px-3.5 text-left pointer-coarse:h-11 transition-colors duration-150 hover:bg-[var(--hover)] ${current ? "bg-[var(--brand-soft)] font-semibold text-ink hover:bg-[var(--brand-soft)]" : ""}`}
       aria-current={current ? "page" : undefined}
       onClick={() => {
         onClick?.();
@@ -134,25 +140,31 @@ function MenuRow({ children, onClick, checked, to, current }: { children: ReactN
 const MenuTitle = ({ children }: { children: ReactNode }) => <div className="px-3.5 pt-2.5 pb-1 text-xs text-ink-3">{children}</div>;
 const MenuLine = () => <div className="mx-2 my-1.5 flex-none border-t border-line" />;
 
-// The pill under the current page of the menu: it slides from page to page.
-function NavPill({ nav, pathname }: { nav: RefObject<HTMLElement | null>; pathname: string }) {
+// The lit stretch of the bar over the current page of the menu: a wash of straw from the bar's
+// top to its foot, with a straw line on the foot over the bar's own edge. It slides from page to
+// page. It finds the menu as its own parent: the menu's ref is not set yet when this first
+// measures.
+function NavPill({ pathname }: { pathname: string }) {
+  const pill = useRef<HTMLSpanElement>(null);
   const [box, setBox] = useState<{ left: number; width: number; moved: boolean } | null>(null);
   useLayoutEffect(() => {
+    const nav = pill.current?.parentElement;
+    if (!nav) return;
     const measure = (moved: boolean) => {
-      const a = nav.current?.querySelector<HTMLElement>('a[aria-current="page"]');
+      const a = nav.querySelector<HTMLElement>('a[aria-current="page"]');
       setBox((b) => (a ? { left: a.offsetLeft, width: a.offsetWidth, moved: moved && !!b } : null));
     };
     measure(true);
     const ro = new ResizeObserver(() => measure(false));
-    if (nav.current) ro.observe(nav.current);
+    ro.observe(nav);
     return () => ro.disconnect();
-  }, [nav, pathname]);
-  if (!box) return null;
+  }, [pathname]);
   return (
     <span
+      ref={pill}
       aria-hidden="true"
-      className="pointer-events-none absolute top-1/2 h-8 -translate-y-1/2 rounded-full bg-[var(--brand-soft)]"
-      style={{ left: box.left, width: box.width, transition: box.moved ? "left 420ms var(--glide), width 420ms var(--glide)" : "none" }}
+      className="pointer-events-none absolute top-0 -bottom-px border-b-2 border-[var(--straw)] bg-[var(--brand-soft)]"
+      style={box ? { left: box.left, width: box.width, transition: box.moved ? "left 420ms var(--glide), width 420ms var(--glide)" : "none" } : { display: "none" }}
     />
   );
 }
@@ -195,12 +207,12 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
     queryClient.removeQueries({ predicate: (q) => !["me", "info", "setup"].includes(String(q.queryKey[0])) });
   };
 
-  // A page of the menu is a pill; the current one has the straw pill under it (NavPill).
+  // A page of the menu, as tall as the bar, so its wash under the pointer meets the bar's edges;
+  // the current one in the straw, with the straw line under it (NavPill).
   const link = ({ isActive }: { isActive: boolean }) =>
-    `relative z-[1] flex h-8 items-center rounded-full px-3 transition-colors duration-150 ${isActive ? "font-semibold text-ink" : "text-ink-2 hover:bg-[var(--hover)] hover:text-ink"}`;
-  // A button of the bar is a pill, lit under the pointer and while its menu is open.
-  const barButton = (open: boolean) => `flex h-9 flex-none items-center rounded-full transition-colors duration-150 hover:bg-[var(--hover)] ${open ? "bg-[var(--hover)] text-ink" : ""}`;
-  const navRef = useRef<HTMLElement>(null);
+    `relative flex h-12 items-center px-3 transition-colors duration-150 ${isActive ? "font-semibold text-[var(--brand-ink)]" : "text-ink-2 hover:bg-[var(--hover)] hover:text-ink"}`;
+  // A button of the bar is as tall as the bar: its wash, when lit, meets the bar's edges.
+  const barButton = (open: boolean) => `flex h-12 flex-none items-center transition-colors duration-150 hover:bg-[var(--hover)] ${open ? "bg-[var(--hover)] text-ink" : ""}`;
   const fetching = useIsFetching() > 0;
   const pages = (list: Item[], close: () => void) =>
     list.map((i) => (
@@ -210,7 +222,8 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
     ));
 
   return (
-    <header ref={bar} className="glass sticky top-0 z-30 h-12 border-x-0 border-t-0" style={{ boxShadow: "none" }}>
+    // The lid: graphite in either theme (app.css, .lid).
+    <header ref={bar} className="glass lid sticky top-0 z-30 h-12 border-x-0 border-t-0" style={{ boxShadow: "none" }}>
       <div className="fetching" data-on={fetching} aria-hidden="true" />
       {/* 12 px between the parts below a wide screen: at 20 a phone cut the installation's
           name to a few letters with room to spare at the right. */}
@@ -222,8 +235,8 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
           <span className="mono text-xs text-ink-3">{info?.version}</span>
         </NavLink>
 
-        <nav ref={navRef} className="relative hidden items-center gap-0.5 xl:flex" data-toast-hide="wide">
-          <NavPill nav={navRef} pathname={pathname} />
+        <nav className="relative hidden h-12 items-center xl:flex" data-toast-hide="wide">
+          <NavPill pathname={pathname} />
           {main.map((i) => (
             <NavLink key={i.to} to={i.to} end={i.to === "/"} className={link}>
               {t(i.key)}
@@ -233,7 +246,7 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
             <MenuSheet
               label={t("nav.more")}
               button={(open, toggle) => (
-                <button className={`flex h-8 items-center gap-1 rounded-full px-3 transition-colors duration-150 hover:bg-[var(--hover)] ${open ? "bg-[var(--hover)] text-ink" : "text-ink-2 hover:text-ink"}`} onClick={toggle} aria-expanded={open}>
+                <button className={`flex h-12 items-center gap-1 px-3 transition-colors duration-150 hover:bg-[var(--hover)] ${open ? "bg-[var(--hover)] text-ink" : "text-ink-2 hover:text-ink"}`} onClick={toggle} aria-expanded={open}>
                   {t("nav.more")} <ChevronDown size={14} />
                 </button>
               )}
@@ -251,7 +264,7 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
           <MenuSheet
             label={t("nav.more")}
             button={(open, toggle) => (
-              <button className={`${barButton(open)} w-9 justify-center`} onClick={toggle} aria-expanded={open} aria-label={t("nav.more")}>
+              <button className={`${barButton(open)} w-10 justify-center`} onClick={toggle} aria-expanded={open} aria-label={t("nav.more")}>
                 <Menu size={16} />
               </button>
             )}
@@ -273,20 +286,22 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
         )}
 
         {/* Search is words and an icon in the bar, as everything in it is. */}
-        <button className={`${barButton(false)} hidden gap-2 border border-line px-3 text-ink-3 hover:text-ink md:flex`} onClick={onSearch} aria-label={t("nav.search")} data-toast-hide="wide">
+        <button className={`${barButton(false)} hidden gap-2 px-3 text-ink-3 hover:text-ink md:flex`} onClick={onSearch} aria-label={t("nav.search")} data-toast-hide="wide">
           <Search size={14} />
           <span>{t("nav.search")}</span>
           <kbd>/</kbd>
         </button>
-        <button className={`${barButton(false)} w-9 justify-center md:hidden`} onClick={onSearch} aria-label={t("nav.search")} data-toast-hide="wide">
+        <button className={`${barButton(false)} w-10 justify-center md:hidden`} onClick={onSearch} aria-label={t("nav.search")} data-toast-hide="wide">
           <Search size={16} />
         </button>
 
-        <div ref={last} className="-mr-1.5 flex-none">
+        {/* The account button's wash runs to the end of the bar's row, so its edge is the
+            bar's own: 8 px short of it would read as a second edge beside the first. */}
+        <div ref={last} className="-mr-4 flex-none lg:-mr-6">
           <MenuSheet
             label={t("menu.account")}
             button={(open, toggle) => (
-              <button className={`${barButton(open)} gap-2 pr-1.5 pl-1.5 lg:pr-3`} onClick={toggle} aria-expanded={open} aria-label={t("menu.account")}>
+              <button className={`${barButton(open)} gap-2 px-4 lg:px-6`} onClick={toggle} aria-expanded={open} aria-label={t("menu.account")}>
                 <span className="grid h-7 w-7 place-items-center rounded-full bg-[var(--brand-soft)] text-xs font-bold text-[var(--brand-ink)]">
                   {(me.user.display_name || me.user.username).slice(0, 1).toUpperCase()}
                 </span>

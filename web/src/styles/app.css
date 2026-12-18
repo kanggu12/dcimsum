@@ -1,17 +1,29 @@
-/* dcimsum's look: soft and friendly, like the steamer basket in its mark. Surfaces are flat, one
-   neutral colour each, with round corners that grow with the size of what they round: a tag or
-   a button is a pill, a field 10px, a panel 16px, a dialog 20px. No gradients, bevels or deep
-   shadows: a panel has a hairline edge and a faint short shadow, and only what floats (the bar,
-   menus, sheets, toasts) is frosted glass. Colour means something: a status, a measure, a
-   painted rack, the page you are on. The main action is ink. The brand is the steamer's straw:
-   the mark, the name and the pill of the current page. Motion is soft and a little springy, and
-   only answers a change: a press gives, a sheet glides in, a dialog pops, a check bounces, the
-   bar's pill slides to the page; nothing moves for its own sake. */
+/* dcimsum's look: a dim sum steamer in a server room. The bar across the top is the steamer's
+   lid, graphite like the racks, in both themes; under it the desk is light (or dark) and quiet.
+   The steamer's straw is the one colour of the brand, and it marks what you act on: the main
+   button, what is picked, the focus, the page you are on. Titles and big figures are set in
+   Unbounded, the name's round, wide face. Surfaces are flat, one neutral colour each, with 2px
+   corners; only what is round by nature is round (a switch, a status light, the account's
+   initial, the mark). No gradients, bevels or deep shadows: a panel has a hairline edge and a
+   faint short shadow, and only what floats (the bar, menus, sheets, toasts) is frosted glass.
+   Other colour means a status, a measure or a painted rack; a warning is orange, apart from the
+   straw. Motion is soft and a little springy, and only answers a change: a press gives, a sheet
+   glides in, a dialog pops, a check bounces, the mark under the current page slides to it;
+   nothing moves for its own sake. */
 @import "tailwindcss";
 @import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 @import "@fontsource/jetbrains-mono/400.css";
 @import "@fontsource/jetbrains-mono/400-italic.css";
 @import "@fontsource/jetbrains-mono/500.css";
+
+/* Unbounded (SIL OFL 1.1, fonts/Unbounded-OFL.txt), Latin only and weights 500 to 800: the
+   titles' and big figures' face. Korean falls back to Pretendard. */
+@font-face {
+  font-family: "Unbounded";
+  src: url("./fonts/unbounded-latin.woff2") format("woff2");
+  font-weight: 500 800;
+  font-display: swap;
+}
 
 /* The theme follows the system unless the user chose one; data-theme on <html> says which. */
 :root {
@@ -31,36 +43,37 @@
   --track: #ececee;
   --hover: rgb(16 16 20 / 0.045);
   --press: rgb(16 16 20 / 0.08);
-  /* Round corners, by the size of what they round. */
-  --r-sm: 8px;
-  --r-field: 10px;
-  --r-md: 12px;
-  --r-lg: 16px;
-  --r-xl: 20px;
+  /* Corners: 2px everywhere; named by use, so one can change without the others. */
+  --r-sm: 2px;
+  --r-field: 2px;
+  --r-md: 2px;
+  --r-lg: 2px;
+  --r-xl: 2px;
   /* Motion: spring overshoots a little and settles, for what gives and comes back (a press, a
      pop); glide eases out long, for what travels (a sheet, the bar's pill). */
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --glide: cubic-bezier(0.22, 1, 0.36, 1);
-  /* The main action is ink, its text white. */
-  --primary: #18181b;
-  --on-primary: #ffffff;
-  --primary-hover: #000000;
-  /* What is picked, where one is and what has the focus: ink too, never a brand tint. */
-  --accent: #18181b;
-  --accent-soft: rgb(16 16 20 / 0.06);
+  /* The main action is the steamer's straw, its words dark brown. */
+  --primary: #d9a55a;
+  --on-primary: #2a1c0a;
+  --primary-hover: #cd9649;
+  /* What is picked and what has the focus: the straw, dark enough to read on white, and a
+     faint wash of it. */
+  --accent: #a86f27;
+  --accent-soft: rgb(217 165 90 / 0.16);
+  --focus: #b07a33;
   /* The page's accent, kept for what is drawn inside a cabinet but marks it on the page (a
      picked rack on the plan). */
-  --page-accent: #18181b;
-  /* The mark's steamer: straw, its rims and slats, the same in both themes; its steam a grey that
-     reads on the bar. brand-ink is the straw dark enough for the name and the current page's
-     mark under the menu, against white. The brand stays there: nothing else takes its colour. */
+  --page-accent: #a86f27;
+  /* The mark's steamer: straw, its rims and slats, the same in both themes. brand-ink is the
+     straw dark enough for words against white. */
   --straw: #d9a55a;
   --straw-rim: #b07a33;
   --straw-line: #c48f45;
   --brand-ink: #a86f27;
-  /* The current page's pill in the bar: the straw, faint. */
+  /* The straw, faint: the current page in the bar, the account's initial. */
   --brand-soft: rgb(217 165 90 / 0.2);
-  --ring: rgb(16 16 20 / 0.14);
+  --ring: rgb(217 165 90 / 0.32);
   --glass: rgb(255 255 255 / 0.68);
   --glass-strong: rgb(255 255 255 / 0.88);
   /* A note in the bar shows the page through it, blurred: it is there for a moment, not to read
@@ -75,11 +88,14 @@
   --shadow: 0 2px 6px -2px rgb(16 16 20 / 0.06), 0 10px 24px -10px rgb(16 16 20 / 0.14);
   --ground: 0 1px 0 rgb(16 16 20 / 0.05);
   --scrim: rgb(16 16 20 / 0.34);
+  /* Under a menu: lighter than a dialog's, enough that the page reads as behind it. */
+  --scrim-soft: rgb(16 16 20 / 0.3);
   /* Status, weighed the same in OKLCH: text tones and dot/bar tones. */
   --ok: oklch(0.52 0.14 150);
   --ok-dot: oklch(0.64 0.17 150);
-  --warn: oklch(0.53 0.13 70);
-  --warn-dot: oklch(0.72 0.16 66);
+  /* Orange, not amber: the straw is the brand's, and a warning must not look like it. */
+  --warn: oklch(0.55 0.16 45);
+  --warn-dot: oklch(0.7 0.18 47);
   --bad: oklch(0.52 0.18 27);
   --bad-dot: oklch(0.6 0.21 25);
   /* A red deep enough for white words on it: the main button of a deletion. */
@@ -110,15 +126,16 @@
   --track: #26272b;
   --hover: rgb(255 255 255 / 0.05);
   --press: rgb(255 255 255 / 0.09);
-  --primary: #ececee;
-  --on-primary: #141517;
-  --primary-hover: #ffffff;
-  --accent: #ececee;
-  --accent-soft: rgb(255 255 255 / 0.08);
-  --page-accent: #ececee;
+  --primary: #d9a55a;
+  --on-primary: #2a1c0a;
+  --primary-hover: #e3b26c;
+  --accent: #d9a55a;
+  --accent-soft: rgb(217 165 90 / 0.14);
+  --focus: #d9a55a;
+  --page-accent: #d9a55a;
   --brand-ink: #d9a55a;
   --brand-soft: rgb(217 165 90 / 0.16);
-  --ring: rgb(255 255 255 / 0.18);
+  --ring: rgb(217 165 90 / 0.3);
   --glass: rgb(28 29 32 / 0.66);
   --glass-strong: rgb(28 29 32 / 0.88);
   --glass-toast: rgb(28 29 32 / 0.54);
@@ -130,11 +147,12 @@
   --ground: 0 1px 0 rgb(0 0 0 / 0.35);
   /* Dark enough that what waits behind a dialog or menu reads as waiting: .55 did not. */
   --scrim: rgb(0 0 0 / 0.6);
+  --scrim-soft: rgb(0 0 0 / 0.6);
   /* On a dark desk colours are lighter, not dimmer. */
   --ok: oklch(0.78 0.15 150);
   --ok-dot: oklch(0.74 0.17 150);
-  --warn: oklch(0.82 0.13 75);
-  --warn-dot: oklch(0.78 0.15 70);
+  --warn: oklch(0.8 0.13 55);
+  --warn-dot: oklch(0.74 0.17 50);
   --bad: oklch(0.75 0.15 27);
   --bad-dot: oklch(0.67 0.2 25);
   --danger-fill: oklch(0.52 0.19 26);
@@ -163,10 +181,10 @@
   --accent-soft: rgb(255 255 255 / 0.1);
   --ground: none;
   --ok: oklch(0.8 0.15 150);
-  --warn: oklch(0.84 0.13 75);
+  --warn: oklch(0.83 0.13 55);
   --bad: oklch(0.77 0.15 27);
   --ok-dot: oklch(0.76 0.18 150);
-  --warn-dot: oklch(0.8 0.15 70);
+  --warn-dot: oklch(0.76 0.17 50);
   --bad-dot: oklch(0.68 0.21 25);
   --info-dot: oklch(0.74 0.14 250);
   --teal-dot: oklch(0.76 0.12 215);
@@ -180,9 +198,43 @@
   color: var(--ink);
 }
 
+/* The lid: the bar across the top (and the notes that light up in it), graphite in either theme,
+   as the racks are. What is inside takes its tones. */
+.lid {
+  --panel: #1f2023;
+  --panel-2: #26272b;
+  --line: #313237;
+  --line-soft: #2a2b2f;
+  --line-2: #3e3f45;
+  --field-line: #46474e;
+  --ink: #ececee;
+  --ink-2: #b9bac0;
+  --ink-3: #8f9097;
+  --hover: rgb(255 255 255 / 0.07);
+  --press: rgb(255 255 255 / 0.12);
+  --accent: #d9a55a;
+  --accent-soft: rgb(217 165 90 / 0.18);
+  --brand-ink: #e3b673;
+  --brand-soft: rgb(217 165 90 / 0.2);
+  --focus: #d9a55a;
+  --glass: rgb(27 28 31 / 0.88);
+  --glass-toast: rgb(33 34 38 / 0.86);
+  --glass-line: rgb(255 255 255 / 0.06);
+  --ok: oklch(0.8 0.15 150);
+  --warn: oklch(0.82 0.13 55);
+  --bad: oklch(0.77 0.15 27);
+  --ok-dot: oklch(0.76 0.18 150);
+  --warn-dot: oklch(0.76 0.17 50);
+  --bad-dot: oklch(0.68 0.21 25);
+  --info-dot: oklch(0.74 0.14 250);
+  --off-dot: oklch(0.58 0 0);
+  color: var(--ink);
+}
+
 @theme inline {
   --font-sans: "Pretendard Variable", Pretendard, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Unbounded", "Pretendard Variable", Pretendard, system-ui, sans-serif;
   --color-desk: var(--desk);
   --color-panel: var(--panel);
   --color-panel-2: var(--panel-2);
@@ -197,11 +249,7 @@
   --color-warn: var(--warn);
   --color-bad: var(--bad);
   --color-info: var(--info);
-  --radius-xs: 6px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
+  --radius-xs: 2px;
   --text-xs: 12px;
   --text-xs--line-height: 16px;
   --text-sm: 13px;
@@ -240,10 +288,10 @@
     overflow-wrap: break-word;
   }
   ::selection {
-    background: var(--accent-soft);
+    background: rgb(217 165 90 / 0.3);
   }
   :focus-visible {
-    outline: 2px solid color-mix(in oklab, var(--ink), transparent 30%);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
   code,
@@ -254,11 +302,30 @@
     /* A slashed zero: in serials and addresses 0 and O are not the same. */
     font-feature-settings: "zero" 1;
   }
+  /* A page's title, in Unbounded: 20 px on a phone, where more wraps a short one beside its
+     buttons. Korean titles are Pretendard, a little bigger to stand as tall. */
   h1 {
-    font-size: 26px;
-    line-height: 32px;
-    font-weight: 700;
+    font-family: var(--font-display);
+    font-size: 20px;
+    line-height: 28px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+  @media (min-width: 640px) {
+    h1 {
+      font-size: 24px;
+      line-height: 32px;
+    }
+  }
+  html:lang(ko) h1 {
+    font-size: 22px;
+    font-weight: 750;
     letter-spacing: -0.03em;
+  }
+  @media (min-width: 640px) {
+    html:lang(ko) h1 {
+      font-size: 26px;
+    }
   }
   h2 {
     font-size: 15px;
@@ -279,18 +346,11 @@
 
 @layer components {
   /* Reading surface: opaque, hairline, one soft shadow. */
-  /* It clips what it holds to its round corners: a table's header or a picked row would
-     otherwise show square corners at its edge. Menus and pickers open in a layer of their own. */
   .panel {
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: var(--r-lg);
     box-shadow: var(--lift);
-    overflow: clip;
-  }
-  /* What is clipped draws its focus inside its edge. */
-  .panel :focus-visible {
-    outline-offset: -2px;
   }
   /* A panel that is a link or opens something rises a little under the pointer. */
   .panel-link {
@@ -325,15 +385,15 @@
     box-shadow: var(--shadow);
   }
 
-  /* Buttons: pills, a flat face and a 1px edge; a press gives a little and springs back. */
+  /* Buttons: a flat face and a 1px edge; a press gives a little and springs back. */
   .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
-    height: 32px;
-    padding: 0 14px;
-    border-radius: 999px;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: var(--r-sm);
     border: 1px solid var(--line-2);
     background: var(--panel);
     color: var(--ink);
@@ -383,6 +443,14 @@
     background: color-mix(in oklab, var(--danger-fill), black 14%);
     border-color: color-mix(in oklab, var(--danger-fill), black 14%);
   }
+  /* A main button that cannot be pressed yet is grey: half its colour reads as mud. */
+  .btn-primary:disabled,
+  .btn-danger.btn-primary:disabled {
+    opacity: 1;
+    background: var(--track);
+    border-color: var(--track);
+    color: var(--ink-3);
+  }
   .btn-quiet {
     border-color: transparent;
     background: transparent;
@@ -393,15 +461,15 @@
     border-color: transparent;
   }
   .btn-sm {
-    height: 28px;
-    padding: 0 11px;
+    height: 26px;
+    padding: 0 8px;
   }
   .btn-icon {
-    width: 32px;
+    width: 30px;
     padding: 0;
   }
   .btn-sm.btn-icon {
-    width: 28px;
+    width: 26px;
   }
   /* A button that is on (2D or 3D, a choice of several): a soft fill, no edge. */
   .btn[aria-pressed="true"] {
@@ -413,8 +481,8 @@
   .field {
     display: block;
     width: 100%;
-    height: 34px;
-    padding: 0 11px;
+    height: 30px;
+    padding: 0 9px;
     border-radius: var(--r-field);
     border: 1px solid var(--field-line);
     background: var(--field);
@@ -425,7 +493,7 @@
   }
   textarea.field {
     height: auto;
-    padding: 7px 11px;
+    padding: 6px 9px;
     resize: vertical;
   }
   .field::placeholder {
@@ -504,20 +572,44 @@
   }
   .switch[aria-checked="true"]::after {
     transform: translateX(14px);
-    background: var(--on-primary);
+    background: #fff;
   }
   .switch[aria-checked="true"]:active::after {
     transform: translateX(10px);
   }
 
   /* A check box in the same hand as the fields. */
-  /* A check box: soft corners; ticked, it bounces once and its tick is drawn. */
+  /* On a touch screen what is pressed is big enough for a finger. */
+  @media (pointer: coarse) {
+    .btn {
+      height: 40px;
+    }
+    .btn-icon {
+      width: 40px;
+    }
+    .btn-sm {
+      height: 36px;
+    }
+    .btn-sm.btn-icon {
+      width: 36px;
+    }
+    .field {
+      height: 40px;
+      font-size: 16px;
+    }
+    .check {
+      width: 20px;
+      height: 20px;
+    }
+  }
+
+  /* A check box: ticked, it bounces once and its tick is drawn. */
   .check {
     appearance: none;
     flex: none;
     width: 16px;
     height: 16px;
-    border-radius: 5px;
+    border-radius: 2px;
     border: 1px solid var(--field-line);
     background: var(--field);
     display: inline-grid;
@@ -559,14 +651,15 @@
   /* A figure that is the point of its tile: big, tight and with figures of one width, so a
      number that changes does not shift. */
   .readout {
-    font-weight: 650;
-    letter-spacing: -0.03em;
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.02em;
     font-feature-settings: "tnum" 1;
   }
   /* A track a measure runs in: one flat grey. */
   .track {
     background: var(--track);
-    border-radius: 999px;
+    border-radius: 2px;
     overflow: hidden;
   }
   /* A device's front plate in a rack (Elevation draws its ears). */
@@ -676,14 +769,15 @@
     text-align: right;
   }
 
-  /* A tag: quiet text in a hairline frame; colour only when it means something. */
+  /* A tag: quiet text on a soft grey; colour only when it means something. */
   .tag {
     display: inline-flex;
     align-items: center;
     height: 22px;
-    padding: 0 9px;
-    border-radius: 999px;
-    border: 1px solid var(--line);
+    padding: 0 8px;
+    border-radius: 2px;
+    border: 1px solid transparent;
+    background: var(--track);
     color: var(--ink-2);
     font-size: 12px;
     /* Its own, not the heading's it may sit in: the words stay in the middle of the frame. */
@@ -752,7 +846,7 @@
     padding: 0 6px;
     border: 1px solid var(--line-2);
     border-bottom-width: 2px;
-    border-radius: 6px;
+    border-radius: 2px;
     font-size: 11px;
     color: var(--ink-2);
     background: var(--panel);
@@ -854,19 +948,11 @@
     opacity: 1;
   }
 }
-/* A page comes in from a little lower, softly. */
-@keyframes page-in {
-  from {
-    transform: translateY(6px);
-    opacity: 0;
-  }
-  to {
-    transform: none;
-    opacity: 1;
-  }
-}
+/* A page comes in softly: a fade only. Moving it as well would give it a transform, and while
+   that lasts (and in Chromium while it holds its end) what is fixed inside the page (the plan,
+   the bar of picked rows) is placed by the page's box, not the window's. */
 .page-in {
-  animation: page-in 320ms var(--glide) both;
+  animation: fade-in 280ms var(--glide);
 }
 @keyframes check-pop {
   0% {

@@ -41,7 +41,7 @@ export function SkeletonHead() {
     // As tall as PageHead: the title's 32 px line, and the 20 px line of facts 4 px under it.
     <div className="pt-6 pb-4">
       <div className="flex h-8 items-center">
-        <Sk w={220} h={24} r={10} />
+        <Sk w={220} h={24} />
       </div>
       <div className="mt-1 flex h-5 items-center">
         <Sk w={300} h={10} />
@@ -97,7 +97,7 @@ export function SkeletonPage({ kind = "table", cols = 6 }: { kind?: "table" | "c
             <div key={i} className="panel flex flex-col gap-3 p-5">
               <Sk w="45%" h={14} />
               <Sk w="30%" h={10} />
-              <Sk h={88} r={12} className="mt-2" />
+              <Sk h={88} className="mt-2" />
             </div>
           ))}
         </div>

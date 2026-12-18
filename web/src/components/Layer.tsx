@@ -420,7 +420,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <div
               key={current.id}
               ref={note}
-              className={`toast toast-row fixed top-0 z-[70] ${place?.mode === "full" ? "toast-full" : ""} ${place?.mode === "band" ? "toast-band" : ""} ${place ? "" : "invisible"}`}
+              // A note lights up a stretch of the bar, so it has the bar's graphite (app.css, .lid).
+              className={`toast toast-row lid fixed top-0 z-[70] ${place?.mode === "full" ? "toast-full" : ""} ${place?.mode === "band" ? "toast-band" : ""} ${place ? "" : "invisible"}`}
               style={place ? { left: place.left, width: place.width } : { left: 0, width: "max-content" }}
               // A note being read stays while the pointer is on it.
               onMouseEnter={() => window.clearTimeout(timer.current)}

@@ -25,14 +25,16 @@ function Card({ title, children, wide, foot, aside }: { title: ReactNode; childr
         {/* The heading's capitals stand 24 px in, as the sides and the button's foot do: its
             line has some 8 px over the capitals. With a box beside it, the box's top edge is
             what stands 24 px in. */}
+        {/* The card's title is the form's, in the body's face: the name's face is in the mark
+            just above it. */}
         <div className={`panel page-in rounded-[var(--r-xl)] px-6 pb-6 ${aside ? "pt-6" : "pt-4"}`}>
           {aside ? (
             <div className="mb-5 flex items-center gap-4">
-              <h1 className="min-w-0 flex-1">{title}</h1>
+              <h1 className="min-w-0 flex-1 font-sans text-[22px] leading-7">{title}</h1>
               {aside}
             </div>
           ) : (
-            <h1 className="mb-5">{title}</h1>
+            <h1 className="mb-5 font-sans text-[22px] leading-7">{title}</h1>
           )}
           {children}
         </div>

@@ -201,16 +201,36 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     return { ...v, ty: narrow ? top + 28 : v.ty + top };
   }, [room, size.w, size.h, narrow, toolsBottom]);
   const fitView = useCallback(() => fitted && setView(fitted), [fitted]);
-  // When the toolbar grows or shrinks (on a phone, entering editing adds a line) and the plan
-  // is still as fitted, it moves with it, so the toolbar does not cover the rulers. Only that:
-  // when the side panel narrows the area the plan stays put, under the rack just clicked.
+  // glideTo moves the view to another one smoothly, in 420 ms that ease out: the drawing is
+  // drawn by its viewBox, which CSS cannot animate, so each frame sets the view on the way.
+  const viewNow = useRef(view);
+  viewNow.current = view;
+  const glide = useRef(0);
+  const glideTo = useCallback((to: View) => {
+    cancelAnimationFrame(glide.current);
+    const from = viewNow.current;
+    if (!from || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return setView(to);
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const p = Math.min(1, (now - t0) / 420);
+      const e = 1 - (1 - p) ** 4;
+      setView({ s: from.s + (to.s - from.s) * e, tx: from.tx + (to.tx - from.tx) * e, ty: from.ty + (to.ty - from.ty) * e });
+      if (p < 1) glide.current = requestAnimationFrame(step);
+    };
+    glide.current = requestAnimationFrame(step);
+  }, []);
+  useEffect(() => () => cancelAnimationFrame(glide.current), []);
+  // While the plan is as fitted, it stays fitted when the room it has changes: the toolbar
+  // grows or shrinks (on a phone, entering editing adds a line), or the side panel opens or
+  // closes beside it. It glides to the new fit, so the whole room stays in sight and nothing is
+  // left under the panel. A plan someone has zoomed or moved stays where they put it.
   const lastFit = useRef<View | null>(null);
   useEffect(() => {
     const was = lastFit.current;
     lastFit.current = fitted;
     if (!fitted || !was || !view) return;
-    const atFit = view.s === was.s && view.tx === was.tx && view.ty === was.ty;
-    if (atFit && was.s === fitted.s && was.tx === fitted.tx && was.ty !== fitted.ty) setView(fitted);
+    const atFit = Math.abs(view.s - was.s) < 1e-9 && Math.abs(view.tx - was.tx) < 0.5 && Math.abs(view.ty - was.ty) < 0.5;
+    if (atFit && (was.s !== fitted.s || was.tx !== fitted.tx || was.ty !== fitted.ty)) glideTo(fitted);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitted]);
   useEffect(() => {
@@ -704,6 +724,18 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     </button>
   );
 
+  // The shortcuts' words for the mouse, and the mark between two ways of doing one thing.
+  const OR = "\u0000or";
+  const mouse = new Set([t("plan.keys.click"), t("plan.keys.drag"), t("plan.keys.wheel")]);
+  const group = (keys: string[]) =>
+    keys.reduce<string[]>((out, k) => {
+      const last = out[out.length - 1];
+      const key = (x: string | undefined) => x !== undefined && x !== OR && !mouse.has(x);
+      if (key(k) && key(last)) out[out.length - 1] = `${last}+${k}`;
+      else out.push(k);
+      return out;
+    }, []);
+
   return (
     <div ref={frame} className="fixed inset-x-0 top-12 bottom-0 flex">
       <div ref={area} className="relative min-w-0 flex-1 overflow-hidden" tabIndex={-1}>
@@ -715,9 +747,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             looks={looks}
             selected={selected}
             clashes={clashes}
-            // The side panel narrows the area; the view keeps its place under it, as the drawing
-            // does, instead of jumping to the middle of what is left.
-            width={size.w + (panelOpen && !narrow ? PANEL : 0)}
+            // The side panel narrows the area, and the view glides to the middle of what is left
+            // (Plan3D), so nothing of the room is under the panel.
+            width={size.w}
             height={size.h}
             top={toolsBottom + 12}
             bottom={narrow ? (panelOpen ? Math.round(window.innerHeight * 0.52) : 72) : 104}
@@ -911,8 +943,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                 ] as [string[], string][])
               : in3d
                 ? ([
-                    [[t("plan.keys.drag")], t("plan.keys.turn")],
-                    [[t("plan.keys.arrows")], t("plan.keys.turn")],
+                    [[t("plan.keys.drag"), OR, t("plan.keys.arrows")], t("plan.keys.turn")],
                     [["Shift", t("plan.keys.drag")], t("plan.keys.pan")],
                     [[t("plan.keys.wheel")], t("plan.zoom")],
                     [[t("plan.keys.click")], t("plan.keys.pick")],
@@ -930,9 +961,23 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                   ] as [string[], string][])
             ).map(([keys, what]) => (
               <span key={keys.join("+") + what} className="flex h-9 items-center gap-1">
-                {keys.map((k) => (
-                  <kbd key={k}>{k}</kbd>
-                ))}
+                {/* A key in its keycap; what the mouse does (click, drag, wheel) in words, as
+                    it is not a key; "or" between two ways to do the same. */}
+                {/* Keys pressed together share one keycap ("Ctrl+Z"): keycaps side by side 4 px
+                    apart read as a pair of boxes crowding each other. */}
+                {group(keys).map((k) =>
+                  k === OR ? (
+                    <span key={k} className="text-ink-3">
+                      {t("plan.keys.or")}
+                    </span>
+                  ) : mouse.has(k) ? (
+                    <span key={k} className="font-semibold text-ink">
+                      {k}
+                    </span>
+                  ) : (
+                    <kbd key={k}>{k}</kbd>
+                  ),
+                )}
                 {/* What a key does reads on from the key, in lower case: some of these words are
                     also buttons' names, which start with a capital. */}
                 <span className="ml-0.5">{what.charAt(0).toLowerCase() + what.slice(1)}</span>
