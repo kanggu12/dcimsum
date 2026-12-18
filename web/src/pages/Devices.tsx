@@ -153,7 +153,9 @@ export function Devices({ me }: { me: S["Me"] }) {
         title={t("devices.title")}
         facts={list.data && <span>{t("devices.count", { n: total })}</span>}
         actions={
-          operator && (
+          // One primary button on a screen: with no device yet, the empty list's own is the one.
+          operator &&
+          !(list.data && total === 0 && !filtered) && (
             <button className="btn btn-primary" onClick={() => setAdding(true)}>
               <Plus size={15} /> {t("devices.add")}
             </button>

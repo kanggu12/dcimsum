@@ -205,7 +205,8 @@ function Tokens({ me }: { me: S["Me"] }) {
     <>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <span className="flex-1 text-ink-2">{list.data && t("account.tokens.count", { n: live })}</span>
-        {session && (
+        {/* One primary button on a screen: with no token yet, the empty list's own is the one. */}
+        {session && !(list.data && items.length === 0) && (
           <button className="btn btn-primary" onClick={() => setMaking(true)}>
             <Plus size={15} /> {t("account.tokens.make")}
           </button>

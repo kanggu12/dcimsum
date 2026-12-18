@@ -95,7 +95,9 @@ export default function Cables({ me }: { me: S["Me"] }) {
           )
         }
         actions={
-          operator && (
+          // One primary button on a screen: with no cable yet, the empty list's own is the one.
+          operator &&
+          !(list.data && items.length === 0 && !filtered) && (
             <button className="btn btn-primary" onClick={() => setEditing("new")}>
               <Plus size={15} /> {t("cables.add")}
             </button>

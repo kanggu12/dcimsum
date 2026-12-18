@@ -72,7 +72,9 @@ function PrefixList({ me }: { me: S["Me"] }) {
           )
         }
         actions={
-          operator && (
+          // One primary button on a screen: with no network yet, the empty list's own is the one.
+          operator &&
+          !(list.data && items.length === 0) && (
             <button className="btn btn-primary" onClick={() => setAdding(true)}>
               <Plus size={15} /> {t("ip.add")}
             </button>
@@ -216,9 +218,12 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
                 <Pencil size={14} className="sm:hidden" />
                 <span className="max-sm:hidden">{t("ip.edit")}</span>
               </button>
-              <button className="btn btn-primary max-sm:w-[30px] max-sm:px-0" onClick={() => setReserving(true)} aria-label={t("ip.reserve")} title={t("ip.reserve")}>
-                <Plus size={15} /> <span className="max-sm:hidden">{t("ip.reserve")}</span>
-              </button>
+              {/* With no address in use yet, the empty list's own button is the one. */}
+              {items.length > 0 && (
+                <button className="btn btn-primary max-sm:w-[30px] max-sm:px-0" onClick={() => setReserving(true)} aria-label={t("ip.reserve")} title={t("ip.reserve")}>
+                  <Plus size={15} /> <span className="max-sm:hidden">{t("ip.reserve")}</span>
+                </button>
+              )}
             </>
           )
         }

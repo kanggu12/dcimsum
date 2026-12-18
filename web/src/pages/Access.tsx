@@ -52,8 +52,11 @@ export default function Access({ me }: { me: S["Me"] }) {
           )
         }
         actions={
+          // One primary button on a screen: with nothing in this part yet, the empty list's own
+          // button is the one.
           admin &&
-          part !== "keys" && (
+          part !== "keys" &&
+          (part === "credentials" ? creds : part === "rules" ? rules : paths).data?.items.length !== 0 && (
             <button className="btn btn-primary" onClick={() => setAdding(part)}>
               <Plus size={15} /> {t(`access.add.${part}`)}
             </button>
