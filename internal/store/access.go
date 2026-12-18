@@ -439,8 +439,13 @@ func writeHops(ctx context.Context, tx *sql.Tx, id int64, hops []model.Hop) erro
 		if port == 0 {
 			port = 22
 		}
+		// An empty host would be this server itself, and no file with it could be imported.
+		host := strings.TrimSpace(h.Host)
+		if host == "" {
+			return &FieldError{Code: "invalid", Field: fmt.Sprintf("hops[%d].host", i), Detail: "the host is empty"}
+		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO access_path_hops (path_id, seq, host, port, credential_id) VALUES (?, ?, ?, ?, ?)",
-			id, i, strings.TrimSpace(h.Host), port, h.CredentialID); err != nil {
+			id, i, host, port, h.CredentialID); err != nil {
 			return mapError(err)
 		}
 	}

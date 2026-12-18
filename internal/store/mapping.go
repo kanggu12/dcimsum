@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 )
@@ -119,10 +120,41 @@ func values(v any) ([]column, []any) {
 	return cols, args
 }
 
+// tidyName takes the spaces off the ends of a row's name and refuses one that is nothing but
+// spaces, or has characters that do not show: "web1" and "web1 " would be two devices nobody
+// could tell apart, in a list or in a file.
+func tidyName(cols []column, args []any) error {
+	for i, c := range cols {
+		s, ok := args[i].(string)
+		// No name at all is for the API's rules to say: a network may go without one.
+		if !ok || c.name != "name" || s == "" {
+			continue
+		}
+		s = strings.TrimSpace(s)
+		if s == "" {
+			return &FieldError{Code: "invalid", Field: "name", Detail: "the name is empty"}
+		}
+		if strings.ContainsFunc(s, hidden) {
+			return &FieldError{Code: "invalid", Field: "name", Detail: "the name has a line break or another character that does not show"}
+		}
+		args[i] = s
+	}
+	return nil
+}
+
+// hidden are the characters that do not show: control characters, and the ones that turn the
+// direction of writing, with which one name can be made to look like another.
+func hidden(r rune) bool {
+	return unicode.IsControl(r) || r >= 0x202A && r <= 0x202E || r >= 0x2066 && r <= 0x2069
+}
+
 // insertRow adds a row made of the stored fields of in (an Input type, without id, version or
 // times) and gives it version 1 and both times now. It returns the new id.
 func insertRow(ctx context.Context, tx *sql.Tx, table string, in any) (int64, error) {
 	cols, args := values(in)
+	if err := tidyName(cols, args); err != nil {
+		return 0, err
+	}
 	now := model.Now()
 	list := names(cols) + ", version, created_at, updated_at"
 	marks := strings.Repeat("?, ", len(cols)) + "1, ?, ?"
@@ -139,6 +171,9 @@ func insertRow(ctx context.Context, tx *sql.Tx, table string, in any) (int64, er
 // *VersionError with the row as it is now (got by current); no row is ErrNotFound.
 func updateRow(ctx context.Context, tx *sql.Tx, table string, id, version int64, in any, current func() (any, error)) error {
 	cols, args := values(in)
+	if err := tidyName(cols, args); err != nil {
+		return err
+	}
 	set := make([]string, len(cols))
 	for i, c := range cols {
 		set[i] = c.name + " = ?"

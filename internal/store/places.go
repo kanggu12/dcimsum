@@ -87,7 +87,9 @@ func fillRooms(ctx context.Context, q querier, rooms []model.Room) error {
 
 // ListRooms lists the rooms, of one site when siteID is not 0, by site and name.
 func (s *Store) ListRooms(ctx context.Context, q querier, siteID int64) ([]model.Room, error) {
-	query, args := roomQuery+" ORDER BY site_id, name", []any{}
+	// By the site's name, as the sites themselves are listed: the front page showed the rooms in
+	// the order their sites were made, and the plan's page in another.
+	query, args := roomQuery+" ORDER BY (SELECT s.name FROM sites s WHERE s.id = site_id), name", []any{}
 	if siteID != 0 {
 		query, args = roomQuery+" WHERE site_id = ? ORDER BY name", []any{siteID}
 	}
