@@ -171,12 +171,16 @@ function actionWord(word: (k: string, raw: string) => string, action: string) {
 
 // Thing is the kind of thing and its name, linked to its page when it has one.
 function Thing({ entry }: { entry: S["AuditEntry"] }) {
+  const { t } = useT();
   const word = useWord();
   const href = entry.action.endsWith(".delete") ? undefined : entityHref(entry.entity, entry.entity_id);
   const kind = word(`audit.entity.${entry.entity}`, entry.entity);
+  // A first-run step on the settings is named by the step: by the kind alone, the steps of the
+  // first run were rows of "Set up, Settings" one under another.
+  const step = entry.action === "settings.setup" && entry.summary ? word(`audit.setup.${entry.summary.replace(": ", ".")}`, entry.summary) : "";
   // The settings are one thing with no name of its own: the kind alone names it.
-  const alone = entry.entity === "settings" || !entry.summary;
-  const name = alone ? kind : entry.summary;
+  const alone = !step && (entry.entity === "settings" || !entry.summary);
+  const name = step || (alone ? kind : entry.summary);
   return (
     <span className="inline-flex items-baseline gap-1.5">
       {!alone && <span className="text-ink-3">{kind}</span>}
@@ -187,6 +191,8 @@ function Thing({ entry }: { entry: S["AuditEntry"] }) {
       ) : (
         <span className="font-medium">{name}</span>
       )}
+      {/* A saved plan is one record for many things moved: how many, after the room's name. */}
+      {entry.action === "room.layout" && Array.isArray(entry.after) && <span className="text-ink-3">{t("audit.moved", { n: entry.after.length })}</span>}
     </span>
   );
 }

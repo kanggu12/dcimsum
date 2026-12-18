@@ -423,6 +423,11 @@ func TestDevicesAndLayout(t *testing.T) {
 	if racks := r.body["racks"].([]any); racks[0].(map[string]any)["rotation"].(float64) != 90 {
 		t.Fatalf("layout: %s", r.raw)
 	}
+	// The saved plan's record is named by its room and holds each thing moved.
+	rec := a.do("GET", "/audit?limit=1", nil).want(t, 200).body["items"].([]any)[0].(map[string]any)
+	if rec["action"] != "room.layout" || rec["summary"] != "Hall" || len(rec["after"].([]any)) != 2 {
+		t.Fatalf("layout record: %v", rec)
+	}
 	// A bulk edit tried first changes nothing, then changes all.
 	bulk := map[string]any{"items": []map[string]any{{"id": 1, "version": 1}, {"id": 2, "version": 1}},
 		"set": map[string]any{"status": "offline", "tags_add": []string{"gpu"}}, "dry_run": true}

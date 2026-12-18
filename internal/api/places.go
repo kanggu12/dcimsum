@@ -150,7 +150,14 @@ func (s *Server) registerLayout(api huma.API) {
 					p.Current = conflicts
 					return nil, p
 				}
-				return &edit{Action: "layout", Entity: "room", ID: in.ID, Summary: itoa(len(in.Body.Moves)) + " moves", Before: before, After: after}, nil
+				// The record is named by the room, as every other record is by its thing; how many
+				// things moved is the length of its before and after, which the page counts in
+				// its own language.
+				room, err := s.store.GetRoom(ctx, tx, in.ID)
+				if err != nil {
+					return nil, err
+				}
+				return &edit{Action: "layout", Entity: "room", ID: in.ID, Summary: room.Name, Before: before, After: after}, nil
 			})
 			if err != nil {
 				return nil, err

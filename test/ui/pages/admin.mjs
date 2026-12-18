@@ -257,6 +257,14 @@ export async function run({ page, base, width, ko, shot }) {
   await rows();
   await shot("audit");
   if (wide) {
+    // The first run's steps, each named by its step, and the rooms' records, where a saved plan
+    // is named by its room with how many things moved (after the first round's plan scenes).
+    await page.goto(base + "/audit?entity=settings");
+    await rows();
+    await shot("audit-settings");
+    await page.goto(base + "/audit?entity=room");
+    await rows();
+    await shot("audit-rooms");
     // A change to a person, with fields before and after.
     // Changes to people only: after many passes the log's first page is all newer entries.
     // The action's cell is clicked, not the middle of the row: on some widths the middle is the
