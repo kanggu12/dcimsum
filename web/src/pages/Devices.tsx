@@ -348,7 +348,15 @@ export function Devices({ me }: { me: S["Me"] }) {
                       <td className="mono hidden lg:table-cell">{d.host_ip}</td>
                       <td className="hidden max-w-[260px] truncate text-ink-2 xl:table-cell">{d.observed.model || d.recorded_model}</td>
                       <td className="text-center">
-                        <PowerDot state={d.observed.power_state} />
+                        {/* Not known: a grey dash, where a blank cell read as a dot that failed
+                            to draw. */}
+                        {d.observed.power_state === "on" || d.observed.power_state === "off" ? (
+                          <PowerDot state={d.observed.power_state} />
+                        ) : (
+                          <span className="text-ink-3" title={t("power.unknown")}>
+                            -
+                          </span>
+                        )}
                       </td>
                       <td className="hidden sm:table-cell">
                         {/* Waiting comes first: collection sends the device nothing, so its last
