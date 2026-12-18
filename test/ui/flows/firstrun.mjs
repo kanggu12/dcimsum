@@ -34,8 +34,8 @@ export default async function (t) {
   });
 
   await t.step("installation name", async () => {
-    await page.getByLabel("이 설치의 이름").waitFor();
-    const placeholder = await page.getByLabel("이 설치의 이름").getAttribute("placeholder");
+    await page.getByLabel("이 dcimsum의 이름").waitFor();
+    const placeholder = await page.getByLabel("이 dcimsum의 이름").getAttribute("placeholder");
     await page.getByRole("button", { name: "다음" }).click();
     const on = await page
       .getByRole("button", { name: "dcimsum 열기" })

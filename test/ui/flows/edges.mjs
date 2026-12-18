@@ -107,7 +107,7 @@ export default async function (t) {
     const { page } = await t.open("admin", "/devices");
     await page.getByRole("button", { name: "Add device" }).first().click();
     await sheetOf(page).getByLabel("Rack", { exact: true }).click();
-    const filter = page.locator("input.h-7").first();
+    const filter = page.getByLabel("Type to narrow the list");
     await filter.fill("F0");
     await api.post("/racks", { room_id: room.id, name: "NEW-ONE", x_mm: 5000, y_mm: 5000, width_mm: 600, depth_mm: 600, height_u: 42, status: "active" });
     await sleep(1500);
