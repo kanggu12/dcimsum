@@ -55,7 +55,11 @@ func (s *Server) unread(err error) error {
 	if err == nil || errors.Is(err, store.ErrNotFound) {
 		return nil
 	}
-	s.log.Error("looking up who a request is from", "error", err)
+	// The browser went on to another page before its answer: nobody waits for one, and nothing is
+	// wrong with the server.
+	if !errors.Is(err, context.Canceled) {
+		s.log.Error("looking up who a request is from", "error", err)
+	}
 	return errUnread
 }
 
