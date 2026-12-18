@@ -50,8 +50,15 @@ export function Devices({ me }: { me: S["Me"] }) {
   const room = Number(get("room")) || 0;
   const power = get("power") as "" | "on" | "off" | "unknown";
   // "Show" narrows to one kind of trouble; it is one of these at a time.
-  const show = (["drift", "failing", "never", "unconfirmed", "unplaced"] as const).find((k) => get(k) === "1") ?? "";
-  const flags = { drift: show === "drift", failing: show === "failing", never: show === "never", unconfirmed: show === "unconfirmed", unplaced: show === "unplaced" };
+  const show = (["drift", "failing", "never", "unconfirmed", "unplaced", "collect_off"] as const).find((k) => get(k) === "1") ?? "";
+  const flags = {
+    drift: show === "drift",
+    failing: show === "failing",
+    never: show === "never",
+    unconfirmed: show === "unconfirmed",
+    unplaced: show === "unplaced",
+    collect_off: show === "collect_off",
+  };
   const sort = get("sort") || "name";
   const offset = Number(get("offset")) || 0;
   // The search is the address bar's too: what is typed goes there once the typing settles, and
@@ -88,6 +95,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     never: flags.never || undefined,
     unconfirmed: flags.unconfirmed || undefined,
     unplaced: flags.unplaced || undefined,
+    collect_off: flags.collect_off || undefined,
     sort,
     limit: PAGE,
     offset,
@@ -223,10 +231,10 @@ export function Devices({ me }: { me: S["Me"] }) {
       combo: (
         <Combo
           value={show}
-          onChange={(v) => update({ drift: null, failing: null, never: null, unconfirmed: null, unplaced: null, ...(v ? { [v]: "1" } : {}) })}
+          onChange={(v) => update({ drift: null, failing: null, never: null, unconfirmed: null, unplaced: null, collect_off: null, ...(v ? { [v]: "1" } : {}) })}
           options={[
             { value: "" as typeof show, label: t("devices.show_all") },
-            ...(["failing", "drift", "unconfirmed", "never", "unplaced"] as const).map((k) => ({ value: k as typeof show, label: t(`devices.only_${k}`) })),
+            ...(["failing", "drift", "unconfirmed", "never", "collect_off", "unplaced"] as const).map((k) => ({ value: k as typeof show, label: t(`devices.only_${k}`) })),
           ]}
         />
       ),

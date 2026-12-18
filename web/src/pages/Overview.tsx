@@ -65,8 +65,14 @@ export function Overview({ me }: { me: S["Me"] }) {
       // Collection sends these devices nothing until an admin confirms how they are reached.
       [d.reach_unconfirmed, "overview.reach", "/devices?unconfirmed=1"],
       [d.never_collected, "overview.never", "/devices?never=1"],
+      // Not a fault, a choice: grey, last, so that a device left off is not forgotten.
+      [d.collect_off, "overview.collect_off", "/devices?collect_off=1"],
     ] as [number, string, string][]
   ).filter(([n]) => n > 0);
+  // Green says that what collection saw agrees with the records, so it needs something seen:
+  // before any device was collected there is nothing to agree, and the line says so in grey.
+  const nothingSeen = d.collected === 0;
+  const calm = !nothingSeen && attention.every(([, key]) => key === "overview.collect_off");
 
   const rackList = racks.data?.items ?? [];
   const fullest = rackList
@@ -103,20 +109,39 @@ export function Overview({ me }: { me: S["Me"] }) {
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <section className="panel md:col-span-2 xl:col-span-3">
           <h2 className="px-5 pt-4 pb-2">{t("overview.attention")}</h2>
-          {attention.length === 0 ? (
-            <p className="flex items-center gap-2.5 px-5 pb-4 text-ink-2">
+          {calm && (
+            <p className={`flex items-center gap-2.5 px-5 text-ink-2 ${attention.length ? "pb-2" : "pb-4"}`}>
               <span className="dot dot-ok" />
               {t("overview.calm")}
             </p>
-          ) : (
+          )}
+          {/* Before the first collection: grey, with the way to give dcimsum its credentials. The
+              button's foot stands as far from the pane's as the heading's capitals from its top. */}
+          {nothingSeen && (
+            <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-5 ${attention.length ? "pb-2" : "pb-[15px]"}`}>
+              <span className="flex min-w-0 flex-[1_1_auto] items-center gap-2.5 text-ink-2">
+                <span className="dot" />
+                {t("overview.nothing_seen")}
+              </span>
+              {can(me, "operator") && (
+                <Link to="/access" className="btn">
+                  {t("detail.state.access")}
+                </Link>
+              )}
+            </div>
+          )}
+          {attention.length > 0 && (
             // Rows reach the foot of the pane, so a row's wash, when lit, meets the pane's edge;
-            // 52 px leaves the same room under the last row's mark as over the heading.
+            // 16 px over and under a line (52 px for one) leaves the same room under the last
+            // row's words as over the heading, also when they take two lines on a phone.
             <ul>
               {attention.map(([n, key, to]) => (
                 <li key={key}>
-                  <Link to={to} className="group flex h-[52px] items-center gap-3 px-5 hover:bg-[var(--hover)]">
-                    <span className={`dot ${key === "overview.never" ? "dot-info" : key === "overview.drift" || key === "overview.reach" ? "dot-warn" : "dot-bad"}`} />
-                    <span className="flex-1">{t(key, { n })}</span>
+                  <Link to={to} className="group flex min-h-[52px] items-center gap-3 px-5 py-4 hover:bg-[var(--hover)]">
+                    <span
+                      className={`dot ${key === "overview.collect_off" ? "" : key === "overview.never" ? "dot-info" : key === "overview.drift" || key === "overview.reach" ? "dot-warn" : "dot-bad"}`}
+                    />
+                    <span className={`flex-1 ${key === "overview.collect_off" ? "text-ink-2" : ""}`}>{t(key, { n })}</span>
                     <ChevronRight size={15} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
                   </Link>
                 </li>
