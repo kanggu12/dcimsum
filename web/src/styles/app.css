@@ -61,6 +61,9 @@
   --rim: rgb(255 255 255 / 0.95);
   /* A band in a pane (a group's row, a button under the pointer): see-through, as the pane is. */
   --panel-2: rgb(0 0 0 / 0.035);
+  /* A box of the cable diagram: opaque, as the lines run behind it. */
+  --map-box: #fbfbfc;
+  --map-box-on: color-mix(in oklab, var(--accent) 14%, #fbfbfc);
   /* A table's head, over the rows that scroll under it. */
   --glass-head: rgb(255 255 255 / 0.55);
   --line: rgb(0 0 0 / 0.11);
@@ -163,6 +166,8 @@
   --glass-line: rgb(255 255 255 / 0.13);
   --rim: rgb(255 255 255 / 0.2);
   --panel-2: rgb(255 255 255 / 0.045);
+  --map-box: #262627;
+  --map-box-on: color-mix(in oklab, var(--accent) 22%, #262627);
   --glass-head: rgb(30 30 31 / 0.6);
   --line: rgb(255 255 255 / 0.12);
   --line-soft: rgb(255 255 255 / 0.075);
@@ -997,6 +1002,19 @@
   header[data-toast="full"] [data-toast-hide] {
     opacity: 0;
     pointer-events: none;
+  }
+
+  /* The lines of the cable diagram: grey, the ice of what is picked when lit, amber where LLDP
+     sees something else. */
+  .cable-line {
+    stroke: color-mix(in oklab, var(--ink) 42%, transparent);
+    transition: opacity 150ms;
+  }
+  .cable-line[data-on] {
+    stroke: var(--accent);
+  }
+  .cable-line[data-differs] {
+    stroke: var(--warn-dot);
   }
 
   kbd {

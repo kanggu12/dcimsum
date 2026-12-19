@@ -58,6 +58,7 @@ var synopsis = map[string]string{
 	"dcimsum devices":              "[TEXT]",
 	"dcimsum device":               "NAME",
 	"dcimsum cables":               "[TEXT]",
+	"dcimsum cable-map":            "--room ROOM | --device NAME",
 	"dcimsum ports":                "NAME [PORT]",
 	"dcimsum links":                "[TEXT]",
 	"dcimsum networks":             "",

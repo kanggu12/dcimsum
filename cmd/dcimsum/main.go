@@ -58,6 +58,8 @@ Talking to a server, from any machine that reaches it:
                                         collection saw; --fact memory for those of one kind
   dcimsum cables [TEXT] [--device NAME] [--open] [--json]
                                         list cables; --open those with one end on record
+  dcimsum cable-map --room ROOM | --device NAME [--kind K] [--json]
+                                        how many cables run between each switch and each rack
   dcimsum ports NAME [PORT] [--json]    a device's ports: the cable on record beside what LLDP
                                         sees, also for a switch nothing is collected from
   dcimsum links [TEXT] [--device NAME] [--record [--kind K]] [--json]
@@ -125,6 +127,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = devicesCmd(args[1:], stdout, stderr)
 	case "cables":
 		err = cablesCmd(args[1:], stdout, stderr)
+	case "cable-map":
+		err = cableMapCmd(args[1:], stdout, stderr)
 	case "ports":
 		err = portsCmd(args[1:], stdout, stderr)
 	case "links":

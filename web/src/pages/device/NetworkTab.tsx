@@ -71,6 +71,11 @@ export function NetworkTab() {
                   <LinksButton device={d.id} small />
                 </div>
               )}
+              {cables > 0 && (
+                <Link to={`/cables/map?device=${d.id}`} className="mt-2.5 block w-fit underline decoration-line-2 underline-offset-2 hover:text-ink">
+                  {t("detail.net.map")}
+                </Link>
+              )}
             </>
           )
         }

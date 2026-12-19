@@ -192,6 +192,7 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/devices/:id" element={<DevicePage me={me} />} />
               <Route path="/devices/:id/:tab" element={<DevicePage me={me} />} />
               <Route path="/cables" element={<Cables me={me} />} />
+              <Route path="/cables/:view" element={<Cables me={me} />} />
               <Route path="/ip" element={<Addresses me={me} />} />
               <Route path="/ip/:prefix" element={<Addresses me={me} />} />
               <Route path="/drift" element={<Drift me={me} />} />

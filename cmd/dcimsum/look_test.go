@@ -183,6 +183,28 @@ func TestAccessCommands(t *testing.T) {
 	wantError(t, []string{"credentials", "--device", "cn001"}, "goes with --release")
 }
 
+func TestCableMapCommand(t *testing.T) {
+	signedIn(t)
+	out := want(t, []string{"cable-map", "--room", "hall a"}, "NOT AS LLDP SEES", "leaf-a01", "Hall A, ")
+	// A switch is one line for each rack, not one for each cable.
+	seen := map[string]bool{}
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n")[1:] {
+		f := strings.Fields(line)
+		key := strings.Join(f[:4], " ")
+		if seen[key] {
+			t.Errorf("twice: %s", line)
+		}
+		seen[key] = true
+	}
+	want(t, []string{"cable-map", "--device", "cn001"}, "leaf-a01")
+	var m map[string][]map[string]any
+	if err := json.Unmarshal([]byte(want(t, []string{"cable-map", "--device", "cn001", "--json"})), &m); err != nil || len(m["devices"]) < 2 || len(m["cables"]) == 0 {
+		t.Errorf("--json: %v %v", err, m)
+	}
+	wantError(t, []string{"cable-map"}, "one of the two")
+	wantError(t, []string{"cable-map", "--room", "nowhere"}, "no server room")
+}
+
 func TestDriftCommand(t *testing.T) {
 	signedIn(t)
 	c, err := loadClient()

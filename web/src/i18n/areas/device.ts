@@ -116,6 +116,7 @@ export default {
     "detail.net.ports": "Ports",
     "detail.net.cables": "{n} cables on record",
     "detail.net.cables_one": "1 cable on record",
+    "detail.net.map": "See them drawn",
     "detail.net.none": "No cables on record, and LLDP saw no neighbors.",
     "detail.net.port": "Port",
     "detail.net.cable": "Cable on record",
@@ -307,6 +308,7 @@ export default {
 
     "detail.net.ports": "포트",
     "detail.net.cables": "기록된 케이블 {n}개",
+    "detail.net.map": "연결도로 보기",
     "detail.net.none": "기록된 케이블이 없고 LLDP가 본 이웃도 없습니다.",
     "detail.net.port": "포트",
     "detail.net.cable": "기록된 케이블",

@@ -169,6 +169,7 @@ func TestEveryCommandsHelp(t *testing.T) {
 		{[]string{"logout", "-h"}, "Usage: dcimsum logout [flags]"},
 		{[]string{"devices", "-h"}, "Usage: dcimsum devices [TEXT] [flags]"},
 		{[]string{"cables", "-h"}, "Usage: dcimsum cables [TEXT] [flags]"},
+		{[]string{"cable-map", "-h"}, "Usage: dcimsum cable-map --room ROOM | --device NAME [flags]"},
 		{[]string{"ports", "-h"}, "Usage: dcimsum ports NAME [PORT] [flags]"},
 		{[]string{"links", "-h"}, "Usage: dcimsum links [TEXT] [flags]"},
 		{[]string{"networks", "-h"}, "Usage: dcimsum networks [flags]"},

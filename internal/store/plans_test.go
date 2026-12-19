@@ -84,6 +84,10 @@ func TestSlowQueriesUseTheirIndexes(t *testing.T) {
 			_, _, err := s.ListDevices(ctx, q, DeviceFilter{Limit: 10})
 			return err
 		}, []string{"COVERING INDEX facts_glance"}, []string{"PRIMARY KEY (device_id=? AND key=?)"}},
+		{"cable map of a room", func(q querier) error {
+			_, err := s.CableMap(ctx, q, CableMapFilter{RoomID: 1})
+			return err
+		}, nil, []string{"SCAN c\n", "SCAN a\n", "SCAN e\n", "SCAN da", "SCAN db"}},
 		{"duplicates", func(q querier) error {
 			_, err := s.Duplicates(ctx, q)
 			return err
