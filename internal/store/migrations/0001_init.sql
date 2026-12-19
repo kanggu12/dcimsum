@@ -97,22 +97,50 @@ CREATE TABLE rooms (
   UNIQUE (site_id, name)
 ) STRICT;
 
--- What else stands on a floor: cooling units, UPS, doors, columns, walls, aisle zones, labels.
+-- What else is on a floor, or over it: cooling units, UPS cabinets and distribution panels, air
+-- circulators, sensors, doors, columns, walls, ramps, perforated tiles, cable trays, aisle zones,
+-- arrows and labels.
 CREATE TABLE room_objects (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   room_id    INTEGER NOT NULL REFERENCES rooms (id) ON DELETE CASCADE,
-  kind       TEXT    NOT NULL CHECK (kind IN ('cooling', 'ups', 'door', 'column', 'wall', 'zone', 'label', 'other')),
+  kind       TEXT    NOT NULL CHECK (kind IN ('cooling', 'ups', 'door', 'column', 'wall', 'zone', 'label', 'other',
+                                              'tile', 'tray', 'panel', 'fan', 'sensor', 'ramp', 'arrow')),
   label      TEXT    NOT NULL DEFAULT '',
   x_mm       INTEGER NOT NULL,
   y_mm       INTEGER NOT NULL,
   w_mm       INTEGER NOT NULL CHECK (w_mm > 0),
   d_mm       INTEGER NOT NULL CHECK (d_mm > 0),
   rotation   INTEGER NOT NULL DEFAULT 0 CHECK (rotation IN (0, 90, 180, 270)),
+  -- Held where it is in the plan editor, so that a hand after the racks does not take the wall.
+  locked     INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0, 1)),
+  -- How big its words are drawn; used by labels and by the names of areas.
+  text_size  TEXT    NOT NULL DEFAULT 'normal' CHECK (text_size IN ('small', 'normal', 'large', 'huge')),
   version    INTEGER NOT NULL DEFAULT 1,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX room_objects_room ON room_objects (room_id);
+
+-- The picture under a room's plan, such as the architect's drawing the plan is traced from: the
+-- file itself, so that a backup has it, and where it lies on the floor. The id is the room's; its
+-- depth on the floor follows from its width.
+CREATE TABLE room_pictures (
+  id         INTEGER PRIMARY KEY REFERENCES rooms (id) ON DELETE CASCADE,
+  type       TEXT    NOT NULL CHECK (type IN ('image/png', 'image/jpeg', 'image/webp')),
+  w_px       INTEGER NOT NULL CHECK (w_px > 0),
+  h_px       INTEGER NOT NULL CHECK (h_px > 0),
+  -- What the file is known by: a page keeps a picture it has seen until this is another.
+  hash       TEXT    NOT NULL,
+  x_mm       INTEGER NOT NULL,
+  y_mm       INTEGER NOT NULL,
+  width_mm   INTEGER NOT NULL CHECK (width_mm > 0),
+  opacity    INTEGER NOT NULL DEFAULT 50 CHECK (opacity BETWEEN 5 AND 100),
+  version    INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  -- Last, so that the rest of a row is read without it.
+  data       BLOB    NOT NULL
+) STRICT;
 
 -- Racks stand on a floor at a place in millimetres, with the front facing the way rotation says
 -- (0 = the front faces down the plan, to larger y).
@@ -131,6 +159,7 @@ CREATE TABLE racks (
   power_budget_w INTEGER CHECK (power_budget_w IS NULL OR power_budget_w > 0),
   description    TEXT    NOT NULL DEFAULT '',
   tags           TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(tags) AND json_type(tags) = 'array'),
+  locked         INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0, 1)),
   version        INTEGER NOT NULL DEFAULT 1,
   created_at     INTEGER NOT NULL,
   updated_at     INTEGER NOT NULL,

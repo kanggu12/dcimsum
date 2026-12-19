@@ -91,9 +91,12 @@ export function nextRow(name: string, taken: ReadonlySet<string>): string {
   return "";
 }
 
-// copyNames names the copies of some racks, in their order. A copied row becomes the next row
-// with the numbers it had; one rack, or a mixture, takes the next free name after each.
+// copyNames names the copies of some racks, in their order. Names nobody has here stay as they
+// are: racks cut from one room and put down in another are the same racks. Otherwise a copied row
+// becomes the next row with the numbers it had; one rack, or a mixture, takes the next free name
+// after each.
 export function copyNames(names: string[], taken: ReadonlySet<string>): string[] {
+  if (!names.some((n) => taken.has(n.toLowerCase()))) return names;
   const rows = new Set(names.map(rowLabel));
   const first = names[0];
   if (first !== undefined && names.length > 1 && rows.size === 1 && !rows.has("")) {
@@ -240,6 +243,18 @@ export function guidesOf(b: Box, others: Box[]): Guide[] {
 // Gap is the free floor between a box and what is next to it on one side, or the wall.
 export type Gap = { side: "left" | "right" | "top" | "bottom"; mm: number; from: Point; to: Point };
 
+// holdIn is how far a box has to move to lie inside the room: nothing for one that does. One
+// longer than the room is wide stands at its left and top wall.
+export function holdIn(b: Box, room: Box): Point {
+  const one = (lo: number, len: number, from: number, all: number) => Math.max(from, Math.min(lo, from + all - len)) - lo;
+  return { x: one(b.x, b.w, room.x, room.w), y: one(b.y, b.d, room.y, room.d) };
+}
+// keptIn is the box where the walls hold it.
+export function keptIn(b: Box, room: Box): Box {
+  const by = holdIn(b, room);
+  return { ...b, x: b.x + by.x, y: b.y + by.y };
+}
+
 // gapsOf measures from a box to the nearest thing on each side. Nothing is given for a side where
 // it touches or lies over something, nor for one that is outside the room.
 export function gapsOf(b: Box, others: Box[], room: Box): Gap[] {
@@ -280,6 +295,14 @@ export function gapsOf(b: Box, others: Box[], room: Box): Gap[] {
 export function lengthText(mm: number): string {
   const v = Math.abs(Math.round(mm));
   return v >= 1000 ? `${Number((v / 1000).toFixed(2))} m` : `${v} mm`;
+}
+
+// scaleBar is the length a scale bar shows at s pixels a millimetre, a round one of 1, 2 or 5, and
+// how long it is drawn: as long as it can be within most pixels.
+export function scaleBar(s: number, most = 110): { mm: number; px: number } {
+  const ten = 10 ** Math.floor(Math.log10(most / s));
+  const mm = [5, 2, 1].map((k) => k * ten).find((v) => v * s <= most) ?? ten;
+  return { mm, px: mm * s };
 }
 
 // Walls and areas

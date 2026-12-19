@@ -206,7 +206,7 @@ function Shell({ me }: { me: S["Me"] }) {
           </Broken>
         </div>
       </main>
-      {search && <SearchPalette onClose={() => setSearch(false)} onPick={(id) => (setSearch(false), nav(`/devices/${id}`))} />}
+      {search && <SearchPalette onClose={() => setSearch(false)} onPick={(path) => (setSearch(false), nav(path))} />}
     </JobWatch>
   );
 }

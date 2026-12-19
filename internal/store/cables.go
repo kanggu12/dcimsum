@@ -19,10 +19,13 @@ import (
 // CableFilter narrows a cable list.
 type CableFilter struct {
 	DeviceID int64
-	Kind     string
-	Q        string
-	Limit    int
-	Offset   int
+	// RackID and RoomID are where a device at one of its ends is.
+	RackID int64
+	RoomID int64
+	Kind   string
+	Q      string
+	Limit  int
+	Offset int
 }
 
 // ListCables lists cables with both ends, the total before the page is cut.
@@ -31,6 +34,12 @@ func (s *Store) ListCables(ctx context.Context, q querier, f CableFilter) ([]mod
 	var args []any
 	if f.DeviceID != 0 {
 		conds, args = append(conds, "c.id IN (SELECT cable_id FROM cable_ends WHERE device_id = ?)"), append(args, f.DeviceID)
+	}
+	if f.RackID != 0 {
+		conds, args = append(conds, "c.id IN (SELECT e.cable_id FROM cable_ends e JOIN devices d ON d.id = e.device_id WHERE d.rack_id = ?)"), append(args, f.RackID)
+	}
+	if f.RoomID != 0 {
+		conds, args = append(conds, "c.id IN (SELECT e.cable_id FROM cable_ends e JOIN devices d ON d.id = e.device_id JOIN racks k ON k.id = d.rack_id WHERE k.room_id = ?)"), append(args, f.RoomID)
 	}
 	if f.Kind != "" {
 		conds, args = append(conds, "c.kind = ?"), append(args, f.Kind)
@@ -98,7 +107,8 @@ func fillSomeCables(ctx context.Context, q querier, cables []model.Cable) error 
 		pos[c.ID] = i
 		ids[i] = c.ID
 	}
-	rows, err := q.QueryContext(ctx, `SELECT e.cable_id, e.side, e.device_id, e.port, d.name FROM cable_ends e JOIN devices d ON d.id = e.device_id
+	rows, err := q.QueryContext(ctx, `SELECT e.cable_id, e.side, e.device_id, e.port, d.name, coalesce(k.id, 0), coalesce(k.name, ''), coalesce(r.id, 0), coalesce(r.name, '')
+		FROM cable_ends e JOIN devices d ON d.id = e.device_id LEFT JOIN racks k ON k.id = d.rack_id LEFT JOIN rooms r ON r.id = k.room_id
 		WHERE e.cable_id IN (`+marks(len(ids))+`)`, ids...)
 	if err != nil {
 		return err
@@ -108,7 +118,7 @@ func fillSomeCables(ctx context.Context, q querier, cables []model.Cable) error 
 		var id int64
 		var side string
 		var end model.CableEnd
-		if err := rows.Scan(&id, &side, &end.DeviceID, &end.Port, &end.DeviceName); err != nil {
+		if err := rows.Scan(&id, &side, &end.DeviceID, &end.Port, &end.DeviceName, &end.RackID, &end.RackName, &end.RoomID, &end.RoomName); err != nil {
 			return err
 		}
 		if side == "a" {

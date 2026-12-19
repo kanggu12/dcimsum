@@ -5,18 +5,20 @@
 import { handleAt, handles, lengthText, type Gap, type Guide, type Handle, type Point } from "../../lib/draw";
 import type { Box, View } from "../../lib/floor";
 import { textWidth } from "../../lib/text";
-import type { Ghost } from "./tools";
+import { linkPath, notesApart } from "./links";
+import { runs, type Ghost } from "./tools";
 
 const crisp = (v: number) => Math.round(v) + 0.5;
 
 // The way the pointer shows a side or corner can be pulled.
 const cursors: Record<Handle, string> = { nw: "nwse-resize", se: "nwse-resize", ne: "nesw-resize", sw: "nesw-resize", n: "ns-resize", s: "ns-resize", e: "ew-resize", w: "ew-resize" };
 
-// handlesFor are the handles one thing gets: a wall is pulled by its two ends, a door by its
+// handlesFor are the handles one thing gets: a wall, a tray and an arrow are pulled by their two
+// ends, a door by its
 // corners, as it stays square; what is small on the screen by its corners only, since handles
 // closer than they are wide cannot be told apart.
 export function handlesFor(kind: string, b: Box, s: number): Handle[] {
-  if (kind === "wall") return b.w >= b.d ? ["w", "e"] : ["n", "s"];
+  if (runs(kind)) return b.w >= b.d ? ["w", "e"] : ["n", "s"];
   if (kind === "door") return ["nw", "ne", "se", "sw"];
   return handles.filter((h) => h.length === 2 || ((h === "n" || h === "s" ? b.w : b.d) * s >= 44));
 }
@@ -31,6 +33,32 @@ function Note({ x, y, children }: { x: number; y: number; children: string }) {
       <text className="mono" x={crisp(x - w / 2) + w / 2} y={crisp(y - 9) + 13} textAnchor="middle" style={{ fill: "var(--panel)", fontSize: 11, fontWeight: 500 }}>
         {children}
       </text>
+    </g>
+  );
+}
+
+// CableLines are the cables of the rack picked, a line to each rack of the room they go to, as
+// thick as there are many and with their number where more than one goes.
+export function CableLines({ view, from, to }: { view: View; from: { box: Box; rotation: number }; to: { key: string; box: Box; rotation: number; count: number; planned: boolean }[] }) {
+  const seen = ({ box: b, rotation }: { box: Box; rotation: number }) => ({ box: { x: view.tx + b.x * view.s, y: view.ty + b.y * view.s, w: b.w * view.s, d: b.d * view.s }, rotation });
+  const lines = to.map((l) => ({ ...l, ...linkPath(seen(from), seen(l)) }));
+  const accent = "var(--page-accent)";
+  return (
+    <g data-cables="" style={{ pointerEvents: "none" }}>
+      {lines.map((l) => {
+        const wide = Math.min(4, 1.5 + Math.log2(l.count) * 0.5);
+        return (
+          <g key={l.key} data-to={l.key}>
+            <path d={l.d} style={{ fill: "none", stroke: "var(--panel)", strokeWidth: wide + 2 }} />
+            <path d={l.d} style={{ fill: "none", stroke: accent, strokeWidth: wide, strokeDasharray: l.planned ? "6 4" : undefined }} />
+            {[l.from, l.to].map((p, n) => (
+              <circle key={n} cx={p.x} cy={p.y} r={3.5} style={{ fill: accent, stroke: "var(--panel)", strokeWidth: 1.5 }} />
+            ))}
+          </g>
+        );
+      })}
+      {/* The numbers over all the lines. One cable is the line itself. */}
+      {notesApart(lines.filter((l) => l.count > 1), 22, 20).map((l) => <Note key={l.key} x={l.note.x} y={l.note.y}>{String(l.count)}</Note>)}
     </g>
   );
 }

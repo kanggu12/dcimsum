@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignBoxes, copyNames, follow, gapsOf, guidesOf, handleAt, layRows, lengthText, nameRun, nextRow, posOfBox, readingOrder, resizeBox, rowLabel, snapBox, spread, wallBox } from "./draw";
+import { alignBoxes, copyNames, follow, gapsOf, guidesOf, handleAt, keptIn, holdIn, layRows, lengthText, nameRun, nextRow, posOfBox, readingOrder, resizeBox, rowLabel, scaleBar, snapBox, spread, wallBox } from "./draw";
 import { footprint, type Box } from "./floor";
 
 const room: Box = { x: 0, y: 0, w: 12000, d: 9000 };
@@ -45,6 +45,13 @@ describe("names", () => {
     expect(copyNames(["A02", "A03"], taken)).toEqual(["B02", "B03"]);
     expect(copyNames(["A01"], taken)).toEqual(["A04"]);
     expect(copyNames(["A01", "B01"], new Set(["a01", "b01"]))).toEqual(["A02", "B02"]);
+  });
+
+  it("keeps the names of racks put down where nobody has them", () => {
+    expect(copyNames(["A01", "A02", "A03"], new Set())).toEqual(["A01", "A02", "A03"]);
+    expect(copyNames(["A01", "A02"], new Set(["b01", "a03"]))).toEqual(["A01", "A02"]);
+    // One of them taken: the row goes on as a row.
+    expect(copyNames(["A01", "A02"], new Set(["a02"]))).toEqual(["B01", "B02"]);
   });
 });
 
@@ -112,6 +119,18 @@ describe("snapping", () => {
   });
 });
 
+describe("the room's walls", () => {
+  it("hold what is carried past them, and leave the rest where it is", () => {
+    expect(holdIn(at(3000, 3000), room)).toEqual({ x: 0, y: 0 });
+    expect(keptIn(at(-900, 8500), room)).toEqual(at(0, 7800));
+    expect(keptIn(at(11900, -50), room)).toEqual(at(11400, 0));
+  });
+
+  it("put what is longer than the room at its corner", () => {
+    expect(keptIn(at(2000, 500, 15000, 200), room)).toEqual(at(0, 500, 15000, 200));
+  });
+});
+
 describe("distances", () => {
   it("measures to the next thing on each side, or to the wall", () => {
     const gaps = gapsOf(at(1200, 1200), [at(1200, 3600), at(3000, 1800), at(9000, 8000)], room);
@@ -126,6 +145,9 @@ describe("distances", () => {
 
   it("says metres from a metre on", () => {
     expect([450, 1000, 1250, 12345].map(lengthText)).toEqual(["450 mm", "1 m", "1.25 m", "12.35 m"]);
+    // A bar of a round length, never longer than it may be and never shorter than two fifths of it.
+    expect([0.6, 0.1, 0.04, 0.011].map((s) => scaleBar(s).mm)).toEqual([100, 1000, 2000, 10000]);
+    for (let s = 0.001; s < 2; s *= 1.07) expect(scaleBar(s).px > 44 - 1e-6 && scaleBar(s).px <= 110 + 1e-6).toBe(true);
   });
 });
 

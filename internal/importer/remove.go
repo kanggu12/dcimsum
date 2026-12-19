@@ -80,6 +80,10 @@ func (r *remover) carriedAlong() error {
 		if err != nil {
 			return err
 		}
+		// The example has no picture, so one under its plan is someone's own.
+		if room.Picture != nil {
+			r.problem("room_picture", room.Name, "in_use", "it lies under the plan of the example's room and is not part of the example")
+		}
 		for _, o := range objects {
 			if !ours("room_object", o.ID) {
 				r.problem("room_object", strings.TrimSpace(o.Kind+" "+o.Label), "in_use",

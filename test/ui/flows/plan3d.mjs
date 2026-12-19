@@ -46,7 +46,7 @@ export default async function (t) {
       await waitFor(async () => (await names.count()) === 3);
       const p = await middle(r);
       await page.mouse.move(p.x, p.y);
-      const hovered = await scene.getAttribute("title");
+      const hovered = await scene.getAttribute("data-over");
       await page.mouse.click(p.x, p.y);
       const opened = await waitFor(async () => (await page.locator("aside").getByText(name).count()) > 0);
       await t.check(`plan 3D: a click on ${name} opens its panel`, opened && hovered === name, `panel ${opened}, under the pointer "${hovered}"`);

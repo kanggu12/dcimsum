@@ -642,6 +642,29 @@
     color: var(--ink-3);
     pointer-events: none;
   }
+  /* A slider: a line with what is taken of it in ink, and a square to hold, which fills the
+     height a thumb needs on a phone. --at is how far along it is. */
+  .slider {
+    appearance: none;
+    height: 34px;
+    margin: 0;
+    background: linear-gradient(var(--ink), var(--ink)) left center / var(--at, 0%) 2px no-repeat, linear-gradient(var(--track), var(--track)) center / 100% 2px no-repeat;
+    cursor: pointer;
+  }
+  .slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 12px;
+    height: 18px;
+    border-radius: var(--r-sm);
+    background: var(--ink);
+  }
+  .slider::-moz-range-thumb {
+    width: 12px;
+    height: 18px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: var(--ink);
+  }
   /* A number field has no spin buttons: they took a third of a narrow field (a floor tile's
      "600" was cut on a phone), and a size is typed, not stepped. */
   .field[type="number"] {
@@ -1216,6 +1239,31 @@ a:hover > .logo .logo-lid {
   .logo-busy .logo-lid,
   a:hover > .logo .logo-lid {
     animation: none;
+  }
+}
+
+/* The plan on paper: a sheet with the picture alone, whole on one page. On a screen it is not
+   there to be seen. */
+[data-print] {
+  display: none;
+}
+@media print {
+  body:has(> [data-print]) {
+    background: none;
+  }
+  body:has(> [data-print]) > :not([data-print]) {
+    display: none !important;
+  }
+  [data-print] {
+    display: block;
+  }
+  [data-print] > img {
+    display: block;
+    width: 100%;
+    /* A little less than the page: exactly as high, it left an empty second one. */
+    max-height: calc(100vh - 2mm);
+    object-fit: contain;
+    object-position: top left;
   }
 }
 

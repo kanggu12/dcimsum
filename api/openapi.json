@@ -561,6 +561,25 @@
             "maxLength": 100,
             "minLength": 1,
             "type": "string"
+          },
+          "rack_id": {
+            "description": "The rack the device is in; left out for a device in none.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "rack_name": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "room_id": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "room_name": {
+            "readOnly": true,
+            "type": "string"
           }
         },
         "required": [
@@ -2880,6 +2899,38 @@
         ],
         "type": "object"
       },
+      "ImportPicture": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "contentEncoding": "base64",
+            "description": "PNG, JPEG or WebP, in base64.",
+            "type": "string"
+          },
+          "opacity": {
+            "description": "In percent; 50 when left out.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "width_mm": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "x_mm": {
+            "description": "Where it lies and how wide it is on the floor. Left out, it is put in the middle of the room, as large as it goes in whole.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "y_mm": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "type": "object"
+      },
       "ImportPrefix": {
         "additionalProperties": false,
         "properties": {
@@ -2951,6 +3002,10 @@
           "height_u": {
             "format": "int64",
             "type": "integer"
+          },
+          "locked": {
+            "description": "Held where it is in the plan editor. Left out, a rack there already stays as it is.",
+            "type": "boolean"
           },
           "name": {
             "type": "string"
@@ -3083,6 +3138,9 @@
           "name": {
             "type": "string"
           },
+          "picture": {
+            "$ref": "#/components/schemas/ImportPicture"
+          },
           "site": {
             "type": "string"
           },
@@ -3115,6 +3173,9 @@
           "label": {
             "type": "string"
           },
+          "locked": {
+            "type": "boolean"
+          },
           "room": {
             "type": "string"
           },
@@ -3123,6 +3184,10 @@
             "type": "integer"
           },
           "site": {
+            "type": "string"
+          },
+          "text_size": {
+            "description": "small, normal, large or huge; normal when left out.",
             "type": "string"
           },
           "w_mm": {
@@ -3533,15 +3598,32 @@
             ],
             "type": "string"
           },
+          "height_u": {
+            "description": "A rack's height in units. Left out, it stays.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
           "id": {
             "format": "int64",
             "minimum": 1,
             "type": "integer"
           },
+          "locked": {
+            "description": "Whether the plan editor holds it where it is. Left out, it stays as it is.",
+            "type": "boolean"
+          },
           "name": {
             "description": "A rack's name, or the words on a floor object. Left out, it stays.",
             "maxLength": 100,
             "type": "string"
+          },
+          "power_budget_w": {
+            "description": "The power a rack may draw, in watts; 0 takes the budget away. Left out, it stays.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           },
           "rotation": {
             "enum": [
@@ -3556,6 +3638,36 @@
           "row_label": {
             "description": "The row a rack stands in; of no use to a floor object. Left out, it stays.",
             "maxLength": 50,
+            "type": "string"
+          },
+          "status": {
+            "description": "A rack's status. Left out, it stays.",
+            "enum": [
+              "active",
+              "planned",
+              "staged",
+              "offline",
+              "decommissioning",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "tags": {
+            "description": "All the tags of a rack; an empty list takes them away. Left out, they stay.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "text_size": {
+            "description": "How big the words of a label or of an area are drawn; of no use to a rack. Left out, it stays.",
+            "enum": [
+              "small",
+              "normal",
+              "large",
+              "huge"
+            ],
             "type": "string"
           },
           "version": {
@@ -3718,6 +3830,21 @@
           "min",
           "max",
           "last"
+        ],
+        "type": "object"
+      },
+      "ListOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Present"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -4678,6 +4805,44 @@
         ],
         "type": "object"
       },
+      "PictureBody": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "contentEncoding": "base64",
+            "description": "The picture: PNG, JPEG or WebP, at most 8 MB and 64 megapixels. Left out, the one there stays and only its place changes.",
+            "type": "string"
+          },
+          "opacity": {
+            "description": "In percent; 50 for a new picture.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 5,
+            "type": "integer"
+          },
+          "width_mm": {
+            "description": "How wide it is on the floor; its depth follows.",
+            "format": "int64",
+            "maximum": 2000000,
+            "minimum": 10,
+            "type": "integer"
+          },
+          "x_mm": {
+            "description": "Its left edge on the floor. Left out, as are the others, it stays as it is; a new picture is put in the middle of the room, as large as it goes in whole.",
+            "format": "int64",
+            "maximum": 2000000,
+            "minimum": -1000000,
+            "type": "integer"
+          },
+          "y_mm": {
+            "format": "int64",
+            "maximum": 2000000,
+            "minimum": -1000000,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "PlaceGraph": {
         "additionalProperties": false,
         "properties": {
@@ -4881,6 +5046,40 @@
         ],
         "type": "object"
       },
+      "Present": {
+        "additionalProperties": false,
+        "properties": {
+          "editing": {
+            "description": "Whether one of the person's pages edits the plan.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The person's display name, or else the username.",
+            "type": "string"
+          },
+          "room_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "since": {
+            "description": "Since when the plan is open, or since when it is edited.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "room_id",
+          "user_id",
+          "name",
+          "editing",
+          "since"
+        ],
+        "type": "object"
+      },
       "Problem": {
         "additionalProperties": false,
         "properties": {
@@ -4911,6 +5110,8 @@
               "overlap",
               "out_of_rack",
               "too_short",
+              "not_a_picture",
+              "picture_too_large",
               "last_admin",
               "self",
               "setup_done",
@@ -5001,6 +5202,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "locked": {
+            "description": "Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does.",
+            "type": "boolean"
+          },
           "name": {
             "maxLength": 100,
             "minLength": 1,
@@ -5075,6 +5280,10 @@
             "minimum": 100,
             "type": "integer"
           },
+          "worst_status": {
+            "description": "The worst status of the devices in it; empty for a rack without any.",
+            "type": "string"
+          },
           "x_mm": {
             "format": "int64",
             "maximum": 2000000,
@@ -5092,6 +5301,7 @@
           "room_name",
           "used_u",
           "devices",
+          "worst_status",
           "id",
           "version",
           "created_at",
@@ -5123,6 +5333,10 @@
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
+          },
+          "locked": {
+            "description": "Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does.",
+            "type": "boolean"
           },
           "name": {
             "maxLength": 100,
@@ -5314,6 +5528,10 @@
             "minLength": 1,
             "type": "string"
           },
+          "picture": {
+            "$ref": "#/components/schemas/RoomPicture",
+            "description": "The picture under the plan; left out for a room without one. The file itself is at /rooms/{id}/picture."
+          },
           "racks": {
             "format": "int64",
             "type": "integer"
@@ -5430,6 +5648,7 @@
             "type": "integer"
           },
           "kind": {
+            "description": "tile is a perforated floor tile, tray a cable tray overhead, panel a distribution panel, fan an air circulator; an arrow points along x before it is turned.",
             "enum": [
               "cooling",
               "ups",
@@ -5438,13 +5657,24 @@
               "wall",
               "zone",
               "label",
-              "other"
+              "other",
+              "tile",
+              "tray",
+              "panel",
+              "fan",
+              "sensor",
+              "ramp",
+              "arrow"
             ],
             "type": "string"
           },
           "label": {
             "maxLength": 100,
             "type": "string"
+          },
+          "locked": {
+            "description": "Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does.",
+            "type": "boolean"
           },
           "room_id": {
             "format": "int64",
@@ -5460,6 +5690,17 @@
             ],
             "format": "int64",
             "type": "integer"
+          },
+          "text_size": {
+            "default": "normal",
+            "description": "How big the words of a label or of an area are drawn.",
+            "enum": [
+              "small",
+              "normal",
+              "large",
+              "huge"
+            ],
+            "type": "string"
           },
           "updated_at": {
             "format": "date-time",
@@ -5512,6 +5753,7 @@
             "type": "integer"
           },
           "kind": {
+            "description": "tile is a perforated floor tile, tray a cable tray overhead, panel a distribution panel, fan an air circulator; an arrow points along x before it is turned.",
             "enum": [
               "cooling",
               "ups",
@@ -5520,13 +5762,24 @@
               "wall",
               "zone",
               "label",
-              "other"
+              "other",
+              "tile",
+              "tray",
+              "panel",
+              "fan",
+              "sensor",
+              "ramp",
+              "arrow"
             ],
             "type": "string"
           },
           "label": {
             "maxLength": 100,
             "type": "string"
+          },
+          "locked": {
+            "description": "Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does.",
+            "type": "boolean"
           },
           "room_id": {
             "format": "int64",
@@ -5542,6 +5795,17 @@
             ],
             "format": "int64",
             "type": "integer"
+          },
+          "text_size": {
+            "default": "normal",
+            "description": "How big the words of a label or of an area are drawn.",
+            "enum": [
+              "small",
+              "normal",
+              "large",
+              "huge"
+            ],
+            "type": "string"
           },
           "w_mm": {
             "format": "int64",
@@ -5569,6 +5833,90 @@
           "y_mm",
           "w_mm",
           "d_mm"
+        ],
+        "type": "object"
+      },
+      "RoomPicture": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "h_px": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hash": {
+            "description": "What the file is known by; another file has another.",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "opacity": {
+            "description": "In percent.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 5,
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ],
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "w_px": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "width_mm": {
+            "description": "How wide it is on the floor, in millimetres; its depth follows.",
+            "format": "int64",
+            "maximum": 2000000,
+            "minimum": 10,
+            "type": "integer"
+          },
+          "x_mm": {
+            "description": "Its left edge on the floor, in millimetres.",
+            "format": "int64",
+            "maximum": 2000000,
+            "minimum": -1000000,
+            "type": "integer"
+          },
+          "y_mm": {
+            "description": "Its top edge on the floor, in millimetres.",
+            "format": "int64",
+            "maximum": 2000000,
+            "minimum": -1000000,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "type",
+          "w_px",
+          "h_px",
+          "hash",
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "x_mm",
+          "y_mm",
+          "width_mm",
+          "opacity"
         ],
         "type": "object"
       },
@@ -5650,6 +5998,25 @@
           "error_detail",
           "sudo_used",
           "duration_ms"
+        ],
+        "type": "object"
+      },
+      "SayInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "editing": {
+            "description": "Whether the plan is being edited there.",
+            "type": "boolean"
+          },
+          "tab": {
+            "description": "A name the page gives itself, the same each time it says this.",
+            "maxLength": 64,
+            "minLength": 8,
+            "type": "string"
+          }
+        },
+        "required": [
+          "tab"
         ],
         "type": "object"
       },
@@ -6998,6 +7365,30 @@
             "name": "device_id",
             "schema": {
               "description": "Only the cables of this device.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the cables of the devices in this rack.",
+            "explode": false,
+            "in": "query",
+            "name": "rack_id",
+            "schema": {
+              "description": "Only the cables of the devices in this rack.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the cables of the devices in this room.",
+            "explode": false,
+            "in": "query",
+            "name": "room_id",
+            "schema": {
+              "description": "Only the cables of the devices in this room.",
               "format": "int64",
               "minimum": 0,
               "type": "integer"
@@ -9565,6 +9956,31 @@
       "get": {
         "description": "Needs the operator role.",
         "operationId": "exportInventory",
+        "parameters": [
+          {
+            "description": "Only this room: its plan, its racks with their devices, the roles of those and the cables between them. Credentials, access paths and networks are left out.",
+            "explode": false,
+            "in": "query",
+            "name": "room_id",
+            "schema": {
+              "description": "Only this room: its plan, its racks with their devices, the roles of those and the cables between them. Credentials, access paths and networks are left out.",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Whether the pictures under the plans go into the file. They are most of its size; a file larger than 64 MiB is not taken in again.",
+            "explode": false,
+            "in": "query",
+            "name": "pictures",
+            "schema": {
+              "default": true,
+              "description": "Whether the pictures under the plans go into the file. They are most of its size; a file larger than 64 MiB is not taken in again.",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -9602,7 +10018,7 @@
             "token": []
           }
         ],
-        "summary": "Write the whole inventory as a dcimsum file, by name, without secrets",
+        "summary": "Write the inventory, or one room of it, as a dcimsum file, by name, without secrets",
         "tags": [
           "Transfer"
         ]
@@ -11037,6 +11453,60 @@
         ]
       }
     },
+    "/presence": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listPresence",
+        "parameters": [
+          {
+            "description": "Of one room.",
+            "explode": false,
+            "in": "query",
+            "name": "room_id",
+            "schema": {
+              "description": "Of one room.",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Who has the plan of a room open now",
+        "tags": [
+          "Places"
+        ]
+      }
+    },
     "/racks": {
       "get": {
         "description": "Needs the viewer role.",
@@ -11050,6 +11520,30 @@
             "schema": {
               "description": "Only the racks of this room.",
               "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Words that must each be in the rack's name, row, notes or tags, or in its room's name.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words that must each be in the rack's name, row, notes or tags, or in its room's name.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "At most this many; all of them when left out.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "At most this many; all of them when left out.",
+              "format": "int64",
+              "maximum": 10000,
               "minimum": 0,
               "type": "integer"
             }
@@ -12546,6 +13040,483 @@
           }
         ],
         "summary": "Save a room's plan as drawn, all or none",
+        "tags": [
+          "Places"
+        ]
+      }
+    },
+    "/rooms/{id}/picture": {
+      "delete": {
+        "description": "Needs the operator role.",
+        "operationId": "deleteRoomPicture",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted: the ETag the thing was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted: the ETag the thing was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Take the picture from under a room's plan",
+        "tags": [
+          "Places"
+        ]
+      },
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getRoomPicture",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The picture's hash, as the room has it: with it the answer may be kept, as another picture has another.",
+            "explode": false,
+            "in": "query",
+            "name": "v",
+            "schema": {
+              "description": "The picture's hash, as the room has it: with it the answer may be kept, as another picture has another.",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The picture, as it was put in.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Security-Policy": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The picture under a room's plan, the file itself",
+        "tags": [
+          "Places"
+        ]
+      },
+      "put": {
+        "description": "Needs the operator role.",
+        "operationId": "putRoomPicture",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version of the picture there now, when there is one.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version of the picture there now, when there is one.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PictureBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomPicture"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Put a picture under a room's plan, or move the one there",
+        "tags": [
+          "Places"
+        ]
+      }
+    },
+    "/rooms/{id}/plan.svg": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "drawRoomPlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "What the racks are painted by: the status, role, power, inlet temperature or drift of their devices, or the units used.",
+            "explode": false,
+            "in": "query",
+            "name": "paint",
+            "schema": {
+              "default": "health",
+              "description": "What the racks are painted by: the status, role, power, inlet temperature or drift of their devices, or the units used.",
+              "enum": [
+                "health",
+                "role",
+                "power",
+                "temp",
+                "drift",
+                "fill"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The language of the legend.",
+            "explode": false,
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "default": "en",
+              "description": "The language of the legend.",
+              "enum": [
+                "en",
+                "ko"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "What to leave out: the racks, the walls with columns, doors and ramps, the equipment, the cable trays, the areas and labels, the picture under the plan.",
+            "explode": false,
+            "in": "query",
+            "name": "hide",
+            "schema": {
+              "description": "What to leave out: the racks, the walls with columns, doors and ramps, the equipment, the cable trays, the areas and labels, the picture under the plan.",
+              "items": {
+                "enum": [
+                  "racks",
+                  "walls",
+                  "units",
+                  "trays",
+                  "words",
+                  "picture"
+                ],
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The picture. It needs nothing beside it: the picture under the plan is in it.",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Security-Policy": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The plan of a room as an SVG picture, with its names and legend",
+        "tags": [
+          "Places"
+        ]
+      }
+    },
+    "/rooms/{id}/presence": {
+      "delete": {
+        "description": "Needs the viewer role.",
+        "operationId": "deletePresence",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "tab",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 8,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Say that a page has left the room's plan",
+        "tags": [
+          "Places"
+        ]
+      },
+      "put": {
+        "description": "Needs the viewer role. A page says so again every 30 seconds; not heard of for 90, it counts as closed.",
+        "operationId": "putPresence",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SayInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Say that a page has the room's plan open, and hear who else does",
         "tags": [
           "Places"
         ]

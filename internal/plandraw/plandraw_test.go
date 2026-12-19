@@ -1,0 +1,230 @@
+package plandraw
+
+import (
+	"encoding/json"
+	"encoding/xml"
+	"errors"
+	"io"
+	"math"
+	"os"
+	"reflect"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// cases are racks and what they are painted by, shared with the page's own test.
+type cases struct {
+	About   string             `json:"about"`
+	Roles   []model.DeviceRole `json:"roles"`
+	Racks   []model.Rack       `json:"racks"`
+	Devices []model.Device     `json:"devices"`
+	// Want is, for each paint, how each rack looks and the lines of the legend with their counts.
+	Want map[string]painted `json:"want"`
+}
+
+type painted struct {
+	Looks  map[int64]look `json:"looks"`
+	Legend []counted      `json:"legend"`
+}
+
+type counted struct {
+	Key   string `json:"key"`
+	Count int    `json:"count"`
+}
+
+const casesFile = "../../web/src/pages/plan/paint.cases.json"
+
+func readCases(t *testing.T) cases {
+	t.Helper()
+	raw, err := os.ReadFile(casesFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c cases
+	if err := json.Unmarshal(raw, &c); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func paintedBy(paint string, c cases) painted {
+	of := statsOf(c.Devices)
+	sc := scaleOf(c.Racks, of)
+	out := painted{Looks: map[int64]look{}}
+	for i := range c.Racks {
+		l := lookOf(paint, &c.Racks[i], of[c.Racks[i].ID], c.Roles, sc)
+		l.Gauge = math.Round(l.Gauge*1000) / 1000
+		// The tone of a number that is not there says nothing.
+		if l.Note == "" {
+			l.Tone = ""
+		}
+		l.Mark = ""
+		out.Looks[c.Racks[i].ID] = l
+	}
+	for _, r := range legend(paint, out.Looks, c.Roles, langs["en"]) {
+		out.Legend = append(out.Legend, counted{r.Key, r.count})
+	}
+	return out
+}
+
+// Racks are painted by the same on the picture as on the page, which tests itself with the same
+// cases.
+func TestPaintsAsThePageDoes(t *testing.T) {
+	c := readCases(t)
+	for _, paint := range Paints {
+		if got := paintedBy(paint, c); !reflect.DeepEqual(got, c.Want[paint]) {
+			b, _ := json.Marshal(got)
+			t.Errorf("%s: got %s", paint, b)
+		}
+	}
+}
+
+// The words of the picture are the page's.
+func TestWordsAreThePages(t *testing.T) {
+	page := ""
+	for _, f := range []string{"plan", "common"} {
+		raw, err := os.ReadFile("../../web/src/i18n/areas/" + f + ".ts")
+		if err != nil {
+			t.Fatal(err)
+		}
+		page += string(raw)
+	}
+	for _, lang := range Langs {
+		if len(langs[lang]) != len(langs["en"]) {
+			t.Errorf("%s has %d words, en %d", lang, len(langs[lang]), len(langs["en"]))
+		}
+		for key, words := range langs[lang] {
+			line, _ := json.Marshal(words)
+			if !strings.Contains(page, `"`+key+`": `+string(line)) {
+				t.Errorf("%s: the page does not say %s of %s", lang, line, key)
+			}
+		}
+	}
+}
+
+func hall() Plan {
+	id := func(v int64) *int64 { return &v }
+	w := 4200.0
+	on := model.Device{DeviceInput: model.DeviceInput{Name: "web", Status: "active", RackID: id(1), HeightU: 2}}
+	on.ID, on.Observed.PowerState, on.Observed.PowerWatts = 1, "on", &w
+	bad := model.Device{DeviceInput: model.DeviceInput{Name: "db", Status: "failed", RackID: id(2), HeightU: 2}}
+	p := Plan{
+		Room:    &model.Room{RoomInput: model.RoomInput{Name: `Hall <A> & "B"`, WidthMM: 9000, DepthMM: 6000, TileMM: 600}, SiteName: "본관"},
+		Devices: []model.Device{on, bad}, Paint: "health", Lang: "ko", At: time.Date(2026, 5, 6, 7, 8, 0, 0, time.UTC),
+	}
+	for i, name := range []string{"A01", "A02", "A03-with-a-rather-long-name"} {
+		r := model.Rack{RackInput: model.RackInput{Name: name, XMM: 600 + int64(i)*600, YMM: 1200, WidthMM: 600, DepthMM: 1200, HeightU: 42, Status: "active", Rotation: int64(i) * 90}}
+		r.ID = int64(i + 1)
+		p.Racks = append(p.Racks, r)
+	}
+	for i, kind := range []string{"cooling", "ups", "door", "column", "wall", "zone", "label", "other", "tile", "tray", "panel", "fan", "sensor", "ramp", "arrow"} {
+		p.Objects = append(p.Objects, model.RoomObject{RoomObjectInput: model.RoomObjectInput{Kind: kind, Label: kind + " <1>", XMM: 300 * int64(i), YMM: 3600, WMM: 600, DMM: 900, Rotation: int64(i%4) * 90}})
+	}
+	return p
+}
+
+// read checks that a picture is XML a reader takes, and gives its words.
+func read(t *testing.T, svg []byte) string {
+	t.Helper()
+	d := xml.NewDecoder(strings.NewReader(string(svg)))
+	var words []string
+	for {
+		tok, err := d.Token()
+		if errors.Is(err, io.EOF) {
+			return strings.Join(words, "\n")
+		}
+		if err != nil {
+			t.Fatalf("not XML: %v", err)
+		}
+		if c, ok := tok.(xml.CharData); ok && strings.TrimSpace(string(c)) != "" {
+			words = append(words, strings.TrimSpace(string(c)))
+		}
+	}
+}
+
+func TestDraw(t *testing.T) {
+	p := hall()
+	svg := Draw(p)
+	words := read(t, svg)
+	for _, want := range []string{`Hall <A> & "B"`, "본관", "9 × 6 m, 타일 600 mm", "2026-05-06 07:08", "A01", "A03-with-a-rather-long-name", "tray <1>", "장비 상태", "실패", "정상", "장비 없음", "숫자: 실패 장비 수"} {
+		if !strings.Contains(words, want) {
+			t.Errorf("the picture does not say %q", want)
+		}
+	}
+	if regexp.MustCompile(`NaN|Inf|="-?\d+e`).Match(svg) {
+		t.Error("a number in it is none")
+	}
+	if strings.Contains(string(svg), "<image") {
+		t.Error("a picture under a room that has none")
+	}
+	// The sheets left out, with their names.
+	p.Hide = []string{"racks", "trays", "words"}
+	p.Lang = "en"
+	words = read(t, Draw(p))
+	for _, gone := range []string{"A01", "tray <1>", "zone <1>", "Device status"} {
+		if strings.Contains(words, gone) {
+			t.Errorf("left out, %q is still there", gone)
+		}
+	}
+	if !strings.Contains(words, "ups <1>") {
+		t.Error("what was not left out is gone")
+	}
+}
+
+// The picture under the plan goes into the file, which then needs nothing beside it.
+func TestDrawWithPicture(t *testing.T) {
+	p := hall()
+	p.Room.Picture = &model.RoomPicture{RoomPictureInput: model.RoomPictureInput{XMM: -600, YMM: 0, WidthMM: 4000, Opacity: 40}, Type: "image/png", WPx: 200, HPx: 100}
+	p.Picture = []byte("the bytes of it")
+	svg := string(Draw(p))
+	read(t, []byte(svg))
+	if !strings.Contains(svg, `opacity="0.4"`) || !strings.Contains(svg, "data:image/png;base64,dGhlIGJ5dGVzIG9mIGl0") {
+		t.Error("the picture is not in the file")
+	}
+	p.Hide = []string{"picture"}
+	if strings.Contains(string(Draw(p)), "<image") {
+		t.Error("left out, the picture is still there")
+	}
+}
+
+// Rooms of any size make a picture of a size that can be opened, and no racks at all is a plan.
+func TestDrawSizes(t *testing.T) {
+	for _, size := range [][2]int64{{1000, 1000}, {1000, 1000000}, {1000000, 1000000}} {
+		svg := Draw(Plan{Room: &model.Room{RoomInput: model.RoomInput{Name: "R", WidthMM: size[0], DepthMM: size[1], TileMM: 100}}, Paint: "fill"})
+		read(t, svg)
+		m := regexp.MustCompile(`width="([\d.]+)" height="([\d.]+)"`).FindSubmatch(svg)
+		if len(m[1]) > 7 || len(m[2]) > 7 || len(svg) > 2<<20 {
+			t.Errorf("%v: %s by %s, %d bytes", size, m[1], m[2], len(svg))
+		}
+	}
+	if got := TileName(0) + TileName(25) + TileName(26) + TileName(701) + TileName(702); got != "AZAAZZAAA" {
+		t.Errorf("tiles are named %s", got)
+	}
+	if got := FileName(`서버룸 A/2 "x"`) + " " + FileName("..."); got != "서버룸_a_2_x room" {
+		t.Errorf("file names %s", got)
+	}
+}
+
+// The name of a tray keeps off the racks it hangs over, in the picture as on the page.
+func TestClearAlong(t *testing.T) {
+	tray := box{0, 0, 400, 20}
+	for _, c := range []struct {
+		run   box
+		racks []box
+		want  float64
+	}{
+		{tray, nil, 0},
+		{tray, []box{{0, 0, 300, 60}}, 172},
+		{tray, []box{{100, 0, 300, 60}}, -172},
+		{tray, []box{{0, 0, 400, 60}}, 0},
+		{box{0, 0, 20, 400}, []box{{0, 0, 60, 300}}, 172},
+	} {
+		if got := clearAlong(c.run, 40, 14, c.racks); got != c.want {
+			t.Errorf("over %v: %v from the middle, want %v", c.racks, got, c.want)
+		}
+	}
+}

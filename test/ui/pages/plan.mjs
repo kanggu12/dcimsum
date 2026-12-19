@@ -35,6 +35,16 @@ export async function seed({ api, ids }) {
     { kind: "column", label: "", x_mm: 7200, y_mm: 3300, w_mm: 600, d_mm: 600 },
     { kind: "label", label: "Row A", x_mm: 1200, y_mm: 1200, w_mm: 1800, d_mm: 500 },
     { kind: "label", label: "Row B", x_mm: 1200, y_mm: 5500, w_mm: 1800, d_mm: 500 },
+    // What else stands, hangs and lies in a room: the cold air's tiles, a tray over the racks to
+    // the wall, the power panel they are fed from, a circulator, a sensor, the ramp to the door.
+    { kind: "tile", label: "", x_mm: 2400, y_mm: 3000, w_mm: 600, d_mm: 600 },
+    { kind: "tile", label: "", x_mm: 3600, y_mm: 3600, w_mm: 600, d_mm: 600 },
+    { kind: "tray", label: "Tray 1", x_mm: 1200, y_mm: 2550, w_mm: 8400, d_mm: 300 },
+    { kind: "panel", label: "PDB-1", x_mm: 4200, y_mm: 7050, w_mm: 800, d_mm: 300 },
+    { kind: "fan", label: "Fan", x_mm: 9300, y_mm: 3300, w_mm: 500, d_mm: 500 },
+    { kind: "sensor", label: "T-1", x_mm: 3300, y_mm: 3450, w_mm: 300, d_mm: 300 },
+    { kind: "ramp", label: "Ramp", x_mm: 7800, y_mm: 6600, w_mm: 900, d_mm: 1500 },
+    { kind: "arrow", label: "Air", x_mm: 9000, y_mm: 2100, w_mm: 1500, d_mm: 300, rotation: 180 },
   ];
   for (const o of objects) await api("POST", "/room-objects", { room_id: hall, rotation: 0, ...o });
 
@@ -74,9 +84,18 @@ export async function seed({ api, ids }) {
       });
     }
   }
+  // Cables from the storage of B01 to the racks of row A, for the lines of a picked rack.
+  const all = (await api("GET", "/devices?limit=500")).items;
+  const in_ = (rack) => all.filter((d) => d.rack_id === rack && d.kind !== "pdu");
+  const b01 = in_(rackB[0].id);
+  for (const [n, rack] of ids.racks.slice(0, 4).entries()) {
+    for (let k = 0; k <= n && in_(rack)[k]; k++) {
+      await api("POST", "/cables", { kind: k === 1 ? "copper" : "fiber", status: n === 3 ? "planned" : "connected", a: { device_id: b01[k].id, port: `plan-${n}${k}` }, b: { device_id: in_(rack)[k].id, port: `plan-${n}${k}` } });
+    }
+  }
   // A budget on A01, shown in its rack's head and the plan's panel.
   const a01 = await api("GET", `/racks/${ids.racks[0]}`);
-  const { id, version, created_at, updated_at, room_name, used_u, devices, ...input } = a01;
+  const { id, version, created_at, updated_at, room_name, used_u, devices, worst_status, ...input } = a01;
   await api("PUT", `/racks/${id}`, { ...input, power_budget_w: 12000 }, { "If-Match": `"${version}"` });
   extra = { a02, a03: ids.racks[2], b01: rackB[0].id };
 }
@@ -106,6 +125,26 @@ export async function run({ page, base, ids, width, ko, shot }) {
   await page.locator("aside").getByRole("link", { name: ko ? "랙 열기" : "Open rack" }).waitFor();
   await shot("plan-rack");
 
+  // A rack with cables: their lines, and the racks they go to in the panel.
+  await page.locator(`[data-key="rack:${extra.b01}"]`).click();
+  await page.locator("[data-links]").waitFor();
+  await shot("plan-cables");
+  // Back to A03, whose name the 3D view keeps on a phone as the one picked. The card is not for
+  // what is picked, so it is looked at on the rack beside it.
+  if (!wide) await page.keyboard.press("Escape");
+  await rackA03.click();
+  if (wide) {
+    // The card of a rack under a resting pointer, and the menu of the right button.
+    await page.mouse.move(5, 5);
+    await page.locator(`[data-key="rack:${extra.a02}"]`).hover();
+    await page.locator("[data-hover-card]").waitFor();
+    await shot("plan-card");
+    await page.mouse.move(5, 5);
+    await rackA03.click({ button: "right" });
+    await page.locator("[data-plan-menu]").waitFor();
+    await shot("plan-menu");
+    await page.keyboard.press("Escape");
+  }
   if (wide) {
     // Painted by units used.
     await page.getByRole("button", { name: ko ? "장비 상태" : "Device status" }).click();
@@ -186,6 +225,7 @@ export async function run({ page, base, ids, width, ko, shot }) {
   await page.getByRole("alertdialog").getByRole("button", { name: ko ? "버리기" : "Discard" }).click();
 
   if (wide) await conflict({ page, base, ids, ko, shot });
+  await around({ page, base, ids, ko, shot });
 
   // Opened at a rack from a link: centred on it, close up, with the minimap to find the way.
   await page.goto(`${base}/plan/${ids.hall}?rack=${extra.a02}`);
@@ -224,6 +264,52 @@ export async function run({ page, base, ids, width, ko, shot }) {
   await shot("rack-delete-refused");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
+}
+
+// around is the plan with what is not drawn on it: who else has it open, the ways to take it along,
+// and a picture under it, with the tool that moves it. The picture is taken away afterwards.
+async function around({ page, base, ids, ko, shot }) {
+  const since = new Date().toISOString();
+  await page.route("**/api/v1/rooms/*/presence", (r) =>
+    r.request().method() === "PUT" ? r.fulfill({ json: { items: ["Mina Park", "Jonas Weber"].map((name, i) => ({ room_id: ids.hall, user_id: 90 + i, name, editing: i === 0, since })) } }) : r.continue(),
+  );
+  await page.goto(`${base}/plan/${ids.hall}`);
+  await page.locator("button:has([data-here])").click();
+  await shot("plan-here");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: ko ? "내보내기" : "Export", exact: true }).click();
+  await shot("plan-export");
+  await page.keyboard.press("Escape");
+  await page.unrouteAll();
+
+  // A drawing of the hall as an architect's program writes one: black lines on white paper.
+  const file = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    [c.width, c.height] = [1300, 1000];
+    const g = c.getContext("2d");
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, 1300, 1000);
+    g.lineWidth = 14;
+    g.strokeRect(50, 50, 1200, 900);
+    g.lineWidth = 3;
+    for (let x = 170; x < 1250; x += 120) g.strokeRect(x - 12, 38, 24, 24);
+    g.strokeRect(700, 600, 400, 350);
+    g.font = "36px sans-serif";
+    g.fillStyle = "#000";
+    g.fillText("ELEC. ROOM 2-14", 730, 780);
+    return c.toDataURL("image/png").split(",")[1];
+  });
+  const me = await (await page.request.get(base + "/api/v1/auth/me")).json();
+  const headers = { "X-CSRF-Token": me.csrf, "Content-Type": "application/json" };
+  const at = `${base}/api/v1/rooms/${ids.hall}/picture`;
+  const put = await page.request.put(at, { headers, data: { file } });
+  if (!put.ok()) throw new Error(`the picture: ${put.status()} ${await put.text()}`);
+  await page.goto(`${base}/plan/${ids.hall}?edit=1`);
+  await page.locator("image[data-picture]").waitFor();
+  await page.getByRole("group", { name: ko ? "그리기 도구" : "Drawing tools" }).getByRole("button", { name: ko ? "배경 그림" : "Background" }).click();
+  await shot("plan-picture");
+  const { version } = await put.json();
+  await page.request.delete(at, { headers: { ...headers, "If-Match": `"${version}"` } });
 }
 
 // conflict saves a move after someone else moved the same rack: the save is refused whole, the

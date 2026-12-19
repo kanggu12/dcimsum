@@ -21,8 +21,25 @@ export type Item = {
 };
 
 // Look is what the drawing can change of a thing: its place, its size, its name (a floor
-// object's words), and the row a rack stands in.
-export type Look = { x: number; y: number; rotation: number; w: number; d: number; name: string; row: string };
+// object's words), whether it is locked, and of a rack its row, its height in units, its status,
+// its power budget (0 for none) and its tags. A floor object has the empty ones of those, and the
+// size its words are drawn in.
+export type Look = {
+  x: number;
+  y: number;
+  rotation: number;
+  w: number;
+  d: number;
+  name: string;
+  locked: boolean;
+  row: string;
+  height: number;
+  status: string;
+  budget: number;
+  tags: readonly string[];
+  text: TextSize;
+};
+export type TextSize = NonNullable<S["RoomObjectInput"]["text_size"]>;
 // Edit is a change of a stored thing: the version and the look it was made from, and the look now.
 export type Edit = { entity: Entity; id: number; version: number; base: Look; now: Look };
 export type Added = { entity: "rack"; rack: S["RackInput"] } | { entity: "room_object"; object: S["RoomObjectInput"] };
@@ -38,26 +55,61 @@ export const blank: Draft = { edits: {}, added: {}, gone: {} };
 
 export const keyFor = (entity: Entity, id: number) => `${entity}:${id}`;
 export const isNew = (i: { id: number }) => i.id < 0;
+// isLocked is whether a thing is held where it is: picked by a press on it, and not moved, sized
+// or deleted until it is unlocked. It keeps a hand after the racks from taking the wall; it is no
+// matter of who may change the plan.
+export const isLocked = (i: Item) => !!(i.rack ?? i.obj)!.locked;
 
 // lookOf is the look of a stored or drawn rack or object.
 export function lookOf(i: { rack?: S["Rack"] | S["RackInput"]; obj?: S["RoomObject"] | S["RoomObjectInput"] }): Look {
   if (i.rack) {
     const r = i.rack;
-    return { x: r.x_mm, y: r.y_mm, rotation: r.rotation ?? 0, w: r.width_mm ?? 600, d: r.depth_mm ?? 1200, name: r.name, row: r.row_label ?? "" };
+    return {
+      x: r.x_mm,
+      y: r.y_mm,
+      rotation: r.rotation ?? 0,
+      w: r.width_mm ?? 600,
+      d: r.depth_mm ?? 1200,
+      name: r.name,
+      locked: r.locked ?? false,
+      row: r.row_label ?? "",
+      height: r.height_u ?? 42,
+      status: r.status ?? "active",
+      budget: r.power_budget_w ?? 0,
+      tags: r.tags ?? [],
+      text: "normal",
+    };
   }
   const o = i.obj!;
-  return { x: o.x_mm, y: o.y_mm, rotation: o.rotation ?? 0, w: o.w_mm, d: o.d_mm, name: o.label ?? "", row: "" };
+  return { x: o.x_mm, y: o.y_mm, rotation: o.rotation ?? 0, w: o.w_mm, d: o.d_mm, name: o.label ?? "", locked: o.locked ?? false, row: "", height: 0, status: "", budget: 0, tags: [], text: o.text_size ?? "normal" };
 }
 
-const fields = ["x", "y", "rotation", "w", "d", "name", "row"] as const;
-const alike = (a: Look, b: Look) => fields.every((f) => a[f] === b[f]);
+const fields = ["x", "y", "rotation", "w", "d", "name", "locked", "row", "height", "status", "budget", "tags", "text"] as const;
+// Two looks are told apart by what they say: a list of tags is a new one each time it is read.
+const said = (l: Look, f: (typeof fields)[number]) => (f === "tags" ? JSON.stringify(l.tags) : l[f]);
+const alike = (a: Look, b: Look) => fields.every((f) => said(a, f) === said(b, f));
 // whole rounds what is measured to whole millimetres, as it is stored.
 const whole = (l: Look): Look => ({ ...l, x: Math.round(l.x), y: Math.round(l.y), w: Math.round(l.w), d: Math.round(l.d) });
 
 type Turn = 0 | 90 | 180 | 270;
 // rackWith and objectWith put a look onto a rack or a floor object.
-const rackWith = <R extends S["RackInput"]>(r: R, l: Look): R => ({ ...r, x_mm: l.x, y_mm: l.y, rotation: l.rotation as Turn, width_mm: l.w, depth_mm: l.d, name: l.name, row_label: l.row });
-const objectWith = <O extends S["RoomObjectInput"]>(o: O, l: Look): O => ({ ...o, x_mm: l.x, y_mm: l.y, rotation: l.rotation as Turn, w_mm: l.w, d_mm: l.d, label: l.name });
+type State = NonNullable<S["RackInput"]["status"]>;
+const rackWith = <R extends S["RackInput"]>(r: R, l: Look): R => ({
+  ...r,
+  x_mm: l.x,
+  y_mm: l.y,
+  rotation: l.rotation as Turn,
+  width_mm: l.w,
+  depth_mm: l.d,
+  name: l.name,
+  locked: l.locked,
+  row_label: l.row,
+  height_u: l.height,
+  status: l.status as State,
+  power_budget_w: l.budget || null,
+  tags: [...l.tags],
+});
+const objectWith = <O extends S["RoomObjectInput"]>(o: O, l: Look): O => ({ ...o, x_mm: l.x, y_mm: l.y, rotation: l.rotation as Turn, w_mm: l.w, d_mm: l.d, label: l.name, locked: l.locked, text_size: l.text });
 
 // rackInput and objectInput are the fields of a stored thing that a person gives it.
 export const rackInput = (r: S["Rack"]): S["RackInput"] => ({
@@ -74,6 +126,7 @@ export const rackInput = (r: S["Rack"]): S["RackInput"] => ({
   power_budget_w: r.power_budget_w ?? null,
   description: r.description ?? "",
   tags: r.tags ?? [],
+  locked: r.locked,
 });
 export const objectInput = (o: S["RoomObject"]): S["RoomObjectInput"] => ({
   room_id: o.room_id,
@@ -84,9 +137,13 @@ export const objectInput = (o: S["RoomObject"]): S["RoomObjectInput"] => ({
   w_mm: o.w_mm,
   d_mm: o.d_mm,
   rotation: o.rotation ?? 0,
+  locked: o.locked,
+  text_size: o.text_size,
 });
-// asAdded is a thing on the plan as one to add: what a copy is made from.
-export const asAdded = (i: Item): Added => (i.rack ? { entity: "rack", rack: rackInput(i.rack) } : { entity: "room_object", object: objectInput(i.obj!) });
+// asAdded is a thing on the plan as one to add: what a copy is made from. A copy is to be put
+// where it belongs, so it is not locked.
+export const asAdded = (i: Item): Added =>
+  i.rack ? { entity: "rack", rack: { ...rackInput(i.rack), locked: false } } : { entity: "room_object", object: { ...objectInput(i.obj!), locked: false } };
 
 function itemOf(entity: Entity, id: number, version: number, it: { rack?: S["Rack"]; obj?: S["RoomObject"] }): Item {
   const l = lookOf(it);
@@ -189,7 +246,7 @@ export const countOf = (d: Draft) => Object.keys(d.edits).length + Object.keys(d
 // its place is a new rack.
 export function settle(d: Draft, racks: S["Rack"][], objects: S["RoomObject"][], maybeSaved = false): Draft {
   if (!countOf(d)) return d;
-  const text = (kind: string, l: Look) => [kind, ...fields.map((f) => l[f])].join("\n");
+  const text = (kind: string, l: Look) => [kind, ...fields.map((f) => said(l, f))].join("\n");
   const now = new Map<string, string>([
     ...racks.map((r) => [keyFor("rack", r.id), text("rack", lookOf({ rack: r }))] as const),
     ...objects.map((o) => [keyFor("room_object", o.id), text(o.kind, lookOf({ obj: o }))] as const),
@@ -214,8 +271,9 @@ export function settle(d: Draft, racks: S["Rack"][], objects: S["RoomObject"][],
 
 // rebase puts the change of one thing onto a newer version of it: what the draft changed stays
 // changed, the rest is as it is stored now. Done after its own form saved it, or when a person
-// keeps their drawing over what someone else saved.
-export function rebase(d: Draft, key: string, stored: { rack?: S["Rack"]; obj?: S["RoomObject"] }): Draft {
+// keeps their drawing over what someone else saved. With form, the rack as its form found it, what
+// the form changed is what it was made: a status drawn before came back over the one just saved.
+export function rebase(d: Draft, key: string, stored: { rack?: S["Rack"]; obj?: S["RoomObject"] }, form?: S["Rack"]): Draft {
   const version = (stored.rack ?? stored.obj)!.version;
   const g = d.gone[key];
   if (g) return { ...d, gone: { ...d.gone, [key]: { ...g, version } } };
@@ -223,7 +281,8 @@ export function rebase(d: Draft, key: string, stored: { rack?: S["Rack"]; obj?: 
   if (!e) return d;
   const base = lookOf(stored);
   const now = { ...base };
-  for (const f of fields) if (e.now[f] !== e.base[f]) (now as Record<string, unknown>)[f] = e.now[f];
+  const found = form ? lookOf({ rack: form }) : base;
+  for (const f of fields) if (said(e.now, f) !== said(e.base, f) && said(found, f) === said(base, f)) (now as Record<string, unknown>)[f] = e.now[f];
   const edits = { ...d.edits };
   if (alike(now, base)) delete edits[key];
   else edits[key] = { ...e, version, base, now };
@@ -272,7 +331,13 @@ export function request(d: Draft) {
     ...(e.now.w !== e.base.w ? { w_mm: e.now.w } : {}),
     ...(e.now.d !== e.base.d ? { d_mm: e.now.d } : {}),
     ...(e.now.name !== e.base.name ? { name: e.now.name } : {}),
+    ...(e.now.locked !== e.base.locked ? { locked: e.now.locked } : {}),
     ...(e.now.row !== e.base.row ? { row_label: e.now.row } : {}),
+    ...(e.now.height !== e.base.height ? { height_u: e.now.height } : {}),
+    ...(e.now.status !== e.base.status ? { status: e.now.status as State } : {}),
+    ...(e.now.budget !== e.base.budget ? { power_budget_w: e.now.budget } : {}),
+    ...(said(e.now, "tags") !== said(e.base, "tags") ? { tags: [...e.now.tags] } : {}),
+    ...(e.now.text !== e.base.text ? { text_size: e.now.text } : {}),
   }));
   return { body: { moves, add_racks, add_objects, remove: Object.values(d.gone) }, racks, objects, moved: Object.keys(d.edits) };
 }
@@ -284,5 +349,8 @@ export const started: Steps = { past: [], now: blank, future: [] };
 // step makes a new draft the present one, which undo takes back. A draft that changed nothing is
 // no step.
 export const step = (h: Steps, now: Draft): Steps => (now === h.now ? h : { past: [...h.past.slice(-199), h.now], now, future: [] });
+// again makes a draft the present one in place of the one before, as one step with it: what a held
+// key does is one step, however often the key repeats.
+export const again = (h: Steps, now: Draft): Steps => (now === h.now ? h : { past: h.past, now, future: [] });
 export const undo = (h: Steps): Steps => (h.past.length ? { past: h.past.slice(0, -1), now: h.past.at(-1)!, future: [h.now, ...h.future] } : h);
 export const redo = (h: Steps): Steps => (h.future.length ? { past: [...h.past, h.now], now: h.future[0]!, future: h.future.slice(1) } : h);

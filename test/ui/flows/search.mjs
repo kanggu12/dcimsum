@@ -24,6 +24,30 @@ export default async function (t) {
     await t.check("search: Enter right after typing opens what the whole text finds", id === w2.id, `opened ${id}, web-02 is ${w2.id}`);
   });
 
+  await t.step("search for a rack", async () => {
+    const site = await api.post("/sites", { name: "Search site" });
+    const room = await api.post("/rooms", { site_id: site.id, name: "Search hall", width_mm: 12000, depth_mm: 9000, tile_mm: 600 });
+    const rack = await api.post("/racks", { room_id: room.id, name: "W77", x_mm: 1200, y_mm: 1200, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active" });
+    const d = await api.post("/devices", { ...device("in-w77"), rack_id: rack.id, position_u: 1 });
+    await page.keyboard.press("/");
+    await page.getByRole("textbox", { name: "Find a device" }).waitFor();
+    await page.keyboard.type("w77");
+    await page.locator("[data-found=rack]").first().waitFor();
+    const first = await page.getByRole("option").first().getAttribute("data-found");
+    await t.check("search: a rack named as typed comes first", first === "rack", `first was a ${first}`);
+    await page.keyboard.press("Enter");
+    await page.waitForURL(new RegExp(`/plan/${room.id}`));
+    const name = page.locator("aside").getByText("W77", { exact: true }).first();
+    await name.waitFor({ timeout: 5000 }).catch(() => {});
+    await t.check("search: a rack opens on its plan, picked", await name.isVisible(), page.url());
+    // From a device the plan shows its rack too.
+    await page.goto(`${t.base}/devices/${d.id}`);
+    await page.getByRole("link", { name: "Search hall" }).click();
+    await page.waitForURL(new RegExp(`/plan/${room.id}`));
+    await name.waitFor({ timeout: 5000 }).catch(() => {});
+    await t.check("device: its room's link picks the rack on the plan", await name.isVisible(), page.url());
+  });
+
   await t.step("device picker", async () => {
     await page.goto(t.base + "/cables");
     await page.getByRole("button", { name: "Add cable" }).first().click();

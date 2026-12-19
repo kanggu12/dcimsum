@@ -1,11 +1,14 @@
 package importer
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"strconv"
 	"strings"
 	"testing"
@@ -114,6 +117,13 @@ func TestRemoveExampleKeepsWhatIsNotItsOwn(t *testing.T) {
 		if _, err = s.CreateRoomObject(ctx, tx, &model.RoomObjectInput{RoomID: hall, Kind: "cooling", Label: "my own CRAH", XMM: 100, YMM: 100, WMM: 900, DMM: 900}); err != nil {
 			return err
 		}
+		var file bytes.Buffer
+		if err := png.Encode(&file, image.NewGray(image.Rect(0, 0, 4, 4))); err != nil {
+			return err
+		}
+		if err := s.CreateRoomPicture(ctx, tx, hall, file.Bytes(), &model.RoomPictureInput{WidthMM: 5000, Opacity: 50}); err != nil {
+			return err
+		}
 		mine, err := s.CreateCredential(ctx, tx, &model.CredentialInput{Name: "mine", Kind: "bmc", Sudo: "none"})
 		if err != nil {
 			return err
@@ -145,6 +155,7 @@ func TestRemoveExampleKeepsWhatIsNotItsOwn(t *testing.T) {
 	}
 	for _, want := range []Problem{
 		{Entity: "room_object", Key: "cooling my own CRAH", Code: "in_use", Message: "Hall A"},
+		{Entity: "room_picture", Key: "Hall A", Code: "in_use", Message: "under the plan"},
 		{Entity: "reservation", Key: "203.0.113.250", Code: "in_use", Message: "set aside for the example's device"},
 		{Entity: "device", Code: "in_use", Message: "credential mine for bmc"},
 		{Entity: "device", Key: "my-real-db01", Code: "changed"},

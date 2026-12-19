@@ -171,21 +171,47 @@ type Room struct {
 	RoomInput
 	SiteName string `db:"-" json:"site_name"`
 	Racks    int64  `db:"-" json:"racks"`
+	// Picture is the background picture of its plan, when it has one.
+	Picture *RoomPicture `db:"-" json:"picture,omitempty" doc:"The picture under the plan; left out for a room without one. The file itself is at /rooms/{id}/picture."`
 }
 
+// RoomPictureInput is where the picture under a plan lies on the floor, and how faint it is.
+type RoomPictureInput struct {
+	XMM     int64 `db:"x_mm" json:"x_mm" minimum:"-1000000" maximum:"2000000" doc:"Its left edge on the floor, in millimetres."`
+	YMM     int64 `db:"y_mm" json:"y_mm" minimum:"-1000000" maximum:"2000000" doc:"Its top edge on the floor, in millimetres."`
+	WidthMM int64 `db:"width_mm" json:"width_mm" minimum:"10" maximum:"2000000" doc:"How wide it is on the floor, in millimetres; its depth follows."`
+	Opacity int64 `db:"opacity" json:"opacity" minimum:"5" maximum:"100" doc:"In percent."`
+}
+
+// RoomPicture is what is stored of the picture under a plan, without the file. Its id is the
+// room's.
+type RoomPicture struct {
+	Meta
+	RoomPictureInput
+	Type string `db:"type" json:"type" enum:"image/png,image/jpeg,image/webp"`
+	WPx  int64  `db:"w_px" json:"w_px"`
+	HPx  int64  `db:"h_px" json:"h_px"`
+	Hash string `db:"hash" json:"hash" doc:"What the file is known by; another file has another."`
+}
+
+// TextSizes is how big the words of a label or of an area are drawn on the plan.
+var TextSizes = []string{"small", "normal", "large", "huge"}
+
 // Kinds of the things on a floor that are not racks.
-var RoomObjectKinds = []string{"cooling", "ups", "door", "column", "wall", "zone", "label", "other"}
+var RoomObjectKinds = []string{"cooling", "ups", "door", "column", "wall", "zone", "label", "other", "tile", "tray", "panel", "fan", "sensor", "ramp", "arrow"}
 
 // RoomObjectInput is something on a floor that is not a rack.
 type RoomObjectInput struct {
 	RoomID   int64  `db:"room_id" json:"room_id" minimum:"1"`
-	Kind     string `db:"kind" json:"kind" enum:"cooling,ups,door,column,wall,zone,label,other"`
+	Kind     string `db:"kind" json:"kind" enum:"cooling,ups,door,column,wall,zone,label,other,tile,tray,panel,fan,sensor,ramp,arrow" doc:"tile is a perforated floor tile, tray a cable tray overhead, panel a distribution panel, fan an air circulator; an arrow points along x before it is turned."`
 	Label    string `db:"label" json:"label,omitempty" maxLength:"100"`
 	XMM      int64  `db:"x_mm" json:"x_mm" minimum:"-1000000" maximum:"2000000"`
 	YMM      int64  `db:"y_mm" json:"y_mm" minimum:"-1000000" maximum:"2000000"`
 	WMM      int64  `db:"w_mm" json:"w_mm" minimum:"1" maximum:"1000000"`
 	DMM      int64  `db:"d_mm" json:"d_mm" minimum:"1" maximum:"1000000"`
 	Rotation int64  `db:"rotation" json:"rotation,omitempty" enum:"0,90,180,270"`
+	Locked   bool   `db:"locked" json:"locked" required:"false" doc:"Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does."`
+	TextSize string `db:"text_size" json:"text_size,omitempty" enum:"small,normal,large,huge" default:"normal" doc:"How big the words of a label or of an area are drawn."`
 }
 
 // RoomObject is a stored floor object.
@@ -210,6 +236,7 @@ type RackInput struct {
 	PowerBudgetW *int64 `db:"power_budget_w" json:"power_budget_w" required:"false" minimum:"1" doc:"Power the rack may draw, in watts; null when nobody has said."`
 	Description  string `db:"description" json:"description,omitempty" maxLength:"2000"`
 	Tags         Tags   `db:"tags" json:"tags,omitempty" nullable:"false" maxItems:"50"`
+	Locked       bool   `db:"locked" json:"locked" required:"false" doc:"Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does."`
 }
 
 // Rack is a stored rack.
@@ -220,7 +247,13 @@ type Rack struct {
 	// UsedU is how many units mounted devices take, counting a unit once on each face.
 	UsedU   int64 `db:"-" json:"used_u"`
 	Devices int64 `db:"-" json:"devices"`
+	// WorstStatus is the worst status of its devices, the rack's own left out.
+	WorstStatus string `db:"-" json:"worst_status" doc:"The worst status of the devices in it; empty for a rack without any."`
 }
+
+// WorstFirst is the statuses of a device or rack from the worst to the best: what is made of
+// several things shows the worst of theirs.
+var WorstFirst = []string{"failed", "decommissioning", "offline", "staged", "planned", "active"}
 
 // DeviceRoleInput is what a kind of device is for, in the words of those who run it.
 type DeviceRoleInput struct {
@@ -509,6 +542,12 @@ type CableEnd struct {
 	DeviceID   int64  `json:"device_id" minimum:"1"`
 	Port       string `json:"port" minLength:"1" maxLength:"100"`
 	DeviceName string `json:"device_name,omitempty" readOnly:"true"`
+	// Where the device stands, so that the plan can draw the cable without asking for the devices
+	// of the other rooms.
+	RackID   int64  `json:"rack_id,omitempty" readOnly:"true" doc:"The rack the device is in; left out for a device in none."`
+	RackName string `json:"rack_name,omitempty" readOnly:"true"`
+	RoomID   int64  `json:"room_id,omitempty" readOnly:"true"`
+	RoomName string `json:"room_name,omitempty" readOnly:"true"`
 }
 
 // Cable is a stored cable.

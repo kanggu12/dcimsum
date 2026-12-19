@@ -39,6 +39,16 @@ func TestExampleExportImport(t *testing.T) {
 	viewer := e.user(c, "vic", "viewer")
 	viewer.do("GET", "/export", nil).want(t, 403)
 
+	// One room of it, under the room's name.
+	one := c.do("GET", "/export?room_id=1", nil).want(t, 200)
+	if rooms := one.body["rooms"].([]any); len(rooms) != 1 || one.body["credentials"] != nil || one.body["prefixes"] != nil {
+		t.Fatalf("one room: %d rooms, %.300s", len(rooms), one.raw)
+	}
+	if name := one.header.Get("Content-Disposition"); !strings.Contains(name, "dcimsum-hall") {
+		t.Errorf("the file of one room is named %s", name)
+	}
+	c.do("GET", "/export?room_id=999", nil).want(t, 404)
+
 	// Into another installation, with a secret for one credential.
 	f := newEnv(t)
 	a := f.setup()

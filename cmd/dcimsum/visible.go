@@ -62,3 +62,20 @@ func visibleJSON(b []byte) []byte {
 	}
 	return out.Bytes()
 }
+
+// visibleXML is visible for the SVG the server draws, which has the same characters left to hide
+// as JSON has: they become character references, which mean the same.
+func visibleXML(b []byte) []byte {
+	if !bytes.ContainsFunc(b, func(r rune) bool { return r >= 0x7f && hidden(r) }) {
+		return b
+	}
+	var out bytes.Buffer
+	for _, r := range string(b) {
+		if r >= 0x7f && hidden(r) {
+			fmt.Fprintf(&out, "&#x%x;", r)
+			continue
+		}
+		out.WriteRune(r)
+	}
+	return out.Bytes()
+}

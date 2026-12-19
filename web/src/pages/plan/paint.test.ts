@@ -1,9 +1,40 @@
 import { expect, test } from "vitest";
 import type { S } from "../../api/client";
-import { legend, look, rackStats } from "./paint";
+import cases from "./paint.cases.json";
+import { legend, levels, look, paints, rackState, rackStats, scaleOf } from "./paint";
 
 const rack = (id: number, status: string) => ({ id, status, height_u: 42, used_u: 0 }) as S["Rack"];
 const device = (rack_id: number, status: string) => ({ rack_id, status, drift_count: 0, height_u: 1, observed: {} }) as unknown as S["Device"];
+
+test("a rack shows the worst of itself and its devices", () => {
+  expect(rackState("failed", "active")).toBe("failed");
+  expect(rackState("active", "failed")).toBe("failed");
+  expect(rackState("offline", "failed")).toBe("failed");
+  expect(rackState("failed", null)).toBe("failed");
+  // A plan says how the rack came to be, and the devices that are in it what it is now.
+  expect(rackState("planned", "active")).toBe("active");
+  expect(rackState("staged", "active")).toBe("active");
+  expect(look("health", rack(1, "failed"), rackStats([device(1, "active")]).get(1), []).key).toBe("failed");
+});
+
+test("power stands as high as its share of the budget, or of the most a rack draws", () => {
+  const read = (rack_id: number, power_watts: number, inlet_c: number) => ({ rack_id, status: "active", drift_count: 0, height_u: 1, observed: { power_state: "on", power_watts, inlet_c } }) as unknown as S["Device"];
+  const stats = rackStats([read(1, 4000, 20), read(2, 9500, 25), read(3, 12000, 40)]);
+  const of = (budgets: (number | null)[]) => budgets.map((power_budget_w, i) => ({ ...rack(i + 1, "active"), power_budget_w }) as S["Rack"]);
+  const gauges = (racks: S["Rack"][]) => racks.map((r) => look("power", r, stats.get(r.id), [], scaleOf(racks, stats)));
+  // Every rack has a budget: each against its own, golden past nine tenths of it.
+  const own = gauges(of([10000, 10000, 10000]));
+  expect(own.map((l) => l.gauge)).toEqual([0.4, 0.95, 1]);
+  expect(levels(own[1]!).over).toBeCloseTo(0.05);
+  expect(own[2]!.key).toBe("over");
+  // One without: all against the most one draws, and the most is no trouble.
+  const most = gauges(of([10000, null, 20000]));
+  expect(most.map((l) => +l.gauge!.toFixed(2))).toEqual([0.33, 0.79, 1]);
+  expect(levels(most[2]!)).toEqual({ base: 1, over: 0 });
+  // Temperatures stand on one scale in every room.
+  expect(of([null, null, null]).map((r) => look("temp", r, stats.get(r.id), []).gauge)).toEqual([0.25, 0.5, 1]);
+  expect(scaleOf(of([null]), new Map())).toBe(null);
+});
 
 test("an empty rack is counted in the legend as it is drawn", () => {
   const racks = [rack(1, "active"), rack(2, "failed"), rack(3, "planned"), rack(4, "active")];
@@ -17,4 +48,22 @@ test("an empty rack is counted in the legend as it is drawn", () => {
     ["planned", 1],
     ["empty", 1],
   ]);
+});
+
+// The plan as a picture is drawn by the server (internal/plandraw), which tests itself with the
+// same racks: what they are painted by is the same in both.
+test.each(paints)("painted by %s, the racks look as the picture of the plan has them", (paint) => {
+  const racks = cases.racks as unknown as S["Rack"][];
+  const roles = cases.roles as unknown as S["DeviceRole"][];
+  const stats = rackStats(cases.devices as unknown as S["Device"][]);
+  const scale = scaleOf(racks, stats);
+  const want = cases.want[paint];
+  const looks = Object.fromEntries(
+    racks.map((r) => {
+      const l = look(paint, r, stats.get(r.id), roles, scale);
+      return [r.id, { ring: !!l.ring, dashed: !!l.dashed, key: l.key, note: l.note ?? "", tone: (l.note && l.noteTone) || "", gauge: Math.round((l.gauge ?? 0) * 1000) / 1000, plain: !!l.plain }];
+    }),
+  );
+  expect(looks).toEqual(want.looks);
+  expect(legend(paint, racks, stats, roles, (k) => k).map(({ key, count }) => ({ key, count }))).toEqual(want.legend);
 });

@@ -58,7 +58,24 @@ Talking to a server, from any machine that reaches it:
                                         what is wrong with devices; --ack ID says one is known
   dcimsum metrics NAME [--hours N] [--metric KEYS] [--csv]
                                         a device's load, temperatures, traffic and power over time
-  dcimsum export [--out FILE]           write the inventory as a dcimsum file
+  dcimsum rooms [--json]                list rooms, and who has the plan of each open
+  dcimsum set-room ROOM [--name NAME] [--description TEXT]
+                                        rename a room, or give it a line about it
+  dcimsum room-picture ROOM [FILE] [--x MM] [--y MM] [--width MM] [--opacity N] [--remove] [--out FILE]
+                                        put a PNG, JPEG or WebP file under a room's plan, or move,
+                                        take away or save the one there
+  dcimsum plan ROOM [--out FILE] [--paint P] [--lang en|ko] [--hide L,L]
+                                        write a room's plan as an SVG picture
+  dcimsum racks [TEXT] [--room ROOM] [--json]
+                                        list racks, all of them or those that match TEXT
+  dcimsum set-racks NAME... [--room ROOM] [--status S] [--row R] [--height U] [--budget W]
+                            [--width MM] [--depth MM] [--tags T,T] [--lock]
+                                        change racks of one room in one save; "A*" is every rack
+                                        whose name starts with A
+  dcimsum cables [TEXT] [--rack NAME] [--room ROOM] [--json]
+                                        list cables with both of their ends
+  dcimsum export [--room ROOM] [--no-pictures] [--out FILE]
+                                        write the inventory, or one room, as a dcimsum file
   dcimsum import FILE [--update] [--dry-run] [--create-missing]
                                         take in a dcimsum file, or a CSV or XLSX list of devices
                                         (with --sheet, --site, --room and --map field=column)
@@ -104,6 +121,20 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = checkCmd(args[1:], stdout, stderr)
 	case "collect":
 		err = collectCmd(args[1:], stdout, stderr)
+	case "rooms":
+		err = roomsCmd(args[1:], stdout, stderr)
+	case "set-room":
+		err = setRoomCmd(args[1:], stdout, stderr)
+	case "room-picture":
+		err = roomPictureCmd(args[1:], stdout, stderr)
+	case "plan":
+		err = planCmd(args[1:], stdout, stderr)
+	case "racks":
+		err = racksCmd(args[1:], stdout, stderr)
+	case "set-racks":
+		err = setRacksCmd(args[1:], stdout, stderr)
+	case "cables":
+		err = cablesCmd(args[1:], stdout, stderr)
 	case "export":
 		err = exportCmd(args[1:], stdout, stderr)
 	case "import":

@@ -76,6 +76,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"device_credentials": "read by ResolveCredentials, written by SetDeviceCredential",
 		"cable_ends":         "read by fillCables, written by writeEnds",
 		"raw_outputs":        "gzip'ed blobs, read by RawOutput",
+		"room_pictures":      "the file is read by RoomPictureFile alone, the rest of it through model.RoomPicture",
 		"settings":           "key and JSON value only",
 		"example_items":      "kind and id only, read by ExampleItems",
 		"auth_strikes":       "counts only, read by AuthPaused",
@@ -313,6 +314,58 @@ func TestPlacement(t *testing.T) {
 	if r.UsedU != 6 || r.Devices != 6 {
 		t.Fatalf("used %d units by %d devices", r.UsedU, r.Devices)
 	}
+	// The rack says the worst of what is in it, whatever it is itself.
+	if r.WorstStatus != "active" {
+		t.Fatalf("the worst of active devices is %q", r.WorstStatus)
+	}
+	for _, status := range []string{"planned", "failed", "offline"} {
+		in := device("is-" + status)
+		in.RackID, in.Status = &rack, status
+		write(t, s, func(tx *sql.Tx) error { _, err := s.CreateDevice(ctx, tx, &in, false); return err })
+	}
+	all, err := s.ListRacks(ctx, s.Read(), RackFilter{})
+	if err != nil || len(all) != 1 || all[0].WorstStatus != "failed" {
+		t.Fatalf("racks with a failed device in one: %+v, %v", all, err)
+	}
+}
+
+// A rack is found by its name, row, notes, tags and room, the one named so first.
+func TestFindRacks(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, room, _ := fixture(t, s)
+	for _, r := range []model.RackInput{
+		{Name: "B01", RowLabel: "B", Description: "next to A01"},
+		{Name: "B02", RowLabel: "B", Tags: model.Tags{"gpu"}},
+		{Name: "100%", RowLabel: "C"},
+	} {
+		r.RoomID, r.WidthMM, r.DepthMM, r.HeightU, r.Status = room, 600, 1200, 42, "active"
+		write(t, s, func(tx *sql.Tx) error { _, err := s.CreateRack(ctx, tx, &r); return err })
+	}
+	for _, c := range []struct {
+		f    RackFilter
+		want string
+	}{
+		{RackFilter{Q: "a01"}, "A01 B01"},
+		{RackFilter{Q: "a01", Limit: 1}, "A01"},
+		{RackFilter{Q: "gpu"}, "B02"},
+		{RackFilter{Q: "hall b"}, "B01 B02"},
+		// A sign of LIKE is a plain letter here.
+		{RackFilter{Q: "0%"}, "100%"},
+		{RackFilter{Q: "a01", RoomID: room + 1}, ""},
+	} {
+		racks, err := s.ListRacks(ctx, s.Read(), c.f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, r := range racks {
+			names = append(names, r.Name)
+		}
+		if got := strings.Join(names, " "); got != c.want {
+			t.Errorf("%+v found %q, not %q", c.f, got, c.want)
+		}
+	}
 }
 
 func TestDeleteGuards(t *testing.T) {
@@ -337,6 +390,7 @@ func TestDeleteGuards(t *testing.T) {
 func TestCablesAndDeviceDelete(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
+	_, room, rack := fixture(t, s)
 	var a, b int64
 	write(t, s, func(tx *sql.Tx) (err error) {
 		ia, ib := device("a"), device("b")
@@ -355,6 +409,24 @@ func TestCablesAndDeviceDelete(t *testing.T) {
 	if !errors.As(err, &fe) || fe.Code != "taken" || fe.Field != "a.port" {
 		t.Fatalf("second cable in a port: %v", err)
 	}
+	// A cable is found by the rack and the room at either end, and says where its ends are.
+	in := device("c")
+	in.RackID = &rack
+	var c int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		if c, err = s.CreateDevice(ctx, tx, &in, false); err != nil {
+			return err
+		}
+		_, err = s.CreateCable(ctx, tx, &model.CableInput{Kind: "fiber", Status: "connected", A: model.CableEnd{DeviceID: b, Port: "eno9"}, B: model.CableEnd{DeviceID: c, Port: "eno9"}})
+		return err
+	})
+	for _, f := range []CableFilter{{RackID: rack}, {RoomID: room}} {
+		found, total, err := s.ListCables(ctx, s.Read(), f)
+		if err != nil || total != 1 || len(found) != 1 || found[0].B.RackID != rack || found[0].B.RackName != "A01" || found[0].B.RoomID != room || found[0].A.RackID != 0 {
+			t.Fatalf("cables by %+v: %d, %+v, %v", f, total, found, err)
+		}
+	}
+	write(t, s, func(tx *sql.Tx) error { return s.DeleteDevice(ctx, tx, c, 1, true) })
 	// A device with a cable is not deleted without saying so.
 	err = s.Write(ctx, func(tx *sql.Tx) error { return s.DeleteDevice(ctx, tx, a, 1, false) })
 	var iu *InUseError

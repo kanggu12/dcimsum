@@ -7,6 +7,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 func (s *Server) registerPlaces(api huma.API) {
@@ -55,11 +56,13 @@ func (s *Server) registerPlaces(api huma.API) {
 	}).register(s, api)
 
 	type RacksInput struct {
-		RoomID int64 `query:"room_id" minimum:"0" doc:"Only the racks of this room."`
+		RoomID int64  `query:"room_id" minimum:"0" doc:"Only the racks of this room."`
+		Q      string `query:"q" maxLength:"200" doc:"Words that must each be in the rack's name, row, notes or tags, or in its room's name."`
+		Limit  int    `query:"limit" minimum:"0" maximum:"10000" doc:"At most this many; all of them when left out."`
 	}
 	huma.Register(api, op("listRacks", http.MethodGet, "/racks", viewer, "List racks", "Places"),
 		func(ctx context.Context, in *RacksInput) (*List[model.Rack], error) {
-			v, err := s.store.ListRacks(ctx, s.store.Read(), in.RoomID)
+			v, err := s.store.ListRacks(ctx, s.store.Read(), store.RackFilter{RoomID: in.RoomID, Q: in.Q, Limit: in.Limit})
 			return listOf(s, ctx, v, err)
 		})
 	(&resource[model.RackInput, model.Rack]{
@@ -82,6 +85,9 @@ func (s *Server) registerPlaces(api huma.API) {
 	}).register(s, api)
 
 	s.registerLayout(api)
+	s.registerPictures(api)
+	s.registerPresence(api)
+	s.registerPlanDraw(api)
 }
 
 // listOf answers a list read.

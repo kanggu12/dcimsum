@@ -18,6 +18,15 @@ type Status = (typeof worstFirst)[number];
 export const WARM = 27;
 export const HOT = 32;
 
+// rackState is the status a rack shows: the worst of its devices, or its own where that is
+// trouble and worse. A rack given up as failed was painted active while one device in it was, and
+// the legend counted it so, while the room's card showed it in red.
+export function rackState(own: string, worst: string | null | undefined): Status {
+  const rank = (s: string) => worstFirst.indexOf(s as Status);
+  if (!worst) return own as Status;
+  return rank(own) <= rank("offline") && rank(own) < rank(worst) ? (own as Status) : (worst as Status);
+}
+
 export type RackStats = {
   devices: S["Device"][];
   worst: Status | null;
@@ -91,17 +100,40 @@ export function roleColour(roles: S["DeviceRole"][], id: number): string {
   return own ? own : spare[Math.max(0, i) % spare.length]!;
 }
 
+// Scale is what the level of a rack's power is of: its own budget when every rack with a reading
+// has one, or else the most that a rack of the room draws. Some racks filled to their budget and
+// others to the room's most could not be told apart by eye.
+export type Scale = { by: "budget" } | { by: "most"; watts: number };
+export function scaleOf(racks: S["Rack"][], stats: Map<number, RackStats>): Scale | null {
+  const read = racks.filter((r) => stats.get(r.id)?.watts != null);
+  if (!read.length) return null;
+  if (read.every((r) => r.power_budget_w)) return { by: "budget" };
+  return { by: "most", watts: Math.max(1, ...read.map((r) => stats.get(r.id)!.watts!)) };
+}
+
+// The level of an inlet temperature runs over these degrees, the coldest and the hottest air a
+// room's racks are likely to take in, so that a rack two degrees warmer than its row stands out
+// of it from across the hall, where its number is too small to be drawn.
+export const COLD = 15;
+export const HOTTEST = 35;
+
 // Look is how one rack is drawn: its light (the colour of the strip along its front, and whether
 // its outline takes it), whether its outline is dashed (not real yet), the legend entry it counts
-// under, a short note under its name, and how much of it the gauge of units used fills.
-export type Look = { mark?: string; ring?: boolean; dashed?: boolean; key: string; note?: string; noteTone?: "warn" | "bad"; gauge?: number };
+// under, a short note under its name, and how high its gauge stands: the units used, the power or
+// the temperature. Past FULL the gauge is golden yellow, but for a plain one, whose end means
+// nothing of the kind.
+export type Look = { mark?: string; ring?: boolean; dashed?: boolean; key: string; note?: string; noteTone?: "warn" | "bad"; gauge?: number; plain?: boolean };
 
-export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, roles: S["DeviceRole"][]): Look {
+// levels is the share of a rack its gauge fills in the colour of a measure, and the share over it
+// in golden yellow.
+export const levels = (l: Look) => ({ base: Math.min(l.gauge ?? 0, l.plain ? 1 : FULL), over: l.plain ? 0 : Math.max(0, (l.gauge ?? 0) - FULL) });
+
+export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, roles: S["DeviceRole"][], scale: Scale | null = null): Look {
   switch (paint) {
     case "health": {
       const w = s?.worst ?? null;
       // An empty rack shows its own status: a planned rack is the dashed outline of a plan.
-      const st = w ?? rack.status;
+      const st = rackState(rack.status, w);
       return {
         ...(w === null && rack.status === "active" ? {} : healthLight[st]),
         dashed: st === "planned",
@@ -119,18 +151,22 @@ export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, ro
       if (!s || s.devices.length === 0) return { key: "empty" };
       const kw = s.watts != null ? s.watts / 1000 : null;
       const note = kw != null ? `${kw < 10 ? kw.toFixed(1) : Math.round(kw)} kW` : undefined;
-      if (s.watts != null && rack.power_budget_w && s.watts > rack.power_budget_w) return { ...lit("--bad-dot", true), key: "over", note, noteTone: "bad" };
-      if (s.on === 0 && s.off === 0) return { key: "unknown", note };
-      if (s.off === 0) return { ...lit("--ok-dot"), key: "on", note };
-      if (s.on === 0) return { ...lit("--off-dot", true), key: "off", note };
-      return { mark: SOME, key: "some", note };
+      const full = scale?.by === "budget" ? rack.power_budget_w : scale?.watts;
+      const level = s.watts != null && full ? { gauge: Math.min(1, s.watts / full), plain: scale?.by === "most" } : {};
+      if (s.watts != null && rack.power_budget_w && s.watts > rack.power_budget_w) return { ...lit("--bad-dot", true), ...level, key: "over", note, noteTone: "bad" };
+      if (s.on === 0 && s.off === 0) return { ...level, key: "unknown", note };
+      if (s.off === 0) return { ...lit("--ok-dot"), ...level, key: "on", note };
+      if (s.on === 0) return { ...lit("--off-dot", true), ...level, key: "off", note };
+      return { mark: SOME, ...level, key: "some", note };
     }
     case "temp": {
       if (!s || s.inlet === null) return { key: s?.devices.length ? "unknown" : "empty" };
       const note = `${Math.round(s.inlet)} °C`;
-      if (s.inlet > HOT) return { ...lit("--bad-dot", true), key: "hot", note, noteTone: "bad" };
-      if (s.inlet > WARM) return { ...lit("--warn-dot", true), key: "warm", note, noteTone: "warn" };
-      return { ...lit("--ok-dot"), key: "ok", note };
+      // At least a sliver of it: an inlet at 15 degrees has a reading, as one without has not.
+      const level = { gauge: Math.min(1, Math.max(0.04, (s.inlet - COLD) / (HOTTEST - COLD))), plain: true };
+      if (s.inlet > HOT) return { ...lit("--bad-dot", true), ...level, key: "hot", note, noteTone: "bad" };
+      if (s.inlet > WARM) return { ...lit("--warn-dot", true), ...level, key: "warm", note, noteTone: "warn" };
+      return { ...lit("--ok-dot"), ...level, key: "ok", note };
     }
     case "drift": {
       if (!s || s.devices.length === 0) return { key: "empty" };
@@ -152,7 +188,7 @@ export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, ro
 
 // The lights of the statuses, trouble outlined. "Some off" is between on and off: a green gone
 // half grey.
-const healthLight: Record<string, { mark?: string; ring?: boolean }> = {
+export const healthLight: Record<string, { mark?: string; ring?: boolean }> = {
   failed: lit("--bad-dot", true),
   decommissioning: lit("--warn-dot", true),
   offline: lit("--off-dot", true),

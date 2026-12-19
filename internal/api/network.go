@@ -15,6 +15,8 @@ import (
 func (s *Server) registerNetwork(api huma.API) {
 	type CablesInput struct {
 		DeviceID int64  `query:"device_id" minimum:"0" doc:"Only the cables of this device."`
+		RackID   int64  `query:"rack_id" minimum:"0" doc:"Only the cables of the devices in this rack."`
+		RoomID   int64  `query:"room_id" minimum:"0" doc:"Only the cables of the devices in this room."`
 		Kind     string `query:"kind" enum:",copper,fiber,dac,aoc,infiniband,power,other" doc:"Only cables of this kind."`
 		Q        string `query:"q" maxLength:"200"`
 		Limit    int    `query:"limit" minimum:"0" maximum:"10000" default:"1000"`
@@ -22,7 +24,7 @@ func (s *Server) registerNetwork(api huma.API) {
 	}
 	huma.Register(api, op("listCables", http.MethodGet, "/cables", viewer, "List cables", "Network"),
 		func(ctx context.Context, in *CablesInput) (*List[model.Cable], error) {
-			items, total, err := s.store.ListCables(ctx, s.store.Read(), store.CableFilter{DeviceID: in.DeviceID, Kind: in.Kind, Q: in.Q, Limit: in.Limit, Offset: in.Offset})
+			items, total, err := s.store.ListCables(ctx, s.store.Read(), store.CableFilter{DeviceID: in.DeviceID, RackID: in.RackID, RoomID: in.RoomID, Kind: in.Kind, Q: in.Q, Limit: in.Limit, Offset: in.Offset})
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
