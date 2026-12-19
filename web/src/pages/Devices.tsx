@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
 import { useManyRooms } from "../api/queries";
-import { Empty, ErrorNote, PageHead, Pager, PowerDot, Status, useProblemText } from "../components/Bits";
+import { Empty, ErrorNote, PageHead, Pager, PowerMark, Status, useProblemText } from "../components/Bits";
 import { DeviceForm } from "../components/DeviceForm";
 import { DeviceTabs } from "../components/DeviceTabs";
 import { Combo, Field, useDebounced } from "../components/Fields";
@@ -477,7 +477,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                         {/* Not known: a grey dash, where a blank cell read as a dot that failed
                             to draw. */}
                         {(d.observed.power_state === "on" || d.observed.power_state === "off") && !d.observed.power_stale ? (
-                          <PowerDot state={d.observed.power_state} />
+                          <PowerMark state={d.observed.power_state} />
                         ) : (
                           <span className="text-ink-3" title={t("power.unknown")}>
                             -

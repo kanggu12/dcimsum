@@ -97,23 +97,23 @@
  "roles": [
   {
    "name": "Compute",
-   "color": "#4a6fa5"
+   "color": "#32a0c5"
   },
   {
    "name": "GPU",
-   "color": "#7a5ba6"
+   "color": "#df7789"
   },
   {
    "name": "Storage",
-   "color": "#3f8f7a"
+   "color": "#b69d3a"
   },
   {
    "name": "Network",
-   "color": "#a0763a"
+   "color": "#2d74ca"
   },
   {
    "name": "Management",
-   "color": "#6b6b6b"
+   "color": "#8a8a8a"
   }
  ],
  "racks": [

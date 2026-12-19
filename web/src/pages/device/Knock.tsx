@@ -16,7 +16,9 @@ export function Knock({ id }: { id: number }) {
   const problem = useProblemText();
   const run = useMutation({ mutationFn: () => call(api.POST("/devices/{id}/check", { params: { path: { id } } })) });
   return (
-    <div className="flex flex-col items-start gap-2">
+    // 5 px under the button, the last of its panel: a button fills its line to the edge, where
+    // words leave air of their own.
+    <div className="flex flex-col items-start gap-2 pb-[5px]">
       {run.data && (
         <ul className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5" aria-live="polite">
           {run.data.items.map((c) => (

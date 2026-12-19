@@ -131,7 +131,7 @@ export function Now() {
     });
   }
   if (o.power_watts != null && !o.power_stale)
-    tiles.push({ key: "power", to: "heat", label: t("now.power"), value: o.power_state === "off" ? t("now.off") : withUnit(locale, Math.round(o.power_watts), "watts"), line: line("power.draw"), min: 0, level: worst("psu", "power_off") });
+    tiles.push({ key: "power", to: "heat", label: t("now.power"), value: o.power_state === "off" ? t("now.off") : withUnit(locale, Math.round(o.power_watts), "watts"), line: o.power_state === "off" ? undefined : line("power.draw"), min: 0, level: worst("psu", "power_off") });
   if (o.inlet_c != null && !o.power_stale)
     tiles.push({ key: "inlet", to: "heat", label: t("now.inlet"), value: withUnit(locale, o.inlet_c, "celsius"), line: line("temp.inlet"), level: worst("inlet", "sensor"), more: o.cpu_temp != null && t("now.cpu_temp", { temp: withUnit(locale, Math.round(o.cpu_temp), "celsius") }) });
   if (tiles.length === 0 && d.issues.length === 0) return null;
