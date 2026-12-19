@@ -349,6 +349,39 @@ func TestLabIPMI(t *testing.T) {
 	}
 }
 
+// A look around the network: what each BMC says to anyone, and which machine it is in.
+func TestLabWho(t *testing.T) {
+	r := hw.NewReader(nil)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	svc, err := r.Look(ctx, rf1, nil)
+	if err != nil || svc == nil || svc.Version == "" || svc.Cert == nil {
+		t.Fatalf("rf1: %+v, %v", svc, err)
+	}
+	if svc, err := r.Look(ctx, rf3, jump(t)); err != nil || svc == nil {
+		t.Errorf("rf3 through the jump host: %+v, %v", svc, err)
+	}
+	if svc, err := r.Look(ctx, ipmi1, nil); err != nil || svc != nil {
+		t.Errorf("a BMC without Redfish: %+v, %v", svc, err)
+	}
+	for _, c := range []struct {
+		tg     collect.BMCTarget
+		serial string
+	}{
+		{target("rf1", rf1, "redfish", rfUser, rfPass, newPins()), "437XR1138R2"},
+		{target("ipmi1", ipmi1, "ipmi", ipmiUser, ipmiPass, nil), "LSX24000117"},
+	} {
+		_, res := read(t, r, c.tg, collect.Who)
+		if str(res, "bmc.system.serial") != c.serial || str(res, "bmc.mac") == "" {
+			t.Errorf("%s: %v", c.tg.Name, res.Facts)
+		}
+		// Nothing of how the machine is doing: that takes the time a scan does not have.
+		if res.Facts["bmc.sensors"] != nil || res.Facts["bmc.sel"] != nil {
+			t.Errorf("%s read more than who it is", c.tg.Name)
+		}
+	}
+}
+
 func TestLabAuto(t *testing.T) {
 	r := hw.New(nil)
 	src, _ := read(t, r, target("rf1", rf1, "auto", rfUser, rfPass, newPins()), collect.Status)

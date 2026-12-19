@@ -114,7 +114,7 @@ func (s *Snapshot) Result(scope collect.Scope) *collect.Result {
 	if t := inlet(s.Sensors); t != nil {
 		f["bmc.inlet_temp_c"] = bmc.Round(*t)
 	}
-	if scope == collect.Full {
+	if scope != collect.Status {
 		s.inventory(res)
 	}
 	bmc.Finish(res, scope)

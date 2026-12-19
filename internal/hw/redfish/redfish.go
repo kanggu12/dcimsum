@@ -59,6 +59,13 @@ func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Sc
 		return nil, classify(err, "reading the service root")
 	}
 	rd := &reading{c: c, api: api, res: bmc.NewResult()}
+	if scope == collect.Who {
+		if err := rd.who(); err != nil {
+			return nil, err
+		}
+		bmc.Finish(rd.res, scope)
+		return rd.res, nil
+	}
 	if err := rd.state(); err != nil {
 		return nil, err
 	}

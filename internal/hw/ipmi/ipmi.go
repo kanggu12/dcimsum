@@ -248,6 +248,9 @@ func (s *session) unsupported(ctx context.Context, err error, what string, keys 
 
 // read asks the BMC for everything the scope covers.
 func (s *session) read(ctx context.Context, scope collect.Scope) error {
+	if scope == collect.Who {
+		return s.who(ctx)
+	}
 	st, err := s.c.GetChassisStatus(ctx)
 	if err := s.soft(ctx, err, "reading the chassis status", "bmc.power_state"); err != nil {
 		return err
@@ -346,6 +349,14 @@ func (s *session) inventory(ctx context.Context) error {
 			ProductID:      dev.ProductID,
 		}
 	}
+	if err := s.who(ctx); err != nil {
+		return err
+	}
+	return s.sel(ctx)
+}
+
+// who asks which machine the BMC is in: the GUID, the FRU and its network port.
+func (s *session) who(ctx context.Context) error {
 	guid, err := s.c.GetSystemGUID(ctx)
 	if err := s.unsupported(ctx, err, "reading the system GUID", "bmc.system.uuid"); err != nil {
 		return err
@@ -359,10 +370,7 @@ func (s *session) inventory(ctx context.Context) error {
 		return err
 	}
 	s.snap.FRU = fru
-	if err := s.lan(ctx); err != nil {
-		return err
-	}
-	return s.sel(ctx)
+	return s.lan(ctx)
 }
 
 // lan reads the BMC's own address and MAC from the first LAN channel.

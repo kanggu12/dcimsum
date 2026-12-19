@@ -85,6 +85,11 @@ func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Sc
 	return "redfish", nil, &collect.Error{Class: rf.Class, Detail: rf.Detail + "; IPMI: " + detail, Err: cause}
 }
 
+// Look reads what a BMC says over Redfish without signing in; nil when it has no Redfish.
+func (r *Reader) Look(ctx context.Context, address string, dial collect.Dialer) (*redfish.Service, error) {
+	return r.redfish.Look(ctx, address, dial)
+}
+
 // Keys are the facts a read of a scope reports or notes as missing. A status read covers the
 // machine's state only; the manager must not take the inventory facts that a status read
 // leaves out as gone.

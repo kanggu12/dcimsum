@@ -102,6 +102,9 @@ type Result struct {
 	SudoUsed bool
 	// Counters are the kernel's counters at the end of an SSH run, for the rates of the next.
 	Counters *Counters
+	// Hostname is what a BMC says its machine's operating system is called, read with scope Who
+	// only. It is no fact: firmware keeps the name of whatever was installed there last.
+	Hostname string
 }
 
 // Auth is how to sign in: a username with a password, a private key, or both.
@@ -174,12 +177,18 @@ type Scope int
 const (
 	Full Scope = iota
 	Status
+	// Who reads only which machine it is: for a look around the network, where nothing is stored
+	// as facts of a device.
+	Who
 )
 
 // String is the scope as runs keep it.
 func (s Scope) String() string {
-	if s == Status {
+	switch s {
+	case Status:
 		return "status"
+	case Who:
+		return "who"
 	}
 	return "full"
 }
