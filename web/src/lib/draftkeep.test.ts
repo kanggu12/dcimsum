@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from "vitest";
 import type { S } from "../api/client";
-import { add, blank, type Added, type Draft } from "./draft";
+import { add, blank, type Added, type Draft, type Look } from "./draft";
 import { answerFor, bornOf, dropCopy, keepCopy, lowest, nameCopy, openElsewhere, readKept, sameThings } from "./draftkeep";
 
 // The little of a browser's storage that is used, as the tests run without a browser.
@@ -19,8 +19,8 @@ beforeEach(() => {
 
 const room = (id: number, created_at = "2026-01-01T00:00:00Z") => ({ id, created_at }) as S["Room"];
 const rack = (id: number, created_at: string) => ({ id, created_at }) as S["Rack"];
-const wall: Added = { entity: "room_object", object: { room_id: 1, kind: "wall", label: "", x_mm: 0, y_mm: 0, w_mm: 1000, d_mm: 200, rotation: 0 } };
-const look = { x: 0, y: 0, rotation: 0, w: 600, d: 1200, name: "A01", locked: false, row: "A", height: 42, status: "active", budget: 0, tags: [] };
+const wall: Added = { entity: "room_object", object: { room_id: 1, kind: "wall", label: "", x_mm: 0, y_mm: 0, w_mm: 1000, d_mm: 200, rotation: 0, text_size: "normal" } };
+const look: Look = { x: 0, y: 0, rotation: 0, w: 600, d: 1200, name: "A01", locked: false, row: "A", height: 42, status: "active", budget: 0, tags: [], text: "normal" };
 const drawn: Draft = { ...add(blank, { "room_object:-3": wall }), edits: { "rack:1": { entity: "rack", id: 1, version: 1, base: look, now: { ...look, x: 600 } } }, gone: { "rack:2": { entity: "rack", id: 2, version: 1 } } };
 const born = bornOf([rack(1, "a"), rack(2, "b")], []);
 const at = new Date("2026-01-02T03:04:05Z");

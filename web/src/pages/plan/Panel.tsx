@@ -21,11 +21,11 @@ import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { S } from "../../api/client";
 import { Level, Status } from "../../components/Bits";
-import { Combo, Field, TagInput } from "../../components/Fields";
+import { Combo, Field, Segmented, TagInput } from "../../components/Fields";
 import { Elevation } from "../../components/Elevation";
 import { can } from "../../components/Header";
 import { useT } from "../../i18n";
-import { isLocked, isNew, type Item, type Look } from "../../lib/draft";
+import { isLocked, isNew, type Item, type Look, type TextSize } from "../../lib/draft";
 import { alignments, readingOrder, type Align, type Point, type Rotation } from "../../lib/draw";
 import { footprint } from "../../lib/floor";
 import { fitRack } from "../../lib/rackfit";
@@ -61,6 +61,8 @@ export type Acts = {
   copy: () => void;
   remove: () => void;
 };
+
+const textSizes: TextSize[] = ["small", "normal", "large", "huge"];
 
 const aligns: Record<Align, typeof AlignStartVertical> = {
   left: AlignStartVertical,
@@ -418,6 +420,12 @@ function ThingFields({ item, acts, naming, onNamed }: { item: Item; acts: Acts; 
           )}
         </Held>
       </div>
+      {(o.kind === "label" || o.kind === "zone") && (
+        <div>
+          <div className="mb-1.5 text-ink-2">{t("plan.text_size")}</div>
+          <Segmented value={o.text_size ?? "normal"} options={textSizes.map((x) => ({ value: x, label: t(`plan.text_size.${x}`) }))} onChange={(text) => acts.set(item.key, { text })} />
+        </div>
+      )}
       <Buttons acts={acts} locked={isLocked(item)} />
     </div>
   );

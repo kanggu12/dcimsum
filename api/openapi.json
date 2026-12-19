@@ -2832,6 +2832,10 @@
           "site": {
             "type": "string"
           },
+          "text_size": {
+            "description": "small, normal, large or huge; normal when left out.",
+            "type": "string"
+          },
           "w_mm": {
             "format": "int64",
             "type": "integer"
@@ -3199,6 +3203,16 @@
             },
             "maxItems": 50,
             "type": "array"
+          },
+          "text_size": {
+            "description": "How big the words of a label or of an area are drawn; of no use to a rack. Left out, it stays.",
+            "enum": [
+              "small",
+              "normal",
+              "large",
+              "huge"
+            ],
+            "type": "string"
           },
           "version": {
             "description": "The version the change is made from.",
@@ -4912,6 +4926,17 @@
             "format": "int64",
             "type": "integer"
           },
+          "text_size": {
+            "default": "normal",
+            "description": "How big the words of a label or of an area are drawn.",
+            "enum": [
+              "small",
+              "normal",
+              "large",
+              "huge"
+            ],
+            "type": "string"
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -5005,6 +5030,17 @@
             ],
             "format": "int64",
             "type": "integer"
+          },
+          "text_size": {
+            "default": "normal",
+            "description": "How big the words of a label or of an area are drawn.",
+            "enum": [
+              "small",
+              "normal",
+              "large",
+              "huge"
+            ],
+            "type": "string"
           },
           "w_mm": {
             "format": "int64",

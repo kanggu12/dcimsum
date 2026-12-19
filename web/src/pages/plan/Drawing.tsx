@@ -6,7 +6,7 @@
 import { memo, type ReactNode } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
-import { isLocked, type Item } from "../../lib/draft";
+import { isLocked, type Item, type TextSize } from "../../lib/draft";
 import { bounds, footprint, gridLines, tileName, type Box, type Pos, type View } from "../../lib/floor";
 import { textWidth } from "../../lib/text";
 import { FULL, GAUGE, type Look } from "./paint";
@@ -40,6 +40,11 @@ function every(tilePx: number, min: number): number {
 
 // HALO is a rack name's edge of graphite, drawn under the letters.
 const HALO = { paintOrder: "stroke", stroke: "var(--panel)", strokeWidth: 3, strokeLinejoin: "round" } as const;
+
+// How big words written on the floor are, and the name in the corner of an area, in pixels of the
+// screen: the same at every zoom, as all the plan's words are.
+export const wordPx: Record<TextSize, number> = { small: 11, normal: 13, large: 18, huge: 26 };
+export const zonePx: Record<TextSize, number> = { small: 10.5, normal: 11.5, large: 16, huge: 22 };
 
 export function Drawing({
   room,
@@ -388,7 +393,8 @@ const Sheet = memo(function Sheet({
     const text = o.label || (["label", "wall", "column", "door", "tile", "tray", "ramp", "sensor", "arrow"].includes(o.kind) ? "" : t(`plan.obj.${o.kind}`));
     if (!text) return null;
     const big = o.kind === "label";
-    const long = textWidth(text, 6.5);
+    const px = big ? wordPx[o.text_size ?? "normal"] : o.kind === "zone" ? zonePx[o.text_size ?? "normal"] : 11.5;
+    const long = (textWidth(text, 6.5) * px) / 11.5;
     if (o.kind === "door") {
       // Inside the swing of the leaf, off the hinge: in the middle of its box the name lay on
       // the arc. The hinge is the corner at the front left before the turn.
@@ -418,7 +424,7 @@ const Sheet = memo(function Sheet({
     // A zone's name sits in its corner, out of the way of the racks inside it.
     if (o.kind === "zone")
       return (
-        <text key={`n${i.key}`} x={bx + 6} y={by + 14} style={{ fill: "var(--ink-3)", fontSize: 11.5 }}>
+        <text key={`n${i.key}`} x={bx + 6} y={by + 4 + Math.round(px * 0.87)} style={{ fill: "var(--ink-3)", fontSize: px }}>
           {text}
         </text>
       );
@@ -426,10 +432,10 @@ const Sheet = memo(function Sheet({
       <text
         key={`n${i.key}`}
         x={bx + bw / 2}
-        y={by + bh / 2 + 4}
+        y={by + bh / 2 + Math.round(px * 0.34)}
         textAnchor="middle"
         transform={upright ? `rotate(-90 ${bx + bw / 2} ${by + bh / 2})` : undefined}
-        style={{ fill: o.kind === "wall" || o.kind === "column" ? "var(--panel)" : "var(--ink-2)", fontSize: big ? 13 : 11.5, fontWeight: big ? 600 : 400, ...(["tray", "fan", "panel", "ramp", "arrow", "tile"].includes(o.kind) ? HALO : {}) }}
+        style={{ fill: o.kind === "wall" || o.kind === "column" ? "var(--panel)" : "var(--ink-2)", fontSize: px, fontWeight: big ? 600 : 400, ...(["tray", "fan", "panel", "ramp", "arrow", "tile"].includes(o.kind) ? HALO : {}) }}
       >
         {text}
       </text>

@@ -616,7 +616,7 @@ func (a *applier) roomObjects(d *Document) error {
 		if roomID == 0 {
 			continue
 		}
-		in := model.RoomObjectInput{RoomID: roomID, Kind: o.Kind, Label: o.Label, XMM: o.XMM, YMM: o.YMM, WMM: o.WMM, DMM: o.DMM, Rotation: o.Rotation, Locked: o.Locked}
+		in := model.RoomObjectInput{RoomID: roomID, Kind: o.Kind, Label: o.Label, XMM: o.XMM, YMM: o.YMM, WMM: o.WMM, DMM: o.DMM, Rotation: o.Rotation, Locked: o.Locked, TextSize: orStr(o.TextSize, "normal")}
 		// A floor object has no name; the same kind at the same place is the same object.
 		var existing int64
 		err = a.tx.QueryRowContext(a.ctx, "SELECT count(*) FROM room_objects WHERE room_id = ? AND kind = ? AND label = ? AND x_mm = ? AND y_mm = ?",

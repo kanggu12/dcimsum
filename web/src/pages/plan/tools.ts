@@ -247,6 +247,7 @@ export function things(g: Ghost, room: number, c: RackChoice): Added[] {
         y_mm: Math.round(p.y),
         w_mm: Math.round(size.w),
         d_mm: Math.round(size.d),
+        text_size: "normal",
         rotation: g.thing.rotation as Rotation,
       },
     },

@@ -44,7 +44,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	for _, o := range objects {
 		p := roomOf[o.RoomID]
 		d.RoomObjects = append(d.RoomObjects, RoomObject{Site: p.site, Room: p.room, Kind: o.Kind, Label: o.Label,
-			XMM: o.XMM, YMM: o.YMM, WMM: o.WMM, DMM: o.DMM, Rotation: o.Rotation, Locked: o.Locked})
+			XMM: o.XMM, YMM: o.YMM, WMM: o.WMM, DMM: o.DMM, Rotation: o.Rotation, Locked: o.Locked, TextSize: o.TextSize})
 	}
 
 	roles, err := st.ListRoles(ctx, q)

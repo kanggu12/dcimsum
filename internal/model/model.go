@@ -173,6 +173,9 @@ type Room struct {
 	Racks    int64  `db:"-" json:"racks"`
 }
 
+// TextSizes is how big the words of a label or of an area are drawn on the plan.
+var TextSizes = []string{"small", "normal", "large", "huge"}
+
 // Kinds of the things on a floor that are not racks.
 var RoomObjectKinds = []string{"cooling", "ups", "door", "column", "wall", "zone", "label", "other", "tile", "tray", "panel", "fan", "sensor", "ramp", "arrow"}
 
@@ -187,6 +190,7 @@ type RoomObjectInput struct {
 	DMM      int64  `db:"d_mm" json:"d_mm" minimum:"1" maximum:"1000000"`
 	Rotation int64  `db:"rotation" json:"rotation,omitempty" enum:"0,90,180,270"`
 	Locked   bool   `db:"locked" json:"locked" required:"false" doc:"Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does."`
+	TextSize string `db:"text_size" json:"text_size,omitempty" enum:"small,normal,large,huge" default:"normal" doc:"How big the words of a label or of an area are drawn."`
 }
 
 // RoomObject is a stored floor object.

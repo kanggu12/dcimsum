@@ -16,7 +16,7 @@ import { footprint, type Pos } from "../../lib/floor";
 import { backToFront, inside, lens, type Block, type Point3 } from "../../lib/scene";
 import { textWidth } from "../../lib/text";
 import type { Item } from "../../lib/draft";
-import { nameOf, rowsOf } from "./Drawing";
+import { nameOf, rowsOf, wordPx } from "./Drawing";
 import { FULL, GAUGE, type Look } from "./paint";
 
 // Cam is where the plan is seen from: turned about the vertical by yaw, tipped from looking
@@ -320,7 +320,7 @@ export function Plan3D({
       const s = (yaw > 90 && yaw < 270 ? -1 : 1) / (100 * k);
       c.save();
       c.transform((ax[2]! - ax[0]!) * s, (ax[3]! - ax[1]!) * s, (ay[2]! - ay[0]!) * s, (ay[3]! - ay[1]!) * s, ax[0]!, ax[1]!);
-      c.font = `${kind === "label" ? "600 13px" : "400 11px"} ${getComputedStyle(frame.current!).fontFamily}`;
+      c.font = `${kind === "label" ? `600 ${wordPx[i.obj!.text_size ?? "normal"]}px` : "400 11px"} ${getComputedStyle(frame.current!).fontFamily}`;
       c.textAlign = "center";
       c.textBaseline = "middle";
       c.fillStyle = col("var(--ink-2)");

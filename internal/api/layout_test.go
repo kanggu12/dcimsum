@@ -34,7 +34,7 @@ func TestLayoutSavesAPlanAsDrawn(t *testing.T) {
 	r := a.do("POST", "/rooms/1/layout", map[string]any{
 		"remove": []map[string]any{{"entity": "rack", "id": 1, "version": 1}},
 		"moves": []map[string]any{
-			{"entity": "room_object", "id": 1, "version": 1, "x_mm": 3000, "y_mm": 3000, "rotation": 0, "w_mm": 900, "d_mm": 450, "name": "Pillar", "locked": true},
+			{"entity": "room_object", "id": 1, "version": 1, "x_mm": 3000, "y_mm": 3000, "rotation": 0, "w_mm": 900, "d_mm": 450, "name": "Pillar", "locked": true, "text_size": "huge"},
 		},
 		// The name of the rack that goes is free for one that comes.
 		"add_racks": []map[string]any{
@@ -52,7 +52,7 @@ func TestLayoutSavesAPlanAsDrawn(t *testing.T) {
 	if ids := r.body["added_objects"].([]any); len(ids) != 1 || ids[0] != float64(2) {
 		t.Errorf("ids of the new objects: %v", ids)
 	}
-	if o := r.body["objects"].([]any)[0].(map[string]any); o["w_mm"] != float64(900) || o["d_mm"] != float64(450) || o["label"] != "Pillar" || o["locked"] != true {
+	if o := r.body["objects"].([]any)[0].(map[string]any); o["w_mm"] != float64(900) || o["d_mm"] != float64(450) || o["label"] != "Pillar" || o["locked"] != true || o["text_size"] != "huge" {
 		t.Errorf("the object resized, named and locked: %v", o)
 	}
 	rec := a.do("GET", "/audit?limit=1", nil).want(t, 200).body["items"].([]any)[0].(map[string]any)

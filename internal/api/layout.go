@@ -28,6 +28,7 @@ type LayoutMove struct {
 	Name     *string `json:"name,omitempty" maxLength:"100" doc:"A rack's name, or the words on a floor object. Left out, it stays."`
 	RowLabel *string `json:"row_label,omitempty" maxLength:"50" doc:"The row a rack stands in; of no use to a floor object. Left out, it stays."`
 	Locked   *bool   `json:"locked,omitempty" doc:"Whether the plan editor holds it where it is. Left out, it stays as it is."`
+	TextSize *string `json:"text_size,omitempty" enum:"small,normal,large,huge" doc:"How big the words of a label or of an area are drawn; of no use to a rack. Left out, it stays."`
 	// The rest of a rack that many of them have alike, so that a row is changed in one save. A
 	// floor object has none of it.
 	HeightU      *int64     `json:"height_u,omitempty" minimum:"1" maximum:"100" doc:"A rack's height in units. Left out, it stays."`
@@ -345,6 +346,9 @@ func (w *layoutWrite) move(ctx context.Context, tx *sql.Tx, was any, m LayoutMov
 		}
 		if m.Locked != nil {
 			in.Locked = *m.Locked
+		}
+		if m.TextSize != nil {
+			in.TextSize = *m.TextSize
 		}
 		if err := w.s.store.UpdateRoomObject(ctx, tx, m.ID, m.Version, &in); err != nil {
 			return err

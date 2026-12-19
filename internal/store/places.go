@@ -167,7 +167,16 @@ func (s *Store) CreateRoomObject(ctx context.Context, tx *sql.Tx, in *model.Room
 	if err := mustExist(ctx, tx, "rooms", &in.RoomID, "room_id"); err != nil {
 		return 0, err
 	}
+	sizeWords(in)
 	return insertRow(ctx, tx, "room_objects", in)
+}
+
+// sizeWords gives a floor object that says nothing about its words the usual size of them, as a
+// request to the API has from its description.
+func sizeWords(in *model.RoomObjectInput) {
+	if in.TextSize == "" {
+		in.TextSize = "normal"
+	}
 }
 
 // UpdateRoomObject replaces a floor object if it is still at version.
@@ -175,6 +184,7 @@ func (s *Store) UpdateRoomObject(ctx context.Context, tx *sql.Tx, id, version in
 	if err := mustExist(ctx, tx, "rooms", &in.RoomID, "room_id"); err != nil {
 		return err
 	}
+	sizeWords(in)
 	return updateRow(ctx, tx, "room_objects", id, version, in, func() (any, error) { return s.GetRoomObject(ctx, tx, id) })
 }
 

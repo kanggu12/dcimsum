@@ -113,6 +113,8 @@ CREATE TABLE room_objects (
   rotation   INTEGER NOT NULL DEFAULT 0 CHECK (rotation IN (0, 90, 180, 270)),
   -- Held where it is in the plan editor, so that a hand after the racks does not take the wall.
   locked     INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0, 1)),
+  -- How big its words are drawn; used by labels and by the names of areas.
+  text_size  TEXT    NOT NULL DEFAULT 'normal' CHECK (text_size IN ('small', 'normal', 'large', 'huge')),
   version    INTEGER NOT NULL DEFAULT 1,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL

@@ -72,6 +72,7 @@ type RoomObject struct {
 	DMM      int64  `json:"d_mm"`
 	Rotation int64  `json:"rotation,omitempty"`
 	Locked   bool   `json:"locked,omitempty"`
+	TextSize string `json:"text_size,omitempty" doc:"small, normal, large or huge; normal when left out."`
 }
 
 // Role is a device role.

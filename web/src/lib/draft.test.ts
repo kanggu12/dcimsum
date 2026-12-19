@@ -39,7 +39,7 @@ describe("a plan being drawn", () => {
   });
 
   it("sends only what changed", () => {
-    let d = change(blank, map(blank), { "rack:1": { x: 1200 }, "rack:2": { name: "A01" }, "room_object:1": { d: 300, name: "C1" } });
+    let d = change(blank, map(blank), { "rack:1": { x: 1200 }, "rack:2": { name: "A01" }, "room_object:1": { d: 300, name: "C1", text: "huge" } });
     d = add(d, { "rack:-1": fresh });
     const r = request(d);
     expect(r.racks).toEqual(["rack:-1"]);
@@ -47,7 +47,7 @@ describe("a plan being drawn", () => {
     expect(r.body.moves).toEqual([
       { entity: "rack", id: 1, version: 1, x_mm: 1200, y_mm: 0, rotation: 0 },
       { entity: "rack", id: 2, version: 1, x_mm: 600, y_mm: 0, rotation: 0, name: "A01" },
-      { entity: "room_object", id: 1, version: 4, x_mm: 3000, y_mm: 3000, rotation: 0, d_mm: 300, name: "C1" },
+      { entity: "room_object", id: 1, version: 4, x_mm: 3000, y_mm: 3000, rotation: 0, d_mm: 300, name: "C1", text_size: "huge" },
     ]);
   });
 
@@ -88,7 +88,7 @@ describe("a plan being drawn", () => {
 
   it("leaves out what the plan already has", () => {
     let d = change(blank, map(blank), { "rack:1": { x: 1200 }, "rack:2": { x: 1800 } });
-    d = add(d, { "rack:-1": fresh, "room_object:-2": { entity: "room_object", object: { room_id: 1, kind: "column", label: "", x_mm: 9000, y_mm: 0, w_mm: 600, d_mm: 600, rotation: 0 } } });
+    d = add(d, { "rack:-1": fresh, "room_object:-2": { entity: "room_object", object: { room_id: 1, kind: "column", label: "", x_mm: 9000, y_mm: 0, w_mm: 600, d_mm: 600, rotation: 0, text_size: "normal" } } });
     // Saved meanwhile: the first rack where it was drawn and the new rack. The rest is still to do.
     const now = [rack(1, "A01", 1200, { version: 2 }), racks[1]!, rack(3, "B01", 0, { y_mm: 4000, row_label: "" })];
     expect(Object.keys(settle(d, now, [column]).added)).toEqual(["rack:-1", "room_object:-2"]);
@@ -102,7 +102,7 @@ describe("a plan being drawn", () => {
   it("keeps a new thing where an old one is taken away or moved off", () => {
     // Drawn anew in the old one's place, the same in name and size.
     const a01: Added = { entity: "rack", rack: { ...fresh.rack, name: "A01", x_mm: 0, y_mm: 0, row_label: racks[0]!.row_label } } as Added;
-    const same: Added = { entity: "room_object", object: { room_id: 1, kind: column.kind, label: column.label, x_mm: column.x_mm, y_mm: column.y_mm, w_mm: column.w_mm, d_mm: column.d_mm, rotation: column.rotation } };
+    const same: Added = { entity: "room_object", object: { room_id: 1, kind: column.kind, label: column.label, x_mm: column.x_mm, y_mm: column.y_mm, w_mm: column.w_mm, d_mm: column.d_mm, rotation: column.rotation, text_size: "normal" } };
     const gone = add(remove(blank, [map(blank).get("rack:1")!]), { "rack:-1": a01 });
     const off = add(change(blank, map(blank), { "room_object:1": { x: 9000 } }), { "room_object:-2": same });
     for (const maybe of [false, true]) {
