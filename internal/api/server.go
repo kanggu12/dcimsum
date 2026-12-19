@@ -101,6 +101,9 @@ type Server struct {
 	// mu guards setupCode, which is cleared when the first admin is made.
 	mu        sync.Mutex
 	setupCode string
+	// metrics is the last answer of /metrics, and started when the server did, which it says.
+	metrics kept[[]byte]
+	started time.Time
 	// touched is when each token was last noted as used, so that a script calling ten times a
 	// second does not write to the database ten times a second.
 	touchMu sync.Mutex
@@ -120,7 +123,7 @@ type Server struct {
 // New makes the API and returns its handler, to be served under /api/v1.
 func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s := &Server{
-		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector, alerts: d.Alerts,
+		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector, alerts: d.Alerts, started: time.Now(),
 		settings: d.Settings, log: d.Log, limiter: auth.NewLimiter(), guesses: auth.NewLimiter(), setupCode: cfg.SetupCode,
 		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second,
 		present: presence{tabs: map[tab]seen{}, now: time.Now},

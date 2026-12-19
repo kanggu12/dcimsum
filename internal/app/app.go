@@ -150,11 +150,12 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	alerter, stopAlerts := startAlerts(ctx, c, st, v, ev, sc, log)
 	defer stopAlerts()
 	deps.Alerts = alerter
-	_, apiHandler := api.New(apiCfg, deps)
+	apiServer, apiHandler := api.New(apiCfg, deps)
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", http.StripPrefix("/api/v1", apiHandler))
 	// An unknown API path is an API 404, not the web app's page.
 	mux.Handle("/api/", http.NotFoundHandler())
+	mux.Handle("/metrics", apiServer.Metrics())
 	mux.Handle("/", webui.Handler())
 	srv := &http.Server{
 		Handler: logRequests(log, compress(mux)),
