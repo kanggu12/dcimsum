@@ -1,7 +1,8 @@
 // The flow tests: what a person does on the pages, in a real browser against a real server,
 // with the result read back from the server. Each file in this folder (but lib.mjs and this one)
 // is one area; it gets a server of its own with a fresh data folder, set up through the API
-// unless the file says `export const fresh = true` (the first run itself is tested there).
+// unless the file says `export const fresh = true` (the first run itself is tested there). With
+// `export const collects = true` it also collects, which is only for the example's machines.
 //
 // A file exports `default async function (t)`. t.check(name, ok, detail) records one check and
 // goes on, so that one run shows every failure at once; t.step(name, fn) runs a part and turns
@@ -29,7 +30,7 @@ for (const [i, file] of files.entries()) {
   const area = file.replace(/\.mjs$/, "");
   const mod = await import(`./${file}`);
   // A port of its own as well: a server still stopping cannot hold the next one's.
-  const server = new Server(area, 8741 + i);
+  const server = new Server(area, 8741 + i, mod.collects);
   const pages = [];
   const t = {
     area,
