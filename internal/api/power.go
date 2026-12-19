@@ -142,7 +142,7 @@ func (s *Server) registerPower(api huma.API) {
 		Limit    int   `query:"limit" minimum:"1" maximum:"1000" default:"100"`
 		Offset   int   `query:"offset" minimum:"0"`
 	}
-	huma.Register(api, op("listPowerActions", http.MethodGet, "/power/actions", viewer, "The orders given to devices and how they went, the newest first", "Power"),
+	huma.Register(api, op("listPowerActions", http.MethodGet, "/power/actions", viewer, "The orders given to devices and how they went: the newest first, or those of one job as they were asked for", "Power"),
 		func(ctx context.Context, in *ActionsInput) (*List[model.PowerAction], error) {
 			items, total, err := s.store.ListPowerActions(ctx, s.store.Read(), store.PowerActionFilter{DeviceID: in.DeviceID, JobID: in.JobID, Open: in.Open, Limit: in.Limit, Offset: in.Offset})
 			if err != nil {

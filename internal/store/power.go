@@ -201,11 +201,16 @@ func (s *Store) ListPowerActions(ctx context.Context, q querier, f PowerActionFi
 	if len(where) > 0 {
 		cond = " WHERE " + strings.Join(where, " AND ")
 	}
+	// The newest first, but for one job: its devices stand as they were asked for.
+	order := "id DESC"
+	if f.JobID > 0 {
+		order = "id"
+	}
 	var total int64
 	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM power_actions"+cond, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	list, err := queryAll[model.PowerAction](ctx, q, selectFrom[model.PowerAction]("power_actions")+cond+" ORDER BY id DESC LIMIT "+itoa(pageLimit(f.Limit, 100))+" OFFSET "+itoa(f.Offset), args...)
+	list, err := queryAll[model.PowerAction](ctx, q, selectFrom[model.PowerAction]("power_actions")+cond+" ORDER BY "+order+" LIMIT "+itoa(pageLimit(f.Limit, 100))+" OFFSET "+itoa(f.Offset), args...)
 	if err != nil || len(list) == 0 {
 		return list, total, err
 	}

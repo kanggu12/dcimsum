@@ -14,6 +14,9 @@ import (
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
+// PowerJob is the kind of the jobs that give orders to BMCs.
+const PowerJob = "power"
+
 // Settings of orders, with their defaults.
 const (
 	// SettingPowerStagger is the seconds between two machines that start.
@@ -85,7 +88,7 @@ func (m *Manager) Power(ctx context.Context, deviceIDs []int64, o Order, userID 
 		row.BootDevice, row.BootAlways = o.Device, o.Always
 		params["boot_device"], params["boot_always"] = o.Device, o.Always
 	}
-	spec := jobs.Spec{Kind: "power", UserID: userID, Actor: actor, Total: int64(len(ids)), Params: params,
+	spec := jobs.Spec{Kind: PowerJob, UserID: userID, Actor: actor, Total: int64(len(ids)), Params: params,
 		// The orders are there as soon as the job is: whoever looks next sees that the devices
 		// are busy, and an order that overlaps is refused before anything is sent.
 		With: func(tx *sql.Tx, id int64) error {

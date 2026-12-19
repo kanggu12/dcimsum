@@ -12031,7 +12031,7 @@
     },
     "/jobs/{id}/cancel": {
       "post": {
-        "description": "Needs the operator role.",
+        "description": "Needs the operator role. A job of orders to devices is stopped by those who may give them (the power.role setting).",
         "operationId": "cancelJob",
         "parameters": [
           {
@@ -12376,7 +12376,7 @@
             "token": []
           }
         ],
-        "summary": "The orders given to devices and how they went, the newest first",
+        "summary": "The orders given to devices and how they went: the newest first, or those of one job as they were asked for",
         "tags": [
           "Power"
         ]

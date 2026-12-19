@@ -12,6 +12,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/sse"
 
+	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/facts"
 	"github.com/kanggu12/dcimsum/internal/jobs"
@@ -168,6 +169,7 @@ func (s *Server) registerSystem(api huma.API) {
 		})
 	cj := op("cancelJob", http.MethodPost, "/jobs/{id}/cancel", operator, "Stop a running job", "System")
 	cj.DefaultStatus = http.StatusAccepted
+	cj.Description += " A job of orders to devices is stopped by those who may give them (the power.role setting)."
 	huma.Register(api, cj, func(ctx context.Context, in *IDInput) (*Empty, error) {
 		// The cancel itself is audited; the job's end is in the job. The job is stopped only
 		// once the entry is committed, so that no job is stopped by someone the audit log does
@@ -176,6 +178,15 @@ func (s *Server) registerSystem(api huma.API) {
 		err := s.store.Write(ctx, func(tx *sql.Tx) error {
 			if !s.jobs.IsRunning(in.ID) {
 				return jobs.ErrNotRunning
+			}
+			// Stopped in the middle, a restart leaves a machine off: that is for those who may
+			// turn it off.
+			j, err := s.store.GetJob(ctx, tx, in.ID)
+			if err != nil {
+				return err
+			}
+			if j.Kind == collect.PowerJob && !s.roleCanPower(principal(ctx).Role) {
+				return problem(http.StatusForbidden, "forbidden", "Orders to devices need the "+s.settings.String("power.role")+" role, and so does stopping them.")
 			}
 			return s.audit(ctx, tx, &edit{Action: "cancel", Entity: "job", ID: in.ID, Summary: "job " + itoa(int(in.ID))})
 		})

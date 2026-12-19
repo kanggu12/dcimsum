@@ -3,10 +3,12 @@ package api
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/kanggu12/dcimsum/internal/collect"
+	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/model"
 )
 
@@ -134,4 +136,25 @@ func TestDevicePower(t *testing.T) {
 	a.do("GET", "/devices/1/power", nil).want(t, 503, "stopping")
 	a.do("POST", "/power", map[string]any{"device_ids": []int{1}, "action": "off"}).want(t, 422)
 	a.do("POST", "/power", map[string]any{"device_ids": []int{1}, "action": "shutdown"}).want(t, 503, "stopping")
+}
+
+// A job of orders is stopped only by those who may give them: a restart stopped halfway leaves the
+// machine off.
+func TestStoppingOrders(t *testing.T) {
+	e, a := powerServer(t)
+	op := e.user(a, "oh", "operator")
+	start := func(kind string) string {
+		id, err := e.srv.jobs.Start(context.Background(), jobs.Spec{Kind: kind, Total: 1}, func(ctx context.Context, _ *jobs.Job) (any, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf("/jobs/%d/cancel", id)
+	}
+	op.do("POST", start("collect"), nil).want(t, 202)
+	orders := start(collect.PowerJob)
+	op.do("POST", orders, nil).want(t, 403, "forbidden")
+	a.do("POST", orders, nil).want(t, 202)
 }
