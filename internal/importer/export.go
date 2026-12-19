@@ -44,7 +44,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	for _, o := range objects {
 		p := roomOf[o.RoomID]
 		d.RoomObjects = append(d.RoomObjects, RoomObject{Site: p.site, Room: p.room, Kind: o.Kind, Label: o.Label,
-			XMM: o.XMM, YMM: o.YMM, WMM: o.WMM, DMM: o.DMM, Rotation: o.Rotation})
+			XMM: o.XMM, YMM: o.YMM, WMM: o.WMM, DMM: o.DMM, Rotation: o.Rotation, Locked: o.Locked})
 	}
 
 	roles, err := st.ListRoles(ctx, q)
@@ -74,7 +74,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 		}
 		d.Racks = append(d.Racks, Rack{Site: p.site, Room: p.room, Name: k.Name, RowLabel: &k.RowLabel, XMM: &k.XMM, YMM: &k.YMM,
 			Rotation: &k.Rotation, WidthMM: k.WidthMM, DepthMM: k.DepthMM, HeightU: k.HeightU, Status: k.Status,
-			PowerBudgetW: budget, Description: k.Description, Tags: k.Tags})
+			PowerBudgetW: budget, Description: k.Description, Tags: k.Tags, Locked: &k.Locked})
 	}
 
 	creds, err := st.ListCredentials(ctx, q)

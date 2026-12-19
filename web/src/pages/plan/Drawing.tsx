@@ -6,7 +6,7 @@
 import { memo, type ReactNode } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
-import type { Item } from "../../lib/draft";
+import { isLocked, type Item } from "../../lib/draft";
 import { bounds, footprint, gridLines, tileName, type Box, type Pos, type View } from "../../lib/floor";
 import { textWidth } from "../../lib/text";
 import { FULL, GAUGE, type Look } from "./paint";
@@ -20,6 +20,7 @@ export function nameOf(i: Item, t: (k: string) => string): string {
 const css = `
 .pl-item { cursor: default; }
 .pl-edit .pl-item { cursor: grab; }
+.pl-edit .pl-locked { cursor: default; }
 .pl-draw, .pl-draw .pl-item { cursor: crosshair; }
 .pl-body { stroke: var(--ink-3); stroke-width: 1; transition: stroke 120ms; }
 .pl-item:hover .pl-body { stroke: var(--page-accent); }
@@ -303,7 +304,7 @@ const Sheet = memo(function Sheet({
     const cx = rx + rw / 2;
     const cy = ry + rh / 2;
     const turn = p.rotation ? `rotate(${p.rotation} ${cx} ${cy})` : undefined;
-    const cls = `pl-item ${selected.has(i.key) ? "pl-sel" : ""}`;
+    const cls = `pl-item ${selected.has(i.key) ? "pl-sel" : ""} ${isLocked(i) ? "pl-locked" : ""}`;
     if (i.rack) {
       const look = looks.get(i.id);
       const thick = Math.min(3, Math.max(1.5, Math.min(rw, rh) / 10));

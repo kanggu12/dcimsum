@@ -11,6 +11,8 @@ import {
   AlignStartHorizontal,
   AlignStartVertical,
   Copy,
+  Lock,
+  LockOpen,
   RotateCw,
   Trash2,
   X,
@@ -23,7 +25,7 @@ import { Combo, Field, TagInput } from "../../components/Fields";
 import { Elevation } from "../../components/Elevation";
 import { can } from "../../components/Header";
 import { useT } from "../../i18n";
-import { isNew, type Item, type Look } from "../../lib/draft";
+import { isLocked, isNew, type Item, type Look } from "../../lib/draft";
 import { alignments, readingOrder, type Align, type Point, type Rotation } from "../../lib/draw";
 import { footprint } from "../../lib/floor";
 import { fitRack } from "../../lib/rackfit";
@@ -53,6 +55,8 @@ export type Acts = {
   spread: (gap?: number) => void;
   // number names the racks in their order from a first name, or back from the other end.
   number: (first: string, back: boolean) => void;
+  // lock holds what is picked where it is, or lets it go.
+  lock: (on: boolean) => void;
   turn: () => void;
   copy: () => void;
   remove: () => void;
@@ -137,6 +141,7 @@ export function SidePanel({
     title = (
       <span className="flex items-center gap-2.5">
         <span className="mono text-[17px]">{one.rack.name}</span>
+        {editing && isLocked(one) && <Lock size={14} className="text-ink-2" aria-label={t("plan.locked")} />}
       </span>
     );
     body = (
@@ -153,7 +158,12 @@ export function SidePanel({
     );
   } else if (one?.obj) {
     const o = one.obj;
-    title = o.label || t(`plan.obj.${o.kind}`);
+    title = (
+      <span className="flex items-center gap-2.5">
+        <span className="truncate">{o.label || t(`plan.obj.${o.kind}`)}</span>
+        {editing && isLocked(one) && <Lock size={14} className="flex-none text-ink-2" aria-label={t("plan.locked")} />}
+      </span>
+    );
     body = editing ? (
       <ThingFields key={one.key} item={one} acts={acts} naming={naming === one.key} onNamed={onNamed} />
     ) : (
@@ -299,21 +309,35 @@ function Trouble({ says, items, onPick }: { says: string; items: Item[]; onPick:
   );
 }
 
-// Buttons are what can be done to anything picked: turn it, copy it, take it away.
-function Buttons({ acts }: { acts: Acts }) {
+// Buttons are what can be done to anything picked: turn it, copy it, lock it, take it away.
+// locked is whether all of it is: then only a copy can be made of it until it is unlocked.
+function Buttons({ acts, locked }: { acts: Acts; locked: boolean }) {
   const { t } = useT();
   return (
     <div className="flex flex-wrap gap-2.5">
-      <button className="btn" onClick={acts.turn}>
+      <button className="btn" onClick={acts.turn} disabled={locked}>
         <RotateCw size={14} /> {t("plan.turn")}
       </button>
       <button className="btn" onClick={acts.copy}>
         <Copy size={14} /> {t("plan.copy")}
       </button>
-      <button className="btn btn-danger" onClick={acts.remove}>
+      <button className="btn" onClick={() => acts.lock(!locked)}>
+        {locked ? <LockOpen size={14} /> : <Lock size={14} />} {t(locked ? "plan.unlock" : "plan.lock")}
+      </button>
+      <button className="btn btn-danger" onClick={acts.remove} disabled={locked}>
         <Trash2 size={14} /> {t("action.delete")}
       </button>
     </div>
+  );
+}
+
+// Held keeps the fields of a locked thing's place and size from being typed in, and takes no
+// place of its own in the grid they stand in.
+function Held({ locked, children }: { locked: boolean; children: ReactNode }) {
+  return (
+    <fieldset disabled={locked} className="contents">
+      {children}
+    </fieldset>
   );
 }
 
@@ -341,12 +365,16 @@ function RackFields({ item, acts, onMore }: { item: Item; acts: Acts; onMore: ()
       <div className="grid grid-cols-2 gap-4">
         <WordField label={t("plan.rack.name")} value={r.name} needed onSet={(name) => acts.set(item.key, { name })} />
         <WordField label={t("plan.rack.row")} optional max={50} value={r.row_label ?? ""} onSet={(row) => acts.set(item.key, { row })} />
-        <Places item={item} acts={acts} />
-        <NumField label={t("plan.rack.width")} min={100} max={3000} value={item.size.w} onSet={(w) => acts.set(item.key, { w })} />
-        <NumField label={t("plan.rack.depth")} min={100} max={3000} value={item.size.d} onSet={(d) => acts.set(item.key, { d })} />
+        <Held locked={isLocked(item)}>
+          <Places item={item} acts={acts} />
+          <NumField label={t("plan.rack.width")} min={100} max={3000} value={item.size.w} onSet={(w) => acts.set(item.key, { w })} />
+          <NumField label={t("plan.rack.depth")} min={100} max={3000} value={item.size.d} onSet={(d) => acts.set(item.key, { d })} />
+        </Held>
       </div>
-      <Facing label={t("plan.face")} value={item.pos.rotation} onSet={acts.face} />
-      <Buttons acts={acts} />
+      <Held locked={isLocked(item)}>
+        <Facing label={t("plan.face")} value={item.pos.rotation} onSet={acts.face} />
+      </Held>
+      <Buttons acts={acts} locked={isLocked(item)} />
       {/* The rest of a rack (height, status, budget, tags, notes) has a form of its own. */}
       <button className="btn" onClick={onMore}>
         {t("plan.rack.more")}
@@ -373,22 +401,24 @@ function ThingFields({ item, acts, naming, onNamed }: { item: Item; acts: Acts; 
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-2 gap-4">
         <WordField className="col-span-2" label={t("plan.obj.name")} optional={o.kind !== "label"} mono={false} value={o.label ?? ""} placeholder={t(`plan.obj.${o.kind}.example`)} focus={naming} onFocused={onNamed} onSet={(name) => acts.set(item.key, { name })} />
-        <Places item={item} acts={acts} />
-        {runs(o.kind) ? (
-          <>
-            <NumField label={t("plan.wall.length")} min={10} max={1_000_000} step={100} value={long ? b.w : b.d} onSet={(v) => wall(v, null)} />
-            <NumField label={t(o.kind === "wall" ? "plan.wall.thick" : "plan.obj.width")} min={10} max={2000} value={long ? b.d : b.w} onSet={(v) => wall(null, v)} />
-          </>
-        ) : o.kind === "door" ? (
-          <NumField label={t("plan.obj.width")} min={300} max={5000} value={item.size.w} onSet={(w) => acts.set(item.key, { w, d: w })} />
-        ) : (
-          <>
-            <NumField label={t("plan.obj.width")} min={10} max={1_000_000} value={item.size.w} onSet={(w) => acts.set(item.key, { w })} />
-            <NumField label={t("plan.obj.depth")} min={10} max={1_000_000} value={item.size.d} onSet={(d) => acts.set(item.key, { d })} />
-          </>
-        )}
+        <Held locked={isLocked(item)}>
+          <Places item={item} acts={acts} />
+          {runs(o.kind) ? (
+            <>
+              <NumField label={t("plan.wall.length")} min={10} max={1_000_000} step={100} value={long ? b.w : b.d} onSet={(v) => wall(v, null)} />
+              <NumField label={t(o.kind === "wall" ? "plan.wall.thick" : "plan.obj.width")} min={10} max={2000} value={long ? b.d : b.w} onSet={(v) => wall(null, v)} />
+            </>
+          ) : o.kind === "door" ? (
+            <NumField label={t("plan.obj.width")} min={300} max={5000} value={item.size.w} onSet={(w) => acts.set(item.key, { w, d: w })} />
+          ) : (
+            <>
+              <NumField label={t("plan.obj.width")} min={10} max={1_000_000} value={item.size.w} onSet={(w) => acts.set(item.key, { w })} />
+              <NumField label={t("plan.obj.depth")} min={10} max={1_000_000} value={item.size.d} onSet={(d) => acts.set(item.key, { d })} />
+            </>
+          )}
+        </Held>
       </div>
-      <Buttons acts={acts} />
+      <Buttons acts={acts} locked={isLocked(item)} />
     </div>
   );
 }
@@ -448,7 +478,7 @@ function ManyFields({ picked, acts }: { picked: Item[]; acts: Acts }) {
           <AlikeFields racks={racks.map((i) => i.rack!)} acts={acts} />
         </>
       )}
-      <Buttons acts={acts} />
+      <Buttons acts={acts} locked={picked.every(isLocked)} />
     </div>
   );
 }

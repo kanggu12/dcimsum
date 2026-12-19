@@ -2652,6 +2652,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "locked": {
+            "description": "Held where it is in the plan editor. Left out, a rack there already stays as it is.",
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
@@ -2814,6 +2818,9 @@
           },
           "label": {
             "type": "string"
+          },
+          "locked": {
+            "type": "boolean"
           },
           "room": {
             "type": "string"
@@ -3142,6 +3149,10 @@
             "format": "int64",
             "minimum": 1,
             "type": "integer"
+          },
+          "locked": {
+            "description": "Whether the plan editor holds it where it is. Left out, it stays as it is.",
+            "type": "boolean"
           },
           "name": {
             "description": "A rack's name, or the words on a floor object. Left out, it stays.",
@@ -4416,6 +4427,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "locked": {
+            "description": "Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does.",
+            "type": "boolean"
+          },
           "name": {
             "maxLength": 100,
             "minLength": 1,
@@ -4543,6 +4558,10 @@
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
+          },
+          "locked": {
+            "description": "Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does.",
+            "type": "boolean"
           },
           "name": {
             "maxLength": 100,
@@ -4874,6 +4893,10 @@
             "maxLength": 100,
             "type": "string"
           },
+          "locked": {
+            "description": "Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does.",
+            "type": "boolean"
+          },
           "room_id": {
             "format": "int64",
             "minimum": 1,
@@ -4963,6 +4986,10 @@
           "label": {
             "maxLength": 100,
             "type": "string"
+          },
+          "locked": {
+            "description": "Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does.",
+            "type": "boolean"
           },
           "room_id": {
             "format": "int64",

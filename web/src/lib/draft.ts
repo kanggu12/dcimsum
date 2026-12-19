@@ -21,8 +21,8 @@ export type Item = {
 };
 
 // Look is what the drawing can change of a thing: its place, its size, its name (a floor
-// object's words), and of a rack its row, its height in units, its status, its power budget (0
-// for none) and its tags. A floor object has the empty ones of those.
+// object's words), whether it is locked, and of a rack its row, its height in units, its status,
+// its power budget (0 for none) and its tags. A floor object has the empty ones of those.
 export type Look = {
   x: number;
   y: number;
@@ -30,6 +30,7 @@ export type Look = {
   w: number;
   d: number;
   name: string;
+  locked: boolean;
   row: string;
   height: number;
   status: string;
@@ -51,6 +52,10 @@ export const blank: Draft = { edits: {}, added: {}, gone: {} };
 
 export const keyFor = (entity: Entity, id: number) => `${entity}:${id}`;
 export const isNew = (i: { id: number }) => i.id < 0;
+// isLocked is whether a thing is held where it is: picked by a press on it, and not moved, sized
+// or deleted until it is unlocked. It keeps a hand after the racks from taking the wall; it is no
+// matter of who may change the plan.
+export const isLocked = (i: Item) => !!(i.rack ?? i.obj)!.locked;
 
 // lookOf is the look of a stored or drawn rack or object.
 export function lookOf(i: { rack?: S["Rack"] | S["RackInput"]; obj?: S["RoomObject"] | S["RoomObjectInput"] }): Look {
@@ -63,6 +68,7 @@ export function lookOf(i: { rack?: S["Rack"] | S["RackInput"]; obj?: S["RoomObje
       w: r.width_mm ?? 600,
       d: r.depth_mm ?? 1200,
       name: r.name,
+      locked: r.locked ?? false,
       row: r.row_label ?? "",
       height: r.height_u ?? 42,
       status: r.status ?? "active",
@@ -71,10 +77,10 @@ export function lookOf(i: { rack?: S["Rack"] | S["RackInput"]; obj?: S["RoomObje
     };
   }
   const o = i.obj!;
-  return { x: o.x_mm, y: o.y_mm, rotation: o.rotation ?? 0, w: o.w_mm, d: o.d_mm, name: o.label ?? "", row: "", height: 0, status: "", budget: 0, tags: [] };
+  return { x: o.x_mm, y: o.y_mm, rotation: o.rotation ?? 0, w: o.w_mm, d: o.d_mm, name: o.label ?? "", locked: o.locked ?? false, row: "", height: 0, status: "", budget: 0, tags: [] };
 }
 
-const fields = ["x", "y", "rotation", "w", "d", "name", "row", "height", "status", "budget", "tags"] as const;
+const fields = ["x", "y", "rotation", "w", "d", "name", "locked", "row", "height", "status", "budget", "tags"] as const;
 // Two looks are told apart by what they say: a list of tags is a new one each time it is read.
 const said = (l: Look, f: (typeof fields)[number]) => (f === "tags" ? JSON.stringify(l.tags) : l[f]);
 const alike = (a: Look, b: Look) => fields.every((f) => said(a, f) === said(b, f));
@@ -92,13 +98,14 @@ const rackWith = <R extends S["RackInput"]>(r: R, l: Look): R => ({
   width_mm: l.w,
   depth_mm: l.d,
   name: l.name,
+  locked: l.locked,
   row_label: l.row,
   height_u: l.height,
   status: l.status as State,
   power_budget_w: l.budget || null,
   tags: [...l.tags],
 });
-const objectWith = <O extends S["RoomObjectInput"]>(o: O, l: Look): O => ({ ...o, x_mm: l.x, y_mm: l.y, rotation: l.rotation as Turn, w_mm: l.w, d_mm: l.d, label: l.name });
+const objectWith = <O extends S["RoomObjectInput"]>(o: O, l: Look): O => ({ ...o, x_mm: l.x, y_mm: l.y, rotation: l.rotation as Turn, w_mm: l.w, d_mm: l.d, label: l.name, locked: l.locked });
 
 // rackInput and objectInput are the fields of a stored thing that a person gives it.
 export const rackInput = (r: S["Rack"]): S["RackInput"] => ({
@@ -115,6 +122,7 @@ export const rackInput = (r: S["Rack"]): S["RackInput"] => ({
   power_budget_w: r.power_budget_w ?? null,
   description: r.description ?? "",
   tags: r.tags ?? [],
+  locked: r.locked,
 });
 export const objectInput = (o: S["RoomObject"]): S["RoomObjectInput"] => ({
   room_id: o.room_id,
@@ -125,9 +133,12 @@ export const objectInput = (o: S["RoomObject"]): S["RoomObjectInput"] => ({
   w_mm: o.w_mm,
   d_mm: o.d_mm,
   rotation: o.rotation ?? 0,
+  locked: o.locked,
 });
-// asAdded is a thing on the plan as one to add: what a copy is made from.
-export const asAdded = (i: Item): Added => (i.rack ? { entity: "rack", rack: rackInput(i.rack) } : { entity: "room_object", object: objectInput(i.obj!) });
+// asAdded is a thing on the plan as one to add: what a copy is made from. A copy is to be put
+// where it belongs, so it is not locked.
+export const asAdded = (i: Item): Added =>
+  i.rack ? { entity: "rack", rack: { ...rackInput(i.rack), locked: false } } : { entity: "room_object", object: { ...objectInput(i.obj!), locked: false } };
 
 function itemOf(entity: Entity, id: number, version: number, it: { rack?: S["Rack"]; obj?: S["RoomObject"] }): Item {
   const l = lookOf(it);
@@ -315,6 +326,7 @@ export function request(d: Draft) {
     ...(e.now.w !== e.base.w ? { w_mm: e.now.w } : {}),
     ...(e.now.d !== e.base.d ? { d_mm: e.now.d } : {}),
     ...(e.now.name !== e.base.name ? { name: e.now.name } : {}),
+    ...(e.now.locked !== e.base.locked ? { locked: e.now.locked } : {}),
     ...(e.now.row !== e.base.row ? { row_label: e.now.row } : {}),
     ...(e.now.height !== e.base.height ? { height_u: e.now.height } : {}),
     ...(e.now.status !== e.base.status ? { status: e.now.status as State } : {}),

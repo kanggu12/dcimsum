@@ -464,7 +464,7 @@ func (a *applier) racks(d *Document) error {
 		// them (a sheet, NetBox) must not undo it.
 		in := model.RackInput{RoomID: roomID, Name: k.Name, RowLabel: deref(k.RowLabel), Rotation: deref(k.Rotation),
 			WidthMM: orInt(k.WidthMM, 600), DepthMM: orInt(k.DepthMM, 1200), HeightU: orInt(k.HeightU, 42),
-			Status: orStr(k.Status, "active"), PowerBudgetW: budget(k.PowerBudgetW), Description: k.Description, Tags: orTags(k.Tags)}
+			Status: orStr(k.Status, "active"), PowerBudgetW: budget(k.PowerBudgetW), Description: k.Description, Tags: orTags(k.Tags), Locked: deref(k.Locked)}
 		stored, err := a.st.RackIDByName(a.ctx, a.tx, k.Site, k.Room, k.Name)
 		switch {
 		case err == nil:
@@ -484,6 +484,9 @@ func (a *applier) racks(d *Document) error {
 			}
 			in.WidthMM, in.DepthMM, in.HeightU = orInt(k.WidthMM, v.WidthMM), orInt(k.DepthMM, v.DepthMM), orInt(k.HeightU, v.HeightU)
 			in.Status = orStr(k.Status, v.Status)
+			if k.Locked == nil {
+				in.Locked = v.Locked
+			}
 		case !errors.Is(err, store.ErrNotFound):
 			return err
 		}
@@ -613,7 +616,7 @@ func (a *applier) roomObjects(d *Document) error {
 		if roomID == 0 {
 			continue
 		}
-		in := model.RoomObjectInput{RoomID: roomID, Kind: o.Kind, Label: o.Label, XMM: o.XMM, YMM: o.YMM, WMM: o.WMM, DMM: o.DMM, Rotation: o.Rotation}
+		in := model.RoomObjectInput{RoomID: roomID, Kind: o.Kind, Label: o.Label, XMM: o.XMM, YMM: o.YMM, WMM: o.WMM, DMM: o.DMM, Rotation: o.Rotation, Locked: o.Locked}
 		// A floor object has no name; the same kind at the same place is the same object.
 		var existing int64
 		err = a.tx.QueryRowContext(a.ctx, "SELECT count(*) FROM room_objects WHERE room_id = ? AND kind = ? AND label = ? AND x_mm = ? AND y_mm = ?",

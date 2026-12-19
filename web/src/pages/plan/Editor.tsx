@@ -29,6 +29,7 @@ import {
   drawn,
   drop,
   fill,
+  isLocked,
   isNew,
   keyFor,
   most,
@@ -96,7 +97,8 @@ type Gesture =
   | { kind: "draw"; x0: number; y0: number; from: Point; under: string | null; moved: boolean }
   | { kind: "tape"; a: Point }
   | { kind: "size"; x0: number; y0: number; key: string; handle: Handle; box: Box; others: Box[]; moved: boolean }
-  | { kind: "box"; x0: number; y0: number; x1: number; y1: number; add: boolean; base: Set<string>; moved: boolean }
+  // tap is the locked thing that was pressed, if one was: a press picks it, a drag goes on over it.
+  | { kind: "box"; x0: number; y0: number; x1: number; y1: number; add: boolean; base: Set<string>; moved: boolean; tap: string | null }
   | { kind: "pinch"; d0: number; s0: View; mx: number; my: number };
 
 const PANEL = 360;
@@ -255,6 +257,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // While editing the panel stays beside it, picked or not: opening under the hand that had just
   // taken hold of a rack, it moved the plan and the rack slid away from the pointer.
   const picked = [...selected].map((k) => byKey.get(k)).filter((i): i is Item => !!i);
+  // loose is what of it is not locked: what is moved, turned, lined up and deleted.
+  const loose = picked.filter((i) => !isLocked(i));
   // A tool in hand has the panel; on a phone, where it lies over the drawing, only when asked for.
   const drawing = editing && !in3d && tool !== "select";
   const panelOpen = drawing ? !narrow || toolOpen : picked.length > 0 || (editing && (dirty || !narrow));
@@ -507,22 +511,24 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     return list.map(({ to }) => ({ ...to, x: to.x + by.x, y: to.y + by.y }));
   };
   const turnSelection = () => {
-    if (!picked.length) return;
-    const to = turnGroup(picked.map((i) => ({ pos: posOf(i), size: i.size })));
-    const there = inside(picked.map((i, n) => ({ to: to[n]!, box: footprint(to[n]!, i.size) })));
-    commit(Object.fromEntries(picked.map((i, n) => [i.key, there[n]!])));
+    if (!loose.length) return;
+    const to = turnGroup(loose.map((i) => ({ pos: posOf(i), size: i.size })));
+    const there = inside(loose.map((i, n) => ({ to: to[n]!, box: footprint(to[n]!, i.size) })));
+    commit(Object.fromEntries(loose.map((i, n) => [i.key, there[n]!])));
   };
   // shift moves each of the things picked by its own way.
   const shift = (by: Point[], on = false) => {
     const there = inside(
-      picked.map((i, n) => {
+      loose.map((i, n) => {
         const to = { ...i.pos, x: i.pos.x + by[n]!.x, y: i.pos.y + by[n]!.y };
         return { to, box: footprint(to, i.size) };
       }),
     );
-    commit(Object.fromEntries(picked.map((i, n) => [i.key, there[n]!])), on);
+    commit(Object.fromEntries(loose.map((i, n) => [i.key, there[n]!])), on);
   };
-  const nudge = (dx: number, dy: number, on = false) => shift(picked.map(() => ({ x: dx, y: dy })), on);
+  const nudge = (dx: number, dy: number, on = false) => shift(loose.map(() => ({ x: dx, y: dy })), on);
+  // lock holds what is picked where it is, or lets it go.
+  const lock = (on: boolean) => commit(Object.fromEntries(picked.map((i) => [i.key, { locked: on }])));
 
   // layDown puts copies of some things on the plan: beside where they came from, or about a
   // point. One thing goes beside itself along its row; a row goes across, an aisle away, and
@@ -791,12 +797,15 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       return;
     }
     const handle = (e.target as Element).closest("[data-handle]")?.getAttribute("data-handle") as Handle | null | undefined;
-    if (handle && picked.length === 1) {
+    if (handle && loose.length === 1) {
       const it = picked[0]!;
       gesture.current = { kind: "size", x0: p.x, y0: p.y, key: it.key, handle, box: boxOf(it), others: floorOf(false, new Set([it.key])).edges, moved: false };
       return;
     }
-    if (key) {
+    // A locked thing is as the paper to a drag: the racks before a locked wall are picked by a box
+    // begun on it.
+    const held = key && byKey.get(key);
+    if (key && held && !isLocked(held)) {
       let sel = selected;
       if (e.shiftKey) {
         sel = new Set(selected);
@@ -804,7 +813,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         else sel.add(key);
       } else if (!selected.has(key)) sel = new Set([key]);
       setSelected(sel);
-      const keys = sel.has(key) ? [...sel] : [];
+      const keys = sel.has(key) ? [...sel].filter((k) => !isLocked(byKey.get(k)!)) : [];
       const start = Object.fromEntries(keys.map((k) => [k, posOf(byKey.get(k)!)]));
       gesture.current = {
         kind: "move",
@@ -820,7 +829,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       };
       return;
     }
-    gesture.current = { kind: "box", x0: p.x, y0: p.y, x1: p.x, y1: p.y, add: e.shiftKey, base: e.shiftKey ? new Set(selected) : new Set(), moved: false };
+    gesture.current = { kind: "box", x0: p.x, y0: p.y, x1: p.x, y1: p.y, add: e.shiftKey, base: e.shiftKey ? new Set(selected) : new Set(), moved: false, tap: key };
   };
 
   // onEdge is a point of the tape measure: on the nearest edge within reach, or where it is.
@@ -924,7 +933,10 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       setMarquee(r);
       const a = toFloor(view, r.x, r.y);
       const fb = { x: a.x, y: a.y, w: r.w / view.s, d: r.h / view.s };
-      const hit = items.filter((i) => overlaps(footprint(posOf(i), i.size), fb)).map((i) => i.key);
+      // A wall, an area or a tray runs past the racks one is after: it is taken only when all of
+      // it is in the box. What is locked is not taken at all.
+      const long = ["wall", "zone", "tray"];
+      const hit = boxes.filter(({ i, b }) => !isLocked(i) && (i.obj && long.includes(i.obj.kind) ? within(b, fb) : overlaps(b, fb))).map(({ i }) => i.key);
       setSelected(new Set([...g.base, ...hit]));
     }
   };
@@ -964,7 +976,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       setGuides([]);
     } else if (g.kind === "box") {
       if (!g.moved && view) {
-        const z = zoneAt(toFloor(view, g.x0, g.y0))?.key;
+        const z = g.tap ?? zoneAt(toFloor(view, g.x0, g.y0))?.key;
         if (!g.add) pickOne(z);
         else if (z) setSelected((s) => new Set(s.has(z) ? [...s].filter((k) => k !== z) : [...s, z]));
       }
@@ -1133,12 +1145,14 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // removeSelection takes what is picked off the plan, to be saved with the rest. A rack with
   // devices in it stays: the server keeps it too, and would refuse the whole drawing for it.
   const removeSelection = () => {
-    const full = picked.filter((i) => i.rack && i.rack.devices > 0);
-    const go = picked.filter((i) => !full.includes(i));
+    const held = picked.filter(isLocked);
+    const full = loose.filter((i) => i.rack && i.rack.devices > 0);
+    const go = loose.filter((i) => !full.includes(i));
+    if (held.length) toast(t("plan.locked.stay", { names: held.slice(0, 5).map((i) => nameOf(i, t)).join(", ") + (held.length > 5 ? ` ${t("plan.picked.more", { n: held.length - 5 })}` : "") }), "bad");
     if (full.length) toast(full.length === 1 ? t("plan.full.one", { name: full[0]!.rack!.name, n: full[0]!.rack!.devices }) : t("plan.full.many", { n: full.length }), "bad");
     if (!go.length) return;
     edit((h) => step(h, remove(h.now, go)));
-    setSelected(new Set(full.map((i) => i.key)));
+    setSelected(new Set([...held, ...full].map((i) => i.key)));
   };
 
   // startEditing begins on the drawing; a room without a rack begins with the tool for them.
@@ -1185,7 +1199,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       // A rack no lower than what is mounted in it: the server refuses the whole save for one.
       const full = to.height === undefined ? [] : these.filter((i) => devices.some((d) => d.rack_id === i.id && d.position_u != null && d.position_u + d.height_u - 1 > to.height!));
       if (full.length) toast(t("plan.too_low", { names: full.slice(0, 5).map((i) => i.rack!.name).join(", ") + (full.length > 5 ? ` ${t("plan.picked.more", { n: full.length - 5 })}` : "") }), "bad");
-      commit(Object.fromEntries(these.filter((i) => !full.includes(i)).map((i) => [i.key, asked(i, to)])));
+      // A locked one keeps its size.
+      const sizes = to.w !== undefined || to.d !== undefined;
+      commit(Object.fromEntries(these.filter((i) => !full.includes(i) && !(sizes && isLocked(i))).map((i) => [i.key, asked(i, to)])));
     },
     tag: (on, off) =>
       commit(
@@ -1206,7 +1222,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     face: (rotation: Rotation) =>
       commit(
         Object.fromEntries(
-          picked
+          loose
             .filter((i) => i.rack)
             .map((i) => {
               const to = { ...i.pos, rotation };
@@ -1215,8 +1231,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         ),
       ),
     inside: () => commit(Object.fromEntries(outside.map((i) => [i.key, inside([{ to: i.pos, box: boxOf(i) }])[0]!]))),
-    align: (how: Align) => shift(alignBoxes(picked.map(boxOf), how)),
-    spread: (gap) => shift(spread(picked.map(boxOf), gap)),
+    align: (how: Align) => shift(alignBoxes(loose.map(boxOf), how)),
+    spread: (gap) => shift(spread(loose.map(boxOf), gap)),
     number: (from, backwards) => {
       const these = picked.filter((i) => i.rack);
       const order = readingOrder(these.map(boxOf), racksRun(these));
@@ -1225,6 +1241,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       const run = nameRun(from, these.length, new Set(names.filter((n) => !mine.has(n)).map((n) => n.toLowerCase())));
       commit(Object.fromEntries(order.map((n, i) => [these[n]!.key, renamed(these[n]!, run[i]!)])));
     },
+    lock,
     turn: turnSelection,
     copy: copySelection,
     remove: removeSelection,
@@ -1330,7 +1347,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       if (mod && k === "a") {
         e.preventDefault();
         take("select");
-        setSelected(new Set(items.map((i) => i.key)));
+        setSelected(new Set(items.filter((i) => !isLocked(i)).map((i) => i.key)));
         return;
       }
       if (mod && k === "d") {
@@ -1357,6 +1374,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         const to = tools.find((x) => x.key && x.key.toLowerCase() === k);
         if (to) return take(to.id === tool ? "select" : to.id);
       }
+      // All of it unlocked when all of it is locked, and locked otherwise.
+      if (!mod && k === "l" && picked.length && !drawing) return lock(!picked.every(isLocked));
       if (!mod && k === "r") {
         if (!drawing) return turnSelection();
         // With a tool in hand it is the next thing that turns.
@@ -1494,6 +1513,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     [["Shift"], t("plan.keys.more")],
     [[t("plan.keys.double")], t("plan.keys.row")],
     [["R"], t("plan.turn")],
+    [["L"], t("plan.keys.lock")],
     [["Ctrl", "D"], t("plan.copy")],
     [["Del"], t("action.delete")],
     [["Ctrl", "Z"], t("plan.undo")],
@@ -1634,7 +1654,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                     guides={ghost ? ghost.guides : guides}
                     gaps={gaps}
                     around={!drawing && picked.length > 1 && !marquee ? around : null}
-                    pull={!drawing && picked.length === 1 && picked[0]!.obj ? { box: sized?.box ?? boxOf(picked[0]!), kind: picked[0]!.obj.kind } : null}
+                    pull={!drawing && loose.length === 1 && picked.length === 1 && picked[0]!.obj ? { box: sized?.box ?? boxOf(picked[0]!), kind: picked[0]!.obj.kind } : null}
                     sized={sized?.box ?? (pen?.dragged ? ghostBox : null)}
                     tape={tape}
                     touch={touch}

@@ -71,6 +71,7 @@ type RoomObject struct {
 	WMM      int64  `json:"w_mm"`
 	DMM      int64  `json:"d_mm"`
 	Rotation int64  `json:"rotation,omitempty"`
+	Locked   bool   `json:"locked,omitempty"`
 }
 
 // Role is a device role.
@@ -97,6 +98,7 @@ type Rack struct {
 	PowerBudgetW *int64     `json:"power_budget_w,omitempty" doc:"In watts; 0 says the rack has none."`
 	Description  string     `json:"description,omitempty"`
 	Tags         model.Tags `json:"tags,omitempty"`
+	Locked       *bool      `json:"locked,omitempty" doc:"Held where it is in the plan editor. Left out, a rack there already stays as it is."`
 }
 
 // Credential is a credential. Secret and Passphrase are only ever read, never written.

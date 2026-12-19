@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { S } from "../api/client";
-import { add, again, blank, change, countOf, drawn, drop, rebase, redo, remove, request, settle, started, step, undo, type Added, type Draft, type Item } from "./draft";
+import { add, again, asAdded, blank, change, countOf, drawn, drop, rebase, redo, remove, request, settle, started, step, undo, type Added, type Draft, type Item } from "./draft";
 
 const rack = (id: number, name: string, x: number, more: object = {}) =>
   ({ id, version: 1, room_id: 1, room_name: "Hall", name, row_label: "A", x_mm: x, y_mm: 0, rotation: 0, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active", used_u: 3, devices: 2, tags: [], power_budget_w: null, ...more }) as unknown as S["Rack"];
@@ -52,13 +52,15 @@ describe("a plan being drawn", () => {
   });
 
   it("changes what many racks have alike, and sends it", () => {
-    const all = { height: 48, status: "planned", budget: 12000, tags: ["gpu"] };
+    const all = { height: 48, status: "planned", budget: 12000, tags: ["gpu"], locked: true };
     const d = change(blank, map(blank), { "rack:1": all, "rack:2": { tags: [], budget: 0 } });
     // The second one had neither tags nor a budget: no change of it.
     expect(Object.keys(d.edits)).toEqual(["rack:1"]);
     expect(map(d).get("rack:1")!.rack).toMatchObject({ height_u: 48, status: "planned", power_budget_w: 12000, tags: ["gpu"] });
-    expect(request(d).body.moves).toEqual([{ entity: "rack", id: 1, version: 1, x_mm: 0, y_mm: 0, rotation: 0, height_u: 48, status: "planned", power_budget_w: 12000, tags: ["gpu"] }]);
-    expect(countOf(change(d, map(d), { "rack:1": { height: 42, status: "active", budget: 0, tags: [] } }))).toBe(0);
+    expect(request(d).body.moves).toEqual([{ entity: "rack", id: 1, version: 1, x_mm: 0, y_mm: 0, rotation: 0, locked: true, height_u: 48, status: "planned", power_budget_w: 12000, tags: ["gpu"] }]);
+    expect(countOf(change(d, map(d), { "rack:1": { height: 42, status: "active", budget: 0, tags: [], locked: false } }))).toBe(0);
+    // A copy of a locked rack is to be put somewhere, and is not locked.
+    expect(asAdded(map(d).get("rack:1")!)).toMatchObject({ rack: { height_u: 48, locked: false } });
   });
 
   it("takes from a rack's own form what the form changed", () => {

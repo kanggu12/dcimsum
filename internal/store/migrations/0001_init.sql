@@ -111,6 +111,8 @@ CREATE TABLE room_objects (
   w_mm       INTEGER NOT NULL CHECK (w_mm > 0),
   d_mm       INTEGER NOT NULL CHECK (d_mm > 0),
   rotation   INTEGER NOT NULL DEFAULT 0 CHECK (rotation IN (0, 90, 180, 270)),
+  -- Held where it is in the plan editor, so that a hand after the racks does not take the wall.
+  locked     INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0, 1)),
   version    INTEGER NOT NULL DEFAULT 1,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
@@ -134,6 +136,7 @@ CREATE TABLE racks (
   power_budget_w INTEGER CHECK (power_budget_w IS NULL OR power_budget_w > 0),
   description    TEXT    NOT NULL DEFAULT '',
   tags           TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(tags) AND json_type(tags) = 'array'),
+  locked         INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0, 1)),
   version        INTEGER NOT NULL DEFAULT 1,
   created_at     INTEGER NOT NULL,
   updated_at     INTEGER NOT NULL,

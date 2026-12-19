@@ -186,6 +186,7 @@ type RoomObjectInput struct {
 	WMM      int64  `db:"w_mm" json:"w_mm" minimum:"1" maximum:"1000000"`
 	DMM      int64  `db:"d_mm" json:"d_mm" minimum:"1" maximum:"1000000"`
 	Rotation int64  `db:"rotation" json:"rotation,omitempty" enum:"0,90,180,270"`
+	Locked   bool   `db:"locked" json:"locked" required:"false" doc:"Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does."`
 }
 
 // RoomObject is a stored floor object.
@@ -210,6 +211,7 @@ type RackInput struct {
 	PowerBudgetW *int64 `db:"power_budget_w" json:"power_budget_w" required:"false" minimum:"1" doc:"Power the rack may draw, in watts; null when nobody has said."`
 	Description  string `db:"description" json:"description,omitempty" maxLength:"2000"`
 	Tags         Tags   `db:"tags" json:"tags,omitempty" nullable:"false" maxItems:"50"`
+	Locked       bool   `db:"locked" json:"locked" required:"false" doc:"Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does."`
 }
 
 // Rack is a stored rack.

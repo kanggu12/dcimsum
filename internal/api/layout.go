@@ -27,6 +27,7 @@ type LayoutMove struct {
 	DMM      *int64  `json:"d_mm,omitempty" minimum:"1" maximum:"1000000" doc:"The depth before the turn. Left out, it stays."`
 	Name     *string `json:"name,omitempty" maxLength:"100" doc:"A rack's name, or the words on a floor object. Left out, it stays."`
 	RowLabel *string `json:"row_label,omitempty" maxLength:"50" doc:"The row a rack stands in; of no use to a floor object. Left out, it stays."`
+	Locked   *bool   `json:"locked,omitempty" doc:"Whether the plan editor holds it where it is. Left out, it stays as it is."`
 	// The rest of a rack that many of them have alike, so that a row is changed in one save. A
 	// floor object has none of it.
 	HeightU      *int64     `json:"height_u,omitempty" minimum:"1" maximum:"100" doc:"A rack's height in units. Left out, it stays."`
@@ -323,6 +324,9 @@ func (w *layoutWrite) move(ctx context.Context, tx *sql.Tx, was any, m LayoutMov
 		if m.Tags != nil {
 			in.Tags = m.Tags
 		}
+		if m.Locked != nil {
+			in.Locked = *m.Locked
+		}
 		if err := w.s.store.UpdateRack(ctx, tx, m.ID, m.Version, &in); err != nil {
 			var fe *store.FieldError
 			if errors.As(err, &fe) && fe.Code == "too_short" {
@@ -338,6 +342,9 @@ func (w *layoutWrite) move(ctx context.Context, tx *sql.Tx, was any, m LayoutMov
 		set(&in.DMM, m.DMM)
 		if m.Name != nil {
 			in.Label = *m.Name
+		}
+		if m.Locked != nil {
+			in.Locked = *m.Locked
 		}
 		if err := w.s.store.UpdateRoomObject(ctx, tx, m.ID, m.Version, &in); err != nil {
 			return err
