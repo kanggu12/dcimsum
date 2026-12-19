@@ -304,8 +304,13 @@ export function SkeletonRack({ operator = false, height = 42 }: { operator?: boo
   const { t } = useT();
   return (
     <>
-      {/* The buttons: on the plan, and for an operator Edit and Add device. */}
-      <SkeletonHead title={150} facts={380} actions={operator ? [124, 84, 118] : [124]} />
+      {/* The buttons: more, and for an operator Collect, Edit and Add device. */}
+      <SkeletonHead title={150} facts={380} actions={operator ? [80, 118, 84, 118] : [80]} />
+      {/* The row that chooses what the plates say, and the search of the devices. */}
+      <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <Sk w={360} h={28} className="max-w-full" />
+        <SkField w={300} className="max-sm:w-full! sm:ml-auto" />
+      </div>
       {/* The grid of pages/Rack.tsx: two faces and the list. */}
       <div className="grid items-start gap-x-6 gap-y-8 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
         {(["front", "rear"] as const).map((face) => (
@@ -552,7 +557,8 @@ function SkeletonPlan({ operator }: { operator: boolean }) {
 // The shape of each page that loads when first visited, by its address: what kind of page, its
 // title when it has one before its data, and its columns for a list.
 type Shape =
-  | { kind: "list"; title?: string; filters?: boolean; tabs?: boolean; cols: number }
+  // tabs is how many the page has over its list.
+  | { kind: "list"; title?: string; filters?: boolean; tabs?: number; cols: number }
   | { kind: "rooms" | "tiles" | "rack" | "plan" | "sections" | "form"; title?: string; tabs?: boolean }
   | { kind: "device"; tab: string };
 
@@ -563,9 +569,9 @@ function shapeOf(path: string, t: (k: string) => string): Shape {
     case "plan":
       return second ? { kind: "plan" } : { kind: "rooms", title: t("nav.plan") };
     case "racks":
-      return { kind: "rack" };
+      return second ? { kind: "rack" } : { kind: "list", title: t("racks.title"), tabs: 2, filters: true, cols: 8 };
     case "devices":
-      return second ? { kind: "device", tab: third || "overview" } : { kind: "list", title: t("devices.title"), filters: true, cols: 9 };
+      return second ? { kind: "device", tab: third || "overview" } : { kind: "list", title: t("devices.title"), tabs: 2, filters: true, cols: 9 };
     case "cables":
       return { kind: "list", title: t("cables.title"), filters: true, cols: 7 };
     case "ip":
@@ -575,7 +581,7 @@ function shapeOf(path: string, t: (k: string) => string): Shape {
     case "jobs":
       return second ? { kind: "sections" } : { kind: "list", title: t("jobs.title"), cols: 9 };
     case "access":
-      return { kind: "list", title: t("access.title"), tabs: true, cols: 6 };
+      return { kind: "list", title: t("access.title"), tabs: 4, cols: 6 };
     case "audit":
       return { kind: "list", title: t("audit.title"), filters: true, cols: 4 };
     case "users":
@@ -608,7 +614,7 @@ export function SkeletonPage({ kind, cols = 6 }: { kind?: "table" | "cards" | "d
       body = (
         <>
           <SkeletonHead title={title} facts={120} />
-          {shape.tabs && <SkeletonTabs />}
+          {shape.tabs && <SkeletonTabs n={shape.tabs} />}
           {shape.filters && <SkeletonFilters />}
           <SkeletonTable cols={shape.cols} />
         </>

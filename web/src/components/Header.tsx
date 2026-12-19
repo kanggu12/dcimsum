@@ -15,11 +15,12 @@ import { useEscape, useFocusLayer, useToastSlot } from "./Layer";
 import { askLeave } from "./Leave";
 import { Logo } from "./Logo";
 
-type Item = { to: string; key: string; role?: "operator" | "admin" };
+// also is a second address whose pages are this item's: the racks are a list under Devices.
+type Item = { to: string; key: string; role?: "operator" | "admin"; also?: string };
 const main: Item[] = [
   { to: "/", key: "nav.overview" },
   { to: "/plan", key: "nav.plan" },
-  { to: "/devices", key: "nav.devices" },
+  { to: "/devices", key: "nav.devices", also: "/racks" },
   { to: "/cables", key: "nav.cables" },
   { to: "/ip", key: "nav.ip" },
   { to: "/drift", key: "nav.drift" },
@@ -201,7 +202,8 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
   const jobs = useQuery({ queryKey: ["busy-jobs"], queryFn: () => call(api.GET("/jobs", { params: { query: { limit: 5 } } })), retry: false, staleTime: Infinity });
   const busy = !!jobs.data?.items.some((j) => j.state === "queued" || j.state === "running");
   const items = more.filter((i) => !i.role || can(me, i.role));
-  const isCurrent = (to: string) => (to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(to + "/"));
+  const under = (to: string) => pathname === to || pathname.startsWith(to + "/");
+  const isCurrent = (i: Item) => (i.to === "/" ? pathname === "/" : under(i.to) || (!!i.also && under(i.also)));
 
   // Where toasts may go: the bar's free room, between the name and the account button.
   const bar = useRef<HTMLElement>(null);
@@ -238,7 +240,7 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
   const fetching = useIsFetching() > 0;
   const pages = (list: Item[], close: () => void) =>
     list.map((i) => (
-      <MenuRow key={i.to} to={i.to} onClick={close} current={isCurrent(i.to)}>
+      <MenuRow key={i.to} to={i.to} onClick={close} current={isCurrent(i)}>
         {t(i.key)}
       </MenuRow>
     ));
@@ -258,7 +260,7 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
         <nav className="relative hidden h-12 items-center gap-0.5 xl:flex" data-toast-hide="full">
           <NavBlock pathname={pathname} />
           {main.map((i) => (
-            <NavLink key={i.to} to={i.to} end={i.to === "/"} className={link}>
+            <NavLink key={i.to} to={i.to} end={i.to === "/"} className={link({ isActive: isCurrent(i) })} data-current={isCurrent(i) || undefined}>
               {t(i.key)}
             </NavLink>
           ))}
@@ -269,8 +271,8 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
               button={(open, toggle) => (
                 // On one of its pages it is the menu's current word, as a page's own link is.
                 <button
-                  className={`${link({ isActive: items.some((i) => isCurrent(i.to)) })} gap-1 ${open ? "bg-[var(--hover)]" : ""}`}
-                  data-current={items.some((i) => isCurrent(i.to)) || undefined}
+                  className={`${link({ isActive: items.some(isCurrent) })} gap-1 ${open ? "bg-[var(--hover)]" : ""}`}
+                  data-current={items.some(isCurrent) || undefined}
                   onClick={toggle}
                   aria-expanded={open}
                 >

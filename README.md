@@ -95,6 +95,12 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
   and all of it can be undone until it is saved in one step. A rack put where something stands is marked on the floor
   and named beside it. A drawing left unsaved is offered again the next time, and two people changing the same rack get
   asked whose version to keep.
+- **Racks that are rearranged.** A device is dragged to other units or to another bay, or moved with the arrow keys;
+  what is in its way turns red, and a move can be undone. A new device, one that waits outside or a numbered row of
+  them goes into the units pressed, several go to another rack together, and a rack is copied with what is in it. The
+  front shows each device's model, power, inlet temperature, role or drift. All racks are listed with their units,
+  power and warmest inlet, and a PDU with the device in each outlet and its load against its rating. A rack is printed
+  for its door, with a QR code of its page.
 - **The record against the machines.** Each device's page puts what is on record beside what was seen: maker, model,
   serial, hostname, addresses, and for every port the cable on record beside the neighbour LLDP sees. Where they
   disagree, the device is listed under Drift until one side is fixed; when the machine is right, the value seen is
