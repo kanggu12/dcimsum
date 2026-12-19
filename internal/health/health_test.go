@@ -65,6 +65,15 @@ func TestCheck(t *testing.T) {
 		{"planned devices do not answer yet", with(in(), func(i *Input) { i.Status = "planned"; i.SSH = &Run{"failed", "unreachable"} }), ""},
 		{"not collected any more", with(in(), func(i *Input) { i.Collected = false; i.BMC = &Run{"failed", "timeout"} }), ""},
 		{"off and in use", in("bmc.power_state", `"off"`), "critical power_off"},
+		{"turned off from here", with(in("bmc.power_state", `"off"`), func(i *Input) {
+			i.TurnedOff, i.SSH = true, &Run{"failed", "unreachable"}
+		}), ""},
+		{"turned off from here, and its BMC is gone too", with(in("bmc.power_state", `"off"`), func(i *Input) {
+			i.TurnedOff, i.BMC = true, &Run{"failed", "timeout"}
+		}), "warning bmc (timeout)"},
+		{"turned off from here, and refused", with(in(), func(i *Input) { i.TurnedOff, i.SSH = true, &Run{"failed", "auth"} }), "warning ssh (auth)"},
+		{"starting", with(in("bmc.power_state", `"off"`), func(i *Input) { i.Starting, i.SSH = true, &Run{"failed", "timeout"} }), ""},
+		{"its BMC is restarting", with(in(), func(i *Input) { i.BMCRestarting, i.BMC = true, &Run{"failed", "unreachable"} }), ""},
 		{"off and recorded as offline", with(in("bmc.power_state", `"off"`), func(i *Input) { i.Status = "offline" }), ""},
 		{"a part says it", in("bmc.health", `"critical"`, "bmc.psus", `[{"name":"PSU 2","state":"critical"},{"name":"PSU 1","state":"ok"}]`), "critical psu PSU 2"},
 		{"only the BMC says it", in("bmc.health", `"warning"`), "warning bmc_health"},

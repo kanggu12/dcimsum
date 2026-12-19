@@ -1,0 +1,244 @@
+// What can be set on a device's BMC, under its readings: what the machine starts from next, the
+// light that tells it from its neighbours, the BMC itself and the way to its own page; and the
+// orders it was given last.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ExternalLink } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router";
+import { ApiError, api, call, type S } from "../../api/client";
+import { useProblemText } from "../../components/Bits";
+import { Combo, Field, Toggle } from "../../components/Fields";
+import { Confirm, useToast } from "../../components/Layer";
+import { PowerConfirm, useGive, useOpenOrder } from "../../components/Power";
+import { hasBMC, OrderEnd, useOrderWords } from "../../components/PowerWords";
+import { SkText } from "../../components/Skeleton";
+import { formatTime, useT } from "../../i18n";
+import { Section, useDevice } from "./parts";
+
+type Boot = "none" | "network" | "disk" | "cd" | "bios";
+
+// How many of the last orders the tab shows; the audit log has them all.
+const LAST = 5;
+
+// webPage is the address of the BMC's own page: on the port Redfish was given, if it was given one,
+// as they are one service. IPMI's port is not that of a page. A bare IPv6 address takes brackets.
+const webPage = (d: S["Device"]) => {
+  let host = d.bmc_address!;
+  if (host.split(":").length > 2 && !host.startsWith("[")) host = `[${host}]`;
+  else if (d.bmc_protocol === "ipmi") host = host.replace(/:\d+$/, "");
+  return `https://${host}`;
+};
+
+export function BmcControl() {
+  const { device: d, operator } = useDevice();
+  if (!hasBMC(d)) return null;
+  return (
+    <>
+      <Control key={d.id} live={operator && !d.reach_unconfirmed} />
+      <Last />
+    </>
+  );
+}
+
+// Row is one thing that can be set: its name, how it is now, and what can be done with it.
+function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[minmax(96px,min(32%,180px))_minmax(0,1fr)] items-baseline gap-3">
+      <dt className="text-ink-3">{label}</dt>
+      <dd className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">{children}</dd>
+    </div>
+  );
+}
+
+// live asks the BMC itself, as it is open in front of someone who may: what it starts from next is
+// in no reading that collection keeps.
+function Control({ live }: { live: boolean }) {
+  const { t } = useT();
+  const { device: d, me } = useDevice();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const problem = useProblemText();
+  const give = useGive();
+  const { what, why } = useOrderWords();
+  const [booting, setBooting] = useState(false);
+  const [restarting, setRestarting] = useState(false);
+  const now = useQuery({
+    queryKey: ["bmc-now", d.id],
+    queryFn: () => call(api.GET("/devices/{id}/power", { params: { path: { id: d.id } } })),
+    enabled: live,
+    retry: false,
+  });
+  const open = useOpenOrder(d.id, live);
+  // Asked again when an order on it has ended, and not on every event: each time is a sign-in.
+  const was = useRef(false);
+  useEffect(() => {
+    if (was.current && !open) void qc.invalidateQueries({ queryKey: ["bmc-now", d.id] });
+    was.current = !!open;
+  }, [open, d.id, qc]);
+
+  const s = now.data && !now.data.error_class ? now.data : undefined;
+  const can = (action: string) => me.can_power && !!s?.actions.includes(action);
+  const light = (on: boolean) => give([d], { action: on ? "identify_on" : "identify_off" }).catch((e) => toast(problem(e), "bad"));
+  const offers = (action: string) => !s || s.actions.includes(action);
+  return (
+    <Section title={t("bmcctl.title")} extra={open ? t("power.going", { what: what(open) }) : undefined}>
+      <dl className="grid gap-y-2.5">
+        {live &&
+          (now.data?.error_class || now.error ? (
+            <Row label={t("bmcctl.failed")}>
+              <span className="[overflow-wrap:anywhere]">
+                {now.error instanceof ApiError && now.error.status === 503 ? t("devices.collect.off") : now.error ? problem(now.error) : why(now.data!.error_class)}
+              </span>
+              <button className="btn btn-sm" disabled={now.isFetching} onClick={() => now.refetch()}>
+                {t("action.retry")}
+              </button>
+            </Row>
+          ) : (
+            <>
+              <Row label={t("bmcctl.boot")}>
+                {!s ? (
+                  <SkText w={90} />
+                ) : !offers("boot") ? (
+                  <span className="text-ink-3">{t("bmcctl.cannot")}</span>
+                ) : (
+                  <>
+                    <span>
+                      {s.boot_device ? t(`power.boot.${s.boot_device}`) : <span className="text-ink-3">{t("bmcctl.unknown")}</span>}
+                      {s.boot_device && s.boot_device !== "none" && <span className="text-ink-2">, {t(s.boot_always ? "power.boot.always" : "power.boot.once")}</span>}
+                    </span>
+                    {can("boot") && (
+                      <button className="btn btn-sm" disabled={!!open} onClick={() => setBooting(true)}>
+                        {t("bmcctl.boot.set")}
+                      </button>
+                    )}
+                  </>
+                )}
+              </Row>
+              <Row label={t("bmcctl.light")}>
+                {!s ? (
+                  <SkText w={60} />
+                ) : !offers("identify_on") ? (
+                  <span className="text-ink-3">{t("bmcctl.cannot")}</span>
+                ) : (
+                  <>
+                    {s.identify === "on" || s.identify === "off" ? (
+                      <span className="inline-flex items-center gap-2">
+                        <span className={`dot ${s.identify === "on" ? "dot-info" : ""}`} />
+                        {t(`bmcctl.light.${s.identify}`)}
+                      </span>
+                    ) : (
+                      <span className="text-ink-3">{t("bmcctl.unknown")}</span>
+                    )}
+                    {/* The light does nothing to the machine, so it is switched at once; where the
+                        BMC does not say how it is, both ways are offered. */}
+                    <span className="flex gap-2.5">
+                      {can("identify_on") && s.identify !== "on" && (
+                        <button className="btn btn-sm" disabled={!!open} onClick={() => light(true)} aria-label={t("power.order.identify_on")}>
+                          {t("bmcctl.on")}
+                        </button>
+                      )}
+                      {can("identify_off") && s.identify !== "off" && (
+                        <button className="btn btn-sm" disabled={!!open} onClick={() => light(false)} aria-label={t("power.order.identify_off")}>
+                          {t("bmcctl.off")}
+                        </button>
+                      )}
+                    </span>
+                  </>
+                )}
+              </Row>
+            </>
+          ))}
+        <Row label={t("bmcctl.bmc")}>
+          <a href={webPage(d)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
+            {t("bmcctl.web")} <ExternalLink size={13} className="text-ink-3" />
+          </a>
+          {can("bmc_restart") && (
+            <button className="btn btn-sm" disabled={!!open} onClick={() => setRestarting(true)}>
+              {t("power.order.bmc_restart")}
+            </button>
+          )}
+        </Row>
+      </dl>
+      {booting && s && <BootDialog state={s} onClose={() => setBooting(false)} />}
+      {restarting && <PowerConfirm devices={[d]} action="bmc_restart" onClose={() => setRestarting(false)} />}
+    </Section>
+  );
+}
+
+// BootDialog picks what the machine starts from, the next time or every time.
+function BootDialog({ state, onClose }: { state: S["PowerState"]; onClose: () => void }) {
+  const { t } = useT();
+  const { device: d } = useDevice();
+  const give = useGive();
+  const known = state.boot_devices as Boot[];
+  const [device, setDevice] = useState<Boot>(known.includes(state.boot_device as Boot) ? (state.boot_device as Boot) : "none");
+  const [always, setAlways] = useState(state.boot_always);
+  return (
+    <Confirm
+      title={t("bmcctl.boot.title", { name: d.name })}
+      action={t("bmcctl.boot.set")}
+      danger={false}
+      // Another choice after a refusal may be one the BMC takes.
+      again={`${device} ${always}`}
+      onClose={onClose}
+      onConfirm={() => give([d], { action: "boot", boot_device: device, ...(device !== "none" && always ? { boot_always: true } : {}) })}
+      body={
+        <div className="flex flex-col gap-3 pt-1">
+          <Field label={t("bmcctl.boot.device")}>{(id) => <Combo<Boot> id={id} value={device} onChange={setDevice} options={known.map((b) => ({ value: b, label: t(`power.boot.${b}`) }))} />}</Field>
+          {device !== "none" && <Toggle checked={always} onChange={setAlways} label={t("bmcctl.boot.always")} />}
+          <p>{t(device === "none" ? "bmcctl.boot.body_none" : always ? "bmcctl.boot.body_always" : "bmcctl.boot.body_once")}</p>
+        </div>
+      }
+    />
+  );
+}
+
+// Last are the newest orders to this device, with what became of each. Nothing stands here while
+// there were none.
+function Last() {
+  const ctx = useT();
+  const { t } = ctx;
+  const { device: d } = useDevice();
+  const { what } = useOrderWords();
+  const list = useQuery({
+    queryKey: ["power", "device", d.id],
+    queryFn: () => call(api.GET("/power/actions", { params: { query: { device_id: d.id, limit: LAST } } })),
+  });
+  if (!list.data?.items.length) return null;
+  return (
+    <Section title={t("bmcctl.log")} extra={list.data.total > LAST ? t("bmcctl.log.extra", { n: LAST }) : undefined}>
+      <div className="-mx-2.5 overflow-x-auto">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>{t("bmcctl.col.when")}</th>
+              <th>{t("bmcctl.col.what")}</th>
+              <th>{t("bmcctl.col.end")}</th>
+              <th className="max-sm:hidden">{t("bmcctl.col.who")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.data.items.map((o) => (
+              <tr key={o.id}>
+                <td className="tabular-nums">
+                  {o.job_id ? (
+                    <Link to={`/jobs/${o.job_id}`} className="hover:underline">
+                      {formatTime(ctx, o.created_at)}
+                    </Link>
+                  ) : (
+                    formatTime(ctx, o.created_at)
+                  )}
+                </td>
+                <td className="py-1.5 max-sm:whitespace-normal">{what(o)}</td>
+                <td className="py-1.5 whitespace-normal" title={o.error_detail || undefined}>
+                  <OrderEnd o={o} />
+                </td>
+                <td className="text-ink-2 max-sm:hidden">{o.actor}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Section>
+  );
+}

@@ -15,6 +15,7 @@ import reach from "./reach";
 import health from "./health";
 import alerts from "./alerts";
 import racks from "./racks";
+import power from "./power";
 
 export const areas: { en: Record<string, string>; ko: Record<string, string> }[] = [
   common,
@@ -33,4 +34,5 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   health,
   alerts,
   racks,
+  power,
 ];

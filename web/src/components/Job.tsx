@@ -4,6 +4,7 @@ import { api, call, type S } from "../api/client";
 import { useT } from "../i18n";
 import { humanize } from "../lib/facts";
 import { useErrorText } from "../pages/device/parts";
+import { usePowerEnd } from "./PowerWords";
 
 // The states in which a job has stopped working.
 export const jobEnded = (state: string) => state === "done" || state === "failed" || state === "canceled" || state === "interrupted";
@@ -95,7 +96,9 @@ export type JobEnd = { text: string; tone: "ok" | "bad" | "warn" };
 export function useJobEnd() {
   const { t } = useT();
   const errorText = useErrorText();
+  const powerEnd = usePowerEnd();
   return async (job: S["Job"], who: { page: true } | { name?: string; n: number }): Promise<JobEnd> => {
+    if (job.kind === "power") return powerEnd(job, "page" in who ? { n: 1 } : who);
     const page = "page" in who;
     const name = page ? "" : who.name ?? "";
     // The keys of the words: the device's page, a note about one device, or about many.

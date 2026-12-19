@@ -8,12 +8,13 @@ import { api, call, type S } from "../../api/client";
 import { Status, useProblemText } from "../../components/Bits";
 import { Combo, Field, TagInput } from "../../components/Fields";
 import { Dialog, useToast } from "../../components/Layer";
+import { PowerMenu } from "../../components/Power";
 import { useT } from "../../i18n";
 import { rackKeys } from "./move";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 
-export function SelectBar({ devices, onMove, onCollect, collecting, onClear }: { devices: S["Device"][]; onMove: () => void; onCollect: () => void; collecting: boolean; onClear: () => void }) {
+export function SelectBar({ devices, power, onMove, onCollect, collecting, onClear }: { devices: S["Device"][]; power: boolean; onMove: () => void; onCollect: () => void; collecting: boolean; onClear: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
@@ -36,16 +37,18 @@ export function SelectBar({ devices, onMove, onCollect, collecting, onClear }: {
       <div className="glass-strong fixed inset-x-0 bottom-0 z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
         <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2 px-4 py-3 sm:h-14 sm:flex-nowrap sm:py-0 lg:px-6">
           <span className="mr-2 font-medium">{t("rack.selected", { n: devices.length })}</span>
-          {/* On a phone the three buttons share a row and the two lists the one under it. */}
+          {/* On a phone the buttons share a row, without their signs, and the two lists the one
+              under it. */}
           <div className="order-2 flex w-full flex-wrap gap-2 sm:order-1 sm:w-auto sm:flex-nowrap sm:items-center">
             <button className="btn flex-auto sm:flex-none" onClick={onMove}>
-              <ArrowRightLeft size={14} /> {t("rack.act.move")}
+              <ArrowRightLeft size={14} className="max-sm:hidden" /> {t("rack.act.move")}
             </button>
             <button className="btn flex-auto sm:flex-none" onClick={onCollect} disabled={collecting}>
-              <RefreshCw size={14} /> {t("devices.collect_now")}
+              <RefreshCw size={14} className="max-sm:hidden" /> {t("devices.collect_now")}
             </button>
+            {power && <PowerMenu devices={devices} onDone={onClear} className="flex-auto sm:flex-none" iconClass="max-sm:hidden" />}
             <button className="btn flex-auto sm:flex-none" onClick={() => setTagging(true)}>
-              <Tags size={14} /> {t("rack.act.tags")}
+              <Tags size={14} className="max-sm:hidden" /> {t("rack.act.tags")}
             </button>
             <div className="w-[calc(50%-4px)] sm:w-[150px]">
               <Combo<(typeof statuses)[number] | "">

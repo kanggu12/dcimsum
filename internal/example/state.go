@@ -116,6 +116,9 @@ func (w *World) down(m machine, port string) bool {
 
 // booted is when a machine was last started: weeks ago, another day for each.
 func (m machine) booted(at time.Time) time.Time {
+	if !m.started.IsZero() {
+		return m.started
+	}
 	days := 20 + int64(60*unit(m.seed, ofClock, 1))
 	return at.Truncate(24 * time.Hour).Add(-time.Duration(days)*24*time.Hour + time.Duration(unit(m.seed, ofClock, 2)*86400)*time.Second)
 }

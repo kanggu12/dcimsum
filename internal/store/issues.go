@@ -78,6 +78,9 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	if in.Limits, err = limits(ctx, tx); err != nil {
 		return err
 	}
+	if in.TurnedOff, in.Starting, in.BMCRestarting, err = powerOrders(ctx, tx, deviceID); err != nil {
+		return err
+	}
 	args := []any{deviceID}
 	for _, k := range health.Facts {
 		args = append(args, k)
@@ -442,8 +445,8 @@ func fillNow(ctx context.Context, q querier, devs []model.Device, pos map[int64]
 	for i := range devs {
 		devs[i].Issues = []model.DeviceIssue{}
 	}
-	rows, err := q.QueryContext(ctx, `SELECT device_id, ssh_seen_at, bmc_seen_at, bmc_ok, cpu_busy, load_1m, memory_used, disk_used, disk_mount, cpu_temp, gpu_busy, gpu_memory, gpu_temp
-		FROM device_now WHERE device_id IN `+in, ids...)
+	rows, err := q.QueryContext(ctx, `SELECT device_id, ssh_seen_at, bmc_seen_at, bmc_ok, cpu_busy, load_1m, memory_used, disk_used, disk_mount, cpu_temp, gpu_busy, gpu_memory, gpu_temp,
+		turned_off_at, turned_off_by FROM device_now WHERE device_id IN `+in, ids...)
 	if err != nil {
 		return err
 	}
@@ -453,12 +456,16 @@ func fillNow(ctx context.Context, q querier, devs []model.Device, pos map[int64]
 		var id int64
 		var n model.Reading
 		var bmcOK bool
-		if err := rows.Scan(&id, &n.SSHSeenAt, &n.BMCSeenAt, &bmcOK, &n.CPUBusy, &n.Load, &n.MemoryUsed, &n.DiskUsed, &n.DiskMount, &n.CPUTemp, &n.GPUBusy, &n.GPUMemory, &n.GPUTemp); err != nil {
+		var offAt *model.Millis
+		var offBy string
+		if err := rows.Scan(&id, &n.SSHSeenAt, &n.BMCSeenAt, &bmcOK, &n.CPUBusy, &n.Load, &n.MemoryUsed, &n.DiskUsed, &n.DiskMount, &n.CPUTemp, &n.GPUBusy, &n.GPUMemory, &n.GPUTemp,
+			&offAt, &offBy); err != nil {
 			rows.Close()
 			return err
 		}
 		g := &devs[pos[id]].Observed
 		g.Reading = n
+		g.TurnedOffAt, g.TurnedOffBy = offAt, offBy
 		for _, at := range []*model.Millis{n.SSHSeenAt, n.BMCSeenAt} {
 			if at != nil {
 				seen[id] = max(seen[id], *at)

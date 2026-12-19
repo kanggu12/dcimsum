@@ -29,6 +29,8 @@ type World struct {
 	peers map[string]map[string]end
 	// kinds are the kind and model of each device, for the traffic of the one at the other end.
 	kinds map[string]machine
+	// orders are what the machines were told since the server started.
+	orders orders
 }
 
 // end is one end of a cable.
@@ -52,7 +54,7 @@ func New(file []byte, made func(ctx context.Context, id int64) bool) (*World, er
 	if err := json.Unmarshal(file, &doc); err != nil {
 		return nil, fmt.Errorf("the example data: %w", err)
 	}
-	w := &World{made: made, peers: map[string]map[string]end{}, kinds: map[string]machine{}}
+	w := &World{made: made, peers: map[string]map[string]end{}, kinds: map[string]machine{}, orders: orders{told: map[int64]*told{}, pace: time.Second}}
 	for _, d := range doc.Devices {
 		w.kinds[d.Name] = machineOf(d.Name, d.Kind, d.Model)
 	}
@@ -112,9 +114,12 @@ func forExamples(ip netip.Addr) bool {
 
 // Read is what a machine says over SSH or through its BMC at a time.
 func (w *World) Read(d *model.Device, source string, scope collect.Scope, at time.Time) (*collect.Result, error) {
-	m := machineOf(d.Name, d.Kind, d.RecordedModel)
+	m := w.machineAt(d, at)
 	if source == collect.SourceSSH && m.silent() {
 		return nil, collect.Errorf(collect.Unreachable, "ssh: no answer from %s", text(d.HostIP))
+	}
+	if source == collect.SourceBMC && m.bmcAway {
+		return nil, collect.Errorf(collect.Unreachable, "no answer from %s", text(d.BMCAddress))
 	}
 	res := &collect.Result{Missing: map[string]string{}, SudoUsed: source == collect.SourceSSH && m.kind != "switch"}
 	if source == collect.SourceSSH {
@@ -140,7 +145,7 @@ func (w *World) Read(d *model.Device, source string, scope collect.Scope, at tim
 // Facts are the readings of a machine at a time and nothing else of it, for the graphs of the
 // time before the example was loaded; nil when the machine said nothing then.
 func (w *World) Facts(d *model.Device, source string, at time.Time) map[string]any {
-	m := machineOf(d.Name, d.Kind, d.RecordedModel)
+	m := w.machineAt(d, at)
 	if source == collect.SourceSSH {
 		if m.silent() {
 			return nil
@@ -181,10 +186,10 @@ const (
 )
 
 // off tells whether the machine has no power.
-func (m machine) off() bool { return m.name == recordedBad || m.name == offline }
+func (m machine) off() bool { return m.isOff }
 
 // silent tells whether the machine does not answer over SSH.
-func (m machine) silent() bool { return m.off() || m.name == hung }
+func (m machine) silent() bool { return m.isOff || m.hangs || m.starting }
 
 // machine is what a device of the example is made of.
 type machine struct {
@@ -199,6 +204,11 @@ type machine struct {
 	drives int
 	// What it draws with nothing to do and with everything at work, without its GPUs.
 	idleWatts, fullWatts float64
+	// isOff and hangs are how the machine was found, until it is told something; started is
+	// when it was last told to start, starting whether it still does, and bmcAway whether its
+	// BMC does.
+	isOff, hangs, starting, bmcAway bool
+	started                         time.Time
 }
 
 const gib = 1 << 30
@@ -206,7 +216,8 @@ const gib = 1 << 30
 // machineOf is the machine with a name, a kind and a model. A device someone renamed is another
 // machine of the same make.
 func machineOf(name, kind, modelName string) machine {
-	m := machine{name: name, kind: "compute", seed: seedOf(name), cores: 64, memory: 512 * gib, drives: 2, idleWatts: 215, fullWatts: 760}
+	m := machine{name: name, kind: "compute", seed: seedOf(name), cores: 64, memory: 512 * gib, drives: 2, idleWatts: 215, fullWatts: 760,
+		isOff: name == recordedBad || name == offline, hangs: name == hung}
 	switch {
 	case kind == "switch":
 		m.kind, m.cores, m.memory, m.drives, m.idleWatts, m.fullWatts = "switch", 4, 16*gib, 1, 140, 190
