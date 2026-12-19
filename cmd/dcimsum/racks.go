@@ -1,0 +1,852 @@
+package main
+
+// The commands for racks: what the rack pages do, for scripts. List the racks, show one with its
+// devices and uplinks, move devices, add many at once, change many at once, copy a rack, and see
+// what a PDU carries.
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"math/big"
+	"net/http"
+	"net/url"
+	"os"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"text/tabwriter"
+)
+
+// rackRow is the part of a rack the command line shows.
+type rackRow struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	RoomID   int64  `json:"room_id"`
+	RoomName string `json:"room_name"`
+	Status   string `json:"status"`
+	HeightU  int64  `json:"height_u"`
+	UsedU    int64  `json:"used_u"`
+	Devices  int64  `json:"devices"`
+	Budget   *int64 `json:"power_budget_w"`
+	Stats    *struct {
+		PowerW   *float64 `json:"power_w"`
+		InletC   *float64 `json:"inlet_max_c"`
+		Critical int64    `json:"critical"`
+		Warning  int64    `json:"warning"`
+		Drift    int64    `json:"drift"`
+	} `json:"stats,omitempty"`
+}
+
+// mounted is a device with its place in a rack and what else the commands here need of it.
+type mounted struct {
+	device
+	Version   int64    `json:"version"`
+	RackID    *int64   `json:"rack_id"`
+	HeightU   int64    `json:"height_u"`
+	Face      string   `json:"face"`
+	FullDepth bool     `json:"full_depth"`
+	Bays      int64    `json:"bays"`
+	Bay       int64    `json:"bay"`
+	Model     string   `json:"recorded_model"`
+	RoleID    *int64   `json:"role_id"`
+	Tags      []string `json:"tags"`
+}
+
+// racks lists every rack, with what its devices say together.
+func (c *apiClient) racks() ([]rackRow, error) {
+	var page struct {
+		Items []rackRow `json:"items"`
+	}
+	_, err := c.do(http.MethodGet, "/racks?stats=true", nil, &page)
+	return page.Items, err
+}
+
+// rackNamed finds a rack by its name, in any case. Racks of two rooms may have one name; the room
+// then says which is meant.
+func (c *apiClient) rackNamed(name, room string) (*rackRow, error) {
+	all, err := c.racks()
+	if err != nil {
+		return nil, err
+	}
+	var found []rackRow
+	var rooms []string
+	for _, r := range all {
+		if strings.EqualFold(r.Name, strings.TrimSpace(name)) && (room == "" || strings.EqualFold(r.RoomName, room)) {
+			found, rooms = append(found, r), append(rooms, visible(r.RoomName))
+		}
+	}
+	switch {
+	case len(found) == 0 && room != "":
+		return nil, fmt.Errorf("there is no rack %q in %q", name, room)
+	case len(found) == 0:
+		return nil, fmt.Errorf("there is no rack %q", name)
+	case len(found) > 1:
+		return nil, fmt.Errorf("there is a rack %q in each of %s: say which with --room", name, strings.Join(rooms, ", "))
+	}
+	return &found[0], nil
+}
+
+// placed reads the devices that match a query, with their places.
+func (c *apiClient) placed(query url.Values) ([]mounted, error) {
+	query.Set("limit", "5000")
+	var all []mounted
+	for {
+		query.Set("offset", strconv.Itoa(len(all)))
+		var page struct {
+			Items []mounted `json:"items"`
+			Total int       `json:"total"`
+		}
+		if _, err := c.do(http.MethodGet, "/devices?"+query.Encode(), nil, &page); err != nil {
+			return nil, err
+		}
+		all = append(all, page.Items...)
+		if len(page.Items) == 0 || len(all) >= page.Total {
+			return all, nil
+		}
+	}
+}
+
+// devicesNamed finds each device by its name, in any case and in the order given.
+func (c *apiClient) devicesNamed(names []string) ([]mounted, error) {
+	all, err := c.placed(url.Values{})
+	if err != nil {
+		return nil, err
+	}
+	byName := map[string]mounted{}
+	for _, d := range all {
+		byName[strings.ToLower(d.Name)] = d
+	}
+	seen := map[int64]bool{}
+	var out []mounted
+	for _, n := range names {
+		d, ok := byName[strings.ToLower(strings.TrimSpace(n))]
+		if !ok {
+			return nil, fmt.Errorf("there is no device %q", n)
+		}
+		if !seen[d.ID] {
+			seen[d.ID] = true
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+// kw writes watts as kilowatts, and nothing for a power nobody read.
+func kw(w *float64) string {
+	if w == nil {
+		return ""
+	}
+	return strconv.FormatFloat(*w/1000, 'f', 1, 64)
+}
+
+// some writes a number, and nothing for 0: a column of zeros hides the one that is not.
+func some(n int64) string {
+	if n == 0 {
+		return ""
+	}
+	return strconv.FormatInt(n, 10)
+}
+
+// racksCmd lists racks, all of them or those that match a text, with what their devices say
+// together.
+func racksCmd(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum racks", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	in := fs.String("room", "", "only the racks of this room, as ROOM or SITE/ROOM")
+	asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
+	text, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	q := url.Values{"stats": {"true"}}
+	if len(text) > 0 {
+		q.Set("q", strings.Join(text, " "))
+	}
+	if *in != "" {
+		r, err := findRoom(c, *in)
+		if err != nil {
+			return err
+		}
+		q.Set("room_id", strconv.FormatInt(r.ID, 10))
+	}
+	list, raw, err := listOf[rackRow](c, "/racks?"+q.Encode())
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		return printItems(stdout, raw)
+	}
+	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "NAME\tROOM\tSTATUS\tUNITS\tDEVICES\tKW\tINLET C\tCRITICAL\tWARNING\tDRIFT")
+	for _, r := range list {
+		power, inlet, critical, warning, drift := "", "", "", "", ""
+		if s := r.Stats; s != nil {
+			power, critical, warning, drift = kw(s.PowerW), some(s.Critical), some(s.Warning), some(s.Drift)
+			if s.InletC != nil {
+				inlet = strconv.FormatFloat(*s.InletC, 'f', 0, 64)
+			}
+		}
+		if r.Budget != nil {
+			b := float64(*r.Budget)
+			power = strings.TrimSpace(power + " of " + kw(&b))
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%d of %d\t%d\t%s\t%s\t%s\t%s\t%s\n", visible(r.Name), visible(r.RoomName), visible(r.Status), r.UsedU, r.HeightU, r.Devices, power, inlet, critical, warning, drift)
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	fmt.Fprintf(stderr, "%d racks\n", len(list))
+	return nil
+}
+
+// rackCmd shows one rack: its devices from the top down and where its network goes; or it saves
+// the drawing of the rack.
+func rackCmd(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum rack", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	room := fs.String("room", "", "the rack's room, when racks of two rooms have the name")
+	asJSON := fs.Bool("json", false, "print JSON, for scripts")
+	image := fs.String("image", "", "save the drawing of the rack in this SVG file instead")
+	face := fs.String("face", "both", "what the drawing shows: both, front or rear")
+	lang := fs.String("lang", "en", "the language of the drawing's own words: en or ko")
+	names, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(names) != 1 {
+		return errors.New("name one rack")
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	r, err := c.rackNamed(names[0], *room)
+	if err != nil {
+		return err
+	}
+	id := strconv.FormatInt(r.ID, 10)
+	if *image != "" {
+		f, err := os.Create(*image)
+		if err != nil {
+			return err
+		}
+		_, err = c.do(http.MethodGet, "/racks/"+id+"/image?"+url.Values{"face": {*face}, "lang": {*lang}}.Encode(), nil, io.Writer(f))
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			// What was written of it is not a drawing.
+			os.Remove(*image)
+			return err
+		}
+		fmt.Fprintf(stdout, "The drawing of %s is in %s.\n", visible(r.Name), *image)
+		return nil
+	}
+	devices, err := c.placed(url.Values{"rack": {id}})
+	if err != nil {
+		return err
+	}
+	var links struct {
+		Items []struct {
+			Device   string  `json:"device_name"`
+			Port     string  `json:"port"`
+			Peer     string  `json:"peer_name"`
+			PeerPort string  `json:"peer_port"`
+			PeerRack string  `json:"peer_rack"`
+			Speed    *int64  `json:"speed_mbps"`
+			Cable    *int64  `json:"cable_id"`
+			Seen     bool    `json:"seen"`
+			SeenPeer *string `json:"seen_peer,omitempty"`
+		} `json:"items"`
+	}
+	if _, err := c.do(http.MethodGet, "/racks/"+id+"/uplinks", nil, &links); err != nil {
+		return err
+	}
+	// From the top down, as a rack is read, then the devices in no unit.
+	sort.SliceStable(devices, func(i, j int) bool {
+		a, b := devices[i], devices[j]
+		if (a.Position == nil) != (b.Position == nil) {
+			return b.Position == nil
+		}
+		if a.Position == nil || *a.Position == *b.Position {
+			return a.Bay < b.Bay
+		}
+		return *a.Position > *b.Position
+	})
+	if *asJSON {
+		return printJSON(stdout, map[string]any{"rack": r, "devices": devices, "uplinks": links.Items})
+	}
+	fmt.Fprintf(stdout, "%s in %s: %d of %d units used by %d devices\n\n", visible(r.Name), visible(r.RoomName), r.UsedU, r.HeightU, len(devices))
+	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "U\tBAY\tFACE\tNAME\tKIND\tSTATUS\tMODEL\tHOST IP")
+	for _, d := range devices {
+		u, bay, ip := "", "", ""
+		if d.Position != nil {
+			u = strconv.FormatInt(*d.Position, 10)
+			if d.HeightU > 1 {
+				u += "-" + strconv.FormatInt(*d.Position+d.HeightU-1, 10)
+			}
+		}
+		if d.Bays > 1 {
+			bay = fmt.Sprintf("%d/%d", d.Bay, d.Bays)
+		}
+		if d.HostIP != nil {
+			ip = *d.HostIP
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", u, bay, visible(d.Face), visible(d.Name), visible(d.Kind), visible(d.Status), visible(d.Model), visible(ip))
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	if len(links.Items) == 0 {
+		return nil
+	}
+	fmt.Fprintln(stdout, "\nUplinks")
+	w = tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "DEVICE\tPORT\tTO\tPORT\tRACK\tGBPS\tFROM")
+	for _, l := range links.Items {
+		speed, from := "", "cable"
+		if l.Speed != nil {
+			speed = strconv.FormatFloat(float64(*l.Speed)/1000, 'f', -1, 64)
+		}
+		switch {
+		case l.Cable == nil:
+			from = "LLDP"
+		case l.SeenPeer != nil && *l.SeenPeer != "":
+			from = "cable, LLDP sees " + visible(*l.SeenPeer)
+		case l.Seen:
+			from = "cable and LLDP"
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", visible(l.Device), visible(l.Port), visible(l.Peer), visible(l.PeerPort), visible(l.PeerRack), speed, from)
+	}
+	return w.Flush()
+}
+
+// bayFlag reads --bay: which bay of how many, as 2/4.
+func bayFlag(s string) (bays, bay int64, err error) {
+	if s == "" {
+		return 0, 0, nil
+	}
+	which, of, ok := strings.Cut(s, "/")
+	bay, err = strconv.ParseInt(which, 10, 64)
+	if ok && err == nil {
+		bays, err = strconv.ParseInt(of, 10, 64)
+	}
+	if !ok || err != nil || bay < 1 || bay > bays {
+		return 0, 0, fmt.Errorf("--bay %q is not which bay of how many, as 2/4", s)
+	}
+	return bays, bay, nil
+}
+
+// moveCmd moves devices to units of a rack, or out of their racks.
+func moveCmd(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum move", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	rack := fs.String("rack", "", "the rack they go to")
+	room := fs.String("room", "", "the rack's room, when racks of two rooms have the name")
+	unit := fs.Int64("u", 0, "the lowest unit the first one takes; without it, they are in the rack and in no unit")
+	step := fs.Int64("step", 0, "how many units on the next one goes; its own height when not given")
+	face := fs.String("face", "", "front or rear; as it is when not given")
+	bay := fs.String("bay", "", "which bay of how many, as 2/4; as it is when not given")
+	out := fs.Bool("out", false, "take them out of their racks")
+	force := fs.Bool("force", false, "move them even where they overlap another device")
+	names, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(names) == 0 {
+		return errors.New("name the devices to move")
+	}
+	if *out == (*rack != "") {
+		return errors.New("give the rack they go to with --rack, or --out")
+	}
+	bays, which, err := bayFlag(*bay)
+	if err != nil {
+		return err
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	devices, err := c.devicesNamed(names)
+	if err != nil {
+		return err
+	}
+	var to *rackRow
+	if !*out {
+		if to, err = c.rackNamed(*rack, *room); err != nil {
+			return err
+		}
+	}
+	items := make([]map[string]any, len(devices))
+	at := *unit
+	for i, d := range devices {
+		it := map[string]any{"id": d.ID, "version": d.Version}
+		if to != nil {
+			it["rack_id"] = to.ID
+			if *unit > 0 {
+				it["position_u"] = at
+			}
+		}
+		if *face != "" {
+			it["face"] = *face
+		}
+		if bays > 0 {
+			// Several into one unit take its bays from the one named on, then the next unit.
+			n := which - 1 + int64(i)
+			it["bays"], it["bay"] = bays, n%bays+1
+			if *unit > 0 {
+				it["position_u"] = *unit + n/bays*stepOr(*step, d.HeightU)
+			}
+		} else {
+			at += stepOr(*step, d.HeightU)
+		}
+		items[i] = it
+	}
+	if _, err := c.do(http.MethodPost, "/devices/move", map[string]any{"items": items, "force": *force}, nil); err != nil {
+		return err
+	}
+	where := "out of their racks"
+	if to != nil {
+		where = "to " + visible(to.Name)
+	}
+	fmt.Fprintf(stdout, "Moved %d %s %s.\n", len(devices), plural(len(devices), "device"), where)
+	return nil
+}
+
+// stepOr is a step that was given, or the height of the device; at least a unit.
+func stepOr(step, height int64) int64 {
+	if step > 0 {
+		return step
+	}
+	return max(height, 1)
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return word
+	}
+	return word + "s"
+}
+
+// lastDigits finds the last number in a name, for counting on from it.
+var lastDigits = regexp.MustCompile(`^(.*?)(\d+)(\D*)$`)
+
+// namesFrom are n names that count on from the first: its last number goes up by one each, as
+// wide as it was written (node-08, node-09, node-10), as the page that adds many does it. A name
+// without a number gets one.
+func namesFrom(first string, n int) []string {
+	if n == 1 {
+		return []string{first}
+	}
+	out := make([]string, n)
+	m := lastDigits.FindStringSubmatch(first)
+	if m == nil {
+		dash := "-"
+		if first == "" || strings.ContainsAny(first[len(first)-1:], "-_. ") {
+			dash = ""
+		}
+		width := max(2, len(strconv.Itoa(n)))
+		for i := range out {
+			out[i] = fmt.Sprintf("%s%s%0*d", first, dash, width, i+1)
+		}
+		return out
+	}
+	at, _ := new(big.Int).SetString(m[2], 10)
+	for i := range out {
+		num := at.String()
+		if pad := len(m[2]) - len(num); pad > 0 {
+			num = strings.Repeat("0", pad) + num
+		}
+		out[i] = m[1] + num + m[3]
+		at.Add(at, big.NewInt(1))
+	}
+	return out
+}
+
+// addCmd adds one device or a row of them to a rack.
+func addCmd(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum add", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	n := fs.Int("count", 1, "how many to add; their names count on from the first")
+	rack := fs.String("rack", "", "the rack they go in; in no rack when not given")
+	room := fs.String("room", "", "the rack's room, when racks of two rooms have the name")
+	unit := fs.Int64("u", 0, "the lowest unit the first one takes")
+	height := fs.Int64("height", 1, "how many units high each is; as others of the --model are when not given")
+	step := fs.Int64("step", 0, "how many units on the next one goes; their height when not given")
+	bays := fs.Int64("bays", 1, "how many stand side by side in the same units, as the nodes of a chassis")
+	face := fs.String("face", "front", "front or rear")
+	half := fs.Bool("half-depth", false, "they leave the other face of their units free")
+	kind := fs.String("kind", "server", "server, switch, storage, pdu, patch_panel or other")
+	status := fs.String("status", "planned", "active, planned, staged, offline, decommissioning or failed")
+	maker := fs.String("manufacturer", "", "who makes them")
+	model := fs.String("model", "", "their model")
+	role := fs.String("role", "", "their role, by its name")
+	force := fs.Bool("force", false, "mount them even where they overlap another device")
+	names, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(names) != 1 {
+		return errors.New("give the name of the first device")
+	}
+	if *n < 1 || *n > 500 {
+		return errors.New("--count is from 1 to 500")
+	}
+	if *bays < 1 {
+		return errors.New("--bays is at least 1")
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	// What is not given of how they are mounted is as it is for the devices of that model there are.
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	if *model != "" {
+		like, err := c.modelNamed(*maker, *model)
+		if err != nil {
+			return err
+		}
+		if like != nil {
+			if !given["height"] {
+				*height = like.HeightU
+			}
+			if !given["half-depth"] {
+				*half = !like.FullDepth
+			}
+			if !given["bays"] {
+				*bays = like.Bays
+			}
+			if !given["kind"] {
+				*kind = like.Kind
+			}
+			if !given["manufacturer"] {
+				*maker = like.Manufacturer
+			}
+		}
+	}
+	in := map[string]any{"kind": *kind, "status": *status, "height_u": *height, "face": *face, "full_depth": !*half, "bays": *bays,
+		"recorded_manufacturer": *maker, "recorded_model": *model}
+	if *role != "" {
+		if in["role_id"], err = c.roleNamed(*role); err != nil {
+			return err
+		}
+	}
+	if *rack != "" {
+		r, err := c.rackNamed(*rack, *room)
+		if err != nil {
+			return err
+		}
+		in["rack_id"] = r.ID
+	} else if *unit > 0 {
+		return errors.New("a unit needs a rack: give --rack")
+	}
+	items := make([]map[string]any, *n)
+	for i, name := range namesFrom(strings.TrimSpace(names[0]), *n) {
+		d := map[string]any{"name": name}
+		for k, v := range in {
+			d[k] = v
+		}
+		d["bay"] = int64(i)%*bays + 1
+		if *unit > 0 {
+			d["position_u"] = *unit + int64(i) / *bays * stepOr(*step, *height)
+		}
+		items[i] = d
+	}
+	if _, err := c.do(http.MethodPost, "/devices/batch", map[string]any{"items": items, "force": *force}, nil); err != nil {
+		return err
+	}
+	if *n == 1 {
+		fmt.Fprintf(stdout, "Added %s.\n", visible(names[0]))
+		return nil
+	}
+	fmt.Fprintf(stdout, "Added %d devices, %s to %s.\n", *n, visible(items[0]["name"].(string)), visible(items[*n-1]["name"].(string)))
+	return nil
+}
+
+// roleNamed is the id of a role by its name, in any case.
+func (c *apiClient) roleNamed(name string) (int64, error) {
+	var page struct {
+		Items []struct {
+			ID   int64  `json:"id"`
+			Name string `json:"name"`
+		} `json:"items"`
+	}
+	if _, err := c.do(http.MethodGet, "/roles", nil, &page); err != nil {
+		return 0, err
+	}
+	for _, r := range page.Items {
+		if strings.EqualFold(r.Name, strings.TrimSpace(name)) {
+			return r.ID, nil
+		}
+	}
+	return 0, fmt.Errorf("there is no role %q", name)
+}
+
+// deviceModel is how the devices of a model are mounted.
+type deviceModel struct {
+	Manufacturer string `json:"manufacturer"`
+	Model        string `json:"model"`
+	Kind         string `json:"kind"`
+	HeightU      int64  `json:"height_u"`
+	FullDepth    bool   `json:"full_depth"`
+	Bays         int64  `json:"bays"`
+}
+
+// modelNamed is how the devices of a model are mounted, or nil when there is none of it yet.
+func (c *apiClient) modelNamed(maker, name string) (*deviceModel, error) {
+	var page struct {
+		Items []deviceModel `json:"items"`
+	}
+	if _, err := c.do(http.MethodGet, "/device-models", nil, &page); err != nil {
+		return nil, err
+	}
+	for i, m := range page.Items {
+		if strings.EqualFold(m.Model, strings.TrimSpace(name)) && (maker == "" || strings.EqualFold(m.Manufacturer, strings.TrimSpace(maker))) {
+			return &page.Items[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// wordsFlag is a flag that may be given more than once.
+type wordsFlag []string
+
+func (w *wordsFlag) String() string     { return strings.Join(*w, ",") }
+func (w *wordsFlag) Set(v string) error { *w = append(*w, v); return nil }
+
+// setCmd changes the status, role, tags or collection of many devices at once.
+func setCmd(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum set", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	rack := fs.String("rack", "", "every device of this rack, besides those named")
+	room := fs.String("room", "", "the rack's room, when racks of two rooms have the name")
+	status := fs.String("status", "", "active, planned, staged, offline, decommissioning or failed")
+	role := fs.String("role", "", "a role by its name, or none")
+	collect := fs.String("collect", "", "on or off: whether the schedule collects from them")
+	var tag, untag wordsFlag
+	fs.Var(&tag, "tag", "a tag to add; may be given more than once")
+	fs.Var(&untag, "untag", "a tag to take away; may be given more than once")
+	dry := fs.Bool("dry-run", false, "say what would change, and change nothing")
+	names, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(names) == 0 && *rack == "" {
+		return errors.New("name the devices, or give --rack")
+	}
+	set := map[string]any{}
+	if *status != "" {
+		set["status"] = *status
+	}
+	if len(tag) > 0 {
+		set["tags_add"] = []string(tag)
+	}
+	if len(untag) > 0 {
+		set["tags_remove"] = []string(untag)
+	}
+	switch *collect {
+	case "":
+	case "on", "off":
+		set["collect_enabled"] = *collect == "on"
+	default:
+		return fmt.Errorf("--collect is on or off, not %q", *collect)
+	}
+	if len(set) == 0 && *role == "" {
+		return errors.New("say what to change: --status, --role, --tag, --untag or --collect")
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	if *role == "none" {
+		set["role_id"] = 0
+	} else if *role != "" {
+		if set["role_id"], err = c.roleNamed(*role); err != nil {
+			return err
+		}
+	}
+	devices, err := c.devicesNamed(names)
+	if err != nil {
+		return err
+	}
+	if *rack != "" {
+		in, err := c.inRack(*rack, *room)
+		if err != nil {
+			return err
+		}
+		devices = append(devices, in...)
+	}
+	items := make([]map[string]any, len(devices))
+	for i, d := range devices {
+		items[i] = map[string]any{"id": d.ID, "version": d.Version}
+	}
+	if len(items) == 0 {
+		return errors.New("there is no device in the rack")
+	}
+	var res struct {
+		Items []struct {
+			Name          string
+			Before, After mounted
+		} `json:"items"`
+	}
+	if _, err := c.do(http.MethodPost, "/devices/bulk", map[string]any{"items": items, "set": set, "dry_run": *dry}, &res); err != nil {
+		return err
+	}
+	if !*dry {
+		fmt.Fprintf(stdout, "Changed %d %s.\n", len(res.Items), plural(len(res.Items), "device"))
+		return nil
+	}
+	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "NAME\tSTATUS\tTAGS\tCOLLECTED")
+	for _, r := range res.Items {
+		fmt.Fprintf(w, "%s\t%s\t%s\t%t\n", visible(r.Name), visible(r.After.Status), visible(strings.Join(r.After.Tags, ", ")), r.After.Collect)
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	fmt.Fprintln(stdout, "A dry run: nothing was stored.")
+	return nil
+}
+
+// inRack is the devices of a rack.
+func (c *apiClient) inRack(rack, room string) ([]mounted, error) {
+	r, err := c.rackNamed(rack, room)
+	if err != nil {
+		return nil, err
+	}
+	return c.placed(url.Values{"rack": {strconv.FormatInt(r.ID, 10)}})
+}
+
+// copyName is the name of a device's copy in a copied rack: the first rack's name in it is made
+// the new one's, in the case it was written in (pdu-a01-a becomes pdu-a02-a); a device whose name
+// does not have it gets the new rack's name after its own. The page proposes the same.
+func copyName(device, from, to string) string {
+	if i := strings.Index(strings.ToLower(device), strings.ToLower(from)); from != "" && i >= 0 {
+		was := device[i : i+len(from)]
+		if was == strings.ToLower(was) && from != strings.ToLower(from) {
+			to = strings.ToLower(to)
+		}
+		return device[:i] + to + device[i+len(from):]
+	}
+	if device == strings.ToLower(device) {
+		to = strings.ToLower(to)
+	}
+	return device + "-" + to
+}
+
+// copyRackCmd copies a rack, and its devices with --devices.
+func copyRackCmd(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum copy-rack", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	room := fs.String("room", "", "the rack's room, when racks of two rooms have the name")
+	with := fs.Bool("devices", false, "copy its devices too, as planned ones with no address, serial or hostname")
+	names, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(names) != 2 {
+		return errors.New("give the rack to copy and the name of the new one")
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	r, err := c.rackNamed(names[0], *room)
+	if err != nil {
+		return err
+	}
+	body := map[string]any{"name": names[1]}
+	if *with {
+		devices, err := c.placed(url.Values{"rack": {strconv.FormatInt(r.ID, 10)}})
+		if err != nil {
+			return err
+		}
+		items := make([]map[string]any, len(devices))
+		for i, d := range devices {
+			items[i] = map[string]any{"id": d.ID, "name": copyName(d.Name, r.Name, names[1])}
+		}
+		body["devices"] = items
+	}
+	var made struct {
+		Rack    rackRow `json:"rack"`
+		Devices []int64 `json:"devices"`
+	}
+	if _, err := c.do(http.MethodPost, "/racks/"+strconv.FormatInt(r.ID, 10)+"/copy", body, &made); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "%s is in %s with %d %s.\n", visible(made.Rack.Name), visible(made.Rack.RoomName), len(made.Devices), plural(len(made.Devices), "device"))
+	return nil
+}
+
+// pduCmd shows what is plugged into a PDU and what that draws against its rating.
+func pduCmd(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum pdu", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	asJSON := fs.Bool("json", false, "print JSON, for scripts")
+	names, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(names) != 1 {
+		return errors.New("name one PDU")
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	devices, err := c.devicesNamed(names)
+	if err != nil {
+		return err
+	}
+	type load struct {
+		RatedW  *float64 `json:"rated_w"`
+		Count   *int64   `json:"count"`
+		LoadW   float64  `json:"load_w"`
+		AloneW  float64  `json:"alone_w"`
+		Read    int64    `json:"read"`
+		Outlets []struct {
+			Port       string   `json:"port"`
+			DeviceName string   `json:"device_name"`
+			DevicePort string   `json:"device_port"`
+			PowerW     *float64 `json:"power_w"`
+			Cords      int64    `json:"cords"`
+		} `json:"outlets"`
+	}
+	var v load
+	if _, err := c.do(http.MethodGet, "/devices/"+strconv.FormatInt(devices[0].ID, 10)+"/pdu", nil, &v); err != nil {
+		return err
+	}
+	if *asJSON {
+		return printJSON(stdout, v)
+	}
+	rated := "rating not recorded"
+	if v.RatedW != nil {
+		rated = "rated " + kw(v.RatedW) + " kW"
+	}
+	fmt.Fprintf(stdout, "%s: %s kW now, %s kW if it fed its devices alone, %s\n\n", visible(devices[0].Name), kw(&v.LoadW), kw(&v.AloneW), rated)
+	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "OUTLET\tDEVICE\tINLET\tWATTS\tCABLES")
+	for _, o := range v.Outlets {
+		watts := ""
+		if o.PowerW != nil {
+			watts = strconv.FormatFloat(*o.PowerW, 'f', 0, 64)
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%d\n", visible(o.Port), visible(o.DeviceName), visible(o.DevicePort), watts, o.Cords)
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	if v.Count != nil {
+		fmt.Fprintf(stderr, "%d of %d outlets in use\n", len(v.Outlets), *v.Count)
+	}
+	return nil
+}

@@ -87,7 +87,8 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
 </picture>
 
 - **The room as it stands.** Sites, rooms drawn to scale on a tile grid, racks in rows, and devices in their units,
-  front or rear, full or half width. The plan is seen from above or in 3D, with each rack as tall as its units.
+  front or rear, as wide as the rack or side by side in bays, as the nodes of a chassis are. The plan is seen from
+  above or in 3D, with each rack as tall as its units.
 - **A plan that is drawn.** One drag lays a row of racks, named and numbered, or several rows that face each other
   over their aisles. Walls, zones, doors, columns, cooling units and UPS cabinets are drawn to size, and edges snap to
   what stands near them. Rows are copied, lined up, spaced and numbered at once, distances are read off the drawing,
@@ -97,6 +98,12 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
 - **A plan to start from and to take along.** A picture of the building goes under the plan, brought to scale by
   dragging along a distance that is known. The plan is saved as SVG or PNG, or printed, painted by health, power or
   whatever is on the screen.
+- **Racks that are rearranged.** A device is dragged to other units or to another bay, or moved with the arrow keys;
+  what is in its way turns red, and a move can be undone. A new device, one that waits outside or a numbered row of
+  them goes into the units pressed, several go to another rack together, and a rack is copied with what is in it. The
+  front shows each device's model, power, inlet temperature, role or drift. All racks are listed with their units,
+  power and warmest inlet, and a PDU with the device in each outlet and its load against its rating. A rack is printed
+  for its door, with a QR code of its page.
 - **The record against the machines.** Each device's page puts what is on record beside what was seen: maker, model,
   serial, hostname, addresses, and for every port the cable on record beside the neighbour LLDP sees. Where they
   disagree, the device is listed under Drift until one side is fixed; when the machine is right, the value seen is

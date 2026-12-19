@@ -175,58 +175,6 @@ func roomsCmd(args []string, stdout, stderr io.Writer) error {
 // metres writes millimetres as metres, with as many decimals as there are.
 func metres(mm int64) string { return strconv.FormatFloat(float64(mm)/1000, 'f', -1, 64) }
 
-// racksCmd lists racks, all of them or those that match a text.
-func racksCmd(args []string, stdout, stderr io.Writer) error {
-	fs := flag.NewFlagSet("dcimsum racks", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	in := fs.String("room", "", "only the racks of this room, as ROOM or SITE/ROOM")
-	asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
-	text, err := parseFlags(fs, args)
-	if err != nil {
-		return err
-	}
-	c, err := loadClient()
-	if err != nil {
-		return err
-	}
-	q := url.Values{}
-	if len(text) > 0 {
-		q.Set("q", strings.Join(text, " "))
-	}
-	if *in != "" {
-		r, err := findRoom(c, *in)
-		if err != nil {
-			return err
-		}
-		q.Set("room_id", strconv.FormatInt(r.ID, 10))
-	}
-	racks, raw, err := listOf[rack](c, "/racks?"+q.Encode())
-	if err != nil {
-		return err
-	}
-	if *asJSON {
-		return printItems(stdout, raw)
-	}
-	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "NAME\tROOM\tROW\tSTATUS\tUNITS USED\tDEVICES\tBUDGET\tLOCKED")
-	for _, r := range racks {
-		budget, locked := "", ""
-		if r.BudgetW != nil {
-			budget = strconv.FormatInt(*r.BudgetW, 10) + " W"
-		}
-		if r.Locked {
-			locked = "yes"
-		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%d of %d\t%d\t%s\t%s\n", visible(r.Name), visible(r.RoomName), visible(r.RowLabel), visible(r.Status),
-			r.UsedU, r.HeightU, r.Devices, budget, locked)
-	}
-	if err := w.Flush(); err != nil {
-		return err
-	}
-	fmt.Fprintf(stderr, "%d racks\n", len(racks))
-	return nil
-}
-
 // setRacksCmd gives many racks of one room the same values in one save, all or none.
 func setRacksCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum set-racks", flag.ContinueOnError)

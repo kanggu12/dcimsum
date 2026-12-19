@@ -298,6 +298,7 @@ var TableFields = []Field{
 	{"rack", []string{"rack", "rack name", "cabinet", "랙", "랙 이름", "랙 번호", "랙번호", "캐비닛"}},
 	{"position_u", []string{"position", "u", "unit", "rack unit", "u position", "start u", "lowest u", "위치(u)", "u 위치", "시작 u", "유닛", "실장 위치"}},
 	{"height_u", []string{"height", "u height", "size", "size u", "units", "높이", "크기", "크기(u)", "u 수", "높이(u)"}},
+	{"bay", []string{"bay", "slot", "node slot", "chassis slot", "칸", "가로 칸", "슬롯", "좌우"}},
 	{"face", []string{"face", "side", "orientation", "방향", "면", "장착 면"}},
 	{"host_ip", []string{"ip", "host ip", "ip address", "os ip", "address", "host address", "주소", "ip 주소", "호스트 ip", "호스트 주소"}},
 	{"bmc_address", []string{"bmc", "bmc ip", "bmc address", "ipmi", "ipmi ip", "idrac", "idrac ip", "ilo", "ilo ip", "imm", "xcc", "oob", "oob ip", "out of band", "bmc 주소", "관리 ip"}},
@@ -387,6 +388,31 @@ var (
 	faceWords = map[string]string{"front": "front", "rear": "rear", "back": "rear", "앞": "front", "앞면": "front", "전면": "front", "뒤": "rear", "뒷면": "rear", "후면": "rear"}
 )
 
+// bayWords are the words for the bays most gear is in: as wide as the rack, or half of it.
+var bayWords = map[string][2]int64{
+	"full": {1, 1}, "fullwidth": {1, 1}, "전체": {1, 1}, "온폭": {1, 1},
+	"left": {2, 1}, "왼쪽": {2, 1}, "좌": {2, 1}, "좌측": {2, 1},
+	"right": {2, 2}, "오른쪽": {2, 2}, "우": {2, 2}, "우측": {2, 2},
+}
+
+// bayOf reads a bay: a word for it, or which one and of how many, written 2/4 or 2 of 4. (A
+// spreadsheet turns 2/4 into a date unless the cell is text, which is why there are two ways.)
+func bayOf(s string) (bays, bay int64, ok bool) {
+	if w, ok := bayWords[fold(s)]; ok {
+		return w[0], w[1], true
+	}
+	which, of, ok := strings.Cut(strings.ToLower(s), "/")
+	if !ok {
+		which, of, ok = strings.Cut(strings.ToLower(s), "of")
+	}
+	if !ok {
+		return 0, 0, false
+	}
+	bay, err := strconv.ParseInt(strings.TrimSpace(which), 10, 64)
+	bays, err2 := strconv.ParseInt(strings.TrimSpace(of), 10, 64)
+	return bays, bay, err == nil && err2 == nil && bay >= 1 && bay <= bays
+}
+
 // number reads a count of units written as 12, U12 or 12U.
 func number(s string) (int64, bool) {
 	s = strings.TrimSpace(strings.Trim(strings.ToUpper(s), "U "))
@@ -469,6 +495,15 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 			}
 			bad("face", s, fmt.Sprintf("%s is not a face: front or rear", short(s)))
 			return false
+		})
+		set("bay", func(s string) bool {
+			bays, bay, ok := bayOf(s)
+			if !ok {
+				bad("bay", s, fmt.Sprintf("%s is not a bay: full, left or right, or which one of how many, as 2 of 4", short(s)))
+				return false
+			}
+			v.Bays, v.Bay = bays, bay
+			return true
 		})
 		set("position_u", func(s string) bool {
 			n, ok := number(s)

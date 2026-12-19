@@ -167,8 +167,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	mounted := map[int64][]store.Placement{}
 	for _, v := range devices {
 		force := false
-		if v.RackID != nil && v.PositionU != nil {
-			me := store.Placement{ID: v.ID, PositionU: *v.PositionU, HeightU: v.HeightU, Face: v.Face, FullDepth: v.FullDepth, Bay: v.Bay}
+		if me, ok := store.PlacementOf(&v); ok {
 			for _, other := range mounted[*v.RackID] {
 				if store.Overlaps(me, other) {
 					force = true
@@ -177,12 +176,16 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 			}
 			mounted[*v.RackID] = append(mounted[*v.RackID], me)
 		}
-		dev := Device{Name: v.Name, Force: force, Kind: v.Kind, Status: v.Status, Face: v.Face, Bay: v.Bay, SSHPort: v.SSHPort,
+		dev := Device{Name: v.Name, Force: force, Kind: v.Kind, Status: v.Status, Face: v.Face, Bays: v.Bays, Bay: v.Bay, SSHPort: v.SSHPort,
 			BMCProtocol: v.BMCProtocol, BMCTLS: v.BMCTLS, Hostname: v.RecordedHostname, Manufacturer: v.RecordedManufacturer,
 			Model: v.RecordedModel, Serial: v.RecordedSerial, AssetTag: v.AssetTag, Description: v.Description, Tags: v.Tags,
 			PositionU: v.PositionU, CollectIntervalMin: v.CollectIntervalMin, Credentials: own[v.ID]}
 		h, fd, ce := v.HeightU, v.FullDepth, v.CollectEnabled
 		dev.HeightU, dev.FullDepth, dev.CollectEnabled = &h, &fd, &ce
+		// A server has no rating, and its file does not say it has one phase.
+		if v.Kind == "pdu" {
+			dev.PDUVolts, dev.PDUAmps, dev.PDUPhases, dev.PDUOutlets = v.PDUVolts, v.PDUAmps, v.PDUPhases, v.PDUOutlets
+		}
 		if v.RoleID != nil {
 			dev.Role = roleName[*v.RoleID]
 		}

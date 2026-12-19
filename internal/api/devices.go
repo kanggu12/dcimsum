@@ -60,7 +60,8 @@ type DeviceCreateInput struct {
 
 // switchesOn turns on the device's switches that are on unless said otherwise, when the request
 // left them out. (A default in the schema would not do: the API's decoder fills a default in
-// over a false that was sent, and false is the point of these.)
+// over a false that was sent, and false is the point of these.) For the same reason it puts back
+// a height of 0 that was sent, which the decoder took for one left out and made 1.
 func switchesOn(raw []byte, in *model.DeviceInput) {
 	var keys map[string]json.RawMessage
 	if json.Unmarshal(raw, &keys) != nil {
@@ -71,6 +72,10 @@ func switchesOn(raw []byte, in *model.DeviceInput) {
 	}
 	if _, ok := keys["collect_enabled"]; !ok {
 		in.CollectEnabled = true
+	}
+	var height *int64
+	if json.Unmarshal(keys["height_u"], &height) == nil && height != nil && *height == 0 {
+		in.HeightU = 0
 	}
 }
 

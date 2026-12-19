@@ -9,16 +9,18 @@ import { ApiError, api, call, type S } from "../api/client";
 import { useManyRooms } from "../api/queries";
 import { Empty, ErrorNote, PageHead, Pager, PowerDot, Status, useProblemText } from "../components/Bits";
 import { DeviceForm } from "../components/DeviceForm";
+import { DeviceTabs } from "../components/DeviceTabs";
 import { Combo, Field, useDebounced } from "../components/Fields";
+import { QuickLook } from "../components/QuickLook";
 import { can } from "../components/Header";
-import { FaultText, HealthDot, HealthWord } from "../components/Health";
+import { HealthDot, HealthWord } from "../components/Health";
 import { Sheet, useToast } from "../components/Layer";
 import { ConfirmReach, ReachMark } from "../components/Reach";
 import { useWatchJob } from "../components/Watch";
-import { ago, formatTime, useT } from "../i18n";
+import { ago, useT } from "../i18n";
 import { withUnit } from "../lib/facts";
-import { bytes, lastSeen } from "../lib/format";
-import { codes, faultLine, faultName, healths, tabOf } from "../lib/health";
+import { lastSeen } from "../lib/format";
+import { codes, faultLine, faultName, healths } from "../lib/health";
 import { pastEnd } from "../lib/route";
 import { useNavigateHere } from "../components/Leave";
 import { useErrorText } from "./device/parts";
@@ -302,6 +304,7 @@ export function Devices({ me }: { me: S["Me"] }) {
         }
       />
 
+      <DeviceTabs />
       {/* On a phone the search and one button that opens the filters in a sheet: as a grid of
           combos the filters were 170 px of the first screen, over the list. Wider, the search
           and the filters grow to fill the row, so it ends where the list under it ends. */}
@@ -363,7 +366,7 @@ export function Devices({ me }: { me: S["Me"] }) {
         // The list scrolls in itself, and the page ends 8 px under it: with the room every page
         // leaves at its foot, the window had a second scrollbar for 56 px of nothing.
         <div className="panel overflow-hidden lg:-mb-14">
-          <div className="max-h-[calc(100dvh-236px)] overflow-auto">
+          <div className="max-h-[calc(100dvh-288px)] overflow-auto">
             <table className="table">
               <thead>
                 <tr>
@@ -606,113 +609,4 @@ function Read({ v, unit, at, className }: { v: number | null | undefined; unit: 
 function TimeAgo({ iso }: { iso: string }) {
   const ctx = useT();
   return <>{ago(ctx, iso)}</>;
-}
-
-// QuickLook is a device at a glance, without leaving the list.
-function QuickLook({ device, me, onClose, onOpen }: { device: S["Device"]; me: S["Me"]; onClose: () => void; onOpen: () => void }) {
-  const ctx = useT();
-  const { t, locale } = ctx;
-  const [editing, setEditing] = useState(false);
-  // The list's row may be older than the device; the sheet shows the newest.
-  const fresh = useQuery({ queryKey: ["device", device.id], queryFn: () => call(api.GET("/devices/{id}", { params: { path: { id: device.id } } })) });
-  const d = fresh.data ?? device;
-  const o = d.observed;
-  const pct = (v: number | null | undefined) => (v == null ? "" : `${Math.round(v)}%`);
-  const rows: [string, React.ReactNode][] = [
-    [t("health"), <HealthWord state={d.health} />],
-    [t("device.status"), <Status status={d.status} />],
-    [
-      t("device.location"),
-      d.rack_name ? (
-        // As the list under it writes a place.
-        <span className="flex items-baseline gap-1.5">
-          <span className="min-w-0 truncate">{d.room_name}</span>
-          <span className="mono whitespace-nowrap">
-            {d.rack_name}
-            {d.position_u ? <span className="text-ink-3"> U{d.position_u}</span> : null}
-          </span>
-        </span>
-      ) : (
-        t("device.no_rack")
-      ),
-    ],
-    [t("device.host_ip"), d.host_ip && <span className="mono">{d.host_ip}</span>],
-    [t("device.bmc_address"), d.bmc_address && <span className="mono">{d.bmc_address}</span>],
-    [t("device.model"), [o.manufacturer || d.recorded_manufacturer, o.model || d.recorded_model].filter(Boolean).join(" ")],
-    [t("device.serial"), (o.serial || d.recorded_serial) && <span className="mono">{o.serial || d.recorded_serial}</span>],
-    [t("device.os"), o.os],
-    [t("device.cpu"), o.cpu],
-    [t("device.memory"), o.memory_bytes ? bytes(o.memory_bytes) : ""],
-    [t("now.cpu"), o.cpu_busy != null && [pct(o.cpu_busy), o.load_1m != null ? t("now.load_only", { load: Math.round(o.load_1m * 10) / 10 }) : ""].filter(Boolean).join(", ")],
-    [t("trends.memory"), pct(o.memory_used)],
-    [t("now.disk"), o.disk_used != null && <span>{pct(o.disk_used)} <span className="mono text-ink-3">{o.disk_mount}</span></span>],
-    [t("now.gpu"), o.gpu_busy != null && [pct(o.gpu_busy), o.gpu_temp != null ? withUnit(locale, o.gpu_temp, "celsius") : ""].filter(Boolean).join(", ")],
-    // Nothing of what a BMC said before it stopped answering stands here as what is now.
-    [t("device.inlet"), o.inlet_c != null && !o.power_stale ? withUnit(locale, o.inlet_c, "celsius") : ""],
-    [t("device.watts"), o.power_watts != null && !o.power_stale ? withUnit(locale, o.power_watts, "watts") : ""],
-    [t("device.last_ssh"), o.last_ssh_at ? <CollectedAt at={o.last_ssh_at} outcome={o.last_ssh} error={o.last_ssh_error} /> : ""],
-    [t("device.last_bmc"), o.last_bmc_at ? <CollectedAt at={o.last_bmc_at} outcome={o.last_bmc} error={o.last_bmc_error} /> : ""],
-  ];
-  if (editing) return <DeviceForm device={d} onClose={() => setEditing(false)} />;
-  return (
-    <Sheet
-      title={d.name}
-      subtitle={[...new Set([t(`kind.${d.kind}`), d.role_name])].filter(Boolean).join(", ")}
-      onClose={onClose}
-      width={440}
-      footer={
-        <>
-          {can(me, "operator") && (
-            <button className="btn" onClick={() => setEditing(true)}>
-              {t("action.edit")}
-            </button>
-          )}
-          <button className="btn btn-primary" onClick={onOpen}>
-            {t("devices.open")}
-          </button>
-        </>
-      }
-    >
-      {d.issues.length > 0 && (
-        <ul className="mb-5 rounded-[var(--r-md)] border border-line">
-          {d.issues.map((i) => (
-            <li key={i.id} className="border-t border-line-soft first:border-t-0">
-              <Link to={`/devices/${d.id}/${tabOf(i.code)}`} className={`flex items-center gap-2.5 px-3 py-2 hover:bg-[var(--hover)] ${i.acked ? "text-ink-2" : ""}`}>
-                <HealthDot state={i.level} />
-                <FaultText fault={i} />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-      <dl className="grid grid-cols-[minmax(120px,auto)_1fr] gap-x-4 gap-y-2.5">
-        {rows
-          .filter(([, v]) => v)
-          .map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="text-ink-3">{k}</dt>
-              <dd className="min-w-0 break-words">{v}</dd>
-            </div>
-          ))}
-      </dl>
-      {d.drift_count > 0 && (
-        <Link to={`/devices/${d.id}`} className="mt-5 flex items-center gap-2 rounded-[var(--r-md)] border border-line px-3 py-2 hover:bg-[var(--hover)]">
-          <span className="tag tag-warn">{d.drift_count}</span>
-          {t("nav.drift")}
-        </Link>
-      )}
-    </Sheet>
-  );
-}
-
-// CollectedAt is when a way of collecting last ran, and why it failed in words when it did.
-function CollectedAt({ at, outcome, error }: { at: string; outcome: string; error: string }) {
-  const ctx = useT();
-  const errorText = useErrorText();
-  return (
-    <span className={outcome === "failed" ? (error === "reach_unconfirmed" ? "text-warn" : "text-bad") : ""}>
-      {formatTime(ctx, at)}
-      {outcome === "failed" && error ? `, ${errorText(error)}` : ""}
-    </span>
-  );
 }

@@ -438,12 +438,14 @@ func collectCmd(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	all := fs.Bool("all", false, "collect from every device that collection is on for, but planned ones, as the schedule does")
 	source := fs.String("only", "", "ssh or bmc; both when not given")
+	rack := fs.String("rack", "", "collect from the devices of this rack that collection is on for, but planned ones")
+	room := fs.String("room", "", "the rack's room, when racks of two rooms have the name")
 	names, err := parseFlags(fs, args)
 	if err != nil {
 		return err
 	}
-	if !*all && len(names) == 0 {
-		return errors.New("name the devices, or give --all")
+	if !*all && *rack == "" && len(names) == 0 {
+		return errors.New("name the devices, or give --rack or --all")
 	}
 	c, err := loadClient()
 	if err != nil {
@@ -470,6 +472,20 @@ func collectCmd(args []string, stdout, stderr io.Writer) error {
 		}
 		if len(ids) == 0 && len(names) == 0 {
 			return errors.New("collection is on for no device that is not planned")
+		}
+	}
+	if *rack != "" {
+		in, err := c.inRack(*rack, *room)
+		if err != nil {
+			return err
+		}
+		for _, d := range in {
+			if d.Collect && d.Status != "planned" && !slices.Contains(ids, d.ID) {
+				ids = append(ids, d.ID)
+			}
+		}
+		if len(ids) == 0 && len(names) == 0 {
+			return errors.New("collection is on for no device in the rack that is not planned")
 		}
 	}
 	for _, name := range names {

@@ -374,7 +374,10 @@
    "height_u": 0,
    "manufacturer": "Example Power",
    "model": "EP-0U-24",
-   "serial": "EX001014"
+   "serial": "EX001014",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24
   },
   {
    "collect_enabled": false,
@@ -387,7 +390,10 @@
    "height_u": 0,
    "manufacturer": "Example Power",
    "model": "EP-0U-24",
-   "serial": "EX001021"
+   "serial": "EX001021",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24
   },
   {
    "collect_enabled": false,
@@ -587,7 +593,10 @@
    "height_u": 0,
    "manufacturer": "Example Power",
    "model": "EP-0U-24",
-   "serial": "EX001105"
+   "serial": "EX001105",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24
   },
   {
    "collect_enabled": false,
@@ -600,7 +609,10 @@
    "height_u": 0,
    "manufacturer": "Example Power",
    "model": "EP-0U-24",
-   "serial": "EX001112"
+   "serial": "EX001112",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24
   },
   {
    "collect_enabled": false,
@@ -799,7 +811,10 @@
    "height_u": 0,
    "manufacturer": "Example Power",
    "model": "EP-0U-24",
-   "serial": "EX001196"
+   "serial": "EX001196",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24
   },
   {
    "collect_enabled": false,
@@ -812,7 +827,10 @@
    "height_u": 0,
    "manufacturer": "Example Power",
    "model": "EP-0U-24",
-   "serial": "EX001203"
+   "serial": "EX001203",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24
   },
   {
    "collect_enabled": false,
@@ -1012,7 +1030,10 @@
    "height_u": 0,
    "manufacturer": "Example Power",
    "model": "EP-0U-24",
-   "serial": "EX001287"
+   "serial": "EX001287",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24
   },
   {
    "collect_enabled": false,
@@ -1025,7 +1046,10 @@
    "height_u": 0,
    "manufacturer": "Example Power",
    "model": "EP-0U-24",
-   "serial": "EX001294"
+   "serial": "EX001294",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24
   },
   {
    "collect_enabled": false,
@@ -1225,7 +1249,10 @@
    "height_u": 0,
    "manufacturer": "Example Power",
    "model": "EP-0U-24",
-   "serial": "EX001378"
+   "serial": "EX001378",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24
   },
   {
    "collect_enabled": false,
@@ -1238,7 +1265,10 @@
    "height_u": 0,
    "manufacturer": "Example Power",
    "model": "EP-0U-24",
-   "serial": "EX001385"
+   "serial": "EX001385",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24
   },
   {
    "collect_enabled": false,
@@ -1437,7 +1467,10 @@
    "height_u": 0,
    "manufacturer": "Example Power",
    "model": "EP-0U-24",
-   "serial": "EX001469"
+   "serial": "EX001469",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24
   },
   {
    "collect_enabled": false,
@@ -1450,7 +1483,10 @@
    "height_u": 0,
    "manufacturer": "Example Power",
    "model": "EP-0U-24",
-   "serial": "EX001476"
+   "serial": "EX001476",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24
   },
   {
    "collect_enabled": false,
@@ -1462,10 +1498,12 @@
    "rack": "A06",
    "position_u": 1,
    "height_u": 2,
+   "bays": 4,
+   "bay": 1,
    "host_ip": "198.51.100.61",
    "bmc_address": "192.0.2.161",
    "manufacturer": "Example Systems",
-   "model": "EX-2200",
+   "model": "EX-2200N4",
    "serial": "EX001483",
    "hostname": "cn051.example.net"
   },
@@ -1477,12 +1515,14 @@
    "site": "Example campus",
    "room": "Hall A",
    "rack": "A06",
-   "position_u": 3,
+   "position_u": 1,
    "height_u": 2,
+   "bays": 4,
+   "bay": 2,
    "host_ip": "198.51.100.62",
    "bmc_address": "192.0.2.162",
    "manufacturer": "Example Systems",
-   "model": "EX-2200",
+   "model": "EX-2200N4",
    "serial": "EX001490",
    "hostname": "cn052.example.net"
   },
@@ -1494,12 +1534,14 @@
    "site": "Example campus",
    "room": "Hall A",
    "rack": "A06",
-   "position_u": 5,
+   "position_u": 1,
    "height_u": 2,
+   "bays": 4,
+   "bay": 3,
    "host_ip": "198.51.100.63",
    "bmc_address": "192.0.2.163",
    "manufacturer": "Example Systems",
-   "model": "EX-2200",
+   "model": "EX-2200N4",
    "serial": "EX001497",
    "hostname": "cn053.example.net"
   },
@@ -1511,12 +1553,14 @@
    "site": "Example campus",
    "room": "Hall A",
    "rack": "A06",
-   "position_u": 7,
+   "position_u": 1,
    "height_u": 2,
+   "bays": 4,
+   "bay": 4,
    "host_ip": "198.51.100.64",
    "bmc_address": "192.0.2.164",
    "manufacturer": "Example Systems",
-   "model": "EX-2200",
+   "model": "EX-2200N4",
    "serial": "EX001504",
    "hostname": "cn054.example.net"
   },
@@ -1528,12 +1572,14 @@
    "site": "Example campus",
    "room": "Hall A",
    "rack": "A06",
-   "position_u": 9,
+   "position_u": 3,
    "height_u": 2,
+   "bays": 4,
+   "bay": 1,
    "host_ip": "198.51.100.65",
    "bmc_address": "192.0.2.165",
    "manufacturer": "Example Systems",
-   "model": "EX-2200",
+   "model": "EX-2200N4",
    "serial": "EX001511",
    "hostname": "cn055.example.net"
   },
@@ -1545,12 +1591,14 @@
    "site": "Example campus",
    "room": "Hall A",
    "rack": "A06",
-   "position_u": 11,
+   "position_u": 3,
    "height_u": 2,
+   "bays": 4,
+   "bay": 2,
    "host_ip": "198.51.100.66",
    "bmc_address": "192.0.2.166",
    "manufacturer": "Example Systems",
-   "model": "EX-2200",
+   "model": "EX-2200N4",
    "serial": "EX001518",
    "hostname": "cn056.example.net"
   },
@@ -1562,12 +1610,14 @@
    "site": "Example campus",
    "room": "Hall A",
    "rack": "A06",
-   "position_u": 13,
+   "position_u": 3,
    "height_u": 2,
+   "bays": 4,
+   "bay": 3,
    "host_ip": "198.51.100.67",
    "bmc_address": "192.0.2.167",
    "manufacturer": "Example Systems",
-   "model": "EX-2200",
+   "model": "EX-2200N4",
    "serial": "EX001525",
    "hostname": "cn057.example.net"
   },
@@ -1579,12 +1629,14 @@
    "site": "Example campus",
    "room": "Hall A",
    "rack": "A06",
-   "position_u": 15,
+   "position_u": 3,
    "height_u": 2,
+   "bays": 4,
+   "bay": 4,
    "host_ip": "198.51.100.68",
    "bmc_address": "192.0.2.168",
    "manufacturer": "Example Systems",
-   "model": "EX-2200",
+   "model": "EX-2200N4",
    "serial": "EX001532",
    "hostname": "cn058.example.net"
   },
@@ -1596,7 +1648,7 @@
    "site": "Example campus",
    "room": "Hall A",
    "rack": "A06",
-   "position_u": 17,
+   "position_u": 5,
    "height_u": 2,
    "host_ip": "198.51.100.69",
    "bmc_address": "192.0.2.169",
@@ -1613,7 +1665,7 @@
    "site": "Example campus",
    "room": "Hall A",
    "rack": "A06",
-   "position_u": 19,
+   "position_u": 7,
    "height_u": 2,
    "host_ip": "198.51.100.70",
    "bmc_address": "192.0.2.170",
@@ -3080,6 +3132,534 @@
    "b": {
     "device": "spine2",
     "port": "Ethernet8"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn001",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "1"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn001",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "1"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn002",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "2"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn002",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "2"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn003",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "3"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn003",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "3"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn004",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "4"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn004",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "4"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn005",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "5"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn005",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "5"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn006",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "6"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn006",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "6"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn007",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "7"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn007",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "7"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn008",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "8"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn008",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "8"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn009",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "9"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn009",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "9"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn010",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "10"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn010",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "10"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "leaf-a01",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "11"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "leaf-a01",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "11"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn011",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "1"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn011",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "1"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn012",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "2"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn012",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "2"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn013",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "3"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn013",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "3"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn014",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "4"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn014",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "4"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn015",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "5"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn015",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "5"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn016",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "6"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn016",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "6"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn017",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "7"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn017",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "7"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn018",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "8"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn018",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "8"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn019",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "9"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn019",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "9"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn020",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "10"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn020",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "10"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "leaf-a02",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "11"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "leaf-a02",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "11"
    }
   }
  ],

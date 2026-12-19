@@ -103,7 +103,7 @@ func TestStopWithAStuckDevice(t *testing.T) {
 		if err := st.SetCredentialSecret(setup, tx, cred, sealed); err != nil {
 			return err
 		}
-		in := model.DeviceInput{Name: "stuck", Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bay: "full",
+		in := model.DeviceInput{Name: "stuck", Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bays: 1, Bay: 1, PDUPhases: 1,
 			HostIP: &host, SSHPort: int64(port), BMCProtocol: "none", BMCTLS: "pin", CollectEnabled: true, Tags: model.Tags{}}
 		if dev, err = st.CreateDevice(setup, tx, &in, false); err != nil {
 			return err

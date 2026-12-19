@@ -188,7 +188,7 @@ func fixture(t *testing.T, s *Store) (site, room, rack int64) {
 
 // device is a device input with the defaults the API fills in.
 func device(name string) model.DeviceInput {
-	return model.DeviceInput{Name: name, Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bay: "full",
+	return model.DeviceInput{Name: name, Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bays: 1, Bay: 1, PDUPhases: 1,
 		SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin", CollectEnabled: true, Tags: model.Tags{}}
 }
 
@@ -257,44 +257,44 @@ func TestPlacement(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
 	_, _, rack := fixture(t, s)
-	place := func(name string, pos, h int64, face string, full bool, bay string, force bool) error {
+	place := func(name string, pos, h int64, face string, full bool, bays, bay int64, force bool) error {
 		in := device(name)
-		in.RackID, in.PositionU, in.HeightU, in.Face, in.FullDepth, in.Bay = &rack, &pos, h, face, full, bay
+		in.RackID, in.PositionU, in.HeightU, in.Face, in.FullDepth, in.Bays, in.Bay = &rack, &pos, h, face, full, bays, bay
 		return s.Write(ctx, func(tx *sql.Tx) error { _, err := s.CreateDevice(ctx, tx, &in, force); return err })
 	}
-	if err := place("big", 10, 4, "front", true, "full", false); err != nil {
+	if err := place("big", 10, 4, "front", true, 1, 1, false); err != nil {
 		t.Fatal(err)
 	}
 	// Inside the big one's units: refused, naming it. The earlier tool drew such a device
 	// nowhere.
-	err := place("small", 12, 1, "front", true, "full", false)
+	err := place("small", 12, 1, "front", true, 1, 1, false)
 	var fe *FieldError
 	if !errors.As(err, &fe) || fe.Code != "overlap" || len(fe.Blockers) != 1 || fe.Blockers[0].Name != "big" {
 		t.Fatalf("overlap: %v", err)
 	}
 	// Forced in: allowed, both are kept.
-	if err := place("small", 12, 1, "front", true, "full", true); err != nil {
+	if err := place("small", 12, 1, "front", true, 1, 1, true); err != nil {
 		t.Fatal(err)
 	}
 	// Half-depth on the rear does not touch a half-depth on the front.
-	if err := place("front-half", 20, 1, "front", false, "full", false); err != nil {
+	if err := place("front-half", 20, 1, "front", false, 1, 1, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := place("rear-half", 20, 1, "rear", false, "full", false); err != nil {
+	if err := place("rear-half", 20, 1, "rear", false, 1, 1, false); err != nil {
 		t.Fatal(err)
 	}
 	// Left and right bays share a unit.
-	if err := place("left", 30, 1, "front", true, "left", false); err != nil {
+	if err := place("left", 30, 1, "front", true, 2, 1, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := place("right", 30, 1, "front", true, "right", false); err != nil {
+	if err := place("right", 30, 1, "front", true, 2, 2, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := place("full", 30, 1, "front", true, "full", false); err == nil {
+	if err := place("full", 30, 1, "front", true, 1, 1, false); err == nil {
 		t.Fatal("a full-width device went into a unit with two half-width ones")
 	}
 	// Above the top of the rack: refused even when forced.
-	err = place("tall", 41, 3, "front", true, "full", true)
+	err = place("tall", 41, 3, "front", true, 1, 1, true)
 	if !errors.As(err, &fe) || fe.Code != "out_of_rack" {
 		t.Fatalf("out of rack: %v", err)
 	}
@@ -365,6 +365,42 @@ func TestFindRacks(t *testing.T) {
 		if got := strings.Join(names, " "); got != c.want {
 			t.Errorf("%+v found %q, not %q", c.f, got, c.want)
 		}
+	}
+}
+
+// A device mounted over another on purpose is saved like any other while it stays there: turning
+// its collection on was refused as an overlap nobody had asked to make again.
+func TestSaveOfOverlappingDevice(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, _, rack := fixture(t, s)
+	pos := int64(10)
+	in := device("under")
+	in.RackID, in.PositionU = &rack, &pos
+	write(t, s, func(tx *sql.Tx) error { _, err := s.CreateDevice(ctx, tx, &in, false); return err })
+	over := in
+	over.Name = "over"
+	var id int64
+	write(t, s, func(tx *sql.Tx) (err error) { id, err = s.CreateDevice(ctx, tx, &over, true); return err })
+	// The same place and another field: saved, without force.
+	over.CollectEnabled, over.Description = false, "shares its unit"
+	write(t, s, func(tx *sql.Tx) error { return s.UpdateDevice(ctx, tx, id, 1, &over, false) })
+	// Two units high now, which is a place it did not have: judged again.
+	taller := over
+	taller.HeightU = 2
+	err := s.Write(ctx, func(tx *sql.Tx) error { return s.UpdateDevice(ctx, tx, id, 2, &taller, false) })
+	var fe *FieldError
+	if !errors.As(err, &fe) || fe.Code != "overlap" {
+		t.Fatalf("a new place over another device: %v", err)
+	}
+	// Out to a free unit, and back over the other one: the way back is a new place as well.
+	free := int64(20)
+	away := over
+	away.PositionU = &free
+	write(t, s, func(tx *sql.Tx) error { return s.UpdateDevice(ctx, tx, id, 2, &away, false) })
+	err = s.Write(ctx, func(tx *sql.Tx) error { return s.UpdateDevice(ctx, tx, id, 3, &over, false) })
+	if !errors.As(err, &fe) || fe.Code != "overlap" {
+		t.Fatalf("back over the other device: %v", err)
 	}
 }
 

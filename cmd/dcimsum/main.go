@@ -52,8 +52,6 @@ Talking to a server, from any machine that reaches it:
   dcimsum devices [TEXT] [--status S] [--json]
                                         list devices, all of them or those that match TEXT
   dcimsum check NAME...                 try the connections to devices, without signing in
-  dcimsum collect NAME... | --all [--only ssh|bmc]
-                                        collect from devices now
   dcimsum issues [TEXT] [--level critical|warning] [--json]
                                         what is wrong with devices; --ack ID says one is known
   dcimsum metrics NAME [--hours N] [--metric KEYS] [--csv]
@@ -66,8 +64,6 @@ Talking to a server, from any machine that reaches it:
                                         take away or save the one there
   dcimsum plan ROOM [--out FILE] [--paint P] [--lang en|ko] [--hide L,L]
                                         write a room's plan as an SVG picture
-  dcimsum racks [TEXT] [--room ROOM] [--json]
-                                        list racks, all of them or those that match TEXT
   dcimsum set-racks NAME... [--room ROOM] [--status S] [--row R] [--height U] [--budget W]
                             [--width MM] [--depth MM] [--tags T,T] [--lock]
                                         change racks of one room in one save; "A*" is every rack
@@ -76,6 +72,23 @@ Talking to a server, from any machine that reaches it:
                                         list cables with both of their ends
   dcimsum export [--room ROOM] [--no-pictures] [--out FILE]
                                         write the inventory, or one room, as a dcimsum file
+  dcimsum collect NAME... | --rack R | --all [--only ssh|bmc]
+                                        collect from devices now
+  dcimsum racks [TEXT] [--room ROOM] [--json]
+                                        list racks: units, power, the warmest inlet, what needs a look
+  dcimsum rack NAME [--json] [--image FILE.svg]
+                                        one rack: its devices from the top down and its uplinks, or
+                                        its drawing
+  dcimsum add NAME [--count N] [--rack R --u N] [--height H] [--bays N]
+                                        add devices; the names count on from the first, and --bays
+                                        puts that many side by side
+  dcimsum move NAME... --rack R [--u N] [--bay 2/4] [--force] | --out
+                                        move devices, all of them or none
+  dcimsum set NAME... | --rack R [--status S] [--role R] [--tag T] [--untag T] [--collect on|off]
+                                        change many devices at once
+  dcimsum copy-rack NAME NEW [--devices]
+                                        copy a rack to the next free place in its room
+  dcimsum pdu NAME [--json]             what is plugged into a PDU, against its rating
   dcimsum import FILE [--update] [--dry-run] [--create-missing]
                                         take in a dcimsum file, or a CSV or XLSX list of devices
                                         (with --sheet, --site, --room and --map field=column)
@@ -129,12 +142,24 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = roomPictureCmd(args[1:], stdout, stderr)
 	case "plan":
 		err = planCmd(args[1:], stdout, stderr)
-	case "racks":
-		err = racksCmd(args[1:], stdout, stderr)
 	case "set-racks":
 		err = setRacksCmd(args[1:], stdout, stderr)
 	case "cables":
 		err = cablesCmd(args[1:], stdout, stderr)
+	case "racks":
+		err = racksCmd(args[1:], stdout, stderr)
+	case "rack":
+		err = rackCmd(args[1:], stdout, stderr)
+	case "add":
+		err = addCmd(args[1:], stdout, stderr)
+	case "move":
+		err = moveCmd(args[1:], stdout, stderr)
+	case "set":
+		err = setCmd(args[1:], stdout, stderr)
+	case "copy-rack":
+		err = copyRackCmd(args[1:], stdout, stderr)
+	case "pdu":
+		err = pduCmd(args[1:], stdout, stderr)
 	case "export":
 		err = exportCmd(args[1:], stdout, stderr)
 	case "import":

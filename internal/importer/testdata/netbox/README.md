@@ -6,7 +6,9 @@ the path and the query (the query sorted). The NetBox's address in the answers w
 `http://netbox.example`, and the status page's host name to `netbox`. The rack list was recorded
 before the reader asked for `desc_units`; that field was added to it afterwards as `false` for every
 rack, which is what the NetBox has for them (none of its racks is numbered from the top, the added
-one included). Nothing else was changed.
+one included). The device list was recorded before the reader asked for `parent_device` and
+`device_bay_count`; they were added afterwards as `null` and `0` for every device, as none of the
+demo data's devices is or has a chassis. Nothing else was changed.
 
 The data is NetBox's public demo data for 4.7 (netbox-demo-data, `sql/netbox-demo-v4.7.sql`,
 MIT license, see `LICENSE`), with a few objects added through NetBox's own API so that the answers

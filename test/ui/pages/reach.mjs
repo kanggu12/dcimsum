@@ -13,7 +13,7 @@ const operator = { username: "riley", display_name: "Riley Operator", password: 
 
 // The fields of a device that PUT takes, copied from what GET gives.
 const inputFields = [
-  "name", "kind", "status", "role_id", "rack_id", "position_u", "height_u", "face", "full_depth", "bay", "host_ip", "ssh_port",
+  "name", "kind", "status", "role_id", "rack_id", "position_u", "height_u", "face", "full_depth", "bays", "bay", "host_ip", "ssh_port",
   "access_path_id", "bmc_address", "bmc_protocol", "bmc_tls", "bmc_access_path_id", "recorded_hostname", "recorded_manufacturer",
   "recorded_model", "recorded_serial", "asset_tag", "description", "tags", "collect_enabled", "collect_interval_min",
 ];

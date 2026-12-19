@@ -12,6 +12,7 @@ import { driftWhat } from "../../lib/drift";
 import { duration, isData, rowsOf } from "../../lib/facts";
 import { Knock } from "./Knock";
 import { Now } from "./Now";
+import { Outlets } from "./Outlets";
 import { CollectState, collectState, Dash, Outcome, Since, useDevice, useErrorText, useFacts, useRuns, lastRun, Why } from "./parts";
 
 // Addresses a machine always has, which say nothing about where it is reached.
@@ -103,6 +104,8 @@ export function OverviewTab() {
     <Now />
     <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(300px,2fr)] xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)]">
       <div className="flex min-w-0 flex-col gap-4">
+        {/* What a PDU is asked about first. */}
+        {d.kind === "pdu" && <Outlets />}
         <section className={`panel ${drift.length ? "" : "flex-1"}`}>
           {/* Headings here sit 12 px down: their capitals then stand as far from the top as the
               last row's words from the foot. */}
@@ -343,7 +346,7 @@ function About() {
   const ctx = useT();
   const { t } = ctx;
   const { device: d } = useDevice();
-  const place = [t(`device.face.${d.face}`), d.full_depth ? t("device.full_depth") : "", d.bay !== "full" ? t(`device.bay.${d.bay}`) : "", d.height_u ? `${d.height_u} U` : ""].filter(Boolean).join(", ");
+  const place = [t(`device.face.${d.face}`), d.full_depth ? t("device.full_depth") : "", d.bays > 1 ? t("device.bay.n", { n: d.bay, of: d.bays }) : "", d.height_u ? `${d.height_u} U` : ""].filter(Boolean).join(", ");
   return (
     <section className="panel flex-1">
       <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("detail.about")}</h2>

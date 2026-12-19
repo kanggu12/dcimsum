@@ -365,7 +365,12 @@ const fieldWords: Record<string, string> = {
   height_u: "device.height",
   face: "device.face",
   full_depth: "device.full_depth",
+  bays: "device.bays",
   bay: "device.bay",
+  pdu_volts: "device.pdu_volts",
+  pdu_amps: "device.pdu_amps",
+  pdu_phases: "device.pdu_phases",
+  pdu_outlets: "device.pdu_outlets",
   host_ip: "device.host_ip",
   ssh_port: "device.ssh_port",
   access_path_id: "device.access_path",
@@ -443,7 +448,7 @@ function Edits() {
                 const verb = e.action.split(".").pop() ?? e.action;
                 // A change of many devices that changed this one alone keeps it in a list of one.
                 const one = (v: unknown) => (Array.isArray(v) && v.length === 1 ? v[0] : v);
-                const listed = ["update", "bulk", "drift_accept", "reach_confirm"].includes(verb);
+                const listed = ["update", "bulk", "move", "drift_accept", "reach_confirm"].includes(verb);
                 const changes = listed ? diff(one(e.before), one(e.after)) : [];
                 const k = `detail.audit.${verb}`;
                 return (

@@ -1,0 +1,261 @@
+// Every rack of every server room in one table: how full it is, what it draws against its budget,
+// the warmest air its devices take in and what in it needs a look, so that the rack with room for
+// one more device, or the one that runs hot, is found without opening each. The search, the
+// room and the order are in the address bar, as the device list's are.
+import { useQuery } from "@tanstack/react-query";
+import { ArrowDown, ArrowUp, Search, X } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router";
+import { api, call, type S } from "../api/client";
+import { Empty, ErrorNote, Level, PageHead, StatusDot } from "../components/Bits";
+import { DeviceTabs } from "../components/DeviceTabs";
+import { Combo, useDebounced } from "../components/Fields";
+import { useNavigateHere } from "../components/Leave";
+import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
+import { useT } from "../i18n";
+import { heat } from "../lib/rackview";
+import { inOrder } from "../lib/text";
+
+type RackRow = S["Rack"];
+
+// What each column sorts by. A rack that does not say (no BMC read in it) goes last in either
+// direction, so it is undefined here and not zero.
+const by = {
+  name: (r: RackRow) => r.name,
+  room: (r: RackRow) => r.room_name,
+  units: (r: RackRow) => r.used_u / r.height_u,
+  devices: (r: RackRow) => r.devices,
+  power: (r: RackRow) => r.stats?.power_w ?? undefined,
+  inlet: (r: RackRow) => r.stats?.inlet_max_c ?? undefined,
+  drift: (r: RackRow) => r.stats?.drift ?? 0,
+  failing: (r: RackRow) => r.stats?.failing ?? 0,
+} as const;
+type Col = keyof typeof by;
+
+// sorted puts racks in the order asked for, and those that are equal in the order of their rooms
+// and names.
+export function sorted(racks: RackRow[], sort: string): RackRow[] {
+  const down = sort.startsWith("-");
+  const key = by[(down ? sort.slice(1) : sort) as Col] ?? by.name;
+  const usual = (a: RackRow, b: RackRow) => inOrder(a.room_name, b.room_name) || inOrder(a.name, b.name);
+  return [...racks].sort((a, b) => {
+    const x = key(a);
+    const y = key(b);
+    if (x === undefined || y === undefined) return x === y ? usual(a, b) : x === undefined ? 1 : -1;
+    const c = typeof x === "string" ? inOrder(x, y as string) : x - (y as number);
+    return (down ? -c : c) || usual(a, b);
+  });
+}
+
+// matching is the racks that answer what is typed: every word of it in the name, the room, the
+// row, a tag or the notes.
+export function matching(racks: RackRow[], text: string): RackRow[] {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return racks;
+  return racks.filter((r) => {
+    const all = [r.name, r.room_name, r.row_label, r.description, ...(r.tags ?? [])].join("\n").toLowerCase();
+    return words.every((w) => all.includes(w));
+  });
+}
+
+export default function Racks() {
+  const { t } = useT();
+  const nav = useNavigateHere();
+  const [params, setParams] = useSearchParams();
+  const q = params.get("q") ?? "";
+  const room = Number(params.get("room")) || 0;
+  const sort = params.get("sort") || "name";
+  const [text, setText] = useState(q);
+  const typed = useDebounced(text.trim(), 150);
+  const update = (changes: Record<string, string | number | null>) => {
+    const next = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(changes)) {
+      if (v === null || v === "" || v === 0) next.delete(k);
+      else next.set(k, String(v));
+    }
+    setParams(next, { replace: true });
+  };
+  // The address bar and the field follow each other, as on the device list.
+  useEffect(() => {
+    if (q !== typed) setText(q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
+  useEffect(() => {
+    if (typed !== q) update({ q: typed });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typed]);
+
+  const list = useQuery({ queryKey: ["racks", { stats: true }], queryFn: () => call(api.GET("/racks", { params: { query: { stats: true } } })) });
+  const all = list.data?.items;
+  const rooms = useMemo(() => [...new Map((all ?? []).map((r) => [r.room_id, r.room_name]))].sort((a, b) => inOrder(a[1], b[1])), [all]);
+  const rows = useMemo(() => sorted(matching(room ? (all ?? []).filter((r) => r.room_id === room) : (all ?? []), q), sort), [all, room, q, sort]);
+  const arrive = useArrive(!!all);
+  const filtered = !!(q || room);
+  const clear = () => {
+    setText("");
+    setParams(new URLSearchParams(sort !== "name" ? { sort } : {}), { replace: true });
+  };
+
+  // What the racks shown hold together.
+  const used = rows.reduce((n, r) => n + r.used_u, 0);
+  const units = rows.reduce((n, r) => n + r.height_u, 0);
+  const watts = rows.reduce((n, r) => n + (r.stats?.power_w ?? 0), 0);
+  const held = rows.reduce((n, r) => n + r.devices, 0);
+  const drifted = rows.reduce((n, r) => n + (r.stats?.drift ?? 0), 0);
+  const failed = rows.reduce((n, r) => n + (r.stats?.failing ?? 0), 0);
+  const kw = (w: number) => (w / 1000).toFixed(1);
+
+  const Th = ({ col, className, children }: { col: Col; className?: string; children: ReactNode }) => {
+    const on = sort === col || sort === `-${col}`;
+    return (
+      <th className={className} aria-sort={on ? (sort === col ? "ascending" : "descending") : undefined}>
+        {/* Words start from A; a number is asked for to see the most of it. */}
+        <button className="inline-flex items-center gap-1 hover:text-ink" onClick={() => update({ sort: on ? (sort === col ? `-${col}` : col) : col === "name" || col === "room" ? col : `-${col}` })}>
+          {children}
+          {on && (sort === col ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
+        </button>
+      </th>
+    );
+  };
+  // A count that is worth a look in its tone; none is a quiet dash.
+  const count = (n: number, tone: string) => (n > 0 ? <span className={tone}>{n}</span> : <span className="text-ink-3">-</span>);
+
+  return (
+    <>
+      <PageHead
+        title={t("racks.title")}
+        facts={
+          all ? (
+            <>
+              <span>{t("racks.count", { n: rows.length })}</span>
+              {units > 0 && <span>{t("racks.sum.units", { used, total: units })}</span>}
+              {held > 0 && <span>{t("plan.racks.devices", { n: held })}</span>}
+              {watts > 0 && <span>{t("rack.power", { now: kw(watts) })}</span>}
+              {failed > 0 && <span className="text-bad">{t("rack.failing", { n: failed })}</span>}
+              {drifted > 0 && <span className="text-warn">{t("rack.drift", { n: drifted })}</span>}
+            </>
+          ) : (
+            !list.error && <SkText w={240} />
+          )
+        }
+      />
+      <DeviceTabs />
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="relative w-full min-w-0 sm:w-auto sm:max-w-[420px] sm:flex-1">
+          <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
+          <input className="field pl-8" placeholder={t("racks.find")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("racks.find")} />
+        </div>
+        {rooms.length > 1 && (
+          <div className="w-full sm:w-[200px]">
+            <Combo value={room} onChange={(v) => update({ room: v })} label={t("racks.col.room")} options={[{ value: 0, label: t("devices.any_room") }, ...rooms.map(([id, name]) => ({ value: id, label: name }))]} />
+          </div>
+        )}
+        {filtered && (
+          <button className="btn btn-quiet" onClick={clear}>
+            <X size={14} /> {t("devices.clear_filters")}
+          </button>
+        )}
+      </div>
+      {list.error && !all ? (
+        <ErrorNote error={list.error} retry={() => list.refetch()} />
+      ) : (
+        <div className="panel overflow-hidden lg:-mb-14">
+          <div className="max-h-[calc(100dvh-288px)] overflow-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <Th col="name">{t("racks.col.name")}</Th>
+                  <Th col="room" className="hidden sm:table-cell">
+                    {t("racks.col.room")}
+                  </Th>
+                  <Th col="units">{t("racks.col.units")}</Th>
+                  <Th col="devices" className="num hidden md:table-cell">
+                    {t("racks.col.devices")}
+                  </Th>
+                  <Th col="power" className="num">
+                    {t("racks.col.power")}
+                  </Th>
+                  <Th col="inlet" className="num hidden sm:table-cell">
+                    {t("racks.col.inlet")}
+                  </Th>
+                  <Th col="drift" className="num hidden md:table-cell">
+                    {t("racks.col.drift")}
+                  </Th>
+                  <Th col="failing" className="num hidden md:table-cell">
+                    {t("racks.col.failing")}
+                  </Th>
+                </tr>
+              </thead>
+              <tbody className={arrive}>
+                {!all && (
+                  <SkeletonRows rows={12} cols={["", "hidden sm:table-cell", "", "num hidden md:table-cell", "num", "num hidden sm:table-cell", "num hidden md:table-cell", "num hidden md:table-cell"]} />
+                )}
+                {rows.map((r) => {
+                  const s = r.stats;
+                  const over = s?.power_w != null && !!r.power_budget_w && s.power_w > r.power_budget_w;
+                  const tone = s?.inlet_max_c != null ? heat(s.inlet_max_c) : undefined;
+                  return (
+                    <tr key={r.id} className="cursor-pointer" onClick={() => nav(`/racks/${r.id}`)}>
+                      <td>
+                        <span className="flex items-center gap-2.5">
+                          <StatusDot status={r.status} />
+                          <Link to={`/racks/${r.id}`} className="mono font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
+                            {r.name}
+                          </Link>
+                        </span>
+                      </td>
+                      <td className="hidden text-ink-2 sm:table-cell">{r.room_name}</td>
+                      <td>
+                        <span className="flex items-center gap-2.5">
+                          <span data-drawing className="track hidden h-1.5 w-20 flex-none sm:block" aria-hidden="true">
+                            <Level pct={Math.round((100 * r.used_u) / r.height_u)} grow={false} />
+                          </span>
+                          <span className="whitespace-nowrap tabular-nums">
+                            {r.used_u} / {r.height_u}
+                          </span>
+                        </span>
+                      </td>
+                      <td className="num hidden md:table-cell">{r.devices}</td>
+                      <td className={`num ${over ? "text-bad" : ""}`}>
+                        {s?.power_w != null ? (
+                          r.power_budget_w ? (
+                            t("racks.power_of", { now: kw(s.power_w), budget: kw(r.power_budget_w) })
+                          ) : (
+                            t("racks.kw", { now: kw(s.power_w) })
+                          )
+                        ) : (
+                          <span className="text-ink-3">-</span>
+                        )}
+                      </td>
+                      <td className={`num hidden sm:table-cell ${tone === "bad" ? "text-bad" : tone === "warn" ? "text-warn" : ""}`}>
+                        {s?.inlet_max_c != null ? `${Math.round(s.inlet_max_c)} °C` : <span className="text-ink-3">-</span>}
+                      </td>
+                      <td className="num hidden md:table-cell">{count(s?.drift ?? 0, "text-warn")}</td>
+                      <td className="num hidden md:table-cell">{count(s?.failing ?? 0, "text-bad")}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {all && rows.length === 0 && (
+              <Empty
+                title={filtered ? t("racks.none_match") : t("racks.none")}
+                action={
+                  filtered ? (
+                    <button className="btn" onClick={clear}>
+                      {t("devices.clear_filters")}
+                    </button>
+                  ) : (
+                    <Link to="/plan" className="btn">
+                      {t("racks.to_plan")}
+                    </Link>
+                  )
+                }
+              />
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

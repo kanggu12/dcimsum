@@ -132,7 +132,7 @@ func TestKnockNothing(t *testing.T) {
 	// As an operator would make it: not confirmed yet.
 	var id int64
 	e.write(func(tx *sql.Tx) (err error) {
-		in := model.DeviceInput{Name: "new", Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bay: "full",
+		in := model.DeviceInput{Name: "new", Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bays: 1, Bay: 1, PDUPhases: 1,
 			HostIP: ptr("192.0.2.9"), SSHPort: 22, BMCProtocol: "none", BMCTLS: "pin", CollectEnabled: true, Tags: model.Tags{}}
 		id, err = e.s.CreateDevice(e.ctx, tx, &in, false)
 		return err

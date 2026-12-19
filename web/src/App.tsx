@@ -28,6 +28,7 @@ import { LeaveBlocker } from "./components/Leave";
 // going back to it, and a tab left open through an upgrade of the server has them all.
 type Mine = { me: S["Me"] };
 const Plan = later<Mine>(() => import("./pages/Plan"));
+const Racks = later<Mine>(() => import("./pages/Racks"));
 const RackPage = later<Mine>(() => import("./pages/Rack"));
 const DevicePage = later<Mine>(() => import("./pages/Device"));
 const Cables = later<Mine>(() => import("./pages/Cables"));
@@ -63,7 +64,9 @@ const pages: Record<string, LaterPage<Mine>> = {
 // loadPage asks for the code of the page at an address, beside the questions the app starts with
 // (who is signed in), not after their answers.
 export function loadPage(path: string) {
-  void pages[path.split("/")[1] ?? ""]?.load().catch(() => {});
+  // A rack and the list of racks are two pages under one name.
+  const page = path === "/racks" ? Racks : pages[path.split("/")[1] ?? ""];
+  void page?.load().catch(() => {});
 }
 
 export function App() {
@@ -184,6 +187,7 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/" element={<Overview me={me} />} />
               <Route path="/plan" element={<Plan me={me} />} />
               <Route path="/plan/:room" element={<Plan me={me} />} />
+              <Route path="/racks" element={<Racks me={me} />} />
               <Route path="/racks/:id" element={<RackPage me={me} />} />
               <Route path="/devices" element={<Devices me={me} />} />
               <Route path="/devices/:id" element={<DevicePage me={me} />} />

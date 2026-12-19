@@ -24,7 +24,7 @@ func TestLoad(t *testing.T) {
 	err = st.Write(ctx, func(tx *sql.Tx) error {
 		for _, d := range machines {
 			in := d.DeviceInput
-			in.Status, in.CollectEnabled, in.HeightU, in.Face, in.Bay, in.SSHPort, in.BMCProtocol, in.BMCTLS = "active", true, 1, "front", "full", 22, "auto", "pin"
+			in.Status, in.CollectEnabled, in.HeightU, in.Face, in.Bays, in.Bay, in.PDUPhases, in.SSHPort, in.BMCProtocol, in.BMCTLS = "active", true, 1, "front", 1, 1, 1, 22, "auto", "pin"
 			if _, err := st.CreateDevice(ctx, tx, &in, false); err != nil {
 				return err
 			}

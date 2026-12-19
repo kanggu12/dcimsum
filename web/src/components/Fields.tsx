@@ -278,9 +278,9 @@ export function TagInput({ id, value, onChange, placeholder }: { id?: string; va
 }
 
 // Segmented picks one of a few, all visible: the chosen one has the underline.
-export function Segmented<V extends string>({ value, options, onChange }: { value: V; options: Option<V>[]; onChange: (v: V) => void }) {
+export function Segmented<V extends string>({ value, options, onChange, label }: { value: V; options: Option<V>[]; onChange: (v: V) => void; label?: string }) {
   return (
-    <div className="inline-flex items-center gap-3" role="radiogroup">
+    <div className="inline-flex items-center gap-3" role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <button
           key={o.value}

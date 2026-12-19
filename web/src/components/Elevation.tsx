@@ -1,17 +1,56 @@
 // A rack face drawn as it stands: the unit scale (unit 1 at the bottom), the devices as plates
-// as tall as they are, half-width devices in their half, the far end of full-depth devices seen
-// from the other face, free units hatched, and overlaps outlined in red. Big on the rack's page,
-// where a plate can be dragged to another unit and a free unit opens the form to add a device
-// there; small and still in the plan's side panel. On a phone the long runs of free units fold.
+// as tall and as wide as they are, the far end of full-depth devices seen from the other face,
+// free units hatched, and overlaps outlined in red. Big on the rack's page, where a plate is
+// dragged or moved with the arrow keys to other units or another bay, and free units are pressed
+// or swept over to add a device there; small and still in the plan's side panel; and in between in
+// the sheets that give devices a place, where they are drawn as they would stand. On a phone the
+// long runs of free units fold.
 import { ChevronsUpDown } from "lucide-react";
-import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { S } from "../api/client";
 import { useT } from "../i18n";
-import { plateRect, type Face, type Plate, type RackFit } from "../lib/rackfit";
-import { PowerDot, StatusDot } from "./Bits";
+import { plateOf, plateRect, type Face, type Mount, type Opening, type Plate, type RackFit } from "../lib/rackfit";
+import { condition, type Said } from "../lib/rackview";
+import { PowerDot } from "./Bits";
+import { KindIcon } from "./KindIcon";
 
-// grab is which unit of the plate the pointer holds, counted down from its top unit.
-type Drag = { id: number; startY: number; grab: number; du: number; moved: boolean };
+// Spot is a free place someone chose: its lowest unit, how many units, its face, and its bay when
+// it is beside other devices.
+export type Spot = { position_u: number; height_u: number; face: Face; bays: number; bay: number };
+
+// Moving is a move under way: where the devices on the move would stand, what is in their way,
+// and whether it was sent and the server has yet to answer.
+export type Moving = { at: Map<number, Mount>; bad: Set<number>; sent?: boolean };
+
+// Grip is what the page does with a plate that is held: how many units it has come, and the bay
+// under the pointer for a device that has one.
+export type Grip = {
+  move: (d: S["Device"], du: number, bay?: number) => void;
+  // step is a move by the keys, on from where the last one came to.
+  step: (d: S["Device"], du: number, dbay: number) => void;
+  drop: () => void;
+  cancel: () => void;
+};
+
+// A finger has to rest this long on a plate to pick it up, and a wobble of this many pixels is
+// not yet a move (a finger's is larger than a mouse's).
+const HOLD = 350;
+const WOBBLE = { touch: 10, mouse: 4 };
+
+// Held is the press under way: on a plate, or on a free unit being swept over.
+type Held = {
+  plate?: Plate;
+  spot?: Spot;
+  x: number;
+  y: number;
+  touch: boolean;
+  // grab is which unit of the plate the pointer holds, counted down from its top unit.
+  grab: number;
+  // up is whether it was picked up: at once by a mouse, after a rest by a finger.
+  up: boolean;
+  moved: boolean;
+  timer?: number;
+};
 
 export function Elevation({
   height,
@@ -22,10 +61,18 @@ export function Elevation({
   compact = false,
   scale = "left",
   fold = false,
-  pending,
+  say,
+  strip,
+  picked,
+  dim,
+  hot,
+  moving,
+  ghosts,
   onPick,
+  onToggle,
   onAdd,
-  onMove,
+  addWords,
+  grip,
 }: {
   height: number;
   fit: RackFit;
@@ -33,27 +80,52 @@ export function Elevation({
   face: Face;
   // uh is the height of one unit in pixels.
   uh: number;
-  // compact is the small drawing: names only where they fit, nothing to press.
+  // compact is the small drawing: names only where they fit, its plates nothing to press.
   compact?: boolean;
   scale?: "left" | "right" | "none";
   // fold draws each run of three or more units free on both faces as one row that says so, and
   // opens when pressed: on a phone a rack's first screen was 21 empty units.
   fold?: boolean;
-  // pending is a device being moved, drawn where it is going until the server answers.
-  pending?: { id: number; position: number } | null;
+  // say is what the view puts on a plate beside the name, and strip the colour of its edge.
+  say?: (d: S["Device"]) => Said;
+  strip?: (d: S["Device"]) => string | undefined;
+  picked?: Set<number>;
+  // dim is the plates that step back, when something was looked for and they are not it.
+  dim?: (d: S["Device"]) => boolean;
+  // hot is the device pointed at in the list beside.
+  hot?: number | null;
+  moving?: Moving | null;
+  // ghosts are devices drawn where they would stand, for the sheets that give them a place.
+  ghosts?: (Mount & { name: string })[];
   onPick?: (d: S["Device"]) => void;
-  onAdd?: (u: number, face: Face) => void;
-  onMove?: (d: S["Device"], position: number) => void;
+  // onToggle picks a plate along with others: a click with Ctrl, Shift or Command, or a long press.
+  onToggle?: (d: S["Device"]) => void;
+  onAdd?: (spot: Spot) => void;
+  // addWords is what a free place says it does.
+  addWords?: string;
+  grip?: Grip;
 }) {
   const { t } = useT();
-  const [drag, setDrag] = useState<Drag | null>(null);
-  const [hover, setHover] = useState<number | null>(null);
-  const dragRef = useRef<Drag | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
+  const [lifted, setLifted] = useState<number | null>(null);
+  const [sweep, setSweep] = useState<{ from: number; to: number } | null>(null);
+  const held = useRef<Held | null>(null);
   // The units, for where the pointer is in them.
   const rails = useRef<HTMLDivElement>(null);
+  // How wide the units are drawn, in pixels: what a plate has room for goes by it.
+  const [across, setAcross] = useState(320);
+  useLayoutEffect(() => {
+    const el = rails.current;
+    if (!el) return;
+    const see = new ResizeObserver(() => setAcross(el.clientWidth));
+    setAcross(el.clientWidth);
+    see.observe(el);
+    return () => see.disconnect();
+  }, []);
   const [opened, setOpened] = useState<Set<number>>(new Set());
   const plates = fit[face];
   const free = fit.free[face];
+  const live = !compact && !!onPick;
   // The folded runs, top unit first. Free on both faces, so that a front and a rear drawn side
   // by side fold the same units and stay level.
   const runs = useMemo(() => {
@@ -92,53 +164,140 @@ export function Elevation({
     for (let u = height; u >= 1; u--) if (y < rows.y[u]! + uh) return u;
     return -Math.floor((y - rows.h) / uh);
   };
+  const box = () => rails.current?.getBoundingClientRect() ?? new DOMRect();
   // pointerY is where the pointer is, from the top of the units.
-  const pointerY = (e: ReactPointerEvent) => e.clientY - (rails.current?.getBoundingClientRect().top ?? 0);
+  const pointerY = (e: ReactPointerEvent) => e.clientY - box().top;
+  // bayAt is the bay under the pointer of a device's split, counted from the left of the front.
+  const bayAt = (e: ReactPointerEvent, bays: number) => {
+    const b = box();
+    const n = Math.min(bays, Math.max(1, Math.floor(((e.clientX - b.left) / Math.max(1, b.width)) * bays) + 1));
+    return face === "rear" ? bays + 1 - n : n;
+  };
   const h = rows.h;
   // Unit numbers on every unit when there is room, else every fifth.
   const every = uh >= 13 ? 1 : 5;
 
-  const down = (e: ReactPointerEvent, p: Plate) => {
-    if (compact || e.button !== 0) return;
-    // A plate's own units are never folded, so the row under the pointer is one of them.
-    const grab = Math.max(0, Math.min(p.top - p.bottom, p.top - unitAt(pointerY(e))));
-    const d: Drag = { id: p.id, startY: e.clientY, grab, du: 0, moved: false };
-    dragRef.current = d;
-    setDrag(d);
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  // A folded run that devices on the move would cover opens, so that what they land on is drawn
+  // as units: a plate drawn over a folded row hid the row and said nothing of the units under it.
+  // The rows above an opened run stay where they are, so the pointer stays on the unit it was over.
+  useEffect(() => {
+    if (!runs.length || (!moving && !ghosts?.length)) return;
+    const placed = [...(moving?.at.values() ?? []), ...(ghosts ?? [])].filter((m) => m.position_u != null);
+    const opening = runs.filter((r) => placed.some((m) => r.bottom <= m.position_u! + m.height_u - 1 && r.top >= m.position_u!));
+    if (opening.length) setOpened((o) => new Set([...o, ...opening.map((r) => r.bottom)]));
+  }, [moving, ghosts, runs]);
+
+  // While something is held by a finger the page must not scroll with it. React's own touch
+  // handlers cannot stop that, as the browser is told they never will.
+  useEffect(() => {
+    const el = rails.current;
+    if (!el || (!grip && !onAdd)) return;
+    const stop = (e: TouchEvent) => {
+      if (held.current?.up) e.preventDefault();
+    };
+    el.addEventListener("touchmove", stop, { passive: false });
+    return () => el.removeEventListener("touchmove", stop);
+  }, [grip, onAdd]);
+  // A press that the drawing goes away under ends with it.
+  useEffect(() => () => window.clearTimeout(held.current?.timer), []);
+
+  const letGo = () => {
+    window.clearTimeout(held.current?.timer);
+    held.current = null;
+    setLifted(null);
+    setSweep(null);
   };
-  const move = (e: ReactPointerEvent, p: Plate) => {
-    const d = dragRef.current;
-    if (!d || d.id !== p.id || !onMove || !p.mounted) return;
-    const dy = e.clientY - d.startY;
-    // A few pixels of wobble on a click is not a move.
-    const moved = d.moved || Math.abs(dy) > 4;
+  const press = (e: ReactPointerEvent, what: { plate?: Plate; spot?: Spot }) => {
+    if (e.button !== 0 || held.current) return;
+    const touch = e.pointerType === "touch";
+    const p = what.plate;
+    // A plate's own units are never folded, so the row under the pointer is one of them.
+    const grab = p ? Math.max(0, Math.min(p.top - p.bottom, p.top - unitAt(pointerY(e)))) : 0;
+    const now: Held = { ...what, x: e.clientX, y: e.clientY, touch, grab, up: !touch, moved: false };
+    held.current = now;
+    const el = e.currentTarget as HTMLElement;
+    if (touch) {
+      // A finger that rests picks the plate up, or starts a sweep; one that moves on first
+      // scrolls the page, as anywhere else.
+      now.timer = window.setTimeout(() => {
+        if (held.current !== now) return;
+        now.up = true;
+        setLifted(p?.id ?? null);
+        if (now.spot) setSweep({ from: now.spot.position_u, to: now.spot.position_u });
+        // A short buzz where the phone has one: the finger covers what it picked up.
+        navigator.vibrate?.(12);
+      }, HOLD);
+    }
+    el.setPointerCapture(e.pointerId);
+  };
+  const drag = (e: ReactPointerEvent) => {
+    const now = held.current;
+    if (!now) return;
+    const far = Math.hypot(e.clientX - now.x, e.clientY - now.y) > (now.touch ? WOBBLE.touch : WOBBLE.mouse);
+    if (!now.up) {
+      if (far) letGo();
+      return;
+    }
+    if (!now.moved && !far) return;
+    now.moved = true;
+    if (now.spot) {
+      // Over free units, from the one pressed as far as they are free without a break.
+      const from = now.spot.position_u;
+      const want = Math.min(height, Math.max(1, unitAt(pointerY(e))));
+      let to = from;
+      while (to !== want && free.has(to + Math.sign(want - to)) && !folded(to + Math.sign(want - to))) to += Math.sign(want - to);
+      setSweep({ from, to });
+      return;
+    }
+    const p = now.plate!;
+    const d = devices.get(p.id);
+    if (!d || !grip || !p.mounted || d.position_u == null) return;
     // The unit under the pointer, read off the rows as they are drawn, and the plate held by the
     // same unit as when it was picked up. Counting pixels as units moved the plate half as far as
     // the pointer once a folded run (one row for many units) was between them, and dropped it
     // where it had not been drawn.
-    let du = unitAt(pointerY(e)) + d.grab - p.top;
-    du = Math.max(1 - p.bottom, Math.min(height - p.top, du));
-    // A folded run the plate would cover opens, so that what it lands on is drawn as units: the
-    // plate drawn over a folded row hid the row and said nothing of the units under it. The rows
-    // above an opened run stay where they are, so the pointer stays on the unit it was over.
-    const opening = runs.filter((r) => r.bottom <= p.top + du && r.top >= p.bottom + du);
-    if (moved && opening.length) setOpened((o) => new Set([...o, ...opening.map((r) => r.bottom)]));
-    if (du !== d.du || moved !== d.moved) {
-      const next = { ...d, du, moved };
-      dragRef.current = next;
-      setDrag(next);
-    }
+    grip.move(d, unitAt(pointerY(e)) + now.grab - p.top, d.bays > 1 ? bayAt(e, d.bays) : undefined);
   };
-  const up = (p: Plate) => {
-    const d = dragRef.current;
-    dragRef.current = null;
-    setDrag(null);
-    if (!d || d.id !== p.id) return;
-    const dev = devices.get(p.id);
-    if (!dev) return;
-    if (d.moved && d.du !== 0 && onMove && p.mounted && dev.position_u != null) onMove(dev, dev.position_u + d.du);
-    else if (!d.moved) onPick?.(dev);
+  const release = (e: ReactPointerEvent) => {
+    const now = held.current;
+    const swept = sweep;
+    letGo();
+    if (!now) return;
+    if (now.spot) {
+      const [a, b] = swept ? [swept.from, swept.to] : [now.spot.position_u, now.spot.position_u];
+      onAdd?.(swept ? { ...now.spot, position_u: Math.min(a, b), height_u: Math.abs(a - b) + 1 } : now.spot);
+      return;
+    }
+    const d = devices.get(now.plate!.id);
+    if (!d) return;
+    if (now.moved) return now.plate!.mounted ? grip?.drop() : undefined;
+    // A long press that went nowhere picks the device, as a click with a modifier does.
+    if (onToggle && ((now.touch && now.up) || e.ctrlKey || e.metaKey || e.shiftKey)) return onToggle(d);
+    onPick?.(d);
+  };
+  const lose = () => {
+    if (held.current?.moved && held.current.plate) grip?.cancel();
+    letGo();
+  };
+
+  // The keys on a plate: the arrows move it, Enter and Space put it down there or, with nothing
+  // on the move, open it.
+  const keys = (e: ReactKeyboardEvent, d: S["Device"], p: Plate) => {
+    const on = moving?.at.has(d.id) && !moving.sent;
+    const step = { ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowRight: [0, 1], ArrowLeft: [0, -1] }[e.key];
+    if (step) {
+      if (!grip || !p.mounted || d.position_u == null) return;
+      e.preventDefault();
+      // Left and right are the reader's; from behind, the bays run the other way.
+      grip.step(d, step[0]!, d.bays > 1 ? step[1]! * (face === "rear" ? -1 : 1) : 0);
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      if (on) grip?.drop();
+      else onPick?.(d);
+    } else if (e.key === "Escape" && on) {
+      e.stopPropagation();
+      grip?.cancel();
+    }
   };
 
   const scaleCol = scale !== "none" && (
@@ -157,10 +316,42 @@ export function Elevation({
     </div>
   );
 
+  // The free places: whole units, top first as the rack reads, and the bays beside devices.
+  const places: { key: string; spot: Spot; top: number; left: number; width: number; rows: number }[] = [];
+  if (onAdd) {
+    for (let u = height; u >= 1; u--) {
+      if (!free.has(u) || folded(u)) continue;
+      places.push({ key: `u${u}`, spot: { position_u: u, height_u: 1, face, bays: 1, bay: 1 }, top: yOf(u), left: 0, width: 1, rows: 1 });
+    }
+    for (const o of fit.openings[face]) {
+      places.push({ key: openKey(o), spot: { position_u: o.bottom, height_u: o.height, face, bays: o.bays, bay: o.bay }, top: yOf(o.bottom + o.height - 1), left: o.x, width: o.w, rows: o.height });
+    }
+  }
+  // One of them is in the way of Tab; the arrows go on to the others. Each was a stop of its own
+  // before, some forty between the front's first plate and its last.
+  const entry = places.some((p) => p.key === hover) ? hover : places[0]?.key;
+  const walk = (e: ReactKeyboardEvent<HTMLButtonElement>, i: number) => {
+    const to = places[i + (e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0)];
+    if (!to || to === places[i]) return;
+    e.preventDefault();
+    setHover(to.key);
+    rails.current?.querySelector<HTMLElement>(`[data-place="${to.key}"]`)?.focus();
+  };
+  const words = addWords ?? t("rack.add_here");
+
+  // A plate at where it stands, or where it is on its way to.
+  const drawn = plates.map((p) => {
+    const m = moving?.at.get(p.id);
+    const to = m && p.mounted ? plateOf(m, face, height) : null;
+    // The far end goes along with a device moved on the other face.
+    const far = m && !p.mounted ? plateOf(m, face, height) : null;
+    return { p: to ?? far ?? p, from: p, onMove: !!m };
+  });
+
   // data-drawing: the rack drawn to scale; each device stands where its units put it, so the
   // layout checks (test/ui) leave the drawing out.
   return (
-    <div data-drawing className="flex items-start">
+    <div data-drawing className="flex items-start select-none">
       {scale === "left" && scaleCol}
       <div
         className="cabinet relative min-w-0 flex-1 rounded-xs border border-black/60"
@@ -195,113 +386,214 @@ export function Elevation({
               <ChevronsUpDown size={12} />
             </button>
           ))}
-          {onAdd &&
-            !compact &&
-            [...free].filter((u) => !folded(u)).map((u) => (
+          {places.map(({ key, spot, top, left, width, rows: n }, i) => {
+            const bay = spot.bays > 1;
+            const name = bay ? t("rack.add_bay", { u: spot.position_u, n: spot.bay, of: spot.bays }) : t("rack.add_at", { u: spot.position_u });
+            return (
               <button
-                key={`free-${u}`}
+                key={key}
                 type="button"
-                className={`absolute inset-x-0 flex items-center gap-2 px-2 text-left text-xs transition-colors duration-100 ${hover === u ? "bg-[var(--accent-soft)] text-accent" : "text-transparent"}`}
-                style={{ top: yOf(u), height: uh }}
-                onPointerEnter={() => setHover(u)}
-                onFocus={() => setHover(u)}
+                data-place={key}
+                tabIndex={key === entry ? 0 : -1}
+                className={`absolute flex items-center gap-2 overflow-hidden text-left whitespace-nowrap transition-colors duration-100 ${compact ? "px-1 text-[11px]" : "px-2 text-xs"} ${hover === key && !sweep ? "bg-[var(--accent-soft)] text-accent" : "text-transparent"}`}
+                // A bay is as wide as a plate there would be, a hairline from its neighbours.
+                style={{ top: bay ? top + 1 : top, height: n * uh - (bay ? 1 : 0), left: `${left * 100}%`, width: `${width * 100}%`, touchAction: "manipulation" }}
+                onPointerEnter={() => setHover(key)}
+                onFocus={() => setHover(key)}
                 onBlur={() => setHover(null)}
-                onClick={() => onAdd(u, face)}
-                aria-label={t("rack.add_at", { u })}
+                onPointerDown={(e) => press(e, { spot })}
+                onPointerMove={drag}
+                onPointerUp={release}
+                onPointerCancel={lose}
+                onContextMenu={(e) => held.current?.touch && e.preventDefault()}
+                // From the keyboard or a screen reader; a pointer's press was answered as it ended.
+                onClick={(e) => e.detail === 0 && onAdd?.(spot)}
+                onKeyDown={(e) => walk(e, i)}
+                aria-label={addWords ? `${addWords}: U${spot.position_u}` : name}
+                title={bay ? name : undefined}
               >
-                <span className="mono">+ U{u}</span>
-                <span>{t("rack.add_here")}</span>
+                <span className="mono">{bay ? `+ ${spot.bay}/${spot.bays}` : `+ U${spot.position_u}`}</span>
+                {!bay && <span>{words}</span>}
               </button>
-            ))}
-          {plates.map((p) => {
+            );
+          })}
+          {sweep && (
+            <div
+              className="pointer-events-none absolute inset-x-0 z-[2] flex items-center justify-center border-[1.5px] border-[var(--accent)] bg-[var(--accent-soft)] text-xs text-accent"
+              style={{ top: yOf(Math.max(sweep.from, sweep.to)), height: (Math.abs(sweep.from - sweep.to) + 1) * uh }}
+            >
+              <span className="mono">
+                U{Math.min(sweep.from, sweep.to)}
+                {sweep.from !== sweep.to && `-${Math.max(sweep.from, sweep.to)}`}, {Math.abs(sweep.from - sweep.to) + 1}U
+              </span>
+            </div>
+          )}
+          {drawn.map(({ p, from, onMove }) => {
             const d = devices.get(p.id);
             if (!d) return null;
             const r = plateRect(p, height, uh, 100);
-            const moving = drag?.id === p.id && drag.moved && p.mounted;
-            const shift = moving ? drag!.du : pending?.id === p.id ? pending.position - (d.position_u ?? 0) : 0;
-            const top = yOf(p.top + shift);
+            const top = yOf(p.top);
+            const bad = moving?.bad.has(p.id);
             const tall = r.h >= uh * 2;
             const named = !compact || r.h >= 11;
-            const tone = p.overlap || p.above ? "border-[var(--bad-dot)] border-[1.5px]" : p.mounted ? "border-line-2" : "border-dashed border-line-2";
+            const behind = !from.mounted;
+            const can = !!grip && !behind && d.position_u != null;
+            const value = !behind ? say?.(d) : undefined;
+            // What there is room for beside the name: the unit's number and the power light on any
+            // plate but the nodes of a chassis, which have the light on their second line; the
+            // kind's picture on one at least half as wide as the rack.
+            const px = p.w * across;
+            const thin = px < 100;
+            const wide = px >= 140;
+            // A measure beside the name: on a node of a chassis it goes under the name, or on one
+            // of a single unit takes the place of the unit's number, which the scale says too.
+            const aside = !!value?.text && !!value.measure && (wide || !tall);
+            const colour = strip?.(d);
+            const tone = bad || p.overlap || p.above ? "border-[var(--bad-dot)] border-[1.5px]" : behind ? "border-dashed border-line-2" : "border-line-2";
+            const marked = onMove || picked?.has(p.id) || hot === p.id || lifted === p.id;
             return (
               <div
-                key={`${p.id}-${p.mounted}`}
-                role={compact ? undefined : "button"}
-                tabIndex={compact ? undefined : 0}
+                key={`${p.id}-${from.mounted}`}
+                role={live ? "button" : undefined}
+                tabIndex={live ? 0 : undefined}
+                aria-pressed={live && picked?.size ? picked.has(p.id) : undefined}
                 title={
                   p.overlap
                     ? t("rack.overlap_with", { name: d.name })
                     : p.above
                       ? t("rack.above", { name: d.name })
-                      : p.mounted
+                      : !behind
                         ? d.name
                         : t("rack.from_behind", { name: d.name })
                 }
-                className={`absolute flex overflow-hidden rounded-[1px] border ${tone} ${
-                  p.mounted ? "face" : "bg-[color-mix(in_oklab,var(--panel)_55%,transparent)]"
-                } ${compact ? "" : "cursor-grab hover:border-[color-mix(in_oklab,var(--line-2),var(--ink)_30%)] focus-visible:outline-2"} ${
-                  moving ? "z-10 cursor-grabbing outline-2 outline-[var(--accent)]" : ""
-                } ${pending?.id === p.id ? "opacity-70" : ""}`}
+                className={`absolute flex overflow-hidden rounded-[1px] border ${tone} ${behind ? "bg-[color-mix(in_oklab,var(--panel)_55%,transparent)]" : "face"} ${
+                  live ? `${can ? "cursor-grab" : "cursor-pointer"} hover:border-[color-mix(in_oklab,var(--line-2),var(--ink)_30%)] focus-visible:outline-2` : ""
+                } ${marked ? "outline-2 outline-[var(--accent)]" : ""} ${
+                  // What is in the way lies over what comes: a plate of the same size hid it, and
+                  // with it which device it is. The one that comes keeps its outline round it.
+                  bad ? "z-[11]" : onMove || lifted === p.id ? "z-10 cursor-grabbing" : marked ? "z-[3]" : ""
+                } ${onMove && moving?.sent ? "opacity-70" : dim?.(d) ? "opacity-25" : ""}`}
                 style={{
                   left: `${r.x}%`,
                   width: `${r.w}%`,
                   top: top + 1,
                   height: r.h - 1,
-                  // Half-hidden: the far end of a device is behind the one mounted on this face.
+                  // In the way: red as well as outlined, to be seen past the plate that comes.
+                  ...(bad ? { backgroundColor: "color-mix(in oklab, var(--bad-dot) 34%, var(--face))" } : {}),
+                  touchAction: live ? "manipulation" : undefined,
                 }}
-                onPointerDown={(e) => down(e, p)}
-                onPointerMove={(e) => move(e, p)}
-                onPointerUp={() => up(p)}
-                onPointerCancel={() => (dragRef.current = null, setDrag(null))}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !compact) onPick?.(d);
-                }}
+                onPointerDown={live ? (e) => press(e, { plate: from }) : undefined}
+                onPointerMove={live ? drag : undefined}
+                onPointerUp={live ? release : undefined}
+                onPointerCancel={live ? lose : undefined}
+                // A long press is ours; a phone's own menu over it would take the finger away.
+                onContextMenu={live ? (e) => held.current?.touch && e.preventDefault() : undefined}
+                onKeyDown={live ? (e) => keys(e, d, from) : undefined}
+                // Left with the keyboard, a move that was not put down is not made.
+                onBlur={onMove && !moving?.sent ? () => !held.current && grip?.cancel() : undefined}
               >
+                {/* What the device is for, as a strip down its edge; and for the power view, how
+                    much of the largest it draws. */}
+                {value?.share != null && !bad && (
+                  <span className="absolute inset-y-0 left-0 bg-[color-mix(in_oklab,var(--data)_30%,transparent)]" style={{ width: `${value.share * 100}%` }} aria-hidden="true" />
+                )}
+                {colour && !behind && <span className={`absolute inset-y-0 left-0 ${compact ? "w-[2px]" : "w-[3px]"}`} style={{ background: colour }} aria-hidden="true" />}
                 {named && (
-                  <div className={`flex min-w-0 flex-1 gap-2 ${compact ? "items-center px-1" : "px-2"} ${tall && !compact ? "items-start pt-[3px]" : "items-center"}`}>
-                    {p.mounted && !compact && (
-                      <span className="flex h-4 flex-none items-center">
-                        <StatusDot status={d.status} />
-                      </span>
-                    )}
-                    {compact && p.mounted && <span className={`dot led-${d.status} !h-[6px] !w-[6px]`} />}
-                    {/* Seen from behind there is no light, but the name keeps the light's place: it
-                        stood against the dashed edge, 14 px left of the names on the front. */}
-                    {compact && !p.mounted && <span className="w-[6px] flex-none" aria-hidden="true" />}
-                    <div className="min-w-0 flex-1">
-                      <div className={`truncate ${compact ? "text-[11px] leading-[14px]" : "leading-4 font-medium"} ${p.mounted ? "" : "text-ink-3"}`}>{d.name}</div>
-                      {tall && !compact && r.h >= uh * 2 && p.mounted && (
-                        <div className="truncate text-xs leading-4 text-ink-3">{d.observed.model || d.recorded_model}</div>
+                  <div className={`relative flex min-w-0 flex-1 flex-col ${compact ? "px-1" : thin ? "px-1.5" : "px-2.5"} ${tall && !compact ? "pt-[3px]" : "justify-center"}`}>
+                    <div className={`flex min-w-0 items-center ${thin && !compact ? "gap-1.5" : "gap-2"}`}>
+                      {!behind && !compact && (
+                        <span className="flex h-4 flex-none items-center gap-2">
+                          <Light d={d} />
+                          {wide && <KindIcon kind={d.kind} className="text-ink-3" />}
+                        </span>
+                      )}
+                      {compact && !behind && <span className={`dot ${condition(d).light} !h-[6px] !w-[6px]`} />}
+                      {/* Seen from behind there is no light, but the name keeps the light's place: it
+                          stood against the dashed edge, 14 px left of the names on the front. */}
+                      {compact && behind && <span className="w-[6px] flex-none" aria-hidden="true" />}
+                      <div className={`flex min-w-0 flex-1 items-baseline gap-2 ${compact ? "text-[11px] leading-[14px]" : "leading-4 font-medium"} ${behind ? "text-ink-3" : ""}`}>
+                        <span className="min-w-0 truncate">{d.name}</span>
+                        {/* A device of one unit has its words beside the name, a taller one under it. */}
+                        {!compact && !tall && wide && value?.text && !value.measure && <span className="min-w-0 flex-[0_100_auto] truncate text-xs font-normal text-ink-3">{value.text}</span>}
+                      </div>
+                      {!behind && !compact && !thin && (
+                        <span className="flex h-4 flex-none items-center gap-2">
+                          {/* A measure stands at the right, so that a rack reads as a column of them. */}
+                          {aside && <span className={`text-xs ${toneOf(value)}`}>{value!.text}</span>}
+                          {(wide || !aside) && (
+                            <>
+                              <PowerDot state={d.observed.power_state} />
+                              <span className={`mono text-right text-[11px] text-ink-3 ${wide ? "w-6" : ""}`}>U{(onMove && moving?.at.get(p.id)?.position_u) || d.position_u}</span>
+                            </>
+                          )}
+                        </span>
                       )}
                     </div>
-                    {p.mounted && !compact && r.w > 40 && (
-                      <span className="flex h-4 flex-none items-center gap-2">
-                        <PowerDot state={d.observed.power_state} />
-                        <span className="mono w-8 text-right text-[11px] text-ink-3">U{d.position_u}</span>
-                      </span>
+                    {/* Under the name; on a node of a chassis from the plate's edge, as wide as it
+                        is: behind the light a model of nine letters was cut to three. */}
+                    {tall && !compact && !behind && (thin || (value?.text && !aside)) && (
+                      <div className={`flex min-w-0 items-center gap-2 ${wide ? "pl-[38px]" : ""}`}>
+                        <span className={`min-w-0 flex-1 truncate text-xs leading-4 ${toneOf(value)}`}>{value?.text}</span>
+                        {thin && <PowerDot state={d.observed.power_state} />}
+                      </div>
                     )}
                   </div>
                 )}
               </div>
             );
           })}
-          {drag?.moved &&
-            (() => {
-              const p = plates.find((x) => x.id === drag.id && x.mounted);
-              const d = p && devices.get(p.id);
-              if (!p || !d) return null;
+          {/* Where the one that is held would come to stand, beside it as it goes. */}
+          {moving &&
+            !moving.sent &&
+            [...moving.at.values()].slice(0, 1).map((m) => {
+              const p = m.face === face ? plateOf(m, face, height) : null;
+              if (!p) return null;
               return (
                 <div
-                  className="mono pointer-events-none absolute right-1 z-20 rounded-xs bg-[var(--ink)] px-1.5 text-[11px] leading-5 text-[var(--panel)]"
-                  style={{ top: yOf(p.top + drag.du) + 2 }}
+                  key="badge"
+                  className={`mono pointer-events-none absolute right-1 z-20 rounded-xs px-1.5 text-[11px] leading-5 ${moving.bad.size ? "bg-[var(--bad-dot)] text-white" : "bg-[var(--ink)] text-[var(--panel)]"}`}
+                  style={{ top: yOf(p.top) + 2 }}
                 >
-                  U{(d.position_u ?? 0) + drag.du}
+                  {/* Under what is in the way its own name is not seen. */}
+                  {moving.bad.size > 0 && `${devices.get(m.id)?.name} `}U{m.position_u}
+                  {(m.bays ?? 1) > 1 && ` ${m.bay}/${m.bays}`}
                 </div>
               );
-            })()}
+            })}
+          {ghosts?.map((g) => {
+            const p = plateOf(g, face, height);
+            if (!p) return null;
+            return (
+              <div
+                key={`ghost-${g.id}`}
+                className={`pointer-events-none absolute z-10 flex items-center overflow-hidden rounded-[1px] border-[1.5px] px-1 ${moving?.bad.size || p.above ? "border-[var(--bad-dot)]" : "border-[var(--accent)]"} ${p.mounted ? "" : "border-dashed"}`}
+                style={{
+                  left: `${p.x * 100}%`,
+                  width: `${p.w * 100}%`,
+                  top: yOf(p.top) + 1,
+                  height: (p.top - p.bottom + 1) * uh - 1,
+                  backgroundColor: "color-mix(in oklab, var(--accent) 22%, var(--face))",
+                }}
+              >
+                {p.mounted && uh >= 11 && <span className="truncate text-[11px] leading-[14px] text-ink">{g.name}</span>}
+              </div>
+            );
+          })}
         </div>
       </div>
       {scale === "right" && scaleCol}
     </div>
   );
+}
+
+const openKey = (o: Opening) => `b${o.bottom}-${o.bays}-${o.bay}`;
+
+const toneOf = (s?: Said) => (s?.tone === "bad" ? "text-bad" : s?.tone === "warn" ? "text-warn" : s?.measure ? "text-ink-2" : "text-ink-3");
+
+// Light is the light of a device on its plate and in the list beside the drawing, with the words
+// for it: how the device is doing, as lib/rackview.ts decides.
+export function Light({ d }: { d: S["Device"] }) {
+  const { t } = useT();
+  const c = condition(d);
+  return <span className={`dot ${c.light}`} title={t(c.word)} role="img" aria-label={t(c.word)} />;
 }
