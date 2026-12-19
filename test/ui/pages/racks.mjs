@@ -99,7 +99,7 @@ export async function run({ page, base, width, ko, shot }) {
   // What is picked would be lost with the change of way, which is asked about.
   await page.getByRole("dialog").getByLabel("spare-z01").uncheck();
   await page.getByRole("radio", { name: L("Several at once", "여러 대") }).click();
-  await page.getByRole("dialog").getByLabel(L("First name", "첫 이름")).fill("cn-07");
+  await page.getByRole("dialog").getByLabel(L("First name", "첫 별명")).fill("cn-07");
   await shot("rack-many");
   await close();
 
