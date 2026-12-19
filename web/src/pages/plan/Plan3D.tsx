@@ -17,7 +17,7 @@ import { backToFront, inside, lens, type Block, type Point3 } from "../../lib/sc
 import { textWidth } from "../../lib/text";
 import type { Item } from "../../lib/draft";
 import { nameOf, rowsOf, wordPx } from "./Drawing";
-import { GAUGE, levels, type Look } from "./paint";
+import { GAUGE, levels, OFF_HALF, type Look } from "./paint";
 
 // Cam is where the plan is seen from: turned about the vertical by yaw, tipped from looking
 // straight down by pitch (degrees), zoomed, and moved by pan (pixels).
@@ -261,6 +261,15 @@ export function Plan3D({
       trace(p);
       c.fill();
     };
+    // light is a rack's light on a long flat piece of it, whose first two corners are one of its
+    // long sides: whole, in two halves or in dashes, as on the drawing.
+    const light = (p: Point3[], look: Look, colour: string) => {
+      const at = (a: Point3, b: Point3, share: number): Point3 => [a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share, a[2] + (b[2] - a[2]) * share];
+      const part = (from: number, to_: number) => to.poly([at(p[0]!, p[1]!, from), at(p[0]!, p[1]!, to_), at(p[3]!, p[2]!, to_), at(p[3]!, p[2]!, from)]);
+      if (look.dashes) for (const n of [0, 2, 4]) fill(part(n / 5, (n + 1) / 5), colour);
+      else fill(part(0, look.half ? 0.5 : 1), colour);
+      if (look.half) fill(part(0.5, 1), col(OFF_HALF, true));
+    };
     const stroke = (p: number[] | null, colour: string, w = 1, dash?: number[]) => {
       if (!p) return;
       c.strokeStyle = colour;
@@ -392,7 +401,7 @@ export function Plan3D({
             }
             c.stroke();
           }
-          if (mark) fill(to.poly(wall(s, f, Math.max(0, 1 - 4 / (s.h * k)), 1)), mark);
+          if (mark) light(wall(s, f, Math.max(0, 1 - 4 / (s.h * k)), 1), look!, mark);
           stroke(p, clash ? bad : edge);
         }
         if (roof) {
@@ -400,7 +409,9 @@ export function Plan3D({
           // drawing; the top is the face always in sight. Trouble outlines it, 2 px.
           fill(roof, col("var(--panel)", true));
           if (lit) fill(roof, "rgb(255 255 255 / 0.09)");
-          if (mark) fill(to.poly(strip(s, s.front, 3 / k)), mark);
+          // Its long side first: along x for a front to the north or south.
+          const top = strip(s, s.front, 3 / k);
+          if (mark) light(s.front === "y0" || s.front === "y1" ? top : [top[1]!, top[2]!, top[3]!, top[0]!], look!, mark);
           const ring = !!look?.ring && !!mark && !clash;
           stroke(roof, look?.dashed ? col("var(--ink-3)", true) : clash ? bad : ring ? mark : edge, ring ? 2 : 1, look?.dashed ? [4, 3] : undefined);
         }

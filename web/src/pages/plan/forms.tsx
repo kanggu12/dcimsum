@@ -534,6 +534,7 @@ async function placeIn(room: S["Room"], r: S["RackInput"]): Promise<{ x_mm: numb
 export function RackForm({
   me,
   rack,
+  look,
   draft,
   onDraft,
   onClose,
@@ -542,48 +543,58 @@ export function RackForm({
 }: {
   me: S["Me"];
   rack?: S["Rack"];
+  // look is that rack as it is drawn now, where the plan is being changed: the form shows what is
+  // on the screen beside it, but for its place, which is saved with the plan.
+  look?: S["Rack"];
   // draft is a rack drawn on the plan and not saved yet: what the form holds goes back to the
   // drawing (onDraft), and to the server with the rest of it.
   draft?: S["RackInput"];
   onDraft?: (r: S["RackInput"]) => void;
   onClose: () => void;
-  onSaved?: (r: S["Rack"]) => void;
+  // onSaved is given the rack as it was saved, and as the form found it.
+  onSaved?: (r: S["Rack"], found: S["RackInput"]) => void;
   onDeleted?: () => void;
 }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const from: S["RackInput"] = rack ? rackShape(rack) : draft!;
+  const stored = rack && rackShape(rack);
+  const from: S["RackInput"] = stored ? { ...stored, ...(look && { ...rackShape(look), x_mm: stored.x_mm, y_mm: stored.y_mm, rotation: stored.rotation, locked: stored.locked }) } : draft!;
   const [f, setF] = useState(from);
   const [base, setBase] = useState(rack?.version ?? 0);
   const [deleting, setDeleting] = useState(false);
   const s = useSave();
-  const keep = useKeepMine(from);
+  const keep = useKeepMine(stored ?? from);
   const { fe, stray } = useFieldError(s.err, "rack");
   const set = <K extends keyof S["RackInput"]>(k: K, v: S["RackInput"][K]) => setF((x) => ({ ...x, [k]: v }));
-  const ok = !!f.name.trim() && f.width_mm >= 100 && f.depth_mm >= 100 && f.height_u >= 1;
+  // What the server takes, said at the field: a rack that is only drawn is not sent until the plan
+  // is saved, and was then refused without a word of which value it was.
+  const limit = (k: "width_mm" | "depth_mm" | "height_u", min: number, max: number) => fe(k) ?? (f[k] < min || f[k] > max ? t("settings.error.range", { min, max: max.toLocaleString("en") }) : undefined);
+  const out = { width: limit("width_mm", 100, 3000), depth: limit("depth_mm", 100, 3000), height: limit("height_u", 1, 100) };
+  const ok = !!f.name.trim() && [f.width_mm, f.depth_mm].every((v) => v >= 100 && v <= 3000) && f.height_u >= 1 && f.height_u <= 100;
   // The rooms a stored rack can be taken to, by their sites when there are several.
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")), enabled: !!rack }).data?.items ?? [];
   const manySites = new Set(rooms.map((r) => r.site_id)).size > 1;
   // The place on the floor is not in the form: moves are saved with the plan, all at once, so
   // over a newer version the place is the stored one, as for any field not changed here.
-  const save = (from = base, v = f) =>
+  const save = (version = base, v = f) =>
     s.run(async () => {
-      const body = { ...v, name: v.name.trim() };
+      // No budget and one of 0 are the same.
+      const body = { ...v, name: v.name.trim(), power_budget_w: v.power_budget_w || null };
       if (!rack) {
         onDraft?.(body);
         return onClose();
       }
       const to = v.room_id !== rack.room_id ? rooms.find((r) => r.id === v.room_id) : undefined;
       if (to) Object.assign(body, await placeIn(to, body));
-      const out = await call(api.PUT("/racks/{id}", { params: { path: { id: rack.id } }, body, headers: ifMatch(from) }));
+      const out = await call(api.PUT("/racks/{id}", { params: { path: { id: rack.id } }, body, headers: ifMatch(version) }));
       qc.invalidateQueries({ queryKey: ["racks"] });
       qc.invalidateQueries({ queryKey: ["rack", out.id] });
       qc.invalidateQueries({ queryKey: ["rooms"] });
       // The devices in it name their room too.
       if (to) qc.invalidateQueries({ queryKey: ["devices"] });
       toast(to ? t("plan.rack.moved", { name: out.name, room: out.room_name }) : t("toast.saved"));
-      onSaved?.(out);
+      onSaved?.(out, from);
       onClose();
     });
   const statusOptions: Option<S["RackInput"]["status"]>[] = statuses.map((x) => ({ value: x, label: <Status status={x} />, text: t(`status.${x}`) }));
@@ -621,10 +632,10 @@ export function RackForm({
         onDelete={rack && can(me, "operator") ? () => setDeleting(true) : undefined}
       >
         <Field label={t("plan.rack.name")} error={fe("name")}>
-          {(id) => <input id={id} className="field mono" value={f.name} onChange={(e) => set("name", e.target.value)} aria-invalid={!!fe("name")} />}
+          {(id) => <input id={id} className="field mono" maxLength={100} value={f.name} onChange={(e) => set("name", e.target.value)} aria-invalid={!!fe("name")} />}
         </Field>
         <Field label={t("plan.rack.row")} optional error={fe("row_label")}>
-          {(id) => <input id={id} className="field mono" value={f.row_label ?? ""} onChange={(e) => set("row_label", e.target.value)} />}
+          {(id) => <input id={id} className="field mono" maxLength={100} value={f.row_label ?? ""} onChange={(e) => set("row_label", e.target.value)} />}
         </Field>
         {rack && rooms.length > 1 && (
           <Field label={t("plan.room.name")} error={fe("room_id")} className="col-span-2">
@@ -634,14 +645,14 @@ export function RackForm({
         <Field label={t("plan.rack.status")} className="col-span-2">
           {(id) => <Combo id={id} value={f.status} onChange={(v) => set("status", v)} options={statusOptions} />}
         </Field>
-        <Field label={t("plan.rack.width")} error={fe("width_mm")}>
-          {(id) => <NumberIn id={id} unit="mm" min={100} max={3000} step={10} value={f.width_mm} onChange={(v) => set("width_mm", v ?? 0)} invalid={!!fe("width_mm")} />}
+        <Field label={t("plan.rack.width")} error={out.width}>
+          {(id) => <NumberIn id={id} unit="mm" min={100} max={3000} step={10} value={f.width_mm} onChange={(v) => set("width_mm", v ?? 0)} invalid={!!out.width} />}
         </Field>
-        <Field label={t("plan.rack.depth")} error={fe("depth_mm")}>
-          {(id) => <NumberIn id={id} unit="mm" min={100} max={3000} step={10} value={f.depth_mm} onChange={(v) => set("depth_mm", v ?? 0)} invalid={!!fe("depth_mm")} />}
+        <Field label={t("plan.rack.depth")} error={out.depth}>
+          {(id) => <NumberIn id={id} unit="mm" min={100} max={3000} step={10} value={f.depth_mm} onChange={(v) => set("depth_mm", v ?? 0)} invalid={!!out.depth} />}
         </Field>
-        <Field label={t("plan.rack.height")} error={fe("height_u")}>
-          {(id) => <NumberIn id={id} unit="U" min={1} max={100} value={f.height_u} onChange={(v) => set("height_u", v ?? 0)} invalid={!!fe("height_u")} />}
+        <Field label={t("plan.rack.height")} error={out.height}>
+          {(id) => <NumberIn id={id} unit="U" min={1} max={100} value={f.height_u} onChange={(v) => set("height_u", v ?? 0)} invalid={!!out.height} />}
         </Field>
         <Field label={t("plan.rack.budget")} optional hint={t("plan.rack.budget.hint")} error={fe("power_budget_w")}>
           {(id) => <NumberIn id={id} unit="W" min={0} step={100} value={f.power_budget_w ?? null} onChange={(v) => set("power_budget_w", v)} invalid={!!fe("power_budget_w")} />}

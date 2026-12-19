@@ -273,7 +273,7 @@ export function settle(d: Draft, racks: S["Rack"][], objects: S["RoomObject"][],
 // changed, the rest is as it is stored now. Done after its own form saved it, or when a person
 // keeps their drawing over what someone else saved. With form, the rack as its form found it, what
 // the form changed is what it was made: a status drawn before came back over the one just saved.
-export function rebase(d: Draft, key: string, stored: { rack?: S["Rack"]; obj?: S["RoomObject"] }, form?: S["Rack"]): Draft {
+export function rebase(d: Draft, key: string, stored: { rack?: S["Rack"]; obj?: S["RoomObject"] }, form?: S["RackInput"]): Draft {
   const version = (stored.rack ?? stored.obj)!.version;
   const g = d.gone[key];
   if (g) return { ...d, gone: { ...d.gone, [key]: { ...g, version } } };
@@ -298,6 +298,51 @@ export function drop(d: Draft, keys: string[]): Draft {
     delete gone[k];
   }
   return { ...d, edits, gone };
+}
+
+// Stored is what is stored of a room, by its keys.
+export type Stored = ReadonlyMap<string, { rack?: S["Rack"]; obj?: S["RoomObject"] }>;
+export const keptOf = (racks: S["Rack"][], objects: S["RoomObject"][]): Stored =>
+  new Map<string, { rack?: S["Rack"]; obj?: S["RoomObject"] }>([...racks.map((rack) => [keyFor("rack", rack.id), { rack }] as const), ...objects.map((obj) => [keyFor("room_object", obj.id), { obj }] as const)]);
+
+// carry is a draft that shows over what is stored now (is) what d showed over what was stored
+// before (was), for the things of keys. With it the steps back and forth go on over a save: what
+// was saved is taken back by drawing it as it was, to be saved again. given are the keys of what
+// the save added, by those it was drawn under; a thing the save took away is drawn anew, under the
+// key that anew gives, the same one at each step.
+export function carry(d: Draft, keys: Iterable<string>, was: Stored, is: Stored, given: ReadonlyMap<string, string>, anew: (key: string) => string): Draft {
+  const edits = { ...d.edits };
+  const added = { ...d.added };
+  const gone = { ...d.gone };
+  const show = (key: string, look: Look) => {
+    const it = is.get(key)!;
+    const { id, version } = (it.rack ?? it.obj)!;
+    const base = lookOf(it);
+    if (!alike(look, base)) edits[key] = { entity: it.rack ? "rack" : "room_object", id, version, base, now: look };
+  };
+  for (const [from, to] of given) {
+    const it = is.get(to);
+    if (!it) continue;
+    const a = added[from];
+    delete added[from];
+    // At a step before it was drawn it is not there.
+    if (a) show(to, a.entity === "rack" ? lookOf({ rack: a.rack }) : lookOf({ obj: a.object }));
+    else gone[to] = { entity: it.rack ? "rack" : "room_object", id: (it.rack ?? it.obj)!.id, version: (it.rack ?? it.obj)!.version };
+  }
+  for (const key of keys) {
+    const old = was.get(key);
+    if (!old) continue;
+    const now = is.get(key);
+    const g = gone[key];
+    const look = edits[key]?.now ?? lookOf(old);
+    delete edits[key];
+    delete gone[key];
+    if (g) {
+      if (now) gone[key] = { ...g, version: (now.rack ?? now.obj)!.version };
+    } else if (now) show(key, look);
+    else added[anew(key)] = old.rack ? { entity: "rack", rack: rackWith(rackInput(old.rack), look) } : { entity: "room_object", object: objectWith(objectInput(old.obj!), look) };
+  }
+  return { edits, added, gone };
 }
 
 // most is how many things of one kind a save takes: the server refuses a longer list.
@@ -346,6 +391,25 @@ export function request(d: Draft) {
 
 export type Steps = { past: Draft[]; now: Draft; future: Draft[] };
 export const started: Steps = { past: [], now: blank, future: [] };
+// through puts every step through f, and leaves out those that then show the same as the one
+// before: a step back that changes nothing looks like a button that does not work.
+export function through(h: Steps, f: (d: Draft) => Draft): Steps {
+  const now = f(h.now);
+  const past: Draft[] = [];
+  for (const d of h.past.map(f)) if (!past.length || !same(past.at(-1)!, d)) past.push(d);
+  if (past.length && same(past.at(-1)!, now)) past.pop();
+  const future: Draft[] = [];
+  for (const d of h.future.map(f)) if (!same(future.at(-1) ?? now, d)) future.push(d);
+  return { past, now, future };
+}
+// same is whether two drafts show the same.
+function same(a: Draft, b: Draft): boolean {
+  const both = <T>(x: Readonly<Record<string, T>>, y: Readonly<Record<string, T>>, eq: (p: T, q: T) => boolean) => {
+    const keys = Object.keys(x);
+    return keys.length === Object.keys(y).length && keys.every((k) => y[k] !== undefined && (x[k] === y[k] || eq(x[k]!, y[k]!)));
+  };
+  return both(a.gone, b.gone, () => true) && both(a.edits, b.edits, (p, q) => alike(p.now, q.now)) && both(a.added, b.added, (p, q) => JSON.stringify(p) === JSON.stringify(q));
+}
 // step makes a new draft the present one, which undo takes back. A draft that changed nothing is
 // no step.
 export const step = (h: Steps, now: Draft): Steps => (now === h.now ? h : { past: [...h.past.slice(-199), h.now], now, future: [] });

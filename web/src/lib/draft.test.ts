@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { S } from "../api/client";
-import { add, again, asAdded, blank, change, countOf, drawn, drop, rebase, redo, remove, request, settle, started, step, undo, type Added, type Draft, type Item } from "./draft";
+import { add, again, asAdded, blank, carry, change, countOf, drawn, drop, keptOf, rebase, redo, remove, request, settle, started, step, through, undo, type Added, type Draft, type Item } from "./draft";
 
 const rack = (id: number, name: string, x: number, more: object = {}) =>
   ({ id, version: 1, room_id: 1, room_name: "Hall", name, row_label: "A", x_mm: x, y_mm: 0, rotation: 0, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active", used_u: 3, devices: 2, tags: [], power_budget_w: null, ...more }) as unknown as S["Rack"];
@@ -134,5 +134,35 @@ describe("a plan being drawn", () => {
     h = undo(undo(h));
     expect(h.now).toBe(blank);
     expect(redo(redo(h)).now).toBe(b);
+  });
+
+  it("goes on over a save: a step back draws what was there before it", () => {
+    // Drawn: a rack, then one moved, then one deleted; all of it saved.
+    let h = step(started, add(blank, { "rack:-1": fresh }));
+    h = step(h, change(h.now, map(h.now), { "rack:1": { x: 1200 } }));
+    h = step(h, remove(h.now, [map(h.now).get("rack:2")!]));
+    const after = [rack(1, "A01", 1200, { version: 2 }), rack(9, "B01", 0, { y_mm: 4000 })];
+    const given = new Map([["rack:-1", "rack:9"]]);
+    h = { ...through(h, (d) => carry(d, ["rack:1", "rack:2"], keptOf(racks, [column]), keptOf(after, [column]), given, () => "rack:-2")), now: blank };
+    expect(h.past.length).toBe(3);
+    const names = (d: Draft) => drawn(after, [column], d).filter((i) => i.rack).map((i) => `${i.rack!.name} ${i.pos.x}`);
+    h = undo(h);
+    expect(names(h.now)).toEqual(["A01 1200", "B01 0", "A02 600"]);
+    h = undo(h);
+    expect(names(h.now)).toEqual(["A01 0", "B01 0", "A02 600"]);
+    h = undo(h);
+    expect(names(h.now)).toEqual(["A01 0", "A02 600"]);
+    // Saved so, it is made from what is there now.
+    expect(h.now.edits["rack:1"]!.version).toBe(2);
+    expect(Object.keys(h.now.gone)).toEqual(["rack:9"]);
+    expect(names(redo(redo(redo(h))).now)).toEqual(["A01 1200", "B01 0"]);
+  });
+
+  it("leaves no step that changes nothing", () => {
+    let h = step(started, change(blank, map(blank), { "rack:1": { x: 1200 } }));
+    h = step(h, change(h.now, map(h.now), { "rack:2": { x: 3000 } }));
+    h = through(h, (d) => drop(d, ["rack:1"]));
+    expect(h.past).toEqual([blank]);
+    expect(Object.keys(h.now.edits)).toEqual(["rack:2"]);
   });
 });

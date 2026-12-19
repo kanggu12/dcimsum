@@ -18,7 +18,8 @@ reads from the devices themselves what each one is.
   pages and through a REST API described by OpenAPI 3.1. Two people editing the same thing at once are told, instead
   of one overwriting the other.
 - A room plan drawn with tools: rows of racks laid and named in one drag, walls, zones, doors and cooling units drawn
-  to size, with snapping, distances, copies, alignment and undo, saved in one step, and kept in the browser until then;
+  to size, with snapping, distances, copies, alignment and undo, saved in one step, which undo
+  still takes back, and kept in the browser until then;
   seen from above or in 3D, with the front and back of each rack.
 - On the plan: a picture of the building laid under it and brought to scale, many racks changed at once, racks and
   walls held where they are, layers put out of sight, the cables of the rack in hand with the racks they lead to, and

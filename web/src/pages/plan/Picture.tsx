@@ -42,6 +42,15 @@ function useDrawn(url: string | null): boolean {
   return drawn;
 }
 
+// Was is the picture at one time: its place, and its file where that went with it.
+type Was = Place & { file?: string };
+// kept is as many steps back as are held: fifty places, and no more than three files, which are
+// some megabytes each.
+const kept = (all: Was[]) => {
+  const files = all.filter((x) => x.file);
+  return all.slice(files.length > 3 ? all.indexOf(files.at(-3)!) : 0).slice(-50);
+};
+
 export type Pictured = ReturnType<typeof usePicture>;
 
 // usePicture is the picture of a room and what can be done to it. hold moves it under the hand
@@ -55,8 +64,9 @@ export function usePicture(room: S["Room"] | undefined) {
   const stored = room?.picture;
   const [held, setHeld] = useState<Place | null>(null);
   const [reading, setReading] = useState(false);
-  // The places it has had since it was put in, the newest last, to go back to.
-  const [past, setPast] = useState<Place[]>([]);
+  // Where it has been since the page was opened, the newest last, to go back to; with the file
+  // where another picture came in its place, or none.
+  const [past, setPast] = useState<Was[]>([]);
   const place = useMemo<Place | null>(() => (stored ? (held ?? { x: stored.x_mm, y: stored.y_mm, width: stored.width_mm, opacity: stored.opacity }) : null), [stored, held]);
   // What is shown now, for the calls that come between two renders.
   const now = useRef(place);
@@ -104,7 +114,7 @@ export function usePicture(room: S["Room"] | undefined) {
     const was = from.current;
     from.current = null;
     if (!was || !now.current) return;
-    setPast((p) => [...p.slice(-49), was]);
+    setPast((p) => kept([...p, was]));
     void put(now.current);
   };
   // For what comes in a run of small steps, a slider or a held arrow: stored once it has stopped.
@@ -116,6 +126,26 @@ export function usePicture(room: S["Room"] | undefined) {
   last.current = settle;
   // What was still to be stored when the page is left goes out then.
   useEffect(() => () => last.current(), [id]);
+  // was is the picture as it is now, with its file: read before it is taken away.
+  const was = async (): Promise<Was | null> => {
+    const place = from.current ?? now.current;
+    if (!place || !url) return null;
+    try {
+      return { ...place, file: await base64(await (await fetch(url)).blob()) };
+    } catch {
+      return null;
+    }
+  };
+  const back = (all: Was[]) => {
+    const to = all.at(-1);
+    if (!to) return;
+    const { file, ...place } = to;
+    setPast(all.slice(0, -1));
+    if (file) return void send({ file, x_mm: Math.round(to.x), y_mm: Math.round(to.y), width_mm: Math.round(to.width), opacity: Math.round(to.opacity) });
+    now.current = place;
+    setHeld(place);
+    void put(place);
+  };
   const url = stored ? `/api/v1/rooms/${id}/picture?v=${stored.hash}` : null;
   const drawn = useDrawn(url);
   return {
@@ -134,25 +164,21 @@ export function usePicture(room: S["Room"] | undefined) {
       from.current = null;
       setHeld(null);
     },
-    back: past.length
-      ? () => {
-          const to = past[past.length - 1]!;
-          setPast(past.slice(0, -1));
-          now.current = to;
-          setHeld(to);
-          void put(to);
-        }
-      : null,
+    back: past.length ? () => back(past) : null,
     take: async (f: File) => {
       if (f.size > MAX_BYTES) return toast(t("error.picture_too_large"), "bad");
       setReading(true);
-      // The steps back were of the one before; one that was refused leaves that where it is.
-      if (await send({ file: await base64(f) })) setPast([]);
+      const before = await was();
+      // One that was refused leaves the one before where it is.
+      if ((await send({ file: await base64(f) })) && before) setPast((p) => kept([...p, before]));
       setReading(false);
     },
-    remove: () => {
-      setPast([]);
-      void send(null);
+    remove: async () => {
+      const before = await was();
+      if (!(await send(null))) return;
+      const all = before ? kept([...past, before]) : [];
+      setPast(all);
+      toast(t("plan.pic.removed"), "ok", before ? { action: { label: t("plan.undo"), run: () => back(all) } } : undefined);
     },
   };
 }
@@ -200,7 +226,14 @@ export function PicturePanel({
     return (
       <div className="flex flex-col items-start gap-5">
         <p className="text-ink-2">{t("plan.pic.none")}</p>
-        {choose}
+        <div className="flex flex-wrap gap-2.5">
+          {choose}
+          {pic.back && (
+            <button type="button" className="btn" onClick={pic.back}>
+              <Undo2 size={14} /> {t("plan.undo")}
+            </button>
+          )}
+        </div>
       </div>
     );
   const depth = pic.under.depth;
@@ -260,7 +293,7 @@ export function PicturePanel({
           {t("plan.pic.fit")}
         </button>
         {choose}
-        <button type="button" className="btn btn-danger" onClick={pic.remove}>
+        <button type="button" className="btn btn-danger" onClick={() => void pic.remove()}>
           <Trash2 size={14} /> {t("plan.pic.remove")}
         </button>
       </div>

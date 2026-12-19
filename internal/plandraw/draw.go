@@ -363,7 +363,20 @@ func (p *page) rack(r *model.Rack, l look) {
 	if l.Mark != "" {
 		front, colour = math.Max(3, thick), l.Mark
 	}
-	p.f(`<path d="M%s %sh%s" stroke="%s" stroke-width="%s"/></g>`+"\n", n(b.x+0.5), n(b.y+b.d-front/2), n(b.w-1), colour, n(front))
+	p.front(l, b.x+0.5, b.y+b.d-front/2, b.w-1, front, colour)
+	p.f("</g>\n")
+}
+
+// front draws the light along the front of a rack, or of its swatch in the legend.
+func (p *page) front(l look, x, y, long, thick float64, colour string) {
+	dashes := ""
+	if l.Dashes {
+		dashes = ` stroke-dasharray="4 3"`
+	}
+	p.f(`<path d="M%s %sh%s" stroke="%s" stroke-width="%s"%s/>`, n(x), n(y), n(long), colour, n(thick), dashes)
+	if l.Half {
+		p.f(`<path d="M%s %sh%s" stroke="%s" stroke-width="%s"/>`, n(x+long/2), n(y), n(long/2), offDot, n(thick))
+	}
 }
 
 // rackName writes a rack's name upright, as large as it goes in, and its number under it. A
@@ -642,7 +655,7 @@ func (p *page) legend(in Plan, rows []row, notes []string, total, y float64) flo
 			p.rect(b.in(1), "none", r.Mark, "")
 		}
 		if r.Mark != "" {
-			p.f(`<path d="M%s %sh%s" stroke="%s" stroke-width="3"/>`, n(b.x), n(b.y+b.d-1.5), n(b.w), r.Mark)
+			p.front(r.look, b.x, b.y+b.d-1.5, b.w, 3, r.Mark)
 		}
 		p.f("\n")
 		p.f(`<text x="%s" y="%s" font-size="12" fill="%s">%s <tspan fill="%s">%s</tspan></text>`+"\n", n(at+21), n(y), ink2, esc(words), ink3, count)

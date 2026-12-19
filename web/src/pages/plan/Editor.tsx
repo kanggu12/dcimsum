@@ -44,6 +44,7 @@ import {
   again,
   asAdded,
   blank,
+  carry,
   change,
   countOf,
   drawn,
@@ -51,6 +52,7 @@ import {
   fill,
   isLocked,
   isNew,
+  keptOf,
   keyFor,
   most,
   rebase,
@@ -60,6 +62,7 @@ import {
   settle,
   started,
   step,
+  through,
   undo,
   type Added,
   type Draft,
@@ -109,7 +112,7 @@ import { CableLines, Marks } from "./Marks";
 import { Here } from "./Here";
 import { PlanMenu, type MenuItem } from "./Menu";
 import { PicturePanel, usePicture } from "./Picture";
-import { COLD, FULL, GAUGE, legend, look as lookOf, paints, rackStats, scaleOf, topOf, type Paint } from "./paint";
+import { COLD, FULL, GAUGE, legend, look as lookOf, OFF_HALF, paints, rackStats, scaleOf, topOf, type Paint } from "./paint";
 import { HIDDEN, hiddenNow, layerOf, layerOfTool, type Layer } from "./layers";
 import { LayerSwitch } from "./Layers";
 import { linksOf } from "./links";
@@ -241,7 +244,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const [conflicts, setConflicts] = useState<Conflict[] | null>(null);
   // The open form: a stored rack's, one drawn and not saved yet, a new device's for a rack, or
   // the room's.
-  const [form, setForm] = useState<{ kind: "rack"; rack: S["Rack"] } | { kind: "draft"; key: string; rack: S["RackInput"] } | { kind: "device"; rack: S["Rack"] } | { kind: "room" } | null>(null);
+  const [form, setForm] = useState<{ kind: "rack"; rack: S["Rack"]; look?: S["Rack"] } | { kind: "draft"; key: string; rack: S["RackInput"] } | { kind: "device"; rack: S["Rack"] } | { kind: "room" } | null>(null);
   const [leavingEdit, setLeavingEdit] = useState(false);
   // The sites, for the room's form only.
   const sitesQ = useQuery({ queryKey: ["sites"], queryFn: () => call(api.GET("/sites")), enabled: form?.kind === "room" });
@@ -468,6 +471,10 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   useEffect(() => {
     if (!racksQ.data || !objsQ.data) return;
     checkCopy();
+    // Said of what is lost with it: a rack moved here went from the plan without a word.
+    const there = bornOf(racks, objects);
+    const lost = Object.entries(draft.edits).filter(([k]) => !there.has(k));
+    if (lost.length) toast(t("plan.gone_named", { names: lost.slice(0, 5).map(([, e]) => e.base.name || t("plan.gone_thing")).join(", ") }), "bad");
     setSteps((h) => {
       const now = settle(h.now, racks, objects, unsure.current);
       return now === h.now ? h : { ...h, now };
@@ -1239,9 +1246,18 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     toast(t("plan.gone"), "bad");
     return false;
   };
-  const saved = (n: number) => {
+  // anew are the keys under which things that a save took away are drawn again by a step back.
+  const anew = useRef(new Map<string, string>());
+  const againAs = (key: string) => {
+    let to = anew.current.get(key);
+    if (!to) anew.current.set(key, (to = keyFor(key.startsWith("rack:") ? "rack" : "room_object", --lastNew.current)));
+    return to;
+  };
+  // on is what each step back shows over the plan as it was just saved; without it the steps end
+  // here, as when the answer to the save never came.
+  const saved = (n: number, on?: (d: Draft) => Draft) => {
     unsure.current = false;
-    setSteps(started);
+    setSteps((h) => (on ? { ...through(h, on), now: blank } : started));
     toast(t("plan.saved", { n }));
     return true;
   };
@@ -1277,9 +1293,16 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       // What was drawn now has an id of its own, and stays picked under it.
       const ids = new Map([...r.racks.map((k, i) => [k, keyFor("rack", out.added_racks[i]!)] as const), ...r.objects.map((k, i) => [k, keyFor("room_object", out.added_objects[i]!)] as const)]);
       setSelected((s) => new Set([...s].map((k) => ids.get(k) ?? k)));
-      return saved(n);
+      // The steps go on over the save: Ctrl+Z after it draws what was there before.
+      const [was, is] = [keptOf(racks, objects), keptOf(out.racks, out.objects)];
+      const touched = [...r.moved, ...r.body.remove.map((g) => keyFor(g.entity, g.id))];
+      return saved(n, (step) => carry(step, touched, was, is, ids, againAs));
     } catch (e) {
       const p = e instanceof ApiError ? e.problem : null;
+      if (e instanceof ApiError && e.status === 401) {
+        toast(t("plan.signed_out"), "bad", { action: { label: t("login.submit"), run: () => qc.setQueryData(["me"], null) } });
+        return false;
+      }
       // No answer, or one from something in between: whether it was saved is on the plan.
       if (e instanceof ApiError && (e.status === 0 || e.status > 500)) {
         unsure.current = true;
@@ -1616,11 +1639,18 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       if (e.key === " ") space.current = false;
       holding.current = "";
     };
+    // Let go of outside the window, a key is never heard to come up: the plan stayed in the hand.
+    const away = () => {
+      space.current = false;
+      holding.current = "";
+    };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
+    window.addEventListener("blur", away);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", away);
     };
   });
 
@@ -2154,15 +2184,17 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                   {r.gauge != null && r.gauge > FULL && <rect x={1} y={1} width={16} height={Math.max(2, 10 * (r.gauge - FULL))} style={{ fill: "var(--warn-dot)" }} />}
                   {/* The light: the outline for trouble, and the strip along the front. */}
                   {r.mark && r.ring && <rect x={1.25} y={1.25} width={15.5} height={9.5} style={{ fill: "none", stroke: r.mark, strokeWidth: 1.5 }} />}
-                  {r.mark && <rect x={0.5} y={8.5} width={17} height={3} style={{ fill: r.mark }} />}
+                  {r.mark && <path d={r.dashes ? "M.5 10h4M7 10h4M13.5 10h4" : "M.5 10h17"} style={{ stroke: r.mark, strokeWidth: 3 }} />}
+                  {r.half && <path d="M9 10h8.5" style={{ stroke: OFF_HALF, strokeWidth: 3 }} />}
                 </svg>
                 <span className="text-ink-2">{r.label}</span>
                 <span className="text-ink-2">{r.count}</span>
               </span>
             ))}
             {devsQ.data && levelSays && <span className="whitespace-nowrap text-ink-2">{levelSays}</span>}
-            {/* What the bare number under a rack's name counts; the other notes carry a unit. */}
-            {(paint === "health" || paint === "status" || paint === "drift") && numbers && <span className="whitespace-nowrap text-ink-2">{t(`plan.legend.note.${paint}`)}</span>}
+            {/* What the bare number under a rack's name counts; the kW of a narrow rack stand there
+                without their unit. */}
+            {(paint === "health" || paint === "status" || paint === "drift" || paint === "power") && numbers && <span className="whitespace-nowrap text-ink-2">{t(`plan.legend.note.${paint}`)}</span>}
             <LayerSwitch there={new Set<Layer>([...items.map(layerOf), ...(racksNow.length && !in3d ? (["cables"] as const) : []), ...(pic.under && !in3d ? (["picture"] as const) : [])])} hidden={hidden} onHide={hide} />
           </div>
         )}
@@ -2294,12 +2326,13 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           onSave={() => void save()}
           onDiscard={discard}
           onClose={() => (drawing ? take("select") : setSelected(new Set()))}
+          onAddDevice={(r) => setForm({ kind: "device", rack: r })}
           onEditRack={(r) => {
-            // The form of a stored rack starts from what is stored; one drawn just now from the
-            // drawing, and goes back into it.
+            // The form of a stored rack saves it there and then; one drawn just now goes back into
+            // the drawing. Either starts from what is drawn.
             const was = racks.find((x) => x.id === r.id);
             const a = draft.added[keyFor("rack", r.id)];
-            if (was) setForm({ kind: "rack", rack: was });
+            if (was) setForm({ kind: "rack", rack: was, look: r });
             else if (a?.entity === "rack") setForm({ kind: "draft", key: keyFor("rack", r.id), rack: a.rack });
           }}
           onPick={(key) => {
@@ -2315,13 +2348,21 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         <RackForm
           me={me}
           rack={form.rack}
+          look={form.look}
           onClose={() => setForm(null)}
           // What is drawn of it goes on over the version its form just saved, so that the change
           // of its tags does not make its move a conflict with itself.
           // One taken to another room is off this plan, and what was drawn of it here with it.
-          onSaved={(r) => {
+          // The steps back go on over it, and what the form changed is the last of them.
+          onSaved={(r, found) => {
             const key = keyFor("rack", r.id);
-            setSteps((h) => ({ past: [], now: r.room_id === roomId ? rebase(h.now, key, { rack: r }, form.rack) : drop(h.now, [key]), future: [] }));
+            const [was, is] = [keptOf([form.rack], []), keptOf([r], [])];
+            const on = (d: Draft) => carry(d, [key], was, is, new Map(), againAs);
+            setSteps((h) =>
+              r.room_id === roomId
+                ? { ...through({ past: [...h.past, h.now], now: rebase(h.now, key, { rack: r }, found), future: [] }, (d) => (d === h.now || h.past.includes(d) ? on(d) : d)) }
+                : { ...through(h, (d) => drop(d, [key])), future: [] },
+            );
             if (r.room_id !== roomId) setSelected(new Set());
           }}
           onDeleted={() => setSelected(new Set())}
@@ -2373,7 +2414,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           onTheirs={() => {
             // Their version wins for what clashed; the rest of the drawing stays to be saved.
             const keys = conflicts.map((c) => keyFor(c.entity, c.id));
-            setSteps((h) => ({ past: [], now: drop(h.now, keys), future: [] }));
+            setSteps((h) => through(h, (d) => drop(d, keys)));
             setConflicts(null);
             qc.invalidateQueries({ queryKey: ["racks", { room: roomId }] });
             qc.invalidateQueries({ queryKey: ["room-objects", roomId] });
@@ -2381,9 +2422,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           onLater={() => setConflicts(null)}
           onMine={() => {
             // The drawing goes on over the newest versions, and is saved at once.
-            let now = draft;
-            for (const c of conflicts) now = rebase(now, keyFor(c.entity, c.id), c.entity === "rack" ? { rack: c.current as S["Rack"] } : { obj: c.current as S["RoomObject"] });
-            setSteps({ past: [], now, future: [] });
+            const over = (d: Draft) => conflicts.reduce((x, c) => rebase(x, keyFor(c.entity, c.id), c.entity === "rack" ? { rack: c.current as S["Rack"] } : { obj: c.current as S["RoomObject"] }), d);
+            const now = over(draft);
+            setSteps((h) => ({ ...through(h, over), now }));
             setConflicts(null);
             void save(now);
           }}

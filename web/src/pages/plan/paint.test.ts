@@ -78,7 +78,7 @@ test.each(paints)("painted by %s, the racks look as the picture of the plan has 
   const looks = Object.fromEntries(
     racks.map((r) => {
       const l = look(paint, r, stats.get(r.id), roles, scale, cases.heat);
-      return [r.id, { ring: !!l.ring, dashed: !!l.dashed, key: l.key, note: l.note ?? "", tone: (l.note && l.noteTone) || "", gauge: Math.round((l.gauge ?? 0) * 1000) / 1000, plain: !!l.plain }];
+      return [r.id, { ring: !!l.ring, dashed: !!l.dashed, ...(l.half && { half: true }), ...(l.dashes && { dashes: true }), key: l.key, note: l.note ?? "", tone: (l.note && l.noteTone) || "", gauge: Math.round((l.gauge ?? 0) * 1000) / 1000, plain: !!l.plain }];
     }),
   );
   expect(looks).toEqual(want.looks);
