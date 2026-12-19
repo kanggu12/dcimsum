@@ -90,7 +90,7 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<void> {
 // here is one a page asks with (a test reads the pages for them): a key no query has makes the
 // event refresh nothing.
 export const affects: Record<string, string[]> = {
-  device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "overview", "issues", "uplinks", "pdu", "device-models"],
+  device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "overview", "issues", "uplinks", "pdu", "device-models", "power"],
   rack: ["racks", "rack", "rooms", "devices", "overview"],
   room: ["rooms", "room", "racks", "overview"],
   room_object: ["room-objects"],
@@ -109,7 +109,8 @@ export const affects: Record<string, string[]> = {
   tls_pin: ["tls-pins"],
   user: ["users", "me", "tokens"],
   token: ["tokens"],
-  settings: ["settings", "info"],
+  // Who may turn devices on and off is a setting, and what the page offers follows it.
+  settings: ["settings", "info", "me"],
   job: ["jobs"],
   // Sent once for each entry written to the audit log.
   audit: ["audit"],

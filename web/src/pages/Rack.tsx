@@ -426,7 +426,7 @@ function RackView({ me }: { me: S["Me"] }) {
       {(chosen.length > 0 || refused) && <div className="h-28 sm:h-12" aria-hidden="true" />}
 
       {chosen.length > 0 && (
-        <SelectBar devices={chosen} onMove={() => setSending(chosen)} onCollect={() => collect.mutate(chosen.map((d) => d.id))} collecting={collect.isPending} onClear={() => setPicked(new Set())} />
+        <SelectBar devices={chosen} power={me.can_power} onMove={() => setSending(chosen)} onCollect={() => collect.mutate(chosen.map((d) => d.id))} collecting={collect.isPending} onClear={() => setPicked(new Set())} />
       )}
       {refused && (
         // What was asked and why it was not done; where only devices are in the way, the same

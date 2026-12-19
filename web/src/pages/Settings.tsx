@@ -15,7 +15,7 @@ import { formatTime, useT, type Vars } from "../i18n";
 
 type Item = S["SettingValue"];
 // The groups in the order a person thinks of them; a group the server adds later comes after.
-const order = ["install", "collect", "health", "retention", "auth"];
+const order = ["install", "collect", "power", "health", "retention", "auth"];
 const groupOf = (key: string) => key.split(".")[0] ?? key;
 
 export default function Settings(_: { me: S["Me"] }) {
@@ -52,6 +52,7 @@ function useShow() {
   const { t } = useT();
   return (s: Item, v: unknown = s.value): string => {
     if (s.type === "bool") return v ? t("settings.on") : t("settings.off");
+    if (s.options?.length) return t(`settings.option.${s.key}.${v}`);
     if (s.type === "string") return String(v ?? "");
     const n = Number(v);
     const unit = unitOf(s.key);
@@ -62,7 +63,7 @@ function useShow() {
       if (n % 60 === 0) return t("settings.n_hours", { n: n / 60 });
       return t("settings.n_min", { n });
     }
-    if (unit === "sec") return n % 60 === 0 ? t("settings.n_min", { n: n / 60 }) : t("settings.n_sec", { n });
+    if (unit === "sec") return n > 0 && n % 60 === 0 ? t("settings.n_min", { n: n / 60 }) : t("settings.n_sec", { n });
     if (unit === "days") return t("settings.n_days", { n });
     if (unit === "at_once") return t("settings.n_at_once", { n });
     if (unit === "percent") return `${n}%`;
@@ -200,7 +201,7 @@ function GroupSheet({ group, items, version, onClose }: { group: string; items: 
       if (!s) return undefined;
       if (key === "install.timezone") return t("settings.error.timezone");
       if (key === "install.name") return t("settings.error.name");
-      if (s.type === "integer") return t("settings.error.range", { min: bound(s, s.min), max: bound(s, s.max) });
+      if (s.type === "integer") return t("settings.error.range", { min: bound(s, s.min ?? 0), max: bound(s, s.max) });
       return undefined;
     },
   });
@@ -224,6 +225,14 @@ function GroupSheet({ group, items, version, onClose }: { group: string; items: 
         </Field>
       );
     }
+    if (s.options?.length) {
+      const options = s.options.map((v) => ({ value: v, label: show(s, v) }));
+      return (
+        <Field key={s.key} label={label} hint={word(`settings.hint.${s.key}`, s.doc)} error={err}>
+          {(id) => <Combo id={id} value={String(f[s.key] ?? "")} options={options} onChange={(v) => setF({ ...f, [s.key]: v })} invalid={!!err} />}
+        </Field>
+      );
+    }
     if (s.type === "string") {
       return (
         <Field key={s.key} label={label} hint={word(`settings.hint.${s.key}`, s.doc)} error={err}>
@@ -237,7 +246,7 @@ function GroupSheet({ group, items, version, onClose }: { group: string; items: 
       <Field
         key={s.key}
         label={label}
-        hint={t("settings.range", { min: bound(s, s.min), max: bound(s, s.max), def: bound(s, s.default) })}
+        hint={t("settings.range", { min: bound(s, s.min ?? 0), max: bound(s, s.max), def: bound(s, s.default) })}
         error={err}
       >
         {(id) => (
@@ -247,7 +256,7 @@ function GroupSheet({ group, items, version, onClose }: { group: string; items: 
                 id={id}
                 className="field mono"
                 type="number"
-                min={s.min}
+                min={s.min ?? 0}
                 max={s.max}
                 value={typeof v === "number" && Number.isFinite(v) ? v : ""}
                 onChange={(e) => setF({ ...f, [s.key]: e.target.value === "" ? NaN : Number(e.target.value) })}

@@ -14,6 +14,8 @@ import { HealthDot } from "../components/Health";
 import { can } from "../components/Header";
 import { useJobEnd } from "../components/Job";
 import { Confirm, useToast } from "../components/Layer";
+import { PowerMenu } from "../components/Power";
+import { hasBMC } from "../components/PowerWords";
 import { ReachNote } from "../components/Reach";
 import { useWatchJob } from "../components/Watch";
 import { ago, formatTime, useT } from "../i18n";
@@ -211,21 +213,24 @@ function DeviceView({ me }: { me: S["Me"] }) {
           actions={
             operator && (
               <>
-                {/* On a phone the reason takes a line of its own over the buttons, so the three
-                    buttons stay together on the next. */}
+                {/* On a phone the reason takes a line of its own over the buttons, so the
+                    buttons stay together on the next; they leave their signs out there, which is
+                    what lets the four of them fit. */}
                 {nowhere && <span className="w-full text-ink-3 sm:w-auto">{t("detail.collect.nowhere")}</span>}
                 {/* A device whose connection waits for an admin is refused by collection until one
                     confirms it, so the button is not offered, as in the panels under it. */}
                 {!d.reach_unconfirmed && (
                   <button className={`btn ${!d.observed.last_ssh_at && !d.observed.last_bmc_at && !nowhere && d.collect_enabled ? "btn-primary" : ""}`} disabled={nowhere || collect.isPending || jobID !== null || collectOff} onClick={() => collect.mutate()}>
-                    <RefreshCw size={14} /> {jobID !== null ? t("detail.collecting") : t("detail.collect")}
+                    <RefreshCw size={14} className="max-sm:hidden" /> {jobID !== null ? t("detail.collecting") : t("detail.collect")}
                   </button>
                 )}
+                {/* No order goes to a BMC whose address waits for an admin, as no collection does. */}
+                {me.can_power && hasBMC(d) && !d.reach_unconfirmed && <PowerMenu devices={[d]} iconClass="max-sm:hidden" />}
                 <button className="btn" onClick={() => setEditing(true)}>
                   {t("action.edit")}
                 </button>
                 <button className="btn btn-quiet btn-danger" onClick={() => setDeleting(true)}>
-                  <Trash2 size={14} /> {t("action.delete")}
+                  <Trash2 size={14} className="max-sm:hidden" /> {t("action.delete")}
                 </button>
               </>
             )
@@ -292,6 +297,14 @@ function PowerWord({ glance: o }: { glance: S["Glance"] }) {
       <span className="inline-flex items-center gap-2 text-ink-3" title={formatTime(ctx, o.bmc_seen_at, "long")}>
         <PowerDot state="unknown" />
         {t(`detail.power.was.${o.power_state}`, { at: ago(ctx, o.bmc_seen_at) })}
+      </span>
+    );
+  // Off because someone turned it off from here: who and when, as it is no fault then.
+  if (o.power_state === "off" && o.turned_off_at)
+    return (
+      <span className="inline-flex items-center gap-2" title={formatTime(ctx, o.turned_off_at, "long")}>
+        <PowerDot state="off" />
+        {t("detail.power.turned_off", { who: o.turned_off_by || "dcimsum", at: ago(ctx, o.turned_off_at) })}
       </span>
     );
   return (

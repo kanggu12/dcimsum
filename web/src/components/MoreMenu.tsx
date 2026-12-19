@@ -1,18 +1,19 @@
 // A button that opens a short list of actions under it: what a page can also do, for the actions
 // that do not need a button of their own in its head.
 import { Ellipsis, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useEscape } from "./Layer";
 import { useListPlace } from "./listPlace";
 
-export type Action = { label: string; icon: LucideIcon; run: () => void };
+// rule draws a line over an action, to set it and those under it apart.
+export type Action = { label: string; icon: LucideIcon; run: () => void; rule?: boolean };
 
-export function MoreMenu({ label, actions }: { label: string; actions: Action[] }) {
+export function MoreMenu({ label, actions, icon: Icon = Ellipsis, disabled, title, className = "", iconClass }: { label: string; actions: Action[]; icon?: LucideIcon; disabled?: boolean; title?: string; className?: string; iconClass?: string }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const pos = useListPlace(open, setOpen, button, list, actions.length * 32 + 20);
+  const pos = useListPlace(open, setOpen, button, list, actions.length * 32 + 20 + 9 * actions.filter((a) => a.rule).length);
   const close = () => {
     setOpen(false);
     button.current?.focus();
@@ -34,8 +35,8 @@ export function MoreMenu({ label, actions }: { label: string; actions: Action[] 
   };
   return (
     <>
-      <button ref={button} type="button" className="btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <Ellipsis size={15} /> {label}
+      <button ref={button} type="button" className={`btn ${className}`} disabled={disabled} title={title} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <Icon size={15} className={iconClass} /> {label}
       </button>
       {open &&
         createPortal(
@@ -59,19 +60,21 @@ export function MoreMenu({ label, actions }: { label: string; actions: Action[] 
               onKeyDown={keys}
             >
               {actions.map((a) => (
-                <button
-                  key={a.label}
-                  type="button"
-                  role="menuitem"
-                  className="flex h-8 w-full items-center gap-2.5 px-3 text-left whitespace-nowrap outline-none hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)]"
-                  onClick={() => {
-                    close();
-                    a.run();
-                  }}
-                >
-                  <a.icon size={14} className="flex-none text-ink-3" />
-                  {a.label}
-                </button>
+                <Fragment key={a.label}>
+                  {a.rule && <div role="separator" className="my-1 border-t border-line" />}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="flex h-8 w-full items-center gap-2.5 px-3 text-left whitespace-nowrap outline-none hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)]"
+                    onClick={() => {
+                      close();
+                      a.run();
+                    }}
+                  >
+                    <a.icon size={14} className="flex-none text-ink-3" />
+                    {a.label}
+                  </button>
+                </Fragment>
               ))}
             </div>
           </>,

@@ -6,6 +6,7 @@ import { SkeletonSections, useArrive } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { driftByFact } from "../../lib/drift";
 import { hardwareGroups, toneOf, useCatalog, valueText, withUnit } from "../../lib/facts";
+import { BmcControl } from "./BmcControl";
 import { FactSections, Toned } from "./Facts";
 import { CollectState, Outcome, Since, StaleNote, useDevice, useFacts, useRuns } from "./parts";
 
@@ -86,6 +87,7 @@ export function BmcTab() {
     return (
       <div className={`panel ${arrive}`}>
         <CollectState source="bmc" runs={runs} />
+        <BmcControl />
       </div>
     );
   }
@@ -144,6 +146,7 @@ export function BmcTab() {
           </div>
         ))}
       </dl>
+      <BmcControl />
       <FactSections groups={["bmc"]} data={facts} catalog={catalog} skip={headline} splitTables />
     </div>
   );

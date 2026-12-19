@@ -264,6 +264,7 @@ export function Confirm({
   body,
   action,
   name,
+  nameLabel,
   danger = true,
   ownError = false,
   again,
@@ -274,6 +275,8 @@ export function Confirm({
   body?: ReactNode;
   action: string;
   name?: string;
+  // nameLabel says what to type when it is not a name (how many things there are).
+  nameLabel?: ReactNode;
   danger?: boolean;
   // ownError: the body says what went wrong itself, so the dialog only stays open.
   ownError?: boolean;
@@ -338,7 +341,7 @@ export function Confirm({
       )}
       {name && (
         <div className="mt-3">
-          <label className="label">{t("confirm.type", { name })}</label>
+          <label className="label">{nameLabel ?? t("confirm.type", { name })}</label>
           <input className="field mono" value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus onKeyDown={(e) => e.key === "Enter" && ok && go()} />
         </div>
       )}

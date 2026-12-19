@@ -15,6 +15,7 @@ import { QuickLook } from "../components/QuickLook";
 import { can } from "../components/Header";
 import { HealthDot, HealthWord } from "../components/Health";
 import { Sheet, useToast } from "../components/Layer";
+import { PowerMenu } from "../components/Power";
 import { ConfirmReach, ReachMark } from "../components/Reach";
 import { useWatchJob } from "../components/Watch";
 import { ago, useT } from "../i18n";
@@ -555,6 +556,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                     <button className="btn" disabled={collect.isPending} onClick={() => collect.mutate([...selected])}>
                       <RefreshCw size={14} /> {t("devices.collect_now")}
                     </button>
+                    {me.can_power && <PowerMenu devices={items.filter((d) => selected.has(d.id))} onDone={() => setSelected(new Set())} />}
                     <div className="sm:w-[170px]">
                       <Combo<Status | "">
                         value=""
