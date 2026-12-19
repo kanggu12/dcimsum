@@ -57,6 +57,7 @@ var Catalog = []Setting{
 	{Key: "retention.samples_days", Type: "integer", Default: int64(7), Min: 1, Max: 90, Doc: "Days every reading of the graphs is kept."},
 	{Key: "retention.sample_hours_days", Type: "integer", Default: int64(180), Min: 7, Max: 3650, Doc: "Days the lowest, average and highest of each hour are kept for the graphs."},
 	{Key: "retention.issues_days", Type: "integer", Default: int64(365), Min: 7, Max: 3650, Doc: "Days the record of faults that are over is kept."},
+	{Key: "retention.alerts_days", Type: "integer", Default: int64(90), Min: 7, Max: 3650, Doc: "Days the record of the alerts that were sent is kept, and quiet times that are over."},
 	{Key: "retention.runs_days", Type: "integer", Default: int64(90), Min: 7, Max: 3650, Doc: "Days the record of collection runs is kept."},
 	{Key: "retention.audit_days", Type: "integer", Default: int64(730), Min: 30, Max: 3650, Doc: "Days the audit log is kept."},
 	{Key: "backup.enabled", Type: "bool", Default: true, Doc: "Make a backup of the database every day, in the backups folder of the data folder."},

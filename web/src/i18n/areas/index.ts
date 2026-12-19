@@ -13,6 +13,7 @@ import jobs from "./jobs";
 import shell from "./shell";
 import reach from "./reach";
 import health from "./health";
+import alerts from "./alerts";
 import racks from "./racks";
 
 export const areas: { en: Record<string, string>; ko: Record<string, string> }[] = [
@@ -30,5 +31,6 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   shell,
   reach,
   health,
+  alerts,
   racks,
 ];

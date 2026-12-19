@@ -1,0 +1,86 @@
+// Times of a quiet time as people write them, "18:00" or "2026-12-24 18:00", in the installation's
+// time zone: the pages show every time in it, so it is the one they are typed in. The browser may
+// be in another.
+import type { S } from "../api/client";
+
+// wallOf is what a clock in a zone shows at a moment, as "2026-12-24 18:00".
+export function wallOf(at: Date, zone: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(at);
+  const p = (type: string) => parts.find((x) => x.type === type)?.value ?? "";
+  return `${p("year")}-${p("month")}-${p("day")} ${p("hour")}:${p("minute")}`;
+}
+
+// The wall clock read as if it were UTC, to count with.
+const asUTC = (wall: string) => Date.parse(wall.replace(" ", "T") + ":00Z");
+
+// momentOf is when a clock in a zone shows a date and time. The offset is looked up at the guess
+// and again at what it gave, which settles it on either side of a change to summer time. A time
+// the clock skips that day is the one an hour later.
+function momentOf(wall: string, zone: string): Date | null {
+  const want = asUTC(wall);
+  if (Number.isNaN(want) || wallOf(new Date(want), "UTC") !== wall) return null;
+  const offset = (at: number) => asUTC(wallOf(new Date(at), zone)) - at;
+  const first = want - offset(want);
+  const at = want - offset(first);
+  return new Date(at);
+}
+
+// readTime reads what was typed. A time of day alone is the next one after the given moment.
+// Null is something that is not a time.
+export function readTime(text: string, zone: string, after: Date): Date | null {
+  const s = text.trim();
+  const day = /^(\d{1,2}):(\d{2})$/.exec(s);
+  if (day) {
+    const hm = `${day[1]!.padStart(2, "0")}:${day[2]}`;
+    const today = momentOf(`${wallOf(after, zone).slice(0, 10)} ${hm}`, zone);
+    if (!today || today > after) return today;
+    // The day after, by the calendar: a day is not always 24 hours long.
+    const next = new Date(asUTC(`${wallOf(after, zone).slice(0, 10)} 12:00`) + 86_400_000).toISOString().slice(0, 10);
+    return momentOf(`${next} ${hm}`, zone);
+  }
+  const full = /^(\d{4})-(\d{1,2})-(\d{1,2})[ T]+(\d{1,2}):(\d{2})$/.exec(s);
+  if (!full) return null;
+  const [, y, m, d, h, min] = full as unknown as string[];
+  const two = (x: string) => x.padStart(2, "0");
+  return momentOf(`${y}-${two(m!)}-${two(d!)} ${two(h!)}:${min}`, zone);
+}
+
+// shortTime is a moment as it is said in a line: the time alone today, with the date on another
+// day.
+export function shortTime(iso: string, zone: string, now = new Date()): string {
+  const wall = wallOf(new Date(iso), zone);
+  return wall.slice(0, 10) === wallOf(now, zone).slice(0, 10) ? wall.slice(11) : wall;
+}
+
+// spanOf is the two ends of a time in a line: the date of the second only where it is another.
+export function spanOf(from: string, to: string, zone: string, now = new Date()): { from: string; to: string } {
+  const [a, b] = [from, to].map((x) => wallOf(new Date(x), zone)) as [string, string];
+  return { from: shortTime(from, zone, now), to: a.slice(0, 10) === b.slice(0, 10) ? b.slice(11) : b };
+}
+
+export type Quiet = Pick<S["QuietTime"], "scope" | "room_id" | "rack_id" | "device_id" | "starts_at" | "ends_at">;
+// What is looked at: a device with the rack and room it is in, a rack with its room.
+export type Place = { device?: number; rack?: number | null; room?: number | null };
+
+// covers is whether a quiet time is for a thing, by itself or with all that is around it.
+export function covers(q: Quiet, p: Place): boolean {
+  if (q.scope === "all") return true;
+  if (q.device_id) return q.device_id === p.device;
+  if (q.rack_id) return q.rack_id === p.rack;
+  return !!q.room_id && q.room_id === p.room;
+}
+
+const runs = (q: Quiet, now: number) => Date.parse(q.starts_at ?? "") <= now && now < Date.parse(q.ends_at);
+
+// quietNow is the quiet time that keeps a thing quiet now, the one that lasts longest.
+export function quietNow<Q extends Quiet>(list: Q[], p: Place, now = Date.now()): Q | undefined {
+  return list.filter((q) => runs(q, now) && covers(q, p)).sort((a, b) => Date.parse(b.ends_at) - Date.parse(a.ends_at))[0];
+}
+
+// nextTurn is how long until a quiet time of the list starts or ends, when the pages have to look
+// again; false when none will. A timer takes no more than 24 days, and one that fired a little
+// early would find nothing changed.
+export function nextTurn(list: Quiet[], now = Date.now()): number | false {
+  const next = list.flatMap((q) => [Date.parse(q.starts_at ?? ""), Date.parse(q.ends_at)]).filter((t) => t > now);
+  return next.length ? Math.min(Math.min(...next) - now + 500, 86_400_000) : false;
+}

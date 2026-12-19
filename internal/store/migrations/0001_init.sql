@@ -609,6 +609,108 @@ CREATE INDEX issues_level ON issues (level, device_id) WHERE closed_at IS NULL A
 CREATE INDEX issues_device ON issues (device_id, opened_at);
 CREATE INDEX issues_closed ON issues (closed_at) WHERE closed_at IS NOT NULL;
 
+-- Where to tell people of faults, and of which. address_hint is what may be shown of the address;
+-- the address itself and the secret are in alert_secrets.
+CREATE TABLE alert_channels (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  name          TEXT    NOT NULL COLLATE NOCASE UNIQUE,
+  kind          TEXT    NOT NULL CHECK (kind IN ('webhook', 'slack', 'teams', 'email')),
+  enabled       INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  language      TEXT    NOT NULL DEFAULT 'en' CHECK (language IN ('en', 'ko')),
+  level         TEXT    NOT NULL DEFAULT 'warning' CHECK (level IN ('warning', 'critical')),
+  after_minutes INTEGER NOT NULL DEFAULT 0,
+  tell_ended    INTEGER NOT NULL DEFAULT 1 CHECK (tell_ended IN (0, 1)),
+  codes         TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(codes) AND json_type(codes) = 'array'),
+  mail_host     TEXT    NOT NULL DEFAULT '',
+  mail_port     INTEGER NOT NULL DEFAULT 0,
+  mail_security TEXT    NOT NULL DEFAULT 'starttls' CHECK (mail_security IN ('starttls', 'tls', 'none')),
+  mail_user     TEXT    NOT NULL DEFAULT '',
+  mail_from     TEXT    NOT NULL DEFAULT '',
+  mail_to       TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(mail_to) AND json_type(mail_to) = 'array'),
+  address_hint  TEXT    NOT NULL DEFAULT '',
+  has_secret    INTEGER NOT NULL DEFAULT 0 CHECK (has_secret IN (0, 1)),
+  version       INTEGER NOT NULL DEFAULT 1,
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL
+) STRICT;
+
+-- The address and the secret of a channel, sealed together (internal/vault).
+CREATE TABLE alert_secrets (
+  channel_id INTEGER PRIMARY KEY REFERENCES alert_channels (id) ON DELETE CASCADE,
+  sealed     BLOB    NOT NULL
+) STRICT;
+
+-- The rooms a channel is limited to; none is every room. A room named here cannot be deleted, as
+-- a channel that lost its only room would tell of all of them.
+CREATE TABLE alert_channel_rooms (
+  channel_id INTEGER NOT NULL REFERENCES alert_channels (id) ON DELETE CASCADE,
+  room_id    INTEGER NOT NULL REFERENCES rooms (id),
+  PRIMARY KEY (channel_id, room_id)
+) WITHOUT ROWID, STRICT;
+CREATE INDEX alert_channel_rooms_room ON alert_channel_rooms (room_id);
+
+-- The open faults each channel was told of, and as how serious. A row goes when the channel was
+-- told that the fault is over. told is 0 for a fault someone acknowledged before the channel was
+-- told of it: only its end is told.
+CREATE TABLE alert_told (
+  channel_id INTEGER NOT NULL REFERENCES alert_channels (id) ON DELETE CASCADE,
+  issue_id   INTEGER NOT NULL REFERENCES issues (id) ON DELETE CASCADE,
+  level      TEXT    NOT NULL,
+  told       INTEGER NOT NULL CHECK (told IN (0, 1)),
+  PRIMARY KEY (channel_id, issue_id)
+) WITHOUT ROWID, STRICT;
+CREATE INDEX alert_told_issue ON alert_told (issue_id);
+
+-- The messages to the channels: those still to be sent, and the log of those that were. content
+-- is the message as internal/alerts keeps it, worded for the channel only when it is sent.
+CREATE TABLE alert_sends (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  channel_id INTEGER NOT NULL REFERENCES alert_channels (id) ON DELETE CASCADE,
+  kind       TEXT    NOT NULL CHECK (kind IN ('issues', 'test')),
+  key        TEXT    NOT NULL,
+  title      TEXT    NOT NULL,
+  opened     INTEGER NOT NULL DEFAULT 0,
+  ended      INTEGER NOT NULL DEFAULT 0,
+  content    TEXT    NOT NULL,
+  state      TEXT    NOT NULL CHECK (state IN ('waiting', 'sent', 'failed')),
+  attempts   INTEGER NOT NULL DEFAULT 0,
+  next_at    INTEGER,
+  tried_at   INTEGER,
+  done_at    INTEGER,
+  status     INTEGER,
+  error      TEXT    NOT NULL DEFAULT '',
+  detail     TEXT    NOT NULL DEFAULT '',
+  resend_of  INTEGER REFERENCES alert_sends (id) ON DELETE SET NULL,
+  created_by TEXT    NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX alert_sends_waiting ON alert_sends (channel_id, id) WHERE state = 'waiting';
+CREATE INDEX alert_sends_channel ON alert_sends (channel_id, id);
+CREATE INDEX alert_sends_done ON alert_sends (done_at) WHERE done_at IS NOT NULL;
+CREATE INDEX alert_sends_resend ON alert_sends (resend_of) WHERE resend_of IS NOT NULL;
+
+-- Times in which nothing is told of a device, a rack, a room or, with none of them named, of
+-- anything. The faults themselves are found and listed as always.
+CREATE TABLE quiet_times (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  room_id    INTEGER REFERENCES rooms (id) ON DELETE CASCADE,
+  rack_id    INTEGER REFERENCES racks (id) ON DELETE CASCADE,
+  device_id  INTEGER REFERENCES devices (id) ON DELETE CASCADE,
+  starts_at  INTEGER NOT NULL,
+  ends_at    INTEGER NOT NULL,
+  reason     TEXT    NOT NULL DEFAULT '',
+  created_by TEXT    NOT NULL DEFAULT '',
+  version    INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK (ends_at > starts_at),
+  CHECK ((room_id IS NOT NULL) + (rack_id IS NOT NULL) + (device_id IS NOT NULL) <= 1)
+) STRICT;
+CREATE INDEX quiet_times_room ON quiet_times (room_id) WHERE room_id IS NOT NULL;
+CREATE INDEX quiet_times_rack ON quiet_times (rack_id) WHERE rack_id IS NOT NULL;
+CREATE INDEX quiet_times_device ON quiet_times (device_id) WHERE device_id IS NOT NULL;
+CREATE INDEX quiet_times_ends ON quiet_times (ends_at);
+
 -- Readings over time, for the graphs (internal/metrics). A series is one line: a metric and the
 -- part of a device it is of, shared by all devices. A row of samples is all the numbers of one
 -- run, packed; a row of sample_hours the lowest, average and highest of each over an hour.

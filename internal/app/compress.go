@@ -17,9 +17,9 @@ import (
 // until it has enough of them.
 func levelFor(kind string) (int, bool) {
 	switch {
-	// JSON is the answers of the API, made for each request and up to megabytes: the fastest
-	// level, so that the server spends little on it.
-	case kind == "application/json" || strings.HasSuffix(kind, "+json") || kind == "text/csv":
+	// The answers of the API and of /metrics, made for each request and up to megabytes: the
+	// fastest level, so that the server spends little on it.
+	case kind == "application/json" || strings.HasSuffix(kind, "+json") || kind == "text/csv" || kind == "text/plain":
 		return gzip.BestSpeed, true
 	case kind == "text/event-stream":
 		return 0, false

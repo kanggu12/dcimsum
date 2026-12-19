@@ -3,7 +3,7 @@
 // readings, its hardware, what runs on it, its network, BMC, history and the raw output
 // collection read.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, ChevronUp, RefreshCw, Trash2 } from "lucide-react";
+import { BellOff, ChevronDown, ChevronRight, ChevronUp, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, useParams } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
@@ -14,6 +14,7 @@ import { HealthDot } from "../components/Health";
 import { can } from "../components/Header";
 import { useJobEnd } from "../components/Job";
 import { Confirm, useToast } from "../components/Layer";
+import { QuietMark, QuietSheet } from "../components/Quiet";
 import { ReachNote } from "../components/Reach";
 import { useWatchJob } from "../components/Watch";
 import { ago, formatTime, useT } from "../i18n";
@@ -55,6 +56,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
   const nav = useNavigateHere();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [quiet, setQuiet] = useState(false);
   const [jobID, setJobID] = useState<number | null>(null);
   const [collectOff, setCollectOff] = useState(false);
   const watch = useWatchJob();
@@ -145,6 +147,8 @@ function DeviceView({ me }: { me: S["Me"] }) {
   // skips such a device, so the button is off and says why beside it.
   const nowhere = !d.host_ip && !(d.bmc_address && d.bmc_protocol !== "none");
   const top = d.position_u != null && d.height_u > 1 ? d.position_u + d.height_u - 1 : null;
+  // Alerts are quiet for it with its rack, its room or everything, too.
+  const place = { device: d.id, rack: d.rack_id, room: d.room_id };
   const units = d.position_u != null ? (top ? `U${d.position_u}-${top}` : `U${d.position_u}`) : "";
 
   return (
@@ -206,6 +210,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
               </span>
               <PowerWord glance={d.observed} />
               <span>{[...new Set([t(`kind.${d.kind}`), d.role_name])].filter(Boolean).join(", ")}</span>
+              <QuietMark place={place} onOpen={() => setQuiet(true)} />
             </>
           }
           actions={
@@ -221,6 +226,10 @@ function DeviceView({ me }: { me: S["Me"] }) {
                     <RefreshCw size={14} /> {jobID !== null ? t("detail.collecting") : t("detail.collect")}
                   </button>
                 )}
+                {/* On a phone its sign alone, so that the buttons stay on one line. */}
+                <button className="btn max-sm:px-2" onClick={() => setQuiet(true)} aria-label={t("quiet.title")} title={t("quiet.title")}>
+                  <BellOff size={14} /> <span className="hidden sm:inline">{t("quiet.title")}</span>
+                </button>
                 <button className="btn" onClick={() => setEditing(true)}>
                   {t("action.edit")}
                 </button>
@@ -275,6 +284,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
       </div>
 
       {editing && <DeviceForm device={d} onClose={() => setEditing(false)} />}
+      {quiet && <QuietSheet about={{ scope: "device", id: d.id, name: d.name, place }} operator={operator} onClose={() => setQuiet(false)} />}
       {deleting && <DeleteDevice device={d} onClose={() => setDeleting(false)} onDeleted={() => nav("/devices", { replace: true })} />}
     </DeviceProvider>
   );

@@ -1,7 +1,7 @@
 // The faults of every device in one list: what is wrong, on which machine and where, since when,
 // and who has seen it. The filters live in the address bar, so a list can be sent as a link.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Check, Search, X } from "lucide-react";
+import { BellOff, Check, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
@@ -10,6 +10,7 @@ import { Empty, ErrorNote, PageHead, Pager } from "../components/Bits";
 import { Combo, Segmented, Toggle, useDebounced } from "../components/Fields";
 import { can } from "../components/Header";
 import { AckButton, AckDialog, AckedBy, FaultText, HealthDot } from "../components/Health";
+import { QuietMark, QuietSheet, QuietTag } from "../components/Quiet";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
 import { ago, formatTime, useT } from "../i18n";
@@ -89,10 +90,25 @@ export default function Issues({ me }: { me: S["Me"] }) {
       return n;
     });
   const ended = state !== "open";
+  const [quiet, setQuiet] = useState(false);
 
   return (
     <>
-      <PageHead title={t("issues.title")} facts={list.data ? <span>{t(state === "open" ? "issues.count" : "issues.count.all", { n: total })}</span> : !list.error && <SkText w={120} />} />
+      <PageHead
+        title={t("issues.title")}
+        facts={
+          <>
+            {list.data ? <span>{t(state === "open" ? "issues.count" : "issues.count.all", { n: total })}</span> : !list.error && <SkText w={120} />}
+            {/* Only a quiet time for everything covers this whole list. */}
+            <QuietMark place={{}} onOpen={() => setQuiet(true)} />
+          </>
+        }
+        actions={
+          <button className="btn" onClick={() => setQuiet(true)}>
+            <BellOff size={14} /> {t("quiet.title")}
+          </button>
+        }
+      />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative min-w-0 basis-full sm:flex-[2_1_240px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
@@ -161,7 +177,10 @@ export default function Issues({ me }: { me: S["Me"] }) {
                       <td className="!whitespace-normal">
                         <Link to={`/devices/${i.device_id}/${tabOf(i.code)}`} className={`flex min-w-[180px] items-center gap-2.5 py-1 hover:underline ${i.closed_at || i.acked_at ? "text-ink-2" : ""}`}>
                           <HealthDot state={i.closed_at ? "unknown" : i.level} title={i.closed_at ? t("issues.ended") : undefined} />
-                          <FaultText fault={i} />
+                          <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+                            <FaultText fault={i} />
+                            {!i.closed_at && <QuietTag until={i.quiet_until} />}
+                          </span>
                         </Link>
                       </td>
                       <td className="hidden md:table-cell">
@@ -228,6 +247,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
           </div>
         </div>
       )}
+      {quiet && <QuietSheet operator={operator} onClose={() => setQuiet(false)} />}
       {asking && <AckDialog ids={chosen.map((i) => i.id)} what={t("issues.selected", { n: chosen.length })} onClose={() => setAsking(false)} onDone={() => setPicked(new Set())} />}
     </>
   );

@@ -1,0 +1,267 @@
+package alerts
+
+import (
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// The words of the messages. They are the pages' own (web/src/i18n/areas), which a test holds
+// them against: a fault has one name, in a message and on the page the message links to.
+
+// faultNames are the kinds of fault, by language.
+var faultNames = map[string]map[string]string{
+	"en": {
+		"ssh": "No answer over SSH", "bmc": "BMC could not be read", "power_off": "Powered off", "drive": "Failing disk",
+		"array": "RAID not whole", "psu": "Power supply fault", "gpu_lost": "GPU missing", "gpu_ecc": "GPU memory errors",
+		"gpu_link": "GPU on fewer lanes", "sensor": "Sensor past its limit", "bmc_health": "BMC reports a fault",
+		"inlet": "Warm inlet air", "gpu_temp": "Hot GPU", "filesystem": "Filesystem nearly full", "memory": "Memory nearly full",
+		"link": "Link down", "ib_port": "InfiniBand port not active", "service": "Failed service", "clock": "Clock off",
+	},
+	"ko": {
+		"ssh": "SSH 응답 없음", "bmc": "BMC 읽기 실패", "power_off": "전원 꺼짐", "drive": "디스크 이상",
+		"array": "RAID 이상", "psu": "전원 장치 이상", "gpu_lost": "GPU 사라짐", "gpu_ecc": "GPU 메모리 오류",
+		"gpu_link": "GPU 레인 부족", "sensor": "센서 한계 초과", "bmc_health": "BMC가 이상 보고",
+		"inlet": "흡기 온도 높음", "gpu_temp": "GPU 온도 높음", "filesystem": "디스크 공간 부족", "memory": "메모리 부족",
+		"link": "포트 끊김", "ib_port": "InfiniBand 포트 비활성", "service": "서비스 실패", "clock": "시계 어긋남",
+	},
+}
+
+// detailWords are what some kinds say besides a value, by the detail the fault was stored with.
+// {n} is its number and {value} the number in its unit.
+var detailWords = map[string]map[string]string{
+	"en": {
+		"drive.smart": "fails its own check", "drive.pending": "{n} sectors could not be read", "drive.pending_one": "1 sector could not be read",
+		"drive.wear": "{value} of its life used", "array.degraded": "a disk is missing", "array.inactive": "stopped",
+		"array.rebuilding": "rebuilding, {value}", "gpu_lost.n": "{n} on the bus and not in the driver",
+		"gpu_lost.n_one": "1 on the bus and not in the driver", "gpu_ecc.n": "{n} errors", "gpu_ecc.n_one": "1 error",
+		"gpu_link.width": "{now} of {full}", "clock.off": "{value} away", "clock.unsynced": "not synchronized",
+	},
+	"ko": {
+		"drive.smart": "자체 검사 실패", "drive.pending": "읽지 못한 섹터 {n}개", "drive.wear": "수명 {value} 사용",
+		"array.degraded": "디스크 빠짐", "array.inactive": "멈춤", "array.rebuilding": "재구성 {value}",
+		"gpu_lost.n": "꽂혀 있으나 드라이버에 없는 GPU {n}개", "gpu_ecc.n": "오류 {n}건", "gpu_link.width": "{full} 중 {now}",
+		"clock.off": "{value} 차이", "clock.unsynced": "동기화 안 됨",
+	},
+}
+
+// collectWords are why a device could not be read, the detail of the kinds ssh and bmc.
+var collectWords = map[string]map[string]string{
+	"en": {
+		"unreachable": "Cannot reach it", "auth": "Sign-in refused", "host_key_changed": "SSH host key changed",
+		"tls_pin_changed": "BMC certificate changed", "timeout": "Took too long", "busy": "Jump host connections all in use",
+		"protocol": "Unexpected answer", "permission": "sudo refused", "not_configured": "Not set up",
+		"reach_unconfirmed": "Connection not confirmed", "unsupported": "Not supported", "internal": "Fault in dcimsum",
+		"interrupted": "The server stopped during it",
+	},
+	"ko": {
+		"unreachable": "연결 안 됨", "auth": "로그인 거부", "host_key_changed": "SSH 호스트 키 바뀜",
+		"tls_pin_changed": "BMC 인증서 바뀜", "timeout": "시간 초과", "busy": "경유 호스트 연결이 모두 사용 중",
+		"protocol": "예상 밖 응답", "permission": "sudo 거부", "not_configured": "설정 빠짐",
+		"reach_unconfirmed": "연결 확인 기다림", "unsupported": "지원 안 함", "internal": "dcimsum 내부 오류",
+		"interrupted": "도중에 서버가 멈춤",
+	},
+}
+
+// levelNames are the levels, as the lists show them.
+var levelNames = map[string]map[string]string{
+	"en": {"warning": "Warning", "critical": "Critical"},
+	"ko": {"warning": "주의", "critical": "심각"},
+}
+
+// phrases are the rest of a message.
+var phrases = map[string]map[string]string{
+	"en": {
+		"opened": "{n} new issues", "opened_one": "1 new issue", "ended": "{n} issues ended", "ended_one": "1 issue ended",
+		"over": "Ended", "devices": "{n} devices", "devices_one": "1 device", "racks": "{n} racks", "racks_one": "1 rack",
+		"rooms": "{n} rooms", "more": "and {n} more", "since": "since {at}", "lasted": "{from} to {to}",
+		"open": "Open dcimsum", "rest": "{n} more issues are in dcimsum.", "rest_one": "1 more issue is in dcimsum.",
+		"test": "Test message", "test.body": "Alerts from {name} will arrive here.",
+	},
+	"ko": {
+		"opened": "새 문제 {n}건", "ended": "끝난 문제 {n}건", "over": "끝남", "devices": "장비 {n}대", "racks": "랙 {n}대",
+		"rooms": "서버룸 {n}곳", "more": "외 {n}대", "since": "{at}부터", "lasted": "{from}부터 {to}까지", "open": "dcimsum 열기",
+		"rest": "나머지 {n}건은 dcimsum에 있습니다.", "test": "시험 알림", "test.body": "{name}의 알림이 이곳으로 옵니다.",
+	},
+}
+
+// fill puts values into a text: fill(s, "n", 3) for {n}.
+func fill(text string, pairs ...any) string {
+	for i := 0; i+1 < len(pairs); i += 2 {
+		text = strings.ReplaceAll(text, "{"+pairs[i].(string)+"}", fmt.Sprint(pairs[i+1]))
+	}
+	return text
+}
+
+// pick is one text of a table. One thing has a text of its own in English; without one, the text
+// for several.
+func pick(table map[string]map[string]string, lang, key string, n int64) string {
+	words := table[lang]
+	if n == 1 {
+		if one, ok := words[key+"_one"]; ok {
+			return one
+		}
+	}
+	return words[key]
+}
+
+func say(lang, key string, pairs ...any) string { return fill(phrases[lang][key], pairs...) }
+
+// count is say for a number of things.
+func count(lang, key string, n int64) string {
+	return fill(pick(phrases, lang, key, n), "n", number(float64(n), 0))
+}
+
+// faultName is a kind of fault in words; one that has none (from a newer version of the
+// database) is its code, readable at least.
+func faultName(lang, code string) string {
+	if v, ok := faultNames[lang][code]; ok {
+		return v
+	}
+	return strings.ReplaceAll(code, "_", " ")
+}
+
+// faultDetail is how bad a fault is, in words: the page's faultDetail.
+func faultDetail(lang string, i *model.Issue) string {
+	value, n := "", 0.0
+	if i.Value != nil {
+		n = *i.Value
+		value = withUnit(lang, n, i.Unit)
+	}
+	of := func(key string, pairs ...any) string {
+		return fill(pick(detailWords, lang, key, int64(n)), append(pairs, "n", number(n, 2), "value", value)...)
+	}
+	known := func(key string) string {
+		if v := of(key); v != "" {
+			return v
+		}
+		return i.Detail
+	}
+	switch i.Code {
+	case "ssh", "bmc":
+		if v, ok := collectWords[lang][i.Detail]; ok {
+			return v
+		}
+		return i.Detail
+	case "drive", "array":
+		return known(i.Code + "." + i.Detail)
+	case "gpu_lost", "gpu_ecc":
+		return of(i.Code + ".n")
+	case "gpu_link":
+		return of("gpu_link.width", "now", "x"+number(n, 0), "full", i.Detail)
+	case "clock":
+		if i.Value == nil {
+			return of("clock.unsynced")
+		}
+		return of("clock.off")
+	case "ib_port", "service":
+		return i.Detail
+	}
+	if value != "" {
+		return value
+	}
+	return i.Detail
+}
+
+// number writes a number with grouped thousands and at most digits decimals, without zeros at
+// its end. Both languages write it the same way.
+func number(n float64, digits int) string {
+	// A half goes up, as the pages have it; FormatFloat takes the even neighbour.
+	scale := math.Pow10(digits)
+	s := strconv.FormatFloat(math.Round(math.Abs(n)*scale)/scale, 'f', digits, 64)
+	whole, frac, _ := strings.Cut(s, ".")
+	for i := len(whole) - 3; i > 0; i -= 3 {
+		whole = whole[:i] + "," + whole[i:]
+	}
+	if frac = strings.TrimRight(frac, "0"); frac != "" {
+		whole += "." + frac
+	}
+	if n < 0 && strings.Trim(whole, "0.,") != "" {
+		whole = "-" + whole
+	}
+	return whole
+}
+
+// withUnit writes a number in its unit, as the pages do.
+func withUnit(lang string, n float64, unit string) string {
+	switch unit {
+	case "percent":
+		return number(n, 1) + "%"
+	case "celsius":
+		return number(n, 1) + " °C"
+	case "watts":
+		return number(n, 1) + " W"
+	case "rpm":
+		return number(n, 0) + " RPM"
+	case "volts":
+		return number(n, 2) + " V"
+	case "amps":
+		return number(n, 2) + " A"
+	case "hours":
+		return duration(lang, n*3600)
+	case "seconds":
+		return duration(lang, n)
+	case "mhz":
+		if n >= 1000 {
+			return number(n/1000, 2) + " GHz"
+		}
+		return number(n, 2) + " MHz"
+	case "mbps":
+		if n >= 1000 {
+			return number(n/1000, 2) + " Gb/s"
+		}
+		return number(n, 2) + " Mb/s"
+	case "bytes":
+		return size(n)
+	case "bytes_per_sec":
+		return size(n) + "/s"
+	}
+	return number(n, 2)
+}
+
+// size writes bytes in the largest unit that leaves a number of at least one.
+func size(n float64) string {
+	units := []string{"B", "KiB", "MiB", "GiB", "TiB", "PiB"}
+	i := 0
+	for math.Abs(n) >= 1024 && i < len(units)-1 {
+		n, i = n/1024, i+1
+	}
+	if math.Abs(n) >= 100 {
+		return number(n, 0) + " " + units[i]
+	}
+	return number(n, 1) + " " + units[i]
+}
+
+// duration writes seconds as the two largest units, and what is under a second as milliseconds.
+func duration(lang string, seconds float64) string {
+	names, gap := [4]string{"d", "h", "min", "s"}, " "
+	if lang == "ko" {
+		names, gap = [4]string{"일", "시간", "분", "초"}, ""
+	}
+	sign, s := "", math.Abs(seconds)
+	if seconds < 0 {
+		sign = "-"
+	}
+	if s < 1 {
+		digits := 0
+		if s*1000 < 10 {
+			digits = 2
+		}
+		return sign + number(s*1000, digits) + " ms"
+	}
+	parts := []int64{int64(s) / 86400, int64(s) % 86400 / 3600, int64(s) % 3600 / 60, int64(s) % 60}
+	first := 0
+	for parts[first] == 0 {
+		first++
+	}
+	var out []string
+	for i := first; i < min(first+2, len(parts)); i++ {
+		if parts[i] > 0 {
+			out = append(out, strconv.FormatInt(parts[i], 10)+gap+names[i])
+		}
+	}
+	return sign + strings.Join(out, " ")
+}
