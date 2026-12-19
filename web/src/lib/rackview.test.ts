@@ -24,6 +24,16 @@ describe("the sums of a rack", () => {
   });
 });
 
+describe("the light of a device", () => {
+  it("is out on one turned off from here, unless something is wrong with it", () => {
+    const off = { power_state: "off", turned_off_at: "2026-12-19T00:00:00Z" };
+    expect(condition(dev({}, off))).toEqual({ light: "led-offline", word: "power.turned_off" });
+    expect(condition(dev({ health: "warning" }, off)).trouble).toBe("warning");
+    expect(condition(dev({ status: "failed" }, off)).light).toBe("led-failed");
+    expect(condition(dev({}, { power_state: "off" })).light).toBe("hp-ok");
+  });
+});
+
 describe("what a view says", () => {
   const d = dev({ drift_count: 3, recorded_model: "R760", role_name: "compute" }, { power_watts: 1250, inlet_c: 33 });
   const sum = sumUp([d, dev({}, { power_watts: 2500 })]);

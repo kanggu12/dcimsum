@@ -1,0 +1,134 @@
+// Turning devices on and off through their BMCs: the menu of what can be asked, for one device or
+// for the ones picked, and the window that says what will happen to which of them first.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Power, PowerOff, RotateCcw, RotateCw, Unplug, type LucideIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { useNavigate } from "react-router";
+import { api, call, type S } from "../api/client";
+import { useT } from "../i18n";
+import { Confirm, useToast } from "./Layer";
+import { MoreMenu } from "./MoreMenu";
+import { hasBMC, useOrderWords } from "./PowerWords";
+import { useWatchJob } from "./Watch";
+
+type Action = S["PowerAction"]["action"];
+type Order = { action: Action; boot_device?: "none" | "network" | "disk" | "cd" | "bios"; boot_always?: boolean };
+
+// What the menu offers: first what asks the operating system, then what does not.
+const menu: { action: Action; icon: LucideIcon; rule?: boolean }[] = [
+  { action: "on", icon: Power },
+  { action: "shutdown", icon: PowerOff },
+  { action: "restart", icon: RotateCw },
+  { action: "force_off", icon: Unplug, rule: true },
+  { action: "force_restart", icon: RotateCcw },
+];
+const forced = (a: Action) => a === "force_off" || a === "force_restart";
+
+// How many of the picked devices the window names; the rest are counted.
+const NAMED = 12;
+
+// useOpenOrder is the order a device has going on, or undefined.
+export function useOpenOrder(id: number, enabled = true) {
+  const q = useQuery({
+    queryKey: ["power", "open", id],
+    queryFn: () => call(api.GET("/power/actions", { params: { query: { device_id: id, open: true, limit: 1 } } })),
+    enabled,
+  });
+  return q.data?.items[0];
+}
+
+// useApart is the seconds between two machines that start, when several will. The menu asks for it
+// already, so that the window opens with the line that says it.
+function useApart(several: boolean) {
+  const q = useQuery({ queryKey: ["settings"], queryFn: () => call(api.GET("/settings")), enabled: several });
+  return Number(q.data?.items.find((s) => s.key === "power.stagger_sec")?.value) || 0;
+}
+
+// useGive sends an order and follows it: what became of it is told wherever the person is by then.
+export function useGive() {
+  const { t } = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const watch = useWatchJob();
+  return async (devices: S["Device"][], order: Order) => {
+    const r = await call(api.POST("/power", { body: { device_ids: devices.map((d) => d.id), ...order } }));
+    const one = devices.length === 1 ? devices[0] : undefined;
+    const to = one ? `/devices/${one.id}` : `/jobs/${r.job_id}`;
+    if (one) toast(t("power.started"));
+    else toast(t("power.started_n", { n: devices.length }), "ok", { action: { label: t("watch.open"), run: () => nav(to) } });
+    watch({ job: r.job_id, to, name: one?.name, n: devices.length, always: true });
+    void qc.invalidateQueries({ queryKey: ["power"] });
+    void qc.invalidateQueries({ queryKey: ["jobs"] });
+  };
+}
+
+// PowerMenu is the button and its menu. For one device it says what is going on instead while an
+// order is; for several it leaves out those without a BMC. iconClass is for a row of buttons that
+// has no room for signs on a phone.
+export function PowerMenu({ devices, onDone, className, iconClass }: { devices: S["Device"][]; onDone?: () => void; className?: string; iconClass?: string }) {
+  const { t } = useT();
+  const [asking, setAsking] = useState<Action | null>(null);
+  const { what } = useOrderWords();
+  const one = devices.length === 1 ? devices[0]! : undefined;
+  const open = useOpenOrder(one?.id ?? 0, !!one);
+  const able = devices.filter(hasBMC);
+  useApart(able.length > 1);
+  return (
+    <>
+      <MoreMenu
+        label={open ? t("power.going", { what: t(`power.order.${open.action}`) }) : t("power.menu")}
+        icon={Power}
+        className={className}
+        iconClass={iconClass}
+        disabled={!!open || able.length === 0}
+        title={open ? what(open) : able.length === 0 ? t("power.no_bmc") : undefined}
+        actions={menu.map((m) => ({ label: t(`power.order.${m.action}`), icon: m.icon, rule: m.rule, run: () => setAsking(m.action) }))}
+      />
+      {asking && <PowerConfirm devices={able} skipped={devices.length - able.length} action={asking} onClose={() => setAsking(null)} onDone={onDone} />}
+    </>
+  );
+}
+
+// PowerConfirm says what will happen to which devices. Something that is forced, or done to
+// several, is not done on a slipped click: the name is typed first, or how many there are.
+export function PowerConfirm({ devices, skipped = 0, action, onClose, onDone }: { devices: S["Device"][]; skipped?: number; action: Action; onClose: () => void; onDone?: () => void }) {
+  const { t } = useT();
+  const give = useGive();
+  const one = devices.length === 1 ? devices[0]! : undefined;
+  const n = devices.length;
+  const apart = useApart(n > 1);
+  const starts = action === "on" || action === "restart" || action === "force_restart";
+  const notes: ReactNode[] = [
+    t(`power.does.${action}`),
+    n > 1 && starts && apart > 0 ? t("power.apart", { n: apart }) : "",
+    skipped > 0 ? t("power.skipped", { n: skipped }) : "",
+  ].filter(Boolean);
+  return (
+    <Confirm
+      title={one ? t(`power.ask.${action}`, { name: one.name }) : t(`power.ask_n.${action}`, { n })}
+      action={t(`power.order.${action}`)}
+      danger={forced(action)}
+      name={one ? (forced(action) ? one.name : undefined) : String(n)}
+      nameLabel={one ? undefined : t("power.type_n", { n })}
+      onClose={onClose}
+      onConfirm={async () => {
+        await give(devices, { action });
+        onDone?.();
+      }}
+      body={
+        <div className="flex flex-col gap-2">
+          {n > 1 && (
+            <p className="text-ink">
+              {devices.slice(0, NAMED).map((d) => d.name).join(", ")}
+              {n > NAMED && <span className="text-ink-2"> {t("power.more", { n: n - NAMED })}</span>}
+            </p>
+          )}
+          {notes.map((x, i) => (
+            <p key={i}>{x}</p>
+          ))}
+        </div>
+      }
+    />
+  );
+}

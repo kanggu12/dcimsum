@@ -31,7 +31,7 @@ type Facts = S["DeviceFacts"];
 // identity of a part (maker, model, serial) before its details. Keys not listed keep the order
 // of their names after the listed ones. Of the tables, what is wrong or moving comes before the
 // long lists of what is there.
-const prefixes = ["system.", "os.", "chassis.", "baseboard.", "bios.", "cpu.", "memory.", "gpu.count", "gpu.driver_version", "gpu.state", "gpu.", "uptime.", "load.avg_1m", "load.avg_5m", "load.avg_15m", "kernel.release", "kernel.version", "kernel.arch", "kernel.cmdline", "time.", "security.", "ssh.", "services.failed", "containers.", "processes.", "ports.", "services.", "cron.", "kernel.errors", "config.", "storage.filesystems", "storage.arrays", "storage.disks", "storage.smart", "sensors", "psus", "drives", "nics", "sel"];
+const prefixes = ["system.", "os.", "chassis.", "baseboard.", "bios.", "cpu.", "memory.", "gpu.count", "gpu.driver_version", "gpu.state", "gpu.", "uptime.", "load.avg_1m", "load.avg_5m", "load.avg_15m", "kernel.release", "kernel.version", "kernel.arch", "kernel.cmdline", "time.", "security.", "ssh.", "services.failed", "containers.", "processes.", "ports.", "tls.", "services.", "cron.", "kernel.errors", "config.", "storage.filesystems", "storage.arrays", "storage.disks", "storage.smart", "sensors", "psus", "drives", "nics", "sel"];
 const leaves = ["manufacturer", "vendor", "product", "model", "name", "serial", "version"];
 
 function rank(list: string[], i: number) {

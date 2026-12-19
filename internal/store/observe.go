@@ -70,6 +70,9 @@ func (s *Store) InterruptJobs(ctx context.Context, tx *sql.Tx) (int64, error) {
 		return 0, err
 	}
 	n, _ := res.RowsAffected()
+	if err := interruptPowerActions(ctx, tx); err != nil {
+		return 0, err
+	}
 	// Runs that had started and not ended belong to those jobs; they end as failed.
 	_, err = tx.ExecContext(ctx, `UPDATE runs SET finished_at = ?, outcome = 'failed', error_class = 'interrupted', error_detail = 'the server stopped during the run'
 		WHERE finished_at IS NULL`, model.Now())
@@ -214,6 +217,11 @@ func (s *Store) FinishRun(ctx context.Context, tx *sql.Tx, runID, deviceID int64
 	}
 	if err := s.noteSeen(ctx, tx, deviceID, source, outcome != "failed" && obs != nil, obs, now); err != nil {
 		return err
+	}
+	if obs != nil {
+		if err := notePower(ctx, tx, runID, deviceID, obs, now); err != nil {
+			return err
+		}
 	}
 	return recheck(ctx, tx, deviceID)
 }
@@ -848,7 +856,7 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 // source: the device list, the overview and drift read the last run, and without it a device
 // collected long ago showed as never collected, and its addresses were no longer compared.
 func (s *Store) Prune(ctx context.Context, tx *sql.Tx, changesBefore, runsBefore, auditBefore, issuesBefore model.Millis) error {
-	for i, at := range []model.Millis{changesBefore, runsBefore, runsBefore, auditBefore, issuesBefore} {
+	for i, at := range []model.Millis{changesBefore, runsBefore, runsBefore, auditBefore, issuesBefore, auditBefore} {
 		if at <= 0 {
 			continue
 		}
@@ -877,7 +885,8 @@ func (s *Store) LastActivity(ctx context.Context) (time.Time, error) {
 // A backup is written compact (VACUUM INTO), and its WAL goes back to WALLimit by itself.
 
 // prunes are the deletes of Prune, in the order of its cut-off times: changes, runs, jobs
-// (by the time of runs), audit entries and faults that are over.
+// (by the time of runs), audit entries, faults that are over, and orders (by the time of the
+// audit log, which says who asked for them).
 var prunes = []string{
 	"DELETE FROM fact_changes WHERE at < ?",
 	// The last finished run is kept by source, not by SSH and BMC: the failing count looks at
@@ -887,6 +896,7 @@ var prunes = []string{
 	"DELETE FROM jobs WHERE finished_at IS NOT NULL AND finished_at < ?",
 	"DELETE FROM audit WHERE at < ?",
 	"DELETE FROM issues WHERE closed_at IS NOT NULL AND closed_at < ?",
+	"DELETE FROM power_actions WHERE finished_at IS NOT NULL AND finished_at < ?",
 }
 
 // PruneStatusRuns deletes the short reads that went well before a time. There is one every few

@@ -140,6 +140,8 @@ type Manager struct {
 	// next. After a start there are none: the first run over SSH works with the second it takes
 	// itself, and the first over SNMP has no rates.
 	counters map[runKey]*Counters
+	// nextStart is when the next machine may be turned on or restarted.
+	nextStart time.Time
 	// ended counts the runs since the start by source and outcome, for /metrics.
 	ended map[[2]string]int64
 
@@ -147,6 +149,8 @@ type Manager struct {
 	wg     sync.WaitGroup
 	// stopWait is StopWait; tests shorten it.
 	stopWait time.Duration
+	// powerTimes are the waits of orders; tests shorten them.
+	powerTimes powerTimes
 }
 
 // runKey is a device and a source: never two runs of the same at once.
@@ -166,7 +170,7 @@ func New(s *store.Store, v *vault.Vault, j *jobs.Manager, ev *events.Broker, ssh
 		keys: NewHostKeys(s), pins: NewTLSPins(s), log: slog.Default(),
 		sshLimit: newLimiter(), bmcLimit: newLimiter(), snmpLimit: newLimiter(),
 		// Once a minute: the shortest interval is the BMC status read's five minutes.
-		tick: time.Minute, now: time.Now, stopWait: StopWait,
+		tick: time.Minute, now: time.Now, stopWait: StopWait, powerTimes: defaultPowerTimes,
 		running: map[runKey]chan struct{}{}, started: map[runKey]time.Time{}, startedFull: map[runKey]time.Time{}, counters: map[runKey]*Counters{}, ended: map[[2]string]int64{},
 	}
 }

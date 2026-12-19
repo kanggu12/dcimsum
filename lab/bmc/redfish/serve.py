@@ -1,18 +1,22 @@
 """Run the DMTF Redfish Mockup Server with the login rules of a real BMC.
 
 The mockup server answers every request without asking who calls, and lets anyone change its
-data. A BMC does neither: it refuses requests that carry no session token or password, it has
-only a few session slots, and dcimsum only ever reads from it. This wrapper adds that much, so
-that the tests can see a wrong password refused, can see that every session dcimsum opened was
-closed again, and would see a write fail.
+data. A BMC does neither: it refuses requests that carry no session token or password, and it has
+only a few session slots. This wrapper adds that much, so that the tests can see a wrong password
+refused and can see that every session dcimsum opened was closed again. It refuses every change,
+but for a BMC with LAB_ORDERS set: that one has a machine, in memory only, that can be turned on,
+off and around.
 
 Settings come from the environment:
   LAB_USER, LAB_PASSWORD  the one account (lab-only, made up)
   LAB_PORT                the HTTPS port, 443 when unset
   LAB_MAX_SESSIONS        session slots, 4 when unset (real BMCs have 4 to 16)
+  LAB_ORDERS              take orders for the machine and the BMC when set
+  LAB_SERIAL              the machine's serial number, the mockup's when unset
 """
 
 import base64
+import datetime
 import hmac
 import json
 import os
@@ -38,6 +42,63 @@ OPEN_PATHS = {"/redfish", "/redfish/v1", "/redfish/v1/odata", "/redfish/v1/$meta
 
 # Session id -> [token, last use]. The server handles one request at a time, so no lock.
 sessions = {}
+
+
+class Machine:
+    """What a BMC that takes orders changes: the power, the boot override, the light, itself."""
+
+    # Seconds until an order shows, as on a machine whose operating system has something to
+    # close. A real one takes minutes; the tests need not.
+    SHUTDOWN, RESTART = 3, 2
+    # A BMC that restarts still answers for a moment, and then does not.
+    LEAVES, AWAY = 1, 6
+
+    def __init__(self):
+        self.power, self.next, self.at = "On", None, 0
+        self.last_reset = "2026-01-05T09:00:00+00:00"
+        self.boot = {"BootSourceOverrideTarget": "None", "BootSourceOverrideEnabled": "Disabled"}
+        self.led = "Off"
+        self.gone_from = self.gone_until = 0
+
+    def settle(self):
+        """Lets what was ordered happen once its time has come."""
+        if self.next and time.monotonic() >= self.at:
+            # Every start uses up a boot override that is for once.
+            if self.next == "On" and self.boot["BootSourceOverrideEnabled"] == "Once":
+                self.boot = {"BootSourceOverrideTarget": "None", "BootSourceOverrideEnabled": "Disabled"}
+            if self.next == "On":
+                self.last_reset = datetime.datetime.now(datetime.timezone.utc).isoformat()
+            self.power, self.next = self.next, None
+
+    def then(self, power, seconds):
+        self.next, self.at = power, time.monotonic() + seconds
+
+    def reset(self, kind):
+        """Does a ComputerSystem.Reset; False when it cannot in the state the machine is in."""
+        self.settle()
+        on = self.power == "On"
+        if kind in ("On", "ForceOn"):
+            if on:
+                return False
+            self.then("On", 1)
+        elif not on:
+            return False
+        elif kind == "ForceOff":
+            self.then("Off", 0)
+        elif kind == "GracefulShutdown":
+            self.then("Off", self.SHUTDOWN)
+        elif kind in ("GracefulRestart", "ForceRestart"):
+            self.then("On", self.RESTART)
+        else:
+            return False
+        return True
+
+    def away(self):
+        """Whether the BMC is restarting and answers nobody."""
+        return self.gone_from <= time.monotonic() < self.gone_until
+
+
+machine = Machine() if os.environ.get("LAB_ORDERS") else None
 
 
 def clean(path):
@@ -98,6 +159,50 @@ class Handler(rms.RfMockupServer):
             return hmac.compare_digest(user, USER) and hmac.compare_digest(password, PASSWORD)
         return False
 
+    def handle_one_request(self):
+        # A BMC that is restarting hangs up on whoever calls.
+        if machine and machine.away():
+            self.close_connection = True
+            return
+        super().handle_one_request()
+
+    def order(self, path, body):
+        """Carries out an action or a change on a BMC that takes orders."""
+        try:
+            body = json.loads(body or b"{}")
+        except ValueError:
+            return self.send_error_body(400, "MalformedJSON", "The request body was not JSON.")
+        if path.endswith("/Actions/ComputerSystem.Reset"):
+            if not machine.reset(body.get("ResetType")):
+                return self.send_error_body(409, "ResourceInStandby", "The machine is not in a state for this.")
+        elif path.endswith("/Actions/Manager.Reset"):
+            now = time.monotonic()
+            machine.gone_from, machine.gone_until = now + machine.LEAVES, now + machine.LEAVES + machine.AWAY
+            # Its sessions do not outlive it.
+            sessions.clear()
+        elif self.command == "PATCH" and path.rsplit("/", 1)[0] == "/redfish/v1/Systems":
+            machine.boot.update(body.get("Boot", {}))
+            if machine.boot["BootSourceOverrideEnabled"] == "Disabled":
+                machine.boot["BootSourceOverrideTarget"] = "None"
+            machine.led = body.get("IndicatorLED", machine.led)
+        else:
+            return self.send_error_body(405, "OperationNotAllowed", "This lab BMC does not take this.")
+        self.send_response(204)
+        self.end_headers()
+
+    def system(self):
+        """The machine's document, as the mockup has it but for what can change."""
+        _, doc = self.get_cached_link(self.construct_path(self.path, "index.json"))
+        machine.settle()
+        doc = dict(doc, PowerState=machine.power, LastResetTime=machine.last_reset, IndicatorLED=machine.led)
+        doc["Boot"] = dict(doc["Boot"], **machine.boot)
+        doc["SerialNumber"] = os.environ.get("LAB_SERIAL") or doc["SerialNumber"]
+        # What the machine can do, whatever the mockup says.
+        reset = dict(doc["Actions"]["#ComputerSystem.Reset"])
+        reset["ResetType@Redfish.AllowableValues"] = ["On", "ForceOff", "GracefulShutdown", "GracefulRestart", "ForceRestart"]
+        doc["Actions"] = {"#ComputerSystem.Reset": reset}
+        return self.send_json(200, doc)
+
     def refuse(self):
         self.send_error_body(401, "NoValidSession", "There is no valid session established with the implementation.")
 
@@ -134,6 +239,8 @@ class Handler(rms.RfMockupServer):
             if sid in sessions:
                 return self.send_json(200, self.session_resource(sid))
             return self.send_error_body(404, "ResourceNotFound", "The requested resource was not found.")
+        if machine and path.rsplit("/", 1)[0] == "/redfish/v1/Systems":
+            return self.system()
         return super().do_GET()
 
     def do_HEAD(self):
@@ -150,7 +257,9 @@ class Handler(rms.RfMockupServer):
         if path != SESSIONS:
             if not self.signed_in():
                 return self.refuse()
-            # Actions (reset, clear log) and new members are writes; the lab refuses them all.
+            if machine:
+                return self.order(path, body)
+            # Actions (reset, clear log) and new members are writes; this BMC refuses them all.
             return self.send_error_body(405, "OperationNotAllowed", "This lab BMC is read-only.")
         try:
             login = json.loads(body or b"{}")
@@ -187,8 +296,12 @@ class Handler(rms.RfMockupServer):
         return self.send_error_body(405, "OperationNotAllowed", "This lab BMC is read-only.")
 
     def do_PATCH(self):
+        # Read before anything is answered, as the next request on the connection follows it.
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         if not self.signed_in():
             return self.refuse()
+        if machine:
+            return self.order(clean(self.path), body)
         return self.send_error_body(405, "OperationNotAllowed", "This lab BMC is read-only.")
 
     def do_PUT(self):

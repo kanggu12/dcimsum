@@ -48,7 +48,8 @@ export function useListPlace(open: boolean, setOpen: (open: false) => void, fiel
     // field, and closes only once the field is out of sight. Closing on any scroll closed it
     // when a sheet settled its scroll just after the click, and when the list scrolled itself.
     const follow = (e: Event) => {
-      if (list.current?.contains(e.target as Node)) return;
+      // A change of size comes from the window itself, which is no node to look for.
+      if (e.target instanceof Node && list.current?.contains(e.target)) return;
       if (!place()) setOpen(false);
     };
     window.addEventListener("mousedown", close);

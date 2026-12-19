@@ -92,6 +92,14 @@ type Input struct {
 	SSH, BMC, SNMP *Run
 	// SNMPAnswered says that the device has answered SNMP before.
 	SNMPAnswered bool
+	// TurnedOff says that it was turned off from here and has not been seen on since: being off
+	// is then what someone wanted, and so is not answering.
+	TurnedOff bool
+	// Starting says that it is being turned on or restarted from here, or was a moment ago: it
+	// takes minutes to answer again.
+	Starting bool
+	// BMCRestarting is the same for its BMC.
+	BMCRestarting bool
 	// Facts are the last seen values as JSON, by key.
 	Facts map[string]json.RawMessage
 	// Wired are the ports with a cable recorded.
@@ -205,19 +213,22 @@ func (c *checker) reach() {
 			// What waits for an admin was never tried: nothing is known to be wrong.
 			continue
 		}
+		silent := w.run.Class == "unreachable" || w.run.Class == "timeout"
+		if silent && (w.code != NoBMC && (c.in.TurnedOff || c.in.Starting) || w.code == NoBMC && c.in.BMCRestarting) {
+			continue
+		}
 		i := Issue{Code: w.code, Level: Warning, Detail: w.run.Class}
 		// A server that does not answer twice in a row is down, or as good as. Once is a
 		// network that hiccuped, and a refused sign-in is a machine that is up.
-		silent := (w.run.Class == "unreachable" || w.run.Class == "timeout") && c.in.Open[i.Key()]
 		// The same of a switch or PDU that SNMP is the only way to. Not of one that never answered:
 		// over SNMP a wrong community gets silence too.
-		if silent && (w.code == NoSSH || w.code == NoSNMP && c.in.SNMPAnswered && c.in.SSH == nil && c.in.BMC == nil) {
+		if silent && c.in.Open[i.Key()] && (w.code == NoSSH || w.code == NoSNMP && c.in.SNMPAnswered && c.in.SSH == nil && c.in.BMC == nil) {
 			i.Level = Critical
 		}
 		c.add(i)
 	}
 	var state string
-	if c.in.Status == "active" && c.read("bmc.power_state", &state) && state == "off" {
+	if c.in.Status == "active" && !c.in.TurnedOff && !c.in.Starting && c.read("bmc.power_state", &state) && state == "off" {
 		c.add(Issue{Code: PoweredOff, Level: Critical})
 	}
 }

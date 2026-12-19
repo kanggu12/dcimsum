@@ -2,12 +2,13 @@
 // collection when there are none yet.
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { ErrorNote } from "../../components/Bits";
+import { ErrorNote, PowerMark } from "../../components/Bits";
 import { SkeletonSections, useArrive } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { driftByFact } from "../../lib/drift";
 import { hardwareGroups, toneOf, useCatalog, valueText, withUnit } from "../../lib/facts";
 import { hasWay, systemWay } from "../../lib/ways";
+import { BmcControl } from "./BmcControl";
 import { FactSections, Toned } from "./Facts";
 import { CollectState, Outcome, Since, StaleNote, useDevice, useFacts, useRuns } from "./parts";
 
@@ -100,6 +101,7 @@ export function BmcTab() {
         ) : (
           <CollectState source="bmc" runs={runs} />
         )}
+        <BmcControl />
       </div>
     );
   }
@@ -113,7 +115,7 @@ export function BmcTab() {
       t("fact.bmc.power_state"),
       power === "on" || power === "off" ? (
         <span className="inline-flex items-center gap-2">
-          <span className={`dot ${power === "on" ? "dot-ok" : ""}`} />
+          <PowerMark state={power} sign size={17} />
           {t(`power.${power}`)}
         </span>
       ) : (
@@ -158,6 +160,7 @@ export function BmcTab() {
           </div>
         ))}
       </dl>
+      <BmcControl />
       <FactSections groups={["bmc"]} data={facts} catalog={catalog} skip={headline} splitTables />
     </div>
   );

@@ -85,6 +85,45 @@ func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Sc
 	return "redfish", nil, &collect.Error{Class: rf.Class, Detail: rf.Detail + "; IPMI: " + detail, Err: cause}
 }
 
+// Open signs in to a BMC for an order, with the protocol picked as Read picks it.
+func (r *Reader) Open(ctx context.Context, t collect.BMCTarget, o collect.Order) (collect.BMCSession, error) {
+	overIPMI := func() (collect.BMCSession, error) {
+		s, err := r.ipmi.Open(ctx, t, o)
+		if err != nil {
+			return nil, err
+		}
+		return s, nil
+	}
+	if t.Protocol == "ipmi" {
+		return overIPMI()
+	}
+	if t.Protocol != "redfish" && t.Protocol != "" && t.Protocol != "auto" {
+		return nil, collect.Errorf(collect.NotConfigured, "unknown BMC protocol %q", t.Protocol)
+	}
+	s, err := r.redfish.Open(ctx, t)
+	if err == nil {
+		return s, nil
+	}
+	if t.Protocol == "redfish" || !errors.Is(err, redfish.ErrNoService) {
+		return nil, err
+	}
+	i, ierr := overIPMI()
+	if ierr == nil || (collect.ClassOf(ierr) != collect.Unreachable && !errors.Is(ierr, ipmi.ErrNoJumpHost)) {
+		return i, ierr
+	}
+	// Neither answered: Redfish's failure leads, as in Read.
+	return nil, err
+}
+
+// Answers tells whether a BMC answers the protocol it was last talked to with, without signing
+// in to it.
+func (r *Reader) Answers(ctx context.Context, t collect.BMCTarget, source string) bool {
+	if source == "ipmi" {
+		return r.ipmi.Answers(ctx, t)
+	}
+	return r.redfish.Answers(ctx, t)
+}
+
 // Keys are the facts a read of a scope reports or notes as missing. A status read covers the
 // machine's state only; the manager must not take the inventory facts that a status read
 // leaves out as gone.

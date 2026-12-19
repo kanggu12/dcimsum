@@ -24,7 +24,7 @@ type Manager struct {
 	stop   context.CancelFunc
 	wg     sync.WaitGroup
 	mu     sync.Mutex
-	cancel map[int64]context.CancelFunc
+	cancel map[int64]context.CancelCauseFunc
 	// closed is set by Shutdown under mu: a Start after it is refused, and one before it has
 	// counted itself in wg, so that Shutdown waits for it.
 	closed bool
@@ -44,7 +44,7 @@ func New(ctx context.Context, s *store.Store, ev *events.Broker, log *slog.Logge
 		return nil, err
 	}
 	base, stop := context.WithCancel(context.Background())
-	return &Manager{store: s, events: ev, log: log, base: base, stop: stop, cancel: map[int64]context.CancelFunc{}}, nil
+	return &Manager{store: s, events: ev, log: log, base: base, stop: stop, cancel: map[int64]context.CancelCauseFunc{}}, nil
 }
 
 // Job is a running job, for its work to report progress.
@@ -64,7 +64,13 @@ type Spec struct {
 	Actor  string
 	Total  int64
 	Params any
+	// With is written together with the job, in one change: when it fails there is no job.
+	With func(tx *sql.Tx, id int64) error
 }
+
+// ErrCanceled is the cause of the context of a job someone stopped. A job whose context ended
+// without it was stopped with the server.
+var ErrCanceled = errors.New("the job was canceled")
 
 // ErrStopping is for a job asked for while the server is shutting down.
 var ErrStopping = errors.New("the server is shutting down")
@@ -91,12 +97,15 @@ func (m *Manager) Start(ctx context.Context, spec Spec, fn func(ctx context.Cont
 	var id int64
 	err := m.store.Write(ctx, func(tx *sql.Tx) (err error) {
 		id, err = m.store.CreateJob(ctx, tx, spec.Kind, spec.UserID, spec.Actor, spec.Total, spec.Params)
+		if err == nil && spec.With != nil {
+			err = spec.With(tx, id)
+		}
 		return err
 	})
 	if err != nil {
 		return 0, err
 	}
-	jctx, cancel := context.WithCancel(m.base)
+	jctx, cancel := context.WithCancelCause(m.base)
 	m.mu.Lock()
 	m.cancel[id] = cancel
 	m.mu.Unlock()
@@ -105,7 +114,7 @@ func (m *Manager) Start(ctx context.Context, spec Spec, fn func(ctx context.Cont
 	running = true
 	go func() {
 		defer m.wg.Done()
-		defer cancel()
+		defer cancel(nil)
 		defer func() {
 			m.mu.Lock()
 			delete(m.cancel, id)
@@ -115,8 +124,11 @@ func (m *Manager) Start(ctx context.Context, spec Spec, fn func(ctx context.Cont
 		summary, err := run(jctx, j, fn)
 		state := "done"
 		switch {
-		case jctx.Err() != nil:
+		case errors.Is(context.Cause(jctx), ErrCanceled):
 			state = "canceled"
+		case jctx.Err() != nil:
+			// Nobody stopped it: the server did, on its way down.
+			state = "interrupted"
 		case err != nil:
 			state = "failed"
 			m.log.Warn("job failed", "job", id, "kind", spec.Kind, "error", err)
@@ -197,7 +209,7 @@ func (m *Manager) Cancel(id int64) error {
 	if !ok {
 		return ErrNotRunning
 	}
-	cancel()
+	cancel(ErrCanceled)
 	return nil
 }
 

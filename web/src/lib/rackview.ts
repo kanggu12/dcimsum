@@ -16,6 +16,8 @@ export type Condition = { light: string; word: string; trouble?: "critical" | "w
 // being known of its health is no news; a device in service shows its health.
 export function condition(d: Device): Condition {
   if (d.health === "critical" || d.health === "warning") return { light: `hp-${d.health}`, word: `health.${d.health}`, trouble: d.health };
+  // Someone turned it off from here: in service by its record, and off on purpose.
+  if (d.observed.turned_off_at && d.status === "active") return { light: "led-offline", word: "power.turned_off" };
   if (d.status === "failed") return { light: "led-failed", word: "status.failed", trouble: "critical" };
   if (d.status !== "active") return { light: `led-${d.status}`, word: `status.${d.status}` };
   return { light: `hp-${d.health}`, word: `health.${d.health}` };

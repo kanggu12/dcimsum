@@ -25,15 +25,19 @@ export function Status({ status }: { status: string }) {
 // PowerMark is whether a machine is on: the sign on its button in green, or the word when it is off,
 // which is the one to be noticed. A dot, as it was, looked the same as the light of its health beside
 // it. What is not known, or was said by a BMC that has stopped answering, leaves the place empty.
-// Beside words that say it already (sign), it is the sign alone, grey when off.
-export function PowerMark({ state, stale, sign }: { state?: string; stale?: boolean; sign?: boolean }) {
+// Beside words that say it already (sign), it is the sign alone, grey when off, and silent to a
+// screen reader, which reads the words; size is for words larger than a list's.
+export function PowerMark({ state, stale, sign, size = 12 }: { state?: string; stale?: boolean; sign?: boolean; size?: number }) {
   const { t } = useT();
   const on = state === "on";
   if (state === "off" && !stale && !sign) return <span className="flex-none text-[11px] leading-4 font-normal text-ink-2">{t("power.off")}</span>;
   if ((on || state === "off") && !stale)
     return (
-      <span className={`inline-flex w-3 flex-none justify-center ${on ? "text-[var(--ok-dot)]" : "text-ink-3"}`} role="img" aria-label={t(`power.${state}`)} title={t(`power.${state}`)}>
-        <Power size={12} strokeWidth={2.25} aria-hidden="true" />
+      <span
+        className={`inline-flex min-w-3 flex-none justify-center ${on ? "text-[var(--ok-dot)]" : "text-ink-3"}`}
+        {...(sign ? { "aria-hidden": true } : { role: "img", "aria-label": t(`power.${state}`), title: t(`power.${state}`) })}
+      >
+        <Power size={size} strokeWidth={2.25} aria-hidden="true" />
       </span>
     );
   return <span className="w-3 flex-none" />;

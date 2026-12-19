@@ -3374,6 +3374,14 @@
             "description": "When the operating system was last read.",
             "format": "date-time",
             "type": "string"
+          },
+          "turned_off_at": {
+            "description": "When the device was turned off from here, while it has not been on since: it is off on purpose.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "turned_off_by": {
+            "type": "string"
           }
         },
         "required": [
@@ -3388,6 +3396,8 @@
           "power_watts",
           "inlet_c",
           "power_stale",
+          "turned_off_at",
+          "turned_off_by",
           "last_ssh",
           "last_ssh_at",
           "last_ssh_error",
@@ -5259,6 +5269,9 @@
       "Me": {
         "additionalProperties": false,
         "properties": {
+          "can_power": {
+            "type": "boolean"
+          },
           "csrf": {
             "type": "string"
           },
@@ -5287,7 +5300,8 @@
         "required": [
           "user",
           "role",
-          "via"
+          "via",
+          "can_power"
         ],
         "type": "object"
       },
@@ -5561,6 +5575,55 @@
           "port_descr",
           "mgmt_address",
           "source"
+        ],
+        "type": "object"
+      },
+      "OrderInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "shutdown and restart ask the operating system; force_off and force_restart do not. boot sets what the machine starts from. bmc_restart restarts the BMC alone.",
+            "enum": [
+              "on",
+              "shutdown",
+              "restart",
+              "force_off",
+              "force_restart",
+              "boot",
+              "identify_on",
+              "identify_off",
+              "bmc_restart"
+            ],
+            "type": "string"
+          },
+          "boot_always": {
+            "description": "For boot: at every start from now on, not only the next.",
+            "type": "boolean"
+          },
+          "boot_device": {
+            "description": "For boot: what to start from. cd is an optical drive or the BMC's virtual media; none takes an earlier choice away.",
+            "enum": [
+              "none",
+              "network",
+              "disk",
+              "cd",
+              "bios"
+            ],
+            "type": "string"
+          },
+          "device_ids": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 10000,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "device_ids",
+          "action"
         ],
         "type": "object"
       },
@@ -6348,6 +6411,26 @@
         ],
         "type": "object"
       },
+      "PagePowerAction": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PowerAction"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PagePrefix": {
         "additionalProperties": false,
         "properties": {
@@ -6763,6 +6846,181 @@
         ],
         "type": "object"
       },
+      "PowerAction": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "on",
+              "shutdown",
+              "restart",
+              "force_off",
+              "force_restart",
+              "boot",
+              "identify_on",
+              "identify_off",
+              "bmc_restart"
+            ],
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "boot_always": {
+            "description": "For every start from then on, not only the next.",
+            "type": "boolean"
+          },
+          "boot_device": {
+            "description": "What a boot order sets: none, network, disk, cd or bios.",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "error_class": {
+            "type": "string"
+          },
+          "error_detail": {
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "job_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "power_after": {
+            "description": "The same at the end.",
+            "type": "string"
+          },
+          "power_before": {
+            "description": "What the BMC said of the power before: on, off, turning_on, turning_off, or empty when it did not say.",
+            "type": "string"
+          },
+          "sent_at": {
+            "description": "When the order went out; none when nothing was sent.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "source": {
+            "description": "The protocol the BMC was talked to with: redfish, ipmi or empty.",
+            "type": "string"
+          },
+          "state": {
+            "description": "confirmed: the BMC showed the change afterwards. sent: the BMC took the order and the change was not seen. already: it was that way before, and nothing was sent. interrupted: the server stopped meanwhile, and nothing was sent again.",
+            "enum": [
+              "queued",
+              "running",
+              "already",
+              "confirmed",
+              "sent",
+              "failed",
+              "canceled",
+              "interrupted"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "device_id",
+          "device_name",
+          "job_id",
+          "action",
+          "boot_device",
+          "boot_always",
+          "state",
+          "source",
+          "power_before",
+          "power_after",
+          "error_class",
+          "error_detail",
+          "actor",
+          "created_at",
+          "sent_at",
+          "finished_at"
+        ],
+        "type": "object"
+      },
+      "PowerState": {
+        "additionalProperties": false,
+        "properties": {
+          "actions": {
+            "description": "The orders this BMC takes.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "boot_always": {
+            "description": "The boot device is for every start, not only the next.",
+            "type": "boolean"
+          },
+          "boot_device": {
+            "description": "What the next start is set to: none, network, disk, cd, bios, other, or empty when the BMC does not say.",
+            "type": "string"
+          },
+          "boot_devices": {
+            "description": "The boot devices this BMC takes.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error_class": {
+            "type": "string"
+          },
+          "error_detail": {
+            "type": "string"
+          },
+          "identify": {
+            "description": "The identify light: on, off, or empty when the BMC does not say.",
+            "type": "string"
+          },
+          "power": {
+            "description": "on, off, turning_on, turning_off, or empty when the BMC does not say.",
+            "type": "string"
+          },
+          "source": {
+            "description": "The protocol the BMC answered: redfish or ipmi.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "source",
+          "power",
+          "boot_device",
+          "boot_always",
+          "boot_devices",
+          "identify",
+          "actions",
+          "error_class",
+          "error_detail"
+        ],
+        "type": "object"
+      },
       "Prefix": {
         "additionalProperties": false,
         "properties": {
@@ -7055,6 +7313,7 @@
               "too_large",
               "busy",
               "locked",
+              "power_busy",
               "disk_full",
               "not_running",
               "no_address",
@@ -8614,6 +8873,15 @@
           "min": {
             "format": "int64",
             "type": "integer"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "type": {
             "enum": [
@@ -13757,6 +14025,58 @@
         ]
       }
     },
+    "/devices/{id}/power": {
+      "get": {
+        "description": "Needs the operator role. The BMC is asked now. A BMC that cannot be read is an answer with error_class, not a problem.",
+        "operationId": "getDevicePower",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PowerState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Ask a device's BMC for its power state, boot device and light",
+        "tags": [
+          "Power"
+        ]
+      }
+    },
     "/devices/{id}/raw/{source}": {
       "get": {
         "description": "Needs the operator role.",
@@ -15939,7 +16259,7 @@
     },
     "/jobs/{id}/cancel": {
       "post": {
-        "description": "Needs the operator role.",
+        "description": "Needs the operator role. A job of orders to devices is stopped by those who may give them (the power.role setting).",
         "operationId": "cancelJob",
         "parameters": [
           {
@@ -16143,6 +16463,150 @@
         "summary": "Counts for the front page",
         "tags": [
           "System"
+        ]
+      }
+    },
+    "/power": {
+      "post": {
+        "description": "Needs the operator role. Needs the role that the power.role setting names (admin unless it was changed). The work is a job; GET /power/actions lists what became of each device. Nothing is sent to a device that is already as asked. A device that has an order going on refuses the whole request (power_busy).",
+        "operationId": "orderPower",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStartedBody"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Turn devices on or off, restart them, or set their boot device and light",
+        "tags": [
+          "Power"
+        ]
+      }
+    },
+    "/power/actions": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listPowerActions",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "device_id",
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "job_id",
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those going on.",
+            "explode": false,
+            "in": "query",
+            "name": "open",
+            "schema": {
+              "description": "Only those going on.",
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagePowerAction"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The orders given to devices and how they went: the newest first, or those of one job as they were asked for",
+        "tags": [
+          "Power"
         ]
       }
     },
