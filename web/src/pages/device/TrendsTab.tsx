@@ -187,7 +187,7 @@ export function TrendsTab() {
             <section key={key} id={`trend-${key}`} className="scroll-mt-16 border-t border-line first:border-t-0">
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-5 pt-4">
                 <h2>{t(`trends.section.${key}`)}</h2>
-                {key === "gpu" && gpus.length > 1 && <GpuPicker gpus={gpus} value={oneGpu} name={gpuName} onPick={setGpu} faults={d.issues} />}
+                {key === "gpu" && gpus.length > 1 && !asTable && <GpuPicker gpus={gpus} value={oneGpu} name={gpuName} onPick={setGpu} faults={d.issues} />}
               </div>
               {/* A graph alone in its section takes the whole row: there is no hole beside it. A
                   graph and its head are two rows of this grid, so that beside a head of two lines
@@ -291,7 +291,8 @@ function Many({ raw, name, picked, prefer, limitFor, limits, ...p }: Common & {
       names={false}
       limits={!limitFor || limitFor(main) ? limits : []}
       extra={
-        raw.length > 1 && picked === undefined ? (
+        // A table has every part in a row of its own: there is nothing to pick.
+        p.asTable ? null : raw.length > 1 && picked === undefined ? (
           <Picker raw={raw} main={key(main)} keyOf={key} name={name} onPick={setOwn} format={p.format} at={p.at} others={<Others lines={lines} at={p.at} format={(v) => p.format(v)} />} />
         ) : (
           <>

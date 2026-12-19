@@ -75,7 +75,8 @@ func (m machine) work(at time.Time) float64 {
 	level := func(n int64) float64 {
 		r := unit(m.seed, ofJobs, n)
 		// How often there is a job: compute nodes are kept fuller than the rest.
-		if r > 0.78 {
+		// The machine with the hot GPU never rests, or the GPU would be hot for no reason.
+		if r > 0.78 && m.name != hotGPU {
 			return 0.02
 		}
 		return 0.55 + 0.45*unit(m.seed, ofJobs, n+1<<20)

@@ -34,7 +34,7 @@ func (m machine) busy(at time.Time) float64 {
 func (m machine) gpuBusy(i int, at time.Time) float64 {
 	w := m.work(at)
 	job := (at.Unix() + int64(unit(m.seed, ofJobs, -1)*jobLength.Seconds())) / int64(jobLength.Seconds())
-	if w < 0.1 || (unit(m.seed, ofGPU, job) > 0.75 && i >= m.gpus/2) {
+	if w < 0.1 || (unit(m.seed, ofGPU, job) > 0.75 && i >= m.gpus/2 && m.name != hotGPU) {
 		return 0
 	}
 	return clamp(0.86+0.14*wander(m.seed, ofGPU+int64(100+i), at, 7*time.Minute), 0, 1)
@@ -197,7 +197,7 @@ func (m machine) seenGPUs() []int {
 func (m machine) gpuTemp(i int, at time.Time) float64 {
 	t := m.inlet(at) + 9 + 34*m.gpuBusy(i, at) + 5*unit(m.seed, ofGPUTemp, int64(i)) + 3*wander(m.seed, ofGPUTemp+int64(100+i), at, 9*time.Minute)
 	if m.name == hotGPU && i == 6 {
-		// Its fan or its paste: as hot at rest as the others are at work.
+		// Its fan or its paste: hotter than the others at the same work (gpuBusy keeps it busy).
 		t = 86.4 + 2*wander(m.seed, ofGPUTemp, at, 12*time.Minute)
 	}
 	return math.Round(t)
