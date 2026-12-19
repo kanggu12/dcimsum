@@ -87,7 +87,8 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
 </picture>
 
 - **The room as it stands.** Sites, rooms drawn to scale on a tile grid, racks in rows, and devices in their units,
-  front or rear, as wide as the rack or side by side in bays, as the nodes of a chassis are. The plan is seen from above or in 3D, with each rack as tall as its units.
+  front or rear, as wide as the rack or side by side in bays, as the nodes of a chassis are. The plan is seen from
+  above or in 3D, with each rack as tall as its units.
 - **A plan that is drawn.** One drag lays a row of racks, named and numbered, or several rows that face each other
   over their aisles. Walls, zones, doors, columns, cooling units and UPS cabinets are drawn to size, and edges snap to
   what stands near them. Rows are copied, lined up, spaced and numbered at once, distances are read off the drawing,

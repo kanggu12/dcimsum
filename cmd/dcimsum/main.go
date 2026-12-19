@@ -51,8 +51,23 @@ Talking to a server, from any machine that reaches it:
   dcimsum logout                        revoke the token and forget it
   dcimsum devices [TEXT] [--status S] [--json]
                                         list devices, all of them or those that match TEXT
-  dcimsum collect NAME... | --all [--only ssh|bmc]
+  dcimsum collect NAME... | --rack R | --all [--only ssh|bmc]
                                         collect from devices now
+  dcimsum racks [TEXT] [--room R] [--json]
+                                        list racks: units, power, the warmest inlet, what needs a look
+  dcimsum rack NAME [--json] [--image FILE.svg]
+                                        one rack: its devices from the top down and its uplinks, or
+                                        its drawing
+  dcimsum add NAME [--count N] [--rack R --u N] [--height H] [--bays N]
+                                        add devices; the names count on from the first, and --bays
+                                        puts that many side by side
+  dcimsum move NAME... --rack R [--u N] [--bay 2/4] [--force] | --out
+                                        move devices, all of them or none
+  dcimsum set NAME... | --rack R [--status S] [--role R] [--tag T] [--untag T] [--collect on|off]
+                                        change many devices at once
+  dcimsum copy-rack NAME NEW [--devices]
+                                        copy a rack to the next free place in its room
+  dcimsum pdu NAME [--json]             what is plugged into a PDU, against its rating
   dcimsum export [--out FILE]           write the inventory as a dcimsum file
   dcimsum import FILE [--update] [--dry-run] [--create-missing]
                                         take in a dcimsum file, or a CSV or XLSX list of devices
@@ -93,6 +108,20 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = devicesCmd(args[1:], stdout, stderr)
 	case "collect":
 		err = collectCmd(args[1:], stdout, stderr)
+	case "racks":
+		err = racksCmd(args[1:], stdout, stderr)
+	case "rack":
+		err = rackCmd(args[1:], stdout, stderr)
+	case "add":
+		err = addCmd(args[1:], stdout, stderr)
+	case "move":
+		err = moveCmd(args[1:], stdout, stderr)
+	case "set":
+		err = setCmd(args[1:], stdout, stderr)
+	case "copy-rack":
+		err = copyRackCmd(args[1:], stdout, stderr)
+	case "pdu":
+		err = pduCmd(args[1:], stdout, stderr)
 	case "export":
 		err = exportCmd(args[1:], stdout, stderr)
 	case "import":
