@@ -309,11 +309,14 @@ type device struct {
 	Name     string  `json:"name"`
 	Kind     string  `json:"kind"`
 	Status   string  `json:"status"`
+	RackID   *int64  `json:"rack_id"`
 	RackName string  `json:"rack_name"`
 	Position *int64  `json:"position_u"`
 	HostIP   *string `json:"host_ip"`
-	Drift    int64   `json:"drift_count"`
-	Health   string  `json:"health"`
+	// BMCAddress is where orders go.
+	BMCAddress *string `json:"bmc_address"`
+	Drift      int64   `json:"drift_count"`
+	Health     string  `json:"health"`
 	// Collect is whether the schedule collects from the device.
 	Collect  bool `json:"collect_enabled"`
 	Observed struct {

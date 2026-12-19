@@ -74,6 +74,13 @@ Talking to a server, from any machine that reaches it:
                                         write the inventory, or one room, as a dcimsum file
   dcimsum collect NAME... | --rack R | --all [--only ssh|bmc]
                                         collect from devices now
+  dcimsum power status|on|off|restart|force-off|force-restart NAME... | --rack RACK [--yes]
+                                        ask BMCs for the power state, or turn devices on and off;
+                                        off and restart ask the operating system, the forced ones
+                                        do not; bmc-restart restarts the BMC alone
+  dcimsum boot NAME none|network|disk|cd|bios [--always] [--yes]
+                                        what a device starts from, the next time or every time
+  dcimsum identify NAME on|off [--yes]  switch the light that tells a device from its neighbours
   dcimsum racks [TEXT] [--room ROOM] [--json]
                                         list racks: units, power, the warmest inlet, what needs a look
   dcimsum rack NAME [--json] [--image FILE.svg]
@@ -160,6 +167,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = copyRackCmd(args[1:], stdout, stderr)
 	case "pdu":
 		err = pduCmd(args[1:], stdout, stderr)
+	case "power":
+		err = powerCmd(args[1:], stdin, stdout, stderr)
+	case "boot":
+		err = bootCmd(args[1:], stdin, stdout, stderr)
+	case "identify":
+		err = identifyCmd(args[1:], stdin, stdout, stderr)
 	case "export":
 		err = exportCmd(args[1:], stdout, stderr)
 	case "import":

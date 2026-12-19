@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -33,6 +34,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/jobs"
+	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/vault"
@@ -43,6 +45,10 @@ type Collector interface {
 	CollectNow(ctx context.Context, deviceIDs []int64, sources []string, userID *int64, actor string) (int64, error)
 	// Knock opens a connection on every way a device is collected from, without signing in.
 	Knock(ctx context.Context, device int64) ([]collect.ConnCheck, error)
+	// Power gives an order to devices' BMCs, as a job. with is written together with the job.
+	Power(ctx context.Context, deviceIDs []int64, o collect.Order, userID *int64, actor string, with func(tx *sql.Tx, jobID int64) error) (int64, error)
+	// BMCNow asks a device's BMC what it is set to now, and says which protocol it answered.
+	BMCNow(ctx context.Context, d *model.Device) (source string, st *collect.BMCState, err error)
 }
 
 // Config is what the API needs to know about the installation.
@@ -161,6 +167,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerJobRuns(api)
 	s.registerDrift(api)
 	s.registerHealth(api)
+	s.registerPower(api)
 	return s, mux
 }
 
