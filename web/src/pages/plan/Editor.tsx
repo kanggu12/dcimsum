@@ -81,6 +81,8 @@ import { Drawing, Minimap, nameOf, notesShown } from "./Drawing";
 import { RackForm, RoomForm } from "./forms";
 import { Marks } from "./Marks";
 import { COLD, FULL, GAUGE, HOTTEST, legend, look as lookOf, paints, rackStats, scaleOf, type Paint } from "./paint";
+import { HIDDEN, hiddenNow, layerOf, layerOfTool, type Layer } from "./layers";
+import { LayerSwitch } from "./Layers";
 import { SidePanel, type Acts } from "./Panel";
 import { Rail, ToolPanel } from "./Rail";
 import { choicesFor, drawRacks, drawThing, firstName, objectKinds, racksRun, runs, solid, thingLabel, things, tools, type Choices, type Floor, type ObjectKind, type ToolId } from "./tools";
@@ -259,6 +261,24 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const picked = [...selected].map((k) => byKey.get(k)).filter((i): i is Item => !!i);
   // loose is what of it is not locked: what is moved, turned, lined up and deleted.
   const loose = picked.filter((i) => !isLocked(i));
+  // shown is what is in sight, and can be picked (layers.ts).
+  const [hidden, setHidden] = useState(hiddenNow);
+  const shown = useMemo(() => (hidden.size ? items.filter((i) => !hidden.has(layerOf(i))) : items), [items, hidden]);
+  const hide = (l: Layer, on: boolean) => {
+    const next = new Set(hidden);
+    if (on) next.add(l);
+    else next.delete(l);
+    setHidden(next);
+    keep(HIDDEN, [...next].join(","));
+    if (on) setSelected((s) => new Set([...s].filter((k) => byKey.has(k) && layerOf(byKey.get(k)!) !== l)));
+  };
+  // What is picked by other ways than a press on it (a search, a name in the panel, a step back)
+  // comes in sight, and so does what a tool in hand puts down.
+  const wanted = [...new Set([...picked.map(layerOf), layerOfTool(tool)])].find((l) => l && hidden.has(l));
+  useEffect(() => {
+    if (wanted) hide(wanted, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- by what is wanted alone
+  }, [wanted]);
   // A tool in hand has the panel; on a phone, where it lies over the drawing, only when asked for.
   const drawing = editing && !in3d && tool !== "select";
   const panelOpen = drawing ? !narrow || toolOpen : picked.length > 0 || (editing && (dirty || !narrow));
@@ -758,7 +778,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // meant for them.
   const zoneAt = (p: Point) =>
     boxes
-      .filter((x) => (x.i.obj?.kind === "zone" || x.i.obj?.kind === "tray") && p.x >= x.b.x && p.x <= x.b.x + x.b.w && p.y >= x.b.y && p.y <= x.b.y + x.b.d)
+      .filter((x) => (x.i.obj?.kind === "zone" || x.i.obj?.kind === "tray") && !hidden.has(layerOf(x.i)) && p.x >= x.b.x && p.x <= x.b.x + x.b.w && p.y >= x.b.y && p.y <= x.b.y + x.b.d)
       .sort((a, b) => a.b.w * a.b.d - b.b.w * b.b.d)[0]?.i;
   // pickOne picks what was pressed. On a phone its panel covers the lower half of the drawing, so
   // what lies there comes up into sight.
@@ -946,7 +966,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       // A wall, an area or a tray runs past the racks one is after: it is taken only when all of
       // it is in the box. What is locked is not taken at all.
       const long = ["wall", "zone", "tray"];
-      const hit = boxes.filter(({ i, b }) => !isLocked(i) && (i.obj && long.includes(i.obj.kind) ? within(b, fb) : overlaps(b, fb))).map(({ i }) => i.key);
+      const hit = boxes.filter(({ i, b }) => !isLocked(i) && !hidden.has(layerOf(i)) && (i.obj && long.includes(i.obj.kind) ? within(b, fb) : overlaps(b, fb))).map(({ i }) => i.key);
       setSelected(new Set([...g.base, ...hit]));
     }
   };
@@ -1332,7 +1352,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         const from = [...selected].map((x) => byKey.get(x)).find((i) => i?.rack);
         if (way) {
           e.preventDefault();
-          const to = nextRack(items.filter((i) => i.rack).map((i) => ({ key: i.key, box: footprint(posOf(i), i.size) })), from?.key, way);
+          const to = nextRack(shown.filter((i) => i.rack).map((i) => ({ key: i.key, box: footprint(posOf(i), i.size) })), from?.key, way);
           const it = to && byKey.get(to);
           if (it) {
             setSelected(new Set([it.key]));
@@ -1357,7 +1377,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       if (mod && k === "a") {
         e.preventDefault();
         take("select");
-        setSelected(new Set(items.filter((i) => !isLocked(i)).map((i) => i.key)));
+        setSelected(new Set(shown.filter((i) => !isLocked(i)).map((i) => i.key)));
         return;
       }
       if (mod && k === "d") {
@@ -1434,7 +1454,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
 
   // Whether a rack's number is on the drawing at this zoom: the legend then says what it counts.
   const numbers = in3d ? racksNow.some((r) => looks.get(r.id)?.note) : !!view && notesShown(items, posOf, looks, view.s);
-  const miniBoxes = items.map((i) => ({ key: i.key, box: footprint(posOf(i), i.size), rack: !!i.rack, selected: selected.has(i.key) }));
+  const miniBoxes = shown.map((i) => ({ key: i.key, box: footprint(posOf(i), i.size), rack: !!i.rack, selected: selected.has(i.key) }));
   // The minimap is for finding one's way in a room bigger than the screen: drawn bigger than the
   // room between the toolbar and the shortcuts, at the zoom it is at. A room that would fit but
   // is only moved part off the side (as when the side panel opens) does not need it: shown
@@ -1622,7 +1642,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           <div className={arrive}>
             <Plan3D
               room={room}
-              items={items}
+              items={shown}
               posOf={posOf}
               looks={looks}
               selected={selected}
@@ -1648,7 +1668,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               view={view}
               width={size.w}
               height={size.h}
-              items={items}
+              items={shown}
               posOf={posOf}
               looks={looks}
               selected={selected}
@@ -1814,9 +1834,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           </div>
         )}
 
-        {/* What the racks are painted by, in words: one bar along the bottom left. A room without a
-            rack has nothing to paint. */}
-        {room && racksQ.data && racksNow.length > 0 && (
+        {/* What the racks are painted by, in words, and what of the plan is in sight: one bar along
+            the bottom left. A room without a rack has nothing to paint. */}
+        {room && loaded && items.length > 0 && (
           <div
             // 14 px between entries and a 150 px chooser, so that the whole legend keeps one line
             // beside the open side panel at 1280.
@@ -1824,7 +1844,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             // The strong glass: the racks' colours under it read as stains through the light one.
             style={{ maxWidth: "calc(100% - 24px)", background: "var(--glass-strong)" }}
           >
-            <div className="flex items-center gap-2">
+            {racksNow.length > 0 && <div className="flex items-center gap-2">
               {/* One inset for the whole legend, so a line it wraps onto starts under this word. */}
               <span className="text-ink-2">{t("plan.paint")}</span>
               <div className="w-[150px]">
@@ -1838,7 +1858,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                   options={paints.map((p) => ({ value: p, label: t(`plan.paint.by.${p}`) }))}
                 />
               </div>
-            </div>
+            </div>}
             {/* Until the devices have come there is nothing to count: counted then, every rack
                 was one without devices. */}
             {!devsQ.data && (devsQ.error ? <span className="text-ink-3">{t("plan.legend.no_devices")}</span> : <SkText w={180} />)}
@@ -1864,6 +1884,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             {devsQ.data && levelSays && <span className="whitespace-nowrap text-ink-2">{levelSays}</span>}
             {/* What the bare number under a rack's name counts; the other notes carry a unit. */}
             {(paint === "health" || paint === "drift") && numbers && <span className="whitespace-nowrap text-ink-2">{t(`plan.legend.note.${paint}`)}</span>}
+            <LayerSwitch there={new Set(items.map(layerOf))} hidden={hidden} onHide={hide} />
           </div>
         )}
 
