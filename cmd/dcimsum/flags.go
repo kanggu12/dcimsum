@@ -64,6 +64,7 @@ var synopsis = map[string]string{
 	"dcimsum drift":                "",
 	"dcimsum credentials":          "",
 	"dcimsum rules":                "[RULE]",
+	"dcimsum audit":                "[TEXT]",
 	"dcimsum collect":              "NAME... | --all",
 	"dcimsum export":               "",
 	"dcimsum import":               "FILE",

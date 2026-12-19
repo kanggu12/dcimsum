@@ -116,6 +116,10 @@ func TestSlowQueriesUseTheirIndexes(t *testing.T) {
 			_, err := s.ListAudit(ctx, q, AuditFilter{Entity: "device"})
 			return err
 		}, nil, []string{"SCAN audit", "TEMP B-TREE FOR ORDER BY"}},
+		{"audit of an action", func(q querier) error {
+			_, err := s.ListAudit(ctx, q, AuditFilter{Action: "device.delete"})
+			return err
+		}, []string{"USING INDEX audit_verb"}, []string{"TEMP B-TREE FOR ORDER BY"}},
 		{"people of the audit log", func(q querier) error {
 			_, err := s.ListAuditActors(ctx, q, "user", "token")
 			return err

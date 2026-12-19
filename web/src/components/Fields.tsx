@@ -297,6 +297,16 @@ export function Segmented<V extends string>({ value, options, onChange }: { valu
   );
 }
 
+// SearchField is a list's search, the width of the other filters' row allowing.
+export function SearchField({ label, text, setText, className = "flex-1" }: { label: string; text: string; setText: (v: string) => void; className?: string }) {
+  return (
+    <div className={`relative min-w-0 sm:w-[300px] sm:flex-none ${className}`}>
+      <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
+      <input className="field pl-8" placeholder={label} value={text} onChange={(e) => setText(e.target.value)} aria-label={label} spellCheck={false} />
+    </div>
+  );
+}
+
 // useDebounced is v, settled for ms: a search box does not query on every key.
 export function useDebounced<T>(v: T, ms = 250): T {
   const [d, setD] = useState(v);

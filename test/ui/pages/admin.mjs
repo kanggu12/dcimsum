@@ -286,6 +286,11 @@ export async function run({ page, base, width, ko, shot }) {
   await page.goto(base + "/audit");
   await rows();
   await shot("audit");
+  // Narrowed to what was done, with a word to find.
+  await page.goto(base + "/audit?action=create&q=ri");
+  await page.locator("main table").waitFor();
+  await page.waitForTimeout(400);
+  await shot("audit-find");
   if (wide) {
     // The first run's steps, each named by its step, and the rooms' records, where a saved plan
     // is named by its room with how many things moved (after the first round's plan scenes).

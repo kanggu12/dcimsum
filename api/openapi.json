@@ -6773,6 +6773,28 @@
             }
           },
           {
+            "description": "Words that must all be found in the name of what was changed, who did it, the address it came from, or the request's id.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words that must all be found in the name of what was changed, who did it, the address it came from, or the request's id.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "What was done: update, create, delete and so on to anything, or with the thing in front, as in device.update.",
+            "explode": false,
+            "in": "query",
+            "name": "action",
+            "schema": {
+              "description": "What was done: update, create, delete and so on to anything, or with the thing in front, as in device.update.",
+              "maxLength": 60,
+              "type": "string"
+            }
+          },
+          {
             "description": "Only entries with an id below this, for the next page.",
             "explode": false,
             "in": "query",

@@ -551,6 +551,9 @@ CREATE INDEX audit_kind ON audit (entity);
 -- The log of one person, newest first, the same way: 249 ms for someone with few entries, as
 -- the whole log was read to find them; 0.07 ms.
 CREATE INDEX audit_user ON audit (user_id);
+-- The log narrowed to one kind of change, newest first: what was done is the second half of the
+-- action. A kind that is rare read the whole log, 700 ms.
+CREATE INDEX audit_verb ON audit (substr(action, instr(action, '.') + 1));
 -- Everyone in the log with their count and last time, for its filter of people, read from this
 -- index alone: 422 ms over 360,000 entries, 43 ms.
 CREATE INDEX audit_actors ON audit (user_id, entity, at, actor);

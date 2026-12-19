@@ -174,6 +174,7 @@ func TestEveryCommandsHelp(t *testing.T) {
 		{[]string{"networks", "-h"}, "Usage: dcimsum networks [flags]"},
 		{[]string{"addresses", "-h"}, "Usage: dcimsum addresses NETWORK [TEXT] [flags]"},
 		{[]string{"drift", "-h"}, "Usage: dcimsum drift [flags]"},
+		{[]string{"audit", "-h"}, "Usage: dcimsum audit [TEXT] [flags]"},
 		{[]string{"credentials", "-h"}, "Usage: dcimsum credentials [flags]"},
 		{[]string{"rules", "-h"}, "Usage: dcimsum rules [RULE] [flags]"},
 		{[]string{"collect", "-h"}, "Usage: dcimsum collect NAME... | --all [flags]"},

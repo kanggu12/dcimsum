@@ -73,6 +73,8 @@ Talking to a server, from any machine that reaches it:
                                         using one after refused sign-ins, --release uses it again
   dcimsum rules [RULE] [--json]         list the rules that give devices their credential, or the
                                         devices one matches and what each gets
+  dcimsum audit [TEXT] [--user NAME] [--entity KIND] [--action WHAT] [--since 7d] [--limit N] [--json]
+                                        what was changed and by whom, the newest first
   dcimsum collect NAME... | --all [--only ssh|bmc]
                                         collect from devices now
   dcimsum export [--out FILE]           write the inventory as a dcimsum file
@@ -134,6 +136,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = credentialsCmd(args[1:], stdout, stderr)
 	case "rules":
 		err = rulesCmd(args[1:], stdout, stderr)
+	case "audit":
+		err = auditCmd(args[1:], stdout, stderr)
 	case "collect":
 		err = collectCmd(args[1:], stdout, stderr)
 	case "export":

@@ -3,7 +3,7 @@
 // BMC addresses, what collection saw on interfaces, and reservations made here; an address two
 // things claim is a conflict and is red.
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { ChevronRight, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { api, call, ifMatch, type S } from "../api/client";
@@ -11,7 +11,7 @@ import { Empty, ErrorNote, Level, PageHead, Pager, lost } from "../components/Bi
 import { SkButton, SkText, Sk, SkeletonRows, useArrive } from "../components/Skeleton";
 import { DevicePicker } from "../components/DevicePicker";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
-import { Combo, Field } from "../components/Fields";
+import { Combo, Field, SearchField } from "../components/Fields";
 import { can } from "../components/Header";
 import { Confirm, useToast } from "../components/Layer";
 import { useT } from "../i18n";
@@ -189,16 +189,6 @@ function Clashes({ n, row }: { n: number; row?: boolean }) {
       {row && <span className="sm:hidden">{n}</span>}
       <span className={row ? "max-sm:hidden" : ""}>{t("ip.conflicts", { n })}</span>
     </span>
-  );
-}
-
-// SearchField is the list's search, as on the other lists.
-function SearchField({ label, text, setText }: { label: string; text: string; setText: (v: string) => void }) {
-  return (
-    <div className="relative min-w-0 flex-1 sm:w-[300px] sm:flex-none">
-      <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-      <input className="field pl-8" placeholder={label} value={text} onChange={(e) => setText(e.target.value)} aria-label={label} spellCheck={false} />
-    </div>
   );
 }
 

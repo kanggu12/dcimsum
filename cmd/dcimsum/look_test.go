@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // signedIn is a server with the example data and a saved sign-in as its administrator.
@@ -213,5 +214,52 @@ func TestDriftCommand(t *testing.T) {
 	wantError(t, []string{"drift", "--outliers", "--duplicates"}, "not both")
 	if s := said(503.4 * (1 << 30)); s != "503 GiB" {
 		t.Errorf("memory is written %q", s)
+	}
+}
+
+func TestAuditCommand(t *testing.T) {
+	signedIn(t)
+	c, err := loadClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"audited-1", "audited-2"} {
+		if _, err := c.do("POST", "/devices", map[string]any{"name": name, "kind": "server"}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := want(t, []string{"audit", "audited"}, "WHO", "device.create", "audited-1", "audited-2")
+	if strings.Index(out, "audited-2") > strings.Index(out, "audited-1") {
+		t.Errorf("the newest is not first:\n%s", out)
+	}
+	if l := jsonItems(t, "audit", "--action", "create", "--entity", "device", "--since", "1h", "audited-1"); len(l) != 1 {
+		t.Errorf("one device made in the last hour: %v", l)
+	}
+	if l := jsonItems(t, "audit", "--limit", "1"); len(l) != 1 {
+		t.Errorf("--limit 1 gave %d", len(l))
+	}
+	// An entry made with a token names the token after the person.
+	who, _, _ := strings.Cut(fmt.Sprint(jsonItems(t, "audit", "audited-1")[0]["actor"]), " (")
+	if l := jsonItems(t, "audit", "--user", strings.ToUpper(who), "audited"); len(l) != 2 {
+		t.Errorf("what %s did: %v", who, l)
+	}
+	wantError(t, []string{"audit", "--user", "nobody"}, "nobody named")
+	wantError(t, []string{"audit", "--since", "soon"}, "--since takes")
+	wantError(t, []string{"audit", "--limit", "0"}, "--limit")
+}
+
+func TestSinceTime(t *testing.T) {
+	now := time.Date(2026, 12, 19, 15, 0, 0, 0, time.Local)
+	for s, want := range map[string]time.Time{
+		"7d":         now.AddDate(0, 0, -7),
+		"12h":        now.Add(-12 * time.Hour),
+		"2026-12-01": time.Date(2026, 12, 1, 0, 0, 0, 0, time.Local),
+		"-1d":        {},
+		"d":          {},
+		"":           {},
+	} {
+		if got, err := sinceTime(s, now); !got.Equal(want) || (err != nil) != want.IsZero() {
+			t.Errorf("%q: %v, %v", s, got, err)
+		}
 	}
 }
