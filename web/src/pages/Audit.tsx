@@ -34,6 +34,8 @@ const entities = [
   "user",
   "token",
   "settings",
+  "alert_channel",
+  "quiet_time",
   "job",
 ] as const;
 const periods = { "1d": 86_400_000, "7d": 7 * 86_400_000, "30d": 30 * 86_400_000 } as const;

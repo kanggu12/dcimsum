@@ -31,6 +31,7 @@ const more: Item[] = [
   { to: "/access", key: "nav.access", role: "operator" },
   { to: "/audit", key: "nav.audit", role: "operator" },
   { to: "/import", key: "nav.transfer", role: "operator" },
+  { to: "/alerts", key: "nav.alerts", role: "admin" },
   { to: "/users", key: "nav.users", role: "admin" },
   { to: "/settings", key: "nav.settings", role: "admin" },
 ];
