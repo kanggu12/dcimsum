@@ -1,0 +1,64 @@
+package api
+
+import (
+	"context"
+	"sync"
+	"time"
+)
+
+// kept holds answers that take long to work out for a short while, and lets everyone who asks for
+// the same one at the same time wait for a single calculation: the front page is what a whole
+// team opens at once when something has gone wrong.
+type kept[T any] struct {
+	mu  sync.Mutex
+	all map[string]*keptAnswer[T]
+}
+
+type keptAnswer[T any] struct {
+	done  chan struct{} // closed when the answer is there
+	at    time.Time
+	value T
+	err   error
+}
+
+// get gives the answer of key, at most as old as ttl, and works it out with fn when there is none.
+func (k *kept[T]) get(ctx context.Context, key string, ttl time.Duration, fn func(context.Context) (T, error)) (T, error) {
+	k.mu.Lock()
+	if k.all == nil {
+		k.all = map[string]*keptAnswer[T]{}
+	}
+	now := time.Now()
+	// The old ones go here: there are never more than were asked for within ttl.
+	for q, a := range k.all {
+		if !a.at.IsZero() && now.Sub(a.at) > ttl {
+			delete(k.all, q)
+		}
+	}
+	a, there := k.all[key]
+	if !there {
+		a = &keptAnswer[T]{done: make(chan struct{})}
+		k.all[key] = a
+		// Not of the one who asked first: when they go away the others still wait for it.
+		own, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		go func() {
+			defer cancel()
+			a.value, a.err = fn(own)
+			k.mu.Lock()
+			a.at = time.Now()
+			if a.err != nil {
+				// A failure is told to those who waited, and not kept.
+				delete(k.all, key)
+			}
+			k.mu.Unlock()
+			close(a.done)
+		}()
+	}
+	k.mu.Unlock()
+	select {
+	case <-a.done:
+		return a.value, a.err
+	case <-ctx.Done():
+		var none T
+		return none, ctx.Err()
+	}
+}

@@ -105,6 +105,9 @@ type Server struct {
 	healthMu  sync.Mutex
 	healthAt  time.Time
 	healthErr error
+	// places are the power and the air of a room, a rack or everything, added up from the hours
+	// of all the devices in it.
+	places kept[*store.PlaceGraph]
 }
 
 // New makes the API and returns its handler, to be served under /api/v1.

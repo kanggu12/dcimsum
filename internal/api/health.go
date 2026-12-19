@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -166,7 +167,11 @@ func (s *Server) registerHealth(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			g, err := s.store.GetPlaceGraph(ctx, s.store.Read(), in.Room, in.Rack, from, to)
+			// The readings are of hours, so an answer a minute old is the same one.
+			key := fmt.Sprint(in.Room, in.Rack, int64(to-from)/60_000, int64(to)/60_000)
+			g, err := s.places.get(ctx, key, time.Minute, func(ctx context.Context) (*store.PlaceGraph, error) {
+				return s.store.GetPlaceGraph(ctx, s.store.Read(), in.Room, in.Rack, from, to)
+			})
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}

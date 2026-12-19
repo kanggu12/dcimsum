@@ -365,7 +365,9 @@ func (s *Store) GetPlaceGraph(ctx context.Context, q querier, roomID, rackID int
 	start := int64(from) / step * step
 	g := &PlaceGraph{From: model.Millis(start), To: to, Step: step, Count: int((int64(to)-start)/step) + 1}
 	g.Watts, g.Devices, g.InletC = make([]*float64, g.Count), make([]int, g.Count), make([]*float64, g.Count)
-	where, args := "", []any{start / hourMS, int64(to) / hourMS}
+	// The hours are kept by device, so the devices are always named: without them the query read
+	// every hour of every device ever kept.
+	where, args := " AND device_id IN (SELECT id FROM devices)", []any{start / hourMS, int64(to) / hourMS}
 	switch {
 	case rackID != 0:
 		where, args = " AND device_id IN (SELECT id FROM devices WHERE rack_id = ?)", append(args, rackID)
