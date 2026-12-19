@@ -43,7 +43,7 @@ export function Rail({ tool, onTool, strip, high = Infinity }: { tool: ToolId; o
   useEffect(() => {
     if (strip) list.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [tool, strip]);
-  const line = Math.max(25, Math.min(30, Math.floor(high / tools.length)));
+  const line = Math.max(22, Math.min(30, Math.floor(high / tools.length)));
   return (
     <div
       ref={list}

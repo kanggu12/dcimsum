@@ -257,6 +257,17 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // wraps to two lines on a phone, and its buttons differ while editing.
   const toolbar = useRef<HTMLDivElement>(null);
   const [toolsBottom, setToolsBottom] = useState(64);
+  // How tall the legend is, at the foot of the drawing: the rail of tools ends over it. It has two
+  // lines beside the panel of a small laptop, and lay over the last tools there.
+  const [legendHigh, setLegendHigh] = useState(52);
+  const legendBar = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const read = () => setLegendHigh(el.offsetHeight);
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   // Whether the list of all the shortcuts is open.
   const [keysOpen, setKeysOpen] = useState(false);
   useLayoutEffect(() => {
@@ -1633,10 +1644,14 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // line. Editing has more tools: on a tablet two lines of them, and beside the panel of a laptop
   // one line with two of them as signs alone.
   const slim = editing ? narrow : size.w < 640;
-  const tight = editing && (narrow || frameW - PANEL < 980);
+  // Looking, the same where a small laptop's panel stands open: as words, Edit plan went to a line
+  // of its own under the rest.
+  const tight = editing ? narrow || frameW - PANEL < 980 : size.w < 900;
   // Beside the panel of a small laptop the edit tools are two lines, broken where one group ends:
   // left to wrap, the second line started with the mark between two groups.
   const twoLines = editing && !narrow && frameW - PANEL < 790;
+  // Under the toolbar, and 12 px over the legend, which stands 48 px from the foot.
+  const railHigh = size.h - toolsBottom - 12 - legendHigh - 48 - 12;
   const sep = <span className="mx-1 h-5 w-px flex-none bg-[var(--glass-line)]" aria-hidden="true" />;
   // The edit tools, put in one line or two by the width.
   const history = (
@@ -1942,7 +1957,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           {/* On a phone the name takes what its line leaves, and editing there the size line goes
               (the room's settings have it), so Done stays on the name's line: a long name took
               lines of its own, and the tools up to four over the plan. */}
-          <div className={`mr-2 min-w-0 leading-tight ${slim ? "flex-1 basis-0" : "max-w-[260px]"}`} title={room?.name}>
+          <div className={`mr-2 min-w-0 leading-tight ${slim ? "flex-1 basis-0" : tight && !editing ? "max-w-[170px]" : "max-w-[260px]"}`} title={room?.name}>
             {/* Waiting, blocks in the name's and the size's lines, which keep their heights. */}
             <h1 className="truncate text-[15px] leading-5">{room ? room.name : <SkText w={96} h={11} />}</h1>
             {/* In the second ink, as the legend's counts: the toolbar is glass, and the third ink
@@ -1997,7 +2012,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           {!(editing && slim) && <button className={`btn btn-quiet ${slim || tight ? "btn-icon" : ""}`} onClick={() => (in3d ? setCam(() => camHome) : fitView())} title={t("plan.fit")} aria-label={t("plan.fit")}>
             <Maximize size={14} /> {!slim && !tight && t("plan.fit")}
           </button>}
-          {!editing && room && <ExportMenu roomId={roomId} picture={picture} file={operator} small={slim} />}
+          {!editing && room && <ExportMenu roomId={roomId} picture={picture} file={operator} small={slim || tight} />}
           {operator && !editing && (
             <>
               {sep}
@@ -2051,8 +2066,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
 
         {/* The tools, at the left under the toolbar. */}
         {editing && !in3d && !narrow && (
-          <div className="glass absolute left-3 overflow-y-auto rounded-[var(--r-lg)] p-2.5" style={{ top: toolsBottom + 12, width: RAIL - 24, maxHeight: size.h - toolsBottom - 12 - 110 }}>
-            <Rail tool={tool} onTool={take} strip={false} high={size.h - toolsBottom - 12 - 110 - 20} />
+          <div className="glass absolute left-3 overflow-y-auto rounded-[var(--r-lg)] p-2.5" style={{ top: toolsBottom + 12, width: RAIL - 24, maxHeight: railHigh }}>
+            <Rail tool={tool} onTool={take} strip={false} high={railHigh - 20} />
           </div>
         )}
 
@@ -2097,6 +2112,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             the bottom left. A room without a rack has nothing to paint. */}
         {room && loaded && (items.length > 0 || pic.under) && (
           <div
+            ref={legendBar}
             // 14 px between entries and a 150 px chooser, so that the whole legend keeps one line
             // beside the open side panel at 1280.
             className={`glass absolute left-3 flex flex-wrap items-center gap-x-3.5 select-none gap-y-1.5 rounded-[var(--r-lg)] px-3 py-2.5 ${narrow ? "bottom-3" : "bottom-12"}`}

@@ -80,7 +80,7 @@ export default async function (t) {
 
   await t.step("the room as a file, and back from it", async () => {
     await page.getByRole("button", { name: "Export", exact: true }).click();
-    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Room, its racks and devices" }).click()]);
+    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Room file, with racks and devices" }).click()]);
     const name = file.suggestedFilename();
     const data = readFileSync(await file.path());
     await t.check("export: the file of the room has its name", /^dcimsum-r1-\d{4}-\d\d-\d\d\.json$/.test(name), name);

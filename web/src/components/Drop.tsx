@@ -10,7 +10,7 @@ export function Drop({ name, button, className = "", title, need = 260, children
   const [open, setOpen] = useState(false);
   const by = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const pos = useListPlace(open, setOpen, by, panel, need);
+  const pos = useListPlace(open, setOpen, by, panel, need, ".glass");
   useEscape(() => (setOpen(false), by.current?.focus()), open);
   return (
     <>

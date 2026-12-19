@@ -213,7 +213,7 @@ export default {
     "plan.export.png": "Picture (PNG)",
     "plan.export.svg": "Picture (SVG)",
     "plan.export.print": "Print",
-    "plan.export.file": "Room, its racks and devices",
+    "plan.export.file": "Room file, with racks and devices",
     "plan.export.failed": "This browser could not make the picture.",
     "plan.here": "People on this plan",
     "plan.here.edits": "{name} is editing",

@@ -8,7 +8,9 @@ const GLIDE = 600;
 
 // need is the room in pixels the list wants under the field; setOpen closes it, on a press
 // elsewhere and once the field is out of sight.
-export function useListPlace(open: boolean, setOpen: (open: false) => void, field: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>, need: number) {
+// bar is what the field stands in, when the list is to open clear of it: under a button in a
+// floating bar, the list lay across the bar's edge.
+export function useListPlace(open: boolean, setOpen: (open: false) => void, field: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>, need: number, bar?: string) {
   const [pos, setPos] = useState({ left: 0, top: 0, width: 0, up: false });
   // False when the field is out of sight.
   const place = useCallback(() => {
@@ -16,11 +18,15 @@ export function useListPlace(open: boolean, setOpen: (open: false) => void, fiel
     const r = field.current.getBoundingClientRect();
     if (r.bottom < 0 || r.top > window.innerHeight || r.width === 0) return false;
     const up = window.innerHeight - r.bottom < need && r.top > need;
-    const now = { left: r.left, top: up ? r.top - 4 : r.bottom + 4, width: r.width, up };
+    const edge = bar ? field.current.closest(bar)?.getBoundingClientRect() : undefined;
+    // Such a list is as wide as its words, and from a button at the right of a phone it ran out of
+    // the window.
+    const left = edge ? Math.max(8, Math.min(r.left, document.documentElement.clientWidth - (list.current?.offsetWidth ?? 0) - 8)) : r.left;
+    const now = { left, top: edge ? (up ? edge.top - 10 : edge.bottom + 10) : up ? r.top - 4 : r.bottom + 4, width: r.width, up };
     // The same place is the same value: nothing is drawn again for it.
     setPos((was) => (was.left === now.left && was.top === now.top && was.width === now.width && was.up === now.up ? was : now));
     return true;
-  }, [field, need]);
+  }, [field, list, need, bar]);
 
   useLayoutEffect(() => {
     if (!open) return;

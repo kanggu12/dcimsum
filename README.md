@@ -94,9 +94,9 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
   and all of it can be undone until it is saved in one step. A rack put where something stands is marked on the floor
   and named beside it. A drawing left unsaved is offered again the next time, the names of who else has the room open
   stand beside its name, and two people changing the same rack get asked whose version to keep.
-- **A plan to start from and to take along.** A picture of the building goes under the plan, brought to scale with two
-  clicks on a known distance. The plan is saved as SVG or PNG, or printed, painted by health, power or whatever is on
-  the screen.
+- **A plan to start from and to take along.** A picture of the building goes under the plan, brought to scale by
+  dragging along a distance that is known. The plan is saved as SVG or PNG, or printed, painted by health, power or
+  whatever is on the screen.
 - **The record against the machines.** Each device's page puts what is on record beside what was seen: maker, model,
   serial, hostname, addresses, and for every port the cable on record beside the neighbour LLDP sees. Where they
   disagree, the device is listed under Drift until one side is fixed; when the machine is right, the value seen is

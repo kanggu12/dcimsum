@@ -129,13 +129,14 @@ export async function run({ page, base, ids, width, ko, shot }) {
   await page.locator(`[data-key="rack:${extra.b01}"]`).click();
   await page.locator("[data-links]").waitFor();
   await shot("plan-cables");
-  // Back to A03, whose name the 3D view keeps on a phone as the one picked.
+  // Back to A03, whose name the 3D view keeps on a phone as the one picked. The card is not for
+  // what is picked, so it is looked at on the rack beside it.
   if (!wide) await page.keyboard.press("Escape");
   await rackA03.click();
   if (wide) {
     // The card of a rack under a resting pointer, and the menu of the right button.
     await page.mouse.move(5, 5);
-    await rackA03.hover();
+    await page.locator(`[data-key="rack:${extra.a02}"]`).hover();
     await page.locator("[data-hover-card]").waitFor();
     await shot("plan-card");
     await page.mouse.move(5, 5);
@@ -224,6 +225,7 @@ export async function run({ page, base, ids, width, ko, shot }) {
   await page.getByRole("alertdialog").getByRole("button", { name: ko ? "버리기" : "Discard" }).click();
 
   if (wide) await conflict({ page, base, ids, ko, shot });
+  await around({ page, base, ids, ko, shot });
 
   // Opened at a rack from a link: centred on it, close up, with the minimap to find the way.
   await page.goto(`${base}/plan/${ids.hall}?rack=${extra.a02}`);
@@ -262,6 +264,52 @@ export async function run({ page, base, ids, width, ko, shot }) {
   await shot("rack-delete-refused");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
+}
+
+// around is the plan with what is not drawn on it: who else has it open, the ways to take it along,
+// and a picture under it, with the tool that moves it. The picture is taken away afterwards.
+async function around({ page, base, ids, ko, shot }) {
+  const since = new Date().toISOString();
+  await page.route("**/api/v1/rooms/*/presence", (r) =>
+    r.request().method() === "PUT" ? r.fulfill({ json: { items: ["Mina Park", "Jonas Weber"].map((name, i) => ({ room_id: ids.hall, user_id: 90 + i, name, editing: i === 0, since })) } }) : r.continue(),
+  );
+  await page.goto(`${base}/plan/${ids.hall}`);
+  await page.locator("button:has([data-here])").click();
+  await shot("plan-here");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: ko ? "내보내기" : "Export", exact: true }).click();
+  await shot("plan-export");
+  await page.keyboard.press("Escape");
+  await page.unrouteAll();
+
+  // A drawing of the hall as an architect's program writes one: black lines on white paper.
+  const file = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    [c.width, c.height] = [1300, 1000];
+    const g = c.getContext("2d");
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, 1300, 1000);
+    g.lineWidth = 14;
+    g.strokeRect(50, 50, 1200, 900);
+    g.lineWidth = 3;
+    for (let x = 170; x < 1250; x += 120) g.strokeRect(x - 12, 38, 24, 24);
+    g.strokeRect(700, 600, 400, 350);
+    g.font = "36px sans-serif";
+    g.fillStyle = "#000";
+    g.fillText("ELEC. ROOM 2-14", 730, 780);
+    return c.toDataURL("image/png").split(",")[1];
+  });
+  const me = await (await page.request.get(base + "/api/v1/auth/me")).json();
+  const headers = { "X-CSRF-Token": me.csrf, "Content-Type": "application/json" };
+  const at = `${base}/api/v1/rooms/${ids.hall}/picture`;
+  const put = await page.request.put(at, { headers, data: { file } });
+  if (!put.ok()) throw new Error(`the picture: ${put.status()} ${await put.text()}`);
+  await page.goto(`${base}/plan/${ids.hall}?edit=1`);
+  await page.locator("image[data-picture]").waitFor();
+  await page.getByRole("group", { name: ko ? "그리기 도구" : "Drawing tools" }).getByRole("button", { name: ko ? "배경 그림" : "Background" }).click();
+  await shot("plan-picture");
+  const { version } = await put.json();
+  await page.request.delete(at, { headers: { ...headers, "If-Match": `"${version}"` } });
 }
 
 // conflict saves a move after someone else moved the same rack: the save is refused whole, the
