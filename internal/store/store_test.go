@@ -442,10 +442,10 @@ func TestCablesAndDeviceDelete(t *testing.T) {
 		b, err = s.CreateDevice(ctx, tx, &ib, false)
 		return err
 	})
-	cable := model.CableInput{Kind: "copper", Status: "connected", A: model.CableEnd{DeviceID: a, Port: "eno1"}, B: model.CableEnd{DeviceID: b, Port: "eno1"}}
+	cable := model.CableInput{Kind: "copper", Status: "connected", A: model.CableEnd{DeviceID: a, Port: "eno1"}, B: &model.CableEnd{DeviceID: b, Port: "eno1"}}
 	write(t, s, func(tx *sql.Tx) error { _, err := s.CreateCable(ctx, tx, &cable); return err })
 	// The same port again: refused, naming the cable in it.
-	again := model.CableInput{Kind: "copper", Status: "connected", A: model.CableEnd{DeviceID: a, Port: "eno1"}, B: model.CableEnd{DeviceID: b, Port: "eno2"}}
+	again := model.CableInput{Kind: "copper", Status: "connected", A: model.CableEnd{DeviceID: a, Port: "eno1"}, B: &model.CableEnd{DeviceID: b, Port: "eno2"}}
 	err := s.Write(ctx, func(tx *sql.Tx) error { _, err := s.CreateCable(ctx, tx, &again); return err })
 	var fe *FieldError
 	if !errors.As(err, &fe) || fe.Code != "taken" || fe.Field != "a.port" {
@@ -459,7 +459,7 @@ func TestCablesAndDeviceDelete(t *testing.T) {
 		if c, err = s.CreateDevice(ctx, tx, &in, false); err != nil {
 			return err
 		}
-		_, err = s.CreateCable(ctx, tx, &model.CableInput{Kind: "fiber", Status: "connected", A: model.CableEnd{DeviceID: b, Port: "eno9"}, B: model.CableEnd{DeviceID: c, Port: "eno9"}})
+		_, err = s.CreateCable(ctx, tx, &model.CableInput{Kind: "fiber", Status: "connected", A: model.CableEnd{DeviceID: b, Port: "eno9"}, B: &model.CableEnd{DeviceID: c, Port: "eno9"}})
 		return err
 	})
 	for _, f := range []CableFilter{{RackID: rack}, {RoomID: room}} {

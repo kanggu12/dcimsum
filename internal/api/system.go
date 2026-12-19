@@ -116,6 +116,8 @@ func (s *Server) registerSystem(api huma.API) {
 		Entity   string `query:"entity" maxLength:"50"`
 		EntityID int64  `query:"entity_id" minimum:"0"`
 		UserID   int64  `query:"user_id" minimum:"0"`
+		Q        string `query:"q" maxLength:"200" doc:"Words that must all be found in the name of what was changed, who did it, the address it came from, or the request's id."`
+		Action   string `query:"action" maxLength:"60" doc:"What was done: update, create, delete and so on to anything, or with the thing in front, as in device.update."`
 		Before   int64  `query:"before" minimum:"0" doc:"Only entries with an id below this, for the next page."`
 		// Since and Until bound the time of the entries, so that "what changed last night" is
 		// one question, not paging back through a busy day.
@@ -130,7 +132,7 @@ func (s *Server) registerSystem(api huma.API) {
 	la.Description += adminsOnlyAudit
 	huma.Register(api, la,
 		func(ctx context.Context, in *AuditInput) (*List[model.AuditEntry], error) {
-			v, err := s.store.ListAudit(ctx, s.store.Read(), store.AuditFilter{Entity: in.Entity, EntityID: in.EntityID, UserID: in.UserID, Before: in.Before,
+			v, err := s.store.ListAudit(ctx, s.store.Read(), store.AuditFilter{Entity: in.Entity, EntityID: in.EntityID, UserID: in.UserID, Q: in.Q, Action: in.Action, Before: in.Before,
 				Since: millisOf(in.Since), Until: millisOf(in.Until), Limit: in.Limit, Hidden: hiddenAudit(ctx)})
 			return listOf(s, ctx, v, err)
 		})

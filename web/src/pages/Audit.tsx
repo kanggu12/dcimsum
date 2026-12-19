@@ -3,12 +3,12 @@
 // "entries older than this one", so the list grows with "show older" rather than numbered pages.
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, entityHref } from "../components/Bits";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
-import { Combo, Toggle } from "../components/Fields";
+import { Combo, SearchField, Toggle, useDebounced } from "../components/Fields";
 import { Sheet } from "../components/Layer";
 import { formatTime, useT } from "../i18n";
 import { bookkeeping, partsOf, rowsOf, type Row } from "../lib/auditdiff";
@@ -37,6 +37,34 @@ const entities = [
   "alert_channel",
   "quiet_time",
   "job",
+  "backup",
+] as const;
+// What can be done to them, by its word in the list: the common first, then by the page it is of.
+const actions = [
+  "update",
+  "create",
+  "delete",
+  "bulk",
+  "layout",
+  "connect",
+  "drift_accept",
+  "credential",
+  "reach_confirm",
+  "accept",
+  "release",
+  "forget_secrets",
+  "cancel",
+  "test",
+  "resend",
+  "end",
+  "login",
+  "logout",
+  "password",
+  "prefs",
+  "revoke",
+  "download",
+  "restore",
+  "setup",
 ] as const;
 const periods = { "1d": 86_400_000, "7d": 7 * 86_400_000, "30d": 30 * 86_400_000 } as const;
 type Period = keyof typeof periods | "";
@@ -58,24 +86,40 @@ export default function Audit(_: { me: S["Me"] }) {
   const [open, setOpen] = useState<S["AuditEntry"] | null>(null);
   const user = Number(params.get("user")) || 0;
   const entity = params.get("entity") ?? "";
+  const action = params.get("action") ?? "";
   const period = (params.get("period") ?? "") as Period;
+  // The list asks with the address bar's text, and an address changed by other means puts its text
+  // in the field.
+  const q = params.get("q") ?? "";
+  const [text, setText] = useState(q);
+  const typed = useDebounced(text.trim(), 250);
+  useEffect(() => {
+    if (q !== typed) setText(q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
   const update = (k: string, v: string | number) => {
     const next = new URLSearchParams(params);
     if (v) next.set(k, String(v));
     else next.delete(k);
     setParams(next, { replace: true });
   };
+  useEffect(() => {
+    if (typed !== q) update("q", typed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typed]);
 
   const actors = useQuery({ queryKey: ["audit", "actors"], queryFn: () => call(api.GET("/audit/actors")) });
   const log = useInfiniteQuery({
-    queryKey: ["audit", { user, entity, period }],
+    queryKey: ["audit", { q, user, entity, action, period }],
     queryFn: ({ pageParam }) =>
       call(
         api.GET("/audit", {
           params: {
             query: {
+              q: q || undefined,
               user_id: user || undefined,
               entity: entity || undefined,
+              action: action || undefined,
               // The window is counted back from when the page asks, so a refresh moves it along.
               since: period ? new Date(Date.now() - periods[period]).toISOString() : undefined,
               before: pageParam || undefined,
@@ -90,7 +134,7 @@ export default function Audit(_: { me: S["Me"] }) {
     placeholderData: keepPreviousData,
   });
   const items = useMemo(() => log.data?.pages.flatMap((p) => shownOf(p.items, LIMIT)) ?? [], [log.data]);
-  const filtered = !!(user || entity || period);
+  const filtered = !!(q || user || entity || action || period);
   // The entries fade in where the skeleton stood, the first time they come (not with a filter).
   const arrive = useArrive(!!log.data);
 
@@ -99,8 +143,9 @@ export default function Audit(_: { me: S["Me"] }) {
       {/* Waiting, a block holds the line of facts, so the head is as tall and the list stays put;
           not when the log could not be read, which is said under it and waits for nothing. */}
       <PageHead title={t("audit.title")} facts={log.data ? <span>{t(log.hasNextPage ? "audit.shown_more" : "audit.shown", { n: items.length })}</span> : !log.error && <SkText w={120} />} />
-      {/* On a phone two filters share a row and the third fills the next. */}
+      {/* On a phone the search has a row of its own and the filters share the next two. */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
+        <SearchField label={t("audit.search")} text={text} setText={setText} className="w-full" />
         <div className="min-w-0 flex-[1_1_140px] sm:w-[180px] sm:flex-none">
           <Combo
             value={user}
@@ -113,6 +158,13 @@ export default function Audit(_: { me: S["Me"] }) {
             value={entity}
             onChange={(v) => update("entity", v)}
             options={[{ value: "", label: t("audit.any_thing") }, ...entities.map((e) => ({ value: e as string, label: word(`audit.entity.${e}`, e) }))]}
+          />
+        </div>
+        <div className="min-w-0 flex-[1_1_140px] sm:w-[180px] sm:flex-none">
+          <Combo
+            value={action}
+            onChange={(v) => update("action", v)}
+            options={[{ value: "", label: t("audit.any_action") }, ...actions.map((a) => ({ value: a as string, label: word(`audit.action.${a}`, a) }))]}
           />
         </div>
         <div className="min-w-0 flex-[1_1_140px] sm:w-[160px] sm:flex-none">

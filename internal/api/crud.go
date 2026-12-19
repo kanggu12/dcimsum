@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -165,6 +166,26 @@ type Page[T any] struct {
 // Empty is an answer with no body.
 type Empty struct{}
 
+// aThing names an entity in a sentence: "an access path" for access_path.
+func aThing(entity string) string {
+	article := "a "
+	if strings.ContainsRune("aeio", rune(entity[0])) {
+		article = "an "
+	}
+	return article + strings.ReplaceAll(entity, "_", " ")
+}
+
+// pageOf answers with a part of a list that was worked out whole.
+func pageOf[T any](s *Server, ctx context.Context, items []T, err error, limit, offset int) (*List[T], error) {
+	if err != nil {
+		return nil, s.fail(ctx, err)
+	}
+	from := min(offset, len(items))
+	out := page(items[from:min(from+limit, len(items))])
+	out.Body.Total = int64(len(items))
+	return out, nil
+}
+
 // page makes a Page of all the items.
 func page[T any](items []T) *List[T] {
 	if items == nil {
@@ -192,7 +213,7 @@ type resource[In, Out any] struct {
 // register declares the operations the resource has functions for.
 func (r *resource[In, Out]) register(s *Server, api huma.API) {
 	if r.get != nil {
-		huma.Register(api, op("get"+r.noun, http.MethodGet, r.path+"/{id}", r.read, "Get a "+r.entity, r.tag),
+		huma.Register(api, op("get"+r.noun, http.MethodGet, r.path+"/{id}", r.read, "Get "+aThing(r.entity), r.tag),
 			func(ctx context.Context, in *IDInput) (*One[Out], error) {
 				v, err := r.get(ctx, s.store.Read(), in.ID)
 				if err != nil {
@@ -202,7 +223,7 @@ func (r *resource[In, Out]) register(s *Server, api huma.API) {
 			})
 	}
 	if r.create != nil {
-		o := op("create"+r.noun, http.MethodPost, r.path, r.write, "Create a "+r.entity, r.tag)
+		o := op("create"+r.noun, http.MethodPost, r.path, r.write, "Create "+aThing(r.entity), r.tag)
 		o.DefaultStatus = http.StatusCreated
 		huma.Register(api, o, func(ctx context.Context, in *CreateInput[In]) (*One[Out], error) {
 			var out *Out
@@ -225,7 +246,7 @@ func (r *resource[In, Out]) register(s *Server, api huma.API) {
 		})
 	}
 	if r.update != nil {
-		huma.Register(api, op("update"+r.noun, http.MethodPut, r.path+"/{id}", r.write, "Replace a "+r.entity, r.tag),
+		huma.Register(api, op("update"+r.noun, http.MethodPut, r.path+"/{id}", r.write, "Replace "+aThing(r.entity), r.tag),
 			func(ctx context.Context, in *WriteInput[In]) (*One[Out], error) {
 				version, err := ifMatch(in.IfMatch)
 				if err != nil {
@@ -252,7 +273,7 @@ func (r *resource[In, Out]) register(s *Server, api huma.API) {
 			})
 	}
 	if r.remove != nil {
-		o := op("delete"+r.noun, http.MethodDelete, r.path+"/{id}", r.del, "Delete a "+r.entity, r.tag)
+		o := op("delete"+r.noun, http.MethodDelete, r.path+"/{id}", r.del, "Delete "+aThing(r.entity), r.tag)
 		o.DefaultStatus = http.StatusNoContent
 		huma.Register(api, o, func(ctx context.Context, in *DeleteInput) (*Empty, error) {
 			version, err := ifMatch(in.IfMatch)

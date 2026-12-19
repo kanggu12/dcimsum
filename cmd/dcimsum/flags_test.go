@@ -142,6 +142,7 @@ func TestFlagsAfterNames(t *testing.T) {
 	data := t.TempDir()
 	for _, args := range [][]string{
 		{"backup", "now", "--data", data},
+		{"restore", "x.db", "now", "--data", data},
 		{"admin", "forget-secrets", "now", "--data", data},
 		{"admin", "reset-password", "admin", "now", "--data", data},
 	} {
@@ -161,6 +162,7 @@ func TestEveryCommandsHelp(t *testing.T) {
 	}{
 		{[]string{"serve", "-h"}, "Usage: dcimsum serve [flags]"},
 		{[]string{"backup", "-h"}, "Usage: dcimsum backup [flags]"},
+		{[]string{"restore", "-h"}, "Usage: dcimsum restore FILE [flags]"},
 		{[]string{"admin", "reset-password", "-h"}, "Usage: dcimsum admin reset-password USER [flags]"},
 		{[]string{"admin", "forget-secrets", "-h"}, "Usage: dcimsum admin forget-secrets [flags]"},
 		{[]string{"login", "-h"}, "Usage: dcimsum login URL [flags]"},
@@ -180,6 +182,15 @@ func TestEveryCommandsHelp(t *testing.T) {
 		{[]string{"set", "-h"}, "Usage: dcimsum set NAME... | --rack R [flags]"},
 		{[]string{"copy-rack", "-h"}, "Usage: dcimsum copy-rack NAME NEW [flags]"},
 		{[]string{"pdu", "-h"}, "Usage: dcimsum pdu NAME [flags]"},
+		{[]string{"ports", "-h"}, "Usage: dcimsum ports NAME [PORT] [flags]"},
+		{[]string{"links", "-h"}, "Usage: dcimsum links [TEXT] [flags]"},
+		{[]string{"networks", "-h"}, "Usage: dcimsum networks [flags]"},
+		{[]string{"addresses", "-h"}, "Usage: dcimsum addresses NETWORK [TEXT] [flags]"},
+		{[]string{"device", "-h"}, "Usage: dcimsum device NAME [flags]"},
+		{[]string{"drift", "-h"}, "Usage: dcimsum drift [flags]"},
+		{[]string{"audit", "-h"}, "Usage: dcimsum audit [TEXT] [flags]"},
+		{[]string{"credentials", "-h"}, "Usage: dcimsum credentials [flags]"},
+		{[]string{"rules", "-h"}, "Usage: dcimsum rules [RULE] [flags]"},
 		{[]string{"export", "-h"}, "Usage: dcimsum export [flags]"},
 		{[]string{"import", "-h"}, "Usage: dcimsum import FILE [flags]"},
 		{[]string{"import-netbox", "-h"}, "Usage: dcimsum import-netbox URL [flags]"},

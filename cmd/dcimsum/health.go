@@ -187,7 +187,7 @@ func checkCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	all, shut := []check{}, 0
 	for _, name := range names {
-		id, err := c.deviceNamed(name)
+		id, err := findDevice(c, name)
 		if err != nil {
 			return err
 		}
@@ -263,7 +263,7 @@ func metricsCmd(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	id, err := c.deviceNamed(names[0])
+	id, err := findDevice(c, names[0])
 	if err != nil {
 		return err
 	}

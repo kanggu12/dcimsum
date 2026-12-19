@@ -348,26 +348,54 @@ func (c *apiClient) listDevices(query url.Values) ([]device, error) {
 	}
 }
 
-// deviceNamed is the id of the device with a name, told apart as the server does it: in any case.
-func (c *apiClient) deviceNamed(name string) (int64, error) {
-	name = strings.TrimSpace(name)
-	list, err := c.listDevices(url.Values{"q": {name}})
-	if err != nil {
-		return 0, err
-	}
-	for _, d := range list {
-		if strings.EqualFold(d.Name, name) {
-			return d.ID, nil
+// deviceFlags adds the flags that narrow a list of devices, and gives back what they say as the
+// server takes it, with the room and the role looked up by name.
+func deviceFlags(fs *flag.FlagSet) func(c *apiClient) (url.Values, error) {
+	status := fs.String("status", "", "only devices with this status")
+	kind := fs.String("kind", "", "only this kind: server, switch, storage, pdu, patch_panel or other")
+	role := fs.String("role", "", "only devices of this role")
+	in := fs.String("room", "", "only what is in this server room, as ROOM or SITE/ROOM")
+	tag := fs.String("tag", "", "only devices with this tag")
+	return func(c *apiClient) (url.Values, error) {
+		q := url.Values{}
+		for k, v := range map[string]string{"status": *status, "kind": *kind, "tag": *tag} {
+			if v != "" {
+				q.Set(k, v)
+			}
 		}
+		if *in != "" {
+			r, err := findRoom(c, *in)
+			if err != nil {
+				return nil, err
+			}
+			q.Set("room", strconv.FormatInt(r.ID, 10))
+		}
+		if *role != "" {
+			roles, _, err := listOf[struct {
+				ID   int64  `json:"id"`
+				Name string `json:"name"`
+			}](c, "/roles")
+			if err != nil {
+				return nil, err
+			}
+			for _, r := range roles {
+				if strings.EqualFold(r.Name, *role) {
+					q.Set("role", strconv.FormatInt(r.ID, 10))
+				}
+			}
+			if !q.Has("role") {
+				return nil, fmt.Errorf("there is no role %q", *role)
+			}
+		}
+		return q, nil
 	}
-	return 0, fmt.Errorf("there is no device %q", name)
 }
 
 // devicesCmd lists devices as a table, or as JSON.
 func devicesCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum devices", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	status := fs.String("status", "", "only devices with this status")
+	narrow := deviceFlags(fs)
 	health := fs.String("health", "", "only devices in this state: ok, warning, critical or unknown")
 	asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
 	text, err := parseFlags(fs, args)
@@ -378,15 +406,15 @@ func devicesCmd(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	q := url.Values{}
+	q, err := narrow(c)
+	if err != nil {
+		return err
+	}
 	if *health != "" {
 		q.Set("health", *health)
 	}
 	if len(text) > 0 {
 		q.Set("q", strings.Join(text, " "))
-	}
-	if *status != "" {
-		q.Set("status", *status)
 	}
 	list, err := c.listDevices(q)
 	if err != nil {
@@ -521,29 +549,51 @@ func exportCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum export", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	out := fs.String("out", "", "the file to write; standard output when not given")
-	in := fs.String("room", "", "only this room, as ROOM or SITE/ROOM: its plan, racks, devices and the cables between them")
-	bare := fs.Bool("no-pictures", false, "leave out the pictures under the plans")
+	format := fs.String("format", "json", "json for the inventory, or the devices as csv, xlsx, ssh-config or ansible")
+	bare := fs.Bool("no-pictures", false, "leave the pictures under the plans out of the json")
+	narrow := deviceFlags(fs)
 	if err := parseOnlyFlags(fs, args); err != nil {
 		return err
+	}
+	path, ok := map[string]string{"json": "/export?", "csv": "/devices/export?format=csv&", "xlsx": "/devices/export?format=xlsx&",
+		"ssh-config": "/export/ssh-config?", "ansible": "/export/ansible?"}[*format]
+	if !ok {
+		return fmt.Errorf("%s is not a format: json, csv, xlsx, ssh-config or ansible", visible(*format))
+	}
+	if *format == "xlsx" && *out == "" {
+		return errors.New("a workbook is not text: give the file with --out")
 	}
 	c, err := loadClient()
 	if err != nil {
 		return err
 	}
-	q := url.Values{}
-	if *in != "" {
-		r, err := findRoom(c, *in)
-		if err != nil {
-			return err
-		}
-		q.Set("room_id", strconv.FormatInt(r.ID, 10))
+	q, err := narrow(c)
+	if err != nil {
+		return err
 	}
-	if *bare {
-		q.Set("pictures", "false")
+	if *format == "json" {
+		// The dcimsum file is the inventory, or one room of it: less of it would not import.
+		for k := range q {
+			if k != "room" {
+				return errors.New("the json file is the whole inventory or one --room; the other filters go with the other formats")
+			}
+		}
+		if q.Has("room") {
+			q = url.Values{"room_id": q["room"]}
+		}
+		if *bare {
+			q.Set("pictures", "false")
+		}
+	} else if *bare {
+		return errors.New("--no-pictures goes with the json file")
 	}
 	// To a terminal, maybe: the names in it go out as visibleJSON writes them. A file given with
 	// --out gets the server's bytes as they are.
-	return download(c, "/export?"+q.Encode(), *out, stdout, stderr, visibleJSON)
+	show := visibleJSON
+	if *format != "json" {
+		show = func(b []byte) []byte { return []byte(visibleText(string(b))) }
+	}
+	return download(c, path+q.Encode(), *out, stdout, stderr, show)
 }
 
 // saveTo has write fill the file dst, and leaves what was there when it fails.

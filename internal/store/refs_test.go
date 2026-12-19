@@ -156,11 +156,11 @@ func TestPortNamesIgnoreCase(t *testing.T) {
 				return err
 			}
 		}
-		_, err = s.CreateCable(ctx, tx, &model.CableInput{Kind: "copper", Status: "connected", A: model.CableEnd{DeviceID: a, Port: "eth0"}, B: model.CableEnd{DeviceID: b, Port: "eth0"}})
+		_, err = s.CreateCable(ctx, tx, &model.CableInput{Kind: "copper", Status: "connected", A: model.CableEnd{DeviceID: a, Port: "eth0"}, B: &model.CableEnd{DeviceID: b, Port: "eth0"}})
 		return err
 	})
 	err := s.Write(ctx, func(tx *sql.Tx) error {
-		_, err := s.CreateCable(ctx, tx, &model.CableInput{Kind: "copper", Status: "connected", A: model.CableEnd{DeviceID: a, Port: "ETH0"}, B: model.CableEnd{DeviceID: b, Port: "Eth1"}})
+		_, err := s.CreateCable(ctx, tx, &model.CableInput{Kind: "copper", Status: "connected", A: model.CableEnd{DeviceID: a, Port: "ETH0"}, B: &model.CableEnd{DeviceID: b, Port: "Eth1"}})
 		return err
 	})
 	var field *FieldError

@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"text/tabwriter"
 	"time"
 )
 
@@ -55,7 +54,7 @@ type alertChannel struct {
 	Level       string   `json:"level"`
 	AddressHint string   `json:"address_hint"`
 	MailTo      []string `json:"mail_to"`
-	LastSentAt  *string  `json:"last_sent_at"`
+	LastSentAt  string   `json:"last_sent_at"`
 	LastError   string   `json:"last_error"`
 	LastDetail  string   `json:"last_detail"`
 	Waiting     int64    `json:"waiting"`
@@ -63,18 +62,17 @@ type alertChannel struct {
 
 // alertSend is the part of a message of the log the command line shows.
 type alertSend struct {
-	ID        int64   `json:"id"`
-	Channel   string  `json:"channel_name"`
-	Kind      string  `json:"kind"`
-	Title     string  `json:"title"`
-	State     string  `json:"state"`
-	Attempts  int64   `json:"attempts"`
-	NextAt    *string `json:"next_at"`
-	TriedAt   *string `json:"tried_at"`
-	Status    *int64  `json:"status"`
-	Error     string  `json:"error"`
-	Detail    string  `json:"detail"`
-	CreatedAt string  `json:"created_at"`
+	ID        int64  `json:"id"`
+	Channel   string `json:"channel_name"`
+	Kind      string `json:"kind"`
+	Title     string `json:"title"`
+	State     string `json:"state"`
+	Attempts  int64  `json:"attempts"`
+	NextAt    string `json:"next_at"`
+	Status    *int64 `json:"status"`
+	Error     string `json:"error"`
+	Detail    string `json:"detail"`
+	CreatedAt string `json:"created_at"`
 }
 
 // why says in one cell why a message did not arrive.
@@ -92,18 +90,6 @@ func why(status *int64, code, detail string) string {
 	return strings.Join(out, ", ")
 }
 
-// clock is a time of the API in this machine's zone, as the lists write it.
-func clock(at *string) string {
-	if at == nil {
-		return ""
-	}
-	t, err := time.Parse(time.RFC3339, *at)
-	if err != nil {
-		return *at
-	}
-	return t.Local().Format("2006-01-02 15:04")
-}
-
 // alertsCmd lists the alert channels and their log, and sends tests.
 func alertsCmd(args []string, stdout, stderr io.Writer) error {
 	what, rest, err := subcommand("alerts", alertsUsage, args, stdout)
@@ -114,23 +100,22 @@ func alertsCmd(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	switch what {
 	case "list":
-		asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
-		if err := parseOnlyFlags(fs, rest); err != nil {
+		l := newLook("alerts list", stdout, stderr)
+		if err := parseOnlyFlags(l.FlagSet, rest); err != nil {
 			return err
 		}
 		c, err := loadClient()
 		if err != nil {
 			return err
 		}
-		list, err := c.alertChannels()
+		list, raw, err := listOf[alertChannel](c, "/alert-channels")
 		if err != nil {
 			return err
 		}
-		if *asJSON {
-			return printJSON(stdout, list)
+		if *l.asJSON {
+			return l.json(raw)
 		}
-		w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(w, "CHANNEL\tKIND\tON\tFROM\tTO\tLAST SENT\tWAITING\tWRONG")
+		var rows [][]string
 		for _, a := range list {
 			on := "yes"
 			if !a.Enabled {
@@ -140,12 +125,12 @@ func alertsCmd(args []string, stdout, stderr io.Writer) error {
 			if a.Kind == "email" {
 				to = strings.Join(a.MailTo, ", ")
 			}
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\n", visible(a.Name), visible(a.Kind), on, visible(a.Level), visible(to), clock(a.LastSentAt), a.Waiting, visible(why(nil, a.LastError, a.LastDetail)))
+			rows = append(rows, []string{a.Name, a.Kind, on, a.Level, to, when(a.LastSentAt), strconv.FormatInt(a.Waiting, 10), why(nil, a.LastError, a.LastDetail)})
 		}
-		if err := w.Flush(); err != nil {
+		if err := l.table([]string{"CHANNEL", "KIND", "ON", "FROM", "TO", "LAST SENT", "WAITING", "WRONG"}, rows); err != nil {
 			return err
 		}
-		fmt.Fprintf(stderr, "%d channels\n", len(list))
+		l.counted(len(list), "channel", "channels")
 		return nil
 	case "test":
 		names, err := parseFlags(fs, rest)
@@ -174,7 +159,7 @@ func alertsCmd(args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stdout, "Sent to %s.\n", visible(got.Channel))
 		return nil
 	case "log":
-		return alertsLog(fs, rest, stdout, stderr)
+		return alertsLog(newLook("alerts log", stdout, stderr), rest)
 	case "resend":
 		names, err := parseFlags(fs, rest)
 		if err != nil {
@@ -199,13 +184,15 @@ func alertsCmd(args []string, stdout, stderr io.Writer) error {
 }
 
 // alertsLog lists the messages, the newest first.
-func alertsLog(fs *flag.FlagSet, args []string, stdout, stderr io.Writer) error {
-	state := fs.String("state", "", "only messages in this state: sent, waiting or failed")
-	limit := fs.Int("limit", 50, "how many, from 1 to 1000")
-	asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
-	names, err := parseFlags(fs, args)
+func alertsLog(l *look, args []string) error {
+	state := l.String("state", "", "only messages in this state: sent, waiting or failed")
+	limit := l.Int("limit", 50, "how many, from 1 to 1000")
+	names, err := parseFlags(l.FlagSet, args)
 	if err != nil {
 		return err
+	}
+	if len(names) > 1 {
+		return errors.New("alerts log takes the name of one channel, or none for all")
 	}
 	c, err := loadClient()
 	if err != nil {
@@ -215,9 +202,6 @@ func alertsLog(fs *flag.FlagSet, args []string, stdout, stderr io.Writer) error 
 	if *state != "" {
 		q.Set("state", *state)
 	}
-	if len(names) > 1 {
-		return errors.New("alerts log takes the name of one channel, or none for all")
-	}
 	if len(names) == 1 {
 		id, err := c.alertChannelNamed(names[0])
 		if err != nil {
@@ -225,28 +209,25 @@ func alertsLog(fs *flag.FlagSet, args []string, stdout, stderr io.Writer) error 
 		}
 		q.Set("channel", strconv.FormatInt(id, 10))
 	}
-	var page struct {
-		Items []alertSend `json:"items"`
-	}
-	if _, err := c.do(http.MethodGet, "/alert-sends?"+q.Encode(), nil, &page); err != nil {
+	list, raw, err := listOf[alertSend](c, "/alert-sends?"+q.Encode())
+	if err != nil {
 		return err
 	}
-	if *asJSON {
-		return printJSON(stdout, page.Items)
+	if *l.asJSON {
+		return l.json(raw)
 	}
-	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "ID\tMADE\tCHANNEL\tMESSAGE\tSTATE\tTRIES\tNEXT TRY\tWHY")
-	for _, m := range page.Items {
+	var rows [][]string
+	for _, m := range list {
 		reason := ""
 		if m.Error != "" || m.Detail != "" {
 			reason = why(m.Status, m.Error, m.Detail)
 		}
-		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%d\t%s\t%s\n", m.ID, clock(&m.CreatedAt), visible(m.Channel), visible(m.Title), visible(m.State), m.Attempts, clock(m.NextAt), visible(reason))
+		rows = append(rows, []string{strconv.FormatInt(m.ID, 10), when(m.CreatedAt), m.Channel, m.Title, m.State, strconv.FormatInt(m.Attempts, 10), when(m.NextAt), reason})
 	}
-	if err := w.Flush(); err != nil {
+	if err := l.table([]string{"ID", "MADE", "CHANNEL", "MESSAGE", "STATE", "TRIES", "NEXT TRY", "WHY"}, rows); err != nil {
 		return err
 	}
-	fmt.Fprintf(stderr, "%d messages\n", len(page.Items))
+	l.counted(len(list), "message", "messages")
 	return nil
 }
 
@@ -260,19 +241,10 @@ func oneID(args []string, command, from string) (string, error) {
 	return "", fmt.Errorf("%s takes one id (%s shows them)", command, from)
 }
 
-// alertChannels are all the channels.
-func (c *apiClient) alertChannels() ([]alertChannel, error) {
-	var page struct {
-		Items []alertChannel `json:"items"`
-	}
-	_, err := c.do(http.MethodGet, "/alert-channels", nil, &page)
-	return page.Items, err
-}
-
 // alertChannelNamed is the id of the channel with a name, told apart as the server does: in any
 // case.
 func (c *apiClient) alertChannelNamed(name string) (int64, error) {
-	list, err := c.alertChannels()
+	list, _, err := listOf[alertChannel](c, "/alert-channels")
 	if err != nil {
 		return 0, err
 	}
@@ -318,33 +290,30 @@ func quietCmd(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	switch what {
 	case "list":
-		past := fs.Bool("past", false, "also those that are over")
-		asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
-		if err := parseOnlyFlags(fs, rest); err != nil {
+		l := newLook("quiet list", stdout, stderr)
+		past := l.Bool("past", false, "also those that are over")
+		if err := parseOnlyFlags(l.FlagSet, rest); err != nil {
 			return err
 		}
 		c, err := loadClient()
 		if err != nil {
 			return err
 		}
-		var page struct {
-			Items []quietTime `json:"items"`
-		}
-		if _, err := c.do(http.MethodGet, "/quiet-times?limit=1000&past="+strconv.FormatBool(*past), nil, &page); err != nil {
+		list, raw, err := listOf[quietTime](c, "/quiet-times?limit=1000&past="+strconv.FormatBool(*past))
+		if err != nil {
 			return err
 		}
-		if *asJSON {
-			return printJSON(stdout, page.Items)
+		if *l.asJSON {
+			return l.json(raw)
 		}
-		w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(w, "ID\tSTATE\tFOR\tFROM\tUNTIL\tREASON\tBY")
-		for _, q := range page.Items {
-			fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\n", q.ID, visible(q.State), visible(q.covers()), clock(&q.StartsAt), clock(&q.EndsAt), visible(q.Reason), visible(q.By))
+		var rows [][]string
+		for _, q := range list {
+			rows = append(rows, []string{strconv.FormatInt(q.ID, 10), q.State, q.covers(), when(q.StartsAt), when(q.EndsAt), q.Reason, q.By})
 		}
-		if err := w.Flush(); err != nil {
+		if err := l.table([]string{"ID", "STATE", "FOR", "FROM", "UNTIL", "REASON", "BY"}, rows); err != nil {
 			return err
 		}
-		fmt.Fprintf(stderr, "%d quiet times\n", len(page.Items))
+		l.counted(len(list), "quiet time", "quiet times")
 		return nil
 	case "add":
 		return quietAdd(fs, rest, stdout)
@@ -366,7 +335,7 @@ func quietCmd(args []string, stdout, stderr io.Writer) error {
 func quietAdd(fs *flag.FlagSet, args []string, stdout io.Writer) error {
 	device := fs.String("device", "", "the device it is for")
 	rack := fs.String("rack", "", "the rack it is for; with --room when two rooms have a rack of this name")
-	room := fs.String("room", "", "the room it is for")
+	room := fs.String("room", "", "the room it is for, as ROOM or SITE/ROOM")
 	all := fs.Bool("all", false, "for everything")
 	span := fs.String("for", "", "how long, like 30m, 2h or 1d")
 	until := fs.String("until", "", "when it ends, like 18:00 or \"2026-12-24 18:00\"")
@@ -419,23 +388,27 @@ func quietAdd(fs *flag.FlagSet, args []string, stdout io.Writer) error {
 	}
 	switch {
 	case *device != "":
-		if body["device_id"], err = c.deviceNamed(*device); err != nil {
+		if body["device_id"], err = findDevice(c, *device); err != nil {
 			return err
 		}
 	case *rack != "":
-		if body["rack_id"], err = c.placeNamed("rack", *rack, *room); err != nil {
+		r, err := c.rackNamed(*rack, *room)
+		if err != nil {
 			return err
 		}
+		body["rack_id"] = r.ID
 	case *room != "":
-		if body["room_id"], err = c.placeNamed("room", *room, ""); err != nil {
+		r, err := findRoom(c, *room)
+		if err != nil {
 			return err
 		}
+		body["room_id"] = r.ID
 	}
 	var got quietTime
 	if _, err := c.do(http.MethodPost, "/quiet-times", body, &got); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "No alerts for %s from %s to %s (%d).\n", visible(got.covers()), clock(&got.StartsAt), clock(&got.EndsAt), got.ID)
+	fmt.Fprintf(stdout, "No alerts for %s from %s to %s (%d).\n", visible(got.covers()), when(got.StartsAt), when(got.EndsAt), got.ID)
 	return nil
 }
 
@@ -462,36 +435,6 @@ func quietEnd(id string, stdout io.Writer) error {
 	}
 	fmt.Fprintf(stdout, "The quiet time for %s has ended; what is still wrong is told now.\n", visible(q.covers()))
 	return nil
-}
-
-// placeNamed is the id of the rack or room with a name. Two rooms may have a rack of one name,
-// and two sites a room: then the one meant has to be said.
-func (c *apiClient) placeNamed(kind, name, room string) (int64, error) {
-	var page struct {
-		Items []struct {
-			ID   int64  `json:"id"`
-			Name string `json:"name"`
-			Room string `json:"room_name"`
-		} `json:"items"`
-	}
-	if _, err := c.do(http.MethodGet, "/"+kind+"s", nil, &page); err != nil {
-		return 0, err
-	}
-	var found []int64
-	for _, p := range page.Items {
-		if strings.EqualFold(p.Name, strings.TrimSpace(name)) && (room == "" || strings.EqualFold(p.Room, strings.TrimSpace(room))) {
-			found = append(found, p.ID)
-		}
-	}
-	switch {
-	case len(found) == 0:
-		return 0, fmt.Errorf("there is no %s %q", kind, name)
-	case len(found) > 1 && kind == "rack" && room == "":
-		return 0, fmt.Errorf("%d rooms have a rack %q; say which with --room", len(found), name)
-	case len(found) > 1:
-		return 0, fmt.Errorf("there are %d called %s %q; the web pages can tell them apart", len(found), kind, name)
-	}
-	return found[0], nil
 }
 
 // lengthOf reads a length of time, with days, which Go's own reading does not have.

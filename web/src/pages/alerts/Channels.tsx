@@ -6,6 +6,7 @@ import { useState } from "react";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, useProblemText } from "../../components/Bits";
 import { useToast } from "../../components/Layer";
+import { ListBox } from "../../components/ListBox";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { ago, formatTime, useT } from "../../i18n";
 import type { ListQ } from "../access/Credentials";
@@ -39,7 +40,7 @@ export function Channels({ list, adding, onAdd, onAdded }: { list: ListQ<S["Aler
   return (
     <>
       <div className="panel overflow-hidden">
-        <div className="overflow-x-auto">
+        <ListBox>
           <table className="table">
             <thead>
               <tr>
@@ -109,7 +110,7 @@ export function Channels({ list, adding, onAdd, onAdded }: { list: ListQ<S["Aler
               }
             />
           )}
-        </div>
+        </ListBox>
       </div>
       {(adding || editing) && (
         <ChannelForm

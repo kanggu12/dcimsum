@@ -64,6 +64,13 @@ export async function run({ page, base, width, ko, shot, fault }) {
   await page.getByText(L("Change password", "비밀번호 바꾸기"), { exact: true }).click();
   await page.waitForURL(/\/account$/);
 
+  // The shortcuts, by their key, from a page that has none of its own.
+  await page.goto(base + "/devices");
+  await page.locator("main table tbody tr").first().waitFor();
+  await page.keyboard.press("?");
+  await page.getByRole("alertdialog", { name: L("Shortcuts", "단축키") }).waitFor();
+  await shot("shortcuts");
+
   // Toasts. "Collect now" on a server that does not collect says so in a toast that stays for
   // eight seconds; the page is opened afresh for each, as the button then stays off.
   // The device's panels say the same words, so the toast is found by its place.

@@ -90,7 +90,7 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<void> {
 // here is one a page asks with (a test reads the pages for them): a key no query has makes the
 // event refresh nothing.
 export const affects: Record<string, string[]> = {
-  device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "overview", "issues", "uplinks", "pdu", "device-models"],
+  device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet"],
   rack: ["racks", "rack", "rooms", "devices", "overview"],
   room: ["rooms", "room", "racks", "overview"],
   room_object: ["room-objects"],
@@ -98,18 +98,19 @@ export const affects: Record<string, string[]> = {
   // Who has a plan open: nothing is stored of it.
   presence: ["presence"],
   site: ["sites", "rooms", "prefixes"],
-  role: ["roles", "devices"],
-  cable: ["cables", "device", "drift", "uplinks", "pdu"],
+  role: ["roles", "devices", "fleet"],
+  cable: ["cables", "device", "drift", "links", "uplinks", "pdu"],
   prefix: ["prefixes", "addresses"],
   reservation: ["reservations", "addresses", "prefixes"],
-  credential: ["credentials", "device-credentials", "access-paths"],
+  credential: ["credentials", "device-credentials", "access-paths", "paused"],
   credential_rule: ["credential-rules", "device-credentials"],
   access_path: ["access-paths", "devices"],
   host_key: ["host-keys"],
   tls_pin: ["tls-pins"],
   user: ["users", "me", "tokens"],
   token: ["tokens"],
-  settings: ["settings", "info"],
+  settings: ["settings", "info", "backups"],
+  backup: ["backups"],
   alert_channel: ["alert-channels"],
   // A message that went out, or did not, changes how its channel is doing.
   alert_send: ["alert-sends", "alert-send", "alert-channels"],

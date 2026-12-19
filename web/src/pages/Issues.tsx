@@ -12,6 +12,7 @@ import { can } from "../components/Header";
 import { AckButton, AckDialog, AckedBy, FaultText, HealthDot } from "../components/Health";
 import { QuietMark, QuietSheet, QuietTag } from "../components/Quiet";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
+import { ListBox } from "../components/ListBox";
 import { ago, formatTime, useT } from "../i18n";
 import { codes, faultLine, faultName, tabOf } from "../lib/health";
 import { pastEnd } from "../lib/route";
@@ -141,7 +142,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
         <div className="panel overflow-hidden lg:-mb-14">
-          <div className="max-h-[calc(100dvh-236px)] overflow-auto">
+          <ListBox>
             <table className="table">
               <thead>
                 <tr>
@@ -223,7 +224,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                 }
               />
             )}
-          </div>
+          </ListBox>
           {total > PAGE && (
             <div className="flex justify-end border-t border-line px-3 py-2">
               <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o || null })} />

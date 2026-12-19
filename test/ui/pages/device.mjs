@@ -36,7 +36,7 @@ export async function seed({ api }) {
   const partial = by("gpu003");
   const tor1 = by("sw-a1-tor");
   const tor2 = by("sw-a2-tor");
-  Object.assign(at, { gpu: gpu.id, drifted: drifted.id, failed: failed.id, never: never.id });
+  Object.assign(at, { gpu: gpu.id, drifted: drifted.id, failed: failed.id, never: never.id, tor: tor1.id });
   // A spare with neither a host address nor a BMC: there is nothing to collect it from.
   const spare = await api("POST", "/devices", { name: "spare-07", kind: "server", status: "planned", ssh_port: 22, bmc_protocol: "auto", bmc_tls: "pin", collect_enabled: true, tags: [] });
   at.spare = spare.id;
@@ -216,6 +216,8 @@ export async function seed({ api }) {
     fact.run(partial.id, k, JSON.stringify(v), "ssh", p1, now - 6 * HOUR, now - 6 * HOUR);
   missing.run(partial.id, "system.serial", "needs_root", "ssh", p1);
   const special = [g, drifted.id, moved.id, failed.id, never.id, partial.id];
+  // A few more machines of the first rack see its switch, with no cable on record.
+  for (const [i, n] of ["gpu004", "gpu005", "gpu006"].entries()) neighbor.run(by(n).id, "eth0", "3c:ec:ef:aa:00:01", "sw-a1-tor.hall-a.example.net", `Ethernet${21 + i}`, "", "192.0.2.200", "ssh");
   // The rest of the done job, and the start of the running one.
   for (const d of doneIDs) if (!special.includes(d)) runAt(d, "ssh", now - 6 * HOUR + 20000 + (d % 7) * 1000, 3000 + (d % 5) * 400, "ok", doneJob);
   for (const [i, d] of hallIDs.filter((d) => !special.includes(d)).slice(0, 18).entries()) runAt(d, "redfish", now - 38_000 + i * 2000, 1500 + (d % 4) * 300, i === 5 ? "failed" : "ok", runningJob, i === 5 ? "timeout" : "", i === 5 ? "redfish: GET /redfish/v1/Systems: context deadline exceeded" : "");
@@ -314,8 +316,23 @@ export async function run({ page, base, width, ko, shot }) {
   await page.getByText(ko ? "호스트 주소도 BMC 주소도 없음" : "No host or BMC address").waitFor();
   await shot("device-no-address");
 
+  // The switch of the first rack, which nothing is collected from: its ports from its cables and
+  // from what the machines plugged into it see.
+  await go(`/devices/${at.tor}/network`, "main table");
+  await shot("device-switch-ports", true);
+
   await go("/drift", "main table");
   await shot("drift", true);
+  // A cable recorded from a difference, filled in with what LLDP sees; then all the links at once.
+  await page.getByRole("button", { name: ko ? "케이블 고치기" : "Fix the cable" }).locator("visible=true").first().click();
+  await page.locator("aside[role=dialog]").waitFor();
+  await shot("drift-cable-form");
+  await page.keyboard.press("Escape");
+  await page.locator("aside[role=dialog]").waitFor({ state: "detached" });
+  await page.getByRole("button", { name: ko ? /LLDP 링크 \d+개 등록/ : /^Record .* LLDP link/ }).click();
+  await page.locator("aside[role=dialog] table").waitFor();
+  await shot("links-sheet");
+  await page.keyboard.press("Escape");
   await go("/drift?kind=cable", "main table");
   await shot("drift-cable");
 

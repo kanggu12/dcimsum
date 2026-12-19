@@ -159,7 +159,7 @@ func TestReadNetBox(t *testing.T) {
 		}
 	}
 	if labelled == nil || labelled.Kind != "copper" || *labelled.LengthM != 3 || labelled.Color != "#2196f3" || labelled.Status != "connected" ||
-		labelled.A != (End{"dmi01-akron-srv01", "eth0"}) || labelled.B != (End{"dmi01-akron-sw01", "GigabitEthernet1/0/10"}) {
+		labelled.A != (End{"dmi01-akron-srv01", "eth0"}) || *labelled.B != (End{"dmi01-akron-sw01", "GigabitEthernet1/0/10"}) {
 		t.Fatalf("%s", asJSON(t, labelled))
 	}
 	// cat5e is copper; a cable of no type is left to dcimsum's default.

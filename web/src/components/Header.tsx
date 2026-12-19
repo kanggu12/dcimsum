@@ -194,7 +194,7 @@ function NavBlock({ pathname }: { pathname: string }) {
   );
 }
 
-export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean; onSearch: () => void }) {
+export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: boolean; onSearch: () => void; onKeys: () => void }) {
   const { t, locale } = useT();
   const info = useInfo().data;
   const { pathname } = useLocation();
@@ -385,6 +385,19 @@ export function Header({ me, online, onSearch }: { me: S["Me"]; online: boolean;
                     <MenuLine />
                   </>
                 )}
+                {/* Not on a screen that is touched: there is no keyboard to use them with. */}
+                <div className="flex flex-col pointer-coarse:hidden">
+                  <MenuRow
+                    onClick={() => {
+                      close();
+                      onKeys();
+                    }}
+                  >
+                    <span className="flex items-center justify-between gap-2">
+                      {t("menu.shortcuts")} <kbd>?</kbd>
+                    </span>
+                  </MenuRow>
+                </div>
                 {/* The menu closes first, so that a question about work not saved is not under
                     it, and staying goes back to that work. */}
                 <MenuRow

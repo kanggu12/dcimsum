@@ -1095,14 +1095,24 @@ func (a *applier) deviceID(entity, key, field, name string) int64 {
 
 func (a *applier) cables(d *Document) error {
 	for _, c := range d.Cables {
-		key := fmt.Sprintf("%s %s - %s %s", c.A.Device, c.A.Port, c.B.Device, c.B.Port)
+		in := model.CableInput{Kind: orStr(c.Kind, "copper"), Status: orStr(c.Status, "connected"), LengthM: c.LengthM, Color: c.Color,
+			Label: c.Label, Description: c.Description, A: model.CableEnd{DeviceName: c.A.Device, Port: c.A.Port}}
+		if c.B != nil {
+			in.B = &model.CableEnd{DeviceName: c.B.Device, Port: c.B.Port}
+		}
+		key := in.EndNames(" ")
 		da := a.deviceID("cable", key, "a.device", c.A.Device)
-		db := a.deviceID("cable", key, "b.device", c.B.Device)
-		if da == 0 || db == 0 {
+		in.A = model.CableEnd{DeviceID: da, Port: c.A.Port}
+		if c.B != nil {
+			db := a.deviceID("cable", key, "b.device", c.B.Device)
+			if db == 0 {
+				continue
+			}
+			in.B = &model.CableEnd{DeviceID: db, Port: c.B.Port}
+		}
+		if da == 0 {
 			continue
 		}
-		in := model.CableInput{Kind: orStr(c.Kind, "copper"), Status: orStr(c.Status, "connected"), LengthM: c.LengthM, Color: c.Color,
-			Label: c.Label, Description: c.Description, A: model.CableEnd{DeviceID: da, Port: c.A.Port}, B: model.CableEnd{DeviceID: db, Port: c.B.Port}}
 		_, _, err := a.put("cable", key,
 			func() (int64, error) { return a.st.CableIDByEnd(a.ctx, a.tx, da, c.A.Port) },
 			func() (int64, error) { return a.st.CreateCable(a.ctx, a.tx, &in) },
@@ -1113,7 +1123,10 @@ func (a *applier) cables(d *Document) error {
 				}
 				cur := v.CableInput
 				// Only what a cable's end is made of: its names and places are read with it.
-				cur.A, cur.B = model.CableEnd{DeviceID: cur.A.DeviceID, Port: cur.A.Port}, model.CableEnd{DeviceID: cur.B.DeviceID, Port: cur.B.Port}
+				cur.A = model.CableEnd{DeviceID: cur.A.DeviceID, Port: cur.A.Port}
+				if cur.B != nil {
+					cur.B = &model.CableEnd{DeviceID: cur.B.DeviceID, Port: cur.B.Port}
+				}
 				return v.Version, cur, nil
 			},
 			func(id, version int64) error { return a.st.UpdateCable(a.ctx, a.tx, id, version, &in) }, in)
@@ -1129,7 +1142,11 @@ func (a *applier) prefixes(d *Document) error {
 		// Found and compared as it is stored: 10.0.0.1/24 is 10.0.0.0/24, and 2001:DB8::/64 is
 		// 2001:db8::/64.
 		p.CIDR = store.CanonicalCIDR(p.CIDR)
-		in := model.PrefixInput{CIDR: p.CIDR, Name: p.Name, VLAN: p.VLAN, Description: p.Description}
+		in := model.PrefixInput{CIDR: p.CIDR, Name: p.Name, VLAN: p.VLAN, VLANName: p.VLANName, Gateway: store.CanonicalAddress(p.Gateway),
+			DHCPStart: store.CanonicalAddress(p.DHCPStart), DHCPEnd: store.CanonicalAddress(p.DHCPEnd), DNS: model.Tags{}, Description: p.Description}
+		for _, v := range p.DNS {
+			in.DNS = append(in.DNS, store.CanonicalAddress(v))
+		}
 		if p.Site != "" {
 			sid, err := a.siteID("prefix", p.CIDR, p.Site)
 			if err != nil {

@@ -181,7 +181,7 @@ func rulesNaming(ctx context.Context, q querier, match string, id int64) ([]Ref,
 
 // checkRule makes sure a rule's value means something for its kind of match, and that the role
 // or room it names is there.
-func checkRule(ctx context.Context, tx *sql.Tx, in *model.CredentialRuleInput) error {
+func checkRule(ctx context.Context, q querier, in *model.CredentialRuleInput) error {
 	bad := func(d string) error { return &FieldError{Code: "invalid", Field: "value", Detail: d} }
 	switch in.Match {
 	case "all":
@@ -195,7 +195,7 @@ func checkRule(ctx context.Context, tx *sql.Tx, in *model.CredentialRuleInput) e
 		in.Value = strconv.FormatInt(n, 10)
 		table := map[string]string{"role": "device_roles", "room": "rooms"}[in.Match]
 		var one int
-		switch err := tx.QueryRowContext(ctx, "SELECT 1 FROM "+table+" WHERE id = ?", n).Scan(&one); {
+		switch err := q.QueryRowContext(ctx, "SELECT 1 FROM "+table+" WHERE id = ?", n).Scan(&one); {
 		case errors.Is(err, sql.ErrNoRows):
 			return &FieldError{Code: "not_found", Field: "value", Detail: fmt.Sprintf("there is no %s with id %d", in.Match, n)}
 		case err != nil:

@@ -9,6 +9,7 @@ import { Empty, ErrorNote, useProblemText } from "../../components/Bits";
 import { Combo } from "../../components/Fields";
 import { FaultText, HealthDot } from "../../components/Health";
 import { Sheet, useToast } from "../../components/Layer";
+import { ListBox } from "../../components/ListBox";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { formatTime, useT } from "../../i18n";
 import type { Fault } from "../../lib/health";
@@ -56,7 +57,7 @@ export function Sends({ channels }: { channels: S["AlertChannel"][] }) {
         <ErrorNote error={log.error} retry={() => log.refetch()} />
       ) : (
         <div className="panel overflow-hidden">
-          <div className="overflow-x-auto">
+          <ListBox>
             <table className="table">
               <thead>
                 <tr>
@@ -85,7 +86,7 @@ export function Sends({ channels }: { channels: S["AlertChannel"][] }) {
               </tbody>
             </table>
             {log.data && items.length === 0 && <Empty title={t(channel || state ? "alerts.log.none_match" : "alerts.log.none")} />}
-          </div>
+          </ListBox>
           {log.hasNextPage && (
             <div className="flex justify-center border-t border-line px-3 py-2">
               <button className="btn" disabled={log.isFetchingNextPage} onClick={() => log.fetchNextPage()}>

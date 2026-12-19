@@ -31,7 +31,7 @@ func TestAlertsCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, errs, code := cli(t, "", "alerts", "list")
-	if code != 0 || !strings.Contains(out, "Night shift  webhook  yes  warning  "+in.URL+"/…") || !strings.Contains(errs, "1 channels") {
+	if code != 0 || !strings.Contains(out, "Night shift  webhook  yes  warning  "+in.URL+"/…") || !strings.Contains(errs, "1 channel\n") {
 		t.Fatalf("%d %s %s", code, out, errs)
 	}
 	if out, errs, code := cli(t, "", "alerts", "test", "night shift"); code != 0 || out != "Sent to Night shift.\n" {
@@ -42,7 +42,7 @@ func TestAlertsCommand(t *testing.T) {
 		t.Fatalf("%d %s", code, errs)
 	}
 	out, errs, code = cli(t, "", "alerts", "log", "Night shift", "--state", "failed")
-	if code != 0 || !strings.Contains(out, "Test message") || !strings.Contains(out, "status, 403") || !strings.Contains(errs, "1 messages") {
+	if code != 0 || !strings.Contains(out, "Test message") || !strings.Contains(out, "status, 403") || !strings.Contains(errs, "1 message\n") {
 		t.Fatalf("%d %s %s", code, out, errs)
 	}
 	var log []alertSend
@@ -92,7 +92,7 @@ func TestQuietCommand(t *testing.T) {
 	if _, errs, code := cli(t, "", "quiet", "end", "1"); code != 1 || !strings.Contains(errs, "over already") {
 		t.Fatalf("%d %s", code, errs)
 	}
-	if out, errs, _ := cli(t, "", "quiet", "list", "--past"); !strings.Contains(out, "over") || !strings.Contains(errs, "1 quiet times") {
+	if out, errs, _ := cli(t, "", "quiet", "list", "--past"); !strings.Contains(out, "over") || !strings.Contains(errs, "1 quiet time\n") {
 		t.Fatalf("%s %s", out, errs)
 	}
 	for _, args := range [][]string{

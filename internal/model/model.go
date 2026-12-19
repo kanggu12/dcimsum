@@ -609,7 +609,27 @@ type CableInput struct {
 	Label       string   `db:"label" json:"label,omitempty" maxLength:"100"`
 	Description string   `db:"description" json:"description,omitempty" maxLength:"2000"`
 	A           CableEnd `db:"-" json:"a"`
-	B           CableEnd `db:"-" json:"b"`
+	// B is nil when the other end is not on record: a cable found plugged into a switch is worth
+	// writing down before anyone has followed it to the far end.
+	B *CableEnd `db:"-" json:"b,omitempty" doc:"The other end; left out when it is not on record."`
+}
+
+// EndNames is both ends of a cable in words, device and port apart by sep: "cn01 eth0 - sw01 7",
+// and "cn01 eth0 - ?" when the other end is not on record.
+func (c *CableInput) EndNames(sep string) string {
+	b := "?"
+	if c.B != nil {
+		b = c.B.DeviceName + sep + c.B.Port
+	}
+	return c.A.DeviceName + sep + c.A.Port + " - " + b
+}
+
+// EndDevices are the devices the cable's recorded ends are at.
+func (c *CableInput) EndDevices() []int64 {
+	if c.B == nil {
+		return []int64{c.A.DeviceID}
+	}
+	return []int64{c.A.DeviceID, c.B.DeviceID}
 }
 
 // CableEnd is one end of a cable: a port of a device.
@@ -636,6 +656,11 @@ type PrefixInput struct {
 	CIDR        string `db:"cidr" json:"cidr" minLength:"3" maxLength:"64" doc:"The network, as 10.0.0.0/24 or fd00::/64."`
 	Name        string `db:"name" json:"name,omitempty" maxLength:"100"`
 	VLAN        *int64 `db:"vlan" json:"vlan" required:"false" minimum:"1" maximum:"4094"`
+	VLANName    string `db:"vlan_name" json:"vlan_name,omitempty" maxLength:"100"`
+	Gateway     string `db:"gateway" json:"gateway,omitempty" maxLength:"64" doc:"The router's address in the network."`
+	DHCPStart   string `db:"dhcp_start" json:"dhcp_start,omitempty" maxLength:"64" doc:"The first address a DHCP server hands out; with dhcp_end, or neither."`
+	DHCPEnd     string `db:"dhcp_end" json:"dhcp_end,omitempty" maxLength:"64" doc:"The last address a DHCP server hands out."`
+	DNS         Tags   `db:"dns" json:"dns,omitempty" maxItems:"8" doc:"The resolvers of the network, in the order they are asked."`
 	SiteID      *int64 `db:"site_id" json:"site_id" required:"false" minimum:"1"`
 	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
 }
@@ -648,6 +673,8 @@ type Prefix struct {
 	// Size is how many addresses the network has (capped for IPv6) and Used how many are taken.
 	Size int64 `db:"-" json:"size"`
 	Used int64 `db:"-" json:"used"`
+	// Conflicts counts the addresses of the network that more than one thing claims.
+	Conflicts int64 `db:"-" json:"conflicts"`
 }
 
 // IPReservationInput sets an address aside by hand.

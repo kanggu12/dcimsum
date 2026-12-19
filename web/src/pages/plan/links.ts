@@ -7,19 +7,23 @@ export type Link = { rack: number; name: string; room: number; roomName: string;
 export type Links = {
   // The other racks, the one with the most cables first.
   racks: Link[];
-  // Cables that stay inside the rack, and cables to devices that stand in none.
+  // Cables that stay inside the rack, cables to devices that stand in none, and cables whose other
+  // end is not on record.
   inside: number;
   loose: number;
+  open: number;
 };
 
 export function linksOf(rack: number, cables: S["Cable"][]): Links {
   const by = new Map<number, Link>();
   let inside = 0;
   let loose = 0;
+  let open = 0;
   for (const c of cables) {
     const [mine, far] = c.a.rack_id === rack ? [c.a, c.b] : [c.b, c.a];
-    if (mine.rack_id !== rack) continue;
-    if (far.rack_id === rack) inside++;
+    if (mine?.rack_id !== rack) continue;
+    if (!far) open++;
+    else if (far.rack_id === rack) inside++;
     else if (!far.rack_id) loose++;
     else {
       const l = by.get(far.rack_id) ?? { rack: far.rack_id, name: far.rack_name ?? "", room: far.room_id ?? 0, roomName: far.room_name ?? "", count: 0, kinds: [], planned: true };
@@ -33,7 +37,7 @@ export function linksOf(rack: number, cables: S["Cable"][]): Links {
   }
   const racks = [...by.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "en", { numeric: true }));
   for (const l of racks) l.kinds.sort((a, b) => b[1] - a[1]);
-  return { racks, inside, loose };
+  return { racks, inside, loose, open };
 }
 
 // notesApart are the notes that can stand beside each other, w wide and h high, the earlier of two
