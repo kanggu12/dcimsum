@@ -25,13 +25,14 @@ import { Combo, Field, Segmented, TagInput } from "../../components/Fields";
 import { Elevation } from "../../components/Elevation";
 import { can } from "../../components/Header";
 import { useT } from "../../i18n";
-import { isLocked, isNew, type Item, type Look, type TextSize } from "../../lib/draft";
+import { isLocked, isNew, keyFor, type Item, type Look, type TextSize } from "../../lib/draft";
 import { alignments, readingOrder, type Align, type Point, type Rotation } from "../../lib/draw";
 import { footprint } from "../../lib/floor";
 import { fitRack } from "../../lib/rackfit";
 import { Facing, NumField, WordField } from "./Choice";
 import { statuses } from "./forms";
 import { nameOf } from "./Drawing";
+import type { Links } from "./links";
 import { racksRun, runs } from "./tools";
 import { HOT, WARM, type RackStats } from "./paint";
 
@@ -81,6 +82,7 @@ export function SidePanel({
   picked,
   stats,
   devices,
+  links,
   count,
   changes,
   gone,
@@ -105,6 +107,8 @@ export function SidePanel({
   picked: Item[];
   stats: Map<number, RackStats>;
   devices: S["Device"][];
+  // links is what the rack picked is cabled to; null until that is known.
+  links: Links | null;
   // count is how many things the drawing changes; changes are those still on the plan, gone the
   // names of those taken off it.
   count: number;
@@ -153,7 +157,7 @@ export function SidePanel({
         {/* A rack not saved yet has nothing in it to show. */}
         {!isNew(one) && (
           <div className={editing ? "mt-5 border-t border-line pt-5" : undefined}>
-            <RackBody rack={one.rack} stats={stats.get(one.rack.id)} devices={devices} editing={editing} operator={operator} onEdit={onEditRack} />
+            <RackBody rack={one.rack} stats={stats.get(one.rack.id)} devices={devices} links={links} editing={editing} operator={operator} onEdit={onEditRack} onPick={onPick} />
           </div>
         )}
       </>
@@ -528,22 +532,63 @@ function AlikeFields({ racks, acts }: { racks: S["Rack"][]; acts: Acts }) {
   );
 }
 
+// LinkedRacks are the racks this one is cabled to, each with its number of cables and their kinds.
+// One of this room is picked by its name; one of another is on that room's plan.
+function LinkedRacks({ links, room, onPick }: { links: Links; room: number; onPick: (key: string) => void }) {
+  const { t } = useT();
+  const { racks, inside, loose } = links;
+  // A rack without any cable recorded has nothing to say here.
+  if (!racks.length && !inside && !loose) return null;
+  const rest = [inside && t("plan.links.inside", { n: inside }), loose && t("plan.links.loose", { n: loose })].filter(Boolean);
+  return (
+    <div className="mt-5" data-links="">
+      <div className="mb-1.5 text-ink-2">{t("plan.links")}</div>
+      {racks.length ? (
+        <ul className="flex flex-col">
+          {racks.slice(0, 12).map((l) => (
+            <li key={l.rack} className="flex h-7 items-center gap-3">
+              {l.room === room ? (
+                <button className="mono min-w-0 truncate hover:underline" onClick={() => onPick(keyFor("rack", l.rack))}>
+                  {l.name}
+                </button>
+              ) : (
+                <Link className="min-w-0 truncate hover:underline" to={`/plan/${l.room}?rack=${l.rack}`}>
+                  {l.roomName} <span className="mono">{l.name}</span>
+                </Link>
+              )}
+              <span className="ml-auto flex-none text-ink-2">{l.kinds.map(([k, n]) => t("plan.links.kinds", { kind: t(`cables.kind.${k}`), n })).join(", ")}</span>
+            </li>
+          ))}
+          {racks.length > 12 && <li className="text-ink-2">{t("plan.links.more", { n: racks.length - 12 })}</li>}
+        </ul>
+      ) : (
+        <p className="text-ink-2">{t("plan.links.none")}</p>
+      )}
+      {rest.length > 0 && <p className="mt-1 text-ink-2">{rest.join(", ")}</p>}
+    </div>
+  );
+}
+
 // RackBody is a rack at a glance: its state, its numbers, its two faces small, and the way to
 // its own page.
 function RackBody({
   rack,
   stats,
   devices,
+  links,
   editing,
   operator,
   onEdit,
+  onPick,
 }: {
   rack: S["Rack"];
   stats?: RackStats;
   devices: S["Device"][];
+  links: Links | null;
   editing: boolean;
   operator: boolean;
   onEdit: (r: S["Rack"]) => void;
+  onPick: (key: string) => void;
 }) {
   const { t } = useT();
   const mine = useMemo(() => devices.filter((d) => d.rack_id === rack.id), [devices, rack.id]);
@@ -598,6 +643,7 @@ function RackBody({
             </div>
           ))}
       </dl>
+      {links && <LinkedRacks links={links} room={rack.room_id} onPick={onPick} />}
       <div className="mt-5 grid grid-cols-2 gap-3">
         {(["front", "rear"] as const).map((face) => (
           <div key={face}>

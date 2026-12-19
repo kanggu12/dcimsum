@@ -5,6 +5,7 @@
 import { handleAt, handles, lengthText, type Gap, type Guide, type Handle, type Point } from "../../lib/draw";
 import type { Box, View } from "../../lib/floor";
 import { textWidth } from "../../lib/text";
+import { linkPath } from "./links";
 import { runs, type Ghost } from "./tools";
 
 const crisp = (v: number) => Math.round(v) + 0.5;
@@ -32,6 +33,32 @@ function Note({ x, y, children }: { x: number; y: number; children: string }) {
       <text className="mono" x={crisp(x - w / 2) + w / 2} y={crisp(y - 9) + 13} textAnchor="middle" style={{ fill: "var(--panel)", fontSize: 11, fontWeight: 500 }}>
         {children}
       </text>
+    </g>
+  );
+}
+
+// CableLines are the cables of the rack picked, a line to each rack of the room they go to, as
+// thick as there are many and with their number where more than one goes.
+export function CableLines({ view, from, to }: { view: View; from: Box; to: { key: string; box: Box; count: number; planned: boolean }[] }) {
+  const middle = (b: Box) => ({ x: view.tx + (b.x + b.w / 2) * view.s, y: view.ty + (b.y + b.d / 2) * view.s });
+  const a = middle(from);
+  const lines = to.map((l) => ({ ...l, ...linkPath(a, middle(l.box)) }));
+  return (
+    <g data-cables="" style={{ pointerEvents: "none" }}>
+      {lines.map((l) => {
+        const b = l.box;
+        const wide = Math.min(4, 1.5 + Math.log2(l.count) * 0.5);
+        return (
+          <g key={l.key} data-to={l.key}>
+            <rect x={crisp(view.tx + b.x * view.s)} y={crisp(view.ty + b.y * view.s)} width={Math.round(b.w * view.s)} height={Math.round(b.d * view.s)} style={{ fill: "none", stroke: "var(--page-accent)", strokeWidth: 1.5 }} />
+            <path d={l.d} style={{ fill: "none", stroke: "var(--panel)", strokeWidth: wide + 2 }} />
+            <path d={l.d} style={{ fill: "none", stroke: "var(--page-accent)", strokeWidth: wide, strokeDasharray: l.planned ? "6 4" : undefined }} />
+          </g>
+        );
+      })}
+      {/* The numbers over all the lines. One cable is the line itself. */}
+      {lines.map((l) => l.count > 1 && <Note key={l.key} x={l.mid.x} y={l.mid.y}>{String(l.count)}</Note>)}
+      <circle cx={a.x} cy={a.y} r={3} style={{ fill: "var(--page-accent)", stroke: "var(--panel)" }} />
     </g>
   );
 }

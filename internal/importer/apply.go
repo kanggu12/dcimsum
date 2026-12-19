@@ -1050,7 +1050,8 @@ func (a *applier) cables(d *Document) error {
 					return 0, nil, err
 				}
 				cur := v.CableInput
-				cur.A.DeviceName, cur.B.DeviceName = "", ""
+				// Only what a cable's end is made of: its names and places are read with it.
+				cur.A, cur.B = model.CableEnd{DeviceID: cur.A.DeviceID, Port: cur.A.Port}, model.CableEnd{DeviceID: cur.B.DeviceID, Port: cur.B.Port}
 				return v.Version, cur, nil
 			},
 			func(id, version int64) error { return a.st.UpdateCable(a.ctx, a.tx, id, version, &in) }, in)

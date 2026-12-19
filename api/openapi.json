@@ -543,6 +543,25 @@
             "maxLength": 100,
             "minLength": 1,
             "type": "string"
+          },
+          "rack_id": {
+            "description": "The rack the device is in; left out for a device in none.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "rack_name": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "room_id": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "room_name": {
+            "readOnly": true,
+            "type": "string"
           }
         },
         "required": [
@@ -6488,6 +6507,30 @@
             "name": "device_id",
             "schema": {
               "description": "Only the cables of this device.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the cables of the devices in this rack.",
+            "explode": false,
+            "in": "query",
+            "name": "rack_id",
+            "schema": {
+              "description": "Only the cables of the devices in this rack.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the cables of the devices in this room.",
+            "explode": false,
+            "in": "query",
+            "name": "room_id",
+            "schema": {
+              "description": "Only the cables of the devices in this room.",
               "format": "int64",
               "minimum": 0,
               "type": "integer"

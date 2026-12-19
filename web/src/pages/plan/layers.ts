@@ -5,7 +5,8 @@ import type { Item } from "../../lib/draft";
 import { recall } from "../../lib/keep";
 import type { ToolId } from "./tools";
 
-export const layers = ["racks", "walls", "units", "trays", "words"] as const;
+// Cables are those of the rack picked, as lines to the racks they go to.
+export const layers = ["racks", "walls", "units", "trays", "words", "cables"] as const;
 export type Layer = (typeof layers)[number];
 
 const of: Record<string, Layer> = { wall: "walls", column: "walls", door: "walls", ramp: "walls", tray: "trays", zone: "words", label: "words", arrow: "words" };

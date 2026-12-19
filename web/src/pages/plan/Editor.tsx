@@ -104,11 +104,12 @@ import { DeviceForm } from "../../components/DeviceForm";
 import { fitRack } from "../../lib/rackfit";
 import { RackForm, RoomForm } from "./forms";
 import { About, HoverCard } from "./HoverCard";
-import { Marks } from "./Marks";
+import { CableLines, Marks } from "./Marks";
 import { PlanMenu, type MenuItem } from "./Menu";
 import { COLD, FULL, GAUGE, HOTTEST, legend, look as lookOf, paints, rackStats, scaleOf, type Paint } from "./paint";
 import { HIDDEN, hiddenNow, layerOf, layerOfTool, type Layer } from "./layers";
 import { LayerSwitch } from "./Layers";
+import { linksOf } from "./links";
 import { SidePanel, type Acts } from "./Panel";
 import { Rail, ToolPanel } from "./Rail";
 import { choicesFor, drawRacks, drawThing, firstName, objectKinds, racksRun, runs, solid, thingLabel, things, tools, type Choices, type Floor, type ObjectKind, type ToolId } from "./tools";
@@ -300,6 +301,14 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     keep(HIDDEN, [...next].join(","));
     if (on) setSelected((s) => new Set([...s].filter((k) => byKey.has(k) && layerOf(byKey.get(k)!) !== l)));
   };
+  // What the one rack picked is cabled to, for the lines of it and the list in the panel.
+  const cabled = picked.length === 1 && picked[0]!.rack && !isNew(picked[0]!) ? picked[0]! : null;
+  const cablesQ = useQuery({
+    queryKey: ["cables", { rack_id: cabled?.id }],
+    queryFn: () => call(api.GET("/cables", { params: { query: { rack_id: cabled!.id, limit: 10000 } } })),
+    enabled: !!cabled,
+  });
+  const links = useMemo(() => (cabled && cablesQ.data ? linksOf(cabled.id, cablesQ.data.items) : null), [cabled?.id, cablesQ.data]);
   // What is picked by other ways than a press on it (a search, a name in the panel, a step back)
   // comes in sight, and so does what a tool in hand puts down.
   const wanted = [...new Set([...picked.map(layerOf), layerOfTool(tool)])].find((l) => l && hidden.has(l));
@@ -1823,6 +1832,21 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               editing={editing}
               drawing={drawing}
               marquee={marquee}
+              under={
+                cabled &&
+                links &&
+                !hidden.has("cables") &&
+                !marquee && (
+                  <CableLines
+                    view={view}
+                    from={boxOf(cabled)}
+                    to={links.racks.flatMap((l) => {
+                      const i = byKey.get(keyFor("rack", l.rack));
+                      return i ? [{ key: i.key, box: boxOf(i), count: l.count, planned: l.planned }] : [];
+                    })}
+                  />
+                )
+              }
               marks={
                 editing && (
                   <Marks
@@ -2043,7 +2067,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             {devsQ.data && levelSays && <span className="whitespace-nowrap text-ink-2">{levelSays}</span>}
             {/* What the bare number under a rack's name counts; the other notes carry a unit. */}
             {(paint === "health" || paint === "drift") && numbers && <span className="whitespace-nowrap text-ink-2">{t(`plan.legend.note.${paint}`)}</span>}
-            <LayerSwitch there={new Set(items.map(layerOf))} hidden={hidden} onHide={hide} />
+            <LayerSwitch there={new Set<Layer>([...items.map(layerOf), ...(racksNow.length && !in3d ? (["cables"] as const) : [])])} hidden={hidden} onHide={hide} />
           </div>
         )}
 
@@ -2131,6 +2155,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           picked={picked}
           stats={stats}
           devices={devices}
+          links={links}
           count={count}
           changes={items.filter((i) => isNew(i) || draft.edits[i.key])}
           gone={goneNames}

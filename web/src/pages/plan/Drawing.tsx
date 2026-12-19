@@ -59,6 +59,7 @@ export function Drawing({
   editing,
   drawing,
   marquee,
+  under,
   marks,
   svgRef,
   handlers,
@@ -76,7 +77,9 @@ export function Drawing({
   // drawing is whether a tool is in hand: the pointer then draws wherever it is.
   drawing: boolean;
   marquee: { x: number; y: number; w: number; h: number } | null;
-  // marks is what editing draws over the plan (Marks.tsx).
+  // under is drawn over the plan and beneath the marks: the cables of the rack picked. marks is
+  // what editing draws (Marks.tsx).
+  under?: ReactNode;
   marks?: ReactNode;
   svgRef: React.Ref<SVGSVGElement>;
   handlers: React.SVGProps<SVGSVGElement>;
@@ -100,6 +103,7 @@ export function Drawing({
       {marquee && (
         <rect x={marquee.x} y={marquee.y} width={marquee.w} height={marquee.h} style={{ fill: "var(--accent-soft)", stroke: "var(--accent)", strokeWidth: 1, pointerEvents: "none" }} />
       )}
+      {under}
       {marks}
     </svg>
   );

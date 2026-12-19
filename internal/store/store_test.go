@@ -345,6 +345,7 @@ func TestDeleteGuards(t *testing.T) {
 func TestCablesAndDeviceDelete(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
+	_, room, rack := fixture(t, s)
 	var a, b int64
 	write(t, s, func(tx *sql.Tx) (err error) {
 		ia, ib := device("a"), device("b")
@@ -363,6 +364,24 @@ func TestCablesAndDeviceDelete(t *testing.T) {
 	if !errors.As(err, &fe) || fe.Code != "taken" || fe.Field != "a.port" {
 		t.Fatalf("second cable in a port: %v", err)
 	}
+	// A cable is found by the rack and the room at either end, and says where its ends are.
+	in := device("c")
+	in.RackID = &rack
+	var c int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		if c, err = s.CreateDevice(ctx, tx, &in, false); err != nil {
+			return err
+		}
+		_, err = s.CreateCable(ctx, tx, &model.CableInput{Kind: "fiber", Status: "connected", A: model.CableEnd{DeviceID: b, Port: "eno9"}, B: model.CableEnd{DeviceID: c, Port: "eno9"}})
+		return err
+	})
+	for _, f := range []CableFilter{{RackID: rack}, {RoomID: room}} {
+		found, total, err := s.ListCables(ctx, s.Read(), f)
+		if err != nil || total != 1 || len(found) != 1 || found[0].B.RackID != rack || found[0].B.RackName != "A01" || found[0].B.RoomID != room || found[0].A.RackID != 0 {
+			t.Fatalf("cables by %+v: %d, %+v, %v", f, total, found, err)
+		}
+	}
+	write(t, s, func(tx *sql.Tx) error { return s.DeleteDevice(ctx, tx, c, 1, true) })
 	// A device with a cable is not deleted without saying so.
 	err = s.Write(ctx, func(tx *sql.Tx) error { return s.DeleteDevice(ctx, tx, a, 1, false) })
 	var iu *InUseError

@@ -455,6 +455,12 @@ type CableEnd struct {
 	DeviceID   int64  `json:"device_id" minimum:"1"`
 	Port       string `json:"port" minLength:"1" maxLength:"100"`
 	DeviceName string `json:"device_name,omitempty" readOnly:"true"`
+	// Where the device stands, so that the plan can draw the cable without asking for the devices
+	// of the other rooms.
+	RackID   int64  `json:"rack_id,omitempty" readOnly:"true" doc:"The rack the device is in; left out for a device in none."`
+	RackName string `json:"rack_name,omitempty" readOnly:"true"`
+	RoomID   int64  `json:"room_id,omitempty" readOnly:"true"`
+	RoomName string `json:"room_name,omitempty" readOnly:"true"`
 }
 
 // Cable is a stored cable.
