@@ -85,6 +85,13 @@ func deviceColumns() string {
 	return strings.Join(s, ", ")
 }
 
+// failingSQL holds for a device d whose newest run of any source failed: the last runs from the
+// runs_source index in one pass, as the front page counts them. A run refused while the
+// connection waits for an admin is not a failure, as the overview counts it: the list it links
+// to has to hold the devices it counts.
+const failingSQL = `d.id IN (SELECT device_id FROM runs
+	WHERE id IN (SELECT max(id) FROM runs GROUP BY device_id, source) AND outcome = 'failed' AND error_class <> 'reach_unconfirmed')`
+
 // where builds the WHERE clause and its arguments for f.
 func (f DeviceFilter) where() (string, []any) {
 	var conds []string
@@ -131,12 +138,7 @@ func (f DeviceFilter) where() (string, []any) {
 		conds = append(conds, "EXISTS (SELECT 1 FROM drift_items x WHERE x.device_id = d.id)")
 	}
 	if f.Failing {
-		// The newest run of any source failed: the last runs from the runs_source index in one
-		// pass, as the front page counts them. A run refused while the connection waits for an
-		// admin is not a failure, as the overview counts it: the list it links to has to hold
-		// the devices it counts.
-		conds = append(conds, `d.id IN (SELECT device_id FROM runs
-			WHERE id IN (SELECT max(id) FROM runs GROUP BY device_id, source) AND outcome = 'failed' AND error_class <> 'reach_unconfirmed')`)
+		conds = append(conds, failingSQL)
 	}
 	if f.Never {
 		conds = append(conds, "d.collect_enabled = 1 AND NOT EXISTS (SELECT 1 FROM runs n WHERE n.device_id = d.id)")
@@ -400,11 +402,23 @@ type Placement struct {
 	HeightU   int64
 	Face      string
 	FullDepth bool
-	Bay       string
+	// Bays and Bay are the part of the units' width it takes: bay 2 of 4 is the second quarter
+	// from the left.
+	Bays int64
+	Bay  int64
+}
+
+// PlacementOf is where a stored device takes room, and whether it is mounted at a unit at all.
+func PlacementOf(d *model.Device) (Placement, bool) {
+	if d.RackID == nil || d.PositionU == nil {
+		return Placement{}, false
+	}
+	return Placement{ID: d.ID, Name: d.Name, PositionU: *d.PositionU, HeightU: d.HeightU, Face: d.Face, FullDepth: d.FullDepth, Bays: d.Bays, Bay: d.Bay}, true
 }
 
 // Overlaps tells whether two devices would take the same space: the same units, on a face they
-// both use, in a bay they both use. A device of no height (a vertical PDU) takes no units.
+// both use, in a part of the width they both use. A device of no height (a vertical PDU) takes
+// no units.
 func Overlaps(a, b Placement) bool {
 	if a.HeightU == 0 || b.HeightU == 0 {
 		return false
@@ -415,10 +429,9 @@ func Overlaps(a, b Placement) bool {
 	if !a.FullDepth && !b.FullDepth && a.Face != b.Face {
 		return false
 	}
-	if a.Bay != "full" && b.Bay != "full" && a.Bay != b.Bay {
-		return false
-	}
-	return true
+	// The parts of the width are fractions, compared multiplied out so that nothing is rounded:
+	// the second third ends where the last third starts, and a half next to a quarter does too.
+	return (a.Bay-1)*b.Bays < b.Bay*a.Bays && (b.Bay-1)*a.Bays < a.Bay*b.Bays
 }
 
 // maxHeightU is the most units a rack or a device has, as the API takes them.
@@ -463,8 +476,8 @@ func checkPlacement(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceI
 	if force {
 		return nil
 	}
-	me := Placement{ID: id, PositionU: *in.PositionU, HeightU: in.HeightU, Face: in.Face, FullDepth: in.FullDepth, Bay: in.Bay}
-	rows, err := tx.QueryContext(ctx, `SELECT id, name, position_u, height_u, face, full_depth, bay FROM devices
+	me := Placement{ID: id, PositionU: *in.PositionU, HeightU: in.HeightU, Face: in.Face, FullDepth: in.FullDepth, Bays: in.Bays, Bay: in.Bay}
+	rows, err := tx.QueryContext(ctx, `SELECT id, name, position_u, height_u, face, full_depth, bays, bay FROM devices
 		WHERE rack_id = ? AND position_u IS NOT NULL AND id <> ?`, *in.RackID, id)
 	if err != nil {
 		return err
@@ -473,7 +486,7 @@ func checkPlacement(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceI
 	var blockers []Ref
 	for rows.Next() {
 		var p Placement
-		if err := rows.Scan(&p.ID, &p.Name, &p.PositionU, &p.HeightU, &p.Face, &p.FullDepth, &p.Bay); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.PositionU, &p.HeightU, &p.Face, &p.FullDepth, &p.Bays, &p.Bay); err != nil {
 			return err
 		}
 		if Overlaps(me, p) {
@@ -493,8 +506,8 @@ func checkPlacement(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceI
 // that is not there does not: the update says so.
 func staysPut(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceInput) (bool, error) {
 	var was model.DeviceInput
-	err := tx.QueryRowContext(ctx, "SELECT rack_id, position_u, height_u, face, full_depth, bay FROM devices WHERE id = ?", id).
-		Scan(&was.RackID, &was.PositionU, &was.HeightU, &was.Face, &was.FullDepth, &was.Bay)
+	err := tx.QueryRowContext(ctx, "SELECT rack_id, position_u, height_u, face, full_depth, bays, bay FROM devices WHERE id = ?", id).
+		Scan(&was.RackID, &was.PositionU, &was.HeightU, &was.Face, &was.FullDepth, &was.Bays, &was.Bay)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -502,7 +515,7 @@ func staysPut(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceInput) 
 		return false, err
 	}
 	return sameID(was.RackID, in.RackID) && sameID(was.PositionU, in.PositionU) && was.HeightU == in.HeightU &&
-		was.Face == in.Face && was.FullDepth == in.FullDepth && was.Bay == in.Bay, nil
+		was.Face == in.Face && was.FullDepth == in.FullDepth && was.Bays == in.Bays && was.Bay == in.Bay, nil
 }
 
 // sameID is whether two optional numbers are the same: both left out, or both there and equal.
@@ -530,6 +543,10 @@ func checkDeviceRefs(ctx context.Context, tx *sql.Tx, in *model.DeviceInput) err
 	}
 	if in.PositionU != nil && in.RackID == nil {
 		return &FieldError{Code: "invalid", Field: "position_u", Detail: "a unit needs a rack"}
+	}
+	// Checked here and not with the place, as a device in no rack keeps its bay too.
+	if in.Bay > in.Bays {
+		return &FieldError{Code: "invalid", Field: "bay", Detail: fmt.Sprintf("the units are split into %d bays; there is no bay %d", in.Bays, in.Bay)}
 	}
 	return nil
 }

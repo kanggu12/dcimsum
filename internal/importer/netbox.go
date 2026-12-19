@@ -26,6 +26,9 @@ package importer
 //     is pdu, patch is patch_panel, storage, nas and san are storage, anything else is server.
 //     The guess is a new device's kind; a device there already keeps its own. The height and
 //     full depth come from the device type.
+//   - A chassis and the devices in its device bays: dcimsum has no chassis, and the nodes are
+//     devices of their own that share its units side by side, in the order of the bays. The
+//     chassis stays in the rack with no units of its own, and a note says so.
 //   - Units: NetBox counts a rack's units from its starting unit and in halves; dcimsum counts
 //     whole units from 1, from the bottom. A device takes every whole unit its NetBox space
 //     touches: 2.5 to 3.0 is unit 2, one unit high. In a rack NetBox numbers from the top, a
@@ -349,7 +352,7 @@ const (
 	rackFields       = "id,name,site,location,status,u_height,starting_unit,desc_units,description,tags"
 	roleFields       = "id,name,slug,color,description"
 	deviceTypeFields = "id,slug,model,manufacturer,u_height,is_full_depth"
-	deviceFields     = "id,name,device_type,role,status,site,rack,position,face,primary_ip4,primary_ip6,oob_ip,serial,asset_tag,description,tags"
+	deviceFields     = "id,name,device_type,role,status,site,rack,position,face,primary_ip4,primary_ip6,oob_ip,serial,asset_tag,parent_device,device_bay_count,description,tags"
 	cableFields      = "id,type,status,a_terminations,b_terminations,label,color,length,length_unit,description"
 	prefixFields     = "id,prefix,vrf,scope_type,scope,vlan,description"
 	addressFields    = "id,address,vrf,status,assigned_object_type,assigned_object,dns_name,description"
@@ -440,6 +443,14 @@ type nbDevice struct {
 	OOBIP      *nbIP        `json:"oob_ip"`
 	Serial     string       `json:"serial"`
 	AssetTag   *string      `json:"asset_tag"`
+	// Parent is the chassis the device sits in, and the bay of it; null for a device that is
+	// mounted in the rack by itself.
+	Parent *struct {
+		ID        int64 `json:"id"`
+		DeviceBay nbRef `json:"device_bay"`
+	} `json:"parent_device"`
+	// Bays is how many device bays a chassis has.
+	Bays int64 `json:"device_bay_count"`
 	// Description and Tags as on the other objects.
 	Description string  `json:"description"`
 	Tags        []nbTag `json:"tags"`
@@ -907,6 +918,73 @@ func deviceWhere(v nbDevice) string {
 	return s + " at " + v.Site.Name
 }
 
+// nodePlace is a chassis and the bay of it a device sits in.
+type nodePlace struct {
+	chassis   nbDevice
+	bays, bay int64
+}
+
+// maxBays is the most bays the units of a rack are split into, as the API takes them.
+const maxBays = 24
+
+// chassis works out where the devices in the device bays of a chassis are, by their ids, and how
+// many of them each mounted chassis has. NetBox gives a bay its name and says neither which one is
+// on the left nor how they are stacked: they are put side by side, by the number at the end of
+// their names when each has its own, in the order of the names otherwise.
+func (c *converter) chassis() (map[int64]nodePlace, map[int64]int) {
+	parents := map[int64]nbDevice{}
+	children := map[int64][]nbDevice{}
+	for _, v := range c.in.devices {
+		parents[v.ID] = v
+		if v.Parent != nil {
+			children[v.Parent.ID] = append(children[v.Parent.ID], v)
+		}
+	}
+	nodes, count := map[int64]nodePlace{}, map[int64]int{}
+	for id, kids := range children {
+		p, ok := parents[id]
+		// A chassis that is in no unit of a rack gives its nodes no place either.
+		if !ok || p.Rack == nil || p.Position == nil {
+			continue
+		}
+		sort.Slice(kids, func(i, j int) bool { return naturalLess(kids[i].Parent.DeviceBay.Name, kids[j].Parent.DeviceBay.Name) })
+		bays := max(p.Bays, int64(len(kids)))
+		// The numbers of the bays, when each ends in one of its own that the chassis has.
+		numbers, taken := make([]int64, len(kids)), map[int64]bool{}
+		for i, k := range kids {
+			n := lastNumber(k.Parent.DeviceBay.Name)
+			if n < 1 || n > bays || taken[n] {
+				numbers = nil
+				break
+			}
+			numbers[i], taken[n] = n, true
+		}
+		if bays > maxBays {
+			c.note(deviceKey(p), fmt.Sprintf("it has %d device bays and dcimsum puts at most %d side by side; its devices come over without a unit", bays, maxBays))
+			continue
+		}
+		count[id] = len(kids)
+		for i, k := range kids {
+			bay := int64(i + 1)
+			if numbers != nil {
+				bay = numbers[i]
+			}
+			nodes[k.ID] = nodePlace{chassis: p, bays: bays, bay: bay}
+		}
+	}
+	return nodes, count
+}
+
+// lastNumber is the number a name ends in, 0 when it ends in none.
+func lastNumber(s string) int64 {
+	i := len(s)
+	for i > 0 && s[i-1] >= '0' && s[i-1] <= '9' {
+		i--
+	}
+	n, _ := strconv.ParseInt(s[i:], 10, 64)
+	return n
+}
+
 // devices carries over every device that has a name of its own.
 func (c *converter) devices() {
 	// Names are unique in dcimsum, whatever the case; in NetBox only within a site and tenant.
@@ -922,6 +1000,7 @@ func (c *converter) devices() {
 			first[strings.ToLower(*v.Name)] = v.ID
 		}
 	}
+	nodes, chassisNodes := c.chassis()
 	for _, v := range c.in.devices {
 		key := deviceKey(v)
 		if v.Name == nil || *v.Name == "" {
@@ -986,6 +1065,32 @@ func (c *converter) devices() {
 		if v.Face != nil && (v.Face.Value == "front" || v.Face.Value == "rear") {
 			out.Face = v.Face.Value
 			out.Has["face"] = true
+		}
+		if n, ok := nodes[v.ID]; ok && out.PositionU == nil {
+			// A node of a chassis takes the chassis's units, in its own part of their width. NetBox
+			// says only which bay it is in, so it is put in the rack as its chassis is.
+			if at, ok := c.rackAt[n.chassis.Rack.ID]; ok {
+				t, ok := c.types[n.chassis.DeviceType.ID]
+				if !ok {
+					t = nbDeviceType{UHeight: 1, IsFullDepth: true}
+				}
+				pos, high := at.units(*n.chassis.Position, t.UHeight)
+				out.Site, out.Room, out.Rack = at.site, at.room, at.name
+				out.PositionU, out.HeightU, out.FullDepth, out.Bays, out.Bay = &pos, &high, &t.IsFullDepth, n.bays, n.bay
+				for _, f := range []string{"site", "room", "rack", "position_u", "bays", "bay"} {
+					out.Has[f] = true
+				}
+				if f := n.chassis.Face; f != nil && (f.Value == "front" || f.Value == "rear") {
+					out.Face = f.Value
+					out.Has["face"] = true
+				}
+			}
+		}
+		if n := chassisNodes[v.ID]; n > 0 {
+			// The units are its nodes' now: kept on the chassis as well, every node would overlap it.
+			zero := int64(0)
+			out.HeightU = &zero
+			c.note(key, fmt.Sprintf("it is a chassis with %d of its devices in bays: they take its units side by side, in the order of the bays, and the chassis is in the rack without units of its own", n))
 		}
 		// The addresses: the primary IPv4 one reaches the system, else the IPv6 one.
 		host := address(v.PrimaryIP4)

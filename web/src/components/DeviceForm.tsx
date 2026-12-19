@@ -6,6 +6,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { useT } from "../i18n";
 import { mergeMine } from "../lib/merge";
+import { BayField } from "./BayField";
 import { ErrorNote, Status } from "./Bits";
 import { FieldsNote, useFieldText } from "./EditSheet";
 import { Combo, Field, Segmented, TagInput, Toggle, type Option } from "./Fields";
@@ -28,7 +29,8 @@ export const blankDevice = (): In => ({
   height_u: 1,
   face: "front",
   full_depth: true,
-  bay: "full",
+  bays: 1,
+  bay: 1,
   host_ip: null,
   ssh_port: 22,
   access_path_id: null,
@@ -43,6 +45,10 @@ export const blankDevice = (): In => ({
   recorded_serial: "",
   recorded_hostname: "",
   asset_tag: "",
+  pdu_volts: null,
+  pdu_amps: null,
+  pdu_phases: 1,
+  pdu_outlets: null,
 });
 
 export function inputOf(d: S["Device"]): In {
@@ -63,6 +69,11 @@ const deviceWords = (t: (k: string, v?: Record<string, string | number>) => stri
       return t("field.range", { min: 1, max: 100 });
     case "height_u":
       return t("field.range", { min: 0, max: 100 });
+    case "pdu_volts":
+    case "pdu_amps":
+      return t("field.range", { min: 1, max: 1000 });
+    case "pdu_outlets":
+      return t("field.range", { min: 1, max: 200 });
     case "host_ip":
       return t("field.ip");
     case "ssh_port":
@@ -273,13 +284,47 @@ export function DeviceForm({
         <Field label={t("device.face")}>
           {() => <Segmented value={f.face} onChange={(v) => set("face", v)} options={(["front", "rear"] as const).map((v) => ({ value: v, label: t(`device.face.${v}`) }))} />}
         </Field>
-        <Field label={t("device.bay")}>
-          {() => <Segmented value={f.bay} onChange={(v) => set("bay", v)} options={(["full", "left", "right"] as const).map((v) => ({ value: v, label: t(`device.bay.${v}`) }))} />}
+        <Field label={t("device.bays")} hint={t("device.bays.hint")} error={fe("bay") ?? fe("bays")} className="col-span-2">
+          {(id) => <BayField id={id} bays={f.bays} bay={f.bay} onChange={(bays, bay) => setF((x) => ({ ...x, bays, bay }))} />}
         </Field>
         <Field label={t("device.full_depth")} hint={t("device.full_depth.hint")} className="col-span-2">
           {(id) => <Toggle id={id} checked={f.full_depth ?? true} onChange={(v) => set("full_depth", v)} />}
         </Field>
       </Section>
+
+      {/* Only a PDU has these; a device changed to another kind keeps them out of sight. */}
+      {f.kind === "pdu" && (
+        <Section title={t("device.section.pdu")}>
+          <Field label={t("device.pdu_volts")} error={fe("pdu_volts")}>
+            {(id) => (
+              <div className="with-unit">
+                <input id={id} className="field mono" type="number" min={1} max={1000} value={f.pdu_volts ?? ""} onChange={num("pdu_volts")} aria-invalid={!!fe("pdu_volts")} />
+                <span className="unit">V</span>
+              </div>
+            )}
+          </Field>
+          <Field label={t("device.pdu_amps")} error={fe("pdu_amps")}>
+            {(id) => (
+              <div className="with-unit">
+                <input id={id} className="field mono" type="number" min={1} max={1000} value={f.pdu_amps ?? ""} onChange={num("pdu_amps")} aria-invalid={!!fe("pdu_amps")} />
+                <span className="unit">A</span>
+              </div>
+            )}
+          </Field>
+          <Field label={t("device.pdu_phases")}>
+            {() => (
+              <Segmented
+                value={String(f.pdu_phases ?? 1) as "1" | "3"}
+                onChange={(v) => set("pdu_phases", Number(v) as In["pdu_phases"])}
+                options={(["1", "3"] as const).map((v) => ({ value: v, label: t(`device.pdu_phases.${v}`) }))}
+              />
+            )}
+          </Field>
+          <Field label={t("device.pdu_outlets")} error={fe("pdu_outlets")}>
+            {(id) => <input id={id} className="field mono" type="number" min={1} max={200} value={f.pdu_outlets ?? ""} onChange={num("pdu_outlets")} aria-invalid={!!fe("pdu_outlets")} />}
+          </Field>
+        </Section>
+      )}
 
       <Section title={t("device.section.collect")}>
         <Field label={t("device.collect_enabled")} className="col-span-2">

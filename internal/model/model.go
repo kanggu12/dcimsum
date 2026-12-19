@@ -220,6 +220,62 @@ type Rack struct {
 	// UsedU is how many units mounted devices take, counting a unit once on each face.
 	UsedU   int64 `db:"-" json:"used_u"`
 	Devices int64 `db:"-" json:"devices"`
+	// Stats are worked out from what collection saw, so they come only where they are asked for.
+	Stats *RackStats `db:"-" json:"stats,omitempty" doc:"What the rack's devices say together, when the list is asked for with stats."`
+}
+
+// RackStats is what the devices of a rack say together.
+type RackStats struct {
+	PowerW    *float64 `json:"power_w" required:"false" doc:"What its devices draw, of those whose BMC says; null when none does."`
+	PowerRead int64    `json:"power_read" doc:"How many devices power_w is the sum of."`
+	InletMaxC *float64 `json:"inlet_max_c" required:"false" doc:"The warmest air a device in it takes in, in degrees Celsius."`
+	Drift     int64    `json:"drift" doc:"Devices whose record disagrees with what collection saw."`
+	Failing   int64    `json:"failing" doc:"Devices whose last collection failed."`
+}
+
+// RackUplink is a port of a device in a rack that is joined to something outside it.
+type RackUplink struct {
+	DeviceID   int64  `json:"device_id"`
+	DeviceName string `json:"device_name"`
+	DeviceKind string `json:"device_kind"`
+	Port       string `json:"port"`
+	// State and SpeedMbps are what the interface says, when the device is collected over SSH.
+	State     string `json:"state,omitempty"`
+	SpeedMbps *int64 `json:"speed_mbps" required:"false"`
+	PeerID    *int64 `json:"peer_id" required:"false" doc:"The device at the other end, when it is a recorded one."`
+	PeerName  string `json:"peer_name"`
+	PeerPort  string `json:"peer_port"`
+	PeerRack  string `json:"peer_rack,omitempty"`
+	// CableID is the recorded cable, and Seen whether LLDP sees a neighbor at the port.
+	CableID     *int64 `json:"cable_id" required:"false" doc:"The recorded cable; null for a link only LLDP saw."`
+	CableKind   string `json:"cable_kind,omitempty"`
+	CableStatus string `json:"cable_status,omitempty"`
+	Seen        bool   `json:"seen" doc:"Whether LLDP sees a neighbor at the port."`
+	SeenPeer    string `json:"seen_peer,omitempty" doc:"The device LLDP sees there, when it is another than the cable's."`
+}
+
+// PDULoad is what is plugged into a PDU, and what that draws against what the PDU can give.
+type PDULoad struct {
+	RatedW *float64 `json:"rated_w" required:"false" doc:"What the PDU can give, from its rated volts, amps and phases; null when they are not recorded."`
+	Count  *int64   `json:"count" required:"false" doc:"How many outlets the PDU has; null when it is not recorded."`
+	LoadW  float64  `json:"load_w" doc:"What the devices plugged in draw from this PDU: a device's power is split evenly over its power cables."`
+	AloneW float64  `json:"alone_w" doc:"What this PDU would carry if it fed these devices alone, as when the PDU of their other cables fails."`
+	Read   int64    `json:"read" doc:"How many of the outlets have a device whose BMC says what it draws."`
+
+	Outlets []PDUOutlet `json:"outlets" nullable:"false" doc:"The outlets with a power cable in them, in order."`
+}
+
+// PDUOutlet is an outlet with a power cable in it.
+type PDUOutlet struct {
+	Port       string   `json:"port"`
+	CableID    int64    `json:"cable_id"`
+	Label      string   `json:"label,omitempty"`
+	DeviceID   int64    `json:"device_id"`
+	DeviceName string   `json:"device_name"`
+	DeviceKind string   `json:"device_kind"`
+	DevicePort string   `json:"device_port"`
+	PowerW     *float64 `json:"power_w" required:"false" doc:"What the whole device draws; null when its BMC does not say."`
+	Cords      int64    `json:"cords" doc:"How many power cables the device has, on this PDU and others."`
 }
 
 // DeviceRoleInput is what a kind of device is for, in the words of those who run it.
@@ -252,7 +308,11 @@ type DeviceInput struct {
 	HeightU   int64  `db:"height_u" json:"height_u,omitempty" minimum:"0" maximum:"100" default:"1"`
 	Face      string `db:"face" json:"face,omitempty" enum:"front,rear" default:"front"`
 	FullDepth bool   `db:"full_depth" json:"full_depth" required:"false" doc:"Takes the unit on both faces of the rack. Left out, true."`
-	Bay       string `db:"bay" json:"bay,omitempty" enum:"full,left,right" default:"full" doc:"For half-width devices, the side of the rack."`
+	// Bays and Bay are for devices that share their units side by side: the nodes of a chassis
+	// (2U with four nodes across is four devices, 2 units high, in bays 1 to 4 of 4) and
+	// half-width gear. A device as wide as the rack is in bay 1 of 1.
+	Bays int64 `db:"bays" json:"bays,omitempty" minimum:"1" maximum:"24" default:"1" doc:"Into how many bays its units are split across; 1 for a device as wide as the rack."`
+	Bay  int64 `db:"bay" json:"bay,omitempty" minimum:"1" maximum:"24" default:"1" doc:"Which of those bays it is in, 1 the leftmost seen from the front of the rack."`
 
 	HostIP          *string `db:"host_ip" json:"host_ip" required:"false" format:"ip" doc:"The address to reach the device's operating system over SSH."`
 	SSHPort         int64   `db:"ssh_port" json:"ssh_port,omitempty" minimum:"1" maximum:"65535" default:"22"`
@@ -272,6 +332,13 @@ type DeviceInput struct {
 
 	CollectEnabled     bool   `db:"collect_enabled" json:"collect_enabled" required:"false" doc:"Collect from this device on the schedule. Left out, true."`
 	CollectIntervalMin *int64 `db:"collect_interval_min" json:"collect_interval_min" required:"false" minimum:"5" maximum:"10080" doc:"Minutes between collections over SSH, a week at most; null for the setting of the installation."`
+
+	// What a PDU can give, from its label. Power in watts is volts times amps, times the square
+	// root of 3 with three phases, whose volts are between two phases.
+	PDUVolts   *int64 `db:"pdu_volts" json:"pdu_volts" required:"false" minimum:"1" maximum:"1000" doc:"For a PDU: its rated voltage, between two phases when it has three."`
+	PDUAmps    *int64 `db:"pdu_amps" json:"pdu_amps" required:"false" minimum:"1" maximum:"1000" doc:"For a PDU: its rated current."`
+	PDUPhases  int64  `db:"pdu_phases" json:"pdu_phases,omitempty" enum:"1,3" default:"1" doc:"For a PDU: 1 or 3 phases."`
+	PDUOutlets *int64 `db:"pdu_outlets" json:"pdu_outlets" required:"false" minimum:"1" maximum:"200" doc:"For a PDU: how many outlets it has."`
 }
 
 // Device is a stored device, with the names of what it points at and a short view of what

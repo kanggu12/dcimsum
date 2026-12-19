@@ -530,8 +530,8 @@ function Outcome({ result, canMake }: { result: Result; canMake?: boolean }) {
 // The kinds of field a refused value can be in, by the field's name (the last part of a path
 // such as interfaces[2].address): each has a sentence of its own on the page.
 const addressFields = new Set(["host_ip", "bmc_address", "address", "mgmt_address", "network"]);
-const choiceFields = new Set(["kind", "status", "face", "bay", "bmc_protocol", "bmc_tls", "purpose", "match", "side"]);
-const numberFields = new Set(["position_u", "height_u", "u_height", "ssh_port", "length_m", "priority", "collect_interval_min", "x", "y", "width", "depth"]);
+const choiceFields = new Set(["kind", "status", "face", "bay", "bmc_protocol", "pdu_phases", "bmc_tls", "purpose", "match", "side"]);
+const numberFields = new Set(["position_u", "height_u", "bays", "pdu_volts", "pdu_amps", "pdu_outlets", "u_height", "ssh_port", "length_m", "priority", "collect_interval_min", "x", "y", "width", "depth"]);
 function fieldKind(field: string): "address" | "choice" | "number" | "text" {
   const last = field.split(".").pop()!.replace(/\[\d+\]$/, "");
   return addressFields.has(last) ? "address" : choiceFields.has(last) ? "choice" : numberFields.has(last) ? "number" : "text";

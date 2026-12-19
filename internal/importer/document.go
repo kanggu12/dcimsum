@@ -150,7 +150,10 @@ type Device struct {
 	HeightU   *int64 `json:"height_u,omitempty"`
 	Face      string `json:"face,omitempty"`
 	FullDepth *bool  `json:"full_depth,omitempty"`
-	Bay       string `json:"bay,omitempty"`
+	// Bays and Bay are the part of the rack's width it takes: bay 2 of 4 for the second of four
+	// nodes side by side.
+	Bays int64 `json:"bays,omitempty" doc:"Into how many bays its units are split across; left out, a new device is as wide as the rack."`
+	Bay  int64 `json:"bay,omitempty" doc:"Which of those bays it is in, 1 the leftmost seen from the front."`
 	// Force mounts the device even where a device before it in the file is: an export says so
 	// of a device that was mounted that way on purpose.
 	Force bool `json:"force,omitempty" doc:"Mount the device even where a device before it in the file is."`
@@ -175,6 +178,12 @@ type Device struct {
 
 	CollectEnabled     *bool  `json:"collect_enabled,omitempty"`
 	CollectIntervalMin *int64 `json:"collect_interval_min,omitempty"`
+
+	// What a PDU can give and how many outlets it has, from its label.
+	PDUVolts   *int64 `json:"pdu_volts,omitempty"`
+	PDUAmps    *int64 `json:"pdu_amps,omitempty"`
+	PDUPhases  int64  `json:"pdu_phases,omitempty"`
+	PDUOutlets *int64 `json:"pdu_outlets,omitempty"`
 
 	// KindGuessed is a kind that is a guess (from the words of a NetBox role or type): it is given
 	// to a new device and does not change the kind of one that is there, which people set.

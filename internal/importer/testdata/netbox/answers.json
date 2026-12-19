@@ -8303,14 +8303,15 @@
    }
   ]
  },
- "/api/dcim/devices/?fields=id%2Cname%2Cdevice_type%2Crole%2Cstatus%2Csite%2Crack%2Cposition%2Cface%2Cprimary_ip4%2Cprimary_ip6%2Coob_ip%2Cserial%2Casset_tag%2Cdescription%2Ctags&limit=50": {
+ "/api/dcim/devices/?fields=id%2Cname%2Cdevice_type%2Crole%2Cstatus%2Csite%2Crack%2Cposition%2Cface%2Cprimary_ip4%2Cprimary_ip6%2Coob_ip%2Cserial%2Casset_tag%2Cparent_device%2Cdevice_bay_count%2Cdescription%2Ctags&limit=50": {
   "count": 76,
-  "next": "http://netbox.example/api/dcim/devices/?fields=id%2Cname%2Cdevice_type%2Crole%2Cstatus%2Csite%2Crack%2Cposition%2Cface%2Cprimary_ip4%2Cprimary_ip6%2Coob_ip%2Cserial%2Casset_tag%2Cdescription%2Ctags&limit=50&offset=50",
+  "next": "http://netbox.example/api/dcim/devices/?fields=id%2Cname%2Cdevice_type%2Crole%2Cstatus%2Csite%2Crack%2Cposition%2Cface%2Cprimary_ip4%2Cprimary_ip6%2Coob_ip%2Cserial%2Casset_tag%2Cparent_device%2Cdevice_bay_count%2Cdescription%2Ctags&limit=50&offset=50",
   "previous": null,
   "results": [
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 14,
@@ -8335,6 +8336,7 @@
     "id": 27,
     "name": "dmi01-akron-pdu01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 1.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -8374,6 +8376,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -8398,6 +8401,7 @@
     "id": 1,
     "name": "dmi01-akron-rtr01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 4.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -8437,6 +8441,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 1,
@@ -8461,6 +8466,7 @@
     "id": 108,
     "name": "dmi01-akron-shelf01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 2.5,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -8500,6 +8506,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 2,
@@ -8521,6 +8528,7 @@
     "id": 109,
     "name": "dmi01-akron-spare01",
     "oob_ip": null,
+    "parent_device": null,
     "position": null,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -8554,6 +8562,7 @@
    {
     "asset_tag": "AKR-0042",
     "description": "Branch file server",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 2,
@@ -8591,6 +8600,7 @@
      "nat_outside": [],
      "url": "http://netbox.example/api/ipam/ip-addresses/182/"
     },
+    "parent_device": null,
     "position": 6.0,
     "primary_ip4": {
      "address": "203.0.113.10/24",
@@ -8653,6 +8663,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -8677,6 +8688,7 @@
     "id": 14,
     "name": "dmi01-akron-sw01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 10.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -8716,6 +8728,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 14,
@@ -8740,6 +8753,7 @@
     "id": 34,
     "name": "dmi01-albany-pdu01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 1.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -8779,6 +8793,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -8803,6 +8818,7 @@
     "id": 2,
     "name": "dmi01-albany-rtr01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 4.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -8842,6 +8858,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -8866,6 +8883,7 @@
     "id": 15,
     "name": "dmi01-albany-sw01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 10.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -8905,6 +8923,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 14,
@@ -8929,6 +8948,7 @@
     "id": 35,
     "name": "dmi01-binghamton-pdu01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 1.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -8968,6 +8988,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -8992,6 +9013,7 @@
     "id": 3,
     "name": "dmi01-binghamton-rtr01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 4.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -9031,6 +9053,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -9055,6 +9078,7 @@
     "id": 16,
     "name": "dmi01-binghamton-sw01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 10.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -9094,6 +9118,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 14,
@@ -9118,6 +9143,7 @@
     "id": 36,
     "name": "dmi01-buffalo-pdu01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 1.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -9157,6 +9183,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -9181,6 +9208,7 @@
     "id": 4,
     "name": "dmi01-buffalo-rtr01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 4.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -9220,6 +9248,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -9244,6 +9273,7 @@
     "id": 17,
     "name": "dmi01-buffalo-sw01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 10.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -9283,6 +9313,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 14,
@@ -9307,6 +9338,7 @@
     "id": 37,
     "name": "dmi01-camden-pdu01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 1.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -9346,6 +9378,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -9370,6 +9403,7 @@
     "id": 5,
     "name": "dmi01-camden-rtr01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 4.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -9409,6 +9443,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -9433,6 +9468,7 @@
     "id": 18,
     "name": "dmi01-camden-sw01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 10.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -9472,6 +9508,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 14,
@@ -9496,6 +9533,7 @@
     "id": 38,
     "name": "dmi01-nashua-pdu01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 1.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -9535,6 +9573,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -9559,6 +9598,7 @@
     "id": 6,
     "name": "dmi01-nashua-rtr01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 4.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -9598,6 +9638,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -9622,6 +9663,7 @@
     "id": 19,
     "name": "dmi01-nashua-sw01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 10.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -9661,6 +9703,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 14,
@@ -9685,6 +9728,7 @@
     "id": 39,
     "name": "dmi01-pittsfield-pdu01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 1.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -9724,6 +9768,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -9748,6 +9793,7 @@
     "id": 7,
     "name": "dmi01-pittsfield-rtr01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 4.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -9787,6 +9833,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -9811,6 +9858,7 @@
     "id": 20,
     "name": "dmi01-pittsfield-sw01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 10.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -9850,6 +9898,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 14,
@@ -9874,6 +9923,7 @@
     "id": 40,
     "name": "dmi01-rochester-pdu01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 1.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -9913,6 +9963,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -9937,6 +9988,7 @@
     "id": 8,
     "name": "dmi01-rochester-rtr01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 4.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -9976,6 +10028,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -10000,6 +10053,7 @@
     "id": 21,
     "name": "dmi01-rochster-sw01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 10.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -10039,6 +10093,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 14,
@@ -10063,6 +10118,7 @@
     "id": 41,
     "name": "dmi01-scranton-pdu01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 1.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -10102,6 +10158,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -10126,6 +10183,7 @@
     "id": 9,
     "name": "dmi01-scranton-rtr01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 4.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -10165,6 +10223,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -10189,6 +10248,7 @@
     "id": 22,
     "name": "dmi01-scranton-sw01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 10.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -10228,6 +10288,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 14,
@@ -10252,6 +10313,7 @@
     "id": 42,
     "name": "dmi01-stamford-pdu01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 1.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -10291,6 +10353,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -10315,6 +10378,7 @@
     "id": 10,
     "name": "dmi01-stamford-rtr01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 4.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -10354,6 +10418,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -10378,6 +10443,7 @@
     "id": 23,
     "name": "dmi01-stamford-sw01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 10.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -10417,6 +10483,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 14,
@@ -10441,6 +10508,7 @@
     "id": 43,
     "name": "dmi01-syracuse-pdu01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 1.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -10480,6 +10548,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -10504,6 +10573,7 @@
     "id": 11,
     "name": "dmi01-syracuse-rtr01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 4.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -10543,6 +10613,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -10567,6 +10638,7 @@
     "id": 24,
     "name": "dmi01-syracuse-sw01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 10.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -10606,6 +10678,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 14,
@@ -10630,6 +10703,7 @@
     "id": 44,
     "name": "dmi01-utica-pdu01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 1.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -10669,6 +10743,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -10693,6 +10768,7 @@
     "id": 12,
     "name": "dmi01-utica-rtr01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 4.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -10732,6 +10808,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -10756,6 +10833,7 @@
     "id": 25,
     "name": "dmi01-utica-sw01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 10.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -10795,6 +10873,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 14,
@@ -10819,6 +10898,7 @@
     "id": 45,
     "name": "dmi01-yonkers-pdu01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 1.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -10858,6 +10938,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -10882,6 +10963,7 @@
     "id": 13,
     "name": "dmi01-yonkers-rtr01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 4.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -10921,6 +11003,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -10945,6 +11028,7 @@
     "id": 26,
     "name": "dmi01-yonkers-sw01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 10.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -10984,6 +11068,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 14,
@@ -11008,6 +11093,7 @@
     "id": 110,
     "name": "grin-bench-pdu01",
     "oob_ip": null,
+    "parent_device": null,
     "position": 3.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -11047,6 +11133,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 2,
@@ -11071,6 +11158,7 @@
     "id": 96,
     "name": "ncsu-coreswitch1",
     "oob_ip": null,
+    "parent_device": null,
     "position": 6.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -11110,6 +11198,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 2,
@@ -11134,6 +11223,7 @@
     "id": 97,
     "name": "ncsu-coreswitch2",
     "oob_ip": null,
+    "parent_device": null,
     "position": 6.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -11173,6 +11263,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 3,
@@ -11197,6 +11288,7 @@
     "id": 94,
     "name": "ncsu117-distswitch1",
     "oob_ip": null,
+    "parent_device": null,
     "position": 36.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -11236,6 +11328,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 3,
@@ -11260,6 +11353,7 @@
     "id": 95,
     "name": "ncsu118-distswitch1",
     "oob_ip": null,
+    "parent_device": null,
     "position": 36.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -11299,6 +11393,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 3,
@@ -11323,6 +11418,7 @@
     "id": 93,
     "name": "ncsu128-distswitch1",
     "oob_ip": null,
+    "parent_device": null,
     "position": 32.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -11362,6 +11458,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 6,
@@ -11386,6 +11483,7 @@
     "id": 88,
     "name": "PP:B117",
     "oob_ip": null,
+    "parent_device": null,
     "position": 37.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -11425,6 +11523,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 6,
@@ -11449,6 +11548,7 @@
     "id": 89,
     "name": "PP:B118",
     "oob_ip": null,
+    "parent_device": null,
     "position": 35.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -11487,14 +11587,15 @@
    }
   ]
  },
- "/api/dcim/devices/?fields=id%2Cname%2Cdevice_type%2Crole%2Cstatus%2Csite%2Crack%2Cposition%2Cface%2Cprimary_ip4%2Cprimary_ip6%2Coob_ip%2Cserial%2Casset_tag%2Cdescription%2Ctags&limit=50&offset=50": {
+ "/api/dcim/devices/?fields=id%2Cname%2Cdevice_type%2Crole%2Cstatus%2Csite%2Crack%2Cposition%2Cface%2Cprimary_ip4%2Cprimary_ip6%2Coob_ip%2Cserial%2Casset_tag%2Cparent_device%2Cdevice_bay_count%2Cdescription%2Ctags&limit=50&offset=50": {
   "count": 76,
   "next": null,
-  "previous": "http://netbox.example/api/dcim/devices/?fields=id%2Cname%2Cdevice_type%2Crole%2Cstatus%2Csite%2Crack%2Cposition%2Cface%2Cprimary_ip4%2Cprimary_ip6%2Coob_ip%2Cserial%2Casset_tag%2Cdescription%2Ctags&limit=50",
+  "previous": "http://netbox.example/api/dcim/devices/?fields=id%2Cname%2Cdevice_type%2Crole%2Cstatus%2Csite%2Crack%2Cposition%2Cface%2Cprimary_ip4%2Cprimary_ip6%2Coob_ip%2Cserial%2Casset_tag%2Cparent_device%2Cdevice_bay_count%2Cdescription%2Ctags&limit=50",
   "results": [
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 6,
@@ -11519,6 +11620,7 @@
     "id": 87,
     "name": "PP:B128",
     "oob_ip": null,
+    "parent_device": null,
     "position": 39.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -11558,6 +11660,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 6,
@@ -11582,6 +11685,7 @@
     "id": 90,
     "name": "PP:MDF",
     "oob_ip": null,
+    "parent_device": null,
     "position": 39.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -11621,6 +11725,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 6,
@@ -11645,6 +11750,7 @@
     "id": 91,
     "name": "PP:MDF",
     "oob_ip": null,
+    "parent_device": null,
     "position": 39.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -11684,6 +11790,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 6,
@@ -11708,6 +11815,7 @@
     "id": 92,
     "name": "PP:MDF",
     "oob_ip": null,
+    "parent_device": null,
     "position": 39.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -11747,6 +11855,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -11771,6 +11880,7 @@
     "id": 74,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 11.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -11810,6 +11920,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -11834,6 +11945,7 @@
     "id": 75,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 11.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -11873,6 +11985,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -11897,6 +12010,7 @@
     "id": 76,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 11.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -11936,6 +12050,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -11960,6 +12075,7 @@
     "id": 77,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 11.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -11999,6 +12115,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -12023,6 +12140,7 @@
     "id": 78,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 11.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -12062,6 +12180,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -12086,6 +12205,7 @@
     "id": 79,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 11.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -12125,6 +12245,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -12149,6 +12270,7 @@
     "id": 80,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 11.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -12188,6 +12310,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -12212,6 +12335,7 @@
     "id": 81,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 11.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -12251,6 +12375,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -12275,6 +12400,7 @@
     "id": 82,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 11.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -12314,6 +12440,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -12338,6 +12465,7 @@
     "id": 83,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 11.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -12377,6 +12505,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -12401,6 +12530,7 @@
     "id": 84,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 11.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -12440,6 +12570,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -12464,6 +12595,7 @@
     "id": 85,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 11.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -12503,6 +12635,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 13,
@@ -12527,6 +12660,7 @@
     "id": 86,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 11.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -12566,6 +12700,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 8,
@@ -12590,6 +12725,7 @@
     "id": 98,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 26.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -12629,6 +12765,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 8,
@@ -12653,6 +12790,7 @@
     "id": 99,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 25.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -12692,6 +12830,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 8,
@@ -12716,6 +12855,7 @@
     "id": 100,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 26.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -12755,6 +12895,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 8,
@@ -12779,6 +12920,7 @@
     "id": 101,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 25.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -12818,6 +12960,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 8,
@@ -12842,6 +12985,7 @@
     "id": 102,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 26.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -12881,6 +13025,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 8,
@@ -12905,6 +13050,7 @@
     "id": 103,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 25.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -12944,6 +13090,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 8,
@@ -12968,6 +13115,7 @@
     "id": 104,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 26.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -13007,6 +13155,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 8,
@@ -13031,6 +13180,7 @@
     "id": 105,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 25.0,
     "primary_ip4": null,
     "primary_ip6": null,
@@ -13070,6 +13220,7 @@
    {
     "asset_tag": null,
     "description": "",
+    "device_bay_count": 0,
     "device_type": {
      "description": "",
      "device_count": 1,
@@ -13094,6 +13245,7 @@
     "id": 106,
     "name": null,
     "oob_ip": null,
+    "parent_device": null,
     "position": 9.0,
     "primary_ip4": null,
     "primary_ip6": null,

@@ -839,7 +839,7 @@ func (a *applier) device(v Device) error {
 	}
 	// A new device starts from the API's defaults; an update from what is stored, and only the
 	// fields the file has are changed.
-	in := model.DeviceInput{Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bay: "full", SSHPort: 22,
+	in := model.DeviceInput{Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bays: 1, Bay: 1, PDUPhases: 1, SSHPort: 22,
 		BMCProtocol: "auto", BMCTLS: "pin", CollectEnabled: true, Tags: model.Tags{}}
 	var before *model.Device
 	if exists {
@@ -896,8 +896,9 @@ func (a *applier) device(v Device) error {
 	if has("full_depth") && v.FullDepth != nil {
 		in.FullDepth = *v.FullDepth
 	}
-	if has("bay") && v.Bay != "" {
-		in.Bay = v.Bay
+	// The two are one value, said together: a file with neither leaves the bay as it is.
+	if (has("bay") || has("bays")) && (v.Bays != 0 || v.Bay != 0) {
+		in.Bays, in.Bay = max(v.Bays, 1), max(v.Bay, 1)
 	}
 	if has("host_ip") {
 		in.HostIP = orNil(v.HostIP)
@@ -948,6 +949,18 @@ func (a *applier) device(v Device) error {
 	}
 	if has("collect_interval_min") {
 		in.CollectIntervalMin = v.CollectIntervalMin
+	}
+	if has("pdu_volts") {
+		in.PDUVolts = v.PDUVolts
+	}
+	if has("pdu_amps") {
+		in.PDUAmps = v.PDUAmps
+	}
+	if has("pdu_phases") && v.PDUPhases != 0 {
+		in.PDUPhases = v.PDUPhases
+	}
+	if has("pdu_outlets") {
+		in.PDUOutlets = v.PDUOutlets
 	}
 	// The device's own credentials, by name.
 	creds := map[string]int64{}

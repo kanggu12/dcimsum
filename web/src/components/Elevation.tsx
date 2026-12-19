@@ -274,7 +274,7 @@ export function Elevation({
                         <div className="truncate text-xs leading-4 text-ink-3">{d.observed.model || d.recorded_model}</div>
                       )}
                     </div>
-                    {p.mounted && !compact && r.w > 40 && (
+                    {p.mounted && !compact && p.w > 0.4 && (
                       <span className="flex h-4 flex-none items-center gap-2">
                         <PowerDot state={d.observed.power_state} />
                         <span className="mono w-8 text-right text-[11px] text-ink-3">U{d.position_u}</span>

@@ -199,7 +199,10 @@ CREATE TABLE devices (
   height_u              INTEGER NOT NULL DEFAULT 1 CHECK (height_u BETWEEN 0 AND 100),
   face                  TEXT    NOT NULL DEFAULT 'front' CHECK (face IN ('front', 'rear')),
   full_depth            INTEGER NOT NULL DEFAULT 1 CHECK (full_depth IN (0, 1)),
-  bay                   TEXT    NOT NULL DEFAULT 'full' CHECK (bay IN ('full', 'left', 'right')),
+  -- The units can be split across into bays, for the nodes of a chassis and half-width gear:
+  -- node 2 of a four-node chassis is bay 2 of 4, and a device as wide as the rack bay 1 of 1.
+  bays                  INTEGER NOT NULL DEFAULT 1 CHECK (bays BETWEEN 1 AND 24),
+  bay                   INTEGER NOT NULL DEFAULT 1 CHECK (bay BETWEEN 1 AND 24),
   -- How to reach it: the first address cannot be found out by collection, so a person gives it.
   host_ip               TEXT,
   ssh_port              INTEGER NOT NULL DEFAULT 22 CHECK (ssh_port BETWEEN 1 AND 65535),
@@ -227,11 +230,17 @@ CREATE TABLE devices (
   tags                  TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(tags) AND json_type(tags) = 'array'),
   collect_enabled       INTEGER NOT NULL DEFAULT 1 CHECK (collect_enabled IN (0, 1)),
   collect_interval_min  INTEGER CHECK (collect_interval_min IS NULL OR collect_interval_min >= 5),
+  -- What is on a PDU's label: what it can give, and how many sockets it has.
+  pdu_volts             INTEGER CHECK (pdu_volts IS NULL OR pdu_volts BETWEEN 1 AND 1000),
+  pdu_amps              INTEGER CHECK (pdu_amps IS NULL OR pdu_amps BETWEEN 1 AND 1000),
+  pdu_phases            INTEGER NOT NULL DEFAULT 1 CHECK (pdu_phases IN (1, 3)),
+  pdu_outlets           INTEGER CHECK (pdu_outlets IS NULL OR pdu_outlets BETWEEN 1 AND 200),
   version               INTEGER NOT NULL DEFAULT 1,
   created_at            INTEGER NOT NULL,
   updated_at            INTEGER NOT NULL,
   -- A mounted device has a unit, and a unit means nothing without a rack.
-  CHECK ((rack_id IS NULL AND position_u IS NULL) OR rack_id IS NOT NULL)
+  CHECK ((rack_id IS NULL AND position_u IS NULL) OR rack_id IS NOT NULL),
+  CHECK (bay <= bays)
 ) STRICT;
 -- An address is unique among the devices reached the same way: the same private address can be
 -- two machines behind two different jump hosts.

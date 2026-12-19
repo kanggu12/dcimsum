@@ -88,7 +88,7 @@ func TestLayoutSwapsNames(t *testing.T) {
 func TestLayoutIsAllOrNone(t *testing.T) {
 	a := newEnv(t).setup()
 	planOf(a)
-	a.do("POST", "/devices", map[string]any{"name": "web-01", "kind": "server", "status": "active", "rack_id": 2, "position_u": 1, "height_u": 1, "face": "front", "full_depth": true, "bay": "full"}).want(t, 201)
+	a.do("POST", "/devices", map[string]any{"name": "web-01", "kind": "server", "status": "active", "rack_id": 2, "position_u": 1, "height_u": 1, "face": "front", "full_depth": true}).want(t, 201)
 	before := namesOf(a)
 	rack := func(name string) map[string]any {
 		return map[string]any{"room_id": 1, "name": name, "x_mm": 5000, "y_mm": 0, "width_mm": 600, "depth_mm": 1200, "height_u": 42}

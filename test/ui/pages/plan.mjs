@@ -49,11 +49,11 @@ export async function seed({ api, ids }) {
   // rear, and a vertical PDU in no unit.
   const a02 = ids.racks[1];
   const base = { kind: "server", status: "active", ssh_port: 22, bmc_protocol: "auto", bmc_tls: "pin", collect_enabled: false, tags: [] };
-  await api("POST", "/devices?force=true", { ...base, name: "cn-legacy-12", rack_id: a02, position_u: 12, height_u: 1, face: "front", full_depth: true, bay: "full", recorded_model: "PowerEdge R650" });
-  await api("POST", "/devices", { ...base, name: "kvm-a02", kind: "other", rack_id: a02, position_u: 40, height_u: 1, face: "front", full_depth: false, bay: "left" });
-  await api("POST", "/devices", { ...base, name: "console-a02", kind: "other", rack_id: a02, position_u: 40, height_u: 1, face: "front", full_depth: false, bay: "right" });
-  await api("POST", "/devices", { ...base, name: "pp-a02-rear", kind: "patch_panel", rack_id: a02, position_u: 41, height_u: 1, face: "rear", full_depth: false, bay: "full" });
-  await api("POST", "/devices", { ...base, name: "pdu-a02-l", kind: "pdu", rack_id: a02, position_u: null, height_u: 0, face: "rear", full_depth: false, bay: "full" });
+  await api("POST", "/devices?force=true", { ...base, name: "cn-legacy-12", rack_id: a02, position_u: 12, height_u: 1, face: "front", full_depth: true, bays: 1, bay: 1, recorded_model: "PowerEdge R650" });
+  await api("POST", "/devices", { ...base, name: "kvm-a02", kind: "other", rack_id: a02, position_u: 40, height_u: 1, face: "front", full_depth: false, bays: 2, bay: 1 });
+  await api("POST", "/devices", { ...base, name: "console-a02", kind: "other", rack_id: a02, position_u: 40, height_u: 1, face: "front", full_depth: false, bays: 2, bay: 2 });
+  await api("POST", "/devices", { ...base, name: "pp-a02-rear", kind: "patch_panel", rack_id: a02, position_u: 41, height_u: 1, face: "rear", full_depth: false, bays: 1, bay: 1 });
+  await api("POST", "/devices", { ...base, name: "pdu-a02-l", kind: "pdu", rack_id: a02, position_u: null, height_u: 0, face: "rear", full_depth: false, bays: 1, bay: 1 });
 
   // B01-B03 get a few storage devices, so row B is not all empty.
   for (const [n, rack] of rackB.slice(0, 3).entries()) {
@@ -69,7 +69,8 @@ export async function seed({ api, ids }) {
         height_u: 4,
         face: "front",
         full_depth: true,
-        bay: "full",
+        bays: 1,
+        bay: 1,
         recorded_model: "ME5084",
       });
     }

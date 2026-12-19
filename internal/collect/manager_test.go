@@ -184,7 +184,7 @@ func (e *env) cred(name, kind, user, sudo string, sec vault.Secret) int64 {
 // device makes a device; change sets its fields.
 func (e *env) device(name string, change func(d *model.DeviceInput)) int64 {
 	e.t.Helper()
-	in := model.DeviceInput{Name: name, Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bay: "full",
+	in := model.DeviceInput{Name: name, Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bays: 1, Bay: 1, PDUPhases: 1,
 		SSHPort: 22, BMCProtocol: "none", BMCTLS: "pin", CollectEnabled: true, Tags: model.Tags{}}
 	if change != nil {
 		change(&in)
@@ -604,7 +604,7 @@ func TestScheduleSkipsUnconfirmedReach(t *testing.T) {
 		_, err := e.s.CreateCredentialRule(e.ctx, tx, &model.CredentialRuleInput{CredentialID: b, Purpose: "bmc", Match: "all"})
 		return err
 	})
-	in := model.DeviceInput{Name: "bait", Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bay: "full",
+	in := model.DeviceInput{Name: "bait", Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bays: 1, Bay: 1, PDUPhases: 1,
 		HostIP: ptr("192.0.2.66"), SSHPort: 22, BMCAddress: ptr("192.0.2.67"), BMCProtocol: "auto", BMCTLS: "pin", CollectEnabled: true, Tags: model.Tags{}}
 	var dev int64
 	byOperator := store.WithWriter(e.ctx, store.Writer{Name: "otto"})

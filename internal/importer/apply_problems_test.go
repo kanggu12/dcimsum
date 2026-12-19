@@ -111,7 +111,7 @@ func TestForcedMountRoundTrip(t *testing.T) {
 		}
 		pos := int64(11)
 		_, err = s.CreateDevice(ctx, tx, &model.DeviceInput{Name: "b", Kind: "server", Status: "active", RackID: &rack, PositionU: &pos, HeightU: 1,
-			Face: "front", FullDepth: true, Bay: "full", SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin", CollectEnabled: true, Tags: model.Tags{}}, true)
+			Face: "front", FullDepth: true, Bays: 1, Bay: 1, PDUPhases: 1, SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin", CollectEnabled: true, Tags: model.Tags{}}, true)
 		return err
 	})
 	if err != nil {

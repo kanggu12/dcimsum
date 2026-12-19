@@ -319,7 +319,7 @@ function About() {
   const ctx = useT();
   const { t } = ctx;
   const { device: d } = useDevice();
-  const place = [t(`device.face.${d.face}`), d.full_depth ? t("device.full_depth") : "", d.bay !== "full" ? t(`device.bay.${d.bay}`) : "", d.height_u ? `${d.height_u} U` : ""].filter(Boolean).join(", ");
+  const place = [t(`device.face.${d.face}`), d.full_depth ? t("device.full_depth") : "", d.bays > 1 ? t("device.bay.n", { n: d.bay, of: d.bays }) : "", d.height_u ? `${d.height_u} U` : ""].filter(Boolean).join(", ");
   return (
     <section className="panel flex-1">
       <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("detail.about")}</h2>
