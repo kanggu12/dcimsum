@@ -1,0 +1,218 @@
+// The form for one cable, opened from the list of cables, from a device's ports and from the
+// differences: two ports and what joins them. The other end may be left open, for a cable whose
+// far end nobody has followed yet.
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { Trash2 } from "lucide-react";
+import { useState } from "react";
+import { api, call, ifMatch, type S } from "../api/client";
+import { useT } from "../i18n";
+import { DevicePicker } from "./DevicePicker";
+import { EditSheet, FormSection, useSave } from "./EditSheet";
+import { Combo, Field } from "./Fields";
+import { Confirm, useToast } from "./Layer";
+
+export const cableKinds = ["copper", "fiber", "dac", "aoc", "infiniband", "power", "other"] as const;
+export type CableKind = (typeof cableKinds)[number];
+const statuses = ["connected", "planned", "decommissioning"] as const;
+
+// The light a cable's status shows, in the devices' LED words: connected is lit, planned is a
+// dashed ring (not real yet), decommissioning is half lit.
+const led: Record<string, string> = { connected: "led-active", planned: "led-planned", decommissioning: "led-decommissioning" };
+
+export function CableStatus({ status }: { status: string }) {
+  const { t } = useT();
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span className={`dot ${led[status] ?? ""}`} />
+      {t(`cables.status.${status}`)}
+    </span>
+  );
+}
+
+// refetchCables has everything that shows cables ask again: the lists, a device's ports, and the
+// differences and links, which the server works out again when a cable changes.
+export function refetchCables(qc: QueryClient) {
+  for (const key of ["cables", "device", "drift"]) qc.invalidateQueries({ queryKey: [key] });
+}
+
+// cableEnd is an end in words, or nothing for one that is not on record.
+const cableEnd = (e?: S["CableEnd"]) => (e ? `${e.device_name} ${e.port}` : undefined);
+
+// Ends are what a new cable starts with: the port the person came from and what is at it.
+export type Ends = { a?: S["CableEnd"]; b?: S["CableEnd"] };
+
+// In is the form's cable: the other end is always there, empty when it is not on record.
+type In = Omit<S["CableInput"], "b"> & { b: S["CableEnd"] };
+const bare = (e?: S["CableEnd"]): S["CableEnd"] => ({ device_id: e?.device_id ?? 0, port: e?.port ?? "" });
+const blank = (from?: Ends): In => ({
+  kind: "copper",
+  status: "connected",
+  length_m: null,
+  color: "",
+  label: "",
+  description: "",
+  a: bare(from?.a),
+  b: bare(from?.b),
+});
+const shapeOf = (c: S["Cable"]): In => ({
+  kind: c.kind,
+  status: c.status,
+  length_m: c.length_m ?? null,
+  color: c.color ?? "",
+  label: c.label ?? "",
+  description: c.description ?? "",
+  a: bare(c.a),
+  b: bare(c.b),
+});
+
+// CableForm adds a cable or changes one. A new one starts with the ends in from, when the person came
+// from a port that LLDP sees something at.
+export function CableForm({ cable, from, onClose }: { cable?: S["Cable"]; from?: Ends; onClose: () => void }) {
+  const { t } = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [start] = useState<In>(() => (cable ? shapeOf(cable) : blank(from)));
+  const [f, setF] = useState<In>(start);
+  const [names, setNames] = useState({ a: (cable?.a ?? from?.a)?.device_name ?? "", b: (cable?.b ?? from?.b)?.device_name ?? "" });
+  const [deleting, setDeleting] = useState(false);
+  // A form left as it opened closes without asking, also one that came filled in.
+  const dirty = JSON.stringify(f) !== JSON.stringify(start);
+  const set = <K extends keyof In>(k: K, v: In[K]) => setF((x) => ({ ...x, [k]: v }));
+  const setEnd = (side: "a" | "b", v: Partial<S["CableEnd"]>) => setF((x) => ({ ...x, [side]: { ...x[side], ...v } }));
+
+  const state = useSave({
+    version: cable?.version,
+    form: { start, value: f, set: setF, from: shapeOf },
+    run: (version, f) => {
+      // An empty other end is left out: the cable is recorded with one end.
+      const b = f.b.device_id ? { ...f.b, port: f.b.port.trim() } : undefined;
+      const body = { ...f, a: { ...f.a, port: f.a.port.trim() }, b, label: f.label?.trim(), color: f.color?.trim() };
+      return cable
+        ? call(api.PUT("/cables/{id}", { params: { path: { id: cable.id } }, body, headers: ifMatch(version) }))
+        : call(api.POST("/cables", { body }));
+    },
+    done: () => {
+      toast(cable ? t("cables.saved") : t("cables.created"));
+      refetchCables(qc);
+      onClose();
+    },
+    words: (field, code) => {
+      if (field.endsWith(".port") && code === "taken") return t("cables.error.port_taken");
+      if (field === "b.port" && code === "invalid") return t("cables.error.same_port");
+      if (field.endsWith(".device_id")) return t("cables.error.device");
+      if (field === "length_m") return t("cables.error.length");
+      return undefined;
+    },
+  });
+  const fe = state.fe;
+  // The A end whole, and the B end whole or not there at all.
+  const ready = f.a.device_id > 0 && f.a.port.trim() !== "" && f.b.device_id > 0 === (f.b.port.trim() !== "");
+
+  const end = (side: "a" | "b") => (
+    <>
+      <Field label={t(`cables.end.${side}`)} error={fe(`${side}.device_id`)} optional={side === "b"}>
+        {(id) => (
+          <DevicePicker
+            id={id}
+            value={f[side].device_id || null}
+            name={names[side]}
+            onChange={(v, name) => {
+              setEnd(side, { device_id: v ?? 0 });
+              setNames((n) => ({ ...n, [side]: name }));
+            }}
+            placeholder={t(side === "a" ? "cables.pick_device" : "cables.open_end")}
+            invalid={!!fe(`${side}.device_id`)}
+            clearable={side === "b"}
+          />
+        )}
+      </Field>
+      <Field label={t("cables.port")} error={fe(`${side}.port`)} optional={side === "b"}>
+        {(id) => (
+          <input
+            id={id}
+            className="field mono"
+            spellCheck={false}
+            placeholder={side === "a" ? "eno1" : "Ethernet1/1"}
+            value={f[side].port}
+            onChange={(e) => setEnd(side, { port: e.target.value })}
+            aria-invalid={!!fe(`${side}.port`)}
+          />
+        )}
+      </Field>
+    </>
+  );
+
+  return (
+    <EditSheet
+      title={cable ? `${cable.a.device_name} ${cable.a.port}` : t("cables.add")}
+      subtitle={cable ? cableEnd(cable.b) : undefined}
+      onClose={onClose}
+      dirty={dirty}
+      state={state}
+      canSave={ready}
+      creating={!cable}
+      footerStart={
+        cable && (
+          <button className="btn btn-quiet btn-danger" onClick={() => setDeleting(true)}>
+            <Trash2 size={14} /> {t("action.delete")}
+          </button>
+        )
+      }
+    >
+      <FormSection title={t("cables.section.ends")}>
+        {end("a")}
+        {end("b")}
+      </FormSection>
+      <FormSection title={t("cables.section.cable")}>
+        <Field label={t("cables.col.kind")}>
+          {(id) => <Combo id={id} value={f.kind} onChange={(v) => set("kind", v)} options={cableKinds.map((k) => ({ value: k, label: t(`cables.kind.${k}`) }))} />}
+        </Field>
+        <Field label={t("cables.col.status")}>
+          {(id) => (
+            <Combo id={id} value={f.status} onChange={(v) => set("status", v)} options={statuses.map((s) => ({ value: s, label: <CableStatus status={s} />, text: t(`cables.status.${s}`) }))} />
+          )}
+        </Field>
+        <Field label={t("cables.col.length")} error={fe("length_m")} optional>
+          {(id) => (
+            <div className="with-unit">
+              <input
+                id={id}
+                className="field"
+                type="number"
+                min={0}
+                step="0.1"
+                value={f.length_m ?? ""}
+                onChange={(e) => set("length_m", e.target.value === "" ? null : Number(e.target.value))}
+                aria-invalid={!!fe("length_m")}
+              />
+              <span className="unit">m</span>
+            </div>
+          )}
+        </Field>
+        <Field label={t("cables.col.color")} optional>
+          {(id) => <input id={id} className="field" value={f.color ?? ""} placeholder={t("cables.color.placeholder")} onChange={(e) => set("color", e.target.value)} />}
+        </Field>
+        <Field label={t("cables.col.label")} hint={t("cables.label.hint")} optional className="col-span-2">
+          {(id) => <input id={id} className="field mono" spellCheck={false} value={f.label ?? ""} onChange={(e) => set("label", e.target.value)} />}
+        </Field>
+        <Field label={t("device.description")} optional className="col-span-2">
+          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={(e) => set("description", e.target.value)} />}
+        </Field>
+      </FormSection>
+      {deleting && cable && (
+        <Confirm
+          title={t("cables.delete.title")}
+          body={cable.b ? t("cables.delete.body", { a: cableEnd(cable.a)!, b: cableEnd(cable.b)! }) : t("cables.delete.body_open", { a: cableEnd(cable.a)! })}
+          action={t("action.delete")}
+          onClose={() => setDeleting(false)}
+          onConfirm={async () => {
+            await call(api.DELETE("/cables/{id}", { params: { path: { id: cable.id } }, headers: ifMatch(cable.version) }));
+            toast(t("cables.deleted"));
+            refetchCables(qc);
+            onClose();
+          }}
+        />
+      )}
+    </EditSheet>
+  );
+}

@@ -178,8 +178,12 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 		return nil, err
 	}
 	for _, c := range cables {
-		d.Cables = append(d.Cables, Cable{Kind: c.Kind, Status: c.Status, LengthM: c.LengthM, Color: c.Color, Label: c.Label,
-			Description: c.Description, A: End{c.A.DeviceName, c.A.Port}, B: End{c.B.DeviceName, c.B.Port}})
+		out := Cable{Kind: c.Kind, Status: c.Status, LengthM: c.LengthM, Color: c.Color, Label: c.Label,
+			Description: c.Description, A: End{c.A.DeviceName, c.A.Port}}
+		if c.B != nil {
+			out.B = &End{c.B.DeviceName, c.B.Port}
+		}
+		d.Cables = append(d.Cables, out)
 	}
 	sort.SliceStable(d.Cables, func(i, j int) bool {
 		a, b := d.Cables[i].A, d.Cables[j].A

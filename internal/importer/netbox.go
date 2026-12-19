@@ -31,7 +31,8 @@ package importer
 //     touches: 2.5 to 3.0 is unit 2, one unit high. In a rack NetBox numbers from the top, a
 //     device's units are counted again from the bottom, at the same height in the rack. Each such
 //     change is a note.
-//   - A cable is a cable only when each end is one interface, front port or rear port of a device.
+//   - A cable is a cable only when each end is one interface, front port or rear port of a device,
+//     or one end is and the other is not on record.
 //     Type: cat* and mrj21-trunk are copper, mmf* and smf* fiber, dac-active and dac-passive dac,
 //     aoc aoc, power power, the rest (coaxial, rg-*, lmr-*, usb) other; no type is copper. NetBox
 //     4.7 has no InfiniBand cable type, so InfiniBand cables come as dac, aoc or fiber. Its colour,
@@ -1052,9 +1053,13 @@ func (c *converter) cableEnd(side string, t nbTermination) (End, string, string)
 func (c *converter) cables() {
 	for _, k := range c.in.cables {
 		key := cableKey(k)
+		// A cable with one end on record keeps that one, as side A.
+		if len(k.A) == 0 {
+			k.A, k.B = k.B, nil
+		}
 		// A breakout or a bundle has more than one end on a side; dcimsum has a cable per pair of
 		// ports.
-		if len(k.A) != 1 || len(k.B) != 1 {
+		if len(k.A) != 1 || len(k.B) > 1 {
 			c.problem(key, "terminations", "invalid", fmt.Sprintf("it has %d ends on side A and %d on side B, and a dcimsum cable joins one port to one port", len(k.A), len(k.B)))
 			continue
 		}
@@ -1064,12 +1069,15 @@ func (c *converter) cables() {
 			c.problem(key, "a_terminations", code, why)
 			continue
 		}
-		b, code, why := c.cableEnd("B", k.B[0])
-		if code != "" {
-			c.problem(key, "b_terminations", code, why)
-			continue
+		out := Cable{Kind: cableKind(k.Type), Status: netboxCableStatus[k.Status.Value], Label: k.Label, Description: k.Description, A: a}
+		if len(k.B) == 1 {
+			b, code, why := c.cableEnd("B", k.B[0])
+			if code != "" {
+				c.problem(key, "b_terminations", code, why)
+				continue
+			}
+			out.B = &b
 		}
-		out := Cable{Kind: cableKind(k.Type), Status: netboxCableStatus[k.Status.Value], Label: k.Label, Description: k.Description, A: a, B: b}
 		if hexColor.MatchString(k.Color) {
 			out.Color = "#" + strings.ToLower(k.Color)
 		}

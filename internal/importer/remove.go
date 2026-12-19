@@ -186,8 +186,7 @@ func (r *remover) find(entity string, id int64) (thing, func(version int64) erro
 		if err != nil {
 			return thing{}, nil, err
 		}
-		name := fmt.Sprintf("%s %s - %s %s", x.A.DeviceName, x.A.Port, x.B.DeviceName, x.B.Port)
-		return thing{x.Version, name, x}, func(v int64) error { return st.DeleteCable(ctx, tx, id, v) }, nil
+		return thing{x.Version, x.EndNames(" "), x}, func(v int64) error { return st.DeleteCable(ctx, tx, id, v) }, nil
 	case "device":
 		x, err := st.GetDevice(ctx, tx, id)
 		if err != nil {

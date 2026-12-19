@@ -20,9 +20,13 @@ import (
 type CableFilter struct {
 	DeviceID int64
 	Kind     string
-	Q        string
-	Limit    int
-	Offset   int
+	// ID is one cable, for a link to it from elsewhere.
+	ID int64
+	// Open keeps the cables whose other end is not on record.
+	Open   bool
+	Q      string
+	Limit  int
+	Offset int
 }
 
 // ListCables lists cables with both ends, the total before the page is cut.
@@ -31,6 +35,12 @@ func (s *Store) ListCables(ctx context.Context, q querier, f CableFilter) ([]mod
 	var args []any
 	if f.DeviceID != 0 {
 		conds, args = append(conds, "c.id IN (SELECT cable_id FROM cable_ends WHERE device_id = ?)"), append(args, f.DeviceID)
+	}
+	if f.ID != 0 {
+		conds, args = append(conds, "c.id = ?"), append(args, f.ID)
+	}
+	if f.Open {
+		conds = append(conds, "c.id NOT IN (SELECT cable_id FROM cable_ends WHERE side = 'b')")
 	}
 	if f.Kind != "" {
 		conds, args = append(conds, "c.kind = ?"), append(args, f.Kind)
@@ -114,7 +124,7 @@ func fillSomeCables(ctx context.Context, q querier, cables []model.Cable) error 
 		if side == "a" {
 			cables[pos[id]].A = end
 		} else {
-			cables[pos[id]].B = end
+			cables[pos[id]].B = &end
 		}
 	}
 	return rows.Err()
@@ -135,19 +145,26 @@ func rowOf(in *model.CableInput) *cableRow {
 	return &cableRow{Kind: in.Kind, Status: in.Status, LengthM: in.LengthM, Color: in.Color, Label: in.Label, Description: in.Description}
 }
 
-// writeEnds replaces both ends of a cable. A port that already has a cable is refused by the
-// unique index; the error names the port.
-func writeEnds(ctx context.Context, tx *sql.Tx, id int64, a, b model.CableEnd) error {
-	if a.DeviceID == b.DeviceID && strings.EqualFold(strings.TrimSpace(a.Port), strings.TrimSpace(b.Port)) {
-		return &FieldError{Code: "invalid", Field: "b.port", Detail: "both ends are the same port"}
+// cableSide is one end to store, with the side it is.
+type cableSide struct {
+	side string
+	end  model.CableEnd
+}
+
+// writeEnds replaces the ends of a cable, the other one only when it is on record. A port that
+// already has a cable is refused by the unique index; the error names the port.
+func writeEnds(ctx context.Context, tx *sql.Tx, id int64, a model.CableEnd, b *model.CableEnd) error {
+	ends := []cableSide{{"a", a}}
+	if b != nil {
+		if a.DeviceID == b.DeviceID && strings.EqualFold(strings.TrimSpace(a.Port), strings.TrimSpace(b.Port)) {
+			return &FieldError{Code: "invalid", Field: "b.port", Detail: "both ends are the same port"}
+		}
+		ends = append(ends, cableSide{"b", *b})
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM cable_ends WHERE cable_id = ?", id); err != nil {
 		return err
 	}
-	for _, e := range []struct {
-		side string
-		end  model.CableEnd
-	}{{"a", a}, {"b", b}} {
+	for _, e := range ends {
 		if err := mustExist(ctx, tx, "devices", &e.end.DeviceID, e.side+".device_id"); err != nil {
 			return err
 		}
@@ -210,7 +227,7 @@ func (s *Store) CreateCable(ctx context.Context, tx *sql.Tx, in *model.CableInpu
 	if err := writeEnds(ctx, tx, id, in.A, in.B); err != nil {
 		return 0, err
 	}
-	return id, recomputeFor(ctx, tx, in.A.DeviceID, in.B.DeviceID)
+	return id, recomputeFor(ctx, tx, in.EndDevices()...)
 }
 
 // UpdateCable replaces a cable and its ends if it is still at version.
@@ -225,7 +242,7 @@ func (s *Store) UpdateCable(ctx context.Context, tx *sql.Tx, id, version int64, 
 	if err := writeEnds(ctx, tx, id, in.A, in.B); err != nil {
 		return err
 	}
-	return recomputeFor(ctx, tx, append(before, in.A.DeviceID, in.B.DeviceID)...)
+	return recomputeFor(ctx, tx, append(before, in.EndDevices()...)...)
 }
 
 // DeleteCable deletes a cable if it is still at version.

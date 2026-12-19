@@ -213,7 +213,8 @@ type Cable struct {
 	Label       string   `json:"label,omitempty"`
 	Description string   `json:"description,omitempty"`
 	A           End      `json:"a"`
-	B           End      `json:"b"`
+	// B is left out when the other end is not on record.
+	B *End `json:"b,omitempty"`
 }
 
 // End is a port of a device, by the device's name.
@@ -300,7 +301,10 @@ func (d *Document) tidyNames() {
 		}
 	}
 	for i := range d.Cables {
-		trim(&d.Cables[i].A.Device, &d.Cables[i].B.Device)
+		trim(&d.Cables[i].A.Device)
+		if d.Cables[i].B != nil {
+			trim(&d.Cables[i].B.Device)
+		}
 	}
 	for i := range d.Prefixes {
 		trim(&d.Prefixes[i].Name, &d.Prefixes[i].Site)

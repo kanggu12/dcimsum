@@ -34,11 +34,9 @@ export function ports(deviceID: number, cables: S["Cable"][], neighbors: S["Obse
     return p;
   };
   for (const c of cables) {
-    const mine = c.a.device_id === deviceID ? c.a : c.b;
-    const peer = c.a.device_id === deviceID ? c.b : c.a;
-    const p = at(mine.port);
-    p.cable = c;
-    p.peer = peer;
+    // A cable between two ports of this device is at both of them.
+    if (c.a.device_id === deviceID) Object.assign(at(c.a.port), { cable: c, peer: c.b });
+    if (c.b?.device_id === deviceID) Object.assign(at(c.b.port), { cable: c, peer: c.a });
   }
   for (const n of neighbors) at(n.local_port).neighbor = n;
   for (const x of drift) if (x.kind === "cable" || x.kind === "neighbor") at(x.field).drift = x;
@@ -124,13 +122,19 @@ function PortRow({ p }: { p: Port }) {
     <tr className={p.drift ? "bg-[color-mix(in_oklab,var(--warn-dot),transparent_91%)]" : ""}>
       <td className="mono align-top !h-auto py-2">{p.port}</td>
       <td className="align-top !h-auto py-2">
-        {c && p.peer ? (
+        {c ? (
           <span className="flex flex-col">
             <span className="flex items-center gap-1.5">
-              <Link to={`/devices/${p.peer.device_id}`} className="font-medium hover:underline">
-                {p.peer.device_name}
-              </Link>
-              <span className="mono text-ink-2">{p.peer.port}</span>
+              {p.peer ? (
+                <>
+                  <Link to={`/devices/${p.peer.device_id}`} className="font-medium hover:underline">
+                    {p.peer.device_name}
+                  </Link>
+                  <span className="mono text-ink-2">{p.peer.port}</span>
+                </>
+              ) : (
+                <span className="text-ink-2">{t("detail.net.open_end")}</span>
+              )}
               {c.status !== "connected" && <span className="tag">{t(`detail.cable.status.${c.status}`)}</span>}
             </span>
             {cableMeta && <span className="text-xs text-ink-3">{cableMeta}</span>}

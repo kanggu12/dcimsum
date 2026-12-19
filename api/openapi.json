@@ -471,7 +471,8 @@
             "$ref": "#/components/schemas/CableEnd"
           },
           "b": {
-            "$ref": "#/components/schemas/CableEnd"
+            "$ref": "#/components/schemas/CableEnd",
+            "description": "The other end; left out when it is not on record."
           },
           "color": {
             "maxLength": 30,
@@ -537,8 +538,7 @@
           "version",
           "created_at",
           "updated_at",
-          "a",
-          "b"
+          "a"
         ],
         "type": "object"
       },
@@ -573,7 +573,8 @@
             "$ref": "#/components/schemas/CableEnd"
           },
           "b": {
-            "$ref": "#/components/schemas/CableEnd"
+            "$ref": "#/components/schemas/CableEnd",
+            "description": "The other end; left out when it is not on record."
           },
           "color": {
             "maxLength": 30,
@@ -619,8 +620,7 @@
           }
         },
         "required": [
-          "a",
-          "b"
+          "a"
         ],
         "type": "object"
       },
@@ -2237,8 +2237,7 @@
           }
         },
         "required": [
-          "a",
-          "b"
+          "a"
         ],
         "type": "object"
       },
@@ -6493,6 +6492,28 @@
                 "other"
               ],
               "type": "string"
+            }
+          },
+          {
+            "description": "Only this cable.",
+            "explode": false,
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "description": "Only this cable.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only cables whose other end is not on record.",
+            "explode": false,
+            "in": "query",
+            "name": "open",
+            "schema": {
+              "description": "Only cables whose other end is not on record.",
+              "type": "boolean"
             }
           },
           {

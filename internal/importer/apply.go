@@ -1030,14 +1030,24 @@ func (a *applier) deviceID(entity, key, field, name string) int64 {
 
 func (a *applier) cables(d *Document) error {
 	for _, c := range d.Cables {
-		key := fmt.Sprintf("%s %s - %s %s", c.A.Device, c.A.Port, c.B.Device, c.B.Port)
+		in := model.CableInput{Kind: orStr(c.Kind, "copper"), Status: orStr(c.Status, "connected"), LengthM: c.LengthM, Color: c.Color,
+			Label: c.Label, Description: c.Description, A: model.CableEnd{DeviceName: c.A.Device, Port: c.A.Port}}
+		if c.B != nil {
+			in.B = &model.CableEnd{DeviceName: c.B.Device, Port: c.B.Port}
+		}
+		key := in.EndNames(" ")
 		da := a.deviceID("cable", key, "a.device", c.A.Device)
-		db := a.deviceID("cable", key, "b.device", c.B.Device)
-		if da == 0 || db == 0 {
+		in.A = model.CableEnd{DeviceID: da, Port: c.A.Port}
+		if c.B != nil {
+			db := a.deviceID("cable", key, "b.device", c.B.Device)
+			if db == 0 {
+				continue
+			}
+			in.B = &model.CableEnd{DeviceID: db, Port: c.B.Port}
+		}
+		if da == 0 {
 			continue
 		}
-		in := model.CableInput{Kind: orStr(c.Kind, "copper"), Status: orStr(c.Status, "connected"), LengthM: c.LengthM, Color: c.Color,
-			Label: c.Label, Description: c.Description, A: model.CableEnd{DeviceID: da, Port: c.A.Port}, B: model.CableEnd{DeviceID: db, Port: c.B.Port}}
 		_, _, err := a.put("cable", key,
 			func() (int64, error) { return a.st.CableIDByEnd(a.ctx, a.tx, da, c.A.Port) },
 			func() (int64, error) { return a.st.CreateCable(a.ctx, a.tx, &in) },
@@ -1047,7 +1057,11 @@ func (a *applier) cables(d *Document) error {
 					return 0, nil, err
 				}
 				cur := v.CableInput
-				cur.A.DeviceName, cur.B.DeviceName = "", ""
+				// The file's side has no names, only the devices they led to.
+				cur.A.DeviceName = ""
+				if cur.B != nil {
+					cur.B.DeviceName = ""
+				}
 				return v.Version, cur, nil
 			},
 			func(id, version int64) error { return a.st.UpdateCable(a.ctx, a.tx, id, version, &in) }, in)

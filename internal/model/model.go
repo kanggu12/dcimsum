@@ -435,7 +435,27 @@ type CableInput struct {
 	Label       string   `db:"label" json:"label,omitempty" maxLength:"100"`
 	Description string   `db:"description" json:"description,omitempty" maxLength:"2000"`
 	A           CableEnd `db:"-" json:"a"`
-	B           CableEnd `db:"-" json:"b"`
+	// B is nil when the other end is not on record: a cable found plugged into a switch is worth
+	// writing down before anyone has followed it to the far end.
+	B *CableEnd `db:"-" json:"b,omitempty" doc:"The other end; left out when it is not on record."`
+}
+
+// EndNames is both ends of a cable in words, device and port apart by sep: "cn01 eth0 - sw01 7",
+// and "cn01 eth0 - ?" when the other end is not on record.
+func (c *CableInput) EndNames(sep string) string {
+	b := "?"
+	if c.B != nil {
+		b = c.B.DeviceName + sep + c.B.Port
+	}
+	return c.A.DeviceName + sep + c.A.Port + " - " + b
+}
+
+// EndDevices are the devices the cable's recorded ends are at.
+func (c *CableInput) EndDevices() []int64 {
+	if c.B == nil {
+		return []int64{c.A.DeviceID}
+	}
+	return []int64{c.A.DeviceID, c.B.DeviceID}
 }
 
 // CableEnd is one end of a cable: a port of a device.

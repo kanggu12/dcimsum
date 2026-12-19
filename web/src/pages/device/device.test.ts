@@ -37,6 +37,15 @@ describe("ports", () => {
       ["eth1", "Ethernet2", "Ethernet5", "cable"],
     ]);
   });
+  it("puts a cable between two ports of the device at both, and one with one end at its port", () => {
+    const open = { ...cable(2, end(7, "eth3", "n7"), end(7, "eth3", "n7")), b: undefined };
+    const list = ports(7, [cable(1, end(7, "eth0", "n7"), end(7, "eth1", "n7")), open], [], []);
+    expect(list.map((p) => [p.port, p.cable?.id, p.peer?.port])).toEqual([
+      ["eth0", 1, "eth1"],
+      ["eth1", 1, "eth0"],
+      ["eth3", 2, undefined],
+    ]);
+  });
 });
 
 describe("diff", () => {
