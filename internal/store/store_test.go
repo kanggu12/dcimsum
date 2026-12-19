@@ -308,6 +308,19 @@ func TestPlacement(t *testing.T) {
 	if r.UsedU != 6 || r.Devices != 6 {
 		t.Fatalf("used %d units by %d devices", r.UsedU, r.Devices)
 	}
+	// The rack says the worst of what is in it, whatever it is itself.
+	if r.WorstStatus != "active" {
+		t.Fatalf("the worst of active devices is %q", r.WorstStatus)
+	}
+	for _, status := range []string{"planned", "failed", "offline"} {
+		in := device("is-" + status)
+		in.RackID, in.Status = &rack, status
+		write(t, s, func(tx *sql.Tx) error { _, err := s.CreateDevice(ctx, tx, &in, false); return err })
+	}
+	all, err := s.ListRacks(ctx, s.Read(), 0)
+	if err != nil || len(all) != 1 || all[0].WorstStatus != "failed" {
+		t.Fatalf("racks with a failed device in one: %+v, %v", all, err)
+	}
 }
 
 func TestDeleteGuards(t *testing.T) {

@@ -220,7 +220,13 @@ type Rack struct {
 	// UsedU is how many units mounted devices take, counting a unit once on each face.
 	UsedU   int64 `db:"-" json:"used_u"`
 	Devices int64 `db:"-" json:"devices"`
+	// WorstStatus is the worst status of its devices, the rack's own left out.
+	WorstStatus string `db:"-" json:"worst_status" doc:"The worst status of the devices in it; empty for a rack without any."`
 }
+
+// WorstFirst is the statuses of a device or rack from the worst to the best: what is made of
+// several things shows the worst of theirs.
+var WorstFirst = []string{"failed", "decommissioning", "offline", "staged", "planned", "active"}
 
 // DeviceRoleInput is what a kind of device is for, in the words of those who run it.
 type DeviceRoleInput struct {

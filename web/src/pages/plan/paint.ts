@@ -18,6 +18,15 @@ type Status = (typeof worstFirst)[number];
 export const WARM = 27;
 export const HOT = 32;
 
+// rackState is the status a rack shows: the worst of its devices, or its own where that is
+// trouble and worse. A rack given up as failed was painted active while one device in it was, and
+// the legend counted it so, while the room's card showed it in red.
+export function rackState(own: string, worst: string | null | undefined): Status {
+  const rank = (s: string) => worstFirst.indexOf(s as Status);
+  if (!worst) return own as Status;
+  return rank(own) <= rank("offline") && rank(own) < rank(worst) ? (own as Status) : (worst as Status);
+}
+
 export type RackStats = {
   devices: S["Device"][];
   worst: Status | null;
@@ -101,7 +110,7 @@ export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, ro
     case "health": {
       const w = s?.worst ?? null;
       // An empty rack shows its own status: a planned rack is the dashed outline of a plan.
-      const st = w ?? rack.status;
+      const st = rackState(rack.status, w);
       return {
         ...(w === null && rack.status === "active" ? {} : healthLight[st]),
         dashed: st === "planned",
@@ -152,7 +161,7 @@ export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, ro
 
 // The lights of the statuses, trouble outlined. "Some off" is between on and off: a green gone
 // half grey.
-const healthLight: Record<string, { mark?: string; ring?: boolean }> = {
+export const healthLight: Record<string, { mark?: string; ring?: boolean }> = {
   failed: lit("--bad-dot", true),
   decommissioning: lit("--warn-dot", true),
   offline: lit("--off-dot", true),

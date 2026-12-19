@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 )
@@ -204,6 +205,10 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 	if err != nil {
 		return err
 	}
+	worst, err := worstStatuses(ctx, q, only, args...)
+	if err != nil {
+		return err
+	}
 	// Units in use: a full-depth device takes its units on both faces, a half-depth one on one
 	// face; a unit counts as used when either face has something in it.
 	used := map[int64]int64{}
@@ -232,8 +237,30 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 		racks[i].RoomName = rooms[racks[i].RoomID]
 		racks[i].Devices = counts[racks[i].ID]
 		racks[i].UsedU = used[racks[i].ID]
+		racks[i].WorstStatus = worst[racks[i].ID]
 	}
 	return nil
+}
+
+// worstStatuses is the worst status of the devices of each rack that has any.
+func worstStatuses(ctx context.Context, q querier, only string, args ...any) (map[int64]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT rack_id, status FROM devices WHERE rack_id IS NOT NULL`+only, args...)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]string{}
+	for rows.Next() {
+		var rack int64
+		var status string
+		if err := rows.Scan(&rack, &status); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if was, ok := out[rack]; !ok || slices.Index(model.WorstFirst, status) < slices.Index(model.WorstFirst, was) {
+			out[rack] = status
+		}
+	}
+	return out, closeRows(rows)
 }
 
 // ListRacks lists racks, of one room when roomID is not 0, by name.

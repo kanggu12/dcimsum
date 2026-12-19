@@ -4457,6 +4457,10 @@
             "minimum": 100,
             "type": "integer"
           },
+          "worst_status": {
+            "description": "The worst status of the devices in it; empty for a rack without any.",
+            "type": "string"
+          },
           "x_mm": {
             "format": "int64",
             "maximum": 2000000,
@@ -4474,6 +4478,7 @@
           "room_name",
           "used_u",
           "devices",
+          "worst_status",
           "id",
           "version",
           "created_at",

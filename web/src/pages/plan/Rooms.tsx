@@ -14,6 +14,7 @@ import { useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
 import { footprint, gridLines } from "../../lib/floor";
 import { RoomForm, SiteForm, metres } from "./forms";
+import { healthLight, rackState } from "./paint";
 import { useNavigateHere } from "../../components/Leave";
 
 export function Rooms({ me }: { me: S["Me"] }) {
@@ -231,7 +232,8 @@ function RoomCard({ room, racks, objects, floor, onEdit }: { room: S["Room"]; ra
 
 // Floor draws a room small: the paper with its tiles, what stands on it (walls and columns solid,
 // units such as cooling and UPS as light boxes, doors and zones as outlines) and the racks as the
-// graphite cabinets they are everywhere else, a planned one dashed, one in trouble in its colour.
+// graphite cabinets they are everywhere else, a planned one dashed, one in trouble (itself or a
+// device in it, as on the plan) in its colour.
 // It is a picture, not a control.
 export function Floor({
   room,
@@ -288,8 +290,9 @@ export function Floor({
         })}
       {racks.map((r) => {
         const b = footprint({ x: r.x_mm, y: r.y_mm, rotation: r.rotation ?? 0 }, { w: r.width_mm, d: r.depth_mm });
-        const planned = r.status === "planned";
-        const light = r.status === "failed" ? "var(--bad-dot)" : r.status === "decommissioning" ? "var(--warn-dot)" : null;
+        const state = rackState(r.status, r.worst_status);
+        const planned = state === "planned";
+        const light = healthLight[state]?.ring ? healthLight[state].mark : null;
         return (
           <rect
             key={r.id}
