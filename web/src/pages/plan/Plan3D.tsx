@@ -131,6 +131,7 @@ export function Plan3D({
   onPick,
   onHover,
   onOpen,
+  onMenu,
 }: {
   room: S["Room"];
   items: Item[];
@@ -153,6 +154,8 @@ export function Plan3D({
   onHover: (key: string | null) => void;
   // onOpen is a second press on the same thing.
   onOpen: (key: string) => void;
+  // onMenu is a press of the right button that moved nothing, at a point of the window.
+  onMenu: (x: number, y: number, key: string | null) => void;
 }) {
   const { t } = useT();
   const frame = useRef<HTMLDivElement>(null);
@@ -643,6 +646,7 @@ export function Plan3D({
     if (!g || g.id !== e.pointerId) return;
     // A click: the rack it was on, or nothing.
     if (g.moved) return;
+    if (e.button === 2) return onMenu(e.clientX, e.clientY, g.key);
     const was = twice.current;
     const again = was.key && e.timeStamp - was.t < 500 && Math.hypot(e.clientX - was.x, e.clientY - was.y) < 6;
     twice.current = { key: again ? null : g.key, t: e.timeStamp, x: e.clientX, y: e.clientY };

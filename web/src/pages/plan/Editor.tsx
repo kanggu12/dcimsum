@@ -9,7 +9,27 @@
 // and redo, until Save sends it in one request (POST /rooms/{id}/layout): all is saved or none,
 // each change checked against the version it was made from.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, Copy, Maximize, Minus, Plus, Redo2, RotateCw, Settings2, SlidersHorizontal, Trash2, Undo2 } from "lucide-react";
+import {
+  ChevronLeft,
+  ClipboardPaste,
+  Copy,
+  CopyPlus,
+  Lock,
+  LockOpen,
+  Maximize,
+  Minus,
+  PencilRuler,
+  Plus,
+  Redo2,
+  RotateCw,
+  Scissors,
+  Server as ServerIcon,
+  Settings2,
+  SlidersHorizontal,
+  SquareDashedMousePointer,
+  Trash2,
+  Undo2,
+} from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link, useNavigate, useSearchParams } from "react-router";
@@ -78,9 +98,12 @@ import { keep, recall } from "../../lib/keep";
 import { keyOf } from "../../lib/keys";
 import { Plan3D, camHome, type Cam } from "./Plan3D";
 import { Drawing, Minimap, nameOf, notesShown } from "./Drawing";
+import { DeviceForm } from "../../components/DeviceForm";
+import { fitRack } from "../../lib/rackfit";
 import { RackForm, RoomForm } from "./forms";
 import { About, HoverCard } from "./HoverCard";
 import { Marks } from "./Marks";
+import { PlanMenu, type MenuItem } from "./Menu";
 import { COLD, FULL, GAUGE, HOTTEST, legend, look as lookOf, paints, rackStats, scaleOf, type Paint } from "./paint";
 import { HIDDEN, hiddenNow, layerOf, layerOfTool, type Layer } from "./layers";
 import { LayerSwitch } from "./Layers";
@@ -205,8 +228,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const changeView = (m: "2d" | "3d") => (editing ? setEditView(m) : setMode(m));
   const in3d = shownView === "3d";
   const [conflicts, setConflicts] = useState<Conflict[] | null>(null);
-  // The open form: a stored rack's, one drawn and not saved yet, or the room's.
-  const [form, setForm] = useState<{ kind: "rack"; rack: S["Rack"] } | { kind: "draft"; key: string; rack: S["RackInput"] } | { kind: "room" } | null>(null);
+  // The open form: a stored rack's, one drawn and not saved yet, a new device's for a rack, or
+  // the room's.
+  const [form, setForm] = useState<{ kind: "rack"; rack: S["Rack"] } | { kind: "draft"; key: string; rack: S["RackInput"] } | { kind: "device"; rack: S["Rack"] } | { kind: "room" } | null>(null);
   const [leavingEdit, setLeavingEdit] = useState(false);
   // The sites, for the room's form only.
   const sitesQ = useQuery({ queryKey: ["sites"], queryFn: () => call(api.GET("/sites")), enabled: form?.kind === "room" });
@@ -1055,6 +1079,41 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     if (row) setSelected(new Set(items.filter((i) => i.rack && rowOf(i.rack) === row).map((i) => i.key)));
   };
 
+  // The menu of a press with the right button, or of the menu key: where it was asked for in the
+  // window, and on the floor for what is put down there. What was pressed is picked, unless it is
+  // one of those picked already, which the menu is then of.
+  const [menu, setMenu] = useState<{ x: number; y: number; floor: Point | null } | null>(null);
+  const openMenu = (x: number, y: number, key: string | null) => {
+    if (drawing) take("select");
+    else letGo();
+    pointers.current.clear();
+    if (!key) setSelected(new Set());
+    else if (!selected.has(key)) setSelected(new Set([key]));
+    const r = area.current!.getBoundingClientRect();
+    setMenu({ x, y, floor: in3d || !view ? null : toFloor(view, x - r.left, y - r.top) });
+  };
+  const onContextMenu = (e: React.MouseEvent<SVGSVGElement>) => {
+    e.preventDefault();
+    if (!view || saving) return;
+    const p = local(e);
+    openMenu(e.clientX, e.clientY, keyAt(e.target) ?? zoneAt(toFloor(view, p.x, p.y))?.key ?? null);
+  };
+  // By the keyboard it is of what is picked, at the middle of it.
+  const menuByKey = () => {
+    const r = area.current!.getBoundingClientRect();
+    const b = bounds(picked.map(boxOf));
+    const at = b && view && !in3d ? { x: view.tx + (b.x + b.w / 2) * view.s, y: view.ty + (b.y + b.d / 2) * view.s } : { x: size.w / 2, y: size.h / 2 };
+    openMenu(r.left + clamp(at.x, 12, size.w - 12), r.top + clamp(at.y, 12, size.h - 12), picked[0]?.key ?? null);
+  };
+  // pasteAt puts down what was copied, about a point of the floor.
+  const pasteAt = (at: Point | null) => {
+    take("select");
+    layDown(clip, at);
+  };
+  const copyPicked = () => {
+    clip = picked.map(asAdded);
+  };
+
   // The wheel zooms about the pointer; it is a native listener, as React's is passive.
   useEffect(() => {
     const el = svg.current;
@@ -1232,6 +1291,10 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     }
     return { ...to, ...(to.name !== undefined ? renamed(i, to.name) : {}) };
   };
+  const pickAll = () => {
+    take("select");
+    setSelected(new Set(shown.filter((i) => !isLocked(i)).map((i) => i.key)));
+  };
   const acts: Acts = {
     set: (key, to) => {
       const i = byKey.get(key);
@@ -1331,6 +1394,10 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         return;
       }
       if (!mod && k === "?") return setKeysOpen(true);
+      if (k === "contextmenu" || (e.shiftKey && k === "f10")) {
+        e.preventDefault();
+        return menuByKey();
+      }
       if (!mod && (k === "f" || k === "0")) return in3d ? setCam(() => camHome) : fitView();
       if (!mod && (k === "+" || k === "=")) return in3d ? zoom3d(1.25) : zoomBy(1.25);
       if (!mod && (k === "-" || k === "_")) return in3d ? zoom3d(0.8) : zoomBy(0.8);
@@ -1389,9 +1456,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       }
       if (mod && k === "a") {
         e.preventDefault();
-        take("select");
-        setSelected(new Set(shown.filter((i) => !isLocked(i)).map((i) => i.key)));
-        return;
+        return pickAll();
       }
       if (mod && k === "d") {
         e.preventDefault();
@@ -1401,17 +1466,16 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       // Words marked on the page are what copy means then.
       if (mod && (k === "c" || k === "x") && picked.length && !String(window.getSelection())) {
         e.preventDefault();
-        clip = picked.map(asAdded);
+        copyPicked();
         if (k === "x") removeSelection();
         return;
       }
       if (mod && k === "v" && clip.length) {
         e.preventDefault();
-        take("select");
         // Beside where they came from in their own room; in another, in the middle of what is seen.
         const m = middle();
         const here = clip.every((a) => (a.entity === "rack" ? a.rack : a.object).room_id === roomId);
-        return layDown(clip, here || !view ? null : toFloor(view, m.x, m.y));
+        return pasteAt(here || !view ? null : toFloor(view, m.x, m.y));
       }
       if (!mod && !in3d) {
         const to = tools.find((x) => x.key && x.key.toLowerCase() === k);
@@ -1519,9 +1583,40 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     </button>
   );
 
+  // What the menu offers: of a rack its page and a device for it, of anything what the toolbar and
+  // the panel do to it while editing, and of the bare floor what is done to the whole plan.
+  const menuItems = (): MenuItem[] => {
+    const one = picked.length === 1 && picked[0]!.rack && !isNew(picked[0]!) ? picked[0]!.rack : null;
+    const locked = picked.length > 0 && picked.every(isLocked);
+    const hand = editing && !in3d;
+    const paste: MenuItem = { label: t("plan.menu.paste"), icon: <ClipboardPaste size={14} />, keys: "Ctrl+V", off: !clip.length, onPick: () => pasteAt(menu?.floor ?? null) };
+    return [
+      one && { label: t("plan.rack.open"), icon: <ServerIcon size={14} />, keys: editing ? undefined : "Enter", onPick: () => nav(`/racks/${one.id}`) },
+      one && operator && { label: t("devices.add"), icon: <Plus size={14} />, onPick: () => setForm({ kind: "device", rack: one }) },
+      null,
+      ...(hand && picked.length
+        ? [
+            { label: t("plan.copy"), icon: <CopyPlus size={14} />, keys: "Ctrl+D", onPick: copySelection },
+            { label: t("plan.menu.copy"), icon: <Copy size={14} />, keys: "Ctrl+C", onPick: copyPicked },
+            { label: t("plan.menu.cut"), icon: <Scissors size={14} />, keys: "Ctrl+X", off: locked, onPick: () => (copyPicked(), removeSelection()) },
+            paste,
+            null,
+            { label: t("plan.turn"), icon: <RotateCw size={14} />, keys: "R", off: locked, onPick: turnSelection },
+            { label: t(locked ? "plan.unlock" : "plan.lock"), icon: locked ? <LockOpen size={14} /> : <Lock size={14} />, keys: "L", onPick: () => lock(!locked) },
+            null,
+            { label: t("action.delete"), icon: <Trash2 size={14} />, keys: "Del", danger: true, off: locked, onPick: removeSelection },
+          ]
+        : [
+            ...(hand ? [paste, { label: t("plan.menu.all"), icon: <SquareDashedMousePointer size={14} />, keys: "Ctrl+A", onPick: pickAll }, null] : []),
+            operator && !editing && { label: t("plan.edit"), icon: <PencilRuler size={14} />, keys: "E", onPick: startEditing },
+            { label: t("plan.fit"), icon: <Maximize size={14} />, keys: "F", onPick: () => (in3d ? setCam(() => camHome) : fitView()) },
+          ]),
+    ].filter((i) => i !== false);
+  };
+
   // The shortcuts' words for the mouse, and the mark between two ways of doing one thing.
   const OR = "\u0000or";
-  const mouse = new Set([t("plan.keys.click"), t("plan.keys.double"), t("plan.keys.drag"), t("plan.keys.wheel")]);
+  const mouse = new Set([t("plan.keys.right"), t("plan.keys.click"), t("plan.keys.double"), t("plan.keys.drag"), t("plan.keys.wheel")]);
   const group = (keys: string[]) =>
     keys.reduce<string[]>((out, k) => {
       const last = out[out.length - 1];
@@ -1555,6 +1650,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     [[t("plan.keys.drag")], t("plan.keys.box_or_move")],
     [["Shift"], t("plan.keys.more")],
     [[t("plan.keys.double")], t("plan.keys.row")],
+    [[t("plan.keys.right")], t("plan.keys.menu")],
     [["R"], t("plan.turn")],
     [["L"], t("plan.keys.lock")],
     [["Ctrl", "D"], t("plan.copy")],
@@ -1673,6 +1769,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               onPick={(key) => setSelected(key ? new Set([key]) : new Set())}
               onHover={(key) => (over3d.current = key)}
               onOpen={openRack}
+              onMenu={openMenu}
             />
           </div>
         )}
@@ -1708,7 +1805,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                 )
               }
               svgRef={svg}
-              handlers={{ onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave: () => !gesture.current && setPen(null), onDoubleClick }}
+              handlers={{ onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave: () => !gesture.current && setPen(null), onDoubleClick, onContextMenu }}
             />
           </div>
         )}
@@ -2052,6 +2149,14 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         />
       )}
       {form?.kind === "draft" && <RackForm me={me} draft={form.rack} onDraft={(r) => edit((h) => step(h, fill(h.now, form.key, r)))} onClose={() => setForm(null)} />}
+      {/* On the lowest unit that is free: the form says where it goes, and asks for another. */}
+      {form?.kind === "device" && (
+        <DeviceForm
+          initial={{ rack_id: form.rack.id, position_u: [...fitRack(form.rack.height_u, devices.filter((d) => d.rack_id === form.rack.id)).free.front].sort((a, b) => a - b)[0] ?? null, face: "front", height_u: 1 }}
+          onClose={() => setForm(null)}
+          onSaved={() => setForm(null)}
+        />
+      )}
       {form?.kind === "room" && room && sitesQ.data && (
         <RoomForm
           me={me}
@@ -2068,6 +2173,15 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             });
             nav("/plan");
           }}
+        />
+      )}
+
+      {menu && (
+        <PlanMenu
+          at={menu}
+          title={picked.length === 1 ? nameOf(picked[0]!, t) : picked.length ? t("plan.picked", { n: picked.length }) : (room?.name ?? "")}
+          items={menuItems()}
+          onClose={() => setMenu(null)}
         />
       )}
 
