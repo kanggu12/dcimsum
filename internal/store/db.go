@@ -18,6 +18,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver: SQLite in Go, no C compiler needed
@@ -43,6 +44,10 @@ type Store struct {
 	// writing is how many writes of this server hold the writer now: while one does, the
 	// database is taking writes.
 	writing atomic.Int32
+	// series are the ids of the graphs' series (metrics.Series), and newSeries says that a write
+	// since the last look may have added some.
+	series    sync.Map
+	newSeries atomic.Bool
 }
 
 // WALLimit is the size the WAL file goes back to once a checkpoint has copied it all.
@@ -139,6 +144,12 @@ func openDB(ctx context.Context, path string, migrate bool) (*Store, error) {
 	r.SetMaxOpenConns(max(4, runtime.NumCPU()))
 	r.SetMaxIdleConns(max(4, runtime.NumCPU()))
 	s.r = r
+	if migrate {
+		if err := s.keepSeries(ctx); err != nil {
+			s.Close()
+			return nil, err
+		}
+	}
 	return s, nil
 }
 
@@ -164,7 +175,14 @@ func (s *Store) Write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	if err := fn(tx); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if s.newSeries.Swap(false) {
+		// Not a failure of the write: they are looked up one by one until this works.
+		_ = s.keepSeries(ctx)
+	}
+	return nil
 }
 
 // Read is the pool for reads outside a write.

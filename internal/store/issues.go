@@ -1,0 +1,484 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/facts"
+	"github.com/kanggu12/dcimsum/internal/health"
+	"github.com/kanggu12/dcimsum/internal/metrics"
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// Faults of devices: found by the health package from what was last seen, opened when one is
+// first found and closed when it is gone. The closed ones stay, so that a device's history says
+// when its power supply failed and when it was put right.
+
+// limits reads where a reading becomes a fault from the settings.
+func limits(ctx context.Context, q querier) (health.Limits, error) {
+	l := health.DefaultLimits
+	rows, err := q.QueryContext(ctx, "SELECT key, value FROM settings WHERE key LIKE 'health.%'")
+	if err != nil {
+		return l, err
+	}
+	into := map[string]*float64{
+		"health.disk_warning_percent": &l.DiskWarning, "health.disk_critical_percent": &l.DiskCritical,
+		"health.memory_warning_percent": &l.MemoryWarning, "health.inlet_warning_c": &l.InletWarning, "health.inlet_critical_c": &l.InletCritical,
+		"health.gpu_warning_c": &l.GPUWarning, "health.gpu_critical_c": &l.GPUCritical,
+	}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			rows.Close()
+			return l, err
+		}
+		if p := into[k]; p != nil {
+			_ = json.Unmarshal([]byte(v), p)
+		}
+	}
+	return l, closeRows(rows)
+}
+
+// recheck works out again everything that follows from what is recorded and seen of a device:
+// where the two disagree, and what is wrong with it.
+func recheck(ctx context.Context, tx *sql.Tx, deviceID int64) error {
+	if err := RecomputeDrift(ctx, tx, deviceID); err != nil {
+		return err
+	}
+	return recomputeIssues(ctx, tx, deviceID)
+}
+
+// openIssue is a fault as it is stored.
+type openIssue struct {
+	id     int64
+	level  string
+	value  sql.NullFloat64
+	unit   string
+	detail string
+}
+
+// recomputeIssues finds a device's faults again, opens the new ones and closes those that are
+// gone.
+func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
+	in := health.Input{Facts: map[string]json.RawMessage{}, Open: map[string]bool{}}
+	var host, bmcAddr sql.NullString
+	var bmcProto string
+	err := tx.QueryRowContext(ctx, "SELECT status, collect_enabled, host_ip, bmc_address, bmc_protocol FROM devices WHERE id = ?", deviceID).
+		Scan(&in.Status, &in.Collected, &host, &bmcAddr, &bmcProto)
+	if err == sql.ErrNoRows {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if in.Limits, err = limits(ctx, tx); err != nil {
+		return err
+	}
+	args := []any{deviceID}
+	for _, k := range health.Facts {
+		args = append(args, k)
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT key, value FROM facts WHERE device_id = ? AND key IN ("+marks(len(health.Facts))+")", args...)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			rows.Close()
+			return err
+		}
+		in.Facts[k] = json.RawMessage(v)
+	}
+	if err := closeRows(rows); err != nil {
+		return err
+	}
+	// The last run by each way the device still has: the failure of a way that was taken away
+	// says nothing any more.
+	last := func(ssh bool) (*health.Run, error) {
+		var r health.Run
+		src := "source <> 'ssh'"
+		if ssh {
+			src = "source = 'ssh'"
+		}
+		err := tx.QueryRowContext(ctx, "SELECT outcome, error_class FROM runs WHERE device_id = ? AND "+src+" AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1", deviceID).Scan(&r.Outcome, &r.Class)
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return &r, err
+	}
+	if host.String != "" {
+		if in.SSH, err = last(true); err != nil {
+			return err
+		}
+	}
+	if bmcAddr.String != "" && bmcProto != "none" {
+		if in.BMC, err = last(false); err != nil {
+			return err
+		}
+	}
+	rows, err = tx.QueryContext(ctx, "SELECT port FROM cable_ends WHERE device_id = ?", deviceID)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			rows.Close()
+			return err
+		}
+		in.Wired = append(in.Wired, p)
+	}
+	if err := closeRows(rows); err != nil {
+		return err
+	}
+	open := map[string]openIssue{}
+	rows, err = tx.QueryContext(ctx, "SELECT id, code, subject, level, value, unit, detail FROM issues WHERE device_id = ? AND closed_at IS NULL", deviceID)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var o openIssue
+		var i health.Issue
+		if err := rows.Scan(&o.id, &i.Code, &i.Subject, &o.level, &o.value, &o.unit, &o.detail); err != nil {
+			rows.Close()
+			return err
+		}
+		open[i.Key()] = o
+		in.Open[i.Key()] = true
+	}
+	if err := closeRows(rows); err != nil {
+		return err
+	}
+	now := model.Now()
+	for _, i := range health.Check(in) {
+		o, was := open[i.Key()]
+		delete(open, i.Key())
+		if was {
+			same := o.level == i.Level && o.unit == i.Unit && o.detail == i.Detail && o.value.Valid == (i.Value != nil) && (i.Value == nil || o.value.Float64 == *i.Value)
+			if same {
+				continue
+			}
+			// A fault that got worse is news again, also to someone who had said they knew.
+			worse := ""
+			if o.level == health.Warning && i.Level == health.Critical {
+				worse = ", acked_at = NULL, acked_by = '', ack_note = ''"
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE issues SET level = ?, value = ?, unit = ?, detail = ?"+worse+" WHERE id = ?", i.Level, i.Value, i.Unit, i.Detail, o.id); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO issues (device_id, code, subject, level, value, unit, detail, opened_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+			deviceID, i.Code, i.Subject, i.Level, i.Value, i.Unit, i.Detail, now); err != nil {
+			return err
+		}
+	}
+	for _, o := range open {
+		if _, err := tx.ExecContext(ctx, "UPDATE issues SET closed_at = ? WHERE id = ?", now, o.id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// IssueFilter selects faults.
+type IssueFilter struct {
+	DeviceID int64
+	RoomID   int64
+	RackID   int64
+	Level    string
+	Code     string
+	// State is open (the default), closed or all. Acked, when set, keeps only those someone said
+	// they know of, or only the others.
+	State string
+	Acked *bool
+	Q     string
+	Limit int
+	// Before pages by "older than this one", for the closed ones.
+	Offset int
+}
+
+func (f IssueFilter) where() (string, []any) {
+	var conds []string
+	var args []any
+	add := func(c string, a ...any) { conds, args = append(conds, c), append(args, a...) }
+	switch f.State {
+	case "closed":
+		add("i.closed_at IS NOT NULL")
+	case "all":
+	default:
+		add("i.closed_at IS NULL")
+	}
+	if f.DeviceID != 0 {
+		add("i.device_id = ?", f.DeviceID)
+	}
+	if f.RoomID != 0 {
+		add("r.room_id = ?", f.RoomID)
+	}
+	if f.RackID != 0 {
+		add("d.rack_id = ?", f.RackID)
+	}
+	if f.Level != "" {
+		add("i.level = ?", f.Level)
+	}
+	if f.Code != "" {
+		add("i.code = ?", f.Code)
+	}
+	if f.Acked != nil {
+		if *f.Acked {
+			add("i.acked_at IS NOT NULL")
+		} else {
+			add("i.acked_at IS NULL")
+		}
+	}
+	if q := strings.TrimSpace(f.Q); q != "" {
+		like := "%" + likeEscape(q) + "%"
+		add(`(d.name LIKE ? ESCAPE '\' OR i.subject LIKE ? ESCAPE '\' OR i.detail LIKE ? ESCAPE '\')`, like, like, like)
+	}
+	if len(conds) == 0 {
+		return "", nil
+	}
+	return " WHERE " + strings.Join(conds, " AND "), args
+}
+
+// ListIssues lists faults, the open critical ones first and the newest first among the same, with
+// how many there are before the page is cut.
+func (s *Store) ListIssues(ctx context.Context, q querier, f IssueFilter) ([]model.Issue, int64, error) {
+	where, args := f.where()
+	from := " FROM issues i JOIN devices d ON d.id = i.device_id LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN rooms m ON m.id = r.room_id"
+	var total int64
+	if err := q.QueryRowContext(ctx, "SELECT count(*)"+from+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	query := `SELECT i.id, i.device_id, d.name, ifnull(r.name, ''), d.rack_id, ifnull(m.name, ''), i.code, i.subject, i.level, i.value, i.unit, i.detail,
+		i.opened_at, i.closed_at, i.acked_at, i.acked_by, i.ack_note` + from + where +
+		" ORDER BY i.closed_at IS NOT NULL, i.acked_at IS NOT NULL, i.level = 'warning', i.opened_at DESC, i.id DESC"
+	if f.Limit > 0 {
+		query += " LIMIT " + itoa(f.Limit) + " OFFSET " + itoa(max(f.Offset, 0))
+	}
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := []model.Issue{}
+	for rows.Next() {
+		var i model.Issue
+		if err := rows.Scan(&i.ID, &i.DeviceID, &i.DeviceName, &i.RackName, &i.RackID, &i.RoomName, &i.Code, &i.Subject, &i.Level, &i.Value, &i.Unit, &i.Detail,
+			&i.OpenedAt, &i.ClosedAt, &i.AckedAt, &i.AckedBy, &i.AckNote); err != nil {
+			rows.Close()
+			return nil, 0, err
+		}
+		out = append(out, i)
+	}
+	return out, total, closeRows(rows)
+}
+
+// AckIssue notes that someone knows of an open fault, or with ack false takes that back. The
+// device then no longer counts as unwell for it.
+func (s *Store) AckIssue(ctx context.Context, tx *sql.Tx, id int64, ack bool, by, note string) error {
+	var at any
+	if ack {
+		at = model.Now()
+	} else {
+		by, note = "", ""
+	}
+	res, err := tx.ExecContext(ctx, "UPDATE issues SET acked_at = ?, acked_by = ?, ack_note = ? WHERE id = ? AND closed_at IS NULL", at, by, note, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// GetIssue is one fault.
+func (s *Store) GetIssue(ctx context.Context, q querier, id int64) (*model.Issue, error) {
+	var dev int64
+	err := q.QueryRowContext(ctx, "SELECT device_id FROM issues WHERE id = ?", id).Scan(&dev)
+	if err == sql.ErrNoRows {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	all, _, err := s.ListIssues(ctx, q, IssueFilter{DeviceID: dev, State: "all"})
+	if err != nil {
+		return nil, err
+	}
+	for i := range all {
+		if all[i].ID == id {
+			return &all[i], nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+// unwell is the SQL for the ids of devices with an open fault of a level that nobody has said
+// they know of.
+func unwell(level string) string {
+	return "SELECT device_id FROM issues WHERE closed_at IS NULL AND acked_at IS NULL AND level = '" + level + "'"
+}
+
+// staleAfter is how old the newest reading of a device may be before nothing is known of how it
+// is now: a device that is no longer collected was well the last time anyone looked, and that is
+// all there is to say.
+const staleAfter = 24 * hourMS
+
+// failing is the SQL for the ids of devices that collection could not read the last time. By the
+// open faults, and not by the last run of each source: a device that answers over IPMI again
+// after a failure recorded under Redfish stayed on the list for ever.
+const failing = "SELECT DISTINCT device_id FROM issues WHERE closed_at IS NULL AND code IN ('ssh', 'bmc')"
+
+// known is the SQL for the ids of devices something was read of since a time.
+const known = "SELECT device_id FROM device_now WHERE max(ifnull(ssh_seen_at, 0), ifnull(bmc_seen_at, 0)) >= ?"
+
+// powerKnown is the SQL for the ids of devices whose BMC answered the last time it was asked,
+// and not too long ago. What an older answer said of the power is not what it is now.
+const powerKnown = "SELECT device_id FROM device_now WHERE bmc_ok = 1 AND bmc_seen_at >= ?"
+
+// seenSince is the time for known and powerKnown.
+func seenSince() model.Millis { return model.Now() - staleAfter }
+
+// noteSeen keeps when a way last read a device, and the numbers the lists show; the readings go
+// to the graphs.
+func (s *Store) noteSeen(ctx context.Context, tx *sql.Tx, deviceID int64, runSource string, ok bool, obs *Observation, now model.Millis) error {
+	source := facts.SourceOf(runSource)
+	// source is one of two words, not input.
+	if _, err := tx.ExecContext(ctx, "INSERT INTO device_now (device_id, "+source+"_ok) VALUES (?, ?) ON CONFLICT (device_id) DO UPDATE SET "+source+"_ok = excluded."+source+"_ok", deviceID, ok); err != nil {
+		return err
+	}
+	if !ok {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE device_now SET "+source+"_seen_at = ? WHERE device_id = ?", now, deviceID); err != nil {
+		return err
+	}
+	list := metrics.From(obs.Facts)
+	if err := s.AddSamples(ctx, tx, deviceID, source, now, list); err != nil {
+		return err
+	}
+	if source != "ssh" {
+		var watts, inlet *float64
+		for _, r := range list {
+			v := r.Value
+			switch r.Metric {
+			case "power.draw":
+				watts = &v
+			case "temp.inlet":
+				inlet = &v
+			}
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE device_now SET power_watts = ifnull(?, power_watts), inlet_temp = ifnull(?, inlet_temp) WHERE device_id = ?", watts, inlet, deviceID)
+		return err
+	}
+	// One number for what there may be several of: the fullest disk, the hottest GPU, and the
+	// GPUs' work averaged.
+	var n model.Reading
+	var gpus, gpuBusy, gpuMem float64
+	top := func(p **float64, v float64) bool {
+		if *p == nil || v > **p {
+			*p = &v
+			return true
+		}
+		return false
+	}
+	for _, r := range list {
+		v := r.Value
+		switch r.Metric {
+		case "cpu.busy":
+			n.CPUBusy = &v
+		case "load.1m":
+			n.Load = &v
+		case "memory.used":
+			n.MemoryUsed = &v
+		case "filesystem.used":
+			if top(&n.DiskUsed, v) {
+				n.DiskMount = r.Label
+			}
+		case "temp.cpu":
+			n.CPUTemp = &v
+		case "gpu.busy":
+			gpus++
+			gpuBusy += v
+		case "gpu.memory":
+			gpuMem += v
+		case "gpu.temp":
+			top(&n.GPUTemp, v)
+		}
+	}
+	if gpus > 0 {
+		gpuBusy, gpuMem = gpuBusy/gpus, gpuMem/gpus
+		n.GPUBusy, n.GPUMemory = &gpuBusy, &gpuMem
+	}
+	// A number the run could not read keeps its last value: a run cut short says nothing of it.
+	_, err := tx.ExecContext(ctx, `UPDATE device_now SET cpu_busy = ifnull(?, cpu_busy), load_1m = ifnull(?, load_1m), memory_used = ifnull(?, memory_used),
+		disk_mount = CASE WHEN ? IS NULL THEN disk_mount ELSE ? END, disk_used = ifnull(?, disk_used), cpu_temp = ifnull(?, cpu_temp),
+		gpu_busy = ifnull(?, gpu_busy), gpu_memory = ifnull(?, gpu_memory), gpu_temp = ifnull(?, gpu_temp) WHERE device_id = ?`,
+		n.CPUBusy, n.Load, n.MemoryUsed, n.DiskUsed, n.DiskMount, n.DiskUsed, n.CPUTemp, n.GPUBusy, n.GPUMemory, n.GPUTemp, deviceID)
+	return err
+}
+
+// fillNow adds how each device is doing: the numbers the lists show, its faults, and the state
+// they make. pos is where each device is in devs, and in and ids the devices as SQL.
+func fillNow(ctx context.Context, q querier, devs []model.Device, pos map[int64]int, in string, ids []any) error {
+	for i := range devs {
+		devs[i].Issues = []model.DeviceIssue{}
+	}
+	rows, err := q.QueryContext(ctx, `SELECT device_id, ssh_seen_at, bmc_seen_at, bmc_ok, cpu_busy, load_1m, memory_used, disk_used, disk_mount, cpu_temp, gpu_busy, gpu_memory, gpu_temp
+		FROM device_now WHERE device_id IN `+in, ids...)
+	if err != nil {
+		return err
+	}
+	seen := map[int64]model.Millis{}
+	fresh := model.Now() - staleAfter
+	for rows.Next() {
+		var id int64
+		var n model.Reading
+		var bmcOK bool
+		if err := rows.Scan(&id, &n.SSHSeenAt, &n.BMCSeenAt, &bmcOK, &n.CPUBusy, &n.Load, &n.MemoryUsed, &n.DiskUsed, &n.DiskMount, &n.CPUTemp, &n.GPUBusy, &n.GPUMemory, &n.GPUTemp); err != nil {
+			rows.Close()
+			return err
+		}
+		g := &devs[pos[id]].Observed
+		g.Reading = n
+		for _, at := range []*model.Millis{n.SSHSeenAt, n.BMCSeenAt} {
+			if at != nil {
+				seen[id] = max(seen[id], *at)
+			}
+		}
+		g.PowerStale = g.PowerState != "" && (!bmcOK || n.BMCSeenAt == nil || *n.BMCSeenAt < fresh)
+	}
+	if err := closeRows(rows); err != nil {
+		return err
+	}
+	rows, err = q.QueryContext(ctx, `SELECT id, device_id, code, subject, level, value, unit, detail, opened_at, acked_at IS NOT NULL FROM issues
+		WHERE closed_at IS NULL AND device_id IN `+in+` ORDER BY acked_at IS NOT NULL, level = 'warning', id`, ids...)
+	if err != nil {
+		return err
+	}
+	levels := map[int64][]string{}
+	for rows.Next() {
+		var i model.DeviceIssue
+		var dev int64
+		if err := rows.Scan(&i.ID, &dev, &i.Code, &i.Subject, &i.Level, &i.Value, &i.Unit, &i.Detail, &i.OpenedAt, &i.Acked); err != nil {
+			rows.Close()
+			return err
+		}
+		d := &devs[pos[dev]]
+		d.Issues = append(d.Issues, i)
+		if !i.Acked {
+			levels[dev] = append(levels[dev], i.Level)
+		}
+	}
+	if err := closeRows(rows); err != nil {
+		return err
+	}
+	for i := range devs {
+		devs[i].Health = health.Worst(levels[devs[i].ID], seen[devs[i].ID] >= fresh)
+	}
+	return nil
+}

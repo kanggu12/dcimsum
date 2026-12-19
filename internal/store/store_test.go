@@ -79,6 +79,11 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"settings":           "key and JSON value only",
 		"example_items":      "kind and id only, read by ExampleItems",
 		"auth_strikes":       "counts only, read by AuthPaused",
+		"device_now":         "read by fillNow, written by noteSeen",
+		"issues":             "read by ListIssues and fillNow, written by recomputeIssues",
+		"sample_series":      "read by seriesNames, written by seriesIDs",
+		"samples":            "packed readings, read by DeviceGraph",
+		"sample_hours":       "packed readings, read by DeviceGraph and GetPlaceGraph",
 	}
 	// Fields worked out when a row is read, each listed with the readers that work it out: a plain
 	// selectFrom of the type would ask for a column that is not there.
@@ -437,7 +442,7 @@ func TestObservationHistoryAndDrift(t *testing.T) {
 	run := func(facts map[string]any, missing map[string]string, partial bool) {
 		t.Helper()
 		write(t, s, func(tx *sql.Tx) error {
-			id, err := s.StartRun(ctx, tx, dev, "ssh", nil)
+			id, err := s.StartRun(ctx, tx, dev, "ssh", "full", nil)
 			if err != nil {
 				return err
 			}
@@ -464,7 +469,7 @@ func TestObservationHistoryAndDrift(t *testing.T) {
 	if !slices.Equal(keys, []string{"os.hostname", "system.serial"}) {
 		t.Errorf("facts after the second run: %v", keys)
 	}
-	changes, _ := s.ListFactChanges(ctx, s.Read(), dev, 0, 0)
+	changes, _ := s.ListFactChanges(ctx, s.Read(), dev, "", 0, 0)
 	// First run: 4 new facts. Second: serial changed, disks and bad gone. The unchanged
 	// hostname is not history.
 	if len(changes) != 7 {
@@ -639,7 +644,7 @@ func TestVolatileFactsKeepNoHistory(t *testing.T) {
 	run := func(watts float64, temp float64, status string) {
 		t.Helper()
 		write(t, s, func(tx *sql.Tx) error {
-			id, err := s.StartRun(ctx, tx, dev, "redfish", nil)
+			id, err := s.StartRun(ctx, tx, dev, "redfish", "full", nil)
 			if err != nil {
 				return err
 			}
@@ -653,7 +658,7 @@ func TestVolatileFactsKeepNoHistory(t *testing.T) {
 	run(310, 22.5, "ok")
 	run(355, 23, "ok")
 	run(298, 24.5, "ok")
-	changes, _ := s.ListFactChanges(ctx, s.Read(), dev, 0, 0)
+	changes, _ := s.ListFactChanges(ctx, s.Read(), dev, "", 0, 0)
 	if len(changes) != 2 {
 		t.Fatalf("%d changes after three readings, want the first two only", len(changes))
 	}
@@ -664,7 +669,7 @@ func TestVolatileFactsKeepNoHistory(t *testing.T) {
 		}
 	}
 	run(300, 47, "critical")
-	changes, _ = s.ListFactChanges(ctx, s.Read(), dev, 0, 0)
+	changes, _ = s.ListFactChanges(ctx, s.Read(), dev, "", 0, 0)
 	if len(changes) != 3 || changes[0].Key != "bmc.sensors" {
 		t.Fatalf("a sensor going critical is history: %d changes", len(changes))
 	}
@@ -677,16 +682,21 @@ func TestPruneKeepsTheLastRuns(t *testing.T) {
 	ctx := context.Background()
 	var a, b int64
 	write(t, s, func(tx *sql.Tx) (err error) {
-		if a, err = s.CreateDevice(ctx, tx, ptr(device("a")), false); err != nil {
+		both := func(name string) *model.DeviceInput {
+			in := device(name)
+			bothWays(&in, name)
+			return &in
+		}
+		if a, err = s.CreateDevice(ctx, tx, both("a"), false); err != nil {
 			return err
 		}
-		b, err = s.CreateDevice(ctx, tx, ptr(device("b")), false)
+		b, err = s.CreateDevice(ctx, tx, both("b"), false)
 		return err
 	})
 	run := func(dev int64, source, outcome string) {
 		t.Helper()
 		write(t, s, func(tx *sql.Tx) error {
-			id, err := s.StartRun(ctx, tx, dev, source, nil)
+			id, err := s.StartRun(ctx, tx, dev, source, "full", nil)
 			if err != nil {
 				return err
 			}
@@ -707,7 +717,7 @@ func TestPruneKeepsTheLastRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Every run is older than the cut-off.
-	write(t, s, func(tx *sql.Tx) error { return s.Prune(ctx, tx, 0, model.Now()+3600_000, 0) })
+	write(t, s, func(tx *sql.Tx) error { return s.Prune(ctx, tx, 0, model.Now()+3600_000, 0, 0) })
 	after, err := s.GetOverview(ctx, s.Read())
 	if err != nil {
 		t.Fatal(err)
@@ -719,7 +729,7 @@ func TestPruneKeepsTheLastRuns(t *testing.T) {
 	if d.Observed.LastSSH != "ok" || d.Observed.LastBMC != "failed" {
 		t.Fatalf("%+v", d.Observed)
 	}
-	runs, err := s.ListRuns(ctx, s.Read(), a, 0)
+	runs, err := s.ListRuns(ctx, s.Read(), RunFilter{DeviceID: a})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -730,7 +740,7 @@ func TestPruneKeepsTheLastRuns(t *testing.T) {
 	if !slices.Equal(kept, []string{"ipmi failed", "redfish ok", "ssh ok"}) {
 		t.Fatalf("runs of a: %v", kept)
 	}
-	if runs, _ := s.ListRuns(ctx, s.Read(), b, 0); len(runs) != 1 {
+	if runs, _ := s.ListRuns(ctx, s.Read(), RunFilter{DeviceID: b}); len(runs) != 1 {
 		t.Fatalf("runs of b: %d", len(runs))
 	}
 }

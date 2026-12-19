@@ -75,7 +75,7 @@ var vendors = map[uint32]string{
 }
 
 // Result turns the snapshot into facts.
-func (s *Snapshot) Result(scope collect.BMCScope) *collect.Result {
+func (s *Snapshot) Result(scope collect.Scope) *collect.Result {
 	res := bmc.NewResult()
 	res.Partial = s.Partial
 	for k, v := range s.Missing {

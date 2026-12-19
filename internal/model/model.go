@@ -297,6 +297,10 @@ type Device struct {
 	BMCAccessPathName string `db:"-" json:"bmc_access_path_name"`
 	Observed          Glance `db:"-" json:"observed"`
 	DriftCount        int64  `db:"-" json:"drift_count"`
+	// Health is the worst of Issues nobody has said they know of: critical, warning, ok when
+	// there are none, or unknown when nothing was read of the device in the last day.
+	Health string        `db:"-" json:"health" enum:"ok,warning,critical,unknown"`
+	Issues []DeviceIssue `db:"-" json:"issues" nullable:"false"`
 }
 
 // Glance is what collection saw of a device, the few values a list shows.
@@ -311,6 +315,10 @@ type Glance struct {
 	PowerState   string   `json:"power_state" doc:"on, off or empty when no BMC has said."`
 	PowerWatts   *float64 `json:"power_watts"`
 	InletC       *float64 `json:"inlet_c"`
+	// PowerStale says that the BMC no longer answers: the power state, the watts and the
+	// temperature are what it said last, not what they are.
+	PowerStale bool `json:"power_stale"`
+	Reading
 	// LastSSH and LastBMC are the outcome of the last run of each: ok, partial, failed or empty.
 	LastSSH      string  `json:"last_ssh"`
 	LastSSHAt    *Millis `json:"last_ssh_at"`
@@ -318,6 +326,64 @@ type Glance struct {
 	LastBMC      string  `json:"last_bmc"`
 	LastBMCAt    *Millis `json:"last_bmc_at"`
 	LastBMCError string  `json:"last_bmc_error"`
+	// The same for the last full run of each: between them the runs read only how the device is
+	// doing. The schedule goes by these, and so does nothing else.
+	LastSSHFull      string  `json:"-"`
+	LastSSHFullAt    *Millis `json:"last_ssh_full_at" doc:"When everything was last read over SSH, not only how the device is doing."`
+	LastSSHFullError string  `json:"-"`
+	LastBMCFull      string  `json:"-"`
+	LastBMCFullAt    *Millis `json:"last_bmc_full_at" doc:"When everything was last read from the BMC."`
+	LastBMCFullError string  `json:"-"`
+}
+
+// Reading is how a device is doing, in the few numbers a list can show: each in percent, but the
+// load and the temperatures. A nil was never read.
+type Reading struct {
+	SSHSeenAt  *Millis  `json:"ssh_seen_at" doc:"When the operating system was last read."`
+	BMCSeenAt  *Millis  `json:"bmc_seen_at" doc:"When the BMC was last read."`
+	CPUBusy    *float64 `json:"cpu_busy"`
+	Load       *float64 `json:"load_1m"`
+	MemoryUsed *float64 `json:"memory_used"`
+	DiskUsed   *float64 `json:"disk_used" doc:"The fullest filesystem, and disk_mount which one it is."`
+	DiskMount  string   `json:"disk_mount"`
+	CPUTemp    *float64 `json:"cpu_temp"`
+	GPUBusy    *float64 `json:"gpu_busy" doc:"Averaged over the GPUs, as is gpu_memory."`
+	GPUMemory  *float64 `json:"gpu_memory"`
+	GPUTemp    *float64 `json:"gpu_temp" doc:"The hottest GPU."`
+}
+
+// DeviceIssue is an open fault of a device, as the device carries it.
+type DeviceIssue struct {
+	ID       int64    `json:"id"`
+	Code     string   `json:"code"`
+	Subject  string   `json:"subject"`
+	Level    string   `json:"level" enum:"warning,critical"`
+	Value    *float64 `json:"value"`
+	Unit     string   `json:"unit"`
+	Detail   string   `json:"detail"`
+	OpenedAt Millis   `json:"opened_at"`
+	Acked    bool     `json:"acked" doc:"Someone said they know of it: it no longer counts."`
+}
+
+// Issue is a fault of a device with where the device is, open or over.
+type Issue struct {
+	ID         int64    `json:"id"`
+	DeviceID   int64    `json:"device_id"`
+	DeviceName string   `json:"device_name"`
+	RackID     *int64   `json:"rack_id"`
+	RackName   string   `json:"rack_name"`
+	RoomName   string   `json:"room_name"`
+	Code       string   `json:"code"`
+	Subject    string   `json:"subject"`
+	Level      string   `json:"level" enum:"warning,critical"`
+	Value      *float64 `json:"value"`
+	Unit       string   `json:"unit"`
+	Detail     string   `json:"detail"`
+	OpenedAt   Millis   `json:"opened_at"`
+	ClosedAt   *Millis  `json:"closed_at"`
+	AckedAt    *Millis  `json:"acked_at"`
+	AckedBy    string   `json:"acked_by"`
+	AckNote    string   `json:"ack_note"`
 }
 
 // AccessPathInput is a list of hosts to go through, in order, to reach devices that this server
@@ -512,6 +578,7 @@ type Run struct {
 	ID          int64   `db:"id" json:"id"`
 	DeviceID    int64   `db:"device_id" json:"device_id"`
 	Source      string  `db:"source" json:"source" enum:"ssh,redfish,ipmi"`
+	Scope       string  `db:"scope" json:"scope" enum:"full,status" doc:"full read everything; status only how the device is doing."`
 	JobID       *int64  `db:"job_id" json:"job_id"`
 	StartedAt   Millis  `db:"started_at" json:"started_at"`
 	FinishedAt  *Millis `db:"finished_at" json:"finished_at"`

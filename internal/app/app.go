@@ -247,6 +247,11 @@ func maintain(ctx context.Context, st *store.Store, sc *settings.Cache, last tim
 		if err := st.Write(ctx, func(tx *sql.Tx) error { return st.DeleteExpiredSessions(ctx, tx) }); err != nil && ctx.Err() == nil {
 			log.Warn("deleting expired sessions", "error", err)
 		}
+		if err := st.Write(ctx, func(tx *sql.Tx) error {
+			return st.PruneStatusRuns(ctx, tx, model.Millis(time.Now().Add(-24*time.Hour).UnixMilli()))
+		}); err != nil && ctx.Err() == nil {
+			log.Warn("deleting short reads of a day ago", "error", err)
+		}
 		if time.Since(lastPrune) > 24*time.Hour {
 			lastPrune = time.Now()
 			// Counted back from now, but from no later than a day after the last thing stored
@@ -261,8 +266,11 @@ func maintain(ctx context.Context, st *store.Store, sc *settings.Cache, last tim
 				return model.Millis(from.Add(-time.Duration(sc.Int(key, def)) * 24 * time.Hour).UnixMilli())
 			}
 			err := st.Write(ctx, func(tx *sql.Tx) error {
-				return st.Prune(ctx, tx, days("retention.fact_changes_days", 365), days("retention.runs_days", 90), days("retention.audit_days", 730))
+				return st.Prune(ctx, tx, days("retention.fact_changes_days", 365), days("retention.runs_days", 90), days("retention.audit_days", 730), days("retention.issues_days", 365))
 			})
+			if err == nil {
+				err = st.PruneSamples(ctx, days("retention.samples_days", 7), days("retention.sample_hours_days", 180))
+			}
 			if err != nil && ctx.Err() == nil {
 				log.Warn("pruning old history", "error", err)
 			}

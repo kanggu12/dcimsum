@@ -54,7 +54,7 @@ func TestBasicAuthWrongPassword403(t *testing.T) {
 	}
 	tg := f.target()
 	tg.Password = "not-the-password"
-	for _, scope := range []collect.BMCScope{collect.Status, collect.Full} {
+	for _, scope := range []collect.Scope{collect.Status, collect.Full} {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		res, err := New(nil).Read(ctx, tg, scope)
 		cancel()

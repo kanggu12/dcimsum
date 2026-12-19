@@ -194,7 +194,7 @@ func recomputeFor(ctx context.Context, tx *sql.Tx, ids ...int64) error {
 			continue
 		}
 		seen[id] = true
-		if err := RecomputeDrift(ctx, tx, id); err != nil {
+		if err := recheck(ctx, tx, id); err != nil {
 			return err
 		}
 	}

@@ -42,7 +42,7 @@ func (r *Reader) IPMI() *ipmi.Reader { return r.ipmi }
 // Read reads a BMC with the protocol the target asks for. In auto mode Redfish comes first,
 // and IPMI only when no Redfish service is there: a refused password or a changed certificate
 // on Redfish is the answer, and trying IPMI after it would only add a failed login.
-func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.BMCScope) (string, *collect.Result, error) {
+func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Scope) (string, *collect.Result, error) {
 	switch t.Protocol {
 	case "redfish":
 		res, err := r.redfish.Read(ctx, t, scope)
@@ -88,7 +88,7 @@ func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.BM
 // Keys are the facts a read of a scope reports or notes as missing. A status read covers the
 // machine's state only; the manager must not take the inventory facts that a status read
 // leaves out as gone.
-func Keys(scope collect.BMCScope) []string { return bmc.Keys(scope) }
+func Keys(scope collect.Scope) []string { return bmc.Keys(scope) }
 
 // Owns tells whether a read of a scope is responsible for a fact.
-func Owns(scope collect.BMCScope, key string) bool { return bmc.Owns(scope, key) }
+func Owns(scope collect.Scope, key string) bool { return bmc.Owns(scope, key) }

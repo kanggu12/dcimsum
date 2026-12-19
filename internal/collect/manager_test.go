@@ -78,6 +78,17 @@ func (f *fakeSSH) calls() []SSHTarget {
 	return append([]SSHTarget(nil), f.targets...)
 }
 
+// fullOf are the calls that read everything.
+func fullOf(calls []SSHTarget) []SSHTarget {
+	var out []SSHTarget
+	for _, c := range calls {
+		if c.Scope == Full {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // okResult is what a good SSH run gives.
 func okResult(host string) *Result {
 	return &Result{Facts: map[string]any{"os.hostname": host, "ssh.sudo": "root"}, Missing: map[string]string{},
@@ -88,12 +99,12 @@ func okResult(host string) *Result {
 type fakeBMC struct {
 	mu      sync.Mutex
 	targets []BMCTarget
-	scopes  []BMCScope
+	scopes  []Scope
 	source  string
-	fn      func(t BMCTarget, scope BMCScope) (*Result, error)
+	fn      func(t BMCTarget, scope Scope) (*Result, error)
 }
 
-func (f *fakeBMC) Read(_ context.Context, t BMCTarget, scope BMCScope) (string, *Result, error) {
+func (f *fakeBMC) Read(_ context.Context, t BMCTarget, scope Scope) (string, *Result, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.targets = append(f.targets, t)
@@ -205,7 +216,7 @@ func (e *env) give(dev int64, purpose string, cred int64) {
 // runs are a device's runs, newest first.
 func (e *env) runs(dev int64) []model.Run {
 	e.t.Helper()
-	r, err := e.s.ListRuns(e.ctx, e.s.Read(), dev, 100)
+	r, err := e.s.ListRuns(e.ctx, e.s.Read(), store.RunFilter{DeviceID: dev, Limit: 100})
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -371,7 +382,7 @@ func TestAuthStrikes(t *testing.T) {
 	e.give(dev, "ssh", c)
 	fail := func(class string) {
 		e.ssh.set(func(context.Context, SSHTarget) (*Result, error) { return nil, Errorf(class, "x") })
-		if out := e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, false, false); out != OutcomeFailed {
+		if out := e.m.collectOne(e.ctx, dev, SourceSSH, Full, nil, false, false); out != OutcomeFailed {
 			t.Fatalf("outcome %s", out)
 		}
 	}
@@ -380,7 +391,7 @@ func TestAuthStrikes(t *testing.T) {
 	fail(Unreachable)
 	fail(AuthFailed)
 	// Paused: the schedule starts no run, not even a failed one.
-	if out := e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, false, false); out != OutcomeSkipped {
+	if out := e.m.collectOne(e.ctx, dev, SourceSSH, Full, nil, false, false); out != OutcomeSkipped {
 		t.Fatalf("paused device ran: %s", out)
 	}
 	if n := len(e.runs(dev)); n != 4 {
@@ -394,7 +405,7 @@ func TestAuthStrikes(t *testing.T) {
 	if j.Failed != 0 || forgot != 1 {
 		t.Fatalf("job %+v, forgot %d", j, forgot)
 	}
-	if out := e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, false, false); out != OutcomeOK {
+	if out := e.m.collectOne(e.ctx, dev, SourceSSH, Full, nil, false, false); out != OutcomeOK {
 		t.Fatalf("after collect now: %s", out)
 	}
 
@@ -411,7 +422,7 @@ func TestAuthStrikes(t *testing.T) {
 		return nil, &HopError{Hop: 0, Address: "jump.example", Err: Errorf(AuthFailed, "refused")}
 	})
 	for i := 0; i < AuthStrikes; i++ {
-		e.m.collectOne(e.ctx, behind, SourceSSH, false, nil, false, false)
+		e.m.collectOne(e.ctx, behind, SourceSSH, Full, nil, false, false)
 	}
 	if !e.m.isPaused(behind, 0, []int64{jc}) || e.m.isPaused(behind, c, nil) {
 		t.Fatal("the jump host's credential is not the one paused")
@@ -420,7 +431,7 @@ func TestAuthStrikes(t *testing.T) {
 	// credential again by itself.
 	again := New(e.s, e.v, nil, nil, e.ssh, e.bmc, nil)
 	again.log = e.m.log
-	if out := again.collectOne(e.ctx, behind, SourceSSH, false, nil, false, false); out != OutcomeSkipped {
+	if out := again.collectOne(e.ctx, behind, SourceSSH, Full, nil, false, false); out != OutcomeSkipped {
 		t.Fatalf("after a restart the paused credential ran: %s", out)
 	}
 }
@@ -436,7 +447,7 @@ func TestPartial(t *testing.T) {
 		r.Partial = true
 		return r, Errorf(Timeout, "the device did not finish in time")
 	})
-	if out := e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, true, false); out != OutcomePartial {
+	if out := e.m.collectOne(e.ctx, dev, SourceSSH, Full, nil, true, false); out != OutcomePartial {
 		t.Fatalf("outcome %s", out)
 	}
 	r := e.runs(dev)[0]
@@ -491,13 +502,13 @@ func TestOneRunAtATime(t *testing.T) {
 		return okResult(t.Name), nil
 	})
 	first := make(chan string)
-	go func() { first <- e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, false, false) }()
+	go func() { first <- e.m.collectOne(e.ctx, dev, SourceSSH, Full, nil, false, false) }()
 	<-entered
-	if out := e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, false, false); out != OutcomeSkipped {
+	if out := e.m.collectOne(e.ctx, dev, SourceSSH, Full, nil, false, false); out != OutcomeSkipped {
 		t.Fatalf("a second scheduled run: %s", out)
 	}
 	second := make(chan string)
-	go func() { second <- e.m.collectOne(e.ctx, dev, SourceSSH, false, nil, true, false) }()
+	go func() { second <- e.m.collectOne(e.ctx, dev, SourceSSH, Full, nil, true, false) }()
 	select {
 	case <-entered:
 		t.Fatal("a requested run started while another was going on")
@@ -532,7 +543,7 @@ func TestSchedule(t *testing.T) {
 	}
 	names := func() map[string]int {
 		n := map[string]int{}
-		for _, c := range e.ssh.calls() {
+		for _, c := range fullOf(e.ssh.calls()) {
 			n[c.Name]++
 		}
 		return n
@@ -563,6 +574,10 @@ func TestSchedule(t *testing.T) {
 	if n := names(); n["due"] != 1 || n["fast"] != 2 {
 		t.Fatalf("11 minutes on %v", n)
 	}
+	// The other one had a short read instead.
+	if c := e.ssh.calls(); len(c) != 4 || c[2].Scope == c[3].Scope {
+		t.Fatalf("11 minutes on: %+v", c)
+	}
 	// Six hours on: the rest.
 	now = now.Add(6 * time.Hour)
 	tick()
@@ -571,7 +586,7 @@ func TestSchedule(t *testing.T) {
 	}
 	// The BMC: read in full first (never read), then status reads, which keep the inventory.
 	e.bmc.mu.Lock()
-	scopes := append([]BMCScope(nil), e.bmc.scopes...)
+	scopes := append([]Scope(nil), e.bmc.scopes...)
 	e.bmc.mu.Unlock()
 	if len(scopes) < 3 || scopes[0] != Full || scopes[1] != Status {
 		t.Fatalf("bmc scopes %v", scopes)

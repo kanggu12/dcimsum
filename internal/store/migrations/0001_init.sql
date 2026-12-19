@@ -386,6 +386,8 @@ CREATE TABLE runs (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   device_id    INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
   source       TEXT    NOT NULL CHECK (source IN ('ssh', 'redfish', 'ipmi')),
+  -- full reads everything; status only how the device is doing, every few minutes.
+  scope        TEXT    NOT NULL DEFAULT 'full' CHECK (scope IN ('full', 'status')),
   job_id       INTEGER REFERENCES jobs (id) ON DELETE SET NULL,
   started_at   INTEGER NOT NULL,
   finished_at  INTEGER,
@@ -400,7 +402,10 @@ CREATE INDEX runs_job ON runs (job_id);
 -- The last run of each device and source is the largest id in its part of this index (the id is
 -- in every index): what "failing" asks, on the front page and in the device filter. Counting the
 -- failing devices of 300,000 runs took 159 ms with a query for each run, 29 ms with this.
-CREATE INDEX runs_source ON runs (device_id, source);
+CREATE INDEX runs_source ON runs (device_id, source, scope);
+-- The status reads that went well, which are kept for a day: there are hundreds a day of each
+-- device, and the graphs hold what they read.
+CREATE INDEX runs_status ON runs (finished_at) WHERE scope = 'status' AND outcome = 'ok';
 
 -- What collection saw last, one row per device and fact. changed_at is when the value last
 -- changed; observed_at is when it was last seen at all.
@@ -502,6 +507,76 @@ CREATE TABLE drift_items (
   observed  TEXT    NOT NULL DEFAULT '',
   since     INTEGER NOT NULL,
   PRIMARY KEY (device_id, kind, field)
+) WITHOUT ROWID, STRICT;
+
+-- How each device is doing now: when each way last read it and whether its last run worked, and
+-- the few numbers the lists show and sort by. The full readings are in facts and samples; this is
+-- one small row a device, as the lists read it for every device they show.
+CREATE TABLE device_now (
+  device_id   INTEGER PRIMARY KEY REFERENCES devices (id) ON DELETE CASCADE,
+  ssh_seen_at INTEGER,
+  bmc_seen_at INTEGER,
+  ssh_ok      INTEGER NOT NULL DEFAULT 0 CHECK (ssh_ok IN (0, 1)),
+  bmc_ok      INTEGER NOT NULL DEFAULT 0 CHECK (bmc_ok IN (0, 1)),
+  cpu_busy    REAL,
+  load_1m     REAL,
+  memory_used REAL,
+  disk_used   REAL,
+  disk_mount  TEXT    NOT NULL DEFAULT '',
+  cpu_temp    REAL,
+  gpu_busy    REAL,
+  gpu_memory  REAL,
+  gpu_temp    REAL,
+  power_watts REAL,
+  inlet_temp  REAL
+) STRICT;
+
+-- What is wrong with devices, opened when it is first found and closed when it is gone. acked_at
+-- is when someone said they know of it: the device then no longer counts as unwell for it.
+CREATE TABLE issues (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  code      TEXT    NOT NULL,
+  subject   TEXT    NOT NULL DEFAULT '',
+  level     TEXT    NOT NULL CHECK (level IN ('warning', 'critical')),
+  value     REAL,
+  unit      TEXT    NOT NULL DEFAULT '',
+  detail    TEXT    NOT NULL DEFAULT '',
+  opened_at INTEGER NOT NULL,
+  closed_at INTEGER,
+  acked_at  INTEGER,
+  acked_by  TEXT    NOT NULL DEFAULT '',
+  ack_note  TEXT    NOT NULL DEFAULT ''
+) STRICT;
+-- A fault is open once.
+CREATE UNIQUE INDEX issues_open ON issues (device_id, code, subject) WHERE closed_at IS NULL;
+-- The devices that are unwell, for the filters and the front page.
+CREATE INDEX issues_level ON issues (level, device_id) WHERE closed_at IS NULL AND acked_at IS NULL;
+CREATE INDEX issues_device ON issues (device_id, opened_at);
+CREATE INDEX issues_closed ON issues (closed_at) WHERE closed_at IS NOT NULL;
+
+-- Readings over time, for the graphs (internal/metrics). A series is one line: a metric and the
+-- part of a device it is of, shared by all devices. A row of samples is all the numbers of one
+-- run, packed; a row of sample_hours the lowest, average and highest of each over an hour.
+CREATE TABLE sample_series (
+  id     INTEGER PRIMARY KEY,
+  metric TEXT    NOT NULL,
+  label  TEXT    NOT NULL,
+  UNIQUE (metric, label)
+) STRICT;
+CREATE TABLE samples (
+  device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  source    TEXT    NOT NULL CHECK (source IN ('ssh', 'bmc')),
+  at        INTEGER NOT NULL,
+  data      BLOB    NOT NULL,
+  PRIMARY KEY (device_id, source, at)
+) WITHOUT ROWID, STRICT;
+CREATE TABLE sample_hours (
+  device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  source    TEXT    NOT NULL CHECK (source IN ('ssh', 'bmc')),
+  hour      INTEGER NOT NULL,
+  data      BLOB    NOT NULL,
+  PRIMARY KEY (device_id, source, hour)
 ) WITHOUT ROWID, STRICT;
 
 -- Every change anyone made, with the row before and after. before and after come last: a row

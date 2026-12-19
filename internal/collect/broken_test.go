@@ -94,7 +94,7 @@ func TestHugeInterval(t *testing.T) {
 		e.m.wg.Wait()
 		now = now.Add(time.Hour)
 	}
-	if n := len(e.ssh.calls()); n != 1 {
+	if n := len(fullOf(e.ssh.calls())); n != 1 {
 		t.Fatalf("%d runs in ten hours", n)
 	}
 }

@@ -127,7 +127,7 @@ func TestStopWithAStuckDevice(t *testing.T) {
 	var run *model.Run
 	deadline := time.Now().Add(8 * time.Second)
 	for run == nil && time.Now().Before(deadline) {
-		runs, err := st.ListRuns(ctx, st.Read(), dev, 10)
+		runs, err := st.ListRuns(ctx, st.Read(), store.RunFilter{DeviceID: dev, Limit: 10})
 		if err != nil {
 			t.Fatal(err)
 		}

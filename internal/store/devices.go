@@ -25,6 +25,10 @@ type DeviceFilter struct {
 	Tag     string
 	Drift   bool
 	Failing bool
+	// Health is devices in one state: critical, warning, ok or unknown. Issue is devices with an
+	// open fault of a code.
+	Health string
+	Issue  string
 	// Never is devices that are set to be collected and never were.
 	Never bool
 	// Unconfirmed is devices whose way of being reached waits for an admin to confirm it.
@@ -51,6 +55,14 @@ var sortColumns = map[string][]string{
 	"host_ip":    {"d.host_ip"},
 	"updated_at": {"d.updated_at"},
 	"created_at": {"d.created_at"},
+	// How a device is doing. One that was never read comes last either way.
+	"cpu":    {"n.cpu_busy"},
+	"memory": {"n.memory_used"},
+	"disk":   {"n.disk_used"},
+	"gpu":    {"n.gpu_busy"},
+	"power":  {"n.power_watts"},
+	"inlet":  {"n.inlet_temp"},
+	"seen":   {"max(ifnull(n.ssh_seen_at, 0), ifnull(n.bmc_seen_at, 0))"},
 }
 
 // orderBy is the ORDER BY of a sort: "-" in front turns every column of the order the other
@@ -68,6 +80,9 @@ func orderBy(sort string) string {
 		// The column ends up DESC when exactly one of its own way and the request says so.
 		if down != desc {
 			col += " DESC"
+		}
+		if strings.HasPrefix(col, "n.") {
+			col += " NULLS LAST"
 		}
 		out[i] = col
 	}
@@ -130,12 +145,8 @@ func (f DeviceFilter) where() (string, []any) {
 		conds = append(conds, "EXISTS (SELECT 1 FROM drift_items x WHERE x.device_id = d.id)")
 	}
 	if f.Failing {
-		// The newest run of any source failed: the last runs from the runs_source index in one
-		// pass, as the front page counts them. A run refused while the connection waits for an
-		// admin is not a failure, as the overview counts it: the list it links to has to hold
-		// the devices it counts.
-		conds = append(conds, `d.id IN (SELECT device_id FROM runs
-			WHERE id IN (SELECT max(id) FROM runs GROUP BY device_id, source) AND outcome = 'failed' AND error_class <> 'reach_unconfirmed')`)
+		// As the front page counts them: the list it links to has to hold the devices it counts.
+		conds = append(conds, "d.id IN ("+failing+")")
 	}
 	if f.Never {
 		conds = append(conds, "d.collect_enabled = 1 AND NOT EXISTS (SELECT 1 FROM runs n WHERE n.device_id = d.id)")
@@ -145,6 +156,19 @@ func (f DeviceFilter) where() (string, []any) {
 		// holds exactly the devices it sends nothing to.
 		conds = append(conds, "d.reach_unconfirmed = 1")
 	}
+	switch f.Health {
+	case "critical":
+		conds = append(conds, "d.id IN ("+unwell("critical")+")")
+	case "warning":
+		conds = append(conds, "d.id IN ("+unwell("warning")+") AND d.id NOT IN ("+unwell("critical")+")")
+	case "unknown":
+		conds, args = append(conds, "d.id NOT IN ("+unwell("critical")+") AND d.id NOT IN ("+unwell("warning")+") AND d.id NOT IN ("+known+")"), append(args, seenSince())
+	case "ok":
+		conds, args = append(conds, "d.id NOT IN ("+unwell("critical")+") AND d.id NOT IN ("+unwell("warning")+") AND d.id IN ("+known+")"), append(args, seenSince())
+	}
+	if f.Issue != "" {
+		conds, args = append(conds, "d.id IN (SELECT device_id FROM issues WHERE closed_at IS NULL AND code = ?)"), append(args, f.Issue)
+	}
 	if f.CollectOff {
 		conds = append(conds, "d.collect_enabled = 0")
 	}
@@ -152,9 +176,9 @@ func (f DeviceFilter) where() (string, []any) {
 	// 200 ms over 20,000 devices that way.
 	switch f.Power {
 	case "on", "off":
-		conds, args = append(conds, "d.id IN (SELECT device_id FROM facts WHERE key = 'bmc.power_state' AND value = ?)"), append(args, `"`+f.Power+`"`)
+		conds, args = append(conds, "d.id IN (SELECT device_id FROM facts WHERE key = 'bmc.power_state' AND value = ?) AND d.id IN ("+powerKnown+")"), append(args, `"`+f.Power+`"`, seenSince())
 	case "unknown":
-		conds = append(conds, "d.id NOT IN (SELECT device_id FROM facts WHERE key = 'bmc.power_state' AND value IN ('\"on\"', '\"off\"'))")
+		conds, args = append(conds, "d.id NOT IN (SELECT device_id FROM facts WHERE key = 'bmc.power_state' AND value IN ('\"on\"', '\"off\"') AND device_id IN ("+powerKnown+"))"), append(args, seenSince())
 	}
 	if f.Unplaced {
 		conds = append(conds, "d.rack_id IS NULL")
@@ -184,7 +208,7 @@ func (f DeviceFilter) where() (string, []any) {
 // ListDevices lists devices that match f, with the total that match before the page is cut.
 func (s *Store) ListDevices(ctx context.Context, q querier, f DeviceFilter) ([]model.Device, int64, error) {
 	where, args := f.where()
-	from := " FROM devices d LEFT JOIN racks r ON r.id = d.rack_id"
+	from := " FROM devices d LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN device_now n ON n.device_id = d.id"
 	var total int64
 	if err := q.QueryRowContext(ctx, "SELECT count(*)"+from+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
@@ -354,19 +378,20 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 		g.PowerWatts = factFloat(f, "bmc.power_watts")
 		g.InletC = factFloat(f, "bmc.inlet_temp_c")
 	}
-	// The last run of each kind: SSH, and the BMC's (Redfish or IPMI, whichever ran last).
-	rows, err = q.QueryContext(ctx, `SELECT device_id, source, outcome, error_class, finished_at FROM runs
+	// The last run of each kind: SSH, and the BMC's (Redfish or IPMI, whichever ran last), full
+	// ones and short ones apart.
+	rows, err = q.QueryContext(ctx, `SELECT device_id, source, scope, outcome, error_class, finished_at FROM runs
 		WHERE id IN (SELECT max(id) FROM runs WHERE device_id IN `+in+` AND finished_at IS NOT NULL
-		GROUP BY device_id, CASE source WHEN 'ssh' THEN 'ssh' ELSE 'bmc' END)`, ids...)
+		GROUP BY device_id, CASE source WHEN 'ssh' THEN 'ssh' ELSE 'bmc' END, scope) ORDER BY id`, ids...)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var id int64
-		var source, class string
+		var source, scope, class string
 		var outcome sql.NullString
 		var at sql.NullInt64
-		if err := rows.Scan(&id, &source, &outcome, &class, &at); err != nil {
+		if err := rows.Scan(&id, &source, &scope, &outcome, &class, &at); err != nil {
 			rows.Close()
 			return err
 		}
@@ -376,6 +401,13 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 			g.LastSSH, g.LastSSHAt, g.LastSSHError = outcome.String, &when, class
 		} else {
 			g.LastBMC, g.LastBMCAt, g.LastBMCError = outcome.String, &when, class
+		}
+		// The rows come oldest first, so what is set last above is the newest of both scopes.
+		switch {
+		case scope == "full" && source == "ssh":
+			g.LastSSHFull, g.LastSSHFullAt, g.LastSSHFullError = outcome.String, &when, class
+		case scope == "full":
+			g.LastBMCFull, g.LastBMCFullAt, g.LastBMCFullError = outcome.String, &when, class
 		}
 	}
 	if err := closeRows(rows); err != nil {
@@ -388,7 +420,7 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 	for id, n := range drift {
 		devs[pos[id]].DriftCount = n
 	}
-	return nil
+	return fillNow(ctx, q, devs, pos, in, ids)
 }
 
 // Placement is where a device takes room in a rack, for the overlap check.
@@ -525,7 +557,7 @@ func (s *Store) CreateDevice(ctx context.Context, tx *sql.Tx, in *model.DeviceIn
 	if err := noteReach(ctx, tx, id, nil, reachOf(in)); err != nil {
 		return 0, err
 	}
-	return id, RecomputeDrift(ctx, tx, id)
+	return id, recheck(ctx, tx, id)
 }
 
 // UpdateDevice replaces a device's fields if it is still at version.
@@ -565,7 +597,7 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 			return err
 		}
 	}
-	return RecomputeDrift(ctx, tx, id)
+	return recheck(ctx, tx, id)
 }
 
 // DeviceCables lists the cables with an end at the device.
@@ -604,7 +636,7 @@ func (s *Store) DeleteDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 		return err
 	}
 	for _, p := range peers {
-		if err := RecomputeDrift(ctx, tx, p); err != nil {
+		if err := recheck(ctx, tx, p); err != nil {
 			return err
 		}
 	}
