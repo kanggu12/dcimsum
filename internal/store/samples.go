@@ -242,9 +242,22 @@ func (s *Store) DeviceGraph(ctx context.Context, q querier, deviceID int64, from
 	if err != nil {
 		return nil, err
 	}
+	if !raw {
+		// An hour's average is not what the device says now: the newest run is.
+		err = eachRow(ctx, q, "SELECT at, data FROM samples WHERE device_id = ? AND source = ? AND at >= ? AND at <= ? ORDER BY at DESC LIMIT 1", func(_ int64, data []byte) {
+			metrics.EachValue(data, func(id uint64, v float32) {
+				if _, ok := last[id]; ok {
+					last[id] = float64(v)
+				}
+			})
+		}, deviceID, start, int64(to))
+		if err != nil {
+			return nil, err
+		}
+	}
 	for id, c := range cells {
 		l := lineOf(names[id], c)
-		v := last[id]
+		v := round3(last[id])
 		l.Last = &v
 		g.Lines = append(g.Lines, l)
 	}

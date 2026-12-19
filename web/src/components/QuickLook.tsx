@@ -24,6 +24,7 @@ export function QuickLook({ device, me, onClose, onOpen, more }: { device: S["De
   const fresh = useQuery({ queryKey: ["device", device.id], queryFn: () => call(api.GET("/devices/{id}", { params: { path: { id: device.id } } })) });
   const d = fresh.data ?? device;
   const o = d.observed;
+  const live = !o.reading_stale;
   const pct = (v: number | null | undefined) => (v == null ? "" : `${Math.round(v)}%`);
   const rows: [string, ReactNode][] = [
     [t("health"), <HealthWord state={d.health} />],
@@ -52,11 +53,12 @@ export function QuickLook({ device, me, onClose, onOpen, more }: { device: S["De
     [t("device.os"), o.os],
     [t("device.cpu"), o.cpu],
     [t("device.memory"), o.memory_bytes ? bytes(o.memory_bytes) : ""],
-    [t("now.cpu"), o.cpu_busy != null && [pct(o.cpu_busy), o.load_1m != null ? t("now.load_only", { load: Math.round(o.load_1m * 10) / 10 }) : ""].filter(Boolean).join(", ")],
-    [t("trends.memory"), pct(o.memory_used)],
-    [t("now.disk"), o.disk_used != null && <span>{pct(o.disk_used)} <span className="mono text-ink-3">{o.disk_mount}</span></span>],
-    [t("now.gpu"), o.gpu_busy != null && [pct(o.gpu_busy), o.gpu_temp != null ? withUnit(locale, o.gpu_temp, "celsius") : ""].filter(Boolean).join(", ")],
-    // Nothing of what a BMC said before it stopped answering stands here as what is now.
+    // Nothing of what it said before it stopped answering stands here as what is now.
+    [t("now.cpu"), live && o.cpu_busy != null && [pct(o.cpu_busy), o.load_1m != null ? t("now.load_only", { load: Math.round(o.load_1m * 10) / 10 }) : ""].filter(Boolean).join(", ")],
+    [t("trends.memory"), live && pct(o.memory_used)],
+    [t("now.disk"), live && o.disk_used != null && <span>{pct(o.disk_used)} <span className="mono text-ink-3">{o.disk_mount}</span></span>],
+    [t("now.gpu"), live && o.gpu_busy != null && [pct(o.gpu_busy), o.gpu_temp != null ? withUnit(locale, o.gpu_temp, "celsius") : ""].filter(Boolean).join(", ")],
+    // The BMC's likewise.
     [t("device.inlet"), o.inlet_c != null && !o.power_stale ? withUnit(locale, o.inlet_c, "celsius") : ""],
     [t("device.watts"), o.power_watts != null && !o.power_stale ? withUnit(locale, o.power_watts, "watts") : ""],
     [t("device.last_ssh"), o.last_ssh_at ? <CollectedAt at={o.last_ssh_at} outcome={o.last_ssh} error={o.last_ssh_error} /> : ""],

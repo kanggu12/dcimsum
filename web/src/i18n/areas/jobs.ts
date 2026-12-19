@@ -51,6 +51,10 @@ export default {
     "job.no_failed": "Nothing failed.",
     "job.col.device": "Device",
     "job.summary": "Summary",
+    "job.count.ok": "Worked",
+    "job.count.partial": "Partly read",
+    "job.count.failed": "Failed",
+    "job.count.skipped": "Left out",
     "job.error": "Why it failed",
   },
   ko: {
@@ -100,6 +104,10 @@ export default {
     "job.no_failed": "실패한 것이 없습니다.",
     "job.col.device": "장비",
     "job.summary": "요약",
+    "job.count.ok": "성공",
+    "job.count.partial": "일부만 읽음",
+    "job.count.failed": "실패",
+    "job.count.skipped": "건너뜀",
     "job.error": "실패 원인",
   },
 };

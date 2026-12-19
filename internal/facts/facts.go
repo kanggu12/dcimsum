@@ -48,6 +48,14 @@ type Fact struct {
 	Volatile bool `json:"volatile,omitempty"`
 }
 
+// Momentary tells whether a fact is how the device was at one moment: a power draw, a load, what
+// each GPU is doing. A run that looks for it and does not find it leaves nothing known of it, where
+// a serial number that could not be read once is still the serial number.
+func Momentary(key string) bool {
+	f, ok := Lookup(key)
+	return ok && f.Volatile && (f.Type == Integer || f.Type == Number || key == "gpu.state" || key == "net.traffic" || key == "storage.io")
+}
+
 // Column is a field of a table fact.
 type Column struct {
 	Key  string `json:"key"`

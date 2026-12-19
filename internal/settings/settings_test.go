@@ -40,6 +40,28 @@ func TestTimeZonesWithoutGo(t *testing.T) {
 }
 
 // A setting with a few values takes those and nothing else.
+// A warning limit over its critical one is refused, at the one that was changed.
+func TestCheckTogether(t *testing.T) {
+	const warn, crit = "health.disk_warning_percent", "health.disk_critical_percent"
+	for _, c := range []struct {
+		stored, changed map[string]string
+		at              string
+	}{
+		{nil, map[string]string{warn: "80"}, ""},
+		{nil, map[string]string{warn: "98"}, warn},
+		{map[string]string{warn: "95"}, map[string]string{crit: "94"}, crit},
+		{map[string]string{crit: "94"}, map[string]string{warn: "99", crit: "90"}, crit},
+		{map[string]string{crit: "94"}, map[string]string{warn: "94"}, ""},
+		// Stored by an older version: another setting can still be changed.
+		{map[string]string{warn: "99"}, map[string]string{"health.memory_warning_percent": "80"}, ""},
+	} {
+		got := CheckTogether(c.stored, c.changed)
+		if (c.at == "" && len(got) > 0) || (c.at != "" && got[c.at] == nil) {
+			t.Errorf("%v over %v: %v, want it at %q", c.changed, c.stored, got, c.at)
+		}
+	}
+}
+
 func TestOptions(t *testing.T) {
 	for v, ok := range map[string]bool{`"admin"`: true, `"operator"`: true, `"viewer"`: false, `""`: false, `"Admin"`: false, `1`: false} {
 		if _, err := Check("power.role", json.RawMessage(v)); (err == nil) != ok {

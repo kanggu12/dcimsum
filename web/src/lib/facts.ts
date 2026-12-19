@@ -84,7 +84,7 @@ export function humanize(key: string): string {
 }
 
 // lookup is the translation of key, or the fallback when the word files have none.
-function lookup(t: Translate, key: string, fallback: string) {
+export function lookup(t: Translate, key: string, fallback: string) {
   const v = t(key);
   return v === key ? fallback : v;
 }

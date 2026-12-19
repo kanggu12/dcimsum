@@ -34,6 +34,8 @@ export type RackStats = {
   ok: number;
   unknown: number;
   drift: number;
+  // How many were read at least once: only those can be as recorded.
+  read: number;
   on: number;
   off: number;
   watts: number | null;
@@ -69,7 +71,7 @@ export function rackStats(devices: S["Device"][]): Map<number, RackStats> {
     if (d.rack_id == null) continue;
     let s = out.get(d.rack_id);
     if (!s) {
-      s = { devices: [], worst: null, failed: 0, critical: 0, warning: 0, ok: 0, unknown: 0, drift: 0, on: 0, off: 0, watts: null, inlet: null, role: null };
+      s = { devices: [], worst: null, failed: 0, critical: 0, warning: 0, ok: 0, unknown: 0, drift: 0, read: 0, on: 0, off: 0, watts: null, inlet: null, role: null };
       out.set(d.rack_id, s);
     }
     s.devices.push(d);
@@ -80,6 +82,7 @@ export function rackStats(devices: S["Device"][]): Map<number, RackStats> {
     else if (d.health === "warning") s.warning++;
     else if (st === "active") s[d.health === "ok" ? "ok" : "unknown"]++;
     if (d.drift_count > 0) s.drift++;
+    if (d.observed.last_ssh_at || d.observed.last_bmc_at) s.read++;
     if (d.observed.power_state === "on") s.on++;
     if (d.observed.power_state === "off") s.off++;
     // What a BMC said before it stopped answering is not what is drawn now.
@@ -108,6 +111,11 @@ export function rackStats(devices: S["Device"][]): Map<number, RackStats> {
 // lit is a rack's light in one of the app's colours; ring is whether its outline takes the colour
 // too, for trouble. What is fine has the strip alone.
 const lit = (v: string, ring = false) => ({ mark: `var(${v})`, ring });
+// The light of devices that nothing is known of.
+const unsaid = { mark: "var(--ink-3)", dashes: true };
+// What the second half of a light in two halves is: those that are off.
+export const OFF_HALF = "var(--off-dot)";
+const some = { ...lit("--ok-dot"), half: true };
 // The level of units used: ice blue, as every measure, mixed with the graphite only enough that a
 // name over it still reads; the part past 90 % is golden yellow at full strength.
 export const GAUGE = "color-mix(in oklab, var(--data) 72%, var(--panel))";
@@ -148,7 +156,10 @@ export const topOf = (h: Heat) => Math.max(h.hot, COLD + 10);
 // under, a short note under its name, and how high its gauge stands: the units used, the power or
 // the temperature. Past FULL the gauge is golden yellow, but for a plain one, whose end means
 // nothing of the kind.
-export type Look = { mark?: string; ring?: boolean; dashed?: boolean; key: string; note?: string; noteTone?: "warn" | "bad"; gauge?: number; plain?: boolean };
+// A light is in two halves where some of the devices are on and some are off, and a row of dashes
+// where there are devices and nothing is known of them: with none at all they looked like a rack
+// that stands empty.
+export type Look = { mark?: string; half?: boolean; dashes?: boolean; ring?: boolean; dashed?: boolean; key: string; note?: string; noteTone?: "warn" | "bad"; gauge?: number; plain?: boolean };
 
 // levels is the share of a rack its gauge fills in the colour of a measure, and the share over it
 // in golden yellow.
@@ -175,7 +186,8 @@ export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, ro
       };
     }
     case "role": {
-      if (!s || s.role === null) return { key: s ? "none" : "empty" };
+      if (!s) return { key: "empty" };
+      if (s.role === null) return { ...unsaid, key: "none" };
       return { mark: roleColour(roles, s.role), key: `role-${s.role}` };
     }
     case "power": {
@@ -185,13 +197,14 @@ export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, ro
       const full = scale?.by === "budget" ? rack.power_budget_w : scale?.watts;
       const level = s.watts != null && full ? { gauge: Math.min(1, s.watts / full), plain: scale?.by === "most" } : {};
       if (s.watts != null && rack.power_budget_w && s.watts > rack.power_budget_w) return { ...lit("--bad-dot", true), ...level, key: "over", note, noteTone: "bad" };
-      if (s.on === 0 && s.off === 0) return { ...level, key: "unknown", note };
+      if (s.on === 0 && s.off === 0) return { ...unsaid, ...level, key: "unknown", note };
       if (s.off === 0) return { ...lit("--ok-dot"), ...level, key: "on", note };
       if (s.on === 0) return { ...lit("--off-dot", true), ...level, key: "off", note };
-      return { mark: SOME, ...level, key: "some", note };
+      return { ...some, ...level, key: "some", note };
     }
     case "temp": {
-      if (!s || s.inlet === null) return { key: s?.devices.length ? "unknown" : "empty" };
+      if (!s) return { key: "empty" };
+      if (s.inlet === null) return { ...unsaid, key: "unknown" };
       const note = `${Math.round(s.inlet)} °C`;
       // At least a sliver of it: an inlet at 15 degrees has a reading, as one without has not.
       const level = { gauge: Math.min(1, Math.max(0.04, (s.inlet - COLD) / (topOf(heat) - COLD))), plain: true };
@@ -203,7 +216,8 @@ export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, ro
     case "drift": {
       if (!s || s.devices.length === 0) return { key: "empty" };
       if (s.drift > 0) return { ...lit("--warn-dot", true), key: "drift", note: String(s.drift), noteTone: "warn" };
-      return { key: "same" };
+      if (s.read === 0) return { ...unsaid, key: "unknown" };
+      return { ...lit("--ok-dot"), key: "same" };
     }
     case "fill": {
       const share = rack.height_u > 0 ? Math.min(1, rack.used_u / rack.height_u) : 0;
@@ -218,8 +232,7 @@ export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, ro
   }
 }
 
-// The lights of the statuses, trouble outlined. "Some off" is between on and off: a green gone
-// half grey.
+// The lights of the statuses, trouble outlined.
 export const statusLight: Record<string, { mark?: string; ring?: boolean }> = {
   failed: lit("--bad-dot", true),
   decommissioning: lit("--warn-dot", true),
@@ -228,22 +241,21 @@ export const statusLight: Record<string, { mark?: string; ring?: boolean }> = {
   planned: {},
   active: lit("--ok-dot"),
 };
-// The lights of how the devices in a rack are doing. What nothing is known of has none, and what is
-// not in service the grey of what is off.
+// The lights of how the devices in a rack are doing. What is not in service has the grey of what
+// is off.
 export const conditionLight: Record<Health, { mark?: string; ring?: boolean }> = {
   critical: lit("--bad-dot", true),
   warning: lit("--warn-dot", true),
   ok: lit("--ok-dot"),
-  unknown: {},
+  unknown: unsaid,
   idle: lit("--off-dot"),
   planned: {},
   empty: {},
 };
-const SOME = "color-mix(in oklab, var(--ok-dot) 50%, var(--off-dot))";
 
 // LegendRow is one line of the legend: a swatch like the racks it counts (its light, dashed for
 // a plan, or the gauge's level), its words and how many racks it has.
-export type LegendRow = { key: string; label: string; mark?: string; ring?: boolean; dashed?: boolean; gauge?: number; count: number };
+export type LegendRow = { key: string; label: string; mark?: string; half?: boolean; dashes?: boolean; ring?: boolean; dashed?: boolean; gauge?: number; count: number };
 
 // legend lists the entries of a paint in a fixed order, with the racks counted under each;
 // entries no rack has are left out, so the legend says only what the plan shows.
@@ -284,7 +296,7 @@ export function legend(
     case "role":
       rows = [
         ...roles.map((r) => ({ key: `role-${r.id}`, label: r.name, mark: roleColour(roles, r.id) })),
-        { key: "none", label: t("plan.paint.no_role") },
+        { key: "none", label: t("plan.paint.no_role"), ...unsaid },
         { key: "empty", label: t("plan.paint.empty") },
       ];
       break;
@@ -292,9 +304,9 @@ export function legend(
       rows = [
         { key: "over", label: t("plan.paint.over"), ...lit("--bad-dot", true) },
         { key: "on", label: t("plan.paint.on"), ...lit("--ok-dot") },
-        { key: "some", label: t("plan.paint.some_off"), mark: SOME },
+        { key: "some", label: t("plan.paint.some_off"), ...some },
         { key: "off", label: t("plan.paint.off"), ...lit("--off-dot", true) },
-        { key: "unknown", label: t("plan.paint.no_reading") },
+        { key: "unknown", label: t("plan.paint.no_reading"), ...unsaid },
         { key: "empty", label: t("plan.paint.empty") },
       ];
       break;
@@ -303,14 +315,15 @@ export function legend(
         { key: "hot", label: t("plan.paint.hot", { n: heat.hot }), ...lit("--bad-dot", true) },
         { key: "warm", label: t("plan.paint.warm", { from: heat.warm, to: heat.hot }), ...lit("--warn-dot", true) },
         { key: "ok", label: t("plan.paint.cool", { n: heat.warm }), ...lit("--ok-dot") },
-        { key: "unknown", label: t("plan.paint.no_reading") },
+        { key: "unknown", label: t("plan.paint.no_reading"), ...unsaid },
         { key: "empty", label: t("plan.paint.empty") },
       ];
       break;
     case "drift":
       rows = [
         { key: "drift", label: t("plan.paint.differs"), ...lit("--warn-dot", true) },
-        { key: "same", label: t("plan.paint.same") },
+        { key: "same", label: t("plan.paint.same"), ...lit("--ok-dot") },
+        { key: "unknown", label: t("plan.paint.no_reading"), ...unsaid },
         { key: "empty", label: t("plan.paint.empty") },
       ];
       break;

@@ -13,6 +13,7 @@ import {
   Copy,
   Lock,
   LockOpen,
+  Plus,
   RotateCw,
   Trash2,
   X,
@@ -102,6 +103,7 @@ export function SidePanel({
   onDiscard,
   onClose,
   onEditRack,
+  onAddDevice,
   onPick,
 }: {
   me: S["Me"];
@@ -136,6 +138,7 @@ export function SidePanel({
   onDiscard: () => void;
   onClose: () => void;
   onEditRack: (r: S["Rack"]) => void;
+  onAddDevice: (r: S["Rack"]) => void;
   onPick: (key: string) => void;
 }) {
   const { t } = useT();
@@ -161,7 +164,7 @@ export function SidePanel({
         {/* A rack not saved yet has nothing in it to show. */}
         {!isNew(one) && (
           <div className={editing ? "mt-5 border-t border-line pt-5" : undefined}>
-            <RackBody rack={one.rack} stats={stats.get(one.rack.id)} devices={devices} links={links} editing={editing} operator={operator} onEdit={onEditRack} onPick={onPick} />
+            <RackBody rack={one.rack} stats={stats.get(one.rack.id)} devices={devices} links={links} editing={editing} operator={operator} onEdit={onEditRack} onAdd={onAddDevice} onPick={onPick} />
           </div>
         )}
       </>
@@ -611,6 +614,7 @@ function RackBody({
   editing,
   operator,
   onEdit,
+  onAdd,
   onPick,
 }: {
   rack: S["Rack"];
@@ -620,6 +624,7 @@ function RackBody({
   editing: boolean;
   operator: boolean;
   onEdit: (r: S["Rack"]) => void;
+  onAdd: (r: S["Rack"]) => void;
   onPick: (key: string) => void;
 }) {
   const { t } = useT();
@@ -698,6 +703,11 @@ function RackBody({
         <Link to={`/racks/${rack.id}`} className={`btn ${editing ? "" : "btn-primary"}`}>
           {t("plan.rack.open")}
         </Link>
+        {operator && (
+          <button className="btn" onClick={() => onAdd(rack)}>
+            <Plus size={14} /> {t("devices.add")}
+          </button>
+        )}
         {/* While editing, its fields and their buttons stand above. */}
         {operator && !editing && (
           <button className="btn" onClick={() => onEdit(rack)}>

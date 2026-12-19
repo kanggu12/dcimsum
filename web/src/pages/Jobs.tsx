@@ -14,7 +14,7 @@ import { JobProgress, JobState, jobEnded, realFailed, useJobKind } from "../comp
 import { Confirm, useToast } from "../components/Layer";
 import { useOrderWords } from "../components/PowerWords";
 import { formatTime, useT } from "../i18n";
-import { duration, humanize, isData } from "../lib/facts";
+import { duration, humanize, isData, lookup } from "../lib/facts";
 import { olderThan, shownOf } from "../lib/pages";
 import { idOf, notThere } from "../lib/route";
 import { sourceNames, wayOf, ways } from "../lib/ways";
@@ -237,7 +237,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
   });
   const j = job.data;
   const params = (j?.params && typeof j.params === "object" ? j.params : {}) as Record<string, unknown>;
-  const deviceIDs = Array.isArray(params.device_ids) ? (params.device_ids as number[]) : [];
+  const deviceIDs = Array.isArray(params.devices) ? (params.devices as number[]) : [];
   // The names of the first devices asked for; a job of ten thousand devices is told by count.
   const shownIDs = deviceIDs.slice(0, 30);
   const names = useQuery({
@@ -280,7 +280,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
   const summary = j.summary && typeof j.summary === "object" && Object.keys(j.summary as object).length > 0 ? (j.summary as Record<string, unknown>) : null;
   const sources = Array.isArray(params.sources) ? (params.sources as string[]) : [];
   const order = j.kind === "power" ? (params as unknown as Parameters<typeof orderWords.what>[0]) : null;
-  const rest = order ? [] : Object.entries(params).filter(([k]) => k !== "device_ids" && k !== "sources");
+  const rest = order ? [] : Object.entries(params).filter(([k]) => k !== "devices" && k !== "sources");
   const runItems = runs.data?.items ?? [];
 
   return (
@@ -514,6 +514,8 @@ function Plain({ v }: { v: unknown }) {
 function Summary({ value }: { value: Record<string, unknown> }) {
   const { t } = useT();
   const entries = Object.entries(value);
+  // A collection counts its runs by how they ended, which has words of its own.
+  const named = (k: string) => lookup(t, `job.count.${k}`, humanize(k));
   const error = typeof value.error === "string" ? value.error : "";
   const plain = entries.filter(([k, v]) => k !== "error" && !(Array.isArray(v) && v.some((x) => typeof x === "object" && x !== null)));
   const tables = entries.filter(([, v]) => Array.isArray(v) && v.some((x) => typeof x === "object" && x !== null)) as [string, Record<string, unknown>[]][];
@@ -527,7 +529,7 @@ function Summary({ value }: { value: Record<string, unknown> }) {
           </span>
         </div>
       )}
-      {plain.length > 0 && <Pairs items={plain.map(([k, v]) => ({ key: k, label: humanize(k), value: <Plain v={v} /> }))} />}
+      {plain.length > 0 && <Pairs items={plain.map(([k, v]) => ({ key: k, label: named(k), value: <Plain v={v} /> }))} />}
       {tables.map(([k, rows]) => {
         const cols = [...new Set(rows.flatMap((r) => (r && typeof r === "object" ? Object.keys(r) : [])))];
         return (

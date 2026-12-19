@@ -53,18 +53,13 @@ func Rates(a, b *Counters) map[string]any {
 		out["cpu.iowait_percent"] = round1(clamp(100*wait/total, 0, 100))
 	}
 	// A counter that went back is a port or disk that was taken out and put in again: it
-	// counts from zero, and says nothing of the time between.
-	per := func(x, y float64) float64 {
-		if y < x {
-			return 0
-		}
-		return math.Round((y - x) / secs)
-	}
+	// counts from zero, and says nothing of the time between, not even that nothing went through.
+	per := func(x, y float64) float64 { return math.Round((y - x) / secs) }
 	net := []any{}
 	for _, name := range keysOf(b.Net) {
 		y := b.Net[name]
 		x, ok := a.Net[name]
-		if !ok {
+		if !ok || y.RxBytes < x.RxBytes || y.TxBytes < x.TxBytes {
 			continue
 		}
 		net = append(net, map[string]any{
@@ -79,7 +74,7 @@ func Rates(a, b *Counters) map[string]any {
 	for _, name := range keysOf(b.Disk) {
 		y := b.Disk[name]
 		x, ok := a.Disk[name]
-		if !ok {
+		if !ok || y.ReadBytes < x.ReadBytes || y.WriteBytes < x.WriteBytes {
 			continue
 		}
 		busy := 0.0

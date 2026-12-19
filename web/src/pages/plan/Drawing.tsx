@@ -9,7 +9,7 @@ import { useT } from "../../i18n";
 import { isLocked, type Item, type TextSize } from "../../lib/draft";
 import { bounds, clearAlong, footprint, gridLines, overlaps, tileName, type Box, type Pos, type View } from "../../lib/floor";
 import { textWidth } from "../../lib/text";
-import { GAUGE, levels, type Look } from "./paint";
+import { GAUGE, levels, type Look, OFF_HALF } from "./paint";
 import type { Under } from "./Picture";
 
 // nameOf is what an item is called: a rack's name, an object's label or else its kind.
@@ -125,8 +125,13 @@ export function Drawing({
 // nameFits is whether a rack's name can be read on it, drawn w by h pixels: with 2 px at least
 // on either side, which a name of three letters has on a small laptop's whole room.
 const nameFits = (name: string, w: number, h: number) => w >= textWidth(name, 6.8) + 4 && h >= 16;
-// noteFits is whether the number under the name (failed devices, kW) has its line as well.
-const noteFits = (h: number) => h >= 34;
+// noteOn is the number under the name (failed devices, kW) as it goes on a rack of w by h pixels:
+// with its unit, without it, or not at all. Written out whatever the width, the numbers of racks
+// side by side ran into each other.
+function noteOn(note: string | undefined, w: number, h: number, big = false): string | null {
+  if (!note || h < 34) return null;
+  return [note, note.replace(" kW", "").replace(" °C", "°")].find((x) => textWidth(x, big ? 7.2 : 6.3) + 10 <= w) ?? null;
+}
 
 // notesShown is whether any rack of the plan has its number drawn at this scale: the legend then
 // says what the number is.
@@ -134,7 +139,7 @@ export function notesShown(items: Item[], posOf: (i: Item) => Pos, looks: Map<nu
   return items.some((i) => {
     if (!i.rack || !looks.get(i.id)?.note) return false;
     const b = footprint(posOf(i), i.size);
-    return nameFits(i.rack.name, b.w * s, b.d * s) && noteFits(b.d * s);
+    return nameFits(i.rack.name, b.w * s, b.d * s) && !!noteOn(looks.get(i.id)!.note, b.w * s, b.d * s);
   });
 }
 
@@ -386,7 +391,13 @@ const Sheet = memo(function Sheet({
               light when it has one, a strip at full strength, a little thicker. */}
           {(() => {
             const w = look?.mark ? Math.max(3, thick) : thick;
-            return <line x1={rx + 0.5} y1={ry + rh - w / 2} x2={rx + rw - 0.5} y2={ry + rh - w / 2} style={{ stroke: look?.mark ?? "var(--ink)", strokeWidth: w, pointerEvents: "none" }} />;
+            const y = ry + rh - w / 2;
+            return (
+              <>
+                <line x1={rx + 0.5} y1={y} x2={rx + rw - 0.5} y2={y} strokeDasharray={look?.dashes ? "4 3" : undefined} style={{ stroke: look?.mark ?? "var(--ink)", strokeWidth: w, pointerEvents: "none" }} />
+                {look?.half && <line x1={cx} y1={y} x2={rx + rw - 0.5} y2={y} style={{ stroke: OFF_HALF, strokeWidth: w, pointerEvents: "none" }} />}
+              </>
+            );
           })()}
         </g>
       );
@@ -405,9 +416,9 @@ const Sheet = memo(function Sheet({
       const look = looks.get(i.id);
       const name = i.rack.name;
       if (!nameFits(name, bw, bh)) return null;
-      const note = look?.note && noteFits(bh) ? look.note : null;
       // Zoomed in, or on a very wide screen, the name grows a step with its rack.
       const big = bw >= textWidth(name, 8) + 24 && bw >= 60;
+      const note = noteOn(look?.note, bw, bh, big);
       // Where it only just fits it is half a step smaller, so that it stays off the rack's frame.
       const snug = bw < textWidth(name, 6.8) + 8;
       const cy = by + bh / 2 + (note ? (big ? -6 : -5) : 0);
@@ -429,7 +440,7 @@ const Sheet = memo(function Sheet({
               textAnchor="middle"
               // In the ink of the name: the rack's fill already says how bad it is, and a
               // red or amber on that fill was too faint to read.
-              style={{ fill: look?.noteTone ? "var(--ink)" : "var(--ink-2)", fontSize: big ? 12 : 10.5, fontWeight: look?.noteTone ? 600 : 400, ...HALO }}
+              style={{ fill: look?.noteTone || look?.gauge ? "var(--ink)" : "var(--ink-2)", fontSize: big ? 12 : 10.5, fontWeight: look?.noteTone ? 600 : 400, ...HALO }}
             >
               {note}
             </text>

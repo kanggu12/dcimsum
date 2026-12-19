@@ -49,6 +49,9 @@ export class ApiError extends Error {
   }
 }
 
+// signedOut is the event that a request was refused for want of a session.
+export const signedOut = "dcimsum:signed-out";
+
 // call turns an openapi-fetch answer into its data, or throws an ApiError.
 export async function call<T>(p: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
   let r;
@@ -59,6 +62,9 @@ export async function call<T>(p: Promise<{ data?: T; error?: unknown; response: 
     throw new ApiError(0, { status: 0, title: "", code: "offline", detail: "dcimsum does not answer." } as Problem);
   }
   if (r.response.ok) return r.data as T;
+  // The session has ended: the app says so and offers to sign in again (App.tsx), as what was
+  // refused may be a save with an hour's work in it.
+  if (r.response.status === 401) window.dispatchEvent(new Event(signedOut));
   const problem = (r.error && typeof r.error === "object" ? r.error : { detail: String(r.error ?? "") }) as Problem;
   throw new ApiError(r.response.status, { ...problem, code: problem.code || "internal" });
 }

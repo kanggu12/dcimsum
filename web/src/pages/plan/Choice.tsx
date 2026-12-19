@@ -46,7 +46,9 @@ export function NumField({
     const to = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, Math.round(v)));
     if (to !== value) onSet(to);
   };
-  const typed = text === null ? NaN : text.trim() === "" ? (none === undefined ? NaN : 0) : Number(text);
+  // As people write them too: "1,200" and "1200 mm" were dropped without a word.
+  const plain = (text ?? "").replace(/[,\s]/g, "").replace(new RegExp(`${unit}$`, "i"), "");
+  const typed = text === null ? NaN : plain === "" ? (none === undefined ? NaN : 0) : Number(plain);
   const shown = value === null || (none !== undefined && value === 0) ? "" : String(Math.round(value));
   return (
     <Field label={label} className={className}>

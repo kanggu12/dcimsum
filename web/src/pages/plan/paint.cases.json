@@ -7,7 +7,7 @@
  ],
  "racks": [
   {"id": 1, "status": "active", "used_u": 40, "height_u": 42, "power_budget_w": 2000},
-  {"id": 2, "status": "active", "used_u": 12, "height_u": 42, "power_budget_w": 9000},
+  {"id": 2, "status": "active", "used_u": 12, "height_u": 42, "power_budget_w": 12000},
   {"id": 3, "status": "active", "used_u": 0, "height_u": 42, "power_budget_w": null},
   {"id": 4, "status": "planned", "used_u": 0, "height_u": 42, "power_budget_w": null},
   {"id": 5, "status": "failed", "used_u": 3, "height_u": 42, "power_budget_w": 1000},
@@ -15,11 +15,11 @@
   {"id": 7, "status": "active", "used_u": 42, "height_u": 42, "power_budget_w": null}
  ],
  "devices": [
-  {"id": 1, "rack_id": 1, "status": "active", "health": "ok", "height_u": 4, "role_id": 1, "drift_count": 0, "observed": {"power_state": "on", "power_watts": 1500.0, "inlet_c": 24.5}},
+  {"id": 1, "rack_id": 1, "status": "active", "health": "ok", "height_u": 4, "role_id": 1, "drift_count": 0, "observed": {"last_ssh_at": "2026-12-01T00:00:00Z", "power_state": "on", "power_watts": 1500.0, "inlet_c": 24.5}},
   {"id": 2, "rack_id": 1, "status": "failed", "health": "unknown", "height_u": 2, "role_id": 2, "drift_count": 0, "observed": {"power_state": "on", "power_watts": 800.0, "inlet_c": 33.1}},
-  {"id": 3, "rack_id": 2, "status": "active", "health": "warning", "height_u": 8, "role_id": 2, "drift_count": 2, "observed": {"power_state": "on", "power_watts": 10400.0, "inlet_c": 28.0}},
+  {"id": 3, "rack_id": 2, "status": "active", "health": "warning", "height_u": 8, "role_id": 2, "drift_count": 2, "observed": {"last_ssh_at": "2026-12-01T00:00:00Z", "power_state": "on", "power_watts": 10400.0, "inlet_c": 28.0}},
   {"id": 4, "rack_id": 2, "status": "staged", "health": "unknown", "height_u": 4, "role_id": 1, "drift_count": 0, "observed": {"power_state": "off", "power_watts": null, "inlet_c": null}},
-  {"id": 5, "rack_id": 5, "status": "active", "health": "ok", "height_u": 1, "role_id": null, "drift_count": 0, "observed": {"power_state": "off", "power_watts": null, "inlet_c": 12.0}},
+  {"id": 5, "rack_id": 5, "status": "active", "health": "ok", "height_u": 1, "role_id": null, "drift_count": 0, "observed": {"last_bmc_at": "2026-12-01T00:00:00Z", "power_state": "off", "power_watts": null, "inlet_c": 12.0}},
   {"id": 6, "rack_id": 6, "status": "offline", "health": "unknown", "height_u": 1, "role_id": null, "drift_count": 1, "observed": {"power_state": "off", "power_watts": 40.0, "inlet_c": null}},
   {"id": 7, "rack_id": 7, "status": "active", "health": "ok", "height_u": 1, "role_id": null, "drift_count": 0, "observed": {"power_state": "", "power_watts": null, "inlet_c": null}},
   {"id": 8, "rack_id": null, "status": "failed", "health": "critical", "height_u": 1, "role_id": null, "drift_count": 0, "observed": {"power_state": "", "power_watts": 99.0, "inlet_c": null}}
@@ -55,23 +55,23 @@
     "2": {"ring": false, "dashed": false, "key": "role-2", "note": "", "tone": "", "gauge": 0, "plain": false},
     "3": {"ring": false, "dashed": false, "key": "empty", "note": "", "tone": "", "gauge": 0, "plain": false},
     "4": {"ring": false, "dashed": false, "key": "empty", "note": "", "tone": "", "gauge": 0, "plain": false},
-    "5": {"ring": false, "dashed": false, "key": "none", "note": "", "tone": "", "gauge": 0, "plain": false},
-    "6": {"ring": false, "dashed": false, "key": "none", "note": "", "tone": "", "gauge": 0, "plain": false},
-    "7": {"ring": false, "dashed": false, "key": "none", "note": "", "tone": "", "gauge": 0, "plain": false}
+    "5": {"ring": false, "dashed": false, "dashes": true, "key": "none", "note": "", "tone": "", "gauge": 0, "plain": false},
+    "6": {"ring": false, "dashed": false, "dashes": true, "key": "none", "note": "", "tone": "", "gauge": 0, "plain": false},
+    "7": {"ring": false, "dashed": false, "dashes": true, "key": "none", "note": "", "tone": "", "gauge": 0, "plain": false}
    },
    "legend": [{"key": "role-1", "count": 1}, {"key": "role-2", "count": 1}, {"key": "none", "count": 3}, {"key": "empty", "count": 2}]
   },
   "power": {
    "looks": {
     "1": {"ring": true, "dashed": false, "key": "over", "note": "2.3 kW", "tone": "bad", "gauge": 1, "plain": false},
-    "2": {"ring": true, "dashed": false, "key": "over", "note": "10 kW", "tone": "bad", "gauge": 1, "plain": false},
+    "2": {"ring": false, "dashed": false, "half": true, "key": "some", "note": "10 kW", "tone": "", "gauge": 0.867, "plain": false},
     "3": {"ring": false, "dashed": false, "key": "empty", "note": "", "tone": "", "gauge": 0, "plain": false},
     "4": {"ring": false, "dashed": false, "key": "empty", "note": "", "tone": "", "gauge": 0, "plain": false},
     "5": {"ring": true, "dashed": false, "key": "off", "note": "", "tone": "", "gauge": 0, "plain": false},
     "6": {"ring": true, "dashed": false, "key": "off", "note": "0.0 kW", "tone": "", "gauge": 0.08, "plain": false},
-    "7": {"ring": false, "dashed": false, "key": "unknown", "note": "", "tone": "", "gauge": 0, "plain": false}
+    "7": {"ring": false, "dashed": false, "dashes": true, "key": "unknown", "note": "", "tone": "", "gauge": 0, "plain": false}
    },
-   "legend": [{"key": "over", "count": 2}, {"key": "off", "count": 2}, {"key": "unknown", "count": 1}, {"key": "empty", "count": 2}]
+   "legend": [{"key": "over", "count": 1}, {"key": "some", "count": 1}, {"key": "off", "count": 2}, {"key": "unknown", "count": 1}, {"key": "empty", "count": 2}]
   },
   "temp": {
    "looks": {
@@ -80,8 +80,8 @@
     "3": {"ring": false, "dashed": false, "key": "empty", "note": "", "tone": "", "gauge": 0, "plain": false},
     "4": {"ring": false, "dashed": false, "key": "empty", "note": "", "tone": "", "gauge": 0, "plain": false},
     "5": {"ring": false, "dashed": false, "key": "ok", "note": "12 °C", "tone": "", "gauge": 0.04, "plain": true},
-    "6": {"ring": false, "dashed": false, "key": "unknown", "note": "", "tone": "", "gauge": 0, "plain": false},
-    "7": {"ring": false, "dashed": false, "key": "unknown", "note": "", "tone": "", "gauge": 0, "plain": false}
+    "6": {"ring": false, "dashed": false, "dashes": true, "key": "unknown", "note": "", "tone": "", "gauge": 0, "plain": false},
+    "7": {"ring": false, "dashed": false, "dashes": true, "key": "unknown", "note": "", "tone": "", "gauge": 0, "plain": false}
    },
    "legend": [{"key": "hot", "count": 1}, {"key": "warm", "count": 1}, {"key": "ok", "count": 1}, {"key": "unknown", "count": 2}, {"key": "empty", "count": 2}]
   },
@@ -93,9 +93,9 @@
     "4": {"ring": false, "dashed": false, "key": "empty", "note": "", "tone": "", "gauge": 0, "plain": false},
     "5": {"ring": false, "dashed": false, "key": "same", "note": "", "tone": "", "gauge": 0, "plain": false},
     "6": {"ring": true, "dashed": false, "key": "drift", "note": "1", "tone": "warn", "gauge": 0, "plain": false},
-    "7": {"ring": false, "dashed": false, "key": "same", "note": "", "tone": "", "gauge": 0, "plain": false}
+    "7": {"ring": false, "dashed": false, "dashes": true, "key": "unknown", "note": "", "tone": "", "gauge": 0, "plain": false}
    },
-   "legend": [{"key": "drift", "count": 2}, {"key": "same", "count": 3}, {"key": "empty", "count": 2}]
+   "legend": [{"key": "drift", "count": 2}, {"key": "same", "count": 2}, {"key": "unknown", "count": 1}, {"key": "empty", "count": 2}]
   },
   "fill": {
    "looks": {

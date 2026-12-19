@@ -244,6 +244,10 @@ func (m *Manager) minutes(key string, def int) time.Duration {
 // number past what a Duration holds came out negative, and collected every minute.
 const maxInterval = 7 * 24 * 60
 
+// healthSettles is the least time between two full reads of a BMC whose word for the whole machine
+// goes back and forth.
+const healthSettles = 10 * time.Minute
+
 // interval is a device's time between full runs over SSH or SNMP: its own, or the setting's.
 func (m *Manager) interval(d *model.Device, key string, def int) time.Duration {
 	if d.CollectIntervalMin != nil && *d.CollectIntervalMin > 0 {
@@ -263,6 +267,13 @@ func (m *Manager) schedule(ctx context.Context) {
 			m.log.Error("listing devices to collect", "error", err)
 		}
 		return
+	}
+	// What the BMCs say of the whole machine changed since the parts were read: they are read again
+	// now, and not at the next full read a day later. A power supply that was replaced stayed a
+	// fault until then, and a new fault had no name.
+	turned, err := m.store.BMCHealthChanged(ctx)
+	if err != nil && ctx.Err() == nil {
+		m.log.Error("reading when the BMCs' health changed", "error", err)
 	}
 	now := m.now()
 	for i := range devs {
@@ -292,7 +303,11 @@ func (m *Manager) schedule(ctx context.Context) {
 				// its sessions taken refuses everybody.
 				class = ""
 			}
-			if m.fullDue(k, o.LastBMCFull, o.LastBMCFullAt, class, m.minutes(SettingBMCFullInterval, DefaultBMCFullInterval), now) {
+			every := m.minutes(SettingBMCFullInterval, DefaultBMCFullInterval)
+			if at := turned[d.ID]; o.LastBMCFullAt != nil && at > *o.LastBMCFullAt {
+				every = min(every, healthSettles)
+			}
+			if m.fullDue(k, o.LastBMCFull, o.LastBMCFullAt, class, every, now) {
 				m.launch(ctx, d.ID, SourceBMC, Full, now)
 			} else if !needsPerson(o.LastBMCError) && m.due(k, o.LastBMCAt, m.minutes(SettingBMCStatusInterval, DefaultBMCStatusInterval), now) {
 				m.launch(ctx, d.ID, SourceBMC, Status, now)
@@ -336,12 +351,17 @@ func (m *Manager) due(k runKey, lastStored *model.Millis, interval time.Duration
 	if at := m.started[k]; !at.After(now) {
 		last = at
 	}
+	// From when the last run started, where the schedule started it: counted from its end, a read
+	// every five minutes came every six, as the schedule is looked at once a minute, and every
+	// sixth step of the graphs was empty.
 	if lastStored != nil {
-		if at := lastStored.Time(); at.After(last) && !at.After(now) {
+		if at := lastStored.Time(); at.After(last) && !at.After(now) && (last.IsZero() || at.Sub(last) >= interval) {
 			last = at
 		}
 	}
-	return last.IsZero() || now.Sub(last) >= interval
+	// Half a look early is on time: a look that came a moment sooner than the last one put the run
+	// off by a whole one.
+	return last.IsZero() || now.Sub(last) >= interval-m.tick/2
 }
 
 // fullDue tells whether a device is due a full read by a way: it never had one, or the last one

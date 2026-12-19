@@ -80,6 +80,7 @@ export function said(view: View, d: Device, sum: RackSum, t: (key: string, vars?
       return { text: open.length > 1 ? t("rack.view.issue_more", { what: faultName(t, worst.code), n: open.length - 1 }) : faultName(t, worst.code), tone: worst.level === "critical" ? "bad" : "warn" };
     }
     case "load": {
+      if (o.reading_stale) return { text: "", measure: true };
       // A machine with GPUs is as busy as they are; its processors mostly feed them.
       const gpu = o.gpu_busy != null;
       const busy = gpu ? o.gpu_busy : o.cpu_busy;

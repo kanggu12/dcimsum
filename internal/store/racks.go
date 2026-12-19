@@ -220,10 +220,12 @@ func (s *Store) PDULoad(ctx context.Context, q querier, id int64) (*model.PDULoa
 	return out, measuredLoad(ctx, q, id, out)
 }
 
-// measuredLoad adds what the PDU says itself over SNMP, while it answers.
+// measuredLoad adds what the PDU says itself over SNMP, while it answers, and of that what it said
+// the last time: a reading it left out then is not what it is now.
 func measuredLoad(ctx context.Context, q querier, id int64, out *model.PDULoad) error {
-	rows, err := q.QueryContext(ctx, `SELECT key, value, observed_at FROM facts WHERE device_id = ?1 AND key IN ('pdu.power_watts', 'pdu.current_amps', 'pdu.outlets')
-		AND device_id IN (SELECT device_id FROM device_now WHERE snmp_ok = 1 AND snmp_seen_at >= ?2)`, id, seenSince())
+	rows, err := q.QueryContext(ctx, `SELECT f.key, f.value, f.observed_at FROM facts f JOIN device_now n ON n.device_id = f.device_id
+		WHERE f.device_id = ?1 AND f.key IN ('pdu.power_watts', 'pdu.current_amps', 'pdu.outlets')
+		AND n.snmp_ok = 1 AND n.snmp_seen_at >= ?2 AND f.observed_at >= n.snmp_seen_at`, id, seenSince())
 	if err != nil {
 		return err
 	}

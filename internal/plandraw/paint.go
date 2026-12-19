@@ -43,7 +43,7 @@ const (
 	badDot  = "#ff5251"
 	tealDot = "#42a3fd"
 	offDot  = "#7a7a7a"
-	someOn  = "#6ca578"
+	unsaid  = "#a3a3a3"
 	gauge   = "#638fa4"
 )
 
@@ -53,6 +53,8 @@ var spare = []string{"#32a0c5", "#b69d3a", "#2d74ca", "#df7789", "#518133"}
 // stats is what the devices of a rack say together.
 type stats struct {
 	devices, failed, drift, on, off int
+	// Devices read at least once: only those can be as recorded.
+	read int
 	// Devices with a critical issue open or out of order, with a warning and nothing worse, and of
 	// the rest in service those that are well and those nothing is known of.
 	critical, warning, ok, unknown int
@@ -97,6 +99,9 @@ func statsOf(devices []model.Device) map[int64]*stats {
 		}
 		if d.DriftCount > 0 {
 			s.drift++
+		}
+		if d.Observed.LastSSHAt != nil || d.Observed.LastBMCAt != nil {
+			s.read++
 		}
 		switch d.Observed.PowerState {
 		case "on":
@@ -143,7 +148,11 @@ func rank(status string) int { return slices.Index(model.WorstFirst, status) }
 // its name and whether that is trouble, and how high its level stands; plain is a level whose end
 // means nothing.
 type look struct {
-	Mark   string  `json:"-"`
+	Mark string `json:"-"`
+	// Half is a light in two halves, some on and some off, and Dashes one of devices that nothing
+	// is known of.
+	Half   bool    `json:"half"`
+	Dashes bool    `json:"dashes"`
 	Ring   bool    `json:"ring"`
 	Dashed bool    `json:"dashed"`
 	Key    string  `json:"key"`
@@ -168,6 +177,7 @@ var conditions = map[string]look{
 	"critical": {Mark: badDot, Ring: true, Tone: "bad"},
 	"warning":  {Mark: warnDot, Ring: true, Tone: "warn"},
 	"ok":       {Mark: okDot},
+	"unknown":  {Mark: unsaid, Dashes: true},
 	"idle":     {Mark: offDot},
 	"planned":  {Dashed: true},
 }
@@ -241,7 +251,7 @@ func lookOf(paint string, r *model.Rack, s *stats, roles []model.DeviceRole, sc 
 		case s == nil:
 			return look{Key: "empty"}
 		case s.role == 0:
-			return look{Key: "none"}
+			return look{Mark: unsaid, Dashes: true, Key: "none"}
 		}
 		return look{Mark: roleColour(roles, s.role), Key: fmt.Sprintf("role-%d", s.role)}
 	case "power":
@@ -263,6 +273,7 @@ func lookOf(paint string, r *model.Rack, s *stats, roles []model.DeviceRole, sc 
 			l.Mark, l.Ring = badDot, true
 			return light(l, "over", note, "bad")
 		case s.on == 0 && s.off == 0:
+			l.Mark, l.Dashes = unsaid, true
 			return light(l, "unknown", note, "")
 		case s.off == 0:
 			l.Mark = okDot
@@ -271,14 +282,14 @@ func lookOf(paint string, r *model.Rack, s *stats, roles []model.DeviceRole, sc 
 			l.Mark, l.Ring = offDot, true
 			return light(l, "off", note, "")
 		}
-		l.Mark = someOn
+		l.Mark, l.Half = okDot, true
 		return light(l, "some", note, "")
 	case "temp":
 		switch {
 		case s == nil:
 			return look{Key: "empty"}
 		case s.inlet == nil:
-			return look{Key: "unknown"}
+			return look{Mark: unsaid, Dashes: true, Key: "unknown"}
 		}
 		l := look{Gauge: math.Min(1, math.Max(0.04, (*s.inlet-coldest)/(heat.top()-coldest))), Plain: true}
 		note := fmt.Sprintf("%d °C", int(math.Floor(*s.inlet+0.5)))
@@ -299,7 +310,10 @@ func lookOf(paint string, r *model.Rack, s *stats, roles []model.DeviceRole, sc 
 		case s.drift > 0:
 			return look{Mark: warnDot, Ring: true, Key: "drift", Note: strconv.Itoa(s.drift), Tone: "warn"}
 		}
-		return look{Key: "same"}
+		if s.read == 0 {
+			return look{Mark: unsaid, Dashes: true, Key: "unknown"}
+		}
+		return look{Mark: okDot, Key: "same"}
 	case "fill":
 		share := 0.0
 		if r.HeightU > 0 {
@@ -364,7 +378,7 @@ func legend(paint string, looks map[int64]look, roles []model.DeviceRole, w word
 	// first is a look counted under a key, whose swatch stands for all of them.
 	first := map[string]look{}
 	for _, l := range looks {
-		first[l.Key] = look{Mark: l.Mark, Ring: l.Ring, Dashed: l.Dashed}
+		first[l.Key] = look{Mark: l.Mark, Half: l.Half, Dashes: l.Dashes, Ring: l.Ring, Dashed: l.Dashed}
 	}
 	var out []row
 	add := func(key, words string, level float64) {
@@ -398,6 +412,7 @@ func legend(paint string, looks map[int64]look, roles []model.DeviceRole, w word
 	case "drift":
 		add("drift", w["plan.paint.differs"], 0)
 		add("same", w["plan.paint.same"], 0)
+		add("unknown", w["plan.paint.no_reading"], 0)
 	case "fill":
 		add("full", w["plan.paint.full"], 1)
 		add("part", w["plan.paint.part"], 0.5)

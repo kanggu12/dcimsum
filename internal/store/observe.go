@@ -321,6 +321,15 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 			}
 		}
 	}
+	// A reading of the moment that was looked for and not found is not known any more. Kept, the
+	// watts of a machine that was turned off since stood there as what it draws.
+	for k := range obs.Missing {
+		if _, had := old[k]; had && facts.Momentary(k) {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM facts WHERE device_id = ? AND key = ?", deviceID, k); err != nil {
+				return err
+			}
+		}
+	}
 	// The missing list of this source: a complete run's replaces it. A partial run (a BMC status
 	// read, or a run cut short) changes only the keys it reported, so that why the full read
 	// could not read the others stays.

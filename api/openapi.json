@@ -3434,6 +3434,10 @@
               "null"
             ]
           },
+          "reading_stale": {
+            "description": "The device does not answer over SSH: its load, memory, disks and GPUs are what they were when it last did.",
+            "type": "boolean"
+          },
           "serial": {
             "type": "string"
           },
@@ -3441,6 +3445,10 @@
             "description": "When the device was last read over SNMP.",
             "format": "date-time",
             "type": "string"
+          },
+          "snmp_stale": {
+            "description": "The device does not answer over SNMP: its ports, traffic and sensors are what they were when it last did.",
+            "type": "boolean"
           },
           "ssh_seen_at": {
             "description": "When the operating system was last read.",
@@ -3468,6 +3476,8 @@
           "power_watts",
           "inlet_c",
           "power_stale",
+          "reading_stale",
+          "snmp_stale",
           "turned_off_at",
           "turned_off_by",
           "last_ssh",
@@ -7367,6 +7377,7 @@
               "overlap",
               "out_of_rack",
               "too_short",
+              "limits_crossed",
               "not_a_picture",
               "picture_too_large",
               "no_place",

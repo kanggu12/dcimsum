@@ -112,6 +112,72 @@ func TestIssueOpensAndCloses(t *testing.T) {
 	}
 }
 
+// A number that was looked for and not found is not known any more, in the lists and for the
+// faults; one the run never came to keeps what it was.
+func TestReadingsThatWentAway(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	id, run := watched(t, s, "node-1")
+	without := func(source string, facts map[string]any, missing ...string) {
+		t.Helper()
+		write(t, s, func(tx *sql.Tx) error {
+			r, err := s.StartRun(ctx, tx, id, source, "status", nil)
+			if err != nil {
+				return err
+			}
+			obs := &Observation{Facts: facts, Missing: map[string]string{}}
+			for _, k := range missing {
+				obs.Missing[k] = "error"
+			}
+			return s.FinishRun(ctx, tx, r, id, source, obs, "partial", "", "", 10)
+		})
+	}
+	run("redfish", "full", "ok", "", map[string]any{"bmc.power_state": "on", "bmc.power_watts": 600.0, "bmc.inlet_temp_c": 41.0, "bmc.system.serial": "SN1"})
+	if d := get(t, s, id); d.Health != "critical" || d.Observed.PowerWatts == nil || *d.Observed.PowerWatts != 600 {
+		t.Fatalf("%s %+v", d.Health, d.Observed)
+	}
+	without("redfish", map[string]any{"bmc.power_state": "on"}, "bmc.power_watts", "bmc.inlet_temp_c", "bmc.system.serial")
+	d := get(t, s, id)
+	if d.Observed.PowerWatts != nil || d.Observed.InletC != nil || d.Health != "ok" || d.Observed.Serial != "SN1" {
+		t.Fatalf("after they were gone: %s %+v", d.Health, d.Observed)
+	}
+	gpus := map[string]any{"cpu.busy_percent": 5.0, "gpu.state": []any{map[string]any{"index": 0, "busy_percent": 99.0, "temperature_c": 70.0}}}
+	run("ssh", "status", "ok", "", gpus)
+	if d := get(t, s, id); d.Observed.GPUBusy == nil || *d.Observed.GPUBusy != 99 || d.Observed.ReadingStale {
+		t.Fatalf("%+v", d.Observed)
+	}
+	without("ssh", map[string]any{"load.avg_1m": 1.0}, "gpu.state")
+	if d := get(t, s, id); d.Observed.GPUBusy != nil || d.Observed.CPUBusy == nil || *d.Observed.CPUBusy != 5 {
+		t.Fatalf("after the GPUs were gone: %+v", d.Observed)
+	}
+	// Off or out of reach, its readings are of another time.
+	run("ssh", "status", "failed", "timeout", nil)
+	if d := get(t, s, id); !d.Observed.ReadingStale {
+		t.Fatal("the readings of a device that does not answer pass for now")
+	}
+}
+
+// A limit that was changed holds at once for the devices read before.
+func TestRecheckIssues(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	id, run := watched(t, s, "node-1")
+	run("redfish", "full", "ok", "", map[string]any{"bmc.inlet_temp_c": 30.0})
+	if d := get(t, s, id); d.Health != "ok" {
+		t.Fatal(d.Health)
+	}
+	for _, c := range []struct {
+		limit, health string
+		changed       int
+	}{{"28", "warning", 1}, {"28", "warning", 0}, {"32", "ok", 1}} {
+		write(t, s, func(tx *sql.Tx) error { return s.SetSetting(ctx, tx, "health.inlet_warning_c", c.limit, "ops") })
+		changed, err := s.RecheckIssues(ctx)
+		if d := get(t, s, id); err != nil || len(changed) != c.changed || d.Health != c.health {
+			t.Fatalf("limit %s: %v changed, %s, %v", c.limit, changed, d.Health, err)
+		}
+	}
+}
+
 // Failing is about the ways a device has now: the failure of a way that was taken away, or of a
 // BMC that answers under its other protocol, is over.
 func TestFailureEndsWithItsWay(t *testing.T) {

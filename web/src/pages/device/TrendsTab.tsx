@@ -92,7 +92,7 @@ export function TrendsTab() {
   const watts = (v: number, axis?: boolean) => numberText(locale, v, axis ? 1 : 0) + (axis ? "" : " W");
   const rpm = (v: number, axis?: boolean) => (axis ? numberText(locale, v, 0) : t("trends.rpm", { n: Math.round(v) }));
 
-  const line = (r: Raw, tone: Line["tone"], label = t(`trends.line.${r.metric}`)): Line => ({ key: `${r.metric}/${r.label}`, label, avg: r.avg, min: r.min, max: r.max, tone });
+  const line = (r: Raw, tone: Line["tone"], label = t(`trends.line.${r.metric}`)): Line => ({ key: `${r.metric}/${r.label}`, label, avg: r.avg, min: r.min, max: r.max, last: r.last, tone });
   const one = (metric: string, tone: Line["tone"]) => (by.get(metric) ?? []).map((r) => line(r, tone));
   const common = { frame, at, onAt: setAt, asTable };
   const gpuLines = (metric: string) => by.get(metric) ?? [];
@@ -100,7 +100,7 @@ export function TrendsTab() {
   const gpus = [...new Set(["gpu.busy", "gpu.temp"].flatMap((m) => gpuLines(m).map((l) => l.label)))].sort(inOrder);
   // Until one is picked it is the one with something wrong, or the hottest.
   const unwell = d.issues.find((i) => i.code.startsWith("gpu_") && i.subject.startsWith("GPU "))?.subject.slice(4);
-  const hottest = gpuLines("gpu.temp").reduce<Raw | null>((a, r) => ((lastOf(r.avg) ?? -1) > (a ? (lastOf(a.avg) ?? -1) : -1) ? r : a), null)?.label;
+  const hottest = gpuLines("gpu.temp").reduce<Raw | null>((a, r) => ((r.last ?? -1) > (a?.last ?? -1) ? r : a), null)?.label;
   const oneGpu = [gpu, unwell, hottest].find((x) => x != null && gpus.includes(x)) ?? gpus[0] ?? "";
 
   // The temperatures of one machine on one scale. The BMC's inlet is among its sensors as well:
@@ -244,7 +244,7 @@ function Stats({ lines, format }: { lines: Line[]; format: (v: number) => string
         <tbody>
           {lines.map((l) => {
             const s = summary(l.avg, l.min ?? l.avg, l.max ?? l.avg);
-            const last = lastOf(l.avg);
+            const last = l.last ?? lastOf(l.avg);
             return (
               <tr key={l.key}>
                 <td>{l.label}</td>
@@ -281,9 +281,9 @@ function Many({ raw, name, picked, prefer, limitFor, limits, ...p }: Common & {
   const [own, setOwn] = useState<string | null>(null);
   const key = (r: Raw) => (picked !== undefined ? r.label : `${r.metric}/${r.label}`);
   const chosen = picked ?? own;
-  const top = raw.reduce<Raw | null>((a, r) => ((lastOf(r.avg) ?? -Infinity) > (a ? (lastOf(a.avg) ?? -Infinity) : -Infinity) ? r : a), null);
+  const top = raw.reduce<Raw | null>((a, r) => ((r.last ?? -Infinity) > (a?.last ?? -Infinity) ? r : a), null);
   const main = raw.find((r) => key(r) === chosen) ?? (prefer && raw.find((r) => prefer.test(r.label) || prefer.test(r.metric))) ?? top ?? raw[0]!;
-  const lines: Line[] = raw.map((r) => ({ key: key(r), label: name(r), avg: r.avg, min: r.min, max: r.max, tone: r === main ? "main" : "many" }));
+  const lines: Line[] = raw.map((r) => ({ key: key(r), label: name(r), avg: r.avg, min: r.min, max: r.max, last: r.last, tone: r === main ? "main" : "many" }));
   return (
     <Graph
       {...p}
@@ -308,10 +308,10 @@ function Many({ raw, name, picked, prefer, limitFor, limits, ...p }: Common & {
 // Others is the range of the lines that are not picked, at the pointer or now.
 function Others({ lines, at, format }: { lines: Line[]; at: number | null; format: (v: number) => string }) {
   const { t } = useT();
-  const v = lines.filter((l) => l.tone === "many").map((l) => (at !== null ? l.avg[at] : lastOf(l.avg))).filter((x): x is number => x != null);
+  const v = lines.filter((l) => l.tone === "many").map((l) => (at !== null ? l.avg[at] : (l.last ?? lastOf(l.avg)))).filter((x): x is number => x != null);
   if (!v.length) return null;
   const [lo, hi] = [format(Math.min(...v)), format(Math.max(...v))];
-  return <span className="text-ink-3">{lo === hi ? t("trends.others.same", { v: lo }) : t("trends.others", { lo, hi })}</span>;
+  return <span className="whitespace-nowrap text-ink-3">{lo === hi ? t("trends.others.same", { v: lo }) : t("trends.others", { lo, hi })}</span>;
 }
 
 // GpuPicker picks the GPU that stands out in the section's graphs; one with a fault has its light.

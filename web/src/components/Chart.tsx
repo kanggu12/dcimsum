@@ -13,6 +13,8 @@ export type Line = {
   avg: Values;
   min?: Values;
   max?: Values;
+  // last is the newest reading itself, where the line's points are averages of many.
+  last?: number | null;
   // main is the line the graph is about, side the one beside it, and one of many has no part.
   tone: "main" | "side" | "many";
 };
@@ -163,12 +165,13 @@ export function Chart({
             ))}
             {ticks.map((ms) => {
               const px = left + ((ms - from) / (to - from)) * plotW;
-              // A time too near an edge has no room for its words.
-              if (px < left + 14 || px > width - 16) return null;
+              // Near an edge the words stand a little aside of their mark: left out, a narrow graph
+              // had one time on its axis, which says nothing of how long it is.
+              const at = Math.min(width - 17, Math.max(left + 14, px));
               return (
                 <g key={ms}>
                   <line x1={Math.round(px) + 0.5} x2={Math.round(px) + 0.5} y1={HEAD + plotH} y2={HEAD + plotH + 4} stroke="var(--line-2)" />
-                  <text x={px} y={HEIGHT - 2} textAnchor="middle" className="fill-[var(--ink-3)] text-[11px] tabular-nums">
+                  <text x={at} y={HEIGHT - 2} textAnchor="middle" className="fill-[var(--ink-3)] text-[11px] tabular-nums">
                     {tickText(ms, to - from, locale, tz)}
                   </text>
                 </g>
@@ -286,13 +289,13 @@ export function Legend({ lines, at, format }: { lines: Line[]; at: number | null
   return (
     <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
       {lines.map((l) => {
-        let v = at !== null ? l.avg[at] : null;
+        let v = at !== null ? l.avg[at] : l.last;
         if (at === null) for (let i = l.avg.length - 1; i >= 0 && v == null; i--) v = l.avg[i] ?? null;
         return (
           <li key={l.key} className="flex items-center gap-2">
             {lines.length > 1 && <Swatch tone={l.tone} />}
             <span className="text-ink-3">{l.label}</span>
-            <span className="font-medium tabular-nums">{v == null ? "-" : format(v)}</span>
+            <span className="font-medium whitespace-nowrap tabular-nums">{v == null ? "-" : format(v)}</span>
           </li>
         );
       })}

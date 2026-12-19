@@ -21,7 +21,7 @@ import { useInfo, useMe } from "./api/queries";
 import { Login, Setup, useCollecting, useSetup } from "./pages/Start";
 import { Overview } from "./pages/Overview";
 import { Devices } from "./pages/Devices";
-import type { S } from "./api/client";
+import { signedOut, type S } from "./api/client";
 import { LeaveBlocker } from "./components/Leave";
 
 // Pages that are not the first thing anyone opens load when first visited, or a moment after the
@@ -157,6 +157,12 @@ function Shell({ me }: { me: S["Me"] }) {
     [toast, t],
   );
   useLive(qc, true, onConnection);
+  // A session that has ended: whatever the page was doing is refused from now on.
+  useEffect(() => {
+    const told = () => toast(t("session.ended"), "bad", { action: { label: t("login.submit"), run: () => qc.setQueryData(["me"], null) } });
+    window.addEventListener(signedOut, told);
+    return () => window.removeEventListener(signedOut, told);
+  }, [qc, toast, t]);
 
   useEffect(() => {
     const id = window.setTimeout(() => Object.values(pages).forEach((p) => void p.load().catch(() => {})), 1500);

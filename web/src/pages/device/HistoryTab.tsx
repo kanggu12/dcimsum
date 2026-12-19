@@ -453,12 +453,13 @@ function Edits() {
                 const one = (v: unknown) => (Array.isArray(v) && v.length === 1 ? v[0] : v);
                 const listed = ["update", "bulk", "move", "drift_accept", "reach_confirm"].includes(verb);
                 const changes = listed ? diff(one(e.before), one(e.after)) : [];
-                const k = `detail.audit.${verb}`;
+                // The words of this page, or those of the audit log, which has every action.
+                const k = [`detail.audit.${verb}`, `audit.action.${verb}`, `audit.action.${e.action}`].find((x) => t(x) !== x);
                 return (
                   <tr key={e.id}>
                     <td className="align-top !h-auto py-2 tabular-nums">{formatTime(ctx, e.at, "long")}</td>
                     <td className="align-top !h-auto py-2">{e.actor}</td>
-                    <td className="align-top !h-auto py-2">{t(k) === k ? verb : t(k)}</td>
+                    <td className="align-top !h-auto py-2">{k ? t(k) : verb}</td>
                     <td className="!h-auto py-2 !whitespace-normal">
                       {changes.length === 0 ? (
                         <span className="text-ink-3">{e.action.endsWith(".update") ? t("detail.history.nothing") : ""}</span>

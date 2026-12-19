@@ -433,6 +433,11 @@ type Glance struct {
 	// PowerStale says that the BMC no longer answers: the power state, the watts and the
 	// temperature are what it said last, not what they are.
 	PowerStale bool `json:"power_stale"`
+	// ReadingStale says the same of SSH: the load, the memory, the disks and the GPUs are what they
+	// were when the device last answered.
+	ReadingStale bool `json:"reading_stale" doc:"The device does not answer over SSH: its load, memory, disks and GPUs are what they were when it last did."`
+	// SNMPStale says the same of SNMP: the ports, the traffic and the sensors of a switch or a PDU.
+	SNMPStale bool `json:"snmp_stale" doc:"The device does not answer over SNMP: its ports, traffic and sensors are what they were when it last did."`
 	// TurnedOffAt and TurnedOffBy are set while a device that was turned off from here has not
 	// been seen on since.
 	TurnedOffAt *Millis `json:"turned_off_at" doc:"When the device was turned off from here, while it has not been on since: it is off on purpose."`
