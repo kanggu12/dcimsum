@@ -65,6 +65,8 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"drift_items":        typeFor[model.DriftItem](),
 		"observed_addresses": typeFor[model.ObservedAddress](),
 		"observed_neighbors": typeFor[model.ObservedNeighbor](),
+		"scans":              typeFor[model.Scan](),
+		"scan_finds":         typeFor[model.ScanFind](),
 	}
 	// Tables whose columns are written by hand-made queries, each listed with why.
 	handMade := map[string]string{

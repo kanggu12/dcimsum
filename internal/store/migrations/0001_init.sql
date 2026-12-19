@@ -419,6 +419,55 @@ CREATE TABLE jobs (
   summary     TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(summary))
 ) STRICT;
 
+-- The last look around the network for machines: what was asked for. There is one; the next takes
+-- its place. Its job does the work and has its state, and takes it along when old jobs go.
+CREATE TABLE scans (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id            INTEGER NOT NULL REFERENCES jobs (id) ON DELETE CASCADE,
+  -- The addresses as the person wrote them, and how many they are.
+  targets           TEXT    NOT NULL,
+  addresses         INTEGER NOT NULL,
+  -- The names among them that have no address.
+  unresolved        TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(unresolved) AND json_type(unresolved) = 'array'),
+  ssh               INTEGER NOT NULL CHECK (ssh IN (0, 1)),
+  ssh_port          INTEGER NOT NULL DEFAULT 22 CHECK (ssh_port BETWEEN 1 AND 65535),
+  bmc               INTEGER NOT NULL CHECK (bmc IN (0, 1)),
+  access_path_id    INTEGER REFERENCES access_paths (id) ON DELETE SET NULL,
+  -- The jump hosts of the path as host_keys.via has them, for the keys seen through them.
+  via               TEXT    NOT NULL DEFAULT '',
+  ssh_credential_id INTEGER REFERENCES credentials (id) ON DELETE SET NULL,
+  bmc_credential_id INTEGER REFERENCES credentials (id) ON DELETE SET NULL
+) STRICT;
+
+-- What a scan found: one row for an address that answered. Which recorded device it is, and which
+-- rows are one machine, is worked out when it is read, as devices come and change after the scan.
+CREATE TABLE scan_finds (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  scan_id        INTEGER NOT NULL REFERENCES scans (id) ON DELETE CASCADE,
+  side           TEXT    NOT NULL CHECK (side IN ('ssh', 'bmc')),
+  address        TEXT    NOT NULL,
+  port           INTEGER NOT NULL,
+  name           TEXT    NOT NULL DEFAULT '',
+  banner         TEXT    NOT NULL DEFAULT '',
+  redfish        TEXT    NOT NULL DEFAULT '',
+  ipmi           INTEGER NOT NULL DEFAULT 0 CHECK (ipmi IN (0, 1)),
+  -- The SSH host key or the BMC's certificate, trusted for the device once the find is added.
+  key_type       TEXT    NOT NULL DEFAULT '',
+  fingerprint    TEXT    NOT NULL DEFAULT '',
+  public_key     BLOB,
+  subject        TEXT    NOT NULL DEFAULT '',
+  sign_in        TEXT    NOT NULL DEFAULT '' CHECK (sign_in IN ('', 'waiting', 'ok', 'refused', 'held', 'known', 'key_changed', 'failed')),
+  sign_in_detail TEXT    NOT NULL DEFAULT '',
+  manufacturer   TEXT    NOT NULL DEFAULT '',
+  model          TEXT    NOT NULL DEFAULT '',
+  serial         TEXT    NOT NULL DEFAULT '',
+  uuid           TEXT    NOT NULL DEFAULT '',
+  hostname       TEXT    NOT NULL DEFAULT '',
+  os             TEXT    NOT NULL DEFAULT '',
+  macs           TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(macs) AND json_type(macs) = 'array'),
+  UNIQUE (scan_id, address)
+) STRICT;
+
 -- One collection from one device by one way (SSH, Redfish or IPMI).
 CREATE TABLE runs (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
