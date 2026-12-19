@@ -648,6 +648,10 @@
     padding: 6px 9px;
     resize: vertical;
   }
+  /* Edge puts an eye of its own in a password field, beside ours. */
+  .field::-ms-reveal {
+    display: none;
+  }
   .field::placeholder {
     color: var(--ink-3);
   }

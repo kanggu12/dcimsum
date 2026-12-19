@@ -1,6 +1,6 @@
 // Form parts. One look for every field; the browser's own select is not used anywhere.
-import { Check, ChevronDown, Search, X } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronDown, Eye, EyeOff, Search, X } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../i18n";
 import { useListPlace } from "./listPlace";
@@ -294,6 +294,38 @@ export function Segmented<V extends string>({ value, options, onChange }: { valu
         </button>
       ))}
     </div>
+  );
+}
+
+// PasswordField is a field for a password, with an eye at its right end that shows what was typed.
+export function PasswordField(props: Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "className">) {
+  const { t } = useT();
+  const field = useRef<HTMLInputElement>(null);
+  const [shown, setShown] = useState(false);
+  // Covered again as the form is sent: a password manager files what a password field holds, and
+  // the words do not stay on the screen while the answer is waited for.
+  useEffect(() => {
+    const form = field.current?.form;
+    const cover = () => setShown(false);
+    form?.addEventListener("submit", cover);
+    return () => form?.removeEventListener("submit", cover);
+  }, []);
+  const say = t(shown ? "field.hide_password" : "field.show_password");
+  return (
+    <span className="relative block">
+      <input {...props} ref={field} className="field pr-9" type={shown ? "text" : "password"} autoCapitalize="off" spellCheck={false} />
+      {/* As tall as the field inside its line. The keyboard stays in the field when it is pressed. */}
+      <button
+        type="button"
+        className="absolute inset-y-px right-px grid w-8 place-items-center text-ink-3 transition-colors duration-150 hover:text-ink"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setShown(!shown)}
+        aria-label={say}
+        title={say}
+      >
+        {shown ? <EyeOff size={15} /> : <Eye size={15} />}
+      </button>
+    </span>
   );
 }
 

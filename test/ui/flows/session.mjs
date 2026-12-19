@@ -81,6 +81,26 @@ export default async function (t) {
     await t.check("a hidden tab stops listening, and catches up when it is looked at again", missed && caught, `${missed} ${caught}`);
   });
 
+  // What is typed as the password can be looked at, and is covered again as it is sent.
+  await t.step("the password on the sign-in page", async () => {
+    const { page } = await t.open(null, "/");
+    const field = page.getByLabel("Password", { exact: true });
+    await page.getByLabel("User name").fill("admin");
+    await field.fill("not my password");
+    const type = () => field.getAttribute("type");
+    const covered = await type();
+    await page.getByRole("button", { name: "Show the password" }).click();
+    const shown = await type();
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.getByRole("alert").waitFor();
+    const after = await type();
+    await field.fill(t.password);
+    await page.getByRole("button", { name: "Show the password" }).click();
+    await field.press("Enter");
+    const signedIn = await waitFor(() => page.getByRole("button", { name: "Your account" }).isVisible(), 4000);
+    await t.check("the password shows with the eye, is covered when sent, and signs in", covered === "password" && shown === "text" && after === "password" && signedIn, `${covered} ${shown} ${after} ${signedIn}`);
+  });
+
   // A new password revokes the person's tokens: the tokens tab shows them revoked.
   await t.step("tokens after a new password", async () => {
     await api.post("/tokens", { name: "script-1", scope: "viewer", expires_days: 30 });

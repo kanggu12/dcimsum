@@ -27,6 +27,8 @@ export default {
     "menu.tokens": "API tokens",
     "menu.password": "Change password",
     "menu.signout": "Sign out",
+    "field.show_password": "Show the password",
+    "field.hide_password": "Hide the password",
     "combo.filter": "Type to narrow the list",
 
     "action.save": "Save",
@@ -169,6 +171,8 @@ export default {
     "menu.tokens": "API 토큰",
     "menu.password": "비밀번호 바꾸기",
     "menu.signout": "로그아웃",
+    "field.show_password": "비밀번호 보이기",
+    "field.hide_password": "비밀번호 가리기",
     "combo.filter": "목록에서 찾기",
 
     "action.save": "저장",
