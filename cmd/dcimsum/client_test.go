@@ -17,8 +17,11 @@ import (
 	"github.com/kanggu12/dcimsum/examples"
 	"github.com/kanggu12/dcimsum/internal/api"
 	"github.com/kanggu12/dcimsum/internal/collect"
+	"github.com/kanggu12/dcimsum/internal/collect/sshx"
+	"github.com/kanggu12/dcimsum/internal/discover"
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/example"
+	"github.com/kanggu12/dcimsum/internal/hw"
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -98,8 +101,11 @@ func serverOf(t *testing.T, col api.Collector, living bool) string {
 			t.Fatal(err)
 		}
 	}
+	// Scans are real here; the tests look only at the loopback of their container.
+	bmcs := hw.NewReader(log)
+	access := collect.New(st, v, jm, ev, sshx.New(), bmcs, func(_ string, def int) int { return def })
 	_, h := api.New(api.Config{Version: "test", SetupCode: setupCode, Example: examples.Example, Machines: world},
-		api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Collector: col})
+		api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Collector: col, Scans: discover.New(st, jm, ev, access, bmcs, log)})
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", http.StripPrefix("/api/v1", h))
 	ts := httptest.NewServer(mux)

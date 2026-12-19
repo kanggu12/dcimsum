@@ -113,6 +113,10 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
   account it signs in with, and uses sudo for the rest when the credential says the account has it. BMCs are read
   over Redfish or IPMI: power, health, power supplies, drives, firmware and the event log. Both go through jump
   hosts, and the same private address can be two machines behind two of them.
+- **Machines found, not typed in.** Give a network and dcimsum lists the SSH servers and BMCs that answer there, also
+  behind jump hosts. With a credential picked for it, it signs in once to each and knows the model and the serial, puts
+  a server and its BMC together, and says which are recorded already and which moved to another address. The rest are
+  named, given a role and added at once.
 - **History.** Every change of a value seen is kept with its time, for a year, and every edit by a person goes into the
   audit log, for two; the Settings page changes both.
 - **In and out.** Devices come in from a spreadsheet (CSV or XLSX, with the columns matched on the page), from a

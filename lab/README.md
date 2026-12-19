@@ -62,7 +62,7 @@ mgmt network:
 
 ```sh
 scripts/lab.sh up
-NET=dcimsum-lab-mgmt scripts/throwaway.sh go test -tags lab -count=1 ./internal/hw/...
+NET=dcimsum-lab-mgmt scripts/throwaway.sh go test -tags lab -count=1 ./internal/hw/... ./internal/discover/
 scripts/lab.sh down
 ```
 

@@ -168,6 +168,7 @@ func TestEveryCommandsHelp(t *testing.T) {
 		{[]string{"login", "-h"}, "Usage: dcimsum login URL [flags]"},
 		{[]string{"logout", "-h"}, "Usage: dcimsum logout [flags]"},
 		{[]string{"devices", "-h"}, "Usage: dcimsum devices [TEXT] [flags]"},
+		{[]string{"discover", "-h"}, "Usage: dcimsum discover ADDRESSES... | --last [flags]"},
 		{[]string{"rooms", "-h"}, "Usage: dcimsum rooms [flags]"},
 		{[]string{"set-room", "-h"}, "Usage: dcimsum set-room ROOM [flags]"},
 		{[]string{"room-picture", "-h"}, "Usage: dcimsum room-picture ROOM [FILE] [flags]"},

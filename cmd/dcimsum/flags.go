@@ -56,6 +56,7 @@ var synopsis = map[string]string{
 	"dcimsum login":                "URL",
 	"dcimsum logout":               "",
 	"dcimsum devices":              "[TEXT]",
+	"dcimsum discover":             "ADDRESSES... | --last",
 	"dcimsum rooms":                "",
 	"dcimsum set-room":             "ROOM",
 	"dcimsum room-picture":         "ROOM [FILE]",

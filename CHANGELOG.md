@@ -33,6 +33,9 @@ reads from the devices themselves what each one is.
 - Credentials kept encrypted, chosen for each device by rules, and access paths of jump hosts. A credential goes only
   where an admin set or confirmed: when someone else changes how a device is reached, or which credential it gets,
   collection sends it nothing until an admin confirms the change.
+- A look around the network for SSH servers and BMCs, straight or through jump hosts: what answered, which of it is
+  recorded already or has moved to another address, and the rest added in one go. A credential picked for it is tried
+  once on each machine, and kept from the rest once three have refused it.
 - Import from a dcimsum file, from CSV or XLSX lists of devices, and from a NetBox through its API; export to a
   dcimsum file.
 - Users with the roles viewer, operator and admin, API tokens, and an audit log of every change.
