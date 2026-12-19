@@ -65,6 +65,15 @@ func New() *Collector {
 	return &Collector{pool: newPool()}
 }
 
+// NewFor is New with jump hosts of its own, which carry slots connections at once and give each
+// address wait to answer. A scan uses one: most of what it asks for does not answer, and it would
+// take every place the collection runs go through, ten seconds each.
+func NewFor(slots int, wait time.Duration) *Collector {
+	c := New()
+	c.pool.slots, c.pool.wait = slots, wait
+	return c
+}
+
 // Close closes the connections to jump hosts.
 func (c *Collector) Close() error {
 	c.pool.closeAll()
@@ -288,6 +297,13 @@ func nonce() string {
 
 // runProbe runs the probe and parses its output.
 func runProbe(ctx context.Context, client *ssh.Client, t collect.SSHTarget) (*collect.Result, error) {
+	text, read := probe.Script, parse.ParseSections
+	switch t.Scope {
+	case collect.Status:
+		read = parse.ParseStatus
+	case collect.Who:
+		text = probe.WhoScript
+	}
 	// A stopped or timed-out run closes the connection, which ends whatever waits on it: the
 	// opening of the session, the exec request, the probe. Set before the session is opened: a
 	// device that signs in and then never answers the open held the run, its device and its
@@ -307,7 +323,7 @@ func runProbe(ctx context.Context, client *ssh.Client, t collect.SSHTarget) (*co
 	// Sudo with a password needs the account's password; a key-only credential has none,
 	// and sudo is then tried without one and found refused.
 	n := nonce()
-	script := probe.Script(probe.Options{Nonce: n, Sudo: t.Sudo, Password: t.Auth.Password, Status: t.Scope == collect.Status})
+	script := text(probe.Options{Nonce: n, Sudo: t.Sudo, Password: t.Auth.Password, Status: t.Scope == collect.Status})
 	sess.Stdin = bytes.NewReader(script)
 	sess.Stdout = out
 	sess.Stderr = stderr
@@ -329,10 +345,6 @@ func runProbe(ctx context.Context, client *ssh.Client, t collect.SSHTarget) (*co
 			detail = detail[:500]
 		}
 		return nil, &collect.Error{Class: collect.Protocol, Detail: "the probe did not start: " + detail, Err: runErr}
-	}
-	read := parse.ParseSections
-	if t.Scope == collect.Status {
-		read = parse.ParseStatus
 	}
 	res := read(sections, raw)
 	switch {

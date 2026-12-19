@@ -75,11 +75,11 @@ mgmt network:
 
 ```sh
 scripts/lab.sh up
-NET=dcimsum-lab-mgmt scripts/throwaway.sh go test -tags lab -count=1 -p 1 -run TestLab ./internal/hw ./internal/api ./internal/snmp
+NET=dcimsum-lab-mgmt scripts/throwaway.sh go test -tags lab -count=1 -p 1 -run TestLab ./internal/hw ./internal/api ./internal/snmp ./internal/discover
 scripts/lab.sh down
 ```
 
-`-p 1` runs the packages one after the other: both give orders to the same two BMCs.
+`-p 1` runs the packages one after the other: the first two give orders to the same two BMCs.
 
 The unit tests of `internal/hw` play back answers recorded from these BMCs, so they run without
 the lab. To record them again after a change to the lab, see `TestLabRecordFixtures` in

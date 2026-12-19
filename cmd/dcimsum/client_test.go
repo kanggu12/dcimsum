@@ -20,8 +20,11 @@ import (
 	"github.com/kanggu12/dcimsum/internal/alerts"
 	"github.com/kanggu12/dcimsum/internal/api"
 	"github.com/kanggu12/dcimsum/internal/collect"
+	"github.com/kanggu12/dcimsum/internal/collect/sshx"
+	"github.com/kanggu12/dcimsum/internal/discover"
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/example"
+	"github.com/kanggu12/dcimsum/internal/hw"
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/settings"
@@ -119,11 +122,15 @@ func serverFor(t *testing.T, living bool, collector func(*store.Store, *vault.Va
 			t.Fatal(err)
 		}
 	}
+	// Scans are real here; the tests look only at the loopback of their container.
+	bmcs := hw.NewReader(log)
+	access := collect.New(st, v, jm, ev, sshx.New(), bmcs, func(_ string, def int) int { return def })
 	// Alerts go to this machine, where a test's own receiver is. The queue stands still, as with
 	// --no-collect: only tests are sent.
 	alerter := alerts.New(alerts.Options{Store: st, Vault: v, Settings: sc, Log: log, Sender: &alerts.Sender{ThisHost: true}})
 	_, h := api.New(api.Config{Version: "test", SetupCode: setupCode, Example: examples.Example, Machines: world},
-		api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Collector: collector(st, v, jm, ev, world), Alerts: alerter})
+		api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Collector: collector(st, v, jm, ev, world), Alerts: alerter,
+			Scans: discover.New(st, jm, ev, access, bmcs, log)})
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", http.StripPrefix("/api/v1", h))
 	ts := httptest.NewServer(mux)

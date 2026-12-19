@@ -63,6 +63,9 @@ reads from the devices themselves what each one is.
   where an admin set or confirmed: when someone else changes how a device is reached, or which credential it gets,
   collection sends it nothing until an admin confirms the change. A rule shows the devices it matches and what each
   would get before it is saved, and the credentials that the schedule stopped using are listed and released together.
+- A look around the network for SSH servers and BMCs, straight or through jump hosts: what answered, which of it is
+  recorded already or has moved to another address, and the rest added in one go. A credential picked for it is tried
+  once on each machine, and kept from the rest once three have refused it.
 - Import from a dcimsum file, from CSV or XLSX lists of devices, and from a NetBox through its API; export to a
   dcimsum file, and of the device list as it is filtered to CSV, XLSX, an ssh_config or an Ansible inventory.
 - Users with the roles viewer, operator and admin, API tokens with the API described beside them, and an audit log of

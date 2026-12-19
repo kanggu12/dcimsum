@@ -78,6 +78,11 @@ export function Overview({ me }: { me: S["Me"] }) {
                 <Link to="/plan" className="btn btn-primary">
                   {t("overview.empty.plan")}
                 </Link>
+                {can(me, "admin") && (
+                  <Link to="/devices/find" className="btn">
+                    {t("overview.empty.find")}
+                  </Link>
+                )}
                 <Link to="/import" className="btn">
                   {t("overview.empty.import")}
                 </Link>

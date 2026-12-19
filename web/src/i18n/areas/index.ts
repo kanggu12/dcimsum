@@ -15,6 +15,7 @@ import reach from "./reach";
 import health from "./health";
 import alerts from "./alerts";
 import racks from "./racks";
+import find from "./find";
 import power from "./power";
 
 export const areas: { en: Record<string, string>; ko: Record<string, string> }[] = [
@@ -34,5 +35,6 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   health,
   alerts,
   racks,
+  find,
   power,
 ];

@@ -21,6 +21,8 @@ var (
 	stateScript string
 	//go:embed status.sh
 	statusScript string
+	//go:embed who.sh
+	whoScript string
 )
 
 // Version is the probe's version, as the probe section says it. A parser that needs to know
@@ -40,6 +42,16 @@ type Options struct {
 	Status bool
 }
 
+// WhoScript is Script for the shortest script of all: which machine is this. It asks for root as
+// the full one does, for the serial number and the UUID are root's to read.
+func WhoScript(o Options) []byte {
+	var b bytes.Buffer
+	settings(&b, o)
+	b.WriteString("DCIMSUM_LIB=" + quote(libScript) + "\n")
+	b.WriteString(whoScript)
+	return b.Bytes()
+}
+
 // Script is the text to send on stdin to "sh -s": the settings, then the script. Nothing secret
 // goes on the command line, where every user of the device could read it in ps.
 func Script(o Options) []byte {
@@ -53,6 +65,16 @@ func Script(o Options) []byte {
 		b.WriteString(statusScript)
 		return b.Bytes()
 	}
+	settings(&b, o)
+	b.WriteString("DCIMSUM_LIB=" + quote(libScript) + "\n")
+	b.WriteString("DCIMSUM_ROOT=" + quote(rootScript) + "\n")
+	b.WriteString("DCIMSUM_STATE=" + quote(stateScript) + "\n")
+	b.WriteString(mainScript)
+	return b.Bytes()
+}
+
+// settings writes the lines a script that may use root starts with.
+func settings(b *bytes.Buffer, o Options) {
 	sudo := o.Sudo
 	switch sudo {
 	case "nopasswd", "password":
@@ -68,11 +90,6 @@ func Script(o Options) []byte {
 	if sudo == "password" && o.Password != "" && !strings.ContainsAny(o.Password, "\n\r\x00") {
 		b.WriteString("DCIMSUM_PW=" + quote(o.Password) + "\n")
 	}
-	b.WriteString("DCIMSUM_LIB=" + quote(libScript) + "\n")
-	b.WriteString("DCIMSUM_ROOT=" + quote(rootScript) + "\n")
-	b.WriteString("DCIMSUM_STATE=" + quote(stateScript) + "\n")
-	b.WriteString(mainScript)
-	return b.Bytes()
 }
 
 // quote makes s one single-quoted shell word: inside single quotes nothing is special but the

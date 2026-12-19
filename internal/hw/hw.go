@@ -85,6 +85,11 @@ func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Sc
 	return "redfish", nil, &collect.Error{Class: rf.Class, Detail: rf.Detail + "; IPMI: " + detail, Err: cause}
 }
 
+// Look reads what a BMC says over Redfish without signing in; nil when it has no Redfish.
+func (r *Reader) Look(ctx context.Context, address string, dial collect.Dialer) (*redfish.Service, error) {
+	return r.redfish.Look(ctx, address, dial)
+}
+
 // Open signs in to a BMC for an order, with the protocol picked as Read picks it.
 func (r *Reader) Open(ctx context.Context, t collect.BMCTarget, o collect.Order) (collect.BMCSession, error) {
 	overIPMI := func() (collect.BMCSession, error) {

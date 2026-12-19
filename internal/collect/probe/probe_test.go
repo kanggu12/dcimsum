@@ -165,3 +165,33 @@ func TestRunScript(t *testing.T) {
 		}
 	}
 }
+
+// TestRunWhoScript runs the short script that only asks which machine it is, in each shell there
+// is. It has the sections that tell one from another and none of the rest.
+func TestRunWhoScript(t *testing.T) {
+	const pw = "pa ss'wd! $(x)"
+	for _, sh := range shells(t) {
+		cmd := exec.Command(sh[0], append(append([]string{}, sh[1:]...), "-s")...)
+		cmd.Stdin = bytes.NewReader(WhoScript(Options{Nonce: "t1", Sudo: "password", Password: pw}))
+		raw, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Errorf("%v: %v\n%s", sh, err, raw)
+			continue
+		}
+		if bytes.Contains(raw, []byte("pa ss")) {
+			t.Errorf("%v: the password is in the output", sh)
+		}
+		out := Split(raw, "t1")
+		if s, _ := out.Get("hostname"); !out.Complete || !s.OK() || len(s.Out) == 0 {
+			t.Errorf("%v: complete %t, hostname %+v", sh, out.Complete, s)
+		}
+		for _, n := range []string{"os-release", "dmi-id", "ip-addr", "net-sys"} {
+			if _, ok := out.Get(n); !ok {
+				t.Errorf("%v: no section %s", sh, n)
+			}
+		}
+		if len(out.Sections) > 8 {
+			t.Errorf("%v: %d sections", sh, len(out.Sections))
+		}
+	}
+}

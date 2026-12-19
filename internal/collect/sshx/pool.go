@@ -31,6 +31,8 @@ type pool struct {
 	idle time.Duration
 	// slots is how many channels a chain carries at once.
 	slots int
+	// wait is how long the last host may take to open a connection; dialTimeout when zero.
+	wait time.Duration
 }
 
 // failure is a remembered failure of a chain.
@@ -290,7 +292,11 @@ func (p *pool) dialThrough(ctx context.Context, hops []collect.Hop, keys collect
 			<-ch.slots
 			p.put(ch)
 		}
-		dctx, cancel := context.WithTimeout(ctx, dialTimeout)
+		wait := p.wait
+		if wait == 0 {
+			wait = dialTimeout
+		}
+		dctx, cancel := context.WithTimeout(ctx, wait)
 		conn, err := last.DialContext(dctx, "tcp", address)
 		cancel()
 		if err == nil {

@@ -39,6 +39,9 @@ function took(locale: "en" | "ko", j: { started_at: string | null; finished_at: 
 // mayStop: orders to devices are stopped by those who may give them.
 const mayStop = (me: S["Me"], j: S["Job"]) => (j.kind === "power" ? me.can_power : can(me, "operator"));
 
+// stopBody is what becomes of a job's work when it is stopped, by what it does.
+const stopBody = (kind: string) => (kind === "power" ? "job.power.stop" : kind === "scan" ? "find.stop.body" : "job.stop.body");
+
 // useCancel stops a job, after asking.
 function useCancel() {
   const { t } = useT();
@@ -203,7 +206,7 @@ function JobList({ me }: { me: S["Me"] }) {
       {stopping && (
         <Confirm
           title={t("job.stop.title", { job: `${kind(stopping.kind)} #${stopping.id}` })}
-          body={t(stopping.kind === "power" ? "job.power.stop" : "job.stop.body")}
+          body={t(stopBody(stopping.kind))}
           action={t("job.stop")}
           onClose={() => setStopping(null)}
           onConfirm={() => cancel.mutateAsync(stopping.id)}
@@ -282,6 +285,9 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
   const order = j.kind === "power" ? (params as unknown as Parameters<typeof orderWords.what>[0]) : null;
   const rest = order ? [] : Object.entries(params).filter(([k]) => k !== "devices" && k !== "sources");
   const runItems = runs.data?.items ?? [];
+  // A scan's input and counts have words of their own, and so has how a collection's runs ended; the
+  // others' are read from their names.
+  const named = (k: string) => (j.kind === "scan" ? t(`find.job.${k}`) : lookup(t, `job.count.${k}`, humanize(k)));
 
   return (
     <>
@@ -301,12 +307,19 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
           </>
         }
         actions={
-          mayStop(me, j) &&
-          !jobEnded(j.state) && (
-            <button className="btn" onClick={() => setStopping(true)}>
-              <Square size={11} fill="currentColor" /> {t("job.stop")}
-            </button>
-          )
+          <>
+            {/* What a look around the network found has a page of its own. */}
+            {j.kind === "scan" && can(me, "operator") && (
+              <Link to="/devices/find" className="btn">
+                {t("find.results")}
+              </Link>
+            )}
+            {mayStop(me, j) && !jobEnded(j.state) && (
+              <button className="btn" onClick={() => setStopping(true)}>
+                <Square size={11} fill="currentColor" /> {t("job.stop")}
+              </button>
+            )}
+          </>
         }
       />
       <div className={`panel ${arrive}`}>
@@ -365,13 +378,14 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
                 ...(sources.length > 0
                   ? [{ key: "sources", label: t("job.sources"), value: sources.map((s) => t((ways as readonly string[]).includes(s) ? `collect.source.${s}` : s)).join(", ") }]
                   : []),
-                ...rest.map(([k, v]) => ({ key: k, label: humanize(k), value: <Plain v={v} /> })),
+                ...rest.map(([k, v]) => ({ key: k, label: named(k), value: <Plain v={v} /> })),
               ]}
             />
           </Section>
         )}
 
-        {j.kind === "power" ? (
+        {/* A look around the network leaves no runs: what it found is on its own page. */}
+        {j.kind === "scan" ? null : j.kind === "power" ? (
           <PowerResults job={j.id} />
         ) : (
           <Section
@@ -469,14 +483,14 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
         {/* What an order came to is in its rows; their counts under them would say it again. */}
         {summary && j.kind !== "power" && (
           <Section title={t("job.summary")}>
-            <Summary value={summary} />
+            <Summary value={summary} named={named} />
           </Section>
         )}
       </div>
       {stopping && (
         <Confirm
           title={t("job.stop.title", { job: `${kind(j.kind)} #${j.id}` })}
-          body={t(j.kind === "power" ? "job.power.stop" : "job.stop.body")}
+          body={t(stopBody(j.kind))}
           action={t("job.stop")}
           onClose={() => setStopping(false)}
           onConfirm={() => cancel.mutateAsync(j.id)}
@@ -511,11 +525,10 @@ function Plain({ v }: { v: unknown }) {
 
 // Summary is what a job wrote when it ended. Its shape is the kind's own, so it is drawn by
 // shape: an error first, plain values as names and values, lists of records as tables.
-function Summary({ value }: { value: Record<string, unknown> }) {
+// named gives the plain ones their names.
+function Summary({ value, named }: { value: Record<string, unknown>; named: (k: string) => string }) {
   const { t } = useT();
   const entries = Object.entries(value);
-  // A collection counts its runs by how they ended, which has words of its own.
-  const named = (k: string) => lookup(t, `job.count.${k}`, humanize(k));
   const error = typeof value.error === "string" ? value.error : "";
   const plain = entries.filter(([k, v]) => k !== "error" && !(Array.isArray(v) && v.some((x) => typeof x === "object" && x !== null)));
   const tables = entries.filter(([, v]) => Array.isArray(v) && v.some((x) => typeof x === "object" && x !== null)) as [string, Record<string, unknown>[]][];

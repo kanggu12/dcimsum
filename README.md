@@ -69,8 +69,9 @@ docker logs dcimsum
 ```
 
 The first start prints a link with a setup code. Open it, make the admin account, and start empty or with an example
-data centre to look around in. To collect, add a credential and a rule on the Access page, give devices their
-addresses, and press Collect now. The script puts the binary in `/usr/local/bin` as root and in `~/.local/bin`
+data centre to look around in. To collect, add a credential and a rule on the Access page, have the servers of a
+network found (Devices, then Find on the network) or give devices their addresses by hand, and press Collect now. The
+script puts the binary in `/usr/local/bin` as root and in `~/.local/bin`
 otherwise, and puts that folder on the PATH of new terminals; the `export` line does it for the one you have open.
 [Installing dcimsum](docs/install.md) has the archives, a systemd service, a reverse proxy, backups and upgrades.
 
@@ -120,6 +121,10 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
 - **Switches and PDUs.** Over SNMP, version 2c or 3, a switch gives its ports with their speed, traffic and errors, its
   VLANs, neighbours and PoE, and a PDU the watts and amps of the whole and of each outlet that measures them. Power
   supplies, fans and temperatures become issues like those of a server.
+- **Machines found, not typed in.** Give a network and dcimsum lists the SSH servers and BMCs that answer there, also
+  behind jump hosts. With a credential picked for it, it signs in once to each and knows the model and the serial, puts
+  a server and its BMC together, and says which are recorded already and which moved to another address. The rest are
+  named, given a role and added at once.
 - **Power through the BMC.** Devices are turned on, shut down, restarted or forced, one, several or a rack at a time,
   from the pages, the command line or the API. What a machine starts from next and its identify light are set the same
   way. Each order ends with what the BMC then showed: done and seen, or sent and not seen. Several machines start a

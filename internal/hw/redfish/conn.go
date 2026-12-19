@@ -84,7 +84,9 @@ type serviceRoot struct {
 	RedfishVersion string `json:"RedfishVersion"`
 	Vendor         string `json:"Vendor"`
 	Product        string `json:"Product"`
-	Links          struct {
+	// Oem has the maker's own part, under the maker's name.
+	Oem   map[string]json.RawMessage `json:"Oem"`
+	Links struct {
 		Sessions link `json:"Sessions"`
 	} `json:"Links"`
 	ProtocolFeaturesSupported struct {

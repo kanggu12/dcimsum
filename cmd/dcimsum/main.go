@@ -70,6 +70,10 @@ Devices and how they are doing:
   dcimsum collect NAME... | --rack R | --all [--only ssh|bmc|snmp]
                                         collect from devices now
   dcimsum check NAME...                 try the connections to devices, without signing in
+  dcimsum discover ADDRESSES... | --last [--ssh] [--bmc] [--credential NAME] [--via PATH]
+                   [--add [--prefix P] [--role R] [--tag T]] [--fix-addresses] [--dry-run] [--json]
+                                        look for machines at 192.0.2.0/24, 192.0.2.10-40 or names,
+                                        or show what the last look found; --add records the new ones
   dcimsum power status|on|off|restart|force-off|force-restart NAME... | --rack RACK [--yes]
                                         ask BMCs for the power state, or turn devices on and off;
                                         off and restart ask the operating system, the forced ones
@@ -198,6 +202,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = metricsCmd(args[1:], stdout, stderr)
 	case "check":
 		err = checkCmd(args[1:], stdout, stderr)
+	case "discover":
+		err = discoverCmd(args[1:], stdout, stderr)
 	case "alerts":
 		err = alertsCmd(args[1:], stdout, stderr)
 	case "quiet":

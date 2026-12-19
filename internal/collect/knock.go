@@ -373,3 +373,7 @@ func (m *Manager) knockStandin(d *model.Device) []ConnCheck {
 	}
 	return out
 }
+
+// AskIPMI asks over an open UDP connection whether a BMC is there, without signing in: nil when
+// one answered.
+func AskIPMI(ctx context.Context, conn net.Conn) error { return askIPMI(ctx, conn) }

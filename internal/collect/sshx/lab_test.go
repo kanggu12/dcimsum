@@ -30,6 +30,7 @@ import (
 	"net"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -137,6 +138,38 @@ func labPhase1(t *testing.T, l lab) {
 		}
 		if res.Missing["memory.dimms"] != "needs_root" {
 			t.Fatalf("dimms missing as %q", res.Missing["memory.dimms"])
+		}
+	})
+
+	// A look around the network: what the server shows to anyone, then one sign-in that reads
+	// which machine it is, as root where the account may.
+	t.Run("look and identify", func(t *testing.T) {
+		hops := []collect.Hop{l.jumpHop()}
+		srv, err := Look(labCtx(t), c.Dialer(hops, tr), l.target, 22, nil, 3*time.Second)
+		if err != nil || srv == nil || !strings.HasPrefix(srv.Banner, "SSH-2.0-OpenSSH") || len(srv.Key) == 0 {
+			t.Fatalf("%+v, %v", srv, err)
+		}
+		if srv, err := Look(labCtx(t), c.Dialer(hops, tr), l.target, 2222, nil, 3*time.Second); srv != nil || err != nil {
+			t.Fatalf("a port nothing listens on: %+v, %v", srv, err)
+		}
+		for user, sudo := range map[string]string{"probe-none": "none", "probe-nopw": "nopasswd", "probe-pw": "password"} {
+			res, err := c.Identify(labCtx(t), l.behind(user, sudo), tr, tr)
+			if err != nil {
+				t.Fatalf("%s: %v", user, err)
+			}
+			want := map[string]string{"none": "none"}[sudo]
+			if want == "" {
+				want = "sudo"
+			}
+			if res.Facts["os.hostname"] != "lab-target" || res.Facts["ssh.sudo"] != want || len(res.Addresses) == 0 || bytes.Count(res.Raw, []byte("@@dcimsum dmi-id ")) != 1 {
+				t.Errorf("%s: facts %v, addresses %v", user, res.Facts, res.Addresses)
+			}
+		}
+		// Refused after the one time it was offered.
+		bad := l.behind("probe-none", "none")
+		bad.Auth.Password = "wrong"
+		if _, err := c.Identify(labCtx(t), bad, tr, tr); collect.ClassOf(err) != collect.AuthFailed {
+			t.Errorf("a wrong password: %v", err)
 		}
 	})
 
