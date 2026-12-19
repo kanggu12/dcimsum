@@ -18,13 +18,27 @@ func (s *Store) AnySealedSecret(ctx context.Context, q querier) (id int64, seale
 	return id, sealed, err == nil, err
 }
 
-// ForgetSecrets empties every credential's secret, for when the key they were sealed with is
-// lost: the credentials keep their names, kinds and users, and each needs its secret again. It
-// returns how many had one.
-func (s *Store) ForgetSecrets(ctx context.Context, tx *sql.Tx) (int64, error) {
-	r, err := tx.ExecContext(ctx, "UPDATE credentials SET secret = x'', version = version + 1, updated_at = ? WHERE length(secret) > 0", model.Now())
+// ForgetSecrets empties every credential's secret and every alert channel's address and secret,
+// for when the key they were sealed with is lost: the credentials keep their names, kinds and
+// users and the channels their rules, and each needs its secret again. It returns how many
+// credentials and how many channels had one.
+func (s *Store) ForgetSecrets(ctx context.Context, tx *sql.Tx) (credentials, channels int64, err error) {
+	now := model.Now()
+	r, err := tx.ExecContext(ctx, "UPDATE credentials SET secret = x'', version = version + 1, updated_at = ? WHERE length(secret) > 0", now)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	return r.RowsAffected()
+	if credentials, err = r.RowsAffected(); err != nil {
+		return 0, 0, err
+	}
+	r, err = tx.ExecContext(ctx, `UPDATE alert_channels SET address_hint = '', has_secret = 0, version = version + 1, updated_at = ?
+		WHERE id IN (SELECT channel_id FROM alert_secrets)`, now)
+	if err != nil {
+		return 0, 0, err
+	}
+	if channels, err = r.RowsAffected(); err != nil {
+		return 0, 0, err
+	}
+	_, err = tx.ExecContext(ctx, "DELETE FROM alert_secrets")
+	return credentials, channels, err
 }

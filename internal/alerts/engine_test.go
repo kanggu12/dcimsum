@@ -1,0 +1,410 @@
+package alerts
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/settings"
+	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/vault"
+)
+
+// bench is an engine over a database of its own whose clock the test turns.
+type bench struct {
+	t *testing.T
+	*Engine
+	st    *store.Store
+	v     *vault.Vault
+	mu    sync.Mutex
+	clock time.Time
+}
+
+func newBench(t *testing.T) *bench {
+	t.Helper()
+	dir := t.TempDir()
+	st, err := store.Open(context.Background(), filepath.Join(dir, "dcimsum.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	v, err := vault.Load(filepath.Join(dir, "secret.key"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &bench{t: t, st: st, v: v, clock: time.Now()}
+	b.restart()
+	return b
+}
+
+// restart is the server stopped and started again: the database stays, the memory does not.
+func (b *bench) restart() {
+	sc, err := settings.NewCache(context.Background(), b.st)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	b.Engine = New(Options{Store: b.st, Vault: b.v, Settings: sc, Log: slog.New(slog.DiscardHandler), Sender: &Sender{ThisHost: true}, URL: "https://dcim.example"})
+	b.now = func() time.Time { b.mu.Lock(); defer b.mu.Unlock(); return b.clock }
+}
+
+func (b *bench) write(fn func(tx *sql.Tx) error) {
+	b.t.Helper()
+	if err := b.st.Write(context.Background(), fn); err != nil {
+		b.t.Fatal(err)
+	}
+}
+
+// channel makes a webhook channel to an address.
+func (b *bench) channel(name, address string) int64 {
+	b.t.Helper()
+	var id int64
+	b.write(func(tx *sql.Tx) (err error) {
+		ctx := context.Background()
+		if id, err = b.st.CreateAlertChannel(ctx, tx, &model.AlertChannelFields{Name: name, Kind: "webhook", Enabled: true, TellEnded: true}); err != nil {
+			return err
+		}
+		sealed, err := b.v.SealChannel(id, vault.ChannelSecret{Address: address})
+		if err != nil {
+			return err
+		}
+		return b.st.SetAlertSecret(ctx, tx, id, sealed, Hint(address), false)
+	})
+	return id
+}
+
+// devices makes n devices that are read over SSH.
+func (b *bench) devices(n int) []int64 {
+	b.t.Helper()
+	ids := make([]int64, n)
+	b.write(func(tx *sql.Tx) (err error) {
+		for i := range ids {
+			ip := fmt.Sprintf("192.0.2.%d", i+1)
+			in := model.DeviceInput{Name: fmt.Sprintf("cn%03d", i+1), Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true,
+				SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin", CollectEnabled: true, Tags: model.Tags{}, HostIP: &ip}
+			if ids[i], err = b.st.CreateDevice(context.Background(), tx, &in, false); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return ids
+}
+
+// read is a collection from a device that went well or did not.
+func (b *bench) read(ok bool, ids ...int64) {
+	b.t.Helper()
+	b.write(func(tx *sql.Tx) error {
+		for _, id := range ids {
+			run, err := b.st.StartRun(context.Background(), tx, id, "ssh", "full", nil)
+			if err != nil {
+				return err
+			}
+			outcome, class, obs := "failed", "unreachable", (*store.Observation)(nil)
+			if ok {
+				outcome, class, obs = "ok", "", &store.Observation{Facts: map[string]any{"os.name": "Linux"}}
+			}
+			if err := b.st.FinishRun(context.Background(), tx, run, id, "ssh", obs, outcome, class, "", 10); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// pass turns the clock on and does what the engine does on its own, a look at a time; over days
+// it looks every few minutes, as ten thousand looks would take the test that many writes.
+func (b *bench) pass(by time.Duration) {
+	b.t.Helper()
+	every := lookEvery
+	if by > 2*time.Hour {
+		every = 10 * time.Minute
+	}
+	for end := b.now().Add(by); ; {
+		step := min(every, end.Sub(b.now()))
+		b.mu.Lock()
+		b.clock = b.clock.Add(step)
+		b.mu.Unlock()
+		if err := b.look(context.Background()); err != nil {
+			b.t.Fatal(err)
+		}
+		if _, err := b.dispatch(context.Background()); err != nil {
+			b.t.Fatal(err)
+		}
+		b.wg.Wait()
+		if !b.now().Before(end) {
+			return
+		}
+	}
+}
+
+type posted struct {
+	ID      string `json:"id"`
+	Event   string `json:"event"`
+	Title   string `json:"title"`
+	Opened  int    `json:"opened_count"`
+	Ended   int    `json:"ended_count"`
+	Faults  []any  `json:"opened"`
+	headers http.Header
+}
+
+func (r *receiver) posts(t *testing.T) []posted {
+	t.Helper()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]posted, len(r.bodies))
+	for i, b := range r.bodies {
+		if err := json.Unmarshal([]byte(b), &out[i]); err != nil {
+			t.Fatal(err)
+		}
+		out[i].headers = r.got[i]
+	}
+	return out
+}
+
+// A rack that loses its power is one message, though its devices are found to be gone over a few
+// rounds of collection; one device alone is told sooner.
+func TestARackIsOneMessage(t *testing.T) {
+	r := newReceiver(t, nil)
+	b := newBench(t)
+	ids := b.devices(40)
+	b.channel("ops", r.URL)
+	b.read(true, ids...)
+	b.read(false, ids[0])
+	b.pass(20 * time.Second)
+	if n := r.count(); n != 0 {
+		t.Fatalf("%d messages at once", n)
+	}
+	b.pass(20 * time.Second)
+	if p := r.posts(t); len(p) != 1 || p[0].Opened != 1 || !strings.HasPrefix(p[0].Title, "cn001: ") {
+		t.Fatalf("%+v", p)
+	}
+	// The rest of the rack, over three minutes.
+	b.pass(2 * time.Minute)
+	b.read(false, ids[1:20]...)
+	b.pass(time.Minute)
+	b.read(false, ids[20:39]...)
+	b.pass(time.Minute)
+	b.read(false, ids[39])
+	b.pass(50 * time.Second)
+	if n := r.count(); n != 1 {
+		t.Fatalf("%d messages while the rack is still going", n)
+	}
+	b.pass(time.Minute)
+	if p := r.posts(t); len(p) != 2 || p[1].Opened != 39 || p[1].Title != "39 new issues" {
+		t.Fatalf("%+v", p)
+	}
+	// All back at once, and nothing after that.
+	b.read(true, ids...)
+	b.pass(10 * time.Minute)
+	if p := r.posts(t); len(p) != 3 || p[2].Opened != 0 || p[2].Ended != 40 {
+		t.Fatalf("%+v", p)
+	}
+}
+
+// A fault that comes and goes before its message is sent is not told at all.
+func TestOverBeforeItIsTold(t *testing.T) {
+	r := newReceiver(t, nil)
+	b := newBench(t)
+	ids := b.devices(1)
+	b.channel("ops", r.URL)
+	b.read(false, ids...)
+	b.pass(10 * time.Second)
+	b.read(true, ids...)
+	b.pass(10 * time.Minute)
+	if n := r.count(); n != 0 {
+		t.Fatalf("%d messages", n)
+	}
+}
+
+// A receiver that is away gets the message later, with the same key at every try, and the ones
+// after it in their order. The server may stop and start in between.
+func TestLaterWhenTheReceiverIsAway(t *testing.T) {
+	var up sync.Map
+	r := newReceiver(t, func(_ int, w http.ResponseWriter, _ *http.Request) {
+		if _, ok := up.Load("up"); !ok {
+			w.WriteHeader(http.StatusBadGateway)
+		}
+	})
+	well := newReceiver(t, nil)
+	b := newBench(t)
+	ids := b.devices(2)
+	away := b.channel("away", r.URL)
+	b.channel("well", well.URL)
+	b.read(false, ids[0])
+	b.pass(40 * time.Second)
+	tries := r.count()
+	if tries != 1 || well.count() != 1 {
+		t.Fatalf("%d tries, %d to the other", tries, well.count())
+	}
+	// Half an hour away: a handful of tries, further and further apart.
+	b.restart()
+	b.pass(15 * time.Minute)
+	b.read(true, ids[0])
+	b.pass(15 * time.Minute)
+	if n := r.count(); n < 5 || n > 8 {
+		t.Fatalf("%d tries in half an hour", n)
+	}
+	for _, p := range r.posts(t) {
+		if p.headers.Get("Idempotency-Key") != r.posts(t)[0].ID || p.Opened != 1 {
+			t.Fatalf("%+v", p)
+		}
+	}
+	if c, _ := b.st.GetAlertChannel(context.Background(), b.st.Read(), away); c.Waiting != 2 || c.LastError != "status" {
+		t.Fatalf("%+v", c)
+	}
+	up.Store("up", true)
+	before := r.count()
+	b.pass(30 * time.Minute)
+	p := r.posts(t)[before:]
+	if len(p) != 2 || p[0].Opened != 1 || p[1].Ended != 1 || p[0].ID == p[1].ID {
+		t.Fatalf("%+v", p)
+	}
+	if well.count() != 2 {
+		t.Fatalf("%d to the other", well.count())
+	}
+}
+
+// What a receiver refuses for good is not sent again, and a message is given up after a day.
+func TestGivingUp(t *testing.T) {
+	refuses := newReceiver(t, func(_ int, w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) })
+	away := newReceiver(t, func(_ int, w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
+	b := newBench(t)
+	ids := b.devices(1)
+	b.channel("refuses", refuses.URL)
+	b.channel("away", away.URL)
+	b.read(false, ids...)
+	b.pass(time.Hour)
+	if refuses.count() != 1 {
+		t.Fatalf("asked %d times", refuses.count())
+	}
+	b.pass(26 * time.Hour)
+	l, err := b.st.ListAlertSends(context.Background(), b.st.Read(), store.AlertFilter{})
+	if err != nil || len(l) != 2 || l[0].State != "failed" || l[1].State != "failed" || away.count() > 25 {
+		t.Fatalf("%+v %v, %d tries", l, err, away.count())
+	}
+	if sent, failed := b.Counts(); sent != 0 || failed != 2 {
+		t.Errorf("%d sent, %d given up", sent, failed)
+	}
+}
+
+// A server that dies between sending a message and noting it sends it once more, with the same
+// key, and only after its wait.
+func TestDiedWhileSending(t *testing.T) {
+	r := newReceiver(t, nil)
+	b := newBench(t)
+	ids := b.devices(1)
+	b.channel("ops", r.URL)
+	b.read(false, ids...)
+	b.pass(30 * time.Second)
+	b.mu.Lock()
+	b.clock = b.clock.Add(lookEvery)
+	b.mu.Unlock()
+	if err := b.look(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	// As far as deliver gets before the answer: noted as tried, sent, and the process is gone.
+	l, err := b.st.WaitingAlerts(context.Background(), b.st.Read(), model.Millis(b.now().UnixMilli())+60_000)
+	if err != nil || len(l) != 1 {
+		t.Fatalf("%v %v", l, err)
+	}
+	b.write(func(tx *sql.Tx) error {
+		now := model.Millis(b.now().UnixMilli())
+		return b.st.TryAlert(context.Background(), tx, l[0].ID, now, now+model.Millis(gapAfter(1).Milliseconds()))
+	})
+	b.restart()
+	b.pass(20 * time.Second)
+	if n := r.count(); n != 0 {
+		t.Fatalf("sent %d times at once", n)
+	}
+	b.pass(20 * time.Second)
+	if p := r.posts(t); len(p) != 1 || p[0].ID != l[0].Key {
+		t.Fatalf("%+v", p)
+	}
+}
+
+// The loops themselves: started, woken by a message put in the queue, and stopped while one is
+// on its way, which stays in the queue.
+func TestStartAndStop(t *testing.T) {
+	release := make(chan struct{})
+	r := newReceiver(t, func(n int, _ http.ResponseWriter, _ *http.Request) {
+		if n == 2 {
+			<-release
+		}
+	})
+	defer close(release)
+	b := newBench(t)
+	b.now = time.Now
+	id := b.channel("ops", r.URL)
+	b.Start(context.Background())
+	put := func(key string) int64 {
+		var n int64
+		b.write(func(tx *sql.Tx) (err error) {
+			content, _ := json.Marshal(b.message("issues", model.Now()))
+			n, err = b.st.QueueAlert(context.Background(), tx, &store.AlertMessage{Content: content, AlertSend: model.AlertSend{ChannelID: id, Kind: "issues", Key: key, Title: key}}, nil, nil)
+			return
+		})
+		b.Wake()
+		return n
+	}
+	wait := func(n int) {
+		t.Helper()
+		for end := time.Now().Add(10 * time.Second); r.count() < n; time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("%d of %d arrived", r.count(), n)
+			}
+		}
+	}
+	put("one")
+	wait(1)
+	two := put("two")
+	wait(2)
+	start := time.Now()
+	b.Stop()
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("stopping took %v", took)
+	}
+	if m, err := b.st.GetAlertSend(context.Background(), b.st.Read(), two); err != nil || m.State != "waiting" || m.Attempts != 1 {
+		t.Fatalf("%+v %v", m, err)
+	}
+}
+
+// A test message goes past the queue, to a channel that is off too, and says how it went.
+func TestTestMessage(t *testing.T) {
+	r := newReceiver(t, func(n int, w http.ResponseWriter, _ *http.Request) {
+		if n == 2 {
+			http.Error(w, "invalid_token", http.StatusForbidden)
+		}
+	})
+	b := newBench(t)
+	id := b.channel("ops", r.URL)
+	for i, want := range []string{"sent", "failed"} {
+		n, err := b.Test(context.Background(), id, "someone")
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := b.st.GetAlertSend(context.Background(), b.st.Read(), n)
+		if err != nil || m.State != want || m.Kind != "test" || m.By != "someone" || m.DoneAt == nil || *m.Status != []int64{200, 403}[i] {
+			t.Fatalf("%+v %v", m, err)
+		}
+	}
+	if p := r.posts(t); p[0].Event != "test" || p[0].Title != "Test message" {
+		t.Fatalf("%+v", p)
+	}
+	// A secret sealed with another key cannot be opened, and the log says that.
+	b.write(func(tx *sql.Tx) error {
+		return b.st.SetAlertSecret(context.Background(), tx, id, []byte("not sealed"), "", false)
+	})
+	n, err := b.Test(context.Background(), id, "")
+	if m, _ := b.st.GetAlertSend(context.Background(), b.st.Read(), n); err != nil || m.Error != "secret" {
+		t.Fatalf("%+v %v", m, err)
+	}
+}
