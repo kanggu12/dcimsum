@@ -90,6 +90,10 @@ Talking to a server, from any machine that reaches it:
   dcimsum copy-rack NAME NEW [--devices]
                                         copy a rack to the next free place in its room
   dcimsum pdu NAME [--json]             what is plugged into a PDU, against its rating
+  dcimsum alerts list | test CHANNEL | log [CHANNEL] | resend ID
+                                        where alerts go, a test message, and what was sent
+  dcimsum quiet list | add | end ID     times in which nothing is told of a device, a rack, a room
+                                        or anything (dcimsum quiet -h for how to add one)
   dcimsum import FILE [--update] [--dry-run] [--create-missing]
                                         take in a dcimsum file, or a CSV or XLSX list of devices
                                         (with --sheet, --site, --room and --map field=column)
@@ -133,6 +137,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = metricsCmd(args[1:], stdout, stderr)
 	case "check":
 		err = checkCmd(args[1:], stdout, stderr)
+	case "alerts":
+		err = alertsCmd(args[1:], stdout, stderr)
+	case "quiet":
+		err = quietCmd(args[1:], stdout, stderr)
 	case "collect":
 		err = collectCmd(args[1:], stdout, stderr)
 	case "rooms":
