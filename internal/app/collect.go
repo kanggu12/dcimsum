@@ -13,6 +13,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/hw"
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/settings"
+	"github.com/kanggu12/dcimsum/internal/snmp"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
@@ -40,6 +41,7 @@ func startCollection(ctx context.Context, c *config.Config, st *store.Store, v *
 	}
 	m := collect.New(st, v, jm, ev, sshx.New(), hw.New(log), setting)
 	m.SetLog(log)
+	m.SetSNMP(snmp.New())
 	if world != nil {
 		m.SetStandin(world)
 	}

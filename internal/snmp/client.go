@@ -184,7 +184,7 @@ func failure(err error, l *listener) *collect.Error {
 	case errors.Is(err, context.Canceled), errors.Is(err, net.ErrClosed):
 		return collect.Errorf(collect.Timeout, "reading over SNMP was stopped")
 	case errors.Is(err, syscall.ECONNREFUSED), strings.Contains(strings.ToLower(err.Error()), "refused"):
-		return collect.Errorf(collect.Unreachable, "nothing answers SNMP at this address and port")
+		return &collect.Error{Class: collect.Unreachable, Detail: "nothing answers SNMP at this address and port", Err: syscall.ECONNREFUSED}
 	case errors.Is(err, gosnmp.ErrMaxRetriesExceeded), errors.Is(err, errSilent):
 		return collect.Errorf(collect.Unreachable, "no answer to SNMP: the device is off, does not take SNMP from this server, or has another community")
 	case errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, syscall.ENETUNREACH):

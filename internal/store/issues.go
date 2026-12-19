@@ -110,10 +110,17 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		if in.SSH, err = last("ssh"); err != nil {
 			return err
 		}
-		// A switch read over SNMP has no account to sign in with: SSH is not one of its ways, and
-		// a run from before SNMP was turned on says nothing is wrong with it.
-		if snmp && in.SSH != nil && in.SSH.Class == "not_configured" {
-			in.SSH = nil
+		// A switch read over SNMP with no account to sign in with is not collected from over SSH
+		// any more, and a run from before says nothing of how it is now.
+		if snmp && in.SSH != nil && in.SSH.Outcome == "failed" {
+			// It reads by tx alone, not by the store it is called on.
+			creds, err := (*Store)(nil).ResolveCredentials(ctx, tx, deviceID)
+			if err != nil {
+				return err
+			}
+			if _, ok := creds["ssh"]; !ok {
+				in.SSH = nil
+			}
 		}
 	}
 	if bmcAddr.String != "" && bmcProto != "none" {

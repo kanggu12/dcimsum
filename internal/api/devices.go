@@ -244,7 +244,7 @@ func (s *Server) registerDevices(api huma.API) {
 	type RunsInput struct {
 		ID      int64  `path:"id" minimum:"1"`
 		Limit   int    `query:"limit" minimum:"1" maximum:"1000" default:"100"`
-		Source  string `query:"source" enum:",ssh,bmc" doc:"Only the runs of one way."`
+		Source  string `query:"source" enum:",ssh,bmc,snmp" doc:"Only the runs of one way."`
 		Scope   string `query:"scope" enum:",full,status" doc:"Only the runs that read everything, or only the short ones."`
 		Outcome string `query:"outcome" enum:",ok,partial,failed"`
 		Before  int64  `query:"before" minimum:"0" doc:"Only runs older than this id, for the next page."`
@@ -258,7 +258,7 @@ func (s *Server) registerDevices(api huma.API) {
 
 	type RawInput struct {
 		ID     int64  `path:"id" minimum:"1"`
-		Source string `path:"source" enum:"ssh,redfish,ipmi"`
+		Source string `path:"source" enum:"ssh,redfish,ipmi,snmp"`
 		Scope  string `query:"scope" enum:",full,status" doc:"The full read's output or the short read's. Without it, the full read's when there is one."`
 	}
 	type RawOutput struct {
@@ -328,7 +328,7 @@ func (s *Server) registerDevices(api huma.API) {
 	type CollectInput struct {
 		Body struct {
 			DeviceIDs []int64  `json:"device_ids" minItems:"1" maxItems:"10000" nullable:"false"`
-			Sources   []string `json:"sources,omitempty" enum:"ssh,bmc" doc:"The ways to collect, tried on every device named. Left out, each device is read the ways it has: over SSH when it has a host address, from its BMC when it has a BMC address."`
+			Sources   []string `json:"sources,omitempty" enum:"ssh,bmc,snmp" doc:"The ways to collect, tried on every device named. Left out, each device is read the ways it has: over SSH when it has a host address, from its BMC when it has a BMC address, over SNMP when it is turned on for it."`
 		}
 	}
 	type JobStarted struct {

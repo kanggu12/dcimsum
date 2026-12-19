@@ -106,6 +106,23 @@ func (rd *Reader) Read(ctx context.Context, t collect.SNMPTarget) (*collect.Resu
 	return r.res, failure(r.trouble, c.conn)
 }
 
+// Knock asks a device how long it has run, once.
+func (rd *Reader) Knock(ctx context.Context, t collect.SNMPTarget) error {
+	if t.Community == "" && t.User == nil {
+		// A user nobody has. A device that speaks version 3 says that it does not know it.
+		t.User = &collect.SNMPUser{Name: "dcimsum"}
+	}
+	c, end, err := dial(ctx, t)
+	if err != nil {
+		return err
+	}
+	defer end()
+	if _, err := c.get(sysUpTime); err != nil {
+		return failure(err, c.conn)
+	}
+	return nil
+}
+
 // steps are the parts of a reading in their order: how the device is doing first, then what it is,
 // and the largest tables last, so that a device cut short has told the most.
 func (r *run) steps() []func() error {

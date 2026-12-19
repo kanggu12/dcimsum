@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"maps"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"time"
 
@@ -36,6 +37,12 @@ const (
 	// at once, over all jobs and the schedule.
 	SettingSSHConcurrency = "collect.ssh_concurrency"
 	SettingBMCConcurrency = "collect.bmc_concurrency"
+	// SettingSNMPStatusInterval is the minutes between short SNMP reads of the ports, the traffic,
+	// the sensors and what a PDU gives; 0 is none. SettingSNMPFullInterval is those between reads
+	// of everything, for a device that does not set its own collect_interval_min.
+	SettingSNMPStatusInterval = "collect.snmp_status_interval_min"
+	SettingSNMPFullInterval   = "collect.snmp_full_interval_min"
+	SettingSNMPConcurrency    = "collect.snmp_concurrency"
 	// SettingTimeout is the seconds one device's run may take, all of it.
 	SettingTimeout = "collect.timeout_sec"
 	// SettingEnabled turns the schedule on (1) or off (0); collecting by hand works either way.
@@ -44,13 +51,16 @@ const (
 
 // Defaults of the settings.
 const (
-	DefaultSSHInterval       = 360
-	DefaultSSHStatusInterval = 5
-	DefaultBMCStatusInterval = 5
-	DefaultBMCFullInterval   = 1440
-	DefaultSSHConcurrency    = 32
-	DefaultBMCConcurrency    = 32
-	DefaultTimeout           = 90
+	DefaultSSHInterval        = 360
+	DefaultSSHStatusInterval  = 5
+	DefaultBMCStatusInterval  = 5
+	DefaultBMCFullInterval    = 1440
+	DefaultSNMPStatusInterval = 5
+	DefaultSNMPFullInterval   = 360
+	DefaultSSHConcurrency     = 32
+	DefaultBMCConcurrency     = 32
+	DefaultSNMPConcurrency    = 32
+	DefaultTimeout            = 90
 )
 
 // StopWait is how long Stop waits for the runs it started to end. Every step of a run gives
@@ -85,9 +95,13 @@ const (
 
 // Sources a run can be asked for.
 const (
-	SourceSSH = "ssh"
-	SourceBMC = "bmc"
+	SourceSSH  = "ssh"
+	SourceBMC  = "bmc"
+	SourceSNMP = "snmp"
 )
+
+// Sources are all of them, in the order a person's request reads them.
+var Sources = []string{SourceSSH, SourceBMC, SourceSNMP}
 
 // Manager decides what to collect when, runs it, and stores what it saw.
 type Manager struct {
@@ -97,6 +111,7 @@ type Manager struct {
 	events  *events.Broker
 	ssh     SSHCollector
 	bmc     BMCReader
+	snmp    SNMPReader
 	setting func(key string, def int) int
 	keys    *HostKeyStore
 	pins    *TLSPinStore
@@ -104,8 +119,9 @@ type Manager struct {
 	// standin answers for the example's machines; nil where there are none.
 	standin Standin
 
-	sshLimit *limiter
-	bmcLimit *limiter
+	sshLimit  *limiter
+	bmcLimit  *limiter
+	snmpLimit *limiter
 	// left are the ends of runs that could not be written, kept for closeLeft.
 	left []func(tx *sql.Tx) error
 	// tick is how often the schedule is looked at; now is the clock. Tests change both.
@@ -120,9 +136,10 @@ type Manager struct {
 	started map[runKey]time.Time
 	// startedFull is the same for full reads.
 	startedFull map[runKey]time.Time
-	// counters are each device's as the last SSH run read them, for the rates of the next. After
-	// a start there are none, and the first run works with the second it takes itself.
-	counters map[int64]*Counters
+	// counters are each device's as the last run by SSH or SNMP read them, for the rates of the
+	// next. After a start there are none: the first run over SSH works with the second it takes
+	// itself, and the first over SNMP has no rates.
+	counters map[runKey]*Counters
 
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
@@ -145,10 +162,10 @@ func New(s *store.Store, v *vault.Vault, j *jobs.Manager, ev *events.Broker, ssh
 	return &Manager{
 		store: s, vault: v, jobs: j, events: ev, ssh: ssh, bmc: bmc, setting: settings,
 		keys: NewHostKeys(s), pins: NewTLSPins(s), log: slog.Default(),
-		sshLimit: newLimiter(), bmcLimit: newLimiter(),
+		sshLimit: newLimiter(), bmcLimit: newLimiter(), snmpLimit: newLimiter(),
 		// Once a minute: the shortest interval is the BMC status read's five minutes.
 		tick: time.Minute, now: time.Now, stopWait: StopWait,
-		running: map[runKey]chan struct{}{}, started: map[runKey]time.Time{}, startedFull: map[runKey]time.Time{}, counters: map[int64]*Counters{},
+		running: map[runKey]chan struct{}{}, started: map[runKey]time.Time{}, startedFull: map[runKey]time.Time{}, counters: map[runKey]*Counters{},
 	}
 }
 
@@ -165,6 +182,9 @@ func (m *Manager) SetLog(l *slog.Logger) {
 		m.log = l
 	}
 }
+
+// SetSNMP has r read the devices that answer SNMP; without it none are. Call it before Start.
+func (m *Manager) SetSNMP(r SNMPReader) { m.snmp = r }
 
 // SetStandin has s answer for the devices it covers. Call it before Start.
 func (m *Manager) SetStandin(s Standin) { m.standin = s }
@@ -218,12 +238,12 @@ func (m *Manager) minutes(key string, def int) time.Duration {
 // number past what a Duration holds came out negative, and collected every minute.
 const maxInterval = 7 * 24 * 60
 
-// sshInterval is a device's time between SSH runs.
-func (m *Manager) sshInterval(d *model.Device) time.Duration {
+// interval is a device's time between full runs over SSH or SNMP: its own, or the setting's.
+func (m *Manager) interval(d *model.Device, key string, def int) time.Duration {
 	if d.CollectIntervalMin != nil && *d.CollectIntervalMin > 0 {
 		return time.Duration(min(*d.CollectIntervalMin, maxInterval)) * time.Minute
 	}
-	return m.minutes(SettingSSHInterval, DefaultSSHInterval)
+	return m.minutes(key, def)
 }
 
 // schedule starts the runs that are due.
@@ -251,7 +271,7 @@ func (m *Manager) schedule(ctx context.Context) {
 			// A refused sign-in is not tried again every few minutes: three of them pause the
 			// credential on the device until a person asks, and a sign-in server that was away
 			// for a quarter of an hour would have paused every device.
-			if m.fullDue(k, o.LastSSHFull, o.LastSSHFullAt, o.LastSSHFullError, m.sshInterval(d), now) {
+			if m.fullDue(k, o.LastSSHFull, o.LastSSHFullAt, o.LastSSHFullError, m.interval(d, SettingSSHInterval, DefaultSSHInterval), now) {
 				m.launch(ctx, d.ID, SourceSSH, Full, now)
 			} else if every := m.setting(SettingSSHStatusInterval, DefaultSSHStatusInterval); every > 0 && !needsPerson(o.LastSSHError) && o.LastSSHError != AuthFailed &&
 				m.due(k, o.LastSSHAt, time.Duration(every)*time.Minute, now) {
@@ -272,6 +292,15 @@ func (m *Manager) schedule(ctx context.Context) {
 				m.launch(ctx, d.ID, SourceBMC, Status, now)
 			}
 		}
+		if hasWay(d, SourceSNMP) && m.snmp != nil {
+			k := runKey{d.ID, SourceSNMP}
+			if m.fullDue(k, o.LastSNMPFull, o.LastSNMPFullAt, o.LastSNMPFullError, m.interval(d, SettingSNMPFullInterval, DefaultSNMPFullInterval), now) {
+				m.launch(ctx, d.ID, SourceSNMP, Full, now)
+			} else if every := m.setting(SettingSNMPStatusInterval, DefaultSNMPStatusInterval); every > 0 && !needsPerson(o.LastSNMPError) && o.LastSNMPError != AuthFailed &&
+				m.due(k, o.LastSNMPAt, time.Duration(every)*time.Minute, now) {
+				m.launch(ctx, d.ID, SourceSNMP, Status, now)
+			}
+		}
 	}
 }
 
@@ -280,7 +309,7 @@ func (m *Manager) schedule(ctx context.Context) {
 // only write the same failure again; the full runs go on asking every hour.
 func needsPerson(class string) bool {
 	switch class {
-	case NotConfigured, ReachUnconfirmed, HostKeyChanged, TLSPinChanged, Unsupported:
+	case NotConfigured, ReachUnconfirmed, HostKeyChanged, TLSPinChanged, Unsupported, NoUDP:
 		return true
 	}
 	return false
@@ -358,20 +387,21 @@ func (m *Manager) launch(ctx context.Context, id int64, source string, scope Sco
 	}()
 }
 
-// CollectNow collects from devices now, as a job, and returns the job's id. sources are "ssh"
-// and "bmc". When none is named, each device is read the ways it has: over SSH when it has a
-// host address, from its BMC when it has a BMC address; a way named is tried on every device,
-// and one that is not set up fails with the reason. Asking again is how a person says a credential was fixed: the
-// device's paused credentials and the SSH side's remembered failures are forgotten first.
+// CollectNow collects from devices now, as a job, and returns the job's id. sources are some of
+// Sources. When none is named, each device is read the ways it has: over SSH when it has a host
+// address, from its BMC when it has a BMC address, over SNMP when that is turned on for it; a way
+// named is tried on every device, and one that is not set up fails with the reason. Asking again is
+// how a person says a credential was fixed: the device's paused credentials and the SSH side's
+// remembered failures are forgotten first.
 func (m *Manager) CollectNow(ctx context.Context, deviceIDs []int64, sources []string, userID *int64, actor string) (int64, error) {
 	named := len(sources) > 0
 	if !named {
-		sources = []string{SourceSSH, SourceBMC}
+		sources = Sources
 	}
 	seenSource := map[string]bool{}
 	var srcs []string
 	for _, s := range sources {
-		if s != SourceSSH && s != SourceBMC {
+		if !slices.Contains(Sources, s) {
 			return 0, fmt.Errorf("collect: unknown source %q", s)
 		}
 		if !seenSource[s] {
@@ -469,8 +499,11 @@ func (m *Manager) collectOne(ctx context.Context, id int64, source string, scope
 	}
 	defer release()
 	lim, def, key := m.sshLimit, DefaultSSHConcurrency, SettingSSHConcurrency
-	if source == SourceBMC {
+	switch source {
+	case SourceBMC:
 		lim, def, key = m.bmcLimit, DefaultBMCConcurrency, SettingBMCConcurrency
+	case SourceSNMP:
+		lim, def, key = m.snmpLimit, DefaultSNMPConcurrency, SettingSNMPConcurrency
 	}
 	if err := lim.acquire(ctx, func() int { return m.setting(key, def) }); err != nil {
 		return OutcomeSkipped
@@ -490,10 +523,31 @@ func (m *Manager) collectOne(ctx context.Context, id int64, source string, scope
 	if m.standin != nil && m.standin.Covers(ctx, d) {
 		return m.runStandin(ctx, d, source, scope, jobID)
 	}
-	if source == SourceSSH {
+	switch source {
+	case SourceSSH:
+		if onlyIfSet && m.onlySNMP(ctx, d) {
+			return OutcomeSkipped
+		}
 		return m.runSSH(ctx, d, scope, jobID, manual)
+	case SourceSNMP:
+		return m.runSNMP(ctx, d, scope, jobID, manual)
 	}
 	return m.runBMC(ctx, d, scope, jobID, manual)
+}
+
+// onlySNMP tells whether a device with a host address is read over SNMP and has no SSH credential.
+// The address is where SNMP goes, and SSH is none of the device's ways: a failed run every few
+// minutes would say that something is wrong with a switch that is read as it should be.
+func (m *Manager) onlySNMP(ctx context.Context, d *model.Device) bool {
+	if !hasWay(d, SourceSNMP) {
+		return false
+	}
+	creds, err := m.store.ResolveCredentials(ctx, m.store.Read(), d.ID)
+	if err != nil {
+		return false
+	}
+	_, ssh := creds[SourceSSH]
+	return !ssh
 }
 
 // runStandin keeps what a machine of the example says, as a run like any other.
@@ -512,17 +566,21 @@ func (m *Manager) runStandin(ctx context.Context, d *model.Device, source string
 // RunSource is the name a run of a source is kept under, for a BMC that was not asked which
 // protocol it speaks.
 func RunSource(source string) string {
-	if source == SourceSSH {
-		return SourceSSH
+	if source == SourceBMC {
+		return "redfish"
 	}
-	return "redfish"
+	return source
 }
 
 // hasWay tells whether a device has what a source needs to start: a host address for SSH, a
-// BMC address and a protocol for the BMC. The schedule asks the same before it runs one.
+// BMC address and a protocol for the BMC, SNMP turned on and an address for it. The schedule asks
+// the same before it runs one.
 func hasWay(d *model.Device, source string) bool {
-	if source == SourceSSH {
+	switch source {
+	case SourceSSH:
 		return d.HostIP != nil && *d.HostIP != ""
+	case SourceSNMP:
+		return d.SNMPEnabled && snmpAddress(d) != ""
 	}
 	return d.BMCAddress != nil && *d.BMCAddress != "" && d.BMCProtocol != "none"
 }
@@ -598,7 +656,7 @@ func Judge(res *Result, err error, source string, keepOthers bool) (string, *sto
 		// facts, which a complete run would delete as not seen.
 		Partial:   res.Partial || err != nil || keepOthers,
 		Owned:     func(k string) bool { return facts.OwnedBy(source, k) },
-		Addresses: res.Addresses, Neighbors: res.Neighbors, Raw: res.Raw, SudoUsed: res.SudoUsed,
+		Addresses: res.Addresses, Neighbors: res.Neighbors, MACs: res.MACs, Raw: res.Raw, SudoUsed: res.SudoUsed,
 	}
 	if keepOthers {
 		// Kept beside the full read's raw output, not over it.
@@ -716,7 +774,7 @@ func (m *Manager) runSSH(ctx context.Context, d *model.Device, scope Scope, jobI
 		return err
 	})
 	cancel()
-	m.rates(d.ID, res)
+	m.rates(runKey{d.ID, SourceSSH}, res)
 	outcome, obs := Judge(res, cerr, SourceSSH, scope == Status)
 	signedIn := res != nil
 	var used []int64
@@ -727,9 +785,53 @@ func (m *Manager) runSSH(ctx context.Context, d *model.Device, scope Scope, jobI
 	return m.finish(ctx, runID, d.ID, SourceSSH, obs, outcome, cerr, start, used)
 }
 
+// runSNMP reads a device over SNMP.
+func (m *Manager) runSNMP(ctx context.Context, d *model.Device, scope Scope, jobID *int64, manual bool) string {
+	start := time.Now()
+	if d.ReachUnconfirmed {
+		return m.refuse(ctx, d, SourceSNMP, scope, jobID, start)
+	}
+	t, cred, rerr := m.resolveSNMP(ctx, d)
+	if rerr == nil && !manual && m.isPaused(d.ID, cred, nil) {
+		return OutcomeSkipped
+	}
+	runID, err := m.startRun(ctx, d.ID, SourceSNMP, scope, jobID)
+	if err != nil {
+		m.log.Error("opening a run", "device", d.ID, "error", err)
+		return OutcomeFailed
+	}
+	if rerr == nil && m.snmp == nil {
+		rerr = Errorf(Unsupported, "this server cannot read over SNMP")
+	}
+	if rerr != nil {
+		return m.finish(ctx, runID, d.ID, SourceSNMP, nil, OutcomeFailed, rerr, start, nil)
+	}
+	t.Scope = scope
+	rctx, cancel := m.budget(ctx)
+	var res *Result
+	cerr := m.guard(d.ID, func() (err error) {
+		res, err = m.snmp.Read(rctx, t)
+		return err
+	})
+	cancel()
+	m.rates(runKey{d.ID, SourceSNMP}, res)
+	outcome, obs := Judge(res, cerr, SourceSNMP, scope == Status)
+	if res != nil && res.Counters != nil && res.Facts["net.traffic"] == nil {
+		// The first reading since the server started has nothing to compare the counters with. The
+		// traffic it had is not gone for that.
+		obs.Owned = func(k string) bool { return k != "net.traffic" && facts.OwnedBy(SourceSNMP, k) }
+	}
+	var used []int64
+	if res != nil {
+		used = []int64{cred}
+	}
+	m.countAuth(d.ID, cerr, res != nil, cred, nil)
+	return m.finish(ctx, runID, d.ID, SourceSNMP, obs, outcome, cerr, start, used)
+}
+
 // rates works out how busy a device was since the run before this one, in place of the one second
 // the run itself could watch, and keeps its counters for the next.
-func (m *Manager) rates(device int64, res *Result) {
+func (m *Manager) rates(device runKey, res *Result) {
 	if res == nil || res.Counters == nil {
 		return
 	}

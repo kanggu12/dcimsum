@@ -13,7 +13,8 @@ type Counters struct {
 	Uptime float64
 	// CPU is the processors' time by what it went to, in ticks over all of them.
 	CPU CPUTicks
-	// Net and Disk are by the name of the port and the disk.
+	// Net and Disk are by the name of the port and the disk; nil where they were not read. A
+	// switch has no disks to tell of.
 	Net  map[string]NetCount
 	Disk map[string]DiskCount
 }
@@ -71,7 +72,9 @@ func Rates(a, b *Counters) map[string]any {
 			"rx_errors": int64(y.RxErrors), "tx_errors": int64(y.TxErrors), "rx_dropped": int64(y.RxDropped), "tx_dropped": int64(y.TxDropped),
 		})
 	}
-	out["net.traffic"] = net
+	if b.Net != nil {
+		out["net.traffic"] = net
+	}
 	disk := []any{}
 	for _, name := range keysOf(b.Disk) {
 		y := b.Disk[name]
@@ -87,7 +90,9 @@ func Rates(a, b *Counters) map[string]any {
 			"name": name, "read_bytes_per_sec": per(x.ReadBytes, y.ReadBytes), "write_bytes_per_sec": per(x.WriteBytes, y.WriteBytes), "busy_percent": busy,
 		})
 	}
-	out["storage.io"] = disk
+	if b.Disk != nil {
+		out["storage.io"] = disk
+	}
 	return out
 }
 

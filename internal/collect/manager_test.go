@@ -717,7 +717,7 @@ func TestBMC(t *testing.T) {
 // TestCollectNowArgs refuses what it cannot do.
 func TestCollectNowArgs(t *testing.T) {
 	e := newEnv(t)
-	if _, err := e.m.CollectNow(e.ctx, []int64{1}, []string{"snmp"}, nil, "t"); err == nil {
+	if _, err := e.m.CollectNow(e.ctx, []int64{1}, []string{"telnet"}, nil, "t"); err == nil {
 		t.Fatal("an unknown source was taken")
 	}
 	if _, err := e.m.CollectNow(e.ctx, nil, nil, nil, "t"); err == nil {

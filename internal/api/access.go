@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"net/http"
@@ -35,7 +36,7 @@ func (s *Server) registerAccess(api huma.API) {
 	cc := op("createCredential", http.MethodPost, "/credentials", admin, "Add a credential", "Access")
 	cc.DefaultStatus = http.StatusCreated
 	huma.Register(api, cc, func(ctx context.Context, in *CreateInput[model.CredentialInput]) (*One[model.Credential], error) {
-		if err := checkSecret(&in.Body); err != nil {
+		if err := cmp.Or(checkSecret(&in.Body), checkSNMP(&in.Body, vault.Secret{Secret: in.Body.Secret, Passphrase: in.Body.Passphrase})); err != nil {
 			return nil, err
 		}
 		var out *model.Credential
@@ -78,7 +79,13 @@ func (s *Server) registerAccess(api huma.API) {
 				}
 				// A form that leaves the secret empty keeps the one stored: pages never have it
 				// to send back.
-				if in.Body.Secret != "" {
+				replaced := in.Body.Secret != ""
+				if in.Body.Kind == "snmp_v3" {
+					if replaced, err = s.keepSNMP(ctx, tx, before, &in.Body); err != nil {
+						return nil, err
+					}
+				}
+				if replaced {
 					if err := s.sealSecret(ctx, tx, in.ID, &in.Body); err != nil {
 						return nil, err
 					}
@@ -87,12 +94,12 @@ func (s *Server) registerAccess(api huma.API) {
 					return nil, err
 				}
 				summary := out.Name
-				if in.Body.Secret != "" {
+				if replaced {
 					summary += " (secret replaced)"
 				}
 				// Another password or user is another credential to the devices that refused the
 				// old one: the schedule tries it, without someone collecting from each by hand.
-				if in.Body.Secret != "" || in.Body.Username != before.Username {
+				if replaced || in.Body.Username != before.Username || out.AuthProtocol != before.AuthProtocol || out.PrivProtocol != before.PrivProtocol {
 					if _, err := s.store.ReleaseCredential(ctx, tx, in.ID, nil, collect.AuthStrikes); err != nil {
 						return nil, err
 					}
@@ -351,6 +358,50 @@ func checkSecret(in *model.CredentialInput) error {
 		return fieldProblem("secret", "invalid", "This is not a private key in a form SSH reads (OpenSSH or PEM).")
 	}
 	return nil
+}
+
+// checkSNMP checks that an SNMPv3 user has what its protocols need: a name, a password to sign with
+// and one to encrypt with. sec is what the credential will hold.
+func checkSNMP(in *model.CredentialInput, sec vault.Secret) error {
+	switch {
+	case in.Kind != "snmp_v3":
+		return nil
+	case in.Username == "":
+		return fieldProblem("username", "required", "SNMP version 3 signs in with a user's name.")
+	case in.PrivProtocol != "" && in.AuthProtocol == "":
+		return fieldProblem("auth_protocol", "required", "SNMP version 3 encrypts only messages that are signed; choose an authentication protocol too.")
+	case in.AuthProtocol != "" && sec.Secret == "":
+		return fieldProblem("secret", "required", "Give the authentication password.")
+	case in.PrivProtocol != "" && sec.Passphrase == "":
+		return fieldProblem("passphrase", "required", "Give the privacy password.")
+	}
+	return nil
+}
+
+// keepSNMP fills in the passwords of an SNMPv3 user that a change leaves out with those stored: it
+// has two, and a form that replaces one sends only that. A password whose protocol is taken away
+// goes with it. It tells whether there is something to seal.
+func (s *Server) keepSNMP(ctx context.Context, tx *sql.Tx, before *model.Credential, in *model.CredentialInput) (bool, error) {
+	sent := vault.Secret{Secret: in.Secret, Passphrase: in.Passphrase}
+	var had vault.Secret
+	if before.Kind == "snmp_v3" && before.HasSecret {
+		sealed, err := s.store.CredentialSecret(ctx, tx, before.ID)
+		if err != nil {
+			return false, err
+		}
+		if had, err = s.vault.OpenSecret(before.ID, sealed); err != nil {
+			return false, err
+		}
+	}
+	in.Secret, in.Passphrase = cmp.Or(in.Secret, had.Secret), cmp.Or(in.Passphrase, had.Passphrase)
+	if in.AuthProtocol == "" {
+		in.Secret = ""
+	}
+	if in.PrivProtocol == "" {
+		in.Passphrase = ""
+	}
+	now := vault.Secret{Secret: in.Secret, Passphrase: in.Passphrase}
+	return now != had || sent != vault.Secret{}, checkSNMP(in, now)
 }
 
 // sealSecret seals and stores a credential's secret, bound to its id.

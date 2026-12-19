@@ -229,6 +229,10 @@ type BMCReader interface {
 // SNMPReader reads a device over SNMP.
 type SNMPReader interface {
 	Read(ctx context.Context, t SNMPTarget) (*Result, error)
+	// Knock asks one small question and nothing more. An error of the class AuthFailed is from a
+	// device that is there and did not take the user. With neither a community nor a user it asks
+	// what version 3 answers anybody.
+	Knock(ctx context.Context, t SNMPTarget) error
 }
 
 // Standin answers in the place of devices that do not exist: the machines of the example

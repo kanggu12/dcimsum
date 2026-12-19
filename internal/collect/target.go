@@ -3,6 +3,8 @@ package collect
 import (
 	"context"
 	"errors"
+	"net"
+	"strconv"
 	"strings"
 
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -43,7 +45,7 @@ func (m *Manager) open(ctx context.Context, id int64, kinds ...string) (*model.C
 	if !ok {
 		return nil, Auth{}, Errorf(NotConfigured, "credential %s is a %s credential, not %s", c.Name, c.Kind, strings.Join(kinds, " or "))
 	}
-	if c.Username == "" {
+	if c.Username == "" && c.Kind != "snmp_v2c" {
 		return nil, Auth{}, Errorf(NotConfigured, "credential %s has no username", c.Name)
 	}
 	sealed, err := m.store.CredentialSecret(ctx, q, id)
@@ -56,8 +58,12 @@ func (m *Manager) open(ctx context.Context, id int64, kinds ...string) (*model.C
 		// can fix, and not the device's fault.
 		return nil, Auth{}, &Error{Class: Internal, Detail: "credential " + c.Name + " cannot be opened", Err: err}
 	}
-	if sec.Secret == "" {
+	// A user of SNMP version 3 may be one that signs nothing.
+	if sec.Secret == "" && (c.Kind != "snmp_v3" || c.AuthProtocol != "") {
 		return nil, Auth{}, Errorf(NotConfigured, "credential %s has no secret", c.Name)
+	}
+	if c.Kind == "snmp_v3" && c.PrivProtocol != "" && sec.Passphrase == "" {
+		return nil, Auth{}, Errorf(NotConfigured, "credential %s has no privacy password", c.Name)
 	}
 	a := Auth{Username: c.Username}
 	if c.Kind == "ssh_key" {
@@ -67,6 +73,10 @@ func (m *Manager) open(ctx context.Context, id int64, kinds ...string) (*model.C
 		}
 	} else {
 		a.Password = sec.Secret
+		// Version 3's second password, the one that encrypts.
+		if c.Kind == "snmp_v3" && sec.Passphrase != "" {
+			a.Passphrase = []byte(sec.Passphrase)
+		}
 	}
 	return c, a, nil
 }
@@ -139,6 +149,62 @@ func (m *Manager) resolveSSH(ctx context.Context, d *model.Device) (*sshTarget, 
 		}
 	}
 	return t, nil
+}
+
+// snmpAddress is where a device answers SNMP: an address of its own, or the host's. Empty when it
+// has neither.
+func snmpAddress(d *model.Device) string {
+	for _, a := range []*string{d.SNMPAddress, d.HostIP} {
+		if a != nil && strings.TrimSpace(*a) != "" {
+			return strings.TrimSpace(*a)
+		}
+	}
+	return ""
+}
+
+// snmpPort is where agents listen.
+const snmpPort = 161
+
+// resolveSNMP works out how to read a device over SNMP, and the credential it uses.
+func (m *Manager) resolveSNMP(ctx context.Context, d *model.Device) (SNMPTarget, int64, error) {
+	t := SNMPTarget{DeviceID: d.ID, Name: d.Name, Kind: d.Kind, Port: snmpPort}
+	address := snmpAddress(d)
+	if !d.SNMPEnabled || address == "" {
+		return t, 0, Errorf(NotConfigured, "SNMP is not turned on for %s, or it has no address", d.Name)
+	}
+	// An address of its own is one this server reaches straight. The host's is behind the jump
+	// hosts on record, and they pass on no UDP.
+	if own := d.SNMPAddress; d.AccessPathID != nil && (own == nil || strings.TrimSpace(*own) == "") {
+		return t, 0, Errorf(NoUDP, "%s is reached through jump hosts, and SSH does not pass on UDP, which SNMP needs", d.Name)
+	}
+	t.Address = address
+	if host, port, err := net.SplitHostPort(address); err == nil {
+		n, err := strconv.Atoi(port)
+		if err != nil || n < 1 || n > 65535 {
+			return t, 0, Errorf(NotConfigured, "the SNMP address of %s has a bad port", d.Name)
+		}
+		t.Address, t.Port = host, n
+	} else {
+		t.Address = strings.Trim(address, "[]")
+	}
+	creds, err := m.store.ResolveCredentials(ctx, m.store.Read(), d.ID)
+	if err != nil {
+		return t, 0, &Error{Class: Internal, Detail: "resolving credentials", Err: err}
+	}
+	rc, ok := creds[SourceSNMP]
+	if !ok {
+		return t, 0, Errorf(NotConfigured, "%s has no SNMP credential: give it one, or add a rule that matches it", d.Name)
+	}
+	c, a, err := m.open(ctx, rc.CredentialID, "snmp_v2c", "snmp_v3")
+	if err != nil {
+		return t, 0, err
+	}
+	if c.Kind == "snmp_v2c" {
+		t.Community = a.Password
+	} else {
+		t.User = &SNMPUser{Name: a.Username, AuthProtocol: c.AuthProtocol, AuthPassword: a.Password, PrivProtocol: c.PrivProtocol, PrivPassword: string(a.Passphrase)}
+	}
+	return t, rc.CredentialID, nil
 }
 
 // resolveBMC works out how to reach a device's BMC.
