@@ -146,6 +146,7 @@ export function Rooms({ me }: { me: S["Me"] }) {
                         racks={byRoom.get(room.id) ?? []}
                         objects={objectsOf.get(room.id) ?? []}
                         floor={floorHeight(list.length)}
+                        told={list.some((r) => r.description?.trim())}
                         onEdit={operator ? () => setRoomForm({ room }) : undefined}
                       />
                     </li>
@@ -194,7 +195,7 @@ const floorHeight = (n: number) => (n === 1 ? "min(280px, 50vw)" : n === 2 ? "mi
 
 // RoomCard is a room at a glance: its floor drawn small with the racks on it, its name and
 // size, and how many of its units are used.
-function RoomCard({ room, racks, objects, floor, onEdit }: { room: S["Room"]; racks: S["Rack"][]; objects: S["RoomObject"][]; floor: number | string; onEdit?: () => void }) {
+function RoomCard({ room, racks, objects, floor, told, onEdit }: { room: S["Room"]; racks: S["Rack"][]; objects: S["RoomObject"][]; floor: number | string; told: boolean; onEdit?: () => void }) {
   const { t } = useT();
   const used = racks.reduce((n, r) => n + r.used_u, 0);
   const total = racks.reduce((n, r) => n + r.height_u, 0);
@@ -210,6 +211,9 @@ function RoomCard({ room, racks, objects, floor, onEdit }: { room: S["Room"]; ra
             <span className="min-w-0 flex-1 truncate font-medium" title={room.name}>{room.name}</span>
             <span className="whitespace-nowrap text-ink-3">{t("plan.room.size", { w: metres(room.width_mm), d: metres(room.depth_mm) })}</span>
           </div>
+          {/* What the room is for, in one line; the rest of it is in its settings. Every card of a
+              site keeps the line when one of them has it, so that their numbers stand level. */}
+          {told && <div className="-mt-1.5 h-5 truncate text-ink-2" title={room.description}>{(room.description ?? "").split("\n", 1)[0]}</div>}
           <div className="flex items-center gap-3 text-ink-2">
             <span className="flex-1">{t("plan.racks.count", { n: racks.length })}</span>
             <span>{total ? `${used} / ${total} U` : ""}</span>
