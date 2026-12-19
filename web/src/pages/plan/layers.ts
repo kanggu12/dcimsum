@@ -5,8 +5,9 @@ import type { Item } from "../../lib/draft";
 import { recall } from "../../lib/keep";
 import type { ToolId } from "./tools";
 
-// Cables are those of the rack picked, as lines to the racks they go to.
-export const layers = ["racks", "walls", "units", "trays", "words", "cables"] as const;
+// Cables are those of the rack picked, as lines to the racks they go to; the picture is the one
+// under the plan.
+export const layers = ["racks", "walls", "units", "trays", "words", "cables", "picture"] as const;
 export type Layer = (typeof layers)[number];
 
 const of: Record<string, Layer> = { wall: "walls", column: "walls", door: "walls", ramp: "walls", tray: "trays", zone: "words", label: "words", arrow: "words" };
@@ -14,7 +15,7 @@ const of: Record<string, Layer> = { wall: "walls", column: "walls", door: "walls
 // layerOf is the layer a thing is on; what is neither the building nor words is a unit.
 export const layerOf = (i: Item): Layer => (i.rack ? "racks" : (of[i.obj!.kind] ?? "units"));
 // layerOfTool is the layer of what a tool puts down; none for picking and measuring.
-export const layerOfTool = (t: ToolId): Layer | null => (t === "select" || t === "measure" ? null : t === "rack" ? "racks" : (of[t] ?? "units"));
+export const layerOfTool = (t: ToolId): Layer | null => (t === "select" || t === "measure" ? null : t === "rack" ? "racks" : t === "picture" ? t : (of[t] ?? "units"));
 
 // What was put out of sight stays so on the next visit, in this browser.
 export const HIDDEN = "plan.hidden";

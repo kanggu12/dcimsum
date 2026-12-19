@@ -32,6 +32,7 @@ export const tools = [
   { id: "ramp", key: "P" },
   { id: "arrow", key: "A" },
   { id: "measure", key: "M" },
+  { id: "picture", key: "I" },
 ] as const;
 export type ToolId = (typeof tools)[number]["id"];
 

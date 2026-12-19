@@ -10,6 +10,7 @@ import { isLocked, type Item, type TextSize } from "../../lib/draft";
 import { bounds, footprint, gridLines, tileName, type Box, type Pos, type View } from "../../lib/floor";
 import { textWidth } from "../../lib/text";
 import { GAUGE, levels, type Look } from "./paint";
+import type { Under } from "./Picture";
 
 // nameOf is what an item is called: a rack's name, an object's label or else its kind.
 export function nameOf(i: Item, t: (k: string) => string): string {
@@ -22,11 +23,15 @@ const css = `
 .pl-edit .pl-item { cursor: grab; }
 .pl-edit .pl-locked { cursor: default; }
 .pl-draw, .pl-draw .pl-item { cursor: crosshair; }
+.pl-lay, .pl-lay .pl-item { cursor: move; }
 .pl-body { stroke: var(--ink-3); stroke-width: 1; transition: stroke 120ms; }
 .pl-item:hover .pl-body { stroke: var(--page-accent); }
 .pl-draw .pl-item:hover:not(.pl-sel) .pl-body { stroke: var(--ink-3); }
 .pl-sel .pl-body, .pl-sel:hover .pl-body { stroke: var(--page-accent); stroke-width: 3; }
 .pl-hit { fill: transparent; stroke: transparent; stroke-width: 10; }
+/* A drawing on white paper lit the dark plan up, and the lines of one without any paper were black
+   on black: dark and light change places there, and the colours stay what they are. A photo does not. */
+[data-theme="dark"] .pl-drawn { filter: invert(1) hue-rotate(180deg); }
 `;
 
 // A line's screen position, on the half pixel so a one-pixel line is sharp.
@@ -56,6 +61,8 @@ export function Drawing({
   looks,
   selected,
   clashes,
+  picture,
+  laying,
   editing,
   drawing,
   marquee,
@@ -73,6 +80,9 @@ export function Drawing({
   looks: Map<number, Look>;
   selected: Set<string>;
   clashes: ReadonlyMap<string, readonly string[]>;
+  // picture is the one under the plan, and laying whether its tool is in hand.
+  picture: Under | null;
+  laying: boolean;
   editing: boolean;
   // drawing is whether a tool is in hand: the pointer then draws wherever it is.
   drawing: boolean;
@@ -90,7 +100,7 @@ export function Drawing({
       ref={svgRef}
       width={width}
       height={height}
-      className={`block touch-none select-none ${editing ? "pl-edit" : ""} ${drawing ? "pl-draw" : ""}`}
+      className={`block touch-none select-none ${editing ? "pl-edit" : ""} ${laying ? "pl-lay" : drawing ? "pl-draw" : ""}`}
       role="img"
       aria-label={t("plan.drawing", { name: room.name })}
       {...handlers}
@@ -98,7 +108,7 @@ export function Drawing({
       <style>{css}</style>
       {/* In whole pixels, as the one-pixel lines of the sheet stand on the half pixel. */}
       <g transform={`translate(${Math.round(view.tx)} ${Math.round(view.ty)})`}>
-        <Sheet room={room} s={view.s} items={items} posOf={posOf} looks={looks} selected={selected} clashes={clashes} editing={editing} />
+        <Sheet room={room} s={view.s} items={items} posOf={posOf} looks={looks} selected={selected} clashes={clashes} picture={picture} laying={laying} editing={editing} />
       </g>
       {marquee && (
         <rect x={marquee.x} y={marquee.y} width={marquee.w} height={marquee.h} style={{ fill: "var(--accent-soft)", stroke: "var(--accent)", strokeWidth: 1, pointerEvents: "none" }} />
@@ -163,6 +173,8 @@ const Sheet = memo(function Sheet({
   looks,
   selected,
   clashes,
+  picture,
+  laying,
   editing,
 }: {
   room: S["Room"];
@@ -172,6 +184,8 @@ const Sheet = memo(function Sheet({
   looks: Map<number, Look>;
   selected: Set<string>;
   clashes: ReadonlyMap<string, readonly string[]>;
+  picture: Under | null;
+  laying: boolean;
   editing: boolean;
 }) {
   const { t } = useT();
@@ -226,6 +240,23 @@ const Sheet = memo(function Sheet({
       {/* The paper, with a hairline edge and a one-pixel ground below it. */}
       <rect x={X(0)} y={Y(0) + 1} width={W * s} height={D * s} style={{ fill: "var(--line)" }} />
       <rect data-paper="" x={X(0)} y={Y(0)} width={W * s} height={D * s} style={{ fill: "var(--panel)" }} />
+      {picture && (
+        // Cut at the walls, but while it is being laid: what of it lies outside is seen then.
+        <svg x={0} y={0} width={W * s} height={D * s} style={{ overflow: laying ? "visible" : "hidden", pointerEvents: "none" }}>
+          <image
+            className={picture.drawn ? "pl-drawn" : ""}
+            data-picture=""
+            href={picture.url}
+            x={X(picture.x)}
+            y={Y(picture.y)}
+            width={X(picture.width)}
+            height={Y(picture.depth)}
+            preserveAspectRatio="none"
+            style={{ opacity: picture.opacity / 100 }}
+          />
+          {laying && <rect x={X(picture.x)} y={Y(picture.y)} width={X(picture.width)} height={Y(picture.depth)} style={{ fill: "none", stroke: "var(--page-accent)", strokeWidth: 1.5, strokeDasharray: "6 4" }} />}
+        </svg>
+      )}
       <g>{lines}</g>
       <rect x={crisp(X(0)) - 0.5} y={crisp(Y(0)) - 0.5} width={Math.round(W * s)} height={Math.round(D * s)} style={{ fill: "none", stroke: "var(--line-2)" }} />
 

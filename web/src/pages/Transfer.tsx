@@ -12,6 +12,7 @@ import { Combo, Field, Segmented, Toggle } from "../components/Fields";
 import { can } from "../components/Header";
 import { Confirm, Sheet, useToast } from "../components/Layer";
 import { useT } from "../i18n";
+import { base64 } from "../lib/file";
 
 type Result = S["ImportResult"];
 type Preview = S["TablePreview"];
@@ -56,13 +57,7 @@ export default function Transfer({ me }: { me: S["Me"] }) {
           {admin && <ExampleTile />}
         </Group>
         <Group title={t("transfer.group.out")}>
-          <Tile title={t("transfer.export.title")} body={t("transfer.export.body")}>
-            {/* A plain link: the browser saves the answer under the name the server gives it. */}
-            <a className="btn" href="/api/v1/export" download>
-              <Download size={15} />
-              {t("transfer.export.open")}
-            </a>
-          </Tile>
+          <ExportTile />
         </Group>
       </div>
       {open === "sheet" && <SheetImport onClose={() => setOpen("")} />}
@@ -90,6 +85,30 @@ function Tile({ title, body, children }: { title: string; body: ReactNode; child
       <p className="flex-1 text-ink-2">{body}</p>
       <div className="flex flex-wrap gap-2">{children}</div>
     </section>
+  );
+}
+
+// The export is one file. With pictures under the plans it can be many megabytes, so those can be
+// left out; the switch is there only when a room has one.
+function ExportTile() {
+  const { t } = useT();
+  const [pictures, setPictures] = useState(true);
+  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
+  const some = rooms.data?.items.some((r) => r.picture);
+  return (
+    <Tile title={t("transfer.export.title")} body={t("transfer.export.body")}>
+      {/* A plain link: the browser saves the answer under the name the server gives it. */}
+      <a className="btn" href={`/api/v1/export${some && !pictures ? "?pictures=false" : ""}`} download>
+        <Download size={15} />
+        {t("transfer.export.open")}
+      </a>
+      {some && (
+        <div className="flex basis-full items-center justify-between gap-4 pt-1">
+          <label htmlFor="export-pictures">{t("transfer.export.pictures")}</label>
+          <Toggle id="export-pictures" checked={pictures} onChange={setPictures} />
+        </div>
+      )}
+    </Tile>
   );
 }
 
@@ -209,15 +228,6 @@ function Pick({ accept, onFile, busy, error }: { accept: string; onFile: (f: Fil
       )}
     </div>
   );
-}
-
-// base64 is a file's bytes as the API takes them, read in pieces so that a large sheet does
-// not overflow the call stack.
-async function base64(f: File): Promise<string> {
-  const bytes = new Uint8Array(await f.arrayBuffer());
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
 }
 
 function SheetImport({ onClose }: { onClose: () => void }) {

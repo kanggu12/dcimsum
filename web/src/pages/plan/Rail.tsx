@@ -1,6 +1,6 @@
 // The tools the plan is drawn with, in a rail at the left of the drawing, and what each can be
 // set to, in the side panel. On a phone the rail is a strip under the toolbar that scrolls.
-import { AirVent, ArrowRight, BatteryCharging, Box as BoxIcon, BrickWall, Columns3, DoorOpen, Fan, Grip, MousePointer2, PanelsTopLeft, Pilcrow, Radar, RulerDimensionLine, SquareDashed, SquareX, TrainTrack, TrendingUp } from "lucide-react";
+import { AirVent, ArrowRight, BatteryCharging, Box as BoxIcon, BrickWall, Columns3, DoorOpen, Fan, Grip, Image as ImageIcon, MousePointer2, PanelsTopLeft, Pilcrow, Radar, RulerDimensionLine, SquareDashed, SquareX, TrainTrack, TrendingUp } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Status } from "../../components/Bits";
 import { Combo, Field } from "../../components/Fields";
@@ -8,6 +8,9 @@ import { useT } from "../../i18n";
 import { Facing, NumField, WordField } from "./Choice";
 import { statuses } from "./forms";
 import { runs, tools, type Choices, type ObjectKind, type RackChoice, type ThingChoice, type ToolId } from "./tools";
+
+// toolWord is the name of a tool; one that draws a thing is named by the thing.
+export const toolWord = (id: ToolId) => (id === "select" || id === "rack" || id === "measure" || id === "picture" ? `plan.tool.${id}` : `plan.obj.${id}`);
 
 const icons: Record<ToolId, typeof BoxIcon> = {
   select: MousePointer2,
@@ -28,6 +31,7 @@ const icons: Record<ToolId, typeof BoxIcon> = {
   ramp: TrendingUp,
   arrow: ArrowRight,
   measure: RulerDimensionLine,
+  picture: ImageIcon,
 };
 
 // high is the room the tools have: in a low window their lines stand closer, so that fewer of them
@@ -64,7 +68,7 @@ export function Rail({ tool, onTool, strip, high = Infinity }: { tool: ToolId; o
             }`}
           >
             <Icon size={15} className="flex-none" />
-            <span className="flex-1">{t(id === "select" || id === "rack" || id === "measure" ? `plan.tool.${id}` : `plan.obj.${id}`)}</span>
+            <span className="flex-1">{t(toolWord(id))}</span>
             {!strip && key && <span className={`mono text-xs ${on ? "" : "text-ink-2"}`}>{key}</span>}
           </button>
         );
@@ -96,7 +100,8 @@ export function ToolPanel({
   const { t } = useT();
   const how = (key: string): ReactNode => <p className="text-ink-2">{t(key)}</p>;
   if (tool === "measure") return how("plan.how.measure");
-  if (tool === "select") return null;
+  // The picture's is PicturePanel.
+  if (tool === "select" || tool === "picture") return null;
   if (tool === "rack") {
     const c = choices.rack;
     return (

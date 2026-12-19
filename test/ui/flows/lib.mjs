@@ -1,6 +1,7 @@
 // Helpers for the flow tests: a fresh server for each file, a small API client beside the
 // browser, and pages opened signed in. Run by run.mjs in a throwaway container (scripts/flows.sh);
 // nothing here is meant for a machine anyone works on.
+import { crc32, deflateSync } from "node:zlib";
 import { spawn } from "node:child_process";
 import { mkdirSync, openSync, readFileSync } from "node:fs";
 
@@ -163,6 +164,30 @@ export async function place(api) {
   const room = await api.post("/rooms", { site_id: site.id, name: "R1", width_mm: 6000, depth_mm: 6000, tile_mm: 600 });
   const rack = await api.post("/racks", { room_id: room.id, name: "RK1", x_mm: 600, y_mm: 600, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active" });
   return { site, room, rack };
+}
+
+// png is a picture as a PNG file: white paper with a black line round it and a cross in it, as a
+// drawing of a room has, or with paint(x, y) giving the [red, green, blue] of each point.
+export function png(w, h, paint) {
+  const line = Math.max(2, Math.round(w / 200));
+  const on = (v, at) => Math.abs(v - at) < line;
+  paint ??= (x, y) => (x < line || y < line || x >= w - line || y >= h - line || on(x, w / 4) || on(y, h / 2) ? [0, 0, 0] : [255, 255, 255]);
+  const rows = Buffer.alloc(h * (1 + w * 3));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) rows.set(paint(x, y), y * (1 + w * 3) + 1 + x * 3);
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(w, 0);
+  head.writeUInt32BE(h, 4);
+  // Eight bits each of red, green and blue.
+  head.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
 }
 
 // focusInfo says where the keyboard focus is: a short description of the element, and whether

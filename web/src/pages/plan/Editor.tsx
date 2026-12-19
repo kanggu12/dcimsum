@@ -106,12 +106,13 @@ import { RackForm, RoomForm } from "./forms";
 import { About, HoverCard } from "./HoverCard";
 import { CableLines, Marks } from "./Marks";
 import { PlanMenu, type MenuItem } from "./Menu";
+import { PicturePanel, usePicture } from "./Picture";
 import { COLD, FULL, GAUGE, HOTTEST, legend, look as lookOf, paints, rackStats, scaleOf, type Paint } from "./paint";
 import { HIDDEN, hiddenNow, layerOf, layerOfTool, type Layer } from "./layers";
 import { LayerSwitch } from "./Layers";
 import { linksOf } from "./links";
 import { SidePanel, type Acts } from "./Panel";
-import { Rail, ToolPanel } from "./Rail";
+import { Rail, ToolPanel, toolWord } from "./Rail";
 import { choicesFor, drawRacks, drawThing, firstName, objectKinds, racksRun, runs, solid, thingLabel, things, tools, type Choices, type Floor, type ObjectKind, type ToolId } from "./tools";
 import { useLeaveGuard } from "../../components/Leave";
 import { SkText, SkeletonLegend, SkeletonPaper, useArrive } from "../../components/Skeleton";
@@ -126,6 +127,8 @@ type Gesture =
   // A tool drawing from a point on the floor; under is the thing that was pressed, if one was.
   | { kind: "draw"; x0: number; y0: number; from: Point; under: string | null; moved: boolean }
   | { kind: "tape"; a: Point }
+  // The picture under the plan, carried from where it lay.
+  | { kind: "picture"; x0: number; y0: number; x: number; y: number; moved: boolean }
   | { kind: "size"; x0: number; y0: number; key: string; handle: Handle; box: Box; others: Box[]; moved: boolean }
   // tap is the locked thing that was pressed, if one was: a press picks it, a drag goes on over it.
   | { kind: "box"; x0: number; y0: number; x1: number; y1: number; add: boolean; base: Set<string>; moved: boolean; tap: string | null }
@@ -299,7 +302,10 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     else next.delete(l);
     setHidden(next);
     keep(HIDDEN, [...next].join(","));
-    if (on) setSelected((s) => new Set([...s].filter((k) => byKey.has(k) && layerOf(byKey.get(k)!) !== l)));
+    if (!on) return;
+    setSelected((s) => new Set([...s].filter((k) => byKey.has(k) && layerOf(byKey.get(k)!) !== l)));
+    // What is put out of sight is not drawn on either: its tool is put away.
+    if (layerOfTool(tool) === l) take("select");
   };
   // What the one rack picked is cabled to, for the lines of it and the list in the panel.
   const cabled = picked.length === 1 && picked[0]!.rack && !isNew(picked[0]!) ? picked[0]! : null;
@@ -318,6 +324,13 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   }, [wanted]);
   // A tool in hand has the panel; on a phone, where it lies over the drawing, only when asked for.
   const drawing = editing && !in3d && tool !== "select";
+  // Whether the tool puts something down where it is pressed, and whether it is the one of the
+  // picture under the plan.
+  const draws = drawing && tool !== "measure" && tool !== "picture";
+  const laying = drawing && tool === "picture";
+  const pic = usePicture(room);
+  // Whether a length is being measured on the picture, to make it its real size.
+  const [scaling, setScaling] = useState(false);
   const panelOpen = drawing ? !narrow || toolOpen : picked.length > 0 || (editing && (dirty || !narrow));
   // The rail's room is kept while 3D is looked at, so that the drawing is where it was after it.
   const rail = editing && !narrow ? RAIL : 0;
@@ -741,13 +754,16 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // take picks up a tool, or puts it down for the hand.
   const take = (to: ToolId) => {
     setTool(to);
-    setToolOpen(false);
+    // On a phone a picture is chosen in the panel, so it opens with the tool.
+    setToolOpen(to === "picture" && !room?.picture);
+    setScaling(false);
     letGo();
   };
   // letGo ends what the pointer is doing with nothing changed: what it held is where it was.
   const letGo = () => {
     const g = gesture.current;
     if (g?.kind === "box") setSelected(new Set(g.base));
+    if (g?.kind === "picture") pic.drop();
     gesture.current = null;
     setPen(null);
     setTape(null);
@@ -871,8 +887,13 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     }
     if (e.button !== 0) return;
     const at = toFloor(view, p.x, p.y);
-    if (tool === "measure") {
-      const a = onEdge(at, e.altKey);
+    if (laying && !scaling) {
+      if (pic.place) gesture.current = { kind: "picture", x0: p.x, y0: p.y, x: pic.place.x, y: pic.place.y, moved: false };
+      return;
+    }
+    if (tool === "measure" || laying) {
+      // On the picture the two points are where they are seen, not on the edge of a rack nearby.
+      const a = onEdge(at, e.altKey || laying);
       gesture.current = { kind: "tape", a };
       setTape({ a, b: a });
       return;
@@ -947,7 +968,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       letGo();
     }
     const g = gesture.current;
-    if (!g && drawing && tool !== "measure" && view && e.pointerType === "mouse") {
+    if (!g && draws && view && e.pointerType === "mouse") {
       // A tool shows under the resting pointer what a press would put down.
       const p = local(e);
       const at = toFloor(view, p.x, p.y);
@@ -976,10 +997,14 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       g.moved = true;
       setPen({ from: g.from, to: at, dragged: true, free: e.altKey });
     } else if (g.kind === "tape") {
-      let b = onEdge(at, e.altKey);
+      let b = onEdge(at, e.altKey || laying);
       // With Shift the tape stays level or upright.
       if (e.shiftKey) b = Math.abs(b.x - g.a.x) >= Math.abs(b.y - g.a.y) ? { x: b.x, y: g.a.y } : { x: g.a.x, y: b.y };
       setTape({ a: g.a, b });
+    } else if (g.kind === "picture") {
+      if (!g.moved && !far) return;
+      g.moved = true;
+      pic.hold({ x: g.x + dx / view.s, y: g.y + dy / view.s });
     } else if (g.kind === "size") {
       if (!g.moved && !far) return;
       g.moved = true;
@@ -1063,6 +1088,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         take("select");
         pickOne(g.under);
       } else if (p) lay(p);
+    } else if (g.kind === "picture") {
+      pic.settle();
     } else if (g.kind === "size") {
       const to = preview?.[g.key];
       if (g.moved && sized && to) commit({ [g.key]: { x: to.x, y: to.y, w: sized.size.w, d: sized.size.d } });
@@ -1399,7 +1426,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const holding = useRef("");
   // Keys. Nothing here when typing in a field, but for the save, or when a dialog or sheet is open over the plan.
   useEffect(() => {
-    const typing = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.("input, textarea, [contenteditable], [role=listbox]");
+    // A slider takes the arrows alone, which theirs says.
+    const typing = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.("input:not([type=range]), textarea, [contenteditable], [role=listbox]");
     // Where the arrows are the control's own: the side panel, a menu, a field of choices.
     const theirs = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.("aside, select, [role=combobox], [role=menu], [aria-haspopup], [aria-expanded=true]");
     const overlay = () => !!document.querySelector('[aria-modal="true"]');
@@ -1443,6 +1471,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       if (k === "escape") {
         // One step back at a time: what is being drawn, the tool, then the pick.
         if (gesture.current) return letGo();
+        // The measuring on the picture before its tool.
+        if (scaling) return (setScaling(false), letGo());
         if (drawing) return take("select");
         return setSelected(new Set());
       }
@@ -1481,6 +1511,18 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         if (k === "enter" && from && !(e.target as HTMLElement)?.closest?.("button, a")) return nav(`/racks/${from.id}`);
       }
       if (!editing) return;
+      // With the picture in hand a step back is one of it, and the arrows move it.
+      if (laying && mod && k === "z") {
+        e.preventDefault();
+        return pic.back?.();
+      }
+      const push = ({ arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] } as Record<string, [number, number]>)[k];
+      if (laying && push && pic.place && !theirs(e.target)) {
+        e.preventDefault();
+        const far = e.altKey ? 1 : e.shiftKey ? 100 : 10;
+        pic.hold({ x: pic.place.x + push[0] * far, y: pic.place.y + push[1] * far });
+        return pic.settleSoon();
+      }
       if (mod && k === "z") {
         e.preventDefault();
         if (e.shiftKey) forth();
@@ -1528,7 +1570,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         else if (kind) setChoices({ ...choices, things: { ...choices.things, [kind]: { ...choices.things[kind], rotation: ((choices.things[kind].rotation + 90) % 360) as Rotation } } });
         return;
       }
-      if (k === "enter" && drawing && tool !== "measure" && !(e.target as HTMLElement)?.closest?.("button, a")) return place();
+      if (k === "enter" && draws && !(e.target as HTMLElement)?.closest?.("button, a")) return place();
+      // What was picked before the picture was taken in hand is not what is meant.
+      if (laying) return;
       if (k === "delete" || k === "backspace") {
         e.preventDefault();
         return removeSelection();
@@ -1666,9 +1710,17 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     }, []);
 
   // The shortcuts of the mode the plan is in, from the most used.
-  const toolName = t(tool === "select" || tool === "rack" || tool === "measure" ? `plan.tool.${tool}` : `plan.obj.${tool}`);
-  const toolKeys: [string[], string][] =
-    tool === "measure"
+  const toolName = t(toolWord(tool));
+  const toolKeys: [string[], string][] = laying
+    ? [
+        [[t("plan.keys.drag")], t(scaling ? "plan.keys.measure" : "plan.keys.pic_move")],
+        [[t("plan.keys.arrows")], "10 mm"],
+        [["Shift", t("plan.keys.arrows")], "100 mm"],
+        [["Alt", t("plan.keys.arrows")], "1 mm"],
+        [["Ctrl", "Z"], t("plan.undo")],
+        [["Esc"], t("plan.keys.stop")],
+      ]
+    : tool === "measure"
       ? [
           [[t("plan.keys.drag")], t("plan.keys.measure")],
           [["Shift"], t("plan.keys.straight")],
@@ -1829,6 +1881,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               looks={looks}
               selected={selected}
               clashes={clashes}
+              picture={hidden.has("picture") ? null : pic.under}
+              laying={laying && !scaling}
               editing={editing}
               drawing={drawing}
               marquee={marquee}
@@ -2011,7 +2065,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         )}
 
         {/* An empty floor says what to do with it, until something is being drawn. */}
-        {room && loaded && view && !in3d && items.length === 0 && !pen && (
+        {room && loaded && view && !in3d && items.length === 0 && !pen && !laying && (
           <div className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-3 text-center" style={{ left: view.tx + (room.width_mm * view.s) / 2, top: view.ty + (room.depth_mm * view.s) / 2, width: Math.min(340, Math.max(200, room.width_mm * view.s - 32)) }}>
             <p className="bg-panel px-2 text-[15px] font-semibold">{t(editing ? "plan.empty.draw" : "plan.empty")}</p>
             {editing ? (
@@ -2028,7 +2082,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
 
         {/* What the racks are painted by, in words, and what of the plan is in sight: one bar along
             the bottom left. A room without a rack has nothing to paint. */}
-        {room && loaded && items.length > 0 && (
+        {room && loaded && (items.length > 0 || pic.under) && (
           <div
             // 14 px between entries and a 150 px chooser, so that the whole legend keeps one line
             // beside the open side panel at 1280.
@@ -2076,7 +2130,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             {devsQ.data && levelSays && <span className="whitespace-nowrap text-ink-2">{levelSays}</span>}
             {/* What the bare number under a rack's name counts; the other notes carry a unit. */}
             {(paint === "health" || paint === "drift") && numbers && <span className="whitespace-nowrap text-ink-2">{t(`plan.legend.note.${paint}`)}</span>}
-            <LayerSwitch there={new Set<Layer>([...items.map(layerOf), ...(racksNow.length && !in3d ? (["cables"] as const) : [])])} hidden={hidden} onHide={hide} />
+            <LayerSwitch there={new Set<Layer>([...items.map(layerOf), ...(racksNow.length && !in3d ? (["cables"] as const) : []), ...(pic.under && !in3d ? (["picture"] as const) : [])])} hidden={hidden} onHide={hide} />
           </div>
         )}
 
@@ -2177,7 +2231,18 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             drawing
               ? {
                   title: toolName,
-                  body: (
+                  body: laying ? (
+                    <PicturePanel
+                      room={room}
+                      pic={pic}
+                      tape={tape}
+                      scaling={scaling}
+                      onScaling={(on) => {
+                        setTape(null);
+                        setScaling(on);
+                      }}
+                    />
+                  ) : (
                     <ToolPanel
                       tool={tool}
                       choices={choices}

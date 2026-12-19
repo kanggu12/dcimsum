@@ -20,6 +20,7 @@ export function NumField({
   max,
   step = 10,
   none,
+  placeholder,
   className,
 }: {
   label: string;
@@ -30,6 +31,8 @@ export function NumField({
   max?: number;
   step?: number;
   none?: string;
+  // placeholder stands in an empty field in place of the word for mixed ones.
+  placeholder?: string;
   className?: string;
 }) {
   const { t } = useT();
@@ -54,7 +57,7 @@ export function NumField({
             className="field mono"
             inputMode="numeric"
             value={text ?? shown}
-            placeholder={value === null ? t("plan.mixed") : none}
+            placeholder={placeholder ?? (value === null ? t("plan.mixed") : none)}
             onChange={(e) => setText(e.target.value)}
             onFocus={(e) => e.target.select()}
             onBlur={() => {
