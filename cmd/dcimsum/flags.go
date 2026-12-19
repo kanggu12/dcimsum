@@ -61,6 +61,8 @@ var synopsis = map[string]string{
 	"dcimsum links":                "[TEXT]",
 	"dcimsum networks":             "",
 	"dcimsum addresses":            "NETWORK [TEXT]",
+	"dcimsum credentials":          "",
+	"dcimsum rules":                "[RULE]",
 	"dcimsum collect":              "NAME... | --all",
 	"dcimsum export":               "",
 	"dcimsum import":               "FILE",

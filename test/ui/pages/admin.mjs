@@ -220,6 +220,16 @@ export async function run({ page, base, width, ko, shot }) {
   await page.goto(base + "/access/credentials");
   await rows();
   await shot("access-credentials");
+  // The same with two credentials the devices refuse, which only collection can bring about.
+  const onto = (id, name, names) => names.map((n, i) => ({ credential_id: id, name, device_id: made.devices[n].id, device_name: n, failures: 3, last_at: ago(5 + i) }));
+  const servers = Object.keys(made.devices).filter((n) => made.devices[n].kind === "server").sort();
+  const refused = [...onto(1, "root on compute", servers.slice(0, 14)), ...onto(3, "BMC admin", servers.slice(20, 22))];
+  await page.route(/\/api\/v1\/credentials\/paused$/, json({ items: refused, total: refused.length }));
+  await page.goto(base + "/access/credentials");
+  await rows();
+  await page.getByRole("region", { name: L("Paused credentials", "멈춘 자격증명") }).waitFor();
+  await shot("access-paused");
+  await page.unroute(/\/api\/v1\/credentials\/paused$/);
   if (wide) {
     await page.locator("main table tbody tr", { hasText: "ops key" }).click();
     await sheet.waitFor();
@@ -240,10 +250,13 @@ export async function run({ page, base, width, ko, shot }) {
   await page.goto(base + "/access/rules");
   await rows();
   await shot("access-rules");
+  await page.locator("main table tbody tr", { hasText: "cn0[0-4]*" }).click();
+  await sheet.waitFor();
+  await sheet.getByText(L("Would use this credential", "이 자격증명을 쓸 장비")).waitFor();
+  // The preview is under the fields: on a phone it is scrolled to.
+  await sheet.getByRole("heading", { name: L("Devices it matches", "맞는 장비") }).scrollIntoViewIfNeeded();
+  await shot("access-rule-edit");
   if (wide) {
-    await page.locator("main table tbody tr", { hasText: "cn0[0-4]*" }).click();
-    await sheet.waitFor();
-    await shot("access-rule-edit");
     await page.keyboard.press("Escape");
   }
   await page.goto(base + "/access/paths");

@@ -64,6 +64,11 @@ Talking to a server, from any machine that reaches it:
   dcimsum addresses NETWORK [TEXT] [--conflicts] [--free] [--json]
                                         who has the addresses of a network; --free prints the
                                         first free one, outside the DHCP range
+  dcimsum credentials [--paused] [--release NAME [--device D]] [--json]
+                                        list the credentials; --paused where the schedule stopped
+                                        using one after refused sign-ins, --release uses it again
+  dcimsum rules [RULE] [--json]         list the rules that give devices their credential, or the
+                                        devices one matches and what each gets
   dcimsum collect NAME... | --all [--only ssh|bmc]
                                         collect from devices now
   dcimsum export [--out FILE]           write the inventory as a dcimsum file
@@ -119,6 +124,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = networksCmd(args[1:], stdout, stderr)
 	case "addresses":
 		err = addressesCmd(args[1:], stdout, stderr)
+	case "credentials":
+		err = credentialsCmd(args[1:], stdout, stderr)
+	case "rules":
+		err = rulesCmd(args[1:], stdout, stderr)
 	case "collect":
 		err = collectCmd(args[1:], stdout, stderr)
 	case "export":

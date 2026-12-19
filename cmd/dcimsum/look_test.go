@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -139,4 +140,44 @@ func TestVisibleText(t *testing.T) {
 	if got := visibleText("\ufeffa\tb\r\n\x1b[2Jc\n"); got != "\ufeffa\tb\r\n\\x1b[2Jc\n" {
 		t.Errorf("%q", got)
 	}
+}
+
+func TestAccessCommands(t *testing.T) {
+	signedIn(t)
+	c, err := loadClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := func(path string, body any) int64 {
+		t.Helper()
+		var made struct {
+			ID int64 `json:"id"`
+		}
+		if _, err := c.do("POST", path, body, &made); err != nil {
+			t.Fatal(err)
+		}
+		return made.ID
+	}
+	wide := post("/credentials", map[string]any{"name": "wide", "kind": "ssh_password", "username": "root", "secret": "made-up-password"})
+	narrow := post("/credentials", map[string]any{"name": "narrow", "kind": "ssh_password", "username": "ops", "secret": "made-up-password"})
+	want(t, []string{"rules"}, "RULE")
+	all := post("/credential-rules", map[string]any{"purpose": "ssh", "match": "all", "credential_id": wide, "priority": 1})
+	post("/credential-rules", map[string]any{"purpose": "ssh", "match": "name_glob", "value": "cn001", "credential_id": narrow, "priority": 5})
+	// The example has two of its own.
+	if n := jsonItems(t, "rules"); len(n) != 4 {
+		t.Fatalf("rules: %v", n)
+	}
+	want(t, []string{"rules"}, "cn001", "narrow", "name_glob")
+	want(t, []string{"rules", fmt.Sprint(all)}, "a rule before this one", "this rule", "wide")
+	want(t, []string{"rules", fmt.Sprint(all), "--json"}, `"matched"`)
+	wantError(t, []string{"rules", "99"}, "there is no rule")
+
+	want(t, []string{"credentials"}, "wide", "narrow", "ssh_password")
+	if n := jsonItems(t, "credentials", "--paused"); len(n) != 0 {
+		t.Errorf("paused: %v", n)
+	}
+	want(t, []string{"credentials", "--release", "WIDE"}, "wide is used again on 0 devices.")
+	want(t, []string{"credentials", "--release", "wide", "--device", "cn001"}, "0 devices")
+	wantError(t, []string{"credentials", "--release", "none"}, "there is no credential")
+	wantError(t, []string{"credentials", "--device", "cn001"}, "goes with --release")
 }
