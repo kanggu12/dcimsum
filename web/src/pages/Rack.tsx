@@ -300,8 +300,8 @@ function RackView({ me }: { me: S["Me"] }) {
 
       {/* What the plates say, and looking for one of them. */}
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <Segmented label={t("rack.view")} value={view} onChange={setView} options={views.map((v) => ({ value: v, label: t(`rack.view.${v}`) }))} />
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:w-full">
+          <Segmented many label={t("rack.view")} value={view} onChange={setView} options={views.map((v) => ({ value: v, label: t(`rack.view.${v}`) }))} />
           {/* Plates that say nothing look as if the view did not work, so why is said; not of the
               models, which is how the page opens. */}
           {blank && view !== "model" && <span className="pb-0.5 text-ink-3">{t(`rack.view.none.${view}`)}</span>}

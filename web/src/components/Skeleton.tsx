@@ -308,7 +308,7 @@ export function SkeletonRack({ operator = false, height = 42 }: { operator?: boo
       <SkeletonHead title={150} facts={380} actions={operator ? [80, 118, 84, 118] : [80]} />
       {/* The row that chooses what the plates say, and the search of the devices. */}
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
-        <Sk w={360} h={28} className="max-w-full" />
+        <Sk w={360} h={28} className="max-sm:h-[60px]! max-sm:w-full!" />
         <SkField w={300} className="max-sm:w-full! sm:ml-auto" />
       </div>
       {/* The grid of pages/Rack.tsx: two faces and the list. */}
