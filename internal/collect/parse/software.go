@@ -14,9 +14,14 @@ func parseServices(r *run) {
 		r.fail([]string{"services.running"}, "services")
 		return
 	}
+	r.set("services.running", []any(serviceRows(s.Out)))
+}
+
+// serviceRows reads the lines of systemctl list-units.
+func serviceRows(out []byte) table {
 	rows := table{}
 	seen := map[string]int{}
-	for _, line := range lines(s.Out) {
+	for _, line := range lines(out) {
 		f := strings.Fields(line)
 		// systemd before 236 marks failed units with a bullet in front even with --plain.
 		if len(f) > 0 && !strings.Contains(f[0], ".") {
@@ -28,7 +33,7 @@ func parseServices(r *run) {
 		rows = append(rows, row{"name": uniq(seen, f[0]), "description": strings.Join(f[4:], " "), "state": f[3]})
 	}
 	sortRows(rows, "name")
-	r.set("services.running", []any(rows))
+	return rows
 }
 
 // procTop is how many processes each list keeps: the top by CPU and the top by memory.

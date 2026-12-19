@@ -29,7 +29,7 @@ const (
 type Fact struct {
 	Key    string `json:"key"`
 	Type   Type   `json:"type" enum:"string,integer,number,bool,list,table"`
-	Unit   string `json:"unit,omitempty" doc:"bytes, mhz, mbps, seconds, celsius, watts, rpm, volts, amps, percent, or empty."`
+	Unit   string `json:"unit,omitempty" doc:"bytes, mhz, mbps, seconds, celsius, watts, rpm, volts, amps, percent, hours, bytes_per_sec, or empty."`
 	Source string `json:"source" enum:"ssh,bmc"`
 	// Group is the part of a device page the fact belongs on.
 	Group string `json:"group" enum:"system,cpu,memory,storage,network,gpu,infiniband,software,bmc"`

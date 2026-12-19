@@ -152,7 +152,7 @@ func parseCPUInfo(r *run) {
 
 // parseMeminfo reads /proc/meminfo.
 func parseMeminfo(r *run) {
-	keys := []string{"memory.total_bytes", "memory.swap_bytes"}
+	keys := []string{"memory.total_bytes", "memory.swap_bytes", "memory.used_bytes", "memory.swap_used_bytes"}
 	s, ok := r.ok("meminfo")
 	if !ok {
 		r.fail(keys, "meminfo")
@@ -173,9 +173,20 @@ func parseMeminfo(r *run) {
 	}
 	if n, ok := kib(kv["MemTotal"]); ok {
 		r.set("memory.total_bytes", n)
+		// In use is what a new program could not have: the kernel gives back its caches, and
+		// counting them made every machine look full. Kernels before 3.14 do not say.
+		if free, ok := kib(kv["MemAvailable"]); ok && free <= n {
+			r.set("memory.used_bytes", n-free)
+		}
 	}
 	if n, ok := kib(kv["SwapTotal"]); ok {
 		r.set("memory.swap_bytes", n)
+		if free, ok := kib(kv["SwapFree"]); ok && free <= n {
+			r.set("memory.swap_used_bytes", n-free)
+		}
+	}
+	if !r.has("memory.used_bytes") && r.has("memory.total_bytes") {
+		r.miss(Unsupported, false, "memory.used_bytes")
 	}
 	r.miss(Failed, true, keys...)
 }

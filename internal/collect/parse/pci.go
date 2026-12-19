@@ -143,12 +143,27 @@ func pciBusID(v string) string {
 // gpuRows reads nvidia-smi --query-gpu=... --format=csv,nounits. The header names the columns
 // ("memory.total [MiB]"), so they are found by name, not by place.
 func gpuRows(out []byte) (table, error) {
+	rows := table{}
+	err := eachGPU(out, func(get func(string) string) {
+		rows = append(rows, row{
+			"index": atoi(get("index")), "name": get("name"), "uuid": get("uuid"), "serial": get("serial"),
+			"pci_slot": pciBusID(get("pci.bus_id")), "memory_bytes": atoi(get("memory.total")) << 20,
+			"driver_version": get("driver_version"), "vbios_version": get("vbios_version"),
+			"power_limit_watts": atof(get("power.limit")), "persistence_mode": get("persistence_mode"),
+			"pcie_gen_max": atoi(get("pcie.link.gen.max")), "pcie_width_max": atoi(get("pcie.link.width.max")),
+		})
+	})
+	return rows, err
+}
+
+// eachGPU calls row for each GPU of nvidia-smi's CSV, with a way to read a field by its name.
+func eachGPU(out []byte, row func(get func(string) string)) error {
 	rd := csv.NewReader(strings.NewReader(string(out)))
 	rd.TrimLeadingSpace = true
 	rd.FieldsPerRecord = -1
 	head, err := rd.Read()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	col := map[string]int{}
 	for i, h := range head {
@@ -156,33 +171,25 @@ func gpuRows(out []byte) (table, error) {
 		name, _, _ := strings.Cut(strings.TrimSpace(h), " ")
 		col[name] = i
 	}
-	get := func(rec []string, name string) string {
-		if i, ok := col[name]; ok && i < len(rec) {
-			return nvidiaValue(rec[i])
-		}
-		return ""
-	}
-	rows := table{}
 	for {
 		rec, err := rd.Read()
 		if err == io.EOF {
-			break
+			return nil
 		}
 		if err != nil {
-			return nil, err
+			return err
 		}
-		uuid := get(rec, "uuid")
-		if uuid == "" {
-			continue
+		get := func(name string) string {
+			if i, ok := col[name]; ok && i < len(rec) {
+				return nvidiaValue(rec[i])
+			}
+			return ""
 		}
-		rows = append(rows, row{
-			"index": atoi(get(rec, "index")), "name": get(rec, "name"), "uuid": uuid, "serial": get(rec, "serial"),
-			"pci_slot": pciBusID(get(rec, "pci.bus_id")), "memory_bytes": atoi(get(rec, "memory.total")) << 20,
-			"driver_version": get(rec, "driver_version"), "vbios_version": get(rec, "vbios_version"),
-			"power_limit_watts": atof(get(rec, "power.limit")), "persistence_mode": get(rec, "persistence_mode"),
-		})
+		// A line without a GPU's own id is a message, not a GPU.
+		if get("uuid") != "" {
+			row(get)
+		}
 	}
-	return rows, nil
 }
 
 // parseGPU reads nvidia-smi. Without it, lspci tells a machine without NVIDIA GPUs (none to

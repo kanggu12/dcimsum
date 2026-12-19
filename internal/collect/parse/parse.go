@@ -36,7 +36,8 @@ func Parse(raw []byte) *collect.Result {
 // ParseSections reads output already cut into sections; raw is kept as the result's raw output.
 func ParseSections(out *probe.Output, raw []byte) *collect.Result {
 	r := newRun(out)
-	r.res.Raw = raw
+	// The files the probe prints may hold a password, and operators can open the raw output.
+	r.res.Raw = reSecret.ReplaceAll(raw, []byte("${1}[hidden]"))
 	for _, p := range parsers {
 		p(r)
 	}
@@ -69,8 +70,18 @@ var parsers = []func(*run){
 	parseGPU,
 	parseIB,
 	parseServices,
+	parseFailedServices,
 	parseProcesses,
+	parseContainers,
 	parseUptime,
+	parseRates,
+	parseHwmon,
+	parseGPUState,
+	parseArrays,
+	parseSMART,
+	parseKernelErrors,
+	parseRoutes,
+	parseConfig,
 	parseCmdline,
 	parseSecurity,
 	parseTime,
