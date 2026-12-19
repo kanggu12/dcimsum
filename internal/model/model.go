@@ -305,7 +305,9 @@ type DeviceInput struct {
 	// PositionU is the lowest unit the device takes in its rack; null when it is in the rack but
 	// not in a unit (a vertical PDU, or one not placed yet).
 	PositionU *int64 `db:"position_u" json:"position_u" required:"false" minimum:"1" maximum:"100"`
-	HeightU   int64  `db:"height_u" json:"height_u,omitempty" minimum:"0" maximum:"100" default:"1"`
+	// HeightU is 0 for a device that takes no unit (a PDU along the side of the rack), so a 0 is
+	// written out as any other height is.
+	HeightU   int64  `db:"height_u" json:"height_u" required:"false" minimum:"0" maximum:"100" default:"1"`
 	Face      string `db:"face" json:"face,omitempty" enum:"front,rear" default:"front"`
 	FullDepth bool   `db:"full_depth" json:"full_depth" required:"false" doc:"Takes the unit on both faces of the rack. Left out, true."`
 	// Bays and Bay are for devices that share their units side by side: the nodes of a chassis

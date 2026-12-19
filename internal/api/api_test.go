@@ -403,6 +403,31 @@ func TestDeviceSwitchesStayOff(t *testing.T) {
 	}
 }
 
+// A device of no height keeps it through the API, alone and in a batch, and says so when read;
+// with the height left out it is 1 unit high.
+func TestDeviceOfNoHeight(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	pdu := map[string]any{"name": "pdu1", "kind": "pdu", "height_u": 0}
+	r := a.do("POST", "/devices", pdu).want(t, 201)
+	path := fmt.Sprintf("/devices/%v", r.body["id"])
+	if r.body["height_u"] != float64(0) {
+		t.Fatalf("made with no height: %s", r.raw)
+	}
+	pdu["description"] = "left side"
+	r = a.do("PUT", path, pdu, "If-Match", r.header.Get("ETag")).want(t, 200)
+	if r.body["height_u"] != float64(0) {
+		t.Fatalf("replaced with no height: %s", r.raw)
+	}
+	a.do("POST", "/devices/batch", map[string]any{"items": []map[string]any{{"name": "pdu2", "kind": "pdu", "height_u": 0}, {"name": "pdu3", "kind": "pdu"}}}).want(t, 201)
+	for name, want := range map[string]float64{"pdu2": 0, "pdu3": 1} {
+		got := a.do("GET", "/devices?q="+name, nil).want(t, 200)
+		if d := got.body["items"].([]any)[0].(map[string]any); d["height_u"] != want {
+			t.Fatalf("%s is %v units high, not %v", name, d["height_u"], want)
+		}
+	}
+}
+
 // The same private address can be two machines behind two different jump hosts; reached the
 // same way, it is one.
 func TestSameAddressBehindTwoPaths(t *testing.T) {
