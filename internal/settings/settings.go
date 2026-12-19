@@ -13,7 +13,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 	_ "time/tzdata"
@@ -29,9 +31,11 @@ type Setting struct {
 	// Default is the value when nobody has set one.
 	Default any `json:"default"`
 	// Min and Max bound an integer.
-	Min int64  `json:"min,omitempty"`
-	Max int64  `json:"max,omitempty"`
-	Doc string `json:"doc"`
+	Min int64 `json:"min,omitempty"`
+	Max int64 `json:"max,omitempty"`
+	// Options are the values a string takes, when it takes only some.
+	Options []string `json:"options,omitempty"`
+	Doc     string   `json:"doc"`
 }
 
 // Catalog is every setting. A key that is not here cannot be set.
@@ -46,6 +50,9 @@ var Catalog = []Setting{
 	{Key: "collect.ssh_concurrency", Type: "integer", Default: int64(32), Min: 1, Max: 256, Doc: "Devices collected over SSH at the same time."},
 	{Key: "collect.bmc_concurrency", Type: "integer", Default: int64(32), Min: 1, Max: 512, Doc: "BMCs read at the same time."},
 	{Key: "collect.timeout_sec", Type: "integer", Default: int64(90), Min: 10, Max: 3600, Doc: "Seconds one device's collection may take, all of it, before it is given up."},
+	{Key: "power.role", Type: "string", Default: "admin", Options: []string{"admin", "operator"}, Doc: "Who may turn devices on and off, restart them, set what they start from and switch their light: admin, or operator and above."},
+	{Key: "power.stagger_sec", Type: "integer", Default: int64(2), Min: 0, Max: 300, Doc: "Seconds between one machine and the next when several are turned on or restarted, so that they do not all draw their starting current at once. 0 starts them together."},
+	{Key: "power.wait_sec", Type: "integer", Default: int64(300), Min: 30, Max: 3600, Doc: "Seconds a machine may take to shut down before it is said that the change was not seen. Nothing is forced when they are over."},
 	{Key: "health.disk_warning_percent", Type: "integer", Default: int64(90), Min: 1, Max: 100, Doc: "How full a filesystem may be, in percent, before it is a warning."},
 	{Key: "health.disk_critical_percent", Type: "integer", Default: int64(97), Min: 1, Max: 100, Doc: "How full a filesystem may be, in percent, before it is critical."},
 	{Key: "health.memory_warning_percent", Type: "integer", Default: int64(95), Min: 1, Max: 100, Doc: "How much of the memory may be in use, in percent, before it is a warning."},
@@ -102,6 +109,9 @@ func Check(key string, value json.RawMessage) (string, error) {
 		}
 		if utf8.RuneCountInString(str) > 200 {
 			return "", fmt.Errorf("%s is at most 200 characters", key)
+		}
+		if len(s.Options) > 0 && !slices.Contains(s.Options, str) {
+			return "", fmt.Errorf("%s is one of %s", key, strings.Join(s.Options, ", "))
 		}
 		if key == "install.timezone" {
 			// "Local" is whatever zone the machine the server runs on has, not a zone: the same

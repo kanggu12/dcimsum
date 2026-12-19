@@ -83,6 +83,14 @@ type Input struct {
 	// SSH and BMC are the last runs by each way the device has; nil for a way it has not, or that
 	// was never tried.
 	SSH, BMC *Run
+	// TurnedOff says that it was turned off from here and has not been seen on since: being off
+	// is then what someone wanted, and so is not answering.
+	TurnedOff bool
+	// Starting says that it is being turned on or restarted from here, or was a moment ago: it
+	// takes minutes to answer again.
+	Starting bool
+	// BMCRestarting is the same for its BMC.
+	BMCRestarting bool
 	// Facts are the last seen values as JSON, by key.
 	Facts map[string]json.RawMessage
 	// Wired are the ports with a cable recorded.
@@ -194,16 +202,20 @@ func (c *checker) reach() {
 			// What waits for an admin was never tried: nothing is known to be wrong.
 			continue
 		}
+		silent := w.run.Class == "unreachable" || w.run.Class == "timeout"
+		if silent && (w.code == NoSSH && (c.in.TurnedOff || c.in.Starting) || w.code == NoBMC && c.in.BMCRestarting) {
+			continue
+		}
 		i := Issue{Code: w.code, Level: Warning, Detail: w.run.Class}
 		// A server that does not answer twice in a row is down, or as good as. Once is a
 		// network that hiccuped, and a refused sign-in is a machine that is up.
-		if w.code == NoSSH && (w.run.Class == "unreachable" || w.run.Class == "timeout") && c.in.Open[i.Key()] {
+		if w.code == NoSSH && silent && c.in.Open[i.Key()] {
 			i.Level = Critical
 		}
 		c.add(i)
 	}
 	var state string
-	if c.in.Status == "active" && c.read("bmc.power_state", &state) && state == "off" {
+	if c.in.Status == "active" && !c.in.TurnedOff && !c.in.Starting && c.read("bmc.power_state", &state) && state == "off" {
 		c.add(Issue{Code: PoweredOff, Level: Critical})
 	}
 }
