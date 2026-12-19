@@ -1,0 +1,210 @@
+package api
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"maps"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/kanggu12/dcimsum/internal/store"
+)
+
+// metricsKept is how long one answer of /metrics is given again. Prometheus asks every 15
+// seconds or less often; two of them asking together are answered by one reading of the devices.
+const metricsKept = 5 * time.Second
+
+// Counter is a collector that counts its runs since the start, by source and outcome.
+type Counter interface {
+	Counts() map[[2]string]int64
+}
+
+// Metrics is /metrics: how the devices are and what they last read, and the server's own state,
+// in the text format of Prometheus. It is not under /api as its path is one that every such
+// server has, and it takes an API token and nothing else: the one who asks is a program, and a
+// browser that is signed in has the pages.
+func (s *Server) Metrics() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "This is read with GET.", http.StatusMethodNotAllowed)
+			return
+		}
+		text, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="dcimsum"`)
+			http.Error(w, "This takes an API token: Authorization: Bearer dcs_... A token that can only read is enough.", http.StatusUnauthorized)
+			return
+		}
+		p, err := s.tokenPrincipal(r.Context(), strings.TrimSpace(text))
+		switch {
+		case errors.Is(err, errUnread):
+			http.Error(w, err.Error(), http.StatusServiceUnavailable)
+			return
+		case err != nil || !p.Can(viewer):
+			w.Header().Set("WWW-Authenticate", `Bearer realm="dcimsum", error="invalid_token"`)
+			http.Error(w, "The token is not one this server takes; it may have been revoked, have expired or be mistyped.", http.StatusUnauthorized)
+			return
+		}
+		body, err := s.metrics.get(r.Context(), "all", metricsKept, s.metricsText)
+		if err != nil {
+			// The scraper shows the status and nothing of the text; the reason is for the log.
+			if r.Context().Err() == nil {
+				s.log.Error("reading the devices for /metrics", "error", err)
+			}
+			http.Error(w, "The devices could not be read.", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		w.Write(body)
+	})
+}
+
+// exposition writes the text format of Prometheus.
+type exposition struct{ b []byte }
+
+// family starts a metric: what it is and of which type. Its samples follow.
+func (e *exposition) family(name, kind, help string) {
+	e.b = append(e.b, "# HELP "+name+" "+help+"\n# TYPE "+name+" "+kind+"\n"...)
+}
+
+// sample writes one value with its labels, given as name and value by turns.
+func (e *exposition) sample(name string, value float64, labels ...string) {
+	e.b = append(e.b, name...)
+	for i := 0; i+1 < len(labels); i += 2 {
+		if i == 0 {
+			e.b = append(e.b, '{')
+		} else {
+			e.b = append(e.b, ',')
+		}
+		e.b = append(append(e.b, labels[i]...), `="`...)
+		// The format escapes these three and takes everything else as it is.
+		for j := 0; j < len(labels[i+1]); j++ {
+			switch c := labels[i+1][j]; c {
+			case '\\':
+				e.b = append(e.b, `\\`...)
+			case '"':
+				e.b = append(e.b, `\"`...)
+			case '\n':
+				e.b = append(e.b, `\n`...)
+			default:
+				e.b = append(e.b, c)
+			}
+		}
+		e.b = append(e.b, '"')
+	}
+	if len(labels) > 1 {
+		e.b = append(e.b, '}')
+	}
+	e.b = append(e.b, ' ')
+	// Whole numbers without an exponent, which are easier to read by eye and shorter.
+	e.b = strconv.AppendFloat(e.b, value, 'f', -1, 64)
+	e.b = append(e.b, '\n')
+}
+
+// healthValue is a device's state as a number that can be compared: more is worse, and below
+// nought is not known.
+var healthValue = map[string]float64{"unknown": -1, "ok": 0, "warning": 1, "critical": 2}
+
+// metricsText reads everything and writes it out.
+func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
+	devices, err := s.store.AllDeviceMetrics(ctx, s.store.Read())
+	if err != nil {
+		return nil, err
+	}
+	own, err := s.store.GetServerMetrics(ctx, s.store.Read())
+	if err != nil {
+		return nil, err
+	}
+	// About 600 bytes a device, so that a large site does not grow the buffer a dozen times.
+	e := &exposition{b: make([]byte, 0, 4096+700*len(devices))}
+
+	// Where a device is stands in one metric of its own: in the labels of every other, a device
+	// moved to another rack would end all of its series and begin new ones. A query joins them:
+	// dcimsum_device_power_watts * on (device) group_left (rack) dcimsum_device_info
+	e.family("dcimsum_device_info", "gauge", "A device, with where it is. Always 1.")
+	for i := range devices {
+		d := &devices[i]
+		e.sample("dcimsum_device_info", 1, "device", d.Name, "id", strconv.FormatInt(d.ID, 10), "kind", d.Kind, "status", d.Status, "room", d.Room, "rack", d.Rack)
+	}
+	e.family("dcimsum_device_health", "gauge", "How a device is: 0 healthy, 1 warning, 2 critical, -1 not known.")
+	for i := range devices {
+		e.sample("dcimsum_device_health", healthValue[devices[i].Health], "device", devices[i].Name)
+	}
+	e.family("dcimsum_device_issues", "gauge", "Open issues of a device, the acknowledged ones too.")
+	for i := range devices {
+		e.sample("dcimsum_device_issues", float64(devices[i].Issues), "device", devices[i].Name)
+	}
+	e.family("dcimsum_device_read_timestamp_seconds", "gauge", "When a device was last read, by way.")
+	for i := range devices {
+		d := &devices[i]
+		if d.SSHSeenAt != nil {
+			e.sample("dcimsum_device_read_timestamp_seconds", float64(*d.SSHSeenAt)/1000, "device", d.Name, "source", "ssh")
+		}
+		if d.BMCSeenAt != nil {
+			e.sample("dcimsum_device_read_timestamp_seconds", float64(*d.BMCSeenAt)/1000, "device", d.Name, "source", "bmc")
+		}
+	}
+	for _, g := range []struct {
+		name, help string
+		// scale turns the stored percent into the ratio that Prometheus counts in.
+		scale float64
+		of    func(d *store.DeviceMetrics) *float64
+	}{
+		{"power_watts", "Power a device draws.", 1, func(d *store.DeviceMetrics) *float64 { return d.Watts }},
+		{"inlet_temperature_celsius", "Temperature of the air a device takes in.", 1, func(d *store.DeviceMetrics) *float64 { return d.InletC }},
+		{"cpu_usage_ratio", "Processor time in use, from 0 to 1.", 100, func(d *store.DeviceMetrics) *float64 { return d.CPUBusy }},
+		{"load1", "Load average over one minute.", 1, func(d *store.DeviceMetrics) *float64 { return d.Load }},
+		{"cpu_temperature_celsius", "Temperature of the processors.", 1, func(d *store.DeviceMetrics) *float64 { return d.CPUTemp }},
+		{"memory_usage_ratio", "Memory in use, from 0 to 1.", 100, func(d *store.DeviceMetrics) *float64 { return d.Memory }},
+		{"filesystem_usage_ratio", "Space in use on the fullest filesystem, from 0 to 1.", 100, func(d *store.DeviceMetrics) *float64 { return d.Disk }},
+		{"gpu_usage_ratio", "Work of the GPUs on average, from 0 to 1.", 100, func(d *store.DeviceMetrics) *float64 { return d.GPUBusy }},
+		{"gpu_memory_usage_ratio", "Memory of the GPUs in use on average, from 0 to 1.", 100, func(d *store.DeviceMetrics) *float64 { return d.GPUMemory }},
+		{"gpu_temperature_celsius", "Temperature of the hottest GPU.", 1, func(d *store.DeviceMetrics) *float64 { return d.GPUTemp }},
+	} {
+		name := "dcimsum_device_" + g.name
+		e.family(name, "gauge", g.help)
+		for i := range devices {
+			if v := g.of(&devices[i]); v != nil {
+				e.sample(name, *v/g.scale, "device", devices[i].Name)
+			}
+		}
+	}
+
+	e.family("dcimsum_issues", "gauge", "Open issues by kind and level.")
+	for _, k := range slices.SortedFunc(maps.Keys(own.Issues), pairs) {
+		e.sample("dcimsum_issues", float64(own.Issues[k]), "code", k[0], "level", k[1])
+	}
+	e.family("dcimsum_jobs", "gauge", "Jobs that are not done, by state.")
+	e.sample("dcimsum_jobs", float64(own.JobsQueued), "state", "queued")
+	e.sample("dcimsum_jobs", float64(own.JobsRunning), "state", "running")
+	if c, ok := s.collect.(Counter); ok {
+		counts := c.Counts()
+		e.family("dcimsum_collections_total", "counter", "Reads of devices since the server started, by way and outcome.")
+		for _, k := range slices.SortedFunc(maps.Keys(counts), pairs) {
+			e.sample("dcimsum_collections_total", float64(counts[k]), "source", k[0], "outcome", k[1])
+		}
+	}
+	e.family("dcimsum_alerts_waiting", "gauge", "Alerts that are still to be sent.")
+	e.sample("dcimsum_alerts_waiting", float64(own.AlertsWaiting))
+	if s.alerts != nil {
+		sent, failed := s.alerts.Counts()
+		e.family("dcimsum_alerts_total", "counter", "Alerts since the server started, by how they ended.")
+		e.sample("dcimsum_alerts_total", float64(sent), "outcome", "sent")
+		e.sample("dcimsum_alerts_total", float64(failed), "outcome", "failed")
+	}
+	e.family("dcimsum_build_info", "gauge", "The version of dcimsum. Always 1.")
+	e.sample("dcimsum_build_info", 1, "version", s.cfg.Version)
+	e.family("process_start_time_seconds", "gauge", "When the server started.")
+	e.sample("process_start_time_seconds", float64(s.started.UnixMilli())/1000)
+	return e.b, nil
+}
+
+// pairs orders labels, so that two answers about the same things have the same lines.
+func pairs(a, b [2]string) int { return cmp.Or(cmp.Compare(a[0], b[0]), cmp.Compare(a[1], b[1])) }

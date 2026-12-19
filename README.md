@@ -119,6 +119,10 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
   few seconds apart. A setting says whether admins alone may do it or operators too.
 - **History.** Every change of a value seen is kept with its time, for a year, and every edit by a person goes into the
   audit log, for two; the Settings page changes both.
+- **Alerts where people are.** Issues go to a webhook, Slack, Microsoft Teams or mail, each channel with its own level,
+  kinds and rooms. A rack that loses its power is one message and not thirty, a message that does not get through is
+  tried again for a day, and a quiet time keeps a device, a rack or a room silent while someone works on it. The
+  health and the last readings of every device are at `/metrics` for Prometheus.
 - **In and out.** Devices come in from a spreadsheet (CSV or XLSX, with the columns matched on the page), from a
   dcimsum file, or from a NetBox, read once. The whole record, or one room of it, goes out as one JSON file.
 - **People and programs.** Admins, operators and viewers; API tokens for scripts; an HTTP API described in OpenAPI

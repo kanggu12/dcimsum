@@ -134,7 +134,7 @@ export default {
 
     "detail.rows": "{n} rows",
     "detail.rows_one": "1 row",
-    "detail.no_rows": "Empty.",
+    "detail.no_rows": "None.",
     "detail.rows.all": "Show all {n}",
     "detail.rows.fewer": "Show fewer",
 
@@ -353,7 +353,7 @@ export default {
     "detail.drift.since": "다르기 시작한 때: {since}",
 
     "detail.rows": "{n}개",
-    "detail.no_rows": "비어 있습니다.",
+    "detail.no_rows": "없습니다.",
     "detail.rows.all": "{n}줄 모두 보기",
     "detail.rows.fewer": "줄여 보기",
 
@@ -385,7 +385,7 @@ export default {
 
     "detail.history.changes": "수집에서 바뀐 것",
     "detail.history.no_changes": "아직 바뀐 것이 없습니다.",
-    "detail.history.when": "때",
+    "detail.history.when": "시각",
     "detail.history.what": "항목",
     "detail.history.was": "전",
     "detail.history.now": "지금",

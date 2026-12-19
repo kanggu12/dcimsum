@@ -34,6 +34,8 @@ const entities = [
   "user",
   "token",
   "settings",
+  "alert_channel",
+  "quiet_time",
   "job",
   "backup",
 ] as const;
@@ -52,6 +54,9 @@ const actions = [
   "release",
   "forget_secrets",
   "cancel",
+  "test",
+  "resend",
+  "end",
   "login",
   "logout",
   "password",

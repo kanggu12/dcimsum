@@ -245,6 +245,411 @@
         ],
         "type": "object"
       },
+      "AlertChannel": {
+        "additionalProperties": false,
+        "properties": {
+          "address_hint": {
+            "type": "string"
+          },
+          "after_minutes": {
+            "description": "Tell only of a fault that has lasted this many minutes.",
+            "format": "int64",
+            "maximum": 10080,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "codes": {
+            "description": "Only these kinds of fault; none is every kind.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "has_secret": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "How it sends. It cannot be changed later.",
+            "enum": [
+              "webhook",
+              "slack",
+              "teams",
+              "email"
+            ],
+            "type": "string"
+          },
+          "language": {
+            "default": "en",
+            "description": "The language the messages are written in.",
+            "enum": [
+              "en",
+              "ko"
+            ],
+            "type": "string"
+          },
+          "last_detail": {
+            "type": "string"
+          },
+          "last_error": {
+            "description": "Why the last message did not arrive; empty when it did.",
+            "type": "string"
+          },
+          "last_sent_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "level": {
+            "default": "warning",
+            "description": "The least serious fault it tells of.",
+            "enum": [
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "mail_from": {
+            "maxLength": 320,
+            "type": "string"
+          },
+          "mail_host": {
+            "description": "The mail server, for email.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "mail_port": {
+            "description": "The mail server's port; 0 is the usual one of mail_security.",
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mail_security": {
+            "default": "starttls",
+            "description": "starttls turns to TLS after connecting (587), tls starts with it (465), none never does (25) and takes no password.",
+            "enum": [
+              "starttls",
+              "tls",
+              "none"
+            ],
+            "type": "string"
+          },
+          "mail_to": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "mail_user": {
+            "description": "The user to sign in to the mail server as; empty signs in as nobody.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "room_ids": {
+            "description": "Only faults in these rooms; none is everywhere.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "tell_ended": {
+            "description": "Tell when a fault is over, too.",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "waiting": {
+            "description": "Messages that are still to be sent.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "address_hint",
+          "has_secret",
+          "last_sent_at",
+          "last_error",
+          "last_detail",
+          "waiting",
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "name",
+          "kind",
+          "enabled",
+          "tell_ended"
+        ],
+        "type": "object"
+      },
+      "AlertChannelInput": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The webhook's address, for webhook, slack and teams. Left out of a change, the stored one stays.",
+            "maxLength": 4096,
+            "type": "string",
+            "writeOnly": true
+          },
+          "after_minutes": {
+            "description": "Tell only of a fault that has lasted this many minutes.",
+            "format": "int64",
+            "maximum": 10080,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "codes": {
+            "description": "Only these kinds of fault; none is every kind.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "How it sends. It cannot be changed later.",
+            "enum": [
+              "webhook",
+              "slack",
+              "teams",
+              "email"
+            ],
+            "type": "string"
+          },
+          "language": {
+            "default": "en",
+            "description": "The language the messages are written in.",
+            "enum": [
+              "en",
+              "ko"
+            ],
+            "type": "string"
+          },
+          "level": {
+            "default": "warning",
+            "description": "The least serious fault it tells of.",
+            "enum": [
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "mail_from": {
+            "maxLength": 320,
+            "type": "string"
+          },
+          "mail_host": {
+            "description": "The mail server, for email.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "mail_port": {
+            "description": "The mail server's port; 0 is the usual one of mail_security.",
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mail_security": {
+            "default": "starttls",
+            "description": "starttls turns to TLS after connecting (587), tls starts with it (465), none never does (25) and takes no password.",
+            "enum": [
+              "starttls",
+              "tls",
+              "none"
+            ],
+            "type": "string"
+          },
+          "mail_to": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "mail_user": {
+            "description": "The user to sign in to the mail server as; empty signs in as nobody.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "room_ids": {
+            "description": "Only faults in these rooms; none is everywhere.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "secret": {
+            "description": "The secret a webhook's messages are signed with, or the password for the mail server. Left out of a change, the stored one stays; empty takes it away.",
+            "maxLength": 4096,
+            "type": "string",
+            "writeOnly": true
+          },
+          "tell_ended": {
+            "description": "Tell when a fault is over, too.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "enabled",
+          "tell_ended"
+        ],
+        "type": "object"
+      },
+      "AlertSend": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "channel_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "channel_kind": {
+            "type": "string"
+          },
+          "channel_name": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "Who asked for it; empty when the server did.",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "done_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ended": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "description": "Why the last try failed; empty when it did not. One of address, unreachable, timeout, tls, no_tls, redirect, status, auth, recipient, protocol, secret and off.",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "issues",
+              "test"
+            ],
+            "type": "string"
+          },
+          "next_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "opened": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "resend_of": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "sent",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "description": "What the receiver answered: an HTTP status or an SMTP code.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "tried_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "channel_id",
+          "channel_name",
+          "channel_kind",
+          "kind",
+          "key",
+          "title",
+          "opened",
+          "ended",
+          "state",
+          "attempts",
+          "next_at",
+          "tried_at",
+          "done_at",
+          "status",
+          "error",
+          "detail",
+          "resend_of",
+          "created_by",
+          "created_at"
+        ],
+        "type": "object"
+      },
       "AuditActor": {
         "additionalProperties": false,
         "properties": {
@@ -3981,6 +4386,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "quiet_until": {
+            "format": "date-time",
+            "type": "string"
+          },
           "rack_id": {
             "format": "int64",
             "type": [
@@ -4025,7 +4434,8 @@
           "closed_at",
           "acked_at",
           "acked_by",
-          "ack_note"
+          "ack_note",
+          "quiet_until"
         ],
         "type": "object"
       },
@@ -5180,6 +5590,46 @@
         ],
         "type": "object"
       },
+      "PageAlertChannel": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AlertChannel"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageAlertSend": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AlertSend"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PageAuditActor": {
         "additionalProperties": false,
         "properties": {
@@ -5606,6 +6056,26 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/Prefix"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageQuietTime": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuietTime"
             },
             "type": "array"
           },
@@ -6467,6 +6937,8 @@
               "not_running",
               "no_address",
               "reach_unconfirmed",
+              "waiting",
+              "channel_off",
               "stopping",
               "gone",
               "internal",
@@ -6503,6 +6975,133 @@
           "title",
           "detail",
           "code"
+        ],
+        "type": "object"
+      },
+      "QuietTime": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "device_id": {
+            "description": "At most one of room_id, rack_id and device_id; none is everything.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "ends_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "place": {
+            "type": "string"
+          },
+          "rack_id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "room_id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "scope": {
+            "enum": [
+              "all",
+              "room",
+              "rack",
+              "device"
+            ],
+            "type": "string"
+          },
+          "starts_at": {
+            "description": "Now when left out.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "coming",
+              "now",
+              "over"
+            ],
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created_by",
+          "scope",
+          "name",
+          "place",
+          "state",
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "ends_at"
+        ],
+        "type": "object"
+      },
+      "QuietTimeInput": {
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "description": "At most one of room_id, rack_id and device_id; none is everything.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "ends_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "rack_id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "room_id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "starts_at": {
+            "description": "Now when left out.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ends_at"
         ],
         "type": "object"
       },
@@ -7720,6 +8319,127 @@
         ],
         "type": "object"
       },
+      "SendDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "channel_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "channel_kind": {
+            "type": "string"
+          },
+          "channel_name": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "Who asked for it; empty when the server did.",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "done_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ended": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "description": "Why the last try failed; empty when it did not. One of address, unreachable, timeout, tls, no_tls, redirect, status, auth, recipient, protocol, secret and off.",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "issues",
+              "test"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "description": "What was sent, before it was put in the channel's own form."
+          },
+          "next_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "opened": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "resend_of": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "sent",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "description": "What the receiver answered: an HTTP status or an SMTP code.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "tried_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "id",
+          "channel_id",
+          "channel_name",
+          "channel_kind",
+          "kind",
+          "key",
+          "title",
+          "opened",
+          "ended",
+          "state",
+          "attempts",
+          "next_at",
+          "tried_at",
+          "done_at",
+          "status",
+          "error",
+          "detail",
+          "resend_of",
+          "created_by",
+          "created_at"
+        ],
+        "type": "object"
+      },
       "SetCredInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -8607,9 +9327,537 @@
         ]
       }
     },
+    "/alert-channels": {
+      "get": {
+        "description": "Needs the admin role.",
+        "operationId": "listAlertChannels",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageAlertChannel"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the alert channels (never their addresses and secrets)",
+        "tags": [
+          "Alerts"
+        ]
+      },
+      "post": {
+        "description": "Needs the admin role. It tells, in one message, of what is wrong already and of what comes after that.",
+        "operationId": "createAlertChannel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertChannelInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertChannel"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Add an alert channel",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/alert-channels/{id}": {
+      "delete": {
+        "description": "Needs the admin role.",
+        "operationId": "deleteAlertChannel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted: the ETag the thing was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted: the ETag the thing was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete an alert channel",
+        "tags": [
+          "Alerts"
+        ]
+      },
+      "get": {
+        "description": "Needs the admin role.",
+        "operationId": "getAlertChannel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertChannel"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Get an alert channel",
+        "tags": [
+          "Alerts"
+        ]
+      },
+      "put": {
+        "description": "Needs the admin role. Turned off, it drops what was waiting to be sent.",
+        "operationId": "updateAlertChannel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertChannelInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertChannel"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Change an alert channel; its address and secret change only when they are sent",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/alert-channels/{id}/test": {
+      "post": {
+        "description": "Needs the admin role. It is tried once, also for a channel that is turned off. The answer is 200 whether it arrived or not; state and error say which.",
+        "operationId": "testAlertChannel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertSend"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Send a test message now and say how it went",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/alert-sends": {
+      "get": {
+        "description": "Needs the admin role.",
+        "operationId": "listAlertSends",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "channel",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "enum": [
+                "",
+                "waiting",
+                "sent",
+                "failed"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only messages older than the one with this id, for the next page.",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "Only messages older than the one with this id, for the next page.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageAlertSend"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The messages that were sent and that are to be, newest first",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/alert-sends/{id}": {
+      "get": {
+        "description": "Needs the admin role.",
+        "operationId": "getAlertSend",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "One message with what it said",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/alert-sends/{id}/resend": {
+      "post": {
+        "description": "Needs the admin role. The answer is its new entry in the log.",
+        "operationId": "resendAlert",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertSend"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Put a message in the queue once more",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
     "/audit": {
       "get": {
-        "description": "Needs the operator role. Entries come without before and after (null); getAudit has them. The history of one thing, with entity and entity_id both given, keeps them for each entry of up to 64 KiB. Entries about users and tokens are for admins only.",
+        "description": "Needs the operator role. Entries come without before and after (null); getAudit has them. The history of one thing, with entity and entity_id both given, keeps them for each entry of up to 64 KiB. Entries about users, tokens and alert channels are for admins only.",
         "operationId": "listAudit",
         "parameters": [
           {
@@ -8788,7 +10036,7 @@
     },
     "/audit/{id}": {
       "get": {
-        "description": "Needs the operator role. Entries about users and tokens are for admins only.",
+        "description": "Needs the operator role. Entries about users, tokens and alert channels are for admins only.",
         "operationId": "getAudit",
         "parameters": [
           {
@@ -15234,6 +16482,369 @@
         "summary": "Who has the plan of a room open now",
         "tags": [
           "Places"
+        ]
+      }
+    },
+    "/quiet-times": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listQuietTimes",
+        "parameters": [
+          {
+            "description": "Only those that cover this device: its own, its rack's, its room's and everything's.",
+            "explode": false,
+            "in": "query",
+            "name": "device",
+            "schema": {
+              "description": "Only those that cover this device: its own, its rack's, its room's and everything's.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Also those that are over.",
+            "explode": false,
+            "in": "query",
+            "name": "past",
+            "schema": {
+              "description": "Also those that are over.",
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 200,
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageQuietTime"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the quiet times, in which nothing is told of what they cover",
+        "tags": [
+          "Alerts"
+        ]
+      },
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "createQuietTime",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuietTimeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuietTime"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Create a quiet time",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/quiet-times/{id}": {
+      "delete": {
+        "description": "Needs the operator role.",
+        "operationId": "deleteQuietTime",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted: the ETag the thing was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted: the ETag the thing was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete a quiet time",
+        "tags": [
+          "Alerts"
+        ]
+      },
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getQuietTime",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuietTime"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Get a quiet time",
+        "tags": [
+          "Alerts"
+        ]
+      },
+      "put": {
+        "description": "Needs the operator role.",
+        "operationId": "updateQuietTime",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuietTimeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuietTime"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Replace a quiet time",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/quiet-times/{id}/end": {
+      "post": {
+        "description": "Needs the operator role. What is still wrong is told then. One that has not started is deleted.",
+        "operationId": "endQuietTime",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "End a quiet time now",
+        "tags": [
+          "Alerts"
         ]
       }
     },

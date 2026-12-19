@@ -281,7 +281,7 @@ export function TagInput({ id, value, onChange, placeholder }: { id?: string; va
 // below where a phone has no room for all of them.
 export function Segmented<V extends string>({ value, options, onChange, label }: { value: V; options: Option<V>[]; onChange: (v: V) => void; label?: string }) {
   return (
-    <div className="inline-flex flex-wrap items-center gap-x-3" role="radiogroup" aria-label={label}>
+    <div className="inline-flex flex-wrap items-center gap-x-2 sm:gap-x-3" role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <button
           key={o.value}

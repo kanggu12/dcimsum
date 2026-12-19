@@ -183,6 +183,8 @@ export function entityHref(entity: string, id: number | null | undefined): strin
       return "/settings";
     case "job":
       return `/jobs/${id}`;
+    case "alert_channel":
+      return "/alerts";
   }
   return undefined;
 }

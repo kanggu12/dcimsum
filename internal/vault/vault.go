@@ -112,22 +112,28 @@ func aad(id int64) []byte {
 }
 
 // Seal seals the secret of credential id.
-func (v *Vault) Seal(id int64, secret []byte) ([]byte, error) {
+func (v *Vault) Seal(id int64, secret []byte) ([]byte, error) { return v.seal(aad(id), secret) }
+
+// seal seals a secret for the owner that owner names.
+func (v *Vault) seal(owner, secret []byte) ([]byte, error) {
 	nonce := make([]byte, v.aead.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, err
 	}
 	out := append([]byte{format}, nonce...)
-	return v.aead.Seal(out, nonce, secret, aad(id)), nil
+	return v.aead.Seal(out, nonce, secret, owner), nil
 }
 
 // Open opens what Seal sealed for credential id.
-func (v *Vault) Open(id int64, sealed []byte) ([]byte, error) {
+func (v *Vault) Open(id int64, sealed []byte) ([]byte, error) { return v.open(aad(id), sealed) }
+
+// open opens what seal sealed for the same owner.
+func (v *Vault) open(owner, sealed []byte) ([]byte, error) {
 	n := v.aead.NonceSize()
 	if len(sealed) < 1+n || sealed[0] != format {
 		return nil, errors.New("the stored secret is not in a form this dcimsum knows")
 	}
-	plain, err := v.aead.Open(nil, sealed[1:1+n], sealed[1+n:], aad(id))
+	plain, err := v.aead.Open(nil, sealed[1:1+n], sealed[1+n:], owner)
 	if err != nil {
 		return nil, ErrKeyMismatch
 	}
@@ -161,6 +167,41 @@ func (v *Vault) OpenSecret(id int64, sealed []byte) (Secret, error) {
 		return s, nil
 	}
 	b, err := v.Open(id, sealed)
+	if err != nil {
+		return s, err
+	}
+	err = json.Unmarshal(b, &s)
+	return s, err
+}
+
+// ChannelSecret is what an alert channel keeps sealed: the webhook's address, which is all anyone
+// needs to write to a Slack or Teams channel, and the secret its messages are signed with, or the
+// mail server's password.
+type ChannelSecret struct {
+	Address string `json:"address,omitempty"`
+	Secret  string `json:"secret,omitempty"`
+}
+
+// channelAAD binds a sealed secret to its alert channel. It is longer than a credential's, so
+// that what was sealed for credential 3 never opens as that of channel 3.
+func channelAAD(id int64) []byte { return append([]byte("alert channel "), aad(id)...) }
+
+// SealChannel seals an alert channel's address and secret for storing.
+func (v *Vault) SealChannel(id int64, s ChannelSecret) ([]byte, error) {
+	b, err := json.Marshal(s)
+	if err != nil {
+		return nil, err
+	}
+	return v.seal(channelAAD(id), b)
+}
+
+// OpenChannel opens what SealChannel sealed. An empty stored value is a channel with neither.
+func (v *Vault) OpenChannel(id int64, sealed []byte) (ChannelSecret, error) {
+	var s ChannelSecret
+	if len(sealed) == 0 {
+		return s, nil
+	}
+	b, err := v.open(channelAAD(id), sealed)
 	if err != nil {
 		return s, err
 	}

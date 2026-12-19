@@ -11,25 +11,25 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Server is one dcimsum with a data folder of its own, so that one file's data and sessions
 // never reach the next file's checks.
 export class Server {
-  // collects is for a file that needs collection, as giving orders to devices does. It is for the
-  // machines of the example only, which exist in the server's memory: nothing is sent to anyone.
-  constructor(name, port, collects = false) {
-    this.collects = collects;
+  constructor(name, port) {
     this.name = name;
     this.port = port;
     this.base = `http://127.0.0.1:${port}`;
     this.data = `/w/data/${name}`;
     this.proc = null;
   }
-  start() {
+  // With collect it also sends alerts, for the flow that has a receiver of its own; env is what
+  // that server is told besides.
+  start({ collect = false, env = {} } = {}) {
     mkdirSync(this.data, { recursive: true });
     // No collection: the made-up devices cannot be reached, and a scheduled run that fails
     // halfway would change what a check reads.
     // Its output goes to a file of its own beside the pictures: the setup link it prints would
     // only clutter the test log, and a server error is looked for there.
     const log = openSync(`/w/out/server-${this.name}.log`, "a");
-    this.proc = spawn("./dcimsum", ["serve", "--data", this.data, "--listen", `127.0.0.1:${this.port}`, "--log-level", "warn", ...(this.collects ? [] : ["--no-collect"])], {
+    this.proc = spawn("./dcimsum", ["serve", "--data", this.data, "--listen", `127.0.0.1:${this.port}`, "--log-level", "warn", ...(collect ? [] : ["--no-collect"])], {
       cwd: "/w",
+      env: { ...process.env, ...env },
       stdio: ["ignore", log, log],
     });
     return this.up();

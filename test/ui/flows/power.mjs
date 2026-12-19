@@ -4,9 +4,12 @@
 import { Api, login, password, waitFor } from "./lib.mjs";
 
 export const fresh = true;
-export const collects = true;
 
 export default async function (t) {
+  // Orders are given by collection, so the server starts again with it. Every device here is one of
+  // the example's.
+  await t.server.stop();
+  await t.server.start({ collect: true });
   const r = await fetch(t.base + "/api/v1/setup/admin", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

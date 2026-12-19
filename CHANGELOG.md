@@ -35,6 +35,10 @@ reads from the devices themselves what each one is.
   turned off this way is not an issue.
 - Differences between what was recorded and what was collected, per device and in one list, and the values seen
   taken into the record from that list, one or many at once.
+- Alerts of issues to webhooks, Slack, Microsoft Teams and mail, with a level, kinds and rooms for each channel,
+  devices that fail together in one message, a queue that outlasts a restart, a log, and quiet times for a device, a
+  rack, a room or everything.
+- `/metrics` for Prometheus: the health, the issues and the last readings of every device, and the server's own state.
 - Credentials kept encrypted, chosen for each device by rules, and access paths of jump hosts. A credential goes only
   where an admin set or confirmed: when someone else changes how a device is reached, or which credential it gets,
   collection sends it nothing until an admin confirms the change.
@@ -46,7 +50,7 @@ reads from the devices themselves what each one is.
 - The history of every value collected, kept as it changed for 365 days, and the audit log for 730, both set on the
   Settings page.
 - `dcimsum backup` while the server runs, `dcimsum admin reset-password` and `admin forget-secrets`, and commands that
-  talk to a server: `login`, `devices`, `collect`, `power`, `boot`, `identify`, `rooms`, `set-room`, `room-picture`,
-  `plan`, `racks`, `set-racks`, `cables`, `export`, `import`, `import-netbox`, `remove-example`.
+  talk to a server: `login`, `devices`, `alerts`, `quiet`, `collect`, `power`, `boot`, `identify`, `rooms`, `set-room`,
+  `room-picture`, `plan`, `racks`, `set-racks`, `cables`, `export`, `import`, `import-netbox`, `remove-example`.
 - The web pages in English and Korean, with fonts built in, for a server room without internet access.
 - Release archives for Linux, macOS and Windows on x64 and arm64, install scripts, and a container image for Linux.

@@ -236,6 +236,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const shownView = editing ? editView : mode;
   const changeView = (m: "2d" | "3d") => (editing ? setEditView(m) : setMode(m));
   const in3d = shownView === "3d";
+  // Whether the block has room for the racks' numbers, which it has only from near.
+  const [noted3d, setNoted3d] = useState(false);
   const [conflicts, setConflicts] = useState<Conflict[] | null>(null);
   // The open form: a stored rack's, one drawn and not saved yet, a new device's for a rack, or
   // the room's.
@@ -1633,7 +1635,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   }
 
   // Whether a rack's number is on the drawing at this zoom: the legend then says what it counts.
-  const numbers = in3d ? racksNow.some((r) => looks.get(r.id)?.note) : !!view && notesShown(items, posOf, looks, view.s);
+  const numbers = in3d ? noted3d : !!view && notesShown(items, posOf, looks, view.s);
   const miniBoxes = shown.map((i) => ({ key: i.key, box: footprint(posOf(i), i.size), rack: !!i.rack, selected: selected.has(i.key) }));
   // The minimap is for finding one's way in a room bigger than the screen: drawn bigger than the
   // room between the toolbar and the shortcuts, at the zoom it is at. A room that would fit but
@@ -1891,6 +1893,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               onHover={(key) => (over3d.current = key)}
               onOpen={openRack}
               onMenu={openMenu}
+              onNotes={setNoted3d}
             />
           </div>
         )}

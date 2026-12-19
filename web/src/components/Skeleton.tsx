@@ -315,7 +315,7 @@ export function SkeletonRack({ operator = false, height = 42 }: { operator?: boo
           known before the rack, so they stand there at once, in two lines where they do not fit
           in one, as the row itself (Segmented in Fields.tsx) has them. */}
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div className="inline-flex flex-wrap items-center gap-x-3 text-ink-3">
+        <div className="inline-flex flex-wrap items-center gap-x-2 text-ink-3 sm:gap-x-3">
           {rackViews.map((v) => (
             <span key={v} className="flex h-7 items-center border-b-2 border-transparent px-0.5">
               {t(`rack.view.${v}`)}

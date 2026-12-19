@@ -107,6 +107,9 @@ export const looks: Record<string, Look> = {
       },
     ],
   },
+  // The driver is a fact of its own above, and the lanes are in the table of what each is doing:
+  // with both here the last columns were past the edge of a 1440 px window.
+  "gpu.devices": { hide: ["driver_version", "pcie_width_max"] },
   "gpu.state": {
     hide: ["memory_used_bytes", "memory_total_bytes", "uuid"],
     extra: [

@@ -152,9 +152,13 @@ func (s *Store) DeleteRoom(ctx context.Context, tx *sql.Tx, id, version int64) e
 	if err != nil {
 		return err
 	}
-	if len(blockers) > 0 || len(rules) > 0 {
-		return &InUseError{Detail: inUseDetail(len(blockers) > 0, "the room still has racks", len(rules) > 0, "credential rules name this room"),
-			Blockers: append(blockers, rules...)}
+	// A channel limited to this room alone would be left with no limit, and tell of every room.
+	channels, err := refs(ctx, tx, "alert_channel", "SELECT c.id, c.name FROM alert_channel_rooms a JOIN alert_channels c ON c.id = a.channel_id WHERE a.room_id = ? ORDER BY c.name", id)
+	if err != nil {
+		return err
+	}
+	if err := inUseError(inUse{blockers, "the room still has racks"}, inUse{rules, "credential rules name this room"}, inUse{channels, "alert channels name this room"}); err != nil {
+		return err
 	}
 	return deleteRow(ctx, tx, "rooms", id, version, func() (any, error) { return s.GetRoom(ctx, tx, id) })
 }
@@ -515,23 +519,31 @@ func (s *Store) DeleteRole(ctx context.Context, tx *sql.Tx, id, version int64) e
 	if err != nil {
 		return err
 	}
-	if len(blockers) > 0 || len(rules) > 0 {
-		return &InUseError{Detail: inUseDetail(len(blockers) > 0, "devices still have this role", len(rules) > 0, "credential rules name this role"),
-			Blockers: append(blockers, rules...)}
+	if err := inUseError(inUse{blockers, "devices still have this role"}, inUse{rules, "credential rules name this role"}); err != nil {
+		return err
 	}
 	return deleteRow(ctx, tx, "device_roles", id, version, func() (any, error) { return s.GetRole(ctx, tx, id) })
 }
 
-// inUseDetail says what is in the way of a delete, of two kinds of thing: one, the other, or
-// both.
-func inUseDetail(first bool, a string, second bool, b string) string {
-	switch {
-	case first && second:
-		return a + ", and " + b
-	case first:
-		return a
+// inUse is one kind of thing that may be in the way of a delete, and how to say that it is.
+type inUse struct {
+	there []Ref
+	says  string
+}
+
+// inUseError says what is in the way of a delete, of all that may be; nil when nothing is.
+func inUseError(kinds ...inUse) error {
+	var says []string
+	var blockers []Ref
+	for _, k := range kinds {
+		if len(k.there) > 0 {
+			says, blockers = append(says, k.says), append(blockers, k.there...)
+		}
 	}
-	return b
+	if len(blockers) == 0 {
+		return nil
+	}
+	return &InUseError{Detail: strings.Join(says, ", and "), Blockers: blockers}
 }
 
 // Helpers for the counts and names that lists show beside each row.
