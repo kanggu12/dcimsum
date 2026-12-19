@@ -353,8 +353,9 @@ docker start dcimsum
 `restore` takes the name of a file in `backups/` or the path of any other, and without one lists what is in `backups/`.
 It reads the whole file before it changes anything and refuses a damaged one, one that is not dcimsum's, and one that a
 newer version made. The database that was there stays beside the new one as `dcimsum.db.before-<time>`; delete it when
-all is well. Everyone signs in again. On a new machine it makes the data folder, and says so when the `secret.key` there
-is not the one the credentials were sealed with: put the old one there before you start the server.
+all is well. Everyone signs in again. Users, passwords and API tokens are as they were when the copy was made, so a token
+revoked since works again until it is revoked again. On a new machine it makes the data folder, and says so when the
+`secret.key` there is not the one the credentials were sealed with: put the old one there before you start the server.
 
 A server refuses to start with a key that does not open the database's credentials. When the key is lost, stop the
 server and run `dcimsum admin forget-secrets --data FOLDER` as the user the server runs as, so that the new key is that

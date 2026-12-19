@@ -19,7 +19,8 @@ reads from the devices themselves what each one is.
   of one overwriting the other.
 - A room plan drawn with tools: rows of racks laid and named in one drag, walls, zones, doors and cooling units drawn
   to size, with snapping, distances, copies, alignment and undo, saved in one step, which undo still takes back, and
-  kept in the browser until then; seen from above or in 3D, with the front and back of each rack.
+  kept in the browser until then; seen from above, each rack with the devices in it, or in 3D, with the front and
+  back of each rack. Racks and devices are coloured by health, power, inlet temperature, space, role, status or drift.
 - On the plan: a picture of the building laid under it and brought to scale, many racks changed at once, racks and
   walls held where they are, layers put out of sight, the cables of the rack in hand with the racks they lead to, and
   who else has the room open.
@@ -44,17 +45,25 @@ reads from the devices themselves what each one is.
   taken into the record from that list, one or many at once. Beside them, the serials and hostnames that more than one
   device has, and the devices whose kernel, operating system, BIOS, GPU driver or memory is unlike the others of their
   role and model.
-- Cables recorded from what LLDP sees, one or many at once, or with one end until the other is known. A switch's ports
-  show what is plugged into each as the machines at the other end see it, also when nothing is collected from the
-  switch. A diagram draws the cabling of a room or of one device by switch and rack, and marks the cables that LLDP sees
-  going elsewhere.
-- Networks with their gateway, DHCP range, resolvers and VLAN name; the first free address offered is outside them.
+- Cables recorded from what LLDP sees, one or many at once, or by hand one after another, with the ports that a device is
+  known to have to pick from, or with one end until the other is known. A switch's ports show what is plugged into each
+  as the machines at the other end see it, also when nothing is collected from the switch. A diagram draws the cabling
+  of a room or of one device by switch and rack, and marks the cables that LLDP sees going elsewhere.
+- Networks with their gateway, DHCP range, resolvers and VLAN name; the first free address offered is outside them. A
+  network is drawn address by address, and a free one is reserved from there.
 - What is wrong with each device as one list of issues: no answer, a failing disk or power supply, a lost GPU, a full
   filesystem, air that is too warm, a failed service, a certificate about to run out, a clock that is off, and more.
   The limits are on the Settings page and hold at once when they are changed, an issue may be acknowledged with a note,
   and the plan, the racks, the lists and the front page show the same state.
 - Readings every few minutes: load, memory, filesystems, GPUs, temperatures, power, network and disks, drawn over an
-  hour up to 180 days. What a device said before it stopped answering is in its graphs, and nowhere shown as now.
+  hour up to 180 days, each in the form that fits it: shares as filled blocks up to their limit, what goes in and out
+  as two sides of one line, power as columns from zero, the GPUs of a machine as a strip of time for each card. What a
+  device said before it stopped answering is in its graphs, and nowhere shown as now.
+- The racks of every room on the front page as a wall, every device in its units, by health, load, power or inlet
+  temperature, and the power, the load and the warmest inlet of each rack over time on the rack's page.
+- A search that is opened from anywhere with `/` or Ctrl+K: racks and devices by name, serial, address or tag, what was
+  looked at last, every page, and what may be added. Serials and addresses are copied with a press, and so is the SSH
+  command of a device with its port and jump hosts.
 - Alerts of issues to webhooks, Slack, Microsoft Teams and mail, with a level, kinds and rooms for each channel,
   devices that fail together in one message, a queue that outlasts a restart, a log, and quiet times for a device, a
   rack, a room or everything.
@@ -78,8 +87,8 @@ reads from the devices themselves what each one is.
   `dcimsum backup` while the server runs; `dcimsum restore` puts one back.
 - `dcimsum admin reset-password` and `admin forget-secrets`, and commands that talk to a server: `login`, `devices`,
   `device`, `issues`, `alerts`, `quiet`, `metrics`, `collect`, `power`, `boot`, `identify`, `check`, `drift`, `rooms`,
-  `set-room`, `room-picture`, `plan`, `racks`, `rack`, `set-racks`, `copy-rack`, `add`, `move`, `set`, `pdu`, `cables`,
-  `cable-map`, `ports`, `links`, `networks`, `addresses`, `credentials`, `rules`, `audit`, `export`, `import`,
-  `import-netbox`, `remove-example`.
+  `set-room`, `room-picture`, `plan`, `racks`, `wall`, `rack-metrics`, `rack`, `set-racks`, `copy-rack`, `add`, `move`,
+  `set`, `pdu`, `cables`, `cable-map`, `ports`, `links`, `networks`, `addresses`, `credentials`, `rules`, `audit`,
+  `export`, `import`, `import-netbox`, `remove-example`.
 - The web pages in English and Korean, with fonts built in, for a server room without internet access.
 - Release archives for Linux, macOS and Windows on x64 and arm64, install scripts, and a container image for Linux.

@@ -79,17 +79,36 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-overview-dark.png">
-  <img alt="The overview of a sample room: what needs a look (devices that failed their last collection, that differ from their record, that wait for an admin), the racks of each room drawn small with how full they are, the devices by status, power and kind, and the rack space with the fullest racks." src="docs/assets/screen-overview-light.png" width="100%">
+  <img alt="The overview of a sample data centre. Along the top the devices, the power they draw, the warmest inlet and the rack space, each with its own small drawing. Under it every rack of both rooms with each device in its units, coloured by health: most are blue, a few yellow and red. Below, what needs a look and the open issues with the device, rack and unit of each." src="docs/assets/screen-overview-light.png" width="100%">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-plan-dark.png">
-  <img alt="The floor plan of a room being edited. Two rows of racks face each other over a cold aisle, with cooling units, UPS cabinets, a wall, a column and a door around them. The tool for racks is in hand: a third row of five racks, named C01 to C05, is being drawn with its size beside it. The panel at the right holds the first name, the size of the racks, the aisle and which side the front is on." src="docs/assets/screen-plan-light.png" width="100%">
+  <img alt="The floor plan of a room being edited. Two rows of racks stand between two cooling units, each drawn with the devices in it, with a column, a UPS and the door of the room. The tool for racks is in hand: a third row of six racks, named C01 to C06, is being drawn with its size under it. The drawing tools are at the left, and the panel at the right holds the first name, the size of the racks, the aisle and which side the front is on." src="docs/assets/screen-plan-light.png" width="100%">
 </picture>
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-plan3d-dark.png">
+    <img alt="The same room in 3D, with light and shadow: the racks with their devices in front, coloured by health, the planned ones in outline." src="docs/assets/screen-plan3d-light.png" width="49%">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-rack-dark.png">
+    <img alt="Rack A05 from the front and the rear, each device with its drive bays, name, model and power light, and beside it the units taken, the power drawn and the warmest inlet." src="docs/assets/screen-rack-light.png" width="49%">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-device-dark.png">
+    <img alt="A GPU server now: a dial for the processors, blocks for the memory, bars for the filesystems, traffic in and out, a column and a strip of time for each GPU, watts, and a scale with the inlet temperature." src="docs/assets/screen-device-light.png" width="49%">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-trends-dark.png">
+    <img alt="The last 24 hours of the same server: processors, load, memory with its warning line, and filesystems." src="docs/assets/screen-trends-light.png" width="49%">
+  </picture>
+</p>
 
 - **The room as it stands.** Sites, rooms drawn to scale on a tile grid, racks in rows, and devices in their units,
   front or rear, as wide as the rack or side by side in bays, as the nodes of a chassis are. The plan is seen from
-  above or in 3D, with each rack as tall as its units.
+  above, with the devices drawn in each rack, or in 3D, and coloured by health, power, inlet temperature or space.
 - **A plan that is drawn.** One drag lays a row of racks, named and numbered, or several rows that face each other
   over their aisles. Walls, zones, doors, columns, cooling units and UPS cabinets are drawn to size, and edges snap to
   what stands near them. Rows are copied, lined up, spaced and numbered at once, distances are read off the drawing,
@@ -129,6 +148,12 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
   from the pages, the command line or the API. What a machine starts from next and its identify light are set the same
   way. Each order ends with what the BMC then showed: done and seen, or sent and not seen. Several machines start a
   few seconds apart. A setting says whether admins alone may do it or operators too.
+- **How each machine is doing.** Load, memory, disks, GPUs, network, power and temperatures, now and over up to 180
+  days, each drawn in the form that fits it: a GPU server has a strip of time for each card. A rack adds up what its
+  devices draw, and the front page shows every device of every rack by health, load, power or inlet temperature.
+- **A short way to everything.** `/` or Ctrl+K opens a search from any page: racks and devices by name, serial or
+  address, what was looked at last, every page, and what can be added. Serials, addresses and the SSH command of a
+  machine, jump hosts included, are copied with a press.
 - **History.** Every change of a value seen is kept with its time, for a year, and every edit by a person goes into the
   audit log, for two; the Settings page changes both.
 - **Alerts where people are.** Issues go to a webhook, Slack, Microsoft Teams or mail, each channel with its own level,
@@ -146,7 +171,7 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/how-it-works-dark.png">
-    <img alt="How dcimsum fits together. On the left, people and programs: a browser showing the plan, racks, devices and what drifted; the command line; scripts using the REST API with a token. They reach one program over HTTP on port 8740. In it: the pages and API, a scheduler that collects over SSH every 6 hours and BMC health every 5 minutes, trust in host keys and certificates pinned on first sight, the SQLite database in the data folder, and import of CSV and XLSX lists, dcimsum files and a NetBox. On the right, what it reads without installing anything: servers over SSH with one read-only script, one of them with a serial that differs from the record; servers and BMCs behind jump hosts; and BMCs over Redfish and IPMI." src="docs/assets/how-it-works-light.png" width="100%">
+    <img alt="How dcimsum fits together. On the left, people and programs: a browser showing the plan, racks, each machine and what drifted; the command line; scripts using the REST API with a token. They reach one program over HTTP on port 8740. In it: the pages and API, a scheduler that reads load and health every 5 minutes and all the rest every 6 hours or daily, trust in host keys and certificates pinned on first sight, the SQLite database in the data folder, and import of CSV and XLSX lists, dcimsum files and a NetBox. On the right, what it reads without installing anything: servers over SSH with one read-only script, one of them with a serial that differs from the record; servers and BMCs behind jump hosts; BMCs over Redfish and IPMI; and switches and PDUs over SNMP." src="docs/assets/how-it-works-light.png" width="100%">
   </picture>
 </p>
 
