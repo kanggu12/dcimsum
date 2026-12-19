@@ -50,6 +50,14 @@ function Follow({ w, forget }: { w: Watched; forget: (job: number) => void }) {
     if (!state || !ended.has(state) || !job.data) return;
     forget(w.job);
     if (pathname === w.to || pathname.startsWith(w.to + "/") || pathname === `/jobs/${w.job}`) return;
+    // A look around the network is no collection: its end is what was found.
+    if (job.data.kind === "scan") {
+      const n = (job.data.summary as { found?: number } | null)?.found ?? 0;
+      // Stopped by someone's own press says nothing more than that press did.
+      if (state === "canceled") return;
+      toast(t(state === "done" ? "find.watch.done" : "find.watch.failed", { n }), state === "done" ? "ok" : "bad", { action: { label: t("watch.open"), run: () => nav(w.to) } });
+      return;
+    }
     // Done is not all well: the note says how many failed, or why when they all did.
     jobEnd(job.data, { name: w.name, n: w.n }).then((e) =>
       toast(e.text, e.tone, {

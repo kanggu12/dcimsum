@@ -197,7 +197,7 @@ function JobList({ me }: { me: S["Me"] }) {
       {stopping && (
         <Confirm
           title={t("job.stop.title", { job: `${kind(stopping.kind)} #${stopping.id}` })}
-          body={t("job.stop.body")}
+          body={t(stopping.kind === "scan" ? "find.stop.body" : "job.stop.body")}
           action={t("job.stop")}
           onClose={() => setStopping(null)}
           onConfirm={() => cancel.mutateAsync(stopping.id)}
@@ -293,11 +293,20 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
           </>
         }
         actions={
-          operator &&
-          !jobEnded(j.state) && (
-            <button className="btn" onClick={() => setStopping(true)}>
-              <Square size={11} fill="currentColor" /> {t("job.stop")}
-            </button>
+          operator && (
+            <>
+              {/* What a look around the network found has a page of its own. */}
+              {j.kind === "scan" && (
+                <Link to="/devices/find" className="btn">
+                  {t("find.results")}
+                </Link>
+              )}
+              {!jobEnded(j.state) && (
+                <button className="btn" onClick={() => setStopping(true)}>
+                  <Square size={11} fill="currentColor" /> {t("job.stop")}
+                </button>
+              )}
+            </>
           )
         }
       />
@@ -362,96 +371,99 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
           </Section>
         )}
 
-        <Section
-          title={t("job.results")}
-          extra={runs.data ? t("job.results.count", { n: runs.data.total }) : undefined}
-        >
-          <div className="mb-3 flex flex-wrap items-center gap-3">
-            <Toggle
-              checked={failedOnly}
-              onChange={(v) => {
-                setFailedOnly(v);
-                setOffset(0);
-              }}
-              label={t("job.only_failed")}
-            />
-            <span className="flex-1" />
-            {runs.data && <Pager offset={offset} limit={RUNS} total={runs.data.total} onChange={setOffset} />}
-          </div>
-          {runs.error && !runs.data ? (
-            <ErrorNote error={runs.error} retry={() => runs.refetch()} />
-          ) : runs.data && runItems.length === 0 ? (
-            <p className="text-ink-2">{failedOnly ? t("job.no_failed") : t("job.no_runs")}</p>
-          ) : (
-            <div className="-mx-2.5 overflow-x-auto">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>{t("job.col.device")}</th>
-                    <th>{t("detail.history.way")}</th>
-                    <th>{t("detail.history.result")}</th>
-                    <th className="num">{t("detail.history.took")}</th>
-                    <th className="max-sm:hidden">{t("detail.history.error")}</th>
-                  </tr>
-                </thead>
-                <tbody className={`${runsArrive} ${runs.isPlaceholderData ? "opacity-60" : ""}`}>
-                  {/* The first time only: another page or filter keeps the last rows, dimmed. */}
-                  {!runs.data && <SkeletonRows rows={6} cols={["", "", "", "num", ""]} />}
-                  {runItems.map((r) => {
-                    const why = (
-                      <>
-                        {r.error_class === "reach_unconfirmed" ? (
-                          // The device's page says who changed the connection, and an admin
-                          // confirms it there.
-                          <Link to={`/devices/${r.device_id}`} className="text-warn underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
-                            {errorText(r.error_class)}
-                          </Link>
-                        ) : (
-                          r.error_class && <span className={r.outcome === "failed" ? "text-bad" : "text-ink-2"}>{errorText(r.error_class)}</span>
-                        )}
-                        {r.error_detail && toldInWords(r.error_class ?? "", r.error_detail) && (
-                          // Where it is put right is a click away, for the people who can do it there.
-                          <span className="ml-2 text-ink-2">
-                            {t(`collect.why.not_configured.${r.source === "ssh" ? "ssh" : "bmc"}`)}
-                            <FixLink cls="not_configured" source={r.source === "ssh" ? "ssh" : "bmc"} device={r.device_id} admin={can(me, "admin")} />
-                          </span>
-                        )}
-                        {r.error_detail && r.error_class !== "reach_unconfirmed" && !toldInWords(r.error_class ?? "", r.error_detail) && <span className="mono ml-2 text-[12px] text-ink-3">{r.error_detail}</span>}
-                      </>
-                    );
-                    return (
-                      <Fragment key={r.id}>
-                        <tr className={r.error_class ? "max-sm:[&>td]:border-b-0" : ""}>
-                          <td>
-                            <Link to={`/devices/${r.device_id}`} className="font-medium hover:underline">
-                              {r.device_name}
-                            </Link>
-                          </td>
-                          <td>{r.source === "ssh" ? "SSH" : r.source === "redfish" ? "Redfish" : "IPMI"}</td>
-                          <td>
-                            <Outcome outcome={r.outcome} cls={r.error_class} />
-                          </td>
-                          <td className="num tabular-nums">{r.duration_ms != null ? duration(locale, r.duration_ms / 1000) : ""}</td>
-                          {/* The reason wraps: cut to one line, the part that says why was the part cut. */}
-                          <td className="min-w-[240px] py-1.5 whitespace-normal [overflow-wrap:anywhere] max-sm:hidden">{why}</td>
-                        </tr>
-                        {/* On a phone the reason has a line of its own, as wide as the table: in a
-                            column past the edge, forty pixels of it were in sight. */}
-                        {r.error_class && (
-                          <tr className="sm:hidden">
-                            <td colSpan={4} className="!h-auto !pt-0 !pb-2.5 whitespace-normal [overflow-wrap:anywhere]">
-                              {why}
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
+        {/* A look around the network leaves no runs: what it found is on its own page. */}
+        {j.kind !== "scan" && (
+          <Section
+            title={t("job.results")}
+            extra={runs.data ? t("job.results.count", { n: runs.data.total }) : undefined}
+          >
+            <div className="mb-3 flex flex-wrap items-center gap-3">
+              <Toggle
+                checked={failedOnly}
+                onChange={(v) => {
+                  setFailedOnly(v);
+                  setOffset(0);
+                }}
+                label={t("job.only_failed")}
+              />
+              <span className="flex-1" />
+              {runs.data && <Pager offset={offset} limit={RUNS} total={runs.data.total} onChange={setOffset} />}
             </div>
-          )}
-        </Section>
+            {runs.error && !runs.data ? (
+              <ErrorNote error={runs.error} retry={() => runs.refetch()} />
+            ) : runs.data && runItems.length === 0 ? (
+              <p className="text-ink-2">{failedOnly ? t("job.no_failed") : t("job.no_runs")}</p>
+            ) : (
+              <div className="-mx-2.5 overflow-x-auto">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>{t("job.col.device")}</th>
+                      <th>{t("detail.history.way")}</th>
+                      <th>{t("detail.history.result")}</th>
+                      <th className="num">{t("detail.history.took")}</th>
+                      <th className="max-sm:hidden">{t("detail.history.error")}</th>
+                    </tr>
+                  </thead>
+                  <tbody className={`${runsArrive} ${runs.isPlaceholderData ? "opacity-60" : ""}`}>
+                    {/* The first time only: another page or filter keeps the last rows, dimmed. */}
+                    {!runs.data && <SkeletonRows rows={6} cols={["", "", "", "num", ""]} />}
+                    {runItems.map((r) => {
+                      const why = (
+                        <>
+                          {r.error_class === "reach_unconfirmed" ? (
+                            // The device's page says who changed the connection, and an admin
+                            // confirms it there.
+                            <Link to={`/devices/${r.device_id}`} className="text-warn underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
+                              {errorText(r.error_class)}
+                            </Link>
+                          ) : (
+                            r.error_class && <span className={r.outcome === "failed" ? "text-bad" : "text-ink-2"}>{errorText(r.error_class)}</span>
+                          )}
+                          {r.error_detail && toldInWords(r.error_class ?? "", r.error_detail) && (
+                            // Where it is put right is a click away, for the people who can do it there.
+                            <span className="ml-2 text-ink-2">
+                              {t(`collect.why.not_configured.${r.source === "ssh" ? "ssh" : "bmc"}`)}
+                              <FixLink cls="not_configured" source={r.source === "ssh" ? "ssh" : "bmc"} device={r.device_id} admin={can(me, "admin")} />
+                            </span>
+                          )}
+                          {r.error_detail && r.error_class !== "reach_unconfirmed" && !toldInWords(r.error_class ?? "", r.error_detail) && <span className="mono ml-2 text-[12px] text-ink-3">{r.error_detail}</span>}
+                        </>
+                      );
+                      return (
+                        <Fragment key={r.id}>
+                          <tr className={r.error_class ? "max-sm:[&>td]:border-b-0" : ""}>
+                            <td>
+                              <Link to={`/devices/${r.device_id}`} className="font-medium hover:underline">
+                                {r.device_name}
+                              </Link>
+                            </td>
+                            <td>{r.source === "ssh" ? "SSH" : r.source === "redfish" ? "Redfish" : "IPMI"}</td>
+                            <td>
+                              <Outcome outcome={r.outcome} cls={r.error_class} />
+                            </td>
+                            <td className="num tabular-nums">{r.duration_ms != null ? duration(locale, r.duration_ms / 1000) : ""}</td>
+                            {/* The reason wraps: cut to one line, the part that says why was the part cut. */}
+                            <td className="min-w-[240px] py-1.5 whitespace-normal [overflow-wrap:anywhere] max-sm:hidden">{why}</td>
+                          </tr>
+                          {/* On a phone the reason has a line of its own, as wide as the table: in a
+                              column past the edge, forty pixels of it were in sight. */}
+                          {r.error_class && (
+                            <tr className="sm:hidden">
+                              <td colSpan={4} className="!h-auto !pt-0 !pb-2.5 whitespace-normal [overflow-wrap:anywhere]">
+                                {why}
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Section>
+        )}
 
         {summary && (
           <Section title={t("job.summary")}>
@@ -462,7 +474,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
       {stopping && (
         <Confirm
           title={t("job.stop.title", { job: `${kind(j.kind)} #${j.id}` })}
-          body={t("job.stop.body")}
+          body={t(j.kind === "scan" ? "find.stop.body" : "job.stop.body")}
           action={t("job.stop")}
           onClose={() => setStopping(false)}
           onConfirm={() => cancel.mutateAsync(j.id)}

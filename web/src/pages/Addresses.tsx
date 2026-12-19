@@ -3,7 +3,7 @@
 // BMC addresses, what collection saw on interfaces, and reservations made here; an address two
 // things claim is a conflict and is red.
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ChevronRight, Pencil, Plus, Radar, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { api, call, ifMatch, type S } from "../api/client";
@@ -376,6 +376,12 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
                 <Pencil size={14} className="sm:hidden" />
                 <span className="max-sm:hidden">{t("ip.edit")}</span>
               </button>
+              {/* What answers in this network, for one small enough to be looked at whole. */}
+              {can(me, "admin") && p.size <= 4096 && (
+                <Link to={`/devices/find?targets=${encodeURIComponent(p.cidr)}`} className="btn max-sm:w-[30px] max-sm:px-0" aria-label={t("find.title")} title={t("find.title")}>
+                  <Radar size={15} /> <span className="max-sm:hidden">{t("find.title")}</span>
+                </Link>
+              )}
               {/* With no address in use yet, the empty list's own button is the one. */}
               {!empty && (
                 <button className="btn btn-primary max-sm:w-[30px] max-sm:px-0" onClick={() => setReserving(true)} aria-label={t("ip.reserve")} title={t("ip.reserve")}>

@@ -32,6 +32,7 @@ const Plan = later<Mine>(() => import("./pages/Plan"));
 const Racks = later<Mine>(() => import("./pages/Racks"));
 const RackPage = later<Mine>(() => import("./pages/Rack"));
 const DevicePage = later<Mine>(() => import("./pages/Device"));
+const Find = later<Mine>(() => import("./pages/Find"));
 const Cables = later<Mine>(() => import("./pages/Cables"));
 const Addresses = later<Mine>(() => import("./pages/Addresses"));
 const Drift = later<Mine>(() => import("./pages/Drift"));
@@ -66,7 +67,7 @@ const pages: Record<string, LaterPage<Mine>> = {
 // (who is signed in), not after their answers.
 export function loadPage(path: string) {
   // A rack and the list of racks are two pages under one name.
-  const page = path === "/racks" ? Racks : pages[path.split("/")[1] ?? ""];
+  const page = path === "/racks" ? Racks : path === "/devices/find" ? Find : pages[path.split("/")[1] ?? ""];
   void page?.load().catch(() => {});
 }
 
@@ -157,7 +158,7 @@ function Shell({ me }: { me: S["Me"] }) {
   useLive(qc, true, onConnection);
 
   useEffect(() => {
-    const id = window.setTimeout(() => Object.values(pages).forEach((p) => void p.load().catch(() => {})), 1500);
+    const id = window.setTimeout(() => [...Object.values(pages), Find].forEach((p) => void p.load().catch(() => {})), 1500);
     return () => window.clearTimeout(id);
   }, []);
 
@@ -195,6 +196,8 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/racks" element={<Racks me={me} />} />
               <Route path="/racks/:id" element={<RackPage me={me} />} />
               <Route path="/devices" element={<Devices me={me} />} />
+              {/* Before a device's page, which would take "find" for a device. */}
+              <Route path="/devices/find" element={can(me, "operator") ? <Find me={me} /> : <Navigate to="/devices" replace />} />
               <Route path="/devices/:id" element={<DevicePage me={me} />} />
               <Route path="/devices/:id/:tab" element={<DevicePage me={me} />} />
               <Route path="/cables" element={<Cables me={me} />} />

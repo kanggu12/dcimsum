@@ -2,7 +2,7 @@
 // sent as a link), sorting by column, paging, and actions on a selection. A row opens a quick
 // look on the right; the name opens the device's page.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Download, Plus, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, Plus, Radar, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
@@ -303,6 +303,11 @@ export function Devices({ me }: { me: S["Me"] }) {
                 <Download size={15} /> {t("devices.file.open")}
               </button>
             )}
+            {operator && !(list.data && total === 0 && !filtered) && (
+              <Link to="/devices/find" className="btn">
+                <Radar size={15} /> {t("find.title")}
+              </Link>
+            )}
             {/* One primary button on a screen: with no device yet, the empty list's own is the one. */}
             {operator && !(list.data && total === 0 && !filtered) && (
               <button className="btn btn-primary" onClick={() => setAdding(true)}>
@@ -530,7 +535,13 @@ export function Devices({ me }: { me: S["Me"] }) {
                 action={
                   filtered ? undefined : operator ? (
                     <span className="flex flex-wrap justify-center gap-2">
-                      <button className="btn btn-primary" onClick={() => setAdding(true)}>
+                      {/* The quickest way to a full list is to have it found; only an admin starts that. */}
+                      {admin && (
+                        <Link to="/devices/find" className="btn btn-primary">
+                          <Radar size={15} /> {t("find.title")}
+                        </Link>
+                      )}
+                      <button className={`btn ${admin ? "" : "btn-primary"}`} onClick={() => setAdding(true)}>
                         <Plus size={15} /> {t("devices.add")}
                       </button>
                       {/* A list kept in a spreadsheet so far is the usual way in. */}

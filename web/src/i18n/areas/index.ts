@@ -14,6 +14,7 @@ import shell from "./shell";
 import reach from "./reach";
 import health from "./health";
 import racks from "./racks";
+import find from "./find";
 
 export const areas: { en: Record<string, string>; ko: Record<string, string> }[] = [
   common,
@@ -31,4 +32,5 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   reach,
   health,
   racks,
+  find,
 ];
