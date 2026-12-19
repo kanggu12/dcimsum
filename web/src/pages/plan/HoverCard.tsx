@@ -1,0 +1,123 @@
+// The card of what the pointer rests on: a rack's numbers without opening its panel, which picks
+// it and moves the plan aside. It takes no press and goes with the first move off the thing.
+// Nothing of it on a touch screen, where a press picks.
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Status } from "../../components/Bits";
+import { useT } from "../../i18n";
+import type { Item } from "../../lib/draft";
+import { nameOf } from "./Drawing";
+import { HOT, WARM, rackState, type RackStats } from "./paint";
+
+// How long the pointer rests before the card comes: less, and it flickered over every rack on the
+// way across the hall.
+const REST = 280;
+
+// keyAt is what is drawn at a point of the window. about is the card of it, null for none.
+export function HoverCard({ area, keyAt, about }: { area: RefObject<HTMLElement | null>; keyAt: (x: number, y: number) => string | null; about: (key: string) => ReactNode }) {
+  const [at, setAt] = useState<{ key: string; x: number; y: number } | null>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+  // Read when the pointer has come to rest, so that the listeners stand once.
+  const find = useRef(keyAt);
+  find.current = keyAt;
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    let timer = 0;
+    let on: string | null = null;
+    const away = () => {
+      window.clearTimeout(timer);
+      if (on !== null) setAt(null);
+      on = null;
+    };
+    const move = (e: PointerEvent) => {
+      window.clearTimeout(timer);
+      // Over a button of the toolbar or while something is dragged there is nothing to tell.
+      if (e.pointerType !== "mouse" || e.buttons || !(e.target as Element).closest?.("[data-drawing], svg[role=img]")) return away();
+      const { clientX: x, clientY: y } = e;
+      if (on !== null) {
+        if (find.current(x, y) !== on) away();
+        else return;
+      }
+      timer = window.setTimeout(() => {
+        on = find.current(x, y);
+        setAt(on === null ? null : { key: on, x, y });
+      }, REST);
+    };
+    el.addEventListener("pointermove", move);
+    for (const gone of ["pointerleave", "pointerdown", "wheel"]) el.addEventListener(gone, away, { passive: true });
+    window.addEventListener("keydown", away);
+    return () => {
+      window.clearTimeout(timer);
+      el.removeEventListener("pointermove", move);
+      for (const gone of ["pointerleave", "pointerdown", "wheel"]) el.removeEventListener(gone, away);
+      window.removeEventListener("keydown", away);
+    };
+  }, [area]);
+  const body = at ? about(at.key) : null;
+  const shown = !!body;
+  // Beside the pointer, and on its other side where the window ends.
+  useLayoutEffect(() => {
+    if (!at || !card.current) return setPlace(null);
+    const { width, height } = card.current.getBoundingClientRect();
+    setPlace({
+      left: at.x + 16 + width > window.innerWidth - 8 ? at.x - 12 - width : at.x + 16,
+      top: at.y + 16 + height > window.innerHeight - 8 ? at.y - 12 - height : at.y + 16,
+    });
+  }, [at, shown]);
+  if (!at || !body) return null;
+  return (
+    <div
+      ref={card}
+      role="tooltip"
+      data-hover-card=""
+      className="panel pointer-events-none fixed z-30 w-[228px] rounded-[var(--r-md)] px-3 py-2.5"
+      style={{ left: place?.left ?? 0, top: place?.top ?? 0, visibility: place ? undefined : "hidden", boxShadow: "var(--shadow)" }}
+    >
+      {body}
+    </div>
+  );
+}
+
+// About is what the card says of a thing: of a rack its state and its numbers, as far as anything
+// was read of them, and of the rest what it is and its size.
+export function About({ item, stats }: { item: Item; stats?: RackStats }) {
+  const { t } = useT();
+  const r = item.rack;
+  const rows: [string, ReactNode][] = r
+    ? [
+        [t("plan.rack.units"), `${r.used_u} / ${r.height_u} U`],
+        [t("plan.rack.devices"), r.devices],
+        [t("plan.rack.failed"), stats?.failed ? <span className="text-bad">{stats.failed}</span> : null],
+        [t("plan.rack.drift"), stats?.drift ? <span className="text-warn">{stats.drift}</span> : null],
+        [
+          t("plan.rack.power"),
+          stats?.watts != null ? (
+            <span className={r.power_budget_w && stats.watts > r.power_budget_w ? "text-bad" : undefined}>
+              {(stats.watts / 1000).toFixed(1)}
+              {r.power_budget_w ? ` / ${(r.power_budget_w / 1000).toFixed(1)}` : ""} kW
+            </span>
+          ) : null,
+        ],
+        [t("plan.rack.inlet"), stats?.inlet != null ? <span className={stats.inlet > HOT ? "text-bad" : stats.inlet > WARM ? "text-warn" : undefined}>{Math.round(stats.inlet)} °C</span> : null],
+      ]
+    : [[t("plan.size"), t("plan.mm", { w: item.size.w, d: item.size.d })]];
+  return (
+    <>
+      <div className="flex items-baseline justify-between gap-3">
+        <span className={`min-w-0 truncate font-semibold ${r ? "mono" : ""}`}>{nameOf(item, t)}</span>
+        <span className="flex-none text-ink-2">{r ? <Status status={rackState(r.status, stats?.worst)} /> : item.obj!.label ? t(`plan.obj.${item.obj!.kind}`) : null}</span>
+      </div>
+      <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
+        {rows
+          .filter(([, v]) => v !== null)
+          .map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-ink-2">{k}</dt>
+              <dd className="text-right">{v}</dd>
+            </div>
+          ))}
+      </dl>
+    </>
+  );
+}

@@ -315,8 +315,7 @@ const Sheet = memo(function Sheet({
       const thick = Math.min(3, Math.max(1.5, Math.min(rw, rh) / 10));
       return (
         // A cabinet: graphite in either theme, as racks are drawn everywhere (app.css).
-        <g key={i.key} data-key={i.key} className={`cabinet ${cls}`} transform={turn}>
-          <title>{i.rack.name}</title>
+        <g key={i.key} data-key={i.key} aria-label={i.rack.name} className={`cabinet ${cls}`} transform={turn}>
           <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: "var(--panel)", strokeDasharray: look?.dashed ? "4 3" : undefined }} />
           {look?.gauge != null && look.gauge > 0 && rh > 6 && (
             // The units used (or the power, or the temperature), as a level rising from the front
@@ -446,16 +445,16 @@ const Sheet = memo(function Sheet({
 // FloorObject draws one thing on the floor that is not a rack, each kind by its silhouette, all
 // in the grey of the paper: colour is kept for what the racks mean.
 function FloorObject({ item, cls, rx, ry, rw, rh, turn, editing }: { item: Item; cls: string; rx: number; ry: number; rw: number; rh: number; turn?: string; editing: boolean }) {
+  const { t } = useT();
   const o = item.obj!;
-  const name = o.label || o.kind;
+  const name = nameOf(item, t);
   const inner: ReactNode[] = [];
   switch (o.kind) {
     case "zone":
       // An aisle or area: a dashed outline over a faint wash. Only its edge takes a click, so a
       // drag inside it can still box-select the racks in it.
       return (
-        <g data-key={item.key} className={cls} transform={turn}>
-          <title>{name}</title>
+        <g data-key={item.key} aria-label={name} className={cls} transform={turn}>
           <rect x={rx} y={ry} width={rw} height={rh} style={{ fill: "color-mix(in oklab, var(--ink-3) 7%, transparent)", stroke: "none", pointerEvents: "none" }} />
           <rect className="pl-hit" x={rx} y={ry} width={rw} height={rh} style={{ fill: "none" }} />
           <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: "none", strokeDasharray: "6 4", pointerEvents: "none" }} />
@@ -463,8 +462,7 @@ function FloorObject({ item, cls, rx, ry, rw, rh, turn, editing }: { item: Item;
       );
     case "wall":
       return (
-        <g data-key={item.key} className={cls} transform={turn}>
-          <title>{name}</title>
+        <g data-key={item.key} aria-label={name} className={cls} transform={turn}>
           <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: "var(--ink-2)" }} />
         </g>
       );
@@ -474,8 +472,7 @@ function FloorObject({ item, cls, rx, ry, rw, rh, turn, editing }: { item: Item;
         <line key="b" x1={rx + rw} y1={ry} x2={rx} y2={ry + rh} style={{ stroke: "var(--panel)", strokeWidth: 1 }} />,
       );
       return (
-        <g data-key={item.key} className={cls} transform={turn}>
-          <title>{name}</title>
+        <g data-key={item.key} aria-label={name} className={cls} transform={turn}>
           <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: "var(--ink-3)" }} />
           <g style={{ pointerEvents: "none" }}>{inner}</g>
         </g>
@@ -504,8 +501,7 @@ function FloorObject({ item, cls, rx, ry, rw, rh, turn, editing }: { item: Item;
       const rungs: string[] = [];
       for (let v = gap; v < (long ? rw : rh) - 1; v += gap) rungs.push(long ? `M${crisp(rx + v)} ${ry}v${rh}` : `M${rx} ${crisp(ry + v)}h${rw}`);
       return (
-        <g data-key={item.key} className={cls} transform={turn}>
-          <title>{name}</title>
+        <g data-key={item.key} aria-label={name} className={cls} transform={turn}>
           <rect x={rx} y={ry} width={rw} height={rh} style={{ fill: "color-mix(in oklab, var(--ink-3) 10%, transparent)", stroke: "none", pointerEvents: "none" }} />
           <path d={rungs.join("")} style={{ stroke: "color-mix(in oklab, var(--ink-3) 55%, transparent)", pointerEvents: "none" }} />
           <rect className="pl-hit" x={rx} y={ry} width={rw} height={rh} style={{ fill: "none" }} />
@@ -532,8 +528,7 @@ function FloorObject({ item, cls, rx, ry, rw, rh, turn, editing }: { item: Item;
       const r = Math.max(3, Math.min(rw, rh) / 2 - 1);
       const [x, y] = [rx + rw / 2, ry + rh / 2];
       return (
-        <g data-key={item.key} className={cls} transform={turn}>
-          <title>{name}</title>
+        <g data-key={item.key} aria-label={name} className={cls} transform={turn}>
           <circle className="pl-body" cx={x} cy={y} r={r} style={{ fill: "var(--panel)" }} />
           <circle cx={x} cy={y} r={Math.max(1.5, r * 0.4)} style={{ fill: "var(--ink-2)", pointerEvents: "none" }} />
         </g>
@@ -555,8 +550,7 @@ function FloorObject({ item, cls, rx, ry, rw, rh, turn, editing }: { item: Item;
       const shaft = Math.max(0.75, half * 0.35);
       const y = ry + half;
       return (
-        <g data-key={item.key} className={cls} transform={turn}>
-          <title>{name}</title>
+        <g data-key={item.key} aria-label={name} className={cls} transform={turn}>
           <rect x={rx} y={ry} width={rw} height={rh} style={{ fill: "transparent" }} />
           <path
             className="pl-body"
@@ -576,8 +570,7 @@ function FloorObject({ item, cls, rx, ry, rw, rh, turn, editing }: { item: Item;
       // the front (bottom) edge.
       const r = Math.min(rw, rh);
       return (
-        <g data-key={item.key} className={cls} transform={turn}>
-          <title>{name}</title>
+        <g data-key={item.key} aria-label={name} className={cls} transform={turn}>
           <rect className="pl-hit" x={rx} y={ry} width={rw} height={rh} style={{ fill: editing ? "color-mix(in oklab, var(--ink-3) 6%, transparent)" : "transparent", stroke: "none" }} />
           <path
             className="pl-body"
@@ -591,8 +584,7 @@ function FloorObject({ item, cls, rx, ry, rw, rh, turn, editing }: { item: Item;
     case "label":
       // Words on the floor; a faint frame while editing, so there is something to take hold of.
       return (
-        <g data-key={item.key} className={cls} transform={turn}>
-          <title>{name}</title>
+        <g data-key={item.key} aria-label={name} className={cls} transform={turn}>
           <rect
             className={editing ? "pl-body" : undefined}
             x={rx}
@@ -605,8 +597,7 @@ function FloorObject({ item, cls, rx, ry, rw, rh, turn, editing }: { item: Item;
       );
   }
   return (
-    <g data-key={item.key} className={cls} transform={turn}>
-      <title>{name}</title>
+    <g data-key={item.key} aria-label={name} className={cls} transform={turn}>
       <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: "var(--block)" }} />
       <g style={{ pointerEvents: "none" }}>{inner}</g>
     </g>

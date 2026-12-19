@@ -79,6 +79,7 @@ import { keyOf } from "../../lib/keys";
 import { Plan3D, camHome, type Cam } from "./Plan3D";
 import { Drawing, Minimap, nameOf, notesShown } from "./Drawing";
 import { RackForm, RoomForm } from "./forms";
+import { About, HoverCard } from "./HoverCard";
 import { Marks } from "./Marks";
 import { COLD, FULL, GAUGE, HOTTEST, legend, look as lookOf, paints, rackStats, scaleOf, type Paint } from "./paint";
 import { HIDDEN, hiddenNow, layerOf, layerOfTool, type Layer } from "./layers";
@@ -771,6 +772,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     const r = svg.current!.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
+  // over3d is what the pointer is on in the 3D view, which draws one picture of it all.
+  const over3d = useRef<string | null>(null);
   const keyAt = (target: EventTarget | null) => ((target as Element | null)?.closest?.("[data-key]") as Element | null)?.getAttribute("data-key") ?? null;
 
   // zoneAt is the smallest area or tray over a point. They take no press inside them by themselves,
@@ -1657,6 +1660,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               cam={cam}
               setCam={setCam}
               onPick={(key) => setSelected(key ? new Set([key]) : new Set())}
+              onHover={(key) => (over3d.current = key)}
             />
           </div>
         )}
@@ -1816,6 +1820,18 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           <div className="glass absolute left-3 overflow-y-auto rounded-[var(--r-lg)] p-2.5" style={{ top: toolsBottom + 12, width: RAIL - 24, maxHeight: size.h - toolsBottom - 12 - 110 }}>
             <Rail tool={tool} onTool={take} strip={false} high={size.h - toolsBottom - 12 - 110 - 20} />
           </div>
+        )}
+
+        {/* What the pointer rests on, but for what is picked, whose panel says more. */}
+        {loaded && !drawing && (
+          <HoverCard
+            area={area}
+            keyAt={(x, y) => (in3d ? over3d.current : keyAt(document.elementFromPoint(x, y)))}
+            about={(key) => {
+              const i = selected.has(key) ? undefined : byKey.get(key);
+              return i ? <About item={i} stats={stats.get(i.id)} /> : null;
+            }}
+          />
         )}
 
         {/* An empty floor says what to do with it, until something is being drawn. */}

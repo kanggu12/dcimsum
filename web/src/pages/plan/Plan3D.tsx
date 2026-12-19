@@ -129,6 +129,7 @@ export function Plan3D({
   cam,
   setCam,
   onPick,
+  onHover,
 }: {
   room: S["Room"];
   items: Item[];
@@ -147,6 +148,8 @@ export function Plan3D({
   cam: Cam;
   setCam: (f: (c: Cam) => Cam) => void;
   onPick: (key: string | null) => void;
+  // onHover says what the pointer is on now.
+  onHover: (key: string | null) => void;
 }) {
   const { t } = useT();
   const frame = useRef<HTMLDivElement>(null);
@@ -621,10 +624,10 @@ export function Plan3D({
   const point = (key: string | null) => {
     if (hover.current === key) return;
     hover.current = key;
-    const el = frame.current!;
     const i = key ? items.find((i) => i.key === key) : undefined;
-    el.style.cursor = key ? "pointer" : "grab";
-    el.title = i ? nameOf(i, t) : "";
+    frame.current!.style.cursor = key ? "pointer" : "grab";
+    frame.current!.dataset.over = i ? nameOf(i, t) : "";
+    onHover(key);
     latest.current();
   };
 

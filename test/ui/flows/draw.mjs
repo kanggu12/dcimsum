@@ -246,7 +246,7 @@ export default async function (t) {
     await page.keyboard.press("1");
     await drag([9600, 7000], [11300, 7100]);
     // The row just drawn, by its letter: a picked rack or its row is named in 3D as well.
-    const letter = (await page.locator('svg [data-key^="rack:-"] title').last().textContent()).replace(/\d+$/, "");
+    const letter = (await page.locator('svg [data-key^="rack:-"]').last().getAttribute("aria-label")).replace(/\d+$/, "");
     await page.keyboard.press("v");
     const tags = page.locator("[data-drawing] [data-key]");
     const in3d = await waitFor(async () => (await tools.count()) === 0 && (await tags.allTextContents()).some((x) => x.startsWith(letter)));
