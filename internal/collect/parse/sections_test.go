@@ -346,6 +346,24 @@ func TestInfiniBand(t *testing.T) {
 			t.Errorf("sysfs %s = %v, ibstat %v", k, q[0][k], p[0][k])
 		}
 	}
+
+	// The driver package and the subnet manager, in the words of ofed_info and sminfo.
+	res = Parse(build("root", true, sec{"ibstat", "0", ibstat}, sec{"ofed", "0", "MLNX_OFED_LINUX-5.8-1.1.2.1:\n"},
+		sec{"sminfo", "0", "sminfo: sm lid 1 sm guid 0x0C42A10300000009, activity count 3862 priority 14 state 3 SMINFO_MASTER\n"}))
+	checkContract(t, "fabric", res)
+	if f := res.Facts; f["ib.ofed_version"] != "MLNX_OFED_LINUX-5.8-1.1.2.1" || f["ib.sm_guid"] != "0x0c42a10300000009" || f["ib.sm_lid"] != int64(1) || f["ib.sm_priority"] != int64(14) {
+		t.Errorf("fabric %v", f)
+	}
+	// Without the tool it says so, and the run is still a whole one.
+	res = Parse(build("root", true, sec{"ibstat", "0", ibstat}, sec{"sminfo", "absent", ""}))
+	if res.Missing["ib.sm_guid"] != NotInstalled || res.Partial {
+		t.Errorf("no sminfo: %v, partial %v", res.Missing, res.Partial)
+	}
+	// A machine whose adapter runs Ethernet has no fabric to say anything of.
+	res = Parse(build("root", true, sec{"ibstat", "0", strings.ReplaceAll(ibstat, "layer: InfiniBand", "layer: Ethernet")}, sec{"sminfo", "1", "no port"}))
+	if why := res.Missing["ib.sm_guid"]; why != Unsupported {
+		t.Errorf("Ethernet only: %s", why)
+	}
 }
 
 // TestProcessesBusybox works out busybox's CPU share and sizes.

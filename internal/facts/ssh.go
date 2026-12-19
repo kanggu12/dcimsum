@@ -212,6 +212,12 @@ func init() {
 			num("pcie_gen"), num("pcie_width"), num("pcie_width_max"), num("ecc_errors"),
 		}},
 
+		// The vendor's driver package, and the subnet manager that runs the fabric: another one
+		// taking over is a change worth seeing.
+		Fact{Key: "ib.ofed_version", Type: String, Source: "ssh", Group: "infiniband"},
+		Fact{Key: "ib.sm_guid", Type: String, Source: "ssh", Group: "infiniband"},
+		Fact{Key: "ib.sm_lid", Type: Integer, Source: "ssh", Group: "infiniband"},
+		Fact{Key: "ib.sm_priority", Type: Integer, Source: "ssh", Group: "infiniband"},
 		// InfiniBand ports: port is "mlx5_0/1", the adapter and the port number.
 		Fact{Key: "ib.ports", Type: Table, Source: "ssh", Group: "infiniband", Identity: "port", Columns: []Column{
 			str("port"), str("ca"), str("ca_type"), str("firmware"), str("node_guid"), str("port_guid"), str("state"),

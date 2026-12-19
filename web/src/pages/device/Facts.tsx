@@ -124,7 +124,9 @@ export function FactSections({
   const text = (c: CatalogFact, v: unknown) => valueText(v, c.type, c.unit, ctx.locale, t);
   const sections: ReactNode[] = [];
   for (const g of groups) {
-    const entries = catalog.filter((c) => c.group === g && !skip?.has(c.key) && !last.includes(c.key) && !(g !== "bmc" && paired.has(c.key)) && (values.has(c.key) || missing.has(c.key))).sort(factOrder);
+    // What does not apply to the cards a machine has is left out: the line would say nothing.
+    const moot = (c: CatalogFact) => (g === "gpu" || g === "infiniband") && c.type !== "table" && !values.has(c.key) && missing.get(c.key)?.reason === "unsupported";
+    const entries = catalog.filter((c) => c.group === g && !moot(c) && !skip?.has(c.key) && !last.includes(c.key) && !(g !== "bmc" && paired.has(c.key)) && (values.has(c.key) || missing.has(c.key))).sort(factOrder);
     if (entries.length === 0) continue;
     const singles = entries.filter((c) => c.type !== "table");
     const tables = entries.filter((c) => c.type === "table");

@@ -168,6 +168,8 @@ func (m machine) parts(f map[string]any, at time.Time) {
 				"state": "Active", "physical_state": "LinkUp", "rate_gbps": 400.0, "lid": int(20 + mix(m.seed, ofNet, int64(820+i))%400), "sm_lid": 1, "link_layer": "InfiniBand"})
 		}
 		f["ib.ports"] = ib
+		// One manager for the whole fabric, the same on every machine.
+		f["ib.sm_guid"], f["ib.sm_lid"], f["ib.sm_priority"] = "0x00e0ec0300f2a5c2", 1, 14
 	}
 }
 

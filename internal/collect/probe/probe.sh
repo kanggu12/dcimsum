@@ -130,6 +130,8 @@ case $_r in
 0) ;;
 *) sec ib-sys sh -c 'grep -s -H . /sys/class/infiniband/*/fw_ver /sys/class/infiniband/*/node_guid /sys/class/infiniband/*/board_id /sys/class/infiniband/*/hca_type /sys/class/infiniband/*/ports/*/state /sys/class/infiniband/*/ports/*/phys_state /sys/class/infiniband/*/ports/*/rate /sys/class/infiniband/*/ports/*/lid /sys/class/infiniband/*/ports/*/sm_lid /sys/class/infiniband/*/ports/*/link_layer /sys/class/infiniband/*/ports/*/gids/0; exit 0' ;;
 esac
+# The vendor's driver package, where it stands in for the kernel's own.
+sec ofed ofed_info -s
 
 # How the machine is doing: the sections the status probe runs by themselves between full runs.
 eval "$DCIMSUM_STATE"

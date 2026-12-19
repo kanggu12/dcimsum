@@ -20,6 +20,14 @@ case $_r in
 *) sec lldp-json lldpcli -f json show neighbors details ;;
 esac
 
+# The subnet manager that runs the InfiniBand fabric, asked over the first port: it needs the
+# adapter's management device, which only root may open.
+if [ "${AS_ROOT:-0}" = 1 ]; then
+	sec sminfo sminfo
+else
+	hdr sminfo noroot
+fi
+
 # Listening sockets with their processes: only root sees the processes of other users. ss -H
 # (no header) is newer than some ss; netstat is what busybox has.
 sec ports ss -H -tulnp

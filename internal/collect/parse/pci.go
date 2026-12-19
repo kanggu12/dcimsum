@@ -5,6 +5,7 @@ import (
 	"io"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -394,9 +395,46 @@ func parseIB(r *run) {
 		// grep exits 2 when no file matched: no adapter.
 		rows = ibSysPorts(s.Out)
 	} else {
-		r.fail([]string{"ib.ports"}, "ibstat", "ib-sys")
+		r.fail([]string{"ib.ports", "ib.ofed_version", "ib.sm_guid", "ib.sm_lid", "ib.sm_priority"}, "ibstat", "ib-sys")
 		return
 	}
 	sortRows(rows, "port")
 	r.set("ib.ports", []any(rows))
+	parseFabric(r, rows)
+}
+
+// reSM is the line sminfo prints: "sminfo: sm lid 1 sm guid 0x9803..., activity count 3862
+// priority 14 state 3 SMINFO_MASTER".
+var reSM = regexp.MustCompile(`sm lid (\d+) sm guid (0x[0-9a-fA-F]+), activity count \d+ priority (\d+)`)
+
+// parseFabric reads the driver package and the subnet manager of a machine that has InfiniBand
+// ports. To others it does not apply: an adapter that runs Ethernet has no fabric.
+func parseFabric(r *run, ports table) {
+	if s, ok := r.ok("ofed"); ok {
+		// "MLNX_OFED_LINUX-5.8-1.1.2.1:", with the colon its longer form lists packages after.
+		first, _, _ := strings.Cut(strings.TrimSpace(string(s.Out)), "\n")
+		r.set("ib.ofed_version", strings.TrimSuffix(strings.TrimSpace(first), ":"))
+	}
+	// Without the package the kernel's own driver runs the card, which is no gap.
+	r.miss(Unsupported, false, "ib.ofed_version")
+	keys := []string{"ib.sm_guid", "ib.sm_lid", "ib.sm_priority"}
+	fabric := slices.ContainsFunc(ports, func(p any) bool {
+		m, ok := p.(row)
+		return ok && m["link_layer"] == "InfiniBand"
+	})
+	if !fabric {
+		r.miss(Unsupported, false, keys...)
+		return
+	}
+	if s, ok := r.ok("sminfo"); ok {
+		if m := reSM.FindStringSubmatch(string(s.Out)); m != nil {
+			r.set(keys[0], guid(m[2]))
+			r.set(keys[1], atoi(m[1]))
+			r.set(keys[2], atoi(m[3]))
+		}
+	}
+	// The ports are what matters, so a fabric that does not answer does not make the run a
+	// partial one.
+	reason, _ := r.why("sminfo")
+	r.miss(reason, false, keys...)
 }
