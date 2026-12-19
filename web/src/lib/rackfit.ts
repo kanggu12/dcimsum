@@ -220,6 +220,86 @@ function share(plates: Plate[]) {
   }
 }
 
+// plateOf is a device on a face as it would stand at a place: for one that is on the move, or is
+// being given a place, drawn over the devices that are there.
+export function plateOf(m: Mount, face: Face, height: number): Plate | null {
+  if (m.position_u == null || m.height_u <= 0) return null;
+  const mounted = m.face === face;
+  if (!mounted && m.full_depth === false) return null;
+  const top = m.position_u + m.height_u - 1;
+  return { id: m.id, bottom: Math.min(m.position_u, height), top: Math.min(top, height), ...across(baysOf(m), bayOf(m), face), mounted, overlap: false, above: top > height };
+}
+
+// Moving devices
+
+// Shift is a move of devices of a rack together: how many units up, and the bay for one that
+// moves on its own.
+export type Shift = { ids: number[]; du: number; bay?: number };
+
+// shifted are the devices of a move, at their new places.
+export function shifted<M extends Mount>(devices: M[], s: Shift): M[] {
+  return devices
+    .filter((d) => s.ids.includes(d.id) && d.position_u != null)
+    .map((d) => ({ ...d, position_u: d.position_u! + s.du, bay: (s.ids.length === 1 && s.bay) || d.bay }));
+}
+
+// keepIn is how far devices can move of the way asked for, with all of them still in the rack.
+export function keepIn(height: number, devices: Mount[], ids: number[], du: number): number {
+  let down = -Infinity;
+  let up = Infinity;
+  for (const d of devices) {
+    if (!ids.includes(d.id) || d.position_u == null) continue;
+    down = Math.max(down, 1 - d.position_u);
+    up = Math.min(up, height - (d.position_u + d.height_u - 1));
+  }
+  // One that reaches above the rack already may stay or come down.
+  return Math.max(down, Math.min(Math.max(up, 0), du));
+}
+
+// blockers are the devices that stay and are in the way of those that move.
+export function blockers<M extends Mount>(devices: M[], moved: Mount[]): M[] {
+  const ids = new Set(moved.map((m) => m.id));
+  return devices.filter((d) => !ids.has(d.id) && moved.some((m) => overlaps(d, m)));
+}
+
+// placeAll gives devices a place in a rack from a unit up. Those that stand in units of one rack
+// keep the way they stand to each other; the others go one over the other, and those that share
+// their units side by side, from the bay given on.
+export function placeAll<M extends Mount>(devices: M[], at: number, together: boolean, bay = 1): M[] {
+  const standing = together ? devices.filter((d) => d.position_u != null && d.height_u > 0) : [];
+  const low = Math.min(...standing.map((d) => d.position_u!));
+  let next = standing.length ? at + Math.max(...standing.map((d) => d.position_u! + d.height_u)) - low : at;
+  // The units being shared out, while there are bays left in them.
+  let cell: { u: number; bays: number; height: number; bay: number } | null = null;
+  return devices.map((d) => {
+    if (standing.includes(d)) return { ...d, position_u: at + d.position_u! - low };
+    // A device of no height (a PDU that stands along the rack) takes no units.
+    if (d.height_u <= 0) return { ...d, position_u: null };
+    const bays = baysOf(d);
+    if (cell && cell.bays === bays && cell.height === d.height_u && cell.bay < bays) {
+      cell.bay++;
+      return { ...d, position_u: cell.u, bay: cell.bay };
+    }
+    const u = next;
+    next += d.height_u;
+    // Only the first of them starts beside what is there; the next units are theirs alone.
+    const start = u === at && bay <= bays ? bay : 1;
+    cell = bays > 1 ? { u, bays, height: d.height_u, bay: start } : null;
+    return { ...d, position_u: u, bay: start };
+  });
+}
+
+// roomFor is the lowest unit devices can be placed from with nothing in their way, and null when
+// the rack has no such place.
+export function roomFor(height: number, inRack: Mount[], devices: Mount[], together: boolean): number | null {
+  for (let at = 1; at <= height; at++) {
+    const placed = placeAll(devices, at, together);
+    if (placed.some((d) => d.position_u != null && d.position_u + d.height_u - 1 > height)) return null;
+    if (blockers(inRack, placed).length === 0) return at;
+  }
+  return null;
+}
+
 // plateRect is where a plate is drawn, in pixels, in a face of width w with units of uh pixels and
 // a rack of height units. The top of the rack is y = 0: the highest unit is drawn at the top.
 export function plateRect(p: Pick<Plate, "bottom" | "top" | "x" | "w">, height: number, uh: number, w: number): { x: number; y: number; w: number; h: number } {

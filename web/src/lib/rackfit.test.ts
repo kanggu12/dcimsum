@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitRack, freePlace, inWay, namesFrom, overlaps, plateRect, rowPlaces, type Mount, type Plate } from "./rackfit";
+import { blockers, fitRack, freePlace, inWay, keepIn, namesFrom, overlaps, placeAll, plateRect, roomFor, rowPlaces, shifted, type Mount, type Plate } from "./rackfit";
 
 const dev = (id: number, position_u: number | null, height_u: number, more: Partial<Mount> = {}): Mount => ({
   id,
@@ -182,5 +182,49 @@ describe("a row of devices", () => {
       ["n4", 1, 4],
       ["n5", 3, 1],
     ]);
+  });
+});
+
+describe("moving devices", () => {
+  const all = [dev(1, 5, 2), dev(2, 7, 1), dev(3, 10, 1, { bays: 2, bay: 1 }), dev(4, null, 0)];
+
+  it("moves several together and stops them at the rack's ends", () => {
+    expect(shifted(all, { ids: [1, 2], du: 3 }).map((d) => d.position_u)).toEqual([8, 10]);
+    expect(shifted(all, { ids: [3], du: 0, bay: 2 })[0]!.bay).toBe(2);
+    expect(keepIn(42, all, [1, 2], -9)).toBe(-4);
+    expect(keepIn(42, all, [1, 2], 99)).toBe(35);
+    // One that reaches above the rack comes down, and goes no higher.
+    expect(keepIn(6, [dev(1, 6, 2)], [1], 3)).toBe(0);
+    expect(keepIn(6, [dev(1, 6, 2)], [1], -1)).toBe(-1);
+  });
+
+  it("names what stays in the way", () => {
+    expect(blockers(all, shifted(all, { ids: [1], du: 1 })).map((d) => d.id)).toEqual([2]);
+    expect(blockers(all, shifted(all, { ids: [1, 2], du: 1 }))).toEqual([]);
+  });
+
+  it("places devices from a unit up, as they stood or one over the other", () => {
+    expect(placeAll([dev(1, 5, 2), dev(2, 9, 1)], 20, true).map((d) => d.position_u)).toEqual([20, 24]);
+    const loose = [dev(1, null, 2), dev(2, null, 1, { bays: 2 }), dev(3, null, 1, { bays: 2 }), dev(4, null, 1, { bays: 2 }), dev(5, null, 0)];
+    expect(placeAll(loose, 20, true).map((d) => [d.position_u, d.bay])).toEqual([
+      [20, 1],
+      [22, 1],
+      [22, 2],
+      [23, 1],
+      [null, undefined],
+    ]);
+    // Beside what is in the first units already, from the bay pressed.
+    const nodes = [1, 2, 3].map((id) => dev(id, null, 2, { bays: 4 }));
+    expect(placeAll(nodes, 5, false, 3).map((d) => [d.position_u, d.bay])).toEqual([
+      [5, 3],
+      [5, 4],
+      [7, 1],
+    ]);
+  });
+
+  it("finds room for all of them or none", () => {
+    expect(roomFor(12, all, [dev(8, 1, 1), dev(9, 4, 1)], true)).toBe(1);
+    expect(roomFor(12, all, [dev(8, null, 3)], true)).toBe(1);
+    expect(roomFor(12, all, [dev(8, null, 5)], true)).toBeNull();
   });
 });

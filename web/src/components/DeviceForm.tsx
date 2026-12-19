@@ -2,16 +2,18 @@
 // a person fills in order: what it is, where it is, how dcimsum reaches it, and what is on the
 // label.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { useT } from "../i18n";
 import { mergeMine } from "../lib/merge";
+import { freePlace, inWay, type Mount } from "../lib/rackfit";
 import { BayField } from "./BayField";
 import { ErrorNote, Status } from "./Bits";
 import { FieldsNote, useFieldText } from "./EditSheet";
 import { Combo, Field, Segmented, TagInput, Toggle, type Option } from "./Fields";
 import { Dialog, Sheet, useToast } from "./Layer";
 import { useLeaveGuard } from "./Leave";
+import { ModelField } from "./ModelField";
 
 type In = S["DeviceInput"];
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
@@ -110,11 +112,15 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export function DeviceForm({
   device,
   initial,
+  head,
   onClose,
   onSaved,
 }: {
   device?: S["Device"];
   initial?: Partial<In>;
+  // head is what stands over the form: the choice of other ways to add. It is given a way to
+  // leave the form that asks first when something was typed.
+  head?: (leave: (go: () => void) => void) => ReactNode;
   onClose: () => void;
   onSaved?: (id: number) => void;
 }) {
@@ -135,10 +141,14 @@ export function DeviceForm({
   // What the person's changes are counted from: the start, and after "keep my changes" the
   // version they were put on. Only those changes go over a newer version (lib/merge.ts).
   const [origin, setOrigin] = useState<In>(start);
-  const dirty = JSON.stringify(f) !== JSON.stringify(start);
+  // found is set while the place is one this form found, not one the person chose: it is looked
+  // for again when the rack, the height or the depth change what fits, and is not a change of
+  // theirs to be asked about on leaving.
+  const [found, setFound] = useState(() => !device && !!initial?.rack_id && initial.position_u == null);
+  const dirty = JSON.stringify(found ? { ...f, position_u: start.position_u, bay: start.bay } : f) !== JSON.stringify(start);
   // The question before leaving with changes; go and stay are set when a link or the back
   // button asked it, and they carry on or stop that navigation.
-  const [leaving, setLeaving] = useState<{ go?: () => void; stay?: () => void } | null>(null);
+  const [leaving, setLeaving] = useState<{ go?: () => void; stay?: () => void; swap?: boolean } | null>(null);
   // Saved: the page may go to the saved device without asking.
   const ended = useRef(false);
   // A link or Back with changes asks first; while the save is on its way it does not, and the
@@ -163,6 +173,29 @@ export function DeviceForm({
   const usual = (k: "ssh_port" | "height_u") => (e: React.ChangeEvent<HTMLInputElement>) =>
     set(k, (e.target.value === "" ? undefined : Number(e.target.value)) as unknown as In[typeof k]);
   const { fe, stray } = useFieldText(err, deviceWords(t));
+
+  // What stands in the chosen rack, to say what is in the way before the save does, and to find a
+  // place in it.
+  const rack = racks.data?.items.find((r) => r.id === f.rack_id);
+  const there = useQuery({
+    queryKey: ["devices", { rack: f.rack_id ?? null, limit: 5000 }],
+    queryFn: () => call(api.GET("/devices", { params: { query: { rack: f.rack_id!, limit: 5000, sort: "name" } } })),
+    enabled: !!f.rack_id,
+  });
+  const inRack = (there.data?.items ?? []).filter((d) => d.id !== device?.id);
+  const mount: Mount = { id: 0, position_u: f.position_u, height_u: f.height_u ?? 1, face: f.face, full_depth: f.full_depth, bays: f.bays, bay: f.bay };
+  const next = rack && there.data ? freePlace(rack.height_u, inRack, mount) : null;
+  const seek = found && !!rack && !!there.data;
+  useEffect(() => {
+    if (!seek) return;
+    setF((x) => (x.position_u === (next?.position_u ?? null) && (!next || x.bay === next.bay) ? x : { ...x, position_u: next?.position_u ?? null, bay: next?.bay ?? x.bay }));
+  }, [seek, next?.position_u, next?.bay]);
+  const way = rack && there.data && f.position_u ? inWay(inRack, mount) : [];
+  const tooHigh = !!rack && !!f.position_u && mount.height_u > 0 && f.position_u + mount.height_u - 1 > rack.height_u;
+  // Where the device stands now may overlap another on purpose: nothing is said until it moves.
+  const moved = !device || device.rack_id !== f.rack_id || device.position_u !== f.position_u || device.height_u !== f.height_u || device.face !== f.face || device.bay !== f.bay || device.bays !== f.bays || device.full_depth !== f.full_depth;
+  // A model taken from the list brings how the others of it stand; said under the field.
+  const [filled, setFilled] = useState(false);
 
   const rackOptions: Option<number | null>[] = [
     { value: null, label: t("device.no_rack") },
@@ -218,7 +251,7 @@ export function DeviceForm({
   const others = err && err.problem.fields?.length ? stray() : [];
   // What is in the way (the devices in those units) is named at the top, as links: under the
   // field there is room for its words only, and the names were not shown at all.
-  const inWay = !!err?.problem.fields?.length && !!err.problem.blockers?.length;
+  const named = !!err?.problem.fields?.length && !!err.problem.blockers?.length;
 
   return (
     <Sheet
@@ -226,7 +259,8 @@ export function DeviceForm({
       onClose={onClose}
       hold={hold}
       problem={err}
-      width={560}
+      // As wide as the other ways of adding, when it is one of them.
+      width={head ? 720 : 560}
       footer={
         <>
           {overlap && <Toggle checked={force} onChange={setForce} label={t("device.force")} />}
@@ -245,7 +279,8 @@ export function DeviceForm({
           <ErrorNote error={general} />
         </div>
       )}
-      {err && (others.length > 0 || inWay) && <FieldsNote error={err} stray={others} />}
+      {err && (others.length > 0 || named) && <FieldsNote error={err} stray={others} />}
+      {head?.((go) => (dirty ? setLeaving({ go, swap: true }) : go()))}
       <Section title={t("device.section.identity")}>
         <Field label={t("device.name")} error={fe("name")} className="col-span-2">
           {(id) => <input id={id} className="field" autoFocus={!device} value={f.name} onChange={text("name")} aria-invalid={!!fe("name")} />}
@@ -262,15 +297,56 @@ export function DeviceForm({
         <Field label={t("device.tags")} hint={t("device.tags.hint")} error={fe("tags")}>
           {(id) => <TagInput id={id} value={f.tags ?? []} onChange={(v) => set("tags", v)} />}
         </Field>
+        {/* The model is asked for before the place, as it can fill in how high and deep it is. */}
+        <Field label={t("device.manufacturer")} error={fe("recorded_manufacturer")}>
+          {(id) => <input id={id} className="field" value={f.recorded_manufacturer ?? ""} onChange={text("recorded_manufacturer")} aria-invalid={!!fe("recorded_manufacturer")} />}
+        </Field>
+        <Field label={t("device.model")} hint={filled ? t("model.filled") : undefined} error={fe("recorded_model")}>
+          {(id) => (
+            <ModelField
+              id={id}
+              value={f.recorded_model ?? ""}
+              invalid={!!fe("recorded_model")}
+              onChange={(v) => {
+                set("recorded_model", v);
+                setFilled(false);
+              }}
+              onTake={(m) => {
+                // How a device that is there already stands is not changed by the name of its model.
+                setF((x) => ({
+                  ...x,
+                  recorded_model: m.model,
+                  recorded_manufacturer: m.manufacturer || x.recorded_manufacturer,
+                  ...(device ? {} : { kind: m.kind as In["kind"], height_u: m.height_u, full_depth: m.full_depth, bays: m.bays, bay: m.bays === x.bays ? x.bay : 1 }),
+                }));
+                setFilled(!device);
+              }}
+            />
+          )}
+        </Field>
       </Section>
 
       <Section title={t("device.section.place")}>
         <Field label={t("device.rack")} error={fe("rack_id")} className="col-span-2">
-          {(id) => <Combo id={id} value={f.rack_id ?? null} onChange={(v) => set("rack_id", v)} options={rackOptions} invalid={!!fe("rack_id")} />}
+          {(id) => (
+            <Combo
+              id={id}
+              value={f.rack_id ?? null}
+              onChange={(v) => {
+                // The unit was one of the last rack's: in another, the first that fits.
+                if (v !== (f.rack_id ?? null)) {
+                  setF((x) => ({ ...x, rack_id: v, position_u: null }));
+                  setFound(v !== null);
+                }
+              }}
+              options={rackOptions}
+              invalid={!!fe("rack_id")}
+            />
+          )}
         </Field>
         <Field label={t("device.position")} error={fe("position_u")}>
           {(id) => (
-            <input id={id} className="field mono" type="number" min={1} disabled={!f.rack_id} value={f.position_u ?? ""} onChange={num("position_u")} aria-invalid={!!fe("position_u")} />
+            <input id={id} className="field mono" type="number" min={1} disabled={!f.rack_id} value={f.position_u ?? ""} onChange={(e) => (setFound(false), num("position_u")(e))} aria-invalid={!!fe("position_u")} />
           )}
         </Field>
         <Field label={t("device.height")} error={fe("height_u")}>
@@ -281,6 +357,20 @@ export function DeviceForm({
             </div>
           )}
         </Field>
+        {/* What is in the way there, and the way to a place where nothing is. */}
+        {rack && there.data && (moved ? way.length > 0 || tooHigh || (found && !next) : false) && (
+          <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-2" role="status">
+            <span className={`dot ${found && !next ? "dot-warn" : "dot-bad"}`} />
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+              {found && !next ? t("place.full", { rack: rack.name }) : tooHigh ? t("place.above") : t("place.blocked", { names: way.map((d) => d.name).join(", ") })}
+            </span>
+            {next && (
+              <button type="button" className="btn btn-sm" onClick={() => setF((x) => ({ ...x, position_u: next.position_u, bay: next.bay }))}>
+                {t("place.blocked.use", { u: next.position_u })}
+              </button>
+            )}
+          </div>
+        )}
         <Field label={t("device.face")}>
           {() => <Segmented value={f.face} onChange={(v) => set("face", v)} options={(["front", "rear"] as const).map((v) => ({ value: v, label: t(`device.face.${v}`) }))} />}
         </Field>
@@ -386,12 +476,6 @@ export function DeviceForm({
       </Section>
 
       <Section title={t("device.section.record")}>
-        <Field label={t("device.manufacturer")} error={fe("recorded_manufacturer")}>
-          {(id) => <input id={id} className="field" value={f.recorded_manufacturer ?? ""} onChange={text("recorded_manufacturer")} aria-invalid={!!fe("recorded_manufacturer")} />}
-        </Field>
-        <Field label={t("device.model")} error={fe("recorded_model")}>
-          {(id) => <input id={id} className="field" value={f.recorded_model ?? ""} onChange={text("recorded_model")} aria-invalid={!!fe("recorded_model")} />}
-        </Field>
         <Field label={t("device.serial")} error={fe("recorded_serial")}>
           {(id) => <input id={id} className="field mono" value={f.recorded_serial ?? ""} onChange={text("recorded_serial")} aria-invalid={!!fe("recorded_serial")} />}
         </Field>
@@ -415,7 +499,7 @@ export function DeviceForm({
               <button className="btn" onClick={() => (leaving.stay?.(), setLeaving(null))} autoFocus>
                 {t("unsaved.stay")}
               </button>
-              <button className="btn btn-primary btn-danger" onClick={() => (setLeaving(null), leaving.go?.(), onClose())}>
+              <button className="btn btn-primary btn-danger" onClick={() => (setLeaving(null), leaving.go?.(), !leaving.swap && onClose())}>
                 {t("unsaved.leave")}
               </button>
             </>
