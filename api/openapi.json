@@ -1673,6 +1673,46 @@
         ],
         "type": "object"
       },
+      "DeviceModel": {
+        "additionalProperties": false,
+        "properties": {
+          "bays": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "devices": {
+            "description": "How many devices are of this model.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "full_depth": {
+            "type": "boolean"
+          },
+          "height_u": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "manufacturer": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "manufacturer",
+          "model",
+          "kind",
+          "height_u",
+          "full_depth",
+          "bays",
+          "devices"
+        ],
+        "type": "object"
+      },
       "DeviceMove": {
         "additionalProperties": false,
         "properties": {
@@ -4125,6 +4165,26 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/Device"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageDeviceModel": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceModel"
             },
             "type": "array"
           },
@@ -7847,6 +7907,46 @@
         "summary": "Change a credential; its secret changes only when one is sent",
         "tags": [
           "Access"
+        ]
+      }
+    },
+    "/device-models": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listDeviceModels",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDeviceModel"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the models devices are recorded with, the most used first, and how they are mounted",
+        "tags": [
+          "Devices"
         ]
       }
     },

@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -108,12 +110,16 @@ func TestMoveDevices(t *testing.T) {
 		}
 		return *d.RackID*100 + *d.PositionU
 	}
-	write(t, s, func(tx *sql.Tx) error { return s.MoveDevices(ctx, tx, []Move{to(a, 1, rack, 3), to(b, 1, rack, 1)}, false) })
+	write(t, s, func(tx *sql.Tx) error {
+		return s.MoveDevices(ctx, tx, []Move{to(a, 1, rack, 3), to(b, 1, rack, 1)}, false)
+	})
 	if where(a) != rack*100+3 || where(b) != rack*100+1 {
 		t.Fatalf("after the trade: %d and %d", where(a), where(b))
 	}
 	// The second of two does not fit: neither moves, and the error is about the second.
-	err := s.Write(ctx, func(tx *sql.Tx) error { return s.MoveDevices(ctx, tx, []Move{to(a, 2, other, 5), to(b, 2, rack, 10)}, false) })
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		return s.MoveDevices(ctx, tx, []Move{to(a, 2, other, 5), to(b, 2, rack, 10)}, false)
+	})
 	var fe *FieldError
 	if !errors.As(err, &fe) || fe.Code != "overlap" || fe.Field != "items[1].position_u" || len(fe.Blockers) != 1 || fe.Blockers[0].ID != c {
 		t.Fatalf("over another device: %+v", err)
@@ -128,12 +134,16 @@ func TestMoveDevices(t *testing.T) {
 	}
 	// Forced over another, it may then stay there while others of the same move go on.
 	write(t, s, func(tx *sql.Tx) error { return s.MoveDevices(ctx, tx, []Move{to(b, 2, rack, 10)}, true) })
-	write(t, s, func(tx *sql.Tx) error { return s.MoveDevices(ctx, tx, []Move{to(b, 3, rack, 10), to(a, 2, other, 1)}, false) })
+	write(t, s, func(tx *sql.Tx) error {
+		return s.MoveDevices(ctx, tx, []Move{to(b, 3, rack, 10), to(a, 2, other, 1)}, false)
+	})
 	if where(a) != other*100+1 || where(b) != rack*100+10 {
 		t.Fatalf("%d and %d", where(a), where(b))
 	}
 	// Out of every rack.
-	write(t, s, func(tx *sql.Tx) error { return s.MoveDevices(ctx, tx, []Move{{ID: a, Version: 3, Face: "front", Bays: 1, Bay: 1}}, false) })
+	write(t, s, func(tx *sql.Tx) error {
+		return s.MoveDevices(ctx, tx, []Move{{ID: a, Version: 3, Face: "front", Bays: 1, Bay: 1}}, false)
+	})
 	if where(a) != 0 {
 		t.Fatalf("still at %d", where(a))
 	}
@@ -317,5 +327,34 @@ func TestRackUplinks(t *testing.T) {
 	}
 	if u := v[2]; u.DeviceName != "web-01" || u.PeerName != "spine-02" || u.CableID != nil || u.State != "up" || *u.SpeedMbps != 25000 {
 		t.Errorf("the link only LLDP saw: %+v", u)
+	}
+}
+
+// A model is offered as most of its devices are mounted, whatever the case it was typed in.
+func TestDeviceModels(t *testing.T) {
+	st := open(t)
+	write(t, st, func(tx *sql.Tx) error {
+		for i, m := range []model.DeviceModel{
+			{Manufacturer: "Dell", Model: "R760", HeightU: 2, FullDepth: true, Bays: 1},
+			{Manufacturer: "Dell", Model: "R760", HeightU: 2, FullDepth: true, Bays: 1},
+			{Manufacturer: "dell", Model: "r760", HeightU: 1, Bays: 2},
+			{Model: "N4", HeightU: 2, FullDepth: true, Bays: 4},
+			{HeightU: 1, FullDepth: true, Bays: 1},
+		} {
+			in := device(fmt.Sprintf("m%d", i))
+			in.RecordedManufacturer, in.RecordedModel, in.HeightU, in.FullDepth, in.Bays = m.Manufacturer, m.Model, m.HeightU, m.FullDepth, m.Bays
+			if _, err := st.CreateDevice(t.Context(), tx, &in, false); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	got, err := st.DeviceModels(t.Context(), st.Read())
+	want := []model.DeviceModel{
+		{Manufacturer: "Dell", Model: "R760", Kind: "server", HeightU: 2, FullDepth: true, Bays: 1, Devices: 3},
+		{Model: "N4", Kind: "server", HeightU: 2, FullDepth: true, Bays: 4, Devices: 1},
+	}
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("%v %v", got, err)
 	}
 }

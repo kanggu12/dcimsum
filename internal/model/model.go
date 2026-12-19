@@ -712,3 +712,15 @@ type ObservedNeighbor struct {
 	MgmtAddress string `db:"mgmt_address" json:"mgmt_address"`
 	Source      string `db:"source" json:"source"`
 }
+
+// DeviceModel is a model that devices here are recorded with, and how the most of them are
+// mounted, so that another one can start from that.
+type DeviceModel struct {
+	Manufacturer string `json:"manufacturer"`
+	Model        string `json:"model"`
+	Kind         string `json:"kind"`
+	HeightU      int64  `json:"height_u"`
+	FullDepth    bool   `json:"full_depth"`
+	Bays         int64  `json:"bays"`
+	Devices      int64  `json:"devices" doc:"How many devices are of this model."`
+}

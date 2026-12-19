@@ -549,3 +549,41 @@ func btoi(b bool) int64 {
 	}
 	return 0
 }
+
+// maxModels is the most models listed: a form offers them, and nobody reads past that.
+const maxModels = 1000
+
+// DeviceModels lists the models devices are recorded with, the most used first, each as the most
+// of its devices are mounted. A model written in two cases (PowerEdge, POWEREDGE) is one, in the
+// way most devices have it.
+func (s *Store) DeviceModels(ctx context.Context, q querier) ([]model.DeviceModel, error) {
+	rows, err := q.QueryContext(ctx, `SELECT recorded_manufacturer, recorded_model, kind, height_u, full_depth, bays, count(*) AS n
+		FROM devices WHERE recorded_model <> '' GROUP BY 1, 2, 3, 4, 5, 6 ORDER BY n DESC, 2, 1, 3, 4, 5, 6`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []model.DeviceModel
+	at := map[string]int{}
+	for rows.Next() {
+		var m model.DeviceModel
+		if err := rows.Scan(&m.Manufacturer, &m.Model, &m.Kind, &m.HeightU, &m.FullDepth, &m.Bays, &m.Devices); err != nil {
+			return nil, err
+		}
+		key := strings.ToLower(m.Manufacturer + "\x00" + m.Model)
+		// The first of a model is how the most of them are; the others only count.
+		if i, ok := at[key]; ok {
+			out[i].Devices += m.Devices
+			continue
+		}
+		if len(out) < maxModels {
+			at[key] = len(out)
+			out = append(out, m)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Devices > out[j].Devices })
+	return out, nil
+}

@@ -490,7 +490,7 @@ func addCmd(args []string, stdout, stderr io.Writer) error {
 	rack := fs.String("rack", "", "the rack they go in; in no rack when not given")
 	room := fs.String("room", "", "the rack's room, when racks of two rooms have the name")
 	unit := fs.Int64("u", 0, "the lowest unit the first one takes")
-	height := fs.Int64("height", 1, "how many units high each is")
+	height := fs.Int64("height", 1, "how many units high each is; as others of the --model are when not given")
 	step := fs.Int64("step", 0, "how many units on the next one goes; their height when not given")
 	bays := fs.Int64("bays", 1, "how many stand side by side in the same units, as the nodes of a chassis")
 	face := fs.String("face", "front", "front or rear")
@@ -517,6 +517,32 @@ func addCmd(args []string, stdout, stderr io.Writer) error {
 	c, err := loadClient()
 	if err != nil {
 		return err
+	}
+	// What is not given of how they are mounted is as it is for the devices of that model there are.
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	if *model != "" {
+		like, err := c.modelNamed(*maker, *model)
+		if err != nil {
+			return err
+		}
+		if like != nil {
+			if !given["height"] {
+				*height = like.HeightU
+			}
+			if !given["half-depth"] {
+				*half = !like.FullDepth
+			}
+			if !given["bays"] {
+				*bays = like.Bays
+			}
+			if !given["kind"] {
+				*kind = like.Kind
+			}
+			if !given["manufacturer"] {
+				*maker = like.Manufacturer
+			}
+		}
 	}
 	in := map[string]any{"kind": *kind, "status": *status, "height_u": *height, "face": *face, "full_depth": !*half, "bays": *bays,
 		"recorded_manufacturer": *maker, "recorded_model": *model}
@@ -574,6 +600,32 @@ func (c *apiClient) roleNamed(name string) (int64, error) {
 		}
 	}
 	return 0, fmt.Errorf("there is no role %q", name)
+}
+
+// deviceModel is how the devices of a model are mounted.
+type deviceModel struct {
+	Manufacturer string `json:"manufacturer"`
+	Model        string `json:"model"`
+	Kind         string `json:"kind"`
+	HeightU      int64  `json:"height_u"`
+	FullDepth    bool   `json:"full_depth"`
+	Bays         int64  `json:"bays"`
+}
+
+// modelNamed is how the devices of a model are mounted, or nil when there is none of it yet.
+func (c *apiClient) modelNamed(maker, name string) (*deviceModel, error) {
+	var page struct {
+		Items []deviceModel `json:"items"`
+	}
+	if _, err := c.do(http.MethodGet, "/device-models", nil, &page); err != nil {
+		return nil, err
+	}
+	for i, m := range page.Items {
+		if strings.EqualFold(m.Model, strings.TrimSpace(name)) && (maker == "" || strings.EqualFold(m.Manufacturer, strings.TrimSpace(maker))) {
+			return &page.Items[i], nil
+		}
+	}
+	return nil, nil
 }
 
 // wordsFlag is a flag that may be given more than once.

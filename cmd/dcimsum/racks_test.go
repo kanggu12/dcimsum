@@ -58,6 +58,13 @@ func TestRackCommands(t *testing.T) {
 		t.Errorf("%s", out)
 	}
 	refused("another device takes these units", "add", "ny01", "--count", "2", "--rack", "A06", "--u", "21")
+	// Of a model there is, as that one is mounted: four nodes side by side in two units.
+	ok("add", "nz1", "--rack", "B03", "--u", "30", "--model", "ex-2200n4", "--count", "2")
+	if out := ok("rack", "B03"); !strings.Contains(out, "30-31") || !strings.Contains(out, "2/4") {
+		t.Errorf("%s", out)
+	}
+	ok("set", "nz1", "nz2", "--tag", "gone")
+	ok("move", "nz1", "nz2", "--out")
 	// Moved together, refused over another, and over it when forced; then out of the rack.
 	ok("move", "nx01", "nx02", "--rack", "A01", "--u", "30", "--bay", "1/2")
 	if out := ok("rack", "A01"); !strings.Contains(out, "30-31") || !strings.Contains(out, "2/2") {
