@@ -12,6 +12,7 @@ import { Header, can } from "./components/Header";
 import { useToast } from "./components/Layer";
 import { JobWatch } from "./components/Watch";
 import { SearchPalette } from "./components/Search";
+import { Shortcuts } from "./components/Shortcuts";
 import { I18nProvider, browserLocale, useT, type Locale } from "./i18n";
 import { keyOf } from "./lib/keys";
 import { useLive } from "./lib/live";
@@ -133,11 +134,13 @@ function Shell({ me }: { me: S["Me"] }) {
   const { t } = useT();
   const [online, setOnline] = useState(true);
   const [search, setSearch] = useState(false);
+  const [keys, setKeys] = useState(false);
   const nav = useNavigate();
   // A page comes in softly when the menu takes you to another one (not when its own tabs or
   // rows change the address).
   const { pathname } = useLocation();
   const section = pathname.split("/")[1] ?? "";
+  const onPlan = section === "plan";
   const onConnection = useCallback(
     (up: boolean) =>
       setOnline((was) => {
@@ -153,7 +156,8 @@ function Shell({ me }: { me: S["Me"] }) {
     return () => window.clearTimeout(id);
   }, []);
 
-  // "/" opens the device search from anywhere but a field.
+  // "/" opens the device search from anywhere but a field, and "?" the list of shortcuts. The plan
+  // answers "?" itself, with the keys of the tool in hand; over an open sheet or dialog it waits.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
@@ -163,10 +167,11 @@ function Shell({ me }: { me: S["Me"] }) {
         e.preventDefault();
         setSearch(true);
       }
+      if (k === "?" && !e.metaKey && !e.ctrlKey && !e.altKey && !onPlan && !document.querySelector("[aria-modal=true]")) setKeys(true);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [onPlan]);
 
   return (
     <JobWatch>
@@ -174,7 +179,7 @@ function Shell({ me }: { me: S["Me"] }) {
           or the back button takes it away (components/Leave.tsx). */}
       <LeaveBlocker />
       <Desk />
-      <Header me={me} online={online} onSearch={() => setSearch(true)} />
+      <Header me={me} online={online} onSearch={() => setSearch(true)} onKeys={() => setKeys(true)} />
       <main className="mx-auto max-w-[1680px] px-4 pb-16 lg:px-6">
         <div key={section} className="page-in">
           <Broken at={pathname}>
@@ -204,6 +209,7 @@ function Shell({ me }: { me: S["Me"] }) {
           </Broken>
         </div>
       </main>
+      {keys && <Shortcuts me={me} onClose={() => setKeys(false)} />}
       {search && <SearchPalette onClose={() => setSearch(false)} onPick={(id) => (setSearch(false), nav(`/devices/${id}`))} />}
     </JobWatch>
   );

@@ -24,6 +24,31 @@ export default async function (t) {
     await t.check("search: Enter right after typing opens what the whole text finds", id === w2.id, `opened ${id}, web-02 is ${w2.id}`);
   });
 
+  await t.step("shortcuts", async () => {
+    const list = page.getByRole("alertdialog", { name: "Shortcuts" });
+    await page.goto(t.base + "/devices");
+    await page.locator("main table tbody tr").first().waitFor();
+    await page.keyboard.press("?");
+    await list.waitFor();
+    // Over the list itself the key does nothing more, and Escape closes the one there is.
+    await page.keyboard.press("?");
+    const one = await list.count();
+    await page.keyboard.press("Escape");
+    await list.waitFor({ state: "detached" });
+    // In a field it is a letter.
+    await page.locator("main input").first().click();
+    await page.keyboard.type("?");
+    await sleep(200);
+    const typed = (await page.locator("main input").first().inputValue()) === "?" && (await list.count()) === 0;
+    await page.locator("main input").first().fill("");
+    await page.getByRole("button", { name: "Your account" }).click();
+    await page.getByRole("button", { name: "Shortcuts" }).click();
+    await list.waitFor();
+    await page.keyboard.press("Escape");
+    await list.waitFor({ state: "detached" });
+    await t.check("shortcuts: ? and the account menu open the list, a field keeps the letter", one === 1 && typed, `${one} ${typed}`);
+  });
+
   await t.step("device picker", async () => {
     await page.goto(t.base + "/cables");
     await page.getByRole("button", { name: "Add cable" }).first().click();
