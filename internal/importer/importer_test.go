@@ -68,7 +68,7 @@ func run(t *testing.T, s *store.Store, d *Document, opts Options) *Result {
 
 func export(t *testing.T, s *store.Store) *Document {
 	t.Helper()
-	d, err := Export(context.Background(), s, s.Read(), time.Unix(0, 0))
+	d, err := Export(context.Background(), s, s.Read(), time.Unix(0, 0), ExportOptions{Pictures: true})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/picture"
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
@@ -358,8 +359,56 @@ func (a *applier) rooms(d *Document) error {
 		if !sized && did == created {
 			a.madeRooms[id] = true
 		}
+		if id != 0 && r.Picture != nil {
+			if err := a.picture(id, key, r.Picture); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
+}
+
+// laid is a picture as put compares it and the audit log keeps it: where it lies, and its file by
+// what it is known by.
+type laid struct {
+	model.RoomPictureInput
+	Hash string `json:"hash"`
+}
+
+// picture puts the file's picture under a room's plan.
+func (a *applier) picture(roomID int64, key string, p *Picture) error {
+	room, err := a.st.GetRoom(a.ctx, a.tx, roomID)
+	if err != nil {
+		return err
+	}
+	info, err := picture.Read(p.File)
+	if err != nil {
+		a.problem("room_picture", key, "file", "invalid", err.Error())
+		return nil
+	}
+	in := laid{store.FitPicture(room, info.W, info.H), store.PictureHash(p.File)}
+	for to, v := range map[*int64]*int64{&in.XMM: p.XMM, &in.YMM: p.YMM, &in.WidthMM: p.WidthMM, &in.Opacity: p.Opacity} {
+		if v != nil {
+			*to = *v
+		}
+	}
+	_, _, err = a.put("room_picture", key,
+		func() (int64, error) {
+			if room.Picture == nil {
+				return 0, store.ErrNotFound
+			}
+			return roomID, nil
+		},
+		func() (int64, error) {
+			return roomID, a.st.CreateRoomPicture(a.ctx, a.tx, roomID, p.File, &in.RoomPictureInput)
+		},
+		func(int64) (int64, any, error) {
+			return room.Picture.Version, laid{room.Picture.RoomPictureInput, room.Picture.Hash}, nil
+		},
+		func(id, version int64) error {
+			return a.st.UpdateRoomPicture(a.ctx, a.tx, id, version, p.File, &in.RoomPictureInput)
+		}, in)
+	return err
 }
 
 // roomID finds a room, or makes it when missing names may be made. An empty name stands for the

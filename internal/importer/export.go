@@ -9,10 +9,16 @@ import (
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
+// ExportOptions say what of the inventory goes into a file.
+type ExportOptions struct {
+	// Pictures puts the background pictures of the plans into it: they are most of its size.
+	Pictures bool
+}
+
 // Export reads the whole inventory into a Document. Everything is in a stable order (by name,
 // then by place), so that two exports of the same data are the same file and a diff of two
 // exports shows only what changed.
-func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time) (*Document, error) {
+func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time, o ExportOptions) (*Document, error) {
 	d := &Document{Format: Format, Version: Version, ExportedAt: now.UTC().Format(time.RFC3339)}
 
 	sites, err := st.ListSites(ctx, q)
@@ -34,7 +40,15 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	roomOf := map[int64]place{}
 	for _, r := range rooms {
 		roomOf[r.ID] = place{siteName[r.SiteID], r.Name}
-		d.Rooms = append(d.Rooms, Room{Site: siteName[r.SiteID], Name: r.Name, WidthMM: r.WidthMM, DepthMM: r.DepthMM, TileMM: r.TileMM, Description: r.Description})
+		room := Room{Site: siteName[r.SiteID], Name: r.Name, WidthMM: r.WidthMM, DepthMM: r.DepthMM, TileMM: r.TileMM, Description: r.Description}
+		if p := r.Picture; p != nil && o.Pictures {
+			file, _, err := st.RoomPictureFile(ctx, q, r.ID)
+			if err != nil {
+				return nil, err
+			}
+			room.Picture = &Picture{File: file, XMM: &p.XMM, YMM: &p.YMM, WidthMM: &p.WidthMM, Opacity: &p.Opacity}
+		}
+		d.Rooms = append(d.Rooms, room)
 	}
 
 	objects, err := st.ListRoomObjects(ctx, q, 0)

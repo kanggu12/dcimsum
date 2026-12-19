@@ -57,6 +57,17 @@ type Room struct {
 	DepthMM     int64  `json:"depth_mm,omitempty"`
 	TileMM      int64  `json:"tile_mm,omitempty" doc:"Left out, a room there already keeps its tiles, and a new one gets 600 mm."`
 	Description string `json:"description,omitempty"`
+	// Picture is the background picture of its plan.
+	Picture *Picture `json:"picture,omitempty"`
+}
+
+// Picture is the picture under a room's plan, with the file itself.
+type Picture struct {
+	File    []byte `json:"file" doc:"PNG, JPEG or WebP, in base64."`
+	XMM     *int64 `json:"x_mm,omitempty" doc:"Where it lies and how wide it is on the floor. Left out, it is put in the middle of the room, as large as it goes in whole."`
+	YMM     *int64 `json:"y_mm,omitempty"`
+	WidthMM *int64 `json:"width_mm,omitempty"`
+	Opacity *int64 `json:"opacity,omitempty" doc:"In percent; 50 when left out."`
 }
 
 // RoomObject is something on a floor that is not a rack.

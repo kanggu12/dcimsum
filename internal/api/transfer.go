@@ -87,9 +87,12 @@ func (s *Server) registerTransfer(api huma.API) {
 		ContentDisposition string `header:"Content-Disposition"`
 		Body               *importer.Document
 	}
+	type ExportInput struct {
+		Pictures bool `query:"pictures" default:"true" doc:"Whether the pictures under the plans go into the file. They are most of its size; a file larger than 64 MiB is not taken in again."`
+	}
 	huma.Register(api, op("exportInventory", http.MethodGet, "/export", operator,
 		"Write the whole inventory as a dcimsum file, by name, without secrets", "Transfer"),
-		func(ctx context.Context, _ *struct{}) (*ExportOutput, error) {
+		func(ctx context.Context, in *ExportInput) (*ExportOutput, error) {
 			// One read, so that the file is the inventory at one moment: a device saved halfway
 			// through is in it whole or not at all.
 			tx, err := s.store.Read().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
@@ -98,7 +101,7 @@ func (s *Server) registerTransfer(api huma.API) {
 			}
 			defer tx.Rollback()
 			now := time.Now()
-			d, err := importer.Export(ctx, s.store, tx, now)
+			d, err := importer.Export(ctx, s.store, tx, now, importer.ExportOptions{Pictures: in.Pictures})
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}

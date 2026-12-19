@@ -171,6 +171,27 @@ type Room struct {
 	RoomInput
 	SiteName string `db:"-" json:"site_name"`
 	Racks    int64  `db:"-" json:"racks"`
+	// Picture is the background picture of its plan, when it has one.
+	Picture *RoomPicture `db:"-" json:"picture,omitempty" doc:"The picture under the plan; left out for a room without one. The file itself is at /rooms/{id}/picture."`
+}
+
+// RoomPictureInput is where the picture under a plan lies on the floor, and how faint it is.
+type RoomPictureInput struct {
+	XMM     int64 `db:"x_mm" json:"x_mm" minimum:"-1000000" maximum:"2000000" doc:"Its left edge on the floor, in millimetres."`
+	YMM     int64 `db:"y_mm" json:"y_mm" minimum:"-1000000" maximum:"2000000" doc:"Its top edge on the floor, in millimetres."`
+	WidthMM int64 `db:"width_mm" json:"width_mm" minimum:"10" maximum:"2000000" doc:"How wide it is on the floor, in millimetres; its depth follows."`
+	Opacity int64 `db:"opacity" json:"opacity" minimum:"5" maximum:"100" doc:"In percent."`
+}
+
+// RoomPicture is what is stored of the picture under a plan, without the file. Its id is the
+// room's.
+type RoomPicture struct {
+	Meta
+	RoomPictureInput
+	Type string `db:"type" json:"type" enum:"image/png,image/jpeg,image/webp"`
+	WPx  int64  `db:"w_px" json:"w_px"`
+	HPx  int64  `db:"h_px" json:"h_px"`
+	Hash string `db:"hash" json:"hash" doc:"What the file is known by; another file has another."`
 }
 
 // TextSizes is how big the words of a label or of an area are drawn on the plan.

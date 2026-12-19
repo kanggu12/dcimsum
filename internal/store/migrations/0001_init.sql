@@ -121,6 +121,27 @@ CREATE TABLE room_objects (
 ) STRICT;
 CREATE INDEX room_objects_room ON room_objects (room_id);
 
+-- The picture under a room's plan, such as the architect's drawing the plan is traced from: the
+-- file itself, so that a backup has it, and where it lies on the floor. The id is the room's; its
+-- depth on the floor follows from its width.
+CREATE TABLE room_pictures (
+  id         INTEGER PRIMARY KEY REFERENCES rooms (id) ON DELETE CASCADE,
+  type       TEXT    NOT NULL CHECK (type IN ('image/png', 'image/jpeg', 'image/webp')),
+  w_px       INTEGER NOT NULL CHECK (w_px > 0),
+  h_px       INTEGER NOT NULL CHECK (h_px > 0),
+  -- What the file is known by: a page keeps a picture it has seen until this is another.
+  hash       TEXT    NOT NULL,
+  x_mm       INTEGER NOT NULL,
+  y_mm       INTEGER NOT NULL,
+  width_mm   INTEGER NOT NULL CHECK (width_mm > 0),
+  opacity    INTEGER NOT NULL DEFAULT 50 CHECK (opacity BETWEEN 5 AND 100),
+  version    INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  -- Last, so that the rest of a row is read without it.
+  data       BLOB    NOT NULL
+) STRICT;
+
 -- Racks stand on a floor at a place in millimetres, with the front facing the way rotation says
 -- (0 = the front faces down the plan, to larger y).
 CREATE TABLE racks (

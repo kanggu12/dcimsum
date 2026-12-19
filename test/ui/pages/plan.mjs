@@ -129,6 +129,9 @@ export async function run({ page, base, ids, width, ko, shot }) {
   await page.locator(`[data-key="rack:${extra.b01}"]`).click();
   await page.locator("[data-links]").waitFor();
   await shot("plan-cables");
+  // Back to A03, whose name the 3D view keeps on a phone as the one picked.
+  if (!wide) await page.keyboard.press("Escape");
+  await rackA03.click();
   if (wide) {
     // The card of a rack under a resting pointer, and the menu of the right button.
     await page.mouse.move(5, 5);

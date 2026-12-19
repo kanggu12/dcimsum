@@ -70,7 +70,7 @@ func (s *Store) DeleteSite(ctx context.Context, tx *sql.Tx, id, version int64) e
 // roomQuery selects rooms; the names and counts are filled in by fillRooms.
 var roomQuery = selectFrom[model.Room]("rooms")
 
-// fillRooms adds each room's site name and rack count.
+// fillRooms adds each room's site name, rack count and picture.
 func fillRooms(ctx context.Context, q querier, rooms []model.Room) error {
 	sites, err := namesBy(ctx, q, "SELECT id, name FROM sites")
 	if err != nil {
@@ -80,9 +80,20 @@ func fillRooms(ctx context.Context, q querier, rooms []model.Room) error {
 	if err != nil {
 		return err
 	}
+	// Pictures are few and their rows without the files small: all of them are read, as the racks
+	// are counted.
+	pictures, err := queryAll[model.RoomPicture](ctx, q, pictureQuery)
+	if err != nil {
+		return err
+	}
+	of := make(map[int64]*model.RoomPicture, len(pictures))
+	for i := range pictures {
+		of[pictures[i].ID] = &pictures[i]
+	}
 	for i := range rooms {
 		rooms[i].SiteName = sites[rooms[i].SiteID]
 		rooms[i].Racks = counts[rooms[i].ID]
+		rooms[i].Picture = of[rooms[i].ID]
 	}
 	return nil
 }
