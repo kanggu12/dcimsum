@@ -219,8 +219,8 @@ function DeviceView({ me }: { me: S["Me"] }) {
             operator && (
               <>
                 {/* On a phone the reason takes a line of its own over the buttons, so the
-                    buttons stay together on the next; they leave their signs out there, which is
-                    what lets the four of them fit. */}
+                    buttons stay together on the next. There each has its word or its sign, not
+                    both, which is what lets the five of them fit. */}
                 {nowhere && <span className="w-full text-ink-3 sm:w-auto">{t("detail.collect.nowhere")}</span>}
                 {/* A device whose connection waits for an admin is refused by collection until one
                     confirms it, so the button is not offered, as in the panels under it. */}
@@ -238,8 +238,8 @@ function DeviceView({ me }: { me: S["Me"] }) {
                 <button className="btn" onClick={() => setEditing(true)}>
                   {t("action.edit")}
                 </button>
-                <button className="btn btn-quiet btn-danger" onClick={() => setDeleting(true)}>
-                  <Trash2 size={14} className="max-sm:hidden" /> {t("action.delete")}
+                <button className="btn btn-quiet btn-danger max-sm:px-2" onClick={() => setDeleting(true)} aria-label={t("action.delete")} title={t("action.delete")}>
+                  <Trash2 size={14} /> <span className="hidden sm:inline">{t("action.delete")}</span>
                 </button>
               </>
             )

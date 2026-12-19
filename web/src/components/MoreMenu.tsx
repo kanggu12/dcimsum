@@ -50,8 +50,9 @@ export function MoreMenu({ label, actions, icon: Icon = Ellipsis, disabled, titl
               aria-label={label}
               className="panel fixed z-[45] rounded-[var(--r-md)] py-1 [animation:menu-in_220ms_var(--spring)]"
               style={{
-                // From the button's right edge where the list would run out of the window.
-                ...(pos.left + 240 > window.innerWidth - 8 ? { right: Math.max(8, window.innerWidth - pos.left - pos.width) } : { left: pos.left }),
+                // From the button's right edge where the list would run out of the window, but not
+                // so far that it runs out of it on the left.
+                ...(pos.left + 240 > window.innerWidth - 8 ? { right: Math.max(8, Math.min(window.innerWidth - pos.left - pos.width, window.innerWidth - 248)) } : { left: pos.left }),
                 top: pos.up ? undefined : pos.top,
                 bottom: pos.up ? window.innerHeight - pos.top : undefined,
                 minWidth: Math.max(200, pos.width),
