@@ -101,7 +101,8 @@ export function SendSheet({ devices, from, onClose, onDone }: { devices: Device[
   const [out, setOut] = useState(false);
   // Null until the person says otherwise: the first place they fit.
   const [start, setStart] = useState<number | null | undefined>(undefined);
-  const [face, setFace] = useState<Face>(devices[0]!.face);
+  // Null while they face both ways and nobody has said otherwise: each keeps its own.
+  const [face, setFace] = useState<Face | null>(devices.every((d) => d.face === devices[0]!.face) ? devices[0]!.face : null);
   const [force, setForce] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
@@ -111,13 +112,13 @@ export function SendSheet({ devices, from, onClose, onDone }: { devices: Device[
   const stays = useMemo(() => (there.data?.items ?? []).filter((d) => !devices.some((x) => x.id === d.id)), [there.data, devices]);
   // The bay pressed, for one device that takes a part of the width.
   const [bay, setBay] = useState<number | null>(null);
-  const turned = useMemo(() => devices.map((d) => ({ ...d, face, bay: (devices.length === 1 && bay) || d.bay })), [devices, face, bay]);
+  const turned = useMemo(() => devices.map((d) => ({ ...d, face: face ?? d.face, bay: (devices.length === 1 && bay) || d.bay })), [devices, face, bay]);
   const first = useMemo(() => (rack && there.data ? roomFor(rack.height_u, stays, turned, true) : null), [rack, there.data, stays, turned]);
   // In their own rack they start where they are, so that nothing moves until a unit is chosen.
   const own = to === from.id ? Math.min(...devices.map((d) => d.position_u ?? Infinity)) : Infinity;
   const at = start === undefined ? (Number.isFinite(own) ? own : first) : start;
   const placed = useMemo(() => (at ? placeAll(turned, at, true) : []), [turned, at]);
-  const same = !out && to === from.id && placed.every((p) => devices.some((d) => d.id === p.id && d.position_u === p.position_u && d.face === face && d.bay === p.bay));
+  const same = !out && to === from.id && placed.every((p) => devices.some((d) => d.id === p.id && (d.position_u ?? null) === (p.position_u ?? null) && d.face === p.face && d.bay === p.bay));
   const bad = useMemo(() => blockers(stays, placed).map((d) => d.name), [stays, placed]);
   const above = !!rack && reaches(placed, rack.height_u);
   const options: Option<number>[] = [
@@ -130,7 +131,7 @@ export function SendSheet({ devices, from, onClose, onDone }: { devices: Device[
     try {
       const places: Place[] = out
         ? devices.map((d) => ({ id: d.id, rack_id: null, position_u: null, face: d.face, bays: d.bays, bay: d.bay }))
-        : placed.map((d) => ({ id: d.id, rack_id: rack!.id, position_u: d.position_u ?? null, face, bays: d.bays, bay: d.bay }));
+        : placed.map((d) => ({ id: d.id, rack_id: rack!.id, position_u: d.position_u ?? null, face: d.face, bays: d.bays, bay: d.bay }));
       await move(devices, places, { rack: rack && rack.id !== from.id ? rack.name : undefined, force });
       onDone();
       onClose();
@@ -180,7 +181,7 @@ export function SendSheet({ devices, from, onClose, onDone }: { devices: Device[
             {rack && (
               <div className="grid grid-cols-2 gap-4">
                 <StartField value={at} onChange={setStart} max={rack.height_u} />
-                <Field label={t("device.face")}>{() => <Segmented value={face} onChange={setFace} options={faces(t)} />}</Field>
+                <Field label={t("device.face")}>{() => <Segmented<Face | ""> value={face ?? ""} onChange={(v) => v && setFace(v)} options={faces(t)} />}</Field>
               </div>
             )}
             {rack && there.data && <Why names={bad} above={above} none={at == null && start === undefined ? t("rack.place.none", { rack: rack.name }) : undefined} force={force} onForce={setForce} />}
@@ -188,18 +189,19 @@ export function SendSheet({ devices, from, onClose, onDone }: { devices: Device[
           </>
         }
         drawing={
-            rack && there.data ? (
-              <PlaceDrawing
-                rack={rack}
-                inRack={stays}
-                ghosts={placed}
-                face={face}
-                onStart={(s) => {
-                  setStart(s.position_u);
-                  if (s.bays > 1 && s.bays === devices[0]!.bays) setBay(s.bay);
-                }}
-              />
-            ) : null}
+          rack && there.data ? (
+            <PlaceDrawing
+              rack={rack}
+              inRack={stays}
+              ghosts={placed}
+              face={face ?? "front"}
+              onStart={(s) => {
+                setStart(s.position_u);
+                if (s.bays > 1 && s.bays === devices[0]!.bays) setBay(s.bay);
+              }}
+            />
+          ) : null
+        }
       />
     </Sheet>
   );

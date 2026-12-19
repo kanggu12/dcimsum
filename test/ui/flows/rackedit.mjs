@@ -218,6 +218,9 @@ export default async function (t) {
   });
 
   await t.step("picked together", async () => {
+    // One of the two faces the rear: what is sent together keeps the way each faces.
+    const n2 = (await rackOf(moves)).find((d) => d.name === "n2");
+    await api.post("/devices/move", { items: [{ id: n2.id, version: n2.version, rack_id: moves.id, position_u: 8, face: "rear", bays: 4, bay: 2 }] });
     const page = await openRack("admin", moves);
     const list = page.locator('aside[aria-label="In this rack"]');
     await list.getByLabel("Select n1").check();
@@ -241,8 +244,8 @@ export default async function (t) {
       const l = await rackOf(rack);
       return l.length === 2 && l;
     });
-    const at = (there || []).map((d) => `${d.name} U${d.position_u} ${d.bay}/4`).join(", ");
-    await t.check("rack: and go to another rack in the places they had to each other", at === "n1 U1 3/4, n2 U1 2/4", at);
+    const at = (there || []).map((d) => `${d.name} U${d.position_u} ${d.bay}/4 ${d.face}`).join(", ");
+    await t.check("rack: and go to another rack in the places they had to each other", at === "n1 U1 3/4 front, n2 U1 2/4 rear", at);
     await page.getByRole("button", { name: "Undo" }).click();
     await t.check("rack: which Undo takes back", await waitFor(async () => (await rackOf(rack)).length === 0 && (await get(n1)).position_u === 8));
   });
