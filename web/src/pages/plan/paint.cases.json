@@ -14,17 +14,29 @@
   {"id": 7, "status": "active", "used_u": 42, "height_u": 42, "power_budget_w": null}
  ],
  "devices": [
-  {"id": 1, "rack_id": 1, "status": "active", "height_u": 4, "role_id": 1, "drift_count": 0, "observed": {"power_state": "on", "power_watts": 1500.0, "inlet_c": 24.5}},
-  {"id": 2, "rack_id": 1, "status": "failed", "height_u": 2, "role_id": 2, "drift_count": 0, "observed": {"power_state": "on", "power_watts": 800.0, "inlet_c": 33.1}},
-  {"id": 3, "rack_id": 2, "status": "active", "height_u": 8, "role_id": 2, "drift_count": 2, "observed": {"power_state": "on", "power_watts": 10400.0, "inlet_c": 28.0}},
-  {"id": 4, "rack_id": 2, "status": "staged", "height_u": 4, "role_id": 1, "drift_count": 0, "observed": {"power_state": "off", "power_watts": null, "inlet_c": null}},
-  {"id": 5, "rack_id": 5, "status": "active", "height_u": 1, "role_id": null, "drift_count": 0, "observed": {"power_state": "off", "power_watts": null, "inlet_c": 12.0}},
-  {"id": 6, "rack_id": 6, "status": "offline", "height_u": 1, "role_id": null, "drift_count": 1, "observed": {"power_state": "off", "power_watts": 40.0, "inlet_c": null}},
-  {"id": 7, "rack_id": 7, "status": "active", "height_u": 1, "role_id": null, "drift_count": 0, "observed": {"power_state": "", "power_watts": null, "inlet_c": null}},
-  {"id": 8, "rack_id": null, "status": "failed", "height_u": 1, "role_id": null, "drift_count": 0, "observed": {"power_state": "", "power_watts": 99.0, "inlet_c": null}}
+  {"id": 1, "rack_id": 1, "status": "active", "health": "ok", "height_u": 4, "role_id": 1, "drift_count": 0, "observed": {"power_state": "on", "power_watts": 1500.0, "inlet_c": 24.5}},
+  {"id": 2, "rack_id": 1, "status": "failed", "health": "unknown", "height_u": 2, "role_id": 2, "drift_count": 0, "observed": {"power_state": "on", "power_watts": 800.0, "inlet_c": 33.1}},
+  {"id": 3, "rack_id": 2, "status": "active", "health": "warning", "height_u": 8, "role_id": 2, "drift_count": 2, "observed": {"power_state": "on", "power_watts": 10400.0, "inlet_c": 28.0}},
+  {"id": 4, "rack_id": 2, "status": "staged", "health": "unknown", "height_u": 4, "role_id": 1, "drift_count": 0, "observed": {"power_state": "off", "power_watts": null, "inlet_c": null}},
+  {"id": 5, "rack_id": 5, "status": "active", "health": "ok", "height_u": 1, "role_id": null, "drift_count": 0, "observed": {"power_state": "off", "power_watts": null, "inlet_c": 12.0}},
+  {"id": 6, "rack_id": 6, "status": "offline", "health": "unknown", "height_u": 1, "role_id": null, "drift_count": 1, "observed": {"power_state": "off", "power_watts": 40.0, "inlet_c": null}},
+  {"id": 7, "rack_id": 7, "status": "active", "health": "ok", "height_u": 1, "role_id": null, "drift_count": 0, "observed": {"power_state": "", "power_watts": null, "inlet_c": null}},
+  {"id": 8, "rack_id": null, "status": "failed", "health": "critical", "height_u": 1, "role_id": null, "drift_count": 0, "observed": {"power_state": "", "power_watts": 99.0, "inlet_c": null}}
  ],
  "want": {
   "health": {
+   "looks": {
+    "1": {"ring": true, "dashed": false, "key": "critical", "note": "1", "tone": "bad", "gauge": 0, "plain": false},
+    "2": {"ring": true, "dashed": false, "key": "warning", "note": "1", "tone": "warn", "gauge": 0, "plain": false},
+    "3": {"ring": false, "dashed": false, "key": "empty", "note": "", "tone": "", "gauge": 0, "plain": false},
+    "4": {"ring": false, "dashed": true, "key": "planned", "note": "", "tone": "", "gauge": 0, "plain": false},
+    "5": {"ring": true, "dashed": false, "key": "critical", "note": "", "tone": "", "gauge": 0, "plain": false},
+    "6": {"ring": false, "dashed": false, "key": "idle", "note": "", "tone": "", "gauge": 0, "plain": false},
+    "7": {"ring": false, "dashed": false, "key": "ok", "note": "", "tone": "", "gauge": 0, "plain": false}
+   },
+   "legend": [{"key": "critical", "count": 2}, {"key": "warning", "count": 1}, {"key": "ok", "count": 1}, {"key": "idle", "count": 1}, {"key": "planned", "count": 1}, {"key": "empty", "count": 1}]
+  },
+  "status": {
    "looks": {
     "1": {"ring": true, "dashed": false, "key": "failed", "note": "1", "tone": "bad", "gauge": 0, "plain": false},
     "2": {"ring": false, "dashed": false, "key": "staged", "note": "", "tone": "", "gauge": 0, "plain": false},

@@ -523,7 +523,8 @@ export function Elevation({
                           {(wide || !aside) && (
                             <>
                               <PowerDot state={d.observed.power_state} />
-                              <span className={`mono text-right text-[11px] text-ink-3 ${wide ? "w-6" : ""}`}>U{(onMove && moving?.at.get(p.id)?.position_u) || d.position_u}</span>
+                              {/* Side by side the name needs the room, and the units stand on the rail. */}
+                              {p.w > 0.9 && <span className={`mono text-right text-[11px] text-ink-3 ${wide ? "w-6" : ""}`}>U{(onMove && moving?.at.get(p.id)?.position_u) || d.position_u}</span>}
                             </>
                           )}
                         </span>

@@ -24,11 +24,14 @@ import { Level, Status } from "../../components/Bits";
 import { Combo, Field, Segmented, TagInput } from "../../components/Fields";
 import { Elevation } from "../../components/Elevation";
 import { can } from "../../components/Header";
+import { PlaceTrend } from "../../components/PlaceTrend";
 import { useT } from "../../i18n";
 import { isLocked, isNew, keyFor, type Item, type Look, type TextSize } from "../../lib/draft";
 import { alignments, readingOrder, type Align, type Point, type Rotation } from "../../lib/draw";
 import { footprint } from "../../lib/floor";
 import { fitRack } from "../../lib/rackfit";
+import { condition, said, sumUp } from "../../lib/rackview";
+import { inOrder } from "../../lib/text";
 import { Facing, NumField, WordField } from "./Choice";
 import { statuses } from "./forms";
 import { nameOf } from "./Drawing";
@@ -569,6 +572,34 @@ function LinkedRacks({ links, room, onPick }: { links: Links; room: number; onPi
   );
 }
 
+// Unwell names the devices of a rack that something is wrong with, the worst first, and what it
+// is: the light of a rack says that there is one, and here is which.
+function Unwell({ devices }: { devices: S["Device"][] }) {
+  const { t } = useT();
+  const ill = devices
+    .map((d) => ({ d, c: condition(d) }))
+    .filter((x) => x.c.trouble)
+    .sort((a, b) => Number(b.c.trouble === "critical") - Number(a.c.trouble === "critical") || inOrder(a.d.name, b.d.name));
+  if (!ill.length) return null;
+  return (
+    <section className="mt-5">
+      <h3 className="mb-1.5 font-normal text-ink-3">{t("plan.rack.unwell")}</h3>
+      <ul className="flex flex-col gap-1.5">
+        {ill.slice(0, 6).map(({ d, c }) => (
+          <li key={d.id} className="flex min-w-0 items-baseline gap-2">
+            <span className={`dot ${c.light} flex-none`} role="img" aria-label={t(c.word)} title={t(c.word)} />
+            <Link to={`/devices/${d.id}`} className="max-w-[55%] flex-none truncate hover:underline">
+              {d.name}
+            </Link>
+            <span className="min-w-0 truncate text-ink-2">{said("issues", d, sumUp([]), t).text || t(c.word)}</span>
+          </li>
+        ))}
+        {ill.length > 6 && <li className="text-ink-2">{t("plan.picked.more", { n: ill.length - 6 })}</li>}
+      </ul>
+    </section>
+  );
+}
+
 // RackBody is a rack at a glance: its state, its numbers, its two faces small, and the way to
 // its own page.
 function RackBody({
@@ -603,7 +634,8 @@ function RackBody({
     [t("plan.rack.row"), rack.row_label && !editing ? <span className="mono">{rack.row_label}</span> : null],
     [t("plan.size"), editing ? null : <span>{t("plan.rack.size", { w: rack.width_mm, d: rack.depth_mm, u: rack.height_u })}</span>],
     [t("plan.rack.devices"), <span>{rack.devices}</span>],
-    [t("plan.rack.failed"), stats && stats.failed > 0 ? <span className="text-bad">{stats.failed}</span> : null],
+    [t("plan.rack.critical"), stats && stats.critical > 0 ? <span className="text-bad">{stats.critical}</span> : null],
+    [t("plan.rack.warning"), stats && stats.warning > 0 ? <span className="text-warn">{stats.warning}</span> : null],
     [t("plan.rack.drift"), stats && stats.drift > 0 ? <span className="tag tag-warn">{stats.drift}</span> : null],
     [
       t("plan.rack.power"),
@@ -643,7 +675,14 @@ function RackBody({
             </div>
           ))}
       </dl>
+      {!editing && <Unwell devices={mine} />}
       {links && <LinkedRacks links={links} room={rack.room_id} onPick={onPick} />}
+      {/* How its power and its air went, while the plan is looked at and not drawn. */}
+      {!editing && (
+        <div className="mt-5 empty:hidden">
+          <PlaceTrend place={{ rack: rack.id }} hours={24} stacked />
+        </div>
+      )}
       <div className="mt-5 grid grid-cols-2 gap-3">
         {(["front", "rear"] as const).map((face) => (
           <div key={face}>

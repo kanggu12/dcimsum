@@ -90,7 +90,8 @@ export function About({ item, stats }: { item: Item; stats?: RackStats }) {
         [t("plan.rack.devices"), r.devices],
         // What the rack is painted by, where a device in it is worse off than the rack is said to be.
         [t("plan.rack.worst"), rackState(r.status, stats?.worst) !== (r.status ?? "active") ? <Status status={rackState(r.status, stats?.worst)} /> : null],
-        [t("plan.rack.failed"), stats?.failed ? <span className="text-bad">{stats.failed}</span> : null],
+        [t("plan.rack.critical"), stats?.critical ? <span className="text-bad">{stats.critical}</span> : null],
+        [t("plan.rack.warning"), stats?.warning ? <span className="text-warn">{stats.warning}</span> : null],
         [t("plan.rack.drift"), stats?.drift ? <span className="text-warn">{stats.drift}</span> : null],
         [
           t("plan.rack.power"),

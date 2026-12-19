@@ -19,7 +19,7 @@ func TestIssuesAndMetrics(t *testing.T) {
 	}
 
 	out, errs, code := cli(t, "", "issues", "--level", "critical")
-	if code != 0 || !strings.Contains(out, "cn026") || !strings.Contains(out, "PSU2") || strings.Contains(out, "warning") {
+	if code != 0 || !strings.Contains(out, "cn017") || !strings.Contains(out, "PSU2") || strings.Contains(out, "warning") {
 		t.Fatalf("%d %s %s", code, out, errs)
 	}
 	// One said to be known goes from the list of those nobody has seen, and comes back.

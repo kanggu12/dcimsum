@@ -2,25 +2,23 @@
 // a plate, the value each view puts on the plates, and the sums over the rack.
 import type { S } from "../api/client";
 import { HOT, WARM } from "../pages/plan/paint";
+import { faultName } from "./health";
 
 type Device = S["Device"];
 
-// failing is whether the newest collection of a device failed, over SSH or the BMC. One that waits
-// for an admin to confirm the connection did not fail: nothing was tried (the server's rule, in
-// store.failingSQL).
-export function failing(d: Device): boolean {
-  const o = d.observed;
-  return (o.last_ssh === "failed" && o.last_ssh_error !== "reach_unconfirmed") || (o.last_bmc === "failed" && o.last_bmc_error !== "reach_unconfirmed");
-}
-
 // Condition is how a device is doing: the light on its plate and in the list beside, the words for
-// the light, and whether it counts as trouble in the rack's head.
-export type Condition = { light: string; word: string; trouble: boolean };
+// the light, and what it counts as in the rack's head.
+export type Condition = { light: string; word: string; trouble?: "critical" | "warning" };
 
 // condition is the one place that decides it. Everything on a rack's page that shows how a device
 // is doing asks here: the light of a plate (Elevation), the rows of the list, the rack's head.
+// What is wrong with it leads. Then comes a status that says it is not in service, where nothing
+// being known of its health is no news; a device in service shows its health.
 export function condition(d: Device): Condition {
-  return { light: `led-${d.status}`, word: `status.${d.status}`, trouble: d.status === "failed" };
+  if (d.health === "critical" || d.health === "warning") return { light: `hp-${d.health}`, word: `health.${d.health}`, trouble: d.health };
+  if (d.status === "failed") return { light: "led-failed", word: "status.failed", trouble: "critical" };
+  if (d.status !== "active") return { light: `led-${d.status}`, word: `status.${d.status}` };
+  return { light: `hp-${d.health}`, word: `health.${d.health}` };
 }
 
 // RackSum is what the devices of a rack say together.
@@ -31,16 +29,17 @@ export type RackSum = {
   // The warmest air taken in.
   inlet: number | null;
   drift: number;
-  failing: number;
-  trouble: number;
+  critical: number;
+  warning: number;
   // The most one device draws, which the bars of the power view are measured by.
   most: number;
 };
 
 export function sumUp(devices: Device[]): RackSum {
-  const s: RackSum = { watts: null, read: 0, inlet: null, drift: 0, failing: 0, trouble: 0, most: 0 };
+  const s: RackSum = { watts: null, read: 0, inlet: null, drift: 0, critical: 0, warning: 0, most: 0 };
   for (const d of devices) {
-    const { power_watts: w, inlet_c: c } = d.observed;
+    // What a BMC said before it stopped answering is not what is now.
+    const { power_watts: w, inlet_c: c } = d.observed.power_stale ? { power_watts: null, inlet_c: null } : d.observed;
     if (w != null) {
       s.watts = (s.watts ?? 0) + w;
       s.read++;
@@ -48,14 +47,14 @@ export function sumUp(devices: Device[]): RackSum {
     }
     if (c != null) s.inlet = Math.max(s.inlet ?? -Infinity, c);
     if (d.drift_count > 0) s.drift++;
-    if (failing(d)) s.failing++;
-    if (condition(d).trouble) s.trouble++;
+    const trouble = condition(d).trouble;
+    if (trouble) s[trouble]++;
   }
   return s;
 }
 
 // The views of a rack: what its plates say beside their names.
-export const views = ["model", "power", "temp", "role", "drift"] as const;
+export const views = ["model", "issues", "load", "power", "temp", "role", "drift"] as const;
 export type View = (typeof views)[number];
 
 // heat is the tone of an inlet temperature, by the limits the plan paints racks with.
@@ -74,11 +73,25 @@ export function said(view: View, d: Device, sum: RackSum, t: (key: string, vars?
   switch (view) {
     case "model":
       return { text: o.model || d.recorded_model || "" };
+    case "issues": {
+      // Those someone has said they know of are left out, as in the light.
+      const open = d.issues.filter((i) => !i.acked);
+      const worst = open.find((i) => i.level === "critical") ?? open[0];
+      if (!worst) return { text: "" };
+      return { text: open.length > 1 ? t("rack.view.issue_more", { what: faultName(t, worst.code), n: open.length - 1 }) : faultName(t, worst.code), tone: worst.level === "critical" ? "bad" : "warn" };
+    }
+    case "load": {
+      // A machine with GPUs is as busy as they are; its processors mostly feed them.
+      const gpu = o.gpu_busy != null;
+      const busy = gpu ? o.gpu_busy : o.cpu_busy;
+      return busy != null ? { text: `${gpu ? "GPU" : "CPU"} ${Math.round(busy)}%`, measure: true, share: busy / 100 } : { text: "" };
+    }
     case "power":
+      if (o.power_stale) return { text: "", measure: true };
       if (o.power_watts != null) return { text: wattsOf(o.power_watts), measure: true, share: sum.most > 0 ? o.power_watts / sum.most : 0 };
       return { text: o.power_state === "off" ? t("power.off") : "", measure: true };
     case "temp":
-      return o.inlet_c != null ? { text: `${Math.round(o.inlet_c)} °C`, measure: true, tone: heat(o.inlet_c) } : { text: "" };
+      return o.inlet_c != null && !o.power_stale ? { text: `${Math.round(o.inlet_c)} °C`, measure: true, tone: heat(o.inlet_c) } : { text: "" };
     case "role":
       return { text: d.role_name ?? "" };
     case "drift":

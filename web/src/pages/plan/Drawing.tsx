@@ -46,6 +46,9 @@ function every(tilePx: number, min: number): number {
 // HALO is a rack name's edge of graphite, drawn under the letters.
 const HALO = { paintOrder: "stroke", stroke: "var(--panel)", strokeWidth: 3, strokeLinejoin: "round" } as const;
 
+// lined is the kinds of things with lines or holes all over them, which a name would lie on.
+const lined = new Set(["cooling", "tray", "panel", "ramp", "tile"]);
+
 // How big words written on the floor are, and the name in the corner of an area, in pixels of the
 // screen: the same at every zoom, as all the plan's words are.
 export const wordPx: Record<TextSize, number> = { small: 11, normal: 13, large: 18, huge: 26 };
@@ -475,16 +478,22 @@ const Sheet = memo(function Sheet({
     const cx = bx + bw / 2 + (bw >= bh ? off : 0);
     const cy = by + bh / 2 + (bw >= bh ? 0 : off);
     return (
-      <text
-        key={`n${i.key}`}
-        x={cx}
-        y={cy + Math.round(px * 0.34)}
-        textAnchor="middle"
-        transform={upright ? `rotate(-90 ${cx} ${cy})` : undefined}
-        style={{ fill: o.kind === "wall" || o.kind === "column" ? "var(--panel)" : "var(--ink-2)", fontSize: px, fontWeight: big ? 600 : 400, ...(["tray", "panel", "ramp", "tile"].includes(o.kind) ? HALO : {}) }}
-      >
-        {text}
-      </text>
+      <g key={`n${i.key}`} transform={upright ? `rotate(-90 ${cx} ${cy})` : undefined}>
+        {/* Over louvres, rungs or holes the name lies on a plate of the thing's own ground: an edge
+            round the letters left the lines in sight between them, striking the name through. */}
+        {lined.has(o.kind) && (
+          <rect
+            x={cx - long / 2 - 4}
+            y={cy - px * 0.72}
+            width={long + 8}
+            height={px * 1.44}
+            style={{ fill: o.kind === "tray" ? "color-mix(in oklab, var(--ink-3) 10%, var(--panel))" : "var(--block)" }}
+          />
+        )}
+        <text x={cx} y={cy + Math.round(px * 0.34)} textAnchor="middle" style={{ fill: o.kind === "wall" || o.kind === "column" ? "var(--panel)" : "var(--ink-2)", fontSize: px, fontWeight: big ? 600 : 400 }}>
+          {text}
+        </text>
+      </g>
     );
   }
 });

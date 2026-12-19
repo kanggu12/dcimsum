@@ -231,6 +231,10 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 	if err != nil {
 		return err
 	}
+	ill, err := worstHealth(ctx, q, only, args...)
+	if err != nil {
+		return err
+	}
 	// Units in use: a full-depth device takes its units on both faces, a half-depth one on one
 	// face; a unit counts as used when either face has something in it.
 	used := map[int64]int64{}
@@ -260,6 +264,7 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 		racks[i].Devices = counts[racks[i].ID]
 		racks[i].UsedU = used[racks[i].ID]
 		racks[i].WorstStatus = worst[racks[i].ID]
+		racks[i].WorstHealth = ill[racks[i].ID]
 	}
 	return nil
 }
@@ -280,6 +285,28 @@ func worstStatuses(ctx context.Context, q querier, only string, args ...any) (ma
 		}
 		if was, ok := out[rack]; !ok || slices.Index(model.WorstFirst, status) < slices.Index(model.WorstFirst, was) {
 			out[rack] = status
+		}
+	}
+	return out, closeRows(rows)
+}
+
+// worstHealth is the worst level of the open issues of the devices of each rack that has any.
+func worstHealth(ctx context.Context, q querier, only string, args ...any) (map[int64]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT d.rack_id, i.level FROM issues i JOIN (SELECT id, rack_id FROM devices WHERE rack_id IS NOT NULL`+only+`) d ON d.id = i.device_id
+		WHERE i.closed_at IS NULL AND i.acked_at IS NULL AND i.level IN ('critical', 'warning')`, args...)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]string{}
+	for rows.Next() {
+		var rack int64
+		var level string
+		if err := rows.Scan(&rack, &level); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if out[rack] != "critical" {
+			out[rack] = level
 		}
 	}
 	return out, closeRows(rows)

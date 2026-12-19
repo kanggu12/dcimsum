@@ -1,12 +1,12 @@
 // What a rack on the plan is painted by. Each way reads the devices in the rack as the device
-// list has them, so the plan needs no API of its own: status, role, power, inlet temperature,
+// list has them, so the plan needs no API of its own: health, status, role, power, inlet temperature,
 // drift and units used. A rack stays graphite whatever it is painted by, and says it with a light:
 // a strip along its front in the colour at full strength, and its outline too where something is
 // wrong. Mixed into the graphite, the status colours went to mud (red to brick, yellow to olive
 // and brass), and matched nothing else in the app.
 import type { S } from "../../api/client";
 
-export const paints = ["health", "role", "power", "temp", "drift", "fill"] as const;
+export const paints = ["health", "status", "role", "power", "temp", "drift", "fill"] as const;
 export type Paint = (typeof paints)[number];
 
 // The worst status first: a rack shows the worst of its devices.
@@ -31,6 +31,12 @@ export type RackStats = {
   devices: S["Device"][];
   worst: Status | null;
   failed: number;
+  // How many have a critical issue open or are out of order, how many a warning and nothing
+  // worse, and of the rest in service how many are well and how many nothing is known of.
+  critical: number;
+  warning: number;
+  ok: number;
+  unknown: number;
   drift: number;
   on: number;
   off: number;
@@ -40,6 +46,19 @@ export type RackStats = {
   role: number | null;
 };
 
+// rackHealth is how the devices of a rack are doing together: the worst of them. A rack out of
+// order is critical itself; one in which nothing is in service says that and not "unknown", as
+// nobody expects to hear from it.
+export type Health = "critical" | "warning" | "ok" | "unknown" | "idle" | "planned" | "empty";
+export function rackHealth(own: string, s: RackStats | undefined): Health {
+  if (own === "failed" || (s && s.critical > 0)) return "critical";
+  if (!s) return own === "active" ? "empty" : own === "planned" ? "planned" : "idle";
+  if (s.warning > 0) return "warning";
+  if (s.ok > 0) return "ok";
+  if (s.unknown > 0) return "unknown";
+  return s.worst === "planned" ? "planned" : "idle";
+}
+
 export function rackStats(devices: S["Device"][]): Map<number, RackStats> {
   const out = new Map<number, RackStats>();
   const units = new Map<number, Map<number, number>>();
@@ -47,18 +66,22 @@ export function rackStats(devices: S["Device"][]): Map<number, RackStats> {
     if (d.rack_id == null) continue;
     let s = out.get(d.rack_id);
     if (!s) {
-      s = { devices: [], worst: null, failed: 0, drift: 0, on: 0, off: 0, watts: null, inlet: null, role: null };
+      s = { devices: [], worst: null, failed: 0, critical: 0, warning: 0, ok: 0, unknown: 0, drift: 0, on: 0, off: 0, watts: null, inlet: null, role: null };
       out.set(d.rack_id, s);
     }
     s.devices.push(d);
     const st = d.status as Status;
     if (s.worst === null || worstFirst.indexOf(st) < worstFirst.indexOf(s.worst)) s.worst = st;
     if (st === "failed") s.failed++;
+    if (st === "failed" || d.health === "critical") s.critical++;
+    else if (d.health === "warning") s.warning++;
+    else if (st === "active") s[d.health === "ok" ? "ok" : "unknown"]++;
     if (d.drift_count > 0) s.drift++;
     if (d.observed.power_state === "on") s.on++;
     if (d.observed.power_state === "off") s.off++;
-    if (d.observed.power_watts != null) s.watts = (s.watts ?? 0) + d.observed.power_watts;
-    if (d.observed.inlet_c != null) s.inlet = Math.max(s.inlet ?? -Infinity, d.observed.inlet_c);
+    // What a BMC said before it stopped answering is not what is drawn now.
+    if (d.observed.power_watts != null && !d.observed.power_stale) s.watts = (s.watts ?? 0) + d.observed.power_watts;
+    if (d.observed.inlet_c != null && !d.observed.power_stale) s.inlet = Math.max(s.inlet ?? -Infinity, d.observed.inlet_c);
     if (d.role_id != null) {
       const m = units.get(d.rack_id) ?? new Map<number, number>();
       m.set(d.role_id, (m.get(d.role_id) ?? 0) + Math.max(1, d.height_u));
@@ -131,11 +154,16 @@ export const levels = (l: Look) => ({ base: Math.min(l.gauge ?? 0, l.plain ? 1 :
 export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, roles: S["DeviceRole"][], scale: Scale | null = null): Look {
   switch (paint) {
     case "health": {
+      const key = rackHealth(rack.status, s);
+      const n = s ? s.critical + s.warning : 0;
+      return { ...conditionLight[key], dashed: key === "planned", key, note: n > 0 ? String(n) : undefined, noteTone: key === "critical" ? "bad" : "warn" };
+    }
+    case "status": {
       const w = s?.worst ?? null;
       // An empty rack shows its own status: a planned rack is the dashed outline of a plan.
       const st = rackState(rack.status, w);
       return {
-        ...(w === null && rack.status === "active" ? {} : healthLight[st]),
+        ...(w === null && rack.status === "active" ? {} : statusLight[st]),
         dashed: st === "planned",
         // Counted as it is drawn: an empty rack out of order has the red outline of "failed".
         key: w === null && rack.status === "active" ? "empty" : st,
@@ -188,13 +216,24 @@ export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, ro
 
 // The lights of the statuses, trouble outlined. "Some off" is between on and off: a green gone
 // half grey.
-export const healthLight: Record<string, { mark?: string; ring?: boolean }> = {
+export const statusLight: Record<string, { mark?: string; ring?: boolean }> = {
   failed: lit("--bad-dot", true),
   decommissioning: lit("--warn-dot", true),
   offline: lit("--off-dot", true),
   staged: lit("--teal-dot"),
   planned: {},
   active: lit("--ok-dot"),
+};
+// The lights of how the devices in a rack are doing. What nothing is known of has none, and what is
+// not in service the grey of what is off.
+export const conditionLight: Record<Health, { mark?: string; ring?: boolean }> = {
+  critical: lit("--bad-dot", true),
+  warning: lit("--warn-dot", true),
+  ok: lit("--ok-dot"),
+  unknown: {},
+  idle: lit("--off-dot"),
+  planned: {},
+  empty: {},
 };
 const SOME = "color-mix(in oklab, var(--ok-dot) 50%, var(--off-dot))";
 
@@ -220,12 +259,20 @@ export function legend(
   switch (paint) {
     case "health":
       rows = [
-        { key: "failed", label: t("status.failed"), ...healthLight.failed },
-        { key: "decommissioning", label: t("status.decommissioning"), ...healthLight.decommissioning },
-        { key: "offline", label: t("status.offline"), ...healthLight.offline },
-        { key: "staged", label: t("status.staged"), ...healthLight.staged },
+        ...(["critical", "warning", "ok", "unknown"] as const).map((k) => ({ key: k, label: t(`health.${k}`), ...conditionLight[k] })),
+        { key: "idle", label: t("plan.paint.idle"), ...conditionLight.idle },
         { key: "planned", label: t("status.planned"), dashed: true },
-        { key: "active", label: t("status.active"), ...healthLight.active },
+        { key: "empty", label: t("plan.paint.empty") },
+      ];
+      break;
+    case "status":
+      rows = [
+        { key: "failed", label: t("status.failed"), ...statusLight.failed },
+        { key: "decommissioning", label: t("status.decommissioning"), ...statusLight.decommissioning },
+        { key: "offline", label: t("status.offline"), ...statusLight.offline },
+        { key: "staged", label: t("status.staged"), ...statusLight.staged },
+        { key: "planned", label: t("status.planned"), dashed: true },
+        { key: "active", label: t("status.active"), ...statusLight.active },
         { key: "empty", label: t("plan.paint.empty") },
       ];
       break;

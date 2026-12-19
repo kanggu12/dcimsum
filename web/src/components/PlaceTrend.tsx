@@ -52,3 +52,24 @@ export function PlaceTrend({ place, hours, stacked }: { place: { room?: number; 
     </div>
   );
 }
+
+// TrendPanel is the last day of a place in a pane of its own, with the highest power of the day
+// beside its name: what the breakers have to carry. Where nothing is read there is no pane.
+export function TrendPanel({ place, className = "" }: { place: { room?: number; rack?: number }; className?: string }) {
+  const { t, locale } = useT();
+  const g = usePlaceGraph(place, 24).data;
+  if (!g || (lastOf(g.watts) === null && lastOf(g.inlet_c) === null)) return null;
+  const top = Math.max(...g.watts.map((w) => w ?? 0));
+  return (
+    <section className={`panel ${className}`}>
+      <div className="pane-head">
+        <h2>{t("place.title")}</h2>
+        <span className="text-ink-3">{t("place.day")}</span>
+        {top > 0 && <span className="text-ink-3">{t("place.top", { kw: numberText(locale, top / 1000, 1) })}</span>}
+      </div>
+      <div className="px-5 pb-5">
+        <PlaceTrend place={place} hours={24} />
+      </div>
+    </section>
+  );
+}

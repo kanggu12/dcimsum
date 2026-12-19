@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { S } from "../../api/client";
 import cases from "./paint.cases.json";
-import { legend, levels, look, paints, rackState, rackStats, scaleOf } from "./paint";
+import { legend, levels, look, paints, rackHealth, rackState, rackStats, scaleOf } from "./paint";
 
 const rack = (id: number, status: string) => ({ id, status, height_u: 42, used_u: 0 }) as S["Rack"];
 const device = (rack_id: number, status: string) => ({ rack_id, status, drift_count: 0, height_u: 1, observed: {} }) as unknown as S["Device"];
@@ -14,7 +14,21 @@ test("a rack shows the worst of itself and its devices", () => {
   // A plan says how the rack came to be, and the devices that are in it what it is now.
   expect(rackState("planned", "active")).toBe("active");
   expect(rackState("staged", "active")).toBe("active");
-  expect(look("health", rack(1, "failed"), rackStats([device(1, "active")]).get(1), []).key).toBe("failed");
+  expect(look("status", rack(1, "failed"), rackStats([device(1, "active")]).get(1), []).key).toBe("failed");
+});
+
+test("a rack is as well as the worst of its devices in service", () => {
+  const of = (...d: [string, string][]) => rackStats(d.map(([status, health]) => ({ ...device(1, status), health }) as S["Device"])).get(1);
+  expect(rackHealth("active", of(["active", "ok"], ["active", "critical"], ["active", "warning"]))).toBe("critical");
+  expect(rackHealth("active", of(["active", "ok"], ["staged", "warning"]))).toBe("warning");
+  expect(rackHealth("active", of(["active", "ok"], ["active", "unknown"]))).toBe("ok");
+  expect(rackHealth("active", of(["active", "unknown"], ["planned", "unknown"]))).toBe("unknown");
+  // Nobody expects to hear from what is not in service.
+  expect(rackHealth("active", of(["offline", "unknown"]))).toBe("idle");
+  expect(rackHealth("planned", of(["planned", "unknown"]))).toBe("planned");
+  expect(rackHealth("active", of(["failed", "unknown"]))).toBe("critical");
+  expect(rackHealth("failed", undefined)).toBe("critical");
+  expect(rackHealth("active", undefined)).toBe("empty");
 });
 
 test("power stands as high as its share of the budget, or of the most a rack draws", () => {
@@ -39,10 +53,10 @@ test("power stands as high as its share of the budget, or of the most a rack dra
 test("an empty rack is counted in the legend as it is drawn", () => {
   const racks = [rack(1, "active"), rack(2, "failed"), rack(3, "planned"), rack(4, "active")];
   const stats = rackStats([device(4, "active"), device(4, "failed")]);
-  expect(racks.map((r) => look("health", r, stats.get(r.id), []).key)).toEqual(["empty", "failed", "planned", "failed"]);
-  expect(look("health", racks[0]!, undefined, []).ring).toBeUndefined();
-  expect(look("health", racks[1]!, undefined, []).ring).toBe(true);
-  const rows = legend("health", racks, stats, [], (k) => k);
+  expect(racks.map((r) => look("status", r, stats.get(r.id), []).key)).toEqual(["empty", "failed", "planned", "failed"]);
+  expect(look("status", racks[0]!, undefined, []).ring).toBeUndefined();
+  expect(look("status", racks[1]!, undefined, []).ring).toBe(true);
+  const rows = legend("status", racks, stats, [], (k) => k);
   expect(rows.map((r) => [r.key, r.count])).toEqual([
     ["failed", 2],
     ["planned", 1],

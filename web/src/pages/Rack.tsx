@@ -16,6 +16,7 @@ import { can } from "../components/Header";
 import { useToast } from "../components/Layer";
 import { useNavigateHere } from "../components/Leave";
 import { MoreMenu } from "../components/MoreMenu";
+import { TrendPanel } from "../components/PlaceTrend";
 import { QuickLook } from "../components/QuickLook";
 import { SkText, SkeletonElevation, SkeletonRack, SkeletonRackList, useArrive } from "../components/Skeleton";
 import { useWatchJob } from "../components/Watch";
@@ -240,8 +241,16 @@ function RackView({ me }: { me: S["Me"] }) {
             )}
             {sum.inlet != null && <span className={heat(sum.inlet) === "bad" ? "text-bad" : heat(sum.inlet) === "warn" ? "text-warn" : ""}>{t("rack.inlet", { c: Math.round(sum.inlet) })}</span>}
             {/* What needs a look, and only when something does. */}
-            {sum.trouble > 0 && <span className="text-bad">{t("rack.trouble", { n: sum.trouble })}</span>}
-            {sum.failing > 0 && <span className="text-bad">{t("rack.failing", { n: sum.failing })}</span>}
+            {sum.critical > 0 && (
+              <button type="button" className="text-bad hover:underline" onClick={() => setView("issues")}>
+                {t("rack.critical", { n: sum.critical })}
+              </button>
+            )}
+            {sum.warning > 0 && (
+              <button type="button" className="text-warn hover:underline" onClick={() => setView("issues")}>
+                {t("rack.warning", { n: sum.warning })}
+              </button>
+            )}
             {sum.drift > 0 && (
               <button type="button" className="text-warn hover:underline" onClick={() => setView("drift")}>
                 {t("rack.drift", { n: sum.drift })}
@@ -286,10 +295,6 @@ function RackView({ me }: { me: S["Me"] }) {
       {/* What the plates say, and looking for one of them. */}
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          {/* 2 px up: the choices' words stand over their underline. */}
-          <span className="pb-0.5 text-ink-3" aria-hidden="true">
-            {t("rack.view")}
-          </span>
           <Segmented label={t("rack.view")} value={view} onChange={setView} options={views.map((v) => ({ value: v, label: t(`rack.view.${v}`) }))} />
           {/* Plates that say nothing look as if the view did not work, so why is said; not of the
               models, which is how the page opens. */}
@@ -415,6 +420,7 @@ function RackView({ me }: { me: S["Me"] }) {
         </aside>
       </div>
 
+      <TrendPanel place={{ rack: id }} className="mt-8" />
       <Uplinks rack={id} />
       {/* The bar over the foot of the window must not hide the page's last rows. */}
       {(chosen.length > 0 || refused) && <div className="h-28 sm:h-12" aria-hidden="true" />}

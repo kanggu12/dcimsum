@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, Level, PageHead, StatusDot } from "../components/Bits";
+import { HealthDot } from "../components/Health";
 import { DeviceTabs } from "../components/DeviceTabs";
 import { Combo, useDebounced } from "../components/Fields";
 import { useNavigateHere } from "../components/Leave";
@@ -28,7 +29,8 @@ const by = {
   power: (r: RackRow) => r.stats?.power_w ?? undefined,
   inlet: (r: RackRow) => r.stats?.inlet_max_c ?? undefined,
   drift: (r: RackRow) => r.stats?.drift ?? 0,
-  failing: (r: RackRow) => r.stats?.failing ?? 0,
+  // One critical device comes before any number of those with a warning.
+  issues: (r: RackRow) => (r.stats?.critical ?? 0) * 1e6 + (r.stats?.warning ?? 0),
 } as const;
 type Col = keyof typeof by;
 
@@ -102,7 +104,8 @@ export default function Racks() {
   const watts = rows.reduce((n, r) => n + (r.stats?.power_w ?? 0), 0);
   const held = rows.reduce((n, r) => n + r.devices, 0);
   const drifted = rows.reduce((n, r) => n + (r.stats?.drift ?? 0), 0);
-  const failed = rows.reduce((n, r) => n + (r.stats?.failing ?? 0), 0);
+  const critical = rows.reduce((n, r) => n + (r.stats?.critical ?? 0), 0);
+  const warning = rows.reduce((n, r) => n + (r.stats?.warning ?? 0), 0);
   const kw = (w: number) => (w / 1000).toFixed(1);
 
   const Th = ({ col, className, children }: { col: Col; className?: string; children: ReactNode }) => {
@@ -131,7 +134,8 @@ export default function Racks() {
               {units > 0 && <span>{t("racks.sum.units", { used, total: units })}</span>}
               {held > 0 && <span>{t("plan.racks.devices", { n: held })}</span>}
               {watts > 0 && <span>{t("rack.power", { now: kw(watts) })}</span>}
-              {failed > 0 && <span className="text-bad">{t("rack.failing", { n: failed })}</span>}
+              {critical > 0 && <span className="text-bad">{t("rack.critical", { n: critical })}</span>}
+              {warning > 0 && <span className="text-warn">{t("rack.warning", { n: warning })}</span>}
               {drifted > 0 && <span className="text-warn">{t("rack.drift", { n: drifted })}</span>}
             </>
           ) : (
@@ -168,6 +172,7 @@ export default function Racks() {
                   <Th col="room" className="hidden sm:table-cell">
                     {t("racks.col.room")}
                   </Th>
+                  <Th col="issues">{t("racks.col.issues")}</Th>
                   <Th col="units">{t("racks.col.units")}</Th>
                   <Th col="devices" className="num hidden md:table-cell">
                     {t("racks.col.devices")}
@@ -181,14 +186,11 @@ export default function Racks() {
                   <Th col="drift" className="num hidden md:table-cell">
                     {t("racks.col.drift")}
                   </Th>
-                  <Th col="failing" className="num hidden md:table-cell">
-                    {t("racks.col.failing")}
-                  </Th>
                 </tr>
               </thead>
               <tbody className={arrive}>
                 {!all && (
-                  <SkeletonRows rows={12} cols={["", "hidden sm:table-cell", "", "num hidden md:table-cell", "num", "num hidden sm:table-cell", "num hidden md:table-cell", "num hidden md:table-cell"]} />
+                  <SkeletonRows rows={12} cols={["", "hidden sm:table-cell", "", "", "num hidden md:table-cell", "num", "num hidden sm:table-cell", "num hidden md:table-cell"]} />
                 )}
                 {rows.map((r) => {
                   const s = r.stats;
@@ -205,6 +207,24 @@ export default function Racks() {
                         </span>
                       </td>
                       <td className="hidden text-ink-2 sm:table-cell">{r.room_name}</td>
+                      <td>
+                        {/* Each level by its own sign, as the devices have them. */}
+                        {s && s.critical + s.warning > 0 ? (
+                          <span className="flex items-center gap-3 tabular-nums">
+                            {(["critical", "warning"] as const).map(
+                              (level) =>
+                                s[level] > 0 && (
+                                  <span key={level} className="flex items-center gap-1.5">
+                                    <HealthDot state={level} />
+                                    {s[level]}
+                                  </span>
+                                ),
+                            )}
+                          </span>
+                        ) : (
+                          <span className="text-ink-3">-</span>
+                        )}
+                      </td>
                       <td>
                         <span className="flex items-center gap-2.5">
                           <span data-drawing className="track hidden h-1.5 w-20 flex-none sm:block" aria-hidden="true">
@@ -231,7 +251,6 @@ export default function Racks() {
                         {s?.inlet_max_c != null ? `${Math.round(s.inlet_max_c)} °C` : <span className="text-ink-3">-</span>}
                       </td>
                       <td className="num hidden md:table-cell">{count(s?.drift ?? 0, "text-warn")}</td>
-                      <td className="num hidden md:table-cell">{count(s?.failing ?? 0, "text-bad")}</td>
                     </tr>
                   );
                 })}

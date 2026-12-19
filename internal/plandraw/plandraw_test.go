@@ -86,7 +86,7 @@ func TestPaintsAsThePageDoes(t *testing.T) {
 // The words of the picture are the page's.
 func TestWordsAreThePages(t *testing.T) {
 	page := ""
-	for _, f := range []string{"plan", "common"} {
+	for _, f := range []string{"plan", "common", "health"} {
 		raw, err := os.ReadFile("../../web/src/i18n/areas/" + f + ".ts")
 		if err != nil {
 			t.Fatal(err)
@@ -110,7 +110,7 @@ func hall() Plan {
 	id := func(v int64) *int64 { return &v }
 	w := 4200.0
 	on := model.Device{DeviceInput: model.DeviceInput{Name: "web", Status: "active", RackID: id(1), HeightU: 2}}
-	on.ID, on.Observed.PowerState, on.Observed.PowerWatts = 1, "on", &w
+	on.ID, on.Health, on.Observed.PowerState, on.Observed.PowerWatts = 1, "ok", "on", &w
 	bad := model.Device{DeviceInput: model.DeviceInput{Name: "db", Status: "failed", RackID: id(2), HeightU: 2}}
 	p := Plan{
 		Room:    &model.Room{RoomInput: model.RoomInput{Name: `Hall <A> & "B"`, WidthMM: 9000, DepthMM: 6000, TileMM: 600}, SiteName: "본관"},
@@ -150,7 +150,7 @@ func TestDraw(t *testing.T) {
 	p := hall()
 	svg := Draw(p)
 	words := read(t, svg)
-	for _, want := range []string{`Hall <A> & "B"`, "본관", "9 × 6 m, 타일 600 mm", "2026-05-06 07:08", "A01", "A03-with-a-rather-long-name", "tray <1>", "장비 상태", "실패", "정상", "장비 없음", "숫자: 실패 장비 수"} {
+	for _, want := range []string{`Hall <A> & "B"`, "본관", "9 × 6 m, 타일 600 mm", "2026-05-06 07:08", "A01", "A03-with-a-rather-long-name", "tray <1>", "진단", "심각", "이상 없음", "장비 없음", "숫자: 문제 있는 장비 수"} {
 		if !strings.Contains(words, want) {
 			t.Errorf("the picture does not say %q", want)
 		}
@@ -165,7 +165,7 @@ func TestDraw(t *testing.T) {
 	p.Hide = []string{"racks", "trays", "words"}
 	p.Lang = "en"
 	words = read(t, Draw(p))
-	for _, gone := range []string{"A01", "tray <1>", "zone <1>", "Device status"} {
+	for _, gone := range []string{"A01", "tray <1>", "zone <1>", "Health"} {
 		if strings.Contains(words, gone) {
 			t.Errorf("left out, %q is still there", gone)
 		}

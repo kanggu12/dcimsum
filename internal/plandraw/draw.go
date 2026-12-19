@@ -541,6 +541,13 @@ func (p *page) objectName(o *model.RoomObject) {
 			}
 		}
 		if size >= 1 {
+			switch o.Kind {
+			case "cooling", "tray", "panel", "ramp", "tile":
+				// Over louvres, rungs or holes the name lies on a plate of the thing's own ground: an
+				// edge round the letters left the lines in sight between them.
+				long := math.Min(width(s, size)+8, math.Max(b.w, b.d)-2)
+				p.f(`<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>`, n(cx-long/2), n(cy-size*0.72), n(long), n(size*1.44), ground, turn)
+			}
 			p.text(cx, cy+size*0.34, size, colour, "middle", halo(ground)+turn, s)
 		}
 	}

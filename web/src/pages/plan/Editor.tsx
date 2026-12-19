@@ -2158,7 +2158,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             ))}
             {devsQ.data && levelSays && <span className="whitespace-nowrap text-ink-2">{levelSays}</span>}
             {/* What the bare number under a rack's name counts; the other notes carry a unit. */}
-            {(paint === "health" || paint === "drift") && numbers && <span className="whitespace-nowrap text-ink-2">{t(`plan.legend.note.${paint}`)}</span>}
+            {(paint === "health" || paint === "status" || paint === "drift") && numbers && <span className="whitespace-nowrap text-ink-2">{t(`plan.legend.note.${paint}`)}</span>}
             <LayerSwitch there={new Set<Layer>([...items.map(layerOf), ...(racksNow.length && !in3d ? (["cables"] as const) : []), ...(pic.under && !in3d ? (["picture"] as const) : [])])} hidden={hidden} onHide={hide} />
           </div>
         )}

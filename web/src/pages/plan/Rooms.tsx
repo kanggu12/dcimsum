@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, Level, PageHead } from "../../components/Bits";
+import { HealthDot } from "../../components/Health";
 import { SkButton, SkText, SkeletonRooms, useArrive } from "../../components/Skeleton";
 import { Combo, Field } from "../../components/Fields";
 import { can } from "../../components/Header";
@@ -14,7 +15,7 @@ import { useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
 import { footprint, gridLines } from "../../lib/floor";
 import { RoomForm, SiteForm, metres } from "./forms";
-import { healthLight, rackState } from "./paint";
+import { conditionLight, rackState, statusLight } from "./paint";
 import { useNavigateHere } from "../../components/Leave";
 
 export function Rooms({ me }: { me: S["Me"] }) {
@@ -215,7 +216,21 @@ function RoomCard({ room, racks, objects, floor, told, onEdit }: { room: S["Room
               site keeps the line when one of them has it, so that their numbers stand level. */}
           {told && <div className="-mt-1.5 h-5 truncate text-ink-2" title={room.description}>{(room.description ?? "").split("\n", 1)[0]}</div>}
           <div className="flex items-center gap-3 text-ink-2">
-            <span className="flex-1">{t("plan.racks.count", { n: racks.length })}</span>
+            <span>{t("plan.racks.count", { n: racks.length })}</span>
+            {/* How many of them have something wrong in them, by how bad it is. */}
+            <span className="flex flex-1 items-center gap-3 tabular-nums">
+              {(["critical", "warning"] as const).map((level) => {
+                const n = racks.filter((r) => r.worst_health === level).length;
+                return (
+                  n > 0 && (
+                    <span key={level} className="flex items-center gap-1.5" title={t(`plan.rooms.${level}`, { n })}>
+                      <HealthDot state={level} />
+                      {n}
+                    </span>
+                  )
+                );
+              })}
+            </span>
             <span>{total ? `${used} / ${total} U` : ""}</span>
           </div>
           <div className="track flex h-1.5 w-full" role="img" aria-label={t("plan.units.share", { pct })}>
@@ -296,7 +311,9 @@ export function Floor({
         const b = footprint({ x: r.x_mm, y: r.y_mm, rotation: r.rotation ?? 0 }, { w: r.width_mm, d: r.depth_mm });
         const state = rackState(r.status, r.worst_status);
         const planned = state === "planned";
-        const light = healthLight[state]?.ring ? healthLight[state].mark : null;
+        // What is wrong with a device in it first, and then what is not as usual with the rack.
+        const how = r.worst_health ? conditionLight[r.worst_health as "critical" | "warning"] : statusLight[state];
+        const light = how?.ring ? how.mark : null;
         return (
           <rect
             key={r.id}

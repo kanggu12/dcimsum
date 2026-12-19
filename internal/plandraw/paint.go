@@ -18,7 +18,7 @@ import (
 )
 
 // Paints are the ways to paint racks, the first when none is asked for.
-var Paints = []string{"health", "role", "power", "temp", "drift", "fill"}
+var Paints = []string{"health", "status", "role", "power", "temp", "drift", "fill"}
 
 // Inlet temperatures over which a rack is warm and hot, the range a level of them runs over, and
 // the share past which a level is nearly full. See paint.ts for where they come from.
@@ -48,10 +48,13 @@ var spare = []string{"#32a0c5", "#b69d3a", "#2d74ca", "#df7789", "#518133"}
 // stats is what the devices of a rack say together.
 type stats struct {
 	devices, failed, drift, on, off int
-	worst                           string
-	watts                           *float64
-	inlet                           *float64
-	role                            int64
+	// Devices with a critical issue open or out of order, with a warning and nothing worse, and of
+	// the rest in service those that are well and those nothing is known of.
+	critical, warning, ok, unknown int
+	worst                          string
+	watts                          *float64
+	inlet                          *float64
+	role                           int64
 }
 
 // statsOf reads the devices of a room, by rack.
@@ -77,6 +80,16 @@ func statsOf(devices []model.Device) map[int64]*stats {
 		if d.Status == "failed" {
 			s.failed++
 		}
+		switch {
+		case d.Status == "failed" || d.Health == "critical":
+			s.critical++
+		case d.Health == "warning":
+			s.warning++
+		case d.Status == "active" && d.Health == "ok":
+			s.ok++
+		case d.Status == "active":
+			s.unknown++
+		}
 		if d.DriftCount > 0 {
 			s.drift++
 		}
@@ -86,14 +99,15 @@ func statsOf(devices []model.Device) map[int64]*stats {
 		case "off":
 			s.off++
 		}
-		if w := d.Observed.PowerWatts; w != nil {
+		// What a BMC said before it stopped answering is not what is drawn now.
+		if w := d.Observed.PowerWatts; w != nil && !d.Observed.PowerStale {
 			sum := *w
 			if s.watts != nil {
 				sum += *s.watts
 			}
 			s.watts = &sum
 		}
-		if c := d.Observed.InletC; c != nil && (s.inlet == nil || *c > *s.inlet) {
+		if c := d.Observed.InletC; c != nil && !d.Observed.PowerStale && (s.inlet == nil || *c > *s.inlet) {
 			s.inlet = c
 		}
 		if d.RoleID != nil {
@@ -144,6 +158,40 @@ var lights = map[string]look{
 	"active":          {Mark: okDot},
 }
 
+// conditions are the lights of how the devices of a rack are doing together.
+var conditions = map[string]look{
+	"critical": {Mark: badDot, Ring: true, Tone: "bad"},
+	"warning":  {Mark: warnDot, Ring: true, Tone: "warn"},
+	"ok":       {Mark: okDot},
+	"idle":     {Mark: offDot},
+	"planned":  {Dashed: true},
+}
+
+// rackHealth is how the devices of a rack are doing together: the worst of them. A rack out of
+// order is critical itself; one in which nothing is in service says that and not "unknown", as
+// nobody expects to hear from it.
+func rackHealth(own string, s *stats) string {
+	switch {
+	case own == "failed" || s != nil && s.critical > 0:
+		return "critical"
+	case s == nil && own == "active":
+		return "empty"
+	case s == nil && own == "planned":
+		return "planned"
+	case s == nil:
+		return "idle"
+	case s.warning > 0:
+		return "warning"
+	case s.ok > 0:
+		return "ok"
+	case s.unknown > 0:
+		return "unknown"
+	case s.worst == "planned":
+		return "planned"
+	}
+	return "idle"
+}
+
 // scale is what the level of a rack's power is of: its budget when every rack with a reading has
 // one, or else the most that a rack of the room draws.
 type scale struct {
@@ -176,6 +224,13 @@ func lookOf(paint string, r *model.Rack, s *stats, roles []model.DeviceRole, sc 
 		return l
 	}
 	switch paint {
+	case "health":
+		l := conditions[rackHealth(r.Status, s)]
+		l.Key = rackHealth(r.Status, s)
+		if s != nil && s.critical+s.warning > 0 {
+			l.Note = strconv.Itoa(s.critical + s.warning)
+		}
+		return l
 	case "role":
 		switch {
 		case s == nil:
@@ -315,6 +370,12 @@ func legend(paint string, looks map[int64]look, roles []model.DeviceRole, w word
 		}
 	}
 	switch paint {
+	case "health":
+		for _, k := range []string{"critical", "warning", "ok", "unknown"} {
+			add(k, w["health."+k], 0)
+		}
+		add("idle", w["plan.paint.idle"], 0)
+		add("planned", w["status.planned"], 0)
 	case "role":
 		for _, r := range roles {
 			add(fmt.Sprintf("role-%d", r.ID), r.Name, 0)
@@ -359,7 +420,7 @@ func notes(paint string, looks map[int64]look, sc *scale, w words) []string {
 		out = append(out, w["plan.legend.level.budget"])
 	case paint == "power" && sc != nil:
 		out = append(out, w.of("plan.legend.level.most", "kw", fmt.Sprintf("%.1f", sc.watts/1000)))
-	case (paint == "health" || paint == "drift") && number:
+	case (paint == "health" || paint == "status" || paint == "drift") && number:
 		out = append(out, w["plan.legend.note."+paint])
 	}
 	return out

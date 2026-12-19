@@ -5751,6 +5751,10 @@
             "minimum": 100,
             "type": "integer"
           },
+          "worst_health": {
+            "description": "The worst health of the devices in it, critical or warning; empty when nothing is wrong that is known of.",
+            "type": "string"
+          },
           "worst_status": {
             "description": "The worst status of the devices in it; empty for a rack without any.",
             "type": "string"
@@ -5773,6 +5777,7 @@
           "used_u",
           "devices",
           "worst_status",
+          "worst_health",
           "id",
           "version",
           "created_at",
@@ -14315,15 +14320,16 @@
             }
           },
           {
-            "description": "What the racks are painted by: the status, role, power, inlet temperature or drift of their devices, or the units used.",
+            "description": "What the racks are painted by: the health, status, role, power, inlet temperature or drift of their devices, or the units used.",
             "explode": false,
             "in": "query",
             "name": "paint",
             "schema": {
               "default": "health",
-              "description": "What the racks are painted by: the status, role, power, inlet temperature or drift of their devices, or the units used.",
+              "description": "What the racks are painted by: the health, status, role, power, inlet temperature or drift of their devices, or the units used.",
               "enum": [
                 "health",
+                "status",
                 "role",
                 "power",
                 "temp",

@@ -86,7 +86,7 @@ export async function run({ page: other, width, theme, locale, shot }) {
   await take("status-hardware", true);
   await go(`/devices/${at.cn012}/software`, "main table");
   await take("status-software", true);
-  await go(`/devices/${at.cn026}/bmc`, "main table");
+  await go(`/devices/${at.cn017}/bmc`, "main table");
   await take("status-bmc", true);
   await go(`/devices/${at.cn007}`, "main table");
   await take("status-device-off", true);

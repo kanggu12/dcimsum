@@ -8,11 +8,9 @@ import { api, call, type S } from "../api/client";
 import { ErrorNote, Level, PageHead, StatusDot } from "../components/Bits";
 import { can } from "../components/Header";
 import { HealthDot } from "../components/Health";
-import { PlaceTrend, usePlaceGraph } from "../components/PlaceTrend";
+import { TrendPanel } from "../components/PlaceTrend";
 import { Sk, SkText, useArrive } from "../components/Skeleton";
 import { formatNumber, useT } from "../i18n";
-import { lastOf } from "../lib/chart";
-import { numberText } from "../lib/facts";
 import { codes, faultName } from "../lib/health";
 import { inOrder } from "../lib/text";
 
@@ -223,7 +221,7 @@ export function Overview({ me }: { me: S["Me"] }) {
         </section>
 
         {!many && hall}
-        <Power />
+        <TrendPanel place={{}} className="md:col-span-2 xl:col-span-3" />
 
         {/* Two tiles, each a whole: the devices by status, power and kind, and the rack space
             with the racks nearest full. They share two rows (Tile): the head, and the parts
@@ -366,28 +364,6 @@ export function Overview({ me }: { me: S["Me"] }) {
         {many && hall}
       </div>
     </div>
-  );
-}
-
-// Power is what everything draws and the warmest air it is given, over the last day. Not shown
-// before a BMC has told of either.
-function Power() {
-  const { t, locale } = useT();
-  const g = usePlaceGraph({}, 24).data;
-  if (!g || (lastOf(g.watts) === null && lastOf(g.inlet_c) === null)) return null;
-  // The highest of the day, beside the name: what the breakers have to carry.
-  const top = Math.max(...g.watts.map((w) => w ?? 0));
-  return (
-    <section className="panel md:col-span-2 xl:col-span-3">
-      <div className="pane-head">
-        <h2>{t("place.title")}</h2>
-        <span className="text-ink-3">{t("place.day")}</span>
-        {top > 0 && <span className="text-ink-3">{t("place.top", { kw: numberText(locale, top / 1000, 1) })}</span>}
-      </div>
-      <div className="px-5 pb-5">
-        <PlaceTrend place={{}} hours={24} />
-      </div>
-    </section>
   );
 }
 
