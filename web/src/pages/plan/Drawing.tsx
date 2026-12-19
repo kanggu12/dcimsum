@@ -7,7 +7,7 @@ import { memo, type ReactNode } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
 import { isLocked, type Item, type TextSize } from "../../lib/draft";
-import { bounds, clearAlong, footprint, gridLines, tileName, type Box, type Pos, type View } from "../../lib/floor";
+import { bounds, clearAlong, footprint, gridLines, overlaps, tileName, type Box, type Pos, type View } from "../../lib/floor";
 import { textWidth } from "../../lib/text";
 import { GAUGE, levels, type Look } from "./paint";
 import type { Under } from "./Picture";
@@ -47,7 +47,7 @@ function every(tilePx: number, min: number): number {
 const HALO = { paintOrder: "stroke", stroke: "var(--panel)", strokeWidth: 3, strokeLinejoin: "round" } as const;
 
 // lined is the kinds of things with lines or holes all over them, which a name would lie on.
-const lined = new Set(["cooling", "tray", "panel", "ramp", "tile"]);
+const lined = new Set(["cooling", "tray", "ramp", "tile"]);
 
 // How big words written on the floor are, and the name in the corner of an area, in pixels of the
 // screen: the same at every zoom, as all the plan's words are.
@@ -232,6 +232,12 @@ const Sheet = memo(function Sheet({
   // Zoomed out, the racks are too small for their names: each row of them is named at its end
   // instead, so that a big room is not a field of boxes without a word.
   const racks = items.filter((i) => i.rack);
+  // Where a thing is on the screen, and where the cable trays are.
+  const boxOf = (i: Item): Box => {
+    const b = footprint(posOf(i), i.size);
+    return { x: X(b.x), y: Y(b.y), w: b.w * s, d: b.d * s };
+  };
+  const trays = items.filter((i) => i.obj?.kind === "tray").map(boxOf);
   const named = racks.filter((i) => {
     const b = footprint(posOf(i), i.size);
     return nameFits(i.rack!.name, b.w * s, b.d * s);
@@ -405,8 +411,12 @@ const Sheet = memo(function Sheet({
       // Where it only just fits it is half a step smaller, so that it stays off the rack's frame.
       const snug = bw < textWidth(name, 6.8) + 8;
       const cy = by + bh / 2 + (note ? (big ? -6 : -5) : 0);
+      // Under a cable tray the name lies on a plate of graphite: its rails and rungs ran through it.
+      const under = trays.some((t) => overlaps(t, { x: bx, y: by, w: bw, d: bh }));
+      const long = Math.min(bw - 5, textWidth(name, big ? 8 : 6.8) + 6);
       return (
         <g key={`n${i.key}`} className="cabinet">
+          {under && <rect x={bx + bw / 2 - long / 2} y={cy - 7} width={long} height={note ? (big ? 32 : 28) : 15} style={{ fill: "var(--panel)" }} />}
           {/* A graphite halo round the letters, so a name reads over the gauge's blue. */}
           <text className="mono" x={bx + bw / 2} y={cy + 4} textAnchor="middle" style={{ fill: "var(--ink)", fontSize: big ? 13 : snug ? 10 : 11, fontWeight: 500, ...HALO }}>
             {name}
@@ -474,7 +484,8 @@ const Sheet = memo(function Sheet({
           {text}
         </text>
       );
-    const off = o.kind === "tray" ? clearAlong({ x: bx, y: by, w: bw, d: bh }, long, px, racks.map((r) => footprint(posOf(r), r.size)).map((r) => ({ x: X(r.x), y: Y(r.y), w: r.w * s, d: r.d * s }))) : 0;
+    const off = o.kind === "tray" ? clearAlong({ x: bx, y: by, w: bw, d: bh }, long, px, racks.map(boxOf), { x: X(0), y: Y(0), w: room.width_mm * s, d: room.depth_mm * s }) : 0;
+    if (off === null) return null;
     const cx = bx + bw / 2 + (bw >= bh ? off : 0);
     const cy = by + bh / 2 + (bw >= bh ? 0 : off);
     return (
@@ -487,10 +498,10 @@ const Sheet = memo(function Sheet({
             y={cy - px * 0.72}
             width={long + 8}
             height={px * 1.44}
-            style={{ fill: o.kind === "tray" ? "color-mix(in oklab, var(--ink-3) 10%, var(--panel))" : "var(--block)" }}
+            style={{ fill: o.kind === "tray" ? "var(--panel)" : "var(--block)" }}
           />
         )}
-        <text x={cx} y={cy + Math.round(px * 0.34)} textAnchor="middle" style={{ fill: o.kind === "wall" || o.kind === "column" ? "var(--panel)" : "var(--ink-2)", fontSize: px, fontWeight: big ? 600 : 400 }}>
+        <text x={cx} y={cy + Math.round(px * 0.34)} textAnchor="middle" style={{ fill: o.kind === "wall" || o.kind === "column" ? "var(--panel)" : "var(--ink-2)", fontSize: px, fontWeight: big ? 600 : 400, ...(o.kind === "panel" ? { ...HALO, stroke: "var(--block)" } : {}) }}>
           {text}
         </text>
       </g>

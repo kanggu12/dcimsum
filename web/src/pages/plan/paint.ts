@@ -59,6 +59,13 @@ export function rackHealth(own: string, s: RackStats | undefined): Health {
   return s.worst === "planned" ? "planned" : "idle";
 }
 
+// rackTrouble is what is wrong in a rack, as far as a list of racks says it without their devices:
+// the same as rackHealth comes to with them.
+export function rackTrouble(r: S["Rack"]): "critical" | "warning" | null {
+  if (r.status === "failed" || r.worst_status === "failed" || r.worst_health === "critical") return "critical";
+  return r.worst_health === "warning" ? "warning" : null;
+}
+
 export function rackStats(devices: S["Device"][]): Map<number, RackStats> {
   const out = new Map<number, RackStats>();
   const units = new Map<number, Map<number, number>>();
