@@ -12,6 +12,7 @@ import { ErrorNote, Level, PageHead, PowerMark, StatusDot, lost, useProblemText 
 import { DeviceForm } from "../components/DeviceForm";
 import { Elevation, Light, type Spot } from "../components/Elevation";
 import { Segmented } from "../components/Fields";
+import { HealthDot } from "../components/Health";
 import { can } from "../components/Header";
 import { useToast } from "../components/Layer";
 import { useNavigateHere } from "../components/Leave";
@@ -197,6 +198,7 @@ function RackView({ me }: { me: S["Me"] }) {
   );
   const held = mover.moving && !mover.moving.sent ? [...mover.moving.at.values()][0] : undefined;
   const refused = mover.refused;
+  const trouble = rack.status === "failed" ? null : sum.critical > 0 ? "critical" : sum.warning > 0 ? "warning" : null;
   const taken = refused?.error instanceof ApiError && !!refused.error.problem.fields?.some((f) => f.code === "overlap");
 
   return (
@@ -204,7 +206,8 @@ function RackView({ me }: { me: S["Me"] }) {
       <PageHead
         title={
           <span className="flex items-center gap-3">
-            <StatusDot status={rack.status} />
+            {/* What is wrong in it first, as in the list of racks and on the plan. */}
+            {trouble ? <HealthDot state={trouble} /> : <StatusDot status={rack.status} />}
             <span className="mono min-w-0 text-[20px] [overflow-wrap:anywhere]">{rack.name}</span>
           </span>
         }

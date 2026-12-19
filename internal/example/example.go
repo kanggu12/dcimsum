@@ -43,8 +43,11 @@ var documentation = []netip.Prefix{
 // New reads the machines and cables from the example's file. made says which devices it created.
 func New(file []byte, made func(ctx context.Context, id int64) bool) (*World, error) {
 	var doc struct {
-		Devices []struct{ Name, Kind, Model string }           `json:"devices"`
-		Cables  []struct{ A, B struct{ Device, Port string } } `json:"cables"`
+		Devices []struct{ Name, Kind, Model string } `json:"devices"`
+		Cables  []struct {
+			Kind string
+			A, B struct{ Device, Port string }
+		} `json:"cables"`
 	}
 	if err := json.Unmarshal(file, &doc); err != nil {
 		return nil, fmt.Errorf("the example data: %w", err)
@@ -60,8 +63,9 @@ func New(file []byte, made func(ctx context.Context, id int64) bool) (*World, er
 		w.peers[from.device][from.port] = to
 	}
 	for _, c := range doc.Cables {
-		// One whose other end is not on record leads to no machine.
-		if c.B.Device == "" {
+		// One whose other end is not on record leads to no machine, and a power cord carries no
+		// traffic: the power supplies of a switch were listed as busy ports of it.
+		if c.B.Device == "" || c.Kind == "power" {
 			continue
 		}
 		a, b := end{c.A.Device, c.A.Port}, end{c.B.Device, c.B.Port}

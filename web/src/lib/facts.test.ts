@@ -47,6 +47,8 @@ describe("fact values", () => {
     expect(isData("aa:bb:cc:dd:ee:01")).toBe(true);
     expect(isData("PowerEdge R760")).toBe(false);
     expect(isData("Linux")).toBe(false);
+    expect(isData(5600)).toBe(false);
+    expect(isData("2026-10-02T02:00:00Z")).toBe(false);
   });
   it("colours only state words in state columns", () => {
     expect(toneOf("status", "critical")).toBe("bad");
