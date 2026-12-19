@@ -623,7 +623,7 @@ export default {
     "cables.tab.map": "연결도",
     "cables.map.count": "장비 {devices}대 사이 케이블 {n}개",
     "cables.map.loose": "한쪽 끝만 {n}개",
-    "cables.map.planned": "예정 {n}개",
+    "cables.map.planned": "계획 {n}개",
     "cables.map.any_room": "모든 서버룸",
     "cables.map.one_device": "장비 하나만",
     "cables.map.open_all": "랙 모두 펼치기",

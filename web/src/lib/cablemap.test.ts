@@ -118,7 +118,7 @@ describe("draw", () => {
     const d = draw(devices, cables, 1352, new Set(Array.from({ length: 200 }, (_, i) => `rack ${i + 1}`)));
     const took = performance.now() - start;
     expect(d.lines).toHaveLength(8000);
-    // Far over what it takes (some 50 ms), and far under what going through every line for every
+    // Far over what it takes (under 100 ms), and far under what going through every line for every
     // box did.
     expect(took).toBeLessThan(1000);
   });
