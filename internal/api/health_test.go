@@ -70,6 +70,14 @@ func TestHealthOverTheAPI(t *testing.T) {
 	if w[len(w)-1] != 412.0 {
 		t.Fatalf("power of everything: %v", w)
 	}
+	// The racks over time and the wall: only what is mounted.
+	a.do("GET", "/graph/racks?measure=noise", nil).want(t, 422)
+	if l := a.do("GET", "/graph/racks?measure=power", nil).want(t, 200).body; len(l["racks"].([]any)) != 0 {
+		t.Fatalf("racks over time: %v", l)
+	}
+	if l := a.do("GET", "/wall", nil).want(t, 200).body; len(l["items"].([]any)) != 0 {
+		t.Fatalf("the wall: %v", l)
+	}
 	if n := len(a.do("GET", "/metrics", nil).want(t, 200).body["items"].([]any)); n < 15 {
 		t.Fatalf("%d metrics", n)
 	}

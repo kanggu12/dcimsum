@@ -294,10 +294,12 @@ func worstStatuses(ctx context.Context, q querier, only string, args ...any) (ma
 	return out, closeRows(rows)
 }
 
-// worstHealth is the worst level of the open issues of the devices of each rack that has any.
+// worstHealth is the worst state of the devices of each rack with one that is not well: by its open
+// issues, and critical for one recorded as failed, as everywhere else (see isCritical).
 func worstHealth(ctx context.Context, q querier, only string, args ...any) (map[int64]string, error) {
 	rows, err := q.QueryContext(ctx, `SELECT DISTINCT d.rack_id, i.level FROM issues i JOIN (SELECT id, rack_id FROM devices WHERE rack_id IS NOT NULL`+only+`) d ON d.id = i.device_id
-		WHERE i.closed_at IS NULL AND i.acked_at IS NULL AND i.level IN ('critical', 'warning')`, args...)
+		WHERE i.closed_at IS NULL AND i.acked_at IS NULL AND i.level IN ('critical', 'warning')
+		UNION SELECT rack_id, 'critical' FROM devices WHERE rack_id IS NOT NULL AND status = 'failed'`+only, append(slices.Clone(args), args...)...)
 	if err != nil {
 		return nil, err
 	}

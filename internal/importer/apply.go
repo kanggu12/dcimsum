@@ -1038,8 +1038,8 @@ func (a *applier) device(v Device) error {
 	}
 	// The device's own credentials are a change of their own: a file can change only those.
 	credsChanged := false
+	var current map[string]string
 	if len(creds) > 0 {
-		var current map[string]string
 		if exists {
 			if current, err = a.st.DeviceCredentialNamesOf(a.ctx, a.tx, id); err != nil {
 				return err
@@ -1078,6 +1078,17 @@ func (a *applier) device(v Device) error {
 	}
 	if !credsChanged {
 		return nil
+	}
+	// An entry of its own beside the device's: which secret goes to a device is what the log is
+	// read for, and the device's fields do not name it.
+	if !exists || !same(before.DeviceInput, in) {
+		was := map[string]string{}
+		for purpose := range v.Credentials {
+			was[purpose] = current[purpose]
+		}
+		if err := a.env.Audit(a.tx, "device", "credential", id, key, was, v.Credentials); err != nil {
+			return err
+		}
 	}
 	for purpose, cid := range creds {
 		if err := a.st.SetDeviceCredential(a.ctx, a.tx, id, purpose, cid); err != nil {

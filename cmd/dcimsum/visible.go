@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/kanggu12/dcimsum/internal/importer"
 )
 
 // visible makes a string the server sent safe to print on a terminal. Anyone who may name a
@@ -31,6 +33,9 @@ func visible(s string) string {
 	}
 	return b.String()
 }
+
+// cell is visible for a cell of a CSV file, which a spreadsheet must not take for a formula either.
+func cell(s string) string { return importer.Guard(visible(s)) }
 
 // visibleText is visible for a text of many lines: its line ends and tabs, and the mark at the
 // start of a CSV file, stay.

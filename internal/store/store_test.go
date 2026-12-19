@@ -337,6 +337,26 @@ func TestPlacement(t *testing.T) {
 	if err != nil || len(all) != 1 || all[0].WorstStatus != "failed" {
 		t.Fatalf("racks with a failed device in one: %+v, %v", all, err)
 	}
+	// Recorded as failed is critical everywhere alike, though nothing was ever read of it: in the
+	// rack's counts, the list and its filter, first in the order, in the overview and on the wall.
+	list, n, err := s.ListDevices(ctx, s.Read(), DeviceFilter{Health: "critical", Limit: 10})
+	if err != nil || n != 1 || len(list) != 1 || list[0].Name != "is-failed" || list[0].Health != "critical" {
+		t.Fatalf("critical devices: %d %+v, %v", n, list, err)
+	}
+	if _, unknown, err := s.ListDevices(ctx, s.Read(), DeviceFilter{Health: "unknown", Limit: 10}); err != nil || unknown != all[0].Devices-1 {
+		t.Fatalf("%d devices of unknown health among %d, %v", unknown, all[0].Devices, err)
+	}
+	if list, _, err = s.ListDevices(ctx, s.Read(), DeviceFilter{Sort: "-health", Limit: 10}); err != nil || list[0].Name != "is-failed" {
+		t.Fatalf("the worst first: %s, %v", list[0].Name, err)
+	}
+	o, err := s.GetOverview(ctx, s.Read())
+	if err != nil || o.Health["critical"] != 1 || o.Health["unknown"] != o.Devices-1 {
+		t.Fatalf("health of all: %v, %v", o.Health, err)
+	}
+	stats, err := s.RackStatsOf(ctx, s.Read(), rack)
+	if err != nil || stats[rack] == nil || stats[rack].Critical != 1 {
+		t.Fatalf("the rack's counts: %+v, %v", stats[rack], err)
+	}
 }
 
 // A rack is found by its name, row, notes, tags and room, the one named so first.
@@ -678,6 +698,52 @@ func TestPrefixUse(t *testing.T) {
 	}
 	if ps[0].Used != 1 || ps[1].Used != 1 || ps[0].Size != 256 {
 		t.Fatalf("use: %d %d size %d", ps[0].Used, ps[1].Used, ps[0].Size)
+	}
+	// 64 runs of four addresses: .5 is in the second, .9 in the third.
+	if len(ps[0].Spread) != 64 || ps[0].Spread[1] != 1 || ps[1].Spread[2] != 1 {
+		t.Fatalf("spread: %v and %v", ps[0].Spread, ps[1].Spread)
+	}
+}
+
+// TestSpreadOfNetworks: a network smaller than the runs has one for each address, and one too big
+// to count has none.
+func TestSpreadOfNetworks(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	write(t, s, func(tx *sql.Tx) error {
+		for _, cidr := range []string{"10.0.0.0/30", "10.0.0.0/16", "2001:db8::/120", "2001:db8::/64"} {
+			if _, err := s.CreatePrefix(ctx, tx, &model.PrefixInput{CIDR: cidr}); err != nil {
+				return err
+			}
+		}
+		for name, ip := range map[string]string{"a": "10.0.0.2", "b": "10.0.255.255", "c": "2001:db8::ff"} {
+			in := device(name)
+			in.HostIP = ptr(ip)
+			if _, err := s.CreateDevice(ctx, tx, &in, false); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	ps, err := s.ListPrefixes(ctx, s.Read())
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string][]int64{}
+	for _, p := range ps {
+		by[p.CIDR] = p.Spread
+	}
+	if got := by["10.0.0.0/30"]; !slices.Equal(got, []int64{0, 0, 1, 0}) {
+		t.Errorf("a /30: %v", got)
+	}
+	if got := by["10.0.0.0/16"]; len(got) != 64 || got[0] != 1 || got[63] != 1 {
+		t.Errorf("a /16: %v", got)
+	}
+	if got := by["2001:db8::/120"]; len(got) != 64 || got[63] != 1 {
+		t.Errorf("a /120: %v", got)
+	}
+	if got := by["2001:db8::/64"]; got == nil || len(got) != 0 {
+		t.Errorf("a /64: %v", got)
 	}
 }
 

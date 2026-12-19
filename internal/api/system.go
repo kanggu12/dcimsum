@@ -276,14 +276,16 @@ func hiddenAudit(ctx context.Context) []string {
 }
 
 // writable is whether the database takes writes, from a test write at most once a second; the
-// callers in between get the answer of the last one.
+// callers in between get the answer of the last one. The write is not the caller's: one that hung
+// up in the middle of it left its own "canceled" as the answer for everyone, and a server that was
+// well was taken out of service.
 func (s *Server) writable(ctx context.Context) error {
 	s.healthMu.Lock()
 	defer s.healthMu.Unlock()
 	if time.Since(s.healthAt) < time.Second {
 		return s.healthErr
 	}
-	wctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	s.healthErr = s.store.Writable(wctx)
 	s.healthAt = time.Now()

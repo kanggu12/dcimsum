@@ -40,6 +40,8 @@ type Overview struct {
 	CollectOff int64 `json:"collect_off"`
 	Unplaced   int64 `json:"unplaced"`
 	Racks      int64 `json:"racks"`
+	// OverBudget counts racks whose devices draw more now than the rack is allowed.
+	OverBudget int64 `json:"over_budget"`
 	// UnitsUsed and UnitsTotal are rack units taken and there are, over all racks.
 	UnitsUsed  int64 `json:"units_used"`
 	UnitsTotal int64 `json:"units_total"`
@@ -86,7 +88,9 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 	var critical, warning, seenUnwell int64
 	if err := q.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE level = 1), count(*) FILTER (WHERE level = 0),
 		count(*) FILTER (WHERE device_id IN (`+known+`))
-		FROM (SELECT device_id, max(level = 'critical') AS level FROM issues WHERE closed_at IS NULL AND acked_at IS NULL GROUP BY device_id)`, seenSince()).
+		FROM (SELECT device_id, max(level) AS level FROM (
+			SELECT device_id, level = 'critical' AS level FROM issues WHERE closed_at IS NULL AND acked_at IS NULL
+			UNION ALL SELECT id, 1 FROM devices WHERE status = 'failed') GROUP BY device_id)`, seenSince()).
 		Scan(&critical, &warning, &seenUnwell); err != nil {
 		return nil, err
 	}
@@ -121,6 +125,10 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 		if err := q.QueryRowContext(ctx, c.sql).Scan(c.dst); err != nil {
 			return nil, err
 		}
+	}
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM racks r WHERE r.power_budget_w > 0 AND r.power_budget_w < (
+		SELECT sum(n.power_watts) FROM devices d JOIN device_now n ON n.device_id = d.id WHERE d.rack_id = r.id AND n.bmc_ok = 1 AND n.bmc_seen_at >= ?)`, seenSince()).Scan(&o.OverBudget); err != nil {
+		return nil, err
 	}
 	o.Power["unknown"] = o.Devices - o.Power["on"] - o.Power["off"]
 	o.Health["unknown"] = o.Devices - o.Health["critical"] - o.Health["warning"] - o.Health["ok"]

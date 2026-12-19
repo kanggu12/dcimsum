@@ -157,6 +157,9 @@ func cellText(v any) string {
 // the sheet of whoever opens the file. readCSV takes the apostrophe off again.
 const formulaStart = "=+-@\t\r\n"
 
+// Guard is the same for the CSV files the command line writes.
+func Guard(s string) string { return guard(s) }
+
 func guard(s string) string {
 	if s != "" && strings.IndexByte(formulaStart, s[0]) >= 0 {
 		return "'" + s
@@ -216,10 +219,14 @@ const (
 
 // xlsxText is text as XML takes it: the characters XML has a meaning for written out, and the ones
 // it has no place for (control characters) left out, since Excel refuses the whole file for one.
+// A workbook reads _x0041_ in a text as the character of that number, so an underscore that starts
+// one is written as its own number: a device named rack_x0041_b came back as rackAb.
 func xlsxText(s string) string {
 	var b strings.Builder
-	for _, r := range s {
+	for i, r := range s {
 		switch {
+		case r == '_' && numbered(s[i:]):
+			b.WriteString("_x005F_")
 		case r == '&':
 			b.WriteString("&amp;")
 		case r == '<':
@@ -236,6 +243,15 @@ func xlsxText(s string) string {
 		}
 	}
 	return b.String()
+}
+
+// numbered is whether s starts with a character by its number, _xHHHH_.
+func numbered(s string) bool {
+	if len(s) < 7 || s[1] != 'x' || s[6] != '_' {
+		return false
+	}
+	_, err := strconv.ParseUint(s[2:6], 16, 16)
+	return err == nil
 }
 
 // maxXLSXCell is the most characters Excel takes in a cell; it offers to repair a file with more.

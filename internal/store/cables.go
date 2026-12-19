@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/binary"
 	"math"
 	"math/big"
 	"net"
@@ -334,6 +335,12 @@ func fillPrefixes(ctx context.Context, q querier, prefixes []model.Prefix) error
 		} else {
 			p.Size = new(big.Int).Lsh(big.NewInt(1), uint(bits)).Int64()
 		}
+		// Where the taken ones lie: each run holds 2^step addresses.
+		step := max(0, bits-spreadBits)
+		p.Spread = []int64{}
+		if bits <= 52 {
+			p.Spread = make([]int64, 1<<(bits-step))
+		}
 		// The addresses of a network are next to each other in that order, from its first.
 		first, _ := slices.BinarySearchFunc(addrs, pfx.Masked().Addr(), netip.Addr.Compare)
 		for _, ip := range addrs[first:] {
@@ -341,6 +348,9 @@ func fillPrefixes(ctx context.Context, q querier, prefixes []model.Prefix) error
 				break
 			}
 			p.Used++
+			if len(p.Spread) > 0 {
+				p.Spread[offsetIn(pfx, ip)>>step]++
+			}
 			if Conflicting(used[ip.String()]) {
 				p.Conflicts++
 			}
@@ -358,6 +368,19 @@ func fillPrefixes(ctx context.Context, q querier, prefixes []model.Prefix) error
 		return a.Bits() < b.Bits()
 	})
 	return nil
+}
+
+// spreadBits makes a network's spread 64 runs.
+const spreadBits = 6
+
+// offsetIn is how far into a network an address is. The network has at most 2^52 addresses, so the
+// address's last eight bytes hold all of it that the network leaves open.
+func offsetIn(p netip.Prefix, a netip.Addr) uint64 {
+	low := func(x netip.Addr) uint64 {
+		b := x.As16()
+		return binary.BigEndian.Uint64(b[8:])
+	}
+	return low(a) - low(p.Masked().Addr())
 }
 
 // CanonicalCIDR is a network as it is stored (10.0.0.5/24 is 10.0.0.0/24, 2001:DB8::/64 is

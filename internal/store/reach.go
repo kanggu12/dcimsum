@@ -111,10 +111,19 @@ func storedReach(ctx context.Context, tx *sql.Tx, id int64) (*reach, error) {
 	return &r, nil
 }
 
+// keeps tells whether r still has one of the addresses in before: one this write did not choose.
+func (r reach) keeps(before reach) bool {
+	return r.host != "" && r.host == before.host || r.bmc != "" && r.bmc == before.bmc ||
+		r.snmp != "" && r.snmp != snmpAtHost && r.snmp == before.snmp
+}
+
 // noteReach marks or clears a device's mark after a write. before is the reach before the write,
-// nil for a new device. Only a change of the reach does anything: an admin's change is the
-// admin choosing it, and clears the mark; anyone else's marks the device with their name. A
-// device left with no address has nothing to send to and keeps the mark it had.
+// nil for a new device. Only a change of the reach does anything. Anyone's but an admin's marks
+// the device with their name. An admin's is the admin choosing where the device is, and clears
+// the mark, but only when it chose every address: an admin who turned SNMP on for a hundred
+// devices at once, or filled in their BMCs from a sheet, has not looked at the host address
+// someone else gave one of them, and that one still waits. A device left with no address has
+// nothing to send to and keeps the mark it had.
 func noteReach(ctx context.Context, tx *sql.Tx, id int64, before *reach, after reach) error {
 	changed := after.any()
 	if before != nil {
@@ -125,6 +134,9 @@ func noteReach(ctx context.Context, tx *sql.Tx, id int64, before *reach, after r
 	}
 	w, ok := writerOf(ctx)
 	if ok && w.Admin {
+		if before != nil && after.keeps(*before) {
+			return nil
+		}
 		_, err := tx.ExecContext(ctx, "UPDATE devices SET reach_unconfirmed = 0, reach_changed_by = '' WHERE id = ?", id)
 		return err
 	}

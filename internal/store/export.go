@@ -80,7 +80,7 @@ func (s *Store) AllDeviceMetrics(ctx context.Context, q querier) ([]DeviceMetric
 		case f.warning > 0:
 			levels = []string{health.Warning}
 		}
-		d.Health = health.Worst(levels, recent(d.SSHSeenAt) || recent(d.BMCSeenAt) || recent(d.SNMPSeenAt))
+		d.Health = health.Worst(levels, recent(d.SSHSeenAt) || recent(d.BMCSeenAt) || recent(d.SNMPSeenAt), d.Status == "failed")
 		out = append(out, d)
 	}
 	return out, closeRows(rows)

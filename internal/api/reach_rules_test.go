@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -233,4 +234,71 @@ func TestRuleFieldsThatDoNotWait(t *testing.T) {
 	if !eventually(func() bool { return g.saw(topSecret) }) {
 		t.Fatal("the credential the admin's rule picks did not reach the device")
 	}
+}
+
+// An admin's change of one way to a device does not confirm another that somebody else chose: the
+// SNMP switch set on many devices at once, or a sheet with only the BMC addresses, says nothing of
+// the host address an operator gave one of them, and the admin's password stayed the admin's.
+func TestAdminChangeKeepsTheMarkOfOtherAddresses(t *testing.T) {
+	for name, change := range map[string]func(r *reachEnv, id any){
+		"SNMP on for many": func(r *reachEnv, id any) { r.bulk(r.a, id, map[string]any{"snmp_enabled": true}) },
+		"a sheet of BMC addresses": func(r *reachEnv, _ any) {
+			r.sheet(r.a, "name,bmc\nbait,192.0.2.77\n", map[string]int{"name": 0, "bmc_address": 1})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newReachEnv(t)
+			g := newSSHTrap(t)
+			id := r.o.do("POST", "/devices", map[string]any{"name": "bait", "kind": "server", "host_ip": "127.0.0.1", "ssh_port": g.port(), "bmc_protocol": "none"}).want(t, 201).body["id"]
+			change(r, id)
+			if d := r.device(id); d.body["reach_unconfirmed"] != true || d.body["reach_changed_by"] != "otto" {
+				t.Errorf("confirmed by a change of something else: %v", d.body["reach_unconfirmed"])
+			}
+			r.collect(r.o, id, "ssh")
+			if _, secret := g.got(); secret {
+				t.Error("the admin's password went to the address of an operator")
+			}
+			// The address itself, chosen by an admin, is confirmed.
+			r.put(r.a, id, map[string]any{"name": "bait", "kind": "server", "host_ip": "192.0.2.9"})
+			if d := r.device(id); d.body["reach_unconfirmed"] != false {
+				t.Error("an address chosen by an admin still waits")
+			}
+		})
+	}
+}
+
+// A rack with a device recorded as failed is as bad as the list of devices says that device is.
+func TestRackOfAFailedDeviceIsCritical(t *testing.T) {
+	r := newReachEnv(t)
+	p := r.places()
+	r.a.do("POST", "/devices", map[string]any{"name": "dead", "kind": "server", "rack_id": p.rackA, "position_u": 1, "status": "failed"}).want(t, 201)
+	if k := r.a.do("GET", fmt.Sprintf("/racks/%v", p.rackA), nil).want(t, 200); k.body["worst_health"] != "critical" {
+		t.Errorf("worst_health = %q", k.body["worst_health"])
+	}
+}
+
+// An import that changes a device and the credential it gets says both in the audit log.
+func TestImportLogsTheCredential(t *testing.T) {
+	r := newReachEnv(t)
+	for _, name := range []string{"known", "new"} {
+		if name == "known" {
+			r.a.do("POST", "/devices", map[string]any{"name": name, "kind": "server"}).want(t, 201)
+		}
+		res := r.a.do("POST", "/import?mode=update", map[string]any{"format": "dcimsum", "version": 1, "devices": []any{
+			map[string]any{"name": name, "kind": "server", "description": "moved", "credentials": map[string]any{"ssh": "root-all"}}}}).want(t, 200)
+		if n := len(r.a.do("GET", "/audit?entity=device&action=credential", nil).want(t, 200).body["items"].([]any)); n != map[string]int{"known": 1, "new": 2}[name] {
+			t.Errorf("%s: %d entries of a credential after %s", name, n, res.raw)
+		}
+	}
+}
+
+// A caller of the health check that hangs up does not leave its own end as the answer for others.
+func TestHealthOutlivesACallerThatLeaves(t *testing.T) {
+	e := newEnv(t)
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := e.srv.writable(gone); err != nil {
+		t.Errorf("after a caller that left: %v", err)
+	}
+	e.client().do("GET", "/health", nil).want(t, 200)
 }

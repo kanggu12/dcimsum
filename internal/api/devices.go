@@ -37,7 +37,7 @@ type DeviceFilters struct {
 	Power       string  `query:"power" enum:",on,off,unknown"`
 	Unplaced    bool    `query:"unplaced" doc:"Only devices in no rack."`
 	IDs         []int64 `query:"id" maxItems:"5000" doc:"Only these devices, at most 5000."`
-	Sort        string  `query:"sort" doc:"A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, seen."`
+	Sort        string  `query:"sort" doc:"A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, seen."`
 }
 
 func (in *DeviceFilters) filter() store.DeviceFilter {

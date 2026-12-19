@@ -130,6 +130,10 @@ type Server struct {
 	// places are the power and the air of a room, a rack or everything, added up from the hours
 	// of all the devices in it.
 	places kept[*store.PlaceGraph]
+	// rackGraphs and walls are what the front page draws of every rack, which a whole team asks
+	// for at once when something has gone wrong.
+	rackGraphs kept[*store.RackGraph]
+	walls      kept[[]store.WallDevice]
 	// present is who has the plan of a room open.
 	present presence
 }

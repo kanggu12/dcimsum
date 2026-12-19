@@ -97,6 +97,11 @@ Rooms and racks:
                                         write a room's plan as an SVG picture
   dcimsum racks [TEXT] [--room ROOM] [--json]
                                         list racks: units, power, the warmest inlet, what needs a look
+  dcimsum wall [--room ROOM] [--by health|busy|power|inlet] [--width N] [--json]
+                                        every rack beside the others, a letter for each unit: what
+                                        is wrong, or how busy, how much power, how hot
+  dcimsum rack-metrics [--room ROOM] [--measure inlet|power] [--hours N] [--csv] [--json]
+                                        the hottest inlet or the power of each rack over time
   dcimsum rack NAME [--json] [--image FILE.svg]
                                         one rack: its devices from the top down and its uplinks, or
                                         its drawing
@@ -242,6 +247,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = setRacksCmd(args[1:], stdout, stderr)
 	case "cables":
 		err = cablesCmd(args[1:], stdout, stderr)
+	case "wall":
+		err = wallCmd(args[1:], stdout, stderr)
+	case "rack-metrics":
+		err = rackMetricsCmd(args[1:], stdout, stderr)
 	case "racks":
 		err = racksCmd(args[1:], stdout, stderr)
 	case "rack":
@@ -421,7 +430,7 @@ func restoreCmd(args []string, stdout, stderr io.Writer) error {
 	if done.Before != "" {
 		fmt.Fprintf(stdout, "The one that was there is kept as %s.\n", done.Before)
 	}
-	fmt.Fprintln(stdout, "Everyone signs in again once the server is started.")
+	fmt.Fprintln(stdout, "Everyone signs in again once the server is started. Users, passwords and API tokens are as they were when the copy was made: what was revoked since has to be revoked again.")
 	// Said now and not by the server at its start: the old key is where the old server is.
 	st, err := openAsIs(ctx, *data)
 	if err != nil {

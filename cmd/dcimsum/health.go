@@ -19,6 +19,7 @@ type issue struct {
 	ID       int64    `json:"id"`
 	Device   string   `json:"device_name"`
 	Rack     string   `json:"rack_name"`
+	Position *int64   `json:"position_u"`
 	Level    string   `json:"level"`
 	Code     string   `json:"code"`
 	Subject  string   `json:"subject"`
@@ -149,7 +150,7 @@ func issuesCmd(args []string, stdout, stderr io.Writer) error {
 		if i.AckNote != "" {
 			known += ": " + i.AckNote
 		}
-		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", i.ID, visible(i.Level), visible(i.Device), visible(i.Rack), visible(i.Code), visible(i.what()), visible(since), visible(known))
+		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", i.ID, visible(i.Level), visible(i.Device), visible(place("", i.Rack, i.Position)), visible(i.Code), visible(i.what()), visible(since), visible(known))
 	}
 	if err := w.Flush(); err != nil {
 		return err
@@ -306,7 +307,7 @@ func metricsCmd(args []string, stdout, stderr io.Writer) error {
 					continue
 				}
 				at := g.From.Add(time.Duration(int64(i)*g.Step) * time.Millisecond).UTC().Format(time.RFC3339)
-				_ = w.Write([]string{at, visible(l.Metric), visible(l.Label), unit[l.Metric], num(l.Min[i]), num(v), num(l.Max[i])})
+				_ = w.Write([]string{at, visible(l.Metric), cell(l.Label), unit[l.Metric], num(l.Min[i]), num(v), num(l.Max[i])})
 			}
 		}
 		w.Flush()

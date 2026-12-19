@@ -278,6 +278,41 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	return nil
 }
 
+// DateIssues gives every open fault another time to have begun, by the name of its device and its
+// code, as the example does for the faults it makes up: all of them are found at once.
+func (s *Store) DateIssues(ctx context.Context, tx *sql.Tx, began func(device, code string) model.Millis) error {
+	rows, err := tx.QueryContext(ctx, "SELECT i.id, d.name, i.code FROM issues i JOIN devices d ON d.id = i.device_id WHERE i.closed_at IS NULL")
+	if err != nil {
+		return err
+	}
+	at := map[int64]model.Millis{}
+	for rows.Next() {
+		var id int64
+		var name, code string
+		if err := rows.Scan(&id, &name, &code); err != nil {
+			rows.Close()
+			return err
+		}
+		at[id] = began(name, code)
+	}
+	if err := closeRows(rows); err != nil {
+		return err
+	}
+	for id, began := range at {
+		if _, err := tx.ExecContext(ctx, "UPDATE issues SET opened_at = ? WHERE id = ?", began, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// PastIssue adds a fault that is over, for the example too.
+func (s *Store) PastIssue(ctx context.Context, tx *sql.Tx, deviceID int64, i health.Issue, opened, closed model.Millis) error {
+	_, err := tx.ExecContext(ctx, "INSERT INTO issues (device_id, code, subject, level, value, unit, detail, opened_at, closed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		deviceID, i.Code, i.Subject, i.Level, i.Value, i.Unit, i.Detail, opened, closed)
+	return err
+}
+
 // IssueFilter selects faults.
 type IssueFilter struct {
 	DeviceID int64
@@ -360,7 +395,7 @@ const issueFrom = " FROM issues i JOIN devices d ON d.id = i.device_id LEFT JOIN
 
 // issueQuery selects faults for scanIssues. Its first two arguments are the present time, for
 // the quiet time the device may be in.
-const issueQuery = `SELECT i.id, i.device_id, d.name, ifnull(r.name, ''), d.rack_id, ifnull(m.name, ''), i.code, i.subject, i.level, i.value, i.unit, i.detail,
+const issueQuery = `SELECT i.id, i.device_id, d.name, ifnull(r.name, ''), d.rack_id, d.position_u, ifnull(m.name, ''), i.code, i.subject, i.level, i.value, i.unit, i.detail,
 		i.opened_at, i.closed_at, i.acked_at, i.acked_by, i.ack_note, (SELECT max(q.ends_at) ` + quietNow + `)` + issueFrom
 
 // scanIssues reads what issueQuery selects.
@@ -372,7 +407,7 @@ func scanIssues(ctx context.Context, q querier, query string, args ...any) ([]mo
 	out := []model.Issue{}
 	for rows.Next() {
 		var i model.Issue
-		if err := rows.Scan(&i.ID, &i.DeviceID, &i.DeviceName, &i.RackName, &i.RackID, &i.RoomName, &i.Code, &i.Subject, &i.Level, &i.Value, &i.Unit, &i.Detail,
+		if err := rows.Scan(&i.ID, &i.DeviceID, &i.DeviceName, &i.RackName, &i.RackID, &i.PositionU, &i.RoomName, &i.Code, &i.Subject, &i.Level, &i.Value, &i.Unit, &i.Detail,
 			&i.OpenedAt, &i.ClosedAt, &i.AckedAt, &i.AckedBy, &i.AckNote, &i.QuietUntil); err != nil {
 			rows.Close()
 			return nil, err
@@ -428,6 +463,14 @@ func (s *Store) GetIssue(ctx context.Context, q querier, id int64) (*model.Issue
 func unwell(level string) string {
 	return "SELECT device_id FROM issues WHERE closed_at IS NULL AND acked_at IS NULL AND level = '" + level + "'"
 }
+
+// isCritical and isWarning are the SQL for the devices, as d, in those states of health: by the
+// worst fault nobody has said they know of, and critical also when recorded as failed (health.Worst
+// says the same of one device).
+var (
+	isCritical = "(d.status = 'failed' OR d.id IN (" + unwell("critical") + "))"
+	isWarning  = "(d.status <> 'failed' AND d.id IN (" + unwell("warning") + ") AND d.id NOT IN (" + unwell("critical") + "))"
+)
 
 // staleAfter is how old the newest reading of a device may be before nothing is known of how it
 // is now: a device that is no longer collected was well the last time anyone looked, and that is
@@ -604,7 +647,7 @@ func fillNow(ctx context.Context, q querier, devs []model.Device, pos map[int64]
 		return err
 	}
 	for i := range devs {
-		devs[i].Health = health.Worst(levels[devs[i].ID], seen[devs[i].ID] >= fresh)
+		devs[i].Health = health.Worst(levels[devs[i].ID], seen[devs[i].ID] >= fresh, devs[i].Status == "failed")
 	}
 	return nil
 }

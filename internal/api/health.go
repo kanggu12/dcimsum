@@ -182,6 +182,49 @@ func (s *Server) registerHealth(api huma.API) {
 			}
 			return &One[store.PlaceGraph]{Body: g}, nil
 		})
+
+	type RackGraphInput struct {
+		Measure string `query:"measure" enum:"inlet,power" default:"inlet" doc:"inlet is the hottest inlet among a rack's devices, power what they draw together."`
+		Room    int64  `query:"room" minimum:"0" doc:"Only the racks of a room."`
+		GraphTime
+	}
+	huma.Register(api, op("getRackGraph", http.MethodGet, "/graph/racks", viewer, "The hottest inlet or the power of each rack over time", "Health"),
+		func(ctx context.Context, in *RackGraphInput) (*One[store.RackGraph], error) {
+			from, to, err := in.span()
+			if err != nil {
+				return nil, err
+			}
+			key := fmt.Sprint(in.Measure, in.Room, int64(to-from)/60_000, int64(to)/60_000)
+			g, err := s.rackGraphs.get(ctx, key, time.Minute, func(ctx context.Context) (*store.RackGraph, error) {
+				return s.store.GetRackGraph(ctx, s.store.Read(), in.Measure, in.Room, from, to)
+			})
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			return &One[store.RackGraph]{Body: g}, nil
+		})
+
+	type WallInput struct {
+		Room int64 `query:"room" minimum:"0" doc:"Only the devices of a room."`
+	}
+	type WallOutput struct {
+		Body struct {
+			Items []store.WallDevice `json:"items" nullable:"false"`
+		}
+	}
+	huma.Register(api, op("getWall", http.MethodGet, "/wall", viewer, "Every mounted device with its place, its health and how hard it works, as small as that can be said: for a drawing of all racks at once", "Health"),
+		func(ctx context.Context, in *WallInput) (*WallOutput, error) {
+			// Two seconds: everyone with the front page open asks again at the same change.
+			items, err := s.walls.get(ctx, fmt.Sprint(in.Room), 2*time.Second, func(ctx context.Context) ([]store.WallDevice, error) {
+				return s.store.GetWall(ctx, s.store.Read(), in.Room)
+			})
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			out := &WallOutput{}
+			out.Body.Items = items
+			return out, nil
+		})
 }
 
 // known tells whether a word is in a list.

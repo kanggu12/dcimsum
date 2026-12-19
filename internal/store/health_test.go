@@ -376,6 +376,66 @@ func TestPlaceGraph(t *testing.T) {
 	}
 }
 
+// The racks over time: the hottest inlet of each, and the power of its devices added up; and the
+// wall, which has every mounted device with what is known of it now.
+func TestRacksOverTimeAndTheWall(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, _, rackID := fixture(t, s)
+	a, run := watched(t, s, "a")
+	b, _ := watched(t, s, "b")
+	away, _ := watched(t, s, "away")
+	now := model.Now() / hourMS * hourMS
+	write(t, s, func(tx *sql.Tx) error {
+		for i, id := range []int64{a, b, away} {
+			if id != away {
+				if _, err := tx.Exec("UPDATE devices SET rack_id = ?, position_u = ? WHERE id = ?", rackID, 1+2*i, id); err != nil {
+					return err
+				}
+			}
+			for k := range model.Millis(3) {
+				if err := s.AddSamples(ctx, tx, id, "bmc", now-(3-k)*hourMS, powered(float64(100*(i+1)), float64(20+i))); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	for measure, want := range map[string]float64{"inlet": 21, "power": 300} {
+		g, err := s.GetRackGraph(ctx, s.Read(), measure, 0, now-3*hourMS, now-1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The device in no rack adds a line to none.
+		if g.Count != 3 || len(g.Racks) != 1 || g.Racks[0].RackID != rackID || *g.Racks[0].Values[0] != want || *g.Racks[0].Values[2] != want {
+			t.Fatalf("%s: %+v", measure, g)
+		}
+		if g, err = s.GetRackGraph(ctx, s.Read(), measure, 999, now-3*hourMS, now-1); err != nil || len(g.Racks) != 0 {
+			t.Fatalf("%s of another room: %+v %v", measure, g, err)
+		}
+	}
+
+	run("redfish", "full", "ok", "", map[string]any{"bmc.power_state": "on", "bmc.power_watts": 321.0, "bmc.inlet_temp_c": 23.0})
+	wall, err := s.GetWall(ctx, s.Read(), 0)
+	if err != nil || len(wall) != 2 {
+		t.Fatalf("%+v %v", wall, err)
+	}
+	if d := wall[0]; d.Name != "a" || d.PositionU != 1 || d.Health != "ok" || d.PowerState != "on" || d.Watts == nil || *d.Watts != 321 || d.InletC == nil || *d.InletC != 23 || d.Busy != nil {
+		t.Fatalf("%+v", d)
+	}
+	if d := wall[1]; d.Name != "b" || d.Health != "unknown" || d.Watts != nil || d.PowerState != "" {
+		t.Fatalf("%+v", d)
+	}
+	// A BMC that stopped answering says nothing of now.
+	run("redfish", "status", "failed", "timeout", nil)
+	if wall, err = s.GetWall(ctx, s.Read(), 0); err != nil || wall[0].Watts != nil || wall[0].InletC != nil || wall[0].PowerState != "" {
+		t.Fatalf("%+v %v", wall, err)
+	}
+	if wall, err = s.GetWall(ctx, s.Read(), 999); err != nil || len(wall) != 0 {
+		t.Fatalf("another room: %+v %v", wall, err)
+	}
+}
+
 // The short reads that went well go after a day; the last one of each way and the failures stay.
 func TestPruneStatusRuns(t *testing.T) {
 	s := open(t)
@@ -394,5 +454,67 @@ func TestPruneStatusRuns(t *testing.T) {
 	last, err := s.ListRuns(ctx, s.Read(), RunFilter{DeviceID: id, Last: true})
 	if err != nil || len(last) != 1 || last[0].ID != runs[0].ID {
 		t.Fatalf("the last of each way: %+v, %v", last, err)
+	}
+}
+
+// An issue says where its device is, down to the unit: whoever reads it goes there.
+func TestIssueSaysWhere(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, _, rack := fixture(t, s)
+	id, run := watched(t, s, "node-1")
+	run("redfish", "full", "ok", "", map[string]any{"bmc.inlet_temp_c": 60.0})
+	where := func() *model.Issue {
+		list, _, err := s.ListIssues(ctx, s.Read(), IssueFilter{State: "open", Limit: 10})
+		if err != nil || len(list) != 1 {
+			t.Fatalf("%d issues, %v", len(list), err)
+		}
+		return &list[0]
+	}
+	if i := where(); i.PositionU != nil || i.RackName != "" {
+		t.Fatalf("it is in no rack: %+v", i)
+	}
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE devices SET rack_id = ?, position_u = 7 WHERE id = ?`, rack, id)
+		return err
+	})
+	if i := where(); i.PositionU == nil || *i.PositionU != 7 || i.RackName == "" {
+		t.Fatalf("it is at U7: %+v", i)
+	}
+}
+
+// The front page counts the racks whose devices draw more than the rack is allowed, as long as
+// their BMCs answer.
+func TestRacksOverBudget(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, _, rack := fixture(t, s)
+	id, run := watched(t, s, "node-1")
+	over := func() int64 {
+		o, err := s.GetOverview(ctx, s.Read())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o.OverBudget
+	}
+	write(t, s, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE racks SET power_budget_w = 1000 WHERE id = ?`, rack); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE devices SET rack_id = ?, position_u = 1 WHERE id = ?`, rack, id)
+		return err
+	})
+	for _, c := range []struct {
+		watts float64
+		want  int64
+	}{{1000, 0}, {1200, 1}} {
+		run("redfish", "full", "ok", "", map[string]any{"bmc.power_watts": c.watts})
+		if n := over(); n != c.want {
+			t.Errorf("%v W of 1000: %d racks over, want %d", c.watts, n, c.want)
+		}
+	}
+	run("redfish", "status", "failed", "timeout", nil)
+	if n := over(); n != 0 {
+		t.Errorf("%d racks over by a BMC that is silent", n)
 	}
 }

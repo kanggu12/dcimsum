@@ -460,10 +460,11 @@ func (c *checker) system() {
 }
 
 // Worst is the state of a device in one word from its faults: critical, warning, or ok when there
-// are none and something is known of it. A device nothing is known of is unknown, not ok.
-func Worst(levels []string, known bool) string {
+// are none and something is known of it. A device nothing is known of is unknown, not ok. One that
+// is recorded as failed is critical whether or not anything is read of it: someone has seen it.
+func Worst(levels []string, known, failed bool) string {
 	switch {
-	case slices.Contains(levels, Critical):
+	case failed, slices.Contains(levels, Critical):
 		return Critical
 	case slices.Contains(levels, Warning):
 		return Warning

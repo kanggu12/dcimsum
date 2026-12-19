@@ -4861,6 +4861,13 @@
             "format": "date-time",
             "type": "string"
           },
+          "position_u": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "quiet_until": {
             "format": "date-time",
             "type": "string"
@@ -4898,6 +4905,7 @@
           "device_name",
           "rack_id",
           "rack_name",
+          "position_u",
           "room_name",
           "code",
           "subject",
@@ -6173,6 +6181,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "over_budget": {
+            "format": "int64",
+            "type": "integer"
+          },
           "power": {
             "additionalProperties": {
               "format": "int64",
@@ -6229,6 +6241,7 @@
           "collect_off",
           "unplaced",
           "racks",
+          "over_budget",
           "units_used",
           "units_total",
           "rooms",
@@ -7535,6 +7548,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "spread": {
+            "description": "The network cut into up to 64 equal runs, with how many addresses are taken in each. Empty for a huge one.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -7566,6 +7587,7 @@
           "size",
           "used",
           "conflicts",
+          "spread",
           "id",
           "version",
           "created_at",
@@ -8089,6 +8111,41 @@
         ],
         "type": "object"
       },
+      "RackGraph": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "racks": {
+            "items": {
+              "$ref": "#/components/schemas/RackLine"
+            },
+            "type": "array"
+          },
+          "step": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "step",
+          "count",
+          "racks"
+        ],
+        "type": "object"
+      },
       "RackInput": {
         "additionalProperties": false,
         "properties": {
@@ -8191,6 +8248,30 @@
           "name",
           "x_mm",
           "y_mm"
+        ],
+        "type": "object"
+      },
+      "RackLine": {
+        "additionalProperties": false,
+        "properties": {
+          "rack_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "values": {
+            "items": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rack_id",
+          "values"
         ],
         "type": "object"
       },
@@ -10251,6 +10332,99 @@
           "display_name",
           "role",
           "disabled"
+        ],
+        "type": "object"
+      },
+      "WallDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "bay": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "bays": {
+            "description": "How many share its units side by side, when more than one.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "busy": {
+            "format": "double",
+            "type": "number"
+          },
+          "h": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "half": {
+            "description": "Takes one side of the rack only, so that another device can be behind it.",
+            "type": "boolean"
+          },
+          "health": {
+            "description": "critical, warning, ok or unknown, as in the list of devices.",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "inlet_c": {
+            "format": "double",
+            "type": "number"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "power_state": {
+            "type": "string"
+          },
+          "rack_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rear": {
+            "description": "Mounted at the rear of the rack.",
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "u": {
+            "description": "The lowest unit it takes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "watts": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "rack_id",
+          "u",
+          "h",
+          "kind",
+          "status",
+          "health"
+        ],
+        "type": "object"
+      },
+      "WallOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WallDevice"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       }
@@ -13406,12 +13580,12 @@
             }
           },
           {
-            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, seen.",
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, seen.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, seen.",
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, seen.",
               "type": "string"
             }
           },
@@ -13908,12 +14082,12 @@
             }
           },
           {
-            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, seen.",
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, seen.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, seen.",
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, seen.",
               "type": "string"
             }
           },
@@ -15922,12 +16096,12 @@
             }
           },
           {
-            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, seen.",
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, seen.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, seen.",
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, seen.",
               "type": "string"
             }
           }
@@ -16206,12 +16380,12 @@
             }
           },
           {
-            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, seen.",
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, seen.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, seen.",
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, seen.",
               "type": "string"
             }
           }
@@ -16411,6 +16585,119 @@
           }
         ],
         "summary": "Power added up, and the hottest inlet, over the devices of a room, a rack or everything",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/graph/racks": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getRackGraph",
+        "parameters": [
+          {
+            "description": "inlet is the hottest inlet among a rack's devices, power what they draw together.",
+            "explode": false,
+            "in": "query",
+            "name": "measure",
+            "schema": {
+              "default": "inlet",
+              "description": "inlet is the hottest inlet among a rack's devices, power what they draw together.",
+              "enum": [
+                "inlet",
+                "power"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the racks of a room.",
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "description": "Only the racks of a room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The last so many hours; 24 when neither this nor from is given.",
+            "explode": false,
+            "in": "query",
+            "name": "hours",
+            "schema": {
+              "description": "The last so many hours; 24 when neither this nor from is given.",
+              "format": "double",
+              "maximum": 87600,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "description": "The start, in milliseconds since 1970, instead of hours.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "The start, in milliseconds since 1970, instead of hours.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The end, in milliseconds since 1970; now when left out.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "The end, in milliseconds since 1970; now when left out.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RackGraph"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The hottest inlet or the power of each rack over time",
         "tags": [
           "Health"
         ]
@@ -22001,6 +22288,60 @@
         "summary": "Set a user's password",
         "tags": [
           "Users"
+        ]
+      }
+    },
+    "/wall": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getWall",
+        "parameters": [
+          {
+            "description": "Only the devices of a room.",
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "description": "Only the devices of a room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WallOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Every mounted device with its place, its health and how hard it works, as small as that can be said: for a drawing of all racks at once",
+        "tags": [
+          "Health"
         ]
       }
     }

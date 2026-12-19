@@ -148,12 +148,14 @@ func TestTheWorstOfManyIsKept(t *testing.T) {
 // A device with no fault is well only when something was read of it.
 func TestWorst(t *testing.T) {
 	for _, c := range []struct {
-		levels []string
-		known  bool
-		want   string
-	}{{nil, true, "ok"}, {nil, false, "unknown"}, {[]string{Warning}, false, "warning"}, {[]string{Warning, Critical}, true, "critical"}} {
-		if got := Worst(c.levels, c.known); got != c.want {
-			t.Errorf("%v %v: %s", c.levels, c.known, got)
+		levels        []string
+		known, failed bool
+		want          string
+	}{{nil, true, false, "ok"}, {nil, false, false, "unknown"}, {[]string{Warning}, false, false, "warning"}, {[]string{Warning, Critical}, true, false, "critical"},
+		// Recorded as failed, by someone who has seen it.
+		{nil, true, true, "critical"}, {nil, false, true, "critical"}, {[]string{Warning}, true, true, "critical"}} {
+		if got := Worst(c.levels, c.known, c.failed); got != c.want {
+			t.Errorf("%v %v %v: %s", c.levels, c.known, c.failed, got)
 		}
 	}
 }

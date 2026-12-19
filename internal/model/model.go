@@ -413,7 +413,8 @@ type Device struct {
 	Observed          Glance `db:"-" json:"observed"`
 	DriftCount        int64  `db:"-" json:"drift_count"`
 	// Health is the worst of Issues nobody has said they know of: critical, warning, ok when
-	// there are none, or unknown when nothing was read of the device in the last day.
+	// there are none, or unknown when nothing was read of the device in the last day. One whose
+	// status is failed is critical whatever is read of it.
 	Health string        `db:"-" json:"health" enum:"ok,warning,critical,unknown"`
 	Issues []DeviceIssue `db:"-" json:"issues" nullable:"false"`
 }
@@ -500,23 +501,25 @@ type DeviceIssue struct {
 
 // Issue is a fault of a device with where the device is, open or over.
 type Issue struct {
-	ID         int64    `json:"id"`
-	DeviceID   int64    `json:"device_id"`
-	DeviceName string   `json:"device_name"`
-	RackID     *int64   `json:"rack_id"`
-	RackName   string   `json:"rack_name"`
-	RoomName   string   `json:"room_name"`
-	Code       string   `json:"code"`
-	Subject    string   `json:"subject"`
-	Level      string   `json:"level" enum:"warning,critical"`
-	Value      *float64 `json:"value"`
-	Unit       string   `json:"unit"`
-	Detail     string   `json:"detail"`
-	OpenedAt   Millis   `json:"opened_at"`
-	ClosedAt   *Millis  `json:"closed_at"`
-	AckedAt    *Millis  `json:"acked_at"`
-	AckedBy    string   `json:"acked_by"`
-	AckNote    string   `json:"ack_note"`
+	ID         int64  `json:"id"`
+	DeviceID   int64  `json:"device_id"`
+	DeviceName string `json:"device_name"`
+	RackID     *int64 `json:"rack_id"`
+	RackName   string `json:"rack_name"`
+	// PositionU is the lowest unit of the device, for who goes to it; null when it is in none.
+	PositionU *int64   `json:"position_u"`
+	RoomName  string   `json:"room_name"`
+	Code      string   `json:"code"`
+	Subject   string   `json:"subject"`
+	Level     string   `json:"level" enum:"warning,critical"`
+	Value     *float64 `json:"value"`
+	Unit      string   `json:"unit"`
+	Detail    string   `json:"detail"`
+	OpenedAt  Millis   `json:"opened_at"`
+	ClosedAt  *Millis  `json:"closed_at"`
+	AckedAt   *Millis  `json:"acked_at"`
+	AckedBy   string   `json:"acked_by"`
+	AckNote   string   `json:"ack_note"`
 	// QuietUntil is when the quiet time the device is in ends; null when it is in none.
 	QuietUntil *Millis `json:"quiet_until"`
 }
@@ -710,6 +713,10 @@ type Prefix struct {
 	Used int64 `db:"-" json:"used"`
 	// Conflicts counts the addresses of the network that more than one thing claims.
 	Conflicts int64 `db:"-" json:"conflicts"`
+	// Spread is where in the network the addresses in use lie: the network cut into equal runs,
+	// 64 of them or one for each address of a smaller one, with how many are taken in each. Empty
+	// for a network of more than 2^52 addresses, where every run would look empty.
+	Spread []int64 `db:"-" json:"spread" nullable:"false" doc:"The network cut into up to 64 equal runs, with how many addresses are taken in each. Empty for a huge one."`
 }
 
 // IPReservationInput sets an address aside by hand.

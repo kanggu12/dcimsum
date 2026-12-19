@@ -40,6 +40,19 @@ func TestRackCommands(t *testing.T) {
 	if json.Unmarshal([]byte(ok("racks", "--json")), &racks) != nil || len(racks) < 10 || racks[0]["stats"] == nil {
 		t.Errorf("%v", racks)
 	}
+	// The wall has a column for each rack and the sign of what is wrong. Nothing was read of the
+	// devices here, so only the one recorded as failed has a sign of its own.
+	if out := ok("wall", "--room", "Hall A"); !strings.Contains(out, " 42 ") || !strings.Contains(out, "A01 A02 A03") || !strings.Contains(out, "XXX") || !strings.Contains(out, "???") || strings.Contains(out, "N01") {
+		t.Errorf("%s", out)
+	}
+	refused("--by is", "wall", "--by", "colour")
+	if out := ok("rack-metrics", "--room", "Hall A"); !strings.Contains(out, "HIGHEST") {
+		t.Errorf("%s", out)
+	}
+	if out := ok("rack-metrics", "--measure", "power", "--csv"); !strings.Contains(out, "time,room,rack,watts") {
+		t.Errorf("%.300s", out)
+	}
+	refused("--measure is", "rack-metrics", "--measure", "noise")
 	refused(`no rack "Z9"`, "rack", "Z9")
 	if out := ok("rack", "a06"); !strings.Contains(out, "2/4") || !strings.Contains(out, "Uplinks") || !strings.Contains(out, "spine1") {
 		t.Errorf("%s", out)
@@ -145,5 +158,35 @@ func TestNamesFrom(t *testing.T) {
 		if got := copyName(c[0], c[1], c[2]); got != c[3] {
 			t.Errorf("the copy of %s is %s", c[0], got)
 		}
+	}
+}
+
+// Each way to look at the wall gives a device its letter, the worse of two in one unit is the one
+// seen, and racks that do not fit beside each other stand under the first ones.
+func TestWallLetters(t *testing.T) {
+	n := func(v float64) *float64 { return &v }
+	racks := []rackRow{{ID: 1, Name: "A01", RoomID: 1, RoomName: "Hall", HeightU: 4}, {ID: 2, Name: "A02", RoomID: 1, RoomName: "Hall", HeightU: 3}}
+	devices := []wallDevice{
+		{RackID: 1, U: 1, H: 2, Health: "ok", Watts: n(800), InletC: n(24), Busy: n(95)},
+		{RackID: 1, U: 4, H: 1, Health: "warning", Watts: n(100), InletC: n(44.9), Busy: n(0)},
+		{RackID: 2, U: 2, H: 1, Health: "ok"},
+		{RackID: 2, U: 2, H: 1, Health: "critical"},
+	}
+	for by, want := range map[string]string{
+		"health": "Hall\n  4 !!!\n  3 ... ...\n  2 === XXX\n  1 === ...\n    A01 A02\n",
+		"busy":   "Hall\n  4 000\n  3 ... ...\n  2 999 ???\n  1 999 ...\n    A01 A02\n",
+		"power":  "Hall\n  4 222\n  3 ... ...\n  2 999 ???\n  1 999 ...\n    A01 A02\n",
+		"inlet":  "Hall\n  4 999\n  3 ... ...\n  2 333 ???\n  1 333 ...\n    A01 A02\n",
+	} {
+		var b strings.Builder
+		drawWall(&b, racks, devices, by, wallSigns[by], 100)
+		if got, _, _ := strings.Cut(b.String(), "\n\n"); got+"\n" != want {
+			t.Errorf("%s:\n%s", by, b.String())
+		}
+	}
+	var b strings.Builder
+	drawWall(&b, racks, devices, "health", wallSigns["health"], 9)
+	if strings.Contains(b.String(), "A01 A02") || strings.Index(b.String(), "A02") < strings.Index(b.String(), "A01") {
+		t.Errorf("narrow:\n%s", b.String())
 	}
 }

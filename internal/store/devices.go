@@ -65,6 +65,9 @@ var sortColumns = map[string][]string{
 	"gpu":    {"iif(n.ssh_ok, n.gpu_busy, NULL)"},
 	"power":  {"iif(n.bmc_ok, n.power_watts, NULL)"},
 	"inlet":  {"iif(n.bmc_ok, n.inlet_temp, NULL)"},
+	// What is wrong with it, the worst first with "-". One that has nothing wrong, or nothing that
+	// is not acknowledged, comes last either way.
+	"health": {"(SELECT max(v) FROM (SELECT max(iif(i.level = 'critical', 2, 1)) AS v FROM issues i WHERE i.device_id = d.id AND i.closed_at IS NULL AND i.acked_at IS NULL UNION ALL SELECT 2 WHERE d.status = 'failed'))"},
 	"seen":   {"max(ifnull(n.ssh_seen_at, 0), ifnull(n.bmc_seen_at, 0), ifnull(n.snmp_seen_at, 0))"},
 }
 
@@ -84,7 +87,7 @@ func orderBy(sort string) string {
 		if down != desc {
 			col += " DESC"
 		}
-		if strings.HasPrefix(col, "iif(n.") {
+		if strings.HasPrefix(col, "iif(n.") || strings.HasPrefix(col, "(SELECT ") {
 			col += " NULLS LAST"
 		}
 		out[i] = col
@@ -161,13 +164,13 @@ func (f DeviceFilter) where() (string, []any) {
 	}
 	switch f.Health {
 	case "critical":
-		conds = append(conds, "d.id IN ("+unwell("critical")+")")
+		conds = append(conds, isCritical)
 	case "warning":
-		conds = append(conds, "d.id IN ("+unwell("warning")+") AND d.id NOT IN ("+unwell("critical")+")")
+		conds = append(conds, isWarning)
 	case "unknown":
-		conds, args = append(conds, "d.id NOT IN ("+unwell("critical")+") AND d.id NOT IN ("+unwell("warning")+") AND d.id NOT IN ("+known+")"), append(args, seenSince())
+		conds, args = append(conds, "NOT "+isCritical+" AND NOT "+isWarning+" AND d.id NOT IN ("+known+")"), append(args, seenSince())
 	case "ok":
-		conds, args = append(conds, "d.id NOT IN ("+unwell("critical")+") AND d.id NOT IN ("+unwell("warning")+") AND d.id IN ("+known+")"), append(args, seenSince())
+		conds, args = append(conds, "NOT "+isCritical+" AND NOT "+isWarning+" AND d.id IN ("+known+")"), append(args, seenSince())
 	}
 	if f.Issue != "" {
 		conds, args = append(conds, "d.id IN (SELECT device_id FROM issues WHERE closed_at IS NULL AND code = ?)"), append(args, f.Issue)

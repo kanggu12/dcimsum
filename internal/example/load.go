@@ -94,7 +94,7 @@ func (w *World) Load(ctx context.Context, st *store.Store, devices []model.Devic
 				return err
 			}
 		}
-		return nil
+		return date(ctx, st, tx, devices, now)
 	})
 }
 

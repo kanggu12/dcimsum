@@ -101,6 +101,16 @@ func TestWriteDevicesGuardsFormulas(t *testing.T) {
 	}
 }
 
+// A workbook writes some characters by their number (_x0041_): a name that looks like one comes back
+// as it was.
+func TestXLSXKeepsNamesThatLookNumbered(t *testing.T) {
+	for _, s := range []string{"rack_x0041_b", "_x005F_", "_x005f_x0041_", "a_x00", "_xZZZZ_", "_x0041", "__x0041__"} {
+		if got := unescapeX(xlsxText(s)); got != s {
+			t.Errorf("%q came back as %q", s, got)
+		}
+	}
+}
+
 // Another program's reader opens the workbook: text that looks like a formula is text, numbers are
 // numbers, and the names stay in sight with the filter on.
 func TestWriteXLSXOpensElsewhere(t *testing.T) {
