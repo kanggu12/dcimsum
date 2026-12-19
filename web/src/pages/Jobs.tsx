@@ -12,10 +12,12 @@ import { Toggle } from "../components/Fields";
 import { can } from "../components/Header";
 import { JobProgress, JobState, jobEnded, realFailed, useJobKind } from "../components/Job";
 import { Confirm, useToast } from "../components/Layer";
+import { useOrderWords } from "../components/PowerWords";
 import { formatTime, useT } from "../i18n";
 import { duration, humanize, isData } from "../lib/facts";
 import { olderThan, shownOf } from "../lib/pages";
 import { idOf, notThere } from "../lib/route";
+import { PowerResults } from "./jobs/PowerResults";
 import { FixLink, Outcome, Pairs, Section, toldInWords, useErrorText } from "./device/parts";
 
 export default function Jobs({ me }: { me: S["Me"] }) {
@@ -32,6 +34,12 @@ function took(locale: "en" | "ko", j: { started_at: string | null; finished_at: 
   if (!j.started_at || !j.finished_at) return "";
   return duration(locale, Math.max(0, (Date.parse(j.finished_at) - Date.parse(j.started_at)) / 1000));
 }
+
+// mayStop: orders to devices are stopped by those who may give them.
+const mayStop = (me: S["Me"], j: S["Job"]) => (j.kind === "power" ? me.can_power : can(me, "operator"));
+
+// stopBody is what becomes of a job's work when it is stopped, by what it does.
+const stopBody = (kind: string) => (kind === "power" ? "job.power.stop" : kind === "scan" ? "find.stop.body" : "job.stop.body");
 
 // useCancel stops a job, after asking.
 function useCancel() {
@@ -154,7 +162,7 @@ function JobList({ me }: { me: S["Me"] }) {
                       <td className="num hidden tabular-nums sm:table-cell">{took(locale, j)}</td>
                       {operator && (
                         <td className="hidden text-right sm:table-cell">
-                          {!jobEnded(j.state) && (
+                          {!jobEnded(j.state) && mayStop(me, j) && (
                             <button
                               className="btn btn-quiet btn-sm"
                               onClick={(e) => {
@@ -197,7 +205,7 @@ function JobList({ me }: { me: S["Me"] }) {
       {stopping && (
         <Confirm
           title={t("job.stop.title", { job: `${kind(stopping.kind)} #${stopping.id}` })}
-          body={t(stopping.kind === "scan" ? "find.stop.body" : "job.stop.body")}
+          body={t(stopBody(stopping.kind))}
           action={t("job.stop")}
           onClose={() => setStopping(null)}
           onConfirm={() => cancel.mutateAsync(stopping.id)}
@@ -214,11 +222,11 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
   const { t, locale } = ctx;
   const kind = useJobKind();
   const errorText = useErrorText();
-  const operator = can(me, "operator");
   const cancel = useCancel();
   const [stopping, setStopping] = useState(false);
   const [failedOnly, setFailedOnly] = useState(false);
   const [offset, setOffset] = useState(0);
+  const orderWords = useOrderWords();
   // The job itself; events replace it in the cache as it moves on.
   const job = useQuery({ queryKey: ["job", id], queryFn: () => call(api.GET("/jobs/{id}", { params: { path: { id } } })), enabled: id > 0 });
   const runQuery = { failed: failedOnly || undefined, limit: RUNS, offset };
@@ -226,7 +234,8 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
     queryKey: ["jobs", "runs", id, runQuery],
     queryFn: () => call(api.GET("/jobs/{id}/runs", { params: { path: { id }, query: runQuery } })),
     placeholderData: keepPreviousData,
-    enabled: id > 0,
+    // Orders to devices are no runs: their rows come from a list of their own.
+    enabled: id > 0 && !!job.data && job.data.kind !== "power",
   });
   const j = job.data;
   const params = (j?.params && typeof j.params === "object" ? j.params : {}) as Record<string, unknown>;
@@ -272,7 +281,8 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
   }
   const summary = j.summary && typeof j.summary === "object" && Object.keys(j.summary as object).length > 0 ? (j.summary as Record<string, unknown>) : null;
   const sources = Array.isArray(params.sources) ? (params.sources as string[]) : [];
-  const rest = Object.entries(params).filter(([k]) => k !== "device_ids" && k !== "sources");
+  const order = j.kind === "power" ? (params as unknown as Parameters<typeof orderWords.what>[0]) : null;
+  const rest = order ? [] : Object.entries(params).filter(([k]) => k !== "device_ids" && k !== "sources");
   const runItems = runs.data?.items ?? [];
 
   return (
@@ -293,21 +303,19 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
           </>
         }
         actions={
-          operator && (
-            <>
-              {/* What a look around the network found has a page of its own. */}
-              {j.kind === "scan" && (
-                <Link to="/devices/find" className="btn">
-                  {t("find.results")}
-                </Link>
-              )}
-              {!jobEnded(j.state) && (
-                <button className="btn" onClick={() => setStopping(true)}>
-                  <Square size={11} fill="currentColor" /> {t("job.stop")}
-                </button>
-              )}
-            </>
-          )
+          <>
+            {/* What a look around the network found has a page of its own. */}
+            {j.kind === "scan" && can(me, "operator") && (
+              <Link to="/devices/find" className="btn">
+                {t("find.results")}
+              </Link>
+            )}
+            {mayStop(me, j) && !jobEnded(j.state) && (
+              <button className="btn" onClick={() => setStopping(true)}>
+                <Square size={11} fill="currentColor" /> {t("job.stop")}
+              </button>
+            )}
+          </>
         }
       />
       <div className={`panel ${arrive}`}>
@@ -362,6 +370,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
                       },
                     ]
                   : []),
+                ...(order ? [{ key: "order", label: t("bmcctl.col.what"), value: orderWords.what(order) }] : []),
                 ...(sources.length > 0
                   ? [{ key: "sources", label: t("job.sources"), value: sources.map((s) => t(s === "ssh" ? "collect.source.ssh" : s === "bmc" ? "collect.source.bmc" : s)).join(", ") }]
                   : []),
@@ -372,7 +381,9 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
         )}
 
         {/* A look around the network leaves no runs: what it found is on its own page. */}
-        {j.kind !== "scan" && (
+        {j.kind === "scan" ? null : j.kind === "power" ? (
+          <PowerResults job={j.id} />
+        ) : (
           <Section
             title={t("job.results")}
             extra={runs.data ? t("job.results.count", { n: runs.data.total }) : undefined}
@@ -465,7 +476,8 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
           </Section>
         )}
 
-        {summary && (
+        {/* What an order came to is in its rows; their counts under them would say it again. */}
+        {summary && j.kind !== "power" && (
           <Section title={t("job.summary")}>
             <Summary value={summary} />
           </Section>
@@ -474,7 +486,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
       {stopping && (
         <Confirm
           title={t("job.stop.title", { job: `${kind(j.kind)} #${j.id}` })}
-          body={t(j.kind === "scan" ? "find.stop.body" : "job.stop.body")}
+          body={t(stopBody(j.kind))}
           action={t("job.stop")}
           onClose={() => setStopping(false)}
           onConfirm={() => cancel.mutateAsync(j.id)}

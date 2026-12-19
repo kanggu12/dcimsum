@@ -38,3 +38,12 @@ func TestTimeZonesWithoutGo(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }
+
+// A setting with a few values takes those and nothing else.
+func TestOptions(t *testing.T) {
+	for v, ok := range map[string]bool{`"admin"`: true, `"operator"`: true, `"viewer"`: false, `""`: false, `"Admin"`: false, `1`: false} {
+		if _, err := Check("power.role", json.RawMessage(v)); (err == nil) != ok {
+			t.Errorf("%s: %v", v, err)
+		}
+	}
+}

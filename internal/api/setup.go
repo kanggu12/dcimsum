@@ -189,7 +189,7 @@ func (s *Server) registerSetup(api huma.API) {
 				if err != nil {
 					return nil, err
 				}
-				out.SetCookie, out.Body = c, Me{User: *u, Role: admin, Via: "session", CSRF: csrf}
+				out.SetCookie, out.Body = c, Me{User: *u, Role: admin, Via: "session", CSRF: csrf, CanPower: true}
 				return &edit{Action: "setup", Entity: "user", ID: id, Summary: u.Username, After: u}, nil
 			})
 			if err != nil {

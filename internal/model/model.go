@@ -424,6 +424,10 @@ type Glance struct {
 	// PowerStale says that the BMC no longer answers: the power state, the watts and the
 	// temperature are what it said last, not what they are.
 	PowerStale bool `json:"power_stale"`
+	// TurnedOffAt and TurnedOffBy are set while a device that was turned off from here has not
+	// been seen on since.
+	TurnedOffAt *Millis `json:"turned_off_at" doc:"When the device was turned off from here, while it has not been on since: it is off on purpose."`
+	TurnedOffBy string  `json:"turned_off_by"`
 	Reading
 	// LastSSH and LastBMC are the outcome of the last run of each: ok, partial, failed or empty.
 	LastSSH      string  `json:"last_ssh"`
@@ -728,6 +732,27 @@ type Run struct {
 	ErrorDetail string  `db:"error_detail" json:"error_detail"`
 	SudoUsed    bool    `db:"sudo_used" json:"sudo_used"`
 	DurationMS  *int64  `db:"duration_ms" json:"duration_ms"`
+}
+
+// PowerAction is one order to a device's BMC, and how far it got.
+type PowerAction struct {
+	ID          int64   `db:"id" json:"id"`
+	DeviceID    int64   `db:"device_id" json:"device_id"`
+	DeviceName  string  `db:"-" json:"device_name"`
+	JobID       *int64  `db:"job_id" json:"job_id"`
+	Action      string  `db:"action" json:"action" enum:"on,shutdown,restart,force_off,force_restart,boot,identify_on,identify_off,bmc_restart"`
+	BootDevice  string  `db:"boot_device" json:"boot_device" doc:"What a boot order sets: none, network, disk, cd or bios."`
+	BootAlways  bool    `db:"boot_always" json:"boot_always" doc:"For every start from then on, not only the next."`
+	State       string  `db:"state" json:"state" enum:"queued,running,already,confirmed,sent,failed,canceled,interrupted" doc:"confirmed: the BMC showed the change afterwards. sent: the BMC took the order and the change was not seen. already: it was that way before, and nothing was sent. interrupted: the server stopped meanwhile, and nothing was sent again."`
+	Source      string  `db:"source" json:"source" doc:"The protocol the BMC was talked to with: redfish, ipmi or empty."`
+	PowerBefore string  `db:"power_before" json:"power_before" doc:"What the BMC said of the power before: on, off, turning_on, turning_off, or empty when it did not say."`
+	PowerAfter  string  `db:"power_after" json:"power_after" doc:"The same at the end."`
+	ErrorClass  string  `db:"error_class" json:"error_class"`
+	ErrorDetail string  `db:"error_detail" json:"error_detail"`
+	Actor       string  `db:"actor" json:"actor"`
+	CreatedAt   Millis  `db:"created_at" json:"created_at"`
+	SentAt      *Millis `db:"sent_at" json:"sent_at" doc:"When the order went out; none when nothing was sent."`
+	FinishedAt  *Millis `db:"finished_at" json:"finished_at"`
 }
 
 // Fact is a value collection saw on a device.

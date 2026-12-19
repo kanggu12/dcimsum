@@ -236,6 +236,9 @@ type Me struct {
 	// CSRF is the value to send in X-CSRF-Token with every write made with the session cookie.
 	CSRF      string `json:"csrf,omitempty"`
 	TokenName string `json:"token_name,omitempty"`
+	// CanPower says whether the request may give orders to devices' BMCs: the power.role setting
+	// says from which role on.
+	CanPower bool `json:"can_power"`
 }
 
 // LoginInput is a username and password.
@@ -306,7 +309,7 @@ func (s *Server) registerAuth(api huma.API) {
 				if err != nil {
 					return err
 				}
-				out.SetCookie, out.Body = c, Me{User: *u, Role: u.Role, Via: "session", CSRF: csrf}
+				out.SetCookie, out.Body = c, Me{User: *u, Role: u.Role, Via: "session", CSRF: csrf, CanPower: s.roleCanPower(u.Role)}
 				// A sign-in is in the audit log, by whom and from where, in the same write as the
 				// session. Failed ones go to the server log only: anyone can send them, and the
 				// database is not where a flood of them should go.
@@ -350,7 +353,7 @@ func (s *Server) registerAuth(api huma.API) {
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
-			return &One[Me]{ETag: etag(u.Version), Body: &Me{User: *u, Role: p.Role, Via: p.Via, CSRF: p.CSRF, TokenName: p.TokenName}}, nil
+			return &One[Me]{ETag: etag(u.Version), Body: &Me{User: *u, Role: p.Role, Via: p.Via, CSRF: p.CSRF, TokenName: p.TokenName, CanPower: s.roleCanPower(p.Role)}}, nil
 		})
 
 	type PasswordInput struct {

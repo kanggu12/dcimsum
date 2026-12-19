@@ -62,15 +62,15 @@ func New(log *slog.Logger) *Reader {
 // ErrNoJumpHost is the failure for an IPMI read through an access path.
 var ErrNoJumpHost = errors.New("IPMI runs over UDP and cannot go through an SSH jump host")
 
-// Read reads a BMC. A failure is an *collect.Error.
-func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Scope) (*collect.Result, error) {
+// where is the host and port a target's IPMI is at, or why it cannot be reached at all.
+func where(t collect.BMCTarget) (string, int, error) {
 	if t.Dial != nil {
 		// SSH forwards TCP only; RMCP+ is UDP.
-		return nil, &collect.Error{Class: collect.Unsupported, Detail: "use Redfish for a BMC behind a jump host", Err: ErrNoJumpHost}
+		return "", 0, &collect.Error{Class: collect.Unsupported, Detail: "use Redfish for a BMC behind a jump host", Err: ErrNoJumpHost}
 	}
 	addr, err := bmc.ParseAddress(t.Address)
 	if err != nil {
-		return nil, &collect.Error{Class: collect.NotConfigured, Detail: "BMC address", Err: err}
+		return "", 0, &collect.Error{Class: collect.NotConfigured, Detail: "BMC address", Err: err}
 	}
 	port := defaultPort
 	if addr.Scheme == "" {
@@ -79,9 +79,20 @@ func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Sc
 		port = addr.PortOr(defaultPort)
 	}
 	if t.Username == "" {
-		return nil, collect.Errorf(collect.NotConfigured, "no BMC credential")
+		return "", 0, collect.Errorf(collect.NotConfigured, "no BMC credential")
 	}
-	c, suite, err := r.connect(ctx, t, addr.Host, port)
+	return addr.Host, port, nil
+}
+
+// Read reads a BMC. A failure is an *collect.Error.
+func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Scope) (*collect.Result, error) {
+	host, port, err := where(t)
+	if err != nil {
+		return nil, err
+	}
+	// Operator is enough for everything read here (the LAN settings need it); an account
+	// limited to User still reads all but those.
+	c, suite, err := r.connect(ctx, t, host, port, types.PrivilegeLevelOperator, types.PrivilegeLevelUser)
 	if err != nil {
 		return nil, err
 	}
@@ -106,13 +117,12 @@ func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Sc
 
 // connect opens a session, trying the cipher suites in order. A suite the BMC refuses moves
 // on to the next one; a refused password stops at once, so one read never costs more than one
-// failed login.
-func (r *Reader) connect(ctx context.Context, t collect.BMCTarget, host string, port int) (*client.Client, types.CipherSuiteID, error) {
+// failed login. levels are the privileges asked for, the next one when the account has not the
+// one before.
+func (r *Reader) connect(ctx context.Context, t collect.BMCTarget, host string, port int, levels ...types.PrivilegeLevel) (*client.Client, types.CipherSuiteID, error) {
 	var refused []string
 	for _, suite := range suites {
-		// Operator is enough for everything read here (the LAN settings need it); an
-		// account limited to User still reads all but those.
-		for _, priv := range []types.PrivilegeLevel{types.PrivilegeLevelOperator, types.PrivilegeLevelUser} {
+		for i, priv := range levels {
 			c, err := client.NewClient(host, port, t.Username, t.Password)
 			if err != nil {
 				// Only a user name too long for IPMI fails here.
@@ -132,6 +142,10 @@ func (r *Reader) connect(ctx context.Context, t collect.BMCTarget, host string, 
 			case nextPrivilege:
 				if priv == types.PrivilegeLevelUser {
 					return nil, 0, collect.Errorf(collect.AuthFailed, "the BMC refused the account at User privilege")
+				}
+				if i == len(levels)-1 {
+					// The password was right; it is what the account may do.
+					return nil, 0, collect.Errorf(collect.Permission, "the BMC does not give this account %s privilege", priv)
 				}
 				continue
 			case nextSuite:

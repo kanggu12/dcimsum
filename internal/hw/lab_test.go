@@ -4,7 +4,7 @@
 // the lab's management network:
 //
 //	scripts/lab.sh up
-//	NET=dcimsum-lab-mgmt scripts/throwaway.sh go test -tags lab -count=1 ./internal/hw/...
+//	NET=dcimsum-lab-mgmt scripts/throwaway.sh go test -tags lab -count=1 -p 1 -run TestLab ./internal/hw ./internal/api
 //	scripts/lab.sh down
 //
 // The BMC on the internal network is reached through the lab's SSH jump host, as a device

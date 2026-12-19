@@ -501,6 +501,35 @@ CREATE INDEX runs_source ON runs (device_id, source, scope);
 -- device, and the graphs hold what they read.
 CREATE INDEX runs_status ON runs (finished_at) WHERE scope = 'status' AND outcome = 'ok';
 
+-- One order to one device's BMC: turning it on or off, restarting it, what it starts from next,
+-- the light. state says how far it got: confirmed is a change the BMC itself showed afterwards,
+-- sent an order it took whose change was not seen, already a machine that was that way before,
+-- for which nothing was sent. sent_at is when the order went out; an order that was never sent
+-- has none, which tells a restart of the server before it from one after it.
+CREATE TABLE power_actions (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  device_id    INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  job_id       INTEGER REFERENCES jobs (id) ON DELETE SET NULL,
+  action       TEXT    NOT NULL CHECK (action IN ('on', 'shutdown', 'restart', 'force_off', 'force_restart', 'boot', 'identify_on', 'identify_off', 'bmc_restart')),
+  boot_device  TEXT    NOT NULL DEFAULT '' CHECK (boot_device IN ('', 'none', 'network', 'disk', 'cd', 'bios')),
+  boot_always  INTEGER NOT NULL DEFAULT 0 CHECK (boot_always IN (0, 1)),
+  state        TEXT    NOT NULL DEFAULT 'queued' CHECK (state IN ('queued', 'running', 'already', 'confirmed', 'sent', 'failed', 'canceled', 'interrupted')),
+  source       TEXT    NOT NULL DEFAULT '',
+  power_before TEXT    NOT NULL DEFAULT '',
+  power_after  TEXT    NOT NULL DEFAULT '',
+  error_class  TEXT    NOT NULL DEFAULT '',
+  error_detail TEXT    NOT NULL DEFAULT '',
+  actor        TEXT    NOT NULL DEFAULT '',
+  created_at   INTEGER NOT NULL,
+  sent_at      INTEGER,
+  finished_at  INTEGER
+) STRICT;
+-- One order at a time for a device: two that overlap (off from one page, restart from another)
+-- would leave it in a state nobody asked for.
+CREATE UNIQUE INDEX power_actions_open ON power_actions (device_id) WHERE finished_at IS NULL;
+CREATE INDEX power_actions_device ON power_actions (device_id, id);
+CREATE INDEX power_actions_job ON power_actions (job_id);
+
 -- What collection saw last, one row per device and fact. changed_at is when the value last
 -- changed; observed_at is when it was last seen at all.
 CREATE TABLE facts (
@@ -631,7 +660,11 @@ CREATE TABLE device_now (
   gpu_memory  REAL,
   gpu_temp    REAL,
   power_watts REAL,
-  inlet_temp  REAL
+  inlet_temp  REAL,
+  -- When and by whom the device was turned off from here: off on purpose is not a fault. Gone
+  -- once the BMC says it is on again.
+  turned_off_at INTEGER,
+  turned_off_by TEXT    NOT NULL DEFAULT ''
 ) STRICT;
 
 -- What is wrong with devices, opened when it is first found and closed when it is gone. acked_at

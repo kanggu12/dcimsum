@@ -120,6 +120,10 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
   behind jump hosts. With a credential picked for it, it signs in once to each and knows the model and the serial, puts
   a server and its BMC together, and says which are recorded already and which moved to another address. The rest are
   named, given a role and added at once.
+- **Power through the BMC.** Devices are turned on, shut down, restarted or forced, one, several or a rack at a time,
+  from the pages, the command line or the API. What a machine starts from next and its identify light are set the same
+  way. Each order ends with what the BMC then showed: done and seen, or sent and not seen. Several machines start a
+  few seconds apart. A setting says whether admins alone may do it or operators too.
 - **History.** Every change of a value seen is kept with its time, for a year, and every edit by a person goes into the
   audit log, for two; the Settings page changes both.
 - **Alerts where people are.** Issues go to a webhook, Slack, Microsoft Teams or mail, each channel with its own level,

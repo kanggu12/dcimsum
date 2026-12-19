@@ -74,6 +74,13 @@ Devices and how they are doing:
                    [--add [--prefix P] [--role R] [--tag T]] [--fix-addresses] [--dry-run] [--json]
                                         look for machines at 192.0.2.0/24, 192.0.2.10-40 or names,
                                         or show what the last look found; --add records the new ones
+  dcimsum power status|on|off|restart|force-off|force-restart NAME... | --rack RACK [--yes]
+                                        ask BMCs for the power state, or turn devices on and off;
+                                        off and restart ask the operating system, the forced ones
+                                        do not; bmc-restart restarts the BMC alone
+  dcimsum boot NAME none|network|disk|cd|bios [--always] [--yes]
+                                        what a device starts from, the next time or every time
+  dcimsum identify NAME on|off [--yes]  switch the light that tells a device from its neighbours
   dcimsum drift [--duplicates | --outliers] [--json]
                                         where records and what collection saw disagree; or the
                                         serials and hostnames that several devices have, or the
@@ -238,6 +245,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = copyRackCmd(args[1:], stdout, stderr)
 	case "pdu":
 		err = pduCmd(args[1:], stdout, stderr)
+	case "power":
+		err = powerCmd(args[1:], stdin, stdout, stderr)
+	case "boot":
+		err = bootCmd(args[1:], stdin, stdout, stderr)
+	case "identify":
+		err = identifyCmd(args[1:], stdin, stdout, stderr)
 	case "export":
 		err = exportCmd(args[1:], stdout, stderr)
 	case "import":

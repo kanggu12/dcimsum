@@ -53,6 +53,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"ip_reservations":    typeFor[model.IPReservation](),
 		"jobs":               typeFor[model.Job](),
 		"runs":               typeFor[model.Run](),
+		"power_actions":      typeFor[model.PowerAction](),
 		"facts":              typeFor[model.Fact](),
 		"fact_changes":       typeFor[model.FactChange](),
 		"fact_missing":       typeFor[model.FactMissing](),

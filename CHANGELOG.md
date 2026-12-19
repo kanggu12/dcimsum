@@ -28,6 +28,11 @@ reads from the devices themselves what each one is.
   disks, network interfaces and LLDP neighbors, also without root.
 - Collection from BMCs over Redfish, with the certificate pinned, or IPMI: power state, sensors, the event log and
   the inventory.
+- Orders to BMCs over Redfish or IPMI, for one device or many: on, shut down, restart, force off, force restart, the
+  next boot device, the identify light and a restart of the BMC itself. Each says what the BMC showed afterwards,
+  several machines start apart, a second order to a device under way is refused, and an order cut off by a restart of
+  the server is not sent again. Admins may give them, and operators when the `power.role` setting says so. A device
+  turned off this way is not an issue.
 - Differences between what was recorded and what was collected, per device and in one list, and the values seen
   taken into the record from that list, one or many at once. Beside them, the serials and hostnames that more than one
   device has, and the devices whose kernel, operating system, BIOS, GPU driver or memory is unlike the others of their
@@ -37,6 +42,12 @@ reads from the devices themselves what each one is.
   switch. A diagram draws the cabling of a room or of one device by switch and rack, and marks the cables that LLDP sees
   going elsewhere.
 - Networks with their gateway, DHCP range, resolvers and VLAN name; the first free address offered is outside them.
+- What is wrong with each device as one list of issues: no answer, a failing disk or power supply, a lost GPU, a full
+  filesystem, air that is too warm, a failed service, a certificate about to run out, a clock that is off, and more.
+  The limits are on the Settings page, an issue may be acknowledged with a note, and the plan, the racks, the lists and
+  the front page show the same state.
+- Readings every few minutes: load, memory, filesystems, GPUs, temperatures, power, network and disks, drawn over an
+  hour up to 180 days.
 - Alerts of issues to webhooks, Slack, Microsoft Teams and mail, with a level, kinds and rooms for each channel,
   devices that fail together in one message, a queue that outlasts a restart, a log, and quiet times for a device, a
   rack, a room or everything.
@@ -59,9 +70,9 @@ reads from the devices themselves what each one is.
 - A backup of the database every day, the last seven kept, and one at any time from the Settings page or with
   `dcimsum backup` while the server runs; `dcimsum restore` puts one back.
 - `dcimsum admin reset-password` and `admin forget-secrets`, and commands that talk to a server: `login`, `devices`,
-  `device`, `issues`, `alerts`, `quiet`, `metrics`, `collect`, `check`, `drift`, `rooms`, `set-room`, `room-picture`,
-  `plan`, `racks`, `rack`, `set-racks`, `copy-rack`, `add`, `move`, `set`, `pdu`, `cables`, `cable-map`, `ports`,
-  `links`, `networks`, `addresses`, `credentials`, `rules`, `audit`, `export`, `import`, `import-netbox`,
-  `remove-example`.
+  `device`, `issues`, `alerts`, `quiet`, `metrics`, `collect`, `power`, `boot`, `identify`, `check`, `drift`, `rooms`,
+  `set-room`, `room-picture`, `plan`, `racks`, `rack`, `set-racks`, `copy-rack`, `add`, `move`, `set`, `pdu`, `cables`,
+  `cable-map`, `ports`, `links`, `networks`, `addresses`, `credentials`, `rules`, `audit`, `export`, `import`,
+  `import-netbox`, `remove-example`.
 - The web pages in English and Korean, with fonts built in, for a server room without internet access.
 - Release archives for Linux, macOS and Windows on x64 and arm64, install scripts, and a container image for Linux.

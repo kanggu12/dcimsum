@@ -45,12 +45,19 @@ Names resolve on the lab networks. All accounts are made up and only exist in th
 | `bmc-rf2` | mgmt | Redfish, HTTPS 8443 | `labadmin` / `Lab-Redfish-Pass1` | DMTF mockup public-liquid-cooled-server: Contoso 3500, serial 437XR1138R2, newer resources only |
 | `bmc-rf3` | internal | Redfish, HTTPS 443 | `labadmin` / `Lab-Redfish-Pass1` | DMTF mockup public-catfish: CatfishManufacturer YellowCat1000, serial 2M220100SL, older resources only |
 | `bmc-ipmi1` | mgmt | IPMI 2.0, UDP 623 | `labadmin` / `Lab-Ipmi-Pass1` | OpenIPMI ipmi_sim: Lab Systems LS-1U-2, serial LSX24000117, 8 sensors, 7 events |
+| `bmc-rf4` | mgmt | Redfish, HTTPS 443 | `labadmin` / `Lab-Redfish-Pass1` | The mockup of `bmc-rf1` with the serial LSX24000204, and takes orders |
+| `bmc-ipmi2` | mgmt | IPMI 2.0, UDP 623 | `labadmin` / `Lab-Ipmi-Pass1` | The simulator of `bmc-ipmi1`, and takes orders |
 
 Each Redfish BMC has its own self-signed certificate, made when its image is built. The
 Redfish ones serve the public mockups of the DMTF (the Redfish standards body) at one fixed
-commit, behind a small wrapper that adds sessions and logins (`bmc/redfish/serve.py`). They do
-not change anything: every write is refused. `bmc-rf1` and `bmc-rf2` have the same serial,
-since the DMTF published both mockups with it.
+commit, behind a small wrapper that adds sessions and logins (`bmc/redfish/serve.py`).
+`bmc-rf1` and `bmc-rf2` have the same serial, since the DMTF published both mockups with it.
+
+Only `bmc-rf4` and `bmc-ipmi2` take orders, for machines that exist in their memory; the others
+refuse every change. `bmc-rf4` turns on and off, restarts, keeps a boot device and a light, and
+is gone for a few seconds when the BMC itself is restarted. The machine of `bmc-ipmi2` ignores a
+request to shut down, so only forcing it off works. Both are on again after `scripts/lab.sh down`
+and `up`.
 
 `bmc-ipmi1` answers IPMI only. Its sensors, FRU and event log are set in `bmc/ipmi`: FAN2 runs
 under its warning line, so its health is a warning.
@@ -62,9 +69,11 @@ mgmt network:
 
 ```sh
 scripts/lab.sh up
-NET=dcimsum-lab-mgmt scripts/throwaway.sh go test -tags lab -count=1 ./internal/hw/... ./internal/discover/
+NET=dcimsum-lab-mgmt scripts/throwaway.sh go test -tags lab -count=1 -p 1 -run TestLab ./internal/hw ./internal/api ./internal/discover
 scripts/lab.sh down
 ```
+
+`-p 1` runs the packages one after the other: the first two give orders to the same two BMCs.
 
 The unit tests of `internal/hw` play back answers recorded from these BMCs, so they run without
 the lab. To record them again after a change to the lab, see `TestLabRecordFixtures` in

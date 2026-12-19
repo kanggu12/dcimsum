@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -24,6 +26,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/hw"
 	"github.com/kanggu12/dcimsum/internal/jobs"
+	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/vault"
@@ -59,6 +62,15 @@ func (f *fakeCollector) Knock(context.Context, int64) ([]collect.ConnCheck, erro
 	}, nil
 }
 
+// Power and BMCNow are for tests with a manager of their own.
+func (f *fakeCollector) Power(context.Context, []int64, collect.Order, *int64, string, func(*sql.Tx, int64) error) (int64, error) {
+	return 0, errors.New("the fake collector takes no orders")
+}
+
+func (f *fakeCollector) BMCNow(context.Context, *model.Device) (string, *collect.BMCState, error) {
+	return "", nil, errors.New("the fake collector has no BMC")
+}
+
 // asked is what the last collection was asked for.
 func (f *fakeCollector) asked() ([]int64, []string) {
 	f.mu.Lock()
@@ -74,6 +86,14 @@ func serverWith(t *testing.T, col api.Collector) string {
 
 // serverOf is serverWith whose example devices also say how they are, when living.
 func serverOf(t *testing.T, col api.Collector, living bool) string {
+	t.Helper()
+	return serverFor(t, living, func(*store.Store, *vault.Vault, *jobs.Manager, *events.Broker, *example.World) api.Collector {
+		return col
+	})
+}
+
+// serverFor is serverOf with a collector made from the server's own parts.
+func serverFor(t *testing.T, living bool, collector func(*store.Store, *vault.Vault, *jobs.Manager, *events.Broker, *example.World) api.Collector) string {
 	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -109,7 +129,8 @@ func serverOf(t *testing.T, col api.Collector, living bool) string {
 	// --no-collect: only tests are sent.
 	alerter := alerts.New(alerts.Options{Store: st, Vault: v, Settings: sc, Log: log, Sender: &alerts.Sender{ThisHost: true}})
 	_, h := api.New(api.Config{Version: "test", SetupCode: setupCode, Example: examples.Example, Machines: world},
-		api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Collector: col, Alerts: alerter, Scans: discover.New(st, jm, ev, access, bmcs, log)})
+		api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Collector: collector(st, v, jm, ev, world), Alerts: alerter,
+			Scans: discover.New(st, jm, ev, access, bmcs, log)})
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", http.StripPrefix("/api/v1", h))
 	ts := httptest.NewServer(mux)

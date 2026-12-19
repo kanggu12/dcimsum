@@ -10,8 +10,9 @@ import { useJobEnd } from "./Job";
 import { useToast } from "./Layer";
 
 // A job to follow: to is the page it is about (a device's, or the job's own for many devices);
-// name is the device's name when there is one device, n how many there are.
-export type Watched = { job: number; to: string; name?: string; n: number };
+// name is the device's name when there is one device, n how many there are. always has its end told
+// on that page too, when the page does not tell it itself.
+export type Watched = { job: number; to: string; name?: string; n: number; always?: boolean };
 const WatchCtx = createContext<(w: Watched) => void>(() => {});
 export const useWatchJob = () => useContext(WatchCtx);
 
@@ -49,7 +50,8 @@ function Follow({ w, forget }: { w: Watched; forget: (job: number) => void }) {
   useEffect(() => {
     if (!state || !ended.has(state) || !job.data) return;
     forget(w.job);
-    if (pathname === w.to || pathname.startsWith(w.to + "/") || pathname === `/jobs/${w.job}`) return;
+    const there = pathname === w.to || pathname.startsWith(w.to + "/");
+    if ((there && !w.always) || pathname === `/jobs/${w.job}`) return;
     // A look around the network is no collection: its end is what was found.
     if (job.data.kind === "scan") {
       const n = (job.data.summary as { machines?: number } | null)?.machines ?? 0;
@@ -60,9 +62,8 @@ function Follow({ w, forget }: { w: Watched; forget: (job: number) => void }) {
     }
     // Done is not all well: the note says how many failed, or why when they all did.
     jobEnd(job.data, { name: w.name, n: w.n }).then((e) =>
-      toast(e.text, e.tone, {
-        action: { label: t("watch.open"), run: () => nav(w.to) },
-      }),
+      // On the page it is about there is nowhere to go to.
+      toast(e.text, e.tone, there ? undefined : { action: { label: t("watch.open"), run: () => nav(w.to) } }),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
