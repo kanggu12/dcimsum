@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { S } from "../../api/client";
 import cases from "./paint.cases.json";
-import { legend, levels, look, paints, rackHealth, rackState, rackStats, scaleOf } from "./paint";
+import { legend, levels, look, paints, rackHealth, rackState, rackStats, rackTrouble, scaleOf } from "./paint";
 
 const rack = (id: number, status: string) => ({ id, status, height_u: 42, used_u: 0 }) as S["Rack"];
 const device = (rack_id: number, status: string) => ({ rack_id, status, drift_count: 0, height_u: 1, observed: {} }) as unknown as S["Device"];
@@ -29,6 +29,9 @@ test("a rack is as well as the worst of its devices in service", () => {
   expect(rackHealth("active", of(["failed", "unknown"]))).toBe("critical");
   expect(rackHealth("failed", undefined)).toBe("critical");
   expect(rackHealth("active", undefined)).toBe("empty");
+  // A list of racks says the same of them without their devices.
+  const told = (status: string, worst_status: string, worst_health: string) => rackTrouble({ ...rack(1, status), worst_status, worst_health } as S["Rack"]);
+  expect([told("active", "failed", ""), told("failed", "", ""), told("active", "active", "warning"), told("active", "offline", "")]).toEqual(["critical", "critical", "warning", null]);
 });
 
 test("power stands as high as its share of the budget, or of the most a rack draws", () => {

@@ -211,19 +211,23 @@ func TestDrawSizes(t *testing.T) {
 
 // The name of a tray keeps off the racks it hangs over, in the picture as on the page.
 func TestClearAlong(t *testing.T) {
-	tray := box{0, 0, 400, 20}
+	tray, hall := box{0, 0, 400, 20}, box{0, 0, 500, 500}
 	for _, c := range []struct {
 		run   box
 		racks []box
+		floor box
 		want  float64
+		none  bool
 	}{
-		{tray, nil, 0},
-		{tray, []box{{0, 0, 300, 60}}, 172},
-		{tray, []box{{100, 0, 300, 60}}, -172},
-		{tray, []box{{0, 0, 400, 60}}, 0},
-		{box{0, 0, 20, 400}, []box{{0, 0, 60, 300}}, 172},
+		{run: tray, floor: hall},
+		{tray, []box{{0, 0, 300, 60}}, hall, 172, false},
+		{tray, []box{{100, 0, 300, 60}}, hall, -172, false},
+		// Racks all along it: just past its end, where that is still on the floor.
+		{tray, []box{{0, 0, 400, 60}}, hall, 228, false},
+		{tray, []box{{0, 0, 400, 60}}, box{0, 0, 400, 500}, 0, true},
+		{box{0, 0, 20, 400}, []box{{0, 0, 60, 300}}, hall, 172, false},
 	} {
-		if got := clearAlong(c.run, 40, 14, c.racks); got != c.want {
+		if got, ok := clearAlong(c.run, 40, 14, c.racks, c.floor); got != c.want || ok == c.none {
 			t.Errorf("over %v: %v from the middle, want %v", c.racks, got, c.want)
 		}
 	}

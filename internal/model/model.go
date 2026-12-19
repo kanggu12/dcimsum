@@ -260,7 +260,7 @@ type RackStats struct {
 	PowerW    *float64 `json:"power_w" required:"false" doc:"What its devices draw, of those whose BMC says; null when none does."`
 	PowerRead int64    `json:"power_read" doc:"How many devices power_w is the sum of."`
 	InletMaxC *float64 `json:"inlet_max_c" required:"false" doc:"The warmest air a device in it takes in, in degrees Celsius."`
-	Critical  int64    `json:"critical" doc:"Devices with a critical issue open."`
+	Critical  int64    `json:"critical" doc:"Devices with a critical issue open, or recorded as failed."`
 	Warning   int64    `json:"warning" doc:"Devices with a warning open and nothing critical."`
 	Drift     int64    `json:"drift" doc:"Devices whose record disagrees with what collection saw."`
 	Failing   int64    `json:"failing" doc:"Devices whose last collection failed."`

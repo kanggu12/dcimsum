@@ -15,7 +15,7 @@ import { useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
 import { footprint, gridLines } from "../../lib/floor";
 import { RoomForm, SiteForm, metres } from "./forms";
-import { conditionLight, rackState, statusLight } from "./paint";
+import { conditionLight, rackState, rackTrouble } from "./paint";
 import { useNavigateHere } from "../../components/Leave";
 
 export function Rooms({ me }: { me: S["Me"] }) {
@@ -220,7 +220,7 @@ function RoomCard({ room, racks, objects, floor, told, onEdit }: { room: S["Room
             {/* How many of them have something wrong in them, by how bad it is. */}
             <span className="flex flex-1 items-center gap-3 tabular-nums">
               {(["critical", "warning"] as const).map((level) => {
-                const n = racks.filter((r) => r.worst_health === level).length;
+                const n = racks.filter((r) => rackTrouble(r) === level).length;
                 return (
                   n > 0 && (
                     <span key={level} className="flex items-center gap-1.5" title={t(`plan.rooms.${level}`, { n })}>
@@ -309,11 +309,9 @@ export function Floor({
         })}
       {racks.map((r) => {
         const b = footprint({ x: r.x_mm, y: r.y_mm, rotation: r.rotation ?? 0 }, { w: r.width_mm, d: r.depth_mm });
-        const state = rackState(r.status, r.worst_status);
-        const planned = state === "planned";
-        // What is wrong with a device in it first, and then what is not as usual with the rack.
-        const how = r.worst_health ? conditionLight[r.worst_health as "critical" | "warning"] : statusLight[state];
-        const light = how?.ring ? how.mark : null;
+        const planned = rackState(r.status, r.worst_status) === "planned";
+        const trouble = rackTrouble(r);
+        const light = trouble && conditionLight[trouble].mark;
         return (
           <rect
             key={r.id}

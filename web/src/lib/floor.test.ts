@@ -117,11 +117,14 @@ describe("the arrows on the plan", () => {
 
 it("the name of a tray keeps off the racks under it", () => {
   const tray = { x: 0, y: 0, w: 400, d: 20 };
-  expect(clearAlong(tray, 40, 14, [])).toBe(0);
+  const floor = { x: 0, y: 0, w: 500, d: 500 };
+  expect(clearAlong(tray, 40, 14, [], floor)).toBe(0);
   // A row under its middle and left part: the name is at the right end.
-  expect(clearAlong(tray, 40, 14, [{ x: 0, y: 0, w: 300, d: 60 }])).toBe(172);
-  expect(clearAlong(tray, 40, 14, [{ x: 100, y: 0, w: 300, d: 60 }])).toBe(-172);
-  // Racks all along it: there is no better place than the middle.
-  expect(clearAlong(tray, 40, 14, [{ x: 0, y: 0, w: 400, d: 60 }])).toBe(0);
-  expect(clearAlong({ x: 0, y: 0, w: 20, d: 400 }, 40, 14, [{ x: 0, y: 0, w: 60, d: 300 }])).toBe(172);
+  expect(clearAlong(tray, 40, 14, [{ x: 0, y: 0, w: 300, d: 60 }], floor)).toBe(172);
+  expect(clearAlong(tray, 40, 14, [{ x: 100, y: 0, w: 300, d: 60 }], floor)).toBe(-172);
+  // Racks all along it: just past its end, where that is still on the floor.
+  const row = [{ x: 0, y: 0, w: 400, d: 60 }];
+  expect(clearAlong(tray, 40, 14, row, floor)).toBe(228);
+  expect(clearAlong(tray, 40, 14, row, { ...floor, w: 400 })).toBe(null);
+  expect(clearAlong({ x: 0, y: 0, w: 20, d: 400 }, 40, 14, [{ x: 0, y: 0, w: 60, d: 300 }], floor)).toBe(172);
 });

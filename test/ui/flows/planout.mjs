@@ -23,7 +23,7 @@ export default async function (t) {
     await page.locator("[data-paper]").waitFor();
     const { name, data } = await menu("Picture (SVG)");
     const svg = data.toString();
-    await t.check("export: the SVG has the racks, the words and the picture under them", name === "r1.svg" && />RK1</.test(svg) && />CRAC-1</.test(svg) && /Failed/.test(svg) && /data:image\/png/.test(svg), `${name}, ${svg.length} characters`);
+    await t.check("export: the SVG has the racks, the words and the picture under them", name === "r1.svg" && />RK1</.test(svg) && />CRAC-1</.test(svg) && /Critical/.test(svg) && /data:image\/png/.test(svg), `${name}, ${svg.length} characters`);
     // Opened by itself in a browser it is drawn, as a mail or a wiki would show it.
     const alone = await ctx.newPage();
     await alone.goto(`${t.base}/api/v1/rooms/${room.id}/plan.svg`);
