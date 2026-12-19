@@ -1997,7 +1997,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           {!(editing && slim) && <button className={`btn btn-quiet ${slim || tight ? "btn-icon" : ""}`} onClick={() => (in3d ? setCam(() => camHome) : fitView())} title={t("plan.fit")} aria-label={t("plan.fit")}>
             <Maximize size={14} /> {!slim && !tight && t("plan.fit")}
           </button>}
-          {!editing && room && <ExportMenu picture={picture} small={slim} />}
+          {!editing && room && <ExportMenu roomId={roomId} picture={picture} file={operator} small={slim} />}
           {operator && !editing && (
             <>
               {sep}

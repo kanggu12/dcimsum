@@ -97,7 +97,7 @@ export default async function (t) {
 
   await t.step("the export with and without", async () => {
     const other = await t.open("admin", "/import");
-    const link = other.page.getByRole("link", { name: "Download the inventory" });
+    const link = other.page.getByRole("link", { name: "Download the file" });
     await other.page.getByLabel("With the pictures under the plans").waitFor();
     const size = async () => JSON.stringify(await api.get((await link.getAttribute("href")).replace("/api/v1", ""))).length;
     const full = await size();

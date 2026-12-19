@@ -93,12 +93,29 @@ function Tile({ title, body, children }: { title: string; body: ReactNode; child
 function ExportTile() {
   const { t } = useT();
   const [pictures, setPictures] = useState(true);
+  const [room, setRoom] = useState(0);
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
-  const some = rooms.data?.items.some((r) => r.picture);
+  const items = rooms.data?.items ?? [];
+  const some = items.some((r) => r.picture && (!room || r.id === room));
+  const query = [room && `room_id=${room}`, some && !pictures && "pictures=false"].filter(Boolean).join("&");
   return (
     <Tile title={t("transfer.export.title")} body={t("transfer.export.body")}>
+      {items.length > 1 && (
+        <div className="basis-full">
+          <Field label={t("transfer.export.what")}>
+            {(id) => (
+              <Combo
+                id={id}
+                value={room}
+                options={[{ value: 0, label: t("transfer.export.all") }, ...items.map((r) => ({ value: r.id, label: `${r.site_name} / ${r.name}` }))]}
+                onChange={setRoom}
+              />
+            )}
+          </Field>
+        </div>
+      )}
       {/* A plain link: the browser saves the answer under the name the server gives it. */}
-      <a className="btn" href={`/api/v1/export${some && !pictures ? "?pictures=false" : ""}`} download>
+      <a className="btn" href={`/api/v1/export${query && `?${query}`}`} download>
         <Download size={15} />
         {t("transfer.export.open")}
       </a>

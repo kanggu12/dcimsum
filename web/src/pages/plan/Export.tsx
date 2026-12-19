@@ -1,8 +1,8 @@
 // The plan of a room taken along: as a picture that stays sharp at any size (SVG), as one every
 // program takes (PNG), or on paper. The server draws it (GET /rooms/{id}/plan.svg) as the room is
 // stored, with the racks' names and the legend, painted as the page is now and without what is
-// out of sight on it.
-import { Download, FileImage, Printer } from "lucide-react";
+// out of sight on it. Or as a file of the room alone, for another dcimsum to take in.
+import { Download, FileBraces, FileImage, Printer } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { api, call } from "../../api/client";
 import { useProblemText } from "../../components/Bits";
@@ -86,12 +86,16 @@ export function usePlanPicture(roomId: number, paint: Paint, hidden: ReadonlySet
   };
 }
 
-export function ExportMenu({ picture, small }: { picture: ReturnType<typeof usePlanPicture>; small: boolean }) {
+const LINE = "flex h-8 w-full items-center gap-2.5 px-3 text-left outline-none hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)] pointer-coarse:h-11";
+
+// file is whether the file of the room is offered: its devices' addresses are in it, so it is for
+// who may edit.
+export function ExportMenu({ roomId, picture, file, small }: { roomId: number; picture: ReturnType<typeof usePlanPicture>; file: boolean; small: boolean }) {
   const { t } = useT();
   const line = (icon: ReactNode, words: string, run: () => void, close: () => void, keys?: string) => (
     <button
       type="button"
-      className="flex h-8 w-full items-center gap-2.5 px-3 text-left outline-none hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)] pointer-coarse:h-11"
+      className={LINE}
       onClick={() => {
         close();
         run();
@@ -119,6 +123,15 @@ export function ExportMenu({ picture, small }: { picture: ReturnType<typeof useP
           {line(<FileImage size={14} />, t("plan.export.png"), picture.png, close)}
           {line(<FileImage size={14} />, t("plan.export.svg"), picture.svg, close)}
           {line(<Printer size={14} />, t("plan.export.print"), picture.print, close, "Ctrl+P")}
+          {file && (
+            // A plain link: the browser saves the answer under the name the server gives it.
+            <a className={`${LINE} mt-1.5 border-t border-line`} href={`/api/v1/export?room_id=${roomId}`} download onClick={close}>
+              <span className="flex w-4 flex-none justify-center">
+                <FileBraces size={14} />
+              </span>
+              {t("plan.export.file")}
+            </a>
+          )}
         </div>
       )}
     </Drop>

@@ -1,4 +1,5 @@
-// The plan taken along: as a picture in both kinds, and on paper.
+// The plan taken along: as a picture in both kinds, on paper, and as a file of the room, which is
+// taken in again.
 import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { device, place, png, sleep, waitFor } from "./lib.mjs";
 
@@ -75,6 +76,28 @@ export default async function (t) {
     await sleep(200);
     const { data } = await menu("Picture (SVG)");
     await t.check("export: painted as the page is, without the hidden sheets", !/data:image/.test(data.toString()) && /Units used/.test(data.toString()));
+  });
+
+  await t.step("the room as a file, and back from it", async () => {
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Room, its racks and devices" }).click()]);
+    const name = file.suggestedFilename();
+    const data = readFileSync(await file.path());
+    await t.check("export: the file of the room has its name", /^dcimsum-r1-\d{4}-\d\d-\d\d\.json$/.test(name), name);
+    // The room goes, and comes back from the file by the page.
+    for (const [path, list] of [["/devices", (await api.get("/devices")).items], ["/racks", (await api.get("/racks")).items]]) for (const x of list) await api.del(`${path}/${x.id}`, x.version);
+    await api.del(`/rooms/${room.id}`, (await api.get(`/rooms/${room.id}`)).version);
+    await page.goto(`${t.base}/import`);
+    await page.getByRole("button", { name: "Import a file" }).click();
+    const sheet = page.locator("aside[role=dialog]");
+    await sheet.locator("input[type=file]").setInputFiles({ name, mimeType: "application/json", buffer: data });
+    await sheet.getByRole("button", { name: "Check", exact: true }).click();
+    await sheet.getByText("No problems. Import to store this.").waitFor();
+    await sheet.getByRole("button", { name: "Import", exact: true }).click();
+    await sheet.getByRole("button", { name: "Done" }).waitFor();
+    const back = (await api.get("/rooms")).items.find((r) => r.name === "R1");
+    const racks = (await api.get(`/racks?room_id=${back?.id}`)).items;
+    await t.check("export: the room is back from its file, with its picture, rack and device", back?.picture?.width_mm === 6000 && racks[0]?.name === "RK1" && racks[0]?.devices === 1, JSON.stringify([back?.picture, racks.map((r) => [r.name, r.devices])]));
     await t.check("export: no page errors", page.errors.length === 0, page.errors.join("; "));
   });
 }

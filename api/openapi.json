@@ -9061,6 +9061,18 @@
         "operationId": "exportInventory",
         "parameters": [
           {
+            "description": "Only this room: its plan, its racks with their devices, the roles of those and the cables between them. Credentials, access paths and networks are left out.",
+            "explode": false,
+            "in": "query",
+            "name": "room_id",
+            "schema": {
+              "description": "Only this room: its plan, its racks with their devices, the roles of those and the cables between them. Credentials, access paths and networks are left out.",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
             "description": "Whether the pictures under the plans go into the file. They are most of its size; a file larger than 64 MiB is not taken in again.",
             "explode": false,
             "in": "query",
@@ -9109,7 +9121,7 @@
             "token": []
           }
         ],
-        "summary": "Write the whole inventory as a dcimsum file, by name, without secrets",
+        "summary": "Write the inventory, or one room of it, as a dcimsum file, by name, without secrets",
         "tags": [
           "Transfer"
         ]
