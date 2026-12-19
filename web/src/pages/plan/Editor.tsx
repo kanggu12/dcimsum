@@ -80,7 +80,7 @@ import { Plan3D, camHome, type Cam } from "./Plan3D";
 import { Drawing, Minimap, nameOf, notesShown } from "./Drawing";
 import { RackForm, RoomForm } from "./forms";
 import { Marks } from "./Marks";
-import { FULL, GAUGE, legend, look as lookOf, paints, rackStats, type Paint } from "./paint";
+import { COLD, FULL, GAUGE, HOTTEST, legend, look as lookOf, paints, rackStats, scaleOf, type Paint } from "./paint";
 import { SidePanel, type Acts } from "./Panel";
 import { Rail, ToolPanel } from "./Rail";
 import { choicesFor, drawRacks, drawThing, firstName, objectKinds, racksRun, runs, solid, thingLabel, things, tools, type Choices, type Floor, type ObjectKind, type ToolId } from "./tools";
@@ -640,7 +640,17 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   }, [items, racksNow]);
 
   const stats = useMemo(() => rackStats(devices), [devices]);
-  const looks = useMemo(() => new Map(racksNow.map((r) => [r.id, lookOf(paint, r, stats.get(r.id), roles)])), [racksNow, paint, stats, roles]);
+  const scale = useMemo(() => scaleOf(racksNow, stats), [racksNow, stats]);
+  const looks = useMemo(() => new Map(racksNow.map((r) => [r.id, lookOf(paint, r, stats.get(r.id), roles, scale)])), [racksNow, paint, stats, roles, scale]);
+  // What the height of a rack's level says, for the legend.
+  const levelSays =
+    paint === "temp" && [...looks.values()].some((l) => l.gauge)
+      ? t("plan.legend.level.temp", { from: COLD, to: HOTTEST })
+      : paint === "power" && scale
+        ? scale.by === "budget"
+          ? t("plan.legend.level.budget")
+          : t("plan.legend.level.most", { kw: (scale.watts / 1000).toFixed(1) })
+        : null;
   const legendRows = useMemo(() => legend(paint, racksNow, stats, roles, t), [paint, racksNow, stats, roles, t]);
 
   // Drawing with a tool. names are those the racks have, first the one the next rack gets, and
@@ -1851,6 +1861,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                 <span className="text-ink-2">{r.count}</span>
               </span>
             ))}
+            {devsQ.data && levelSays && <span className="whitespace-nowrap text-ink-2">{levelSays}</span>}
             {/* What the bare number under a rack's name counts; the other notes carry a unit. */}
             {(paint === "health" || paint === "drift") && numbers && <span className="whitespace-nowrap text-ink-2">{t(`plan.legend.note.${paint}`)}</span>}
           </div>

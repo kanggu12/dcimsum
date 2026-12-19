@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { S } from "../../api/client";
-import { legend, look, rackState, rackStats } from "./paint";
+import { legend, levels, look, rackState, rackStats, scaleOf } from "./paint";
 
 const rack = (id: number, status: string) => ({ id, status, height_u: 42, used_u: 0 }) as S["Rack"];
 const device = (rack_id: number, status: string) => ({ rack_id, status, drift_count: 0, height_u: 1, observed: {} }) as unknown as S["Device"];
@@ -14,6 +14,25 @@ test("a rack shows the worst of itself and its devices", () => {
   expect(rackState("planned", "active")).toBe("active");
   expect(rackState("staged", "active")).toBe("active");
   expect(look("health", rack(1, "failed"), rackStats([device(1, "active")]).get(1), []).key).toBe("failed");
+});
+
+test("power stands as high as its share of the budget, or of the most a rack draws", () => {
+  const read = (rack_id: number, power_watts: number, inlet_c: number) => ({ rack_id, status: "active", drift_count: 0, height_u: 1, observed: { power_state: "on", power_watts, inlet_c } }) as unknown as S["Device"];
+  const stats = rackStats([read(1, 4000, 20), read(2, 9500, 25), read(3, 12000, 40)]);
+  const of = (budgets: (number | null)[]) => budgets.map((power_budget_w, i) => ({ ...rack(i + 1, "active"), power_budget_w }) as S["Rack"]);
+  const gauges = (racks: S["Rack"][]) => racks.map((r) => look("power", r, stats.get(r.id), [], scaleOf(racks, stats)));
+  // Every rack has a budget: each against its own, golden past nine tenths of it.
+  const own = gauges(of([10000, 10000, 10000]));
+  expect(own.map((l) => l.gauge)).toEqual([0.4, 0.95, 1]);
+  expect(levels(own[1]!).over).toBeCloseTo(0.05);
+  expect(own[2]!.key).toBe("over");
+  // One without: all against the most one draws, and the most is no trouble.
+  const most = gauges(of([10000, null, 20000]));
+  expect(most.map((l) => +l.gauge!.toFixed(2))).toEqual([0.33, 0.79, 1]);
+  expect(levels(most[2]!)).toEqual({ base: 1, over: 0 });
+  // Temperatures stand on one scale in every room.
+  expect(of([null, null, null]).map((r) => look("temp", r, stats.get(r.id), []).gauge)).toEqual([0.25, 0.5, 1]);
+  expect(scaleOf(of([null]), new Map())).toBe(null);
 });
 
 test("an empty rack is counted in the legend as it is drawn", () => {

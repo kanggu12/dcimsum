@@ -9,7 +9,7 @@ import { useT } from "../../i18n";
 import { isLocked, type Item, type TextSize } from "../../lib/draft";
 import { bounds, footprint, gridLines, tileName, type Box, type Pos, type View } from "../../lib/floor";
 import { textWidth } from "../../lib/text";
-import { FULL, GAUGE, type Look } from "./paint";
+import { GAUGE, levels, type Look } from "./paint";
 
 // nameOf is what an item is called: a rack's name, an object's label or else its kind.
 export function nameOf(i: Item, t: (k: string) => string): string {
@@ -319,12 +319,12 @@ const Sheet = memo(function Sheet({
           <title>{i.rack.name}</title>
           <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: "var(--panel)", strokeDasharray: look?.dashed ? "4 3" : undefined }} />
           {look?.gauge != null && look.gauge > 0 && rh > 6 && (
-            // The units used, as a level rising from the front edge: ice blue, and golden
-            // yellow for the part past 90 %.
+            // The units used (or the power, or the temperature), as a level rising from the front
+            // edge: ice blue, and golden yellow for the part past 90 %.
             <>
-              <rect x={rx + 1} y={ry + rh - 1 - (rh - 2) * Math.min(look.gauge, FULL)} width={Math.max(0, rw - 2)} height={(rh - 2) * Math.min(look.gauge, FULL)} style={{ fill: GAUGE, pointerEvents: "none" }} />
-              {look.gauge > FULL && (
-                <rect x={rx + 1} y={ry + rh - 1 - (rh - 2) * look.gauge} width={Math.max(0, rw - 2)} height={(rh - 2) * (look.gauge - FULL)} style={{ fill: "var(--warn-dot)", pointerEvents: "none" }} />
+              <rect x={rx + 1} y={ry + rh - 1 - (rh - 2) * levels(look).base} width={Math.max(0, rw - 2)} height={(rh - 2) * levels(look).base} style={{ fill: GAUGE, pointerEvents: "none" }} />
+              {levels(look).over > 0 && (
+                <rect x={rx + 1} y={ry + rh - 1 - (rh - 2) * look.gauge} width={Math.max(0, rw - 2)} height={(rh - 2) * levels(look).over} style={{ fill: "var(--warn-dot)", pointerEvents: "none" }} />
               )}
             </>
           )}

@@ -17,7 +17,7 @@ import { backToFront, inside, lens, type Block, type Point3 } from "../../lib/sc
 import { textWidth } from "../../lib/text";
 import type { Item } from "../../lib/draft";
 import { nameOf, rowsOf, wordPx } from "./Drawing";
-import { FULL, GAUGE, type Look } from "./paint";
+import { GAUGE, levels, type Look } from "./paint";
 
 // Cam is where the plan is seen from: turned about the vertical by yaw, tipped from looking
 // straight down by pitch (degrees), zoomed, and moved by pan (pixels).
@@ -356,12 +356,13 @@ export function Plan3D({
             continue;
           }
           // The front: a seam every two units, as the plates of a filled rack, under the light as
-          // a band across its head. Painted by units used, the used share of it from the floor
-          // up, ice blue and golden yellow past 90 %, as on the drawing.
+          // a band across its head. Painted by a measure, its level from the floor up, ice blue
+          // and golden yellow past 90 %, as on the drawing.
           fill(p, col("var(--face)", true));
           if (look?.gauge) {
-            fill(to.poly(wall(s, f, 0, Math.min(look.gauge, FULL))), col(GAUGE, true));
-            if (look.gauge > FULL) fill(to.poly(wall(s, f, FULL, Math.min(1, look.gauge))), col("var(--warn-dot)", true));
+            const { base, over } = levels(look);
+            fill(to.poly(wall(s, f, 0, base)), col(GAUGE, true));
+            if (over > 0) fill(to.poly(wall(s, f, base, Math.min(1, base + over))), col("var(--warn-dot)", true));
           }
           // Seams closer than three pixels are only a grey, and the most of the work.
           const seam = 44.45 * 2;
