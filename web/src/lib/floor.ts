@@ -49,6 +49,13 @@ export function sticksOut(a: Box, b: Box): boolean {
   return !within({ x: a.x + 1, y: a.y + 1, w: a.w - 2, d: a.d - 2 }, b);
 }
 
+// leftOut is the names of what stood in a room and would stand past its walls once the room has
+// another size, in the order given. What stands outside already is not this change's doing.
+export function leftOut(things: { name: string; box: Box }[], was: Size, now: Size): string[] {
+  const floor = (s: Size): Box => ({ x: 0, y: 0, w: s.w, d: s.d });
+  return things.filter((i) => sticksOut(i.box, floor(now)) && !sticksOut(i.box, floor(was))).map((i) => i.name);
+}
+
 // bounds is the smallest box around all the boxes; null when there are none.
 export function bounds(boxes: Box[]): Box | null {
   if (boxes.length === 0) return null;

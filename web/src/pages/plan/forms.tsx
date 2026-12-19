@@ -13,6 +13,7 @@ import { Confirm, Dialog, Sheet, useToast } from "../../components/Layer";
 import { useLeaveGuard } from "../../components/Leave";
 import { useT } from "../../i18n";
 import { rackInput } from "../../lib/draft";
+import { footprint, leftOut, type Box } from "../../lib/floor";
 import { mergeMine } from "../../lib/merge";
 
 export const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
@@ -372,11 +373,22 @@ const roomShape = (room: S["Room"] | undefined, siteId: number) => ({
   description: room?.description ?? "",
 });
 
+// standing is what stands in a room, by name, with the floor each covers: its racks first.
+async function standing(room: number, t: (k: string) => string): Promise<{ name: string; box: Box }[]> {
+  const q = { params: { query: { room_id: room } } };
+  const [racks, objects] = await Promise.all([call(api.GET("/racks", q)), call(api.GET("/room-objects", q))]);
+  return [
+    ...racks.items.map((r) => ({ name: r.name, box: footprint({ x: r.x_mm, y: r.y_mm, rotation: r.rotation ?? 0 }, { w: r.width_mm, d: r.depth_mm }) })),
+    ...objects.items.map((o) => ({ name: o.label || t(`plan.obj.${o.kind}`), box: footprint({ x: o.x_mm, y: o.y_mm, rotation: o.rotation ?? 0 }, { w: o.w_mm, d: o.d_mm }) })),
+  ];
+}
+
 export function RoomForm({
   me,
   room,
   sites,
   siteId,
+  things,
   onClose,
   onSaved,
   onDeleted,
@@ -385,6 +397,8 @@ export function RoomForm({
   room?: S["Room"];
   sites: S["Site"][];
   siteId?: number;
+  // things is what stands in the room as it is drawn now; left out, it is read.
+  things?: { name: string; box: Box }[];
   onClose: () => void;
   onSaved?: (r: S["Room"]) => void;
   onDeleted?: () => void;
@@ -400,8 +414,18 @@ export function RoomForm({
   const keep = useKeepMine(start);
   const { fe, stray } = useFieldError(s.err, "room");
   const ok = !!f.name.trim() && !!f.site_id && (f.width ?? 0) >= 1 && (f.depth ?? 0) >= 1 && (f.tile_mm ?? 0) >= 100;
-  const save = (from = base, v = f) =>
+  // The names of what a smaller room would leave outside its walls, asked about before it is saved,
+  // with the values to save if the answer is yes.
+  const [out, setOut] = useState<{ names: string[]; go: () => void } | null>(null);
+  const save = (from = base, v = f, sure = false) =>
     s.run(async () => {
+      if (room && !sure) {
+        const to = { w: Math.round((v.width ?? 0) * 1000), d: Math.round((v.depth ?? 0) * 1000) };
+        if (to.w < room.width_mm || to.d < room.depth_mm) {
+          const names = leftOut(things ?? (await standing(room.id, t)), { w: room.width_mm, d: room.depth_mm }, to);
+          if (names.length) return setOut({ names, go: () => save(from, v, true) });
+        }
+      }
       const body: S["RoomInput"] = {
         site_id: v.site_id,
         name: v.name.trim(),
@@ -475,6 +499,25 @@ export function RoomForm({
           {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={(e) => setF({ ...f, description: e.target.value })} aria-invalid={!!fe("description")} />}
         </Field>
       </FormSheet>
+      {out && (
+        <Dialog
+          title={t("plan.room.smaller", { n: out.names.length })}
+          onClose={() => setOut(null)}
+          actions={
+            <>
+              <button className="btn" onClick={() => setOut(null)} autoFocus>
+                {t("plan.room.smaller.back")}
+              </button>
+              <button className="btn btn-primary" onClick={() => (setOut(null), out.go())}>
+                {t("plan.room.smaller.go")}
+              </button>
+            </>
+          }
+        >
+          <p className="mono max-h-[30vh] overflow-y-auto break-words text-ink">{out.names.slice(0, 60).join(", ")}</p>
+          {out.names.length > 60 && <p className="mt-1.5 text-ink-2">{t("plan.picked.more", { n: out.names.length - 60 })}</p>}
+        </Dialog>
+      )}
       {deleting && room && (
         <Confirm
           title={t("plan.room.delete", { name: room.name })}

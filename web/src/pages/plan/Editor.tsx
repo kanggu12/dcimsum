@@ -1933,7 +1933,15 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         />
       )}
       {form?.kind === "draft" && <RackForm me={me} draft={form.rack} onDraft={(r) => edit((h) => step(h, fill(h.now, form.key, r)))} onClose={() => setForm(null)} />}
-      {form?.kind === "room" && room && sitesQ.data && <RoomForm me={me} room={room} sites={sitesQ.data.items} onClose={() => setForm(null)} />}
+      {form?.kind === "room" && room && sitesQ.data && (
+        <RoomForm
+          me={me}
+          room={room}
+          sites={sitesQ.data.items}
+          things={[...boxes].sort((a, b) => Number(!!b.i.rack) - Number(!!a.i.rack)).map((x) => ({ name: nameOf(x.i, t), box: x.b }))}
+          onClose={() => setForm(null)}
+        />
+      )}
 
       {conflicts && room && (
         <ConflictDialog

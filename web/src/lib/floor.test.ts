@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atCorner, fit, footprint, freeSpot, frontEdge, nextRack, snapGroup, toFloor, turnGroup, zoomAt, tileName } from "./floor";
+import { atCorner, fit, footprint, freeSpot, frontEdge, leftOut, nextRack, snapGroup, toFloor, turnGroup, zoomAt, tileName } from "./floor";
 
 const rack = { w: 600, d: 1200 };
 
@@ -64,6 +64,16 @@ describe("floor", () => {
     expect(b.x >= 0 && b.y >= 0 && b.x + b.w <= 3000 && b.y + b.d <= 3000).toBe(true);
     expect(b.x + b.w <= 1200 || b.x >= 1800 || b.y + b.d <= 900 || b.y >= 2100).toBe(true);
     expect(freeSpot(rack, 100, 100, { x: 0, y: 0, w: 500, d: 500 }, [], 300)).toBeNull();
+  });
+});
+
+describe("a room made smaller", () => {
+  it("names what its new walls would leave outside, and not what was outside before", () => {
+    const at = (name: string, x: number) => ({ name, box: { x, y: 0, w: 600, d: 1200 } });
+    const things = [at("A01", 0), at("A02", 5400), at("A03", 5401), at("A04", 11400), at("Old", 13000)];
+    expect(leftOut(things, { w: 12000, d: 9000 }, { w: 6000, d: 9000 })).toEqual(["A04"]);
+    expect(leftOut(things, { w: 12000, d: 9000 }, { w: 12000, d: 1000 })).toEqual(["A01", "A02", "A03", "A04"]);
+    expect(leftOut(things, { w: 12000, d: 9000 }, { w: 14000, d: 9000 })).toEqual([]);
   });
 });
 

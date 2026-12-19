@@ -36,6 +36,10 @@ export default {
     "plan.room.size_tiles": "{w} × {d} m, tiles of {tile} mm",
     "plan.room.created": "Added room {name}.",
     "plan.room.settings": "Room",
+    "plan.room.smaller": "{n} things would stand outside the room",
+    "plan.room.smaller_one": "1 thing would stand outside the room",
+    "plan.room.smaller.back": "Change the size",
+    "plan.room.smaller.go": "Save this size",
     "plan.room.delete": "Delete room {name}?",
     "plan.room.delete.body": "Its cooling units, doors and other things on the floor are deleted with it. A room with racks is not deleted.",
 
@@ -310,6 +314,9 @@ export default {
     "plan.room.size_tiles": "{w} × {d} m, 타일 {tile} mm",
     "plan.room.created": "서버룸을 추가했습니다: {name}",
     "plan.room.settings": "서버룸",
+    "plan.room.smaller": "{n}개가 서버룸 밖에 남습니다",
+    "plan.room.smaller.back": "크기 고치기",
+    "plan.room.smaller.go": "이 크기로 저장",
     "plan.room.delete": "서버룸 삭제: {name}",
     "plan.room.delete.body": "바닥의 냉방기, 문 같은 물체도 함께 지워집니다. 랙이 있는 서버룸은 지워지지 않습니다.",
 
