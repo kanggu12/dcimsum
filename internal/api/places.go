@@ -86,6 +86,7 @@ func (s *Server) registerPlaces(api huma.API) {
 
 	s.registerLayout(api)
 	s.registerPictures(api)
+	s.registerPresence(api)
 }
 
 // listOf answers a list read.

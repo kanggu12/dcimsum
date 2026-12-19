@@ -105,6 +105,7 @@ import { fitRack } from "../../lib/rackfit";
 import { RackForm, RoomForm } from "./forms";
 import { About, HoverCard } from "./HoverCard";
 import { CableLines, Marks } from "./Marks";
+import { Here } from "./Here";
 import { PlanMenu, type MenuItem } from "./Menu";
 import { PicturePanel, usePicture } from "./Picture";
 import { COLD, FULL, GAUGE, HOTTEST, legend, look as lookOf, paints, rackStats, scaleOf, type Paint } from "./paint";
@@ -1938,6 +1939,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                 was faint with black racks under it. */}
             <div className={`truncate text-xs text-ink-2 ${slim && editing ? "hidden" : ""}`}>{room ? t("plan.room.size_tiles", { w: metresOf(room.width_mm), d: metresOf(room.depth_mm), tile: room.tile_mm || 600 }) : <SkText w={140} h={8} />}</div>
           </div>
+          <Here me={me} roomId={roomId} editing={editing} small={slim || tight} />
           {sep}
           {/* Zooming by buttons is for a mouse; on a phone two fingers do it. */}
           {/* From above to edit, or standing up to look at: two words, the chosen one on a

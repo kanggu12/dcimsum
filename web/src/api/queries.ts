@@ -95,6 +95,8 @@ export const affects: Record<string, string[]> = {
   room: ["rooms", "room", "racks", "overview"],
   room_object: ["room-objects"],
   room_picture: ["rooms", "room"],
+  // Who has a plan open: nothing is stored of it.
+  presence: ["presence"],
   site: ["sites", "rooms", "prefixes"],
   role: ["roles", "devices"],
   cable: ["cables", "device", "drift"],

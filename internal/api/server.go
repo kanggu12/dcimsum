@@ -101,6 +101,8 @@ type Server struct {
 	healthMu  sync.Mutex
 	healthAt  time.Time
 	healthErr error
+	// present is who has the plan of a room open.
+	present presence
 }
 
 // New makes the API and returns its handler, to be served under /api/v1.
@@ -109,6 +111,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector,
 		settings: d.Settings, log: d.Log, limiter: auth.NewLimiter(), guesses: auth.NewLimiter(), setupCode: cfg.SetupCode,
 		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second,
+		present: presence{tabs: map[tab]seen{}, now: time.Now},
 	}
 	mux := http.NewServeMux()
 	// The description's version is the API's, which changes only when the API breaks; the
