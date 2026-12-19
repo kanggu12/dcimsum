@@ -27,12 +27,15 @@ const (
 
 // Fact describes one fact.
 type Fact struct {
-	Key    string `json:"key"`
-	Type   Type   `json:"type" enum:"string,integer,number,bool,list,table"`
-	Unit   string `json:"unit,omitempty" doc:"bytes, mhz, mbps, seconds, celsius, watts, rpm, volts, amps, percent, hours, bytes_per_sec, or empty."`
-	Source string `json:"source" enum:"ssh,bmc"`
+	Key  string `json:"key"`
+	Type Type   `json:"type" enum:"string,integer,number,bool,list,table"`
+	Unit string `json:"unit,omitempty" doc:"bytes, mhz, mbps, seconds, celsius, watts, rpm, volts, amps, percent, hours, bytes_per_sec, or empty."`
+	// Source is the way that reads the fact. Those of the operating system's that a switch tells
+	// over SNMP too are under ssh, with SNMP set.
+	Source string `json:"source" enum:"ssh,bmc,snmp"`
+	SNMP   bool   `json:"snmp,omitempty" doc:"The fact is read over SNMP as well."`
 	// Group is the part of a device page the fact belongs on.
-	Group string `json:"group" enum:"system,cpu,memory,storage,network,gpu,infiniband,software,bmc"`
+	Group string `json:"group" enum:"system,cpu,memory,storage,network,gpu,infiniband,software,bmc,power"`
 	// Root says that the fact needs root (sudo) to read on most systems.
 	Root bool `json:"root,omitempty"`
 	// Columns are the fields of each row of a Table, in the order a page shows them.
@@ -130,21 +133,36 @@ func All() []Fact {
 	return out
 }
 
-// SourceOf is the source a run's facts are kept under: ssh, or bmc for a BMC read over Redfish
-// or IPMI. Both protocols report the same keys, so a BMC that moves from one to the other keeps
+// SourceOf is the source a run's facts are kept under: ssh, snmp, or bmc for a BMC read over
+// Redfish or IPMI. Both of a BMC's protocols report the same keys, so a BMC that moves from one to the other keeps
 // its history, and a complete read of either deletes what the BMC no longer reports.
 func SourceOf(runSource string) string {
-	if runSource == "ssh" {
-		return "ssh"
+	if runSource == "ssh" || runSource == "snmp" {
+		return runSource
 	}
 	return "bmc"
 }
 
+// Shared are the facts both the operating system over SSH and an agent over SNMP can tell. A
+// device has one value of each: the store keeps the one read over SSH while there is one.
+func Shared() []string {
+	mu.RLock()
+	defer mu.RUnlock()
+	var out []string
+	for k, f := range all {
+		if f.SNMP && f.Source == "ssh" {
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // OwnedBy tells whether a key belongs to a source: bmc.* facts come from the BMC, the rest from
-// SSH. A run deletes facts of its own source that it did not report, never another's.
+// SSH or SNMP, whichever the device is read by. A run deletes facts of its own source that it did not report, never another's.
 func OwnedBy(source, key string) bool {
 	isBMC := strings.HasPrefix(key, "bmc.")
-	if source == "ssh" {
+	if source == "ssh" || source == "snmp" {
 		return !isBMC
 	}
 	return isBMC

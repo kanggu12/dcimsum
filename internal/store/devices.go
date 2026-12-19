@@ -63,7 +63,7 @@ var sortColumns = map[string][]string{
 	"gpu":    {"n.gpu_busy"},
 	"power":  {"n.power_watts"},
 	"inlet":  {"n.inlet_temp"},
-	"seen":   {"max(ifnull(n.ssh_seen_at, 0), ifnull(n.bmc_seen_at, 0))"},
+	"seen":   {"max(ifnull(n.ssh_seen_at, 0), ifnull(n.bmc_seen_at, 0), ifnull(n.snmp_seen_at, 0))"},
 }
 
 // orderBy is the ORDER BY of a sort: "-" in front turns every column of the order the other
@@ -379,11 +379,11 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 		g.PowerWatts = factFloat(f, "bmc.power_watts")
 		g.InletC = factFloat(f, "bmc.inlet_temp_c")
 	}
-	// The last run of each kind: SSH, and the BMC's (Redfish or IPMI, whichever ran last), full
-	// ones and short ones apart.
+	// The last run of each way: SSH, SNMP, and the BMC's (Redfish or IPMI, whichever ran last),
+	// full ones and short ones apart.
 	rows, err = q.QueryContext(ctx, `SELECT device_id, source, scope, outcome, error_class, finished_at FROM runs
 		WHERE id IN (SELECT max(id) FROM runs WHERE device_id IN `+in+` AND finished_at IS NOT NULL
-		GROUP BY device_id, CASE source WHEN 'ssh' THEN 'ssh' ELSE 'bmc' END, scope) ORDER BY id`, ids...)
+		GROUP BY device_id, `+wayOf+`, scope) ORDER BY id`, ids...)
 	if err != nil {
 		return err
 	}
@@ -398,17 +398,24 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 		}
 		g := &devs[pos[id]].Observed
 		when := model.Millis(at.Int64)
-		if source == "ssh" {
+		// The rows come oldest first, so what is set last is the newest of both scopes.
+		full := scope == "full"
+		switch source {
+		case "ssh":
 			g.LastSSH, g.LastSSHAt, g.LastSSHError = outcome.String, &when, class
-		} else {
+			if full {
+				g.LastSSHFull, g.LastSSHFullAt, g.LastSSHFullError = outcome.String, &when, class
+			}
+		case "snmp":
+			g.LastSNMP, g.LastSNMPAt, g.LastSNMPError = outcome.String, &when, class
+			if full {
+				g.LastSNMPFull, g.LastSNMPFullAt, g.LastSNMPFullError = outcome.String, &when, class
+			}
+		default:
 			g.LastBMC, g.LastBMCAt, g.LastBMCError = outcome.String, &when, class
-		}
-		// The rows come oldest first, so what is set last above is the newest of both scopes.
-		switch {
-		case scope == "full" && source == "ssh":
-			g.LastSSHFull, g.LastSSHFullAt, g.LastSSHFullError = outcome.String, &when, class
-		case scope == "full":
-			g.LastBMCFull, g.LastBMCFullAt, g.LastBMCFullError = outcome.String, &when, class
+			if full {
+				g.LastBMCFull, g.LastBMCFullAt, g.LastBMCFullError = outcome.String, &when, class
+			}
 		}
 	}
 	if err := closeRows(rows); err != nil {

@@ -199,6 +199,10 @@ CREATE TABLE credentials (
   -- How sudo works with this account on a target: not at all, without a password, or with the
   -- account's own password.
   sudo         TEXT    NOT NULL DEFAULT 'none' CHECK (sudo IN ('none', 'nopasswd', 'password')),
+  -- How an SNMPv3 user signs its messages and hides them; empty is not at all. The passwords of
+  -- both are in secret, and messages are only hidden when they are signed.
+  auth_protocol TEXT   NOT NULL DEFAULT '' CHECK (auth_protocol IN ('', 'md5', 'sha', 'sha224', 'sha256', 'sha384', 'sha512')),
+  priv_protocol TEXT   NOT NULL DEFAULT '' CHECK (priv_protocol IN ('', 'des', 'aes', 'aes192', 'aes256', 'aes192c', 'aes256c')),
   description  TEXT    NOT NULL DEFAULT '',
   version      INTEGER NOT NULL DEFAULT 1,
   created_at   INTEGER NOT NULL,
@@ -242,6 +246,10 @@ CREATE TABLE devices (
   -- authorities check it (verify), or it is not checked at all (insecure, said per device).
   bmc_tls               TEXT    NOT NULL DEFAULT 'pin' CHECK (bmc_tls IN ('pin', 'verify', 'insecure')),
   bmc_access_path_id    INTEGER REFERENCES access_paths (id) ON DELETE RESTRICT,
+  -- Switches and PDUs are read over SNMP, at host_ip when no other address is given. SNMP goes
+  -- over UDP, which no SSH host passes on, so there is no path to choose for it.
+  snmp_enabled          INTEGER NOT NULL DEFAULT 0 CHECK (snmp_enabled IN (0, 1)),
+  snmp_address          TEXT,
   -- Whoever chooses where a device is reached gets what collection sends there, the secrets of
   -- the credentials included. A change to the columns above made by someone who is not an
   -- admin is marked here, with who made it, and collection sends nothing to the device until
@@ -419,11 +427,11 @@ CREATE TABLE jobs (
   summary     TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(summary))
 ) STRICT;
 
--- One collection from one device by one way (SSH, Redfish or IPMI).
+-- One collection from one device by one way (SSH, Redfish, IPMI or SNMP).
 CREATE TABLE runs (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   device_id    INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
-  source       TEXT    NOT NULL CHECK (source IN ('ssh', 'redfish', 'ipmi')),
+  source       TEXT    NOT NULL CHECK (source IN ('ssh', 'redfish', 'ipmi', 'snmp')),
   -- full reads everything; status only how the device is doing, every few minutes.
   scope        TEXT    NOT NULL DEFAULT 'full' CHECK (scope IN ('full', 'status')),
   job_id       INTEGER REFERENCES jobs (id) ON DELETE SET NULL,
@@ -522,6 +530,19 @@ CREATE TABLE observed_neighbors (
 ) STRICT;
 CREATE INDEX observed_neighbors_device ON observed_neighbors (device_id);
 
+-- The MAC addresses a switch has learned at its ports, as its last full SNMP read saw them: what
+-- says at which port a server is that does not speak LLDP. Only ports that learned a few are
+-- here; a port to another switch has learned thousands, which say nothing of what is plugged into
+-- it, and only how many there are is kept, in the fact switch.macs.
+CREATE TABLE observed_macs (
+  device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  port      TEXT    NOT NULL,
+  mac       TEXT    NOT NULL,
+  vlan      INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (device_id, port, mac, vlan)
+) WITHOUT ROWID, STRICT;
+CREATE INDEX observed_macs_mac ON observed_macs (mac);
+
 -- The last raw output of each way of collecting, gzip'ed: a better parser can read it again
 -- without going back to the device. A BMC's status read every few minutes keeps its own (scope
 -- status), so that it does not replace what the full read saw.
@@ -554,8 +575,10 @@ CREATE TABLE device_now (
   device_id   INTEGER PRIMARY KEY REFERENCES devices (id) ON DELETE CASCADE,
   ssh_seen_at INTEGER,
   bmc_seen_at INTEGER,
+  snmp_seen_at INTEGER,
   ssh_ok      INTEGER NOT NULL DEFAULT 0 CHECK (ssh_ok IN (0, 1)),
   bmc_ok      INTEGER NOT NULL DEFAULT 0 CHECK (bmc_ok IN (0, 1)),
+  snmp_ok     INTEGER NOT NULL DEFAULT 0 CHECK (snmp_ok IN (0, 1)),
   cpu_busy    REAL,
   load_1m     REAL,
   memory_used REAL,
@@ -604,14 +627,14 @@ CREATE TABLE sample_series (
 ) STRICT;
 CREATE TABLE samples (
   device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
-  source    TEXT    NOT NULL CHECK (source IN ('ssh', 'bmc')),
+  source    TEXT    NOT NULL CHECK (source IN ('ssh', 'bmc', 'snmp')),
   at        INTEGER NOT NULL,
   data      BLOB    NOT NULL,
   PRIMARY KEY (device_id, source, at)
 ) WITHOUT ROWID, STRICT;
 CREATE TABLE sample_hours (
   device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
-  source    TEXT    NOT NULL CHECK (source IN ('ssh', 'bmc')),
+  source    TEXT    NOT NULL CHECK (source IN ('ssh', 'bmc', 'snmp')),
   hour      INTEGER NOT NULL,
   data      BLOB    NOT NULL,
   PRIMARY KEY (device_id, source, hour)

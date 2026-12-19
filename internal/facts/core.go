@@ -4,12 +4,12 @@ package facts
 // their own files (ssh.go, bmc.go), so that the people working on each do not edit one list.
 func init() {
 	register(
-		Fact{Key: "os.hostname", Type: String, Source: "ssh", Group: "system"},
+		Fact{Key: "os.hostname", Type: String, Source: "ssh", Group: "system", SNMP: true},
 		Fact{Key: "os.fqdn", Type: String, Source: "ssh", Group: "system"},
 		Fact{Key: "os.name", Type: String, Source: "ssh", Group: "software"},
-		Fact{Key: "system.manufacturer", Type: String, Source: "ssh", Group: "system"},
-		Fact{Key: "system.product", Type: String, Source: "ssh", Group: "system"},
-		Fact{Key: "system.serial", Type: String, Source: "ssh", Group: "system", Root: true},
+		Fact{Key: "system.manufacturer", Type: String, Source: "ssh", Group: "system", SNMP: true},
+		Fact{Key: "system.product", Type: String, Source: "ssh", Group: "system", SNMP: true},
+		Fact{Key: "system.serial", Type: String, Source: "ssh", Group: "system", SNMP: true, Root: true},
 		Fact{Key: "cpu.model", Type: String, Source: "ssh", Group: "cpu"},
 		Fact{Key: "memory.total_bytes", Type: Integer, Unit: "bytes", Source: "ssh", Group: "memory"},
 

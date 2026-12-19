@@ -39,7 +39,7 @@ func init() {
 
 		// How long it has run and how busy it is. These move on every run: the latest is kept,
 		// not a history of every reading.
-		Fact{Key: "uptime.seconds", Type: Integer, Unit: "seconds", Source: "ssh", Group: "system", Volatile: true},
+		Fact{Key: "uptime.seconds", Type: Integer, Unit: "seconds", Source: "ssh", Group: "system", SNMP: true, Volatile: true},
 		Fact{Key: "load.avg_1m", Type: Number, Source: "ssh", Group: "system", Volatile: true},
 		Fact{Key: "load.avg_5m", Type: Number, Source: "ssh", Group: "system", Volatile: true},
 		Fact{Key: "load.avg_15m", Type: Number, Source: "ssh", Group: "system", Volatile: true},
@@ -178,20 +178,20 @@ func init() {
 		}},
 
 		// Network.
-		Fact{Key: "net.interfaces", Type: Table, Source: "ssh", Group: "network", Identity: "name", Columns: []Column{
+		Fact{Key: "net.interfaces", Type: Table, Source: "ssh", Group: "network", SNMP: true, Identity: "name", Columns: []Column{
 			str("name"), str("mac"), str("permanent_mac"), num("mtu"), str("state"), col("speed_mbps", Integer, "mbps"),
 			str("duplex"), str("driver"), str("kind"), str("master"), str("pci_slot"), col("addresses", List, ""),
 		}},
 		// What went through each port since the run before, and the errors counted since the
 		// machine started. Ports of containers and virtual machines are left out.
-		Fact{Key: "net.traffic", Type: Table, Source: "ssh", Group: "network", Identity: "name", Volatile: true, Columns: []Column{
+		Fact{Key: "net.traffic", Type: Table, Source: "ssh", Group: "network", SNMP: true, Identity: "name", Volatile: true, Columns: []Column{
 			str("name"), col("rx_bytes_per_sec", Number, "bytes_per_sec"), col("tx_bytes_per_sec", Number, "bytes_per_sec"),
 			num("rx_errors"), num("tx_errors"), num("rx_dropped"), num("tx_dropped"),
 		}},
 		Fact{Key: "net.routes", Type: Table, Source: "ssh", Group: "network", Identity: "route", Columns: []Column{
 			str("route"), str("destination"), str("gateway"), str("interface"), str("kind"), num("metric"),
 		}},
-		Fact{Key: "lldp.neighbors", Type: Table, Source: "ssh", Group: "network", Identity: "local_port", Columns: []Column{
+		Fact{Key: "lldp.neighbors", Type: Table, Source: "ssh", Group: "network", SNMP: true, Identity: "local_port", Columns: []Column{
 			str("local_port"), str("protocol"), str("chassis_id"), str("system_name"), str("system_description"),
 			str("port_id"), str("port_description"), str("mgmt_address"),
 		}},

@@ -1,9 +1,9 @@
 // Package collect finds out what devices are: it reaches them over SSH and through their BMCs,
 // reads what they say, and stores it as facts beside what people recorded.
 //
-// This file is the boundary between the parts: the SSH side (sshx, probe, parse) and the BMC
-// side (hw/redfish, hw/ipmi) both return a Result, and both report failures as an *Error whose
-// Class says what kind of failure it was. The manager in this package decides what to collect
+// This file is the boundary between the parts: the SSH side (sshx, probe, parse), the BMC side
+// (hw/redfish, hw/ipmi) and the SNMP side (snmp) each return a Result, and report failures as an
+// *Error whose Class says what kind of failure it was. The manager in this package decides what to collect
 // when, resolves where and with what to connect, and stores the results.
 package collect
 
@@ -47,6 +47,9 @@ const (
 	// Busy: every connection through the jump hosts was in use for the whole run, so the
 	// device was never reached.
 	Busy = "busy"
+	// NoUDP: the device is behind jump hosts, and what it speaks goes over UDP, which no SSH host
+	// passes on. Nothing was sent.
+	NoUDP = "udp_through_jump_host"
 )
 
 // Error is a failure with its class.
@@ -96,11 +99,13 @@ type Result struct {
 	// address plans and the network picture.
 	Addresses []model.ObservedAddress
 	Neighbors []model.ObservedNeighbor
+	// MACs are the addresses a switch learned at its ports; nil when they were not read.
+	MACs []model.ObservedMAC
 	// Raw is the raw output, kept for parsing again later. At most 8 MiB.
 	Raw []byte
 	// SudoUsed says that commands ran with sudo.
 	SudoUsed bool
-	// Counters are the kernel's counters at the end of an SSH run, for the rates of the next.
+	// Counters are the device's counters at the end of the run, for the rates of the next.
 	Counters *Counters
 }
 
@@ -167,6 +172,32 @@ type BMCTarget struct {
 	Pins TLSPins
 }
 
+// SNMPTarget is everything needed to read a device over SNMP.
+type SNMPTarget struct {
+	DeviceID int64
+	Name     string
+	// Kind is the recorded kind of device: a PDU whose maker's own list is not known is read by
+	// the standard one, and which of its power readings is the whole is told from the kind.
+	Kind    string
+	Address string
+	Port    int
+	// Community is version 2c's password, sent as it is. User is a user of version 3; one of the
+	// two is set.
+	Community string
+	User      *SNMPUser
+	Scope     Scope
+}
+
+// SNMPUser is a user of SNMP version 3. A message is signed when AuthProtocol is set, and
+// encrypted too when PrivProtocol is. The protocols are named as model.CredentialInput does.
+type SNMPUser struct {
+	Name         string
+	AuthProtocol string
+	AuthPassword string
+	PrivProtocol string
+	PrivPassword string
+}
+
 // Scope says how much to read. Status is how a machine is doing, cheap and often: power state
 // and sensors from a BMC, load, memory, disks and GPUs over SSH. Full adds what it is.
 type Scope int
@@ -193,6 +224,11 @@ type SSHCollector interface {
 // result, so that the run is recorded under it.
 type BMCReader interface {
 	Read(ctx context.Context, t BMCTarget, scope Scope) (source string, r *Result, err error)
+}
+
+// SNMPReader reads a device over SNMP.
+type SNMPReader interface {
+	Read(ctx context.Context, t SNMPTarget) (*Result, error)
 }
 
 // Standin answers in the place of devices that do not exist: the machines of the example
