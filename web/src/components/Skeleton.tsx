@@ -9,6 +9,7 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import { useLocation } from "react-router";
 import { useMe } from "../api/queries";
 import { useT } from "../i18n";
+import type { View } from "../lib/rackview";
 import { PageHead } from "./Bits";
 import { can } from "./Header";
 
@@ -298,6 +299,10 @@ export function SkeletonRackList({ rows = 8 }: { rows?: number }) {
   );
 }
 
+// What the plates of a rack can say (views in lib/rackview.ts, which the first download does not
+// need).
+const rackViews = ["model", "issues", "load", "power", "temp", "role", "drift"] as const satisfies readonly View[];
+
 // SkeletonRack is a rack's page before the rack is read: its head, the front and the rear as
 // tall as a rack of `height` units, and the list of devices beside them.
 export function SkeletonRack({ operator = false, height = 42 }: { operator?: boolean; height?: number }) {
@@ -306,9 +311,17 @@ export function SkeletonRack({ operator = false, height = 42 }: { operator?: boo
     <>
       {/* The buttons: more, and for an operator Collect, Edit and Add device. */}
       <SkeletonHead title={150} facts={380} actions={operator ? [80, 118, 84, 118] : [80]} />
-      {/* The row that chooses what the plates say, and the search of the devices. */}
+      {/* The row that chooses what the plates say, and the search of the devices. The choices are
+          known before the rack, so they stand there at once, in two lines where they do not fit
+          in one, as the row itself (Segmented in Fields.tsx) has them. */}
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
-        <Sk w={360} h={28} className="max-w-full" />
+        <div className="inline-flex flex-wrap items-center gap-x-3 text-ink-3">
+          {rackViews.map((v) => (
+            <span key={v} className="flex h-7 items-center border-b-2 border-transparent px-0.5">
+              {t(`rack.view.${v}`)}
+            </span>
+          ))}
+        </div>
         <SkField w={300} className="max-sm:w-full! sm:ml-auto" />
       </div>
       {/* The grid of pages/Rack.tsx: two faces and the list. */}

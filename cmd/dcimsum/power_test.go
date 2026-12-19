@@ -66,6 +66,9 @@ func TestPowerCommands(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "cn001  done") || !strings.Contains(out, "cn002  it was that way already") {
 		t.Fatalf("%d %s %s", code, out, errs)
 	}
+	if strings.Index(out, "cn001") > strings.Index(out, "cn002") {
+		t.Errorf("not in the order they were named: %s", out)
+	}
 	// One that cannot work is said to have failed, also to a script.
 	out, errs, code = cli(t, "", "power", "restart", "cn023", "--yes", "--json")
 	var list []powerAction

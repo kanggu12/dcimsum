@@ -283,7 +283,7 @@ function Collection() {
           )}
         </div>
       ) : (
-        <dl className={`grid grid-cols-[128px_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 pt-3 sm:px-5 ${operator ? "pb-4" : "pb-3"}`}>
+        <dl className="grid grid-cols-[128px_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-3 sm:px-5">
           <dt className="text-ink-3">{t("collect.source.ssh")}</dt>
           <dd className="min-w-0">{line("ssh")}</dd>
           <dt className="text-ink-3">{t("collect.source.bmc")}</dt>
