@@ -6,7 +6,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Cable, Check, ChevronRight, X } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Pager, StatusDot, useProblemText } from "../components/Bits";
 import { LinksButton, PortCable } from "../components/CableLinks";
@@ -18,6 +18,7 @@ import { ago, formatTime, useT } from "../i18n";
 import { driftKinds, driftWhat, takeField } from "../lib/drift";
 import { isData } from "../lib/facts";
 import { pastEnd } from "../lib/route";
+import { DriftTabs, Duplicates, Outliers } from "./drift/Fleet";
 
 type Kind = (typeof driftKinds)[number];
 // Devices a page shows; a device's differences are never split over two pages.
@@ -27,6 +28,14 @@ const PAGE = 40;
 const keyOf = (deviceID: number, field: string) => `${deviceID}:${field}`;
 
 export default function Drift({ me }: { me: S["Me"] }) {
+  const { part } = useParams();
+  if (part === "duplicates") return <Duplicates />;
+  if (part === "outliers") return <Outliers />;
+  return <Records me={me} />;
+}
+
+// Records is the first part: each device against its own record.
+function Records({ me }: { me: S["Me"] }) {
   const ctx = useT();
   const { t } = ctx;
   const operator = can(me, "operator");
@@ -180,6 +189,7 @@ export default function Drift({ me }: { me: S["Me"] }) {
         // Neighbors without a cable are often a whole room of them: recorded together.
         actions={operator && <LinksButton />}
       />
+      <DriftTabs n={drift.data?.all.items} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {/* On a phone the two share a row; from sm up each has its own width. */}
         <div className="min-w-0 flex-1 sm:w-[230px] sm:flex-none">

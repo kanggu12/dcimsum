@@ -181,3 +181,37 @@ func TestAccessCommands(t *testing.T) {
 	wantError(t, []string{"credentials", "--release", "none"}, "there is no credential")
 	wantError(t, []string{"credentials", "--device", "cn001"}, "goes with --release")
 }
+
+func TestDriftCommand(t *testing.T) {
+	signedIn(t)
+	c, err := loadClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One machine recorded twice, in the example's first rack and in none.
+	var racks page
+	if _, err := c.do("GET", "/racks?limit=1", nil, &racks); err != nil || len(racks.Items) == 0 {
+		t.Fatalf("no rack: %v", err)
+	}
+	rack, err := readAs[struct {
+		ID int64 `json:"id"`
+	}](racks.Items[:1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, where := range map[string]any{"twin-1": rack[0].ID, "twin-2": nil} {
+		if _, err := c.do("POST", "/devices", map[string]any{"name": name, "kind": "server", "recorded_serial": "TWIN-7", "rack_id": where}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want(t, []string{"drift", "--duplicates"}, "SAYS SO", "serial", "TWIN-7", "twin-2", "Hall A, ", "record")
+	if g := jsonItems(t, "drift", "--duplicates"); len(g) != 1 || len(g[0]["devices"].([]any)) != 2 {
+		t.Errorf("duplicates: %v", g)
+	}
+	want(t, []string{"drift", "--outliers"}, "THE GROUP HAS")
+	want(t, []string{"drift"}, "RECORD", "SEEN")
+	wantError(t, []string{"drift", "--outliers", "--duplicates"}, "not both")
+	if s := said(503.4 * (1 << 30)); s != "503 GiB" {
+		t.Errorf("memory is written %q", s)
+	}
+}

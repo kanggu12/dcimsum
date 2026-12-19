@@ -429,6 +429,10 @@ CREATE INDEX facts_search ON facts (device_id, key, value)
 -- The power each BMC said last, for the counts of the front page and the power filter: 215 ms
 -- to count 20,000 devices by reading each device's row, 0.5 ms from this.
 CREATE INDEX facts_power ON facts (value) WHERE key = 'bmc.power_state';
+-- The facts compared between the devices of one role and model (fleetFacts in fleet.go, the same
+-- keys in the same order).
+CREATE INDEX facts_fleet ON facts (device_id, key, value)
+  WHERE key IN ('kernel.release', 'os.name', 'bios.version', 'bmc.bios.version', 'gpu.driver_version', 'memory.total_bytes');
 -- The facts every device list shows beside the record (glanceKeys in devices.go, the same keys in
 -- the same order, which is what lets SQLite use this). Read from the table they were 220 ms for
 -- each 1,000 devices, nearly all of a list's time; 18 ms from this, at 7 MB for 20,000 devices.

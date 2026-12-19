@@ -190,6 +190,7 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/ip" element={<Addresses me={me} />} />
               <Route path="/ip/:prefix" element={<Addresses me={me} />} />
               <Route path="/drift" element={<Drift me={me} />} />
+              <Route path="/drift/:part" element={<Drift me={me} />} />
               <Route path="/jobs" element={<Jobs me={me} />} />
               <Route path="/jobs/:id" element={<Jobs me={me} />} />
               {can(me, "operator") && <Route path="/access/*" element={<Access me={me} />} />}

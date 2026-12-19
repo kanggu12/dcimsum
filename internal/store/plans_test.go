@@ -84,6 +84,14 @@ func TestSlowQueriesUseTheirIndexes(t *testing.T) {
 			_, _, err := s.ListDevices(ctx, q, DeviceFilter{Limit: 10})
 			return err
 		}, []string{"COVERING INDEX facts_glance"}, []string{"PRIMARY KEY (device_id=? AND key=?)"}},
+		{"duplicates", func(q querier) error {
+			_, err := s.Duplicates(ctx, q)
+			return err
+		}, []string{"COVERING INDEX facts_search"}, nil},
+		{"outliers", func(q querier) error {
+			_, err := s.Outliers(ctx, q)
+			return err
+		}, []string{"COVERING INDEX facts_fleet", "COVERING INDEX facts_search"}, nil},
 		{"power on", func(q querier) error {
 			_, _, err := s.ListDevices(ctx, q, DeviceFilter{Power: "on", Limit: 10})
 			return err

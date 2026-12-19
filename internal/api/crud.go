@@ -165,6 +165,17 @@ type Page[T any] struct {
 // Empty is an answer with no body.
 type Empty struct{}
 
+// pageOf answers with a part of a list that was worked out whole.
+func pageOf[T any](s *Server, ctx context.Context, items []T, err error, limit, offset int) (*List[T], error) {
+	if err != nil {
+		return nil, s.fail(ctx, err)
+	}
+	from := min(offset, len(items))
+	out := page(items[from:min(from+limit, len(items))])
+	out.Body.Total = int64(len(items))
+	return out, nil
+}
+
 // page makes a Page of all the items.
 func page[T any](items []T) *List[T] {
 	if items == nil {

@@ -173,6 +173,7 @@ func TestEveryCommandsHelp(t *testing.T) {
 		{[]string{"links", "-h"}, "Usage: dcimsum links [TEXT] [flags]"},
 		{[]string{"networks", "-h"}, "Usage: dcimsum networks [flags]"},
 		{[]string{"addresses", "-h"}, "Usage: dcimsum addresses NETWORK [TEXT] [flags]"},
+		{[]string{"drift", "-h"}, "Usage: dcimsum drift [flags]"},
 		{[]string{"credentials", "-h"}, "Usage: dcimsum credentials [flags]"},
 		{[]string{"rules", "-h"}, "Usage: dcimsum rules [RULE] [flags]"},
 		{[]string{"collect", "-h"}, "Usage: dcimsum collect NAME... | --all [flags]"},

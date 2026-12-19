@@ -292,6 +292,25 @@ func (s *Server) registerDevices(api huma.API) {
 			return &struct{ Body DriftPage }{Body: DriftPage{Items: items, Total: total, All: *all}}, nil
 		})
 
+	// The two comparisons of devices with each other are worked out from all of them each time, and
+	// paged after.
+	type FleetInput struct {
+		Limit  int `query:"limit" minimum:"1" maximum:"1000" default:"100"`
+		Offset int `query:"offset" minimum:"0"`
+	}
+	dp := op("listDuplicates", http.MethodGet, "/drift/duplicates", viewer, "Serials and hostnames that more than one device has", "Devices")
+	dp.Description += " From the records and from what collection saw. A serial that the firmware came with and the name localhost are left out."
+	huma.Register(api, dp, func(ctx context.Context, in *FleetInput) (*List[store.Duplicate], error) {
+		v, err := s.store.Duplicates(ctx, s.store.Read())
+		return pageOf(s, ctx, v, err, in.Limit, in.Offset)
+	})
+	ol := op("listOutliers", http.MethodGet, "/drift/outliers", viewer, "Devices that are not like the others of their role and model", "Devices")
+	ol.Description += " Compared are the operating system, the kernel, the BIOS, the GPU driver and the memory. A group has a usual value when at least two thirds of three devices or more share it; sizes of memory within 2% are the same."
+	huma.Register(api, ol, func(ctx context.Context, in *FleetInput) (*List[store.Outlier], error) {
+		v, err := s.store.Outliers(ctx, s.store.Read())
+		return pageOf(s, ctx, v, err, in.Limit, in.Offset)
+	})
+
 	type CollectInput struct {
 		Body struct {
 			DeviceIDs []int64  `json:"device_ids" minItems:"1" maxItems:"10000" nullable:"false"`

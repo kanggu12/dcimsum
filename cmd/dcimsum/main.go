@@ -64,6 +64,10 @@ Talking to a server, from any machine that reaches it:
   dcimsum addresses NETWORK [TEXT] [--conflicts] [--free] [--json]
                                         who has the addresses of a network; --free prints the
                                         first free one, outside the DHCP range
+  dcimsum drift [--duplicates | --outliers] [--json]
+                                        where records and what collection saw disagree; or the
+                                        serials and hostnames that several devices have, or the
+                                        devices unlike the others of their role and model
   dcimsum credentials [--paused] [--release NAME [--device D]] [--json]
                                         list the credentials; --paused where the schedule stopped
                                         using one after refused sign-ins, --release uses it again
@@ -124,6 +128,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = networksCmd(args[1:], stdout, stderr)
 	case "addresses":
 		err = addressesCmd(args[1:], stdout, stderr)
+	case "drift":
+		err = driftCmd(args[1:], stdout, stderr)
 	case "credentials":
 		err = credentialsCmd(args[1:], stdout, stderr)
 	case "rules":
