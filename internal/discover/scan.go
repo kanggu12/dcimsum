@@ -236,6 +236,10 @@ func Shortened(s string) string {
 
 // Summary is what a scan's job ends with.
 type Summary struct {
+	// Machines is how many there are: the two sides of one are one. New are those no device is.
+	Machines int `json:"machines"`
+	New      int `json:"new"`
+	// Found is how many addresses answered.
 	Found    int `json:"found"`
 	SSH      int `json:"ssh"`
 	BMC      int `json:"bmc"`
@@ -299,6 +303,16 @@ func (m *Manager) run(ctx context.Context, j *jobs.Job, id int64, p *Plan) (any,
 			s.Refused++
 		case model.SignInHeld:
 			s.Held++
+		}
+	}
+	rep, err := Read(ctx, r.store, r.store.Read())
+	if err != nil {
+		return nil, err
+	}
+	s.Machines = len(rep.Machines)
+	for _, x := range rep.Machines {
+		if x.State == StateNew {
+			s.New++
 		}
 	}
 	return s, ctx.Err()

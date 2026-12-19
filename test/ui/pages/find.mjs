@@ -96,7 +96,9 @@ export async function run({ page, base, ko, width, shot }) {
     let at = body.naming.start ?? 31;
     const rows = body.items.map((it, i) => {
       const m = machines.find((x) => (x.ssh?.id ?? 0) === it.ssh && (x.bmc?.id ?? 0) === it.bmc);
-      const name = it.name || (body.naming.from === "number" || !m.hostname ? `${body.naming.prefix}${String(at++).padStart(body.naming.digits, "0")}` : m.hostname.split(".")[0]);
+      const name =
+        it.name ||
+        (body.naming.from === "number" ? `${body.naming.prefix}${String(at++).padStart(body.naming.digits, "0")}` : m.hostname.split(".")[0] || (m.ssh ?? m.bmc).address);
       const problems = [];
       if (i === 1) problems.push({ code: "name_taken", field: "name", message: "", device: { entity: "device", id: 1, name } });
       if (i === 4) problems.push({ code: "address_taken", field: "host_ip", message: "", device: { entity: "device", id: 2, name: items[0].name } });

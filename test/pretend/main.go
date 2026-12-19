@@ -1,0 +1,75 @@
+// Command pretend runs made-up machines for the tests of the pages: SSH servers and BMCs that
+// answer on the addresses they are given, as internal/pretend makes them. It reads a JSON list
+// of them from its input, says "ready" once all of them listen, and ends when its input does, so
+// that none outlives the test that started it. It is meant for a throwaway container.
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+
+	"github.com/kanggu12/dcimsum/internal/pretend"
+)
+
+// machine is one of them. SSH and Redfish are an address with its port, IPMI too; what is left
+// empty does not answer.
+type machine struct {
+	SSH     string `json:"ssh"`
+	Redfish string `json:"redfish"`
+	IPMI    string `json:"ipmi"`
+	// The operating system's account and the BMC's.
+	User        string `json:"user"`
+	Password    string `json:"password"`
+	BMCUser     string `json:"bmc_user"`
+	BMCPassword string `json:"bmc_password"`
+
+	Hostname     string `json:"hostname"`
+	Manufacturer string `json:"manufacturer"`
+	Model        string `json:"model"`
+	Serial       string `json:"serial"`
+	UUID         string `json:"uuid"`
+	MAC          string `json:"mac"`
+}
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "pretend:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	in := json.NewDecoder(os.Stdin)
+	var list []machine
+	if err := in.Decode(&list); err != nil {
+		return fmt.Errorf("the list of machines: %w", err)
+	}
+	for _, m := range list {
+		who := pretend.Machine{
+			Hostname: m.Hostname, Manufacturer: m.Manufacturer, Model: m.Model, Serial: m.Serial, UUID: m.UUID, MAC: m.MAC,
+			User: m.User, Password: m.Password,
+		}
+		if m.SSH != "" {
+			if _, err := pretend.SSH(m.SSH, who); err != nil {
+				return err
+			}
+		}
+		// The BMC says the same of the machine, and has an account of its own.
+		who.User, who.Password = m.BMCUser, m.BMCPassword
+		if m.Redfish != "" {
+			if _, err := pretend.Redfish(m.Redfish, who); err != nil {
+				return err
+			}
+		}
+		if m.IPMI != "" {
+			if _, err := pretend.IPMI(m.IPMI); err != nil {
+				return err
+			}
+		}
+	}
+	fmt.Println("ready")
+	_, err := io.Copy(io.Discard, io.MultiReader(in.Buffered(), os.Stdin))
+	return err
+}

@@ -18,14 +18,14 @@ rm -f "$out/FAILED"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# The binary, built in a throwaway Go container and passed back on stdout.
+# The binary, and the pretended machines a test can look for (test/pretend), built in a throwaway
+# Go container and passed back on stdout.
 ALSO=internal/webui/dist scripts/throwaway.sh sh -c \
-  'CGO_ENABLED=0 go build -trimpath -o /tmp/dcimsum ./cmd/dcimsum >&2 && cat /tmp/dcimsum' > "$work/dcimsum"
-chmod +x "$work/dcimsum"
+  'mkdir /tmp/out && CGO_ENABLED=0 go build -trimpath -o /tmp/out/ ./cmd/dcimsum ./test/pretend >&2 && tar -c -C /tmp/out .' | tar -x -C "$work"
 cp -R test/ui/flows "$work/flows"
 
 status=0
-tar -c -C "$work" dcimsum flows | docker run --rm -i \
+tar -c -C "$work" dcimsum pretend flows | docker run --rm -i \
   --security-opt no-new-privileges --memory 4g --pids-limit 4096 --ipc=host \
   -v dcimsum-npm-cache:/root/.npm -e DCIMSUM_THROWAWAY=1 -e FLOWS="${2-}" \
   mcr.microsoft.com/playwright:v1.60.0-noble sh -c '

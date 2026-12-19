@@ -3,6 +3,7 @@ package discover
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -226,6 +227,12 @@ func TestSignInOnce(t *testing.T) {
 	}
 	if f := at(t, r, "127.0.1.3"); f.SignIn != model.SignInRefused {
 		t.Errorf("a refusal: %+v", f)
+	}
+	// The job ends with how many machines there are: two, of three addresses that answered.
+	job, err := l.s.GetJob(l.ctx, l.s.Read(), r.Scan.JobID)
+	var end Summary
+	if err != nil || json.Unmarshal([]byte(job.Summary), &end) != nil || end != (Summary{Machines: 2, New: 2, Found: 3, SSH: 2, BMC: 1, SignedIn: 2, Refused: 1}) {
+		t.Errorf("the summary: %+v, %v", end, err)
 	}
 	// Once each: not as a password and again as an answer.
 	for name, s := range map[string]*pretend.Listening{"the node": node, "the BMC": bmc, "the stranger": stranger} {
