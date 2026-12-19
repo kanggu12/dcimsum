@@ -89,6 +89,21 @@ func TestCheck(t *testing.T) {
 		{"hot air", in("bmc.inlet_temp_c", `41`), "critical inlet 41"},
 		{"a GPU gone from the driver", in("gpu.state", `[{"index":0,"temperature_c":50,"pcie_width":16,"pcie_width_max":16}]`,
 			"pci.devices", `[{"vendor_id":"10de","class_id":"0302"},{"vendor_id":"10de","class_id":"0302"},{"vendor_id":"10de","class_id":"0680"},{"vendor_id":"1a03","class_id":"0300"}]`), "critical gpu_lost 1"},
+		{"every GPU gone, seen once", in("gpu.count", `2`, "pci.devices", `[{"vendor_id":"10de","class_id":"0302"},{"vendor_id":"10de","class_id":"0302"}]`), "warning gpu_lost 2"},
+		{"every GPU gone, seen twice", with(in("gpu.count", `2`, "pci.devices", `[{"vendor_id":"10de","class_id":"0302"},{"vendor_id":"10de","class_id":"0302"}]`), func(i *Input) {
+			i.Open = map[string]bool{Issue{Code: GPULost}.Key(): true}
+		}), "critical gpu_lost 2"},
+		// What it read before it went silent says nothing of now; its disks are as full as they were.
+		{"silent, with memory and GPUs read before", with(in("memory.used_bytes", `97`, "memory.total_bytes", `100`, "gpu.state", `[{"index":0,"temperature_c":95}]`,
+			"storage.filesystems", `[{"mount":"/","fstype":"ext4","used_bytes":99,"available_bytes":1}]`), func(i *Input) {
+			i.SSH = &Run{"failed", "timeout"}
+			i.Open = map[string]bool{Issue{Code: NoSSH}.Key(): true}
+		}), "critical ssh (timeout); critical filesystem / 99"},
+		{"no answer once, with memory read before", with(in("memory.used_bytes", `97`, "memory.total_bytes", `100`), func(i *Input) { i.SSH = &Run{"failed", "timeout"} }), "warning ssh (timeout); warning memory 97"},
+		{"a BMC gone silent with warm air", with(in("bmc.inlet_temp_c", `41`), func(i *Input) {
+			i.BMC = &Run{"failed", "timeout"}
+			i.Open = map[string]bool{Issue{Code: NoBMC}.Key(): true}
+		}), "warning bmc (timeout)"},
 		{"no driver at all", in("gpu.state", `[]`, "pci.devices", `[{"vendor_id":"10de","class_id":"0302"}]`), ""},
 		{"GPU troubles", in("gpu.state", `[{"index":2,"temperature_c":93,"ecc_errors":4,"pcie_width":8,"pcie_width_max":16}]`),
 			"critical gpu_ecc GPU 2 4; critical gpu_temp GPU 2 93; warning gpu_link GPU 2 8 (x16)"},
@@ -114,6 +129,19 @@ func TestManyOfOneKind(t *testing.T) {
 	}
 	if n := len(Check(in("services.failed", "["+strings.Join(s, ",")+"]"))); n != maxOfKind {
 		t.Fatalf("%d faults", n)
+	}
+}
+
+// The ones left out are the least: a critical sensor at the end of a long list of warnings is in it.
+func TestTheWorstOfManyIsKept(t *testing.T) {
+	var s []string
+	for i := range 20 {
+		s = append(s, fmt.Sprintf(`{"name":"Temp %d","status":"warning"}`, i))
+	}
+	s = append(s, `{"name":"Fan 9","status":"critical"}`)
+	got := Check(in("bmc.sensors", "["+strings.Join(s, ",")+"]"))
+	if len(got) != maxOfKind || got[0].Subject != "Fan 9" || got[0].Level != Critical {
+		t.Fatalf("%d faults, the first %+v", len(got), got[0])
 	}
 }
 

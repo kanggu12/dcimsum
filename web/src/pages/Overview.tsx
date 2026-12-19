@@ -211,7 +211,7 @@ export function Overview({ me }: { me: S["Me"] }) {
             <ul className="flex flex-wrap gap-x-6 gap-y-1.5 border-t border-line-soft px-5 pt-3 pb-3.5">
               {kindsOfFault.map((c) => (
                 <li key={c}>
-                  <Link to={`/issues?code=${c}`} className="flex items-baseline gap-2 text-ink-2 hover:text-ink">
+                  <Link to={`/issues?code=${c}&acked=no`} className="flex items-baseline gap-2 text-ink-2 hover:text-ink">
                     {faultName(t, c)}
                     <span className="font-medium text-ink">{number(d.issues[c] ?? 0)}</span>
                   </Link>

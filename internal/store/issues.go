@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,6 +51,74 @@ func recheck(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		return err
 	}
 	return recomputeIssues(ctx, tx, deviceID)
+}
+
+// RecheckIssues looks at every device again, as after a change of the limits: waiting for the next
+// run of each, a limit just lowered found nothing for hours. It goes on in writes of some hundred
+// devices, between which others get their turn, and gives the devices whose faults changed.
+func (s *Store) RecheckIssues(ctx context.Context) ([]int64, error) {
+	rows, err := s.Read().QueryContext(ctx, "SELECT id FROM devices ORDER BY id")
+	if err != nil {
+		return nil, err
+	}
+	var devs []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		devs = append(devs, id)
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	var changed []int64
+	for part := range slices.Chunk(devs, 200) {
+		err := s.Write(ctx, func(tx *sql.Tx) error {
+			for _, id := range part {
+				const state = "SELECT ifnull(group_concat(id || level), '') FROM (SELECT id, level FROM issues WHERE device_id = ? AND closed_at IS NULL ORDER BY id)"
+				var before, after string
+				if err := tx.QueryRowContext(ctx, state, id).Scan(&before); err != nil {
+					return err
+				}
+				if err := recomputeIssues(ctx, tx, id); err != nil {
+					return err
+				}
+				if err := tx.QueryRowContext(ctx, state, id).Scan(&after); err != nil {
+					return err
+				}
+				if before != after {
+					changed = append(changed, id)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return changed, err
+		}
+	}
+	return changed, nil
+}
+
+// BMCHealthChanged are the times at which what the BMCs say of the whole machine last changed, by
+// device: the parts behind it are read in full then.
+func (s *Store) BMCHealthChanged(ctx context.Context) (map[int64]model.Millis, error) {
+	rows, err := s.Read().QueryContext(ctx, "SELECT device_id, changed_at FROM facts WHERE key = 'bmc.health'")
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]model.Millis{}
+	for rows.Next() {
+		var id int64
+		var at model.Millis
+		if err := rows.Scan(&id, &at); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out[id] = at
+	}
+	return out, closeRows(rows)
 }
 
 // openIssue is a fault as it is stored.
@@ -241,7 +310,7 @@ func (f IssueFilter) where() (string, []any) {
 	}
 	if q := strings.TrimSpace(f.Q); q != "" {
 		like := "%" + likeEscape(q) + "%"
-		add(`(d.name LIKE ? ESCAPE '\' OR i.subject LIKE ? ESCAPE '\' OR i.detail LIKE ? ESCAPE '\')`, like, like, like)
+		add(`(d.name LIKE ? ESCAPE '\' OR r.name LIKE ? ESCAPE '\' OR m.name LIKE ? ESCAPE '\' OR i.subject LIKE ? ESCAPE '\' OR i.detail LIKE ? ESCAPE '\')`, like, like, like, like, like)
 	}
 	if len(conds) == 0 {
 		return "", nil
@@ -378,6 +447,9 @@ func (s *Store) noteSeen(ctx context.Context, tx *sql.Tx, deviceID int64, runSou
 	if err := s.AddSamples(ctx, tx, deviceID, source, now, list); err != nil {
 		return err
 	}
+	// gone tells that the run looked for a fact and did not find it: what it was before is not what
+	// it is now. A fact the run never came to keeps its last value.
+	gone := func(key string) bool { _, missing := obs.Missing[key]; return missing }
 	if source != "ssh" {
 		var watts, inlet *float64
 		for _, r := range list {
@@ -389,7 +461,8 @@ func (s *Store) noteSeen(ctx context.Context, tx *sql.Tx, deviceID int64, runSou
 				inlet = &v
 			}
 		}
-		_, err := tx.ExecContext(ctx, "UPDATE device_now SET power_watts = ifnull(?, power_watts), inlet_temp = ifnull(?, inlet_temp) WHERE device_id = ?", watts, inlet, deviceID)
+		_, err := tx.ExecContext(ctx, "UPDATE device_now SET power_watts = CASE WHEN ? THEN NULL ELSE ifnull(?, power_watts) END, inlet_temp = CASE WHEN ? THEN NULL ELSE ifnull(?, inlet_temp) END WHERE device_id = ?",
+			gone("bmc.power_watts"), watts, gone("bmc.inlet_temp_c"), inlet, deviceID)
 		return err
 	}
 	// One number for what there may be several of: the fullest disk, the hottest GPU, and the
@@ -431,11 +504,17 @@ func (s *Store) noteSeen(ctx context.Context, tx *sql.Tx, deviceID int64, runSou
 		gpuBusy, gpuMem = gpuBusy/gpus, gpuMem/gpus
 		n.GPUBusy, n.GPUMemory = &gpuBusy, &gpuMem
 	}
-	// A number the run could not read keeps its last value: a run cut short says nothing of it.
-	_, err := tx.ExecContext(ctx, `UPDATE device_now SET cpu_busy = ifnull(?, cpu_busy), load_1m = ifnull(?, load_1m), memory_used = ifnull(?, memory_used),
-		disk_mount = CASE WHEN ? IS NULL THEN disk_mount ELSE ? END, disk_used = ifnull(?, disk_used), cpu_temp = ifnull(?, cpu_temp),
-		gpu_busy = ifnull(?, gpu_busy), gpu_memory = ifnull(?, gpu_memory), gpu_temp = ifnull(?, gpu_temp) WHERE device_id = ?`,
-		n.CPUBusy, n.Load, n.MemoryUsed, n.DiskUsed, n.DiskMount, n.DiskUsed, n.CPUTemp, n.GPUBusy, n.GPUMemory, n.GPUTemp, deviceID)
+	if n.DiskUsed != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE device_now SET disk_mount = ? WHERE device_id = ?", n.DiskMount, deviceID); err != nil {
+			return err
+		}
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE device_now SET cpu_busy = CASE WHEN ? THEN NULL ELSE ifnull(?, cpu_busy) END, load_1m = CASE WHEN ? THEN NULL ELSE ifnull(?, load_1m) END,
+		memory_used = CASE WHEN ? THEN NULL ELSE ifnull(?, memory_used) END, disk_used = ifnull(?, disk_used), cpu_temp = CASE WHEN ? THEN NULL ELSE ifnull(?, cpu_temp) END,
+		gpu_busy = CASE WHEN ? THEN NULL ELSE ifnull(?, gpu_busy) END, gpu_memory = CASE WHEN ? THEN NULL ELSE ifnull(?, gpu_memory) END, gpu_temp = CASE WHEN ? THEN NULL ELSE ifnull(?, gpu_temp) END
+		WHERE device_id = ?`,
+		gone("cpu.busy_percent"), n.CPUBusy, gone("load.avg_1m"), n.Load, gone("memory.used_bytes"), n.MemoryUsed, n.DiskUsed, gone("cpu.temperature_c"), n.CPUTemp,
+		gone("gpu.state"), n.GPUBusy, gone("gpu.state"), n.GPUMemory, gone("gpu.state"), n.GPUTemp, deviceID)
 	return err
 }
 
@@ -445,7 +524,7 @@ func fillNow(ctx context.Context, q querier, devs []model.Device, pos map[int64]
 	for i := range devs {
 		devs[i].Issues = []model.DeviceIssue{}
 	}
-	rows, err := q.QueryContext(ctx, `SELECT device_id, ssh_seen_at, bmc_seen_at, bmc_ok, cpu_busy, load_1m, memory_used, disk_used, disk_mount, cpu_temp, gpu_busy, gpu_memory, gpu_temp,
+	rows, err := q.QueryContext(ctx, `SELECT device_id, ssh_seen_at, bmc_seen_at, ssh_ok, bmc_ok, cpu_busy, load_1m, memory_used, disk_used, disk_mount, cpu_temp, gpu_busy, gpu_memory, gpu_temp,
 		turned_off_at, turned_off_by FROM device_now WHERE device_id IN `+in, ids...)
 	if err != nil {
 		return err
@@ -455,10 +534,10 @@ func fillNow(ctx context.Context, q querier, devs []model.Device, pos map[int64]
 	for rows.Next() {
 		var id int64
 		var n model.Reading
-		var bmcOK bool
+		var sshOK, bmcOK bool
 		var offAt *model.Millis
 		var offBy string
-		if err := rows.Scan(&id, &n.SSHSeenAt, &n.BMCSeenAt, &bmcOK, &n.CPUBusy, &n.Load, &n.MemoryUsed, &n.DiskUsed, &n.DiskMount, &n.CPUTemp, &n.GPUBusy, &n.GPUMemory, &n.GPUTemp,
+		if err := rows.Scan(&id, &n.SSHSeenAt, &n.BMCSeenAt, &sshOK, &bmcOK, &n.CPUBusy, &n.Load, &n.MemoryUsed, &n.DiskUsed, &n.DiskMount, &n.CPUTemp, &n.GPUBusy, &n.GPUMemory, &n.GPUTemp,
 			&offAt, &offBy); err != nil {
 			rows.Close()
 			return err
@@ -471,6 +550,7 @@ func fillNow(ctx context.Context, q querier, devs []model.Device, pos map[int64]
 				seen[id] = max(seen[id], *at)
 			}
 		}
+		g.ReadingStale = n.SSHSeenAt != nil && (!sshOK || *n.SSHSeenAt < fresh)
 		g.PowerStale = g.PowerState != "" && (!bmcOK || n.BMCSeenAt == nil || *n.BMCSeenAt < fresh)
 	}
 	if err := closeRows(rows); err != nil {

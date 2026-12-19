@@ -79,7 +79,7 @@ export function band(min: Values, max: Values, x: (i: number) => number, y: (v: 
 }
 
 // The lengths between two times on the axis, in minutes.
-const spans = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 10080, 20160, 43200];
+const spans = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 4320, 7200, 10080, 20160, 43200];
 
 // timeTicks are the round times of an axis from one time to another, in the installation's time
 // zone: the hours and midnights of the server room's clock, not of UTC. offset is that zone's

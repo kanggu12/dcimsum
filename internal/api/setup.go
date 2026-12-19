@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -309,6 +310,14 @@ func (s *Server) saveSettings(ctx context.Context, values map[string]json.RawMes
 			return nil, pr
 		}
 		before, _ := s.store.GetSettings(ctx, tx)
+		for k, err := range settings.CheckTogether(before, checked) {
+			fields = append(fields, FieldProblem{Field: k, Code: "limits_crossed", Message: err.Error()})
+		}
+		if len(fields) > 0 {
+			p := problem(http.StatusUnprocessableEntity, "limits_crossed", "A warning limit is over its critical one.")
+			p.Fields = fields
+			return nil, p
+		}
 		for k, v := range checked {
 			if err := s.store.SetSetting(ctx, tx, k, v, by); err != nil {
 				return nil, err
@@ -323,7 +332,21 @@ func (s *Server) saveSettings(ctx context.Context, values map[string]json.RawMes
 	if err != nil {
 		return err
 	}
-	return s.settings.Reload(ctx)
+	if err := s.settings.Reload(ctx); err != nil {
+		return err
+	}
+	for k := range checked {
+		if strings.HasPrefix(k, "health.") {
+			// Against the new limits at once.
+			changed, err := s.store.RecheckIssues(ctx)
+			if len(changed) > 0 {
+				s.events.ChangedAll("device", changed)
+				s.events.ChangedAll("issue", nil)
+			}
+			return err
+		}
+	}
+	return nil
 }
 
 // settingsVersionKey counts changes to the settings, for If-Match on them as a whole.

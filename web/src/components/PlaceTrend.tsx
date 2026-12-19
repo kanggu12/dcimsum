@@ -39,6 +39,9 @@ export function PlaceTrend({ place, hours, stacked }: { place: { room?: number; 
       <div className="min-w-0">
         <div className="mb-2 flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1">
           <Legend lines={watts} at={at} format={(v) => kw(v)} />
+          {/* Its points are averages: the last one is not what the rack draws this moment, which its
+              own page and the plan say beside it. */}
+          {at === null && <span className="text-ink-3">{t("place.average", { n: Math.max(1, Math.round(g.step / 3_600_000)) })}</span>}
           <span className="text-ink-3">{t("place.devices", { n: formatNumber(locale, g.devices[i] ?? 0) })}</span>
         </div>
         <Chart title={t("place.power")} frame={frame} lines={watts} format={kw} from0 at={at} onAt={setAt} />

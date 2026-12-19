@@ -200,9 +200,10 @@ function GroupSheet({ group, items, version, onClose }: { group: string; items: 
       onClose();
     },
     // The server names the setting; the limits are in the list it sent, so the words can say them.
-    words: (key) => {
+    words: (key, code) => {
       const s = byKey.get(key);
       if (!s) return undefined;
+      if (code === "limits_crossed") return t("error.limits_crossed");
       if (key === "install.timezone") return t("settings.error.timezone");
       if (key === "install.name") return t("settings.error.name");
       if (key === "backup.time") return t("settings.error.backup_time");

@@ -94,14 +94,16 @@ export function Now() {
   const num = (v: number, digits = 1) => new Intl.NumberFormat(locale === "ko" ? "ko-KR" : "en-US", { maximumFractionDigits: digits }).format(v);
 
   const tiles: Tile[] = [];
-  if (o.cpu_busy != null) {
+  // What it said before it stopped answering stands in no tile: the graphs have it, with its time.
+  const live = !o.reading_stale;
+  if (live && o.cpu_busy != null) {
     const cores = fact("cpu.cores");
     tiles.push({
       key: "cpu", to: "cpu", label: t("now.cpu"), value: pct(o.cpu_busy), line: line("cpu.busy"), min: 0, max: 100,
       more: o.load_1m != null && (typeof cores === "number" ? t("now.load", { load: num(o.load_1m), cores }) : t("now.load_only", { load: num(o.load_1m) })),
     });
   }
-  if (o.memory_used != null) {
+  if (live && o.memory_used != null) {
     const used = fact("memory.used_bytes");
     const total = fact("memory.total_bytes");
     tiles.push({
@@ -109,9 +111,9 @@ export function Now() {
       more: typeof used === "number" && typeof total === "number" && t("now.of", { used: bytes(used), total: bytes(total) }),
     });
   }
-  if (o.disk_used != null)
+  if (live && o.disk_used != null)
     tiles.push({ key: "disk", to: "memory", label: t("now.disk"), value: pct(o.disk_used), line: line("filesystem.used", o.disk_mount), min: 0, max: 100, level: worst("filesystem"), more: <span className="mono">{o.disk_mount}</span> });
-  if (o.gpu_busy != null) {
+  if (live && o.gpu_busy != null) {
     const n = graph.data?.lines.filter((l) => l.metric === "gpu.busy").length ?? 0;
     tiles.push({
       key: "gpu", to: "gpu", label: t("now.gpu"), value: pct(o.gpu_busy), line: joined("gpu.busy", "mean"), min: 0, max: 100, level: worst("gpu_lost", "gpu_ecc", "gpu_temp", "gpu_link"),
@@ -122,7 +124,7 @@ export function Now() {
   const tx = joined("net.tx", "sum");
   const inNow = rx && lastOf(rx);
   const outNow = tx && lastOf(tx);
-  if (inNow != null && outNow != null) {
+  if (live && inNow != null && outNow != null) {
     // The busier way is the figure, the other beside it.
     const way = inNow >= outNow ? "in" : "out";
     tiles.push({
@@ -133,11 +135,11 @@ export function Now() {
   if (o.power_watts != null && !o.power_stale)
     tiles.push({ key: "power", to: "heat", label: t("now.power"), value: o.power_state === "off" ? t("now.off") : withUnit(locale, Math.round(o.power_watts), "watts"), line: o.power_state === "off" ? undefined : line("power.draw"), min: 0, level: worst("psu", "power_off") });
   if (o.inlet_c != null && !o.power_stale)
-    tiles.push({ key: "inlet", to: "heat", label: t("now.inlet"), value: withUnit(locale, o.inlet_c, "celsius"), line: line("temp.inlet"), level: worst("inlet", "sensor"), more: o.cpu_temp != null && t("now.cpu_temp", { temp: withUnit(locale, Math.round(o.cpu_temp), "celsius") }) });
-  if (tiles.length === 0 && d.issues.length === 0) return null;
-
-  // A way that stopped answering has left its last readings here. One that never answered has none.
-  const failing = d.issues.some((i) => (i.code === "ssh" && o.ssh_seen_at) || (i.code === "bmc" && o.bmc_seen_at));
+    tiles.push({ key: "inlet", to: "heat", label: t("now.inlet"), value: withUnit(locale, o.inlet_c, "celsius"), line: line("temp.inlet"), level: worst("inlet", "sensor"), more: live && o.cpu_temp != null && t("now.cpu_temp", { temp: withUnit(locale, Math.round(o.cpu_temp), "celsius") }) });
+  // A way that stopped answering takes its readings out of the tiles, and the head says since when.
+  // One that never answered had none.
+  const silent = [o.reading_stale && "SSH", o.power_stale && "BMC"].filter(Boolean).join(", ");
+  if (tiles.length === 0 && d.issues.length === 0 && !silent) return null;
   return (
     <section className="panel mb-4 overflow-hidden">
       <div className="pane-head flex-wrap gap-x-4 gap-y-0">
@@ -145,7 +147,7 @@ export function Now() {
         <span className="flex flex-wrap gap-x-4 text-ink-3">
           {o.ssh_seen_at && <span>{t("now.read.ssh", { at: ago(ctx, o.ssh_seen_at) })}</span>}
           {o.bmc_seen_at && <span>{t("now.read.bmc", { at: ago(ctx, o.bmc_seen_at) })}</span>}
-          {failing && <span className="text-warn">{t("now.stale")}</span>}
+          {silent && <span className="text-warn">{t("now.stale", { way: silent })}</span>}
         </span>
       </div>
       <Issues />

@@ -57,12 +57,14 @@ var sortColumns = map[string][]string{
 	"updated_at": {"d.updated_at"},
 	"created_at": {"d.created_at"},
 	// How a device is doing. One that was never read comes last either way.
-	"cpu":    {"n.cpu_busy"},
-	"memory": {"n.memory_used"},
-	"disk":   {"n.disk_used"},
-	"gpu":    {"n.gpu_busy"},
-	"power":  {"n.power_watts"},
-	"inlet":  {"n.inlet_temp"},
+	// A reading of a device that does not answer is not shown, and so stands with those that have
+	// none: at the end either way.
+	"cpu":    {"iif(n.ssh_ok, n.cpu_busy, NULL)"},
+	"memory": {"iif(n.ssh_ok, n.memory_used, NULL)"},
+	"disk":   {"iif(n.ssh_ok, n.disk_used, NULL)"},
+	"gpu":    {"iif(n.ssh_ok, n.gpu_busy, NULL)"},
+	"power":  {"iif(n.bmc_ok, n.power_watts, NULL)"},
+	"inlet":  {"iif(n.bmc_ok, n.inlet_temp, NULL)"},
 	"seen":   {"max(ifnull(n.ssh_seen_at, 0), ifnull(n.bmc_seen_at, 0))"},
 }
 
@@ -82,7 +84,7 @@ func orderBy(sort string) string {
 		if down != desc {
 			col += " DESC"
 		}
-		if strings.HasPrefix(col, "n.") {
+		if strings.HasPrefix(col, "iif(n.") {
 			col += " NULLS LAST"
 		}
 		out[i] = col

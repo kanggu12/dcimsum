@@ -67,13 +67,14 @@ func TestRatesOverARestart(t *testing.T) {
 	if r := collect.Rates(a, b); r != nil {
 		t.Fatalf("rates over a restart: %v", r)
 	}
-	// A port that was taken out and put in counts from zero: nothing, rather than a negative or
-	// a flood.
-	a = &collect.Counters{Uptime: 100, Net: map[string]collect.NetCount{"eno1": {RxBytes: 1 << 40}}}
-	b = &collect.Counters{Uptime: 400, Net: map[string]collect.NetCount{"eno1": {RxBytes: 1000}}}
+	// A port that was taken out and put in counts from zero: nothing is known of it, rather than a
+	// negative, a flood or a quiet that was not there.
+	a = &collect.Counters{Uptime: 100, Net: map[string]collect.NetCount{"eno1": {RxBytes: 1 << 40}, "eno2": {RxBytes: 1000}}}
+	b = &collect.Counters{Uptime: 400, Net: map[string]collect.NetCount{"eno1": {RxBytes: 1000}, "eno2": {RxBytes: 301000}}}
 	r := collect.Rates(a, b)
-	if v := r["net.traffic"].([]any)[0].(map[string]any)["rx_bytes_per_sec"]; v != 0.0 {
-		t.Fatalf("a counter that went back: %v", v)
+	ports := r["net.traffic"].([]any)
+	if len(ports) != 1 || ports[0].(map[string]any)["name"] != "eno2" || ports[0].(map[string]any)["rx_bytes_per_sec"] != 1000.0 {
+		t.Fatalf("a counter that went back: %v", ports)
 	}
 }
 

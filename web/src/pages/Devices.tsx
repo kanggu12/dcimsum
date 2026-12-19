@@ -454,7 +454,8 @@ export function Devices({ me }: { me: S["Me"] }) {
                         <span className="flex items-center gap-2.5">
                           {/* How it is doing: what is wrong in words on the light. */}
                           <HealthDot state={d.health} title={[t(`health.${d.health}`), ...d.issues.map((i) => faultLine(t, locale, i))].join("\n")} />
-                          <Link to={`/devices/${d.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
+                          {/* A name may be a hundred letters long, and pushed every column out of sight. */}
+                          <Link to={`/devices/${d.id}`} title={d.name.length > 24 ? d.name : undefined} className="max-w-[160px] truncate font-medium hover:underline sm:max-w-[240px]" onClick={(e) => e.stopPropagation()}>
                             {d.name}
                           </Link>
                           {d.role_name && <span className="hidden text-ink-3 2xl:inline">{d.role_name}</span>}
@@ -482,10 +483,10 @@ export function Devices({ me }: { me: S["Me"] }) {
                       </td>
                       <td className="mono hidden lg:table-cell">{d.host_ip}</td>
                       <td className="hidden max-w-[200px] truncate text-ink-2 min-[1400px]:table-cell">{d.observed.model || d.recorded_model}</td>
-                      <Share v={d.observed.cpu_busy} className="hidden xl:table-cell" />
-                      <Share v={d.observed.memory_used} at={faultOf(d, "memory")} className="hidden xl:table-cell" />
-                      <Share v={d.observed.disk_used} at={faultOf(d, "filesystem")} title={d.observed.disk_mount} className="hidden xl:table-cell" />
-                      <Share v={d.observed.gpu_busy} className="hidden 2xl:table-cell" />
+                      <Share v={d.observed.reading_stale ? null : d.observed.cpu_busy} className="hidden xl:table-cell" />
+                      <Share v={d.observed.reading_stale ? null : d.observed.memory_used} at={faultOf(d, "memory")} className="hidden xl:table-cell" />
+                      <Share v={d.observed.reading_stale ? null : d.observed.disk_used} at={faultOf(d, "filesystem")} title={d.observed.disk_mount} className="hidden xl:table-cell" />
+                      <Share v={d.observed.reading_stale ? null : d.observed.gpu_busy} className="hidden 2xl:table-cell" />
                       <Read v={d.observed.power_stale ? null : d.observed.power_watts} unit="watts" className="hidden xl:table-cell" />
                       <Read v={d.observed.power_stale ? null : d.observed.inlet_c} unit="celsius" at={faultOf(d, "inlet")} className="hidden 2xl:table-cell" />
                       <td className="text-center">

@@ -3321,6 +3321,10 @@
               "null"
             ]
           },
+          "reading_stale": {
+            "description": "The device does not answer over SSH: its load, memory, disks and GPUs are what they were when it last did.",
+            "type": "boolean"
+          },
           "serial": {
             "type": "string"
           },
@@ -3350,6 +3354,7 @@
           "power_watts",
           "inlet_c",
           "power_stale",
+          "reading_stale",
           "turned_off_at",
           "turned_off_by",
           "last_ssh",
@@ -7137,6 +7142,7 @@
               "overlap",
               "out_of_rack",
               "too_short",
+              "limits_crossed",
               "not_a_picture",
               "picture_too_large",
               "no_place",

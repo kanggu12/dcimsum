@@ -74,6 +74,44 @@ var Catalog = []Setting{
 	{Key: "auth.session_days", Type: "integer", Default: int64(7), Min: 1, Max: 90, Doc: "Days a sign-in lasts without being used."},
 }
 
+// pairs are the limits with a warning and a critical side: the warning comes first.
+var pairs = [][2]string{
+	{"health.disk_warning_percent", "health.disk_critical_percent"},
+	{"health.inlet_warning_c", "health.inlet_critical_c"},
+	{"health.gpu_warning_c", "health.gpu_critical_c"},
+}
+
+// CheckTogether says which of the settings do not go with each other, by key, once changed (the
+// checked values that were sent) are laid over stored: a critical limit under its warning made
+// every disk past it critical, with nothing said. Only a pair that is changed is looked at.
+func CheckTogether(stored, changed map[string]string) map[string]error {
+	value := func(key string) int64 {
+		s, _ := Lookup(key)
+		for _, m := range []map[string]string{changed, stored} {
+			if v, ok := m[key]; ok {
+				if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+					return n
+				}
+			}
+		}
+		return s.Default.(int64)
+	}
+	out := map[string]error{}
+	for _, p := range pairs {
+		_, a := changed[p[0]]
+		_, b := changed[p[1]]
+		if w, c := value(p[0]), value(p[1]); (a || b) && w > c {
+			// At the one that was changed, or at the critical one of both.
+			at := p[1]
+			if !b {
+				at = p[0]
+			}
+			out[at] = fmt.Errorf("the warning limit (%d) is over the critical one (%d)", w, c)
+		}
+	}
+	return out
+}
+
 // Lookup is the setting with a key.
 func Lookup(key string) (Setting, bool) {
 	for _, s := range Catalog {

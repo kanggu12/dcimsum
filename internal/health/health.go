@@ -137,7 +137,7 @@ const maxOfKind = 12
 
 // Check finds the faults.
 func Check(in Input) []Issue {
-	c := &checker{in: in, seen: map[string]bool{}, kind: map[string]int{}}
+	c := &checker{in: in, seen: map[string]bool{}}
 	c.reach()
 	c.hardware()
 	c.readings()
@@ -145,7 +145,13 @@ func Check(in Input) []Issue {
 	c.ports()
 	c.system()
 	slices.SortStableFunc(c.out, compare)
-	return c.out
+	// Cut after the sorting, so that the ones left out are the least of their kind: the one critical
+	// sensor after twelve warnings was not there, and the device looked less ill than it was.
+	kind := map[string]int{}
+	return slices.DeleteFunc(c.out, func(i Issue) bool {
+		kind[i.Code]++
+		return kind[i.Code] > maxOfKind
+	})
 }
 
 // compare puts critical faults first, then those of the same level in the order of Codes.
@@ -166,15 +172,13 @@ type checker struct {
 	in   Input
 	out  []Issue
 	seen map[string]bool
-	kind map[string]int
 }
 
 func (c *checker) add(i Issue) {
-	if c.seen[i.Key()] || c.kind[i.Code] >= maxOfKind {
+	if c.seen[i.Key()] {
 		return
 	}
 	c.seen[i.Key()] = true
-	c.kind[i.Code]++
 	c.out = append(c.out, i)
 }
 
@@ -196,6 +200,19 @@ func num(m map[string]any, k string) float64 { n, _ := m[k].(float64); return n 
 // inUse tells whether the device should be up: the statuses for one that is not there yet, is
 // being set up, or is on its way out, say that it may not be.
 func (c *checker) inUse() bool { return c.in.Status == "active" || c.in.Status == "failed" }
+
+// silent tells whether a way has not answered twice in a row, or not at all because the machine is
+// off: the load, the memory and the temperatures it gave last say nothing of now. Once is a
+// network that hiccuped, and no reason to close a fault and open it again five minutes later. A
+// full disk is as full as it was, and so stays.
+func (c *checker) silent(code string, run *Run) bool {
+	if run == nil || run.Outcome != "failed" {
+		return false
+	}
+	var state string
+	off := code == NoSSH && (c.in.TurnedOff || c.read("bmc.power_state", &state) && state == "off")
+	return off || c.in.Open[Issue{Code: code}.Key()]
+}
 
 // reach is whether the device answers.
 func (c *checker) reach() {
@@ -324,14 +341,14 @@ func (c *checker) readings() {
 		}
 	}
 	var used, total float64
-	if c.read("memory.used_bytes", &used) && c.read("memory.total_bytes", &total) && total > 0 {
+	if !c.silent(NoSSH, c.in.SSH) && c.read("memory.used_bytes", &used) && c.read("memory.total_bytes", &total) && total > 0 {
 		pct := 100 * used / total
 		if lv := over(pct, l.MemoryWarning, 0); lv != "" {
 			c.add(Issue{Code: Memory, Level: lv, Value: &pct, Unit: "percent"})
 		}
 	}
 	var inlet float64
-	if c.read("bmc.inlet_temp_c", &inlet) {
+	if !c.silent(NoBMC, c.in.BMC) && c.read("bmc.inlet_temp_c", &inlet) {
 		if lv := over(inlet, l.InletWarning, l.InletCritical); lv != "" {
 			c.add(Issue{Code: Inlet, Level: lv, Value: &inlet, Unit: "celsius"})
 		}
@@ -343,7 +360,7 @@ func (c *checker) gpus() {
 	state := c.rows("gpu.state")
 	for _, g := range state {
 		name := fmt.Sprintf("GPU %d", int(num(g, "index")))
-		if t := num(g, "temperature_c"); t > 0 {
+		if t := num(g, "temperature_c"); t > 0 && !c.silent(NoSSH, c.in.SSH) {
 			if lv := over(t, c.in.Limits.GPUWarning, c.in.Limits.GPUCritical); lv != "" {
 				c.add(Issue{Code: GPUTemp, Subject: name, Level: lv, Value: &t, Unit: "celsius"})
 			}
@@ -355,17 +372,28 @@ func (c *checker) gpus() {
 			c.add(Issue{Code: GPULink, Subject: name, Level: Warning, Value: &w, Detail: fmt.Sprintf("x%d", int(full))})
 		}
 	}
-	// Cards on the bus that the driver does not list. Only where it lists some: none at all is a
-	// driver that is not installed, and the facts say so.
+	// Cards on the bus that the driver does not list. Where it lists none they count when it did
+	// before (gpu.count is what it said last): a driver that was never installed is no fault, and
+	// the facts say so, but one that stopped answering takes every card with it.
 	onBus := 0
 	for _, d := range c.rows("pci.devices") {
 		if text(d, "vendor_id") == "10de" && strings.HasPrefix(text(d, "class_id"), "03") {
 			onBus++
 		}
 	}
-	if len(state) > 0 && onBus > len(state) {
-		v := float64(onBus - len(state))
-		c.add(Issue{Code: GPULost, Level: Critical, Value: &v})
+	var before float64
+	c.read("gpu.count", &before)
+	v := float64(onBus - len(state))
+	switch i := (Issue{Code: GPULost, Level: Critical, Value: &v}); {
+	case onBus <= len(state):
+	case len(state) > 0:
+		c.add(i)
+	case before > 0:
+		// Once may be a command that took too long.
+		if !c.in.Open[i.Key()] {
+			i.Level = Warning
+		}
+		c.add(i)
 	}
 }
 
