@@ -240,6 +240,18 @@ export function guidesOf(b: Box, others: Box[]): Guide[] {
 // Gap is the free floor between a box and what is next to it on one side, or the wall.
 export type Gap = { side: "left" | "right" | "top" | "bottom"; mm: number; from: Point; to: Point };
 
+// holdIn is how far a box has to move to lie inside the room: nothing for one that does. One
+// longer than the room is wide stands at its left and top wall.
+export function holdIn(b: Box, room: Box): Point {
+  const one = (lo: number, len: number, from: number, all: number) => Math.max(from, Math.min(lo, from + all - len)) - lo;
+  return { x: one(b.x, b.w, room.x, room.w), y: one(b.y, b.d, room.y, room.d) };
+}
+// keptIn is the box where the walls hold it.
+export function keptIn(b: Box, room: Box): Box {
+  const by = holdIn(b, room);
+  return { ...b, x: b.x + by.x, y: b.y + by.y };
+}
+
 // gapsOf measures from a box to the nearest thing on each side. Nothing is given for a side where
 // it touches or lies over something, nor for one that is outside the room.
 export function gapsOf(b: Box, others: Box[], room: Box): Gap[] {

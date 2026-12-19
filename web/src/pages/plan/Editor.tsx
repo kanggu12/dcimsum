@@ -52,6 +52,9 @@ import {
   copyNames,
   coverOf,
   gapsOf,
+  guidesOf,
+  keptIn,
+  holdIn,
   nameRun,
   posOfBox,
   readingOrder,
@@ -67,7 +70,7 @@ import {
   type Point,
   type Rotation,
 } from "../../lib/draw";
-import { bounds, clamp, fit, footprint, freeSpot, nextRack, overlaps, toFloor, turnGroup, within, zoomAt, type Box, type Pos, type Size, type View } from "../../lib/floor";
+import { bounds, clamp, fit, footprint, freeSpot, nextRack, overlaps, sticksOut, toFloor, turnGroup, within, zoomAt, type Box, type Pos, type Size, type View } from "../../lib/floor";
 import { fetchAll } from "../../lib/pages";
 import { keep, recall } from "../../lib/keep";
 import { keyOf } from "../../lib/keys";
@@ -493,13 +496,30 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // boxes is the floor every thing covers now.
   const boxes = useMemo(() => items.map((i) => ({ i, b: footprint(posOf(i), i.size) })), [items, posOf]);
   const boxOf = (i: Item) => footprint(posOf(i), i.size);
+  // inside keeps things in the room: where some of them would stand past a wall, all of them go
+  // back by as much, and keep their places to each other. Nothing said so when a rack was carried
+  // out of the room, and it was saved where neither the fitted plan nor the minimap showed it.
+  const inside = <T extends { x: number; y: number }>(list: { to: T; box: Box }[]): T[] => {
+    const all = bounds(list.map((l) => l.box));
+    const by = all && roomBox ? holdIn(all, roomBox) : { x: 0, y: 0 };
+    return list.map(({ to }) => ({ ...to, x: to.x + by.x, y: to.y + by.y }));
+  };
   const turnSelection = () => {
     if (!picked.length) return;
     const to = turnGroup(picked.map((i) => ({ pos: posOf(i), size: i.size })));
-    commit(Object.fromEntries(picked.map((i, n) => [i.key, to[n]!])));
+    const there = inside(picked.map((i, n) => ({ to: to[n]!, box: footprint(to[n]!, i.size) })));
+    commit(Object.fromEntries(picked.map((i, n) => [i.key, there[n]!])));
   };
   // shift moves each of the things picked by its own way.
-  const shift = (by: Point[]) => commit(Object.fromEntries(picked.map((i, n) => [i.key, { x: i.pos.x + by[n]!.x, y: i.pos.y + by[n]!.y }])));
+  const shift = (by: Point[]) => {
+    const there = inside(
+      picked.map((i, n) => {
+        const to = { ...i.pos, x: i.pos.x + by[n]!.x, y: i.pos.y + by[n]!.y };
+        return { to, box: footprint(to, i.size) };
+      }),
+    );
+    commit(Object.fromEntries(picked.map((i, n) => [i.key, there[n]!])));
+  };
   const nudge = (dx: number, dy: number) => shift(picked.map(() => ({ x: dx, y: dy })));
 
   // layDown puts copies of some things on the plan: beside where they came from, or about a
@@ -527,7 +547,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     for (let i = 0; firm && !about && i < 200 && within(there, roomBox!) && !free(there); i++) {
       there = below ? { ...there, y: there.y + all.d + aisle } : { ...there, x: there.x + all.w + aisle };
     }
-    const spot = !firm || free(there) ? there : (freeSpot({ w: all.w, d: all.d }, there.x + all.w / 2, there.y + all.d / 2, roomBox!, solids, grid) ?? { x: all.x + grid, y: all.y + grid });
+    const spot = keptIn(!firm || free(there) ? there : { ...all, ...(freeSpot({ w: all.w, d: all.d }, there.x + all.w / 2, there.y + all.d / 2, roomBox!, solids, grid) ?? { x: all.x + grid, y: all.y + grid }) }, roomBox!);
     const dx = Math.round(spot.x - all.x);
     const dy = Math.round(spot.y - all.y);
     // Racks are named in the order they stand in; numbered things count on.
@@ -589,6 +609,15 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     if (picked.length === 1) return (clashes.get(picked[0]!.key) ?? []).flatMap((k) => byKey.get(k) ?? []);
     return clashes.size ? (picked.length ? picked : items).filter((i) => clashes.has(i.key)) : [];
   }, [clashes, picked, items, byKey]);
+  // What stands past the room's walls: a plan brought in from elsewhere, or a room made smaller,
+  // can have some, and neither the fitted plan nor the minimap shows them.
+  const outside = useMemo(() => {
+    if (!room) return [];
+    const floor = { x: 0, y: 0, w: room.width_mm, d: room.depth_mm };
+    const all = boxes.filter((x) => sticksOut(x.b, floor)).map((x) => x.i);
+    return picked.length ? all.filter((i) => selected.has(i.key)) : all;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- picked is made of selected and items
+  }, [boxes, room, selected]);
   // The names of what the drawing takes off the plan.
   const goneNames = useMemo(() => {
     const names = new Map([...racks.map((r) => [keyFor("rack", r.id), r.name] as const), ...objects.map((o) => [keyFor("room_object", o.id), o.label || t(`plan.obj.${o.kind}`)] as const)]);
@@ -848,12 +877,14 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       // The sides the handle holds go with the pointer from where they were, not jump to it.
       const side = { x: g.handle.includes("w") ? g.box.x : g.box.x + g.box.w, y: g.handle.includes("n") ? g.box.y : g.box.y + g.box.d };
       const to = { x: side.x + dx / view.s, y: side.y + dy / view.s };
-      const hold = e.altKey ? to : { x: snapAt(to.x, "x", g.others, f.room, grid, f.reach), y: snapAt(to.y, "y", g.others, f.room, grid, f.reach) };
+      const near = e.altKey ? to : { x: snapAt(to.x, "x", g.others, f.room, grid, f.reach), y: snapAt(to.y, "y", g.others, f.room, grid, f.reach) };
+      // A side goes as far as the wall.
+      const hold = { x: clamp(near.x, 0, f.room.w), y: clamp(near.y, 0, f.room.d) };
       let box = resizeBox(g.box, g.handle, hold, 100);
       if (it.obj?.kind === "door") {
         // A leaf stays square: its longer side leads, from the corner that stays.
         const s = Math.max(300, box.w, box.d);
-        box = { x: g.handle.includes("w") ? g.box.x + g.box.w - s : g.box.x, y: g.handle.includes("n") ? g.box.y + g.box.d - s : g.box.y, w: s, d: s };
+        box = keptIn({ x: g.handle.includes("w") ? g.box.x + g.box.w - s : g.box.x, y: g.handle.includes("n") ? g.box.y + g.box.d - s : g.box.y, w: s, d: s }, f.room);
       }
       const size = sizeOf({ w: box.w, d: box.d }, it.pos.rotation);
       setSized({ key: g.key, size, box });
@@ -867,14 +898,17 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       g.moved = true;
       let mx = dx / view.s;
       let my = dy / view.s;
-      if (g.around && !e.altKey) {
+      if (g.around) {
         // What is held snaps as one thing, by the box around it: to the edge of what is near, or
         // else to the grid. The things in it keep their places to each other.
-        const s = snapBox({ ...g.around, x: g.around.x + mx, y: g.around.y + my }, g.others, roomBox!, grid, Math.min(10 / view.s, grid / 2));
-        mx += s.dx;
-        my += s.dy;
-        setGuides(s.guides);
-      } else setGuides([]);
+        const to = { ...g.around, x: g.around.x + mx, y: g.around.y + my };
+        const s = e.altKey ? { dx: 0, dy: 0 } : snapBox(to, g.others, roomBox!, grid, Math.min(10 / view.s, grid / 2));
+        // The walls hold it, also with nothing to snap to.
+        const there = keptIn({ ...to, x: to.x + s.dx, y: to.y + s.dy }, roomBox!);
+        mx = there.x - g.around.x;
+        my = there.y - g.around.y;
+        setGuides(e.altKey ? [] : guidesOf(there, g.others));
+      }
       setPreview(Object.fromEntries(g.keys.map((k) => [k, { ...g.start[k]!, x: g.start[k]!.x + mx, y: g.start[k]!.y + my }])));
     } else if (g.kind === "box") {
       g.x1 = p.x;
@@ -1126,16 +1160,33 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       const i = byKey.get(key);
       // The corner of the floor it covers stays where it is when a size is typed, as the places
       // in the panel say. A turned thing is stored by its middle, so its place is found again.
-      const grown = i && (to.w !== undefined || to.d !== undefined);
-      const size = i && { w: to.w ?? i.size.w, d: to.d ?? i.size.d };
-      const at = grown ? posOfBox({ ...boxOf(i), ...coverOf(size!, i.pos.rotation) }, size!, i.pos.rotation) : {};
-      commit({ [key]: { ...at, ...to, ...(i && to.name !== undefined ? renamed(i, to.name) : {}) } });
+      const grown = i && roomBox && (to.w !== undefined || to.d !== undefined);
+      if (grown) {
+        // No longer than the room, and back inside it where it would grow past a wall.
+        const cover = coverOf({ w: to.w ?? i.size.w, d: to.d ?? i.size.d }, i.pos.rotation);
+        const fits = { w: Math.min(cover.w, roomBox.w), d: Math.min(cover.d, roomBox.d) };
+        const size = sizeOf(fits, i.pos.rotation);
+        return commit({ [key]: { ...posOfBox(keptIn({ ...boxOf(i), ...fits }, roomBox), size, i.pos.rotation), ...to, w: size.w, d: size.d } });
+      }
+      commit({ [key]: { ...to, ...(i && to.name !== undefined ? renamed(i, to.name) : {}) } });
     },
     corner: (key, to) => {
       const i = byKey.get(key);
-      if (i) commit({ [key]: posOfBox({ ...boxOf(i), ...to }, i.size, i.pos.rotation) });
+      if (i && roomBox) commit({ [key]: posOfBox(keptIn({ ...boxOf(i), ...to }, roomBox), i.size, i.pos.rotation) });
     },
-    face: (rotation: Rotation) => commit(Object.fromEntries(picked.filter((i) => i.rack).map((i) => [i.key, { rotation }]))),
+    // Each turns where it stands, and one that stood at a wall stays in front of it.
+    face: (rotation: Rotation) =>
+      commit(
+        Object.fromEntries(
+          picked
+            .filter((i) => i.rack)
+            .map((i) => {
+              const to = { ...i.pos, rotation };
+              return [i.key, inside([{ to, box: footprint(to, i.size) }])[0]!];
+            }),
+        ),
+      ),
+    inside: () => commit(Object.fromEntries(outside.map((i) => [i.key, inside([{ to: i.pos, box: boxOf(i) }])[0]!]))),
     align: (how: Align) => shift(alignBoxes(picked.map(boxOf), how)),
     spread: (gap) => shift(spread(picked.map(boxOf), gap)),
     number: (from, backwards) => {
@@ -1827,6 +1878,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           gone={goneNames}
           same={sameName}
           over={over}
+          outside={outside}
           saving={saving}
           acts={acts}
           tool={

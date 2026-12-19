@@ -40,6 +40,8 @@ export type Acts = {
   corner: (key: string, to: Partial<Point>) => void;
   // face turns each of the racks picked where it stands.
   face: (r: Rotation) => void;
+  // inside brings what stands past the room's walls back to them.
+  inside: () => void;
   align: (how: Align) => void;
   // spread evens out the spaces between things, or sets each to the one given.
   spread: (gap?: number) => void;
@@ -72,6 +74,7 @@ export function SidePanel({
   gone,
   same,
   over,
+  outside,
   saving,
   acts,
   tool,
@@ -100,6 +103,8 @@ export function SidePanel({
   // over is what stands where something else does: what is in the way of the one thing picked, or
   // those of the many picked, or of the whole plan with nothing picked, that stand on another.
   over: Item[];
+  // outside is what stands past the room's walls, of those picked or of the whole plan.
+  outside: Item[];
   saving: boolean;
   acts: Acts;
   // tool is the tool in hand and what it can be set to; it takes the panel while it is.
@@ -245,6 +250,17 @@ export function SidePanel({
       {over.length > 0 && !tool && (
         <div className="px-5 pb-4">
           <Trouble says={t(one ? "plan.overlaps" : "plan.overlapping")} items={over} onPick={onPick} />
+        </div>
+      )}
+      {outside.length > 0 && !tool && (
+        <div className="px-5 pb-4">
+          {/* The one picked is named over it already. */}
+          <Trouble says={t(one ? "plan.outside.one" : "plan.outside")} items={one ? [] : outside} onPick={onPick} />
+          {editing && (
+            <button className="btn mt-2.5" onClick={acts.inside} disabled={saving}>
+              {t("plan.outside.back")}
+            </button>
+          )}
         </div>
       )}
       {/* Nothing in it can be changed while the plan is being saved, as on the drawing. */}

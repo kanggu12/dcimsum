@@ -43,6 +43,12 @@ export function within(a: Box, b: Box): boolean {
   return a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.d <= b.y + b.d;
 }
 
+// sticksOut is whether some of a box lies outside another by more than the rounding of a turn: a
+// thing 605 mm wide turned about its middle lies half a millimetre past the wall it stands at.
+export function sticksOut(a: Box, b: Box): boolean {
+  return !within({ x: a.x + 1, y: a.y + 1, w: a.w - 2, d: a.d - 2 }, b);
+}
+
 // bounds is the smallest box around all the boxes; null when there are none.
 export function bounds(boxes: Box[]): Box | null {
   if (boxes.length === 0) return null;

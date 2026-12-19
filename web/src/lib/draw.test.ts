@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignBoxes, copyNames, follow, gapsOf, guidesOf, handleAt, layRows, lengthText, nameRun, nextRow, posOfBox, readingOrder, resizeBox, rowLabel, snapBox, spread, wallBox } from "./draw";
+import { alignBoxes, copyNames, follow, gapsOf, guidesOf, handleAt, keptIn, holdIn, layRows, lengthText, nameRun, nextRow, posOfBox, readingOrder, resizeBox, rowLabel, snapBox, spread, wallBox } from "./draw";
 import { footprint, type Box } from "./floor";
 
 const room: Box = { x: 0, y: 0, w: 12000, d: 9000 };
@@ -109,6 +109,18 @@ describe("snapping", () => {
     const g = guidesOf(at(1200, 4800), [at(1200, 1200), at(1800, 4800)]);
     expect(g).toContainEqual({ axis: "x", at: 1200, from: 1200, to: 6000 });
     expect(g.filter((l) => l.axis === "y")).toEqual([]);
+  });
+});
+
+describe("the room's walls", () => {
+  it("hold what is carried past them, and leave the rest where it is", () => {
+    expect(holdIn(at(3000, 3000), room)).toEqual({ x: 0, y: 0 });
+    expect(keptIn(at(-900, 8500), room)).toEqual(at(0, 7800));
+    expect(keptIn(at(11900, -50), room)).toEqual(at(11400, 0));
+  });
+
+  it("put what is longer than the room at its corner", () => {
+    expect(keptIn(at(2000, 500, 15000, 200), room)).toEqual(at(0, 500, 15000, 200));
   });
 });
 

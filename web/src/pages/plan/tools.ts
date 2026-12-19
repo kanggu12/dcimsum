@@ -2,9 +2,9 @@
 // in, the things to add out. The editor holds the pointer, the panel the choices; what is drawn
 // is worked out here, where a test can reach it.
 import type { S } from "../../api/client";
-import { coverOf, layRows, nameRun, nextRow, posOfBox, rowLabel, snapAt, snapBox, spanBox, wallBox, type Guide, type Point, type Rotation } from "../../lib/draw";
+import { coverOf, guidesOf, keptIn, layRows, nameRun, nextRow, posOfBox, rowLabel, snapAt, snapBox, spanBox, wallBox, type Guide, type Point, type Rotation } from "../../lib/draw";
 import type { Added } from "../../lib/draft";
-import { overlaps, type Box, type Size } from "../../lib/floor";
+import { clamp, overlaps, type Box, type Size } from "../../lib/floor";
 import { inOrder } from "../../lib/text";
 
 export const objectKinds = ["cooling", "ups", "door", "column", "wall", "zone", "label", "other"] as const;
@@ -153,7 +153,12 @@ export function drawRacks(c: RackChoice, from: Point, to: Point, f: Floor, first
 export function drawThing(kind: ObjectKind, c: ThingChoice, from: Point, to: Point, dragged: boolean, f: Floor, label: string): Ghost {
   // Walls meet walls, not the racks near them; an area or a cabinet goes by every edge.
   const edges = kind === "wall" ? f.walls : f.edges;
-  const at = (p: Point): Point => (f.free ? p : { x: snapAt(p.x, "x", edges, f.room, f.grid, f.reach), y: snapAt(p.y, "y", edges, f.room, f.grid, f.reach) });
+  const snapped = (p: Point): Point => (f.free ? p : { x: snapAt(p.x, "x", edges, f.room, f.grid, f.reach), y: snapAt(p.y, "y", edges, f.room, f.grid, f.reach) });
+  // A drag past the wall draws as far as the wall.
+  const at = (p: Point): Point => {
+    const q = snapped(p);
+    return { x: clamp(q.x, f.room.x, f.room.x + f.room.w), y: clamp(q.y, f.room.y, f.room.y + f.room.d) };
+  };
   let box: Box;
   let guides: Guide[] = [];
   if (kind === "wall" && dragged) box = wallBox(at(from), at(to), c.size.d, f.room);
@@ -165,12 +170,13 @@ export function drawThing(kind: ObjectKind, c: ThingChoice, from: Point, to: Poi
       const side = Math.max(300, box.w, box.d);
       box = { x: to.x < from.x ? a.x - side : a.x, y: to.y < from.y ? a.y - side : a.y, w: side, d: side };
     }
+    box = keptIn(box, f.room);
   } else {
     const cover = coverOf(c.size, c.rotation);
     const b = { x: from.x - cover.w / 2, y: from.y - cover.d / 2, w: cover.w, d: cover.d };
-    const s = f.free ? { dx: 0, dy: 0, guides: [] } : snapBox(b, edges, f.room, f.grid, f.reach);
-    box = { ...b, x: b.x + s.dx, y: b.y + s.dy };
-    guides = s.guides;
+    const s = f.free ? { dx: 0, dy: 0 } : snapBox(b, edges, f.room, f.grid, f.reach);
+    box = keptIn({ ...b, x: b.x + s.dx, y: b.y + s.dy }, f.room);
+    guides = f.free ? [] : guidesOf(box, edges);
   }
   // A size that was dragged is as it lies on the plan; a turn is kept where it shows.
   const rotation = dragged && kind !== "door" ? 0 : c.rotation;
