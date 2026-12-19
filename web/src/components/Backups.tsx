@@ -1,0 +1,132 @@
+// The copies of the database, in the sheet of the backup settings: making one now, saving one to
+// this computer and deleting one. Putting one back is a command on the server, which has to be
+// stopped for it, so the list says where the files are and what the command is.
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Download, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { api, call, type S } from "../api/client";
+import { formatTime, useT } from "../i18n";
+import { bytes } from "../lib/format";
+import { ErrorNote, ProblemLine } from "./Bits";
+import { Confirm, useToast } from "./Layer";
+import { Sk, SkText, useArrive } from "./Skeleton";
+
+export const useBackups = () => useQuery({ queryKey: ["backups"], queryFn: () => call(api.GET("/backups")) });
+
+// BackupState is how the daily backup goes, for its tile: when the last copy was made, or that the
+// daily one failed, which nobody would notice until the day it is needed.
+export function BackupState() {
+  const ctx = useT();
+  const { t } = ctx;
+  const { data } = useBackups();
+  const last = data?.items[0];
+  return (
+    <div className="contents">
+      <dt className="min-w-0 truncate text-ink-2">{t("backup.last")}</dt>
+      <dd className="text-right whitespace-nowrap text-ink-2">
+        {!data ? (
+          <SkText w={84} />
+        ) : data.failed ? (
+          <span className="text-warn">{t("backup.failed_short")}</span>
+        ) : last ? (
+          formatTime(ctx, last.at)
+        ) : (
+          t("backup.none_short")
+        )}
+      </dd>
+    </div>
+  );
+}
+
+// restoreCommand puts a backup back. It names the data folder, as the account that runs it is
+// seldom the server's, and its own default would be another one.
+function restoreCommand(name: string, folder: string): string {
+  const data = folder.replace(/[\\/]backups$/, "");
+  return `dcimsum restore ${name} --data ${/\s/.test(data) ? `"${data}"` : data}`;
+}
+
+export function Backups() {
+  const ctx = useT();
+  const { t } = ctx;
+  const toast = useToast();
+  const qc = useQueryClient();
+  const list = useBackups();
+  const [asked, setAsked] = useState<S["Backup"] | null>(null);
+  const make = useMutation({
+    mutationFn: () => call(api.POST("/backups")),
+    onSuccess: (f) => {
+      toast(t("backup.made", { size: bytes(f.bytes) }));
+      return qc.invalidateQueries({ queryKey: ["backups"] });
+    },
+  });
+  const arrive = useArrive(!!list.data);
+  const d = list.data;
+  return (
+    <section className="mt-7 border-t border-line pt-5">
+      <div className="mb-3 flex items-center gap-3">
+        <h3 className="flex-1">{t("backup.files")}</h3>
+        <button className="btn" onClick={() => make.mutate()} disabled={make.isPending}>
+          {make.isPending ? t("backup.making") : t("backup.now")}
+        </button>
+      </div>
+      {make.error && (
+        <div className="mb-3">
+          <ProblemLine error={make.error} />
+        </div>
+      )}
+      {d?.failed && (
+        // The server's own words: the cause is in its folder or on its disk.
+        <p className="mb-3 text-warn" role="alert">
+          {t("backup.failed", { when: formatTime(ctx, d.failed_at) })} <span className="mono [overflow-wrap:anywhere]">{d.failed}</span>
+        </p>
+      )}
+      {d?.next_at && <p className="mb-3 text-ink-2">{t("backup.next", { when: formatTime(ctx, d.next_at) })}</p>}
+      {!d && list.error ? (
+        <ErrorNote error={list.error} retry={() => list.refetch()} />
+      ) : !d ? (
+        <Sk h={156} />
+      ) : d.items.length === 0 ? (
+        <p className="border border-line px-4 py-5 text-ink-2">{t("backup.none")}</p>
+      ) : (
+        <ul className={`border border-line ${arrive}`}>
+          {d.items.map((f) => (
+            <li key={f.name} className="flex items-center gap-3 border-b border-line py-2 pr-2 pl-4 last:border-b-0">
+              <span className="min-w-0 flex-1" title={f.name}>
+                <span className="block">{formatTime(ctx, f.at, "long")}</span>
+                <span className="block text-ink-2">
+                  {t(f.automatic ? "backup.daily" : "backup.by_hand")}
+                  <span className="mono ml-3">{bytes(f.bytes)}</span>
+                </span>
+              </span>
+              <a className="btn btn-quiet btn-icon flex-none" href={`/api/v1/backups/${f.name}`} download aria-label={t("backup.get", { name: f.name })} title={t("backup.get", { name: f.name })}>
+                <Download size={15} />
+              </a>
+              <button className="btn btn-quiet btn-icon flex-none" onClick={() => setAsked(f)} aria-label={t("backup.delete", { name: f.name })} title={t("backup.delete", { name: f.name })}>
+                <Trash2 size={15} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {d && d.items.length > 0 && (
+        <div className="mt-3 text-ink-2">
+          <p>{t("backup.restore")}</p>
+          <p className="mono mt-1 [overflow-wrap:anywhere]">{restoreCommand(d.items[0]!.name, d.folder)}</p>
+        </div>
+      )}
+      {asked && (
+        <Confirm
+          title={t("backup.delete.title")}
+          body={t("backup.delete.body", { when: formatTime(ctx, asked.at, "long") })}
+          action={t("action.delete")}
+          onConfirm={async () => {
+            await call(api.DELETE("/backups/{name}", { params: { path: { name: asked.name } } }));
+            toast(t("backup.deleted"));
+            await qc.invalidateQueries({ queryKey: ["backups"] });
+          }}
+          onClose={() => setAsked(null)}
+        />
+      )}
+    </section>
+  );
+}

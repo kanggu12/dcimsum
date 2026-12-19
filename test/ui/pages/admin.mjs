@@ -98,6 +98,10 @@ export async function seed({ api, ids }) {
   // One setting changed from its default, besides the name and zone the first run set.
   const st = await api("GET", "/settings");
   await api("PUT", "/settings", { values: { "collect.ssh_interval_min": 60 } }, { "If-Match": `"${st.version}"` });
+
+  // Two backups made by hand; the daily one is not due on a new installation.
+  await api("POST", "/backups");
+  await api("POST", "/backups");
 }
 
 // Made-up keys and findings, as collection would report them.
@@ -325,10 +329,16 @@ export async function run({ page, base, width, ko, shot }) {
     await dialog.getByRole("button", { name: L("Use theirs", "상대 변경 받기") }).click();
   }
 
-  // Settings: the tiles, and a value out of range.
+  // Settings: the tiles, and the backups.
   await page.goto(base + "/settings");
   await h1();
   await shot("settings");
+  await page.goto(base + "/settings/backup");
+  await sheet.waitFor();
+  await sheet.getByRole("listitem").first().waitFor();
+  await shot("settings-backup");
+  await page.keyboard.press("Escape");
+  // A value out of range.
   if (wide) {
     await page.goto(base + "/settings/collect");
     await sheet.waitFor();

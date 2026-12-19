@@ -174,6 +174,11 @@ func (s *Server) fail(ctx context.Context, err error) error {
 		s.log.Error("the disk of the data folder is full", "error", err)
 		return problem(http.StatusInsufficientStorage, "disk_full", "The disk the database is on is full, so nothing was saved. Writes work again once there is space on it.")
 	}
+	if errors.Is(err, store.ErrLowSpace) {
+		// Refused before anything was written, with the sizes in the words.
+		s.log.Warn("a copy of the database does not fit", "error", err)
+		return problem(http.StatusInsufficientStorage, "disk_full", "Nothing was written: "+err.Error()+".")
+	}
 	if store.Locked(err) {
 		s.log.Error("the database is held by another program", "error", err)
 		p := problem(http.StatusServiceUnavailable, "locked", "The database is held by another program, so nothing was saved. Try again in a moment.")

@@ -106,7 +106,8 @@ export const affects: Record<string, string[]> = {
   tls_pin: ["tls-pins"],
   user: ["users", "me", "tokens"],
   token: ["tokens"],
-  settings: ["settings", "info"],
+  settings: ["settings", "info", "backups"],
+  backup: ["backups"],
   job: ["jobs"],
   // Sent once for each entry written to the audit log.
   audit: ["audit"],

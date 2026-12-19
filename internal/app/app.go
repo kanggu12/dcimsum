@@ -22,6 +22,7 @@ import (
 	"github.com/kanggu12/dcimsum/examples"
 	"github.com/kanggu12/dcimsum/internal/api"
 	"github.com/kanggu12/dcimsum/internal/auth"
+	"github.com/kanggu12/dcimsum/internal/backup"
 	"github.com/kanggu12/dcimsum/internal/config"
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/jobs"
@@ -136,7 +137,8 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 		SetupCodeUsed: func() { os.Remove(filepath.Join(c.Data, setupCodeFile)) },
 		Example:       examples.Example,
 	}
-	deps := api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log}
+	keeper := backup.NewKeeper(st, c.Data, sc, log, func() { ev.Changed("backup", 0) })
+	deps := api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Backups: keeper}
 	collector, stopCollect := startCollection(ctx, c, st, v, jm, ev, sc, log)
 	if collector != nil {
 		deps.Collector = collector
@@ -164,6 +166,12 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 			addr, code, filepath.Join(c.Data, setupCodeFile))
 	}
 	go maintain(ctx, st, sc, last, log)
+	// Waited for at the end: a copy that is being written ends with ctx, and its half file goes.
+	backups := make(chan struct{})
+	go func() {
+		defer close(backups)
+		keeper.Run(ctx)
+	}()
 	errc := make(chan error, 1)
 	go func() {
 		if c.TLSCert != "" {
@@ -187,6 +195,10 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	ev.Close()
 	srv.Shutdown(stopCtx)
 	stopCollect()
+	select {
+	case <-backups:
+	case <-stopCtx.Done():
+	}
 	jm.Shutdown(stopCtx)
 	log.Info("stopped")
 	return nil

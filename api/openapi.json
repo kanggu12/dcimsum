@@ -328,6 +328,69 @@
         ],
         "type": "object"
       },
+      "Backup": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When it was made.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "automatic": {
+            "type": "boolean"
+          },
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "at",
+          "bytes",
+          "automatic"
+        ],
+        "type": "object"
+      },
+      "Backups": {
+        "additionalProperties": false,
+        "properties": {
+          "failed": {
+            "description": "Why the last daily backup was not made; empty when it was.",
+            "type": "string"
+          },
+          "failed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "folder": {
+            "description": "The folder on the server that they are in.",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Backup"
+            },
+            "type": "array"
+          },
+          "next_at": {
+            "description": "When the next daily backup is due; null when it is off.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "folder",
+          "next_at",
+          "failed",
+          "failed_at"
+        ],
+        "type": "object"
+      },
       "BulkInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -6682,6 +6745,183 @@
         "summary": "Change your name, language and theme",
         "tags": [
           "Sign-in"
+        ]
+      }
+    },
+    "/backups": {
+      "get": {
+        "description": "Needs the admin role.",
+        "operationId": "listBackups",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backups"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The copies of the database, newest first",
+        "tags": [
+          "Backups"
+        ]
+      },
+      "post": {
+        "description": "Needs the admin role. The server goes on working meanwhile. A copy made this way stays until it is deleted; the daily ones are kept up to the number in the settings.",
+        "operationId": "createBackup",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Make a copy of the database now",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/backups/{name}": {
+      "delete": {
+        "description": "Needs the admin role.",
+        "operationId": "deleteBackup",
+        "parameters": [
+          {
+            "description": "The file's name, from listBackups.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "The file's name, from listBackups.",
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete a copy of the database",
+        "tags": [
+          "Backups"
+        ]
+      },
+      "get": {
+        "description": "Needs the admin role. The secret key is not in it: the credentials in the copy open only with the server's secret.key.",
+        "operationId": "getBackup",
+        "parameters": [
+          {
+            "description": "The file's name, from listBackups.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "The file's name, from listBackups.",
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.sqlite3": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Download a copy of the database",
+        "tags": [
+          "Backups"
         ]
       }
     },

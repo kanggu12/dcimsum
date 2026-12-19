@@ -17,13 +17,13 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
-	"time"
 
 	"golang.org/x/term"
 
 	"github.com/kanggu12/dcimsum/internal/api"
 	"github.com/kanggu12/dcimsum/internal/app"
 	"github.com/kanggu12/dcimsum/internal/auth"
+	"github.com/kanggu12/dcimsum/internal/backup"
 	"github.com/kanggu12/dcimsum/internal/config"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -37,6 +37,8 @@ Usage:
   dcimsum serve [flags]                 run the server (dcimsum serve -h for its flags)
   dcimsum backup [--data DIR] [--out FILE]
                                         write a copy of the database, also while the server runs
+  dcimsum restore FILE [--data DIR]     put such a copy in the place of the database, with the
+                                        server stopped; the one that was there is kept beside it
   dcimsum admin reset-password USER [--data DIR]
                                         set a user's password; it is read from the terminal or stdin
   dcimsum admin forget-secrets [--data DIR]
@@ -96,7 +98,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "serve":
 		err = serve(args[1:], stdout, stderr)
 	case "backup":
-		err = backup(args[1:], stdout, stderr)
+		err = backupCmd(args[1:], stdout, stderr)
+	case "restore":
+		err = restoreCmd(args[1:], stdout, stderr)
 	case "admin":
 		err = adminCmd(args[1:], stdin, stdout, stderr)
 	case "login":
@@ -198,8 +202,8 @@ func openAsIs(ctx context.Context, data string) (*store.Store, error) {
 	return store.OpenAsIs(ctx, path)
 }
 
-// backup writes a copy of the database.
-func backup(args []string, stdout, stderr io.Writer) error {
+// backupCmd writes a copy of the database.
+func backupCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum backup", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	data := dataFlag(fs)
@@ -217,20 +221,7 @@ func backup(args []string, stdout, stderr io.Writer) error {
 	if dest != "" {
 		err = st.Backup(ctx, dest)
 	} else {
-		dir := filepath.Join(*data, "backups")
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return err
-		}
-		// Named by the time; a second backup in the same second (a script that runs it twice)
-		// takes the next free name, -2, -3 and on, as a backup does not overwrite a file.
-		name := filepath.Join(dir, "dcimsum-"+time.Now().UTC().Format("20060102-150405"))
-		dest = name + ".db"
-		for n := 2; ; n++ {
-			if err = st.Backup(ctx, dest); !errors.Is(err, iofs.ErrExist) || n > 1000 {
-				break
-			}
-			dest = fmt.Sprintf("%s-%d.db", name, n)
-		}
+		dest, err = backup.Make(ctx, st, *data, false)
 	}
 	if err != nil {
 		return err
@@ -240,6 +231,96 @@ func backup(args []string, stdout, stderr io.Writer) error {
 	// copy is made, and not on the day it is put back on a new server.
 	fmt.Fprintf(stderr, "The credentials' secrets in it open with %s, which is not in the copy.\n", filepath.Join(*data, "secret.key"))
 	return nil
+}
+
+// restoreCmd puts a copy made by a backup in the place of the database, with the server stopped.
+func restoreCmd(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum restore", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	data := dataFlag(fs)
+	names, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	switch {
+	case len(names) == 0:
+		return noFileToRestore(*data)
+	case len(names) > 1:
+		return fmt.Errorf("restore takes one file; %q is one more", names[1])
+	}
+	src := names[0]
+	// The name alone does for one in the folder backups are kept in, as the page lists them.
+	if _, err := os.Stat(src); errors.Is(err, iofs.ErrNotExist) && filepath.Base(src) == src {
+		if in := filepath.Join(*data, backup.Folder, src); exists(in) {
+			src = in
+		}
+	}
+	if !exists(src) {
+		return fmt.Errorf("there is no file %s", src)
+	}
+	// A new server's folder may not be there yet.
+	if err := app.MakeDataFolder(*data); err != nil {
+		return fmt.Errorf("making the data folder: %w", err)
+	}
+	release, err := app.LockDataFolder(*data)
+	if err != nil {
+		return err
+	}
+	defer release()
+	ctx := context.Background()
+	done, err := backup.Restore(ctx, src, *data, "command line ("+currentUser()+")")
+	if err != nil {
+		return fmt.Errorf("nothing was changed: %w", err)
+	}
+	fmt.Fprintf(stdout, "%s is the database now, with %s.\n", src, count(done.Devices, "device"))
+	if done.Before != "" {
+		fmt.Fprintf(stdout, "The one that was there is kept as %s.\n", done.Before)
+	}
+	fmt.Fprintln(stdout, "Everyone signs in again once the server is started.")
+	// Said now and not by the server at its start: the old key is where the old server is.
+	st, err := openAsIs(ctx, *data)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	if opens, err := app.SecretsOpen(ctx, st, *data, os.Getenv("DCIMSUM_SECRET_KEY")); err != nil {
+		fmt.Fprintf(stderr, "Whether the secret key opens its credentials could not be told: %v\n", err)
+	} else if !opens {
+		fmt.Fprintf(stderr, "Its credentials were sealed with another secret key. Before you start the server, put the secret.key that was beside the\n"+
+			"database at %s (or set DCIMSUM_SECRET_KEY). If that key is lost, run dcimsum admin forget-secrets.\n", filepath.Join(*data, "secret.key"))
+	}
+	return nil
+}
+
+// noFileToRestore is the answer to a restore without a file: the files there are to choose from.
+func noFileToRestore(data string) error {
+	files, err := backup.List(data)
+	if err != nil {
+		return err
+	}
+	if len(files) == 0 {
+		return fmt.Errorf("restore takes the file to put back; there is none in %s", filepath.Join(data, backup.Folder))
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "restore takes the file to put back. In %s there are:", filepath.Join(data, backup.Folder))
+	for _, f := range files {
+		fmt.Fprintf(&b, "\n  %s  %s", f.Name, f.At.Local().Format("2006-01-02 15:04:05"))
+	}
+	return errors.New(b.String())
+}
+
+// exists tells whether there is something at a path.
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// count is a number of things in words.
+func count(n int64, one string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %ss", n, one)
 }
 
 // forgetSecrets empties every credential's stored secret and keeps a check for the key there is

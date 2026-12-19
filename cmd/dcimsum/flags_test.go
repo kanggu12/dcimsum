@@ -142,6 +142,7 @@ func TestFlagsAfterNames(t *testing.T) {
 	data := t.TempDir()
 	for _, args := range [][]string{
 		{"backup", "now", "--data", data},
+		{"restore", "x.db", "now", "--data", data},
 		{"admin", "forget-secrets", "now", "--data", data},
 		{"admin", "reset-password", "admin", "now", "--data", data},
 	} {
@@ -161,6 +162,7 @@ func TestEveryCommandsHelp(t *testing.T) {
 	}{
 		{[]string{"serve", "-h"}, "Usage: dcimsum serve [flags]"},
 		{[]string{"backup", "-h"}, "Usage: dcimsum backup [flags]"},
+		{[]string{"restore", "-h"}, "Usage: dcimsum restore FILE [flags]"},
 		{[]string{"admin", "reset-password", "-h"}, "Usage: dcimsum admin reset-password USER [flags]"},
 		{[]string{"admin", "forget-secrets", "-h"}, "Usage: dcimsum admin forget-secrets [flags]"},
 		{[]string{"login", "-h"}, "Usage: dcimsum login URL [flags]"},

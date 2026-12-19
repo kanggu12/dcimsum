@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { api, call, ifMatch, type S } from "../api/client";
+import { Backups, BackupState } from "../components/Backups";
 import { ErrorNote, PageHead } from "../components/Bits";
 import { SkText, SkeletonTiles, useArrive } from "../components/Skeleton";
 import { EditSheet, useSave } from "../components/EditSheet";
@@ -15,7 +16,7 @@ import { formatTime, useT, type Vars } from "../i18n";
 
 type Item = S["SettingValue"];
 // The groups in the order a person thinks of them; a group the server adds later comes after.
-const order = ["install", "collect", "retention", "auth"];
+const order = ["install", "collect", "retention", "backup", "auth"];
 const groupOf = (key: string) => key.split(".")[0] ?? key;
 
 export default function Settings(_: { me: S["Me"] }) {
@@ -39,7 +40,7 @@ function useWord() {
 
 // unit is what a whole-number setting counts, read from its key.
 const unitOf = (key: string) =>
-  key.endsWith("_min") ? "min" : key.endsWith("_sec") ? "sec" : key.endsWith("_days") ? "days" : key.endsWith("_concurrency") ? "at_once" : "";
+  key.endsWith("_min") ? "min" : key.endsWith("_sec") ? "sec" : key.endsWith("_days") ? "days" : key.endsWith("_concurrency") ? "at_once" : key.endsWith(".keep") ? "kept" : "";
 
 // show writes a value for people: minutes as hours or days when they divide evenly.
 function useShow() {
@@ -57,6 +58,7 @@ function useShow() {
     if (unit === "sec") return n % 60 === 0 ? t("settings.n_min", { n: n / 60 }) : t("settings.n_sec", { n });
     if (unit === "days") return t("settings.n_days", { n });
     if (unit === "at_once") return t("settings.n_at_once", { n });
+    if (unit === "kept") return t("settings.n_kept", { n });
     return String(n);
   };
 }
@@ -129,6 +131,7 @@ function Tiles() {
                   <dd className={`text-right whitespace-nowrap ${s.is_default ? "text-ink-2" : "font-medium"}`}>{show(s)}</dd>
                 </div>
               ))}
+              {g === "backup" && <BackupState />}
             </dl>
           </Link>
         ))}
@@ -190,6 +193,7 @@ function GroupSheet({ group, items, version, onClose }: { group: string; items: 
       if (!s) return undefined;
       if (key === "install.timezone") return t("settings.error.timezone");
       if (key === "install.name") return t("settings.error.name");
+      if (key === "backup.time") return t("settings.error.backup_time");
       if (s.type === "integer") return t("settings.error.range", { min: bound(s, s.min), max: bound(s, s.max) });
       return undefined;
     },
@@ -217,7 +221,8 @@ function GroupSheet({ group, items, version, onClose }: { group: string; items: 
     if (s.type === "string") {
       return (
         <Field key={s.key} label={label} hint={word(`settings.hint.${s.key}`, s.doc)} error={err}>
-          {(id) => <input id={id} className="field" value={String(f[s.key] ?? "")} onChange={(e) => setF({ ...f, [s.key]: e.target.value })} aria-invalid={!!err} />}
+          {/* A time of day is as wide as the numbers beside it, the name as wide as the form. */}
+          {(id) => <input id={id} className={s.key === "backup.time" ? "field mono w-[160px]" : "field"} value={String(f[s.key] ?? "")} onChange={(e) => setF({ ...f, [s.key]: e.target.value })} aria-invalid={!!err} />}
         </Field>
       );
     }
@@ -261,6 +266,7 @@ function GroupSheet({ group, items, version, onClose }: { group: string; items: 
       canSave={ready}
     >
       <div className="flex flex-col gap-5">{items.map(field)}</div>
+      {group === "backup" && <Backups />}
     </EditSheet>
   );
 }
