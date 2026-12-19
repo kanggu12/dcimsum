@@ -28,6 +28,11 @@ reads from the devices themselves what each one is.
   disks, network interfaces and LLDP neighbors, also without root.
 - Collection from BMCs over Redfish, with the certificate pinned, or IPMI: power state, sensors, the event log and
   the inventory.
+- Orders to BMCs over Redfish or IPMI, for one device or many: on, shut down, restart, force off, force restart, the
+  next boot device, the identify light and a restart of the BMC itself. Each says what the BMC showed afterwards,
+  several machines start apart, a second order to a device under way is refused, and an order cut off by a restart of
+  the server is not sent again. Admins may give them, and operators when the `power.role` setting says so. A device
+  turned off this way is not an issue.
 - Differences between what was recorded and what was collected, per device and in one list, and the values seen
   taken into the record from that list, one or many at once.
 - Credentials kept encrypted, chosen for each device by rules, and access paths of jump hosts. A credential goes only
@@ -41,7 +46,7 @@ reads from the devices themselves what each one is.
 - The history of every value collected, kept as it changed for 365 days, and the audit log for 730, both set on the
   Settings page.
 - `dcimsum backup` while the server runs, `dcimsum admin reset-password` and `admin forget-secrets`, and commands that
-  talk to a server: `login`, `devices`, `collect`, `rooms`, `set-room`, `room-picture`, `plan`, `racks`, `set-racks`,
-  `cables`, `export`, `import`, `import-netbox`, `remove-example`.
+  talk to a server: `login`, `devices`, `collect`, `power`, `boot`, `identify`, `rooms`, `set-room`, `room-picture`,
+  `plan`, `racks`, `set-racks`, `cables`, `export`, `import`, `import-netbox`, `remove-example`.
 - The web pages in English and Korean, with fonts built in, for a server room without internet access.
 - Release archives for Linux, macOS and Windows on x64 and arm64, install scripts, and a container image for Linux.

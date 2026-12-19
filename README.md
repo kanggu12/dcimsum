@@ -113,6 +113,10 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
   account it signs in with, and uses sudo for the rest when the credential says the account has it. BMCs are read
   over Redfish or IPMI: power, health, power supplies, drives, firmware and the event log. Both go through jump
   hosts, and the same private address can be two machines behind two of them.
+- **Power through the BMC.** Devices are turned on, shut down, restarted or forced, one, several or a rack at a time,
+  from the pages, the command line or the API. What a machine starts from next and its identify light are set the same
+  way. Each order ends with what the BMC then showed: done and seen, or sent and not seen. Several machines start a
+  few seconds apart. A setting says whether admins alone may do it or operators too.
 - **History.** Every change of a value seen is kept with its time, for a year, and every edit by a person goes into the
   audit log, for two; the Settings page changes both.
 - **In and out.** Devices come in from a spreadsheet (CSV or XLSX, with the columns matched on the page), from a
