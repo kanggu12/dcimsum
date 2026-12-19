@@ -320,7 +320,7 @@ function Edits() {
                 const verb = e.action.split(".").pop() ?? e.action;
                 // A change of many devices that changed this one alone keeps it in a list of one.
                 const one = (v: unknown) => (Array.isArray(v) && v.length === 1 ? v[0] : v);
-                const listed = ["update", "bulk", "drift_accept", "reach_confirm"].includes(verb);
+                const listed = ["update", "bulk", "move", "drift_accept", "reach_confirm"].includes(verb);
                 const changes = listed ? diff(one(e.before), one(e.after)) : [];
                 const k = `detail.audit.${verb}`;
                 return (

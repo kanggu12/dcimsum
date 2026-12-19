@@ -170,6 +170,7 @@ export default {
     "detail.audit.delete": "Deleted",
     "detail.audit.credential": "Set a credential",
     "detail.audit.bulk": "Changed in bulk",
+    "detail.audit.move": "Moved",
     "detail.audit.drift_accept": "Took drift into record",
     "detail.audit.reach_confirm": "Confirmed how it is reached",
 
@@ -355,6 +356,7 @@ export default {
     "detail.audit.delete": "삭제",
     "detail.audit.credential": "자격증명 지정",
     "detail.audit.bulk": "일괄 변경",
+    "detail.audit.move": "옮김",
     "detail.audit.drift_accept": "차이를 기록으로 받음",
     "detail.audit.reach_confirm": "접근 경로 확인",
 

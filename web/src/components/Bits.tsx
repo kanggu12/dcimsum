@@ -126,7 +126,8 @@ export function Blockers({ blockers }: { blockers: { entity: string; id: number;
       {blockers.map((b, i) => {
         const h = href(b);
         return (
-          <span key={`${b.entity}${b.id}`}>
+          // One that is not saved yet (another of the same batch) has no id, only its name.
+          <span key={`${b.entity}${b.id || b.name}`}>
             {i > 0 && ", "}
             {h ? (
               <Link className="underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]" to={h}>

@@ -1258,3 +1258,60 @@ a:hover > .logo .logo-lid {
   animation-duration: 360ms;
   animation-timing-function: var(--glide);
 }
+
+/* A rack's sheet for its door (pages/rack/Share.tsx): not seen on the screen, and the only thing
+   on the paper, black on white whatever the theme. */
+.print-sheet {
+  display: none;
+}
+@media print {
+  body:has(> .print-sheet) > *:not(.print-sheet) {
+    display: none !important;
+  }
+  html:has(.print-sheet),
+  body:has(> .print-sheet) {
+    background: #fff !important;
+  }
+  .print-sheet {
+    display: block;
+    color: #000;
+    font-size: 11px;
+    line-height: 1.45;
+  }
+  .print-sheet header {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 14px;
+  }
+  .print-sheet h1 {
+    font-size: 26px;
+    line-height: 1.2;
+    margin-bottom: 6px;
+  }
+  /* The drawing takes the rest of the first page, and the table the pages after it. */
+  .print-sheet img {
+    display: block;
+    max-width: 100%;
+    max-height: 215mm;
+    margin: 0 auto;
+    break-after: page;
+  }
+  .print-sheet table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .print-sheet th,
+  .print-sheet td {
+    padding: 3px 8px 3px 0;
+    border-bottom: 0.5pt solid #999;
+    text-align: left;
+    vertical-align: top;
+  }
+  .print-sheet th {
+    font-weight: 600;
+  }
+  .print-sheet tr {
+    break-inside: avoid;
+  }
+}

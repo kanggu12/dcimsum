@@ -1,0 +1,533 @@
+// Giving devices a place in a rack, in a sheet with the rack drawn beside the fields: sending
+// devices to another rack, mounting those that are in none, and adding several at once. Where they
+// would stand is drawn over what is there, and what is in the way is red before anything is asked
+// of the server.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Search } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { ApiError, api, call, type S } from "../../api/client";
+import { BayField } from "../../components/BayField";
+import { ErrorNote, Status, StatusDot } from "../../components/Bits";
+import { blankDevice } from "../../components/DeviceForm";
+import { Elevation, type Spot } from "../../components/Elevation";
+import { Combo, Field, Segmented, Toggle, useDebounced, type Option } from "../../components/Fields";
+import { KindIcon } from "../../components/KindIcon";
+import { Sheet, useToast } from "../../components/Layer";
+import { ModelField } from "../../components/ModelField";
+import { useT } from "../../i18n";
+import { blockers, fitRack, placeAll, roomFor, rowPlaces, type Face, type Mount } from "../../lib/rackfit";
+import { rackKeys, useMoveDevices, type Place } from "./move";
+
+type Device = S["Device"];
+type Ghost = Mount & { name: string };
+
+// The rack's devices, under the key the rack's own page asks with.
+export const useRackDevices = (id: number | null) =>
+  useQuery({
+    queryKey: ["devices", { rack: id, limit: 5000 }],
+    queryFn: () => call(api.GET("/devices", { params: { query: { rack: id!, limit: 5000, sort: "name" } } })),
+    enabled: !!id,
+  });
+
+// PlaceDrawing is the rack with the devices drawn where they would stand. A free unit pressed is
+// where they start.
+function PlaceDrawing({ rack, inRack, ghosts, face, onStart }: { rack: S["Rack"]; inRack: Device[]; ghosts: Ghost[]; face: Face; onStart: (s: Spot) => void }) {
+  const { t } = useT();
+  const fit = useMemo(() => fitRack(rack.height_u, inRack), [rack.height_u, inRack]);
+  const byId = useMemo(() => new Map(inRack.map((d) => [d.id, d])), [inRack]);
+  const bad = useMemo(() => new Set(blockers(inRack, ghosts).map((d) => d.id)), [inRack, ghosts]);
+  const moving = useMemo(() => ({ at: new Map<number, Mount>(), bad }), [bad]);
+  // The whole rack beside the fields without scrolling, and units no higher than they need.
+  const uh = Math.max(10, Math.min(18, Math.floor(588 / rack.height_u)));
+  return (
+    <div>
+      <div className="mb-1.5 flex items-baseline gap-2 pl-7">
+        <span className="mono">{rack.name}</span>
+        <span className="text-ink-3">{t(`rack.${face}`)}</span>
+      </div>
+      <Elevation height={rack.height_u} fit={fit} devices={byId} face={face} uh={uh} compact moving={moving} ghosts={ghosts} onAdd={onStart} addWords={t("rack.place.here")} />
+    </div>
+  );
+}
+
+// Why is what stands in the way of the devices where they are drawn, with the switch that puts
+// them there anyway.
+function Why({ names, above, none, force, onForce }: { names: string[]; above: boolean; none?: string; force: boolean; onForce: (v: boolean) => void }) {
+  const { t } = useT();
+  if (!names.length && !above && !none) return null;
+  return (
+    <div className="flex flex-col gap-2.5" role="status">
+      <div className="flex items-start gap-2.5">
+        <span className={`dot mt-1.5 ${none ? "dot-warn" : "dot-bad"}`} />
+        <span className="min-w-0 [overflow-wrap:anywhere]">{none ?? (above ? t("rack.place.above") : t("rack.place.blocked", { names: names.join(", ") }))}</span>
+      </div>
+      {!none && !above && <Toggle checked={force} onChange={onForce} label={t("rack.place.force")} />}
+    </div>
+  );
+}
+
+const faces = (t: (k: string) => string) => (["front", "rear"] as const).map((v) => ({ value: v, label: t(`rack.${v}`) }));
+
+// Two columns, the fields and the rack; on a phone the rack under the fields.
+function Sides({ fields, drawing }: { fields: ReactNode; drawing: ReactNode }) {
+  return (
+    <div className="grid gap-x-6 gap-y-5 sm:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="flex min-w-0 flex-col gap-4">{fields}</div>
+      <div className="min-w-0">{drawing}</div>
+    </div>
+  );
+}
+
+// StartField is the first unit, typed; the drawing beside it takes it by a press.
+function StartField({ value, onChange, max }: { value: number | null; onChange: (v: number | null) => void; max: number }) {
+  const { t } = useT();
+  return (
+    <Field label={t("rack.place.start")}>
+      {(id) => <input id={id} className="field mono" type="number" min={1} max={max} value={value ?? ""} onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))} />}
+    </Field>
+  );
+}
+
+// reaches is whether any of them would stand above the rack's top.
+const reaches = (placed: Mount[], height: number) => placed.some((d) => d.position_u != null && d.height_u > 0 && d.position_u + d.height_u - 1 > height);
+
+// SendSheet moves devices of a rack to another one, to other units of theirs, or out of it.
+export function SendSheet({ devices, from, onClose, onDone }: { devices: Device[]; from: S["Rack"]; onClose: () => void; onDone: () => void }) {
+  const { t } = useT();
+  const move = useMoveDevices();
+  const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) });
+  // The rack they are in at first: its units are there to choose from at once.
+  const [to, setTo] = useState<number | null>(from.id);
+  const [out, setOut] = useState(false);
+  // Null until the person says otherwise: the first place they fit.
+  const [start, setStart] = useState<number | null | undefined>(undefined);
+  const [face, setFace] = useState<Face>(devices[0]!.face);
+  const [force, setForce] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const rack = racks.data?.items.find((r) => r.id === to);
+  const there = useRackDevices(to);
+  // What stays in the rack: those that move are not in their own way.
+  const stays = useMemo(() => (there.data?.items ?? []).filter((d) => !devices.some((x) => x.id === d.id)), [there.data, devices]);
+  // The bay pressed, for one device that takes a part of the width.
+  const [bay, setBay] = useState<number | null>(null);
+  const turned = useMemo(() => devices.map((d) => ({ ...d, face, bay: (devices.length === 1 && bay) || d.bay })), [devices, face, bay]);
+  const first = useMemo(() => (rack && there.data ? roomFor(rack.height_u, stays, turned, true) : null), [rack, there.data, stays, turned]);
+  // In their own rack they start where they are, so that nothing moves until a unit is chosen.
+  const own = to === from.id ? Math.min(...devices.map((d) => d.position_u ?? Infinity)) : Infinity;
+  const at = start === undefined ? (Number.isFinite(own) ? own : first) : start;
+  const placed = useMemo(() => (at ? placeAll(turned, at, true) : []), [turned, at]);
+  const same = !out && to === from.id && placed.every((p) => devices.some((d) => d.id === p.id && d.position_u === p.position_u && d.face === face && d.bay === p.bay));
+  const bad = useMemo(() => blockers(stays, placed).map((d) => d.name), [stays, placed]);
+  const above = !!rack && reaches(placed, rack.height_u);
+  const options: Option<number>[] = [
+    { value: 0, label: t("rack.place.out"), text: t("rack.place.out") },
+    ...(racks.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: `${r.name} ${r.room_name}`, hint: r.room_name })),
+  ];
+  const go = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const places: Place[] = out
+        ? devices.map((d) => ({ id: d.id, rack_id: null, position_u: null, face: d.face, bays: d.bays, bay: d.bay }))
+        : placed.map((d) => ({ id: d.id, rack_id: rack!.id, position_u: d.position_u ?? null, face, bays: d.bays, bay: d.bay }));
+      await move(devices, places, { rack: rack && rack.id !== from.id ? rack.name : undefined, force });
+      onDone();
+      onClose();
+    } catch (e) {
+      setErr(e);
+      setBusy(false);
+    }
+  };
+  const ready = out || (!!rack && at != null && !same && !above && (bad.length === 0 || force));
+  return (
+    <Sheet
+      title={devices.length === 1 ? t("rack.place.title", { name: devices[0]!.name }) : t("rack.place.title.n", { n: devices.length })}
+      onClose={onClose}
+      hold={() => busy}
+      width={720}
+      footer={
+        <>
+          <button className="btn" onClick={onClose} disabled={busy}>
+            {t("action.cancel")}
+          </button>
+          <button className="btn btn-primary" onClick={go} disabled={!ready || busy}>
+            {t("rack.place.go")}
+          </button>
+        </>
+      }
+    >
+      <Sides
+        fields={
+          <>
+            {err != null && <ErrorNote error={err} />}
+            <Field label={t("rack.place.to")} hint={out ? t("rack.place.outside") : undefined}>
+              {(id) => (
+                <Combo
+                  id={id}
+                  value={out ? 0 : (to ?? -1)}
+                  placeholder={t("device.rack")}
+                  options={options}
+                  onChange={(v) => {
+                    setOut(v === 0);
+                    setTo(v > 0 ? v : null);
+                    setStart(undefined);
+                    setForce(false);
+                  }}
+                />
+              )}
+            </Field>
+            {rack && (
+              <div className="grid grid-cols-2 gap-4">
+                <StartField value={at} onChange={setStart} max={rack.height_u} />
+                <Field label={t("device.face")}>{() => <Segmented value={face} onChange={setFace} options={faces(t)} />}</Field>
+              </div>
+            )}
+            {rack && there.data && <Why names={bad} above={above} none={at == null && start === undefined ? t("rack.place.none", { rack: rack.name }) : undefined} force={force} onForce={setForce} />}
+            <DeviceNames devices={devices} placed={placed} />
+          </>
+        }
+        drawing={
+            rack && there.data ? (
+              <PlaceDrawing
+                rack={rack}
+                inRack={stays}
+                ghosts={placed}
+                face={face}
+                onStart={(s) => {
+                  setStart(s.position_u);
+                  if (s.bays > 1 && s.bays === devices[0]!.bays) setBay(s.bay);
+                }}
+              />
+            ) : null}
+      />
+    </Sheet>
+  );
+}
+
+// DeviceNames lists what is being placed, each with the unit it would have.
+function DeviceNames({ devices, placed }: { devices: { id: number; name: string; kind: string }[]; placed: Mount[] }) {
+  const at = new Map(placed.map((p) => [p.id, p]));
+  return (
+    <ul className="max-h-[360px] overflow-y-auto border-t border-line">
+      {devices.map((d) => {
+        const p = at.get(d.id);
+        return (
+          <li key={d.id} className="flex h-8 items-center gap-2.5 border-b border-line-soft">
+            <KindIcon kind={d.kind} className="text-ink-3" />
+            <span className="min-w-0 flex-1 truncate">{d.name}</span>
+            <span className="mono text-ink-3">{p?.position_u ? `U${p.position_u}${(p.bays ?? 1) > 1 ? ` ${p.bay}/${p.bays}` : ""}` : ""}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+// Adding to a rack is one of three: a new device (the device form), one that is in no rack yet, or
+// several new ones. Each is a sheet of its own with the choice at its top.
+export const addModes = ["new", "outside", "many"] as const;
+export type AddMode = (typeof addModes)[number];
+
+export function AddModes({ mode, onMode }: { mode: AddMode; onMode: (m: AddMode) => void }) {
+  const { t } = useT();
+  return (
+    <div className="mb-4 border-b border-line pb-3">
+      <Segmented value={mode} onChange={onMode} options={addModes.map((m) => ({ value: m, label: t(`rack.add.${m}`) }))} />
+    </div>
+  );
+}
+
+// MountSheet puts devices that are in no rack into this one, or those of it that are in no unit.
+export function MountSheet({ rack, inRack, spot, mode, onMode, onClose }: { rack: S["Rack"]; inRack: Device[]; spot: Spot | null; mode: AddMode; onMode: (m: AddMode) => void; onClose: () => void }) {
+  const { t } = useT();
+  const move = useMoveDevices();
+  const [text, setText] = useState("");
+  const q = useDebounced(text.trim(), 200);
+  const found = useQuery({
+    queryKey: ["devices", { unplaced: true, q, limit: 200 }],
+    queryFn: () => call(api.GET("/devices", { params: { query: { unplaced: true, q: q || undefined, limit: 200, sort: "name" } } })),
+  });
+  const [chosen, setChosen] = useState<Device[]>([]);
+  const [start, setStart] = useState<number | null | undefined>(spot?.position_u);
+  const [bay, setBay] = useState(spot?.bay ?? 1);
+  const [face, setFace] = useState<Face>(spot?.face ?? "front");
+  const [force, setForce] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  // Those in this rack without a unit come first: they are here already, and only lack a place.
+  const loose = inRack.filter((d) => d.position_u == null && d.height_u > 0 && (!q || d.name.toLowerCase().includes(q.toLowerCase())));
+  const list = [...loose, ...(found.data?.items ?? []).filter((d) => d.rack_id == null)];
+  const stays = useMemo(() => inRack.filter((d) => !chosen.some((x) => x.id === d.id)), [inRack, chosen]);
+  const turned = useMemo(() => chosen.map((d) => ({ ...d, face, position_u: null })), [chosen, face]);
+  const first = useMemo(() => (turned.length ? roomFor(rack.height_u, stays, turned, false) : null), [rack.height_u, stays, turned]);
+  const at = start === undefined ? first : start;
+  const placed = useMemo(() => (at ? placeAll(turned, at, false, start === undefined ? 1 : bay) : []), [turned, at, start, bay]);
+  const bad = useMemo(() => blockers(stays, placed).map((d) => d.name), [stays, placed]);
+  const above = reaches(placed, rack.height_u);
+  const toggle = (d: Device) => setChosen((c) => (c.some((x) => x.id === d.id) ? c.filter((x) => x.id !== d.id) : [...c, d]));
+  const go = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await move(
+        chosen,
+        placed.map((d) => ({ id: d.id, rack_id: rack.id, position_u: d.position_u ?? null, face, bays: d.bays, bay: d.bay })),
+        { force },
+      );
+      onClose();
+    } catch (e) {
+      setErr(e);
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet
+      title={t("devices.add")}
+      onClose={onClose}
+      hold={() => busy}
+      width={720}
+      footer={
+        <>
+          <button className="btn" onClick={onClose} disabled={busy}>
+            {t("action.cancel")}
+          </button>
+          <button className="btn btn-primary" onClick={go} disabled={busy || !chosen.length || at == null || above || (bad.length > 0 && !force)}>
+            {t("rack.mount.go")}
+          </button>
+        </>
+      }
+    >
+      <AddModes mode={mode} onMode={onMode} />
+      <Sides
+        fields={
+          <>
+            {err != null && <ErrorNote error={err} />}
+            {found.error && !found.data && <ErrorNote error={found.error} retry={() => found.refetch()} />}
+            <div>
+              <div className="relative">
+                <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
+                <input className="field pl-8" autoFocus placeholder={t("rack.mount.find")} aria-label={t("rack.mount.find")} value={text} onChange={(e) => setText(e.target.value)} />
+              </div>
+              {found.data && list.length === 0 && <p className="mt-3 text-ink-3">{q ? t("rack.mount.none_match") : t("rack.mount.none")}</p>}
+              <ul className="mt-2 max-h-[280px] overflow-y-auto">
+                {list.map((d) => (
+                  <li key={d.id}>
+                    <label className="flex h-9 cursor-pointer items-center gap-2.5 border-b border-line-soft px-1 hover:bg-[var(--hover)]">
+                      <input type="checkbox" className="check" checked={chosen.some((x) => x.id === d.id)} onChange={() => toggle(d)} />
+                      <StatusDot status={d.status} />
+                      <KindIcon kind={d.kind} className="text-ink-3" />
+                      <span className="min-w-0 flex-1 truncate">{d.name}</span>
+                      <span className="max-w-[140px] truncate text-ink-3">{d.observed.model || d.recorded_model}</span>
+                      <span className="mono w-7 text-right text-ink-3">{d.height_u}U</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <StartField value={at ?? null} onChange={setStart} max={rack.height_u} />
+              <Field label={t("device.face")}>{() => <Segmented value={face} onChange={setFace} options={faces(t)} />}</Field>
+            </div>
+            {chosen.length > 0 && <Why names={bad} above={above} none={at == null && start === undefined ? t("rack.place.none", { rack: rack.name }) : undefined} force={force} onForce={setForce} />}
+          </>
+        }
+        drawing={
+          <PlaceDrawing
+            rack={rack}
+            inRack={stays}
+            ghosts={placed}
+            face={face}
+            onStart={(s) => {
+              setStart(s.position_u);
+              setBay(s.bay);
+            }}
+          />
+        }
+      />
+    </Sheet>
+  );
+}
+
+const kinds = ["server", "switch", "storage", "pdu", "patch_panel", "other"] as const;
+const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
+
+// The most added in one go, as the server takes them.
+const MOST = 500;
+
+// ManySheet adds a row of devices: names that count on from the first, units that follow on from
+// the first, the nodes of a chassis side by side. All of them are added or none is.
+export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack: S["Rack"]; inRack: Device[]; spot: Spot | null; mode: AddMode; onMode: (m: AddMode) => void; onClose: () => void }) {
+  const { t } = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
+  const [name, setName] = useState("");
+  const [count, setCount] = useState<number | null>(4);
+  const [kind, setKind] = useState<(typeof kinds)[number]>("server");
+  const [status, setStatus] = useState<(typeof statuses)[number]>("planned");
+  const [role, setRole] = useState<number | null>(null);
+  const [maker, setMaker] = useState("");
+  const [model, setModel] = useState("");
+  const [height, setHeight] = useState<number | null>(spot?.height_u ?? 1);
+  const [bays, setBays] = useState(spot?.bays ?? 1);
+  const [bay, setBay] = useState(spot?.bay ?? 1);
+  const [deep, setDeep] = useState(true);
+  const [face, setFace] = useState<Face>(spot?.face ?? "front");
+  const [step, setStep] = useState<number | null>(null);
+  const [start, setStart] = useState<number | null | undefined>(spot?.position_u);
+  const [force, setForce] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<ApiError | null>(null);
+  const h = Math.max(1, height ?? 1);
+  const n = Math.min(MOST, Math.max(0, Math.floor(count ?? 0)));
+  const like = { height_u: h, face, full_depth: deep, bays };
+  const apart = Math.max(1, step ?? h);
+  // Each place of the row from a unit up, as devices that are not there yet.
+  const from = (u: number) => rowPlaces({ name: name.trim(), count: n, position_u: u, step: apart, bay, ...like }).map((p, i) => ({ ...like, ...p, name: name.trim() && p.name, id: -1 - i }));
+  const first = useMemo(() => {
+    for (let u = 1; u <= rack.height_u; u++) {
+      const row = from(u);
+      if (reaches(row, rack.height_u)) return null;
+      if (blockers(inRack, row).length === 0) return u;
+    }
+    return null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rack.height_u, inRack, n, apart, bay, h, face, deep, bays]);
+  const at = start === undefined ? first : start;
+  const row = at ? from(at) : [];
+  const bad = blockers(inRack, row).map((d) => d.name);
+  const above = reaches(row, rack.height_u);
+  const add = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const items = row.map((p) => ({
+        ...blankDevice(),
+        ...like,
+        name: p.name,
+        kind,
+        status,
+        role_id: role,
+        rack_id: rack.id,
+        position_u: p.position_u,
+        bay: p.bay,
+        recorded_manufacturer: maker.trim(),
+        recorded_model: model.trim(),
+      }));
+      await call(api.POST("/devices/batch", { body: { items, force } }));
+      for (const k of rackKeys) void qc.invalidateQueries({ queryKey: [k] });
+      toast(t("rack.many.done", { n: items.length }));
+      onClose();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e : new ApiError(0, { status: 0, title: "", detail: "", code: "internal" } as S["Problem"]));
+      setBusy(false);
+    }
+  };
+  // The names that are taken, by the devices they were asked for.
+  const taken = (err?.problem.fields ?? [])
+    .filter((f) => f.code === "taken")
+    .map((f) => row[Number(/^items\[(\d+)\]/.exec(f.field)?.[1] ?? -1)]?.name)
+    .filter(Boolean);
+  const number = (v: number | null, set: (v: number | null) => void, min: number, max: number, placeholder?: string) => (id: string) => (
+    <input id={id} className="field mono" type="number" min={min} max={max} placeholder={placeholder} value={v ?? ""} onChange={(e) => set(e.target.value === "" ? null : Number(e.target.value))} />
+  );
+  return (
+    <Sheet
+      title={t("devices.add")}
+      onClose={onClose}
+      hold={() => busy}
+      problem={err}
+      width={720}
+      footer={
+        <>
+          <button className="btn" onClick={onClose} disabled={busy}>
+            {t("action.cancel")}
+          </button>
+          <button className="btn btn-primary" onClick={add} disabled={busy || !name.trim() || n < 1 || at == null || above || (bad.length > 0 && !force)}>
+            {t("rack.many.go", { n })}
+          </button>
+        </>
+      }
+    >
+      <AddModes mode={mode} onMode={onMode} />
+      <Sides
+        fields={
+          <>
+            {err && (taken.length > 0 ? <p className="text-bad">{t("rack.many.taken", { names: taken.join(", ") })}</p> : <ErrorNote error={err} />)}
+            <div className="grid grid-cols-2 gap-4">
+              <Field label={t("rack.many.first")} hint={n > 1 && name.trim() ? t("rack.many.names", { first: row[0]?.name ?? name.trim(), last: row[n - 1]?.name ?? "" }) : undefined}>
+                {(id) => <input id={id} className="field mono" autoFocus spellCheck={false} placeholder="cn001" value={name} onChange={(e) => setName(e.target.value)} />}
+              </Field>
+              <Field label={t("rack.many.count")}>{number(count, setCount, 1, MOST)}</Field>
+              <Field label={t("device.kind")}>{(id) => <Combo id={id} value={kind} onChange={setKind} options={kinds.map((k) => ({ value: k, label: t(`kind.${k}`) }))} />}</Field>
+              <Field label={t("device.status")}>
+                {(id) => <Combo id={id} value={status} onChange={setStatus} options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))} />}
+              </Field>
+              <Field label={t("device.manufacturer")}>{(id) => <input id={id} className="field" value={maker} onChange={(e) => setMaker(e.target.value)} />}</Field>
+              <Field label={t("device.model")}>
+                {(id) => (
+                  <ModelField
+                    id={id}
+                    value={model}
+                    onChange={setModel}
+                    onTake={(m) => {
+                      setModel(m.model);
+                      setMaker(m.manufacturer);
+                      setKind(m.kind as typeof kind);
+                      setHeight(m.height_u || 1);
+                      setDeep(m.full_depth);
+                      setBays(m.bays);
+                      setBay(1);
+                    }}
+                  />
+                )}
+              </Field>
+              <Field label={t("device.role")}>
+                {(id) => <Combo id={id} value={role} onChange={setRole} options={[{ value: null, label: t("device.no_role") }, ...(roles.data?.items ?? []).map((r) => ({ value: r.id as number | null, label: r.name }))]} />}
+              </Field>
+              <Field label={t("device.height")}>{number(height, setHeight, 1, rack.height_u, "1")}</Field>
+              <StartField value={at ?? null} onChange={setStart} max={rack.height_u} />
+              <Field label={t("rack.many.step")}>
+                {(id) => (
+                  <div className="with-unit">
+                    {number(step, setStep, 1, rack.height_u, String(h))(id)}
+                    <span className="unit">U</span>
+                  </div>
+                )}
+              </Field>
+              <Field label={t("device.bays")} className="col-span-2">
+                {(id) => (
+                  <BayField
+                    id={id}
+                    bays={bays}
+                    bay={bay}
+                    onChange={(b, at) => {
+                      setBays(b);
+                      setBay(at);
+                    }}
+                  />
+                )}
+              </Field>
+              <Field label={t("device.face")}>{() => <Segmented value={face} onChange={setFace} options={faces(t)} />}</Field>
+              <Field label={t("device.full_depth")}>{(id) => <Toggle id={id} checked={deep} onChange={setDeep} />}</Field>
+            </div>
+            <Why names={bad} above={above} none={at == null && start === undefined ? t("rack.place.none", { rack: rack.name }) : undefined} force={force} onForce={setForce} />
+          </>
+        }
+        drawing={
+          <PlaceDrawing
+            rack={rack}
+            inRack={inRack}
+            ghosts={row}
+            face={face}
+            onStart={(s) => {
+              setStart(s.position_u);
+              if (s.bays > 1 && s.bays === bays) setBay(s.bay);
+            }}
+          />
+        }
+      />
+    </Sheet>
+  );
+}

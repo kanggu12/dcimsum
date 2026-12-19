@@ -43,7 +43,7 @@ export default {
     "devices.set_status": "Set status",
     "devices.bulk.done": "Changed {n} devices.",
     "devices.bulk.done_one": "Changed 1 device.",
-    "devices.open": "Open",
+    "devices.open": "Open device",
     "devices.select_all": "Select all on this page",
     "devices.select": "Select {name}",
 
@@ -158,7 +158,7 @@ export default {
     "devices.collect.off": "이 dcimsum 서버에서 수집이 꺼져 있습니다.",
     "devices.set_status": "상태 바꾸기",
     "devices.bulk.done": "장비 {n}대를 바꿨습니다.",
-    "devices.open": "열기",
+    "devices.open": "장비 열기",
     "devices.select_all": "이 페이지 모두 선택",
     "devices.select": "{name} 선택",
 
