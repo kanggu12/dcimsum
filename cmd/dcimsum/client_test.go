@@ -17,6 +17,7 @@ import (
 	"github.com/kanggu12/dcimsum/examples"
 	"github.com/kanggu12/dcimsum/internal/api"
 	"github.com/kanggu12/dcimsum/internal/events"
+	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -56,6 +57,12 @@ func (f *fakeCollector) asked() ([]int64, []string) {
 // serverWith is server with a collector; with none, the API says collection is not running.
 func serverWith(t *testing.T, col api.Collector) string {
 	t.Helper()
+	return serverOf(t, col, false)
+}
+
+// serverOf is serverWith whose example devices also say how they are, when living.
+func serverOf(t *testing.T, col api.Collector, living bool) string {
+	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
 	st, err := store.Open(ctx, filepath.Join(dir, "dcimsum.db"))
@@ -77,7 +84,13 @@ func serverWith(t *testing.T, col api.Collector) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, h := api.New(api.Config{Version: "test", SetupCode: setupCode, Example: examples.Example},
+	var world *example.World
+	if living {
+		if world, err = example.New(examples.Example, st.MadeByExample); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, h := api.New(api.Config{Version: "test", SetupCode: setupCode, Example: examples.Example, Machines: world},
 		api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Collector: col})
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", http.StripPrefix("/api/v1", h))
