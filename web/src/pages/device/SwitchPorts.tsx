@@ -76,8 +76,8 @@ export function SwitchPorts({ facts }: { facts: S["DeviceFacts"] }) {
                 <th>{t("factcol.state")}</th>
                 <th className="num">{t("factcol.speed_mbps")}</th>
                 {(has("vlan") || has("tagged")) && <th className="max-sm:hidden">VLAN</th>}
-                {has("rx") && <th className="num max-sm:hidden">{t("now.in")}</th>}
-                {has("rx") && <th className="num max-sm:hidden">{t("now.out")}</th>}
+                {has("rx") && <th className="num max-sm:hidden">{t("detail.net.states.in")}</th>}
+                {has("rx") && <th className="num max-sm:hidden">{t("detail.net.states.out")}</th>}
                 {has("faulty") && <th className="num max-sm:hidden">{t("detail.net.states.faulty")}</th>}
                 {has("macs") && <th className="num max-sm:hidden">MAC</th>}
                 {has("poe") && <th className="max-sm:hidden">PoE</th>}
@@ -177,8 +177,8 @@ function More({ p }: { p: PortNow }) {
   const narrow: [string, ReactNode][] = [
     [t("factcol.alias"), p.alias],
     ["VLAN", (p.vlan !== null || p.tagged) && <Vlans p={p} />],
-    [t("now.in"), p.rx !== null && bits(p.rx)],
-    [t("now.out"), p.tx !== null && bits(p.tx)],
+    [t("detail.net.states.in"), p.rx !== null && bits(p.rx)],
+    [t("detail.net.states.out"), p.tx !== null && bits(p.tx)],
     [t("detail.net.states.faulty"), p.faulty !== null && withUnit(locale, p.faulty, undefined)],
     ["PoE", p.poe && <Poe p={p} />],
   ];
