@@ -88,7 +88,7 @@ func (b *bench) devices(n int) []int64 {
 	b.write(func(tx *sql.Tx) (err error) {
 		for i := range ids {
 			ip := fmt.Sprintf("192.0.2.%d", i+1)
-			in := model.DeviceInput{Name: fmt.Sprintf("cn%03d", i+1), Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true,
+			in := model.DeviceInput{Name: fmt.Sprintf("cn%03d", i+1), Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bays: 1, Bay: 1, PDUPhases: 1,
 				SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin", CollectEnabled: true, Tags: model.Tags{}, HostIP: &ip}
 			if ids[i], err = b.st.CreateDevice(context.Background(), tx, &in, false); err != nil {
 				return err
