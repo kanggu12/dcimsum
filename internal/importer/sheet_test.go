@@ -30,6 +30,7 @@ func sheetDevices() []model.Device {
 		}),
 		listed("서버 01", func(d *model.Device) {
 			d.HostIP, d.RoomID, d.PositionU = &ip, &room, &u
+			d.SNMPEnabled = true
 			d.RoomName, d.RackName, d.RoleName = "Hall A", "A01", "Compute"
 			d.Tags = model.Tags{"gpu", "h100"}
 			d.RecordedSerial = "00123"
@@ -71,7 +72,8 @@ func TestWriteDevicesReadsBack(t *testing.T) {
 		if a.Name != "=HYPERLINK(\"http://x\")" || a.AssetTag != "@SUM(A1)" || a.Serial != "+82" || !strings.HasPrefix(a.Description, "-2+3 <b>&") || !strings.Contains(a.Description, "두 줄") {
 			t.Errorf("%s: %+v", format, a)
 		}
-		if c.Name != "서버 01" || c.Site != "North" || c.Room != "Hall A" || c.Rack != "A01" || *c.PositionU != 7 || c.Bays != 4 || c.Bay != 2 || c.Serial != "00123" || len(c.Tags) != 2 || c.HostIP != "198.51.100.11" {
+		if c.Name != "서버 01" || c.Site != "North" || c.Room != "Hall A" || c.Rack != "A01" || *c.PositionU != 7 || c.Bays != 4 || c.Bay != 2 || c.Serial != "00123" || len(c.Tags) != 2 || c.HostIP != "198.51.100.11" ||
+			c.SNMPEnabled == nil || !*c.SNMPEnabled || c.Has["snmp_address"] || a.SNMPEnabled != nil {
 			t.Errorf("%s: %+v", format, c)
 		}
 	}

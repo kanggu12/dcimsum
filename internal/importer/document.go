@@ -115,13 +115,16 @@ type Rack struct {
 
 // Credential is a credential. Secret and Passphrase are only ever read, never written.
 type Credential struct {
-	Name        string `json:"name"`
-	Kind        string `json:"kind"`
-	Username    string `json:"username,omitempty"`
-	Sudo        string `json:"sudo,omitempty"`
-	Description string `json:"description,omitempty"`
-	Secret      string `json:"secret,omitempty" writeOnly:"true"`
-	Passphrase  string `json:"passphrase,omitempty" writeOnly:"true"`
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	Username string `json:"username,omitempty"`
+	Sudo     string `json:"sudo,omitempty"`
+	// AuthProtocol and PrivProtocol are how an SNMPv3 user signs and encrypts.
+	AuthProtocol string `json:"auth_protocol,omitempty"`
+	PrivProtocol string `json:"priv_protocol,omitempty"`
+	Description  string `json:"description,omitempty"`
+	Secret       string `json:"secret,omitempty" writeOnly:"true"`
+	Passphrase   string `json:"passphrase,omitempty" writeOnly:"true"`
 }
 
 // AccessPath is a chain of hosts to go through.
@@ -179,6 +182,9 @@ type Device struct {
 	BMCProtocol   string `json:"bmc_protocol,omitempty"`
 	BMCTLS        string `json:"bmc_tls,omitempty"`
 	BMCAccessPath string `json:"bmc_access_path,omitempty"`
+	// SNMPAddress is left out when it answers at the host's address.
+	SNMPEnabled *bool  `json:"snmp_enabled,omitempty"`
+	SNMPAddress string `json:"snmp_address,omitempty"`
 	// Credentials are the device's own credentials by purpose (ssh, bmc, snmp), over the rules.
 	Credentials map[string]string `json:"credentials,omitempty"`
 

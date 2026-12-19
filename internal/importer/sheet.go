@@ -72,6 +72,16 @@ var deviceColumns = []deviceColumn{
 	}},
 	{"host_ip", 18, func(d *model.Device, _ string) any { return textOf(d.HostIP) }},
 	{"bmc_address", 18, func(d *model.Device, _ string) any { return textOf(d.BMCAddress) }},
+	// On is SNMP at the host's address; nothing is SNMP turned off.
+	{"snmp", 18, func(d *model.Device, _ string) any {
+		switch {
+		case !d.SNMPEnabled:
+			return nil
+		case d.SNMPAddress != nil && *d.SNMPAddress != "":
+			return *d.SNMPAddress
+		}
+		return "on"
+	}},
 	{"manufacturer", 16, func(d *model.Device, _ string) any { return d.RecordedManufacturer }},
 	{"model", 22, func(d *model.Device, _ string) any { return d.RecordedModel }},
 	{"serial", 18, func(d *model.Device, _ string) any { return d.RecordedSerial }},

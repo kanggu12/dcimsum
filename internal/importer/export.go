@@ -117,7 +117,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	for _, c := range creds {
 		credName[c.ID] = c.Name
 		// Never the secret: an export is a file that gets mailed and committed.
-		d.Credentials = append(d.Credentials, Credential{Name: c.Name, Kind: c.Kind, Username: c.Username, Sudo: c.Sudo, Description: c.Description})
+		d.Credentials = append(d.Credentials, Credential{Name: c.Name, Kind: c.Kind, Username: c.Username, Sudo: c.Sudo, AuthProtocol: c.AuthProtocol, PrivProtocol: c.PrivProtocol, Description: c.Description})
 	}
 
 	paths, err := st.ListAccessPaths(ctx, q)
@@ -198,6 +198,13 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 		}
 		if v.BMCAddress != nil {
 			dev.BMCAddress = *v.BMCAddress
+		}
+		// A device that is not read over SNMP, as most servers, says nothing of it.
+		if v.SNMPAddress != nil {
+			dev.SNMPAddress = *v.SNMPAddress
+		}
+		if on := v.SNMPEnabled; on || dev.SNMPAddress != "" {
+			dev.SNMPEnabled = &on
 		}
 		if v.AccessPathID != nil {
 			dev.AccessPath = pathName[*v.AccessPathID]

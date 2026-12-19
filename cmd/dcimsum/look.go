@@ -342,6 +342,7 @@ func portsCmd(args []string, stdout, stderr io.Writer) error {
 		SystemName string `json:"system_name"`
 		Port       string `json:"port"`
 		Stale      bool   `json:"stale"`
+		By         string `json:"by"`
 	}
 	list, err := readAs[struct {
 		Port  string          `json:"port"`
@@ -366,6 +367,9 @@ func portsCmd(args []string, stdout, stderr io.Writer) error {
 				name = s.SystemName
 			}
 			said := strings.TrimSpace(name + " " + s.Port)
+			if s.By == "mac" {
+				said += " (by its MAC address)"
+			}
 			if s.Stale {
 				said += " (before the last collection failed)"
 			}
@@ -378,23 +382,87 @@ func portsCmd(args []string, stdout, stderr io.Writer) error {
 		}
 		rows = append(rows, []string{x.Port, cable, strings.Join(sees, ", "), state})
 	}
-	if err := l.table([]string{"PORT", "CABLE ON RECORD", "LLDP SEES", "STATE"}, rows); err != nil {
+	if err := l.table([]string{"PORT", "CABLE ON RECORD", "SEEN THERE", "STATE"}, rows); err != nil {
 		return err
 	}
 	l.counted(len(rows), "port", "ports")
 	return nil
 }
 
-// linksCmd lists the links LLDP sees that no cable on record stands for, and with --record records
-// a cable for each of them.
+// macsCmd lists the MAC addresses a switch has learned at its ports, with the devices on record
+// that have them.
+func macsCmd(args []string, stdout, stderr io.Writer) error {
+	l := newLook("macs", stdout, stderr)
+	words, err := parseFlags(l.FlagSet, args)
+	if err != nil {
+		return err
+	}
+	if len(words) == 0 {
+		return errors.New("give the switch: dcimsum macs NAME [TEXT]")
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	id, err := findDevice(c, words[0])
+	if err != nil {
+		return err
+	}
+	q := url.Values{}
+	if len(words) > 1 {
+		q.Set("q", strings.Join(words[1:], " "))
+	}
+	items, err := listAll(c, "/devices/"+strconv.FormatInt(id, 10)+"/macs", q)
+	if err != nil {
+		return err
+	}
+	if *l.asJSON {
+		return l.json(items)
+	}
+	list, err := readAs[struct {
+		Port      string `json:"port"`
+		MAC       string `json:"mac"`
+		VLAN      int64  `json:"vlan"`
+		OwnerName string `json:"owner_name"`
+		Interface string `json:"interface"`
+	}](items)
+	if err != nil {
+		return err
+	}
+	rows := make([][]string, 0, len(list))
+	for _, x := range list {
+		vlan := ""
+		if x.VLAN != 0 {
+			vlan = strconv.FormatInt(x.VLAN, 10)
+		}
+		rows = append(rows, []string{x.Port, x.MAC, vlan, strings.TrimSpace(x.OwnerName + " " + x.Interface)})
+	}
+	if err := l.table([]string{"PORT", "MAC ADDRESS", "VLAN", "DEVICE"}, rows); err != nil {
+		return err
+	}
+	l.counted(len(rows), "address", "addresses")
+	return nil
+}
+
+// linksCmd lists the links seen that no cable on record stands for, and with --record records a
+// cable for each of them.
 func linksCmd(args []string, stdout, stderr io.Writer) error {
 	l := newLook("links", stdout, stderr)
 	record := l.Bool("record", false, "record a cable for each link listed")
 	kind := l.String("kind", "copper", "with --record: copper, fiber, dac, aoc, infiniband, power or other")
 	dev := l.String("device", "", "only the links of this device")
+	by := l.String("by", "", "lldp or mac: only the links that LLDP sees, or only those that just a switch's MAC table tells")
 	text, err := parseFlags(l.FlagSet, args)
 	if err != nil {
 		return err
+	}
+	if *by != "" && *by != "lldp" && *by != "mac" {
+		return fmt.Errorf("--by is lldp or mac, not %q", *by)
+	}
+	// A MAC table says that a device is behind a port, and not that it is plugged in there: such
+	// links are recorded when they are asked for by name.
+	if *record && *by == "" {
+		*by = "lldp"
 	}
 	c, err := loadClient()
 	if err != nil {
@@ -420,10 +488,17 @@ func linksCmd(args []string, stdout, stderr io.Writer) error {
 		B       cableEnd `json:"b"`
 		CableID int64    `json:"cable_id"`
 		Both    bool     `json:"both"`
+		By      string   `json:"by"`
 	}
-	list, err := readAs[link](items)
+	all, err := readAs[link](items)
 	if err != nil {
 		return err
+	}
+	list, kept := all[:0:0], items[:0:0]
+	for i, x := range all {
+		if *by == "" || x.By == *by {
+			list, kept = append(list, x), append(kept, items[i])
+		}
 	}
 	if *record {
 		// As many at once as one request takes; each request is recorded whole or not at all.
@@ -448,11 +523,14 @@ func linksCmd(args []string, stdout, stderr io.Writer) error {
 		return nil
 	}
 	if *l.asJSON {
-		return l.json(items)
+		return l.json(kept)
 	}
 	rows := make([][]string, 0, len(list))
 	for _, x := range list {
 		note := ""
+		if x.By == "mac" {
+			note = "by its MAC address"
+		}
 		if x.Both {
 			note = "seen from both ends"
 		}

@@ -533,6 +533,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "snmp_enabled": {
+            "description": "Whether they are read over SNMP too, with the credential the rules give them.",
+            "type": "boolean"
+          },
           "status": {
             "enum": [
               "active",
@@ -3313,6 +3317,9 @@
       "ImportCredential": {
         "additionalProperties": false,
         "properties": {
+          "auth_protocol": {
+            "type": "string"
+          },
           "description": {
             "type": "string"
           },
@@ -3325,6 +3332,9 @@
           "passphrase": {
             "type": "string",
             "writeOnly": true
+          },
+          "priv_protocol": {
+            "type": "string"
           },
           "secret": {
             "type": "string",
@@ -3483,6 +3493,12 @@
           },
           "site": {
             "type": "string"
+          },
+          "snmp_address": {
+            "type": "string"
+          },
+          "snmp_enabled": {
+            "type": "boolean"
           },
           "ssh_port": {
             "format": "int64",

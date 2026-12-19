@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 )
 
 // rackRow is the part of a rack the command line shows.
@@ -632,6 +633,7 @@ func setCmd(args []string, stdout, stderr io.Writer) error {
 	status := fs.String("status", "", "active, planned, staged, offline, decommissioning or failed")
 	role := fs.String("role", "", "a role by its name, or none")
 	collect := fs.String("collect", "", "on or off: whether the schedule collects from them")
+	snmp := fs.String("snmp", "", "on or off: whether they are read over SNMP too")
 	var tag, untag wordsFlag
 	fs.Var(&tag, "tag", "a tag to add; may be given more than once")
 	fs.Var(&untag, "untag", "a tag to take away; may be given more than once")
@@ -653,15 +655,17 @@ func setCmd(args []string, stdout, stderr io.Writer) error {
 	if len(untag) > 0 {
 		set["tags_remove"] = []string(untag)
 	}
-	switch *collect {
-	case "":
-	case "on", "off":
-		set["collect_enabled"] = *collect == "on"
-	default:
-		return fmt.Errorf("--collect is on or off, not %q", *collect)
+	for _, f := range []struct{ name, value, key string }{{"--collect", *collect, "collect_enabled"}, {"--snmp", *snmp, "snmp_enabled"}} {
+		switch f.value {
+		case "":
+		case "on", "off":
+			set[f.key] = f.value == "on"
+		default:
+			return fmt.Errorf("%s is on or off, not %q", f.name, f.value)
+		}
 	}
 	if len(set) == 0 && *role == "" {
-		return errors.New("say what to change: --status, --role, --tag, --untag or --collect")
+		return errors.New("say what to change: --status, --role, --tag, --untag, --collect or --snmp")
 	}
 	c, err := loadClient()
 	if err != nil {
@@ -808,17 +812,24 @@ func pduCmd(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	type load struct {
-		RatedW  *float64 `json:"rated_w"`
-		Count   *int64   `json:"count"`
-		LoadW   float64  `json:"load_w"`
-		AloneW  float64  `json:"alone_w"`
-		Read    int64    `json:"read"`
+		RatedW *float64 `json:"rated_w"`
+		Count  *int64   `json:"count"`
+		LoadW  float64  `json:"load_w"`
+		AloneW float64  `json:"alone_w"`
+		Read   int64    `json:"read"`
+
+		MeasuredW  *float64   `json:"measured_w"`
+		MeasuredA  *float64   `json:"measured_a"`
+		MeasuredAt *time.Time `json:"measured_at"`
+
 		Outlets []struct {
 			Port       string   `json:"port"`
 			DeviceName string   `json:"device_name"`
 			DevicePort string   `json:"device_port"`
 			PowerW     *float64 `json:"power_w"`
 			Cords      int64    `json:"cords"`
+			MeasuredW  *float64 `json:"measured_w"`
+			State      string   `json:"state,omitempty"`
 		} `json:"outlets"`
 	}
 	var v load
@@ -832,15 +843,41 @@ func pduCmd(args []string, stdout, stderr io.Writer) error {
 	if v.RatedW != nil {
 		rated = "rated " + kw(v.RatedW) + " kW"
 	}
-	fmt.Fprintf(stdout, "%s: %s kW now, %s kW if it fed its devices alone, %s\n\n", visible(devices[0].Name), kw(&v.LoadW), kw(&v.AloneW), rated)
-	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "OUTLET\tDEVICE\tINLET\tWATTS\tCABLES")
-	for _, o := range v.Outlets {
-		watts := ""
-		if o.PowerW != nil {
-			watts = strconv.FormatFloat(*o.PowerW, 'f', 0, 64)
+	fmt.Fprintf(stdout, "%s: %s kW now, %s kW if it fed its devices alone, %s\n", visible(devices[0].Name), kw(&v.LoadW), kw(&v.AloneW), rated)
+	if v.MeasuredAt != nil {
+		var said []string
+		if v.MeasuredW != nil {
+			said = append(said, kw(v.MeasuredW)+" kW")
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%d\n", visible(o.Port), visible(o.DeviceName), visible(o.DevicePort), watts, o.Cords)
+		if v.MeasuredA != nil {
+			said = append(said, strconv.FormatFloat(*v.MeasuredA, 'f', -1, 64)+" A")
+		}
+		fmt.Fprintf(stdout, "It measures %s itself, at %s.\n", strings.Join(said, " and "), v.MeasuredAt.Local().Format("2006-01-02 15:04"))
+	}
+	fmt.Fprintln(stdout)
+	// The columns only a PDU that says it of each outlet fills are left out for the others.
+	each := false
+	for _, o := range v.Outlets {
+		each = each || o.State != "" || o.MeasuredW != nil
+	}
+	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	head := "OUTLET\tDEVICE\tINLET\tWATTS\tCABLES"
+	if each {
+		head += "\tMEASURED\tSWITCHED"
+	}
+	fmt.Fprintln(w, head)
+	whole := func(w *float64) string {
+		if w == nil {
+			return ""
+		}
+		return strconv.FormatFloat(*w, 'f', 0, 64)
+	}
+	for _, o := range v.Outlets {
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%d", visible(o.Port), visible(o.DeviceName), visible(o.DevicePort), whole(o.PowerW), o.Cords)
+		if each {
+			fmt.Fprintf(w, "\t%s\t%s", whole(o.MeasuredW), o.State)
+		}
+		fmt.Fprintln(w)
 	}
 	if err := w.Flush(); err != nil {
 		return err

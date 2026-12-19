@@ -109,6 +109,13 @@ func (s *Store) CreateCredential(ctx context.Context, tx *sql.Tx, in *model.Cred
 // UpdateCredential replaces a credential's fields (not its secret) if it is still at version.
 func (s *Store) UpdateCredential(ctx context.Context, tx *sql.Tx, id, version int64, in *model.CredentialInput) error {
 	row := credentialRowOf(in)
+	// A community goes over the network as it is written: a password stored for the kind the
+	// credential was before does not become one.
+	if in.Kind == "snmp_v2c" {
+		if _, err := tx.ExecContext(ctx, "UPDATE credentials SET secret = x'' WHERE id = ? AND kind <> 'snmp_v2c'", id); err != nil {
+			return err
+		}
+	}
 	return updateRow(ctx, tx, "credentials", id, version, &row, func() (any, error) { return s.GetCredential(ctx, tx, id) })
 }
 

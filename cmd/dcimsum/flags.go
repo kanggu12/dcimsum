@@ -71,6 +71,7 @@ var synopsis = map[string]string{
 	"dcimsum pdu":                  "NAME",
 	"dcimsum cables":               "[TEXT]",
 	"dcimsum ports":                "NAME [PORT]",
+	"dcimsum macs":                 "NAME [TEXT]",
 	"dcimsum links":                "[TEXT]",
 	"dcimsum networks":             "",
 	"dcimsum addresses":            "NETWORK [TEXT]",

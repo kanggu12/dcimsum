@@ -506,6 +506,7 @@ type BulkSet struct {
 	RoleID         *int64   `json:"role_id,omitempty" minimum:"0" doc:"0 takes the role away."`
 	AccessPathID   *int64   `json:"access_path_id,omitempty" minimum:"0" doc:"0 reaches the devices straight."`
 	CollectEnabled *bool    `json:"collect_enabled,omitempty"`
+	SNMPEnabled    *bool    `json:"snmp_enabled,omitempty" doc:"Whether they are read over SNMP too, with the credential the rules give them."`
 	TagsAdd        []string `json:"tags_add,omitempty" maxItems:"50"`
 	TagsRemove     []string `json:"tags_remove,omitempty" maxItems:"50"`
 }
@@ -640,6 +641,9 @@ func applyBulk(d model.DeviceInput, set BulkSet) model.DeviceInput {
 	}
 	if set.CollectEnabled != nil {
 		d.CollectEnabled = *set.CollectEnabled
+	}
+	if set.SNMPEnabled != nil {
+		d.SNMPEnabled = *set.SNMPEnabled
 	}
 	tags := slices.Clone([]string(d.Tags))
 	for _, t := range set.TagsAdd {

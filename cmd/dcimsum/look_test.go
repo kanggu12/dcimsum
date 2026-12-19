@@ -92,7 +92,7 @@ func TestCableCommands(t *testing.T) {
 	if ports := jsonItems(t, "ports", "LEAF-A01"); len(ports) != len(list) {
 		t.Errorf("%d ports, %d cables", len(ports), len(list))
 	}
-	out := want(t, []string{"ports", "leaf-a01"}, "CABLE ON RECORD", "LLDP SEES")
+	out := want(t, []string{"ports", "leaf-a01"}, "CABLE ON RECORD", "SEEN THERE")
 	port := strings.Fields(strings.Split(out, "\n")[1])[0]
 	if one := jsonItems(t, "ports", "leaf-a01", port); len(one) != 1 || one[0]["port"] != port {
 		t.Errorf("port %s: %v", port, one)
