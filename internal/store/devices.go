@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"strconv"
@@ -488,6 +489,30 @@ func checkPlacement(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceI
 	return nil
 }
 
+// staysPut is whether the device as in has it takes the same space as the stored one. A device
+// that is not there does not: the update says so.
+func staysPut(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceInput) (bool, error) {
+	var was model.DeviceInput
+	err := tx.QueryRowContext(ctx, "SELECT rack_id, position_u, height_u, face, full_depth, bay FROM devices WHERE id = ?", id).
+		Scan(&was.RackID, &was.PositionU, &was.HeightU, &was.Face, &was.FullDepth, &was.Bay)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return sameID(was.RackID, in.RackID) && sameID(was.PositionU, in.PositionU) && was.HeightU == in.HeightU &&
+		was.Face == in.Face && was.FullDepth == in.FullDepth && was.Bay == in.Bay, nil
+}
+
+// sameID is whether two optional numbers are the same: both left out, or both there and equal.
+func sameID(a, b *int64) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
 // checkDeviceRefs makes sure what the device points at is there, so the error names the field.
 func checkDeviceRefs(ctx context.Context, tx *sql.Tx, in *model.DeviceInput) error {
 	for _, c := range []struct {
@@ -533,7 +558,13 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	if err := checkDeviceRefs(ctx, tx, in); err != nil {
 		return err
 	}
-	if err := checkPlacement(ctx, tx, id, in, force); err != nil {
+	// A device that stays where it is takes no space it did not have: one mounted over another on
+	// purpose is saved like any other, whatever field the save is about.
+	stays, err := staysPut(ctx, tx, id, in)
+	if err != nil {
+		return err
+	}
+	if err := checkPlacement(ctx, tx, id, in, force || stays); err != nil {
 		return err
 	}
 	// How the device was reached before, to tell whether this write changes it.

@@ -310,6 +310,42 @@ func TestPlacement(t *testing.T) {
 	}
 }
 
+// A device mounted over another on purpose is saved like any other while it stays there: turning
+// its collection on was refused as an overlap nobody had asked to make again.
+func TestSaveOfOverlappingDevice(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, _, rack := fixture(t, s)
+	pos := int64(10)
+	in := device("under")
+	in.RackID, in.PositionU = &rack, &pos
+	write(t, s, func(tx *sql.Tx) error { _, err := s.CreateDevice(ctx, tx, &in, false); return err })
+	over := in
+	over.Name = "over"
+	var id int64
+	write(t, s, func(tx *sql.Tx) (err error) { id, err = s.CreateDevice(ctx, tx, &over, true); return err })
+	// The same place and another field: saved, without force.
+	over.CollectEnabled, over.Description = false, "shares its unit"
+	write(t, s, func(tx *sql.Tx) error { return s.UpdateDevice(ctx, tx, id, 1, &over, false) })
+	// Two units high now, which is a place it did not have: judged again.
+	taller := over
+	taller.HeightU = 2
+	err := s.Write(ctx, func(tx *sql.Tx) error { return s.UpdateDevice(ctx, tx, id, 2, &taller, false) })
+	var fe *FieldError
+	if !errors.As(err, &fe) || fe.Code != "overlap" {
+		t.Fatalf("a new place over another device: %v", err)
+	}
+	// Out to a free unit, and back over the other one: the way back is a new place as well.
+	free := int64(20)
+	away := over
+	away.PositionU = &free
+	write(t, s, func(tx *sql.Tx) error { return s.UpdateDevice(ctx, tx, id, 2, &away, false) })
+	err = s.Write(ctx, func(tx *sql.Tx) error { return s.UpdateDevice(ctx, tx, id, 3, &over, false) })
+	if !errors.As(err, &fe) || fe.Code != "overlap" {
+		t.Fatalf("back over the other device: %v", err)
+	}
+}
+
 func TestDeleteGuards(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
