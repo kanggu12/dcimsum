@@ -208,3 +208,23 @@ func TestDrawSizes(t *testing.T) {
 		t.Errorf("file names %s", got)
 	}
 }
+
+// The name of a tray keeps off the racks it hangs over, in the picture as on the page.
+func TestClearAlong(t *testing.T) {
+	tray := box{0, 0, 400, 20}
+	for _, c := range []struct {
+		run   box
+		racks []box
+		want  float64
+	}{
+		{tray, nil, 0},
+		{tray, []box{{0, 0, 300, 60}}, 172},
+		{tray, []box{{100, 0, 300, 60}}, -172},
+		{tray, []box{{0, 0, 400, 60}}, 0},
+		{box{0, 0, 20, 400}, []box{{0, 0, 60, 300}}, 172},
+	} {
+		if got := clearAlong(c.run, 40, 14, c.racks); got != c.want {
+			t.Errorf("over %v: %v from the middle, want %v", c.racks, got, c.want)
+		}
+	}
+}

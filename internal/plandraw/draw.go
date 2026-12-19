@@ -78,6 +78,8 @@ type page struct {
 	// s is how many pixels a millimetre is, and x0, y0 where the floor's corner is.
 	s, x0, y0 float64
 	w         words
+	// racks is where the racks stand, for what is written over them to keep off their names.
+	racks []box
 }
 
 // f writes a piece of it.
@@ -178,6 +180,8 @@ func Draw(in Plan) []byte {
 	}
 	for i := range racks {
 		k := &racks[i]
+		b := foot(k.XMM, k.YMM, k.WidthMM, k.DepthMM, k.Rotation)
+		p.racks = append(p.racks, box{p.x(b.x), p.y(b.y), b.w * s, b.d * s})
 		things = append(things, thing{3, func() { p.rack(k, looks[k.ID]) }, func() { p.rackName(k, looks[k.ID]) }})
 	}
 	slices.SortStableFunc(things, func(a, b thing) int { return a.level - b.level })
@@ -525,10 +529,43 @@ func (p *page) objectName(o *model.RoomObject) {
 			turn = fmt.Sprintf(` transform="rotate(-90 %s %s)"`, n(cx), n(cy))
 		}
 		size := math.Min(11.5, math.Min(11*(along-6)/math.Max(1, width(s, 11)), across*0.8))
+		if o.Kind == "tray" {
+			off := clearAlong(b, width(s, size), size, p.racks)
+			if b.w >= b.d {
+				cx += off
+			} else {
+				cy += off
+			}
+			if turn != "" {
+				turn = fmt.Sprintf(` transform="rotate(-90 %s %s)"`, n(cx), n(cy))
+			}
+		}
 		if size >= 1 {
 			p.text(cx, cy+size*0.34, size, colour, "middle", halo(ground)+turn, s)
 		}
 	}
+}
+
+// clearAlong is how far from the middle of a run the words on it go, long and high as they are: in
+// the middle, or else at the end of it that is clear of the racks, as on the page.
+func clearAlong(run box, long, high float64, racks []box) float64 {
+	across := run.w >= run.d
+	end := math.Max(run.w, run.d)/2 - long/2 - 8
+	if end <= 0 {
+		return 0
+	}
+	for _, off := range []float64{0, end, -end} {
+		at := box{run.x + run.w/2 - high/2, run.y + run.d/2 + off - long/2, high, long}
+		if across {
+			at = box{run.x + run.w/2 + off - long/2, run.y + run.d/2 - high/2, long, high}
+		}
+		if !slices.ContainsFunc(racks, func(r box) bool {
+			return at.x < r.x+r.w && r.x < at.x+at.w && at.y < r.y+r.d && r.y < at.y+at.d
+		}) {
+			return off
+		}
+	}
+	return 0
 }
 
 // legend writes what the racks are painted by and how many there are of each, in lines as wide as

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atCorner, fit, footprint, freeSpot, frontEdge, leftOut, nextRack, snapGroup, toFloor, turnGroup, wheelZoom, zoomAt, tileName } from "./floor";
+import { atCorner, fit, footprint, freeSpot, frontEdge, leftOut, nextRack, snapGroup, toFloor, turnGroup, wheelZoom, zoomAt, tileName, clearAlong } from "./floor";
 
 const rack = { w: 600, d: 1200 };
 
@@ -113,4 +113,15 @@ describe("the arrows on the plan", () => {
     expect(nextRack(racks, "A01", [-1, 0])).toBe(null);
     expect(nextRack(racks, "B02", [0, 1])).toBe(null);
   });
+});
+
+it("the name of a tray keeps off the racks under it", () => {
+  const tray = { x: 0, y: 0, w: 400, d: 20 };
+  expect(clearAlong(tray, 40, 14, [])).toBe(0);
+  // A row under its middle and left part: the name is at the right end.
+  expect(clearAlong(tray, 40, 14, [{ x: 0, y: 0, w: 300, d: 60 }])).toBe(172);
+  expect(clearAlong(tray, 40, 14, [{ x: 100, y: 0, w: 300, d: 60 }])).toBe(-172);
+  // Racks all along it: there is no better place than the middle.
+  expect(clearAlong(tray, 40, 14, [{ x: 0, y: 0, w: 400, d: 60 }])).toBe(0);
+  expect(clearAlong({ x: 0, y: 0, w: 20, d: 400 }, 40, 14, [{ x: 0, y: 0, w: 60, d: 300 }])).toBe(172);
 });

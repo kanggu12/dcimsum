@@ -7,7 +7,7 @@ import { memo, type ReactNode } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
 import { isLocked, type Item, type TextSize } from "../../lib/draft";
-import { bounds, footprint, gridLines, tileName, type Box, type Pos, type View } from "../../lib/floor";
+import { bounds, clearAlong, footprint, gridLines, tileName, type Box, type Pos, type View } from "../../lib/floor";
 import { textWidth } from "../../lib/text";
 import { GAUGE, levels, type Look } from "./paint";
 import type { Under } from "./Picture";
@@ -471,13 +471,16 @@ const Sheet = memo(function Sheet({
           {text}
         </text>
       );
+    const off = o.kind === "tray" ? clearAlong({ x: bx, y: by, w: bw, d: bh }, long, px, racks.map((r) => footprint(posOf(r), r.size)).map((r) => ({ x: X(r.x), y: Y(r.y), w: r.w * s, d: r.d * s }))) : 0;
+    const cx = bx + bw / 2 + (bw >= bh ? off : 0);
+    const cy = by + bh / 2 + (bw >= bh ? 0 : off);
     return (
       <text
         key={`n${i.key}`}
-        x={bx + bw / 2}
-        y={by + bh / 2 + Math.round(px * 0.34)}
+        x={cx}
+        y={cy + Math.round(px * 0.34)}
         textAnchor="middle"
-        transform={upright ? `rotate(-90 ${bx + bw / 2} ${by + bh / 2})` : undefined}
+        transform={upright ? `rotate(-90 ${cx} ${cy})` : undefined}
         style={{ fill: o.kind === "wall" || o.kind === "column" ? "var(--panel)" : "var(--ink-2)", fontSize: px, fontWeight: big ? 600 : 400, ...(["tray", "panel", "ramp", "tile"].includes(o.kind) ? HALO : {}) }}
       >
         {text}

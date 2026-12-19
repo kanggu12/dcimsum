@@ -223,3 +223,18 @@ export function tileName(i: number): string {
   }
   return out;
 }
+
+// clearAlong is how far from the middle of a run the words on it go, long and high as they are: in
+// the middle, or else at the end of it that is clear of the racks. A cable tray hangs over a row,
+// and its name in the middle lay on the names of the racks under it.
+export function clearAlong(run: Box, long: number, high: number, racks: Box[]): number {
+  const across = run.w >= run.d;
+  const end = (across ? run.w : run.d) / 2 - long / 2 - 8;
+  if (end <= 0) return 0;
+  const clear = (off: number) => {
+    const [w, d] = across ? [long, high] : [high, long];
+    const words = { x: run.x + run.w / 2 + (across ? off : 0) - w / 2, y: run.y + run.d / 2 + (across ? 0 : off) - d / 2, w, d };
+    return !racks.some((r) => overlaps(words, r));
+  };
+  return [0, end, -end].find(clear) ?? 0;
+}
