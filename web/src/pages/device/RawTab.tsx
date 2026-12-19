@@ -11,10 +11,11 @@ import { Combo, Segmented } from "../../components/Fields";
 import { useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
 import { bytes } from "../../lib/format";
+import { sourceNames } from "../../lib/ways";
 import { Since, useDevice, useRuns } from "./parts";
 
-type Source = "ssh" | "redfish" | "ipmi";
-const order: Source[] = ["ssh", "redfish", "ipmi"];
+type Source = S["Run"]["source"];
+const order: Source[] = ["ssh", "redfish", "ipmi", "snmp"];
 
 // The probe starts each part of its output with "@@dcimsum <name> <code> <nonce>@@". The code
 // is the command's exit code, or absent, noroot or cut; the nonce is a word of that run, so a
@@ -108,7 +109,6 @@ export function RawTab() {
     retry: false,
   });
   const parts = useMemo(() => (raw.data ? split(raw.data.text) : []), [raw.data]);
-  const label = (s: Source) => (s === "ssh" ? "SSH" : s === "redfish" ? "Redfish" : "IPMI");
   // The output fades in where its lines of blocks stood, when it had to wait for it.
   const arrive = useArrive(!!raw.data);
 
@@ -153,9 +153,9 @@ export function RawTab() {
     <div className="panel">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5 sm:px-5">
         {sources.length > 1 ? (
-          <Segmented value={source!} onChange={(v) => setPicked(v)} options={sources.map((s) => ({ value: s, label: label(s) }))} />
+          <Segmented value={source!} onChange={(v) => setPicked(v)} options={sources.map((s) => ({ value: s, label: sourceNames[s] }))} />
         ) : (
-          <span className="font-medium">{label(source!)}</span>
+          <span className="font-medium">{sourceNames[source!]}</span>
         )}
         {raw.data && (
           <span className="text-ink-3">

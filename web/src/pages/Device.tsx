@@ -20,6 +20,7 @@ import { useWatchJob } from "../components/Watch";
 import { ago, formatTime, useT } from "../i18n";
 import { idOf, notThere } from "../lib/route";
 import { inOrder } from "../lib/text";
+import { hasWay, lastTry, ways } from "../lib/ways";
 import { BmcTab, HardwareTab, SoftwareTab } from "./device/FactTabs";
 import { HistoryTab } from "./device/HistoryTab";
 import { NetworkTab } from "./device/NetworkTab";
@@ -143,9 +144,10 @@ function DeviceView({ me }: { me: S["Me"] }) {
   if (!tabs.includes(tab) || (tab === "raw" && !operator)) return <Navigate to={`/devices/${id}`} replace />;
 
   const room = rooms.data?.items.find((r) => r.id === d.room_id);
-  // With neither a host address nor a BMC to reach, collection has nowhere to go: the server
-  // skips such a device, so the button is off and says why beside it.
-  const nowhere = !d.host_ip && !(d.bmc_address && d.bmc_protocol !== "none");
+  // With no way to reach it, collection has nowhere to go: the server skips such a device, so the
+  // button is off and says why beside it.
+  const nowhere = !ways.some((w) => hasWay(d, w));
+  const tried = ways.some((w) => lastTry(d.observed, w).at);
   const top = d.position_u != null && d.height_u > 1 ? d.position_u + d.height_u - 1 : null;
   // Alerts are quiet for it with its rack, its room or everything, too.
   const place = { device: d.id, rack: d.rack_id, room: d.room_id };
@@ -222,7 +224,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
                 {/* A device whose connection waits for an admin is refused by collection until one
                     confirms it, so the button is not offered, as in the panels under it. */}
                 {!d.reach_unconfirmed && (
-                  <button className={`btn ${!d.observed.last_ssh_at && !d.observed.last_bmc_at && !nowhere && d.collect_enabled ? "btn-primary" : ""}`} disabled={nowhere || collect.isPending || jobID !== null || collectOff} onClick={() => collect.mutate()}>
+                  <button className={`btn ${!tried && !nowhere && d.collect_enabled ? "btn-primary" : ""}`} disabled={nowhere || collect.isPending || jobID !== null || collectOff} onClick={() => collect.mutate()}>
                     <RefreshCw size={14} /> {jobID !== null ? t("detail.collecting") : t("detail.collect")}
                   </button>
                 )}

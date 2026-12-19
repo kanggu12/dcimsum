@@ -66,6 +66,12 @@ const spelled: Record<string, string> = {
   selinux: "SELinux",
   apparmor: "AppArmor",
   redfish: "Redfish",
+  snmp: "SNMP",
+  pdu: "PDU",
+  vlan: "VLAN",
+  vlans: "VLANs",
+  macs: "MACs",
+  poe: "PoE",
 };
 
 // humanize turns a key into words: "cpu.max_mhz" is "CPU max MHz". It is the fallback for a fact

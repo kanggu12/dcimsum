@@ -103,7 +103,7 @@ export function said(view: View, d: Device, sum: RackSum, t: (key: string, vars?
 // name, model, serial, address, role, kind or tags.
 export function finds(d: Device, text: string): boolean {
   const o = d.observed;
-  const all = [d.name, d.host_ip, d.bmc_address, o.model, d.recorded_model, o.serial, d.recorded_serial, o.hostname, d.recorded_hostname, d.asset_tag, d.role_name, d.kind, ...(d.tags ?? [])]
+  const all = [d.name, d.host_ip, d.bmc_address, d.snmp_address, o.model, d.recorded_model, o.serial, d.recorded_serial, o.hostname, d.recorded_hostname, d.asset_tag, d.role_name, d.kind, ...(d.tags ?? [])]
     .filter(Boolean)
     .join("\n")
     .toLowerCase();

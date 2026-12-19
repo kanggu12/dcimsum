@@ -1,5 +1,6 @@
 // Numbers and states written for people.
 import type { S } from "../api/client";
+import { lastTry, ways } from "./ways";
 
 // bytes writes a size in binary units: memory and disks are counted that way.
 export function bytes(n: number): string {
@@ -25,15 +26,11 @@ export function bits(bytesPerSec: number): string {
   return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, "")} ${units[i]}`;
 }
 
-// lastSeen is the newer of a device's two collections, and whether it failed.
+// lastSeen is the newest of a device's collections by any way, and whether it failed.
 export function lastSeen(d: S["Device"]): { at: string; failed: boolean; error: string } {
-  const o = d.observed;
-  const ssh = { at: o.last_ssh_at, failed: o.last_ssh === "failed", error: o.last_ssh_error };
-  const bmc = { at: o.last_bmc_at, failed: o.last_bmc === "failed", error: o.last_bmc_error };
-  // A failure of either is what matters most: it is what someone has to fix.
-  if (ssh.failed && ssh.at) return ssh;
-  if (bmc.failed && bmc.at) return bmc;
-  if (!ssh.at) return bmc;
-  if (!bmc.at) return ssh;
-  return ssh.at > bmc.at ? ssh : bmc;
+  const all = ways.map((w) => lastTry(d.observed, w)).map((x) => ({ at: x.at ?? "", failed: x.outcome === "failed", error: x.error })).filter((x) => x.at);
+  // A failure of any is what matters most: it is what someone has to fix.
+  const failed = all.find((x) => x.failed);
+  if (failed) return failed;
+  return all.reduce((a, b) => (b.at > a.at ? b : a), { at: "", failed: false, error: "" });
 }

@@ -26,7 +26,7 @@ type RulePreview struct {
 	Used    int64 `json:"used" doc:"Those of them that would get its credential."`
 	Own     int64 `json:"own" doc:"Those that have a credential chosen for themselves, which comes before every rule."`
 	// NoAddress is counted among Used: the credential is theirs and there is nowhere to send it.
-	NoAddress int64         `json:"no_address" doc:"Those that would get it and have no address to sign in at."`
+	NoAddress int64         `json:"no_address" doc:"Those that would get it and have no address to sign in at, or have SNMP turned off when it is for that."`
 	Beaten    []RuleAhead   `json:"beaten" nullable:"false" doc:"The rules that come before this one on some of its devices."`
 	Devices   []RuledDevice `json:"devices" nullable:"false" doc:"The first devices it matches, by name."`
 }
@@ -92,7 +92,7 @@ func (s *Store) PreviewRule(ctx context.Context, q querier, in RuleTry, limit in
 	beat := map[int64]int64{}
 	// Only what a rule looks at is read: whole devices took a second for 20,000 of them, at every
 	// letter typed into the form.
-	rows, err = q.QueryContext(ctx, `SELECT d.id, d.name, d.role_id, r.room_id, d.tags, d.host_ip, d.bmc_address, d.snmp_address
+	rows, err = q.QueryContext(ctx, `SELECT d.id, d.name, d.role_id, r.room_id, d.tags, d.host_ip, d.bmc_address, d.snmp_address, d.snmp_enabled
 		FROM devices d LEFT JOIN racks r ON r.id = d.rack_id`)
 	if err != nil {
 		return nil, err
@@ -100,7 +100,7 @@ func (s *Store) PreviewRule(ctx context.Context, q querier, in RuleTry, limit in
 	defer rows.Close()
 	for rows.Next() {
 		var d model.Device
-		if err := rows.Scan(&d.ID, &d.Name, &d.RoleID, &d.RoomID, &d.Tags, &d.HostIP, &d.BMCAddress, &d.SNMPAddress); err != nil {
+		if err := rows.Scan(&d.ID, &d.Name, &d.RoleID, &d.RoomID, &d.Tags, &d.HostIP, &d.BMCAddress, &d.SNMPAddress, &d.SNMPEnabled); err != nil {
 			return nil, err
 		}
 		if !RuleMatches(rule, &d) {
@@ -108,6 +108,10 @@ func (s *Store) PreviewRule(ctx context.Context, q querier, in RuleTry, limit in
 		}
 		out.Matched++
 		at := RuledDevice{ID: d.ID, Name: d.Name, Via: "this", Address: purposeAddress(in.Purpose, &d)}
+		// A device with SNMP turned off is never asked, whatever its addresses.
+		if in.Purpose == "snmp" && !d.SNMPEnabled {
+			at.Address = ""
+		}
 		if name, ok := own[d.ID]; ok {
 			at.Via, at.CredentialName = "device", name
 			out.Own++

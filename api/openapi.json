@@ -8191,7 +8191,7 @@
             "type": "integer"
           },
           "no_address": {
-            "description": "Those that would get it and have no address to sign in at.",
+            "description": "Those that would get it and have no address to sign in at, or have SNMP turned off when it is for that.",
             "format": "int64",
             "type": "integer"
           },

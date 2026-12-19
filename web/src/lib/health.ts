@@ -14,16 +14,21 @@ export const healths = ["critical", "warning", "ok", "unknown"] as const;
 
 // codes are the kinds of fault, in the server's order (health.Codes).
 export const codes = [
-  "ssh", "bmc", "power_off", "drive", "array", "psu", "gpu_lost", "gpu_ecc", "sensor", "bmc_health", "inlet", "gpu_temp", "filesystem", "memory", "link", "ib_port", "gpu_link",
+  "ssh", "bmc", "snmp", "power_off", "drive", "array", "psu", "gpu_lost", "gpu_ecc", "sensor", "bmc_health", "inlet", "gpu_temp", "filesystem", "memory", "link", "ib_port", "gpu_link",
   "service", "certificate", "clock",
 ] as const;
 
 // The tab of a device that shows what a fault is about.
 const tabs: Record<string, string> = {
-  ssh: "history", bmc: "history", power_off: "bmc", drive: "hardware", array: "hardware", psu: "bmc", gpu_lost: "hardware", gpu_ecc: "hardware", gpu_link: "hardware", sensor: "bmc",
+  ssh: "history", bmc: "history", snmp: "history", power_off: "bmc", drive: "hardware", array: "hardware", psu: "bmc", gpu_lost: "hardware", gpu_ecc: "hardware", gpu_link: "hardware", sensor: "bmc",
   bmc_health: "bmc", inlet: "trends", gpu_temp: "trends", filesystem: "trends", memory: "trends", link: "network", ib_port: "hardware", service: "software", certificate: "software", clock: "hardware",
 };
-export const tabOf = (code: string): string => tabs[code] ?? "overview";
+// A switch or a PDU has no BMC: what one would say of its fans and temperatures it says over SNMP,
+// and that stands with its hardware.
+export const tabOf = (code: string, d?: Pick<S["Device"], "snmp_enabled" | "bmc_address">): string => {
+  const tab = tabs[code] ?? "overview";
+  return tab === "bmc" && d?.snmp_enabled && !d.bmc_address ? "hardware" : tab;
+};
 
 // faultName is what kind of fault it is, in a few words.
 export function faultName(t: Translate, code: string): string {
@@ -41,7 +46,8 @@ export function faultDetail(t: Translate, locale: Locale, i: Fault): { subject: 
   let text = "";
   switch (i.code) {
     case "ssh":
-    case "bmc": {
+    case "bmc":
+    case "snmp": {
       const k = `collect.error.${i.detail}`;
       const v = t(k);
       text = v === k ? i.detail : v;

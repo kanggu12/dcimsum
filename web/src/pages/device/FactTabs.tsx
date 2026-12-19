@@ -1,11 +1,13 @@
 // The hardware, software and BMC tabs: facts by their group in the catalog, with the empty state of
 // collection when there are none yet.
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 import { ErrorNote } from "../../components/Bits";
 import { SkeletonSections, useArrive } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { driftByFact } from "../../lib/drift";
 import { hardwareGroups, toneOf, useCatalog, valueText, withUnit } from "../../lib/facts";
+import { hasWay, systemWay } from "../../lib/ways";
 import { FactSections, Toned } from "./Facts";
 import { CollectState, Outcome, Since, StaleNote, useDevice, useFacts, useRuns } from "./parts";
 
@@ -27,6 +29,7 @@ function useTabData() {
 const pci = ["pci.devices"];
 
 export function HardwareTab() {
+  const { device: d } = useDevice();
   const { facts, runs, catalog, error, retry, arrive } = useTabData();
   if (error) return <ErrorNote error={error} retry={retry} />;
   // Waiting: sections of lines where the groups of facts will be.
@@ -40,7 +43,7 @@ export function HardwareTab() {
         <CollectState source="any" runs={runs} />
       ) : (
         <>
-          <StaleNote source="ssh" runs={runs} />
+          <StaleNote source={systemWay(d)} runs={runs} />
           <FactSections groups={hardwareGroups} data={facts} catalog={catalog} drift={driftByFact(facts.drift, facts.facts)} last={pci} />
         </>
       )}
@@ -85,7 +88,18 @@ export function BmcTab() {
   if (!any) {
     return (
       <div className={`panel ${arrive}`}>
-        <CollectState source="bmc" runs={runs} />
+        {/* A switch or a PDU has no BMC, and says over SNMP of itself what one would: its parts
+            and sensors stand with its hardware. */}
+        {hasWay(d, "snmp") && !hasWay(d, "bmc") ? (
+          <p className="px-6 py-14 text-center text-ink-2">
+            {t("detail.bmc.snmp")}{" "}
+            <Link to={`/devices/${d.id}/hardware`} className="whitespace-nowrap text-ink underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
+              {t("detail.tab.hardware")}
+            </Link>
+          </p>
+        ) : (
+          <CollectState source="bmc" runs={runs} />
+        )}
       </div>
     );
   }
