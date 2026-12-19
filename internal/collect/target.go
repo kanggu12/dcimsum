@@ -3,8 +3,6 @@ package collect
 import (
 	"context"
 	"errors"
-	"net"
-	"strconv"
 	"strings"
 
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -162,12 +160,9 @@ func snmpAddress(d *model.Device) string {
 	return ""
 }
 
-// snmpPort is where agents listen.
-const snmpPort = 161
-
 // resolveSNMP works out how to read a device over SNMP, and the credential it uses.
 func (m *Manager) resolveSNMP(ctx context.Context, d *model.Device) (SNMPTarget, int64, error) {
-	t := SNMPTarget{DeviceID: d.ID, Name: d.Name, Kind: d.Kind, Port: snmpPort}
+	t := SNMPTarget{DeviceID: d.ID, Name: d.Name, Kind: d.Kind}
 	address := snmpAddress(d)
 	if !d.SNMPEnabled || address == "" {
 		return t, 0, Errorf(NotConfigured, "SNMP is not turned on for %s, or it has no address", d.Name)
@@ -177,15 +172,9 @@ func (m *Manager) resolveSNMP(ctx context.Context, d *model.Device) (SNMPTarget,
 	if own := d.SNMPAddress; d.AccessPathID != nil && (own == nil || strings.TrimSpace(*own) == "") {
 		return t, 0, Errorf(NoUDP, "%s is reached through jump hosts, and SSH does not pass on UDP, which SNMP needs", d.Name)
 	}
-	t.Address = address
-	if host, port, err := net.SplitHostPort(address); err == nil {
-		n, err := strconv.Atoi(port)
-		if err != nil || n < 1 || n > 65535 {
-			return t, 0, Errorf(NotConfigured, "the SNMP address of %s has a bad port", d.Name)
-		}
-		t.Address, t.Port = host, n
-	} else {
-		t.Address = strings.Trim(address, "[]")
+	var ok bool
+	if t.Address, t.Port, ok = store.SNMPEndpoint(address); !ok {
+		return t, 0, Errorf(NotConfigured, "the SNMP address of %s is not an address", d.Name)
 	}
 	creds, err := m.store.ResolveCredentials(ctx, m.store.Read(), d.ID)
 	if err != nil {

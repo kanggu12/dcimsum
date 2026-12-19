@@ -82,10 +82,11 @@ const deviceWords = (t: (k: string, v?: Record<string, string | number>) => stri
       return t("field.ip");
     case "ssh_port":
       return t("field.range", { min: 1, max: 65535 });
+    case "snmp_address":
+      return t("device.error.snmp_address");
     case "collect_interval_min":
       return t("device.error.interval");
     case "bmc_address":
-    case "snmp_address":
     case "recorded_manufacturer":
     case "recorded_model":
     case "recorded_serial":

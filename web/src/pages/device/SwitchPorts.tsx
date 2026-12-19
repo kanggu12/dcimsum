@@ -72,15 +72,15 @@ export function SwitchPorts({ facts }: { facts: S["DeviceFacts"] }) {
             <thead>
               <tr>
                 <th>{t("detail.net.port")}</th>
-                {has("alias") && <th>{t("factcol.alias")}</th>}
+                {has("alias") && <th className="max-sm:hidden">{t("factcol.alias")}</th>}
                 <th>{t("factcol.state")}</th>
                 <th className="num">{t("factcol.speed_mbps")}</th>
-                {(has("vlan") || has("tagged")) && <th>VLAN</th>}
-                {has("rx") && <th className="num">{t("now.in")}</th>}
-                {has("rx") && <th className="num">{t("now.out")}</th>}
-                {has("faulty") && <th className="num">{t("detail.net.states.faulty")}</th>}
-                {has("macs") && <th className="num">MAC</th>}
-                {has("poe") && <th>PoE</th>}
+                {(has("vlan") || has("tagged")) && <th className="max-sm:hidden">VLAN</th>}
+                {has("rx") && <th className="num max-sm:hidden">{t("now.in")}</th>}
+                {has("rx") && <th className="num max-sm:hidden">{t("now.out")}</th>}
+                {has("faulty") && <th className="num max-sm:hidden">{t("detail.net.states.faulty")}</th>}
+                {has("macs") && <th className="num max-sm:hidden">MAC</th>}
+                {has("poe") && <th className="max-sm:hidden">PoE</th>}
                 <th className="w-[1%]" />
               </tr>
             </thead>
@@ -89,22 +89,21 @@ export function SwitchPorts({ facts }: { facts: S["DeviceFacts"] }) {
                 <Fragment key={p.port}>
                   <tr>
                     <td className="mono">{p.port}</td>
-                    {has("alias") && <td className="max-w-[220px] truncate">{p.alias}</td>}
+                    {has("alias") && <td className="max-w-[220px] truncate max-sm:hidden">{p.alias}</td>}
                     <td>
                       <State p={p} level={fault.get(p.port)} />
                     </td>
                     <td className="num">{p.speed && p.state === "up" ? withUnit(locale, p.speed, "mbps") : <Dash />}</td>
                     {(has("vlan") || has("tagged")) && (
-                      <td>
-                        {p.vlan !== null && <span className="tabular-nums">{p.vlan}</span>}
-                        {p.tagged && <span className={`text-ink-2 tabular-nums ${p.vlan !== null ? "ml-2" : ""}`}>{t("detail.net.states.tagged", { vlans: p.tagged.replaceAll(",", ", ") })}</span>}
+                      <td className="max-sm:hidden">
+                        <Vlans p={p} />
                       </td>
                     )}
-                    {has("rx") && <td className="num tabular-nums">{p.rx === null ? <Dash /> : bits(p.rx)}</td>}
-                    {has("rx") && <td className="num tabular-nums">{p.tx === null ? <Dash /> : bits(p.tx)}</td>}
-                    {has("faulty") && <td className="num tabular-nums">{p.faulty === null ? <Dash /> : withUnit(locale, p.faulty, undefined)}</td>}
-                    {has("macs") && <td className="num tabular-nums">{p.macs ? withUnit(locale, p.macs, undefined) : <Dash />}</td>}
-                    {has("poe") && <td>{p.poe ? <span className={p.poe === "fault" ? "text-bad" : ""}>{t(`factval.${p.poe}`)}</span> : <Dash />}</td>}
+                    {has("rx") && <td className="num tabular-nums max-sm:hidden">{p.rx === null ? <Dash /> : bits(p.rx)}</td>}
+                    {has("rx") && <td className="num tabular-nums max-sm:hidden">{p.tx === null ? <Dash /> : bits(p.tx)}</td>}
+                    {has("faulty") && <td className="num tabular-nums max-sm:hidden">{p.faulty === null ? <Dash /> : withUnit(locale, p.faulty, undefined)}</td>}
+                    {has("macs") && <td className="num tabular-nums max-sm:hidden">{p.macs ? withUnit(locale, p.macs, undefined) : <Dash />}</td>}
+                    {has("poe") && <td className="max-sm:hidden">{p.poe ? <Poe p={p} /> : <Dash />}</td>}
                     <td className="text-right">
                       <button className="btn btn-quiet btn-sm" aria-expanded={open === p.port} onClick={() => setOpen(open === p.port ? "" : p.port)}>
                         {t(open === p.port ? "detail.history.hide" : "detail.history.show")}
@@ -154,10 +153,35 @@ function State({ p, level }: { p: PortNow; level?: string }) {
   );
 }
 
-// More is the rest of a port, under its row.
+// Vlans is the VLAN a port's own traffic is in, and those it carries with their tag.
+function Vlans({ p }: { p: PortNow }) {
+  const { t } = useT();
+  return (
+    <>
+      {p.vlan !== null && <span className="tabular-nums">{p.vlan}</span>}
+      {p.tagged && <span className={`text-ink-2 tabular-nums ${p.vlan !== null ? "ml-2" : ""}`}>{t("detail.net.states.tagged", { vlans: p.tagged.replaceAll(",", ", ") })}</span>}
+    </>
+  );
+}
+
+function Poe({ p }: { p: PortNow }) {
+  const { t } = useT();
+  return <span className={p.poe === "fault" ? "text-bad" : ""}>{t(`factval.${p.poe}`)}</span>;
+}
+
+// More is the rest of a port, under its row. On a phone that is most of it: the table keeps the
+// port in sight with its state and speed, and the columns a wider screen has are here.
 function More({ p }: { p: PortNow }) {
   const ctx = useT();
   const { t, locale } = ctx;
+  const narrow: [string, ReactNode][] = [
+    [t("factcol.alias"), p.alias],
+    ["VLAN", (p.vlan !== null || p.tagged) && <Vlans p={p} />],
+    [t("now.in"), p.rx !== null && bits(p.rx)],
+    [t("now.out"), p.tx !== null && bits(p.tx)],
+    [t("detail.net.states.faulty"), p.faulty !== null && withUnit(locale, p.faulty, undefined)],
+    ["PoE", p.poe && <Poe p={p} />],
+  ];
   const items: [string, ReactNode][] = [
     [t("factcol.last_change"), p.since && formatTime(ctx, p.since, "long")],
     [t("factcol.addresses"), p.addresses.length > 0 && <span className="mono">{p.addresses.join(", ")}</span>],
@@ -165,12 +189,13 @@ function More({ p }: { p: PortNow }) {
     [t("factcol.mtu"), p.mtu !== null && withUnit(locale, p.mtu, undefined)],
     [t("factcol.duplex"), p.duplex && t(`factval.${p.duplex}`)],
   ];
+  const under = narrow.filter(([, v]) => v).length;
   return (
     <dl className="flex flex-wrap gap-x-8 gap-y-1.5">
-      {items
+      {[...narrow, ...items]
         .filter(([, v]) => v)
-        .map(([k, v]) => (
-          <div key={k} className="flex items-baseline gap-2">
+        .map(([k, v], i) => (
+          <div key={k} className={`flex items-baseline gap-2 ${i < under ? "sm:hidden" : ""}`}>
             <dt className="text-ink-3">{k}</dt>
             <dd>{v}</dd>
           </div>

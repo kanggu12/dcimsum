@@ -47,6 +47,12 @@ Names resolve on the lab networks. All accounts are made up and only exist in th
 | `bmc-ipmi1` | mgmt | IPMI 2.0, UDP 623 | `labadmin` / `Lab-Ipmi-Pass1` | OpenIPMI ipmi_sim: Lab Systems LS-1U-2, serial LSX24000117, 8 sensors, 7 events |
 | `bmc-rf4` | mgmt | Redfish, HTTPS 443 | `labadmin` / `Lab-Redfish-Pass1` | The mockup of `bmc-rf1` with the serial LSX24000204, and takes orders |
 | `bmc-ipmi2` | mgmt | IPMI 2.0, UDP 623 | `labadmin` / `Lab-Ipmi-Pass1` | The simulator of `bmc-ipmi1`, and takes orders |
+| `sw1` | mgmt | SNMP, UDP 161 | below | A switch of 24 ports with PoE, serial LSX24000301, with two devices in its MAC table and one over LLDP |
+| `pdu1` | mgmt | SNMP, UDP 161 | below | An APC rack PDU of three phases, serial LSX24000302, with 8 outlets that are measured |
+
+`sw1` and `pdu1` answer version 2c with the community `lab-community`, and version 3 to the user
+`labreader`, signed with SHA-256 and `Lab-Snmp-Sign1` and encrypted with AES-128 and
+`Lab-Snmp-Encrypt1`. Turn SNMP on for a device and give it one of the names as its SNMP address.
 
 Each Redfish BMC has its own self-signed certificate, made when its image is built. The
 Redfish ones serve the public mockups of the DMTF (the Redfish standards body) at one fixed
@@ -69,7 +75,7 @@ mgmt network:
 
 ```sh
 scripts/lab.sh up
-NET=dcimsum-lab-mgmt scripts/throwaway.sh go test -tags lab -count=1 -p 1 -run TestLab ./internal/hw ./internal/api
+NET=dcimsum-lab-mgmt scripts/throwaway.sh go test -tags lab -count=1 -p 1 -run TestLab ./internal/hw ./internal/api ./internal/snmp
 scripts/lab.sh down
 ```
 

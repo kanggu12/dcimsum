@@ -317,7 +317,8 @@ function Collection() {
               <dt className="text-ink-3">{t("detail.credentials")}</dt>
               <dd className="grid grid-cols-[44px_minmax(0,1fr)] gap-y-0.5">
                 {shown
-                  .filter((w) => w !== "bmc" || (d.bmc_protocol !== "none" && (hasWay(d, "bmc") || !hasWay(d, "snmp"))))
+                  // A rule for every device gives one to a PDU as well, for ways it does not have.
+                  .filter((w) => hasWay(d, w) || (!hasWay(d, "snmp") && (w !== "bmc" || d.bmc_protocol !== "none")))
                   .map((w) => (
                     <Fragment key={w}>
                       <span className="text-ink-2">{w.toUpperCase()}</span>

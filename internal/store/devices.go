@@ -581,6 +581,11 @@ func checkDeviceRefs(ctx context.Context, tx *sql.Tx, in *model.DeviceInput) err
 	if in.PositionU != nil && in.RackID == nil {
 		return &FieldError{Code: "invalid", Field: "position_u", Detail: "a unit needs a rack"}
 	}
+	if a := in.SNMPAddress; a != nil && strings.TrimSpace(*a) != "" {
+		if _, _, ok := SNMPEndpoint(*a); !ok {
+			return &FieldError{Code: "invalid", Field: "snmp_address", Detail: "not an IP address or a name, with :port for another port than 161"}
+		}
+	}
 	// Checked here and not with the place, as a device in no rack keeps its bay too.
 	if in.Bay > in.Bays {
 		return &FieldError{Code: "invalid", Field: "bay", Detail: fmt.Sprintf("the units are split into %d bays; there is no bay %d", in.Bays, in.Bay)}

@@ -171,8 +171,8 @@ The server runs on Linux, macOS and Windows, on x64 and arm64, and as a containe
 Linux machines over SSH, any distribution with `/bin/sh`, from BMCs that speak Redfish or IPMI 2.0, and from switches
 and PDUs that speak SNMP version 2c or 3: the standard tables, and the own ones of APC and Raritan PDUs. The pages need
 a current Chrome, Edge, Firefox or Safari. To try collection without a data centre, [the lab](lab/README.md) starts
-pretend equipment in Docker beside a server: a jump host and BMCs that serve the DMTF's Redfish mockups and an IPMI
-simulator.
+pretend equipment in Docker beside a server: a jump host, BMCs that serve the DMTF's Redfish mockups, an IPMI simulator,
+a switch and a PDU.
 
 ## Documentation
 

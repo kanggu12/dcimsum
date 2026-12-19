@@ -134,7 +134,7 @@ func TestSNMPNotReached(t *testing.T) {
 		{"no-secret", NotConfigured, "no secret", empty, nil},
 		{"wrong-kind", NotConfigured, "not snmp_v2c or snmp_v3", ssh, nil},
 		{"behind-a-jump-host", NoUDP, "does not pass on UDP", v2, func(d *model.DeviceInput) { d.AccessPathID = &jump }},
-		{"bad-port", NotConfigured, "bad port", v2, func(d *model.DeviceInput) { d.SNMPAddress = ptr("192.0.2.10:99999") }},
+		{"bad-port", NotConfigured, "is not an address", v2, nil},
 	} {
 		id := e.device(c.name, func(d *model.DeviceInput) {
 			onSNMP(d)
@@ -144,6 +144,10 @@ func TestSNMPNotReached(t *testing.T) {
 			}
 		})
 		e.give(id, "snmp", c.cred)
+		if c.name == "bad-port" {
+			// No form or file can save one, so it is written behind the store's back.
+			e.sql("UPDATE devices SET snmp_address = '192.0.2.10:99999' WHERE id = ?", id)
+		}
 		e.collect([]int64{id}, "snmp")
 		if r := e.runs(id); len(r) != 1 || r[0].Source != "snmp" || *r[0].Outcome != OutcomeFailed || r[0].ErrorClass != c.class || !strings.Contains(r[0].ErrorDetail, c.says) {
 			t.Errorf("%s: %+v", c.name, r)

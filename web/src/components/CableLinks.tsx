@@ -182,7 +182,7 @@ function LinksSheet({ device, onClose }: { device?: number; onClose: () => void 
                     </td>
                     <td>
                       <End end={l.b} />
-                      {l.by === "mac" && <span className="block text-xs text-ink-3 sm:hidden">{t("links.by_mac")}</span>}
+                      {l.by === "mac" && <span className="block pb-1.5 text-xs text-ink-3 sm:hidden">{t("links.by_mac")}</span>}
                     </td>
                     {/* Only what sets a link apart: one that gives a cable on record its other end,
                         and one that LLDP does not see. */}

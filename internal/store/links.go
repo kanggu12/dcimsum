@@ -201,7 +201,7 @@ type DevicePort struct {
 	Seen []SeenPeer      `json:"seen" nullable:"false" doc:"What LLDP says is at the port, from either side, or where it says nothing, what a switch's MAC table does."`
 	// State compares the two: matches, differs, unrecorded (LLDP sees a neighbor, and no cable or
 	// only its near end is on record), learned (the same, by a MAC table alone) or unseen (a
-	// cable, and no LLDP to hold against it).
+	// cable, and nothing to hold against it). A MAC table can match a cable, and never differs.
 	State string `json:"state" enum:"matches,differs,unrecorded,learned,unseen"`
 }
 
@@ -436,6 +436,12 @@ func (p *DevicePort) compare(f *peerFinder, own []drift.Neighbor, by []portAt) s
 		return "unrecorded"
 	}
 	if len(own)+len(by) == 0 {
+		// The cable's own two ends, as the switch has them: there is nothing left to look at.
+		if slices.ContainsFunc(p.Seen, func(x SeenPeer) bool {
+			return x.By == "mac" && x.DeviceID == p.Peer.DeviceID && drift.PortKey(x.Port) == drift.PortKey(p.Peer.Port)
+		}) {
+			return "matches"
+		}
 		return "unseen"
 	}
 	c := drift.Cable{PeerNames: f.all[p.Peer.DeviceID], PeerID: p.Peer.DeviceID, PeerPort: p.Peer.Port}

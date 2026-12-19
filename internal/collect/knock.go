@@ -14,6 +14,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // How a connection came out. They are finer than the classes of a failed run, because what a
@@ -104,12 +105,11 @@ func (m *Manager) Knock(ctx context.Context, id int64) ([]ConnCheck, error) {
 		}
 	}
 	if hasWay(d, SourceSNMP) && m.snmp != nil {
-		w := Way{Source: SourceSNMP, Network: "udp", Host: snmpAddress(d), Port: snmpPort}
-		if host, port, err := net.SplitHostPort(w.Host); err == nil {
-			if n, err := strconv.Atoi(port); err == nil {
-				w.Host, w.Port = host, n
-			}
+		host, port, ok := store.SNMPEndpoint(snmpAddress(d))
+		if !ok {
+			return nil, Errorf(NotConfigured, "the SNMP address of %s is not an address", d.Name)
 		}
+		w := Way{Source: SourceSNMP, Network: "udp", Host: host, Port: port}
 		var path *int64
 		if d.SNMPAddress == nil || strings.TrimSpace(*d.SNMPAddress) == "" {
 			path = d.AccessPathID
@@ -368,8 +368,8 @@ func (m *Manager) knockStandin(d *model.Device) []ConnCheck {
 	if d.BMCProtocol != "none" {
 		add("redfish", d.BMCAddress, 443, "")
 	}
-	if at := snmpAddress(d); hasWay(d, SourceSNMP) {
-		add(SourceSNMP, &at, snmpPort, "")
+	if host, port, ok := store.SNMPEndpoint(snmpAddress(d)); ok && hasWay(d, SourceSNMP) {
+		add(SourceSNMP, &host, port, "")
 	}
 	return out
 }

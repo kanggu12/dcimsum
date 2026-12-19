@@ -217,6 +217,37 @@ func TestLearnedPorts(t *testing.T) {
 	}
 }
 
+// TestCableByItsAddress records the cable a MAC table told of: from then on the table says that it
+// is right, on both of its ends.
+func TestCableByItsAddress(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	leaf, web := add(t, s, "leaf", "switch", nil), add(t, s, "web", "server", nil)
+	host(t, s, web, nic("eno1", "", "", mac("w1")))
+	learns(t, s, leaf, "Eth1=w1", nil)
+	links, err := s.CableLinks(ctx, s.Read(), 0)
+	if err != nil || len(links) != 1 {
+		t.Fatalf("links %v, %v", links, err)
+	}
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := s.CreateCable(ctx, tx, &model.CableInput{Kind: "copper", Status: "connected", A: links[0].A, B: &links[0].B})
+		return err
+	})
+	for _, id := range []int64{leaf, web} {
+		d, err := s.GetDevice(ctx, s.Read(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, err := s.DevicePorts(ctx, s.Read(), d, "")
+		if err != nil || len(list) != 1 || list[0].State != "matches" {
+			t.Errorf("ports of %s: %+v, %v", d.Name, list, err)
+		}
+	}
+	if links, _ = s.CableLinks(ctx, s.Read(), 0); len(links) != 0 {
+		t.Errorf("still proposed: %v", links)
+	}
+}
+
 // TestSSHBeforeSNMP is a switch read both ways: its operating system is believed while it answers,
 // and SNMP takes over when it no longer does.
 func TestSSHBeforeSNMP(t *testing.T) {
