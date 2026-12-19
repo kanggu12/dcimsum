@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -63,6 +64,15 @@ func (s *Server) loadExample(ctx context.Context) error {
 	if err := json.Unmarshal(s.cfg.Example, &d); err != nil {
 		return fmt.Errorf("the example data: %w", err)
 	}
+	if s.cfg.Machines != nil {
+		// Off in the file, as someone who imports it elsewhere has no machines to collect from.
+		on := true
+		for i := range d.Devices {
+			if v := &d.Devices[i]; v.HostIP != "" && v.Kind != "pdu" {
+				v.CollectEnabled = &on
+			}
+		}
+	}
 	// The example's devices are dcimsum's own, with addresses an admin did not type: said so
 	// to the store, which then needs no admin to confirm them.
 	ctx = store.AsSystem(ctx, "example")
@@ -89,6 +99,22 @@ func (s *Server) loadExample(ctx context.Context) error {
 		return fmt.Errorf("the example data was refused: %d problems, the first %+v", len(res.Problems), res.Problems[0])
 	}
 	return nil
+}
+
+// startMachines has the example's machines say how they are and how they were over the last weeks.
+// Setup is done by then: without it the pages fill as the schedule reads the machines, so a
+// failure here is told in the log and stops nobody.
+func (s *Server) startMachines(ctx context.Context) {
+	if s.cfg.Machines == nil {
+		return
+	}
+	devices, _, err := s.store.ListDevices(ctx, s.store.Read(), store.DeviceFilter{})
+	if err == nil {
+		err = s.cfg.Machines.Load(ctx, s.store, devices, time.Now())
+	}
+	if err != nil {
+		s.log.Error("starting the example's machines", "error", err)
+	}
 }
 
 func (s *Server) registerSetup(api huma.API) {
@@ -241,6 +267,9 @@ func (s *Server) registerSetup(api huma.API) {
 			})
 			if err != nil {
 				return nil, err
+			}
+			if in.Body.Start == "example" {
+				s.startMachines(ctx)
 			}
 			return &struct{ Body SetupState }{Body: SetupState{Step: "done", ExampleAvailable: len(s.cfg.Example) > 0}}, nil
 		})

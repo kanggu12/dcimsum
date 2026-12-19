@@ -97,3 +97,10 @@ func (s *Store) ListDeviceCredentials(ctx context.Context, q querier) ([]DeviceC
 	}
 	return out, closeRows(rows)
 }
+
+// MadeByExample tells whether a device is one the example created.
+func (s *Store) MadeByExample(ctx context.Context, deviceID int64) bool {
+	var yes bool
+	err := s.Read().QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM example_items WHERE entity = 'device' AND id = ?)", deviceID).Scan(&yes)
+	return err == nil && yes
+}

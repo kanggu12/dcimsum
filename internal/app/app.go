@@ -24,6 +24,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/auth"
 	"github.com/kanggu12/dcimsum/internal/config"
 	"github.com/kanggu12/dcimsum/internal/events"
+	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/settings"
@@ -131,13 +132,18 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	if err != nil {
 		return err
 	}
+	// The machines of the example answer out of this program, not over the network.
+	world, err := example.New(examples.Example, st.MadeByExample)
+	if err != nil {
+		return err
+	}
 	apiCfg := api.Config{
 		Version: version.String(), PublicURL: c.PublicURL, TrustedProxies: c.TrustedProxies, SetupCode: code,
 		SetupCodeUsed: func() { os.Remove(filepath.Join(c.Data, setupCodeFile)) },
-		Example:       examples.Example,
+		Example:       examples.Example, Machines: world,
 	}
 	deps := api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log}
-	collector, stopCollect := startCollection(ctx, c, st, v, jm, ev, sc, log)
+	collector, stopCollect := startCollection(ctx, c, st, v, jm, ev, sc, world, log)
 	if collector != nil {
 		deps.Collector = collector
 	}

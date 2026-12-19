@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"iter"
 	"sort"
 	"strings"
 
@@ -75,6 +76,61 @@ func (s *Store) AddSamples(ctx context.Context, tx *sql.Tx, deviceID int64, sour
 	if _, err = tx.ExecContext(ctx, `INSERT INTO sample_hours (device_id, source, hour, data) VALUES (?, ?, ?, ?)
 		ON CONFLICT (device_id, source, hour) DO UPDATE SET data = excluded.data`, deviceID, source, hour, metrics.PackSpans(spans)); err != nil {
 		return err
+	}
+	return nil
+}
+
+// FillSamples keeps the readings of a time before now, as the example does for the weeks it makes
+// up: those from since on one by one as well, and all of them in their hours. Nothing else may have
+// kept readings of the device at those times.
+func (s *Store) FillSamples(ctx context.Context, tx *sql.Tx, deviceID int64, source string, since model.Millis, readings iter.Seq2[model.Millis, []metrics.Reading]) error {
+	one, err := tx.PrepareContext(ctx, "INSERT OR IGNORE INTO samples (device_id, source, at, data) VALUES (?, ?, ?, ?)")
+	if err != nil {
+		return err
+	}
+	defer one.Close()
+	// The device's own series, so that each is looked up once.
+	ids := map[metrics.Series]uint64{}
+	hours := map[int64]metrics.Spans{}
+	for at, list := range readings {
+		vals := make(metrics.Values, len(list))
+		for _, r := range list {
+			id, ok := ids[r.Series]
+			if !ok {
+				got, err := s.seriesIDs(ctx, tx, []metrics.Reading{r})
+				if err != nil {
+					return err
+				}
+				id = got[r.Series]
+				ids[r.Series] = id
+			}
+			vals[id] = float32(r.Value)
+		}
+		if len(vals) == 0 {
+			continue
+		}
+		hour := int64(at) / hourMS
+		if hours[hour] == nil {
+			hours[hour] = make(metrics.Spans, len(vals))
+		}
+		for id, v := range vals {
+			hours[hour][id] = hours[hour][id].Add(v)
+		}
+		if at >= since {
+			if _, err := one.ExecContext(ctx, deviceID, source, at, metrics.Pack(vals)); err != nil {
+				return err
+			}
+		}
+	}
+	hourly, err := tx.PrepareContext(ctx, "INSERT OR IGNORE INTO sample_hours (device_id, source, hour, data) VALUES (?, ?, ?, ?)")
+	if err != nil {
+		return err
+	}
+	defer hourly.Close()
+	for hour, spans := range hours {
+		if _, err := hourly.ExecContext(ctx, deviceID, source, hour, metrics.PackSpans(spans)); err != nil {
+			return err
+		}
 	}
 	return nil
 }

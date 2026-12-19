@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 )
@@ -192,4 +193,12 @@ type SSHCollector interface {
 // result, so that the run is recorded under it.
 type BMCReader interface {
 	Read(ctx context.Context, t BMCTarget, scope Scope) (source string, r *Result, err error)
+}
+
+// Standin answers in the place of devices that do not exist: the machines of the example
+// installation, whose addresses lead nowhere. A device it covers is never reached for, and no
+// credential is opened for it.
+type Standin interface {
+	Covers(ctx context.Context, d *model.Device) bool
+	Read(d *model.Device, source string, scope Scope, at time.Time) (*Result, error)
 }

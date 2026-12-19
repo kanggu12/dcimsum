@@ -101,6 +101,8 @@ type Manager struct {
 	keys    *HostKeyStore
 	pins    *TLSPinStore
 	log     *slog.Logger
+	// standin answers for the example's machines; nil where there are none.
+	standin Standin
 
 	sshLimit *limiter
 	bmcLimit *limiter
@@ -163,6 +165,9 @@ func (m *Manager) SetLog(l *slog.Logger) {
 		m.log = l
 	}
 }
+
+// SetStandin has s answer for the devices it covers. Call it before Start.
+func (m *Manager) SetStandin(s Standin) { m.standin = s }
 
 // Start starts the schedule. Stop ends it and waits for the runs it started.
 func (m *Manager) Start(ctx context.Context) {
@@ -482,10 +487,35 @@ func (m *Manager) collectOne(ctx context.Context, id int64, source string, scope
 	if onlyIfSet && !hasWay(d, source) {
 		return OutcomeSkipped
 	}
+	if m.standin != nil && m.standin.Covers(ctx, d) {
+		return m.runStandin(ctx, d, source, scope, jobID)
+	}
 	if source == SourceSSH {
 		return m.runSSH(ctx, d, scope, jobID, manual)
 	}
 	return m.runBMC(ctx, d, scope, jobID, manual)
+}
+
+// runStandin keeps what a machine of the example says, as a run like any other.
+func (m *Manager) runStandin(ctx context.Context, d *model.Device, source string, scope Scope, jobID *int64) string {
+	start := time.Now()
+	runID, err := m.startRun(ctx, d.ID, RunSource(source), scope, jobID)
+	if err != nil {
+		m.log.Error("opening a run", "device", d.ID, "error", err)
+		return OutcomeFailed
+	}
+	res, rerr := m.standin.Read(d, source, scope, start)
+	outcome, obs := Judge(res, rerr, source, scope == Status)
+	return m.finish(ctx, runID, d.ID, RunSource(source), obs, outcome, rerr, start, nil)
+}
+
+// RunSource is the name a run of a source is kept under, for a BMC that was not asked which
+// protocol it speaks.
+func RunSource(source string) string {
+	if source == SourceSSH {
+		return SourceSSH
+	}
+	return "redfish"
 }
 
 // hasWay tells whether a device has what a source needs to start: a host address for SSH, a
@@ -551,10 +581,10 @@ func (m *Manager) countAuth(device int64, err error, signedIn bool, cred int64, 
 	}
 }
 
-// judge turns what a run returned into its outcome and what to store. A run that returned
+// Judge turns what a run returned into its outcome and what to store. A run that returned
 // facts and an error (a timeout halfway) is partial: its facts are stored, and those it did not
 // get to are kept as they were.
-func judge(res *Result, err error, source string, keepOthers bool) (string, *store.Observation) {
+func Judge(res *Result, err error, source string, keepOthers bool) (string, *store.Observation) {
 	if res == nil {
 		return OutcomeFailed, nil
 	}
@@ -687,7 +717,7 @@ func (m *Manager) runSSH(ctx context.Context, d *model.Device, scope Scope, jobI
 	})
 	cancel()
 	m.rates(d.ID, res)
-	outcome, obs := judge(res, cerr, SourceSSH, scope == Status)
+	outcome, obs := Judge(res, cerr, SourceSSH, scope == Status)
 	signedIn := res != nil
 	var used []int64
 	if signedIn {
@@ -778,7 +808,7 @@ func (m *Manager) runBMC(ctx context.Context, d *model.Device, scope Scope, jobI
 			return OutcomeFailed
 		}
 	}
-	outcome, obs := judge(res, err, SourceBMC, scope == Status)
+	outcome, obs := Judge(res, err, SourceBMC, scope == Status)
 	signedIn := res != nil
 	var used []int64
 	if signedIn {

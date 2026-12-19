@@ -30,6 +30,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/auth"
 	"github.com/kanggu12/dcimsum/internal/events"
+	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -59,6 +60,9 @@ type Config struct {
 	// Example is the example installation as a dcimsum file, offered at the end of the first
 	// run; empty when there is none.
 	Example []byte
+	// Machines answer in the place of the example's devices, which do not exist; nil leaves them
+	// as records that nothing was ever read from.
+	Machines *example.World
 }
 
 // Deps are the parts the API works with.
