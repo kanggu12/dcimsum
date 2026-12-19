@@ -277,3 +277,253 @@ func addressesCmd(args []string, stdout, stderr io.Writer) error {
 	l.counted(len(rows), "address", "addresses")
 	return nil
 }
+
+// findDevice is the id of the device of a name, in any case as the server tells names apart.
+func findDevice(c *apiClient, name string) (int64, error) {
+	name = strings.TrimSpace(name)
+	list, err := c.listDevices(url.Values{"q": {name}})
+	if err != nil {
+		return 0, err
+	}
+	for _, d := range list {
+		if strings.EqualFold(d.Name, name) {
+			return d.ID, nil
+		}
+	}
+	return 0, fmt.Errorf("there is no device %q", name)
+}
+
+// cableEnd is a port of a device as the API writes it.
+type cableEnd struct {
+	DeviceID   int64  `json:"device_id"`
+	DeviceName string `json:"device_name"`
+	Port       string `json:"port"`
+}
+
+func (e *cableEnd) String() string {
+	if e == nil {
+		return ""
+	}
+	return e.DeviceName + " " + e.Port
+}
+
+// cablesCmd lists the cables on record.
+func cablesCmd(args []string, stdout, stderr io.Writer) error {
+	l := newLook("cables", stdout, stderr)
+	dev := l.String("device", "", "only the cables of this device")
+	open := l.Bool("open", false, "only cables whose other end is not on record")
+	text, err := parseFlags(l.FlagSet, args)
+	if err != nil {
+		return err
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	q := url.Values{}
+	if len(text) > 0 {
+		q.Set("q", strings.Join(text, " "))
+	}
+	if *open {
+		q.Set("open", "true")
+	}
+	if *dev != "" {
+		id, err := findDevice(c, *dev)
+		if err != nil {
+			return err
+		}
+		q.Set("device_id", strconv.FormatInt(id, 10))
+	}
+	items, err := listAll(c, "/cables", q)
+	if err != nil {
+		return err
+	}
+	if *l.asJSON {
+		return l.json(items)
+	}
+	list, err := readAs[struct {
+		A      cableEnd  `json:"a"`
+		B      *cableEnd `json:"b"`
+		Kind   string    `json:"kind"`
+		Status string    `json:"status"`
+		Length *float64  `json:"length_m"`
+		Label  string    `json:"label"`
+	}](items)
+	if err != nil {
+		return err
+	}
+	rows := make([][]string, 0, len(list))
+	for _, x := range list {
+		length := ""
+		if x.Length != nil {
+			length = strconv.FormatFloat(*x.Length, 'f', -1, 64) + " m"
+		}
+		rows = append(rows, []string{x.A.String(), x.B.String(), x.Kind, length, x.Label, x.Status})
+	}
+	if err := l.table([]string{"A END", "B END", "KIND", "LENGTH", "LABEL", "STATUS"}, rows); err != nil {
+		return err
+	}
+	l.counted(len(rows), "cable", "cables")
+	return nil
+}
+
+// portsCmd lists a device's ports with the cable on record beside what LLDP sees at each, from the
+// device and from the ones plugged into it.
+func portsCmd(args []string, stdout, stderr io.Writer) error {
+	l := newLook("ports", stdout, stderr)
+	words, err := parseFlags(l.FlagSet, args)
+	if err != nil {
+		return err
+	}
+	if len(words) == 0 || len(words) > 2 {
+		return errors.New("give the device: dcimsum ports NAME [PORT]")
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	id, err := findDevice(c, words[0])
+	if err != nil {
+		return err
+	}
+	q := url.Values{}
+	if len(words) == 2 {
+		q.Set("port", words[1])
+	}
+	var p page
+	if _, err := c.do(http.MethodGet, "/devices/"+strconv.FormatInt(id, 10)+"/ports?"+q.Encode(), nil, &p); err != nil {
+		return err
+	}
+	if *l.asJSON {
+		return l.json(p.Items)
+	}
+	type peer struct {
+		DeviceName string `json:"device_name"`
+		SystemName string `json:"system_name"`
+		Port       string `json:"port"`
+		Stale      bool   `json:"stale"`
+	}
+	list, err := readAs[struct {
+		Port  string          `json:"port"`
+		Cable json.RawMessage `json:"cable"`
+		Peer  *cableEnd       `json:"peer"`
+		Seen  []peer          `json:"seen"`
+		State string          `json:"state"`
+	}](p.Items)
+	if err != nil {
+		return err
+	}
+	rows := make([][]string, 0, len(list))
+	for _, x := range list {
+		cable := x.Peer.String()
+		if x.Cable != nil && x.Peer == nil {
+			cable = "other end not on record"
+		}
+		var sees []string
+		for _, s := range x.Seen {
+			name := s.DeviceName
+			if name == "" {
+				name = s.SystemName
+			}
+			said := strings.TrimSpace(name + " " + s.Port)
+			if s.Stale {
+				said += " (before the last collection failed)"
+			}
+			sees = append(sees, said)
+		}
+		state := x.State
+		// A cable that nothing can be held against needs no word.
+		if state == "unseen" {
+			state = ""
+		}
+		rows = append(rows, []string{x.Port, cable, strings.Join(sees, ", "), state})
+	}
+	if err := l.table([]string{"PORT", "CABLE ON RECORD", "LLDP SEES", "STATE"}, rows); err != nil {
+		return err
+	}
+	l.counted(len(rows), "port", "ports")
+	return nil
+}
+
+// linksCmd lists the links LLDP sees that no cable on record stands for, and with --record records
+// a cable for each of them.
+func linksCmd(args []string, stdout, stderr io.Writer) error {
+	l := newLook("links", stdout, stderr)
+	record := l.Bool("record", false, "record a cable for each link listed")
+	kind := l.String("kind", "copper", "with --record: copper, fiber, dac, aoc, infiniband, power or other")
+	dev := l.String("device", "", "only the links of this device")
+	text, err := parseFlags(l.FlagSet, args)
+	if err != nil {
+		return err
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	q := url.Values{}
+	if len(text) > 0 {
+		q.Set("q", strings.Join(text, " "))
+	}
+	if *dev != "" {
+		id, err := findDevice(c, *dev)
+		if err != nil {
+			return err
+		}
+		q.Set("device_id", strconv.FormatInt(id, 10))
+	}
+	items, err := listAll(c, "/cables/links", q)
+	if err != nil {
+		return err
+	}
+	type link struct {
+		A       cableEnd `json:"a"`
+		B       cableEnd `json:"b"`
+		CableID int64    `json:"cable_id"`
+		Both    bool     `json:"both"`
+	}
+	list, err := readAs[link](items)
+	if err != nil {
+		return err
+	}
+	if *record {
+		// As many at once as one request takes; each request is recorded whole or not at all.
+		created, completed := 0, 0
+		for rest := list; len(rest) > 0; {
+			n := min(len(rest), 1000)
+			pairs := make([]map[string]any, n)
+			for i, x := range rest[:n] {
+				pairs[i] = map[string]any{"a": map[string]any{"device_id": x.A.DeviceID, "port": x.A.Port}, "b": map[string]any{"device_id": x.B.DeviceID, "port": x.B.Port}}
+			}
+			var done struct{ Created, Completed int }
+			if _, err := c.do(http.MethodPost, "/cables/connect", map[string]any{"kind": *kind, "links": pairs}, &done); err != nil {
+				return fmt.Errorf("%d cables recorded before this: %w", created+completed, err)
+			}
+			created, completed, rest = created+done.Created, completed+done.Completed, rest[n:]
+		}
+		fmt.Fprintf(stdout, "Recorded %d cables", created)
+		if completed > 0 {
+			fmt.Fprintf(stdout, " and the other end of %d more", completed)
+		}
+		fmt.Fprintln(stdout, ".")
+		return nil
+	}
+	if *l.asJSON {
+		return l.json(items)
+	}
+	rows := make([][]string, 0, len(list))
+	for _, x := range list {
+		note := ""
+		if x.Both {
+			note = "seen from both ends"
+		}
+		if x.CableID != 0 {
+			note = strings.TrimPrefix(note+", a cable with one end on record", ", ")
+		}
+		rows = append(rows, []string{x.A.String(), x.B.String(), note})
+	}
+	if err := l.table([]string{"A END", "B END", "NOTES"}, rows); err != nil {
+		return err
+	}
+	l.counted(len(rows), "link", "links")
+	return nil
+}

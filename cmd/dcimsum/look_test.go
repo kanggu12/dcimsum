@@ -70,3 +70,34 @@ func TestNetworkCommands(t *testing.T) {
 	wantError(t, []string{"addresses", "203.0.113.0/24"}, "no network")
 	wantError(t, []string{"addresses"}, "give the network")
 }
+
+func TestCableCommands(t *testing.T) {
+	signedIn(t)
+	want(t, []string{"cables"}, "A END", "B END", "cn001 eth0")
+	list := jsonItems(t, "cables", "--device", "leaf-a01")
+	if len(list) == 0 {
+		t.Fatal("leaf-a01 has no cable")
+	}
+	for _, c := range list {
+		a, b := c["a"].(map[string]any), c["b"].(map[string]any)
+		if a["device_name"] != "leaf-a01" && b["device_name"] != "leaf-a01" {
+			t.Errorf("a cable of leaf-a01 is at neither end: %v", c)
+		}
+	}
+	// Every port a cable of it is in has its row, with the other end.
+	if ports := jsonItems(t, "ports", "LEAF-A01"); len(ports) != len(list) {
+		t.Errorf("%d ports, %d cables", len(ports), len(list))
+	}
+	out := want(t, []string{"ports", "leaf-a01"}, "CABLE ON RECORD", "LLDP SEES")
+	port := strings.Fields(strings.Split(out, "\n")[1])[0]
+	if one := jsonItems(t, "ports", "leaf-a01", port); len(one) != 1 || one[0]["port"] != port {
+		t.Errorf("port %s: %v", port, one)
+	}
+	wantError(t, []string{"ports", "no-such-device"}, "no device")
+	wantError(t, []string{"ports"}, "give the device")
+	// Nothing has been collected here, so LLDP has seen no link.
+	if l := jsonItems(t, "links"); len(l) != 0 {
+		t.Errorf("links: %v", l)
+	}
+	want(t, []string{"links", "--record"}, "Recorded 0 cables.")
+}

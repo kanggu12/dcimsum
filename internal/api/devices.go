@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -384,19 +383,11 @@ func (s *Server) registerReach(api huma.API) {
 
 // deviceNames names devices in an audit summary: how many, and the first few by name.
 func deviceNames(devs []model.Device) string {
-	const shown = 5
-	names := make([]string, 0, shown)
+	names := make([]string, len(devs))
 	for i, d := range devs {
-		if i == shown {
-			break
-		}
-		names = append(names, d.Name)
+		names[i] = d.Name
 	}
-	out := itoa(len(devs)) + " devices: " + strings.Join(names, ", ")
-	if len(devs) > shown {
-		out += " and " + itoa(len(devs)-shown) + " more"
-	}
-	return out
+	return fewNames(names, "devices")
 }
 
 // nonNil makes a nil list an empty one, so that the API sends [] and never null.

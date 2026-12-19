@@ -6,6 +6,7 @@ import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { api, call, ifMatch, type S } from "../api/client";
 import { useT } from "../i18n";
+import type { CableStart } from "../lib/ports";
 import { DevicePicker } from "./DevicePicker";
 import { EditSheet, FormSection, useSave } from "./EditSheet";
 import { Combo, Field } from "./Fields";
@@ -32,7 +33,7 @@ export function CableStatus({ status }: { status: string }) {
 // refetchCables has everything that shows cables ask again: the lists, a device's ports, and the
 // differences and links, which the server works out again when a cable changes.
 export function refetchCables(qc: QueryClient) {
-  for (const key of ["cables", "device", "drift"]) qc.invalidateQueries({ queryKey: [key] });
+  for (const key of ["cables", "device", "drift", "links"]) qc.invalidateQueries({ queryKey: [key] });
 }
 
 // cableEnd is an end in words, or nothing for one that is not on record.
@@ -66,8 +67,8 @@ const shapeOf = (c: S["Cable"]): In => ({
 });
 
 // CableForm adds a cable or changes one. A new one starts with the ends in from, when the person came
-// from a port that LLDP sees something at.
-export function CableForm({ cable, from, onClose }: { cable?: S["Cable"]; from?: Ends; onClose: () => void }) {
+// from a port that LLDP sees something at; sees is what it sees (lib/ports.ts), said over the ends.
+export function CableForm({ cable, from, sees, onClose }: { cable?: S["Cable"]; from?: Ends; sees?: CableStart["sees"]; onClose: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
@@ -107,6 +108,10 @@ export function CableForm({ cable, from, onClose }: { cable?: S["Cable"]; from?:
   const fe = state.fe;
   // The A end whole, and the B end whole or not there at all.
   const ready = f.a.device_id > 0 && f.a.port.trim() !== "" && f.b.device_id > 0 === (f.b.port.trim() !== "");
+
+  // What LLDP sees can be taken over while the form says something else.
+  const told = sees?.end;
+  const same = !!told && f[sees.side].device_id === told.device_id && f[sees.side].port.trim().toLowerCase() === told.port.toLowerCase();
 
   const end = (side: "a" | "b") => (
     <>
@@ -159,6 +164,27 @@ export function CableForm({ cable, from, onClose }: { cable?: S["Cable"]; from?:
         )
       }
     >
+      {sees && (
+        <div className="mb-5 flex items-center gap-3 border border-line bg-panel-2 px-3 py-2">
+          <span className="min-w-0 flex-1 text-ink-2">
+            {t("cables.sees")} <span className="mono break-words text-ink">{sees.text}</span>
+            {/* A neighbor that is no device on record has nothing to fill in. */}
+            {!told && <span className="block text-ink-3">{t("cables.sees.unknown")}</span>}
+          </span>
+          {told && !same && (
+            <button
+              type="button"
+              className="btn btn-sm flex-none"
+              onClick={() => {
+                setEnd(sees.side, { device_id: told.device_id, port: told.port });
+                setNames((n) => ({ ...n, [sees.side]: told.device_name ?? "" }));
+              }}
+            >
+              {t("cables.sees.use")}
+            </button>
+          )}
+        </div>
+      )}
       <FormSection title={t("cables.section.ends")}>
         {end("a")}
         {end("b")}

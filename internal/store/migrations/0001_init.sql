@@ -485,6 +485,11 @@ CREATE TABLE observed_neighbors (
   source       TEXT    NOT NULL
 ) STRICT;
 CREATE INDEX observed_neighbors_device ON observed_neighbors (device_id);
+-- Who sees this device: by the short name a neighbor gives itself, its chassis and its address. A
+-- switch's ports are worked out from what the devices plugged into it saw.
+CREATE INDEX observed_neighbors_name ON observed_neighbors (lower(substr(system_name, 1, instr(system_name || '.', '.') - 1)));
+CREATE INDEX observed_neighbors_chassis ON observed_neighbors (lower(chassis_id));
+CREATE INDEX observed_neighbors_mgmt ON observed_neighbors (mgmt_address);
 
 -- The last raw output of each way of collecting, gzip'ed: a better parser can read it again
 -- without going back to the device. A BMC's status read every few minutes keeps its own (scope

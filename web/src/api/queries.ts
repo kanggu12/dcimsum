@@ -90,13 +90,13 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<void> {
 // here is one a page asks with (a test reads the pages for them): a key no query has makes the
 // event refresh nothing.
 export const affects: Record<string, string[]> = {
-  device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "overview"],
+  device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview"],
   rack: ["racks", "rack", "rooms", "devices", "overview"],
   room: ["rooms", "room", "racks", "overview"],
   room_object: ["room-objects"],
   site: ["sites", "rooms", "prefixes"],
   role: ["roles", "devices"],
-  cable: ["cables", "device", "drift"],
+  cable: ["cables", "device", "drift", "links"],
   prefix: ["prefixes", "addresses"],
   reservation: ["reservations", "addresses", "prefixes"],
   credential: ["credentials", "device-credentials", "access-paths"],

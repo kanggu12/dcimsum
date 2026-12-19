@@ -8,6 +8,7 @@ import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Pager } from "../components/Bits";
 import { CableForm, CableStatus, cableKinds, type CableKind } from "../components/CableForm";
+import { LinksButton } from "../components/CableLinks";
 import { DevicePicker } from "../components/DevicePicker";
 import { Combo, useDebounced } from "../components/Fields";
 import { can } from "../components/Header";
@@ -106,9 +107,12 @@ export default function Cables({ me }: { me: S["Me"] }) {
           // One primary button on a screen: with no cable yet, the empty list's own is the one.
           operator &&
           !(list.data && items.length === 0 && !filtered) && (
-            <button className="btn btn-primary" onClick={() => setEditing("new")}>
-              <Plus size={15} /> {t("cables.add")}
-            </button>
+            <>
+              <LinksButton />
+              <button className="btn btn-primary" onClick={() => setEditing("new")}>
+                <Plus size={15} /> {t("cables.add")}
+              </button>
+            </>
           )
         }
       />
@@ -189,9 +193,12 @@ export default function Cables({ me }: { me: S["Me"] }) {
                 title={filtered ? t("cables.none_match") : t("cables.none")}
                 action={
                   !filtered && operator ? (
-                    <button className="btn btn-primary" onClick={() => setEditing("new")}>
-                      <Plus size={15} /> {t("cables.add")}
-                    </button>
+                    <div className="flex flex-wrap justify-center gap-3">
+                      <LinksButton />
+                      <button className="btn btn-primary" onClick={() => setEditing("new")}>
+                        <Plus size={15} /> {t("cables.add")}
+                      </button>
+                    </div>
                   ) : undefined
                 }
               />

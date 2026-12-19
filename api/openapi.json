@@ -624,6 +624,30 @@
         ],
         "type": "object"
       },
+      "CableLink": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/CableEnd"
+          },
+          "b": {
+            "$ref": "#/components/schemas/CableEnd"
+          },
+          "both": {
+            "type": "boolean"
+          },
+          "cable_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "both"
+        ],
+        "type": "object"
+      },
       "CatalogColumn": {
         "additionalProperties": false,
         "properties": {
@@ -780,6 +804,72 @@
           }
         },
         "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ConnectInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "default": "copper",
+            "description": "The kind of the new cables.",
+            "enum": [
+              "copper",
+              "fiber",
+              "dac",
+              "aoc",
+              "infiniband",
+              "power",
+              "other"
+            ],
+            "type": "string"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/PortPair"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          },
+          "status": {
+            "default": "connected",
+            "enum": [
+              "planned",
+              "connected",
+              "decommissioning"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "links"
+        ],
+        "type": "object"
+      },
+      "ConnectOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "completed": {
+            "description": "Cables that were there with one end and got their other end.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Cable"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "created",
+          "completed",
           "items"
         ],
         "type": "object"
@@ -1506,6 +1596,42 @@
         "required": [
           "name",
           "kind"
+        ],
+        "type": "object"
+      },
+      "DevicePort": {
+        "additionalProperties": false,
+        "properties": {
+          "cable": {
+            "$ref": "#/components/schemas/Cable"
+          },
+          "peer": {
+            "$ref": "#/components/schemas/CableEnd"
+          },
+          "port": {
+            "type": "string"
+          },
+          "seen": {
+            "description": "What LLDP says is at the port, from either side.",
+            "items": {
+              "$ref": "#/components/schemas/SeenPeer"
+            },
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "matches",
+              "differs",
+              "unrecorded",
+              "unseen"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "port",
+          "seen",
+          "state"
         ],
         "type": "object"
       },
@@ -3725,6 +3851,26 @@
         ],
         "type": "object"
       },
+      "PageCableLink": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CableLink"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PageCredential": {
         "additionalProperties": false,
         "properties": {
@@ -3771,6 +3917,26 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/Device"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageDevicePort": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DevicePort"
             },
             "type": "array"
           },
@@ -4149,6 +4315,22 @@
           "name",
           "failures",
           "last_at"
+        ],
+        "type": "object"
+      },
+      "PortPair": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/CableEnd"
+          },
+          "b": {
+            "$ref": "#/components/schemas/CableEnd"
+          }
+        },
+        "required": [
+          "a",
+          "b"
         ],
         "type": "object"
       },
@@ -5121,6 +5303,52 @@
           "error_detail",
           "sudo_used",
           "duration_ms"
+        ],
+        "type": "object"
+      },
+      "SeenPeer": {
+        "additionalProperties": false,
+        "properties": {
+          "by": {
+            "enum": [
+              "own",
+              "peer",
+              "both"
+            ],
+            "type": "string"
+          },
+          "chassis_id": {
+            "type": "string"
+          },
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "mgmt_address": {
+            "type": "string"
+          },
+          "port": {
+            "type": "string"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "system_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "device_name",
+          "system_name",
+          "port",
+          "chassis_id",
+          "mgmt_address",
+          "by",
+          "stale"
         ],
         "type": "object"
       },
@@ -6634,6 +6862,143 @@
           }
         ],
         "summary": "Create a cable",
+        "tags": [
+          "Network"
+        ]
+      }
+    },
+    "/cables/connect": {
+      "post": {
+        "description": "Needs the operator role. All are recorded or none. A cable plugged into one of the two ports with its other end not on record gets that end; a port with another whole cable is taken.",
+        "operationId": "connectPorts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Record a cable between each of many pairs of ports",
+        "tags": [
+          "Network"
+        ]
+      }
+    },
+    "/cables/links": {
+      "get": {
+        "description": "Needs the viewer role. Each link is there once, also when both its ends see it. A link with cable_id is that cable, whose other end is not on record. A port LLDP sees two neighbors at is left out, and so is one that has a cable to somewhere else: that is drift.",
+        "operationId": "listCableLinks",
+        "parameters": [
+          {
+            "description": "Only the links of this device.",
+            "explode": false,
+            "in": "query",
+            "name": "device_id",
+            "schema": {
+              "description": "Only the links of this device.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only links with this in a device's or a port's name.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Only links with this in a device's or a port's name.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 1000,
+              "format": "int64",
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageCableLink"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The links LLDP sees that no cable on record stands for",
         "tags": [
           "Network"
         ]
@@ -8323,6 +8688,69 @@
         "summary": "What collection saw on a device",
         "tags": [
           "Devices"
+        ]
+      }
+    },
+    "/devices/{id}/ports": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listDevicePorts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only this port, in any spelling of its name (Eth1/1 is Ethernet1/1).",
+            "explode": false,
+            "in": "query",
+            "name": "port",
+            "schema": {
+              "description": "Only this port, in any spelling of its name (Eth1/1 is Ethernet1/1).",
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDevicePort"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The ports of a device with the cable on record and what LLDP sees at each",
+        "tags": [
+          "Network"
         ]
       }
     },

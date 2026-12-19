@@ -1,66 +1,47 @@
-// The network tab: each port with the cable on record beside what LLDP sees there, then the
-// interfaces collection read, by the catalog.
+// The network tab: each port with the cable on record beside what LLDP sees there, from this
+// device and from the ones plugged into it, so that a switch nobody collects from has its ports
+// too; then the interfaces collection read, by the catalog. A cable is recorded and put right
+// from its port.
 import { useQuery } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
+import { CableForm } from "../../components/CableForm";
+import { LinksButton } from "../../components/CableLinks";
 import { SkeletonSections, useArrive } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { useCatalog } from "../../lib/facts";
+import { cableStart, type CableStart } from "../../lib/ports";
 import { FactSections } from "./Facts";
 import { CollectState, Section, StaleNote, useDevice, useFacts, useRuns } from "./parts";
-import { inOrder } from "../../lib/text";
 
 // LLDP neighbors are shown in the table of ports, against the cables; the same list again as a
 // table of its own would only repeat it.
 const shownWithPorts = new Set(["lldp.neighbors"]);
 
-type Port = {
-  port: string;
-  cable?: S["Cable"];
-  peer?: S["CableEnd"];
-  neighbor?: S["ObservedNeighbor"];
-  drift?: S["DriftItem"];
-};
-
-// ports joins the recorded cables and the neighbors LLDP saw on the local port's name.
-export function ports(deviceID: number, cables: S["Cable"][], neighbors: S["ObservedNeighbor"][], drift: S["DriftItem"][]): Port[] {
-  const by = new Map<string, Port>();
-  const at = (name: string) => {
-    // Port names are compared as the drift check compares them: without case.
-    const k = name.toLowerCase();
-    let p = by.get(k);
-    if (!p) by.set(k, (p = { port: name }));
-    return p;
-  };
-  for (const c of cables) {
-    // A cable between two ports of this device is at both of them.
-    if (c.a.device_id === deviceID) Object.assign(at(c.a.port), { cable: c, peer: c.b });
-    if (c.b?.device_id === deviceID) Object.assign(at(c.b.port), { cable: c, peer: c.a });
-  }
-  for (const n of neighbors) at(n.local_port).neighbor = n;
-  for (const x of drift) if (x.kind === "cable" || x.kind === "neighbor") at(x.field).drift = x;
-  return [...by.values()].sort((a, b) => inOrder(a.port, b.port));
-}
-
 export function NetworkTab() {
   const { t } = useT();
-  const { device: d } = useDevice();
+  const { device: d, operator } = useDevice();
+  const [form, setForm] = useState<CableStart | null>(null);
   const facts = useFacts(d.id);
   const runs = useRuns(d.id);
   const catalog = useCatalog();
-  const cables = useQuery({
-    queryKey: ["cables", { device_id: d.id }],
-    queryFn: () => call(api.GET("/cables", { params: { query: { device_id: d.id, limit: 1000 } } })),
+  const ports = useQuery({
+    queryKey: ["device", d.id, "ports"],
+    queryFn: () => call(api.GET("/devices/{id}/ports", { params: { path: { id: d.id } } })),
   });
-  const error = facts.data && catalog.data && cables.data ? null : facts.error || catalog.error || cables.error;
+  const error = facts.data && catalog.data && ports.data ? null : facts.error || catalog.error || ports.error;
   // The tab fades in where its skeleton stood, when it had to wait.
-  const arrive = useArrive(!!(facts.data && catalog.data && cables.data));
-  if (error) return <ErrorNote error={error} retry={() => (facts.refetch(), catalog.refetch(), cables.refetch())} />;
+  const arrive = useArrive(!!(facts.data && catalog.data && ports.data));
+  if (error) return <ErrorNote error={error} retry={() => (facts.refetch(), catalog.refetch(), ports.refetch())} />;
   // Waiting: the ports and the interfaces as sections of lines.
-  if (!facts.data || !catalog.data || !cables.data) return <SkeletonSections n={2} />;
+  if (!facts.data || !catalog.data || !ports.data) return <SkeletonSections n={2} />;
 
-  const list = ports(d.id, cables.data.items, facts.data.neighbors, facts.data.drift);
+  const list = ports.data.items;
+  // A cable between two ports of this device is at two of them and still one.
+  const cables = new Set(list.flatMap((p) => (p.cable ? [p.cable.id] : []))).size;
   const address = facts.data.drift.find((x) => x.kind === "address");
   const keys = new Set(catalog.data.filter((c) => c.group === "network" && !shownWithPorts.has(c.key)).map((c) => c.key));
   const anyFacts = facts.data.facts.some((f) => keys.has(f.key)) || facts.data.missing.some((m) => keys.has(m.key));
@@ -76,7 +57,24 @@ export function NetworkTab() {
           </span>
         </div>
       )}
-      <Section title={t("detail.net.ports")} extra={list.length > 0 ? t("detail.net.cables", { n: cables.data.items.length }) : undefined}>
+      <Section
+        title={t("detail.net.ports")}
+        extra={
+          (list.length > 0 || operator) && (
+            <>
+              {list.length > 0 && t("detail.net.cables", { n: cables })}
+              {operator && (
+                <div className="mt-3 flex flex-wrap gap-2.5 text-ink lg:flex-col lg:items-start">
+                  <button className="btn btn-sm" onClick={() => setForm({ from: { a: { device_id: d.id, device_name: d.name, port: "" } } })}>
+                    <Plus size={13} /> {t("cables.add")}
+                  </button>
+                  <LinksButton device={d.id} small />
+                </div>
+              )}
+            </>
+          )
+        }
+      >
         {list.length === 0 ? (
           <p className="text-ink-2">{t("detail.net.none")}</p>
         ) : (
@@ -87,12 +85,13 @@ export function NetworkTab() {
                   <th>{t("detail.net.port")}</th>
                   <th>{t("detail.net.cable")}</th>
                   <th>{t("detail.net.lldp")}</th>
-                  <th />
+                  <th className="hidden sm:table-cell" />
+                  {operator && <th className="hidden w-[1%] sm:table-cell" />}
                 </tr>
               </thead>
               <tbody>
                 {list.map((p) => (
-                  <PortRow key={p.port} p={p} />
+                  <PortRow key={p.port} p={p} onCable={operator ? () => setForm(cableStart(d, p)) : undefined} />
                 ))}
               </tbody>
             </table>
@@ -106,25 +105,38 @@ export function NetworkTab() {
           <CollectState source="ssh" runs={runs.data?.items} compact />
         </Section>
       )}
+      {form && <CableForm {...form} onClose={() => setForm(null)} />}
     </div>
   );
 }
 
-function PortRow({ p }: { p: Port }) {
+function PortRow({ p, onCable }: { p: S["DevicePort"]; onCable?: () => void }) {
   const { t } = useT();
   const c = p.cable;
-  const n = p.neighbor;
-  const differs = p.drift?.kind === "cable";
-  const unrecorded = p.drift?.kind === "neighbor";
-  const matches = !p.drift && c && n;
+  const differs = p.state === "differs";
+  const state = differs ? (
+    <span className="tag tag-warn">{t("detail.differs")}</span>
+  ) : p.state === "unrecorded" ? (
+    <span className="tag tag-warn">{t("detail.net.unrecorded")}</span>
+  ) : p.state === "matches" ? (
+    <span className="inline-flex items-center gap-1.5 text-ink-2">
+      <span className="dot dot-ok" />
+      {t("detail.net.matches")}
+    </span>
+  ) : null;
+  const button = onCable && (
+    <button className={`btn btn-sm btn-quiet ${p.state === "matches" || p.state === "unseen" ? "" : "text-[var(--accent)]"}`} onClick={onCable}>
+      {t(c ? "detail.net.edit_cable" : "detail.net.record_cable")}
+    </button>
+  );
   const cableMeta = c && [c.label, t(`detail.cable.kind.${c.kind}`), c.length_m ? `${c.length_m} m` : ""].filter(Boolean).join(", ");
   return (
-    <tr className={p.drift ? "bg-[color-mix(in_oklab,var(--warn-dot),transparent_91%)]" : ""}>
+    <tr className={differs || p.state === "unrecorded" ? "bg-[color-mix(in_oklab,var(--warn-dot),transparent_91%)]" : ""}>
       <td className="mono align-top !h-auto py-2">{p.port}</td>
       <td className="align-top !h-auto py-2">
         {c ? (
           <span className="flex flex-col">
-            <span className="flex items-center gap-1.5">
+            <span className="flex items-center gap-x-1.5 max-sm:flex-wrap">
               {p.peer ? (
                 <>
                   <Link to={`/devices/${p.peer.device_id}`} className="font-medium hover:underline">
@@ -144,36 +156,47 @@ function PortRow({ p }: { p: Port }) {
         )}
       </td>
       <td className="align-top !h-auto py-2">
-        {n ? (
-          <span className="flex flex-col">
-            <span className="flex items-center gap-1.5">
-              {n.system_name ? (
-                <Link to={`/devices?q=${encodeURIComponent(n.system_name)}`} className={`hover:underline ${differs ? "text-warn" : ""}`}>
-                  {n.system_name}
-                </Link>
-              ) : (
-                <span className="mono text-ink-2">{n.chassis_id}</span>
-              )}
-              <span className={`mono ${differs ? "text-warn" : "text-ink-2"}`}>{n.port_id || n.port_descr}</span>
-            </span>
-            {n.mgmt_address && <span className="mono text-xs text-ink-3">{n.mgmt_address}</span>}
+        {p.seen.length > 0 ? (
+          <span className="flex flex-col gap-1">
+            {p.seen.map((n, i) => (
+              <Seen key={i} n={n} differs={differs} />
+            ))}
           </span>
         ) : (
           <span className="text-ink-3">-</span>
         )}
+        {/* On a phone there is no room for two more columns: the button goes under what is seen,
+            and the row's tint says the state. */}
+        {button && <span className="-ml-2.5 block sm:hidden">{button}</span>}
       </td>
-      <td className="align-top !h-auto py-2">
-        {differs ? (
-          <span className="tag tag-warn">{t("detail.differs")}</span>
-        ) : unrecorded ? (
-          <span className="tag tag-warn">{t("detail.net.unrecorded")}</span>
-        ) : matches ? (
-          <span className="inline-flex items-center gap-1.5 text-ink-2">
-            <span className="dot dot-ok" />
-            {t("detail.net.matches")}
-          </span>
-        ) : null}
-      </td>
+      <td className="align-top !h-auto hidden py-2 sm:table-cell">{state}</td>
+      {/* As high as the words of the row's first line. */}
+      {button && <td className="align-top !h-auto hidden py-1 text-right sm:table-cell">{button}</td>}
     </tr>
+  );
+}
+
+// Seen is one neighbor LLDP sees at the port: the device it is, linked when it is on record, with
+// its port, and where that comes from when it is not this device's own last collection.
+function Seen({ n, differs }: { n: S["SeenPeer"]; differs: boolean }) {
+  const { t } = useT();
+  const name = n.device_name || n.system_name;
+  const notes = [n.mgmt_address, n.by === "peer" && t("detail.net.by_peer"), n.stale && t("detail.net.stale")].filter(Boolean) as string[];
+  return (
+    <span className={`flex flex-col ${n.stale ? "opacity-70" : ""}`}>
+      <span className="flex items-center gap-x-1.5 max-sm:flex-wrap">
+        {n.device_id ? (
+          <Link to={`/devices/${n.device_id}`} className={`hover:underline ${differs ? "text-warn" : ""}`}>
+            {name}
+          </Link>
+        ) : name ? (
+          <span className={differs ? "text-warn" : ""}>{name}</span>
+        ) : (
+          <span className="mono text-ink-2">{n.chassis_id}</span>
+        )}
+        <span className={`mono ${differs ? "text-warn" : "text-ink-2"}`}>{n.port}</span>
+      </span>
+      {notes.length > 0 && <span className="text-xs text-ink-3">{notes.join(", ")}</span>}
+    </span>
   );
 }

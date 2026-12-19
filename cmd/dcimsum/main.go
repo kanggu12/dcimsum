@@ -51,6 +51,13 @@ Talking to a server, from any machine that reaches it:
   dcimsum logout                        revoke the token and forget it
   dcimsum devices [TEXT] [--status S] [--json]
                                         list devices, all of them or those that match TEXT
+  dcimsum cables [TEXT] [--device NAME] [--open] [--json]
+                                        list cables; --open those with one end on record
+  dcimsum ports NAME [PORT] [--json]    a device's ports: the cable on record beside what LLDP
+                                        sees, also for a switch nothing is collected from
+  dcimsum links [TEXT] [--device NAME] [--record [--kind K]] [--json]
+                                        the links LLDP sees that have no cable on record; --record
+                                        records a cable for each
   dcimsum networks [--json]             list the networks with how full each is
   dcimsum addresses NETWORK [TEXT] [--conflicts] [--free] [--json]
                                         who has the addresses of a network; --free prints the
@@ -95,6 +102,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = logout(args[1:], stdout, stderr)
 	case "devices":
 		err = devicesCmd(args[1:], stdout, stderr)
+	case "cables":
+		err = cablesCmd(args[1:], stdout, stderr)
+	case "ports":
+		err = portsCmd(args[1:], stdout, stderr)
+	case "links":
+		err = linksCmd(args[1:], stdout, stderr)
 	case "networks":
 		err = networksCmd(args[1:], stdout, stderr)
 	case "addresses":
