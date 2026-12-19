@@ -4,7 +4,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Plus, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Pager } from "../components/Bits";
 import { CableForm, CableStatus, cableKinds, type CableKind } from "../components/CableForm";
@@ -17,10 +17,16 @@ import { ListBox } from "../components/ListBox";
 import { useT } from "../i18n";
 import { nearestName } from "../lib/colour";
 import { pastEnd } from "../lib/route";
+import { CableMap } from "./cables/CableMap";
+import { CableTabs } from "./cables/Tabs";
 
 const PAGE = 50;
 
 export default function Cables({ me }: { me: S["Me"] }) {
+  return useParams().view === "map" ? <CableMap me={me} /> : <CableList me={me} />;
+}
+
+function CableList({ me }: { me: S["Me"] }) {
   const { t } = useT();
   const [params, setParams] = useSearchParams();
   const [text, setText] = useState(params.get("q") ?? "");
@@ -118,6 +124,7 @@ export default function Cables({ me }: { me: S["Me"] }) {
         }
       />
 
+      <CableTabs />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-[300px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />

@@ -185,6 +185,8 @@ export function entityHref(entity: string, id: number | null | undefined): strin
       return `/jobs/${id}`;
     case "scan":
       return "/devices/find";
+    case "alert_channel":
+      return "/alerts";
   }
   return undefined;
 }

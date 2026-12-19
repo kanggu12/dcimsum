@@ -37,6 +37,9 @@ type Config struct {
 	LogFormat, LogLevel string
 	// NoCollect turns collection off, for a read-only copy of a database.
 	NoCollect bool
+	// AlertsToThisHost lets alerts go to addresses of the host itself, such as a mail relay
+	// beside the server.
+	AlertsToThisHost bool
 }
 
 // envPrefix starts every environment variable dcimsum reads.
@@ -126,7 +129,8 @@ func Parse(args []string, env []string, out io.Writer) (*Config, error) {
 	fs.StringVar(&c.TLSKey, "tls-key", "", "key file of the certificate")
 	fs.StringVar(&c.LogFormat, "log-format", "text", "log as text or json")
 	fs.StringVar(&c.LogLevel, "log-level", "info", "debug, info, warn or error")
-	fs.BoolVar(&c.NoCollect, "no-collect", false, "do not collect from devices")
+	fs.BoolVar(&c.NoCollect, "no-collect", false, "do not collect from devices, and send no alerts but tests")
+	fs.BoolVar(&c.AlertsToThisHost, "alerts-to-this-host", false, "let alerts go to this host's own addresses (127.0.0.1), as for a mail relay on it")
 	// Environment variables first, so that a flag given on the command line wins over them.
 	known := map[string]bool{"SECRET_KEY": true}
 	fs.VisitAll(func(f *flag.Flag) { known[envName(f.Name)] = true })

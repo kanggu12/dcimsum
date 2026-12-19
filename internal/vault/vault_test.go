@@ -131,3 +131,34 @@ func TestEmptyKeyFileIsMadeAnew(t *testing.T) {
 		t.Fatalf("left in the folder: %v", left)
 	}
 }
+
+// What is sealed for an alert channel opens for that channel alone: not for another, and not for
+// the credential with the same number.
+func TestChannelSecretRoundTrip(t *testing.T) {
+	v, err := Load(filepath.Join(t.TempDir(), "secret.key"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ChannelSecret{Address: "https://hooks.example/services/T0/B0/x", Secret: "s"}
+	sealed, err := v.SealChannel(3, want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := v.OpenChannel(3, sealed); err != nil || got != want {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err := v.OpenChannel(4, sealed); err == nil {
+		t.Error("opened for another channel")
+	}
+	if _, err := v.Open(3, sealed); err == nil {
+		t.Error("opened as a credential's")
+	}
+	if cred, err := v.SealSecret(3, Secret{Secret: "x"}); err != nil {
+		t.Fatal(err)
+	} else if _, err := v.OpenChannel(3, cred); err == nil {
+		t.Error("a credential's opened as a channel's")
+	}
+	if got, err := v.OpenChannel(3, nil); err != nil || got != (ChannelSecret{}) {
+		t.Errorf("none at all: %+v %v", got, err)
+	}
+}

@@ -134,13 +134,14 @@ export default {
 
     "detail.rows": "{n} rows",
     "detail.rows_one": "1 row",
-    "detail.no_rows": "Empty.",
+    "detail.no_rows": "None.",
     "detail.rows.all": "Show all {n}",
     "detail.rows.fewer": "Show fewer",
 
     "detail.net.ports": "Ports",
     "detail.net.cables": "{n} cables on record",
     "detail.net.cables_one": "1 cable on record",
+    "detail.net.map": "See them drawn",
     "detail.net.none": "No cables on record, and LLDP saw no neighbors.",
     "detail.net.port": "Port",
     "detail.net.cable": "Cable on record",
@@ -353,12 +354,13 @@ export default {
     "detail.drift.since": "다르기 시작한 때: {since}",
 
     "detail.rows": "{n}개",
-    "detail.no_rows": "비어 있습니다.",
+    "detail.no_rows": "없습니다.",
     "detail.rows.all": "{n}줄 모두 보기",
     "detail.rows.fewer": "줄여 보기",
 
     "detail.net.ports": "포트",
     "detail.net.cables": "기록된 케이블 {n}개",
+    "detail.net.map": "연결도로 보기",
     "detail.net.none": "기록된 케이블이 없고 LLDP가 본 이웃도 없습니다.",
     "detail.net.port": "포트",
     "detail.net.cable": "기록된 케이블",
@@ -385,7 +387,7 @@ export default {
 
     "detail.history.changes": "수집에서 바뀐 것",
     "detail.history.no_changes": "아직 바뀐 것이 없습니다.",
-    "detail.history.when": "때",
+    "detail.history.when": "시각",
     "detail.history.what": "항목",
     "detail.history.was": "전",
     "detail.history.now": "지금",

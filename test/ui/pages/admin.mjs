@@ -160,6 +160,26 @@ function drift() {
   const cables = items.filter((x) => x.kind === "cable");
   return { items: cables, total: 1, all: { items: items.length, devices: 1, kinds: { identity: 0, hostname: 0, address: 0, cable: 1, neighbor: 1 } } };
 }
+// hall is the cabling of a room of 8 racks of 16 servers, each rack with its switch under two
+// spines: more devices than the seeded rooms hold, so that its racks start closed.
+function hall() {
+  const devices = [];
+  const cables = [];
+  const add = (name, kind, rack, u) => devices.push({ id: devices.length + 1, name, kind, status: "active", room_name: "Hall A", rack_name: rack, rack_id: rack ? Number(rack.slice(1)) : null, position_u: u }) && devices.length;
+  const cable = (kind, a, ap, b, bp, more = {}) => cables.push({ id: cables.length + 1, kind, status: "connected", a: { device_id: a, port: ap }, b: { device_id: b, port: bp }, ...more });
+  const spines = ["spine1", "spine2"].map((n, i) => add(n, "switch", "A01", 40 - i));
+  for (let r = 1; r <= 8; r++) {
+    const rack = `A0${r}`;
+    const leaf = add(`leaf-a0${r}`, "switch", rack, 42);
+    for (const [i, s] of spines.entries()) cable("fiber", s, `Ethernet${r}`, leaf, `Ethernet${49 + i}`);
+    for (let i = 1; i <= 16; i++) {
+      const cn = add(`cn${String((r - 1) * 16 + i).padStart(3, "0")}`, "server", rack, i * 2);
+      const at = r === 3 && i === 5 ? { differs: "leaf-a03 Ethernet6" } : r === 8 ? { status: "planned" } : {};
+      cable("dac", leaf, `Ethernet${i}`, cn, "eth0", at);
+    }
+  }
+  return { devices, cables };
+}
 const json = (body) => (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
 
 // The session's CSRF token, for the few changes made behind the page's back.
@@ -190,6 +210,28 @@ export async function run({ page, base, width, ko, shot }) {
     await shot("cables-fiber");
   }
   await page.unroute(/\/api\/v1\/drift(\?.*)?$/);
+
+  // The diagram: the seeded room with every device drawn, one of its switches picked; then a hall
+  // whose racks are closed, with one opened.
+  const map = /\/api\/v1\/cables\/map(\?.*)?$/;
+  const box = (name) => page.locator("main button[aria-pressed]", { hasText: name }).first();
+  await page.mouse.move(0, 0);
+  await page.goto(base + "/cables/map");
+  await box("sw-a1-tor").waitFor();
+  await shot("cables-map");
+  await box("sw-a1-tor").click();
+  await page.getByRole("region", { name: L("Cables", "케이블") }).waitFor();
+  await page.mouse.move(0, 0);
+  await shot("cables-map-picked");
+  await page.route(map, json(hall()));
+  await page.goto(base + "/cables/map");
+  await box("leaf-a03").waitFor();
+  await shot("cables-map-hall");
+  await page.getByRole("button", { name: L("Open rack A03", "랙 A03 펼치기") }).click();
+  await box("leaf-a03").click();
+  await page.mouse.move(0, 0);
+  await shot("cables-map-hall-open");
+  await page.unroute(map);
 
   // Addresses: the networks, one network's addresses with a conflict, and a reservation.
   await page.goto(base + "/ip");

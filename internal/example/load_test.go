@@ -52,7 +52,7 @@ func TestLoad(t *testing.T) {
 		found[i.DeviceName] += i.Code + " "
 	}
 	// Each machine that is meant to have a fault has the one it is meant to have.
-	for name, code := range map[string]string{fullDisk: "filesystem", deadService: "service", hung: "ssh", deadPSU: "psu", dyingDisk: "drive", lateClock: "clock", warmInlet: "inlet", lostGPU: "gpu_lost", hotGPU: "gpu_temp", narrowGPU: "gpu_link", rebuilding: "array"} {
+	for name, code := range map[string]string{fullDisk: "filesystem", deadService: "service", hung: "ssh", deadPSU: "psu", dyingDisk: "drive", lateClock: "clock", warmInlet: "inlet", lostGPU: "gpu_lost", hotGPU: "gpu_temp", narrowGPU: "gpu_link", rebuilding: "array", oldCert: "certificate"} {
 		if !strings.Contains(found[name], code) {
 			t.Errorf("%s has %q, not %s", name, found[name], code)
 		}

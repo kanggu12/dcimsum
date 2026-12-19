@@ -132,6 +132,7 @@ export function Plan3D({
   onHover,
   onOpen,
   onMenu,
+  onNotes,
 }: {
   room: S["Room"];
   items: Item[];
@@ -156,6 +157,8 @@ export function Plan3D({
   onOpen: (key: string) => void;
   // onMenu is a press of the right button that moved nothing, at a point of the window.
   onMenu: (x: number, y: number, key: string | null) => void;
+  // onNotes says whether any rack's number is over the view, once it has come to rest.
+  onNotes: (shown: boolean) => void;
 }) {
   const { t } = useT();
   const frame = useRef<HTMLDivElement>(null);
@@ -623,6 +626,11 @@ export function Plan3D({
     // which another person may change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [still, solids, items, posOf, looks, selected, top, bottom, t, room.width_mm, room.depth_mm]);
+
+  const noted = tags.some((g) => !!g.note);
+  useEffect(() => {
+    if (still) onNotes(noted);
+  }, [still, noted, onNotes]);
 
   // at is what is drawn at a point of the page.
   const at = (e: { clientX: number; clientY: number }): string | null => {

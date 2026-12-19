@@ -200,11 +200,11 @@ function word(v: string, t: Translate): string {
   return w === k ? v : w;
 }
 
-// isData tells whether a value is an identifier to set in the monospaced face: numbers,
-// addresses, serials, versions, MACs. Names with spaces ("PowerEdge R760") stay in the text face.
+// isData tells whether a value is an identifier to set in the monospaced face: addresses,
+// serials, versions, MACs. Names with spaces ("PowerEdge R760") stay in the text face, and so do
+// amounts and times, as they are in every list.
 export function isData(v: unknown): boolean {
-  if (typeof v === "number") return true;
-  if (typeof v !== "string" || v.length > 80) return false;
+  if (typeof v !== "string" || v.length > 80 || isTime(v)) return false;
   return /^[\w.:/@+-]+$/.test(v) && /\d/.test(v);
 }
 

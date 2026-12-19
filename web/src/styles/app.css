@@ -61,6 +61,9 @@
   --rim: rgb(255 255 255 / 0.95);
   /* A band in a pane (a group's row, a button under the pointer): see-through, as the pane is. */
   --panel-2: rgb(0 0 0 / 0.035);
+  /* A box of the cable diagram: opaque, as the lines run behind it. */
+  --map-box: #fbfbfc;
+  --map-box-on: color-mix(in oklab, var(--accent) 14%, #fbfbfc);
   /* A table's head, over the rows that scroll under it. */
   --glass-head: rgb(255 255 255 / 0.55);
   --line: rgb(0 0 0 / 0.11);
@@ -163,6 +166,8 @@
   --glass-line: rgb(255 255 255 / 0.13);
   --rim: rgb(255 255 255 / 0.2);
   --panel-2: rgb(255 255 255 / 0.045);
+  --map-box: #262627;
+  --map-box-on: color-mix(in oklab, var(--accent) 22%, #262627);
   --glass-head: rgb(30 30 31 / 0.6);
   --line: rgb(255 255 255 / 0.12);
   --line-soft: rgb(255 255 255 / 0.075);
@@ -1057,6 +1062,42 @@
   header[data-toast="full"] [data-toast-hide] {
     opacity: 0;
     pointer-events: none;
+  }
+
+  /* The cable diagram. Its lines are grey, the ice of what is picked when lit, amber where LLDP
+     sees something else. While something is lit the lines at rest and the boxes it does not reach
+     step back, their names still at a contrast that reads. */
+  .cable-line {
+    stroke: color-mix(in oklab, var(--ink) 42%, transparent);
+  }
+  .cable-line[data-on] {
+    stroke: var(--accent);
+  }
+  .cable-line[data-differs] {
+    stroke: var(--warn-dot);
+  }
+  .cable-rest,
+  .cable-light {
+    transition: opacity 150ms;
+  }
+  .cable-box {
+    border-color: var(--line-2);
+    background: var(--map-box);
+    transition: border-color 150ms;
+  }
+  .cable-map[data-lit] .cable-rest {
+    opacity: 0.16;
+  }
+  .cable-map[data-lit] .cable-box:not([data-on]) {
+    border-color: var(--line);
+    color: var(--ink-3);
+  }
+  .cable-map[data-lit] .cable-box:not([data-on]) .cable-light {
+    opacity: 0.4;
+  }
+  .cable-map .cable-box[data-marked] {
+    border-color: var(--accent);
+    background: var(--map-box-on);
   }
 
   kbd {

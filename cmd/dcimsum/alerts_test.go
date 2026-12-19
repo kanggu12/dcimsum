@@ -1,0 +1,128 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// The channels, a test and the log, from the command line.
+func TestAlertsCommand(t *testing.T) {
+	var answer atomic.Int64
+	answer.Store(200)
+	in := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(int(answer.Load())) }))
+	defer in.Close()
+	ownConfig(t)
+	base := serverOf(t, nil, true)
+	t.Setenv("DCIMSUM_SERVER", "")
+	t.Setenv("DCIMSUM_TOKEN", "")
+	if _, errs, code := cli(t, "correct horse battery\n", "login", "--user", "admin", base); code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	c, err := loadClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.do(http.MethodPost, "/alert-channels", map[string]any{"name": "Night shift", "kind": "webhook", "enabled": true, "tell_ended": true, "address": in.URL + "/in"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	out, errs, code := cli(t, "", "alerts", "list")
+	if code != 0 || !strings.Contains(out, "Night shift  webhook  yes  warning  "+in.URL+"/…") || !strings.Contains(errs, "1 channel\n") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	if out, errs, code := cli(t, "", "alerts", "test", "night shift"); code != 0 || out != "Sent to Night shift.\n" {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	answer.Store(403)
+	if _, errs, code := cli(t, "", "alerts", "test", "Night shift"); code != 1 || !strings.Contains(errs, "did not arrive: status, 403") {
+		t.Fatalf("%d %s", code, errs)
+	}
+	out, errs, code = cli(t, "", "alerts", "log", "Night shift", "--state", "failed")
+	if code != 0 || !strings.Contains(out, "Test message") || !strings.Contains(out, "status, 403") || !strings.Contains(errs, "1 message\n") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	var log []alertSend
+	if out, _, code := cli(t, "", "alerts", "log", "--json"); code != 0 || json.Unmarshal([]byte(out), &log) != nil || len(log) != 2 || log[1].State != "sent" {
+		t.Fatalf("%d %s", code, out)
+	}
+	// A server whose queue stands still says so, and takes nothing.
+	if _, errs, code := cli(t, "", "alerts", "resend", "2"); code != 1 || !strings.Contains(errs, "does not send alerts") {
+		t.Fatalf("%d %s", code, errs)
+	}
+	for _, args := range [][]string{{"alerts"}, {"alerts", "nonsense"}, {"alerts", "test"}, {"alerts", "test", "nobody"}, {"alerts", "log", "a", "b"}, {"alerts", "resend", "x"}, {"quiet"}, {"quiet", "end"}} {
+		if _, errs, code := cli(t, "", args...); code != 1 || !strings.HasPrefix(errs, "dcimsum: ") {
+			t.Errorf("%q: %d %s", args, code, errs)
+		}
+	}
+	if out, _, code := cli(t, "", "alerts", "-h"); code != 0 || out != alertsUsage {
+		t.Errorf("%d %s", code, out)
+	}
+}
+
+// A quiet time is added for a device, a rack, a room or everything, and ended.
+func TestQuietCommand(t *testing.T) {
+	ownConfig(t)
+	base := serverOf(t, nil, true)
+	t.Setenv("DCIMSUM_SERVER", "")
+	t.Setenv("DCIMSUM_TOKEN", "")
+	if _, errs, code := cli(t, "correct horse battery\n", "login", "--user", "admin", base); code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	out, errs, code := cli(t, "", "quiet", "add", "--device", "cn005", "--for", "2h", "--reason", "new disk")
+	if code != 0 || !strings.HasPrefix(out, "No alerts for device cn005 (") || !strings.HasSuffix(out, " (1).\n") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	if out, errs, code := cli(t, "", "quiet", "add", "--all", "--from", "2090-01-01 10:00", "--until", "2090-01-01 12:00"); code != 0 || !strings.Contains(out, "everything from 2090-01-01 10:00 to 2090-01-01 12:00") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	out, errs, code = cli(t, "", "quiet", "list")
+	if code != 0 || !strings.Contains(out, "now     device cn005 (") || !strings.Contains(out, "coming  everything") || !strings.Contains(out, "new disk  admin") || !strings.Contains(errs, "2 quiet times") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	if out, _, code := cli(t, "", "quiet", "end", "1"); code != 0 || !strings.Contains(out, "has ended") {
+		t.Fatalf("%d %s", code, out)
+	}
+	if out, _, code := cli(t, "", "quiet", "end", "2"); code != 0 || !strings.Contains(out, "There will be no quiet time") {
+		t.Fatalf("%d %s", code, out)
+	}
+	if _, errs, code := cli(t, "", "quiet", "end", "1"); code != 1 || !strings.Contains(errs, "over already") {
+		t.Fatalf("%d %s", code, errs)
+	}
+	if out, errs, _ := cli(t, "", "quiet", "list", "--past"); !strings.Contains(out, "over") || !strings.Contains(errs, "1 quiet time\n") {
+		t.Fatalf("%s %s", out, errs)
+	}
+	for _, args := range [][]string{
+		{"--for", "2h"}, {"--all"}, {"--all", "--device", "cn005", "--for", "2h"}, {"--all", "--for", "2h", "--until", "18:00"}, {"--all", "--for", "-1h"}, {"--all", "--for", "soon"},
+		{"--all", "--until", "later"}, {"--rack", "nowhere", "--for", "1d"}, {"--room", "nowhere", "--for", "1d"}, {"--device", "nothing", "--for", "1d"},
+	} {
+		if _, errs, code := cli(t, "", append([]string{"quiet", "add"}, args...)...); code != 1 {
+			t.Errorf("%q: %d %s", args, code, errs)
+		}
+	}
+}
+
+func TestLengthsAndMoments(t *testing.T) {
+	for s, want := range map[string]time.Duration{"30m": 30 * time.Minute, "2h": 2 * time.Hour, "1d": 24 * time.Hour, "1.5d": 36 * time.Hour, "1h30m": 90 * time.Minute} {
+		if got, err := lengthOf(s); err != nil || got != want {
+			t.Errorf("%s: %v %v", s, got, err)
+		}
+	}
+	for _, s := range []string{"", "d", "0h", "-1d", "3", "99999d", "NaNd"} {
+		if got, err := lengthOf(s); err == nil {
+			t.Errorf("%q is %v", s, got)
+		}
+	}
+	after := time.Date(2027, 3, 4, 17, 0, 0, 0, time.Local)
+	for s, want := range map[string]time.Time{
+		"18:00": time.Date(2027, 3, 4, 18, 0, 0, 0, time.Local), "16:00": time.Date(2027, 3, 5, 16, 0, 0, 0, time.Local), "17:00": time.Date(2027, 3, 5, 17, 0, 0, 0, time.Local),
+		"2027-04-01 09:30": time.Date(2027, 4, 1, 9, 30, 0, 0, time.Local), "2027-04-01T09:30:00Z": time.Date(2027, 4, 1, 9, 30, 0, 0, time.UTC),
+	} {
+		if got, err := moment(s, after); err != nil || !got.Equal(want) {
+			t.Errorf("%s: %v %v", s, got, err)
+		}
+	}
+}

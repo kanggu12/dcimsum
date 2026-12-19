@@ -63,6 +63,34 @@ func (s *Server) registerLinks(api huma.API) {
 		return &List[store.CableLink]{Body: Page[store.CableLink]{Items: nonNil(links[from:to]), Total: int64(len(links))}}, nil
 	})
 
+	type MapInput struct {
+		DeviceID int64  `query:"device_id" minimum:"0" doc:"The cables of this device."`
+		RoomID   int64  `query:"room_id" minimum:"0" doc:"The cables with an end in this room."`
+		Kind     string `query:"kind" enum:"copper,fiber,dac,aoc,infiniband,power,other," doc:"Only cables of this kind."`
+	}
+	mo := op("getCableMap", http.MethodGet, "/cables/map", viewer, "The cables of a room or of a device with the devices at their ends, for drawing", "Network")
+	mo.Description += " Give device_id or room_id. All of it comes at once."
+	huma.Register(api, mo, func(ctx context.Context, in *MapInput) (*struct{ Body *store.CableMap }, error) {
+		q := s.store.Read()
+		var err error
+		switch {
+		case (in.DeviceID == 0) == (in.RoomID == 0):
+			return nil, fieldProblem("room_id", "invalid", "Give device_id or room_id, one of the two.")
+		case in.DeviceID != 0:
+			_, err = s.store.GetDevice(ctx, q, in.DeviceID)
+		default:
+			_, err = s.store.GetRoom(ctx, q, in.RoomID)
+		}
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		m, err := s.store.CableMap(ctx, q, store.CableMapFilter{DeviceID: in.DeviceID, RoomID: in.RoomID, Kind: in.Kind})
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		return &struct{ Body *store.CableMap }{Body: m}, nil
+	})
+
 	type PortPair struct {
 		A model.CableEnd `json:"a"`
 		B model.CableEnd `json:"b"`

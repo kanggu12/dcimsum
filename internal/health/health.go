@@ -11,8 +11,10 @@ package health
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Levels of a fault. Critical is something that is down or about to take something with it;
@@ -50,10 +52,12 @@ const (
 	// IBPort: an InfiniBand port whose cable is live and that no subnet manager has set up.
 	IBPort = "ib_port"
 	Clock  = "clock"
+	// Certificate: one a service here answers with that has run out or is about to.
+	Certificate = "certificate"
 )
 
 // Codes is every code, in the order a list shows faults of the same level.
-var Codes = []string{NoSSH, NoBMC, PoweredOff, Drive, Array, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, Filesystem, Memory, Link, IBPort, GPULink, Service, Clock}
+var Codes = []string{NoSSH, NoBMC, PoweredOff, Drive, Array, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, Filesystem, Memory, Link, IBPort, GPULink, Service, Certificate, Clock}
 
 // Limits are where a reading becomes a fault.
 type Limits struct {
@@ -61,11 +65,13 @@ type Limits struct {
 	MemoryWarning               float64
 	InletWarning, InletCritical float64
 	GPUWarning, GPUCritical     float64
+	// CertificateDays is how long before a certificate runs out it is said.
+	CertificateDays float64
 }
 
 // DefaultLimits are the limits of an installation that set none. 32 degrees is the top of
 // ASHRAE's allowable range for class A1 equipment, 40 that of class A3.
-var DefaultLimits = Limits{DiskWarning: 90, DiskCritical: 97, MemoryWarning: 95, InletWarning: 32, InletCritical: 40, GPUWarning: 85, GPUCritical: 92}
+var DefaultLimits = Limits{DiskWarning: 90, DiskCritical: 97, MemoryWarning: 95, InletWarning: 32, InletCritical: 40, GPUWarning: 85, GPUCritical: 92, CertificateDays: 14}
 
 // Run is how the last run by one way ended.
 type Run struct {
@@ -91,6 +97,8 @@ type Input struct {
 	// one.
 	Open   map[string]bool
 	Limits Limits
+	// Now is the time certificates are held against.
+	Now time.Time
 }
 
 // Issue is one fault.
@@ -113,7 +121,7 @@ func (i Issue) Key() string { return i.Code + "\x00" + i.Subject }
 // Facts are the facts the rules read, so that the store reads no others.
 var Facts = []string{"bmc.health", "bmc.power_state", "bmc.sensors", "bmc.psus", "bmc.drives", "bmc.inlet_temp_c",
 	"storage.filesystems", "storage.smart", "storage.arrays", "memory.total_bytes", "memory.used_bytes", "gpu.state", "gpu.count",
-	"pci.devices", "services.failed", "net.interfaces", "ib.ports", "time.synchronized", "time.offset_seconds"}
+	"pci.devices", "services.failed", "tls.certificates", "net.interfaces", "ib.ports", "time.synchronized", "time.offset_seconds"}
 
 // maxOfKind is the most faults of one kind kept for a device: a machine with sixty failed
 // services has one problem, not sixty.
@@ -369,6 +377,23 @@ func (c *checker) ports() {
 func (c *checker) system() {
 	for _, s := range c.rows("services.failed") {
 		c.add(Issue{Code: Service, Subject: text(s, "name"), Level: Warning, Detail: text(s, "description")})
+	}
+	for _, t := range c.rows("tls.certificates") {
+		from, e1 := time.Parse(time.RFC3339, text(t, "issued"))
+		to, e2 := time.Parse(time.RFC3339, text(t, "expires"))
+		if e1 != nil || e2 != nil || c.in.Now.IsZero() {
+			continue
+		}
+		left := to.Sub(c.in.Now)
+		// Begun days count, so that the last one is a day left and not none.
+		days := math.Ceil(left.Hours() / 24)
+		switch {
+		case left <= 0:
+			c.add(Issue{Code: Certificate, Subject: text(t, "endpoint"), Level: Warning, Detail: "expired"})
+		case days <= c.in.Limits.CertificateDays && left < to.Sub(from)/4:
+			// One made for a week is renewed within it: that it has days left is not a fault.
+			c.add(Issue{Code: Certificate, Subject: text(t, "endpoint"), Level: Warning, Value: &days, Detail: "soon"})
+		}
 	}
 	var off float64
 	if c.read("time.offset_seconds", &off) && (off >= 1 || off <= -1) {

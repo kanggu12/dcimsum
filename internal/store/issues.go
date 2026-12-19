@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/facts"
 	"github.com/kanggu12/dcimsum/internal/health"
@@ -27,6 +28,7 @@ func limits(ctx context.Context, q querier) (health.Limits, error) {
 		"health.disk_warning_percent": &l.DiskWarning, "health.disk_critical_percent": &l.DiskCritical,
 		"health.memory_warning_percent": &l.MemoryWarning, "health.inlet_warning_c": &l.InletWarning, "health.inlet_critical_c": &l.InletCritical,
 		"health.gpu_warning_c": &l.GPUWarning, "health.gpu_critical_c": &l.GPUCritical,
+		"health.certificate_days": &l.CertificateDays,
 	}
 	for rows.Next() {
 		var k, v string
@@ -62,7 +64,7 @@ type openIssue struct {
 // recomputeIssues finds a device's faults again, opens the new ones and closes those that are
 // gone.
 func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
-	in := health.Input{Facts: map[string]json.RawMessage{}, Open: map[string]bool{}}
+	in := health.Input{Facts: map[string]json.RawMessage{}, Open: map[string]bool{}, Now: time.Now()}
 	var host, bmcAddr sql.NullString
 	var bmcProto string
 	err := tx.QueryRowContext(ctx, "SELECT status, collect_enabled, host_ip, bmc_address, bmc_protocol FROM devices WHERE id = ?", deviceID).
@@ -248,32 +250,44 @@ func (f IssueFilter) where() (string, []any) {
 // how many there are before the page is cut.
 func (s *Store) ListIssues(ctx context.Context, q querier, f IssueFilter) ([]model.Issue, int64, error) {
 	where, args := f.where()
-	from := " FROM issues i JOIN devices d ON d.id = i.device_id LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN rooms m ON m.id = r.room_id"
 	var total int64
-	if err := q.QueryRowContext(ctx, "SELECT count(*)"+from+where, args...).Scan(&total); err != nil {
+	if err := q.QueryRowContext(ctx, "SELECT count(*)"+issueFrom+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	query := `SELECT i.id, i.device_id, d.name, ifnull(r.name, ''), d.rack_id, ifnull(m.name, ''), i.code, i.subject, i.level, i.value, i.unit, i.detail,
-		i.opened_at, i.closed_at, i.acked_at, i.acked_by, i.ack_note` + from + where +
-		" ORDER BY i.closed_at IS NOT NULL, i.acked_at IS NOT NULL, i.level = 'warning', i.opened_at DESC, i.id DESC"
+	query := issueQuery + where + " ORDER BY i.closed_at IS NOT NULL, i.acked_at IS NOT NULL, i.level = 'warning', i.opened_at DESC, i.id DESC"
 	if f.Limit > 0 {
 		query += " LIMIT " + itoa(f.Limit) + " OFFSET " + itoa(max(f.Offset, 0))
 	}
+	now := model.Now()
+	out, err := scanIssues(ctx, q, query, append([]any{now, now}, args...)...)
+	return out, total, err
+}
+
+// issueFrom is where a fault's place comes from: its device's rack and that rack's room.
+const issueFrom = " FROM issues i JOIN devices d ON d.id = i.device_id LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN rooms m ON m.id = r.room_id"
+
+// issueQuery selects faults for scanIssues. Its first two arguments are the present time, for
+// the quiet time the device may be in.
+const issueQuery = `SELECT i.id, i.device_id, d.name, ifnull(r.name, ''), d.rack_id, ifnull(m.name, ''), i.code, i.subject, i.level, i.value, i.unit, i.detail,
+		i.opened_at, i.closed_at, i.acked_at, i.acked_by, i.ack_note, (SELECT max(q.ends_at) ` + quietNow + `)` + issueFrom
+
+// scanIssues reads what issueQuery selects.
+func scanIssues(ctx context.Context, q querier, query string, args ...any) ([]model.Issue, error) {
 	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	out := []model.Issue{}
 	for rows.Next() {
 		var i model.Issue
 		if err := rows.Scan(&i.ID, &i.DeviceID, &i.DeviceName, &i.RackName, &i.RackID, &i.RoomName, &i.Code, &i.Subject, &i.Level, &i.Value, &i.Unit, &i.Detail,
-			&i.OpenedAt, &i.ClosedAt, &i.AckedAt, &i.AckedBy, &i.AckNote); err != nil {
+			&i.OpenedAt, &i.ClosedAt, &i.AckedAt, &i.AckedBy, &i.AckNote, &i.QuietUntil); err != nil {
 			rows.Close()
-			return nil, 0, err
+			return nil, err
 		}
 		out = append(out, i)
 	}
-	return out, total, closeRows(rows)
+	return out, closeRows(rows)
 }
 
 // AckIssue notes that someone knows of an open fault, or with ack false takes that back. The
