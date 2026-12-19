@@ -31,6 +31,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/auth"
 	"github.com/kanggu12/dcimsum/internal/backup"
 	"github.com/kanggu12/dcimsum/internal/collect"
+	"github.com/kanggu12/dcimsum/internal/discover"
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/jobs"
@@ -76,7 +77,9 @@ type Deps struct {
 	Jobs      *jobs.Manager
 	Events    *events.Broker
 	Collector Collector
-	Settings  *settings.Cache
+	// Scans looks for machines on the network; nil when nothing may be sent to any.
+	Scans    *discover.Manager
+	Settings *settings.Cache
 	// Backups makes and lists the copies of the database; nil when there are none to keep.
 	Backups *backup.Keeper
 	Log     *slog.Logger
@@ -90,6 +93,7 @@ type Server struct {
 	jobs     *jobs.Manager
 	events   *events.Broker
 	collect  Collector
+	scans    *discover.Manager
 	settings *settings.Cache
 	backups  *backup.Keeper
 	log      *slog.Logger
@@ -122,7 +126,7 @@ type Server struct {
 // New makes the API and returns its handler, to be served under /api/v1.
 func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s := &Server{
-		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector,
+		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector, scans: d.Scans,
 		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: auth.NewLimiter(), guesses: auth.NewLimiter(), setupCode: cfg.SetupCode,
 		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second,
 		present: presence{tabs: map[tab]seen{}, now: time.Now},
@@ -157,6 +161,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerSetup(api)
 	s.registerPlaces(api)
 	s.registerDevices(api)
+	s.registerDiscover(api)
 	s.registerRacks(api)
 	s.registerNetwork(api)
 	s.registerLinks(api)

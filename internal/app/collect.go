@@ -8,6 +8,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/collect/sshx"
 	"github.com/kanggu12/dcimsum/internal/config"
+	"github.com/kanggu12/dcimsum/internal/discover"
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/hw"
@@ -18,14 +19,14 @@ import (
 )
 
 // startCollection starts collecting from devices on the schedule and returns what the API starts
-// collections with, and a function that stops it and waits for the runs it started.
+// collections with, what it looks for machines with, and a function that stops it and waits for the runs it started.
 func startCollection(ctx context.Context, c *config.Config, st *store.Store, v *vault.Vault, jm *jobs.Manager,
-	ev *events.Broker, sc *settings.Cache, world *example.World, log *slog.Logger) (api.Collector, func()) {
+	ev *events.Broker, sc *settings.Cache, world *example.World, log *slog.Logger) (api.Collector, *discover.Manager, func()) {
 	// --no-collect: nothing is collected, on the schedule or by hand. A copy of a database
 	// opened to look at must not reach out to the devices it lists.
 	if c.NoCollect {
 		log.Info("collection is off (--no-collect)")
-		return nil, func() {}
+		return nil, nil, func() {}
 	}
 	// The manager reads its settings as whole numbers, again at every use, so that a change on
 	// the settings page takes effect without a restart; the on-off switch is 1 or 0.
@@ -38,11 +39,12 @@ func startCollection(ctx context.Context, c *config.Config, st *store.Store, v *
 		}
 		return sc.Int(key, def)
 	}
-	m := collect.New(st, v, jm, ev, sshx.New(), hw.New(log), setting)
+	bmcs := hw.NewReader(log)
+	m := collect.New(st, v, jm, ev, sshx.New(), bmcs, setting)
 	m.SetLog(log)
 	if world != nil {
 		m.SetStandin(world)
 	}
 	m.Start(ctx)
-	return m, m.Stop
+	return m, discover.New(st, jm, ev, m, bmcs, log), m.Stop
 }

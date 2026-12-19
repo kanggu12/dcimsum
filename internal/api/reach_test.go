@@ -21,6 +21,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/collect/sshx"
+	"github.com/kanggu12/dcimsum/internal/discover"
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/hw"
 	"github.com/kanggu12/dcimsum/internal/jobs"
@@ -71,8 +72,10 @@ func newCollectEnv(t *testing.T) *env {
 		}
 		return def
 	}
-	m := collect.New(st, v, jm, ev, sshx.New(), hw.New(log), setting)
-	srv, h := New(Config{Version: "test", SetupCode: testCode}, Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Collector: m})
+	bmcs := hw.NewReader(log)
+	m := collect.New(st, v, jm, ev, sshx.New(), bmcs, setting)
+	srv, h := New(Config{Version: "test", SetupCode: testCode}, Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Collector: m,
+		Scans: discover.New(st, jm, ev, m, bmcs, log)})
 	ts := httptest.NewServer(h)
 	t.Cleanup(ts.Close)
 	return &env{t: t, srv: srv, ts: ts, st: st}

@@ -145,9 +145,9 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	}
 	keeper := backup.NewKeeper(st, c.Data, sc, log, func() { ev.Changed("backup", 0) })
 	deps := api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Backups: keeper}
-	collector, stopCollect := startCollection(ctx, c, st, v, jm, ev, sc, world, log)
+	collector, scans, stopCollect := startCollection(ctx, c, st, v, jm, ev, sc, world, log)
 	if collector != nil {
-		deps.Collector = collector
+		deps.Collector, deps.Scans = collector, scans
 	}
 	_, apiHandler := api.New(apiCfg, deps)
 	mux := http.NewServeMux()

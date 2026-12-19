@@ -184,7 +184,7 @@ func (m *Manager) Start(ctx context.Context, p *Plan, userID *int64, actor strin
 	}
 	// The job starts at once and waits for the scan it belongs to.
 	ready := make(chan int64, 1)
-	job, err := m.jobs.Start(ctx, jobs.Spec{Kind: JobKind, UserID: userID, Actor: actor, Total: int64(len(p.targets)), Params: map[string]any{"targets": shortened(p.in.Targets)}},
+	job, err := m.jobs.Start(ctx, jobs.Spec{Kind: JobKind, UserID: userID, Actor: actor, Total: int64(len(p.targets)), Params: map[string]any{"targets": Shortened(p.in.Targets)}},
 		func(ctx context.Context, j *jobs.Job) (any, error) {
 			defer m.busy.Store(false)
 			id, ok := <-ready
@@ -224,9 +224,9 @@ func (m *Manager) Start(ctx context.Context, p *Plan, userID *int64, actor strin
 	return out, nil
 }
 
-// shortened is the targets for the list of jobs, where a pasted list of a thousand names would
-// fill the page.
-func shortened(s string) string {
+// Shortened is the targets for the list of jobs and the audit log, where a pasted list of a
+// thousand names would fill the page.
+func Shortened(s string) string {
 	s = strings.Join(strings.Fields(s), " ")
 	if r := []rune(s); len(r) > 120 {
 		return string(r[:120]) + "..."

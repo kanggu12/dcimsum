@@ -3,6 +3,7 @@ package discover
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -88,6 +89,32 @@ func (r *AddRow) Device() *model.DeviceInput { return &r.in }
 // bad adds a problem.
 func (r *AddRow) bad(code, field, message string, d *store.Ref) {
 	r.Problems = append(r.Problems, AddProblem{Code: code, Field: field, Message: message, Device: d})
+}
+
+// Fail notes that the device was refused when it was made, with what the person is told. A name
+// or an address that was taken in the meantime has its own code, as it would have had before.
+func (r *AddRow) Fail(message string, err error) {
+	code, field := ProblemFailed, ""
+	var by *store.Ref
+	var fe *store.FieldError
+	if errors.As(err, &fe) {
+		if len(fe.Blockers) > 0 {
+			by = &fe.Blockers[0]
+		}
+		switch fe.Field {
+		case "name":
+			field = fe.Field
+			if fe.Code == "taken" {
+				code = ProblemNameTaken
+			}
+		case "host_ip", "bmc_address":
+			field = fe.Field
+			if fe.Code == "taken" {
+				code = ProblemAddressTaken
+			}
+		}
+	}
+	r.bad(code, field, message, by)
 }
 
 // Prepare works out the devices of a request and what is in the way of each. own says whether
@@ -347,6 +374,16 @@ func (r *Report) Moves() map[int64]*Machine {
 		}
 	}
 	return out
+}
+
+// Free takes the addresses a machine is about to change off its device's record. It is for the
+// write that then moves the machines.
+func (r *Report) Free(ctx context.Context, s *store.Store, tx *sql.Tx, m *Machine) error {
+	var host, bmc bool
+	for _, c := range m.Changes {
+		host, bmc = host || c.Field == "host_ip", bmc || c.Field == "bmc_address"
+	}
+	return s.FreeAddresses(ctx, tx, m.Device.ID, host, bmc)
 }
 
 // Move writes a machine's new addresses into its device. confirmed is for an admin's change,
