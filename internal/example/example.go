@@ -13,10 +13,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/netip"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/collect"
+	"github.com/kanggu12/dcimsum/internal/facts"
 	"github.com/kanggu12/dcimsum/internal/model"
 )
 
@@ -29,9 +31,32 @@ type World struct {
 	peers map[string]map[string]end
 	// kinds are the kind and model of each device, for the traffic of the one at the other end.
 	kinds map[string]machine
+	// outlets are the machines in the outlets of each PDU by the outlet's name, with their inlet.
+	outlets map[string]map[string]end
+	// behind are the machines whose BMCs are behind a port of the management switch, by way of a
+	// small switch nobody recorded.
+	behind map[string][]string
 	// orders are what the machines were told since the server started.
 	orders orders
 }
+
+// unrecorded are cables no one has put on record, and that LLDP does not tell of either: what is
+// at their ends is known only from the MAC addresses the switches have learned.
+var unrecorded = func() map[end]end {
+	out := map[end]end{}
+	for i := range 6 {
+		name := "st0" + strconv.Itoa(i+1)
+		out[end{name, "eth0"}] = end{"leaf-a0" + strconv.Itoa(7+i/3), "Ethernet" + strconv.Itoa(21+i%3)}
+		out[end{name, bmcPort}] = end{managementSwitch, "Ethernet" + strconv.Itoa(17+i)}
+	}
+	return out
+}()
+
+const (
+	// bmcPort is the port of a machine's BMC.
+	bmcPort          = "bmc"
+	managementSwitch = "mgmt-sw"
+)
 
 // end is one end of a cable.
 type end struct{ device, port string }
@@ -45,7 +70,7 @@ var documentation = []netip.Prefix{
 // New reads the machines and cables from the example's file. made says which devices it created.
 func New(file []byte, made func(ctx context.Context, id int64) bool) (*World, error) {
 	var doc struct {
-		Devices []struct{ Name, Kind, Model string } `json:"devices"`
+		Devices []struct{ Name, Kind, Model, Rack string } `json:"devices"`
 		Cables  []struct {
 			Kind string
 			A, B struct{ Device, Port string }
@@ -54,9 +79,12 @@ func New(file []byte, made func(ctx context.Context, id int64) bool) (*World, er
 	if err := json.Unmarshal(file, &doc); err != nil {
 		return nil, fmt.Errorf("the example data: %w", err)
 	}
-	w := &World{made: made, peers: map[string]map[string]end{}, kinds: map[string]machine{}, orders: orders{told: map[int64]*told{}, pace: time.Second}}
+	w := &World{made: made, peers: map[string]map[string]end{}, kinds: map[string]machine{}, outlets: map[string]map[string]end{}, behind: map[string][]string{},
+		orders: orders{told: map[int64]*told{}, pace: time.Second}}
+	racks := map[string][]string{}
 	for _, d := range doc.Devices {
 		w.kinds[d.Name] = machineOf(d.Name, d.Kind, d.Model)
+		racks[d.Rack] = append(racks[d.Rack], d.Name)
 	}
 	join := func(from, to end) {
 		if w.peers[from.device] == nil {
@@ -65,15 +93,27 @@ func New(file []byte, made func(ctx context.Context, id int64) bool) (*World, er
 		w.peers[from.device][from.port] = to
 	}
 	for _, c := range doc.Cables {
-		// One whose other end is not on record leads to no machine, and a power cord carries no
-		// traffic: the power supplies of a switch were listed as busy ports of it.
-		if c.B.Device == "" || c.Kind == "power" {
+		// One whose other end is not on record leads to no machine.
+		if c.B.Device == "" {
 			continue
 		}
 		a, b := end{c.A.Device, c.A.Port}, end{c.B.Device, c.B.Port}
+		// A power cord carries no traffic: the power supplies of a switch were listed as busy
+		// ports of it.
+		if c.Kind == "power" {
+			w.plug(a, b)
+			continue
+		}
 		join(a, b)
 		join(b, a)
 	}
+	for a, b := range unrecorded {
+		if _, ok := w.kinds[a.device]; ok {
+			join(a, b)
+			join(b, a)
+		}
+	}
+	w.wire(racks)
 	return w, nil
 }
 
@@ -86,15 +126,19 @@ func (w *World) Covers(ctx context.Context, d *model.Device) bool {
 
 // Answers is Covers without asking who made the device, for the moment it is made.
 func Answers(d *model.Device) bool {
-	if d.Kind != "server" && d.Kind != "storage" && d.Kind != "switch" {
+	// A PDU says something over SNMP only.
+	if d.Kind != "server" && d.Kind != "storage" && d.Kind != "switch" && (d.Kind != "pdu" || !d.SNMPEnabled) {
 		return false
 	}
 	any := false
-	for _, a := range []*string{d.HostIP, d.BMCAddress} {
+	for _, a := range []*string{d.HostIP, d.BMCAddress, d.SNMPAddress} {
 		if a == nil || *a == "" {
 			continue
 		}
 		ip, err := netip.ParseAddr(*a)
+		if at, aerr := netip.ParseAddrPort(*a); aerr == nil && a == d.SNMPAddress {
+			ip, err = at.Addr(), nil
+		}
 		if err != nil || !forExamples(ip) {
 			return false
 		}
@@ -112,22 +156,25 @@ func forExamples(ip netip.Addr) bool {
 	return false
 }
 
-// Read is what a machine says over SSH or through its BMC at a time.
+// Read is what a machine says over SSH, through its BMC or over SNMP at a time.
 func (w *World) Read(d *model.Device, source string, scope collect.Scope, at time.Time) (*collect.Result, error) {
 	m := w.machineAt(d, at)
-	if source == collect.SourceSSH && m.silent() {
-		return nil, collect.Errorf(collect.Unreachable, "ssh: no answer from %s", text(d.HostIP))
+	if source != collect.SourceBMC && m.silent() || source != collect.SourceSNMP && m.kind == "pdu" {
+		return nil, collect.Errorf(collect.Unreachable, "%s: no answer from %s", source, text(d.HostIP))
 	}
 	if source == collect.SourceBMC && m.bmcAway {
 		return nil, collect.Errorf(collect.Unreachable, "no answer from %s", text(d.BMCAddress))
 	}
 	res := &collect.Result{Missing: map[string]string{}, SudoUsed: source == collect.SourceSSH && m.kind != "switch"}
-	if source == collect.SourceSSH {
+	switch source {
+	case collect.SourceSNMP:
+		w.overSNMP(m, d, at, scope, res)
+	case collect.SourceSSH:
 		res.Facts = w.sshState(m, at)
 		if scope == collect.Full {
 			w.sshInventory(m, d, at, res)
 		}
-	} else {
+	default:
 		res.Facts = w.bmcState(m, at)
 		if scope == collect.Full {
 			w.bmcInventory(m, d, at, res)
@@ -146,13 +193,22 @@ func (w *World) Read(d *model.Device, source string, scope collect.Scope, at tim
 // time before the example was loaded; nil when the machine said nothing then.
 func (w *World) Facts(d *model.Device, source string, at time.Time) map[string]any {
 	m := w.machineAt(d, at)
-	if source == collect.SourceSSH {
-		if m.silent() {
-			return nil
-		}
+	switch {
+	case source == collect.SourceBMC:
+		return w.bmcState(m, at)
+	case m.silent():
+		return nil
+	case source == collect.SourceSSH:
 		return w.sshState(m, at)
 	}
-	return w.bmcState(m, at)
+	f := w.snmpState(m, at)
+	if has(d, collect.SourceSSH) {
+		// What both can tell is told over SSH, as the collector has it.
+		for _, k := range facts.Shared() {
+			delete(f, k)
+		}
+	}
+	return f
 }
 
 func text(s *string) string {
@@ -182,6 +238,7 @@ const (
 	otherName   = "gpu06"
 	narrowGPU   = "gpu07"
 	rebuilding  = "st03"
+	stoppedFan  = "spine2"
 	oldCert     = "st02"
 )
 
@@ -194,7 +251,7 @@ func (m machine) silent() bool { return m.isOff || m.hangs || m.starting }
 // machine is what a device of the example is made of.
 type machine struct {
 	name string
-	// kind is compute, gpu, storage or switch.
+	// kind is compute, gpu, storage, switch or pdu.
 	kind string
 	seed uint64
 	// The sizes the readings are shares of.
@@ -221,6 +278,8 @@ func machineOf(name, kind, modelName string) machine {
 	switch {
 	case kind == "switch":
 		m.kind, m.cores, m.memory, m.drives, m.idleWatts, m.fullWatts = "switch", 4, 16*gib, 1, 140, 190
+	case kind == "pdu":
+		m.kind, m.cores, m.memory, m.drives, m.idleWatts, m.fullWatts = "pdu", 0, 0, 0, 0, 0
 	case kind == "storage":
 		m.kind, m.cores, m.memory, m.drives, m.idleWatts, m.fullWatts = "storage", 32, 256*gib, 24, 380, 620
 	case strings.HasSuffix(modelName, "G"):

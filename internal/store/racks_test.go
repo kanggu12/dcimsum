@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 )
@@ -276,6 +277,40 @@ func TestPDULoad(t *testing.T) {
 	if len(v.Outlets) != 2 || v.Outlets[0].Port != "9" || v.Outlets[1].Cords != 2 {
 		t.Fatalf("%+v", v.Outlets)
 	}
+	if v.MeasuredW != nil || v.MeasuredAt != nil {
+		t.Fatalf("a PDU that is not read measures %+v", v)
+	}
+	// What the PDU says itself, with its own names for the outlets.
+	row := func(outlet, state string, watts any) map[string]any {
+		return map[string]any{"outlet": outlet, "name": "", "state": state, "current_amps": nil, "power_watts": watts}
+	}
+	ran(t, s, a, "snmp", "ok", &Observation{Facts: map[string]any{"pdu.power_watts": 512.5, "pdu.current_amps": 1.4, "pdu.outlets": []any{row("Outlet 09", "on", 310), row("10", "off", nil), row("11", "on", 5)}}})
+	if v, err = s.PDULoad(ctx, s.Read(), a); err != nil || v.MeasuredW == nil || *v.MeasuredW != 512.5 || *v.MeasuredA != 1.4 || v.MeasuredAt == nil ||
+		*v.Outlets[0].MeasuredW != 310 || v.Outlets[0].State != "on" || v.Outlets[1].MeasuredW != nil || v.Outlets[1].State != "off" {
+		t.Fatalf("measured: %+v %v", v, err)
+	}
+	// The next time it leaves its outlets out: what they drew before is not what they draw now.
+	time.Sleep(2 * time.Millisecond)
+	ran(t, s, a, "snmp", "partial", &Observation{Facts: map[string]any{"pdu.power_watts": 498.0}})
+	if v, err = s.PDULoad(ctx, s.Read(), a); err != nil || v.MeasuredW == nil || *v.MeasuredW != 498 || v.MeasuredA != nil || v.Outlets[0].MeasuredW != nil || v.Outlets[0].State != "" {
+		t.Fatalf("measured without the outlets: %+v %v", v, err)
+	}
+	stale := func() bool {
+		t.Helper()
+		d, err := s.GetDevice(ctx, s.Read(), a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.Observed.SNMPStale
+	}
+	if stale() {
+		t.Error("a PDU that answers is stale")
+	}
+	ran(t, s, a, "snmp", "failed", nil)
+	if v, err = s.PDULoad(ctx, s.Read(), a); err != nil || v.MeasuredW != nil || v.Outlets[0].State != "" || !stale() {
+		t.Fatalf("a PDU that no longer answers measures %+v %v", v, err)
+	}
+	// It is the draw of the devices that the rack adds up, and not that of the PDU again.
 	st, err := s.RackStatsOf(ctx, s.Read(), 0)
 	if err != nil || *st[rack].PowerW != 500 || st[rack].PowerRead != 2 || st[rack].InletMaxC != nil {
 		t.Fatalf("%+v %v", st[rack], err)

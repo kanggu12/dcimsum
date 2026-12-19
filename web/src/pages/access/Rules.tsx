@@ -12,16 +12,16 @@ import { Combo, Field, Segmented } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
+import { ways, type Way } from "../../lib/ways";
 import { kindsFor, type ListQ } from "./Credentials";
 import { RulePreview } from "./RulePreview";
 
-const purposes = ["ssh", "bmc", "snmp"] as const;
 const matches = ["all", "role", "tag", "room", "name_glob", "cidr"] as const;
 type Rule = S["CredentialRule"];
 
 // Aim is a device a new rule is for, from a link on its page: the rule starts as the pattern of
 // its name alone, for the way of collecting that had no credential.
-export type Aim = { device: number; purpose: "ssh" | "bmc" };
+export type Aim = { device: number; purpose: Way };
 
 export function Rules({
   me,
@@ -71,7 +71,7 @@ export function Rules({
   // The server sends them by purpose and then the order they are tried in; the number is the
   // place within the purpose.
   const order = new Map<number, number>();
-  for (const p of purposes) items.filter((r) => r.purpose === p).forEach((r, i) => order.set(r.id, i + 1));
+  for (const p of ways) items.filter((r) => r.purpose === p).forEach((r, i) => order.set(r.id, i + 1));
   // The rules fade in where the skeleton stood, the first time they come.
   const arrive = useArrive(!!list.data);
   if (list.error && !list.data) return <ErrorNote error={list.error} retry={() => list.refetch()} />;
@@ -184,7 +184,7 @@ function RuleForm({
   onClose,
 }: {
   rule?: Rule;
-  aim?: { purpose: "ssh" | "bmc"; name: string; priority: number };
+  aim?: { purpose: Way; name: string; priority: number };
   creds: S["Credential"][];
   roles: S["DeviceRole"][];
   rooms: S["Room"][];
@@ -259,7 +259,7 @@ function RuleForm({
     >
       <FormSection>
         <Field label={t("access.col.purpose")} className="col-span-2">
-          {() => <Segmented value={f.purpose} onChange={(v) => set("purpose", v)} options={purposes.filter((p) => p !== "snmp" || f.purpose === "snmp").map((p) => ({ value: p, label: t(`access.purpose.${p}`) }))} />}
+          {() => <Segmented value={f.purpose} onChange={(v) => set("purpose", v)} options={ways.map((p) => ({ value: p, label: t(`access.purpose.${p}`) }))} />}
         </Field>
         <Field label={t("access.col.applies")} className="col-span-2">
           {(id) => <Combo id={id} value={f.match} onChange={(v) => setF((x) => ({ ...x, match: v, value: "" }))} options={matches.map((m) => ({ value: m, label: t(`access.match.${m}.long`) }))} />}

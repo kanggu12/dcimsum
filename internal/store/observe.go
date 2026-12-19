@@ -7,9 +7,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"io"
+	"maps"
 	"math"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -117,7 +119,22 @@ func (s *Store) StartRun(ctx context.Context, tx *sql.Tx, deviceID int64, source
 	return res.LastInsertId()
 }
 
-// RunFilter selects runs of a device. Source is ssh, or bmc for Redfish and IPMI both.
+// wayOf is the SQL for the way a run was made by: ssh, snmp, or bmc for Redfish and IPMI both.
+const wayOf = "CASE source WHEN 'ssh' THEN 'ssh' WHEN 'snmp' THEN 'snmp' ELSE 'bmc' END"
+
+// runsOf is the SQL that keeps the runs of one way, empty for a word that is none. It names the
+// sources, so that the index of runs by source answers it.
+func runsOf(way string) string {
+	switch way {
+	case "ssh", "snmp":
+		return "source = '" + way + "'"
+	case "bmc":
+		return "source IN ('redfish', 'ipmi')"
+	}
+	return ""
+}
+
+// RunFilter selects runs of a device. Source is ssh, snmp, or bmc for Redfish and IPMI both.
 type RunFilter struct {
 	DeviceID int64
 	Source   string
@@ -134,11 +151,8 @@ type RunFilter struct {
 // ListRuns lists a device's newest runs first.
 func (s *Store) ListRuns(ctx context.Context, q querier, f RunFilter) ([]model.Run, error) {
 	where, args := " WHERE device_id = ?", []any{f.DeviceID}
-	switch f.Source {
-	case "ssh":
-		where += " AND source = 'ssh'"
-	case "bmc":
-		where += " AND source <> 'ssh'"
+	if only := runsOf(f.Source); only != "" {
+		where += " AND " + only
 	}
 	if f.Scope != "" {
 		where, args = where+" AND scope = ?", append(args, f.Scope)
@@ -150,7 +164,7 @@ func (s *Store) ListRuns(ctx context.Context, q querier, f RunFilter) ([]model.R
 		where, args = where+" AND id < ?", append(args, f.Before)
 	}
 	if f.Last {
-		where, args = where+" AND id IN (SELECT max(id) FROM runs WHERE device_id = ? AND finished_at IS NOT NULL GROUP BY source = 'ssh')", append(args, f.DeviceID)
+		where, args = where+" AND id IN (SELECT max(id) FROM runs WHERE device_id = ? AND finished_at IS NOT NULL GROUP BY "+wayOf+")", append(args, f.DeviceID)
 	}
 	return queryAll[model.Run](ctx, q, selectFrom[model.Run]("runs")+where+" ORDER BY id DESC LIMIT "+itoa(pageLimit(f.Limit, 50)), args...)
 }
@@ -171,6 +185,8 @@ type Observation struct {
 	// Addresses and Neighbors replace this source's rows in the index tables.
 	Addresses []model.ObservedAddress
 	Neighbors []model.ObservedNeighbor
+	// MACs are the addresses a switch learned at its ports; nil for a run that did not read them.
+	MACs []model.ObservedMAC
 	// Raw is the raw output, kept gzip'ed for parsing again later.
 	Raw []byte
 	// RawScope is "status" for the raw output of a BMC status read, kept beside the full
@@ -211,26 +227,38 @@ func (s *Store) FinishRun(ctx context.Context, tx *sql.Tx, runID, deviceID int64
 }
 
 // saveObservation writes the facts, history, missing list, indexes and raw output of a run.
-// source is the run's (ssh, redfish or ipmi); what it saw is kept under facts.SourceOf it, and
+// source is the run's (ssh, redfish, ipmi or snmp); what it saw is kept under facts.SourceOf it, and
 // the raw output, whose form differs by protocol, under the run's own.
 func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID int64, runSource string, obs *Observation, now model.Millis) error {
 	source := facts.SourceOf(runSource)
-	// What is stored now, to compare with.
+	// What is stored now, to compare with: this source's facts, and those that another source may
+	// have told before it.
 	old := map[string]string{}
-	rows, err := tx.QueryContext(ctx, "SELECT key, value FROM facts WHERE device_id = ? AND source = ?", deviceID, source)
+	mine := map[string]bool{}
+	rows, err := tx.QueryContext(ctx, "SELECT key, value, source FROM facts WHERE device_id = ? AND (source = ? OR key IN ("+sharedKeys()+"))", deviceID, source)
 	if err != nil {
 		return err
 	}
+	others := map[string]bool{}
 	for rows.Next() {
-		var k, v string
-		if err := rows.Scan(&k, &v); err != nil {
+		var k, v, from string
+		if err := rows.Scan(&k, &v, &from); err != nil {
 			rows.Close()
 			return err
 		}
 		old[k] = v
+		mine[k] = from == source
+		others[k] = from != source
 	}
 	if err := closeRows(rows); err != nil {
 		return err
+	}
+	// What another way has told is not missing because this one could not read it.
+	maps.DeleteFunc(obs.Missing, func(k, _ string) bool { return others[k] })
+	if source == "snmp" {
+		if err := leaveToSSH(ctx, tx, deviceID, obs, others); err != nil {
+			return err
+		}
 	}
 	keys := make([]string, 0, len(obs.Facts))
 	for k := range obs.Facts {
@@ -246,7 +274,7 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 		prev, had := old[k]
 		if had && sameJSON(prev, v) {
 			// Seen again unchanged: only the time it was seen moves.
-			if _, err := tx.ExecContext(ctx, "UPDATE facts SET run_id = ?, observed_at = ? WHERE device_id = ? AND key = ?", runID, now, deviceID, k); err != nil {
+			if _, err := tx.ExecContext(ctx, "UPDATE facts SET source = ?, run_id = ?, observed_at = ? WHERE device_id = ? AND key = ?", source, runID, now, deviceID, k); err != nil {
 				return err
 			}
 			continue
@@ -254,7 +282,7 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 		if had && sameJSON(facts.Steady(k, prev), facts.Steady(k, v)) {
 			// A new reading of something that moves all the time: the value is kept up to date,
 			// and neither the history nor the time it last changed hears of it.
-			if _, err := tx.ExecContext(ctx, "UPDATE facts SET value = ?, run_id = ?, observed_at = ? WHERE device_id = ? AND key = ?", v, runID, now, deviceID, k); err != nil {
+			if _, err := tx.ExecContext(ctx, "UPDATE facts SET value = ?, source = ?, run_id = ?, observed_at = ? WHERE device_id = ? AND key = ?", v, source, runID, now, deviceID, k); err != nil {
 				return err
 			}
 			continue
@@ -278,7 +306,7 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 	// run without sudo is not gone, it was not looked at).
 	if !obs.Partial && obs.Owned != nil {
 		for k, prev := range old {
-			if _, seen := obs.Facts[k]; seen || !obs.Owned(k) {
+			if _, seen := obs.Facts[k]; seen || !mine[k] || !obs.Owned(k) {
 				continue
 			}
 			if _, missing := obs.Missing[k]; missing {
@@ -319,6 +347,11 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 	} else if _, err := tx.ExecContext(ctx, "DELETE FROM fact_missing WHERE device_id = ? AND source = ?", deviceID, source); err != nil {
 		return err
 	}
+	// And what this way told is no longer missing for another.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM fact_missing WHERE device_id = ?1 AND key IN (`+sharedKeys()+`)
+		AND key IN (SELECT key FROM facts WHERE device_id = ?1 AND source = ?2)`, deviceID, source); err != nil {
+		return err
+	}
 	for k, why := range obs.Missing {
 		if _, err := tx.ExecContext(ctx, "INSERT INTO fact_missing (device_id, key, reason, source, run_id) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
 			deviceID, k, why, source, runID); err != nil {
@@ -349,6 +382,11 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 			}
 		}
 	}
+	if obs.MACs != nil {
+		if err := saveMACs(ctx, tx, deviceID, obs.MACs); err != nil {
+			return err
+		}
+	}
 	if len(obs.Raw) > 0 {
 		scope := obs.RawScope
 		if scope == "" {
@@ -367,6 +405,35 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 			deviceID, runSource, scope, runID, now, buf.Bytes()); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// sharedKeys are the facts that SSH and SNMP both tell, as a list for SQL. They are the
+// catalog's, never input.
+var sharedKeys = sync.OnceValue(func() string { return "'" + strings.Join(facts.Shared(), "', '") + "'" })
+
+// leaveToSSH takes out of what an SNMP run saw the facts that the device's operating system told
+// over SSH, where that was not long ago: the two name ports and count errors each in their own
+// way, and a value that went back and forth between them would fill the history. others are the
+// facts another source holds.
+func leaveToSSH(ctx context.Context, tx *sql.Tx, deviceID int64, obs *Observation, others map[string]bool) error {
+	var fresh bool
+	err := tx.QueryRowContext(ctx, "SELECT ssh_ok = 1 AND ifnull(ssh_seen_at, 0) >= ? FROM device_now WHERE device_id = ?", seenSince(), deviceID).Scan(&fresh)
+	if err != nil && err != sql.ErrNoRows {
+		return err
+	}
+	if !fresh {
+		// SSH no longer reads the device: what it told is old, and SNMP takes over.
+		return nil
+	}
+	maps.DeleteFunc(obs.Facts, func(k string, _ any) bool { return others[k] })
+	// The indexes follow the facts they are made of. An empty list takes this source's rows out.
+	if others["net.interfaces"] && obs.Addresses != nil {
+		obs.Addresses = []model.ObservedAddress{}
+	}
+	if others["lldp.neighbors"] && obs.Neighbors != nil {
+		obs.Neighbors = []model.ObservedNeighbor{}
 	}
 	return nil
 }
@@ -669,13 +736,21 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		Model:        firstOf(factString(facts, "system.product"), factString(facts, "bmc.system.model")),
 		Serial:       firstOf(factString(facts, "system.serial"), factString(facts, "bmc.system.serial")),
 	}
-	// Addresses and neighbors count only when the newest SSH run worked.
-	var outcome sql.NullString
-	err = tx.QueryRowContext(ctx, "SELECT outcome FROM runs WHERE device_id = ? AND source = 'ssh' AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1", deviceID).Scan(&outcome)
-	if err != nil && err != sql.ErrNoRows {
+	// Addresses and neighbors count only when the newest run that gives them worked.
+	worked := func(way string) (bool, error) {
+		var outcome sql.NullString
+		err := tx.QueryRowContext(ctx, "SELECT outcome FROM runs WHERE device_id = ? AND "+runsOf(way)+" AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1", deviceID).Scan(&outcome)
+		if err != nil && err != sql.ErrNoRows {
+			return false, err
+		}
+		return outcome.String == "ok" || outcome.String == "partial", nil
+	}
+	if o.SSHOK, err = worked("ssh"); err != nil {
 		return err
 	}
-	o.SSHOK = outcome.String == "ok" || outcome.String == "partial"
+	if o.SNMPOK, err = worked("snmp"); err != nil {
+		return err
+	}
 	if o.SSHOK {
 		rows, err := tx.QueryContext(ctx, "SELECT address FROM observed_addresses WHERE device_id = ? AND source = 'ssh' AND address <> ''", deviceID)
 		if err != nil {
@@ -692,7 +767,11 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		if err := closeRows(rows); err != nil {
 			return err
 		}
-		rows, err = tx.QueryContext(ctx, "SELECT local_port, system_name, port_id, port_descr, chassis_id, mgmt_address FROM observed_neighbors WHERE device_id = ?", deviceID)
+	}
+	if o.SSHOK || o.SNMPOK {
+		// Those of the way whose last run failed are of before it.
+		rows, err := tx.QueryContext(ctx, `SELECT local_port, system_name, port_id, port_descr, chassis_id, mgmt_address FROM observed_neighbors
+			WHERE device_id = ? AND CASE source WHEN 'ssh' THEN ? ELSE ? END`, deviceID, o.SSHOK, o.SNMPOK)
 		if err != nil {
 			return err
 		}

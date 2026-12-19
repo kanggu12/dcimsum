@@ -207,6 +207,7 @@
             "enum": [
               "host",
               "bmc",
+              "snmp",
               "seen",
               "reserved",
               "gateway"
@@ -988,6 +989,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "snmp_enabled": {
+            "description": "Whether they are read over SNMP too, with the credential the rules give them.",
+            "type": "boolean"
+          },
           "status": {
             "enum": [
               "active",
@@ -1213,6 +1218,13 @@
           "both": {
             "type": "boolean"
           },
+          "by": {
+            "enum": [
+              "lldp",
+              "mac"
+            ],
+            "type": "string"
+          },
           "cable_id": {
             "format": "int64",
             "type": "integer"
@@ -1221,7 +1233,8 @@
         "required": [
           "a",
           "b",
-          "both"
+          "both",
+          "by"
         ],
         "type": "object"
       },
@@ -1295,7 +1308,8 @@
               "gpu",
               "infiniband",
               "software",
-              "bmc"
+              "bmc",
+              "power"
             ],
             "type": "string"
           },
@@ -1308,10 +1322,15 @@
           "root": {
             "type": "boolean"
           },
+          "snmp": {
+            "description": "The fact is read over SNMP as well.",
+            "type": "boolean"
+          },
           "source": {
             "enum": [
               "ssh",
-              "bmc"
+              "bmc",
+              "snmp"
             ],
             "type": "string"
           },
@@ -1370,11 +1389,12 @@
             "type": "array"
           },
           "sources": {
-            "description": "The ways to collect, tried on every device named. Left out, each device is read the ways it has: over SSH when it has a host address, from its BMC when it has a BMC address.",
+            "description": "The ways to collect, tried on every device named. Left out, each device is read the ways it has: over SSH when it has a host address, from its BMC when it has a BMC address, over SNMP when it is turned on for it.",
             "items": {
               "enum": [
                 "ssh",
-                "bmc"
+                "bmc",
+                "snmp"
               ],
               "type": "string"
             },
@@ -1442,7 +1462,8 @@
             "enum": [
               "ssh",
               "redfish",
-              "ipmi"
+              "ipmi",
+              "snmp"
             ],
             "type": "string"
           },
@@ -1616,6 +1637,18 @@
       "Credential": {
         "additionalProperties": false,
         "properties": {
+          "auth_protocol": {
+            "enum": [
+              "",
+              "md5",
+              "sha",
+              "sha224",
+              "sha256",
+              "sha384",
+              "sha512"
+            ],
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -1638,6 +1671,18 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "priv_protocol": {
+            "enum": [
+              "",
+              "des",
+              "aes",
+              "aes192",
+              "aes256",
+              "aes192c",
+              "aes256c"
+            ],
             "type": "string"
           },
           "sudo": {
@@ -1664,6 +1709,8 @@
           "kind",
           "username",
           "sudo",
+          "auth_protocol",
+          "priv_protocol",
           "description",
           "last_used_at",
           "has_secret",
@@ -1678,6 +1725,19 @@
       "CredentialInput": {
         "additionalProperties": false,
         "properties": {
+          "auth_protocol": {
+            "description": "For snmp_v3: how messages are signed, with secret as the password. Left out, they are not.",
+            "enum": [
+              "",
+              "md5",
+              "sha",
+              "sha224",
+              "sha256",
+              "sha384",
+              "sha512"
+            ],
+            "type": "string"
+          },
           "description": {
             "maxLength": 2000,
             "type": "string"
@@ -1701,6 +1761,19 @@
             "maxLength": 1024,
             "type": "string",
             "writeOnly": true
+          },
+          "priv_protocol": {
+            "description": "For snmp_v3: how messages are encrypted, with passphrase as the password. Left out, they are not. aes192c and aes256c are the key derivation Cisco and others use.",
+            "enum": [
+              "",
+              "des",
+              "aes",
+              "aes192",
+              "aes256",
+              "aes192c",
+              "aes256c"
+            ],
+            "type": "string"
           },
           "secret": {
             "maxLength": 65536,
@@ -2132,6 +2205,18 @@
           "room_name": {
             "type": "string"
           },
+          "snmp_address": {
+            "description": "Where it answers SNMP (IP or name, with :port for a port that is not 161); null for host_ip.",
+            "maxLength": 255,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "snmp_enabled": {
+            "description": "Read the device over SNMP, as switches and PDUs are. The SNMP credential it gets says which version.",
+            "type": "boolean"
+          },
           "ssh_port": {
             "default": 22,
             "format": "int64",
@@ -2435,6 +2520,18 @@
               "null"
             ]
           },
+          "snmp_address": {
+            "description": "Where it answers SNMP (IP or name, with :port for a port that is not 161); null for host_ip.",
+            "maxLength": 255,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "snmp_enabled": {
+            "description": "Read the device over SNMP, as switches and PDUs are. The SNMP credential it gets says which version.",
+            "type": "boolean"
+          },
           "ssh_port": {
             "default": 22,
             "format": "int64",
@@ -2638,7 +2735,7 @@
             "type": "string"
           },
           "seen": {
-            "description": "What LLDP says is at the port, from either side.",
+            "description": "What LLDP says is at the port, from either side, or where it says nothing, what a switch's MAC table does.",
             "items": {
               "$ref": "#/components/schemas/SeenPeer"
             },
@@ -2649,6 +2746,7 @@
               "matches",
               "differs",
               "unrecorded",
+              "learned",
               "unseen"
             ],
             "type": "string"
@@ -3265,6 +3363,21 @@
             "format": "date-time",
             "type": "string"
           },
+          "last_snmp": {
+            "type": "string"
+          },
+          "last_snmp_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_snmp_error": {
+            "type": "string"
+          },
+          "last_snmp_full_at": {
+            "description": "When everything was last read over SNMP.",
+            "format": "date-time",
+            "type": "string"
+          },
           "last_ssh": {
             "type": "string"
           },
@@ -3328,6 +3441,15 @@
           "serial": {
             "type": "string"
           },
+          "snmp_seen_at": {
+            "description": "When the device was last read over SNMP.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "snmp_stale": {
+            "description": "The device does not answer over SNMP: its ports, traffic and sensors are what they were when it last did.",
+            "type": "boolean"
+          },
           "ssh_seen_at": {
             "description": "When the operating system was last read.",
             "format": "date-time",
@@ -3355,6 +3477,7 @@
           "inlet_c",
           "power_stale",
           "reading_stale",
+          "snmp_stale",
           "turned_off_at",
           "turned_off_by",
           "last_ssh",
@@ -3363,10 +3486,15 @@
           "last_bmc",
           "last_bmc_at",
           "last_bmc_error",
+          "last_snmp",
+          "last_snmp_at",
+          "last_snmp_error",
           "last_ssh_full_at",
           "last_bmc_full_at",
+          "last_snmp_full_at",
           "ssh_seen_at",
           "bmc_seen_at",
+          "snmp_seen_at",
           "cpu_busy",
           "load_1m",
           "memory_used",
@@ -3708,6 +3836,9 @@
       "ImportCredential": {
         "additionalProperties": false,
         "properties": {
+          "auth_protocol": {
+            "type": "string"
+          },
           "description": {
             "type": "string"
           },
@@ -3720,6 +3851,9 @@
           "passphrase": {
             "type": "string",
             "writeOnly": true
+          },
+          "priv_protocol": {
+            "type": "string"
           },
           "secret": {
             "type": "string",
@@ -3878,6 +4012,12 @@
           },
           "site": {
             "type": "string"
+          },
+          "snmp_address": {
+            "type": "string"
+          },
+          "snmp_enabled": {
+            "type": "boolean"
           },
           "ssh_port": {
             "format": "int64",
@@ -4674,7 +4814,8 @@
             "enum": [
               "ssh",
               "redfish",
-              "ipmi"
+              "ipmi",
+              "snmp"
             ],
             "type": "string"
           },
@@ -4945,6 +5086,43 @@
           "entity",
           "id",
           "version"
+        ],
+        "type": "object"
+      },
+      "LearnedMAC": {
+        "additionalProperties": false,
+        "properties": {
+          "interface": {
+            "description": "That device's interface with the address.",
+            "type": "string"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "owner_id": {
+            "description": "The recorded device that has this address; null when collection has seen it on none, or on several.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "owner_name": {
+            "type": "string"
+          },
+          "port": {
+            "type": "string"
+          },
+          "vlan": {
+            "description": "The VLAN it was learned in; 0 when the switch does not say.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "port",
+          "mac",
+          "vlan"
         ],
         "type": "object"
       },
@@ -5718,6 +5896,27 @@
             "format": "double",
             "type": "number"
           },
+          "measured_a": {
+            "description": "The current of its phase that carries the most.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "measured_at": {
+            "description": "When the PDU said so.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "measured_w": {
+            "description": "What the PDU itself measures, all its outlets together, read over SNMP; null when it is not read or no longer answers.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "outlets": {
             "description": "The outlets with a power cable in them, in order.",
             "items": {
@@ -5775,6 +5974,14 @@
           "label": {
             "type": "string"
           },
+          "measured_w": {
+            "description": "What the PDU measures at this outlet; null when it does not measure each.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "port": {
             "type": "string"
           },
@@ -5785,6 +5992,14 @@
               "number",
               "null"
             ]
+          },
+          "state": {
+            "description": "Whether the PDU has the outlet switched on; left out when it does not say.",
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -6204,6 +6419,26 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/JobRun"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageLearnedMAC": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LearnedMAC"
             },
             "type": "array"
           },
@@ -8298,7 +8533,7 @@
             "type": "integer"
           },
           "no_address": {
-            "description": "Those that would get it and have no address to sign in at.",
+            "description": "Those that would get it and have no address to sign in at, or have SNMP turned off when it is for that.",
             "format": "int64",
             "type": "integer"
           },
@@ -8455,7 +8690,8 @@
             "enum": [
               "ssh",
               "redfish",
-              "ipmi"
+              "ipmi",
+              "snmp"
             ],
             "type": "string"
           },
@@ -8509,7 +8745,8 @@
             "enum": [
               "own",
               "peer",
-              "both"
+              "both",
+              "mac"
             ],
             "type": "string"
           },
@@ -13714,6 +13951,91 @@
         ]
       }
     },
+    "/devices/{id}/macs": {
+      "get": {
+        "description": "Needs the viewer role. As the last full read over SNMP had them. A port with more than 64 is the way to other switches: its addresses are not listed here, and the fact switch.macs says how many there are.",
+        "operationId": "listDeviceMACs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those with this in the address or the port.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Only those with this in the address or the port.",
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 1000,
+              "format": "int64",
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageLearnedMAC"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The MAC addresses a switch has learned at its ports",
+        "tags": [
+          "Network"
+        ]
+      }
+    },
     "/devices/{id}/pdu": {
       "get": {
         "description": "Needs the viewer role.",
@@ -13904,7 +14226,8 @@
               "enum": [
                 "ssh",
                 "redfish",
-                "ipmi"
+                "ipmi",
+                "snmp"
               ],
               "type": "string"
             }
@@ -14011,7 +14334,8 @@
               "enum": [
                 "",
                 "ssh",
-                "bmc"
+                "bmc",
+                "snmp"
               ],
               "type": "string"
             }
@@ -15758,12 +16082,12 @@
             }
           },
           {
-            "description": "What kind of fault: ssh, bmc, power_off, bmc_health, sensor, psu, drive, array, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port or clock.",
+            "description": "What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port or clock.",
             "explode": false,
             "in": "query",
             "name": "code",
             "schema": {
-              "description": "What kind of fault: ssh, bmc, power_off, bmc_health, sensor, psu, drive, array, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port or clock.",
+              "description": "What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port or clock.",
               "maxLength": 40,
               "type": "string"
             }

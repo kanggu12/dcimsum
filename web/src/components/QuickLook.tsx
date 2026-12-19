@@ -47,6 +47,7 @@ export function QuickLook({ device, me, onClose, onOpen, more }: { device: S["De
     ],
     [t("device.host_ip"), d.host_ip && <span className="mono">{d.host_ip}</span>],
     [t("device.bmc_address"), d.bmc_address && <span className="mono">{d.bmc_address}</span>],
+    [t("device.snmp_address"), d.snmp_enabled && d.snmp_address && <span className="mono">{d.snmp_address}</span>],
     [t("device.model"), [o.manufacturer || d.recorded_manufacturer, o.model || d.recorded_model].filter(Boolean).join(" ")],
     [t("device.serial"), (o.serial || d.recorded_serial) && <span className="mono">{o.serial || d.recorded_serial}</span>],
     [t("device.os"), o.os],
@@ -62,6 +63,7 @@ export function QuickLook({ device, me, onClose, onOpen, more }: { device: S["De
     [t("device.watts"), o.power_watts != null && !o.power_stale ? withUnit(locale, o.power_watts, "watts") : ""],
     [t("device.last_ssh"), o.last_ssh_at ? <CollectedAt at={o.last_ssh_at} outcome={o.last_ssh} error={o.last_ssh_error} /> : ""],
     [t("device.last_bmc"), o.last_bmc_at ? <CollectedAt at={o.last_bmc_at} outcome={o.last_bmc} error={o.last_bmc_error} /> : ""],
+    [t("device.last_snmp"), o.last_snmp_at ? <CollectedAt at={o.last_snmp_at} outcome={o.last_snmp} error={o.last_snmp_error} /> : ""],
   ];
   if (editing) return <DeviceForm device={d} onClose={() => setEditing(false)} />;
   return (
@@ -88,7 +90,7 @@ export function QuickLook({ device, me, onClose, onOpen, more }: { device: S["De
         <ul className="mb-5 rounded-[var(--r-md)] border border-line">
           {d.issues.map((i) => (
             <li key={i.id} className="border-t border-line-soft first:border-t-0">
-              <Link to={`/devices/${d.id}/${tabOf(i.code)}`} className={`flex items-center gap-2.5 px-3 py-2 hover:bg-[var(--hover)] ${i.acked ? "text-ink-2" : ""}`}>
+              <Link to={`/devices/${d.id}/${tabOf(i.code, d)}`} className={`flex items-center gap-2.5 px-3 py-2 hover:bg-[var(--hover)] ${i.acked ? "text-ink-2" : ""}`}>
                 <HealthDot state={i.level} />
                 <FaultText fault={i} />
               </Link>

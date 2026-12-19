@@ -3,6 +3,7 @@
 import { api, call, type S } from "../api/client";
 import { useT } from "../i18n";
 import { humanize } from "../lib/facts";
+import { wayOf } from "../lib/ways";
 import { useErrorText } from "../pages/device/parts";
 import { usePowerEnd } from "./PowerWords";
 
@@ -111,15 +112,16 @@ export function useJobEnd() {
     const ok = Math.max(0, job.done - job.failed);
     const runs = await call(api.GET("/jobs/{id}/runs", { params: { path: { id: job.id }, query: { limit: 200 } } })).catch(() => null);
     const failedRuns = (runs?.items ?? []).filter((r) => r.outcome === "failed" && r.error_class !== "reach_unconfirmed");
-    // The operating system's reason first: it is what most of a device's page shows.
-    failedRuns.sort((a, b) => Number(b.source === "ssh") - Number(a.source === "ssh"));
+    // The operating system's reason first, then SNMP's: they are what most of a device's page shows.
+    const rank = { ssh: 0, snmp: 1, bmc: 2 };
+    failedRuns.sort((a, b) => rank[wayOf(a.source)] - rank[wayOf(b.source)]);
     const classes = [...new Set(failedRuns.map((r) => r.error_class))];
     const reason = errorText(classes[0] ?? "");
     if (n === 1) {
       if (real === 0) return { text: t(key("held"), { name, n }), tone: "warn" };
       // One device: a way that worked beside one that failed is a collection that finished.
       const worked = (runs?.items ?? []).some((r) => r.outcome === "ok" || r.outcome === "partial");
-      const what = failedRuns[0]?.source === "ssh" ? "OS" : "BMC";
+      const what = { ssh: "OS", bmc: "BMC", snmp: "SNMP" }[wayOf(failedRuns[0]?.source ?? "")];
       // Red all the same: the job counts the device failed, and its list says so in red.
       if (worked && reason) return { text: t(key("partial_why"), { name, n, what, reason }), tone: "bad" };
       return { text: reason ? t(key("failed_why"), { name, n, reason }) : t(key("failed"), { name, n }), tone: "bad" };

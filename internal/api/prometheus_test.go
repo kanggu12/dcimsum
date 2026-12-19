@@ -25,6 +25,8 @@ func TestMetricsForPrometheus(t *testing.T) {
 	a.do("POST", "/racks", map[string]any{"room_id": 1, "name": "A01", "x_mm": 0, "y_mm": 0}).want(t, 201)
 	id := int64(a.do("POST", "/devices", map[string]any{"name": "node-1", "kind": "server", "rack_id": 1, "position_u": 1, "host_ip": "192.0.2.1", "bmc_address": "192.0.2.2", "bmc_protocol": "auto"}).want(t, 201).body["id"].(float64))
 	a.do("POST", "/devices", map[string]any{"name": "never-read", "kind": "server"}).want(t, 201)
+	// dev is the device whose runs are stored.
+	dev := id
 	run := func(source, outcome, class string, facts map[string]any) {
 		t.Helper()
 		var obs *store.Observation
@@ -32,17 +34,20 @@ func TestMetricsForPrometheus(t *testing.T) {
 			obs = &store.Observation{Facts: facts}
 		}
 		if err := e.st.Write(ctx, func(tx *sql.Tx) error {
-			n, err := e.st.StartRun(ctx, tx, id, source, "full", nil)
+			n, err := e.st.StartRun(ctx, tx, dev, source, "full", nil)
 			if err != nil {
 				return err
 			}
-			return e.st.FinishRun(ctx, tx, n, id, source, obs, outcome, class, "", 10)
+			return e.st.FinishRun(ctx, tx, n, dev, source, obs, outcome, class, "", 10)
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	run("redfish", "ok", "", map[string]any{"bmc.power_watts": 412.5, "bmc.inlet_temp_c": 34.0, "bmc.power_state": "on"})
 	run("ssh", "ok", "", map[string]any{"load.avg_1m": 2.5, "cpu.busy_percent": 31.0})
+	dev = int64(a.do("POST", "/devices", map[string]any{"name": "leaf-1", "kind": "switch", "host_ip": "192.0.2.3", "snmp_enabled": true}).want(t, 201).body["id"].(float64))
+	run("snmp", "ok", "", map[string]any{"uptime.seconds": 5})
+	dev = id
 
 	ts := httptest.NewServer(e.srv.Metrics())
 	defer ts.Close()
@@ -91,6 +96,11 @@ func TestMetricsForPrometheus(t *testing.T) {
 		}
 	}
 	checkExposition(t, body)
+
+	// A switch that only SNMP reads is as healthy as one read over SSH.
+	if !strings.Contains(body, `read_timestamp_seconds{device="leaf-1",source="snmp"}`) || !strings.Contains(body, `dcimsum_device_health{device="leaf-1"} 0`) {
+		t.Errorf("a switch read over SNMP:\n%s", body)
+	}
 
 	// The BMC no longer answers: its readings go, the rest stays, and its last time is there.
 	run("redfish", "failed", "unreachable", nil)

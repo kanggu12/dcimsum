@@ -69,7 +69,8 @@ func (s *Server) loadExample(ctx context.Context) error {
 		// Off in the file, as someone who imports it elsewhere has no machines to collect from.
 		on := true
 		for i := range d.Devices {
-			if v := &d.Devices[i]; v.HostIP != "" && v.Kind != "pdu" {
+			// A PDU is read over SNMP alone, at an address of its own.
+			if v := &d.Devices[i]; (v.HostIP != "" && v.Kind != "pdu") || v.SNMPAddress != "" {
 				v.CollectEnabled = &on
 			}
 		}

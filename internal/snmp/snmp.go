@@ -1,0 +1,302 @@
+package snmp
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"net"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/gosnmp/gosnmp"
+
+	"github.com/kanggu12/dcimsum/internal/collect"
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// SNMPv2-MIB and SNMP-FRAMEWORK-MIB: what the device is.
+const (
+	sysDescr    = ".1.3.6.1.2.1.1.1.0"
+	sysObjectID = ".1.3.6.1.2.1.1.2.0"
+	sysUpTime   = ".1.3.6.1.2.1.1.3.0"
+	sysName     = ".1.3.6.1.2.1.1.5.0"
+	sysLocation = ".1.3.6.1.2.1.1.6.0"
+	// engineTime is how long the agent has run in seconds. sysUpTime counts hundredths in 32 bits
+	// and starts again after 497 days.
+	engineTime = ".1.3.6.1.6.3.10.2.1.3.0"
+)
+
+// Why a fact could not be read, as the other ways of collecting say it.
+const (
+	unsupported = "unsupported"
+	failed      = "error"
+)
+
+// Reader reads devices over SNMP.
+type Reader struct {
+	// now is the clock, for the tests.
+	now func() time.Time
+}
+
+// New makes a reader.
+func New() *Reader { return &Reader{now: time.Now} }
+
+// run is one reading of one device.
+type run struct {
+	*client
+	t   collect.SNMPTarget
+	res *collect.Result
+	now time.Time
+	// uptime is how long the device has run, in seconds.
+	uptime float64
+	// enterprise is the number of the maker in sysObjectID, 0 when it gives none.
+	enterprise uint32
+	// ports are the device's interfaces by ifIndex, and order their indexes as the device counts.
+	ports map[uint32]*port
+	order []uint32
+	// base is the interface of each port as the bridge numbers them (dot1dBasePort).
+	base map[uint32]uint32
+	// parts are the device's parts by entPhysicalIndex.
+	parts map[uint32]*part
+	// readings are the sensors, the standard ones and the maker's own.
+	readings []reading
+	// trouble is the first table that could not be read, for the run's error.
+	trouble error
+}
+
+// Read reads a device. A device that falls silent halfway gives what it said before, with the
+// error; the facts it did not get to are kept as they were.
+func (rd *Reader) Read(ctx context.Context, t collect.SNMPTarget) (*collect.Result, error) {
+	c, end, err := dial(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	defer end()
+	r := &run{client: c, t: t, now: rd.now(), ports: map[uint32]*port{}, res: &collect.Result{Facts: map[string]any{}, Missing: map[string]string{}}}
+	if err := r.system(); err != nil {
+		return nil, failure(err, c.conn)
+	}
+	for _, step := range r.steps() {
+		if err := step(); err != nil {
+			// A table that could not be read leaves the run partial. Only a device that no longer
+			// answers, or no time left, ends it.
+			r.trouble = cmp.Or(r.trouble, err)
+			if errors.Is(err, errSilent) || ctx.Err() != nil {
+				break
+			}
+		}
+	}
+	r.res.Raw = c.raw.Bytes()
+	if r.trouble == nil {
+		return r.res, nil
+	}
+	r.res.Partial = true
+	if errors.Is(r.trouble, errSilent) || lost(r.trouble) {
+		// It answered before: it is there, and the sign-in is right.
+		return r.res, collect.Errorf(collect.Timeout, "the device stopped answering before everything was read")
+	}
+	if errors.Is(r.trouble, errLoop) || errors.Is(r.trouble, errTooMany) {
+		return r.res, &collect.Error{Class: collect.Protocol, Err: r.trouble}
+	}
+	return r.res, failure(r.trouble, c.conn)
+}
+
+// Knock asks a device how long it has run, once.
+func (rd *Reader) Knock(ctx context.Context, t collect.SNMPTarget) error {
+	if t.Community == "" && t.User == nil {
+		// A user nobody has. A device that speaks version 3 says that it does not know it.
+		t.User = &collect.SNMPUser{Name: "dcimsum"}
+	}
+	c, end, err := dial(ctx, t)
+	if err != nil {
+		return err
+	}
+	defer end()
+	if _, err := c.get(sysUpTime); err != nil {
+		return failure(err, c.conn)
+	}
+	return nil
+}
+
+// steps are the parts of a reading in their order: how the device is doing first, then what it is,
+// and the largest tables last, so that a device cut short has told the most.
+func (r *run) steps() []func() error {
+	often := []func() error{r.interfaces, r.traffic}
+	if r.t.Scope == collect.Status {
+		return append(often, r.sensors, r.pdu)
+	}
+	return append(often, r.inventory, r.sensors, r.pdu, r.neighbors, r.vlans, r.poe, r.macs)
+}
+
+// miss notes why a fact is not there. A table the device does not have is no trouble.
+func (r *run) miss(err error, keys ...string) error {
+	why := unsupported
+	if err != nil {
+		why = failed
+	}
+	for _, k := range keys {
+		if _, ok := r.res.Facts[k]; !ok {
+			r.res.Missing[k] = why
+		}
+	}
+	return err
+}
+
+// system reads what every agent has. It is the first question: with no answer to it there is no
+// reading at all.
+func (r *run) system() error {
+	got, err := r.get(sysDescr, sysObjectID, sysUpTime, sysName, sysLocation, engineTime)
+	if err != nil {
+		return err
+	}
+	if len(got) == 0 {
+		return collect.Errorf(collect.Permission, "the device answers, and lets this credential see nothing")
+	}
+	r.uptime = float64(number(got[sysUpTime])) / 100
+	if v, ok := got[engineTime]; ok {
+		r.uptime = max(r.uptime, float64(number(v)))
+	}
+	f := r.res.Facts
+	f["uptime.seconds"] = int64(r.uptime)
+	if s := text(got[sysName]); s != "" {
+		f["os.hostname"] = s
+	}
+	if s := text(got[sysDescr]); s != "" {
+		f["snmp.description"] = s
+	}
+	if s := text(got[sysLocation]); s != "" {
+		f["snmp.location"] = s
+	}
+	if id, _ := got[sysObjectID].Value.(string); id != "" {
+		f["snmp.object_id"] = strings.TrimPrefix(id, ".")
+		if ix, ok := under(".1.3.6.1.4.1", id); ok {
+			r.enterprise = ix[0]
+		}
+	}
+	return nil
+}
+
+// makers are the makers of the devices read here by their number in sysObjectID, for those that do
+// not write their name into a list of parts.
+var makers = map[uint32]string{
+	2: "IBM", 9: "Cisco", 11: "HP", 171: "D-Link", 259: "Accton", 318: "APC", 534: "Eaton", 674: "Dell", 789: "NetApp", 890: "Zyxel",
+	1588: "Brocade", 1718: "Server Technology", 1916: "Extreme Networks", 2011: "Huawei", 2636: "Juniper Networks", 3375: "F5",
+	4526: "Netgear", 6027: "Dell", 6574: "Synology", 11863: "TP-Link", 12356: "Fortinet", 13742: "Raritan", 14988: "MikroTik",
+	21239: "Vertiv", 24681: "QNAP", 25461: "Palo Alto Networks", 25506: "H3C", 30065: "Arista Networks", 33049: "Mellanox",
+	41112: "Ubiquiti", 47196: "HPE Aruba",
+}
+
+// number reads any of the number types SNMP has. Those that do not fit are cut to the largest.
+func number(v gosnmp.SnmpPDU) int64 {
+	n := gosnmp.ToBigInt(v.Value)
+	if !n.IsInt64() {
+		return math.MaxInt64
+	}
+	return n.Int64()
+}
+
+// text reads a string: what a device writes, without the zero bytes and blanks some end it with.
+func text(v gosnmp.SnmpPDU) string {
+	b, ok := v.Value.([]byte)
+	if !ok {
+		return ""
+	}
+	s := strings.TrimSpace(strings.TrimRight(string(b), "\x00"))
+	if !utf8.ValidString(s) {
+		s = strings.ToValidUTF8(s, "\uFFFD")
+	}
+	return s
+}
+
+// mac writes a MAC address as the other ways of collecting do; empty for anything that is not one,
+// and for the zeros of a port that has none.
+func mac(b []byte) string {
+	if len(b) != 6 || slices.Equal(b, make([]byte, 6)) {
+		return ""
+	}
+	return net.HardwareAddr(b).String()
+}
+
+// macOf is the MAC address in the last six numbers of a row's index.
+func macOf(ix []uint32) string {
+	if len(ix) < 6 {
+		return ""
+	}
+	b := make([]byte, 6)
+	for i, n := range ix[len(ix)-6:] {
+		if n > 255 {
+			return ""
+		}
+		b[i] = byte(n)
+	}
+	return mac(b)
+}
+
+// uniq makes a name that a table has had already tell its row apart: the second is "name #2".
+func uniq(seen map[string]int, name string) string {
+	seen[name]++
+	if n := seen[name]; n > 1 {
+		return uniq(seen, fmt.Sprintf("%s #%d", name, n))
+	}
+	return name
+}
+
+// round keeps d decimals of a reading.
+func round(v float64, d int) float64 {
+	k := math.Pow10(d)
+	return math.Round(v*k) / k
+}
+
+// ranges writes numbers the way switches do: 10,20-29.
+func ranges(list []int64) string {
+	slices.Sort(list)
+	list = slices.Compact(list)
+	var out []string
+	for i := 0; i < len(list); {
+		j := i
+		for j+1 < len(list) && list[j+1] == list[j]+1 {
+			j++
+		}
+		switch {
+		case j == i:
+			out = append(out, strconv.FormatInt(list[i], 10))
+		case j == i+1:
+			out = append(out, strconv.FormatInt(list[i], 10), strconv.FormatInt(list[j], 10))
+		default:
+			out = append(out, fmt.Sprintf("%d-%d", list[i], list[j]))
+		}
+		i = j + 1
+	}
+	return strings.Join(out, ",")
+}
+
+// portSet are the ports in a PortList: eight to a byte, the first port in the highest bit.
+func portSet(b []byte, f func(port uint32)) {
+	for i, o := range b {
+		for bit := range 8 {
+			if o&(0x80>>bit) != 0 {
+				f(uint32(i*8 + bit + 1))
+			}
+		}
+	}
+}
+
+// row is a row of a table fact.
+type row = map[string]any
+
+// setRows stores a table when the device has any of it.
+func (r *run) setRows(key string, rows []any) {
+	if len(rows) > 0 {
+		r.res.Facts[key] = rows
+	}
+}
+
+// addressRow is an address of an interface for the index of addresses.
+func addressRow(iface, address, mac string) model.ObservedAddress {
+	return model.ObservedAddress{Interface: iface, Address: address, MAC: mac}
+}

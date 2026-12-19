@@ -134,10 +134,11 @@ type openIssue struct {
 // gone.
 func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	in := health.Input{Facts: map[string]json.RawMessage{}, Open: map[string]bool{}, Now: time.Now()}
-	var host, bmcAddr sql.NullString
+	var host, bmcAddr, snmpAddr sql.NullString
 	var bmcProto string
-	err := tx.QueryRowContext(ctx, "SELECT status, collect_enabled, host_ip, bmc_address, bmc_protocol FROM devices WHERE id = ?", deviceID).
-		Scan(&in.Status, &in.Collected, &host, &bmcAddr, &bmcProto)
+	var snmp bool
+	err := tx.QueryRowContext(ctx, "SELECT status, collect_enabled, host_ip, bmc_address, bmc_protocol, snmp_enabled, snmp_address FROM devices WHERE id = ?", deviceID).
+		Scan(&in.Status, &in.Collected, &host, &bmcAddr, &bmcProto, &snmp, &snmpAddr)
 	if err == sql.ErrNoRows {
 		return nil
 	}
@@ -171,25 +172,44 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	}
 	// The last run by each way the device still has: the failure of a way that was taken away
 	// says nothing any more.
-	last := func(ssh bool) (*health.Run, error) {
+	last := func(way string) (*health.Run, error) {
 		var r health.Run
-		src := "source <> 'ssh'"
-		if ssh {
-			src = "source = 'ssh'"
-		}
-		err := tx.QueryRowContext(ctx, "SELECT outcome, error_class FROM runs WHERE device_id = ? AND "+src+" AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1", deviceID).Scan(&r.Outcome, &r.Class)
+		err := tx.QueryRowContext(ctx, "SELECT outcome, error_class FROM runs WHERE device_id = ? AND "+runsOf(way)+" AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1", deviceID).Scan(&r.Outcome, &r.Class)
 		if err == sql.ErrNoRows {
 			return nil, nil
 		}
 		return &r, err
 	}
 	if host.String != "" {
-		if in.SSH, err = last(true); err != nil {
+		if in.SSH, err = last("ssh"); err != nil {
 			return err
+		}
+		// A switch read over SNMP with no account to sign in with is not collected from over SSH
+		// any more, and a run from before says nothing of how it is now.
+		if snmp && in.SSH != nil && in.SSH.Outcome == "failed" {
+			// It reads by tx alone, not by the store it is called on.
+			creds, err := (*Store)(nil).ResolveCredentials(ctx, tx, deviceID)
+			if err != nil {
+				return err
+			}
+			if _, ok := creds["ssh"]; !ok {
+				in.SSH = nil
+			}
 		}
 	}
 	if bmcAddr.String != "" && bmcProto != "none" {
-		if in.BMC, err = last(false); err != nil {
+		if in.BMC, err = last("bmc"); err != nil {
+			return err
+		}
+	}
+	if snmp && (host.String != "" || snmpAddr.String != "") {
+		if in.SNMP, err = last("snmp"); err != nil {
+			return err
+		}
+		// Whether it ever answered tells a device that is down from one that SNMP was never set
+		// up on: both are only silent.
+		err := tx.QueryRowContext(ctx, "SELECT snmp_seen_at IS NOT NULL FROM device_now WHERE device_id = ?", deviceID).Scan(&in.SNMPAnswered)
+		if err != nil && err != sql.ErrNoRows {
 			return err
 		}
 	}
@@ -417,10 +437,10 @@ const staleAfter = 24 * hourMS
 // failing is the SQL for the ids of devices that collection could not read the last time. By the
 // open faults, and not by the last run of each source: a device that answers over IPMI again
 // after a failure recorded under Redfish stayed on the list for ever.
-const failing = "SELECT DISTINCT device_id FROM issues WHERE closed_at IS NULL AND code IN ('ssh', 'bmc')"
+const failing = "SELECT DISTINCT device_id FROM issues WHERE closed_at IS NULL AND code IN ('ssh', 'bmc', 'snmp')"
 
 // known is the SQL for the ids of devices something was read of since a time.
-const known = "SELECT device_id FROM device_now WHERE max(ifnull(ssh_seen_at, 0), ifnull(bmc_seen_at, 0)) >= ?"
+const known = "SELECT device_id FROM device_now WHERE max(ifnull(ssh_seen_at, 0), ifnull(bmc_seen_at, 0), ifnull(snmp_seen_at, 0)) >= ?"
 
 // powerKnown is the SQL for the ids of devices whose BMC answered the last time it was asked,
 // and not too long ago. What an older answer said of the power is not what it is now.
@@ -433,7 +453,7 @@ func seenSince() model.Millis { return model.Now() - staleAfter }
 // to the graphs.
 func (s *Store) noteSeen(ctx context.Context, tx *sql.Tx, deviceID int64, runSource string, ok bool, obs *Observation, now model.Millis) error {
 	source := facts.SourceOf(runSource)
-	// source is one of two words, not input.
+	// source is one of three words, not input.
 	if _, err := tx.ExecContext(ctx, "INSERT INTO device_now (device_id, "+source+"_ok) VALUES (?, ?) ON CONFLICT (device_id) DO UPDATE SET "+source+"_ok = excluded."+source+"_ok", deviceID, ok); err != nil {
 		return err
 	}
@@ -446,6 +466,10 @@ func (s *Store) noteSeen(ctx context.Context, tx *sql.Tx, deviceID int64, runSou
 	list := metrics.From(obs.Facts)
 	if err := s.AddSamples(ctx, tx, deviceID, source, now, list); err != nil {
 		return err
+	}
+	if source == "snmp" {
+		// What a PDU gives is the draw of the devices behind it, which the lists count already.
+		return nil
 	}
 	// gone tells that the run looked for a fact and did not find it: what it was before is not what
 	// it is now. A fact the run never came to keeps its last value.
@@ -524,7 +548,7 @@ func fillNow(ctx context.Context, q querier, devs []model.Device, pos map[int64]
 	for i := range devs {
 		devs[i].Issues = []model.DeviceIssue{}
 	}
-	rows, err := q.QueryContext(ctx, `SELECT device_id, ssh_seen_at, bmc_seen_at, ssh_ok, bmc_ok, cpu_busy, load_1m, memory_used, disk_used, disk_mount, cpu_temp, gpu_busy, gpu_memory, gpu_temp,
+	rows, err := q.QueryContext(ctx, `SELECT device_id, ssh_seen_at, bmc_seen_at, snmp_seen_at, ssh_ok, bmc_ok, snmp_ok, cpu_busy, load_1m, memory_used, disk_used, disk_mount, cpu_temp, gpu_busy, gpu_memory, gpu_temp,
 		turned_off_at, turned_off_by FROM device_now WHERE device_id IN `+in, ids...)
 	if err != nil {
 		return err
@@ -534,10 +558,10 @@ func fillNow(ctx context.Context, q querier, devs []model.Device, pos map[int64]
 	for rows.Next() {
 		var id int64
 		var n model.Reading
-		var sshOK, bmcOK bool
+		var sshOK, bmcOK, snmpOK bool
 		var offAt *model.Millis
 		var offBy string
-		if err := rows.Scan(&id, &n.SSHSeenAt, &n.BMCSeenAt, &sshOK, &bmcOK, &n.CPUBusy, &n.Load, &n.MemoryUsed, &n.DiskUsed, &n.DiskMount, &n.CPUTemp, &n.GPUBusy, &n.GPUMemory, &n.GPUTemp,
+		if err := rows.Scan(&id, &n.SSHSeenAt, &n.BMCSeenAt, &n.SNMPSeenAt, &sshOK, &bmcOK, &snmpOK, &n.CPUBusy, &n.Load, &n.MemoryUsed, &n.DiskUsed, &n.DiskMount, &n.CPUTemp, &n.GPUBusy, &n.GPUMemory, &n.GPUTemp,
 			&offAt, &offBy); err != nil {
 			rows.Close()
 			return err
@@ -545,12 +569,13 @@ func fillNow(ctx context.Context, q querier, devs []model.Device, pos map[int64]
 		g := &devs[pos[id]].Observed
 		g.Reading = n
 		g.TurnedOffAt, g.TurnedOffBy = offAt, offBy
-		for _, at := range []*model.Millis{n.SSHSeenAt, n.BMCSeenAt} {
+		for _, at := range []*model.Millis{n.SSHSeenAt, n.BMCSeenAt, n.SNMPSeenAt} {
 			if at != nil {
 				seen[id] = max(seen[id], *at)
 			}
 		}
 		g.ReadingStale = n.SSHSeenAt != nil && (!sshOK || *n.SSHSeenAt < fresh)
+		g.SNMPStale = n.SNMPSeenAt != nil && (!snmpOK || *n.SNMPSeenAt < fresh)
 		g.PowerStale = g.PowerState != "" && (!bmcOK || n.BMCSeenAt == nil || *n.BMCSeenAt < fresh)
 	}
 	if err := closeRows(rows); err != nil {

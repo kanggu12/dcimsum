@@ -160,7 +160,7 @@ func deviceByMAC(ctx context.Context, q querier, mac string) (int64, error) {
 // deviceByAddress is the device reached at an address, or that collection saw have it. Addresses
 // seen are stored with their prefix length ("10.0.0.5/24"), and '0' follows '/'.
 func deviceByAddress(ctx context.Context, q querier, addr string) (int64, error) {
-	return sole(ctx, q, `SELECT id FROM devices WHERE host_ip = ?1 OR bmc_address = ?1
+	return sole(ctx, q, `SELECT id FROM devices WHERE host_ip = ?1 OR bmc_address = ?1 OR snmp_address = ?1
 		UNION SELECT device_id FROM observed_addresses WHERE address = ?1 OR (address > ?1 || '/' AND address < ?1 || '0')`, addr)
 }
 
@@ -182,8 +182,10 @@ type SeenPeer struct {
 	ChassisID   string `json:"chassis_id"`
 	MgmtAddress string `json:"mgmt_address"`
 	// By is whose LLDP says so: own (the device whose port it is), peer (the one at the far side,
-	// which sees itself plugged in here) or both.
-	By string `json:"by" enum:"own,peer,both"`
+	// which sees itself plugged in here) or both. mac is not LLDP's word: the switch of the two has
+	// learned the other's MAC address at its port, so it is somewhere behind that port, and
+	// something without a record may be in between.
+	By string `json:"by" enum:"own,peer,both,mac"`
 	// Stale is set when the last collection of the device that saw it failed, so it may be gone.
 	Stale bool `json:"stale"`
 }
@@ -196,10 +198,11 @@ type DevicePort struct {
 	Cable *model.Cable `json:"cable,omitempty"`
 	// Peer is the cable's other end; left out when it is not on record.
 	Peer *model.CableEnd `json:"peer,omitempty"`
-	Seen []SeenPeer      `json:"seen" nullable:"false" doc:"What LLDP says is at the port, from either side."`
+	Seen []SeenPeer      `json:"seen" nullable:"false" doc:"What LLDP says is at the port, from either side, or where it says nothing, what a switch's MAC table does."`
 	// State compares the two: matches, differs, unrecorded (LLDP sees a neighbor, and no cable or
-	// only its near end is on record) or unseen (a cable, and no LLDP to hold against it).
-	State string `json:"state" enum:"matches,differs,unrecorded,unseen"`
+	// only its near end is on record), learned (the same, by a MAC table alone) or unseen (a
+	// cable, and nothing to hold against it). A MAC table can match a cable, and never differs.
+	State string `json:"state" enum:"matches,differs,unrecorded,learned,unseen"`
 }
 
 // seenAt is one neighbor with the device that saw it and whether its last collection worked.
@@ -208,11 +211,11 @@ type seenAt struct {
 	stale bool
 }
 
-// neighbors reads what LLDP saw, with whether each device's last SSH run worked: after a failed
-// one the neighbors kept are the ones of before.
+// neighbors reads what LLDP saw, with whether the last run that reads it worked, the device's SSH
+// run or its SNMP run: after a failed one the neighbors kept are the ones of before.
 func neighbors(ctx context.Context, q querier, where string, args ...any) ([]seenAt, error) {
 	rows, err := q.QueryContext(ctx, `SELECT n.device_id, n.local_port, n.chassis_id, n.system_name, n.port_id, n.port_descr, n.mgmt_address, n.source
-		FROM observed_neighbors n`+where+` ORDER BY n.device_id, n.local_port`, args...)
+		FROM observed_neighbors n`+where+` ORDER BY n.device_id, n.source, n.local_port`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -229,18 +232,18 @@ func neighbors(ctx context.Context, q querier, where string, args ...any) ([]see
 		return nil, err
 	}
 	// Asked once for each device and not for each of its ports.
-	last, err := q.PrepareContext(ctx, `SELECT outcome IN ('ok', 'partial') FROM runs WHERE device_id = ? AND source = 'ssh' AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1`)
+	last, err := q.PrepareContext(ctx, `SELECT outcome IN ('ok', 'partial') FROM runs WHERE device_id = ? AND source = ? AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1`)
 	if err != nil {
 		return nil, err
 	}
 	defer last.Close()
 	for i := range out {
-		if i > 0 && out[i].DeviceID == out[i-1].DeviceID {
+		if i > 0 && out[i].DeviceID == out[i-1].DeviceID && out[i].Source == out[i-1].Source {
 			out[i].stale = out[i-1].stale
 			continue
 		}
 		var fresh bool
-		if err := last.QueryRowContext(ctx, out[i].DeviceID).Scan(&fresh); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		if err := last.QueryRowContext(ctx, out[i].DeviceID, out[i].Source).Scan(&fresh); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
 		out[i].stale = !fresh
@@ -386,6 +389,27 @@ func (s *Store) DevicePorts(ctx context.Context, q querier, d *model.Device, por
 			by[p] = append(by[p], portAt{n.DeviceID, drift.PortKey(n.LocalPort)})
 		}
 	}
+	// What a switch's MAC table says, at the ports where LLDP says nothing.
+	learned, err := s.MACLinks(ctx, q, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range learned {
+		l := &learned[i]
+		// The port is the switch's, or the device's own where it is known which of several it is.
+		// The links of a bond are told apart by neither side.
+		mine, far := l.Port, SeenPeer{DeviceID: l.DeviceID, DeviceName: l.DeviceName, SystemName: l.DeviceName, Port: l.Interface(), By: "mac"}
+		if l.SwitchID != d.ID {
+			mine, far = l.Interface(), SeenPeer{DeviceID: l.SwitchID, DeviceName: l.SwitchName, SystemName: l.SwitchName, Port: l.Port, By: "mac"}
+		}
+		if mine == "" {
+			mine = strings.Join(l.Interfaces, ", ")
+		}
+		p := at(mine)
+		if !slices.ContainsFunc(p.Seen, func(x SeenPeer) bool { return !x.Stale && (x.By != "mac" || x.DeviceID == far.DeviceID) }) {
+			p.Seen = append(p.Seen, far)
+		}
+	}
 
 	list := make([]DevicePort, 0, len(named))
 	want := drift.PortKey(port)
@@ -403,10 +427,21 @@ func (s *Store) DevicePorts(ctx context.Context, q querier, d *model.Device, por
 // compare holds the cable on record against what LLDP says from either side, by the rules the
 // drift list uses. What a failed collection left behind says nothing.
 func (p *DevicePort) compare(f *peerFinder, own []drift.Neighbor, by []portAt) string {
+	// A device behind the port is no proof of what is plugged into it: the MAC table proposes a
+	// cable, and never says that one on record is wrong.
+	if (p.Cable == nil || p.Peer == nil) && len(own)+len(by) == 0 && slices.ContainsFunc(p.Seen, func(x SeenPeer) bool { return x.By == "mac" }) {
+		return "learned"
+	}
 	if p.Cable == nil || p.Peer == nil && len(own)+len(by) > 0 {
 		return "unrecorded"
 	}
 	if len(own)+len(by) == 0 {
+		// The cable's own two ends, as the switch has them: there is nothing left to look at.
+		if slices.ContainsFunc(p.Seen, func(x SeenPeer) bool {
+			return x.By == "mac" && x.DeviceID == p.Peer.DeviceID && drift.PortKey(x.Port) == drift.PortKey(p.Peer.Port)
+		}) {
+			return "matches"
+		}
 		return "unseen"
 	}
 	c := drift.Cable{PeerNames: f.all[p.Peer.DeviceID], PeerID: p.Peer.DeviceID, PeerPort: p.Peer.Port}
@@ -419,7 +454,8 @@ func (p *DevicePort) compare(f *peerFinder, own []drift.Neighbor, by []portAt) s
 	return "matches"
 }
 
-// CableLink is two ports that LLDP says are joined, with no cable on record between them.
+// CableLink is two ports that LLDP, or a switch's MAC table, says are joined, with no cable on
+// record between them.
 type CableLink struct {
 	A model.CableEnd `json:"a"`
 	B model.CableEnd `json:"b"`
@@ -428,6 +464,9 @@ type CableLink struct {
 	CableID int64 `json:"cable_id,omitempty"`
 	// Both is set when each side's LLDP sees the other.
 	Both bool `json:"both"`
+	// By is lldp, or mac for what only a switch's MAC table says: A is behind the port B, and
+	// something without a record may be in between.
+	By string `json:"by" enum:"lldp,mac"`
 }
 
 // portAt names a port of a device in the one spelling that compares.
@@ -457,8 +496,9 @@ func cabledPorts(ctx context.Context, q querier) (map[portAt]int64, error) {
 }
 
 // CableLinks lists the links LLDP sees that no cable on record stands for, each once however many
-// sides saw it. A port that LLDP sees two different neighbors at is left out: which of the two
-// the cable leads to is not known. deviceID keeps the links of one device.
+// sides saw it, and after them in the same order those that only a switch's MAC table shows. A
+// port that LLDP sees two different neighbors at is left out: which of the two the cable leads to
+// is not known. deviceID keeps the links of one device.
 func (s *Store) CableLinks(ctx context.Context, q querier, deviceID int64) ([]CableLink, error) {
 	f, err := newPeerFinder(ctx, q)
 	if err != nil {
@@ -511,7 +551,7 @@ func (s *Store) CableLinks(ctx context.Context, q querier, deviceID int64) ([]Ca
 			}
 			continue
 		}
-		l := &found{pair: k, from: n.DeviceID, link: CableLink{
+		l := &found{pair: k, from: n.DeviceID, link: CableLink{By: "lldp",
 			A: model.CableEnd{DeviceID: n.DeviceID, Port: n.LocalPort, DeviceName: f.shown[n.DeviceID]},
 			B: model.CableEnd{DeviceID: id, Port: far, DeviceName: f.shown[id]},
 		}}
@@ -559,7 +599,35 @@ func (s *Store) CableLinks(ctx context.Context, q querier, deviceID int64) ([]Ca
 		}
 		out = append(out, l.link)
 	}
+	learned, err := s.MACLinks(ctx, q, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	// Only a link with one port on each side can be a cable, and only where neither port has one
+	// nor LLDP says anything: what it says goes first.
+	taken := map[pair]bool{}
+	for i := range learned {
+		l := &learned[i]
+		iface := l.Interface()
+		if iface == "" || len(l.Members) > 0 {
+			continue
+		}
+		k := pair{portAt{l.DeviceID, drift.PortKey(iface)}, portAt{l.SwitchID, drift.PortKey(l.Port)}}
+		_, hasA := cabled[k.a]
+		_, hasB := cabled[k.b]
+		if hasA || hasB || len(claims[k.a])+len(claims[k.b]) > 0 || taken[k] {
+			continue
+		}
+		taken[k] = true
+		out = append(out, CableLink{By: "mac",
+			A: model.CableEnd{DeviceID: l.DeviceID, Port: iface, DeviceName: l.DeviceName},
+			B: model.CableEnd{DeviceID: l.SwitchID, Port: l.Port, DeviceName: l.SwitchName},
+		})
+	}
 	slices.SortStableFunc(out, func(a, b CableLink) int {
+		if a.By != b.By {
+			return strings.Compare(a.By, b.By)
+		}
 		if c := naturalCompare(a.A.DeviceName, b.A.DeviceName); c != 0 {
 			return c
 		}

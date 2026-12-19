@@ -45,7 +45,10 @@ func (s *Store) seriesIDs(ctx context.Context, tx *sql.Tx, list []metrics.Readin
 	return out, nil
 }
 
-// AddSamples keeps the readings of one run of a device: source is ssh or bmc.
+// sampleSources are the ways readings come by, each kept apart.
+var sampleSources = []string{"ssh", "bmc", "snmp"}
+
+// AddSamples keeps the readings of one run of a device: source is one of sampleSources.
 func (s *Store) AddSamples(ctx context.Context, tx *sql.Tx, deviceID int64, source string, at model.Millis, list []metrics.Reading) error {
 	if len(list) == 0 {
 		return nil
@@ -264,7 +267,7 @@ func (s *Store) DeviceGraph(ctx context.Context, q querier, deviceID int64, from
 
 // eachRow runs a query of a device's rows for each source and calls f with them.
 func eachRow(ctx context.Context, q querier, query string, f func(at int64, data []byte), device, from, to int64) error {
-	for _, source := range []string{"ssh", "bmc"} {
+	for _, source := range sampleSources {
 		rows, err := q.QueryContext(ctx, query, device, source, from, to)
 		if err != nil {
 			return err
@@ -470,7 +473,7 @@ func (s *Store) PruneSamples(ctx context.Context, readings, hours model.Millis) 
 		ids = ids[n:]
 		err := s.Write(ctx, func(tx *sql.Tx) error {
 			for _, id := range some {
-				for _, source := range []string{"ssh", "bmc"} {
+				for _, source := range sampleSources {
 					if _, err := tx.ExecContext(ctx, "DELETE FROM samples WHERE device_id = ? AND source = ? AND at < ?", id, source, readings); err != nil {
 						return err
 					}

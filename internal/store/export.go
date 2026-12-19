@@ -20,6 +20,7 @@ type DeviceMetrics struct {
 	Health                 string
 	Issues                 int64
 	SSHSeenAt, BMCSeenAt   *model.Millis
+	SNMPSeenAt             *model.Millis
 	CPUBusy, Load, Memory  *float64
 	Disk, CPUTemp          *float64
 	GPUBusy, GPUMemory     *float64
@@ -47,7 +48,7 @@ func (s *Store) AllDeviceMetrics(ctx context.Context, q querier) ([]DeviceMetric
 	if err := closeRows(rows); err != nil {
 		return nil, err
 	}
-	rows, err = q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.status, ifnull(m.name, ''), ifnull(r.name, ''), n.ssh_seen_at, n.bmc_seen_at, ifnull(n.ssh_ok, 0), ifnull(n.bmc_ok, 0),
+	rows, err = q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.status, ifnull(m.name, ''), ifnull(r.name, ''), n.ssh_seen_at, n.bmc_seen_at, n.snmp_seen_at, ifnull(n.ssh_ok, 0), ifnull(n.bmc_ok, 0),
 		n.cpu_busy, n.load_1m, n.memory_used, n.disk_used, n.cpu_temp, n.gpu_busy, n.gpu_memory, n.gpu_temp, n.power_watts, n.inlet_temp
 		FROM devices d LEFT JOIN device_now n ON n.device_id = d.id LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN rooms m ON m.id = r.room_id ORDER BY d.name`)
 	if err != nil {
@@ -59,7 +60,7 @@ func (s *Store) AllDeviceMetrics(ctx context.Context, q querier) ([]DeviceMetric
 	for rows.Next() {
 		var d DeviceMetrics
 		var ssh, bmc bool
-		if err := rows.Scan(&d.ID, &d.Name, &d.Kind, &d.Status, &d.Room, &d.Rack, &d.SSHSeenAt, &d.BMCSeenAt, &ssh, &bmc,
+		if err := rows.Scan(&d.ID, &d.Name, &d.Kind, &d.Status, &d.Room, &d.Rack, &d.SSHSeenAt, &d.BMCSeenAt, &d.SNMPSeenAt, &ssh, &bmc,
 			&d.CPUBusy, &d.Load, &d.Memory, &d.Disk, &d.CPUTemp, &d.GPUBusy, &d.GPUMemory, &d.GPUTemp, &d.Watts, &d.InletC); err != nil {
 			rows.Close()
 			return nil, err
@@ -79,7 +80,7 @@ func (s *Store) AllDeviceMetrics(ctx context.Context, q querier) ([]DeviceMetric
 		case f.warning > 0:
 			levels = []string{health.Warning}
 		}
-		d.Health = health.Worst(levels, recent(d.SSHSeenAt) || recent(d.BMCSeenAt))
+		d.Health = health.Worst(levels, recent(d.SSHSeenAt) || recent(d.BMCSeenAt) || recent(d.SNMPSeenAt))
 		out = append(out, d)
 	}
 	return out, closeRows(rows)

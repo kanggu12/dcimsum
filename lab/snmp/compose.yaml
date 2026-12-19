@@ -1,0 +1,42 @@
+# The SNMP side of the lab: a pretend switch and a pretend PDU. lab/README.md lists them with
+# their addresses and accounts.
+#
+#   sw1    a switch of 24 ports with PoE, two port channels, and devices it knows by their MAC
+#          addresses and over LLDP
+#   pdu1   an APC rack PDU of three phases, with eight outlets that are measured
+
+networks:
+  mgmt:
+    name: dcimsum-lab-mgmt
+    external: true
+
+# Lab-only and made up.
+x-snmp-env: &snmp-env
+  LAB_COMMUNITY: lab-community
+  LAB_USER: labreader
+  LAB_AUTH_PASSWORD: Lab-Snmp-Sign1
+  LAB_PRIV_PASSWORD: Lab-Snmp-Encrypt1
+
+x-snmp-build: &snmp-build
+  context: .
+  additional_contexts:
+    agent: ../../internal/snmp/agent
+
+services:
+  sw1:
+    build: *snmp-build
+    image: dcimsum-lab-snmp
+    hostname: sw1
+    environment:
+      <<: *snmp-env
+      LAB_DEVICE: sw1
+    networks: [mgmt]
+
+  pdu1:
+    build: *snmp-build
+    image: dcimsum-lab-snmp
+    hostname: pdu1
+    environment:
+      <<: *snmp-env
+      LAB_DEVICE: pdu1
+    networks: [mgmt]

@@ -14,6 +14,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // How a connection came out. They are finer than the classes of a failed run, because what a
@@ -31,8 +32,8 @@ const (
 	KnockNoName = "no_name"
 	// KnockJumpHost: a host on the way failed, so the device was not tried.
 	KnockJumpHost = "jump_host"
-	// KnockNoWay: IPMI is UDP, which no SSH host forwards.
-	KnockNoWay = "udp_through_jump_host"
+	// KnockNoWay: IPMI and SNMP are UDP, which no SSH host forwards.
+	KnockNoWay = NoUDP
 )
 
 // knockTime is how long one connection may take. A jump host has to be signed in to first.
@@ -57,7 +58,7 @@ type WayFinder interface {
 
 // ConnCheck is one connection tried to a device.
 type ConnCheck struct {
-	Source  string   `json:"source" enum:"ssh,redfish,ipmi" doc:"What the connection is for."`
+	Source  string   `json:"source" enum:"ssh,redfish,ipmi,snmp" doc:"What the connection is for."`
 	Address string   `json:"address" doc:"The address and port tried."`
 	Via     []string `json:"via" nullable:"false" doc:"The jump hosts it went through, in order."`
 	State   string   `json:"state" enum:"open,refused,no_answer,no_route,no_name,jump_host,udp_through_jump_host" doc:"How it came out."`
@@ -103,6 +104,18 @@ func (m *Manager) Knock(ctx context.Context, id int64) ([]ConnCheck, error) {
 			doors = append(doors, door{w, d.BMCAccessPathID})
 		}
 	}
+	if hasWay(d, SourceSNMP) && m.snmp != nil {
+		host, port, ok := store.SNMPEndpoint(snmpAddress(d))
+		if !ok {
+			return nil, Errorf(NotConfigured, "the SNMP address of %s is not an address", d.Name)
+		}
+		w := Way{Source: SourceSNMP, Network: "udp", Host: host, Port: port}
+		var path *int64
+		if d.SNMPAddress == nil || strings.TrimSpace(*d.SNMPAddress) == "" {
+			path = d.AccessPathID
+		}
+		doors = append(doors, door{w, path})
+	}
 	if len(doors) == 0 {
 		return nil, Errorf(NotConfigured, "%s has no address to connect to", d.Name)
 	}
@@ -113,6 +126,10 @@ func (m *Manager) Knock(ctx context.Context, id int64) ([]ConnCheck, error) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			if w.Source == SourceSNMP && w.path == nil {
+				out[i] = m.knockSNMP(ctx, d, w.Way)
+				return
+			}
 			out[i] = m.knock(ctx, d.ID, w.Way, w.path)
 		}()
 	}
@@ -179,6 +196,42 @@ func (m *Manager) knock(ctx context.Context, device int64, w Way, path *int64) C
 		}
 	case w.Source == SourceSSH:
 		c.Says = sshGreeting(ctx, conn)
+	}
+	return c
+}
+
+// knockSNMP asks a device one thing over SNMP. An agent does not answer a community it does not
+// know, so the question is asked with the device's own credential; without one it is what version 3
+// tells anybody.
+func (m *Manager) knockSNMP(ctx context.Context, d *model.Device, w Way) ConnCheck {
+	c := ConnCheck{Source: w.Source, Address: net.JoinHostPort(w.Host, strconv.Itoa(w.Port)), Via: []string{}, State: KnockOpen}
+	start := time.Now()
+	defer func() { c.TookMS = time.Since(start).Milliseconds() }()
+	t, cred, err := m.resolveSNMP(ctx, d)
+	if err != nil || m.isPaused(d.ID, cred, nil) {
+		t = SNMPTarget{DeviceID: d.ID, Name: d.Name, Address: w.Host, Port: w.Port}
+	}
+	ctx, cancel := context.WithTimeout(ctx, knockTime)
+	defer cancel()
+	err = m.guard(d.ID, func() error { return m.snmp.Knock(ctx, t) })
+	var dns *net.DNSError
+	switch {
+	case err == nil:
+	case ClassOf(err) == AuthFailed, ClassOf(err) == Permission:
+		// Something answered and said no: the way there is open. The refusal counts as one of a
+		// collection does.
+		c.Detail = err.Error()
+		if t.User != nil || t.Community != "" {
+			m.countAuth(d.ID, err, false, cred, nil)
+		}
+	case errors.As(err, &dns):
+		c.State, c.Detail = KnockNoName, err.Error()
+	case errors.Is(err, syscall.ECONNREFUSED):
+		c.State = KnockRefused
+	case ClassOf(err) == Unreachable, ClassOf(err) == Timeout:
+		c.State = KnockNoAnswer
+	default:
+		c.State, c.Detail = KnockNoRoute, err.Error()
 	}
 	return c
 }
@@ -299,8 +352,8 @@ func (m *Manager) knockStandin(d *model.Device) []ConnCheck {
 		}
 		c := ConnCheck{Source: source, Address: net.JoinHostPort(*address, strconv.Itoa(port)), Via: []string{}, State: KnockOpen, TookMS: 1 + d.ID%3, Says: says}
 		read := SourceBMC
-		if source == SourceSSH {
-			read = SourceSSH
+		if source != "redfish" {
+			read = source
 		}
 		if _, err := m.standin.Read(d, read, Status, m.now()); ClassOf(err) == Unreachable {
 			c.State, c.TookMS, c.Says = KnockNoAnswer, knockTime.Milliseconds(), ""
@@ -314,6 +367,9 @@ func (m *Manager) knockStandin(d *model.Device) []ConnCheck {
 	add(SourceSSH, d.HostIP, port, "SSH-2.0-OpenSSH_9.6")
 	if d.BMCProtocol != "none" {
 		add("redfish", d.BMCAddress, 443, "")
+	}
+	if host, port, ok := store.SNMPEndpoint(snmpAddress(d)); ok && hasWay(d, SourceSNMP) {
+		add(SourceSNMP, &host, port, "")
 	}
 	return out
 }

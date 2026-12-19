@@ -8,3 +8,4 @@ name: dcimsum-lab
 include:
   - ssh/compose.yaml
   - bmc/compose.yaml
+  - snmp/compose.yaml

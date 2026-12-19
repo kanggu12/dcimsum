@@ -180,15 +180,16 @@ export function ConfirmReach({ devices, onClose, onDone }: { devices: S["Device"
   );
 }
 
-// Addresses are where collection would go: the host address and port and the BMC address, each
-// with the jump hosts in front of it.
+// Addresses are where collection would go: the host address and port, the BMC address and where
+// SNMP is asked, each with the jump hosts in front of it. SNMP goes through none.
 function Addresses({ device: d }: { device: S["Device"] }) {
   const { t } = useT();
   const bmc = d.bmc_protocol !== "none" && d.bmc_address;
-  if (!d.host_ip && !bmc) return <div className="text-ink-3">{t("reach.confirm.none")}</div>;
+  const snmp = d.snmp_enabled && (d.snmp_address || d.host_ip);
+  if (!d.host_ip && !bmc && !snmp) return <div className="text-ink-3">{t("reach.confirm.none")}</div>;
   const via = (path: string) => (path ? <span className="text-ink-3"> {t("reach.confirm.via", { path })}</span> : null);
   return (
-    <dl className="mt-0.5 grid grid-cols-[36px_minmax(0,1fr)] gap-x-2">
+    <dl className="mt-0.5 grid grid-cols-[40px_minmax(0,1fr)] gap-x-2">
       {d.host_ip && (
         <>
           <dt className="text-ink-3">SSH</dt>
@@ -206,6 +207,14 @@ function Addresses({ device: d }: { device: S["Device"] }) {
           <dd className="[overflow-wrap:anywhere]">
             <span className="mono">{d.bmc_address}</span>
             {via(d.bmc_access_path_name)}
+          </dd>
+        </>
+      )}
+      {snmp && (
+        <>
+          <dt className="text-ink-3">SNMP</dt>
+          <dd className="[overflow-wrap:anywhere]">
+            <span className="mono">{snmp}</span>
           </dd>
         </>
       )}

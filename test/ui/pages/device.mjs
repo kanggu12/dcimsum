@@ -12,7 +12,7 @@ const at = {};
 // The fields of a device that PUT takes, copied from what GET gives.
 const inputFields = [
   "name", "kind", "status", "role_id", "rack_id", "position_u", "height_u", "face", "full_depth", "bays", "bay", "host_ip", "ssh_port",
-  "access_path_id", "bmc_address", "bmc_protocol", "bmc_tls", "bmc_access_path_id", "recorded_hostname", "recorded_manufacturer",
+  "access_path_id", "bmc_address", "bmc_protocol", "bmc_tls", "bmc_access_path_id", "snmp_enabled", "snmp_address", "recorded_hostname", "recorded_manufacturer",
   "recorded_model", "recorded_serial", "asset_tag", "description", "tags", "collect_enabled", "collect_interval_min",
 ];
 
@@ -313,7 +313,7 @@ export async function run({ page, base, width, ko, shot }) {
     await shot("device-collect-off");
   }
   await go(`/devices/${at.spare}`);
-  await page.getByText(ko ? "호스트 주소도 BMC 주소도 없음" : "No host or BMC address").waitFor();
+  await page.getByText(ko ? "수집할 주소 없음" : "No address to collect from").waitFor();
   await shot("device-no-address");
 
   // The switch of the first rack, which nothing is collected from: its ports from its cables and
@@ -329,7 +329,7 @@ export async function run({ page, base, width, ko, shot }) {
   await shot("drift-cable-form");
   await page.keyboard.press("Escape");
   await page.locator("aside[role=dialog]").waitFor({ state: "detached" });
-  await page.getByRole("button", { name: ko ? /LLDP 링크 \d+개 등록/ : /^Record .* LLDP link/ }).click();
+  await page.getByRole("button", { name: ko ? /보이는 링크 \d+개 등록/ : /^Record .* links? seen/ }).click();
   await page.locator("aside[role=dialog] table").waitFor();
   await shot("links-sheet");
   await page.keyboard.press("Escape");

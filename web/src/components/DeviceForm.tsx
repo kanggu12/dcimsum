@@ -44,6 +44,8 @@ export const blankDevice = (): In => ({
   bmc_protocol: "auto",
   bmc_tls: "pin",
   bmc_access_path_id: null,
+  snmp_enabled: false,
+  snmp_address: null,
   collect_enabled: true,
   collect_interval_min: null,
   recorded_manufacturer: "",
@@ -84,6 +86,8 @@ const deviceWords = (t: (k: string, v?: Record<string, string | number>) => stri
       return t("field.ip");
     case "ssh_port":
       return t("field.range", { min: 1, max: 65535 });
+    case "snmp_address":
+      return t("device.error.snmp_address");
     case "collect_interval_min":
       return t("device.error.interval");
     case "bmc_address":
@@ -501,6 +505,16 @@ export function DeviceForm({
             </div>
           )}
         </Field>
+        {/* What a switch or a PDU is read by. The credential says which version and as whom, so it
+            is not asked here. */}
+        <Field label={t("device.snmp_enabled")} hint={t("device.snmp_enabled.hint")} className={f.snmp_enabled ? "" : "col-span-2"}>
+          {(id) => <Toggle id={id} checked={f.snmp_enabled ?? false} onChange={(v) => set("snmp_enabled", v)} />}
+        </Field>
+        {f.snmp_enabled && (
+          <Field label={t("device.snmp_address")} hint={t("device.snmp_address.hint")} error={fe("snmp_address")}>
+            {(id) => <input id={id} className="field mono" spellCheck={false} placeholder={f.host_ip ?? ""} value={f.snmp_address ?? ""} onChange={nullable("snmp_address")} aria-invalid={!!fe("snmp_address")} />}
+          </Field>
+        )}
       </Section>
 
       <Section title={t("device.section.record")}>

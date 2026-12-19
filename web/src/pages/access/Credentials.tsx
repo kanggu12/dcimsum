@@ -11,17 +11,24 @@ import { Combo, Field } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { ago, useT } from "../../i18n";
+import type { Way } from "../../lib/ways";
 
 export type ListQ<T> = { data?: { items: T[] }; error: Error | null; refetch: () => unknown };
 
 export const credKinds = ["ssh_password", "ssh_key", "bmc", "snmp_v2c", "snmp_v3"] as const;
-// The kinds a new credential can be. SNMP credentials are kept for reading switches, which this
-// version does not do yet, so they are not offered; one made through the API shows as it is.
-const offeredKinds: readonly string[] = ["ssh_password", "ssh_key", "bmc"];
+// What a version 3 user's messages are signed and encrypted with. None is the last: it is what an
+// agent that nobody set a password on takes.
+const signings = ["sha", "sha224", "sha256", "sha384", "sha512", "md5", ""] as const;
+const ciphers = ["aes", "aes192", "aes256", "aes192c", "aes256c", "des", ""] as const;
+// Names of algorithms are the same in every language.
+const algorithms: Record<string, string> = {
+  md5: "MD5", sha: "SHA-1", sha224: "SHA-224", sha256: "SHA-256", sha384: "SHA-384", sha512: "SHA-512",
+  des: "DES", aes: "AES-128", aes192: "AES-192", aes256: "AES-256", aes192c: "AES-192 (Cisco)", aes256c: "AES-256 (Cisco)",
+};
 type Kind = (typeof credKinds)[number];
 
 // Which kinds of credential serve each way of collecting.
-export const kindsFor: Record<"ssh" | "bmc" | "snmp", string[]> = { ssh: ["ssh_password", "ssh_key"], bmc: ["bmc"], snmp: ["snmp_v2c", "snmp_v3"] };
+export const kindsFor: Record<Way, string[]> = { ssh: ["ssh_password", "ssh_key"], bmc: ["bmc"], snmp: ["snmp_v2c", "snmp_v3"] };
 
 export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; list: ListQ<S["Credential"]>; adding: boolean; onAdd: () => void; onAdded: () => void }) {
   const { t } = useT();
@@ -60,7 +67,7 @@ export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"];
                   <td>
                     <span className="flex items-center gap-2">
                       <span className="font-medium">{c.name}</span>
-                      {!c.has_secret && <span className="tag tag-warn">{t("access.no_secret")}</span>}
+                      {!c.has_secret && !(c.kind === "snmp_v3" && !c.auth_protocol) && <span className="tag tag-warn">{t("access.no_secret")}</span>}
                     </span>
                   </td>
                   <td className="text-ink-2">{t(`access.kind.${c.kind}`)}</td>
@@ -111,6 +118,9 @@ const credShape = (cred?: S["Credential"]): In => ({
   passphrase: "",
   sudo: (cred?.sudo as In["sudo"]) || "none",
   description: cred?.description ?? "",
+  // What most switches take, for a new one.
+  auth_protocol: cred ? cred.auth_protocol : "sha",
+  priv_protocol: cred ? cred.priv_protocol : "aes",
 });
 
 function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: () => void }) {
@@ -125,6 +135,13 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
   // A credential that changes kind needs the secret of the new kind: the stored one was a
   // password, not a key.
   const needSecret = !cred || f.kind !== cred.kind || !cred.has_secret;
+  const v3 = f.kind === "snmp_v3";
+  // A version 3 user has two passwords, each asked for when its protocol had none before. A
+  // message is encrypted only when it is signed, so without the first there is no second.
+  const signed = v3 && !!f.auth_protocol;
+  const sealed = signed && !!f.priv_protocol;
+  const needAuth = signed && (needSecret || !cred?.auth_protocol);
+  const needPriv = sealed && (needSecret || !cred?.priv_protocol);
   const state = useSave({
     version: cred?.version,
     form: { start, value: f, set: setF, from: credShape },
@@ -136,7 +153,9 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
         username: f.kind === "snmp_v2c" ? "" : f.username?.trim(),
         // sudo with the password only makes sense when there is a password.
         sudo: ssh ? (f.kind === "ssh_key" && f.sudo === "password" ? "none" : f.sudo) : "none",
-        passphrase: f.kind === "ssh_key" ? f.passphrase : "",
+        passphrase: f.kind === "ssh_key" || f.kind === "snmp_v3" ? f.passphrase : "",
+        auth_protocol: f.kind === "snmp_v3" ? f.auth_protocol : "",
+        priv_protocol: f.kind === "snmp_v3" && f.auth_protocol ? f.priv_protocol : "",
       };
       return cred ? call(api.PUT("/credentials/{id}", { params: { path: { id: cred.id } }, body, headers: ifMatch(version) })) : call(api.POST("/credentials", { body }));
     },
@@ -148,13 +167,15 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
     words: (field, code) => {
       if (field === "name" && code === "taken") return t("access.error.name_taken");
       if (field === "secret") return f.kind === "ssh_key" ? t("access.error.key") : undefined;
+      if (field === "passphrase" && f.kind === "snmp_v3") return undefined;
       if (field === "passphrase") return code === "required" ? t("access.error.passphrase_required") : t("access.error.passphrase");
       return undefined;
     },
   });
   const fe = state.fe;
-  const secretLabel = f.kind === "ssh_key" ? t("access.field.key") : f.kind === "snmp_v2c" ? t("access.field.community") : t("access.field.password");
-  const keepHint = cred && !needSecret ? t(f.kind === "ssh_key" ? "access.keep.key" : "access.keep.password") : undefined;
+  const secretLabel = f.kind === "ssh_key" ? t("access.field.key") : f.kind === "snmp_v2c" ? t("access.field.community") : v3 ? t("access.field.auth_password") : t("access.field.password");
+  const keep = cred && (v3 ? signed && !needAuth : !needSecret);
+  const keepHint = keep ? t(f.kind === "ssh_key" ? "access.keep.key" : f.kind === "snmp_v2c" ? "access.keep.community" : "access.keep.password") : undefined;
   const sudoOptions = (["none", "nopasswd", "password"] as const)
     .filter((s) => s !== "password" || f.kind === "ssh_password")
     .map((s) => ({ value: s, label: t(`access.sudo.${s}`) }));
@@ -166,7 +187,10 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
       onClose={onClose}
       dirty={JSON.stringify(f) !== JSON.stringify(start)}
       state={state}
-      canSave={f.name.trim() !== "" && (!needSecret || (f.secret ?? "") !== "")}
+      canSave={
+        f.name.trim() !== "" &&
+        (v3 ? (f.username ?? "").trim() !== "" && (!needAuth || !!f.secret) && (!needPriv || !!f.passphrase) : !needSecret || (f.secret ?? "") !== "")
+      }
       creating={!cred}
       footerStart={
         cred && (
@@ -183,11 +207,16 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
           )}
         </Field>
         <Field label={t("access.col.kind")} className="col-span-2">
-          {(id) => <Combo id={id} value={f.kind} onChange={(v) => set("kind", v)} options={credKinds.filter((k) => offeredKinds.includes(k) || k === cred?.kind).map((k) => ({ value: k, label: t(`access.kind.${k}`) }))} />}
+          {(id) => <Combo id={id} value={f.kind} onChange={(v) => set("kind", v)} options={credKinds.map((k) => ({ value: k, label: t(`access.kind.${k}`) }))} />}
         </Field>
         {f.kind !== "snmp_v2c" && (
-          <Field label={t("access.col.username")} className="col-span-2">
-            {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} value={f.username ?? ""} onChange={(e) => set("username", e.target.value)} />}
+          <Field label={t("access.col.username")} error={fe("username")} className="col-span-2">
+            {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} value={f.username ?? ""} onChange={(e) => set("username", e.target.value)} aria-invalid={!!fe("username")} />}
+          </Field>
+        )}
+        {v3 && (
+          <Field label={t("access.field.auth_protocol")} error={fe("auth_protocol")} className={signed ? "" : "col-span-2"}>
+            {(id) => <Combo id={id} value={f.auth_protocol ?? ""} onChange={(v) => set("auth_protocol", v)} options={signings.map((p) => ({ value: p, label: algorithms[p] ?? t("access.unsigned") }))} invalid={!!fe("auth_protocol")} />}
           </Field>
         )}
         {f.kind === "ssh_key" ? (
@@ -206,7 +235,8 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
             )}
           </Field>
         ) : (
-          <Field label={secretLabel} hint={keepHint} error={fe("secret")} className="col-span-2">
+          (!v3 || signed) && (
+          <Field label={secretLabel} hint={keepHint} error={fe("secret")} className={v3 ? "" : "col-span-2"}>
             {(id) => (
               <input
                 id={id}
@@ -214,10 +244,32 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
                 type="password"
                 // new-password keeps the browser from filling in the person's own dcimsum password.
                 autoComplete="new-password"
-                placeholder={cred && !needSecret ? t("access.unchanged") : ""}
+                placeholder={keep ? t("access.unchanged") : ""}
                 value={f.secret ?? ""}
                 onChange={(e) => set("secret", e.target.value)}
                 aria-invalid={!!fe("secret")}
+              />
+            )}
+          </Field>
+          )
+        )}
+        {signed && (
+          <Field label={t("access.field.priv_protocol")} error={fe("priv_protocol")} className={sealed ? "" : "col-span-2"}>
+            {(id) => <Combo id={id} value={f.priv_protocol ?? ""} onChange={(v) => set("priv_protocol", v)} options={ciphers.map((p) => ({ value: p, label: algorithms[p] ?? t("access.unencrypted") }))} invalid={!!fe("priv_protocol")} />}
+          </Field>
+        )}
+        {sealed && (
+          <Field label={t("access.field.priv_password")} hint={cred && !needPriv ? t("access.keep.password") : undefined} error={fe("passphrase")}>
+            {(id) => (
+              <input
+                id={id}
+                className="field mono"
+                type="password"
+                autoComplete="new-password"
+                placeholder={cred && !needPriv ? t("access.unchanged") : ""}
+                value={f.passphrase ?? ""}
+                onChange={(e) => set("passphrase", e.target.value)}
+                aria-invalid={!!fe("passphrase")}
               />
             )}
           </Field>

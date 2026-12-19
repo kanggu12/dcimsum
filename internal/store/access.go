@@ -77,12 +77,21 @@ type credentialRow struct {
 	Username    string `db:"username"`
 	Sudo        string `db:"sudo"`
 	Description string `db:"description"`
+	// How an SNMPv3 user's messages are signed and encrypted.
+	AuthProtocol string `db:"auth_protocol"`
+	PrivProtocol string `db:"priv_protocol"`
+}
+
+// credentialRowOf is what of a credential goes into its row: all but the secret.
+func credentialRowOf(in *model.CredentialInput) credentialRow {
+	return credentialRow{Name: in.Name, Kind: in.Kind, Username: in.Username, Sudo: in.Sudo, Description: in.Description,
+		AuthProtocol: in.AuthProtocol, PrivProtocol: in.PrivProtocol}
 }
 
 // CreateCredential adds a credential with an empty secret and returns its id; the caller seals
 // the secret with the id bound in and stores it with SetCredentialSecret in the same write.
 func (s *Store) CreateCredential(ctx context.Context, tx *sql.Tx, in *model.CredentialInput) (int64, error) {
-	row := credentialRow{Name: in.Name, Kind: in.Kind, Username: in.Username, Sudo: in.Sudo, Description: in.Description}
+	row := credentialRowOf(in)
 	// The name as insertRow would have it, which is not used here for the secret's sake.
 	cols, args := values(&row)
 	if err := tidyName(cols, args); err != nil {
@@ -99,7 +108,14 @@ func (s *Store) CreateCredential(ctx context.Context, tx *sql.Tx, in *model.Cred
 
 // UpdateCredential replaces a credential's fields (not its secret) if it is still at version.
 func (s *Store) UpdateCredential(ctx context.Context, tx *sql.Tx, id, version int64, in *model.CredentialInput) error {
-	row := credentialRow{Name: in.Name, Kind: in.Kind, Username: in.Username, Sudo: in.Sudo, Description: in.Description}
+	row := credentialRowOf(in)
+	// A community goes over the network as it is written: a password stored for the kind the
+	// credential was before does not become one.
+	if in.Kind == "snmp_v2c" {
+		if _, err := tx.ExecContext(ctx, "UPDATE credentials SET secret = x'' WHERE id = ? AND kind <> 'snmp_v2c'", id); err != nil {
+			return err
+		}
+	}
 	return updateRow(ctx, tx, "credentials", id, version, &row, func() (any, error) { return s.GetCredential(ctx, tx, id) })
 }
 
@@ -334,18 +350,26 @@ func RuleMatches(r model.CredentialRuleInput, d *model.Device) bool {
 		if err != nil {
 			return false
 		}
-		// The rule's network holds the host's address, or the BMC's for the purpose bmc.
-		addr := d.HostIP
-		if r.Purpose == "bmc" {
-			addr = d.BMCAddress
-		}
-		if addr == nil {
-			return false
-		}
-		ip := net.ParseIP(addressHost(*addr))
+		ip := net.ParseIP(addressHost(purposeAddress(r.Purpose, d)))
 		return ip != nil && n.Contains(ip)
 	}
 	return false
+}
+
+// purposeAddress is where a purpose's secret goes: the host's address, or the BMC's for the purpose
+// bmc. SNMP goes to an address of its own where the device has one. Empty when there is none.
+func purposeAddress(purpose string, d *model.Device) string {
+	addr := d.HostIP
+	switch {
+	case purpose == "bmc":
+		addr = d.BMCAddress
+	case purpose == "snmp" && d.SNMPAddress != nil && strings.TrimSpace(*d.SNMPAddress) != "":
+		addr = d.SNMPAddress
+	}
+	if addr == nil {
+		return ""
+	}
+	return *addr
 }
 
 // addressHost is the host part of an address as a device form takes it: an address, an address

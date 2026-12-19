@@ -698,7 +698,7 @@ func (a *applier) roomObjects(d *Document) error {
 func (a *applier) credentials(d *Document) error {
 	for _, c := range d.Credentials {
 		in := model.CredentialInput{Name: c.Name, Kind: c.Kind, Username: c.Username, Sudo: orStr(c.Sudo, "none"), Description: c.Description,
-			Secret: c.Secret, Passphrase: c.Passphrase}
+			AuthProtocol: c.AuthProtocol, PrivProtocol: c.PrivProtocol, Secret: c.Secret, Passphrase: c.Passphrase}
 		if c.Secret != "" {
 			if err := a.env.CheckSecret(c.Kind, c.Secret, c.Passphrase); err != nil {
 				a.problem("credential", c.Name, "secret", "invalid", err.Error())
@@ -716,7 +716,7 @@ func (a *applier) credentials(d *Document) error {
 				if err != nil {
 					return 0, nil, err
 				}
-				cur := model.CredentialInput{Name: v.Name, Kind: v.Kind, Username: v.Username, Sudo: v.Sudo, Description: v.Description}
+				cur := model.CredentialInput{Name: v.Name, Kind: v.Kind, Username: v.Username, Sudo: v.Sudo, AuthProtocol: v.AuthProtocol, PrivProtocol: v.PrivProtocol, Description: v.Description}
 				// A secret in the file is always a change: the stored one cannot be compared.
 				if c.Secret != "" {
 					cur.Secret = "\x00"
@@ -974,6 +974,12 @@ func (a *applier) device(v Device) error {
 	if has("bmc_access_path") {
 		p, good := a.pathID("device", key, "bmc_access_path", v.BMCAccessPath)
 		ok, in.BMCAccessPathID = ok && good, p
+	}
+	if has("snmp_enabled") && v.SNMPEnabled != nil {
+		in.SNMPEnabled = *v.SNMPEnabled
+	}
+	if has("snmp_address") {
+		in.SNMPAddress = orNil(v.SNMPAddress)
 	}
 	if has("hostname") {
 		in.RecordedHostname = v.Hostname

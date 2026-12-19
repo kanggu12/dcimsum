@@ -10,6 +10,7 @@ import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { formatTime, useT } from "../../i18n";
 import { cellText, columnLabel, duration, factLabel, groupLabel, isData, rowsOf, tableChange, tableColumns, useCatalog, valueText, type CatalogFact } from "../../lib/facts";
 import { olderThan, shownOf } from "../../lib/pages";
+import { sourceNames, wayOf, ways, type Way } from "../../lib/ways";
 import { Dash, Outcome, Section, useDevice, useErrorText } from "./parts";
 
 const PAGE = 50;
@@ -130,7 +131,7 @@ function Changes() {
                     <tr>
                       <td colSpan={4} className="!h-8 bg-panel-2 text-ink-2">
                         <span className="tabular-nums">{formatTime(ctx, g.at, "long")}</span>
-                        {src && <span className="ml-3 text-ink-3">{t(src === "ssh" ? "collect.source.ssh" : "collect.source.bmc")}</span>}
+                        {src && <span className="ml-3 text-ink-3">{t(`collect.source.${wayOf(src)}`)}</span>}
                       </td>
                     </tr>
                     {rows}
@@ -256,7 +257,7 @@ function Runs() {
   const { t, locale } = ctx;
   const { device: d } = useDevice();
   const errorText = useErrorText();
-  const [by, setBy] = useState<{ source: "" | "ssh" | "bmc"; scope: "" | "full" | "status"; outcome: "" | "ok" | "partial" | "failed" }>({ source: "", scope: "", outcome: "" });
+  const [by, setBy] = useState<{ source: "" | Way; scope: "" | "full" | "status"; outcome: "" | "ok" | "partial" | "failed" }>({ source: "", scope: "", outcome: "" });
   const runs = useInfiniteQuery({
     queryKey: ["device", d.id, "run-list", by],
     queryFn: ({ pageParam }) =>
@@ -280,7 +281,7 @@ function Runs() {
           <Combo
             value={by.source}
             onChange={(v) => setBy({ ...by, source: v })}
-            options={[{ value: "" as typeof by.source, label: t("runs.any_way") }, { value: "ssh" as const, label: t("collect.source.ssh") }, { value: "bmc" as const, label: t("collect.source.bmc") }]}
+            options={[{ value: "" as typeof by.source, label: t("runs.any_way") }, ...ways.filter((w) => w !== "snmp" || d.snmp_enabled || d.observed.last_snmp_at).map((w) => ({ value: w, label: t(`collect.source.${w}`) }))]}
           />
           <Combo
             value={by.scope}
@@ -318,7 +319,7 @@ function Runs() {
               {items.map((r) => (
                 <tr key={r.id}>
                   <td className="tabular-nums">{formatTime(ctx, r.started_at, "long")}</td>
-                  <td>{r.source === "ssh" ? "SSH" : r.source === "redfish" ? "Redfish" : "IPMI"}</td>
+                  <td>{sourceNames[r.source]}</td>
                   <td className="hidden text-ink-2 sm:table-cell">{t(`runs.scope.${r.scope || "full"}`)}</td>
                   <td>
                     <Outcome outcome={r.outcome} cls={r.error_class} />
@@ -378,6 +379,8 @@ const fieldWords: Record<string, string> = {
   bmc_protocol: "device.bmc_protocol",
   bmc_tls: "device.bmc_tls",
   bmc_access_path_id: "device.access_path",
+  snmp_enabled: "device.snmp_enabled",
+  snmp_address: "device.snmp_address",
   recorded_hostname: "device.hostname",
   recorded_manufacturer: "device.manufacturer",
   recorded_model: "device.model",

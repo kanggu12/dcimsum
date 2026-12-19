@@ -421,28 +421,30 @@ type AddressUse struct {
 
 // AddressUser is one thing that has an address.
 type AddressUser struct {
-	// Kind is host (a device's host_ip), bmc (its BMC address), seen (collection saw the device
-	// have it), reserved, or gateway (the network's record names it as its router).
-	Kind       string `json:"kind" enum:"host,bmc,seen,reserved,gateway"`
+	// Kind is host (a device's host_ip), bmc (its BMC address), snmp (where it answers SNMP, when
+	// that is an address of its own), seen (collection saw the device have it), reserved, or
+	// gateway (the network's record names it as its router).
+	Kind       string `json:"kind" enum:"host,bmc,snmp,seen,reserved,gateway"`
 	DeviceID   int64  `json:"device_id,omitempty"`
 	DeviceName string `json:"device_name,omitempty"`
 	Interface  string `json:"interface,omitempty"`
 	Name       string `json:"name,omitempty"`
 }
 
-// AddressesInUse gathers every address something has: devices' host and BMC addresses, what
+// AddressesInUse gathers every address something has: devices' host, BMC and SNMP addresses, what
 // collection saw on interfaces, reservations, and the networks' gateways.
 func AddressesInUse(ctx context.Context, q querier) (map[string][]AddressUser, error) {
 	out := map[string][]AddressUser{}
-	rows, err := q.QueryContext(ctx, `SELECT id, name, host_ip, bmc_address FROM devices WHERE host_ip IS NOT NULL OR bmc_address IS NOT NULL`)
+	rows, err := q.QueryContext(ctx, `SELECT id, name, host_ip, bmc_address, CASE snmp_enabled WHEN 1 THEN snmp_address END FROM devices
+		WHERE host_ip IS NOT NULL OR bmc_address IS NOT NULL OR snmp_address IS NOT NULL`)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var id int64
 		var name string
-		var host, bmc sql.NullString
-		if err := rows.Scan(&id, &name, &host, &bmc); err != nil {
+		var host, bmc, snmp sql.NullString
+		if err := rows.Scan(&id, &name, &host, &bmc, &snmp); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -454,6 +456,14 @@ func AddressesInUse(ctx context.Context, q querier) (map[string][]AddressUser, e
 			// A BMC address may be a name or carry a port; only an IP takes part.
 			if a := canonIP(bmcHost(bmc.String)); net.ParseIP(a) != nil {
 				out[a] = append(out[a], AddressUser{Kind: "bmc", DeviceID: id, DeviceName: name})
+			}
+		}
+		if snmp.Valid {
+			// The same address written again, as the host's, is one use.
+			a := canonIP(bmcHost(snmp.String))
+			mine := slices.ContainsFunc(out[a], func(u AddressUser) bool { return u.DeviceID == id })
+			if net.ParseIP(a) != nil && !mine {
+				out[a] = append(out[a], AddressUser{Kind: "snmp", DeviceID: id, DeviceName: name})
 			}
 		}
 	}

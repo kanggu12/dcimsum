@@ -187,6 +187,7 @@ func TestEveryCommandsHelp(t *testing.T) {
 		{[]string{"pdu", "-h"}, "Usage: dcimsum pdu NAME [flags]"},
 		{[]string{"ports", "-h"}, "Usage: dcimsum ports NAME [PORT] [flags]"},
 		{[]string{"links", "-h"}, "Usage: dcimsum links [TEXT] [flags]"},
+		{[]string{"macs", "-h"}, "Usage: dcimsum macs NAME [TEXT] [flags]"},
 		{[]string{"networks", "-h"}, "Usage: dcimsum networks [flags]"},
 		{[]string{"addresses", "-h"}, "Usage: dcimsum addresses NETWORK [TEXT] [flags]"},
 		{[]string{"device", "-h"}, "Usage: dcimsum device NAME [flags]"},

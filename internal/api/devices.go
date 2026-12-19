@@ -307,7 +307,7 @@ func (s *Server) registerDevices(api huma.API) {
 	type RunsInput struct {
 		ID      int64  `path:"id" minimum:"1"`
 		Limit   int    `query:"limit" minimum:"1" maximum:"1000" default:"100"`
-		Source  string `query:"source" enum:",ssh,bmc" doc:"Only the runs of one way."`
+		Source  string `query:"source" enum:",ssh,bmc,snmp" doc:"Only the runs of one way."`
 		Scope   string `query:"scope" enum:",full,status" doc:"Only the runs that read everything, or only the short ones."`
 		Outcome string `query:"outcome" enum:",ok,partial,failed"`
 		Before  int64  `query:"before" minimum:"0" doc:"Only runs older than this id, for the next page."`
@@ -319,9 +319,25 @@ func (s *Server) registerDevices(api huma.API) {
 			return listOf(s, ctx, v, err)
 		})
 
+	type MACsInput struct {
+		ID     int64  `path:"id" minimum:"1"`
+		Q      string `query:"q" maxLength:"100" doc:"Only those with this in the address or the port."`
+		Limit  int    `query:"limit" minimum:"1" maximum:"10000" default:"1000"`
+		Offset int    `query:"offset" minimum:"0"`
+	}
+	mo := op("listDeviceMACs", http.MethodGet, "/devices/{id}/macs", viewer, "The MAC addresses a switch has learned at its ports", "Network")
+	mo.Description += " As the last full read over SNMP had them. A port with more than 64 is the way to other switches: its addresses are not listed here, and the fact switch.macs says how many there are."
+	huma.Register(api, mo, func(ctx context.Context, in *MACsInput) (*List[model.LearnedMAC], error) {
+		if _, err := s.store.GetDevice(ctx, s.store.Read(), in.ID); err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		v, err := s.store.ListMACs(ctx, s.store.Read(), in.ID, in.Q)
+		return pageOf(s, ctx, v, err, in.Limit, in.Offset)
+	})
+
 	type RawInput struct {
 		ID     int64  `path:"id" minimum:"1"`
-		Source string `path:"source" enum:"ssh,redfish,ipmi"`
+		Source string `path:"source" enum:"ssh,redfish,ipmi,snmp"`
 		Scope  string `query:"scope" enum:",full,status" doc:"The full read's output or the short read's. Without it, the full read's when there is one."`
 	}
 	type RawOutput struct {
@@ -391,7 +407,7 @@ func (s *Server) registerDevices(api huma.API) {
 	type CollectInput struct {
 		Body struct {
 			DeviceIDs []int64  `json:"device_ids" minItems:"1" maxItems:"10000" nullable:"false"`
-			Sources   []string `json:"sources,omitempty" enum:"ssh,bmc" doc:"The ways to collect, tried on every device named. Left out, each device is read the ways it has: over SSH when it has a host address, from its BMC when it has a BMC address."`
+			Sources   []string `json:"sources,omitempty" enum:"ssh,bmc,snmp" doc:"The ways to collect, tried on every device named. Left out, each device is read the ways it has: over SSH when it has a host address, from its BMC when it has a BMC address, over SNMP when it is turned on for it."`
 		}
 	}
 	type JobStarted struct {
@@ -553,6 +569,7 @@ type BulkSet struct {
 	RoleID         *int64   `json:"role_id,omitempty" minimum:"0" doc:"0 takes the role away."`
 	AccessPathID   *int64   `json:"access_path_id,omitempty" minimum:"0" doc:"0 reaches the devices straight."`
 	CollectEnabled *bool    `json:"collect_enabled,omitempty"`
+	SNMPEnabled    *bool    `json:"snmp_enabled,omitempty" doc:"Whether they are read over SNMP too, with the credential the rules give them."`
 	TagsAdd        []string `json:"tags_add,omitempty" maxItems:"50"`
 	TagsRemove     []string `json:"tags_remove,omitempty" maxItems:"50"`
 }
@@ -687,6 +704,9 @@ func applyBulk(d model.DeviceInput, set BulkSet) model.DeviceInput {
 	}
 	if set.CollectEnabled != nil {
 		d.CollectEnabled = *set.CollectEnabled
+	}
+	if set.SNMPEnabled != nil {
+		d.SNMPEnabled = *set.SNMPEnabled
 	}
 	tags := slices.Clone([]string(d.Tags))
 	for _, t := range set.TagsAdd {

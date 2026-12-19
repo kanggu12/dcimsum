@@ -28,10 +28,10 @@
 </p>
 
 dcimsum keeps the record of a server room: its floor plan, racks, devices, cables and addresses. Then it checks the
-record against the machines. It signs in to the servers over SSH and reads their BMCs, and it shows what was seen
-beside what is written down: the serial that changed when a board was swapped, the cable that goes to another switch
-port, the node that answers on another address. It is one program with its database and its pages inside, and it
-installs nothing on the machines it reads.
+record against the machines. It signs in to the servers over SSH, reads their BMCs, and reads switches and PDUs over
+SNMP, and it shows what was seen beside what is written down: the serial that changed when a board was swapped, the
+cable that goes to another switch port, the node that answers on another address. It is one program with its database
+and its pages inside, and it installs nothing on the machines it reads.
 
 ## Quick start
 
@@ -110,12 +110,16 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
   taken into the record from that list, for one device or many. The same page finds the serial that two devices have,
   and the node whose kernel, BIOS or memory is unlike the others of its model.
 - **The cabling.** Cables are recorded from what LLDP sees, one or many at once, and drawn by switch and rack. A switch
-  that nothing is collected from still has its ports, as the machines plugged into it see them.
+  that nothing is collected from still has its ports, as the machines plugged into it see them. A machine that does
+  not speak LLDP is found by its MAC address, in the tables of the switches.
 - **Collection without agents.** Over SSH it runs one read-only script: hardware, the operating system, disks, GPUs,
   InfiniBand ports, network addresses and neighbours, listening ports and services. It reads what it can as the
   account it signs in with, and uses sudo for the rest when the credential says the account has it. BMCs are read
   over Redfish or IPMI: power, health, power supplies, drives, firmware and the event log. Both go through jump
   hosts, and the same private address can be two machines behind two of them.
+- **Switches and PDUs.** Over SNMP, version 2c or 3, a switch gives its ports with their speed, traffic and errors, its
+  VLANs, neighbours and PoE, and a PDU the watts and amps of the whole and of each outlet that measures them. Power
+  supplies, fans and temperatures become issues like those of a server.
 - **Power through the BMC.** Devices are turned on, shut down, restarted or forced, one, several or a rack at a time,
   from the pages, the command line or the API. What a machine starts from next and its identify light are set the same
   way. Each order ends with what the BMC then showed: done and seen, or sent and not seen. Several machines start a
@@ -141,15 +145,15 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
   </picture>
 </p>
 
-dcimsum is a Go program. It keeps its data in SQLite, in one folder, and serves its pages and its API on one port.
-A scheduler collects from each device on its own interval: every 6 hours over SSH, the BMC's power and health every 5
-minutes and the rest of it once a day, by default. A collection run is a job that the pages follow as it goes. The
-first host key and the first BMC certificate seen at an address are trusted; a different one later stops collection
-from that address until an admin looks. A credential refused three times in a row is not tried again until someone
-collects by hand, so a wrong password cannot lock an account. A credential goes only to an address an admin set or
-confirmed: when an operator changes how a device is reached, or which credential it gets, collection sends it nothing
-until an admin confirms. The secrets of the credentials are encrypted with a key kept beside the database, and never
-come back out of the API.
+dcimsum is a Go program. It keeps its data in SQLite, in one folder, and serves its pages and its API on one port. A
+scheduler collects from each device on its own interval: every 6 hours over SSH, the BMC's power and health every 5
+minutes and the rest of it once a day, the ports and loads of switches and PDUs every 5 minutes and the rest of them
+every 6 hours, by default. A collection run is a job that the pages follow as it goes. The first host key and the first
+BMC certificate seen at an address are trusted; a different one later stops collection from that address until an admin
+looks. A credential refused three times in a row is not tried again until someone collects by hand, so a wrong password
+cannot lock an account. A credential goes only to an address an admin set or confirmed: when an operator changes how a
+device is reached, or which credential it gets, collection sends it nothing until an admin confirms. The secrets of the
+credentials are encrypted with a key kept beside the database, and never come back out of the API.
 
 ## How it compares
 
@@ -164,10 +168,11 @@ already written down there.
 ## What it runs on
 
 The server runs on Linux, macOS and Windows, on x64 and arm64, and as a container image for Linux. It collects from
-Linux machines over SSH, any distribution with `/bin/sh`, and from BMCs that speak Redfish or IPMI 2.0. The pages
-need a current Chrome, Edge, Firefox or Safari. To try collection without a data centre, [the lab](lab/README.md)
-starts pretend equipment in Docker beside a server: a jump host and BMCs that serve the DMTF's Redfish mockups and an
-IPMI simulator.
+Linux machines over SSH, any distribution with `/bin/sh`, from BMCs that speak Redfish or IPMI 2.0, and from switches
+and PDUs that speak SNMP version 2c or 3: the standard tables, and the own ones of APC and Raritan PDUs. The pages need
+a current Chrome, Edge, Firefox or Safari. To try collection without a data centre, [the lab](lab/README.md) starts
+pretend equipment in Docker beside a server: a jump host, BMCs that serve the DMTF's Redfish mockups, an IPMI simulator,
+a switch and a PDU.
 
 ## Documentation
 

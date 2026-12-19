@@ -50,7 +50,7 @@ export function RulePreview({ id, rule }: { id?: number; rule: S["CredentialRule
               {line(t("access.preview.used"), p.used, true)}
               {p.own > 0 && line(t("access.preview.own"), p.own)}
               {p.beaten.map((b) => line(t("access.preview.beaten", { name: b.rule.credential_name, priority: b.rule.priority ?? 0 }), b.devices))}
-              {p.no_address > 0 && line(t(`access.preview.no_address.${rule.purpose === "bmc" ? "bmc" : "host"}`), p.no_address)}
+              {p.no_address > 0 && line(t(`access.preview.no_address.${rule.purpose === "ssh" ? "host" : rule.purpose}`), p.no_address)}
             </dl>
             <ul className="mt-4 border border-line">
               {p.devices.map((d) => (

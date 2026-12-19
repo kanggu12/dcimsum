@@ -482,7 +482,7 @@ func collectCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum collect", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	all := fs.Bool("all", false, "collect from every device that collection is on for, but planned ones, as the schedule does")
-	source := fs.String("only", "", "ssh or bmc; both when not given")
+	source := fs.String("only", "", "ssh, bmc or snmp; every way the device has when not given")
 	rack := fs.String("rack", "", "collect from the devices of this rack that collection is on for, but planned ones")
 	room := fs.String("room", "", "the rack's room, when racks of two rooms have the name")
 	names, err := parseFlags(fs, args)

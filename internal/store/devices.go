@@ -65,7 +65,7 @@ var sortColumns = map[string][]string{
 	"gpu":    {"iif(n.ssh_ok, n.gpu_busy, NULL)"},
 	"power":  {"iif(n.bmc_ok, n.power_watts, NULL)"},
 	"inlet":  {"iif(n.bmc_ok, n.inlet_temp, NULL)"},
-	"seen":   {"max(ifnull(n.ssh_seen_at, 0), ifnull(n.bmc_seen_at, 0))"},
+	"seen":   {"max(ifnull(n.ssh_seen_at, 0), ifnull(n.bmc_seen_at, 0), ifnull(n.snmp_seen_at, 0))"},
 }
 
 // orderBy is the ORDER BY of a sort: "-" in front turns every column of the order the other
@@ -110,12 +110,12 @@ func (f DeviceFilter) where() (string, []any) {
 		// Every word has to be found somewhere; LIKE with escapes so % and _ are only letters.
 		for _, w := range strings.Fields(q) {
 			like := "%" + likeEscape(w) + "%"
-			conds = append(conds, `(d.name LIKE ? ESCAPE '\' OR ifnull(d.host_ip,'') LIKE ? ESCAPE '\' OR ifnull(d.bmc_address,'') LIKE ? ESCAPE '\'
+			conds = append(conds, `(d.name LIKE ? ESCAPE '\' OR ifnull(d.host_ip,'') LIKE ? ESCAPE '\' OR ifnull(d.bmc_address,'') LIKE ? ESCAPE '\' OR ifnull(d.snmp_address,'') LIKE ? ESCAPE '\'
 				OR d.recorded_serial LIKE ? ESCAPE '\' OR d.recorded_hostname LIKE ? ESCAPE '\' OR d.recorded_model LIKE ? ESCAPE '\'
 				OR d.asset_tag LIKE ? ESCAPE '\' OR d.description LIKE ? ESCAPE '\' OR d.tags LIKE ? ESCAPE '\'
 				OR EXISTS (SELECT 1 FROM facts f WHERE f.device_id = d.id AND f.key IN ('os.hostname','os.fqdn','system.serial','bmc.system.serial','system.product') AND f.value LIKE ? ESCAPE '\')
 				OR EXISTS (SELECT 1 FROM observed_addresses o WHERE o.device_id = d.id AND (o.address LIKE ? ESCAPE '\' OR o.mac LIKE ? ESCAPE '\')))`)
-			for range 12 {
+			for range 13 {
 				args = append(args, like)
 			}
 		}
@@ -381,11 +381,11 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 		g.PowerWatts = factFloat(f, "bmc.power_watts")
 		g.InletC = factFloat(f, "bmc.inlet_temp_c")
 	}
-	// The last run of each kind: SSH, and the BMC's (Redfish or IPMI, whichever ran last), full
-	// ones and short ones apart.
+	// The last run of each way: SSH, SNMP, and the BMC's (Redfish or IPMI, whichever ran last),
+	// full ones and short ones apart.
 	rows, err = q.QueryContext(ctx, `SELECT device_id, source, scope, outcome, error_class, finished_at FROM runs
 		WHERE id IN (SELECT max(id) FROM runs WHERE device_id IN `+in+` AND finished_at IS NOT NULL
-		GROUP BY device_id, CASE source WHEN 'ssh' THEN 'ssh' ELSE 'bmc' END, scope) ORDER BY id`, ids...)
+		GROUP BY device_id, `+wayOf+`, scope) ORDER BY id`, ids...)
 	if err != nil {
 		return err
 	}
@@ -400,17 +400,24 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 		}
 		g := &devs[pos[id]].Observed
 		when := model.Millis(at.Int64)
-		if source == "ssh" {
+		// The rows come oldest first, so what is set last is the newest of both scopes.
+		full := scope == "full"
+		switch source {
+		case "ssh":
 			g.LastSSH, g.LastSSHAt, g.LastSSHError = outcome.String, &when, class
-		} else {
+			if full {
+				g.LastSSHFull, g.LastSSHFullAt, g.LastSSHFullError = outcome.String, &when, class
+			}
+		case "snmp":
+			g.LastSNMP, g.LastSNMPAt, g.LastSNMPError = outcome.String, &when, class
+			if full {
+				g.LastSNMPFull, g.LastSNMPFullAt, g.LastSNMPFullError = outcome.String, &when, class
+			}
+		default:
 			g.LastBMC, g.LastBMCAt, g.LastBMCError = outcome.String, &when, class
-		}
-		// The rows come oldest first, so what is set last above is the newest of both scopes.
-		switch {
-		case scope == "full" && source == "ssh":
-			g.LastSSHFull, g.LastSSHFullAt, g.LastSSHFullError = outcome.String, &when, class
-		case scope == "full":
-			g.LastBMCFull, g.LastBMCFullAt, g.LastBMCFullError = outcome.String, &when, class
+			if full {
+				g.LastBMCFull, g.LastBMCFullAt, g.LastBMCFullError = outcome.String, &when, class
+			}
 		}
 	}
 	if err := closeRows(rows); err != nil {
@@ -575,6 +582,11 @@ func checkDeviceRefs(ctx context.Context, tx *sql.Tx, in *model.DeviceInput) err
 	}
 	if in.PositionU != nil && in.RackID == nil {
 		return &FieldError{Code: "invalid", Field: "position_u", Detail: "a unit needs a rack"}
+	}
+	if a := in.SNMPAddress; a != nil && strings.TrimSpace(*a) != "" {
+		if _, _, ok := SNMPEndpoint(*a); !ok {
+			return &FieldError{Code: "invalid", Field: "snmp_address", Detail: "not an IP address or a name, with :port for another port than 161"}
+		}
 	}
 	// Checked here and not with the place, as a device in no rack keeps its bay too.
 	if in.Bay > in.Bays {

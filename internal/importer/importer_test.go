@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -101,6 +102,7 @@ func sample() *Document {
 		Credentials: []Credential{
 			{Name: "ops", Kind: "ssh_password", Username: "ops", Secret: "a password", Sudo: "nopasswd"},
 			{Name: "bmc", Kind: "bmc", Username: "admin"},
+			{Name: "reader", Kind: "snmp_v3", Username: "reader", AuthProtocol: "sha256", PrivProtocol: "aes", Secret: "signs with", Passphrase: "encrypts with"},
 		},
 		AccessPaths:     []AccessPath{{Name: "via bastion", Hops: []Hop{{Host: "192.0.2.1", Credential: "ops"}}}},
 		CredentialRules: []CredentialRule{{Credential: "ops", Purpose: "ssh", Match: "role", Value: "Compute", Priority: 5}, {Credential: "bmc", Purpose: "bmc", Match: "room", Value: "North/Hall A"}},
@@ -109,7 +111,8 @@ func sample() *Document {
 				HostIP: "198.51.100.1", BMCAddress: "192.0.2.101", AccessPath: "via bastion", Serial: "S1", Tags: []string{"gpu"},
 				Credentials: map[string]string{"bmc": "bmc"}},
 			{Name: "cn02", Site: "North", Room: "Hall A", Rack: "A01", PositionU: ptr(int64(3)), HeightU: ptr(int64(2)), HostIP: "198.51.100.2"},
-			{Name: "sw01", Kind: "switch", Site: "South", Room: "Hall A", Rack: "A01", PositionU: ptr(int64(48)), FullDepth: ptr(false)},
+			{Name: "sw01", Kind: "switch", Site: "South", Room: "Hall A", Rack: "A01", PositionU: ptr(int64(48)), FullDepth: ptr(false),
+				HostIP: "198.51.100.3", SNMPEnabled: ptr(true), SNMPAddress: "192.0.2.103:1161", Credentials: map[string]string{"snmp": "reader"}},
 			{Name: "spare", Status: "planned", CollectEnabled: ptr(false)},
 		},
 		Cables: []Cable{{Kind: "fiber", LengthM: ptr(3.0), A: End{"cn01", "eth0"}, B: &End{"sw01", "Ethernet1"}},
@@ -133,11 +136,16 @@ func TestRoundTrip(t *testing.T) {
 	}
 	first := export(t, a)
 	// The secret went in, sealed, and does not come out.
-	if strings.Contains(asJSON(t, first), "a password") {
+	if text := asJSON(t, first); strings.Contains(text, "a password") || strings.Contains(text, "signs with") || strings.Contains(text, "encrypts with") {
 		t.Fatal("an export has a secret in it")
 	}
 	if first.Rooms[0].TileMM != 600 || first.Devices[0].Name != "cn01" || first.Devices[0].Credentials["bmc"] != "bmc" {
 		t.Fatalf("%s", asJSON(t, first))
+	}
+
+	// How a switch is read over SNMP goes with it, and a server says nothing of it.
+	if sw := first.Devices[slices.IndexFunc(first.Devices, func(d Device) bool { return d.Name == "sw01" })]; sw.SNMPEnabled == nil || !*sw.SNMPEnabled || sw.SNMPAddress != "192.0.2.103:1161" || first.Devices[0].SNMPEnabled != nil {
+		t.Fatalf("%s", asJSON(t, first.Devices))
 	}
 
 	// Through JSON, as a file goes.

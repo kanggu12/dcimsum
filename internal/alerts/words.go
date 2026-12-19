@@ -15,14 +15,14 @@ import (
 // faultNames are the kinds of fault, by language.
 var faultNames = map[string]map[string]string{
 	"en": {
-		"ssh": "No answer over SSH", "bmc": "BMC could not be read", "power_off": "Powered off", "drive": "Failing disk",
+		"ssh": "No answer over SSH", "bmc": "BMC could not be read", "snmp": "No answer over SNMP", "power_off": "Powered off", "drive": "Failing disk",
 		"array": "RAID not whole", "psu": "Power supply fault", "gpu_lost": "GPU missing", "gpu_ecc": "GPU memory errors",
 		"gpu_link": "GPU on fewer lanes", "sensor": "Sensor past its limit", "bmc_health": "BMC reports a fault",
 		"inlet": "Warm inlet air", "gpu_temp": "Hot GPU", "filesystem": "Filesystem nearly full", "memory": "Memory nearly full",
 		"link": "Link down", "ib_port": "InfiniBand port not active", "service": "Failed service", "certificate": "Certificate running out", "clock": "Clock off",
 	},
 	"ko": {
-		"ssh": "SSH 응답 없음", "bmc": "BMC 읽기 실패", "power_off": "전원 꺼짐", "drive": "디스크 이상",
+		"ssh": "SSH 응답 없음", "bmc": "BMC 읽기 실패", "snmp": "SNMP 응답 없음", "power_off": "전원 꺼짐", "drive": "디스크 이상",
 		"array": "RAID 이상", "psu": "전원 장치 이상", "gpu_lost": "GPU 사라짐", "gpu_ecc": "GPU 메모리 오류",
 		"gpu_link": "GPU 레인 부족", "sensor": "센서 한계 초과", "bmc_health": "BMC가 이상 보고",
 		"inlet": "흡기 온도 높음", "gpu_temp": "GPU 온도 높음", "filesystem": "디스크 공간 부족", "memory": "메모리 부족",
@@ -49,21 +49,21 @@ var detailWords = map[string]map[string]string{
 	},
 }
 
-// collectWords are why a device could not be read, the detail of the kinds ssh and bmc.
+// collectWords are why a device could not be read, the detail of the kinds ssh, bmc and snmp.
 var collectWords = map[string]map[string]string{
 	"en": {
 		"unreachable": "Cannot reach it", "auth": "Sign-in refused", "host_key_changed": "SSH host key changed",
 		"tls_pin_changed": "BMC certificate changed", "timeout": "Took too long", "busy": "Jump host connections all in use",
 		"protocol": "Unexpected answer", "permission": "sudo refused", "not_configured": "Not set up",
 		"reach_unconfirmed": "Connection not confirmed", "unsupported": "Not supported", "internal": "Fault in dcimsum",
-		"interrupted": "The server stopped during it",
+		"interrupted": "The server stopped during it", "udp_through_jump_host": "Not through a jump host",
 	},
 	"ko": {
 		"unreachable": "연결 안 됨", "auth": "로그인 거부", "host_key_changed": "SSH 호스트 키 바뀜",
 		"tls_pin_changed": "BMC 인증서 바뀜", "timeout": "시간 초과", "busy": "경유 호스트 연결이 모두 사용 중",
 		"protocol": "예상 밖 응답", "permission": "sudo 거부", "not_configured": "설정 빠짐",
 		"reach_unconfirmed": "연결 확인 기다림", "unsupported": "지원 안 함", "internal": "dcimsum 내부 오류",
-		"interrupted": "도중에 서버가 멈춤",
+		"interrupted": "도중에 서버가 멈춤", "udp_through_jump_host": "경유할 수 없음",
 	},
 }
 
@@ -142,7 +142,7 @@ func faultDetail(lang string, i *model.Issue) string {
 		return i.Detail
 	}
 	switch i.Code {
-	case "ssh", "bmc":
+	case "ssh", "bmc", "snmp":
 		if v, ok := collectWords[lang][i.Detail]; ok {
 			return v
 		}

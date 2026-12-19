@@ -58,7 +58,12 @@ type reach struct {
 	protocol string
 	tls      string
 	bmcPath  int64
+	// snmp is where SNMP goes: empty with it off, snmpAtHost when it goes to host.
+	snmp string
 }
+
+// snmpAtHost stands for the host's address in reach.snmp. No address has a space in it.
+const snmpAtHost = "host address"
 
 // reachOf is the reach of a device's fields. A missing address and an empty one are the same:
 // both reach nothing.
@@ -76,18 +81,26 @@ func reachOf(in *model.DeviceInput) reach {
 	if in.BMCAccessPathID != nil {
 		r.bmcPath = *in.BMCAccessPathID
 	}
+	if in.SNMPEnabled {
+		r.snmp = snmpAtHost
+		if in.SNMPAddress != nil && strings.TrimSpace(*in.SNMPAddress) != "" {
+			r.snmp = strings.TrimSpace(*in.SNMPAddress)
+		}
+	}
 	return r
 }
 
 // any tells whether there is an address to reach at all.
-func (r reach) any() bool { return r.host != "" || r.bmc != "" }
+func (r reach) any() bool {
+	return r.host != "" || r.bmc != "" || r.snmp != "" && r.snmp != snmpAtHost
+}
 
 // storedReach is the reach of the device as it is stored; nil when there is no such device
 // (the write that follows then says so).
 func storedReach(ctx context.Context, tx *sql.Tx, id int64) (*reach, error) {
 	var in model.DeviceInput
-	err := tx.QueryRowContext(ctx, `SELECT host_ip, ssh_port, access_path_id, bmc_address, bmc_protocol, bmc_tls, bmc_access_path_id
-		FROM devices WHERE id = ?`, id).Scan(&in.HostIP, &in.SSHPort, &in.AccessPathID, &in.BMCAddress, &in.BMCProtocol, &in.BMCTLS, &in.BMCAccessPathID)
+	err := tx.QueryRowContext(ctx, `SELECT host_ip, ssh_port, access_path_id, bmc_address, bmc_protocol, bmc_tls, bmc_access_path_id, snmp_enabled, snmp_address
+		FROM devices WHERE id = ?`, id).Scan(&in.HostIP, &in.SSHPort, &in.AccessPathID, &in.BMCAddress, &in.BMCProtocol, &in.BMCTLS, &in.BMCAccessPathID, &in.SNMPEnabled, &in.SNMPAddress)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -167,7 +180,7 @@ func (s *Store) noteCredentials(ctx context.Context, tx *sql.Tx, id int64, befor
 // have nothing it could be sent to.
 func (s *Store) rackCredentials(ctx context.Context, tx *sql.Tx, rack int64) (map[int64]map[string]int64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id FROM devices WHERE rack_id = ?
-		AND (trim(coalesce(host_ip, '')) <> '' OR trim(coalesce(bmc_address, '')) <> '')`, rack)
+		AND (trim(coalesce(host_ip, '')) <> '' OR trim(coalesce(bmc_address, '')) <> '' OR snmp_enabled = 1 AND trim(coalesce(snmp_address, '')) <> '')`, rack)
 	if err != nil {
 		return nil, err
 	}

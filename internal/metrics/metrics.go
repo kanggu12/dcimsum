@@ -69,8 +69,9 @@ type Reading struct {
 	Value float64
 }
 
-// maxReadings is the most numbers of one run that are kept.
-const maxReadings = 400
+// maxReadings is the most numbers of one run that are kept: the traffic of a switch of a thousand
+// ports, at two a port.
+const maxReadings = 2000
 
 // From reads the numbers out of a run's facts.
 func From(facts map[string]any) []Reading {
@@ -103,12 +104,6 @@ func From(facts map[string]any) []Reading {
 		free, _ := number(f["available_bytes"])
 		share("filesystem.used", text(f["mount"]), used, used+free)
 	}
-	for _, p := range rows(facts["net.traffic"]) {
-		rx, _ := number(p["rx_bytes_per_sec"])
-		tx, _ := number(p["tx_bytes_per_sec"])
-		add("net.rx", text(p["name"]), rx)
-		add("net.tx", text(p["name"]), tx)
-	}
 	for _, d := range rows(facts["storage.io"]) {
 		r, _ := number(d["read_bytes_per_sec"])
 		w, _ := number(d["write_bytes_per_sec"])
@@ -126,9 +121,10 @@ func From(facts map[string]any) []Reading {
 		share("gpu.memory", label, g["memory_used_bytes"], g["memory_total_bytes"])
 	}
 	one("power.draw", "bmc.power_watts")
+	one("power.draw", "pdu.power_watts")
 	one("temp.inlet", "bmc.inlet_temp_c")
 	one("temp.cpu", "cpu.temperature_c")
-	for _, s := range rows(facts["bmc.sensors"]) {
+	for _, s := range append(rows(facts["bmc.sensors"]), rows(facts["snmp.sensors"])...) {
 		v, ok := number(s["value"])
 		if !ok {
 			continue
@@ -140,6 +136,13 @@ func From(facts map[string]any) []Reading {
 		case "fan":
 			add("fan.speed", text(s["name"]), v)
 		}
+	}
+	// The ports come last: a switch with more of them than are kept still has its sensors.
+	for _, p := range rows(facts["net.traffic"]) {
+		rx, _ := number(p["rx_bytes_per_sec"])
+		tx, _ := number(p["tx_bytes_per_sec"])
+		add("net.rx", text(p["name"]), rx)
+		add("net.tx", text(p["name"]), tx)
 	}
 	return out
 }

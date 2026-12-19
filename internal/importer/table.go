@@ -306,6 +306,7 @@ var TableFields = []Field{
 	{"face", []string{"face", "side", "orientation", "방향", "면", "장착 면"}},
 	{"host_ip", []string{"ip", "host ip", "ip address", "os ip", "address", "host address", "주소", "ip 주소", "호스트 ip", "호스트 주소"}},
 	{"bmc_address", []string{"bmc", "bmc ip", "bmc address", "ipmi", "ipmi ip", "idrac", "idrac ip", "ilo", "ilo ip", "imm", "xcc", "oob", "oob ip", "out of band", "bmc 주소", "관리 ip"}},
+	{"snmp", []string{"snmp", "snmp ip", "snmp address", "snmp host", "snmp 주소", "snmp 수집"}},
 	{"manufacturer", []string{"manufacturer", "vendor", "make", "brand", "제조사", "제조업체", "벤더"}},
 	{"model", []string{"model", "product", "device model", "모델", "모델명"}},
 	{"serial", []string{"serial", "serial number", "s/n", "sn", "service tag", "시리얼", "시리얼 번호", "일련번호", "제조번호"}},
@@ -317,6 +318,10 @@ var TableFields = []Field{
 
 // Mapping is, for each field, the column (by its index) that fills it.
 type Mapping map[string]int
+
+// onOffWords are the words a sheet says on or off with.
+var onOffWords = map[string]bool{"on": true, "yes": true, "y": true, "true": true, "1": true, "o": true, "켬": true, "사용": true, "예": true,
+	"off": false, "no": false, "n": false, "false": false, "0": false, "x": false, "끔": false, "미사용": false, "아니요": false}
 
 // fold is a column name reduced for comparing: case, spaces and punctuation do not count.
 func fold(s string) string {
@@ -527,6 +532,17 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 			}
 			v.HeightU = &n
 			return true
+		})
+		// On or off, or where it answers when that is not the host's address.
+		set("snmp", func(s string) bool {
+			on, said := onOffWords[fold(s)]
+			on = on || !said
+			v.SNMPEnabled = &on
+			v.Has["snmp_enabled"] = true
+			if !said {
+				v.SNMPAddress, v.Has["snmp_address"] = s, true
+			}
+			return false
 		})
 		set("tags", func(s string) bool {
 			for _, tag := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == '|' }) {

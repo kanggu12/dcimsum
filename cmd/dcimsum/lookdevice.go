@@ -132,6 +132,8 @@ func deviceCmd(args []string, stdout, stderr io.Writer) error {
 		Via          string   `json:"access_path_name"`
 		BMC          string   `json:"bmc_address"`
 		BMCVia       string   `json:"bmc_access_path_name"`
+		SNMP         bool     `json:"snmp_enabled"`
+		SNMPAddress  string   `json:"snmp_address"`
 		Hostname     string   `json:"recorded_hostname"`
 		Manufacturer string   `json:"recorded_manufacturer"`
 		Model        string   `json:"recorded_model"`
@@ -190,10 +192,16 @@ func deviceCmd(args []string, stdout, stderr io.Writer) error {
 		if d.HostIP != "" && d.SSHPort != 0 && d.SSHPort != 22 {
 			d.HostIP += ":" + strconv.FormatInt(d.SSHPort, 10)
 		}
+		snmp := ""
+		if d.SNMP {
+			if snmp = d.SNMPAddress; snmp == "" {
+				snmp = "at the host address"
+			}
+		}
 		rows := [][]string{}
 		for _, r := range [][]string{
 			{"name", d.Name}, {"kind", d.Kind}, {"status", d.Status}, {"role", d.RoleName}, {"place", where},
-			{"host", via(d.HostIP, d.Via)}, {"bmc", via(d.BMC, d.BMCVia)}, {"hostname", d.Hostname},
+			{"host", via(d.HostIP, d.Via)}, {"bmc", via(d.BMC, d.BMCVia)}, {"snmp", snmp}, {"hostname", d.Hostname},
 			{"model", strings.TrimSpace(d.Manufacturer + " " + d.Model)}, {"serial", d.Serial}, {"asset tag", d.AssetTag},
 			{"tags", strings.Join(d.Tags, ", ")}, {"description", d.Description},
 		} {

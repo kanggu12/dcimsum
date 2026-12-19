@@ -150,6 +150,9 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 		if d.BMCSeenAt != nil {
 			e.sample("dcimsum_device_read_timestamp_seconds", float64(*d.BMCSeenAt)/1000, "device", d.Name, "source", "bmc")
 		}
+		if d.SNMPSeenAt != nil {
+			e.sample("dcimsum_device_read_timestamp_seconds", float64(*d.SNMPSeenAt)/1000, "device", d.Name, "source", "snmp")
+		}
 	}
 	for _, g := range []struct {
 		name, help string

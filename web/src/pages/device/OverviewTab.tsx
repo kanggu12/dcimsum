@@ -10,6 +10,7 @@ import { formatTime, useT } from "../../i18n";
 import { bytes } from "../../lib/format";
 import { driftWhat } from "../../lib/drift";
 import { duration, isData, rowsOf } from "../../lib/facts";
+import { hasWay, lastTry, sourceNames, systemWay, ways, type Way } from "../../lib/ways";
 import { Knock } from "./Knock";
 import { Now } from "./Now";
 import { Outlets } from "./Outlets";
@@ -54,8 +55,8 @@ export function OverviewTab() {
       <span className="mono">{d.host_ip && addrs.includes(d.host_ip) ? d.host_ip : others.slice(0, 2).join(", ")}</span>
       {d.host_ip && addrs.includes(d.host_ip) && others.length > 0 && <span className="ml-1.5 text-ink-3">{t("detail.more", { n: others.length })}</span>}
     </span>
-  ) : d.host_ip && o.last_ssh_at && o.last_ssh !== "failed" ? (
-    // No list of addresses was read, but the system answered on its host address.
+  ) : d.host_ip && ["ok", "partial"].includes(lastTry(o, systemWay(d)).outcome) && (systemWay(d) === "ssh" || !d.snmp_address) ? (
+    // No list of addresses was read, but the device answered on its host address.
     <span className="mono">{d.host_ip}</span>
   ) : null;
 
@@ -76,12 +77,16 @@ export function OverviewTab() {
       seen: addressSeen,
       drift: find("address", "host_ip"),
     },
-    {
+    ...(hasWay(d, "snmp") && !d.bmc_address ? [] : [{
       key: "bmc",
       label: t("device.bmc_address"),
       rec: d.bmc_protocol === "none" ? <span className="text-ink-3">{t("device.bmc_protocol.none")}</span> : d.bmc_address && <span className="mono">{d.bmc_address}</span>,
       seen: typeof bmcIP === "string" && bmcIP ? <span className="mono">{bmcIP}</span> : null,
-    },
+    }]),
+    // Only one that is not the host address: most switches and PDUs have the one.
+    ...(d.snmp_enabled && d.snmp_address
+      ? [{ key: "snmp", label: t("device.snmp_address"), rec: <span className="mono">{d.snmp_address}</span>, seen: ["ok", "partial"].includes(o.last_snmp) ? <span className="mono">{d.snmp_address}</span> : null }]
+      : []),
   ];
 
   const fact = (k: string) => facts.data?.facts.find((f) => f.key === k)?.value;
@@ -91,13 +96,15 @@ export function OverviewTab() {
   for (const r of rowsOf(fact("gpu.devices"))) cards.set(String(r.name ?? ""), (cards.get(String(r.name ?? "")) ?? 0) + 1);
   const gpus = [...cards].filter(([name]) => name).map(([name, n]) => `${n} x ${name}`);
 
-  const seenOnly: [string, ReactNode][] = [
+  const all: [string, ReactNode][] = [
     [t("device.os"), o.os],
     [t("device.cpu"), o.cpu],
     [t("device.memory"), o.memory_bytes ? bytes(o.memory_bytes) : ""],
     ...(gpus.length ? [[t("factgroup.gpu"), gpus.join(", ")] as [string, ReactNode]] : []),
     [t("fact.uptime.seconds"), typeof up === "number" ? <span title={formatTime(ctx, new Date(Date.now() - up * 1000).toISOString(), "long")}>{duration(ctx.locale, up)}</span> : ""],
   ];
+  // A PDU has no processor or operating system to miss: dashes there would only ask why.
+  const seenOnly = d.kind === "pdu" ? all.filter(([, v]) => v) : all;
 
   return (
     <>
@@ -231,14 +238,16 @@ function Collection() {
     enabled: operator,
   });
   const o = d.observed;
-  const every = d.collect_interval_min ?? (settings.data?.items.find((s) => s.key === "collect.ssh_interval_min")?.value as number | undefined);
+  // How often everything is read: a switch nobody signs in to goes by the interval of SNMP.
+  const key = systemWay(d) === "snmp" ? "collect.snmp_full_interval_min" : "collect.ssh_interval_min";
+  const every = d.collect_interval_min ?? (settings.data?.items.find((s) => s.key === key)?.value as number | undefined);
+  // SNMP stands here only for a device it is turned on for: most devices do not answer it, and a
+  // line on each of them would say nothing.
+  const shown = ways.filter((w) => w !== "snmp" || d.snmp_enabled);
 
-  const line = (source: "ssh" | "bmc") => {
-    const has = source === "ssh" ? !!d.host_ip : !!d.bmc_address && d.bmc_protocol !== "none";
-    if (!has) return <span className="text-ink-3">{t(source === "ssh" ? "detail.no_host_ip" : "detail.no_bmc")}</span>;
-    const at = source === "ssh" ? o.last_ssh_at : o.last_bmc_at;
-    const outcome = source === "ssh" ? o.last_ssh : o.last_bmc;
-    const cls = source === "ssh" ? o.last_ssh_error : o.last_bmc_error;
+  const line = (source: Way) => {
+    if (!hasWay(d, source)) return <span className="text-ink-3">{t(source === "bmc" ? "detail.no_bmc" : "detail.no_host_ip")}</span>;
+    const { at, outcome, error: cls } = lastTry(o, source);
     // A refusal for a connection that waits for an admin is amber and says only that.
     const held = cls === "reach_unconfirmed";
     if (!at) return <span className="text-ink-3">{t("detail.never")}</span>;
@@ -249,7 +258,7 @@ function Collection() {
           <Outcome outcome={outcome} cls={cls} className={outcome === "failed" ? (held ? "text-warn" : "text-bad") : ""} />
           {outcome === "failed" && cls && !held && <span className="text-bad">{errorText(cls)}</span>}
           <Since at={at} className="text-ink-3" />
-          {source === "bmc" && run && run.source !== "ssh" && <span className="text-ink-3">{run.source === "redfish" ? "Redfish" : "IPMI"}</span>}
+          {source === "bmc" && run && <span className="text-ink-3">{sourceNames[run.source]}</span>}
         </span>
         {/* Why in the page's language, with the link to put it right; the server's sentence
             folded under it. */}
@@ -284,10 +293,12 @@ function Collection() {
         </div>
       ) : (
         <dl className="grid grid-cols-[128px_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-3 sm:px-5">
-          <dt className="text-ink-3">{t("collect.source.ssh")}</dt>
-          <dd className="min-w-0">{line("ssh")}</dd>
-          <dt className="text-ink-3">{t("collect.source.bmc")}</dt>
-          <dd className="min-w-0">{line("bmc")}</dd>
+          {shown.map((w) => (
+            <Fragment key={w}>
+              <dt className="text-ink-3">{t(`collect.source.${w}`)}</dt>
+              <dd className="min-w-0">{line(w)}</dd>
+            </Fragment>
+          ))}
           <dt className="text-ink-3">{t("detail.every")}</dt>
           <dd>
             {every ? duration(locale, every * 60) : <Dash />}
@@ -304,17 +315,18 @@ function Collection() {
           {operator && (
             <>
               <dt className="text-ink-3">{t("detail.credentials")}</dt>
-              <dd className="grid grid-cols-[40px_minmax(0,1fr)] gap-y-0.5">
-                <span className="text-ink-2">SSH</span>
-                {cred("ssh")}
-                {d.bmc_protocol !== "none" && (
-                  <>
-                    <span className="text-ink-2">BMC</span>
-                    {cred("bmc")}
-                  </>
-                )}
+              <dd className="grid grid-cols-[44px_minmax(0,1fr)] gap-y-0.5">
+                {shown
+                  // A rule for every device gives one to a PDU as well, for ways it does not have.
+                  .filter((w) => hasWay(d, w) || (!hasWay(d, "snmp") && (w !== "bmc" || d.bmc_protocol !== "none")))
+                  .map((w) => (
+                    <Fragment key={w}>
+                      <span className="text-ink-2">{w.toUpperCase()}</span>
+                      {cred(w)}
+                    </Fragment>
+                  ))}
               </dd>
-              {(d.host_ip || (d.bmc_address && d.bmc_protocol !== "none")) && (
+              {shown.some((w) => hasWay(d, w)) && (
                 <>
                   <dt className="text-ink-3">{t("knock.title")}</dt>
                   <dd>

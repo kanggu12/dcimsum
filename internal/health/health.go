@@ -26,9 +26,10 @@ const (
 
 // Codes name what kind of fault it is. The pages have words for each.
 const (
-	// NoSSH and NoBMC: the last run by that way failed. Detail is the class of the failure.
-	NoSSH = "ssh"
-	NoBMC = "bmc"
+	// NoSSH, NoBMC and NoSNMP: the last run by that way failed. Detail is the class of the failure.
+	NoSSH  = "ssh"
+	NoBMC  = "bmc"
+	NoSNMP = "snmp"
 	// PoweredOff: the device is recorded as in use and its BMC says it is off.
 	PoweredOff = "power_off"
 	// BMCHealth: the BMC calls the machine unwell and gives no sensor or part for it.
@@ -57,7 +58,7 @@ const (
 )
 
 // Codes is every code, in the order a list shows faults of the same level.
-var Codes = []string{NoSSH, NoBMC, PoweredOff, Drive, Array, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, Filesystem, Memory, Link, IBPort, GPULink, Service, Certificate, Clock}
+var Codes = []string{NoSSH, NoBMC, NoSNMP, PoweredOff, Drive, Array, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, Filesystem, Memory, Link, IBPort, GPULink, Service, Certificate, Clock}
 
 // Limits are where a reading becomes a fault.
 type Limits struct {
@@ -86,9 +87,11 @@ type Input struct {
 	Status string
 	// Collected says that the schedule collects from it.
 	Collected bool
-	// SSH and BMC are the last runs by each way the device has; nil for a way it has not, or that
-	// was never tried.
-	SSH, BMC *Run
+	// SSH, BMC and SNMP are the last runs by each way the device has; nil for a way it has not, or
+	// that was never tried.
+	SSH, BMC, SNMP *Run
+	// SNMPAnswered says that the device has answered SNMP before.
+	SNMPAnswered bool
 	// TurnedOff says that it was turned off from here and has not been seen on since: being off
 	// is then what someone wanted, and so is not answering.
 	TurnedOff bool
@@ -127,9 +130,9 @@ type Issue struct {
 func (i Issue) Key() string { return i.Code + "\x00" + i.Subject }
 
 // Facts are the facts the rules read, so that the store reads no others.
-var Facts = []string{"bmc.health", "bmc.power_state", "bmc.sensors", "bmc.psus", "bmc.drives", "bmc.inlet_temp_c",
+var Facts = []string{"bmc.health", "bmc.power_state", "bmc.sensors", "snmp.sensors", "bmc.psus", "bmc.drives", "bmc.inlet_temp_c",
 	"storage.filesystems", "storage.smart", "storage.arrays", "memory.total_bytes", "memory.used_bytes", "gpu.state", "gpu.count",
-	"pci.devices", "services.failed", "tls.certificates", "net.interfaces", "ib.ports", "time.synchronized", "time.offset_seconds"}
+	"pci.devices", "services.failed", "tls.certificates", "net.interfaces", "switch.ports", "ib.ports", "time.synchronized", "time.offset_seconds"}
 
 // maxOfKind is the most faults of one kind kept for a device: a machine with sixty failed
 // services has one problem, not sixty.
@@ -222,19 +225,21 @@ func (c *checker) reach() {
 	for _, w := range []struct {
 		code string
 		run  *Run
-	}{{NoSSH, c.in.SSH}, {NoBMC, c.in.BMC}} {
+	}{{NoSSH, c.in.SSH}, {NoBMC, c.in.BMC}, {NoSNMP, c.in.SNMP}} {
 		if w.run == nil || w.run.Outcome != "failed" || w.run.Class == "reach_unconfirmed" {
 			// What waits for an admin was never tried: nothing is known to be wrong.
 			continue
 		}
 		silent := w.run.Class == "unreachable" || w.run.Class == "timeout"
-		if silent && (w.code == NoSSH && (c.in.TurnedOff || c.in.Starting) || w.code == NoBMC && c.in.BMCRestarting) {
+		if silent && (w.code != NoBMC && (c.in.TurnedOff || c.in.Starting) || w.code == NoBMC && c.in.BMCRestarting) {
 			continue
 		}
 		i := Issue{Code: w.code, Level: Warning, Detail: w.run.Class}
 		// A server that does not answer twice in a row is down, or as good as. Once is a
 		// network that hiccuped, and a refused sign-in is a machine that is up.
-		if w.code == NoSSH && silent && c.in.Open[i.Key()] {
+		// The same of a switch or PDU that SNMP is the only way to. Not of one that never answered:
+		// over SNMP a wrong community gets silence too.
+		if silent && c.in.Open[i.Key()] && (w.code == NoSSH || w.code == NoSNMP && c.in.SNMPAnswered && c.in.SSH == nil && c.in.BMC == nil) {
 			i.Level = Critical
 		}
 		c.add(i)
@@ -259,7 +264,7 @@ func levelOf(status string) string {
 // hardware is what the parts say of themselves.
 func (c *checker) hardware() {
 	named := false
-	for _, s := range c.rows("bmc.sensors") {
+	for _, s := range append(c.rows("bmc.sensors"), c.rows("snmp.sensors")...) {
 		if l := levelOf(text(s, "status")); l != "" {
 			named = true
 			i := Issue{Code: Sensor, Subject: text(s, "name"), Level: l, Unit: text(s, "unit")}
@@ -399,8 +404,16 @@ func (c *checker) gpus() {
 
 // ports are links that should be up.
 func (c *checker) ports() {
+	// A switch's port that someone turned off is down on purpose.
+	off := map[string]bool{}
+	for _, p := range c.rows("switch.ports") {
+		off[text(p, "port")] = text(p, "admin_state") == "down"
+	}
 	for _, p := range c.rows("net.interfaces") {
 		name := text(p, "name")
+		if off[name] {
+			continue
+		}
 		if strings.EqualFold(text(p, "state"), "down") && slices.Contains(c.in.Wired, name) {
 			c.add(Issue{Code: Link, Subject: name, Level: Warning})
 		}

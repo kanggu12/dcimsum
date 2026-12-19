@@ -69,9 +69,15 @@ func uplink(port string) bool { return port == "Ethernet49" || port == "Ethernet
 // portMoved is what goes in and out of a switch's port: what the machine at the other end sends
 // comes in.
 func (w *World) portMoved(m machine, port string, at time.Time) (rx, tx float64) {
+	if n := len(w.behind[port]); m.name == managementSwitch && n > 0 {
+		return w.bmcTalk(m, port, n, at)
+	}
 	peer, ok := w.peers[m.name][port]
 	if !ok {
 		return 0, 0
+	}
+	if peer.port == bmcPort {
+		return w.bmcTalk(m, port, 1, at)
 	}
 	if uplink(port) {
 		// Half of what the leaf's own machines move goes by each spine.
@@ -93,11 +99,22 @@ func (w *World) portMoved(m machine, port string, at time.Time) (rx, tx float64)
 	return out, in
 }
 
+// bmcTalk is what the BMCs at a port of the management switch say and are asked: very little.
+func (w *World) bmcTalk(m machine, port string, n int, at time.Time) (rx, tx float64) {
+	of := ofNet + int64(len(port)*100) + int64(port[len(port)-1])
+	return float64(n) * (3100 + 2600*wander(m.seed, of, at, 5*time.Minute)), float64(n) * (900 + 700*wander(m.seed, of+1000, at, 5*time.Minute))
+}
+
 // portsOf are the machine's ports with a cable, in order.
 func (w *World) portsOf(m machine) []string {
 	var out []string
 	for p := range w.peers[m.name] {
 		out = append(out, p)
+	}
+	if m.name == managementSwitch {
+		for p := range w.behind {
+			out = append(out, p)
+		}
 	}
 	slices.SortFunc(out, func(a, b string) int {
 		// Ethernet2 comes before Ethernet10.

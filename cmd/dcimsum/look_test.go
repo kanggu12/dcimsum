@@ -92,7 +92,7 @@ func TestCableCommands(t *testing.T) {
 	if ports := jsonItems(t, "ports", "LEAF-A01"); len(ports) != len(list) {
 		t.Errorf("%d ports, %d cables", len(ports), len(list))
 	}
-	out := want(t, []string{"ports", "leaf-a01"}, "CABLE ON RECORD", "LLDP SEES")
+	out := want(t, []string{"ports", "leaf-a01"}, "CABLE ON RECORD", "SEEN THERE")
 	port := strings.Fields(strings.Split(out, "\n")[1])[0]
 	if one := jsonItems(t, "ports", "leaf-a01", port); len(one) != 1 || one[0]["port"] != port {
 		t.Errorf("port %s: %v", port, one)
@@ -165,8 +165,8 @@ func TestAccessCommands(t *testing.T) {
 	want(t, []string{"rules"}, "RULE")
 	all := post("/credential-rules", map[string]any{"purpose": "ssh", "match": "all", "credential_id": wide, "priority": 1})
 	post("/credential-rules", map[string]any{"purpose": "ssh", "match": "name_glob", "value": "cn001", "credential_id": narrow, "priority": 5})
-	// The example has two of its own.
-	if n := jsonItems(t, "rules"); len(n) != 4 {
+	// The example has three of its own.
+	if n := jsonItems(t, "rules"); len(n) != 5 {
 		t.Fatalf("rules: %v", n)
 	}
 	want(t, []string{"rules"}, "cn001", "narrow", "name_glob")

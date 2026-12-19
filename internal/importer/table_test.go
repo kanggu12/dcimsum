@@ -3,6 +3,7 @@ package importer
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -179,6 +180,29 @@ func TestTableProblems(t *testing.T) {
 	}
 	if _, problems := FromTable(tbl, Mapping{"status": 1}, Place{}); len(problems) != 1 || problems[0].Field != "name" {
 		t.Fatalf("%+v", problems)
+	}
+}
+
+// A column of SNMP says on or off, or where a device answers it; an empty cell says nothing.
+func TestTableSNMP(t *testing.T) {
+	tbl := &Table{Columns: []string{"별명", "SNMP 주소"}, FirstRow: 2, Rows: [][]string{{"a", "켬"}, {"b", "OFF"}, {"c", "198.51.100.7:1161"}, {"d", ""}}}
+	d, problems := FromTable(tbl, GuessMapping(tbl.Columns), Place{})
+	if len(problems) != 0 || len(d.Devices) != 4 {
+		t.Fatalf("%+v %+v", d.Devices, problems)
+	}
+	var got []string
+	for _, v := range d.Devices {
+		said := "-"
+		if v.SNMPEnabled != nil && v.Has["snmp_enabled"] {
+			said = fmt.Sprint(*v.SNMPEnabled)
+		}
+		if v.Has["snmp_address"] {
+			said += " " + v.SNMPAddress
+		}
+		got = append(got, said)
+	}
+	if strings.Join(got, ",") != "true,false,true 198.51.100.7:1161,-" {
+		t.Errorf("%v", got)
 	}
 }
 

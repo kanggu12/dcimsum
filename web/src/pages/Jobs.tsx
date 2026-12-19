@@ -17,6 +17,7 @@ import { formatTime, useT } from "../i18n";
 import { duration, humanize, isData, lookup } from "../lib/facts";
 import { olderThan, shownOf } from "../lib/pages";
 import { idOf, notThere } from "../lib/route";
+import { sourceNames, wayOf, ways } from "../lib/ways";
 import { PowerResults } from "./jobs/PowerResults";
 import { FixLink, Outcome, Pairs, Section, toldInWords, useErrorText } from "./device/parts";
 
@@ -362,7 +363,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
                   : []),
                 ...(order ? [{ key: "order", label: t("bmcctl.col.what"), value: orderWords.what(order) }] : []),
                 ...(sources.length > 0
-                  ? [{ key: "sources", label: t("job.sources"), value: sources.map((s) => t(s === "ssh" ? "collect.source.ssh" : s === "bmc" ? "collect.source.bmc" : s)).join(", ") }]
+                  ? [{ key: "sources", label: t("job.sources"), value: sources.map((s) => t((ways as readonly string[]).includes(s) ? `collect.source.${s}` : s)).join(", ") }]
                   : []),
                 ...rest.map(([k, v]) => ({ key: k, label: humanize(k), value: <Plain v={v} /> })),
               ]}
@@ -423,8 +424,8 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
                           {r.error_detail && toldInWords(r.error_class ?? "", r.error_detail) && (
                             // Where it is put right is a click away, for the people who can do it there.
                             <span className="ml-2 text-ink-2">
-                              {t(`collect.why.not_configured.${r.source === "ssh" ? "ssh" : "bmc"}`)}
-                              <FixLink cls="not_configured" source={r.source === "ssh" ? "ssh" : "bmc"} device={r.device_id} admin={can(me, "admin")} />
+                              {t(`collect.why.not_configured.${wayOf(r.source)}`)}
+                              <FixLink cls="not_configured" source={wayOf(r.source)} device={r.device_id} admin={can(me, "admin")} />
                             </span>
                           )}
                           {r.error_detail && r.error_class !== "reach_unconfirmed" && !toldInWords(r.error_class ?? "", r.error_detail) && <span className="mono ml-2 text-[12px] text-ink-3">{r.error_detail}</span>}
@@ -438,7 +439,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
                                 {r.device_name}
                               </Link>
                             </td>
-                            <td>{r.source === "ssh" ? "SSH" : r.source === "redfish" ? "Redfish" : "IPMI"}</td>
+                            <td>{sourceNames[r.source]}</td>
                             <td>
                               <Outcome outcome={r.outcome} cls={r.error_class} />
                             </td>

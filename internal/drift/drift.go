@@ -44,7 +44,10 @@ type Cable struct {
 type Observed struct {
 	// SSHOK says that the last collection over SSH worked, so that the addresses and neighbors
 	// below are complete; when it did not, their absence means nothing.
-	SSHOK        bool
+	SSHOK bool
+	// SNMPOK says the same of the last collection over SNMP, which gives neighbors. Addresses are
+	// not compared by it: a switch leaves the address of its management port out of its list.
+	SNMPOK       bool
 	Hostname     string
 	FQDN         string
 	Manufacturer string
@@ -105,7 +108,7 @@ func Compute(r Recorded, o Observed) []Item {
 
 	// Cables against LLDP: a recorded cable whose port sees a different neighbor, and a port
 	// with a neighbor but no recorded cable.
-	if o.SSHOK {
+	if o.SSHOK || o.SNMPOK {
 		seen := map[string][]Neighbor{}
 		for _, n := range o.Neighbors {
 			p := PortKey(n.LocalPort)

@@ -11,6 +11,7 @@ import { SkButton } from "../components/Skeleton";
 import { can } from "../components/Header";
 import { Tabs } from "../components/Tabs";
 import { useT } from "../i18n";
+import { ways } from "../lib/ways";
 import { Credentials } from "./access/Credentials";
 import { Keys } from "./access/Keys";
 import { Paths } from "./access/Paths";
@@ -36,7 +37,7 @@ export default function Access({ me }: { me: S["Me"] }) {
   // ?new=1, a new rule aimed at that device with &device= and &purpose=. Closing it takes the
   // words out of the address, so that going back does not open it again.
   const search = new URLSearchParams(loc.search);
-  const aim = { device: Number(search.get("device")) || 0, purpose: search.get("purpose") === "bmc" ? ("bmc" as const) : ("ssh" as const) };
+  const aim = { device: Number(search.get("device")) || 0, purpose: ways.find((w) => w === search.get("purpose")) ?? "ssh" };
   useEffect(() => {
     if (admin && search.get("new") === "1" && part !== "keys") setAdding(part);
     // eslint-disable-next-line react-hooks/exhaustive-deps

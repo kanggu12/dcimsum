@@ -11,6 +11,7 @@ export default {
 
     "issue.ssh": "No answer over SSH",
     "issue.bmc": "BMC could not be read",
+    "issue.snmp": "No answer over SNMP",
     "issue.power_off": "Powered off",
     "issue.drive": "Failing disk",
     "issue.drive.smart": "fails its own check",
@@ -97,6 +98,7 @@ export default {
     "now.read": "Read {at}",
     "now.read.ssh": "OS {at}",
     "now.read.bmc": "BMC {at}",
+    "now.read.snmp": "SNMP {at}",
     "now.stale": "No answer over {way}. What it said before is under Trends.",
     "now.cpu": "CPU",
     "now.memory": "Memory",
@@ -204,6 +206,7 @@ export default {
 
     "issue.ssh": "SSH 응답 없음",
     "issue.bmc": "BMC 읽기 실패",
+    "issue.snmp": "SNMP 응답 없음",
     "issue.power_off": "전원 꺼짐",
     "issue.drive": "디스크 이상",
     "issue.drive.smart": "자체 검사 실패",
@@ -281,6 +284,7 @@ export default {
     "now.read": "{at} 읽음",
     "now.read.ssh": "OS {at}",
     "now.read.bmc": "BMC {at}",
+    "now.read.snmp": "SNMP {at}",
     "now.stale": "{way} 응답 없음. 전에 읽은 값은 추이에 있습니다.",
     "now.cpu": "CPU",
     "now.memory": "메모리",

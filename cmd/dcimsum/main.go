@@ -67,7 +67,7 @@ Devices and how they are doing:
                                         where issues are told, a test message, and what was sent
   dcimsum quiet list | add | end ID     times in which nothing is told of a device, a rack, a room
                                         or anything (dcimsum quiet -h for how to add one)
-  dcimsum collect NAME... | --rack R | --all [--only ssh|bmc]
+  dcimsum collect NAME... | --rack R | --all [--only ssh|bmc|snmp]
                                         collect from devices now
   dcimsum check NAME...                 try the connections to devices, without signing in
   dcimsum power status|on|off|restart|force-off|force-restart NAME... | --rack RACK [--yes]
@@ -111,9 +111,10 @@ Rooms and racks:
                                         move devices, all of them or none
   dcimsum delete NAME... [--with-cables] [--yes]
                                         delete devices, all of them or none, after asking
-  dcimsum set NAME... | --rack R [--status S] [--role R] [--tag T] [--untag T] [--collect on|off]
+  dcimsum set NAME... | --rack R [--status S] [--role R] [--tag T] [--untag T] [--collect on|off] [--snmp on|off]
                                         change many devices at once
-  dcimsum pdu NAME [--json]             what is plugged into a PDU, against its rating
+  dcimsum pdu NAME [--json]             what is plugged into a PDU, against its rating and what it
+                                        measures itself
 
 Cables and addresses:
   dcimsum cables [TEXT] [--device NAME] [--rack NAME] [--room ROOM] [--open] [--json]
@@ -121,11 +122,15 @@ Cables and addresses:
                                         end on record
   dcimsum cable-map --room ROOM | --device NAME [--kind K] [--json]
                                         how many cables run between each switch and each rack
-  dcimsum ports NAME [PORT] [--json]    a device's ports: the cable on record beside what LLDP
-                                        sees, also for a switch nothing is collected from
-  dcimsum links [TEXT] [--device NAME] [--record [--kind K]] [--json]
-                                        the links LLDP sees that have no cable on record; --record
-                                        records a cable for each
+  dcimsum ports NAME [PORT] [--json]    a device's ports: the cable on record beside what LLDP and
+                                        the MAC tables of switches see, also for a switch nothing
+                                        is collected from
+  dcimsum macs NAME [TEXT] [--json]     the MAC addresses a switch has learned at its ports, and the
+                                        devices that have them
+  dcimsum links [TEXT] [--device NAME] [--by lldp|mac] [--record [--kind K]] [--json]
+                                        the links seen that have no cable on record, by LLDP or by
+                                        the MAC tables of switches; --record records a cable for
+                                        each, of the latter only with --by mac
   dcimsum networks [--json]             list the networks with how full each is
   dcimsum addresses NETWORK [TEXT] [--conflicts] [--free] [--json]
                                         who has the addresses of a network; --free prints the
@@ -199,6 +204,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = quietCmd(args[1:], stdout, stderr)
 	case "ports":
 		err = portsCmd(args[1:], stdout, stderr)
+	case "macs":
+		err = macsCmd(args[1:], stdout, stderr)
 	case "links":
 		err = linksCmd(args[1:], stdout, stderr)
 	case "networks":

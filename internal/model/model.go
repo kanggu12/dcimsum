@@ -295,6 +295,10 @@ type PDULoad struct {
 	AloneW float64  `json:"alone_w" doc:"What this PDU would carry if it fed these devices alone, as when the PDU of their other cables fails."`
 	Read   int64    `json:"read" doc:"How many of the outlets have a device whose BMC says what it draws."`
 
+	MeasuredW  *float64 `json:"measured_w" required:"false" doc:"What the PDU itself measures, all its outlets together, read over SNMP; null when it is not read or no longer answers."`
+	MeasuredA  *float64 `json:"measured_a" required:"false" doc:"The current of its phase that carries the most."`
+	MeasuredAt *Millis  `json:"measured_at" required:"false" doc:"When the PDU said so."`
+
 	Outlets []PDUOutlet `json:"outlets" nullable:"false" doc:"The outlets with a power cable in them, in order."`
 }
 
@@ -309,6 +313,8 @@ type PDUOutlet struct {
 	DevicePort string   `json:"device_port"`
 	PowerW     *float64 `json:"power_w" required:"false" doc:"What the whole device draws; null when its BMC does not say."`
 	Cords      int64    `json:"cords" doc:"How many power cables the device has, on this PDU and others."`
+	MeasuredW  *float64 `json:"measured_w" required:"false" doc:"What the PDU measures at this outlet; null when it does not measure each."`
+	State      string   `json:"state,omitempty" enum:"on,off" doc:"Whether the PDU has the outlet switched on; left out when it does not say."`
 }
 
 // WorstFirst is the statuses of a device or rack from the worst to the best: what is made of
@@ -360,6 +366,9 @@ type DeviceInput struct {
 	BMCProtocol     string  `db:"bmc_protocol" json:"bmc_protocol,omitempty" enum:"auto,redfish,ipmi,none" default:"auto"`
 	BMCTLS          string  `db:"bmc_tls" json:"bmc_tls,omitempty" enum:"pin,verify,insecure" default:"pin"`
 	BMCAccessPathID *int64  `db:"bmc_access_path_id" json:"bmc_access_path_id" required:"false" minimum:"1"`
+	// SNMP has no access path: it goes over UDP, which no SSH host passes on.
+	SNMPEnabled bool    `db:"snmp_enabled" json:"snmp_enabled" required:"false" doc:"Read the device over SNMP, as switches and PDUs are. The SNMP credential it gets says which version."`
+	SNMPAddress *string `db:"snmp_address" json:"snmp_address" required:"false" maxLength:"255" doc:"Where it answers SNMP (IP or name, with :port for a port that is not 161); null for host_ip."`
 
 	RecordedHostname     string `db:"recorded_hostname" json:"recorded_hostname,omitempty" maxLength:"255"`
 	RecordedManufacturer string `db:"recorded_manufacturer" json:"recorded_manufacturer,omitempty" maxLength:"255"`
@@ -427,6 +436,8 @@ type Glance struct {
 	// ReadingStale says the same of SSH: the load, the memory, the disks and the GPUs are what they
 	// were when the device last answered.
 	ReadingStale bool `json:"reading_stale" doc:"The device does not answer over SSH: its load, memory, disks and GPUs are what they were when it last did."`
+	// SNMPStale says the same of SNMP: the ports, the traffic and the sensors of a switch or a PDU.
+	SNMPStale bool `json:"snmp_stale" doc:"The device does not answer over SNMP: its ports, traffic and sensors are what they were when it last did."`
 	// TurnedOffAt and TurnedOffBy are set while a device that was turned off from here has not
 	// been seen on since.
 	TurnedOffAt *Millis `json:"turned_off_at" doc:"When the device was turned off from here, while it has not been on since: it is off on purpose."`
@@ -439,6 +450,10 @@ type Glance struct {
 	LastBMC      string  `json:"last_bmc"`
 	LastBMCAt    *Millis `json:"last_bmc_at"`
 	LastBMCError string  `json:"last_bmc_error"`
+	// LastSNMP is the same for SNMP.
+	LastSNMP      string  `json:"last_snmp"`
+	LastSNMPAt    *Millis `json:"last_snmp_at"`
+	LastSNMPError string  `json:"last_snmp_error"`
 	// The same for the last full run of each: between them the runs read only how the device is
 	// doing. The schedule goes by these, and so does nothing else.
 	LastSSHFull      string  `json:"-"`
@@ -447,6 +462,10 @@ type Glance struct {
 	LastBMCFull      string  `json:"-"`
 	LastBMCFullAt    *Millis `json:"last_bmc_full_at" doc:"When everything was last read from the BMC."`
 	LastBMCFullError string  `json:"-"`
+
+	LastSNMPFull      string  `json:"-"`
+	LastSNMPFullAt    *Millis `json:"last_snmp_full_at" doc:"When everything was last read over SNMP."`
+	LastSNMPFullError string  `json:"-"`
 }
 
 // Reading is how a device is doing, in the few numbers a list can show: each in percent, but the
@@ -454,6 +473,7 @@ type Glance struct {
 type Reading struct {
 	SSHSeenAt  *Millis  `json:"ssh_seen_at" doc:"When the operating system was last read."`
 	BMCSeenAt  *Millis  `json:"bmc_seen_at" doc:"When the BMC was last read."`
+	SNMPSeenAt *Millis  `json:"snmp_seen_at" doc:"When the device was last read over SNMP."`
 	CPUBusy    *float64 `json:"cpu_busy"`
 	Load       *float64 `json:"load_1m"`
 	MemoryUsed *float64 `json:"memory_used"`
@@ -537,21 +557,29 @@ type CredentialInput struct {
 	// Secret is the password, the private key in OpenSSH or PEM form, or the SNMP community.
 	// When a credential is replaced, an empty secret keeps the one stored.
 	Secret string `json:"secret,omitempty" maxLength:"65536" writeOnly:"true"`
-	// Passphrase opens an encrypted private key.
-	Passphrase  string `json:"passphrase,omitempty" maxLength:"1024" writeOnly:"true"`
-	Sudo        string `json:"sudo,omitempty" enum:"none,nopasswd,password" default:"none"`
-	Description string `json:"description,omitempty" maxLength:"2000"`
+	// Passphrase opens an encrypted private key. For an SNMPv3 user, whose secret is the password
+	// its messages are signed with, it is the one they are encrypted with.
+	Passphrase string `json:"passphrase,omitempty" maxLength:"1024" writeOnly:"true"`
+	Sudo       string `json:"sudo,omitempty" enum:"none,nopasswd,password" default:"none"`
+	// How an SNMPv3 user's messages are signed and encrypted; left out, they are not.
+	AuthProtocol string `json:"auth_protocol,omitempty" enum:",md5,sha,sha224,sha256,sha384,sha512" doc:"For snmp_v3: how messages are signed, with secret as the password. Left out, they are not."`
+	PrivProtocol string `json:"priv_protocol,omitempty" enum:",des,aes,aes192,aes256,aes192c,aes256c" doc:"For snmp_v3: how messages are encrypted, with passphrase as the password. Left out, they are not. aes192c and aes256c are the key derivation Cisco and others use."`
+	Description  string `json:"description,omitempty" maxLength:"2000"`
 }
 
 // Credential is a stored credential, without its secret.
 type Credential struct {
 	Meta
-	Name        string  `db:"name" json:"name"`
-	Kind        string  `db:"kind" json:"kind"`
-	Username    string  `db:"username" json:"username"`
-	Sudo        string  `db:"sudo" json:"sudo"`
-	Description string  `db:"description" json:"description"`
-	LastUsedAt  *Millis `db:"last_used_at" json:"last_used_at"`
+	Name     string `db:"name" json:"name"`
+	Kind     string `db:"kind" json:"kind"`
+	Username string `db:"username" json:"username"`
+	Sudo     string `db:"sudo" json:"sudo"`
+	// How an SNMPv3 user's messages are signed and encrypted; empty for not at all, and for every
+	// other kind.
+	AuthProtocol string  `db:"auth_protocol" json:"auth_protocol" enum:",md5,sha,sha224,sha256,sha384,sha512"`
+	PrivProtocol string  `db:"priv_protocol" json:"priv_protocol" enum:",des,aes,aes192,aes256,aes192c,aes256c"`
+	Description  string  `db:"description" json:"description"`
+	LastUsedAt   *Millis `db:"last_used_at" json:"last_used_at"`
 	// HasSecret says whether a secret is stored; the secret itself is never sent.
 	HasSecret bool `db:"-" json:"has_secret"`
 	// UsedBy counts the devices, rules and access paths that name it.
@@ -725,7 +753,7 @@ type Job struct {
 type Run struct {
 	ID          int64   `db:"id" json:"id"`
 	DeviceID    int64   `db:"device_id" json:"device_id"`
-	Source      string  `db:"source" json:"source" enum:"ssh,redfish,ipmi"`
+	Source      string  `db:"source" json:"source" enum:"ssh,redfish,ipmi,snmp"`
 	Scope       string  `db:"scope" json:"scope" enum:"full,status" doc:"full read everything; status only how the device is doing."`
 	JobID       *int64  `db:"job_id" json:"job_id"`
 	StartedAt   Millis  `db:"started_at" json:"started_at"`
@@ -880,6 +908,48 @@ type ObservedNeighbor struct {
 	PortDescr   string `db:"port_descr" json:"port_descr"`
 	MgmtAddress string `db:"mgmt_address" json:"mgmt_address"`
 	Source      string `db:"source" json:"source"`
+}
+
+// ObservedMAC is a MAC address a switch has learned at one of its ports.
+type ObservedMAC struct {
+	DeviceID int64  `db:"device_id" json:"-"`
+	Port     string `db:"port" json:"port"`
+	MAC      string `db:"mac" json:"mac"`
+	VLAN     int64  `db:"vlan" json:"vlan" doc:"The VLAN it was learned in; 0 when the switch does not say."`
+}
+
+// LearnedMAC is an address a switch has learned, with the device that has it.
+type LearnedMAC struct {
+	ObservedMAC
+	OwnerID   *int64 `json:"owner_id" required:"false" doc:"The recorded device that has this address; null when collection has seen it on none, or on several."`
+	OwnerName string `json:"owner_name,omitempty"`
+	Interface string `json:"interface,omitempty" doc:"That device's interface with the address."`
+}
+
+// MACLink is a device found at a port of a switch, as the switch learned one of the device's MAC
+// addresses there. LLDP says what is at the other end of a cable; this only says that the device
+// is somewhere behind the port, so it is the weaker of the two.
+type MACLink struct {
+	SwitchID   int64    `json:"switch_id"`
+	SwitchName string   `json:"switch_name"`
+	Port       string   `json:"port" doc:"The switch's port, or the link of several ports (a port channel) that learned the address."`
+	Members    []string `json:"members" nullable:"false" doc:"The ports of a port channel; empty for a plain port."`
+	DeviceID   int64    `json:"device_id"`
+	DeviceName string   `json:"device_name"`
+	DeviceKind string   `json:"device_kind"`
+	Interfaces []string `json:"interfaces" nullable:"false" doc:"The device's ports it may be: several for a bond, whose ports share one address, and bmc for its BMC's own."`
+	MAC        string   `json:"mac"`
+	VLAN       int64    `json:"vlan" doc:"The VLAN it was learned in; 0 when the switch does not say."`
+	MACs       int64    `json:"macs" doc:"How many addresses the port has learned in all: more than one is a device with virtual machines, or another switch in between."`
+	SeenAt     Millis   `json:"seen_at" doc:"When the switch was asked."`
+}
+
+// Interface is the one port of the device that the address is of, empty when it may be several.
+func (l *MACLink) Interface() string {
+	if len(l.Interfaces) != 1 {
+		return ""
+	}
+	return l.Interfaces[0]
 }
 
 // DeviceModel is a model that devices here are recorded with, and how the most of them are

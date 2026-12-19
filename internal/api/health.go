@@ -54,7 +54,7 @@ func (s *Server) registerHealth(api huma.API) {
 		Q      string `query:"q" maxLength:"200" doc:"Text found in the device's name or in what has the fault."`
 		State  string `query:"state" enum:"open,closed,all" default:"open" doc:"open is what is wrong now, closed what was."`
 		Level  string `query:"level" enum:",warning,critical"`
-		Code   string `query:"code" maxLength:"40" doc:"What kind of fault: ssh, bmc, power_off, bmc_health, sensor, psu, drive, array, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port or clock."`
+		Code   string `query:"code" maxLength:"40" doc:"What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port or clock."`
 		Acked  string `query:"acked" enum:",yes,no" doc:"yes keeps those someone said they know of, no the others."`
 		Device int64  `query:"device" minimum:"0"`
 		Room   int64  `query:"room" minimum:"0"`
@@ -144,11 +144,16 @@ func (s *Server) registerHealth(api huma.API) {
 					return nil, fieldProblem("metric", "invalid", "There is no metric "+k+"; the metrics are "+store.MetricKeys()+".")
 				}
 			}
-			if _, err := s.store.GetDevice(ctx, s.store.Read(), in.ID); err != nil {
+			d, err := s.store.GetDevice(ctx, s.store.Read(), in.ID)
+			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
 			// A step is no shorter than the time between two reads.
-			every := int64(max(s.settings.Int("collect.ssh_status_interval_min", 5), s.settings.Int("collect.bmc_status_interval_min", 5))) * 60_000
+			minutes := max(s.settings.Int("collect.ssh_status_interval_min", 5), s.settings.Int("collect.bmc_status_interval_min", 5))
+			if d.SNMPEnabled {
+				minutes = max(minutes, s.settings.Int("collect.snmp_status_interval_min", 5))
+			}
+			every := int64(minutes) * 60_000
 			g, err := s.store.DeviceGraph(ctx, s.store.Read(), in.ID, from, to, every, in.Metric)
 			if err != nil {
 				return nil, s.fail(ctx, err)

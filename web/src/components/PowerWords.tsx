@@ -1,12 +1,13 @@
 // The words and lights of orders to devices' BMCs: what was asked, what became of it and why not.
 import { api, call, type S } from "../api/client";
 import { useT } from "../i18n";
+import { hasWay } from "../lib/ways";
 import { useErrorText } from "../pages/device/parts";
 
 type Order = S["PowerAction"];
 
 // hasBMC tells whether there is a BMC to give orders to.
-export const hasBMC = (d: S["Device"]) => !!d.bmc_address && d.bmc_protocol !== "none";
+export const hasBMC = (d: S["Device"]) => hasWay(d, "bmc");
 
 // An order that is still waiting or being carried out.
 export const orderOpen = (o: Order) => o.state === "queued" || o.state === "running";

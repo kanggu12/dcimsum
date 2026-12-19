@@ -12,6 +12,7 @@ import { faultLine, tabOf } from "../../lib/health";
 import { lastOf, type Values } from "../../lib/chart";
 import { withUnit } from "../../lib/facts";
 import { bits, bytes } from "../../lib/format";
+import { systemWay, ways } from "../../lib/ways";
 import { Since, useDevice, useFacts } from "./parts";
 
 // useGraph is the readings of some metrics of a device over the last hours.
@@ -43,7 +44,7 @@ function Issues() {
         return (
           <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line-soft px-5 py-2 first:border-t-0 sm:min-h-12 sm:flex-nowrap">
             <HealthDot state={i.level} />
-            <Link to={`/devices/${d.id}/${tabOf(i.code)}`} className={`group flex min-w-0 flex-1 items-center gap-1 ${i.acked ? "text-ink-2" : ""}`}>
+            <Link to={`/devices/${d.id}/${tabOf(i.code, d)}`} className={`group flex min-w-0 flex-1 items-center gap-1 ${i.acked ? "text-ink-2" : ""}`}>
               <FaultText fault={i} />
               <ChevronRight size={14} className="flex-none text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
             </Link>
@@ -122,9 +123,11 @@ export function Now() {
   }
   const rx = joined("net.rx", "sum");
   const tx = joined("net.tx", "sum");
+  // The traffic is from the way the ports are read by, which for most switches is SNMP.
+  const told = systemWay(d) === "snmp" ? !o.snmp_stale : live;
   const inNow = rx && lastOf(rx);
   const outNow = tx && lastOf(tx);
-  if (live && inNow != null && outNow != null) {
+  if (told && inNow != null && outNow != null) {
     // The busier way is the figure, the other beside it.
     const way = inNow >= outNow ? "in" : "out";
     tiles.push({
@@ -138,15 +141,15 @@ export function Now() {
     tiles.push({ key: "inlet", to: "heat", label: t("now.inlet"), value: withUnit(locale, o.inlet_c, "celsius"), line: line("temp.inlet"), level: worst("inlet", "sensor"), more: live && o.cpu_temp != null && t("now.cpu_temp", { temp: withUnit(locale, Math.round(o.cpu_temp), "celsius") }) });
   // A way that stopped answering takes its readings out of the tiles, and the head says since when.
   // One that never answered had none.
-  const silent = [o.reading_stale && "SSH", o.power_stale && "BMC"].filter(Boolean).join(", ");
+  const silent = [o.reading_stale && "SSH", o.power_stale && "BMC", o.snmp_stale && "SNMP"].filter(Boolean).join(", ");
+  const seen = { ssh: o.ssh_seen_at, bmc: o.bmc_seen_at, snmp: o.snmp_seen_at };
   if (tiles.length === 0 && d.issues.length === 0 && !silent) return null;
   return (
     <section className="panel mb-4 overflow-hidden">
       <div className="pane-head flex-wrap gap-x-4 gap-y-0">
         <h2>{t("now.title")}</h2>
         <span className="flex flex-wrap gap-x-4 text-ink-3">
-          {o.ssh_seen_at && <span>{t("now.read.ssh", { at: ago(ctx, o.ssh_seen_at) })}</span>}
-          {o.bmc_seen_at && <span>{t("now.read.bmc", { at: ago(ctx, o.bmc_seen_at) })}</span>}
+          {ways.map((w) => seen[w] && <span key={w}>{t(`now.read.${w}`, { at: ago(ctx, seen[w]) })}</span>)}
           {silent && <span className="text-warn">{t("now.stale", { way: silent })}</span>}
         </span>
       </div>

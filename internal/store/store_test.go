@@ -66,6 +66,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"drift_items":        typeFor[model.DriftItem](),
 		"observed_addresses": typeFor[model.ObservedAddress](),
 		"observed_neighbors": typeFor[model.ObservedNeighbor](),
+		"observed_macs":      typeFor[model.ObservedMAC](),
 		"alert_channels":     typeFor[model.AlertChannel](),
 		"alert_sends":        typeFor[AlertMessage](),
 		"quiet_times":        typeFor[model.QuietTime](),
