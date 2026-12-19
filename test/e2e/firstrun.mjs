@@ -311,6 +311,9 @@ try {
   await shot(page, "jobs");
 
   begin("end");
+  // The list of jobs asks again while one runs: left before the server stops, so that a request
+  // to a server that this walk stopped itself is not counted as a fault of the page.
+  await page.goto("about:blank");
   await stopServer();
   const errors = readFileSync(`${out}/server-${starts}.log`, "utf8")
     .split("\n")

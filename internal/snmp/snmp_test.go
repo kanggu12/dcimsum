@@ -14,17 +14,14 @@ import (
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/facts"
 	"github.com/kanggu12/dcimsum/internal/snmp/agent"
+	"github.com/kanggu12/dcimsum/internal/udptest"
 )
 
 // serve runs a pretend device on this container's own loopback until the test ends, and returns how
 // to read it.
 func serve(t *testing.T, a *agent.Agent) collect.SNMPTarget {
 	t.Helper()
-	c, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { c.Close() })
+	c := udptest.Listen(t)
 	go a.Serve(c)
 	return collect.SNMPTarget{Address: "127.0.0.1", Port: c.LocalAddr().(*net.UDPAddr).Port, Community: a.Community, Kind: "switch", Scope: collect.Full}
 }
@@ -479,13 +476,13 @@ func TestCisco(t *testing.T) {
 }
 
 func TestPDUs(t *testing.T) {
-	pdu := func(v *agent.Values) collect.SNMPTarget {
+	pdu := func(t *testing.T, v *agent.Values) collect.SNMPTarget {
 		target := serve(t, &agent.Agent{Community: "c", Values: v})
 		target.Kind = "pdu"
 		return target
 	}
 	t.Run("APC", func(t *testing.T) {
-		res, err := read(t, pdu(agent.APC("pdu-01", "5A0001", 4120, 60)))
+		res, err := read(t, pdu(t, agent.APC("pdu-01", "5A0001", 4120, 60)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -500,7 +497,7 @@ func TestPDUs(t *testing.T) {
 		}
 	})
 	t.Run("APC before rPDU2", func(t *testing.T) {
-		res, err := read(t, pdu(agent.OldAPC("pdu-02", "ZA0002")))
+		res, err := read(t, pdu(t, agent.OldAPC("pdu-02", "ZA0002")))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -510,7 +507,7 @@ func TestPDUs(t *testing.T) {
 		has(t, at(t, res, "pdu.outlets", "2"), map[string]any{"state": "off"})
 	})
 	t.Run("Raritan", func(t *testing.T) {
-		res, err := read(t, pdu(agent.Raritan("pdu-03", "QJ0003")))
+		res, err := read(t, pdu(t, agent.Raritan("pdu-03", "QJ0003")))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -522,7 +519,7 @@ func TestPDUs(t *testing.T) {
 		has(t, at(t, res, "snmp.sensors", "Floor"), map[string]any{"value": nil, "status": "ok"})
 	})
 	t.Run("another maker", func(t *testing.T) {
-		res, err := read(t, pdu(agent.PlainPDU("pdu-04")))
+		res, err := read(t, pdu(t, agent.PlainPDU("pdu-04")))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -533,7 +530,7 @@ func TestPDUs(t *testing.T) {
 		}
 	})
 	t.Run("short", func(t *testing.T) {
-		target := pdu(agent.APC("pdu-01", "5A0001", 4120, 60))
+		target := pdu(t, agent.APC("pdu-01", "5A0001", 4120, 60))
 		target.Scope = collect.Status
 		res, err := read(t, target)
 		if err != nil || res.Facts["pdu.power_watts"] != 4120.0 || res.Facts["pdu.outlets"] == nil || res.Facts["system.serial"] != nil {

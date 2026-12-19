@@ -22,7 +22,8 @@ import (
 
 // ctx is a context for one test step.
 func ctx(t *testing.T) context.Context {
-	c, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	// Long enough for the 9 MB of TestRunEnds with the race detector on a busy machine.
+	c, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	t.Cleanup(cancel)
 	return c
 }

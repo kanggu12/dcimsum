@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -27,6 +26,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/udptest"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
@@ -210,16 +210,7 @@ type ipmiTrap struct {
 
 func newIPMITrap(t *testing.T) *ipmiTrap {
 	t.Helper()
-	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil && runtime.GOOS == "windows" && strings.Contains(err.Error(), "wsaioctl") {
-		// Wine: Go sets SIO_UDP_CONNRESET on every UDP socket on Windows, and Wine refuses it,
-		// so no UDP socket opens there. A Windows machine runs this case.
-		t.Skip("this Windows (Wine) opens no UDP sockets")
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { pc.Close() })
+	pc := udptest.Listen(t)
 	g := &ipmiTrap{pc: pc}
 	go func() {
 		buf := make([]byte, 2048)

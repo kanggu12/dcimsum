@@ -23,6 +23,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/pretend"
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/udptest"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
@@ -102,9 +103,7 @@ func (l *lab) cred(name, kind, user, secret string) *int64 {
 // up closes a pretended machine with the test.
 func (l *lab) up(s *pretend.Listening, err error) *pretend.Listening {
 	l.t.Helper()
-	if err != nil {
-		l.t.Fatal(err)
-	}
+	udptest.Opened(l.t, err)
 	l.t.Cleanup(s.Close)
 	return s
 }

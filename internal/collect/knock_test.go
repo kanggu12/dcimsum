@@ -12,6 +12,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/udptest"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
@@ -59,11 +60,7 @@ func TestKnock(t *testing.T) {
 	e := newEnv(t)
 	here := "127.0.0.1"
 	// A BMC that answers the one question before signing in.
-	bmc, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer bmc.Close()
+	bmc := udptest.Listen(t)
 	go func() {
 		buf := make([]byte, 256)
 		for {

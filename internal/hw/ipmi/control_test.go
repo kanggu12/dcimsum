@@ -3,7 +3,6 @@ package ipmi
 import (
 	"context"
 	"errors"
-	"net"
 	"sync"
 	"testing"
 	"time"
@@ -15,6 +14,7 @@ import (
 	"github.com/bougou/go-ipmi/pkg/transport/udp"
 	"github.com/bougou/go-ipmi/pkg/types"
 	"github.com/kanggu12/dcimsum/internal/collect"
+	"github.com/kanggu12/dcimsum/internal/udptest"
 )
 
 // sim is a BMC on this machine's loopback: the IPMI library's own server on a chassis that
@@ -80,10 +80,7 @@ func newSim(t *testing.T, priv uint8) *sim {
 		})
 	})
 	handlers.RegisterAllHandlers(reg)
-	pc, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	pc := udptest.Listen(t)
 	srv := server.NewServer(b, udp.Wrap(pc), server.WithHandlerRegistry(reg))
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -243,10 +240,7 @@ func TestAnswers(t *testing.T) {
 		t.Error("a BMC that answers was not heard")
 	}
 	// A port nobody listens on says so at once.
-	pc, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	pc := udptest.Listen(t)
 	tg.Address = pc.LocalAddr().String()
 	pc.Close()
 	if New(nil).Answers(context.Background(), tg) {

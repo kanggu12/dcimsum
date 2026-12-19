@@ -343,7 +343,7 @@ func TestPowerOverlap(t *testing.T) {
 // machine that waits long signs in again for it.
 func TestPowerStagger(t *testing.T) {
 	e := newPowerEnv(t)
-	const gap = 60 * time.Millisecond
+	const gap = 300 * time.Millisecond
 	e.m.powerTimes.stagger = gap
 	var ids []int64
 	for _, n := range []string{"a", "b", "c"} {
@@ -356,8 +356,9 @@ func TestPowerStagger(t *testing.T) {
 		t.Fatalf("%d orders went out, want 3", len(e.p.when))
 	}
 	for i := 1; i < 3; i++ {
-		// A timer may fire a little early against the wall clock.
-		if d := e.p.when[i].Sub(e.p.when[i-1]); d < gap-5*time.Millisecond {
+		// The turns are a gap apart; when an order reaches the BMC also depends on how busy this
+		// machine is. Half the gap is far from both at once and from that.
+		if d := e.p.when[i].Sub(e.p.when[i-1]); d < gap/2 {
 			t.Errorf("machine %d started %v after the one before", i+1, d)
 		}
 	}

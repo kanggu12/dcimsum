@@ -18,6 +18,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/snmp"
 	"github.com/kanggu12/dcimsum/internal/snmp/agent"
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/udptest"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
@@ -47,11 +48,7 @@ func TestCollected(t *testing.T) {
 
 	user := agent.User{Name: "reader", Auth: "sha256", AuthPassword: "auth-password", Priv: "aes", PrivPassword: "priv-password"}
 	listen := func(v *agent.Values) string {
-		c, err := net.ListenPacket("udp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { c.Close() })
+		c := udptest.Listen(t)
 		go (&agent.Agent{Users: []agent.User{user}, Values: v}).Serve(c)
 		return net.JoinHostPort("127.0.0.1", strconv.Itoa(c.LocalAddr().(*net.UDPAddr).Port))
 	}
