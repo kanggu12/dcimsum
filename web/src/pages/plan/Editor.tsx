@@ -1938,7 +1938,12 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           onClose={() => setForm(null)}
           // What is drawn of it goes on over the version its form just saved, so that the change
           // of its tags does not make its move a conflict with itself.
-          onSaved={(r) => setSteps((h) => ({ past: [], now: rebase(h.now, keyFor("rack", r.id), { rack: r }), future: [] }))}
+          // One taken to another room is off this plan, and what was drawn of it here with it.
+          onSaved={(r) => {
+            const key = keyFor("rack", r.id);
+            setSteps((h) => ({ past: [], now: r.room_id === roomId ? rebase(h.now, key, { rack: r }) : drop(h.now, [key]), future: [] }));
+            if (r.room_id !== roomId) setSelected(new Set());
+          }}
           onDeleted={() => setSelected(new Set())}
         />
       )}

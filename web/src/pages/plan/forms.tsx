@@ -2,7 +2,7 @@
 // They share one way of saving: a change names the version it was made from, a conflict asks
 // whether to keep one's own values or take the newer ones, and a field the server refused shows
 // its message under the field.
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { ErrorNote, Status } from "../../components/Bits";
@@ -13,8 +13,10 @@ import { Confirm, Dialog, Sheet, useToast } from "../../components/Layer";
 import { useLeaveGuard } from "../../components/Leave";
 import { useT } from "../../i18n";
 import { rackInput } from "../../lib/draft";
-import { footprint, leftOut, type Box } from "../../lib/floor";
+import { keptIn, posOfBox } from "../../lib/draw";
+import { footprint, freeSpot, leftOut, overlaps, type Box } from "../../lib/floor";
 import { mergeMine } from "../../lib/merge";
+import { solid } from "./tools";
 
 export const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 // useSave runs a save and keeps what went wrong for the form: the error, and whether it was a
@@ -544,6 +546,21 @@ export function RoomForm({
 // rackShape is what the rack form holds of a rack.
 const rackShape = rackInput;
 
+// placeIn is where a rack stands that is taken to another room: where it stood in its own, if the
+// floor there is free and the room as big, or else the free floor nearest to that. In a full room
+// it stands over something, which the plan shows.
+async function placeIn(room: S["Room"], r: S["RackInput"]): Promise<{ x_mm: number; y_mm: number }> {
+  const q = { params: { query: { room_id: room.id } } };
+  const [racks, objects] = await Promise.all([call(api.GET("/racks", q)), call(api.GET("/room-objects", q))]);
+  const boxOf = (x: { x_mm: number; y_mm: number; rotation?: number }, w: number, d: number) => footprint({ x: x.x_mm, y: x.y_mm, rotation: x.rotation ?? 0 }, { w, d });
+  const taken = [...racks.items.map((x) => boxOf(x, x.width_mm, x.depth_mm)), ...objects.items.filter((o) => solid({ obj: o })).map((o) => boxOf(o, o.w_mm, o.d_mm))];
+  const walls = { x: 0, y: 0, w: room.width_mm, d: room.depth_mm };
+  let there = keptIn(boxOf(r, r.width_mm, r.depth_mm), walls);
+  if (taken.some((b) => overlaps(b, there))) there = { ...there, ...freeSpot(there, there.x + there.w / 2, there.y + there.d / 2, walls, taken, room.tile_mm / 2) };
+  const p = posOfBox(there, { w: r.width_mm, d: r.depth_mm }, r.rotation ?? 0);
+  return { x_mm: Math.round(p.x), y_mm: Math.round(p.y) };
+}
+
 export function RackForm({
   me,
   rack,
@@ -575,6 +592,9 @@ export function RackForm({
   const { fe, stray } = useFieldError(s.err, "rack");
   const set = <K extends keyof S["RackInput"]>(k: K, v: S["RackInput"][K]) => setF((x) => ({ ...x, [k]: v }));
   const ok = !!f.name.trim() && f.width_mm >= 100 && f.depth_mm >= 100 && f.height_u >= 1;
+  // The rooms a stored rack can be taken to, by their sites when there are several.
+  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")), enabled: !!rack }).data?.items ?? [];
+  const manySites = new Set(rooms.map((r) => r.site_id)).size > 1;
   // The place on the floor is not in the form: moves are saved with the plan, all at once, so
   // over a newer version the place is the stored one, as for any field not changed here.
   const save = (from = base, v = f) =>
@@ -584,11 +604,15 @@ export function RackForm({
         onDraft?.(body);
         return onClose();
       }
+      const to = v.room_id !== rack.room_id ? rooms.find((r) => r.id === v.room_id) : undefined;
+      if (to) Object.assign(body, await placeIn(to, body));
       const out = await call(api.PUT("/racks/{id}", { params: { path: { id: rack.id } }, body, headers: ifMatch(from) }));
       qc.invalidateQueries({ queryKey: ["racks"] });
       qc.invalidateQueries({ queryKey: ["rack", out.id] });
       qc.invalidateQueries({ queryKey: ["rooms"] });
-      toast(t("toast.saved"));
+      // The devices in it name their room too.
+      if (to) qc.invalidateQueries({ queryKey: ["devices"] });
+      toast(to ? t("plan.rack.moved", { name: out.name, room: out.room_name }) : t("toast.saved"));
       onSaved?.(out);
       onClose();
     });
@@ -632,6 +656,11 @@ export function RackForm({
         <Field label={t("plan.rack.row")} optional error={fe("row_label")}>
           {(id) => <input id={id} className="field mono" value={f.row_label ?? ""} onChange={(e) => set("row_label", e.target.value)} />}
         </Field>
+        {rack && rooms.length > 1 && (
+          <Field label={t("plan.room.name")} error={fe("room_id")} className="col-span-2">
+            {(id) => <Combo id={id} value={f.room_id} onChange={(v) => set("room_id", v)} options={rooms.map((r) => ({ value: r.id, label: manySites ? `${r.site_name} / ${r.name}` : r.name }))} />}
+          </Field>
+        )}
         <Field label={t("plan.rack.status")} className="col-span-2">
           {(id) => <Combo id={id} value={f.status} onChange={(v) => set("status", v)} options={statusOptions} />}
         </Field>
