@@ -13,6 +13,7 @@ import { Sk, SkText, useArrive } from "../components/Skeleton";
 import { formatNumber, useT } from "../i18n";
 import { codes, faultName } from "../lib/health";
 import { inOrder } from "../lib/text";
+import { rackTrouble } from "./plan/paint";
 
 const statuses = ["planned", "staged", "active", "decommissioning", "failed", "offline"] as const;
 const kinds = ["server", "switch", "storage", "pdu", "patch_panel", "other"] as const;
@@ -593,26 +594,34 @@ function EmptyRoom() {
 
 // Cabinet is one rack in small: the graphite frame, the units taken as ice-blue plates stacked from
 // the foot (a measure, in the measure's colour: in grey an empty rack was the darkest block of the
-// row and a full one the lightest), a light along the top (ice blue while it holds devices, golden
-// yellow when it is nearly full), and its name under it.
+// row and a full one the lightest, golden yellow past 90%, as on the plan), and its name under it. The
+// light along the top is ice blue while it holds devices, and in the colour of what is wrong when
+// something in it is, with the sign of it below: the rack to go to is seen from the front page.
 function Cabinet({ r, still }: { r: Rack; still: boolean }) {
   const { t } = useT();
   const pct = r.height_u ? Math.min(100, (100 * r.used_u) / r.height_u) : 0;
-  const full = pct >= 90;
+  const trouble = rackTrouble(r);
+  // The plates from the foot up to 90% of the rack are ice blue, and those over it golden.
+  const plates = (colour: string) => `repeating-linear-gradient(to top, color-mix(in oklab, ${colour} 62%, var(--bay)) 0 2.5px, var(--bay) 2.5px 3.5px)`;
+  const about = [t("rack.units", { used: r.used_u, total: r.height_u }), trouble && t(`health.${trouble}`)].filter(Boolean).join(", ");
   return (
-    <Link to={`/racks/${r.id}`} title={`${r.name}: ${t("rack.units", { used: r.used_u, total: r.height_u })}`} className="group flex w-10 flex-col items-center gap-1.5">
+    <Link to={`/racks/${r.id}`} title={`${r.name}: ${about}`} className="group flex w-10 flex-col items-center gap-1.5">
       <span
         data-drawing
         className="cabinet relative block h-[88px] w-full rounded-[2px] border border-black/60 bg-[var(--rail)] p-[3px] transition-colors duration-150 group-hover:border-[var(--ink-2)]"
       >
         <span className="relative block h-full w-full overflow-hidden bg-[var(--bay)]">
           {/* The plates: a unit's face every 3 px with a dark seam between. */}
-          <span
-            className={`absolute inset-x-0 bottom-0 block origin-bottom ${still ? "" : "[animation:rise_500ms_ease-out]"}`}
-            style={{ height: `${pct}%`, backgroundImage: "repeating-linear-gradient(to top, color-mix(in oklab, var(--data) 62%, var(--bay)) 0 2.5px, var(--bay) 2.5px 3.5px)" }}
-          />
+          <span className={`absolute inset-x-0 bottom-0 block origin-bottom ${still ? "" : "[animation:rise_500ms_ease-out]"}`} style={{ height: `${pct}%`, backgroundImage: plates("var(--data)") }} />
+          {pct > 90 && <span className="absolute inset-x-0 block" style={{ bottom: "90%", height: `${pct - 90}%`, backgroundImage: plates("var(--warn-dot)") }} />}
+          {trouble && (
+            // On a ground of its own, so that it is seen over the plates of a full rack.
+            <span className="absolute top-1 left-1/2 flex h-4 w-4 -translate-x-1/2 items-center justify-center bg-[var(--bay)]">
+              <HealthDot state={trouble} />
+            </span>
+          )}
         </span>
-        {pct > 0 && <span className={`absolute inset-x-[3px] top-[1px] h-[2px] ${full ? "bg-[var(--warn-dot)]" : "bg-[var(--data)]"}`} />}
+        {(pct > 0 || trouble) && <span className="absolute inset-x-[3px] top-[1px] h-[2px]" style={{ background: trouble === "critical" ? "var(--bad-dot)" : trouble ? "var(--warn-dot)" : "var(--data)" }} />}
       </span>
       <span className="mono text-[11px] leading-3 text-ink-2 group-hover:text-ink">{r.name}</span>
     </Link>

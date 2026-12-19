@@ -66,6 +66,9 @@ var Catalog = []Setting{
 	{Key: "retention.issues_days", Type: "integer", Default: int64(365), Min: 7, Max: 3650, Doc: "Days the record of faults that are over is kept."},
 	{Key: "retention.runs_days", Type: "integer", Default: int64(90), Min: 7, Max: 3650, Doc: "Days the record of collection runs is kept."},
 	{Key: "retention.audit_days", Type: "integer", Default: int64(730), Min: 30, Max: 3650, Doc: "Days the audit log is kept."},
+	{Key: "backup.enabled", Type: "bool", Default: true, Doc: "Make a backup of the database every day, in the backups folder of the data folder."},
+	{Key: "backup.time", Type: "string", Default: "03:00", Doc: "The time of day it is made, as HH:MM in the installation's time zone. One missed while the server was off is made when it starts."},
+	{Key: "backup.keep", Type: "integer", Default: int64(7), Min: 1, Max: 365, Doc: "How many automatic backups are kept; the oldest goes when there is one more. One made by hand stays."},
 	{Key: "auth.session_days", Type: "integer", Default: int64(7), Min: 1, Max: 90, Doc: "Days a sign-in lasts without being used."},
 }
 
@@ -119,6 +122,11 @@ func Check(key string, value json.RawMessage) (string, error) {
 			// read elsewhere.
 			if _, err := time.LoadLocation(str); err != nil || str == "" || str == "Local" {
 				return "", fmt.Errorf("%q is not a time zone this server knows", str)
+			}
+		}
+		if key == "backup.time" {
+			if _, err := time.Parse("15:04", str); err != nil || len(str) != 5 {
+				return "", fmt.Errorf("%q is not a time of day like 03:00", str)
 			}
 		}
 		if key == "install.name" && str == "" {

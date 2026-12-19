@@ -53,6 +53,8 @@ type mounted struct {
 	Model     string   `json:"recorded_model"`
 	RoleID    *int64   `json:"role_id"`
 	Tags      []string `json:"tags"`
+	// BMCAddress is where orders go.
+	BMCAddress *string `json:"bmc_address"`
 }
 
 // racks lists every rack, with what its devices say together.

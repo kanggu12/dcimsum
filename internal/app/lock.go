@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/kanggu12/dcimsum/internal/backup"
 )
 
 // lockFile is the file in the data folder that a running server holds a lock on, so that a second
@@ -80,5 +82,11 @@ func LockDataFolder(dir string) (func(), error) {
 
 // openLock opens the lock file, made when it is not there. It stays empty: the lock is all.
 func openLock(dir string) (*os.File, error) {
-	return os.OpenFile(filepath.Join(dir, lockFile), os.O_RDWR|os.O_CREATE, 0o600)
+	path := filepath.Join(dir, lockFile)
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	if err == nil {
+		// Made by a command run as root, it would keep a server that runs as another user out.
+		backup.LikeOwner(path, dir)
+	}
+	return f, err
 }

@@ -6,7 +6,7 @@ import { useMemo, useState, useSyncExternalStore, type FormEvent, type ReactNode
 import { ApiError, api, call, setCsrf, type S } from "../api/client";
 import { savePrefs } from "../api/queries";
 import { useProblemText } from "../components/Bits";
-import { Combo, Field } from "../components/Fields";
+import { Combo, Field, PasswordField } from "../components/Fields";
 import { Wordmark } from "../components/Logo";
 import { I18nProvider, useT, type Locale } from "../i18n";
 import { keep } from "../lib/keep";
@@ -105,7 +105,7 @@ export function Login() {
         </Field>
         <Field label={t("login.password")}>
           {(id) => (
-            <input id={id} className="field" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <PasswordField id={id} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           )}
         </Field>
         {error && (
@@ -315,10 +315,10 @@ function AdminStep() {
           {(id) => <input id={id} className="field" autoComplete="name" value={f.display_name} onChange={set("display_name")} aria-invalid={!!fieldError("display_name")} />}
         </Field>
         <Field label={t("setup.password")} hint={t("setup.password.hint")} error={fieldError("password")}>
-          {(id) => <input id={id} className="field" type="password" autoComplete="new-password" autoFocus={codeGiven} value={f.password} onChange={set("password")} />}
+          {(id) => <PasswordField id={id} autoComplete="new-password" autoFocus={codeGiven} value={f.password} onChange={set("password")} />}
         </Field>
         <Field label={t("setup.password2")} error={mismatch ? t("setup.password.mismatch") : undefined}>
-          {(id) => <input id={id} className="field" type="password" autoComplete="new-password" value={f.password2} onChange={set("password2")} aria-invalid={mismatch} />}
+          {(id) => <PasswordField id={id} autoComplete="new-password" value={f.password2} onChange={set("password2")} aria-invalid={mismatch} />}
         </Field>
       </div>
       {general && <div className="text-bad">{general}</div>}

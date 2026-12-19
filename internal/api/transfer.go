@@ -118,6 +118,8 @@ func (s *Server) registerTransfer(api huma.API) {
 			}, nil
 		})
 
+	s.registerDeviceFiles(api)
+
 	type ImportInput struct {
 		ImportOptions
 		Body importer.Document

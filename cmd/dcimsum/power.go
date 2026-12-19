@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -166,48 +165,37 @@ func identifyCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error
 }
 
 // pick finds the devices named, and those of a rack that have a BMC.
-func (c *apiClient) pick(names []string, rack, room string) ([]device, error) {
-	list, err := c.listDevices(url.Values{})
-	if err != nil {
-		return nil, err
-	}
-	var out []device
-	add := func(d device) {
-		// Named twice, or named beside its rack, it is still one device.
-		if !slices.ContainsFunc(out, func(o device) bool { return o.ID == d.ID }) {
-			out = append(out, d)
+func (c *apiClient) pick(names []string, rack, room string) ([]mounted, error) {
+	var out []mounted
+	if len(names) > 0 {
+		var err error
+		if out, err = c.devicesNamed(names); err != nil {
+			return nil, err
 		}
-	}
-	for _, name := range names {
-		i := slices.IndexFunc(list, func(d device) bool { return strings.EqualFold(d.Name, strings.TrimSpace(name)) })
-		if i < 0 {
-			return nil, fmt.Errorf("there is no device %q", name)
-		}
-		add(list[i])
 	}
 	if rack == "" {
 		return out, nil
 	}
-	r, err := c.rackNamed(rack, room)
+	in, err := c.inRack(rack, room)
 	if err != nil {
 		return nil, err
 	}
-	n := len(out)
-	for _, d := range list {
-		// A planned device is not there yet, and one without a BMC has nothing to ask.
-		if d.RackID != nil && *d.RackID == r.ID && d.Status != "planned" && d.BMCAddress != nil && *d.BMCAddress != "" {
-			add(d)
+	for _, d := range in {
+		// A planned device is not there yet, and one without a BMC has nothing to ask. Named
+		// beside its rack, it is still one device.
+		if d.Status != "planned" && d.BMCAddress != nil && *d.BMCAddress != "" && !slices.ContainsFunc(out, func(o mounted) bool { return o.ID == d.ID }) {
+			out = append(out, d)
 		}
 	}
-	if len(out) == n && len(names) == 0 {
-		return nil, fmt.Errorf("no device in rack %q has a BMC", r.Name)
+	if len(out) == 0 {
+		return nil, fmt.Errorf("no device in rack %q has a BMC", rack)
 	}
 	return out, nil
 }
 
 // confirm shows what is about to happen to which devices and asks. One device that is not
 // forced takes a yes; anything more takes the device's name, or how many there are, typed out.
-func confirm(stdin io.Reader, stderr io.Writer, does string, devs []device, forced bool) error {
+func confirm(stdin io.Reader, stderr io.Writer, does string, devs []mounted, forced bool) error {
 	names := make([]string, len(devs))
 	for i, d := range devs {
 		names[i] = visible(d.Name)
@@ -236,7 +224,7 @@ func confirm(stdin io.Reader, stderr io.Writer, does string, devs []device, forc
 }
 
 // powerStatus asks the BMCs of devices how they are, a few at a time.
-func (c *apiClient) powerStatus(devs []device, asJSON bool, stdout io.Writer) error {
+func (c *apiClient) powerStatus(devs []mounted, asJSON bool, stdout io.Writer) error {
 	list := make([]powerState, len(devs))
 	errs := make([]error, len(devs))
 	var wg sync.WaitGroup
@@ -302,7 +290,7 @@ var results = map[string]string{
 
 // order gives an order, waits for its end unless told not to, and says what became of each
 // device.
-func (c *apiClient) order(devs []device, body map[string]any, noWait, asJSON bool, stdout, stderr io.Writer) error {
+func (c *apiClient) order(devs []mounted, body map[string]any, noWait, asJSON bool, stdout, stderr io.Writer) error {
 	ids := make([]int64, len(devs))
 	for i, d := range devs {
 		ids[i] = d.ID
@@ -348,8 +336,6 @@ func (c *apiClient) order(devs []device, body map[string]any, noWait, asJSON boo
 			break
 		}
 	}
-	// In the order they were asked for; the list has the newest first.
-	slices.Reverse(list)
 	failed := 0
 	for _, a := range list {
 		if a.State == "failed" || a.State == "interrupted" {

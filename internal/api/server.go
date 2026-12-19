@@ -30,6 +30,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"github.com/kanggu12/dcimsum/internal/auth"
+	"github.com/kanggu12/dcimsum/internal/backup"
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/example"
@@ -82,7 +83,9 @@ type Deps struct {
 	Events    *events.Broker
 	Collector Collector
 	Settings  *settings.Cache
-	Log       *slog.Logger
+	// Backups makes and lists the copies of the database; nil when there are none to keep.
+	Backups *backup.Keeper
+	Log     *slog.Logger
 }
 
 // Server holds what the operations share.
@@ -94,6 +97,7 @@ type Server struct {
 	events   *events.Broker
 	collect  Collector
 	settings *settings.Cache
+	backups  *backup.Keeper
 	log      *slog.Logger
 	limiter  *auth.Limiter
 	// guesses slows down guessing the current password when changing it, by user: a stolen
@@ -125,7 +129,7 @@ type Server struct {
 func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s := &Server{
 		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector,
-		settings: d.Settings, log: d.Log, limiter: auth.NewLimiter(), guesses: auth.NewLimiter(), setupCode: cfg.SetupCode,
+		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: auth.NewLimiter(), guesses: auth.NewLimiter(), setupCode: cfg.SetupCode,
 		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second,
 		present: presence{tabs: map[tab]seen{}, now: time.Now},
 	}
@@ -154,12 +158,14 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	api.UseMiddleware(s.requestMeta, s.jsonBody, s.authorize)
 	s.api = api
 	s.registerSystem(api)
+	s.registerBackups(api)
 	s.registerAuth(api)
 	s.registerSetup(api)
 	s.registerPlaces(api)
 	s.registerDevices(api)
 	s.registerRacks(api)
 	s.registerNetwork(api)
+	s.registerLinks(api)
 	s.registerAccess(api)
 	s.registerTransfer(api)
 	s.registerAdmin(api)

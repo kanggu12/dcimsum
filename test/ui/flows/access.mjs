@@ -60,6 +60,47 @@ export default async function (t) {
     );
   });
 
+  await t.step("what a rule would do, as it is written", async () => {
+    await api.post("/devices", device("cn02", { host_ip: "192.0.2.32" }));
+    await api.post("/devices", device("db01"));
+    const { page } = await t.open("admin", "/access/rules");
+    await page.getByRole("button", { name: "Add rule" }).click();
+    const sheet = page.locator("aside[role=dialog]");
+    const said = async (text) => {
+      await sheet.getByText(text).first().waitFor();
+      await sheet.locator('[aria-busy="false"]').waitFor();
+      return (await sheet.locator("section", { hasText: "Devices it matches" }).innerText()).replace(/\s+/g, " ");
+    };
+    // For every device: the rule of priority 5 comes first on two of the three.
+    const all = await said("A rule before it gives ops key (priority 5)");
+    await t.check("rules: the preview counts what another rule takes", all.includes("Matched 3 Would use this credential 1") && all.includes("(priority 5) 2") && all.includes("with no host address 1"), all);
+    await sheet.getByLabel("Priority").fill("9");
+    await sheet.getByLabel("Applies to").click();
+    await page.getByRole("option", { name: "Devices whose name matches a pattern" }).click();
+    await sheet.getByText("Shown once the rule says which devices.").waitFor();
+    await sheet.getByLabel("Name like").fill("cn*");
+    const some = await said("cn02");
+    await t.check("rules: the preview follows the pattern and the priority", some.includes("Matched 2 Would use this credential 2") && !some.includes("db01"), some);
+    await sheet.getByLabel("Name like").fill("x*");
+    await sheet.getByText("No device matches.").waitFor();
+    await t.check("rules: nothing is stored by looking", (await api.get("/credential-rules")).items.length === 1);
+  });
+
+  await t.step("a paused credential, released", async () => {
+    const db = new DatabaseSync(`/w/data/${t.area}/dcimsum.db`);
+    db.exec("PRAGMA busy_timeout = 10000");
+    db.prepare("INSERT INTO auth_strikes (device_id, credential_id, failures, last_at) VALUES (?, ?, 3, ?)").run(d.id, cred.id, Date.now());
+    db.close();
+    const { page } = await t.open("admin", "/access/rules");
+    await page.getByRole("link", { name: "A credential is paused on 1 device" }).click();
+    const panel = page.getByRole("region", { name: "Paused credentials" });
+    const text = (await panel.innerText()).replace(/\s+/g, " ");
+    await t.check("credentials: the paused one is listed with its device", text.includes("ops key") && text.includes("cn01"), text);
+    await panel.getByRole("button", { name: "Release ops key" }).click();
+    await panel.waitFor({ state: "detached" });
+    await t.check("credentials: released", (await api.get("/credentials/paused")).items.length === 0);
+  });
+
   await t.step("rule aimed at a device that is not there", async () => {
     const { page } = await t.open("admin", "/access/rules?new=1&device=99999&purpose=ssh");
     const sheet = page.locator("aside[role=dialog]");

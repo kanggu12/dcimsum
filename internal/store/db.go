@@ -21,6 +21,8 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/kanggu12/dcimsum/internal/model"
+
 	_ "modernc.org/sqlite" // registers the "sqlite" driver: SQLite in Go, no C compiler needed
 )
 
@@ -30,6 +32,7 @@ type querier interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	PrepareContext(ctx context.Context, query string) (*sql.Stmt, error)
 }
 
 // Querier is a transaction or the read pool, for callers outside this package that read either
@@ -237,13 +240,94 @@ func (s *Store) Backup(ctx context.Context, dest string) error {
 		return err
 	}
 	// From here, a failure removes the file this call made, and only that one.
-	if err := s.vacuumInto(ctx, dest); err != nil {
+	err = s.roomFor(dest)
+	if err == nil {
+		err = s.vacuumInto(ctx, dest)
+	}
+	if err != nil {
 		os.Remove(dest)
 		return err
 	}
 	// The mode was set when the file was made, less the umask; this is for a umask that took
 	// nothing away from others, and does nothing on Windows.
 	return os.Chmod(dest, 0o600)
+}
+
+// roomFor tells whether a copy of the database fits beside what is there, leaving the room the
+// server needs: a copy that filled the disk would stop the server it is made for.
+func (s *Store) roomFor(dest string) error {
+	info, err := os.Stat(s.path)
+	if err != nil {
+		return err
+	}
+	if free, err := freeAt(filepath.Dir(dest)); err == nil && free < uint64(info.Size())+LowSpace {
+		return fmt.Errorf("%w: a copy takes up to %d MB and %d MB are free", ErrLowSpace, info.Size()>>20, free>>20)
+	}
+	return nil
+}
+
+// Whole tells whether the database's file is whole, read from end to end.
+func (s *Store) Whole(ctx context.Context) error {
+	var said string
+	if err := s.r.QueryRowContext(ctx, "PRAGMA integrity_check(1)").Scan(&said); err != nil {
+		return fmt.Errorf("the file is damaged: %w", err)
+	}
+	if said != "ok" {
+		return fmt.Errorf("the file is damaged: %s", said)
+	}
+	return nil
+}
+
+// CheckBackup tells whether the database is a dcimsum one that this version can bring up to date,
+// and how many devices it has.
+func (s *Store) CheckBackup(ctx context.Context) (int64, error) {
+	var n int64
+	if err := s.r.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN ('devices', 'users', 'settings', 'meta')").Scan(&n); err != nil {
+		return 0, err
+	}
+	have, err := s.SchemaVersion(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if n != 4 || have == 0 {
+		return 0, errors.New("this is not a dcimsum backup")
+	}
+	ms, err := loadMigrations()
+	if err != nil {
+		return 0, err
+	}
+	if last := ms[len(ms)-1].n; have > last {
+		return 0, fmt.Errorf("it was made by a newer dcimsum (schema %d) than this one (schema %d)", have, last)
+	}
+	return n, s.r.QueryRowContext(ctx, "SELECT count(*) FROM devices").Scan(&n)
+}
+
+// SignOutRestored ends every session in a database about to be put back, and writes the entry that
+// says it was.
+func (s *Store) SignOutRestored(ctx context.Context, e *model.AuditEntry) error {
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM sessions"); err != nil {
+			return err
+		}
+		return s.AddAudit(ctx, tx, e)
+	})
+	if err != nil {
+		return err
+	}
+	return s.Settle(ctx)
+}
+
+// Settle brings the changes SQLite keeps beside the database into its file.
+func (s *Store) Settle(ctx context.Context) error {
+	_, err := s.w.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)")
+	return err
+}
+
+// InstalledAt is when the first user was made, or nil before there is one.
+func (s *Store) InstalledAt(ctx context.Context, q querier) (*model.Millis, error) {
+	var at *model.Millis
+	err := q.QueryRowContext(ctx, "SELECT min(created_at) FROM users").Scan(&at)
+	return at, err
 }
 
 // vacuumInto writes the copy. The connection reads names as URIs, so dest goes as one: a name

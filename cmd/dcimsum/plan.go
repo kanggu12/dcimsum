@@ -250,16 +250,8 @@ func setRacksCmd(args []string, stdout, stderr io.Writer) error {
 	if _, err := c.do(http.MethodPost, fmt.Sprintf("/rooms/%d/layout", picked[0].RoomID), map[string]any{"moves": moves}, nil); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "Changed %s in %s.\n", count(len(picked), "rack"), visible(picked[0].RoomName))
+	fmt.Fprintf(stdout, "Changed %s in %s.\n", count(int64(len(picked)), "rack"), visible(picked[0].RoomName))
 	return nil
-}
-
-// count is "1 rack" or "5 racks".
-func count(n int, thing string) string {
-	if n != 1 {
-		thing += "s"
-	}
-	return fmt.Sprintf("%d %s", n, thing)
 }
 
 // pickRacks are the racks of the names, where * stands for any letters. They are of one room: the
@@ -304,12 +296,14 @@ func matches(want, name string) (bool, error) {
 	return path.Match(strings.ReplaceAll(want, "/", "\x00"), strings.ReplaceAll(name, "/", "\x00"))
 }
 
-// cablesCmd lists cables, by a text, a rack or a room.
+// cablesCmd lists the cables on record, by a text, a device, a rack or a room.
 func cablesCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum cables", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	inRack := fs.String("rack", "", "only cables with an end in this rack")
 	in := fs.String("room", "", "only cables with an end in this room, as ROOM or SITE/ROOM; with --rack, the room of it")
+	dev := fs.String("device", "", "only the cables of this device")
+	open := fs.Bool("open", false, "only cables whose other end is not on record")
 	asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
 	text, err := parseFlags(fs, args)
 	if err != nil {
@@ -344,17 +338,29 @@ func cablesCmd(args []string, stdout, stderr io.Writer) error {
 		}
 		q.Set("rack_id", strconv.FormatInt(picked[0].ID, 10))
 	}
+	if *dev != "" {
+		id, err := findDevice(c, *dev)
+		if err != nil {
+			return err
+		}
+		q.Set("device_id", strconv.FormatInt(id, 10))
+	}
+	if *open {
+		q.Set("open", "true")
+	}
 	type end struct {
 		Device string `json:"device_name"`
 		Port   string `json:"port"`
 		Rack   string `json:"rack_name"`
 	}
 	type cable struct {
-		Kind   string `json:"kind"`
-		Status string `json:"status"`
-		Label  string `json:"label"`
-		A      end    `json:"a"`
-		B      end    `json:"b"`
+		Kind   string   `json:"kind"`
+		Status string   `json:"status"`
+		Label  string   `json:"label"`
+		Length *float64 `json:"length_m"`
+		A      end      `json:"a"`
+		// Without a B the other end is not on record: its columns stay empty.
+		B end `json:"b"`
 	}
 	var cables []cable
 	var raw []json.RawMessage
@@ -374,15 +380,19 @@ func cablesCmd(args []string, stdout, stderr io.Writer) error {
 		return printItems(stdout, raw)
 	}
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "RACK\tDEVICE\tPORT\tRACK\tDEVICE\tPORT\tKIND\tSTATUS\tLABEL")
+	fmt.Fprintln(w, "RACK\tDEVICE\tPORT\tRACK\tDEVICE\tPORT\tKIND\tLENGTH\tSTATUS\tLABEL")
 	for _, x := range cables {
 		a, b := x.A, x.B
 		// The end in the rack that was asked for comes first.
 		if *inRack != "" && !strings.EqualFold(a.Rack, *inRack) {
 			a, b = b, a
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", visible(a.Rack), visible(a.Device), visible(a.Port),
-			visible(b.Rack), visible(b.Device), visible(b.Port), visible(x.Kind), visible(x.Status), visible(x.Label))
+		length := ""
+		if x.Length != nil {
+			length = strconv.FormatFloat(*x.Length, 'f', -1, 64) + " m"
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", visible(a.Rack), visible(a.Device), visible(a.Port),
+			visible(b.Rack), visible(b.Device), visible(b.Port), visible(x.Kind), length, visible(x.Status), visible(x.Label))
 	}
 	if err := w.Flush(); err != nil {
 		return err

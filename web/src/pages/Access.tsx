@@ -14,6 +14,7 @@ import { useT } from "../i18n";
 import { Credentials } from "./access/Credentials";
 import { Keys } from "./access/Keys";
 import { Paths } from "./access/Paths";
+import { Paused, usePaused } from "./access/Paused";
 import { Rules } from "./access/Rules";
 
 const parts = ["credentials", "rules", "paths", "keys"] as const;
@@ -53,6 +54,10 @@ export default function Access({ me }: { me: S["Me"] }) {
   // A changed key stops collection from its address until an admin decides: it is the one
   // thing on these pages that needs someone, so it is said in the head of every part.
   const changed = (hostKeys.data?.items ?? []).filter((k) => k.state === "changed").length + (pins.data?.items ?? []).filter((k) => k.state === "changed").length;
+  // So does a credential its devices refuse: the collection that stopped for it is not a failure
+  // anyone sees, as nothing is tried.
+  const paused = usePaused().data?.items ?? [];
+  const pausedOn = new Set(paused.map((p) => p.device_id)).size;
   // The list of the part open, whose length decides the head's button.
   const partList = part === "credentials" ? creds : part === "rules" ? rules : paths;
 
@@ -61,12 +66,20 @@ export default function Access({ me }: { me: S["Me"] }) {
       <PageHead
         title={t("access.title")}
         facts={
-          changed > 0 && (
-            <Link to="/access/keys" className="inline-flex items-center gap-2 text-bad hover:underline">
-              <span className="dot dot-bad" />
-              {t("access.keys_changed", { n: changed })}
-            </Link>
-          )
+          (changed > 0 || (pausedOn > 0 && part !== "credentials")) && <>
+            {changed > 0 && (
+              <Link to="/access/keys" className="inline-flex items-center gap-2 text-bad hover:underline">
+                <span className="dot dot-bad" />
+                {t("access.keys_changed", { n: changed })}
+              </Link>
+            )}
+            {pausedOn > 0 && part !== "credentials" && (
+              <Link to="/access/credentials" className="inline-flex items-center gap-2 text-warn hover:underline">
+                <span className="dot dot-warn" />
+                {t("access.paused.head", { n: pausedOn })}
+              </Link>
+            )}
+          </>
         }
         actions={
           // One primary button on a screen: with nothing in this part yet, the empty list's own
@@ -101,6 +114,7 @@ export default function Access({ me }: { me: S["Me"] }) {
           },
         ]}
       />
+      {part === "credentials" && paused.length > 0 && <Paused items={paused} />}
       <Routes>
         <Route index element={<Navigate to="credentials" replace />} />
         <Route path="credentials" element={<Credentials me={me} list={creds} adding={adding === "credentials"} onAdded={added} onAdd={() => setAdding("credentials")} />} />

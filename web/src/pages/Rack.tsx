@@ -8,7 +8,7 @@ import { ArrowRightLeft, ChevronRight, Copy, FileImage, Image as ImageIcon, Map 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
-import { ErrorNote, Level, PageHead, PowerDot, StatusDot, lost, useProblemText } from "../components/Bits";
+import { ErrorNote, Level, PageHead, PowerMark, StatusDot, lost, useProblemText } from "../components/Bits";
 import { DeviceForm } from "../components/DeviceForm";
 import { Elevation, Light, type Spot } from "../components/Elevation";
 import { Segmented } from "../components/Fields";
@@ -531,7 +531,7 @@ function DeviceRow({
           {d.name}
         </Link>
       </span>
-      <PowerDot state={d.observed.power_state} />
+      <PowerMark state={d.observed.power_state} stale={d.observed.power_stale} />
       {/* One width for all, so that the power lights stand in a column. */}
       <span className={`mono text-right whitespace-nowrap text-ink-3 ${split ? "w-12" : "w-6"}`}>
         {d.position_u == null ? "" : `U${d.position_u}`}

@@ -90,6 +90,13 @@ func (s *Server) registerAccess(api huma.API) {
 				if in.Body.Secret != "" {
 					summary += " (secret replaced)"
 				}
+				// Another password or user is another credential to the devices that refused the
+				// old one: the schedule tries it, without someone collecting from each by hand.
+				if in.Body.Secret != "" || in.Body.Username != before.Username {
+					if _, err := s.store.ReleaseCredential(ctx, tx, in.ID, nil, collect.AuthStrikes); err != nil {
+						return nil, err
+					}
+				}
 				return &edit{Action: "update", Entity: "credential", ID: in.ID, Summary: summary, Before: before, After: out}, nil
 			})
 			if err != nil {
@@ -110,6 +117,64 @@ func (s *Server) registerAccess(api huma.API) {
 		version: func(v *model.CredentialRule) int64 { return v.Version },
 		read:    operator, write: admin, del: admin,
 	}).register(s, api)
+
+	type PreviewInput struct {
+		Limit int `query:"limit" minimum:"0" maximum:"1000" default:"50" doc:"How many of the devices to name."`
+		Body  store.RuleTry
+	}
+	pr := op("previewCredentialRule", http.MethodPost, "/credential-rules/preview", operator, "Which devices a rule would match, and which would get its credential", "Access")
+	pr.Description += " Nothing is stored. A rule loses to a device's own credential, to a rule of a higher priority, and to an older one of the same priority."
+	pr.DefaultStatus = http.StatusOK
+	huma.Register(api, pr, func(ctx context.Context, in *PreviewInput) (*struct{ Body *store.RulePreview }, error) {
+		tx, err := s.store.Read().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		defer tx.Rollback()
+		v, err := s.store.PreviewRule(ctx, tx, in.Body, in.Limit)
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		return &struct{ Body *store.RulePreview }{Body: v}, nil
+	})
+
+	lp := op("listPausedCredentials", http.MethodGet, "/credentials/paused", operator, "The credentials the schedule stopped using, and on which devices", "Access")
+	lp.Description += " A credential is paused on a device after its sign-in was refused three times in a row, so that a wrong password does not lock the account."
+	huma.Register(api, lp, func(ctx context.Context, _ *struct{}) (*List[store.PausedOn], error) {
+		v, err := s.store.AllPaused(ctx, s.store.Read(), collect.AuthStrikes)
+		return listOf(s, ctx, v, err)
+	})
+	type ReleaseInput struct {
+		ID   int64 `path:"id" minimum:"1"`
+		Body struct {
+			DeviceIDs []int64 `json:"device_ids,omitempty" maxItems:"5000" doc:"Only on these devices; left out, on every device it is paused on."`
+		}
+	}
+	type ReleaseOutput struct {
+		Body struct {
+			Released int64 `json:"released" doc:"On how many devices it was paused."`
+		}
+	}
+	// For an operator, as collecting from a device by hand, which releases its credentials too.
+	rc := op("releaseCredential", http.MethodPost, "/credentials/{id}/release", operator, "Let the schedule use a paused credential again", "Access")
+	rc.DefaultStatus = http.StatusOK
+	huma.Register(api, rc, func(ctx context.Context, in *ReleaseInput) (*ReleaseOutput, error) {
+		out := &ReleaseOutput{}
+		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
+			c, err := s.store.GetCredential(ctx, tx, in.ID)
+			if err != nil {
+				return nil, err
+			}
+			if out.Body.Released, err = s.store.ReleaseCredential(ctx, tx, in.ID, in.Body.DeviceIDs, collect.AuthStrikes); err != nil {
+				return nil, err
+			}
+			return &edit{Action: "release", Entity: "credential", ID: in.ID, Summary: c.Name + " on " + itoa(int(out.Body.Released)) + " devices"}, nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		return out, nil
+	})
 
 	huma.Register(api, op("listAccessPaths", http.MethodGet, "/access-paths", operator, "List access paths (hosts to go through)", "Access"),
 		func(ctx context.Context, _ *struct{}) (*List[model.AccessPath], error) {

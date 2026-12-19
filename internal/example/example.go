@@ -62,6 +62,10 @@ func New(file []byte, made func(ctx context.Context, id int64) bool) (*World, er
 		w.peers[from.device][from.port] = to
 	}
 	for _, c := range doc.Cables {
+		// One whose other end is not on record leads to no machine.
+		if c.B.Device == "" {
+			continue
+		}
 		a, b := end{c.A.Device, c.A.Port}, end{c.B.Device, c.B.Port}
 		join(a, b)
 		join(b, a)

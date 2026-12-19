@@ -250,7 +250,7 @@ func TestPDULoad(t *testing.T) {
 	two, one := mount(t, s, rack, "two", 1, 1, 1, 1), mount(t, s, rack, "one", 2, 1, 1, 1)
 	plug := func(dev int64, port string, pdu int64, outlet string) {
 		write(t, s, func(tx *sql.Tx) error {
-			_, err := s.CreateCable(ctx, tx, &model.CableInput{Kind: "power", Status: "connected", A: model.CableEnd{DeviceID: dev, Port: port}, B: model.CableEnd{DeviceID: pdu, Port: outlet}})
+			_, err := s.CreateCable(ctx, tx, &model.CableInput{Kind: "power", Status: "connected", A: model.CableEnd{DeviceID: dev, Port: port}, B: &model.CableEnd{DeviceID: pdu, Port: outlet}})
 			return err
 		})
 	}
@@ -297,7 +297,7 @@ func TestRackUplinks(t *testing.T) {
 	spine, spine2 := mount(t, s, other, "spine-01", 42, 1, 1, 1), mount(t, s, other, "spine-02", 41, 1, 1, 1)
 	cable := func(kind string, a int64, ap string, b int64, bp string) {
 		write(t, s, func(tx *sql.Tx) error {
-			_, err := s.CreateCable(ctx, tx, &model.CableInput{Kind: kind, Status: "connected", A: model.CableEnd{DeviceID: a, Port: ap}, B: model.CableEnd{DeviceID: b, Port: bp}})
+			_, err := s.CreateCable(ctx, tx, &model.CableInput{Kind: kind, Status: "connected", A: model.CableEnd{DeviceID: a, Port: ap}, B: &model.CableEnd{DeviceID: b, Port: bp}})
 			return err
 		})
 	}

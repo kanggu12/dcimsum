@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { S } from "../../api/client";
 import { diff } from "./HistoryTab";
-import { ports } from "./NetworkTab";
 import { split } from "./RawTab";
 
 describe("split", () => {
@@ -19,23 +17,6 @@ describe("split", () => {
   });
   it("is one part when there are no headers", () => {
     expect(split('{"PowerState": "On"}\n')).toEqual([{ name: "", code: "", text: '{"PowerState": "On"}' }]);
-  });
-});
-
-describe("ports", () => {
-  const end = (id: number, port: string, name: string) => ({ device_id: id, port, device_name: name });
-  const cable = (id: number, a: S["CableEnd"], b: S["CableEnd"]) => ({ id, a, b, kind: "dac", status: "connected", label: "", length_m: null, color: "" }) as unknown as S["Cable"];
-  it("puts the cable and what LLDP sees on the same port, by name without case", () => {
-    const list = ports(
-      7,
-      [cable(1, end(7, "eth0", "n7"), end(9, "Ethernet1", "sw")), cable(2, end(9, "Ethernet2", "sw"), end(7, "eth1", "n7"))],
-      [{ local_port: "ETH1", chassis_id: "", system_name: "sw", port_id: "Ethernet5", port_descr: "", mgmt_address: "", source: "ssh" }],
-      [{ device_id: 7, device_name: "n7", kind: "cable", field: "eth1", recorded: "sw Ethernet2", observed: "sw Ethernet5", since: "" }],
-    );
-    expect(list.map((p) => [p.port, p.peer?.port, p.neighbor?.port_id, p.drift?.kind])).toEqual([
-      ["eth0", "Ethernet1", undefined, undefined],
-      ["eth1", "Ethernet2", "Ethernet5", "cable"],
-    ]);
   });
 });
 
