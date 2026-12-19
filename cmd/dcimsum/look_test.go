@@ -165,8 +165,8 @@ func TestAccessCommands(t *testing.T) {
 	want(t, []string{"rules"}, "RULE")
 	all := post("/credential-rules", map[string]any{"purpose": "ssh", "match": "all", "credential_id": wide, "priority": 1})
 	post("/credential-rules", map[string]any{"purpose": "ssh", "match": "name_glob", "value": "cn001", "credential_id": narrow, "priority": 5})
-	// The example has two of its own.
-	if n := jsonItems(t, "rules"); len(n) != 4 {
+	// The example has three of its own.
+	if n := jsonItems(t, "rules"); len(n) != 5 {
 		t.Fatalf("rules: %v", n)
 	}
 	want(t, []string{"rules"}, "cn001", "narrow", "name_glob")

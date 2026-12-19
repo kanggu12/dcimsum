@@ -285,19 +285,22 @@ func (w *World) ports(m machine, d *model.Device, f map[string]any, res *collect
 	}
 	if m.kind == "switch" {
 		n, speed := 48, 25_000
-		if strings.Contains(d.RecordedModel, "6400") {
+		switch {
+		case strings.Contains(d.RecordedModel, "6400"):
 			n, speed = 32, 100_000
+		case strings.Contains(d.RecordedModel, "2400"):
+			n, speed = 24, 1000
 		}
 		at := func(i int, s int) {
 			name := "Ethernet" + strconv.Itoa(i)
 			to, wired := w.peers[m.name][name]
-			if !wired || w.down(m, name) {
+			if !wired && (m.name != managementSwitch || w.behind[name] == nil) || w.down(m, name) {
 				port(i, name, "down", "physical", nil, []any{})
 				return
 			}
 			port(i, name, "up", "physical", s, []any{})
 			// What is plugged in one port over is not in this one.
-			if to.device != wrongCable {
+			if _, quiet := unrecorded[to]; wired && !quiet && to.device != wrongCable {
 				neighbor(name, to)
 			}
 		}
@@ -320,7 +323,7 @@ func (w *World) ports(m machine, d *model.Device, f map[string]any, res *collect
 		}
 		port(0, "eth0", state, "physical", speed, address)
 		port(1, "eth1", "up", "physical", 1000, []any{})
-		if to, ok := w.peers[m.name]["eth0"]; ok && state == "up" {
+		if to, ok := w.peers[m.name]["eth0"]; ok && state == "up" && unrecorded[end{m.name, "eth0"}] != to {
 			neighbor("eth0", to)
 		}
 		routes = append(routes, row{"route": "default via 198.51.100.1 dev eth0", "destination": "default", "gateway": "198.51.100.1", "interface": "eth0", "kind": "unicast", "metric": 100})

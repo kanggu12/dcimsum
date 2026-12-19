@@ -23,12 +23,15 @@ const (
 	farStep   = 30 * time.Minute
 )
 
-// sources are the two ways a device is read.
-var sources = []string{collect.SourceSSH, collect.SourceBMC}
+// sources are the ways a device is read. SNMP comes after SSH, which tells what both can.
+var sources = []string{collect.SourceSSH, collect.SourceBMC, collect.SourceSNMP}
 
 func has(d *model.Device, source string) bool {
-	if source == collect.SourceSSH {
-		return text(d.HostIP) != ""
+	switch source {
+	case collect.SourceSSH:
+		return text(d.HostIP) != "" && d.Kind != "pdu"
+	case collect.SourceSNMP:
+		return d.SNMPEnabled
 	}
 	return text(d.BMCAddress) != ""
 }

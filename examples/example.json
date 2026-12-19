@@ -320,6 +320,14 @@
    "name": "BMC accounts",
    "kind": "bmc",
    "username": "admin"
+  },
+  {
+   "name": "Network reader",
+   "kind": "snmp_v3",
+   "username": "reader",
+   "auth_protocol": "sha256",
+   "priv_protocol": "aes",
+   "description": "Reads the switches and the PDUs over SNMP"
   }
  ],
  "access_paths": [
@@ -344,6 +352,11 @@
    "credential": "BMC accounts",
    "purpose": "bmc",
    "match": "all"
+  },
+  {
+   "credential": "Network reader",
+   "purpose": "snmp",
+   "match": "all"
   }
  ],
  "devices": [
@@ -361,7 +374,8 @@
    "manufacturer": "Example Networks",
    "model": "EN-4800",
    "serial": "EX001007",
-   "full_depth": false
+   "full_depth": false,
+   "snmp_enabled": true
   },
   {
    "collect_enabled": false,
@@ -377,7 +391,9 @@
    "serial": "EX001014",
    "pdu_volts": 230,
    "pdu_amps": 32,
-   "pdu_outlets": 24
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.21"
   },
   {
    "collect_enabled": false,
@@ -393,7 +409,9 @@
    "serial": "EX001021",
    "pdu_volts": 230,
    "pdu_amps": 32,
-   "pdu_outlets": 24
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.22"
   },
   {
    "collect_enabled": false,
@@ -580,7 +598,8 @@
    "manufacturer": "Example Networks",
    "model": "EN-4800",
    "serial": "EX001098",
-   "full_depth": false
+   "full_depth": false,
+   "snmp_enabled": true
   },
   {
    "collect_enabled": false,
@@ -596,7 +615,9 @@
    "serial": "EX001105",
    "pdu_volts": 230,
    "pdu_amps": 32,
-   "pdu_outlets": 24
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.23"
   },
   {
    "collect_enabled": false,
@@ -612,7 +633,9 @@
    "serial": "EX001112",
    "pdu_volts": 230,
    "pdu_amps": 32,
-   "pdu_outlets": 24
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.24"
   },
   {
    "collect_enabled": false,
@@ -798,7 +821,8 @@
    "manufacturer": "Example Networks",
    "model": "EN-4800",
    "serial": "EX001189",
-   "full_depth": false
+   "full_depth": false,
+   "snmp_enabled": true
   },
   {
    "collect_enabled": false,
@@ -814,7 +838,9 @@
    "serial": "EX001196",
    "pdu_volts": 230,
    "pdu_amps": 32,
-   "pdu_outlets": 24
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.25"
   },
   {
    "collect_enabled": false,
@@ -830,7 +856,9 @@
    "serial": "EX001203",
    "pdu_volts": 230,
    "pdu_amps": 32,
-   "pdu_outlets": 24
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.26"
   },
   {
    "collect_enabled": false,
@@ -1017,7 +1045,8 @@
    "manufacturer": "Example Networks",
    "model": "EN-4800",
    "serial": "EX001280",
-   "full_depth": false
+   "full_depth": false,
+   "snmp_enabled": true
   },
   {
    "collect_enabled": false,
@@ -1033,7 +1062,9 @@
    "serial": "EX001287",
    "pdu_volts": 230,
    "pdu_amps": 32,
-   "pdu_outlets": 24
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.27"
   },
   {
    "collect_enabled": false,
@@ -1049,7 +1080,9 @@
    "serial": "EX001294",
    "pdu_volts": 230,
    "pdu_amps": 32,
-   "pdu_outlets": 24
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.28"
   },
   {
    "collect_enabled": false,
@@ -1236,7 +1269,8 @@
    "manufacturer": "Example Networks",
    "model": "EN-4800",
    "serial": "EX001371",
-   "full_depth": false
+   "full_depth": false,
+   "snmp_enabled": true
   },
   {
    "collect_enabled": false,
@@ -1252,7 +1286,9 @@
    "serial": "EX001378",
    "pdu_volts": 230,
    "pdu_amps": 32,
-   "pdu_outlets": 24
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.29"
   },
   {
    "collect_enabled": false,
@@ -1268,7 +1304,9 @@
    "serial": "EX001385",
    "pdu_volts": 230,
    "pdu_amps": 32,
-   "pdu_outlets": 24
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.30"
   },
   {
    "collect_enabled": false,
@@ -1454,7 +1492,8 @@
    "manufacturer": "Example Networks",
    "model": "EN-4800",
    "serial": "EX001462",
-   "full_depth": false
+   "full_depth": false,
+   "snmp_enabled": true
   },
   {
    "collect_enabled": false,
@@ -1470,7 +1509,9 @@
    "serial": "EX001469",
    "pdu_volts": 230,
    "pdu_amps": 32,
-   "pdu_outlets": 24
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.31"
   },
   {
    "collect_enabled": false,
@@ -1486,7 +1527,9 @@
    "serial": "EX001476",
    "pdu_volts": 230,
    "pdu_amps": 32,
-   "pdu_outlets": 24
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.32"
   },
   {
    "collect_enabled": false,
@@ -1688,7 +1731,8 @@
    "manufacturer": "Example Networks",
    "model": "EN-4800",
    "serial": "EX001553",
-   "full_depth": false
+   "full_depth": false,
+   "snmp_enabled": true
   },
   {
    "collect_enabled": false,
@@ -1784,7 +1828,8 @@
    "manufacturer": "Example Networks",
    "model": "EN-4800",
    "serial": "EX001588",
-   "full_depth": false
+   "full_depth": false,
+   "snmp_enabled": true
   },
   {
    "collect_enabled": false,
@@ -2057,7 +2102,8 @@
    "manufacturer": "Example Networks",
    "model": "EN-6400",
    "serial": "EX001665",
-   "full_depth": false
+   "full_depth": false,
+   "snmp_enabled": true
   },
   {
    "collect_enabled": false,
@@ -2073,7 +2119,8 @@
    "manufacturer": "Example Networks",
    "model": "EN-6400",
    "serial": "EX001672",
-   "full_depth": false
+   "full_depth": false,
+   "snmp_enabled": true
   },
   {
    "collect_enabled": false,
@@ -2104,7 +2151,8 @@
    "manufacturer": "Example Networks",
    "model": "EN-2400",
    "serial": "EX001686",
-   "full_depth": false
+   "full_depth": false,
+   "snmp_enabled": true
   },
   {
    "collect_enabled": false,

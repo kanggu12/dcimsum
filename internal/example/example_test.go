@@ -26,6 +26,8 @@ func world(t testing.TB) (*World, []*model.Device) {
 			Name, Kind, Manufacturer, Model, Serial string
 			HostIP                                  string `json:"host_ip"`
 			BMC                                     string `json:"bmc_address"`
+			SNMP                                    bool   `json:"snmp_enabled"`
+			SNMPAddress                             string `json:"snmp_address"`
 		} `json:"devices"`
 	}
 	if err := json.Unmarshal(examples.Example, &doc); err != nil {
@@ -39,7 +41,7 @@ func world(t testing.TB) (*World, []*model.Device) {
 			}
 			return &s
 		}
-		out = append(out, &model.Device{DeviceInput: model.DeviceInput{Name: d.Name, Kind: d.Kind, RecordedManufacturer: d.Manufacturer, RecordedModel: d.Model, RecordedSerial: d.Serial, HostIP: str(d.HostIP), BMCAddress: str(d.BMC)}})
+		out = append(out, &model.Device{DeviceInput: model.DeviceInput{Name: d.Name, Kind: d.Kind, RecordedManufacturer: d.Manufacturer, RecordedModel: d.Model, RecordedSerial: d.Serial, HostIP: str(d.HostIP), BMCAddress: str(d.BMC), SNMPEnabled: d.SNMP, SNMPAddress: str(d.SNMPAddress)}})
 	}
 	return w, out
 }
@@ -50,8 +52,8 @@ func TestFactsFollowTheCatalog(t *testing.T) {
 	w, devices := world(t)
 	answered := 0
 	for _, d := range devices {
-		for _, source := range []string{collect.SourceSSH, collect.SourceBMC} {
-			if (source == collect.SourceSSH && d.HostIP == nil) || (source == collect.SourceBMC && d.BMCAddress == nil) || !Answers(d) {
+		for _, source := range sources {
+			if !has(d, source) || !Answers(d) {
 				continue
 			}
 			for _, scope := range []collect.Scope{collect.Full, collect.Status} {
@@ -73,7 +75,7 @@ func TestFactsFollowTheCatalog(t *testing.T) {
 			}
 		}
 	}
-	if answered < 250 {
+	if answered < 300 {
 		t.Fatalf("only %d readings were checked", answered)
 	}
 }
@@ -81,7 +83,7 @@ func TestFactsFollowTheCatalog(t *testing.T) {
 func checkFact(t *testing.T, name, source, k string, v any) {
 	t.Helper()
 	f, ok := facts.Lookup(k)
-	if !ok || f.Source != source {
+	if !ok || f.Source != source && (source != collect.SourceSNMP || !f.SNMP) {
 		t.Errorf("%s: %s is no %s fact", name, k, source)
 		return
 	}
@@ -188,6 +190,8 @@ func TestCovers(t *testing.T) {
 		{"given a real address", model.Device{Meta: model.Meta{ID: 1}, DeviceInput: model.DeviceInput{Kind: "server", HostIP: at("10.0.0.5"), BMCAddress: at("192.0.2.111")}}, false},
 		{"given a name for an address", model.Device{Meta: model.Meta{ID: 1}, DeviceInput: model.DeviceInput{Kind: "server", HostIP: at("web.example.net")}}, false},
 		{"no address", model.Device{Meta: model.Meta{ID: 1}, DeviceInput: model.DeviceInput{Kind: "server"}}, false},
+		{"a PDU read over SNMP", model.Device{Meta: model.Meta{ID: 1}, DeviceInput: model.DeviceInput{Kind: "pdu", SNMPEnabled: true, SNMPAddress: at("192.0.2.21:1161")}}, true},
+		{"a switch whose SNMP was given a real address", model.Device{Meta: model.Meta{ID: 1}, DeviceInput: model.DeviceInput{Kind: "switch", HostIP: at("198.51.100.11"), SNMPEnabled: true, SNMPAddress: at("10.0.0.6")}}, false},
 		{"a kind that says nothing", model.Device{Meta: model.Meta{ID: 1}, DeviceInput: model.DeviceInput{Kind: "pdu", HostIP: at("198.51.100.11")}}, false},
 	} {
 		if got := w.Covers(ctx, &c.d); got != c.want {

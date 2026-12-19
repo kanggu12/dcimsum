@@ -3,6 +3,7 @@ package example
 import (
 	"context"
 	"database/sql"
+	"math"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -52,13 +53,46 @@ func TestLoad(t *testing.T) {
 		found[i.DeviceName] += i.Code + " "
 	}
 	// Each machine that is meant to have a fault has the one it is meant to have.
-	for name, code := range map[string]string{fullDisk: "filesystem", deadService: "service", hung: "ssh", deadPSU: "psu", dyingDisk: "drive", lateClock: "clock", warmInlet: "inlet", lostGPU: "gpu_lost", hotGPU: "gpu_temp", narrowGPU: "gpu_link", rebuilding: "array"} {
+	for name, code := range map[string]string{fullDisk: "filesystem", deadService: "service", hung: "ssh", deadPSU: "psu", dyingDisk: "drive", lateClock: "clock", warmInlet: "inlet", lostGPU: "gpu_lost", hotGPU: "gpu_temp", narrowGPU: "gpu_link", rebuilding: "array", stoppedFan: "sensor"} {
 		if !strings.Contains(found[name], code) {
 			t.Errorf("%s has %q, not %s", name, found[name], code)
 		}
 	}
+	t.Logf("%d faults", n)
 	if n > 30 {
 		t.Errorf("%d faults in the example: %v", n, found)
+	}
+	ids := map[string]int64{}
+	for _, d := range devices {
+		ids[d.Name] = d.ID
+	}
+	// The PDU measures what the machines in its outlets draw: at each of them half of what the
+	// machine's BMC says, as the other half comes from the rack's other PDU.
+	if err := st.Write(ctx, func(tx *sql.Tx) error {
+		_, err := st.CreateCable(ctx, tx, &model.CableInput{Kind: "power", Status: "connected", A: model.CableEnd{DeviceID: ids["cn001"], Port: "PSU1"}, B: &model.CableEnd{DeviceID: ids["pdu-a01-a"], Port: "1"}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	load, err := st.PDULoad(ctx, st.Read(), ids["pdu-a01-a"])
+	if err != nil || load.MeasuredW == nil || len(load.Outlets) != 1 || load.Outlets[0].MeasuredW == nil || math.Abs(*load.Outlets[0].MeasuredW-*load.Outlets[0].PowerW/2) > 1 ||
+		*load.MeasuredW < 5**load.Outlets[0].MeasuredW || load.Outlets[0].State != "on" {
+		t.Errorf("the PDU: %+v %v", load, err)
+	}
+	// The storage servers have no cable on record and speak no LLDP: the switches' tables of MAC
+	// addresses say where they are, each at its data port and its BMC.
+	links, err := st.CableLinks(ctx, st.Read(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byMAC := map[string]string{}
+	for _, l := range links {
+		if l.By == "mac" {
+			byMAC[l.A.DeviceName+" "+l.A.Port] = l.B.DeviceName + " " + l.B.Port
+		}
+	}
+	if len(byMAC) != 12 || byMAC["st01 eth0"] != "leaf-a07 Ethernet21" || byMAC["st06 bmc"] != "mgmt-sw Ethernet22" {
+		t.Errorf("found by MAC address: %v", byMAC)
 	}
 	for _, d := range devices {
 		if d.Name != "gpu01" {
