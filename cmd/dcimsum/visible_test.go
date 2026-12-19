@@ -46,6 +46,20 @@ func TestServerTextIsShownNotActedOn(t *testing.T) {
 		w.WriteHeader(http.StatusConflict)
 		json.NewEncoder(w).Encode(map[string]any{"status": 409, "detail": hostile, "fields": []any{map[string]string{"field": hostile, "message": hostile}}})
 	})
+	// The lists of rooms and what stands in them, whose every word is someone's too.
+	items := func(path string, item map[string]any) {
+		mux.HandleFunc("GET /api/v1/"+path, func(w http.ResponseWriter, r *http.Request) {
+			json.NewEncoder(w).Encode(map[string]any{"items": []any{item}, "total": 1})
+		})
+	}
+	items("rooms", map[string]any{"id": 1, "name": hostile, "site_name": hostile, "description": hostile})
+	items("presence", map[string]any{"room_id": 1, "name": hostile})
+	items("racks", map[string]any{"id": 1, "room_id": 1, "name": hostile, "room_name": hostile, "row_label": hostile, "status": hostile})
+	end := map[string]any{"device_name": hostile, "port": hostile, "rack_name": hostile}
+	items("cables", map[string]any{"a": end, "b": end, "kind": hostile, "status": hostile, "label": hostile})
+	mux.HandleFunc("GET /api/v1/rooms/1/plan.svg", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("<svg><text>\u009b31m\x7f\u202eevil</text></svg>"))
+	})
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
 	t.Setenv("DCIMSUM_SERVER", ts.URL)
@@ -60,6 +74,11 @@ func TestServerTextIsShownNotActedOn(t *testing.T) {
 	var list []device
 	if code != 0 || rawControl(out) || json.Unmarshal([]byte(out), &list) != nil || len(list) != 1 || list[0].Name != hostile {
 		t.Errorf("devices --json: %d %q %q", code, out, errs)
+	}
+	for _, args := range [][]string{{"rooms"}, {"rooms", "--json"}, {"racks"}, {"racks", "--json"}, {"cables"}, {"cables", "--json"}, {"plan", hostile}} {
+		if out, errs, code = cli(t, "", args...); code != 0 || rawControl(out+errs) || !strings.Contains(out, "evil") {
+			t.Errorf("%q: %d %q %q", args[0], code, out, errs)
+		}
 	}
 	out, errs, code = cli(t, "", "export")
 	var doc struct {

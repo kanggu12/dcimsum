@@ -112,6 +112,12 @@ func (e *apiError) Error() string {
 // do sends a request with a JSON body (when in is not nil) and reads a JSON answer into out
 // (when out is not nil). The answer's headers are returned.
 func (c *apiClient) do(method, path string, in, out any) (http.Header, error) {
+	return c.ask(method, path, 0, in, out)
+}
+
+// ask is do for a change of something that was read at version: the server refuses it when
+// someone changed the thing in the meantime. Version 0 names none.
+func (c *apiClient) ask(method, path string, version int64, in, out any) (http.Header, error) {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -126,6 +132,9 @@ func (c *apiClient) do(method, path string, in, out any) (http.Header, error) {
 	}
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if version != 0 {
+		req.Header.Set("If-Match", strconv.Quote(strconv.FormatInt(version, 10)))
 	}
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
@@ -471,6 +480,8 @@ func exportCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum export", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	out := fs.String("out", "", "the file to write; standard output when not given")
+	in := fs.String("room", "", "only this room, as ROOM or SITE/ROOM: its plan, racks, devices and the cables between them")
+	bare := fs.Bool("no-pictures", false, "leave out the pictures under the plans")
 	if err := parseOnlyFlags(fs, args); err != nil {
 		return err
 	}
@@ -478,17 +489,25 @@ func exportCmd(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if *out == "" {
-		// To a terminal, maybe: the names in it go out as visibleJSON writes them. A file
-		// given with --out gets the server's bytes as they are.
-		var b bytes.Buffer
-		if _, err := c.do(http.MethodGet, "/export", nil, &b); err != nil {
+	q := url.Values{}
+	if *in != "" {
+		r, err := findRoom(c, *in)
+		if err != nil {
 			return err
 		}
-		_, err := stdout.Write(visibleJSON(b.Bytes()))
-		return err
+		q.Set("room_id", strconv.FormatInt(r.ID, 10))
 	}
-	dst := *out
+	if *bare {
+		q.Set("pictures", "false")
+	}
+	// To a terminal, maybe: the names in it go out as visibleJSON writes them. A file given with
+	// --out gets the server's bytes as they are.
+	return download(c, "/export?"+q.Encode(), *out, stdout, stderr, visibleJSON)
+}
+
+// saveTo has write fill the file dst, and leaves what was there when it fails.
+func saveTo(dst string, stderr io.Writer, write func(io.Writer) error) error {
+	asked := dst
 	if fi, err := os.Stat(dst); err == nil && !fi.Mode().IsRegular() {
 		// A device or a pipe is written to. Moved over it, the file took its place: as root,
 		// --out /dev/null left a plain file where /dev/null had been.
@@ -499,8 +518,7 @@ func exportCmd(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		_, err = c.do(http.MethodGet, "/export", nil, f)
-		return errors.Join(err, f.Close())
+		return errors.Join(write(f), f.Close())
 	}
 	// A link stays a link: what it leads to is what is written.
 	if real, err := filepath.EvalSymlinks(dst); err == nil {
@@ -512,7 +530,7 @@ func exportCmd(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, err = c.do(http.MethodGet, "/export", nil, f)
+	err = write(f)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -523,7 +541,7 @@ func exportCmd(args []string, stdout, stderr io.Writer) error {
 	if err := os.Rename(tmp, dst); err != nil {
 		return err
 	}
-	fmt.Fprintln(stderr, "Wrote", *out)
+	fmt.Fprintln(stderr, "Wrote", asked)
 	return nil
 }
 
