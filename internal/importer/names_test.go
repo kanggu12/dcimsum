@@ -20,7 +20,7 @@ func TestSpacedNames(t *testing.T) {
 			Devices: []Device{
 				{Name: "a ", Role: "gpu ", Site: "Seoul ", Room: "R1 ", Rack: "A01 ", AccessPath: "jump ", Credentials: map[string]string{"ssh": "ops "}},
 				{Name: "b ", Role: "gpu "}},
-			Cables: []Cable{{A: End{Device: "a ", Port: "eth0"}, B: End{Device: "b ", Port: "eth0"}}},
+			Cables: []Cable{{A: End{Device: "a ", Port: "eth0"}, B: &End{Device: "b ", Port: "eth0"}}},
 		}
 	}
 	if r := run(t, s, file(), Options{}); !r.Applied {

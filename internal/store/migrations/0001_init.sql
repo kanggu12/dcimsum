@@ -283,6 +283,8 @@ CREATE TABLE devices (
 -- two machines behind two different jump hosts.
 CREATE UNIQUE INDEX devices_host_ip ON devices (host_ip, ifnull(access_path_id, 0)) WHERE host_ip IS NOT NULL;
 CREATE UNIQUE INDEX devices_bmc_address ON devices (bmc_address, ifnull(bmc_access_path_id, 0)) WHERE bmc_address IS NOT NULL;
+-- For finding a neighbor by the address it says it is managed at.
+CREATE INDEX devices_snmp_address ON devices (snmp_address) WHERE snmp_address IS NOT NULL;
 CREATE INDEX devices_rack ON devices (rack_id);
 CREATE INDEX devices_role ON devices (role_id);
 
@@ -391,6 +393,13 @@ CREATE TABLE prefixes (
   cidr        TEXT    NOT NULL UNIQUE,
   name        TEXT    NOT NULL DEFAULT '',
   vlan        INTEGER CHECK (vlan IS NULL OR vlan BETWEEN 1 AND 4094),
+  vlan_name   TEXT    NOT NULL DEFAULT '',
+  -- The router's address, the range a DHCP server hands out and the resolvers, '' and [] when not
+  -- on record. The first free address offered for a reservation stays clear of the first two.
+  gateway     TEXT    NOT NULL DEFAULT '',
+  dhcp_start  TEXT    NOT NULL DEFAULT '',
+  dhcp_end    TEXT    NOT NULL DEFAULT '',
+  dns         TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(dns)),
   site_id     INTEGER REFERENCES sites (id) ON DELETE RESTRICT,
   description TEXT    NOT NULL DEFAULT '',
   version     INTEGER NOT NULL DEFAULT 1,
@@ -473,6 +482,10 @@ CREATE INDEX facts_search ON facts (device_id, key, value)
 -- The power each BMC said last, for the counts of the front page and the power filter: 215 ms
 -- to count 20,000 devices by reading each device's row, 0.5 ms from this.
 CREATE INDEX facts_power ON facts (value) WHERE key = 'bmc.power_state';
+-- The facts compared between the devices of one role and model (fleetFacts in fleet.go, the same
+-- keys in the same order).
+CREATE INDEX facts_fleet ON facts (device_id, key, value)
+  WHERE key IN ('kernel.release', 'os.name', 'bios.version', 'bmc.bios.version', 'gpu.driver_version', 'memory.total_bytes');
 -- The facts every device list shows beside the record (glanceKeys in devices.go, the same keys in
 -- the same order, which is what lets SQLite use this). Read from the table they were 220 ms for
 -- each 1,000 devices, nearly all of a list's time; 18 ms from this, at 7 MB for 20,000 devices.
@@ -529,6 +542,11 @@ CREATE TABLE observed_neighbors (
   source       TEXT    NOT NULL
 ) STRICT;
 CREATE INDEX observed_neighbors_device ON observed_neighbors (device_id);
+-- Who sees this device: by the short name a neighbor gives itself, its chassis and its address. A
+-- switch's ports are worked out from what the devices plugged into it saw.
+CREATE INDEX observed_neighbors_name ON observed_neighbors (lower(substr(system_name, 1, instr(system_name || '.', '.') - 1)));
+CREATE INDEX observed_neighbors_chassis ON observed_neighbors (lower(chassis_id));
+CREATE INDEX observed_neighbors_mgmt ON observed_neighbors (mgmt_address);
 
 -- The MAC addresses a switch has learned at its ports, as its last full SNMP read saw them: what
 -- says at which port a server is that does not speak LLDP. Only ports that learned a few are
@@ -671,6 +689,9 @@ CREATE INDEX audit_kind ON audit (entity);
 -- The log of one person, newest first, the same way: 249 ms for someone with few entries, as
 -- the whole log was read to find them; 0.07 ms.
 CREATE INDEX audit_user ON audit (user_id);
+-- The log narrowed to one kind of change, newest first: what was done is the second half of the
+-- action. A kind that is rare read the whole log, 700 ms.
+CREATE INDEX audit_verb ON audit (substr(action, instr(action, '.') + 1));
 -- Everyone in the log with their count and last time, for its filter of people, read from this
 -- index alone: 422 ms over 360,000 entries, 43 ms.
 CREATE INDEX audit_actors ON audit (user_id, entity, at, actor);

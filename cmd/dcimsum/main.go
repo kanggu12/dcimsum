@@ -17,13 +17,13 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
-	"time"
 
 	"golang.org/x/term"
 
 	"github.com/kanggu12/dcimsum/internal/api"
 	"github.com/kanggu12/dcimsum/internal/app"
 	"github.com/kanggu12/dcimsum/internal/auth"
+	"github.com/kanggu12/dcimsum/internal/backup"
 	"github.com/kanggu12/dcimsum/internal/config"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -37,6 +37,8 @@ Usage:
   dcimsum serve [flags]                 run the server (dcimsum serve -h for its flags)
   dcimsum backup [--data DIR] [--out FILE]
                                         write a copy of the database, also while the server runs
+  dcimsum restore FILE [--data DIR]     put such a copy in the place of the database, with the
+                                        server stopped; the one that was there is kept beside it
   dcimsum admin reset-password USER [--data DIR]
                                         set a user's password; it is read from the terminal or stdin
   dcimsum admin forget-secrets [--data DIR]
@@ -45,17 +47,30 @@ Usage:
   dcimsum openapi                       print the API description (OpenAPI 3.1)
   dcimsum version                       print the version
 
-Talking to a server, from any machine that reaches it:
+The rest talk to a server, from any machine that reaches it. A list takes --json for scripts.
   dcimsum login URL [--user NAME] [--days N]
                                         sign in once; a token for this machine is saved
   dcimsum logout                        revoke the token and forget it
-  dcimsum devices [TEXT] [--status S] [--json]
+
+Devices and how they are doing:
+  dcimsum devices [TEXT] [--health H] [--status S] [--kind K] [--room R] [--role R] [--tag T] [--json]
                                         list devices, all of them or those that match TEXT
-  dcimsum check NAME...                 try the connections to devices, without signing in
+  dcimsum device NAME [--fact FACT] [--json]
+                                        one device: its record, what differs from it, and the facts
+                                        collection saw; --fact memory for those of one kind
   dcimsum issues [TEXT] [--level critical|warning] [--json]
                                         what is wrong with devices; --ack ID says one is known
   dcimsum metrics NAME [--hours N] [--metric KEYS] [--csv]
                                         a device's load, temperatures, traffic and power over time
+  dcimsum collect NAME... | --rack R | --all [--only ssh|bmc]
+                                        collect from devices now
+  dcimsum check NAME...                 try the connections to devices, without signing in
+  dcimsum drift [--duplicates | --outliers] [--json]
+                                        where records and what collection saw disagree; or the
+                                        serials and hostnames that several devices have, or the
+                                        devices unlike the others of their role and model
+
+Rooms and racks:
   dcimsum rooms [--json]                list rooms, and who has the plan of each open
   dcimsum set-room ROOM [--name NAME] [--description TEXT]
                                         rename a room, or give it a line about it
@@ -64,21 +79,17 @@ Talking to a server, from any machine that reaches it:
                                         take away or save the one there
   dcimsum plan ROOM [--out FILE] [--paint P] [--lang en|ko] [--hide L,L]
                                         write a room's plan as an SVG picture
-  dcimsum set-racks NAME... [--room ROOM] [--status S] [--row R] [--height U] [--budget W]
-                            [--width MM] [--depth MM] [--tags T,T] [--lock]
-                                        change racks of one room in one save; "A*" is every rack
-                                        whose name starts with A
-  dcimsum cables [TEXT] [--rack NAME] [--room ROOM] [--json]
-                                        list cables with both of their ends
-  dcimsum export [--room ROOM] [--no-pictures] [--out FILE]
-                                        write the inventory, or one room, as a dcimsum file
-  dcimsum collect NAME... | --rack R | --all [--only ssh|bmc]
-                                        collect from devices now
   dcimsum racks [TEXT] [--room ROOM] [--json]
                                         list racks: units, power, the warmest inlet, what needs a look
   dcimsum rack NAME [--json] [--image FILE.svg]
                                         one rack: its devices from the top down and its uplinks, or
                                         its drawing
+  dcimsum set-racks NAME... [--room ROOM] [--status S] [--row R] [--height U] [--budget W]
+                            [--width MM] [--depth MM] [--tags T,T] [--lock]
+                                        change racks of one room in one save; "A*" is every rack
+                                        whose name starts with A
+  dcimsum copy-rack NAME NEW [--devices]
+                                        copy a rack to the next free place in its room
   dcimsum add NAME [--count N] [--rack R --u N] [--height H] [--bays N]
                                         add devices; the names count on from the first, and --bays
                                         puts that many side by side
@@ -86,9 +97,37 @@ Talking to a server, from any machine that reaches it:
                                         move devices, all of them or none
   dcimsum set NAME... | --rack R [--status S] [--role R] [--tag T] [--untag T] [--collect on|off]
                                         change many devices at once
-  dcimsum copy-rack NAME NEW [--devices]
-                                        copy a rack to the next free place in its room
   dcimsum pdu NAME [--json]             what is plugged into a PDU, against its rating
+
+Cables and addresses:
+  dcimsum cables [TEXT] [--device NAME] [--rack NAME] [--room ROOM] [--open] [--json]
+                                        list cables with both of their ends; --open those with one
+                                        end on record
+  dcimsum ports NAME [PORT] [--json]    a device's ports: the cable on record beside what LLDP
+                                        sees, also for a switch nothing is collected from
+  dcimsum links [TEXT] [--device NAME] [--record [--kind K]] [--json]
+                                        the links LLDP sees that have no cable on record; --record
+                                        records a cable for each
+  dcimsum networks [--json]             list the networks with how full each is
+  dcimsum addresses NETWORK [TEXT] [--conflicts] [--free] [--json]
+                                        who has the addresses of a network; --free prints the
+                                        first free one, outside the DHCP range
+
+Access and changes:
+  dcimsum credentials [--paused] [--release NAME [--device D]] [--json]
+                                        list the credentials; --paused where the schedule stopped
+                                        using one after refused sign-ins, --release uses it again
+  dcimsum rules [RULE] [--json]         list the rules that give devices their credential, or the
+                                        devices one matches and what each gets
+  dcimsum audit [TEXT] [--user NAME] [--entity KIND] [--action WHAT] [--since 7d] [--limit N] [--json]
+                                        what was changed and by whom, the newest first
+
+Files in and out:
+  dcimsum export [--room ROOM] [--no-pictures] [--out FILE]
+                                        write the inventory, or one room, as a dcimsum file
+  dcimsum export --format csv|xlsx|ssh-config|ansible [--room R] [--role R] [--tag T] [--out FILE]
+                                        write the devices as a spreadsheet, or as hosts for ssh
+                                        or Ansible
   dcimsum import FILE [--update] [--dry-run] [--create-missing]
                                         take in a dcimsum file, or a CSV or XLSX list of devices
                                         (with --sheet, --site, --room and --map field=column)
@@ -117,7 +156,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "serve":
 		err = serve(args[1:], stdout, stderr)
 	case "backup":
-		err = backup(args[1:], stdout, stderr)
+		err = backupCmd(args[1:], stdout, stderr)
+	case "restore":
+		err = restoreCmd(args[1:], stdout, stderr)
 	case "admin":
 		err = adminCmd(args[1:], stdin, stdout, stderr)
 	case "login":
@@ -132,6 +173,24 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = metricsCmd(args[1:], stdout, stderr)
 	case "check":
 		err = checkCmd(args[1:], stdout, stderr)
+	case "ports":
+		err = portsCmd(args[1:], stdout, stderr)
+	case "links":
+		err = linksCmd(args[1:], stdout, stderr)
+	case "networks":
+		err = networksCmd(args[1:], stdout, stderr)
+	case "addresses":
+		err = addressesCmd(args[1:], stdout, stderr)
+	case "device":
+		err = deviceCmd(args[1:], stdout, stderr)
+	case "drift":
+		err = driftCmd(args[1:], stdout, stderr)
+	case "credentials":
+		err = credentialsCmd(args[1:], stdout, stderr)
+	case "rules":
+		err = rulesCmd(args[1:], stdout, stderr)
+	case "audit":
+		err = auditCmd(args[1:], stdout, stderr)
 	case "collect":
 		err = collectCmd(args[1:], stdout, stderr)
 	case "rooms":
@@ -241,8 +300,8 @@ func openAsIs(ctx context.Context, data string) (*store.Store, error) {
 	return store.OpenAsIs(ctx, path)
 }
 
-// backup writes a copy of the database.
-func backup(args []string, stdout, stderr io.Writer) error {
+// backupCmd writes a copy of the database.
+func backupCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum backup", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	data := dataFlag(fs)
@@ -260,20 +319,7 @@ func backup(args []string, stdout, stderr io.Writer) error {
 	if dest != "" {
 		err = st.Backup(ctx, dest)
 	} else {
-		dir := filepath.Join(*data, "backups")
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return err
-		}
-		// Named by the time; a second backup in the same second (a script that runs it twice)
-		// takes the next free name, -2, -3 and on, as a backup does not overwrite a file.
-		name := filepath.Join(dir, "dcimsum-"+time.Now().UTC().Format("20060102-150405"))
-		dest = name + ".db"
-		for n := 2; ; n++ {
-			if err = st.Backup(ctx, dest); !errors.Is(err, iofs.ErrExist) || n > 1000 {
-				break
-			}
-			dest = fmt.Sprintf("%s-%d.db", name, n)
-		}
+		dest, err = backup.Make(ctx, st, *data, false)
 	}
 	if err != nil {
 		return err
@@ -283,6 +329,96 @@ func backup(args []string, stdout, stderr io.Writer) error {
 	// copy is made, and not on the day it is put back on a new server.
 	fmt.Fprintf(stderr, "The credentials' secrets in it open with %s, which is not in the copy.\n", filepath.Join(*data, "secret.key"))
 	return nil
+}
+
+// restoreCmd puts a copy made by a backup in the place of the database, with the server stopped.
+func restoreCmd(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum restore", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	data := dataFlag(fs)
+	names, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	switch {
+	case len(names) == 0:
+		return noFileToRestore(*data)
+	case len(names) > 1:
+		return fmt.Errorf("restore takes one file; %q is one more", names[1])
+	}
+	src := names[0]
+	// The name alone does for one in the folder backups are kept in, as the page lists them.
+	if _, err := os.Stat(src); errors.Is(err, iofs.ErrNotExist) && filepath.Base(src) == src {
+		if in := filepath.Join(*data, backup.Folder, src); exists(in) {
+			src = in
+		}
+	}
+	if !exists(src) {
+		return fmt.Errorf("there is no file %s", src)
+	}
+	// A new server's folder may not be there yet.
+	if err := app.MakeDataFolder(*data); err != nil {
+		return fmt.Errorf("making the data folder: %w", err)
+	}
+	release, err := app.LockDataFolder(*data)
+	if err != nil {
+		return err
+	}
+	defer release()
+	ctx := context.Background()
+	done, err := backup.Restore(ctx, src, *data, "command line ("+currentUser()+")")
+	if err != nil {
+		return fmt.Errorf("nothing was changed: %w", err)
+	}
+	fmt.Fprintf(stdout, "%s is the database now, with %s.\n", src, count(done.Devices, "device"))
+	if done.Before != "" {
+		fmt.Fprintf(stdout, "The one that was there is kept as %s.\n", done.Before)
+	}
+	fmt.Fprintln(stdout, "Everyone signs in again once the server is started.")
+	// Said now and not by the server at its start: the old key is where the old server is.
+	st, err := openAsIs(ctx, *data)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	if opens, err := app.SecretsOpen(ctx, st, *data, os.Getenv("DCIMSUM_SECRET_KEY")); err != nil {
+		fmt.Fprintf(stderr, "Whether the secret key opens its credentials could not be told: %v\n", err)
+	} else if !opens {
+		fmt.Fprintf(stderr, "Its credentials were sealed with another secret key. Before you start the server, put the secret.key that was beside the\n"+
+			"database at %s (or set DCIMSUM_SECRET_KEY). If that key is lost, run dcimsum admin forget-secrets.\n", filepath.Join(*data, "secret.key"))
+	}
+	return nil
+}
+
+// noFileToRestore is the answer to a restore without a file: the files there are to choose from.
+func noFileToRestore(data string) error {
+	files, err := backup.List(data)
+	if err != nil {
+		return err
+	}
+	if len(files) == 0 {
+		return fmt.Errorf("restore takes the file to put back; there is none in %s", filepath.Join(data, backup.Folder))
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "restore takes the file to put back. In %s there are:", filepath.Join(data, backup.Folder))
+	for _, f := range files {
+		fmt.Fprintf(&b, "\n  %s  %s", f.Name, f.At.Local().Format("2006-01-02 15:04:05"))
+	}
+	return errors.New(b.String())
+}
+
+// exists tells whether there is something at a path.
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// count is a number of things in words.
+func count(n int64, one string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %ss", n, one)
 }
 
 // forgetSecrets empties every credential's stored secret and keeps a check for the key there is

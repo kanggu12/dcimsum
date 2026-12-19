@@ -108,12 +108,12 @@ func (f DeviceFilter) where() (string, []any) {
 		// Every word has to be found somewhere; LIKE with escapes so % and _ are only letters.
 		for _, w := range strings.Fields(q) {
 			like := "%" + likeEscape(w) + "%"
-			conds = append(conds, `(d.name LIKE ? ESCAPE '\' OR ifnull(d.host_ip,'') LIKE ? ESCAPE '\' OR ifnull(d.bmc_address,'') LIKE ? ESCAPE '\'
+			conds = append(conds, `(d.name LIKE ? ESCAPE '\' OR ifnull(d.host_ip,'') LIKE ? ESCAPE '\' OR ifnull(d.bmc_address,'') LIKE ? ESCAPE '\' OR ifnull(d.snmp_address,'') LIKE ? ESCAPE '\'
 				OR d.recorded_serial LIKE ? ESCAPE '\' OR d.recorded_hostname LIKE ? ESCAPE '\' OR d.recorded_model LIKE ? ESCAPE '\'
 				OR d.asset_tag LIKE ? ESCAPE '\' OR d.description LIKE ? ESCAPE '\' OR d.tags LIKE ? ESCAPE '\'
 				OR EXISTS (SELECT 1 FROM facts f WHERE f.device_id = d.id AND f.key IN ('os.hostname','os.fqdn','system.serial','bmc.system.serial','system.product') AND f.value LIKE ? ESCAPE '\')
 				OR EXISTS (SELECT 1 FROM observed_addresses o WHERE o.device_id = d.id AND (o.address LIKE ? ESCAPE '\' OR o.mac LIKE ? ESCAPE '\')))`)
-			for range 12 {
+			for range 13 {
 				args = append(args, like)
 			}
 		}
@@ -656,7 +656,7 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 // DeviceCables lists the cables with an end at the device.
 func (s *Store) DeviceCables(ctx context.Context, q querier, id int64) ([]Ref, error) {
 	return refs(ctx, q, "cable", `SELECT c.id, CASE c.label WHEN '' THEN e.port ELSE c.label END FROM cables c
-		JOIN cable_ends e ON e.cable_id = c.id WHERE e.device_id = ? ORDER BY e.port`, id)
+		JOIN cable_ends e ON e.cable_id = c.id WHERE e.device_id = ? GROUP BY c.id ORDER BY e.port`, id)
 }
 
 // DeleteDevice deletes a device if it is still at version. Its cables go with it when withCables

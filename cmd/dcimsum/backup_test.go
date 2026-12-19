@@ -9,7 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kanggu12/dcimsum/internal/app"
+	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
 // Two backups in one second are two files, and neither overwrites the other.
@@ -31,6 +34,169 @@ func TestBackupTwiceInASecond(t *testing.T) {
 	files, _ := filepath.Glob(filepath.Join(dir, "backups", "dcimsum-*.db"))
 	if len(seen) != 3 || len(files) != 3 {
 		t.Fatalf("names %v, files %v", seen, files)
+	}
+}
+
+// A backup is put back over a database that went on since: the devices are those of the backup, the
+// later database is kept beside it, the sessions are gone, and the command says when the secret key
+// is another one.
+func TestRestore(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "dcimsum.db")
+	device := func(name string) {
+		t.Helper()
+		st, err := store.Open(ctx, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer st.Close()
+		if err := st.Write(ctx, func(tx *sql.Tx) error {
+			_, err := st.CreateDevice(ctx, tx, &model.DeviceInput{Name: name, Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bays: 1, Bay: 1, PDUPhases: 1,
+				SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin", Tags: model.Tags{}}, false)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names := func(path string) string {
+		t.Helper()
+		st, err := store.OpenAsIs(ctx, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer st.Close()
+		list, _, err := st.ListDevices(ctx, st.Read(), store.DeviceFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, d := range list {
+			out = append(out, d.Name)
+		}
+		return strings.Join(out, " ")
+	}
+	device("first")
+	// A key of its own for the database: the folder has none, as a new server would.
+	st, err := store.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := vault.Load(filepath.Join(t.TempDir(), "secret.key"), "")
+	if err == nil {
+		err = app.SaveKeyCheck(ctx, st, v, nil)
+	}
+	st.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, errOut, code := cli(t, "", "backup", "--data", dir)
+	if code != 0 {
+		t.Fatalf("backup: %d %q", code, errOut)
+	}
+	copied := filepath.Base(strings.TrimSpace(out))
+	device("second")
+
+	// Without a file, the command lists what there is.
+	if _, errOut, code := cli(t, "", "restore", "--data", dir); code != 1 || !strings.Contains(errOut, copied) {
+		t.Fatalf("restore without a file: %d %q", code, errOut)
+	}
+	// Beside a running server it does nothing.
+	release, err := app.LockDataFolder(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, errOut, code := cli(t, "", "restore", copied, "--data", dir); code != 1 || !strings.Contains(errOut, "stop it first") {
+		t.Fatalf("beside a server: %d %q", code, errOut)
+	}
+	release()
+	if got := names(path); got != "first second" {
+		t.Fatalf("before the restore: %q", got)
+	}
+
+	out, errOut, code = cli(t, "", "restore", copied, "--data", dir)
+	if code != 0 || !strings.Contains(out, "with 1 device.") || !strings.Contains(errOut, "another secret key") {
+		t.Fatalf("restore: %d %q %q", code, out, errOut)
+	}
+	if got := names(path); got != "first" {
+		t.Fatalf("after the restore: %q", got)
+	}
+	kept, _ := filepath.Glob(path + ".before-*")
+	if len(kept) != 1 || names(kept[0]) != "first second" {
+		t.Fatalf("kept %v", kept)
+	}
+	// On a new server, the folder is made.
+	fresh := filepath.Join(t.TempDir(), "data")
+	if out, errOut, code := cli(t, "", "restore", filepath.Join(dir, "backups", copied), "--data", fresh); code != 0 || strings.Contains(out, "kept") {
+		t.Fatalf("restore on a new server: %d %q %q", code, out, errOut)
+	}
+	if got := names(filepath.Join(fresh, "dcimsum.db")); got != "first" {
+		t.Fatalf("the new server has %q", got)
+	}
+}
+
+// What is not a whole dcimsum backup is refused, and the database stays as it was.
+func TestRestoreRefuses(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "dcimsum.db")
+	st, err := store.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := t.TempDir()
+	file := func(name string, b []byte) string {
+		p := filepath.Join(other, name)
+		if err := os.WriteFile(p, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	// Another program's database, and one of a dcimsum that is newer.
+	sqlite := func(name, query string) string {
+		p := filepath.Join(other, name)
+		db, err := sql.Open("sqlite", p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		if _, err := db.Exec(query); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	newer := file("newer.db", before)
+	sqlite("newer.db", "PRAGMA user_version = 999")
+	// Pages of nothing in the middle: the file opens, and is not whole.
+	torn := append([]byte{}, before...)
+	for i := len(torn) / 4; i < len(torn)*3/4; i++ {
+		torn[i] = 0
+	}
+	for _, tc := range []struct{ src, says string }{
+		{filepath.Join(other, "none.db"), "there is no file"},
+		{file("words.db", []byte("not a database at all")), "not a dcimsum backup"},
+		{file("empty.db", nil), "not a dcimsum backup"},
+		{sqlite("other.db", "CREATE TABLE things (id INTEGER); PRAGMA user_version = 1"), "not a dcimsum backup"},
+		{newer, "newer dcimsum"},
+		{file("torn.db", torn), "damaged"},
+		{path, "the database in use"},
+		{other, "not a file"},
+	} {
+		_, errOut, code := cli(t, "", "restore", tc.src, "--data", dir)
+		if code != 1 || !strings.Contains(errOut, tc.says) {
+			t.Errorf("%s: %d %q, want %q", filepath.Base(tc.src), code, errOut, tc.says)
+		}
+		if after, err := os.ReadFile(path); err != nil || string(after) != string(before) {
+			t.Fatalf("%s: the database changed (%v)", tc.src, err)
+		}
+	}
+	if left, _ := filepath.Glob(path + ".*"); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
 	}
 }
 

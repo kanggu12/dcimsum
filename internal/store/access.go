@@ -190,7 +190,7 @@ func rulesNaming(ctx context.Context, q querier, match string, id int64) ([]Ref,
 
 // checkRule makes sure a rule's value means something for its kind of match, and that the role
 // or room it names is there.
-func checkRule(ctx context.Context, tx *sql.Tx, in *model.CredentialRuleInput) error {
+func checkRule(ctx context.Context, q querier, in *model.CredentialRuleInput) error {
 	bad := func(d string) error { return &FieldError{Code: "invalid", Field: "value", Detail: d} }
 	switch in.Match {
 	case "all":
@@ -204,7 +204,7 @@ func checkRule(ctx context.Context, tx *sql.Tx, in *model.CredentialRuleInput) e
 		in.Value = strconv.FormatInt(n, 10)
 		table := map[string]string{"role": "device_roles", "room": "rooms"}[in.Match]
 		var one int
-		switch err := tx.QueryRowContext(ctx, "SELECT 1 FROM "+table+" WHERE id = ?", n).Scan(&one); {
+		switch err := q.QueryRowContext(ctx, "SELECT 1 FROM "+table+" WHERE id = ?", n).Scan(&one); {
 		case errors.Is(err, sql.ErrNoRows):
 			return &FieldError{Code: "not_found", Field: "value", Detail: fmt.Sprintf("there is no %s with id %d", in.Match, n)}
 		case err != nil:
@@ -343,22 +343,26 @@ func RuleMatches(r model.CredentialRuleInput, d *model.Device) bool {
 		if err != nil {
 			return false
 		}
-		// The rule's network holds the host's address, or the BMC's for the purpose bmc. SNMP goes
-		// to an address of its own where the device has one.
-		addr := d.HostIP
-		switch {
-		case r.Purpose == "bmc":
-			addr = d.BMCAddress
-		case r.Purpose == "snmp" && d.SNMPAddress != nil && strings.TrimSpace(*d.SNMPAddress) != "":
-			addr = d.SNMPAddress
-		}
-		if addr == nil {
-			return false
-		}
-		ip := net.ParseIP(addressHost(*addr))
+		ip := net.ParseIP(addressHost(purposeAddress(r.Purpose, d)))
 		return ip != nil && n.Contains(ip)
 	}
 	return false
+}
+
+// purposeAddress is where a purpose's secret goes: the host's address, or the BMC's for the purpose
+// bmc. SNMP goes to an address of its own where the device has one. Empty when there is none.
+func purposeAddress(purpose string, d *model.Device) string {
+	addr := d.HostIP
+	switch {
+	case purpose == "bmc":
+		addr = d.BMCAddress
+	case purpose == "snmp" && d.SNMPAddress != nil && strings.TrimSpace(*d.SNMPAddress) != "":
+		addr = d.SNMPAddress
+	}
+	if addr == nil {
+		return ""
+	}
+	return *addr
 }
 
 // addressHost is the host part of an address as a device form takes it: an address, an address

@@ -8,11 +8,12 @@ import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, ProblemLine } from "../components/Bits";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
-import { Combo, Field, Segmented } from "../components/Fields";
+import { Combo, Field, PasswordField, Segmented } from "../components/Fields";
 import { Confirm, Dialog, useToast } from "../components/Layer";
 import { Tabs } from "../components/Tabs";
 import { ago, formatTime, useT, type Locale } from "../i18n";
 import { keep } from "../lib/keep";
+import ApiDocs from "./account/ApiDocs";
 
 export default function Account({ me }: { me: S["Me"] }) {
   const { t } = useT();
@@ -24,11 +25,13 @@ export default function Account({ me }: { me: S["Me"] }) {
         items={[
           { to: "/account", label: t("account.tab.profile"), end: true },
           { to: "/account/tokens", label: t("account.tab.tokens") },
+          { to: "/account/api", label: t("account.tab.api") },
         ]}
       />
       <Routes>
         <Route index element={<Profile me={me} />} />
         <Route path="tokens" element={<Tokens me={me} />} />
+        <Route path="api" element={<ApiDocs />} />
         <Route path="*" element={<Navigate to="/account" replace />} />
       </Routes>
     </>
@@ -165,14 +168,14 @@ function Password({ me }: { me: S["Me"] }) {
         {/* The username field is for password managers, which file the new password under it. */}
         <input type="text" autoComplete="username" value={me.user.username} readOnly hidden />
         <Field label={t("account.password.current")} error={fe("current")}>
-          {(id) => <input id={id} className="field" type="password" autoComplete="current-password" value={f.current} onChange={(e) => setF({ ...f, current: e.target.value })} aria-invalid={!!fe("current")} />}
+          {(id) => <PasswordField id={id} autoComplete="current-password" value={f.current} onChange={(e) => setF({ ...f, current: e.target.value })} aria-invalid={!!fe("current")} />}
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t("account.password.new")} hint={t("users.password.hint")} error={fe("new")}>
-            {(id) => <input id={id} className="field" type="password" autoComplete="new-password" value={f.next} onChange={(e) => setF({ ...f, next: e.target.value })} aria-invalid={!!fe("new")} />}
+            {(id) => <PasswordField id={id} autoComplete="new-password" value={f.next} onChange={(e) => setF({ ...f, next: e.target.value })} aria-invalid={!!fe("new")} />}
           </Field>
           <Field label={t("users.password2")} error={mismatch ? t("setup.password.mismatch") : undefined}>
-            {(id) => <input id={id} className="field" type="password" autoComplete="new-password" value={f.again} onChange={(e) => setF({ ...f, again: e.target.value })} aria-invalid={mismatch} />}
+            {(id) => <PasswordField id={id} autoComplete="new-password" value={f.again} onChange={(e) => setF({ ...f, again: e.target.value })} aria-invalid={mismatch} />}
           </Field>
         </div>
         {general && <ProblemLine error={general} />}

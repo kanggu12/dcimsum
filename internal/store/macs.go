@@ -54,12 +54,6 @@ func (s *Store) ListMACs(ctx context.Context, q querier, deviceID int64, words s
 	return out, nil
 }
 
-// portOf is a port of a switch.
-type portOf struct {
-	device int64
-	port   string
-}
-
 // macOwner is a device with an address on one of its interfaces.
 type macOwner struct {
 	device int64
@@ -94,14 +88,28 @@ func (s *Store) MACLinks(ctx context.Context, q querier, device int64) ([]model.
 	if err != nil {
 		return nil, err
 	}
-	members, named, err := portsOfSwitches(ctx, q, switches)
+	// The interfaces of the switches, and of the devices that have the addresses.
+	about := map[int64]bool{}
+	for p := range learned {
+		about[p.device] = true
+	}
+	for _, list := range owners {
+		for _, o := range list {
+			about[o.device] = true
+		}
+	}
+	ifaces, err := interfacesOf(ctx, q, about)
+	if err != nil {
+		return nil, err
+	}
+	named, err := namedPorts(ctx, q, switches)
 	if err != nil {
 		return nil, err
 	}
 	// The one device behind each port, and the ports that have more than one or that LLDP knows.
-	behind := map[portOf]int64{}
+	behind := map[portAt]int64{}
 	for p, at := range learned {
-		if named[p] || slices.ContainsFunc(members[p], func(m string) bool { return named[portOf{p.device, m}] }) {
+		if named[p] || slices.ContainsFunc(ifaces[p.device].members(p.port), func(m string) bool { return named[portAt{p.device, m}] }) {
 			continue
 		}
 		var only int64
@@ -136,22 +144,21 @@ func (s *Store) MACLinks(ctx context.Context, q querier, device int64) ([]model.
 			continue
 		}
 		for mac, vlan := range learned[p] {
-			ifaces := []string{}
+			var has []string
 			for _, o := range owners[mac] {
-				if o.device == d && !slices.Contains(ifaces, o.iface) {
-					ifaces = append(ifaces, o.iface)
+				if o.device == d {
+					has = append(has, o.iface)
 				}
 			}
-			if len(ifaces) == 0 || len(learned[p]) > least[mac] {
+			if len(has) == 0 || len(learned[p]) > least[mac] {
 				continue
 			}
-			slices.Sort(ifaces)
-			of := members[p]
+			of := ifaces[p.device].members(p.port)
 			if of == nil {
 				of = []string{}
 			}
 			ids[p.device], ids[d] = true, true
-			out = append(out, model.MACLink{SwitchID: p.device, Port: p.port, Members: of, DeviceID: d, Interfaces: ifaces, MAC: mac, VLAN: vlan, MACs: int64(len(learned[p]))})
+			out = append(out, model.MACLink{SwitchID: p.device, Port: p.port, Members: of, DeviceID: d, Interfaces: ifaces[d].ports(has), MAC: mac, VLAN: vlan, MACs: int64(len(learned[p]))})
 		}
 	}
 	if err := nameMACLinks(ctx, q, ids, out); err != nil {
@@ -173,24 +180,25 @@ func (s *Store) MACLinks(ctx context.Context, q querier, device int64) ([]model.
 // learnedMACs are the addresses at ports of switches, with the VLAN each was learned in. For one
 // device they are those at every port that learned an address the device has, or that the device
 // learned: what MACLinks needs to judge the ports by, and no more.
-func learnedMACs(ctx context.Context, q querier, device int64) (map[portOf]map[string]int64, error) {
+func learnedMACs(ctx context.Context, q querier, device int64) (map[portAt]map[string]int64, error) {
 	query, args := "SELECT device_id, port, mac, vlan FROM observed_macs", []any{}
 	if device != 0 {
 		query = `WITH near(mac) AS (
 				SELECT mac FROM observed_macs WHERE device_id = ?
 				UNION SELECT mac FROM observed_addresses WHERE device_id = ? AND mac <> ''
-				UNION SELECT lower(json_extract(n.value, '$.mac')) FROM facts f, json_each(f.value) n WHERE f.device_id = ? AND f.key = 'bmc.nics'),
+				UNION SELECT lower(json_extract(n.value, '$.mac')) FROM facts f, json_each(f.value) n WHERE f.device_id = ? AND f.key = 'bmc.nics'
+				UNION SELECT lower(json_extract(value, '$')) FROM facts WHERE device_id = ? AND key = 'bmc.mac'),
 			ports(device_id, port) AS (SELECT DISTINCT m.device_id, m.port FROM near JOIN observed_macs m ON m.mac = near.mac)
 			SELECT m.device_id, m.port, m.mac, m.vlan FROM ports p JOIN observed_macs m ON m.device_id = p.device_id AND m.port = p.port`
-		args = []any{device, device, device}
+		args = []any{device, device, device, device}
 	}
 	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
-	out := map[portOf]map[string]int64{}
+	out := map[portAt]map[string]int64{}
 	for rows.Next() {
-		var p portOf
+		var p portAt
 		var mac string
 		var vlan int64
 		if err := rows.Scan(&p.device, &p.port, &mac, &vlan); err != nil {
@@ -224,6 +232,9 @@ func macOwners(ctx context.Context, q querier, macs []string) (map[string][]macO
 		`SELECT d.id, json_extract(n.value, '$.name'), lower(json_extract(n.value, '$.mac')) FROM devices d
 			JOIN facts f ON f.device_id = d.id AND f.key = 'bmc.nics', json_each(f.value) n
 			WHERE lower(json_extract(n.value, '$.mac')) IN (SELECT value FROM json_each(?))`,
+		// The BMC's own port.
+		`SELECT d.id, 'bmc', lower(json_extract(f.value, '$')) FROM devices d JOIN facts f ON f.device_id = d.id AND f.key = 'bmc.mac'
+			WHERE lower(json_extract(f.value, '$')) IN (SELECT value FROM json_each(?))`,
 	} {
 		rows, err := q.QueryContext(ctx, query, string(list))
 		if err != nil {
@@ -259,61 +270,108 @@ func macOwners(ctx context.Context, q querier, macs []string) (map[string][]macO
 	return out, nil
 }
 
-// portsOfSwitches are the members of the port channels of switches, and the ports LLDP names a
-// neighbor at. A neighbor without a name is the chip of a network card speaking for itself.
-func portsOfSwitches(ctx context.Context, q querier, switches map[int64]bool) (map[portOf][]string, map[portOf]bool, error) {
-	var ids []any
-	for id := range switches {
-		ids = append(ids, id)
+// iface is an interface as the fact net.interfaces has it.
+type iface struct {
+	Name   string `json:"name"`
+	Kind   string `json:"kind"`
+	Master string `json:"master"`
+}
+
+// ifaceList is the interfaces of one device.
+type ifaceList []iface
+
+// members are the ports a port channel or a bond is made of; nil for a plain port.
+func (l ifaceList) members(port string) []string {
+	var out []string
+	for _, i := range l {
+		if i.Master == port {
+			out = append(out, i.Name)
+		}
 	}
-	members, named := map[portOf][]string{}, map[portOf]bool{}
-	for chunk := range slices.Chunk(ids, fillChunk) {
-		in := "(" + marks(len(chunk)) + ")"
-		rows, err := q.QueryContext(ctx, "SELECT device_id, value FROM facts WHERE key = 'net.interfaces' AND device_id IN "+in, chunk...)
+	return out
+}
+
+// ports are the sockets an address may be of, given the interfaces that have it. A bond, a VLAN and
+// a bridge carry the address of a port below them. The ports of a bond all send with the bond's
+// address, so any of them may be the one.
+func (l ifaceList) ports(has []string) []string {
+	var out []string
+	for _, i := range l {
+		if i.Kind != "" || !slices.Contains(has, i.Name) {
+			continue
+		}
+		if m := slices.IndexFunc(l, func(m iface) bool { return m.Name == i.Master && (m.Kind == "bond" || m.Kind == "team") }); m >= 0 {
+			out = append(out, l.members(i.Master)...)
+		} else {
+			out = append(out, i.Name)
+		}
+	}
+	if out == nil {
+		// Nothing more is known of them.
+		out = slices.Clone(has)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// interfacesOf reads the interfaces of devices.
+func interfacesOf(ctx context.Context, q querier, devices map[int64]bool) (map[int64]ifaceList, error) {
+	out := map[int64]ifaceList{}
+	for chunk := range slices.Chunk(anyIDs(devices), fillChunk) {
+		rows, err := q.QueryContext(ctx, "SELECT device_id, value FROM facts WHERE key = 'net.interfaces' AND device_id IN ("+marks(len(chunk))+")", chunk...)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		for rows.Next() {
 			var id int64
 			var v string
 			if err := rows.Scan(&id, &v); err != nil {
 				rows.Close()
-				return nil, nil, err
+				return nil, err
 			}
-			var list []struct {
-				Name   string `json:"name"`
-				Master string `json:"master"`
-			}
-			if json.Unmarshal([]byte(v), &list) != nil {
-				continue
-			}
-			for _, i := range list {
-				if i.Master != "" {
-					p := portOf{id, i.Master}
-					members[p] = append(members[p], i.Name)
-				}
+			var list ifaceList
+			if json.Unmarshal([]byte(v), &list) == nil {
+				out[id] = list
 			}
 		}
 		if err := closeRows(rows); err != nil {
-			return nil, nil, err
-		}
-		rows, err = q.QueryContext(ctx, "SELECT device_id, local_port FROM observed_neighbors WHERE system_name <> '' AND device_id IN "+in, chunk...)
-		if err != nil {
-			return nil, nil, err
-		}
-		for rows.Next() {
-			var p portOf
-			if err := rows.Scan(&p.device, &p.port); err != nil {
-				rows.Close()
-				return nil, nil, err
-			}
-			named[p] = true
-		}
-		if err := closeRows(rows); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
-	return members, named, nil
+	return out, nil
+}
+
+// namedPorts are the ports LLDP names a neighbor at. A neighbor without a name is the chip of a
+// network card speaking for itself.
+func namedPorts(ctx context.Context, q querier, switches map[int64]bool) (map[portAt]bool, error) {
+	out := map[portAt]bool{}
+	for chunk := range slices.Chunk(anyIDs(switches), fillChunk) {
+		rows, err := q.QueryContext(ctx, "SELECT device_id, local_port FROM observed_neighbors WHERE system_name <> '' AND device_id IN ("+marks(len(chunk))+")", chunk...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var p portAt
+			if err := rows.Scan(&p.device, &p.port); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out[p] = true
+		}
+		if err := closeRows(rows); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// anyIDs are ids as arguments of a query.
+func anyIDs(ids map[int64]bool) []any {
+	out := make([]any, 0, len(ids))
+	for id := range ids {
+		out = append(out, id)
+	}
+	return out
 }
 
 // nameMACLinks fills in the names of the devices and when each switch was asked.
@@ -323,11 +381,7 @@ func nameMACLinks(ctx context.Context, q querier, ids map[int64]bool, links []mo
 		at         model.Millis
 	}
 	devs := map[int64]dev{}
-	var list []any
-	for id := range ids {
-		list = append(list, id)
-	}
-	for chunk := range slices.Chunk(list, fillChunk) {
+	for chunk := range slices.Chunk(anyIDs(ids), fillChunk) {
 		rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, ifnull((SELECT observed_at FROM facts WHERE device_id = d.id AND key = 'switch.macs'), 0)
 			FROM devices d WHERE d.id IN (`+marks(len(chunk))+")", chunk...)
 		if err != nil {

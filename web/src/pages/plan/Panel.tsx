@@ -539,10 +539,10 @@ function AlikeFields({ racks, acts }: { racks: S["Rack"][]; acts: Acts }) {
 // One of this room is picked by its name; one of another is on that room's plan.
 function LinkedRacks({ links, room, onPick }: { links: Links; room: number; onPick: (key: string) => void }) {
   const { t } = useT();
-  const { racks, inside, loose } = links;
+  const { racks, inside, loose, open } = links;
   // A rack without any cable recorded has nothing to say here.
-  if (!racks.length && !inside && !loose) return null;
-  const rest = [inside && t("plan.links.inside", { n: inside }), loose && t("plan.links.loose", { n: loose })].filter(Boolean);
+  if (!racks.length && !inside && !loose && !open) return null;
+  const rest = [inside && t("plan.links.inside", { n: inside }), loose && t("plan.links.loose", { n: loose }), open && t("plan.links.open", { n: open })].filter(Boolean);
   return (
     <div className="mt-5" data-links="">
       <div className="mb-1.5 text-ink-2">{t("plan.links")}</div>

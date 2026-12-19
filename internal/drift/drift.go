@@ -9,6 +9,7 @@ package drift
 
 import (
 	"net"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -35,6 +36,8 @@ type Cable struct {
 	// and the hostname collection saw.
 	PeerNames []string
 	PeerPort  string
+	// PeerID is the other device, to compare with a neighbor that was led back to a device.
+	PeerID int64
 }
 
 // Observed is what collection saw.
@@ -60,6 +63,10 @@ type Neighbor struct {
 	SystemName string
 	PortID     string
 	PortDescr  string
+	// PeerID is the device the neighbor's chassis or management address is known to be of, 0 when
+	// neither is known. A switch on record under its place in the rack calls itself something
+	// else, and is the same switch.
+	PeerID int64
 }
 
 // Item is one disagreement. Kind groups them for filters; Field says which value.
@@ -102,25 +109,24 @@ func Compute(r Recorded, o Observed) []Item {
 	// Cables against LLDP: a recorded cable whose port sees a different neighbor, and a port
 	// with a neighbor but no recorded cable.
 	if o.SSHOK || o.SNMPOK {
-		seen := map[string]Neighbor{}
+		seen := map[string][]Neighbor{}
 		for _, n := range o.Neighbors {
-			seen[normPort(n.LocalPort)] = n
+			p := PortKey(n.LocalPort)
+			seen[p] = append(seen[p], n)
 		}
 		cabled := map[string]bool{}
 		for _, c := range r.Cables {
-			p := normPort(c.LocalPort)
+			p := PortKey(c.LocalPort)
 			cabled[p] = true
-			n, ok := seen[p]
-			if !ok {
-				// No LLDP on that port says nothing: the peer may not speak LLDP.
-				continue
-			}
-			if !peerMatches(c, n) {
-				add("cable", c.LocalPort, describeCable(c), describeNeighbor(n))
+			// No LLDP on that port says nothing: the peer may not speak LLDP. Of several neighbors
+			// on one port (a switch between that passes LLDP on), one that is the recorded end is
+			// enough.
+			if ns := seen[p]; len(ns) > 0 && !slices.ContainsFunc(ns, func(n Neighbor) bool { return PeerMatches(c, n) }) {
+				add("cable", c.LocalPort, describeCable(c), describeNeighbor(ns[len(ns)-1]))
 			}
 		}
 		for _, n := range o.Neighbors {
-			if !cabled[normPort(n.LocalPort)] && known(n.SystemName) {
+			if !cabled[PortKey(n.LocalPort)] && known(n.SystemName) {
 				add("neighbor", n.LocalPort, "", describeNeighbor(n))
 			}
 		}
@@ -266,8 +272,8 @@ func inARow(long, short []string) bool {
 	return false
 }
 
-// shortHost is a hostname up to its first dot, lowered.
-func shortHost(s string) string {
+// ShortHost is a hostname up to its first dot, lowered.
+func ShortHost(s string) string {
 	h, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(s)), ".")
 	return h
 }
@@ -283,7 +289,7 @@ func sameHost(rec, host, fqdn string) bool {
 	for _, o := range []string{host, fqdn} {
 		o = strings.ToLower(strings.TrimSpace(o))
 		// Nothing, or the name every unnamed system has.
-		if o == "" || shortHost(o) == "localhost" {
+		if o == "" || ShortHost(o) == "localhost" {
 			continue
 		}
 		seen = append(seen, o)
@@ -306,7 +312,7 @@ func sameHost(rec, host, fqdn string) bool {
 	}
 	// One side without a domain: the short names.
 	for _, o := range seen {
-		if shortHost(r) == shortHost(o) {
+		if ShortHost(r) == ShortHost(o) {
 			return true
 		}
 	}
@@ -338,44 +344,56 @@ func sortedCopy(s []string) []string {
 	return c
 }
 
-// normPort makes port names comparable: "Ethernet1/1", "ethernet1/1" and "Eth1/1" stay apart
-// only in case and spacing, so case and spaces go.
-func normPort(s string) string {
-	return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(s), " ", ""))
+// portAliases are the short names switches use for a kind of port, each with the long one: Eth1/1
+// is Ethernet1/1, Gi1/0/1 is GigabitEthernet1/0/1, and so on.
+var portAliases = map[string]string{
+	"eth": "ethernet", "et": "ethernet", "gi": "gigabitethernet", "te": "tengigabitethernet",
+	"twe": "twentyfivegige", "fo": "fortygigabitethernet", "hu": "hundredgige", "fa": "fastethernet",
+	"po": "port-channel", "mgmt": "management",
 }
 
-// portAliases expands the short names switches use for the same port: Eth1/1 is
-// Ethernet1/1, Gi1/0/1 is GigabitEthernet1/0/1, and so on.
-var portAliases = [][2]string{
-	{"ethernet", "eth"}, {"ethernet", "et"}, {"gigabitethernet", "gi"}, {"tengigabitethernet", "te"},
-	{"twentyfivegige", "twe"}, {"fortygigabitethernet", "fo"}, {"hundredgige", "hu"}, {"fastethernet", "fa"},
-	{"port-channel", "po"}, {"management", "mgmt"},
+// PortKey is a port's name in the one form all its spellings share: without case and spaces, and
+// with the kind of port written out. Two ports of a device with one key are the same port.
+func PortKey(s string) string {
+	s = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(s), " ", ""))
+	// The letters before the first that is none are the kind.
+	end := strings.IndexFunc(s, func(r rune) bool { return r < 'a' || r > 'z' })
+	if end < 0 {
+		end = len(s)
+	}
+	if long, ok := portAliases[s[:end]]; ok {
+		return long + s[end:]
+	}
+	return s
 }
 
 // samePort compares two port names with the short and long forms of the same name equal.
-func samePort(a, b string) bool {
-	na, nb := normPort(a), normPort(b)
-	if na == nb {
-		return true
+func samePort(a, b string) bool { return PortKey(a) == PortKey(b) }
+
+// hardware is a MAC address, which a Linux host's LLDP gives as the id of its port.
+var hardware = regexp.MustCompile(`^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$`)
+
+// PeerPort is the name of the port a neighbor is plugged in at: its id, or its description when the
+// id is only the port's hardware address, or missing.
+func PeerPort(n Neighbor) string {
+	id, descr := strings.TrimSpace(n.PortID), strings.TrimSpace(n.PortDescr)
+	if descr != "" && (id == "" || hardware.MatchString(id)) {
+		return descr
 	}
-	for _, al := range portAliases {
-		la := strings.Replace(na, al[1], al[0], 1)
-		lb := strings.Replace(nb, al[1], al[0], 1)
-		if strings.HasPrefix(na, al[1]) && !strings.HasPrefix(na, al[0]) && la == nb {
-			return true
-		}
-		if strings.HasPrefix(nb, al[1]) && !strings.HasPrefix(nb, al[0]) && lb == na {
-			return true
-		}
-	}
-	return false
+	return id
 }
 
-// peerMatches tells whether LLDP's neighbor is the recorded other end: the system name is one of
-// the names the peer goes by, and the port is the recorded port by id or by description. A peer
-// with no port recorded matches on the name alone.
-func peerMatches(c Cable, n Neighbor) bool {
-	nameOK := false
+// SameHost tells whether a system name LLDP saw is a device that goes by name; a system that gives
+// no name, or only localhost, is none.
+func SameHost(name, seen string) bool {
+	return known(name) && known(seen) && ShortHost(seen) != "localhost" && sameHost(name, seen, "")
+}
+
+// PeerMatches tells whether LLDP's neighbor is the recorded other end: it is the same device, by its
+// chassis or by one of the names the peer goes by, and the port is the recorded port by id or by
+// description. A peer with no port recorded matches on the device alone.
+func PeerMatches(c Cable, n Neighbor) bool {
+	nameOK := c.PeerID != 0 && c.PeerID == n.PeerID
 	for _, name := range c.PeerNames {
 		if known(name) && sameHost(name, n.SystemName, "") {
 			nameOK = true
@@ -400,11 +418,7 @@ func describeCable(c Cable) string {
 	return strings.TrimSpace(name + " " + c.PeerPort)
 }
 
-// describeNeighbor is what LLDP saw in words, the port's description when it has no id.
+// describeNeighbor is what LLDP saw in words.
 func describeNeighbor(n Neighbor) string {
-	port := n.PortID
-	if port == "" {
-		port = n.PortDescr
-	}
-	return strings.TrimSpace(n.SystemName + " " + port)
+	return strings.TrimSpace(n.SystemName + " " + PeerPort(n))
 }

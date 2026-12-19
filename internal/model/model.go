@@ -627,7 +627,27 @@ type CableInput struct {
 	Label       string   `db:"label" json:"label,omitempty" maxLength:"100"`
 	Description string   `db:"description" json:"description,omitempty" maxLength:"2000"`
 	A           CableEnd `db:"-" json:"a"`
-	B           CableEnd `db:"-" json:"b"`
+	// B is nil when the other end is not on record: a cable found plugged into a switch is worth
+	// writing down before anyone has followed it to the far end.
+	B *CableEnd `db:"-" json:"b,omitempty" doc:"The other end; left out when it is not on record."`
+}
+
+// EndNames is both ends of a cable in words, device and port apart by sep: "cn01 eth0 - sw01 7",
+// and "cn01 eth0 - ?" when the other end is not on record.
+func (c *CableInput) EndNames(sep string) string {
+	b := "?"
+	if c.B != nil {
+		b = c.B.DeviceName + sep + c.B.Port
+	}
+	return c.A.DeviceName + sep + c.A.Port + " - " + b
+}
+
+// EndDevices are the devices the cable's recorded ends are at.
+func (c *CableInput) EndDevices() []int64 {
+	if c.B == nil {
+		return []int64{c.A.DeviceID}
+	}
+	return []int64{c.A.DeviceID, c.B.DeviceID}
 }
 
 // CableEnd is one end of a cable: a port of a device.
@@ -654,6 +674,11 @@ type PrefixInput struct {
 	CIDR        string `db:"cidr" json:"cidr" minLength:"3" maxLength:"64" doc:"The network, as 10.0.0.0/24 or fd00::/64."`
 	Name        string `db:"name" json:"name,omitempty" maxLength:"100"`
 	VLAN        *int64 `db:"vlan" json:"vlan" required:"false" minimum:"1" maximum:"4094"`
+	VLANName    string `db:"vlan_name" json:"vlan_name,omitempty" maxLength:"100"`
+	Gateway     string `db:"gateway" json:"gateway,omitempty" maxLength:"64" doc:"The router's address in the network."`
+	DHCPStart   string `db:"dhcp_start" json:"dhcp_start,omitempty" maxLength:"64" doc:"The first address a DHCP server hands out; with dhcp_end, or neither."`
+	DHCPEnd     string `db:"dhcp_end" json:"dhcp_end,omitempty" maxLength:"64" doc:"The last address a DHCP server hands out."`
+	DNS         Tags   `db:"dns" json:"dns,omitempty" maxItems:"8" doc:"The resolvers of the network, in the order they are asked."`
 	SiteID      *int64 `db:"site_id" json:"site_id" required:"false" minimum:"1"`
 	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
 }
@@ -666,6 +691,8 @@ type Prefix struct {
 	// Size is how many addresses the network has (capped for IPv6) and Used how many are taken.
 	Size int64 `db:"-" json:"size"`
 	Used int64 `db:"-" json:"used"`
+	// Conflicts counts the addresses of the network that more than one thing claims.
+	Conflicts int64 `db:"-" json:"conflicts"`
 }
 
 // IPReservationInput sets an address aside by hand.
@@ -864,11 +891,19 @@ type MACLink struct {
 	DeviceID   int64    `json:"device_id"`
 	DeviceName string   `json:"device_name"`
 	DeviceKind string   `json:"device_kind"`
-	Interfaces []string `json:"interfaces" nullable:"false" doc:"The device's interfaces that have the address: several for a bond, bmc for its BMC's own port."`
+	Interfaces []string `json:"interfaces" nullable:"false" doc:"The device's ports it may be: several for a bond, whose ports share one address, and bmc for its BMC's own."`
 	MAC        string   `json:"mac"`
 	VLAN       int64    `json:"vlan" doc:"The VLAN it was learned in; 0 when the switch does not say."`
 	MACs       int64    `json:"macs" doc:"How many addresses the port has learned in all: more than one is a device with virtual machines, or another switch in between."`
 	SeenAt     Millis   `json:"seen_at" doc:"When the switch was asked."`
+}
+
+// Interface is the one port of the device that the address is of, empty when it may be several.
+func (l *MACLink) Interface() string {
+	if len(l.Interfaces) != 1 {
+		return ""
+	}
+	return l.Interfaces[0]
 }
 
 // DeviceModel is a model that devices here are recorded with, and how the most of them are

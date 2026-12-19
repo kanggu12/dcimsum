@@ -9,7 +9,7 @@ import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, ProblemLine } from "../components/Bits";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
-import { Combo, Field, Segmented, Toggle } from "../components/Fields";
+import { Combo, Field, PasswordField, Segmented, Toggle } from "../components/Fields";
 import { Confirm, Dialog, useToast } from "../components/Layer";
 import { ago, useT } from "../i18n";
 
@@ -132,10 +132,10 @@ function NewUser({ onClose }: { onClose: () => void }) {
           {(id) => <input id={id} className="field" autoComplete="off" value={f.display_name} onChange={(e) => set("display_name", e.target.value)} />}
         </Field>
         <Field label={t("users.password")} hint={t("users.password.hint")} error={state.fe("password")}>
-          {(id) => <input id={id} className="field" type="password" autoComplete="new-password" value={f.password} onChange={(e) => set("password", e.target.value)} aria-invalid={!!state.fe("password")} />}
+          {(id) => <PasswordField id={id} autoComplete="new-password" value={f.password} onChange={(e) => set("password", e.target.value)} aria-invalid={!!state.fe("password")} />}
         </Field>
         <Field label={t("users.password2")} error={mismatch ? t("setup.password.mismatch") : undefined}>
-          {(id) => <input id={id} className="field" type="password" autoComplete="new-password" value={f.password2} onChange={(e) => set("password2", e.target.value)} aria-invalid={mismatch} />}
+          {(id) => <PasswordField id={id} autoComplete="new-password" value={f.password2} onChange={(e) => set("password2", e.target.value)} aria-invalid={mismatch} />}
         </Field>
         <Field label={t("users.col.role")} hint={t(`users.role.${f.role}.hint`)} className="col-span-2">
           {() => <Segmented value={f.role} onChange={(v) => set("role", v)} options={roles.map((r) => ({ value: r, label: t(`role.${r}`) }))} />}
@@ -283,10 +283,10 @@ function SetPassword({ user, onClose }: { user: S["User"]; onClose: () => void }
       <p>{t("users.set_password.body")}</p>
       <div className="mt-3 flex flex-col gap-3 text-ink">
         <Field label={t("users.password")} hint={t("users.password.hint")} error={weak ? t("error.weak") : undefined}>
-          {(id) => <input id={id} className="field" type="password" autoComplete="new-password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} />}
+          {(id) => <PasswordField id={id} autoComplete="new-password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} />}
         </Field>
         <Field label={t("users.password2")} error={mismatch ? t("setup.password.mismatch") : undefined}>
-          {(id) => <input id={id} className="field" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} aria-invalid={mismatch} />}
+          {(id) => <PasswordField id={id} autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} aria-invalid={mismatch} />}
         </Field>
         {err != null && !weak && <ProblemLine error={err} />}
       </div>

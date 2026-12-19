@@ -1,40 +1,24 @@
 // Cables: every recorded cable as a dense table, both ends first, since "what is plugged into
 // this port" is the question people bring here. A cable whose port LLDP sees something else at
 // is marked amber at that end. Filters live in the address bar, like the device list's.
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Search, Trash2, X } from "lucide-react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Plus, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { api, call, ifMatch, type S } from "../api/client";
+import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Pager } from "../components/Bits";
+import { CableForm, CableStatus, cableKinds, type CableKind } from "../components/CableForm";
+import { LinksButton } from "../components/CableLinks";
 import { DevicePicker } from "../components/DevicePicker";
-import { EditSheet, FormSection, useSave } from "../components/EditSheet";
-import { Combo, Field, useDebounced } from "../components/Fields";
+import { Combo, useDebounced } from "../components/Fields";
 import { can } from "../components/Header";
-import { Confirm, useToast } from "../components/Layer";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
+import { ListBox } from "../components/ListBox";
 import { useT } from "../i18n";
 import { nearestName } from "../lib/colour";
 import { pastEnd } from "../lib/route";
 
-const kinds = ["copper", "fiber", "dac", "aoc", "infiniband", "power", "other"] as const;
-const statuses = ["connected", "planned", "decommissioning"] as const;
-type Kind = (typeof kinds)[number];
 const PAGE = 50;
-
-// The light a cable's status shows, in the devices' LED words: connected is lit, planned is a
-// dashed ring (not real yet), decommissioning is half lit.
-const led: Record<string, string> = { connected: "led-active", planned: "led-planned", decommissioning: "led-decommissioning" };
-
-export function CableStatus({ status }: { status: string }) {
-  const { t } = useT();
-  return (
-    <span className="inline-flex items-center gap-2">
-      <span className={`dot ${led[status] ?? ""}`} />
-      {t(`cables.status.${status}`)}
-    </span>
-  );
-}
 
 export default function Cables({ me }: { me: S["Me"] }) {
   const { t } = useT();
@@ -52,7 +36,10 @@ export default function Cables({ me }: { me: S["Me"] }) {
   const operator = can(me, "operator");
 
   const device = Number(params.get("device")) || 0;
-  const kind = (params.get("kind") ?? "") as Kind | "";
+  const kind = (params.get("kind") ?? "") as CableKind | "";
+  // One cable, as the audit log links to it, and the cables with one end on record.
+  const one = Number(params.get("cable")) || 0;
+  const open = params.get("open") === "1";
   const offset = Number(params.get("offset")) || 0;
   const update = (changes: Record<string, string | number | null>, keepPage = false) => {
     const next = new URLSearchParams(params);
@@ -68,7 +55,7 @@ export default function Cables({ me }: { me: S["Me"] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typed]);
 
-  const query = { q: q || undefined, device_id: device || undefined, kind: kind || undefined, limit: PAGE, offset };
+  const query = { q: q || undefined, device_id: device || undefined, kind: kind || undefined, id: one || undefined, open: open || undefined, limit: PAGE, offset };
   const list = useQuery({
     queryKey: ["cables", query],
     queryFn: () => call(api.GET("/cables", { params: { query } })),
@@ -94,7 +81,7 @@ export default function Cables({ me }: { me: S["Me"] }) {
   const total = list.data?.total ?? 0;
   // The rows fade in where the skeleton stood, the first time they come (not on paging).
   const arrive = useArrive(!!list.data);
-  const filtered = !!(q || device || kind);
+  const filtered = !!(q || device || kind || one || open);
 
   return (
     <>
@@ -121,9 +108,12 @@ export default function Cables({ me }: { me: S["Me"] }) {
           // One primary button on a screen: with no cable yet, the empty list's own is the one.
           operator &&
           !(list.data && items.length === 0 && !filtered) && (
-            <button className="btn btn-primary" onClick={() => setEditing("new")}>
-              <Plus size={15} /> {t("cables.add")}
-            </button>
+            <>
+              <LinksButton />
+              <button className="btn btn-primary" onClick={() => setEditing("new")}>
+                <Plus size={15} /> {t("cables.add")}
+              </button>
+            </>
           )
         }
       />
@@ -136,8 +126,11 @@ export default function Cables({ me }: { me: S["Me"] }) {
         {/* On a phone the two pickers share a row; from sm up each has its own width. */}
         <DevicePicker className="min-w-0 flex-1 sm:w-[200px] sm:flex-none" value={device || null} onChange={(id) => update({ device: id })} placeholder={t("cables.any_device")} clearable />
         <div className="min-w-0 flex-1 sm:w-[150px] sm:flex-none">
-          <Combo value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as Kind | "", label: t("cables.any_kind") }, ...kinds.map((k) => ({ value: k as Kind | "", label: t(`cables.kind.${k}`) }))]} />
+          <Combo value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as CableKind | "", label: t("cables.any_kind") }, ...cableKinds.map((k) => ({ value: k as CableKind | "", label: t(`cables.kind.${k}`) }))]} />
         </div>
+        <button className="btn" aria-pressed={open} onClick={() => update({ open: open ? null : 1 })}>
+          {t("cables.only_open")}
+        </button>
         {filtered && (
           <button
             className="btn btn-quiet"
@@ -155,7 +148,7 @@ export default function Cables({ me }: { me: S["Me"] }) {
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
         <div className="panel overflow-hidden">
-          <div className="max-h-[calc(100dvh-236px)] overflow-auto">
+          <ListBox>
             <table className="table">
               <thead>
                 <tr>
@@ -183,7 +176,7 @@ export default function Cables({ me }: { me: S["Me"] }) {
                       <End end={c.a} differs={differs.get(`${c.a.device_id}|${c.a.port}`)} />
                     </td>
                     <td>
-                      <End end={c.b} differs={differs.get(`${c.b.device_id}|${c.b.port}`)} />
+                      {c.b ? <End end={c.b} differs={differs.get(`${c.b.device_id}|${c.b.port}`)} /> : <span className="text-ink-3">{t("cables.open_end")}</span>}
                     </td>
                     <td className="hidden text-ink-2 md:table-cell">{t(`cables.kind.${c.kind}`)}</td>
                     <td className="num hidden lg:table-cell">{c.length_m != null ? `${c.length_m} m` : ""}</td>
@@ -201,14 +194,17 @@ export default function Cables({ me }: { me: S["Me"] }) {
                 title={filtered ? t("cables.none_match") : t("cables.none")}
                 action={
                   !filtered && operator ? (
-                    <button className="btn btn-primary" onClick={() => setEditing("new")}>
-                      <Plus size={15} /> {t("cables.add")}
-                    </button>
+                    <div className="flex flex-wrap justify-center gap-3">
+                      <LinksButton />
+                      <button className="btn btn-primary" onClick={() => setEditing("new")}>
+                        <Plus size={15} /> {t("cables.add")}
+                      </button>
+                    </div>
                   ) : undefined
                 }
               />
             )}
-          </div>
+          </ListBox>
           {total > PAGE && (
             <div className="flex justify-end border-t border-line px-3 py-2">
               <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o }, true)} />
@@ -217,7 +213,7 @@ export default function Cables({ me }: { me: S["Me"] }) {
         </div>
       )}
 
-      {editing && <CableForm cable={editing === "new" ? undefined : editing} from={device || undefined} onClose={() => setEditing(null)} />}
+      {editing && <CableForm cable={editing === "new" ? undefined : editing} from={device ? { a: { device_id: device, port: "" } } : undefined} onClose={() => setEditing(null)} />}
     </>
   );
 }
@@ -256,172 +252,5 @@ function Swatch({ color }: { color: string }) {
       {known && <span className="h-2.5 w-2.5 flex-none rounded-xs border border-line-2" style={{ background: color }} />}
       <span className="text-ink-2">{near ? t(`cables.colour.${near}`) : color}</span>
     </span>
-  );
-}
-
-type In = S["CableInput"];
-const blank = (from?: number): In => ({
-  kind: "copper",
-  status: "connected",
-  length_m: null,
-  color: "",
-  label: "",
-  description: "",
-  a: { device_id: from ?? 0, port: "" },
-  b: { device_id: 0, port: "" },
-});
-const inputOf = (c: S["Cable"]): In => ({
-  kind: c.kind,
-  status: c.status,
-  length_m: c.length_m ?? null,
-  color: c.color ?? "",
-  label: c.label ?? "",
-  description: c.description ?? "",
-  a: { device_id: c.a.device_id, port: c.a.port },
-  b: { device_id: c.b.device_id, port: c.b.port },
-});
-
-function CableForm({ cable, from, onClose }: { cable?: S["Cable"]; from?: number; onClose: () => void }) {
-  const { t } = useT();
-  const toast = useToast();
-  const qc = useQueryClient();
-  const start = useMemo(() => (cable ? inputOf(cable) : blank(from)), [cable, from]);
-  const [f, setF] = useState<In>(start);
-  const [names, setNames] = useState({ a: cable?.a.device_name ?? "", b: cable?.b.device_name ?? "" });
-  const [deleting, setDeleting] = useState(false);
-  const dirty = JSON.stringify(f) !== JSON.stringify(start);
-  const set = <K extends keyof In>(k: K, v: In[K]) => setF((x) => ({ ...x, [k]: v }));
-  const setEnd = (side: "a" | "b", v: Partial<S["CableEnd"]>) => setF((x) => ({ ...x, [side]: { ...x[side], ...v } }));
-
-  const state = useSave({
-    version: cable?.version,
-    form: { start, value: f, set: setF, from: inputOf },
-    run: (version, f) => {
-      const body = { ...f, a: { ...f.a, port: f.a.port.trim() }, b: { ...f.b, port: f.b.port.trim() }, label: f.label?.trim(), color: f.color?.trim() };
-      return cable
-        ? call(api.PUT("/cables/{id}", { params: { path: { id: cable.id } }, body, headers: ifMatch(version) }))
-        : call(api.POST("/cables", { body }));
-    },
-    done: () => {
-      toast(cable ? t("cables.saved") : t("cables.created"));
-      qc.invalidateQueries({ queryKey: ["cables"] });
-      onClose();
-    },
-    words: (field, code) => {
-      if (field.endsWith(".port") && code === "taken") return t("cables.error.port_taken");
-      if (field === "b.port" && code === "invalid") return t("cables.error.same_port");
-      if (field.endsWith(".device_id")) return t("cables.error.device");
-      if (field === "length_m") return t("cables.error.length");
-      return undefined;
-    },
-  });
-  const fe = state.fe;
-  const ready = f.a.device_id > 0 && f.b.device_id > 0 && f.a.port.trim() !== "" && f.b.port.trim() !== "";
-
-  const end = (side: "a" | "b") => (
-    <>
-      <Field label={t(`cables.end.${side}`)} error={fe(`${side}.device_id`)}>
-        {(id) => (
-          <DevicePicker
-            id={id}
-            value={f[side].device_id || null}
-            name={names[side]}
-            onChange={(v, name) => {
-              setEnd(side, { device_id: v ?? 0 });
-              setNames((n) => ({ ...n, [side]: name }));
-            }}
-            placeholder={t("cables.pick_device")}
-            invalid={!!fe(`${side}.device_id`)}
-          />
-        )}
-      </Field>
-      <Field label={t("cables.port")} error={fe(`${side}.port`)}>
-        {(id) => (
-          <input
-            id={id}
-            className="field mono"
-            spellCheck={false}
-            placeholder={side === "a" ? "eno1" : "Ethernet1/1"}
-            value={f[side].port}
-            onChange={(e) => setEnd(side, { port: e.target.value })}
-            aria-invalid={!!fe(`${side}.port`)}
-          />
-        )}
-      </Field>
-    </>
-  );
-
-  return (
-    <EditSheet
-      title={cable ? `${cable.a.device_name} ${cable.a.port}` : t("cables.add")}
-      subtitle={cable ? `${cable.b.device_name} ${cable.b.port}` : undefined}
-      onClose={onClose}
-      dirty={dirty}
-      state={state}
-      canSave={ready}
-      creating={!cable}
-      footerStart={
-        cable && (
-          <button className="btn btn-quiet btn-danger" onClick={() => setDeleting(true)}>
-            <Trash2 size={14} /> {t("action.delete")}
-          </button>
-        )
-      }
-    >
-      <FormSection title={t("cables.section.ends")}>
-        {end("a")}
-        {end("b")}
-      </FormSection>
-      <FormSection title={t("cables.section.cable")}>
-        <Field label={t("cables.col.kind")}>
-          {(id) => <Combo id={id} value={f.kind} onChange={(v) => set("kind", v)} options={kinds.map((k) => ({ value: k, label: t(`cables.kind.${k}`) }))} />}
-        </Field>
-        <Field label={t("cables.col.status")}>
-          {(id) => (
-            <Combo id={id} value={f.status} onChange={(v) => set("status", v)} options={statuses.map((s) => ({ value: s, label: <CableStatus status={s} />, text: t(`cables.status.${s}`) }))} />
-          )}
-        </Field>
-        <Field label={t("cables.col.length")} error={fe("length_m")} optional>
-          {(id) => (
-            <div className="with-unit">
-              <input
-                id={id}
-                className="field"
-                type="number"
-                min={0}
-                step="0.1"
-                value={f.length_m ?? ""}
-                onChange={(e) => set("length_m", e.target.value === "" ? null : Number(e.target.value))}
-                aria-invalid={!!fe("length_m")}
-              />
-              <span className="unit">m</span>
-            </div>
-          )}
-        </Field>
-        <Field label={t("cables.col.color")} optional>
-          {(id) => <input id={id} className="field" value={f.color ?? ""} placeholder={t("cables.color.placeholder")} onChange={(e) => set("color", e.target.value)} />}
-        </Field>
-        <Field label={t("cables.col.label")} hint={t("cables.label.hint")} optional className="col-span-2">
-          {(id) => <input id={id} className="field mono" spellCheck={false} value={f.label ?? ""} onChange={(e) => set("label", e.target.value)} />}
-        </Field>
-        <Field label={t("device.description")} optional className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={(e) => set("description", e.target.value)} />}
-        </Field>
-      </FormSection>
-      {deleting && cable && (
-        <Confirm
-          title={t("cables.delete.title")}
-          body={t("cables.delete.body", { a: `${cable.a.device_name} ${cable.a.port}`, b: `${cable.b.device_name} ${cable.b.port}` })}
-          action={t("action.delete")}
-          onClose={() => setDeleting(false)}
-          onConfirm={async () => {
-            await call(api.DELETE("/cables/{id}", { params: { path: { id: cable.id } }, headers: ifMatch(cable.version) }));
-            toast(t("cables.deleted"));
-            qc.invalidateQueries({ queryKey: ["cables"] });
-            onClose();
-          }}
-        />
-      )}
-    </EditSheet>
   );
 }

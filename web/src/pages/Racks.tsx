@@ -13,6 +13,8 @@ import { DeviceTabs } from "../components/DeviceTabs";
 import { Combo, useDebounced } from "../components/Fields";
 import { useNavigateHere } from "../components/Leave";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
+import { ListBox } from "../components/ListBox";
+import { rackTrouble } from "./plan/paint";
 import { useT } from "../i18n";
 import { heat } from "../lib/rackview";
 import { inOrder } from "../lib/text";
@@ -164,7 +166,7 @@ export default function Racks() {
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
         <div className="panel overflow-hidden lg:-mb-14">
-          <div className="max-h-[calc(100dvh-288px)] overflow-auto">
+          <ListBox>
             <table className="table">
               <thead>
                 <tr>
@@ -196,11 +198,14 @@ export default function Racks() {
                   const s = r.stats;
                   const over = s?.power_w != null && !!r.power_budget_w && s.power_w > r.power_budget_w;
                   const tone = s?.inlet_max_c != null ? heat(s.inlet_max_c) : undefined;
+                  const trouble = rackTrouble(r);
                   return (
                     <tr key={r.id} className="cursor-pointer" onClick={() => nav(`/racks/${r.id}`)}>
                       <td>
                         <span className="flex items-center gap-2.5">
-                          <StatusDot status={r.status} />
+                          {/* What is wrong in a rack goes before its own state, as on the plan: a green light
+                              stood beside two critical faults. */}
+                          {trouble ? <HealthDot state={trouble} /> : <StatusDot status={r.status} />}
                           <Link to={`/racks/${r.id}`} className="mono font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
                             {r.name}
                           </Link>
@@ -272,7 +277,7 @@ export default function Racks() {
                 }
               />
             )}
-          </div>
+          </ListBox>
         </div>
       )}
     </>

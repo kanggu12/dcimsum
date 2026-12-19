@@ -4,11 +4,12 @@
 // swapped, a host renamed), an operator takes it into the record from here: one line, all of a
 // device's, or the lines selected.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronRight, X } from "lucide-react";
+import { Cable, Check, ChevronRight, X } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Pager, StatusDot, useProblemText } from "../components/Bits";
+import { LinksButton, PortCable } from "../components/CableLinks";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { Combo } from "../components/Fields";
 import { can } from "../components/Header";
@@ -17,6 +18,7 @@ import { ago, formatTime, useT } from "../i18n";
 import { driftKinds, driftWhat, takeField } from "../lib/drift";
 import { isData } from "../lib/facts";
 import { pastEnd } from "../lib/route";
+import { DriftTabs, Duplicates, Outliers } from "./drift/Fleet";
 
 type Kind = (typeof driftKinds)[number];
 // Devices a page shows; a device's differences are never split over two pages.
@@ -26,6 +28,14 @@ const PAGE = 40;
 const keyOf = (deviceID: number, field: string) => `${deviceID}:${field}`;
 
 export default function Drift({ me }: { me: S["Me"] }) {
+  const { part } = useParams();
+  if (part === "duplicates") return <Duplicates />;
+  if (part === "outliers") return <Outliers />;
+  return <Records me={me} />;
+}
+
+// Records is the first part: each device against its own record.
+function Records({ me }: { me: S["Me"] }) {
   const ctx = useT();
   const { t } = ctx;
   const operator = can(me, "operator");
@@ -35,6 +45,8 @@ export default function Drift({ me }: { me: S["Me"] }) {
   const problem = useProblemText();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [params, setParams] = useSearchParams();
+  // The port whose cable is being put right.
+  const [cabling, setCabling] = useState<{ device: { id: number; name: string }; port: string } | null>(null);
   const kind = (params.get("kind") ?? "") as Kind | "";
   const room = Number(params.get("room")) || 0;
   const offset = Number(params.get("offset")) || 0;
@@ -174,7 +186,10 @@ export default function Drift({ me }: { me: S["Me"] }) {
         // Waiting, a block holds the line of facts, so the head is as tall and the list stays put;
         // not when the list could not be read, which is said under it and waits for nothing.
         facts={drift.data ? <span>{t("drift.count", { n: drift.data.all.items, devices: drift.data.all.devices })}</span> : !drift.error && <SkText w={160} />}
+        // Neighbors without a cable are often a whole room of them: recorded together.
+        actions={operator && <LinksButton />}
       />
+      <DriftTabs n={drift.data?.all.items} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {/* On a phone the two share a row; from sm up each has its own width. */}
         <div className="min-w-0 flex-1 sm:w-[230px] sm:flex-none">
@@ -349,14 +364,21 @@ export default function Drift({ me }: { me: S["Me"] }) {
                           );
                           // As high as the button of the other lines, so that its words stand on
                           // the line of the values.
-                          // What cannot be taken as it is says where it is settled instead: which of
-                          // several addresses is the host's is chosen on the device, and a cable is
-                          // put right where the device's ports are.
-                          const elsewhere = operator && !field && (
-                            <Link to={`/devices/${id}${x.kind === "address" ? "" : "/network"}`} className="inline-flex h-[26px] items-center px-2 text-ink-3 underline decoration-line-2 underline-offset-2 hover:text-ink">
-                              {t(x.kind === "address" ? "drift.fix.address" : "drift.fix.cable")}
-                            </Link>
-                          );
+                          // What cannot be taken as it is is settled another way: which of several
+                          // addresses is the host's is chosen on the device, and a cable is put right
+                          // in its form, filled in with what LLDP sees.
+                          const elsewhere =
+                            operator &&
+                            !field &&
+                            (x.kind === "address" ? (
+                              <Link to={`/devices/${id}`} className="inline-flex h-[26px] items-center px-2 text-ink-3 underline decoration-line-2 underline-offset-2 hover:text-ink">
+                                {t("drift.fix.address")}
+                              </Link>
+                            ) : (
+                              <button className="btn btn-sm btn-quiet text-[var(--accent)]" onClick={() => setCabling({ device: { id, name: x.device_name }, port: x.field })}>
+                                <Cable size={13} /> {t(x.kind === "cable" ? "drift.fix.cable" : "drift.fix.neighbor")}
+                              </button>
+                            ));
                           return (
                             <Fragment key={`${x.kind}-${x.field}`}>
                               {/* On a phone what differs is a line of its own, above the two
@@ -365,7 +387,11 @@ export default function Drift({ me }: { me: S["Me"] }) {
                               <tr className="sm:hidden" aria-selected={selected.has(key) || undefined}>
                                 {operator && <td className="!h-auto !border-b-0 pt-2 !pr-0 align-top">{box}</td>}
                                 <td colSpan={2} className="!h-auto !border-b-0 pt-2 align-top">
-                                  {what}
+                                  {/* A cable is not taken from the bar, so its button is here. */}
+                                  <span className="flex min-h-[26px] items-center justify-between gap-3">
+                                    {what}
+                                    {elsewhere}
+                                  </span>
                                 </td>
                               </tr>
                               <tr aria-selected={selected.has(key) || undefined}>
@@ -399,6 +425,8 @@ export default function Drift({ me }: { me: S["Me"] }) {
           )}
         </div>
       )}
+
+      {cabling && <PortCable {...cabling} onClose={() => setCabling(null)} />}
 
       {/* With lines selected, taking them is a bar across the foot of the window, as on the
           list of devices. */}

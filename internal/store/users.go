@@ -290,7 +290,12 @@ type AuditFilter struct {
 	Entity   string
 	EntityID int64
 	UserID   int64
-	Before   int64
+	// Q is words that must all be found in what was changed, who did it, from where, or the
+	// request.
+	Q string
+	// Action is what was done: "update" to anything, or "device.update".
+	Action string
+	Before int64
 	// Since and Until bound the time; 0 is no bound.
 	Since model.Millis
 	Until model.Millis
@@ -349,6 +354,22 @@ func (s *Store) ListAudit(ctx context.Context, q querier, f AuditFilter) ([]mode
 	}
 	if f.UserID != 0 {
 		query, args = query+" AND user_id = ?", append(args, f.UserID)
+	}
+	if f.Action != "" {
+		// Every action is the thing and what was done to it, with a dot between. What was done is
+		// in the index audit_verb, written the same way.
+		_, verb, whole := strings.Cut(f.Action, ".")
+		if whole {
+			query, args = query+" AND action = ?", append(args, f.Action)
+		} else {
+			verb = f.Action
+		}
+		query, args = query+" AND substr(action, instr(action, '.') + 1) = ?", append(args, verb)
+	}
+	for _, w := range strings.Fields(f.Q) {
+		like := "%" + likeEscape(w) + "%"
+		query += ` AND (summary LIKE ? ESCAPE '\' OR actor LIKE ? ESCAPE '\' OR ip LIKE ? ESCAPE '\' OR request_id = ?)`
+		args = append(args, like, like, like, w)
 	}
 	if f.Before != 0 {
 		query, args = query+" AND id < ?", append(args, f.Before)

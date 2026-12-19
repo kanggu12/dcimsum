@@ -207,8 +207,8 @@ variable. A variable or flag that dcimsum does not know stops the start with a m
 
 What the server keeps, and for how long, is set on its Settings page or through `PUT /api/v1/settings`. By default it
 deletes the history of collected values after 365 days, the record of collection runs after 90 (keeping the last run of
-each device and way) and the audit log after 730. Backups are not deleted: old ones stay in `backups/` until you remove
-them.
+each device and way) and the audit log after 730. Of the daily backups it keeps the last 7; a backup made by hand stays
+in `backups/` until someone deletes it.
 
 ## Behind a reverse proxy
 
@@ -262,17 +262,46 @@ The files are read at the start; a renewed certificate takes a restart. The sign
 
 ## Backup and restore
 
+The server writes a copy of its database to `backups/` in the data folder every day at 03:00 in the installation's
+time zone, while it goes on working, and keeps the last 7. The time, the number and whether it does so at all are on the
+Settings page, under Backup; an admin makes one there at any moment, downloads one and deletes one. A backup missed
+while the server was off is made when it starts. The daily ones are named `dcimsum-auto-<time>.db` and the others
+`dcimsum-<time>.db`, with the time in UTC. They are on the same disk as the database, so copy them to another machine
+too. From a script, on the server or through the API:
+
 ```sh
-dcimsum backup --data /var/lib/dcimsum
+dcimsum backup --data /var/lib/dcimsum --out /mnt/backup/dcimsum.db
+curl -fsS -H "Authorization: Bearer $DCIMSUM_TOKEN" -X POST https://dcim.example.com/api/v1/backups
 ```
 
-writes a copy of the database to `backups/dcimsum-<time>.db` in the data folder (`-2`, `-3` after the time for more in
-the same second), with mode 0600, also while the server runs, and prints its path; `--out FILE` writes it elsewhere.
-The copy holds the credentials encrypted with `secret.key`, which is not in the copy: keep the key apart from the
-backups, since a restore needs it too, the one in the data folder or the one in `DCIMSUM_SECRET_KEY`. A server refuses
-to start with a key that does not open the database's credentials. When the key is lost, stop the server and run
-`dcimsum admin forget-secrets --data FOLDER` as the user the server runs as, so that the new key is that user's; for
-the service:
+A backup holds the credentials encrypted with `secret.key`, which is not in it: keep the key apart from the backups,
+since a restore on another machine needs it too, the one in the data folder or the one in `DCIMSUM_SECRET_KEY`.
+
+To restore, stop the server, put the backup in the place of the database, and start it:
+
+```sh
+sudo systemctl stop dcimsum
+sudo -u dcimsum /usr/local/bin/dcimsum restore dcimsum-auto-20261218-180000.db --data /var/lib/dcimsum
+sudo systemctl start dcimsum
+```
+
+With the container image:
+
+```sh
+docker stop dcimsum
+docker run --rm -v dcimsum-data:/data --entrypoint /usr/local/bin/dcimsum ghcr.io/kanggu12/dcimsum:X.Y.Z restore dcimsum-auto-20261218-180000.db --data /data
+docker start dcimsum
+```
+
+`restore` takes the name of a file in `backups/` or the path of any other, and without one lists what is in `backups/`.
+It reads the whole file before it changes anything and refuses a damaged one, one that is not dcimsum's, and one that a
+newer version made. The database that was there stays beside the new one as `dcimsum.db.before-<time>`; delete it when
+all is well. Everyone signs in again. On a new machine it makes the data folder, and says so when the `secret.key` there
+is not the one the credentials were sealed with: put the old one there before you start the server.
+
+A server refuses to start with a key that does not open the database's credentials. When the key is lost, stop the
+server and run `dcimsum admin forget-secrets --data FOLDER` as the user the server runs as, so that the new key is that
+user's; for the service:
 
 ```sh
 sudo systemctl stop dcimsum
@@ -281,18 +310,8 @@ sudo systemctl start dcimsum
 ```
 
 It empties the stored secrets, keeping the credentials' names and users, and the server starts with a new key; the
-secrets are then typed again on the access page. It does not run while a server uses the folder, which holds a lock
+secrets are then typed again on the access page. Neither command runs while a server uses the folder, which holds a lock
 on `dcimsum.lock` there as long as it runs.
-
-To restore, stop the server, put the copy in the place of `dcimsum.db`, remove the files SQLite kept beside the old
-one, and start it:
-
-```sh
-sudo systemctl stop dcimsum
-sudo -u dcimsum rm -f /var/lib/dcimsum/dcimsum.db-wal /var/lib/dcimsum/dcimsum.db-shm
-sudo -u dcimsum cp /var/lib/dcimsum/backups/dcimsum-20261218-030000.db /var/lib/dcimsum/dcimsum.db
-sudo systemctl start dcimsum
-```
 
 ## Upgrade
 

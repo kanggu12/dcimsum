@@ -72,7 +72,7 @@ const width = (row: number, col: number) => `${widths[(row * 3 + col * 7) % widt
 // A column of skeleton rows: its cell's class, and a width in pixels for a column that is only as
 // wide as what is in it (w-[1%]), where a block as a share of the column would be nothing. A
 // width of 0 leaves the cell empty: a column of buttons only some rows have.
-type Col = string | { cls?: string; w: number };
+export type Col = string | { cls?: string; w: number };
 
 // SkeletonRows fills a table's body while its rows are on their way: rows as tall as real ones,
 // a block in each cell. Put it in the <tbody> for as long as the query has no data. cols is the

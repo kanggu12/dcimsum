@@ -236,7 +236,8 @@ type Cable struct {
 	Label       string   `json:"label,omitempty"`
 	Description string   `json:"description,omitempty"`
 	A           End      `json:"a"`
-	B           End      `json:"b"`
+	// B is left out when the other end is not on record.
+	B *End `json:"b,omitempty"`
 }
 
 // End is a port of a device, by the device's name.
@@ -247,11 +248,16 @@ type End struct {
 
 // Prefix is a network of the address plan.
 type Prefix struct {
-	CIDR        string `json:"cidr"`
-	Name        string `json:"name,omitempty"`
-	VLAN        *int64 `json:"vlan,omitempty"`
-	Site        string `json:"site,omitempty"`
-	Description string `json:"description,omitempty"`
+	CIDR        string   `json:"cidr"`
+	Name        string   `json:"name,omitempty"`
+	VLAN        *int64   `json:"vlan,omitempty"`
+	VLANName    string   `json:"vlan_name,omitempty"`
+	Gateway     string   `json:"gateway,omitempty"`
+	DHCPStart   string   `json:"dhcp_start,omitempty"`
+	DHCPEnd     string   `json:"dhcp_end,omitempty"`
+	DNS         []string `json:"dns,omitempty" nullable:"false"`
+	Site        string   `json:"site,omitempty"`
+	Description string   `json:"description,omitempty"`
 }
 
 // Reservation is an address set aside by hand.
@@ -318,7 +324,10 @@ func (d *Document) tidyNames() {
 		}
 	}
 	for i := range d.Cables {
-		trim(&d.Cables[i].A.Device, &d.Cables[i].B.Device)
+		trim(&d.Cables[i].A.Device)
+		if d.Cables[i].B != nil {
+			trim(&d.Cables[i].B.Device)
+		}
 	}
 	for i := range d.Prefixes {
 		trim(&d.Prefixes[i].Name, &d.Prefixes[i].Site)
