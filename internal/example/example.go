@@ -95,6 +95,8 @@ func New(file []byte, made func(ctx context.Context, id int64) bool) (*World, er
 			continue
 		}
 		a, b := end{c.A.Device, c.A.Port}, end{c.B.Device, c.B.Port}
+		// A power cord carries no traffic: the power supplies of a switch were listed as busy
+		// ports of it.
 		if c.Kind == "power" {
 			w.plug(a, b)
 			continue
@@ -231,6 +233,7 @@ const (
 	narrowGPU   = "gpu07"
 	rebuilding  = "st03"
 	stoppedFan  = "spine2"
+	oldCert     = "st02"
 )
 
 // off tells whether the machine has no power.

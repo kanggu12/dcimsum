@@ -1,0 +1,184 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kanggu12/dcimsum/internal/store"
+)
+
+// /metrics takes a token and nothing else, and says how the devices are.
+func TestMetricsForPrometheus(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	ctx := context.Background()
+	a.do("POST", "/sites", map[string]any{"name": "Main"}).want(t, 201)
+	a.do("POST", "/rooms", map[string]any{"site_id": 1, "name": `Hall "A"`, "width_mm": 10000, "depth_mm": 8000}).want(t, 201)
+	a.do("POST", "/racks", map[string]any{"room_id": 1, "name": "A01", "x_mm": 0, "y_mm": 0}).want(t, 201)
+	id := int64(a.do("POST", "/devices", map[string]any{"name": "node-1", "kind": "server", "rack_id": 1, "position_u": 1, "host_ip": "192.0.2.1", "bmc_address": "192.0.2.2", "bmc_protocol": "auto"}).want(t, 201).body["id"].(float64))
+	a.do("POST", "/devices", map[string]any{"name": "never-read", "kind": "server"}).want(t, 201)
+	// dev is the device whose runs are stored.
+	dev := id
+	run := func(source, outcome, class string, facts map[string]any) {
+		t.Helper()
+		var obs *store.Observation
+		if facts != nil {
+			obs = &store.Observation{Facts: facts}
+		}
+		if err := e.st.Write(ctx, func(tx *sql.Tx) error {
+			n, err := e.st.StartRun(ctx, tx, dev, source, "full", nil)
+			if err != nil {
+				return err
+			}
+			return e.st.FinishRun(ctx, tx, n, dev, source, obs, outcome, class, "", 10)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("redfish", "ok", "", map[string]any{"bmc.power_watts": 412.5, "bmc.inlet_temp_c": 34.0, "bmc.power_state": "on"})
+	run("ssh", "ok", "", map[string]any{"load.avg_1m": 2.5, "cpu.busy_percent": 31.0})
+	dev = int64(a.do("POST", "/devices", map[string]any{"name": "leaf-1", "kind": "switch", "host_ip": "192.0.2.3", "snmp_enabled": true}).want(t, 201).body["id"].(float64))
+	run("snmp", "ok", "", map[string]any{"uptime.seconds": 5})
+	dev = id
+
+	ts := httptest.NewServer(e.srv.Metrics())
+	defer ts.Close()
+	ask := func(method, token string) (int, string, http.Header) {
+		t.Helper()
+		req, _ := http.NewRequest(method, ts.URL+"/metrics", nil)
+		if token != "" {
+			req.Header.Set("Authorization", token)
+		}
+		// Signed in as a browser is: the cookie of the session goes along.
+		for _, c := range a.http.Jar.Cookies(req.URL) {
+			req.AddCookie(c)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(b), res.Header
+	}
+	if code, body, h := ask("GET", ""); code != 401 || h.Get("WWW-Authenticate") == "" || strings.Contains(body, "dcimsum_device") {
+		t.Fatalf("without a token: %d %s", code, body)
+	}
+	if code, _, _ := ask("GET", "Bearer dcs_nonsense"); code != 401 {
+		t.Fatalf("a token nobody made: %d", code)
+	}
+	tok := a.do("POST", "/tokens", map[string]any{"name": "prometheus", "scope": "viewer"}).want(t, 201).body
+	token := "Bearer " + tok["text"].(string)
+	if code, _, _ := ask("POST", token); code != 405 {
+		t.Fatalf("a write: %d", code)
+	}
+	code, body, h := ask("GET", token)
+	if code != 200 || h.Get("Content-Type") != "text/plain; version=0.0.4; charset=utf-8" {
+		t.Fatalf("%d %v %s", code, h, body)
+	}
+	for _, l := range []string{
+		`dcimsum_device_info{device="node-1",id="1",kind="server",status="active",room="Hall \"A\"",rack="A01"} 1`,
+		`dcimsum_device_health{device="node-1"} 1`, `dcimsum_device_health{device="never-read"} -1`, `dcimsum_device_issues{device="node-1"} 1`,
+		`dcimsum_device_power_watts{device="node-1"} 412.5`, `dcimsum_device_inlet_temperature_celsius{device="node-1"} 34`,
+		`dcimsum_device_cpu_usage_ratio{device="node-1"} 0.31`, `dcimsum_device_load1{device="node-1"} 2.5`,
+		`dcimsum_issues{code="inlet",level="warning"} 1`, `dcimsum_jobs{state="queued"} 0`, `dcimsum_alerts_waiting 0`, `dcimsum_build_info{version="test"} 1`,
+	} {
+		if !strings.Contains(body, "\n"+l+"\n") {
+			t.Errorf("no line %s", l)
+		}
+	}
+	checkExposition(t, body)
+
+	// A switch that only SNMP reads is as healthy as one read over SSH.
+	if !strings.Contains(body, `read_timestamp_seconds{device="leaf-1",source="snmp"}`) || !strings.Contains(body, `dcimsum_device_health{device="leaf-1"} 0`) {
+		t.Errorf("a switch read over SNMP:\n%s", body)
+	}
+
+	// The BMC no longer answers: its readings go, the rest stays, and its last time is there.
+	run("redfish", "failed", "unreachable", nil)
+	e.srv.metrics = kept[[]byte]{}
+	_, body, _ = ask("GET", token)
+	if strings.Contains(body, `power_watts{device="node-1"}`) || !strings.Contains(body, `load1{device="node-1"} 2.5`) || !strings.Contains(body, `read_timestamp_seconds{device="node-1",source="bmc"}`) {
+		t.Errorf("after the BMC is gone:\n%s", body)
+	}
+	a.do("DELETE", fmt.Sprintf("/tokens/%v", tok["token"].(map[string]any)["id"]), nil).want(t, 204)
+	if code, _, _ := ask("GET", token); code != 401 {
+		t.Fatalf("a revoked token: %d", code)
+	}
+}
+
+// checkExposition holds a text against the rules of the format that a scraper trips over: every
+// sample under its own family, and no series twice.
+func checkExposition(t *testing.T, body string) {
+	t.Helper()
+	family, families, seen := "", map[string]bool{}, map[string]bool{}
+	for _, l := range strings.Split(strings.TrimSuffix(body, "\n"), "\n") {
+		if rest, ok := strings.CutPrefix(l, "# TYPE "); ok {
+			family, _, _ = strings.Cut(rest, " ")
+			if families[family] {
+				t.Errorf("%s is declared twice", family)
+			}
+			families[family] = true
+			continue
+		}
+		if strings.HasPrefix(l, "# HELP ") {
+			continue
+		}
+		at := strings.LastIndex(l, " ")
+		if at < 0 || !strings.HasPrefix(l, family) || seen[l[:at]] {
+			t.Errorf("out of place under %s: %q", family, l)
+			continue
+		}
+		seen[l[:at]] = true
+	}
+}
+
+// BenchmarkMetrics is one scrape of a site of 20,000 devices, all of them read and one in twenty
+// with a fault.
+func BenchmarkMetrics(b *testing.B) {
+	e := newBenchEnv(b)
+	for b.Loop() {
+		body, err := e.metricsText(context.Background())
+		if err != nil {
+			b.Fatal(err)
+		}
+		b.SetBytes(int64(len(body)))
+	}
+}
+
+func newBenchEnv(b *testing.B) *Server {
+	b.Helper()
+	st, err := store.Open(context.Background(), b.TempDir()+"/dcimsum.db")
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(func() { st.Close() })
+	now := time.Now().UnixMilli()
+	if err := st.Write(context.Background(), func(tx *sql.Tx) error {
+		for _, q := range []string{
+			`INSERT INTO sites (name, created_at, updated_at) VALUES ('Main', 1, 1)`,
+			`INSERT INTO rooms (site_id, name, width_mm, depth_mm, created_at, updated_at) VALUES (1, 'Hall A', 90000, 90000, 1, 1)`,
+			`WITH RECURSIVE i(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM i WHERE n < 800) INSERT INTO racks (room_id, name, x_mm, y_mm, created_at, updated_at) SELECT 1, 'R' || n, 0, 0, 1, 1 FROM i`,
+			`WITH RECURSIVE i(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM i WHERE n < 20000) INSERT INTO devices (name, kind, rack_id, created_at, updated_at) SELECT 'node-' || n, 'server', 1 + n % 800, 1, 1 FROM i`,
+			fmt.Sprintf(`INSERT INTO device_now SELECT id, %d, %d, 1, 1, 31.5, 2.25, 48.5, 71.25, '/', 61, 88.5, 70.25, 71, 412.5, 24.5 FROM devices`, now, now),
+			fmt.Sprintf(`INSERT INTO issues (device_id, code, level, opened_at) SELECT id, 'ssh', 'warning', %d FROM devices WHERE id %% 20 = 0`, now),
+		} {
+			if _, err := tx.Exec(q); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		b.Fatal(err)
+	}
+	srv, _ := New(Config{Version: "test"}, Deps{Store: st, Log: slog.New(slog.DiscardHandler)})
+	return srv
+}

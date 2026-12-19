@@ -140,6 +140,8 @@ type Manager struct {
 	// next. After a start there are none: the first run over SSH works with the second it takes
 	// itself, and the first over SNMP has no rates.
 	counters map[runKey]*Counters
+	// ended counts the runs since the start by source and outcome, for /metrics.
+	ended map[[2]string]int64
 
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
@@ -165,7 +167,7 @@ func New(s *store.Store, v *vault.Vault, j *jobs.Manager, ev *events.Broker, ssh
 		sshLimit: newLimiter(), bmcLimit: newLimiter(), snmpLimit: newLimiter(),
 		// Once a minute: the shortest interval is the BMC status read's five minutes.
 		tick: time.Minute, now: time.Now, stopWait: StopWait,
-		running: map[runKey]chan struct{}{}, started: map[runKey]time.Time{}, startedFull: map[runKey]time.Time{}, counters: map[runKey]*Counters{},
+		running: map[runKey]chan struct{}{}, started: map[runKey]time.Time{}, startedFull: map[runKey]time.Time{}, counters: map[runKey]*Counters{}, ended: map[[2]string]int64{},
 	}
 }
 
@@ -710,10 +712,20 @@ func (m *Manager) finish(ctx context.Context, runID, device int64, source string
 			m.mu.Unlock()
 		}
 	}
+	m.mu.Lock()
+	m.ended[[2]string{source, outcome}]++
+	m.mu.Unlock()
 	if m.events != nil {
 		m.events.Changed("device", device)
 	}
 	return outcome
+}
+
+// Counts is how many runs ended since the start, by source and outcome.
+func (m *Manager) Counts() map[[2]string]int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return maps.Clone(m.ended)
 }
 
 // closeLeft closes the runs whose end could not be written when they ended.

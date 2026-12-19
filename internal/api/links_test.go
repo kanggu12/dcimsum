@@ -82,3 +82,18 @@ func TestConnectPorts(t *testing.T) {
 	}
 	a.do("GET", "/devices/99999/ports", nil).want(t, 404)
 }
+
+// The drawing of the cabling is of one room or of one device, never of everything.
+func TestCableMapRequests(t *testing.T) {
+	a := newEnv(t).setup()
+	site := a.do("POST", "/sites", map[string]any{"name": "S"}).want(t, 201).body["id"]
+	room := a.do("POST", "/rooms", map[string]any{"name": "R", "site_id": site, "width_mm": 6000, "depth_mm": 6000}).want(t, 201).body["id"]
+	a.do("GET", "/cables/map", nil).want(t, 422)
+	a.do("GET", fmt.Sprintf("/cables/map?room_id=%v&device_id=1", room), nil).want(t, 422)
+	a.do("GET", "/cables/map?room_id=999", nil).want(t, 404)
+	a.do("GET", "/cables/map?device_id=999", nil).want(t, 404)
+	m := a.do("GET", fmt.Sprintf("/cables/map?room_id=%v", room), nil).want(t, 200).body
+	if m["devices"] == nil || m["cables"] == nil {
+		t.Errorf("an empty room's map: %v", m)
+	}
+}

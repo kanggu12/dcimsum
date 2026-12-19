@@ -72,12 +72,33 @@ func TestFactsFollowTheCatalog(t *testing.T) {
 				for k, v := range got {
 					checkFact(t, d.Name, source, k, v)
 				}
+				// Only an interface carries traffic: a power supply has a cable too. (The short
+				// readings have the traffic without the list of interfaces.)
+				named := map[any]bool{}
+				for _, r := range rowsOf(got["net.interfaces"]) {
+					named[r["name"]] = true
+				}
+				for _, r := range rowsOf(got["net.traffic"]) {
+					if len(named) > 0 && !named[r["name"]] {
+						t.Errorf("%s: traffic on %v, which is no interface of it", d.Name, r["name"])
+					}
+				}
 			}
 		}
 	}
 	if answered < 300 {
 		t.Fatalf("only %d readings were checked", answered)
 	}
+}
+
+// rowsOf are the rows of a table fact, and none for one that is not there.
+func rowsOf(v any) []map[string]any {
+	var out []map[string]any
+	list, _ := v.([]any)
+	for _, r := range list {
+		out = append(out, r.(map[string]any))
+	}
+	return out
 }
 
 func checkFact(t *testing.T, name, source, k string, v any) {

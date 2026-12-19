@@ -142,6 +142,31 @@ sec routes ip route show
 # Running services.
 sec services systemctl list-units --type=service --state=running --no-pager --no-legend --plain
 
+# The certificates of what answers over TLS on this machine: each well-known TLS port that is
+# listened on is asked once, at the address it listens on, and only what it shows everyone is
+# printed. A port that does not answer gets two seconds, and all of them six together, so that the
+# ones already read are not lost to the section's ten.
+if have openssl; then
+	sec certs sh -c '
+case $1 in *" -t "*) w="timeout -t 2" ;; timeout*) w="timeout 2" ;; *) w= ;; esac
+end=$(($(date +%s) + 6))
+seen=" "
+{ ss -Hltn 2>/dev/null || ss -ltn 2>/dev/null || netstat -ltn 2>/dev/null; } | while read -r _ _ _ l _; do
+	p=${l##*:} h=${l%:*}
+	case $p in 443 | 465 | 636 | 993 | 995 | 2376 | 2379 | 5001 | 5986 | 6443 | 8006 | 8443 | 9090 | 9443 | 10250) ;; *) continue ;; esac
+	h=${h%%%*}
+	case $h in "*" | 0.0.0.0 | "[::]" | ::) h=127.0.0.1 n="*" ;; *) n=$h ;; esac
+	case $seen in *" $n:$p "*) continue ;; esac
+	seen="$seen$n:$p "
+	[ "$(date +%s)" -lt "$end" ] || break
+	echo "==> $n:$p <=="
+	$w openssl s_client -connect "$h:$p" </dev/null 2>/dev/null | sed -n "/BEGIN CERTIFICATE/,/END CERTIFICATE/p"
+done
+exit 0' sh "$T"
+else
+	hdr certs absent
+fi
+
 # The processes that use the most CPU and the most memory. procps sorts and head keeps the top;
 # busybox ps cannot sort, so it lists all and the server sorts. The command line comes last: it
 # is the only field that may hold spaces (a process may name itself anything).

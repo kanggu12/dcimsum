@@ -508,6 +508,8 @@ type Issue struct {
 	AckedAt    *Millis  `json:"acked_at"`
 	AckedBy    string   `json:"acked_by"`
 	AckNote    string   `json:"ack_note"`
+	// QuietUntil is when the quiet time the device is in ends; null when it is in none.
+	QuietUntil *Millis `json:"quiet_until"`
 }
 
 // AccessPathInput is a list of hosts to go through, in order, to reach devices that this server

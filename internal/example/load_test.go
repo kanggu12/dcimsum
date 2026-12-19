@@ -3,6 +3,7 @@ package example
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"math"
 	"path/filepath"
 	"strings"
@@ -53,7 +54,7 @@ func TestLoad(t *testing.T) {
 		found[i.DeviceName] += i.Code + " "
 	}
 	// Each machine that is meant to have a fault has the one it is meant to have.
-	for name, code := range map[string]string{fullDisk: "filesystem", deadService: "service", hung: "ssh", deadPSU: "psu", dyingDisk: "drive", lateClock: "clock", warmInlet: "inlet", lostGPU: "gpu_lost", hotGPU: "gpu_temp", narrowGPU: "gpu_link", rebuilding: "array", stoppedFan: "sensor"} {
+	for name, code := range map[string]string{fullDisk: "filesystem", deadService: "service", hung: "ssh", deadPSU: "psu", dyingDisk: "drive", lateClock: "clock", warmInlet: "inlet", lostGPU: "gpu_lost", hotGPU: "gpu_temp", narrowGPU: "gpu_link", rebuilding: "array", oldCert: "certificate", stoppedFan: "sensor"} {
 		if !strings.Contains(found[name], code) {
 			t.Errorf("%s has %q, not %s", name, found[name], code)
 		}
@@ -76,8 +77,9 @@ func TestLoad(t *testing.T) {
 	}
 	load, err := st.PDULoad(ctx, st.Read(), ids["pdu-a01-a"])
 	if err != nil || load.MeasuredW == nil || len(load.Outlets) != 1 || load.Outlets[0].MeasuredW == nil || math.Abs(*load.Outlets[0].MeasuredW-*load.Outlets[0].PowerW/2) > 1 ||
-		*load.MeasuredW < 5**load.Outlets[0].MeasuredW || load.Outlets[0].State != "on" {
-		t.Errorf("the PDU: %+v %v", load, err)
+		*load.MeasuredW < 900+*load.Outlets[0].MeasuredW || load.Outlets[0].State != "on" {
+		b, _ := json.Marshal(load)
+		t.Errorf("the PDU: %s %v", b, err)
 	}
 	// The storage servers have no cable on record and speak no LLDP: the switches' tables of MAC
 	// addresses say where they are, each at its data port and its BMC.

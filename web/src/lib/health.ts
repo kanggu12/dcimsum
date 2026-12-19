@@ -15,13 +15,13 @@ export const healths = ["critical", "warning", "ok", "unknown"] as const;
 // codes are the kinds of fault, in the server's order (health.Codes).
 export const codes = [
   "ssh", "bmc", "power_off", "drive", "array", "psu", "gpu_lost", "gpu_ecc", "sensor", "bmc_health", "inlet", "gpu_temp", "filesystem", "memory", "link", "ib_port", "gpu_link",
-  "service", "clock",
+  "service", "certificate", "clock",
 ] as const;
 
 // The tab of a device that shows what a fault is about.
 const tabs: Record<string, string> = {
   ssh: "history", bmc: "history", power_off: "bmc", drive: "hardware", array: "hardware", psu: "bmc", gpu_lost: "hardware", gpu_ecc: "hardware", gpu_link: "hardware", sensor: "bmc",
-  bmc_health: "bmc", inlet: "trends", gpu_temp: "trends", filesystem: "trends", memory: "trends", link: "network", ib_port: "hardware", service: "software", clock: "hardware",
+  bmc_health: "bmc", inlet: "trends", gpu_temp: "trends", filesystem: "trends", memory: "trends", link: "network", ib_port: "hardware", service: "software", certificate: "software", clock: "hardware",
 };
 export const tabOf = (code: string): string => tabs[code] ?? "overview";
 
@@ -61,6 +61,9 @@ export function faultDetail(t: Translate, locale: Locale, i: Fault): { subject: 
       break;
     case "gpu_link":
       text = say("gpu_link.width", { now: `x${i.value ?? "?"}`, full: i.detail });
+      break;
+    case "certificate":
+      text = say(`certificate.${i.detail}`, { n: i.value ?? 0 });
       break;
     case "clock":
       text = i.value == null ? say("clock.unsynced") : say("clock.off", { value });

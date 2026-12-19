@@ -173,6 +173,23 @@ func (m machine) parts(f map[string]any, at time.Time) {
 	}
 }
 
+// certificates are those of what answers over TLS: the console of a file server. One is always
+// replaced at the last moment, so that there is one about to run out whenever the example is
+// looked at; the dates only move when it is replaced.
+func (m machine) certificates(at time.Time) []any {
+	if m.kind != "storage" {
+		return []any{}
+	}
+	const day = 24 * time.Hour
+	every, spare, life := 365*day, 60*day, 425*day
+	if m.name == oldCert {
+		every, spare, life = 12*day, 2*day, 90*day
+	}
+	until := at.Add(spare).Truncate(every).Add(every).UTC()
+	host := m.name + ".example.net"
+	return []any{row{"endpoint": "*:9443", "subject": host, "issuer": "Example Internal CA", "issued": until.Add(-life).Format(time.RFC3339), "expires": until.Format(time.RFC3339), "names": host}}
+}
+
 // software is what runs on the machine.
 func (m machine) software(f map[string]any, at time.Time) {
 	running := [][2]string{{"chrony.service", "NTP client and server"}, {"cron.service", "Regular background program processing"}, {"rsyslog.service", "System logging"}, {"ssh.service", "OpenBSD Secure Shell server"}, {"systemd-journald.service", "Journal Service"}}
@@ -204,9 +221,10 @@ func (m machine) software(f map[string]any, at time.Time) {
 	case "compute", "gpu":
 		ports = append(ports, listen("0.0.0.0", 6818, "slurmd"), listen("0.0.0.0", 9100, "node_exporter"))
 	case "storage":
-		ports = append(ports, listen("0.0.0.0", 2049, "nfsd"), listen("127.0.0.1", 9633, "smartctl_exporter"))
+		ports = append(ports, listen("0.0.0.0", 2049, "nfsd"), listen("127.0.0.1", 9633, "smartctl_exporter"), listen("0.0.0.0", 9443, "storage-console"))
 	}
 	f["ports.listening"] = ports
+	f["tls.certificates"] = m.certificates(at)
 
 	type process struct {
 		pid              int

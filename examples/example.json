@@ -60,9 +60,9 @@
    "kind": "door",
    "label": "Entrance",
    "x_mm": 5400,
-   "y_mm": 8700,
+   "y_mm": 7800,
    "w_mm": 1200,
-   "d_mm": 300
+   "d_mm": 1200
   },
   {
    "site": "Example campus",
@@ -80,8 +80,9 @@
    "label": "Entrance",
    "x_mm": 0,
    "y_mm": 2400,
-   "w_mm": 300,
-   "d_mm": 1200
+   "w_mm": 1200,
+   "d_mm": 1200,
+   "rotation": 90
   },
   {
    "site": "Example campus",

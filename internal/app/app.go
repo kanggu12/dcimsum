@@ -149,11 +149,15 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	if collector != nil {
 		deps.Collector = collector
 	}
-	_, apiHandler := api.New(apiCfg, deps)
+	alerter, stopAlerts := startAlerts(ctx, c, st, v, ev, sc, log)
+	defer stopAlerts()
+	deps.Alerts = alerter
+	apiServer, apiHandler := api.New(apiCfg, deps)
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", http.StripPrefix("/api/v1", apiHandler))
 	// An unknown API path is an API 404, not the web app's page.
 	mux.Handle("/api/", http.NotFoundHandler())
+	mux.Handle("/metrics", apiServer.Metrics())
 	mux.Handle("/", webui.Handler())
 	srv := &http.Server{
 		Handler: logRequests(log, compress(mux)),
@@ -189,6 +193,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	select {
 	case err := <-errc:
 		stopCollect()
+		stopAlerts()
 		jm.Shutdown(context.Background())
 		return err
 	case <-ctx.Done():
@@ -201,6 +206,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	ev.Close()
 	srv.Shutdown(stopCtx)
 	stopCollect()
+	stopAlerts()
 	select {
 	case <-backups:
 	case <-stopCtx.Done():
@@ -286,6 +292,9 @@ func maintain(ctx context.Context, st *store.Store, sc *settings.Cache, last tim
 			err := st.Write(ctx, func(tx *sql.Tx) error {
 				return st.Prune(ctx, tx, days("retention.fact_changes_days", 365), days("retention.runs_days", 90), days("retention.audit_days", 730), days("retention.issues_days", 365))
 			})
+			if err == nil {
+				err = st.Write(ctx, func(tx *sql.Tx) error { return st.PruneAlerts(ctx, tx, days("retention.alerts_days", 90)) })
+			}
 			if err == nil {
 				err = st.PruneSamples(ctx, days("retention.samples_days", 7), days("retention.sample_hours_days", 180))
 			}

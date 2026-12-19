@@ -4,7 +4,7 @@
 // beside the rack, without leaving. An operator adds devices by pressing or sweeping free units,
 // moves them by dragging or with the arrow keys, and picks several to do one thing with them all.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRightLeft, ChevronRight, Copy, FileImage, Image as ImageIcon, Map as MapIcon, Pencil, Plus, Printer, QrCode, RefreshCw, Search } from "lucide-react";
+import { ArrowRightLeft, BellOff, ChevronRight, Copy, FileImage, Image as ImageIcon, Map as MapIcon, Pencil, Plus, Printer, QrCode, RefreshCw, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
@@ -12,10 +12,12 @@ import { ErrorNote, Level, PageHead, PowerMark, StatusDot, lost, useProblemText 
 import { DeviceForm } from "../components/DeviceForm";
 import { Elevation, Light, type Spot } from "../components/Elevation";
 import { Segmented } from "../components/Fields";
+import { HealthDot } from "../components/Health";
 import { can } from "../components/Header";
 import { useToast } from "../components/Layer";
 import { useNavigateHere } from "../components/Leave";
 import { MoreMenu } from "../components/MoreMenu";
+import { QuietMark, QuietSheet } from "../components/Quiet";
 import { TrendPanel } from "../components/PlaceTrend";
 import { QuickLook } from "../components/QuickLook";
 import { SkText, SkeletonElevation, SkeletonRack, SkeletonRackList, useArrive } from "../components/Skeleton";
@@ -81,7 +83,7 @@ function RackView({ me }: { me: S["Me"] }) {
   const [adding, setAdding] = useState<{ spot: Spot | null; mode: AddMode } | null>(null);
   const [sending, setSending] = useState<S["Device"][] | null>(null);
   const [editing, setEditing] = useState(false);
-  const [open, setOpen] = useState<"copy" | "qr" | "print" | null>(null);
+  const [open, setOpen] = useState<"copy" | "qr" | "print" | "quiet" | null>(null);
   // Below the width where front and rear stand side by side each face folds its long runs of
   // free units.
   const narrow = useMatch("(max-width: 1023.98px)");
@@ -197,6 +199,7 @@ function RackView({ me }: { me: S["Me"] }) {
   );
   const held = mover.moving && !mover.moving.sent ? [...mover.moving.at.values()][0] : undefined;
   const refused = mover.refused;
+  const trouble = rack.status === "failed" ? null : sum.critical > 0 ? "critical" : sum.warning > 0 ? "warning" : null;
   const taken = refused?.error instanceof ApiError && !!refused.error.problem.fields?.some((f) => f.code === "overlap");
 
   return (
@@ -204,7 +207,8 @@ function RackView({ me }: { me: S["Me"] }) {
       <PageHead
         title={
           <span className="flex items-center gap-3">
-            <StatusDot status={rack.status} />
+            {/* What is wrong in it first, as in the list of racks and on the plan. */}
+            {trouble ? <HealthDot state={trouble} /> : <StatusDot status={rack.status} />}
             <span className="mono min-w-0 text-[20px] [overflow-wrap:anywhere]">{rack.name}</span>
           </span>
         }
@@ -256,6 +260,7 @@ function RackView({ me }: { me: S["Me"] }) {
                 {t("rack.drift", { n: sum.drift })}
               </button>
             )}
+            <QuietMark place={{ rack: rack.id, room: rack.room_id }} onOpen={() => setOpen("quiet")} />
           </>
         }
         actions={
@@ -267,6 +272,7 @@ function RackView({ me }: { me: S["Me"] }) {
                 // A phone's row has room for two buttons beside this one.
                 ...(operator && phone ? [{ label: t("rack.edit"), icon: Pencil, run: () => setEditing(true) }] : []),
                 ...(operator ? [{ label: t("rack.copy"), icon: Copy, run: () => setOpen("copy") }] : []),
+                ...(operator ? [{ label: t("quiet.title"), icon: BellOff, run: () => setOpen("quiet") }] : []),
                 { label: t("rack.image.svg"), icon: FileImage, run: () => void image("svg") },
                 { label: t("rack.image.png"), icon: ImageIcon, run: () => void image("png") },
                 { label: t("rack.print"), icon: Printer, run: () => setOpen("print") },
@@ -294,8 +300,8 @@ function RackView({ me }: { me: S["Me"] }) {
 
       {/* What the plates say, and looking for one of them. */}
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <Segmented label={t("rack.view")} value={view} onChange={setView} options={views.map((v) => ({ value: v, label: t(`rack.view.${v}`) }))} />
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:w-full">
+          <Segmented many label={t("rack.view")} value={view} onChange={setView} options={views.map((v) => ({ value: v, label: t(`rack.view.${v}`) }))} />
           {/* Plates that say nothing look as if the view did not work, so why is said; not of the
               models, which is how the page opens. */}
           {blank && view !== "model" && <span className="pb-0.5 text-ink-3">{t(`rack.view.none.${view}`)}</span>}
@@ -482,6 +488,7 @@ function RackView({ me }: { me: S["Me"] }) {
       )}
       {editing && <RackForm me={me} rack={rack} onClose={() => setEditing(false)} onDeleted={() => nav(`/plan/${rack.room_id}`)} />}
       {open === "copy" && <CopyRack rack={rack} devices={devices} onClose={() => setOpen(null)} />}
+      {open === "quiet" && <QuietSheet about={{ scope: "rack", id: rack.id, name: rack.name, place: { rack: rack.id, room: rack.room_id } }} operator={operator} onClose={() => setOpen(null)} />}
       {open === "qr" && <QrDialog rack={rack} onClose={() => setOpen(null)} />}
       {open === "print" && <PrintRack rack={rack} devices={devices} onClose={() => setOpen(null)} />}
     </>
