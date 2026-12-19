@@ -12,6 +12,7 @@ import drift from "./drift";
 import jobs from "./jobs";
 import shell from "./shell";
 import reach from "./reach";
+import health from "./health";
 
 export const areas: { en: Record<string, string>; ko: Record<string, string> }[] = [
   common,
@@ -27,4 +28,5 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   jobs,
   shell,
   reach,
+  health,
 ];

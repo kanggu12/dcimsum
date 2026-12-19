@@ -1,0 +1,82 @@
+// What is wrong with a device, written for people. The server works out the faults
+// (internal/health) and names each with a code, the part it is of, and a reading; the words for
+// them are here.
+import type { S } from "../api/client";
+import type { Locale } from "../i18n";
+import { withUnit, type Translate } from "./facts";
+
+export type Health = S["Device"]["health"];
+// An issue as a device carries it, or as the list of all of them does.
+export type Fault = Pick<S["DeviceIssue"], "code" | "subject" | "level" | "value" | "unit" | "detail">;
+
+// The order states are shown in: what needs someone first.
+export const healths = ["critical", "warning", "ok", "unknown"] as const;
+
+// codes are the kinds of fault, in the server's order (health.Codes).
+export const codes = [
+  "ssh", "bmc", "power_off", "drive", "array", "psu", "gpu_lost", "gpu_ecc", "sensor", "bmc_health", "inlet", "gpu_temp", "filesystem", "memory", "link", "ib_port", "gpu_link",
+  "service", "clock",
+] as const;
+
+// The tab of a device that shows what a fault is about.
+const tabs: Record<string, string> = {
+  ssh: "history", bmc: "history", power_off: "bmc", drive: "hardware", array: "hardware", psu: "bmc", gpu_lost: "hardware", gpu_ecc: "hardware", gpu_link: "hardware", sensor: "bmc",
+  bmc_health: "bmc", inlet: "trends", gpu_temp: "trends", filesystem: "trends", memory: "trends", link: "network", ib_port: "hardware", service: "software", clock: "hardware",
+};
+export const tabOf = (code: string): string => tabs[code] ?? "overview";
+
+// faultName is what kind of fault it is, in a few words.
+export function faultName(t: Translate, code: string): string {
+  const k = `issue.${code}`;
+  const v = t(k);
+  // A kind the pages do not know yet, from a newer server: its code, readable at least.
+  return v === k ? code.replaceAll("_", " ") : v;
+}
+
+// faultDetail is the rest of it: which part, and how bad. Pieces that are names or numbers of the
+// machine itself come back apart from the words, as they are set in another face.
+export function faultDetail(t: Translate, locale: Locale, i: Fault): { subject: string; text: string } {
+  const value = i.value == null ? "" : withUnit(locale, i.value, i.unit || undefined);
+  const say = (key: string, vars?: Record<string, string | number>) => t(`issue.${key}`, vars);
+  let text = "";
+  switch (i.code) {
+    case "ssh":
+    case "bmc": {
+      const k = `collect.error.${i.detail}`;
+      const v = t(k);
+      text = v === k ? i.detail : v;
+      break;
+    }
+    case "drive":
+      text = i.detail === "smart" ? say("drive.smart") : i.detail === "pending" ? say("drive.pending", { n: i.value ?? 0 }) : i.detail === "wear" ? say("drive.wear", { value }) : i.detail;
+      break;
+    case "array":
+      text = i.detail === "rebuilding" ? say("array.rebuilding", { value }) : say(`array.${i.detail}`);
+      break;
+    case "gpu_lost":
+      text = say("gpu_lost.n", { n: i.value ?? 0 });
+      break;
+    case "gpu_ecc":
+      text = say("gpu_ecc.n", { n: i.value ?? 0 });
+      break;
+    case "gpu_link":
+      text = say("gpu_link.width", { now: `x${i.value ?? "?"}`, full: i.detail });
+      break;
+    case "clock":
+      text = i.value == null ? say("clock.unsynced") : say("clock.off", { value });
+      break;
+    case "ib_port":
+    case "service":
+      text = i.detail;
+      break;
+    default:
+      text = value || i.detail;
+  }
+  return { subject: i.subject, text };
+}
+
+// faultLine is a fault in one line of text, for a title or a list read out.
+export function faultLine(t: Translate, locale: Locale, i: Fault): string {
+  const d = faultDetail(t, locale, i);
+  return [faultName(t, i.code), [d.subject, d.text].filter(Boolean).join(" ")].filter(Boolean).join(": ");
+}

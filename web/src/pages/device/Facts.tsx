@@ -1,7 +1,8 @@
 // Facts drawn from the catalog: each group a section, single values as names and values, table
 // facts as tables with the catalog's columns. A fact that could not be read stays in its place
 // with why, so a gap is never mistaken for "nothing there".
-import { useState, type ReactNode } from "react";
+import { ArrowDown, ArrowUp } from "lucide-react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import type { S } from "../../api/client";
 import { formatTime, useT } from "../../i18n";
 import {
@@ -20,14 +21,17 @@ import {
   type CatalogFact,
   type Row,
 } from "../../lib/facts";
+import { inOrder } from "../../lib/text";
+import { looks, type Extra } from "./looks";
 import { Pairs, Section } from "./parts";
 
 type Facts = S["DeviceFacts"];
 
 // The reading order of facts within a group: what the machine is before what it runs, and the
 // identity of a part (maker, model, serial) before its details. Keys not listed keep the order
-// of their names after the listed ones.
-const prefixes = ["system.", "os.", "chassis.", "baseboard.", "bios.", "cpu.", "memory.", "gpu.", "kernel.", "uptime.", "load.", "time.", "security.", "ssh."];
+// of their names after the listed ones. Of the tables, what is wrong or moving comes before the
+// long lists of what is there.
+const prefixes = ["system.", "os.", "chassis.", "baseboard.", "bios.", "cpu.", "memory.", "gpu.count", "gpu.driver_version", "gpu.state", "gpu.", "uptime.", "load.avg_1m", "load.avg_5m", "load.avg_15m", "kernel.release", "kernel.version", "kernel.arch", "kernel.cmdline", "time.", "security.", "ssh.", "services.failed", "containers.", "processes.", "ports.", "services.", "cron.", "kernel.errors", "config.", "storage.filesystems", "storage.arrays", "storage.disks", "storage.smart", "sensors", "psus", "drives", "nics", "sel"];
 const leaves = ["manufacturer", "vendor", "product", "model", "name", "serial", "version"];
 
 function rank(list: string[], i: number) {
@@ -92,6 +96,7 @@ export function FactSections({
   skip,
   drift,
   splitTables,
+  last = [],
 }: {
   groups: readonly string[];
   data: Facts;
@@ -101,6 +106,8 @@ export function FactSections({
   // splitTables gives each table a section of its own, for a tab of one group (the BMC's
   // sensors and event log are not parts of "BMC", they are what the tab is about).
   splitTables?: boolean;
+  // last are tables taken out of their groups and drawn after all of them, each a section.
+  last?: string[];
 }) {
   const ctx = useT();
   const { t } = ctx;
@@ -117,7 +124,7 @@ export function FactSections({
   const text = (c: CatalogFact, v: unknown) => valueText(v, c.type, c.unit, ctx.locale, t);
   const sections: ReactNode[] = [];
   for (const g of groups) {
-    const entries = catalog.filter((c) => c.group === g && !skip?.has(c.key) && !(g !== "bmc" && paired.has(c.key)) && (values.has(c.key) || missing.has(c.key))).sort(factOrder);
+    const entries = catalog.filter((c) => c.group === g && !skip?.has(c.key) && !last.includes(c.key) && !(g !== "bmc" && paired.has(c.key)) && (values.has(c.key) || missing.has(c.key))).sort(factOrder);
     if (entries.length === 0) continue;
     const singles = entries.filter((c) => c.type !== "table");
     const tables = entries.filter((c) => c.type === "table");
@@ -173,6 +180,8 @@ export function FactSections({
       for (const c of tables) sections.push(<TableSection key={c.key} fact={c} value={values.get(c.key)?.value} missing={missing.get(c.key)?.reason} />);
     }
   }
+  for (const c of catalog.filter((c) => last.includes(c.key) && (values.has(c.key) || missing.has(c.key))))
+    sections.push(<TableSection key={c.key} fact={c} value={values.get(c.key)?.value} missing={missing.get(c.key)?.reason} />);
   return <>{sections}</>;
 }
 
@@ -202,18 +211,64 @@ function TableSection({ fact, value, missing }: { fact: CatalogFact; value: unkn
 
 // How many rows a table shows before "show all": a BMC's event log has 200 entries, and the
 // rest of the page should not be 200 rows away.
-const ROWS = 25;
+const ROWS = 12;
 
-// FactTable is a table fact: the catalog's columns, less any that are empty in every row.
+// ill is how early a row stands for what it says of itself: bad, warning, then all others.
+const ill = (r: Row) => {
+  const said = Object.entries(r).map(([k, v]) => toneOf(k, v));
+  return said.includes("bad") ? 0 : said.includes("warn") ? 1 : 2;
+};
+
+// A column as the table draws it: the catalog's, or one that its look adds.
+type Shown = { key: string; label: string; numeric: boolean; col?: S["CatalogColumn"]; extra?: Extra };
+
+// FactTable is a table fact: the catalog's columns, less any that are empty in every row, with
+// what the table's look adds. A press on a column's name orders the rows by it.
 export function FactTable({ fact, value, missing, first, bare }: { fact: CatalogFact; value: unknown; missing?: string; first?: boolean; bare?: boolean }) {
-  const { t } = useT();
+  const { t, locale } = useT();
+  const look = looks[fact.key] ?? {};
   const [all, setAll] = useState(false);
-  const rows = rowsOf(value);
+  const [sort, setSort] = useState<{ key: string; down: boolean } | null>(look.first ? { key: look.first, down: true } : null);
+  const [open, setOpen] = useState<number | null>(null);
+  const given = rowsOf(value);
   const { columns, rowUnit } = tableColumns(fact);
+  const number = (type: string) => type === "integer" || type === "number";
   // A column nobody filled in (a BMC that gives no thresholds) is left out.
-  const shown = columns.filter((c) => rows.some((r) => r[c.key] !== null && r[c.key] !== undefined && r[c.key] !== ""));
+  // So is one that says in every row what the row is named by already (a slot and its locator).
+  const same = (k: string) => k !== fact.identity && !!fact.identity && given.length > 1 && given.every((r) => r[k] === r[fact.identity!]);
+  const filled = columns.filter((c) => c.key !== look.unfold && !same(c.key) && given.some((r) => r[c.key] !== null && r[c.key] !== undefined && r[c.key] !== ""));
+  const shown: Shown[] = [];
+  for (const c of filled) {
+    if (!look.hide?.includes(c.key)) shown.push({ key: c.key, label: columnLabel(t, c.key), numeric: number(c.type), col: c });
+    for (const x of look.extra ?? []) if (x.after === c.key) shown.push({ key: x.key, label: x.label(t), numeric: !!x.numeric, extra: x });
+  }
+  const rows = useMemo(() => {
+    const at = given.map((r, i) => ({ r, i }));
+    // In the machine's own order, but what is not well on top: a table folded at its twelfth row
+    // must not hide the one disk that failed. The event log stays in the order of its times.
+    if (!sort) return fact.key === "bmc.sel" ? at : at.sort((a, b) => ill(a.r) - ill(b.r) || (look.order?.(a.r, b.r) ?? 0) || a.i - b.i);
+    const x = look.extra?.find((e) => e.key === sort.key)?.sort;
+    const col = columns.find((c) => c.key === sort.key);
+    const by = (a: Row, b: Row) => {
+      if (x) return x(a) - x(b);
+      const [va, vb] = [a[sort.key], b[sort.key]];
+      // What has no value goes last either way.
+      if (va == null || vb == null) return va == null && vb == null ? 0 : (va == null) === sort.down ? -1 : 1;
+      if (typeof va === "number" && typeof vb === "number") return va - vb;
+      return inOrder(col ? cellText(a, col, rowUnit, locale, t) : String(va), col ? cellText(b, col, rowUnit, locale, t) : String(vb));
+    };
+    return at.sort((a, b) => (sort.down ? -1 : 1) * by(a.r, b.r) || a.i - b.i);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, sort, locale]);
   const visible = all ? rows : rows.slice(0, ROWS);
-  const numeric = (type: string) => type === "integer" || type === "number";
+  // The first press orders numbers from the highest and words from A; the next turns it round,
+  // and the third goes back to the order the machine gave.
+  const press = (c: Shown) =>
+    setSort((s) => {
+      const down = c.numeric || !!c.extra;
+      if (s?.key !== c.key) return { key: c.key, down };
+      return s.down === down ? { key: c.key, down: !down } : null;
+    });
   return (
     <div className={first || bare ? "" : "mt-5"}>
       {/* A bare table has its name as the title of its section already. */}
@@ -223,38 +278,77 @@ export function FactTable({ fact, value, missing, first, bare }: { fact: Catalog
             {factLabel(t, fact.key)}
             {fact.source === "bmc" && fact.group !== "bmc" && <BmcTag />}
           </h3>
-          {rows.length > 0 && <span className="text-ink-3">{t("detail.rows", { n: rows.length })}</span>}
+          {given.length > 0 && <span className="text-ink-3">{t("detail.rows", { n: given.length })}</span>}
           {missing && <Missing reason={missing} />}
         </div>
       )}
-      {rows.length === 0 && !missing && <div className="text-ink-3">{t("detail.no_rows")}</div>}
-      {rows.length > 0 && (
+      {given.length === 0 && !missing && <div className="text-ink-3">{t("detail.no_rows")}</div>}
+      {given.length > 0 && (
         <div className="-mx-2.5 overflow-x-auto">
           <table className="table">
             <thead>
               <tr>
-                {shown.map((c) => (
-                  <th key={c.key} className={numeric(c.type) ? "num" : ""}>
-                    {columnLabel(t, c.key)}
-                  </th>
-                ))}
+                {shown.map((c) => {
+                  const on = sort?.key === c.key;
+                  const Arrow = sort?.down ? ArrowDown : ArrowUp;
+                  const canSort = given.length > 1 && (!c.extra || !!c.extra.sort);
+                  return (
+                    <th key={c.key} className={c.numeric ? "num" : ""} aria-sort={on ? (sort.down ? "descending" : "ascending") : undefined}>
+                      {canSort ? (
+                        <button type="button" className={`inline-flex items-center gap-1 hover:text-ink ${on ? "text-ink" : ""}`} onClick={() => press(c)}>
+                          {c.label}
+                          {on && <Arrow size={12} aria-hidden="true" />}
+                        </button>
+                      ) : (
+                        c.label
+                      )}
+                    </th>
+                  );
+                })}
+                {look.unfold && <th />}
               </tr>
             </thead>
             <tbody>
-              {visible.map((r, i) => (
-                <tr key={fact.identity && r[fact.identity] !== undefined ? String(r[fact.identity]) : i}>
-                  {shown.map((c) => (
-                    <Cell key={c.key} row={r} col={c} rowUnit={rowUnit} numeric={numeric(c.type)} />
-                  ))}
-                </tr>
+              {visible.map(({ r, i }) => (
+                <Fragment key={fact.identity && r[fact.identity] !== undefined ? String(r[fact.identity]) : i}>
+                  <tr className={look.none?.(r) ? "text-ink-3" : ""}>
+                    {shown.map((c) =>
+                      look.none?.(r) && c.key === "size_bytes" ? (
+                        <td key={c.key} className="num">
+                          {t("look.none")}
+                        </td>
+                      ) : c.col ? (
+                        <Cell key={c.key} row={r} col={c.col} rowUnit={rowUnit} numeric={c.numeric} />
+                      ) : (
+                        <td key={c.key} className={c.numeric ? "num" : ""}>{c.extra!.cell(r) ?? <span className="text-ink-3">-</span>}</td>
+                      ),
+                    )}
+                    {look.unfold && (
+                      <td className="text-right">
+                        {typeof r[look.unfold] === "string" && r[look.unfold] !== "" && (
+                          <button className="btn btn-quiet btn-sm" aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)}>
+                            {t(open === i ? "detail.history.hide" : "detail.history.show")}
+                          </button>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                  {look.unfold && open === i && (
+                    <tr>
+                      <td colSpan={shown.length + 1} className="!p-0 !whitespace-normal">
+                        <pre className="mono max-h-[360px] overflow-auto bg-panel-2 px-2.5 py-2.5 text-[12px] leading-[18px] text-ink-2">{String(r[look.unfold])}</pre>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {rows.length > ROWS && (
+      {given.length > ROWS && (
         <button className="btn btn-quiet btn-sm mt-1.5 -ml-2" onClick={() => setAll((a) => !a)}>
-          {all ? t("detail.rows.fewer") : t("detail.rows.all", { n: rows.length })}
+          {all ? t("detail.rows.fewer") : t("detail.rows.all", { n: given.length })}
         </button>
       )}
     </div>

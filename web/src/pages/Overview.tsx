@@ -7,8 +7,13 @@ import { Link } from "react-router";
 import { api, call, type S } from "../api/client";
 import { ErrorNote, Level, PageHead, StatusDot } from "../components/Bits";
 import { can } from "../components/Header";
+import { HealthDot } from "../components/Health";
+import { PlaceTrend, usePlaceGraph } from "../components/PlaceTrend";
 import { Sk, SkText, useArrive } from "../components/Skeleton";
 import { formatNumber, useT } from "../i18n";
+import { lastOf } from "../lib/chart";
+import { numberText } from "../lib/facts";
+import { codes, faultName } from "../lib/health";
 import { inOrder } from "../lib/text";
 
 const statuses = ["planned", "staged", "active", "decommissioning", "failed", "offline"] as const;
@@ -88,7 +93,10 @@ export function Overview({ me }: { me: S["Me"] }) {
 
   const attention: [number, string, string][] = (
     [
-      [d.failing, "overview.failing", "/devices?failing=1"],
+      // How many devices have something wrong, by the worst of it. That one did not answer is such
+      // a fault too, so it has no tile of its own.
+      [d.health.critical ?? 0, "overview.critical", "/devices?health=critical&sort=name"],
+      [d.health.warning ?? 0, "overview.warning", "/devices?health=warning&sort=name"],
       [d.drift, "overview.drift", "/drift"],
       [d.keys_changed, "overview.keys", "/access/keys"],
       // Collection sends these devices nothing until an admin confirms how they are reached.
@@ -102,6 +110,7 @@ export function Overview({ me }: { me: S["Me"] }) {
   // before any device was collected there is nothing to agree, and the line says so in grey.
   // A collection that was tried and failed is said by its own tile: "nothing collected yet" beside
   // it was not so.
+  const kindsOfFault = codes.filter((c) => (d.issues[c] ?? 0) > 0);
   const nothingSeen = d.collected === 0 && d.failing === 0;
   const calm = !nothingSeen && attention.every(([, key]) => key === "overview.collect_off");
 
@@ -150,6 +159,15 @@ export function Overview({ me }: { me: S["Me"] }) {
           {/* The pane's head: its name, and on the same row what to do about it. */}
           <div className="pane-head">
             <h2>{t("overview.attention")}</h2>
+            {/* The rest of them, which need nothing. */}
+            {!nothingSeen &&
+              (["ok", "unknown"] as const).map((h) => (
+                <Link key={h} to={`/devices?health=${h}`} className="flex items-center gap-2 text-ink-2 hover:text-ink first-of-type:ml-auto">
+                  <HealthDot state={h} />
+                  {t(`health.${h}`)}
+                  <span className="font-medium text-ink">{number(d.health[h] ?? 0)}</span>
+                </Link>
+              ))}
             {nothingSeen && admin && (
               <Link to="/access" className="btn btn-sm ml-auto">
                 {t("detail.state.access")}
@@ -175,12 +193,12 @@ export function Overview({ me }: { me: S["Me"] }) {
             // tiles, none at the pane's edges; the tile's wash, when lit, meets them.
             <ul className={`grid overflow-hidden border-t border-line-soft ${tiles(attention.length)}`}>
               {attention.map(([n, key, to], i) => (
-                <li key={key} className={`-mt-px -ml-px border-t border-l border-line-soft ${attention.length === 5 && i === 4 ? "sm:max-xl:col-span-2" : ""}`}>
+                <li key={key} className={`-mt-px -ml-px border-t border-l border-line-soft ${attention.length % 2 === 1 && attention.length > 3 && i === attention.length - 1 ? "sm:max-xl:col-span-2" : ""} ${attention.length === 7 && i === 6 ? "xl:col-span-2" : ""}`}>
                   {/* The focus ring is drawn inside the tile: the list clips what is outside it. */}
                   <Link to={to} className="group flex h-full flex-col gap-1 px-5 pt-3.5 pb-4 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
                     <span className="flex items-center gap-2.5">
                       <span className="readout text-[26px] leading-8">{number(n)}</span>
-                      <span className={`dot ${tone(key)}`} />
+                      {key === "overview.critical" || key === "overview.warning" ? <HealthDot state={key.slice(9)} /> : <span className={`dot ${tone(key)}`} />}
                       <ChevronRight size={15} className="ml-auto text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
                     </span>
                     <span className={key === "overview.collect_off" ? "text-ink-3" : "text-ink-2"}>{t(`${key}.tile`)}</span>
@@ -189,9 +207,23 @@ export function Overview({ me }: { me: S["Me"] }) {
               ))}
             </ul>
           )}
+          {/* What is wrong, by kind: each leads to the devices that have it. */}
+          {kindsOfFault.length > 0 && (
+            <ul className="flex flex-wrap gap-x-6 gap-y-1.5 border-t border-line-soft px-5 pt-3 pb-3.5">
+              {kindsOfFault.map((c) => (
+                <li key={c}>
+                  <Link to={`/issues?code=${c}`} className="flex items-baseline gap-2 text-ink-2 hover:text-ink">
+                    {faultName(t, c)}
+                    <span className="font-medium text-ink">{number(d.issues[c] ?? 0)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
 
         {!many && hall}
+        <Power />
 
         {/* Two tiles, each a whole: the devices by status, power and kind, and the rack space
             with the racks nearest full. They share two rows (Tile): the head, and the parts
@@ -337,6 +369,28 @@ export function Overview({ me }: { me: S["Me"] }) {
   );
 }
 
+// Power is what everything draws and the warmest air it is given, over the last day. Not shown
+// before a BMC has told of either.
+function Power() {
+  const { t, locale } = useT();
+  const g = usePlaceGraph({}, 24).data;
+  if (!g || (lastOf(g.watts) === null && lastOf(g.inlet_c) === null)) return null;
+  // The highest of the day, beside the name: what the breakers have to carry.
+  const top = Math.max(...g.watts.map((w) => w ?? 0));
+  return (
+    <section className="panel md:col-span-2 xl:col-span-3">
+      <div className="pane-head">
+        <h2>{t("place.title")}</h2>
+        <span className="text-ink-3">{t("place.day")}</span>
+        {top > 0 && <span className="text-ink-3">{t("place.top", { kw: numberText(locale, top / 1000, 1) })}</span>}
+      </div>
+      <div className="px-5 pb-5">
+        <PlaceTrend place={{}} hours={24} />
+      </div>
+    </section>
+  );
+}
+
 // OverviewSkeleton is the front page while it waits: its title, and the panes in their places,
 // their headings already in words (they are known), blocks for what is counted.
 function OverviewSkeleton() {
@@ -416,7 +470,7 @@ function OverviewSkeleton() {
 // Five tiles stand in one row on a wide screen and two columns below it, the last across both, so
 // no cell is left empty with a hairline broken over it.
 const tiles = (n: number) =>
-  n === 1 ? "sm:grid-cols-[minmax(0,400px)]" : n === 2 ? "sm:grid-cols-2" : n === 3 ? "sm:grid-cols-3" : n === 4 ? "sm:grid-cols-2 xl:grid-cols-4" : n === 5 ? "sm:grid-cols-2 xl:grid-cols-5" : "sm:grid-cols-2 xl:grid-cols-3";
+  n === 1 ? "sm:grid-cols-[minmax(0,400px)]" : n === 2 ? "sm:grid-cols-2" : n === 3 ? "sm:grid-cols-3" : n === 4 ? "sm:grid-cols-2 xl:grid-cols-4" : n === 5 ? "sm:grid-cols-2 xl:grid-cols-5" : n === 6 ? "sm:grid-cols-2 xl:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4";
 
 // tone is the light of a kind of attention: red what failed, amber what waits on someone, blue what
 // has not happened yet, grey what was chosen.

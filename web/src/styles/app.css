@@ -409,6 +409,15 @@
     min-height: 52px;
     padding: 0 20px;
   }
+  /* On a phone its parts may take two lines: the first is then as far from the edge as the words
+     are from the sides. */
+  @media (max-width: 639px) {
+    .pane-head {
+      flex-wrap: wrap;
+      row-gap: 4px;
+      padding-block: 14px;
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -879,6 +888,34 @@
     transform: rotate(45deg);
     background: var(--bad-dot);
     box-shadow: var(--lit) color-mix(in oklab, var(--bad-dot), transparent var(--lit-fade));
+  }
+
+  /* How a device is doing (components/Health.tsx): round when well, a triangle for a warning, a
+     diamond for what is critical, an empty ring while nothing is known. */
+  .hp-ok {
+    background: var(--ok-dot);
+    box-shadow: var(--lit) color-mix(in oklab, var(--ok-dot), transparent var(--lit-fade));
+  }
+  .hp-warning {
+    width: 10px;
+    height: 9px;
+    margin: 0 -1px;
+    border-radius: 0;
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+    background: var(--warn-dot);
+  }
+  .hp-critical {
+    width: 7px;
+    height: 7px;
+    margin: 0.5px;
+    border-radius: 1px;
+    transform: rotate(45deg);
+    background: var(--bad-dot);
+    box-shadow: var(--lit) color-mix(in oklab, var(--bad-dot), transparent var(--lit-fade));
+  }
+  .hp-unknown {
+    background: transparent;
+    border: 1.5px solid var(--off-dot);
   }
 
   /* Tables: dense rows, a hairline between them, the header stuck to the top of the pane. */

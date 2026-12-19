@@ -1,0 +1,152 @@
+// How some tables of facts are drawn beyond their columns: a filesystem's share as a bar, a
+// sensor's value between its limits, a port that only the machine itself can reach. The catalog
+// draws every table; the ones named here read faster with a hand.
+import type { ReactNode } from "react";
+import { HealthDot } from "../../components/Health";
+import { useT } from "../../i18n";
+import type { Row, Translate } from "../../lib/facts";
+import { bits, bytes } from "../../lib/format";
+import { useDevice } from "./parts";
+
+// Extra is a column that the catalog does not have: after which one it stands, and its cell.
+// sort is the number it is ordered by, numeric sets it at the right as the numbers are.
+export type Extra = { key: string; after: string; numeric?: boolean; label: (t: Translate) => string; cell: (r: Row) => ReactNode; sort?: (r: Row) => number };
+export type Look = {
+  // hide leaves out columns that an extra one tells better, or that repeat others.
+  hide?: string[];
+  extra?: Extra[];
+  // first is the column the table is ordered by to begin with, the highest on top.
+  first?: string;
+  // order is a fixed order before any column is picked.
+  order?: (a: Row, b: Row) => number;
+  // none is a row that stands for nothing there: a memory slot with no module in it.
+  none?: (r: Row) => boolean;
+  // unfold is the column too long for a row: shown under it when the row is opened.
+  unfold?: string;
+};
+
+const num = (v: unknown) => (typeof v === "number" ? v : null);
+
+// Share is part of a whole as a bar with its number. The bar is in the measure's own colour, and
+// in a warning's only where the reading has opened a fault: a GPU at 95 % is doing its work.
+function Share({ pct, code, subject }: { pct: number; code?: string; subject?: string }) {
+  const { device: d } = useDevice();
+  const fault = code && d.issues.find((i) => i.code === code && i.subject === subject);
+  const paint = fault ? (fault.level === "critical" ? "bg-[var(--bad-dot)]" : "bg-[var(--warn-dot)]") : "bg-[var(--data)]";
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span data-drawing className="track block h-1.5 w-20">
+        <span className={`block h-full ${paint}`} style={{ width: `${Math.min(100, pct)}%` }} />
+      </span>
+      <span className="w-9 text-right tabular-nums">{Math.round(pct)}%</span>
+      {fault ? <HealthDot state={fault.level} /> : null}
+    </span>
+  );
+}
+
+// Gauge is a reading between the limits its sensor has: the marks are the warnings and the
+// critical limits, the dot the reading. A sensor without limits has none.
+export function gaugeRange(r: Row): { lo: number; hi: number; marks: { at: number; critical: boolean }[]; past: "" | "warning" | "critical" } | null {
+  const v = num(r.value);
+  const lc = num(r.lower_critical);
+  const lw = num(r.lower_warning);
+  const uw = num(r.upper_warning);
+  const uc = num(r.upper_critical);
+  const marks = [...(lc !== null ? [{ at: lc, critical: true }] : []), ...(lw !== null ? [{ at: lw, critical: false }] : []), ...(uw !== null ? [{ at: uw, critical: false }] : []), ...(uc !== null ? [{ at: uc, critical: true }] : [])];
+  if (v === null || marks.length === 0) return null;
+  const all = [v, ...marks.map((m) => m.at)];
+  // With only an upper limit the scale starts at zero, as a temperature's or a fan's does.
+  let lo = lc ?? lw ?? Math.min(0, v);
+  let hi = uc ?? uw ?? Math.max(...all);
+  const room = (hi - lo) * 0.1 || 1;
+  if (lc !== null || lw !== null) lo -= room;
+  hi += room;
+  const past = (lc !== null && v <= lc) || (uc !== null && v >= uc) ? "critical" : (lw !== null && v <= lw) || (uw !== null && v >= uw) ? "warning" : "";
+  return { lo: Math.min(lo, v), hi: Math.max(hi, v), marks, past };
+}
+
+function Gauge({ row }: { row: Row }) {
+  const g = gaugeRange(row);
+  if (!g) return <span className="text-ink-3">-</span>;
+  const x = (v: number) => 4 + ((v - g.lo) / (g.hi - g.lo)) * 112;
+  const colour = g.past === "critical" ? "var(--bad-dot)" : g.past === "warning" ? "var(--warn-dot)" : "var(--data)";
+  return (
+    <svg data-drawing width={120} height={16} className="block" aria-hidden="true">
+      <line x1={4} x2={116} y1={8} y2={8} stroke="var(--line-2)" strokeWidth={2} />
+      {g.marks.map((m, i) => (
+        <line key={i} x1={Math.round(x(m.at)) + 0.5} x2={Math.round(x(m.at)) + 0.5} y1={3} y2={13} stroke={m.critical ? "var(--bad-dot)" : "var(--warn-dot)"} strokeWidth={1.5} />
+      ))}
+      <circle cx={x(num(row.value)!)} cy={8} r={4} fill={colour} stroke="var(--panel)" strokeWidth={1.5} />
+    </svg>
+  );
+}
+
+// An address only the machine itself can reach.
+export const onlyHere = (address: unknown) => typeof address === "string" && (/^\[?(127\.|::1|localhost)/.test(address) || address.startsWith("::ffff:127."));
+
+function Reach({ row }: { row: Row }) {
+  const { t } = useT();
+  return onlyHere(row.address) ? <span className="text-ink-3">{t("look.reach.here")}</span> : <span>{t("look.reach.net")}</span>;
+}
+
+// Speed is traffic in bits, as a port's speed is told.
+const Speed = ({ v }: { v: unknown }) => <span className="tabular-nums">{num(v) === null ? "-" : bits(num(v)!)}</span>;
+
+const of = (used: unknown, size: unknown) => (num(used) !== null && num(size) ? (num(used)! / num(size)!) * 100 : null);
+
+export const looks: Record<string, Look> = {
+  "storage.filesystems": {
+    extra: [
+      {
+        key: "share", after: "mount", label: (t) => t("look.share"),
+        cell: (r) => {
+          const p = of(r.used_bytes, r.size_bytes);
+          return p === null ? null : <Share pct={p} code="filesystem" subject={String(r.mount)} />;
+        },
+        sort: (r) => of(r.used_bytes, r.size_bytes) ?? -1,
+      },
+    ],
+  },
+  "gpu.state": {
+    hide: ["memory_used_bytes", "memory_total_bytes", "uuid"],
+    extra: [
+      { key: "busy", after: "busy_percent", label: (t) => t("factcol.busy_percent"), cell: (r) => (num(r.busy_percent) === null ? null : <Share pct={num(r.busy_percent)!} />), sort: (r) => num(r.busy_percent) ?? -1 },
+      {
+        key: "memory", after: "busy_percent", label: (t) => t("factgroup.memory"),
+        cell: (r) => {
+          const p = of(r.memory_used_bytes, r.memory_total_bytes);
+          return p === null ? null : (
+            <span className="inline-flex items-center gap-2">
+              <Share pct={p} />
+              <span className="text-ink-3">{bytes(num(r.memory_used_bytes)!)}</span>
+            </span>
+          );
+        },
+        sort: (r) => num(r.memory_used_bytes) ?? -1,
+      },
+    ],
+  },
+  "storage.io": { first: "busy_percent" },
+  "net.traffic": {
+    hide: ["rx_bytes_per_sec", "tx_bytes_per_sec"],
+    extra: [
+      { key: "rx", after: "name", numeric: true, label: (t) => t("now.in"), cell: (r) => <Speed v={r.rx_bytes_per_sec} />, sort: (r) => num(r.rx_bytes_per_sec) ?? -1 },
+      { key: "tx", after: "name", numeric: true, label: (t) => t("now.out"), cell: (r) => <Speed v={r.tx_bytes_per_sec} />, sort: (r) => num(r.tx_bytes_per_sec) ?? -1 },
+    ],
+  },
+  "memory.dimms": { none: (r) => !num(r.size_bytes) },
+  "bmc.sensors": { extra: [{ key: "range", after: "value", label: (t) => t("look.range"), cell: (r) => <Gauge row={r} /> }] },
+  "processes.top": { first: "cpu_percent" },
+  "ports.listening": {
+    hide: ["endpoint"],
+    // What the network can reach first, then by number.
+    order: (a, b) => Number(onlyHere(a.address)) - Number(onlyHere(b.address)) || Number(a.port) - Number(b.port),
+    extra: [{ key: "reach", after: "port", label: (t) => t("look.reach"), cell: (r) => <Reach row={r} />, sort: (r) => Number(!onlyHere(r.address)) }],
+  },
+  "kernel.errors": { hide: ["entry"] },
+  "cron.entries": { hide: ["entry"] },
+  "net.routes": { hide: ["route"] },
+  "config.files": { unfold: "content" },
+};
+// The bar stands for the number: the plain column would say it twice.
+looks["gpu.state"]!.hide!.push("busy_percent");

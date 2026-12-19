@@ -20,6 +20,7 @@ const main: Item[] = [
   { to: "/", key: "nav.overview" },
   { to: "/plan", key: "nav.plan" },
   { to: "/devices", key: "nav.devices" },
+  { to: "/issues", key: "nav.issues" },
   { to: "/cables", key: "nav.cables" },
   { to: "/ip", key: "nav.ip" },
   { to: "/drift", key: "nav.drift" },
