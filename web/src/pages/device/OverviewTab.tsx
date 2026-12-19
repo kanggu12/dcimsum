@@ -77,12 +77,12 @@ export function OverviewTab() {
       seen: addressSeen,
       drift: find("address", "host_ip"),
     },
-    {
+    ...(hasWay(d, "snmp") && !d.bmc_address ? [] : [{
       key: "bmc",
       label: t("device.bmc_address"),
       rec: d.bmc_protocol === "none" ? <span className="text-ink-3">{t("device.bmc_protocol.none")}</span> : d.bmc_address && <span className="mono">{d.bmc_address}</span>,
       seen: typeof bmcIP === "string" && bmcIP ? <span className="mono">{bmcIP}</span> : null,
-    },
+    }]),
     // Only one that is not the host address: most switches and PDUs have the one.
     ...(d.snmp_enabled && d.snmp_address
       ? [{ key: "snmp", label: t("device.snmp_address"), rec: <span className="mono">{d.snmp_address}</span>, seen: ["ok", "partial"].includes(o.last_snmp) ? <span className="mono">{d.snmp_address}</span> : null }]
@@ -96,13 +96,15 @@ export function OverviewTab() {
   for (const r of rowsOf(fact("gpu.devices"))) cards.set(String(r.name ?? ""), (cards.get(String(r.name ?? "")) ?? 0) + 1);
   const gpus = [...cards].filter(([name]) => name).map(([name, n]) => `${n} x ${name}`);
 
-  const seenOnly: [string, ReactNode][] = [
+  const all: [string, ReactNode][] = [
     [t("device.os"), o.os],
     [t("device.cpu"), o.cpu],
     [t("device.memory"), o.memory_bytes ? bytes(o.memory_bytes) : ""],
     ...(gpus.length ? [[t("factgroup.gpu"), gpus.join(", ")] as [string, ReactNode]] : []),
     [t("fact.uptime.seconds"), typeof up === "number" ? <span title={formatTime(ctx, new Date(Date.now() - up * 1000).toISOString(), "long")}>{duration(ctx.locale, up)}</span> : ""],
   ];
+  // A PDU has no processor or operating system to miss: dashes there would only ask why.
+  const seenOnly = d.kind === "pdu" ? all.filter(([, v]) => v) : all;
 
   return (
     <>
@@ -315,7 +317,7 @@ function Collection() {
               <dt className="text-ink-3">{t("detail.credentials")}</dt>
               <dd className="grid grid-cols-[44px_minmax(0,1fr)] gap-y-0.5">
                 {shown
-                  .filter((w) => w !== "bmc" || d.bmc_protocol !== "none")
+                  .filter((w) => w !== "bmc" || (d.bmc_protocol !== "none" && (hasWay(d, "bmc") || !hasWay(d, "snmp"))))
                   .map((w) => (
                     <Fragment key={w}>
                       <span className="text-ink-2">{w.toUpperCase()}</span>

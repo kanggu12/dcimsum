@@ -167,7 +167,7 @@ export function CableForm({ cable, from, sees, onClose }: { cable?: S["Cable"]; 
       {sees && (
         <div className="mb-5 flex items-center gap-3 border border-line bg-panel-2 px-3 py-2">
           <span className="min-w-0 flex-1 text-ink-2">
-            {t("cables.sees")} <span className="mono break-words text-ink">{sees.text}</span>
+            {t(sees.mac ? "cables.sees.mac" : "cables.sees")} <span className="mono break-words text-ink">{sees.text}</span>
             {/* A neighbor that is no device on record has nothing to fill in. */}
             {!told && <span className="block text-ink-3">{t("cables.sees.unknown")}</span>}
           </span>

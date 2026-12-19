@@ -178,7 +178,7 @@ func (w *World) pduState(m machine, at time.Time, f map[string]any) {
 	f["snmp.sensors"] = []any{
 		sensor("Phase 1 current", "current", amps, "amps", nil, nil, 25.6, 32.0),
 		sensor("Rack temperature", "temperature", round(m.inlet(at)+7, 1), "celsius", nil, nil, 45.0, 50.0),
-		sensor("Rack humidity", "humidity", math.Round(41+8*wander(m.seed, ofInlet+50, at, 3*time.Hour)), "percent", 10.0, 20.0, 80.0, 90.0),
+		sensor("Rack humidity", "other", math.Round(41+8*wander(m.seed, ofInlet+50, at, 3*time.Hour)), "percent", 10.0, 20.0, 80.0, 90.0),
 	}
 }
 

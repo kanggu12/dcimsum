@@ -234,14 +234,15 @@ export function FactTable({ fact, value, missing, first, bare }: { fact: Catalog
   const [open, setOpen] = useState<number | null>(null);
   const given = rowsOf(value);
   const { columns, rowUnit } = tableColumns(fact);
-  const number = (type: string) => type === "integer" || type === "number";
+  // A VLAN's number is its name: it stands at the left, as names do.
+  const number = (type: string, key = "") => (type === "integer" || type === "number") && key !== "vlan";
   // A column nobody filled in (a BMC that gives no thresholds) is left out.
   // So is one that says in every row what the row is named by already (a slot and its locator).
   const same = (k: string) => k !== fact.identity && !!fact.identity && given.length > 1 && given.every((r) => r[k] === r[fact.identity!]);
   const filled = columns.filter((c) => c.key !== look.unfold && !same(c.key) && given.some((r) => r[c.key] !== null && r[c.key] !== undefined && r[c.key] !== ""));
   const shown: Shown[] = [];
   for (const c of filled) {
-    if (!look.hide?.includes(c.key)) shown.push({ key: c.key, label: columnLabel(t, c.key), numeric: number(c.type), col: c });
+    if (!look.hide?.includes(c.key)) shown.push({ key: c.key, label: columnLabel(t, c.key), numeric: number(c.type, c.key), col: c });
     for (const x of look.extra ?? []) if (x.after === c.key) shown.push({ key: x.key, label: x.label(t), numeric: !!x.numeric, extra: x });
   }
   const rows = useMemo(() => {

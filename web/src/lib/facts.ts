@@ -23,8 +23,8 @@ export function useCatalog() {
 }
 
 // The groups each tab of a device shows, in the order they are read: what the machine is, then
-// its parts from the processor out. What runs on it, network and BMC have tabs of their own.
-export const hardwareGroups = ["system", "cpu", "memory", "storage", "gpu", "infiniband"] as const;
+// what a PDU gives, then its parts from the processor out. What runs on it, network and BMC have tabs of their own.
+export const hardwareGroups = ["system", "power", "cpu", "memory", "storage", "gpu", "infiniband"] as const;
 
 // Words that are written in capitals or a set way, for keys that have no words of their own.
 const spelled: Record<string, string> = {
@@ -145,6 +145,12 @@ export function withUnit(locale: Locale, n: number, unit: string | undefined): s
       return `${numberText(locale, n)} A`;
     case "percent":
       return `${numberText(locale, n, 1)}%`;
+    case "hertz":
+      return `${numberText(locale, n)} Hz`;
+    case "cfm":
+      return `${numberText(locale, n, 0)} CFM`;
+    case "dbm":
+      return `${numberText(locale, n)} dBm`;
     default:
       return numberText(locale, n);
   }
@@ -200,7 +206,7 @@ export const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.t
 // word puts the words collection uses in values (ok, warning, up, fan, ssd) into the page's
 // language; any other text is shown as collection read it.
 function word(v: string, t: Translate): string {
-  if (!/^[a-z]+$/.test(v)) return v;
+  if (!/^[a-z_]+$/.test(v)) return v;
   const k = `factval.${v}`;
   const w = t(k);
   return w === k ? v : w;
@@ -260,7 +266,7 @@ export function tableColumns(f: CatalogFact): { columns: CatalogColumn[]; rowUni
 }
 
 // Numbers that name a thing: "port 6,818" is no port.
-const namesInNumbers = new Set(["pid", "port", "index", "lid", "sm_lid", "id", "metric", "uid"]);
+const namesInNumbers = new Set(["pid", "port", "index", "lid", "sm_lid", "id", "metric", "uid", "vlan", "class"]);
 
 // cellText writes one cell of a table fact.
 export function cellText(row: Row, col: CatalogColumn, rowUnit: boolean, locale: Locale, t: Translate): string {
@@ -287,6 +293,9 @@ function unitWord(u: unknown): string | undefined {
     watts: "watts",
     "%": "percent",
     percent: "percent",
+    hertz: "hertz",
+    cfm: "cfm",
+    dbm: "dbm",
   };
   return map[k];
 }

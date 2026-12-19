@@ -1,7 +1,7 @@
-// The network tab: each port with the cable on record beside what LLDP sees there, from this
+// The network tab: each port with the cable on record beside what is seen there, from this
 // device and from the ones plugged into it, so that a switch nobody collects from has its ports
-// too; then the interfaces collection read, by the catalog. A cable is recorded and put right
-// from its port.
+// too; then how a switch says its ports are doing, or the interfaces collection read, by the
+// catalog. A cable is recorded and put right from its port.
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
@@ -14,7 +14,9 @@ import { SkeletonSections, useArrive } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { useCatalog } from "../../lib/facts";
 import { cableStart, type CableStart } from "../../lib/ports";
+import { systemWay } from "../../lib/ways";
 import { FactSections } from "./Facts";
+import { Learned, ofSwitch, SwitchPorts, tellsPorts } from "./SwitchPorts";
 import { CollectState, Section, StaleNote, useDevice, useFacts, useRuns } from "./parts";
 
 // LLDP neighbors are shown in the table of ports, against the cables; the same list again as a
@@ -42,13 +44,18 @@ export function NetworkTab() {
   const list = ports.data.items;
   // A cable between two ports of this device is at two of them and still one.
   const cables = new Set(list.flatMap((p) => (p.cable ? [p.cable.id] : []))).size;
+  // How a switch says its ports are doing is one table here, not the catalog's six.
+  const told = tellsPorts(facts.data);
+  const skip = told ? new Set([...shownWithPorts, ...ofSwitch]) : shownWithPorts;
+  // What stands in the column of what is seen: a MAC address table sees as well.
+  const byMAC = list.some((p) => p.seen.some((n) => n.by === "mac"));
   const address = facts.data.drift.find((x) => x.kind === "address");
-  const keys = new Set(catalog.data.filter((c) => c.group === "network" && !shownWithPorts.has(c.key)).map((c) => c.key));
+  const keys = new Set(catalog.data.filter((c) => c.group === "network" && !skip.has(c.key)).map((c) => c.key));
   const anyFacts = facts.data.facts.some((f) => keys.has(f.key)) || facts.data.missing.some((m) => keys.has(m.key));
 
   return (
     <div className={`panel ${arrive}`}>
-      <StaleNote source="ssh" runs={runs.data?.items} />
+      <StaleNote source={systemWay(d)} runs={runs.data?.items} />
       {address && (
         <div className="flex items-start gap-2.5 border-b border-line bg-[color-mix(in_oklab,var(--warn-dot),transparent_91%)] px-4 py-2.5 sm:px-5">
           <span className="dot dot-warn mt-1.5" />
@@ -89,7 +96,7 @@ export function NetworkTab() {
                 <tr>
                   <th>{t("detail.net.port")}</th>
                   <th>{t("detail.net.cable")}</th>
-                  <th>{t("detail.net.lldp")}</th>
+                  <th>{t(byMAC ? "detail.net.seen" : "detail.net.lldp")}</th>
                   <th className="hidden sm:table-cell" />
                   {operator && <th className="hidden w-[1%] sm:table-cell" />}
                 </tr>
@@ -103,11 +110,12 @@ export function NetworkTab() {
           </div>
         )}
       </Section>
-      {anyFacts ? (
-        <FactSections groups={["network"]} data={facts.data} catalog={catalog.data} skip={shownWithPorts} splitTables />
-      ) : (
+      {told && <SwitchPorts facts={facts.data} />}
+      {told && <Learned />}
+      {anyFacts && <FactSections groups={["network"]} data={facts.data} catalog={catalog.data} skip={skip} splitTables />}
+      {!anyFacts && !told && (
         <Section title={t("fact.net.interfaces")}>
-          <CollectState source="ssh" runs={runs.data?.items} compact />
+          <CollectState source={systemWay(d)} runs={runs.data?.items} compact />
         </Section>
       )}
       {form && <CableForm {...form} onClose={() => setForm(null)} />}
@@ -123,6 +131,9 @@ function PortRow({ p, onCable }: { p: S["DevicePort"]; onCable?: () => void }) {
     <span className="tag tag-warn">{t("detail.differs")}</span>
   ) : p.state === "unrecorded" ? (
     <span className="tag tag-warn">{t("detail.net.unrecorded")}</span>
+  ) : p.state === "learned" ? (
+    // A MAC address table says only that the device is somewhere behind the port: no warning.
+    <span className="tag">{t("detail.net.unrecorded")}</span>
   ) : p.state === "matches" ? (
     <span className="inline-flex items-center gap-1.5 text-ink-2">
       <span className="dot dot-ok" />
@@ -181,12 +192,12 @@ function PortRow({ p, onCable }: { p: S["DevicePort"]; onCable?: () => void }) {
   );
 }
 
-// Seen is one neighbor LLDP sees at the port: the device it is, linked when it is on record, with
+// Seen is one neighbor seen at the port: the device it is, linked when it is on record, with
 // its port, and where that comes from when it is not this device's own last collection.
 function Seen({ n, differs }: { n: S["SeenPeer"]; differs: boolean }) {
   const { t } = useT();
   const name = n.device_name || n.system_name;
-  const notes = [n.mgmt_address, n.by === "peer" && t("detail.net.by_peer"), n.stale && t("detail.net.stale")].filter(Boolean) as string[];
+  const notes = [n.mgmt_address, n.by === "peer" && t("detail.net.by_peer"), n.by === "mac" && t("detail.net.by_mac"), n.stale && t("detail.net.stale")].filter(Boolean) as string[];
   return (
     <span className={`flex flex-col ${n.stale ? "opacity-70" : ""}`}>
       <span className="flex items-center gap-x-1.5 max-sm:flex-wrap">

@@ -1,6 +1,6 @@
-// From what LLDP sees to the cables on record: the form for the cable at one port, and the sheet
-// that records many links at once. Opened from the list of cables, the differences and a device's
-// ports.
+// From what LLDP and the MAC tables of switches see to the cables on record: the form for the cable
+// at one port, and the sheet that records many links at once. Opened from the list of cables, the
+// differences and a device's ports.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Cable, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -79,9 +79,11 @@ function LinksSheet({ device, onClose }: { device?: number; onClose: () => void 
   const qc = useQueryClient();
   const [kind, setKind] = useState<CableKind>("copper");
   const [text, setText] = useState("");
-  // Every link starts ticked; what is unticked is remembered, so one that LLDP sees meanwhile
-  // comes ticked as the others did.
-  const [off, setOff] = useState<Set<string>>(new Set());
+  // A link LLDP sees starts ticked. One that only a MAC address tells of does not: the device is
+  // somewhere behind that port, and not always at the end of its cable. What was changed by hand
+  // is remembered, so one seen meanwhile comes as the others did.
+  const [turned, setTurned] = useState<Set<string>>(new Set());
+  const ticked = (l: S["CableLink"]) => (l.by !== "mac") !== turned.has(keyOf(l));
   const list = useQuery({
     queryKey: ["links", "all", device ?? 0],
     queryFn: () => call(api.GET("/cables/links", { params: { query: { device_id: device, limit: MOST } } })),
@@ -98,13 +100,13 @@ function LinksSheet({ device, onClose }: { device?: number; onClose: () => void 
     [list.data, text],
   );
   // What is recorded is what is in sight and ticked: after a search, only of what it found.
-  const picked = shown.filter((l) => !off.has(keyOf(l)));
+  const picked = shown.filter(ticked);
   const all = shown.length > 0 && picked.length === shown.length;
   const tick = (links: S["CableLink"][], on: boolean) =>
-    setOff((cur) => {
+    setTurned((cur) => {
       const n = new Set(cur);
       for (const l of links) {
-        if (on) n.delete(keyOf(l));
+        if (on === (l.by !== "mac")) n.delete(keyOf(l));
         else n.add(keyOf(l));
       }
       return n;
@@ -169,7 +171,7 @@ function LinksSheet({ device, onClose }: { device?: number; onClose: () => void 
             <tbody>
               {shown.map((l) => {
                 const k = keyOf(l);
-                const on = !off.has(k);
+                const on = ticked(l);
                 return (
                   <tr key={k} onClick={() => tick([l], !on)} className="cursor-default">
                     <td className="!pr-0">
@@ -180,9 +182,11 @@ function LinksSheet({ device, onClose }: { device?: number; onClose: () => void 
                     </td>
                     <td>
                       <End end={l.b} />
+                      {l.by === "mac" && <span className="block text-xs text-ink-3 sm:hidden">{t("links.by_mac")}</span>}
                     </td>
-                    {/* Only what sets a link apart: one that gives a cable on record its other end. */}
-                    <td className="hidden text-right text-ink-3 sm:table-cell">{l.cable_id ? t("links.completes") : ""}</td>
+                    {/* Only what sets a link apart: one that gives a cable on record its other end,
+                        and one that LLDP does not see. */}
+                    <td className="hidden text-right text-ink-3 sm:table-cell">{[l.by === "mac" && t("links.by_mac"), l.cable_id && t("links.completes")].filter(Boolean).join(", ")}</td>
                   </tr>
                 );
               })}

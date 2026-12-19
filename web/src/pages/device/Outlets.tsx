@@ -1,13 +1,16 @@
-// What a PDU carries: its rating, what the devices in its outlets draw of it now and would draw
-// if it had to feed them alone, and each outlet with the device in it. The outlets are drawn as
+// What a PDU carries: its rating, what it measures itself when it is read over SNMP, what the
+// devices in its outlets draw of it and would draw if it had to feed them alone, and each outlet
+// with the device in it. The outlets are drawn as
 // a strip, free ones too, since the question before plugging in is which one is free.
 import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote, Level } from "../../components/Bits";
 import { SkText } from "../../components/Skeleton";
 import { useT } from "../../i18n";
-import { useDevice } from "./parts";
+import { withUnit } from "../../lib/facts";
+import { Since, useDevice } from "./parts";
 
 export function Outlets() {
   const { t } = useT();
@@ -36,12 +39,12 @@ export function Outlets() {
 }
 
 function Load({ load }: { load: S["PDULoad"] }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const { device: d } = useDevice();
   const kw = (w: number) => `${(w / 1000).toFixed(2)} kW`;
   const unread = load.outlets.length - load.read;
   // A load with the bar of its share of the rating, where the rating is known.
-  const line = (label: string, w: number, title?: string) => {
+  const line = (label: string, w: number, title?: string, beside?: ReactNode) => {
     const pct = load.rated_w ? Math.round((100 * w) / load.rated_w) : null;
     return (
       <>
@@ -58,6 +61,7 @@ function Load({ load }: { load: S["PDULoad"] }) {
               <span className={pct > 100 ? "text-bad" : pct > 80 ? "text-warn" : "text-ink-2"}>{pct} %</span>
             </>
           )}
+          {beside}
         </dd>
       </>
     );
@@ -76,7 +80,19 @@ function Load({ load }: { load: S["PDULoad"] }) {
             <span className="text-ink-3">{t("pdu.rated.none")}</span>
           )}
         </dd>
-        {load.read > 0 && line(t("pdu.load"), load.load_w)}
+        {/* What the PDU measures is what it carries now; the sum of its devices is then one to hold
+            against it, as a device nobody put on record shows in the difference. */}
+        {load.measured_w != null &&
+          line(
+            t("pdu.load"),
+            load.measured_w,
+            undefined,
+            <span className="text-ink-3">
+              {load.measured_a != null && <span className="mr-2 tabular-nums">{withUnit(locale, load.measured_a, "amps")}</span>}
+              <Since at={load.measured_at} />
+            </span>,
+          )}
+        {load.read > 0 && line(t(load.measured_w != null ? "pdu.devices" : "pdu.load"), load.load_w)}
         {load.read > 0 && line(t("pdu.alone"), load.alone_w, t("pdu.alone.hint"))}
         {load.count != null && (
           <>
@@ -134,8 +150,10 @@ export function outletNumber(port: string): number {
 
 function Plugged({ load }: { load: S["PDULoad"] }) {
   const { t } = useT();
+  // Many PDUs measure only the whole: a column of dashes would say nothing.
+  const each = load.outlets.some((o) => o.measured_w != null);
   return (
-    <div className="max-h-[420px] overflow-auto border-t border-line">
+    <div className="max-h-[450px] overflow-auto border-t border-line">
       {/* Its ends stand where the rest of the panel does. */}
       <table className="table [&_tr>:first-child]:pl-4! [&_tr>:last-child]:pr-4! sm:[&_tr>:first-child]:pl-5! sm:[&_tr>:last-child]:pr-5!">
         <thead>
@@ -144,13 +162,17 @@ function Plugged({ load }: { load: S["PDULoad"] }) {
             <th>{t("pdu.device")}</th>
             <th className="hidden sm:table-cell">{t("pdu.inlet")}</th>
             <th className="num hidden md:table-cell">{t("pdu.cords")}</th>
+            {each && <th className="num">{t("pdu.measures")}</th>}
             <th className="num">{t("pdu.draws")}</th>
           </tr>
         </thead>
         <tbody>
           {load.outlets.map((o) => (
             <tr key={o.cable_id}>
-              <td className="mono">{o.port}</td>
+              <td>
+                <span className="mono">{o.port}</span>
+                {o.state === "off" && <span className="ml-2 text-ink-3">{t("factval.off")}</span>}
+              </td>
               <td>
                 <Link to={`/devices/${o.device_id}`} className="hover:underline">
                   {o.device_name}
@@ -158,6 +180,7 @@ function Plugged({ load }: { load: S["PDULoad"] }) {
               </td>
               <td className="mono hidden sm:table-cell">{o.device_port}</td>
               <td className="num hidden md:table-cell">{o.cords}</td>
+              {each && <td className="num">{o.measured_w != null ? `${Math.round(o.measured_w)} W` : <span className="text-ink-3">-</span>}</td>}
               <td className="num">{o.power_w != null ? `${Math.round(o.power_w)} W` : <span className="text-ink-3">-</span>}</td>
             </tr>
           ))}

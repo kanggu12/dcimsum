@@ -28,6 +28,10 @@ reads from the devices themselves what each one is.
   disks, network interfaces and LLDP neighbors, also without root.
 - Collection from BMCs over Redfish, with the certificate pinned, or IPMI: power state, sensors, the event log and
   the inventory.
+- Collection from switches and PDUs over SNMP, version 2c or 3: ports with their state, speed, traffic and errors,
+  VLANs, LLDP neighbors, PoE, parts and sensors, and the load of a PDU and of its outlets, from the standard tables and
+  those of APC and Raritan. Devices that do not speak LLDP are found by the MAC addresses the switches have learned,
+  and may be recorded as cables from there.
 - Orders to BMCs over Redfish or IPMI, for one device or many: on, shut down, restart, force off, force restart, the
   next boot device, the identify light and a restart of the BMC itself. Each says what the BMC showed afterwards,
   several machines start apart, a second order to a device under way is refused, and an order cut off by a restart of

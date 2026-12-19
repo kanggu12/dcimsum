@@ -151,5 +151,7 @@ export const looks: Record<string, Look> = {
   "net.routes": { hide: ["route"] },
   "config.files": { unfold: "content" },
 };
+// A switch or a PDU gives its sensors with the same columns.
+looks["snmp.sensors"] = looks["bmc.sensors"]!;
 // The bar stands for the number: the plain column would say it twice.
 looks["gpu.state"]!.hide!.push("busy_percent");
