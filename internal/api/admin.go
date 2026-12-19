@@ -28,3 +28,12 @@ func millisOf(t time.Time) model.Millis {
 	}
 	return model.Millis(t.UnixMilli())
 }
+
+// millisOrNil is t for an answer, null when it is not set.
+func millisOrNil(t time.Time) *model.Millis {
+	if t.IsZero() {
+		return nil
+	}
+	m := millisOf(t)
+	return &m
+}

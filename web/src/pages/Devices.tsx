@@ -2,7 +2,7 @@
 // sent as a link), sorting by column, paging, and actions on a selection. A row opens a quick
 // look on the right; the name opens the device's page.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Plus, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, Plus, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
@@ -10,6 +10,7 @@ import { useManyRooms } from "../api/queries";
 import { Empty, ErrorNote, PageHead, Pager, PowerMark, Status, useProblemText } from "../components/Bits";
 import { DeviceForm } from "../components/DeviceForm";
 import { DeviceTabs } from "../components/DeviceTabs";
+import { DevicesFile } from "../components/DevicesFile";
 import { Combo, Field, useDebounced } from "../components/Fields";
 import { QuickLook } from "../components/QuickLook";
 import { can } from "../components/Header";
@@ -25,6 +26,7 @@ import { pastEnd } from "../lib/route";
 import { useNavigateHere } from "../components/Leave";
 import { useErrorText } from "./device/parts";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
+import { ListBox } from "../components/ListBox";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 const kinds = ["server", "switch", "storage", "pdu", "patch_panel", "other"] as const;
@@ -49,6 +51,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   const [adding, setAdding] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [filtering, setFiltering] = useState(false);
+  const [taking, setTaking] = useState(false);
   const watch = useWatchJob();
 
   // The filters live in the address bar.
@@ -198,8 +201,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     () => [{ value: 0, label: t("devices.any_room") }, ...(rooms.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))],
     [rooms.data, t],
   );
-  // The four "any …" filters share one width (150 px and an even share of what is left: they
-  // were 130 to 160 and looked ragged); what to show takes more, for its longer choices.
+  // The filters of one choice share one width; what to show takes more, for its longer choices.
   // The filters, each a combo: in a row on a wide window, in a sheet of labelled fields on a
   // phone. The room's only when there is more than one room to choose. A combo is made for the
   // id its label names in the sheet: made once without one, the sheet's labels named nothing.
@@ -207,7 +209,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     {
       key: "health",
       label: t("health"),
-      width: "sm:flex-[1_1_150px]",
+      width: "xl:flex-[1_1_118px]",
       // How a device is doing, or one kind of fault: one choice of both, as a fault says the first.
       combo: (id) => (
         <Combo
@@ -225,7 +227,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     {
       key: "status",
       label: t("device.status"),
-      width: "sm:flex-[1_1_150px]",
+      width: "xl:flex-[1_1_118px]",
       combo: (id) => (
         <Combo
           id={id}
@@ -238,16 +240,16 @@ export function Devices({ me }: { me: S["Me"] }) {
     {
       key: "kind",
       label: t("device.kind"),
-      width: "sm:flex-[1_1_150px]",
+      width: "xl:flex-[1_1_118px]",
       combo: (id) => <Combo id={id} value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as Kind | "", label: t("devices.any_kind") }, ...kinds.map((k) => ({ value: k as Kind | "", label: t(`kind.${k}`) }))]} />,
     },
     ...(roomOptions.length > 2
-      ? [{ key: "room", label: t("devices.filter.room"), width: "sm:flex-[1_1_150px]", combo: (id?: string) => <Combo id={id} value={room} onChange={(v) => update({ room: v })} options={roomOptions} /> }]
+      ? [{ key: "room", label: t("devices.filter.room"), width: "xl:flex-[1_1_118px]", combo: (id?: string) => <Combo id={id} value={room} onChange={(v) => update({ room: v })} options={roomOptions} /> }]
       : []),
     {
       key: "power",
       label: t("devices.col.power"),
-      width: "sm:flex-[1_1_150px]",
+      width: "xl:flex-[1_1_118px]",
       combo: (id) => (
         <Combo
           id={id}
@@ -265,7 +267,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     {
       key: "show",
       label: t("devices.filter.show"),
-      width: "sm:flex-[1_1_196px]",
+      width: "xl:flex-[1_1_140px]",
       combo: (id) => (
         <Combo
           id={id}
@@ -294,22 +296,30 @@ export function Devices({ me }: { me: S["Me"] }) {
         // not when the list could not be read, which is said under it and waits for nothing.
         facts={list.data ? <span>{t("devices.count", { n: total })}</span> : !list.error && <SkText w={120} />}
         actions={
-          // One primary button on a screen: with no device yet, the empty list's own is the one.
-          operator &&
-          !(list.data && total === 0 && !filtered) && (
-            <button className="btn btn-primary" onClick={() => setAdding(true)}>
-              <Plus size={15} /> {t("devices.add")}
-            </button>
-          )
+          <>
+            {/* The list as it is filtered now; with nothing in it there is nothing to take. */}
+            {total > 0 && (
+              <button className="btn" onClick={() => setTaking(true)}>
+                <Download size={15} /> {t("devices.file.open")}
+              </button>
+            )}
+            {/* One primary button on a screen: with no device yet, the empty list's own is the one. */}
+            {operator && !(list.data && total === 0 && !filtered) && (
+              <button className="btn btn-primary" onClick={() => setAdding(true)}>
+                <Plus size={15} /> {t("devices.add")}
+              </button>
+            )}
+          </>
         }
       />
 
       <DeviceTabs />
       {/* On a phone the search and one button that opens the filters in a sheet: as a grid of
           combos the filters were 170 px of the first screen, over the list. Wider, the search
-          and the filters grow to fill the row, so it ends where the list under it ends. */}
+          has a row and the filters the next, in columns of one width, and a wide window has
+          all in one row: left to break where they would, one filter had a row to itself. */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 sm:flex-[2_1_300px]">
+        <div className="relative min-w-0 flex-1 xl:flex-[2_1_220px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           {/* The placeholder names what is searched; the icon says it is a search. With the
               verb it did not fit beside the filters button on a phone. */}
@@ -321,16 +331,18 @@ export function Devices({ me }: { me: S["Me"] }) {
           {t("devices.filters")}
           {chosen > 0 && <span className="text-ink-2">{chosen}</span>}
         </button>
-        {filterBy.map((f) => (
-          <div key={f.key} className={`hidden min-w-0 sm:block ${f.width}`}>
-            {f.combo()}
-          </div>
-        ))}
         {filtered && (
-          <button className="btn btn-quiet hidden sm:inline-flex" onClick={clearFilters}>
+          <button className="btn btn-quiet hidden sm:inline-flex xl:order-last" onClick={clearFilters}>
             <X size={14} /> {t("devices.clear_filters")}
           </button>
         )}
+        <div className="hidden basis-full gap-2 sm:grid sm:grid-cols-3 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none xl:contents">
+          {filterBy.map((f) => (
+            <div key={f.key} className={`min-w-0 ${f.width}`}>
+              {f.combo()}
+            </div>
+          ))}
+        </div>
       </div>
       {filtering && (
         <Sheet
@@ -366,7 +378,7 @@ export function Devices({ me }: { me: S["Me"] }) {
         // The list scrolls in itself, and the page ends 8 px under it: with the room every page
         // leaves at its foot, the window had a second scrollbar for 56 px of nothing.
         <div className="panel overflow-hidden lg:-mb-14">
-          <div className="max-h-[calc(100dvh-288px)] overflow-auto">
+          <ListBox>
             <table className="table">
               <thead>
                 <tr>
@@ -530,7 +542,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 }
               />
             )}
-          </div>
+          </ListBox>
           {total > PAGE && (
             <div className="flex justify-end border-t border-line px-3 py-2">
               <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o }, true)} />
@@ -582,6 +594,8 @@ export function Devices({ me }: { me: S["Me"] }) {
 
       {confirming && <ConfirmReach devices={waiting} onClose={() => setConfirming(false)} onDone={() => setSelected(new Set())} />}
       {peek && <QuickLook device={peek} me={me} onClose={() => setPeek(null)} onOpen={() => nav(`/devices/${peek.id}`)} />}
+      {/* Of the whole filtered list, not only the page in sight. */}
+      {taking && <DevicesFile query={{ ...query, limit: undefined, offset: undefined }} n={total} operator={operator} onClose={() => setTaking(false)} />}
       {adding && <DeviceForm onClose={() => setAdding(false)} onSaved={(id) => nav(`/devices/${id}`)} />}
     </>
   );

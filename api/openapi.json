@@ -118,19 +118,24 @@
           "address": {
             "type": "string"
           },
+          "conflict": {
+            "type": "boolean"
+          },
+          "dhcp": {
+            "type": "boolean"
+          },
           "uses": {
             "items": {
               "$ref": "#/components/schemas/AddressUser"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
           "address",
-          "uses"
+          "uses",
+          "conflict",
+          "dhcp"
         ],
         "type": "object"
       },
@@ -152,7 +157,8 @@
               "host",
               "bmc",
               "seen",
-              "reserved"
+              "reserved",
+              "gateway"
             ],
             "type": "string"
           },
@@ -172,6 +178,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "first_free": {
+            "type": "string"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/AddressUse"
@@ -180,12 +189,18 @@
           },
           "prefix": {
             "$ref": "#/components/schemas/Prefix"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
           "prefix",
           "items",
-          "conflicts"
+          "total",
+          "conflicts",
+          "first_free"
         ],
         "type": "object"
       },
@@ -328,6 +343,69 @@
           "after",
           "request_id",
           "ip"
+        ],
+        "type": "object"
+      },
+      "Backup": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When it was made.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "automatic": {
+            "type": "boolean"
+          },
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "at",
+          "bytes",
+          "automatic"
+        ],
+        "type": "object"
+      },
+      "Backups": {
+        "additionalProperties": false,
+        "properties": {
+          "failed": {
+            "description": "Why the last daily backup was not made; empty when it was.",
+            "type": "string"
+          },
+          "failed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "folder": {
+            "description": "The folder on the server that they are in.",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Backup"
+            },
+            "type": "array"
+          },
+          "next_at": {
+            "description": "When the next daily backup is due; null when it is off.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "folder",
+          "next_at",
+          "failed",
+          "failed_at"
         ],
         "type": "object"
       },
@@ -495,7 +573,8 @@
             "$ref": "#/components/schemas/CableEnd"
           },
           "b": {
-            "$ref": "#/components/schemas/CableEnd"
+            "$ref": "#/components/schemas/CableEnd",
+            "description": "The other end; left out when it is not on record."
           },
           "color": {
             "maxLength": 30,
@@ -561,8 +640,7 @@
           "version",
           "created_at",
           "updated_at",
-          "a",
-          "b"
+          "a"
         ],
         "type": "object"
       },
@@ -616,7 +694,8 @@
             "$ref": "#/components/schemas/CableEnd"
           },
           "b": {
-            "$ref": "#/components/schemas/CableEnd"
+            "$ref": "#/components/schemas/CableEnd",
+            "description": "The other end; left out when it is not on record."
           },
           "color": {
             "maxLength": 30,
@@ -662,8 +741,31 @@
           }
         },
         "required": [
+          "a"
+        ],
+        "type": "object"
+      },
+      "CableLink": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/CableEnd"
+          },
+          "b": {
+            "$ref": "#/components/schemas/CableEnd"
+          },
+          "both": {
+            "type": "boolean"
+          },
+          "cable_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
           "a",
-          "b"
+          "b",
+          "both"
         ],
         "type": "object"
       },
@@ -898,6 +1000,72 @@
           "via",
           "state",
           "took_ms"
+        ],
+        "type": "object"
+      },
+      "ConnectInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "default": "copper",
+            "description": "The kind of the new cables.",
+            "enum": [
+              "copper",
+              "fiber",
+              "dac",
+              "aoc",
+              "infiniband",
+              "power",
+              "other"
+            ],
+            "type": "string"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/PortPair"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          },
+          "status": {
+            "default": "connected",
+            "enum": [
+              "planned",
+              "connected",
+              "decommissioning"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "links"
+        ],
+        "type": "object"
+      },
+      "ConnectOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "completed": {
+            "description": "Cables that were there with one end and got their other end.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Cable"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "created",
+          "completed",
+          "items"
         ],
         "type": "object"
       },
@@ -1958,6 +2126,42 @@
         ],
         "type": "object"
       },
+      "DevicePort": {
+        "additionalProperties": false,
+        "properties": {
+          "cable": {
+            "$ref": "#/components/schemas/Cable"
+          },
+          "peer": {
+            "$ref": "#/components/schemas/CableEnd"
+          },
+          "port": {
+            "type": "string"
+          },
+          "seen": {
+            "description": "What LLDP says is at the port, from either side.",
+            "items": {
+              "$ref": "#/components/schemas/SeenPeer"
+            },
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "matches",
+              "differs",
+              "unrecorded",
+              "unseen"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "port",
+          "seen",
+          "state"
+        ],
+        "type": "object"
+      },
       "DeviceRole": {
         "additionalProperties": false,
         "properties": {
@@ -2186,6 +2390,90 @@
         ],
         "type": "object"
       },
+      "Duplicate": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicateDevice"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "serial",
+              "hostname"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "value",
+          "devices"
+        ],
+        "type": "object"
+      },
+      "DuplicateDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "items": {
+              "enum": [
+                "record",
+                "ssh",
+                "bmc"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position_u": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rack_name": {
+            "type": "string"
+          },
+          "room_name": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "planned",
+              "staged",
+              "offline",
+              "decommissioning",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "id",
+          "name",
+          "status",
+          "room_name",
+          "rack_name",
+          "position_u"
+        ],
+        "type": "object"
+      },
       "Event": {
         "additionalProperties": false,
         "properties": {
@@ -2346,6 +2634,51 @@
         },
         "required": [
           "start"
+        ],
+        "type": "object"
+      },
+      "FleetDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position_u": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rack_name": {
+            "type": "string"
+          },
+          "room_name": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "planned",
+              "staged",
+              "offline",
+              "decommissioning",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "room_name",
+          "rack_name",
+          "position_u"
         ],
         "type": "object"
       },
@@ -2822,8 +3155,7 @@
           }
         },
         "required": [
-          "a",
-          "b"
+          "a"
         ],
         "type": "object"
       },
@@ -3244,6 +3576,21 @@
           "description": {
             "type": "string"
           },
+          "dhcp_end": {
+            "type": "string"
+          },
+          "dhcp_start": {
+            "type": "string"
+          },
+          "dns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "gateway": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -3253,6 +3600,9 @@
           "vlan": {
             "format": "int64",
             "type": "integer"
+          },
+          "vlan_name": {
+            "type": "string"
           }
         },
         "required": [
@@ -4480,6 +4830,49 @@
         ],
         "type": "object"
       },
+      "Outlier": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/FleetDevice"
+          },
+          "key": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "of": {
+            "description": "How many devices of the group say anything.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "role": {
+            "description": "The role of its group; empty for devices without one.",
+            "type": "string"
+          },
+          "same": {
+            "description": "How many devices of the group have the usual value.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "usual": {
+            "description": "What most of the group has."
+          },
+          "value": {}
+        },
+        "required": [
+          "device",
+          "role",
+          "model",
+          "key",
+          "value",
+          "usual",
+          "same",
+          "of"
+        ],
+        "type": "object"
+      },
       "Overview": {
         "additionalProperties": false,
         "properties": {
@@ -4784,6 +5177,26 @@
         ],
         "type": "object"
       },
+      "PageCableLink": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CableLink"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PageCredential": {
         "additionalProperties": false,
         "properties": {
@@ -4864,12 +5277,52 @@
         ],
         "type": "object"
       },
+      "PageDevicePort": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DevicePort"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PageDeviceRole": {
         "additionalProperties": false,
         "properties": {
           "items": {
             "items": {
               "$ref": "#/components/schemas/DeviceRole"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageDuplicate": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Duplicate"
             },
             "type": "array"
           },
@@ -5010,6 +5463,46 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/JobRun"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageOutlier": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Outlier"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PagePausedOn": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PausedOn"
             },
             "type": "array"
           },
@@ -5271,6 +5764,42 @@
         ],
         "type": "object"
       },
+      "PausedOn": {
+        "additionalProperties": false,
+        "properties": {
+          "credential_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "failures": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "device_name",
+          "credential_id",
+          "name",
+          "failures",
+          "last_at"
+        ],
+        "type": "object"
+      },
       "PictureBody": {
         "additionalProperties": false,
         "properties": {
@@ -5367,6 +5896,22 @@
         ],
         "type": "object"
       },
+      "PortPair": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/CableEnd"
+          },
+          "b": {
+            "$ref": "#/components/schemas/CableEnd"
+          }
+        },
+        "required": [
+          "a",
+          "b"
+        ],
+        "type": "object"
+      },
       "Prefix": {
         "additionalProperties": false,
         "properties": {
@@ -5376,12 +5921,42 @@
             "minLength": 3,
             "type": "string"
           },
+          "conflicts": {
+            "format": "int64",
+            "type": "integer"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
           },
           "description": {
             "maxLength": 2000,
+            "type": "string"
+          },
+          "dhcp_end": {
+            "description": "The last address a DHCP server hands out.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "dhcp_start": {
+            "description": "The first address a DHCP server hands out; with dhcp_end, or neither.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "dns": {
+            "description": "The resolvers of the network, in the order they are asked.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "gateway": {
+            "description": "The router's address in the network.",
+            "maxLength": 64,
             "type": "string"
           },
           "id": {
@@ -5427,12 +6002,17 @@
               "integer",
               "null"
             ]
+          },
+          "vlan_name": {
+            "maxLength": 100,
+            "type": "string"
           }
         },
         "required": [
           "site_name",
           "size",
           "used",
+          "conflicts",
           "id",
           "version",
           "created_at",
@@ -5452,6 +6032,32 @@
           },
           "description": {
             "maxLength": 2000,
+            "type": "string"
+          },
+          "dhcp_end": {
+            "description": "The last address a DHCP server hands out.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "dhcp_start": {
+            "description": "The first address a DHCP server hands out; with dhcp_end, or neither.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "dns": {
+            "description": "The resolvers of the network, in the order they are asked.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "gateway": {
+            "description": "The router's address in the network.",
+            "maxLength": 64,
             "type": "string"
           },
           "name": {
@@ -5474,6 +6080,10 @@
               "integer",
               "null"
             ]
+          },
+          "vlan_name": {
+            "maxLength": 100,
+            "type": "string"
           }
         },
         "required": [
@@ -5600,7 +6210,8 @@
               "reach_unconfirmed",
               "stopping",
               "gone",
-              "internal"
+              "internal",
+              "outside"
             ],
             "type": "string"
           },
@@ -6043,6 +6654,38 @@
           "entity",
           "id",
           "name"
+        ],
+        "type": "object"
+      },
+      "ReleaseInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "device_ids": {
+            "description": "Only on these devices; left out, on every device it is paused on.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 5000,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ReleaseOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "released": {
+            "description": "On how many devices it was paused.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "released"
         ],
         "type": "object"
       },
@@ -6527,6 +7170,151 @@
         ],
         "type": "object"
       },
+      "RuleAhead": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "description": "On how many devices.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/CredentialRule"
+          }
+        },
+        "required": [
+          "rule",
+          "devices"
+        ],
+        "type": "object"
+      },
+      "RulePreview": {
+        "additionalProperties": false,
+        "properties": {
+          "beaten": {
+            "description": "The rules that come before this one on some of its devices.",
+            "items": {
+              "$ref": "#/components/schemas/RuleAhead"
+            },
+            "type": "array"
+          },
+          "devices": {
+            "description": "The first devices it matches, by name.",
+            "items": {
+              "$ref": "#/components/schemas/RuledDevice"
+            },
+            "type": "array"
+          },
+          "matched": {
+            "description": "Devices the rule matches.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "no_address": {
+            "description": "Those that would get it and have no address to sign in at.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "own": {
+            "description": "Those that have a credential chosen for themselves, which comes before every rule.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "used": {
+            "description": "Those of them that would get its credential.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "matched",
+          "used",
+          "own",
+          "no_address",
+          "beaten",
+          "devices"
+        ],
+        "type": "object"
+      },
+      "RuleTry": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The stored rule these values are a change of; 0 or left out for a new rule.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "match": {
+            "enum": [
+              "all",
+              "role",
+              "tag",
+              "room",
+              "name_glob",
+              "cidr"
+            ],
+            "type": "string"
+          },
+          "priority": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "purpose": {
+            "enum": [
+              "ssh",
+              "bmc",
+              "snmp"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "purpose",
+          "match"
+        ],
+        "type": "object"
+      },
+      "RuledDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Where the purpose signs in; empty when the device has no such address.",
+            "type": "string"
+          },
+          "credential_name": {
+            "description": "The credential it has instead; empty when this rule gives it.",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "via": {
+            "enum": [
+              "this",
+              "device",
+              "rule"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "address",
+          "via",
+          "credential_name"
+        ],
+        "type": "object"
+      },
       "Run": {
         "additionalProperties": false,
         "properties": {
@@ -6624,6 +7412,52 @@
         },
         "required": [
           "tab"
+        ],
+        "type": "object"
+      },
+      "SeenPeer": {
+        "additionalProperties": false,
+        "properties": {
+          "by": {
+            "enum": [
+              "own",
+              "peer",
+              "both"
+            ],
+            "type": "string"
+          },
+          "chassis_id": {
+            "type": "string"
+          },
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "mgmt_address": {
+            "type": "string"
+          },
+          "port": {
+            "type": "string"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "system_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "device_name",
+          "system_name",
+          "port",
+          "chassis_id",
+          "mgmt_address",
+          "by",
+          "stale"
         ],
         "type": "object"
       },
@@ -7312,7 +8146,7 @@
             "token": []
           }
         ],
-        "summary": "Create a access_path",
+        "summary": "Create an access path",
         "tags": [
           "Access"
         ]
@@ -7366,7 +8200,7 @@
             "token": []
           }
         ],
-        "summary": "Delete a access_path",
+        "summary": "Delete an access path",
         "tags": [
           "Access"
         ]
@@ -7423,7 +8257,7 @@
             "token": []
           }
         ],
-        "summary": "Get a access_path",
+        "summary": "Get an access path",
         "tags": [
           "Access"
         ]
@@ -7499,7 +8333,7 @@
             "token": []
           }
         ],
-        "summary": "Replace a access_path",
+        "summary": "Replace an access path",
         "tags": [
           "Access"
         ]
@@ -7537,6 +8371,28 @@
               "format": "int64",
               "minimum": 0,
               "type": "integer"
+            }
+          },
+          {
+            "description": "Words that must all be found in the name of what was changed, who did it, the address it came from, or the request's id.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words that must all be found in the name of what was changed, who did it, the address it came from, or the request's id.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "What was done: update, create, delete and so on to anything, or with the thing in front, as in device.update.",
+            "explode": false,
+            "in": "query",
+            "name": "action",
+            "schema": {
+              "description": "What was done: update, create, delete and so on to anything, or with the thing in front, as in device.update.",
+              "maxLength": 60,
+              "type": "string"
             }
           },
           {
@@ -7960,6 +8816,183 @@
         ]
       }
     },
+    "/backups": {
+      "get": {
+        "description": "Needs the admin role.",
+        "operationId": "listBackups",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backups"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The copies of the database, newest first",
+        "tags": [
+          "Backups"
+        ]
+      },
+      "post": {
+        "description": "Needs the admin role. The server goes on working meanwhile. A copy made this way stays until it is deleted; the daily ones are kept up to the number in the settings.",
+        "operationId": "createBackup",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Make a copy of the database now",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/backups/{name}": {
+      "delete": {
+        "description": "Needs the admin role.",
+        "operationId": "deleteBackup",
+        "parameters": [
+          {
+            "description": "The file's name, from listBackups.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "The file's name, from listBackups.",
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete a copy of the database",
+        "tags": [
+          "Backups"
+        ]
+      },
+      "get": {
+        "description": "Needs the admin role. The secret key is not in it: the credentials in the copy open only with the server's secret.key.",
+        "operationId": "getBackup",
+        "parameters": [
+          {
+            "description": "The file's name, from listBackups.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "The file's name, from listBackups.",
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.sqlite3": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Download a copy of the database",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
     "/cables": {
       "get": {
         "description": "Needs the viewer role.",
@@ -8019,6 +9052,28 @@
                 "other"
               ],
               "type": "string"
+            }
+          },
+          {
+            "description": "Only this cable.",
+            "explode": false,
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "description": "Only this cable.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only cables whose other end is not on record.",
+            "explode": false,
+            "in": "query",
+            "name": "open",
+            "schema": {
+              "description": "Only cables whose other end is not on record.",
+              "type": "boolean"
             }
           },
           {
@@ -8139,6 +9194,143 @@
           }
         ],
         "summary": "Create a cable",
+        "tags": [
+          "Network"
+        ]
+      }
+    },
+    "/cables/connect": {
+      "post": {
+        "description": "Needs the operator role. All are recorded or none. A cable plugged into one of the two ports with its other end not on record gets that end; a port with another whole cable is taken.",
+        "operationId": "connectPorts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Record a cable between each of many pairs of ports",
+        "tags": [
+          "Network"
+        ]
+      }
+    },
+    "/cables/links": {
+      "get": {
+        "description": "Needs the viewer role. Each link is there once, also when both its ends see it. A link with cable_id is that cable, whose other end is not on record. A port LLDP sees two neighbors at is left out, and so is one that has a cable to somewhere else: that is drift.",
+        "operationId": "listCableLinks",
+        "parameters": [
+          {
+            "description": "Only the links of this device.",
+            "explode": false,
+            "in": "query",
+            "name": "device_id",
+            "schema": {
+              "description": "Only the links of this device.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only links with this in a device's or a port's name.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Only links with this in a device's or a port's name.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 1000,
+              "format": "int64",
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageCableLink"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The links LLDP sees that no cable on record stands for",
         "tags": [
           "Network"
         ]
@@ -8470,7 +9662,73 @@
             "token": []
           }
         ],
-        "summary": "Create a credential_rule",
+        "summary": "Create a credential rule",
+        "tags": [
+          "Access"
+        ]
+      }
+    },
+    "/credential-rules/preview": {
+      "post": {
+        "description": "Needs the operator role. Nothing is stored. A rule loses to a device's own credential, to a rule of a higher priority, and to an older one of the same priority.",
+        "operationId": "previewCredentialRule",
+        "parameters": [
+          {
+            "description": "How many of the devices to name.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "How many of the devices to name.",
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleTry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RulePreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Which devices a rule would match, and which would get its credential",
         "tags": [
           "Access"
         ]
@@ -8524,7 +9782,7 @@
             "token": []
           }
         ],
-        "summary": "Delete a credential_rule",
+        "summary": "Delete a credential rule",
         "tags": [
           "Access"
         ]
@@ -8581,7 +9839,7 @@
             "token": []
           }
         ],
-        "summary": "Get a credential_rule",
+        "summary": "Get a credential rule",
         "tags": [
           "Access"
         ]
@@ -8657,7 +9915,7 @@
             "token": []
           }
         ],
-        "summary": "Replace a credential_rule",
+        "summary": "Replace a credential rule",
         "tags": [
           "Access"
         ]
@@ -8753,6 +10011,46 @@
           }
         ],
         "summary": "Add a credential",
+        "tags": [
+          "Access"
+        ]
+      }
+    },
+    "/credentials/paused": {
+      "get": {
+        "description": "Needs the operator role. A credential is paused on a device after its sign-in was refused three times in a row, so that a wrong password does not lock the account.",
+        "operationId": "listPausedCredentials",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagePausedOn"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The credentials the schedule stopped using, and on which devices",
         "tags": [
           "Access"
         ]
@@ -8940,6 +10238,68 @@
           }
         ],
         "summary": "Change a credential; its secret changes only when one is sent",
+        "tags": [
+          "Access"
+        ]
+      }
+    },
+    "/credentials/{id}/release": {
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "releaseCredential",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Let the schedule use a paused credential again",
         "tags": [
           "Access"
         ]
@@ -9441,6 +10801,311 @@
         "summary": "Change many devices at once",
         "tags": [
           "Devices"
+        ]
+      }
+    },
+    "/devices/export": {
+      "get": {
+        "description": "Needs the viewer role. One row for each device: the record, under names the import of a spreadsheet takes back, then what collection saw. In CSV, text that a spreadsheet would run as a formula has an apostrophe in front.",
+        "operationId": "exportDevices",
+        "parameters": [
+          {
+            "description": "Text found in the name, addresses, serials, tags, description, or what collection saw (hostname, MAC, any interface address).",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text found in the name, addresses, serials, tags, description, or what collection saw (hostname, MAC, any interface address).",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "items": {
+                "enum": [
+                  "active",
+                  "planned",
+                  "staged",
+                  "offline",
+                  "decommissioning",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              "maxItems": 6,
+              "type": [
+                "array",
+                "null"
+              ],
+              "uniqueItems": true
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "items": {
+                "enum": [
+                  "server",
+                  "switch",
+                  "storage",
+                  "pdu",
+                  "patch_panel",
+                  "other"
+                ],
+                "type": "string"
+              },
+              "maxItems": 6,
+              "type": [
+                "array",
+                "null"
+              ],
+              "uniqueItems": true
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "role",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "rack",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "tag",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices whose record disagrees with what collection saw.",
+            "explode": false,
+            "in": "query",
+            "name": "drift",
+            "schema": {
+              "description": "Only devices whose record disagrees with what collection saw.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices whose last collection failed.",
+            "explode": false,
+            "in": "query",
+            "name": "failing",
+            "schema": {
+              "description": "Only devices whose last collection failed.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices in one state of health; unknown is those nothing was read of in the last day.",
+            "explode": false,
+            "in": "query",
+            "name": "health",
+            "schema": {
+              "description": "Only devices in one state of health; unknown is those nothing was read of in the last day.",
+              "enum": [
+                "",
+                "ok",
+                "warning",
+                "critical",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices with an open fault of this kind, by its code in /issues.",
+            "explode": false,
+            "in": "query",
+            "name": "issue",
+            "schema": {
+              "description": "Only devices with an open fault of this kind, by its code in /issues.",
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices set to be collected that never were.",
+            "explode": false,
+            "in": "query",
+            "name": "never",
+            "schema": {
+              "description": "Only devices set to be collected that never were.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices that wait for an admin to confirm how they are reached.",
+            "explode": false,
+            "in": "query",
+            "name": "unconfirmed",
+            "schema": {
+              "description": "Only devices that wait for an admin to confirm how they are reached.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices that are not collected on the schedule.",
+            "explode": false,
+            "in": "query",
+            "name": "collect_off",
+            "schema": {
+              "description": "Only devices that are not collected on the schedule.",
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "power",
+            "schema": {
+              "enum": [
+                "",
+                "on",
+                "off",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices in no rack.",
+            "explode": false,
+            "in": "query",
+            "name": "unplaced",
+            "schema": {
+              "description": "Only devices in no rack.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only these devices, at most 5000.",
+            "explode": false,
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "description": "Only these devices, at most 5000.",
+              "items": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "maxItems": 5000,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, seen.",
+            "explode": false,
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, seen.",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv; charset=utf-8": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Write the devices a filter finds as a spreadsheet",
+        "tags": [
+          "Devices",
+          "Transfer"
         ]
       }
     },
@@ -10227,6 +11892,69 @@
         ]
       }
     },
+    "/devices/{id}/ports": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listDevicePorts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only this port, in any spelling of its name (Eth1/1 is Ethernet1/1).",
+            "explode": false,
+            "in": "query",
+            "name": "port",
+            "schema": {
+              "description": "Only this port, in any spelling of its name (Eth1/1 is Ethernet1/1).",
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDevicePort"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The ports of a device with the cable on record and what LLDP sees at each",
+        "tags": [
+          "Network"
+        ]
+      }
+    },
     "/devices/{id}/raw/{source}": {
       "get": {
         "description": "Needs the operator role.",
@@ -10593,6 +12321,134 @@
         ]
       }
     },
+    "/drift/duplicates": {
+      "get": {
+        "description": "Needs the viewer role. From the records and from what collection saw. A serial that the firmware came with and the name localhost are left out.",
+        "operationId": "listDuplicates",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDuplicate"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Serials and hostnames that more than one device has",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/drift/outliers": {
+      "get": {
+        "description": "Needs the viewer role. Compared are the operating system, the kernel, the BIOS, the GPU driver and the memory. A group has a usual value when at least two thirds of three devices or more share it; sizes of memory within 2% are the same.",
+        "operationId": "listOutliers",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageOutlier"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Devices that are not like the others of their role and model",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
     "/events": {
       "get": {
         "description": "Needs the viewer role. The stream ends when the sign-in or token it was opened with ends: signed out, revoked, expired or its user disabled.",
@@ -10818,6 +12674,574 @@
           }
         ],
         "summary": "Write the inventory, or one room of it, as a dcimsum file, by name, without secrets",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/export/ansible": {
+      "get": {
+        "description": "Needs the operator role. Devices without a host address are left out. It holds no user, key or password.",
+        "operationId": "exportAnsible",
+        "parameters": [
+          {
+            "description": "Text found in the name, addresses, serials, tags, description, or what collection saw (hostname, MAC, any interface address).",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text found in the name, addresses, serials, tags, description, or what collection saw (hostname, MAC, any interface address).",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "items": {
+                "enum": [
+                  "active",
+                  "planned",
+                  "staged",
+                  "offline",
+                  "decommissioning",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              "maxItems": 6,
+              "type": [
+                "array",
+                "null"
+              ],
+              "uniqueItems": true
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "items": {
+                "enum": [
+                  "server",
+                  "switch",
+                  "storage",
+                  "pdu",
+                  "patch_panel",
+                  "other"
+                ],
+                "type": "string"
+              },
+              "maxItems": 6,
+              "type": [
+                "array",
+                "null"
+              ],
+              "uniqueItems": true
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "role",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "rack",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "tag",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices whose record disagrees with what collection saw.",
+            "explode": false,
+            "in": "query",
+            "name": "drift",
+            "schema": {
+              "description": "Only devices whose record disagrees with what collection saw.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices whose last collection failed.",
+            "explode": false,
+            "in": "query",
+            "name": "failing",
+            "schema": {
+              "description": "Only devices whose last collection failed.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices in one state of health; unknown is those nothing was read of in the last day.",
+            "explode": false,
+            "in": "query",
+            "name": "health",
+            "schema": {
+              "description": "Only devices in one state of health; unknown is those nothing was read of in the last day.",
+              "enum": [
+                "",
+                "ok",
+                "warning",
+                "critical",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices with an open fault of this kind, by its code in /issues.",
+            "explode": false,
+            "in": "query",
+            "name": "issue",
+            "schema": {
+              "description": "Only devices with an open fault of this kind, by its code in /issues.",
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices set to be collected that never were.",
+            "explode": false,
+            "in": "query",
+            "name": "never",
+            "schema": {
+              "description": "Only devices set to be collected that never were.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices that wait for an admin to confirm how they are reached.",
+            "explode": false,
+            "in": "query",
+            "name": "unconfirmed",
+            "schema": {
+              "description": "Only devices that wait for an admin to confirm how they are reached.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices that are not collected on the schedule.",
+            "explode": false,
+            "in": "query",
+            "name": "collect_off",
+            "schema": {
+              "description": "Only devices that are not collected on the schedule.",
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "power",
+            "schema": {
+              "enum": [
+                "",
+                "on",
+                "off",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices in no rack.",
+            "explode": false,
+            "in": "query",
+            "name": "unplaced",
+            "schema": {
+              "description": "Only devices in no rack.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only these devices, at most 5000.",
+            "explode": false,
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "description": "Only these devices, at most 5000.",
+              "items": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "maxItems": 5000,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, seen.",
+            "explode": false,
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, seen.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/yaml": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Write the devices as an Ansible inventory, grouped by kind, role, status, room, rack and tag",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/export/ssh-config": {
+      "get": {
+        "description": "Needs the operator role. Devices without a host address are left out. It holds no user, key or password.",
+        "operationId": "exportSSHConfig",
+        "parameters": [
+          {
+            "description": "Text found in the name, addresses, serials, tags, description, or what collection saw (hostname, MAC, any interface address).",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text found in the name, addresses, serials, tags, description, or what collection saw (hostname, MAC, any interface address).",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "items": {
+                "enum": [
+                  "active",
+                  "planned",
+                  "staged",
+                  "offline",
+                  "decommissioning",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              "maxItems": 6,
+              "type": [
+                "array",
+                "null"
+              ],
+              "uniqueItems": true
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "items": {
+                "enum": [
+                  "server",
+                  "switch",
+                  "storage",
+                  "pdu",
+                  "patch_panel",
+                  "other"
+                ],
+                "type": "string"
+              },
+              "maxItems": 6,
+              "type": [
+                "array",
+                "null"
+              ],
+              "uniqueItems": true
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "role",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "rack",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "tag",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices whose record disagrees with what collection saw.",
+            "explode": false,
+            "in": "query",
+            "name": "drift",
+            "schema": {
+              "description": "Only devices whose record disagrees with what collection saw.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices whose last collection failed.",
+            "explode": false,
+            "in": "query",
+            "name": "failing",
+            "schema": {
+              "description": "Only devices whose last collection failed.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices in one state of health; unknown is those nothing was read of in the last day.",
+            "explode": false,
+            "in": "query",
+            "name": "health",
+            "schema": {
+              "description": "Only devices in one state of health; unknown is those nothing was read of in the last day.",
+              "enum": [
+                "",
+                "ok",
+                "warning",
+                "critical",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices with an open fault of this kind, by its code in /issues.",
+            "explode": false,
+            "in": "query",
+            "name": "issue",
+            "schema": {
+              "description": "Only devices with an open fault of this kind, by its code in /issues.",
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices set to be collected that never were.",
+            "explode": false,
+            "in": "query",
+            "name": "never",
+            "schema": {
+              "description": "Only devices set to be collected that never were.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices that wait for an admin to confirm how they are reached.",
+            "explode": false,
+            "in": "query",
+            "name": "unconfirmed",
+            "schema": {
+              "description": "Only devices that wait for an admin to confirm how they are reached.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices that are not collected on the schedule.",
+            "explode": false,
+            "in": "query",
+            "name": "collect_off",
+            "schema": {
+              "description": "Only devices that are not collected on the schedule.",
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "power",
+            "schema": {
+              "enum": [
+                "",
+                "on",
+                "off",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices in no rack.",
+            "explode": false,
+            "in": "query",
+            "name": "unplaced",
+            "schema": {
+              "description": "Only devices in no rack.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only these devices, at most 5000.",
+            "explode": false,
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "description": "Only these devices, at most 5000.",
+              "items": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "maxItems": 5000,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, seen.",
+            "explode": false,
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, seen.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain; charset=utf-8": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Write the devices as an ssh_config file",
         "tags": [
           "Transfer"
         ]
@@ -12214,6 +14638,49 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "description": "Only addresses that contain this, or whose device, interface or reservation does.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Only addresses that contain this, or whose device, interface or reservation does.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only addresses that more than one thing claims.",
+            "explode": false,
+            "in": "query",
+            "name": "conflicts",
+            "schema": {
+              "description": "Only addresses that more than one thing claims.",
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 1000,
+              "format": "int64",
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -12246,7 +14713,7 @@
             "token": []
           }
         ],
-        "summary": "Every address in a network that something has, and who has it",
+        "summary": "The addresses in a network that something has, who has each, and the first free one",
         "tags": [
           "Network"
         ]
@@ -12861,6 +15328,18 @@
       "get": {
         "description": "Needs the viewer role.",
         "operationId": "listReservations",
+        "parameters": [
+          {
+            "description": "Only the reservations that are in no recorded network, which no network's addresses show.",
+            "explode": false,
+            "in": "query",
+            "name": "outside",
+            "schema": {
+              "description": "Only the reservations that are in no recorded network, which no network's addresses show.",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -13524,7 +16003,7 @@
             "token": []
           }
         ],
-        "summary": "Create a room_object",
+        "summary": "Create a room object",
         "tags": [
           "Places"
         ]
@@ -13578,7 +16057,7 @@
             "token": []
           }
         ],
-        "summary": "Delete a room_object",
+        "summary": "Delete a room object",
         "tags": [
           "Places"
         ]
@@ -13635,7 +16114,7 @@
             "token": []
           }
         ],
-        "summary": "Get a room_object",
+        "summary": "Get a room object",
         "tags": [
           "Places"
         ]
@@ -13711,7 +16190,7 @@
             "token": []
           }
         ],
-        "summary": "Replace a room_object",
+        "summary": "Replace a room object",
         "tags": [
           "Places"
         ]

@@ -166,7 +166,8 @@ export function entityHref(entity: string, id: number | null | undefined): strin
     case "prefix":
       return `/ip/${id}`;
     case "cable":
-      return "/cables";
+      // The list of that one cable, where an operator can open it and a viewer read it.
+      return `/cables?cable=${id}`;
     case "credential":
       return "/access/credentials";
     case "credential_rule":

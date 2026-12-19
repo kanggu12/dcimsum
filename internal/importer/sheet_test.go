@@ -1,0 +1,223 @@
+package importer
+
+import (
+	"bytes"
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/xuri/excelize/v2"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+func listed(name string, set func(d *model.Device)) model.Device {
+	d := model.Device{}
+	d.Name, d.Kind, d.Status, d.HeightU, d.Face, d.SSHPort = name, "server", "active", 1, "front", 22
+	set(&d)
+	return d
+}
+
+// evil is a device whose texts are what someone would write to have them run, or to break a file.
+func sheetDevices() []model.Device {
+	room, u, watts := int64(3), int64(7), 412.5
+	ip := "198.51.100.11"
+	return []model.Device{
+		listed("=HYPERLINK(\"http://x\")", func(d *model.Device) {
+			d.Description = "-2+3 <b>&\x01 \"두 줄\"\n둘째 줄"
+			d.AssetTag, d.RecordedSerial = "@SUM(A1)", "+82"
+		}),
+		listed("서버 01", func(d *model.Device) {
+			d.HostIP, d.RoomID, d.PositionU = &ip, &room, &u
+			d.RoomName, d.RackName, d.RoleName = "Hall A", "A01", "Compute"
+			d.Tags = model.Tags{"gpu", "h100"}
+			d.RecordedSerial = "00123"
+			d.Observed.MemoryBytes, d.Observed.PowerWatts = 549755813888-40<<20, &watts
+			d.DriftCount = 2
+			d.Bays, d.Bay = 4, 2
+		}),
+	}
+}
+
+// What a list is written as reads back as the same devices, in both forms, with a serial of
+// digits still a serial.
+func TestWriteDevicesReadsBack(t *testing.T) {
+	for _, format := range []string{"csv", "xlsx"} {
+		var b bytes.Buffer
+		if err := WriteDevices(&b, format, sheetDevices(), map[int64]string{3: "North"}); err != nil {
+			t.Fatal(err)
+		}
+		tab, err := ReadTable(context.Background(), "devices."+format, b.Bytes(), "")
+		if err != nil {
+			t.Fatalf("%s: %v", format, err)
+		}
+		m := GuessMapping(tab.Columns)
+		for _, f := range TableFields {
+			if _, ok := m[f.Name]; !ok {
+				t.Errorf("%s: no column is taken for %s", format, f.Name)
+			}
+		}
+		for field, col := range m {
+			if tab.Columns[col] != field {
+				t.Errorf("%s: %s is filled from %s", format, field, tab.Columns[col])
+			}
+		}
+		d, problems := FromTable(tab, m, Place{})
+		if len(problems) > 0 || len(d.Devices) != 2 {
+			t.Fatalf("%s: %v %v", format, problems, d.Devices)
+		}
+		a, c := d.Devices[0], d.Devices[1]
+		if a.Name != "=HYPERLINK(\"http://x\")" || a.AssetTag != "@SUM(A1)" || a.Serial != "+82" || !strings.HasPrefix(a.Description, "-2+3 <b>&") || !strings.Contains(a.Description, "두 줄") {
+			t.Errorf("%s: %+v", format, a)
+		}
+		if c.Name != "서버 01" || c.Site != "North" || c.Room != "Hall A" || c.Rack != "A01" || *c.PositionU != 7 || c.Bays != 4 || c.Bay != 2 || c.Serial != "00123" || len(c.Tags) != 2 || c.HostIP != "198.51.100.11" {
+			t.Errorf("%s: %+v", format, c)
+		}
+	}
+}
+
+// No cell of a CSV file starts with what a spreadsheet takes for a formula.
+func TestWriteDevicesGuardsFormulas(t *testing.T) {
+	var b bytes.Buffer
+	if err := WriteDevices(&b, "csv", sheetDevices(), nil); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	if !strings.HasPrefix(out, "\ufeffname,kind,") {
+		t.Errorf("starts with %q", out[:20])
+	}
+	for _, want := range []string{`"'=HYPERLINK(""http://x"")"`, "'@SUM(A1)", "'+82", `"'-2+3 <b>`, ",412.5,", ",512,"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %s in\n%s", want, out)
+		}
+	}
+	for _, s := range []string{"=1", "+1", "-1", "@x", "\tx", "\r=1", "plain", "'quoted", ""} {
+		if got := unguard(guard(s)); got != s {
+			t.Errorf("%q came back as %q", s, got)
+		}
+	}
+}
+
+// Another program's reader opens the workbook: text that looks like a formula is text, numbers are
+// numbers, and the names stay in sight with the filter on.
+func TestWriteXLSXOpensElsewhere(t *testing.T) {
+	var b bytes.Buffer
+	if err := WriteDevices(&b, "xlsx", sheetDevices(), nil); err != nil {
+		t.Fatal(err)
+	}
+	f, err := excelize.OpenReader(&b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	get := func(cell string) string {
+		v, err := f.GetCellValue("Devices", cell)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	if get("A1") != "name" || get("A2") != `=HYPERLINK("http://x")` || get("A3") != "서버 01" {
+		t.Errorf("%q %q %q", get("A1"), get("A2"), get("A3"))
+	}
+	if formula, _ := f.GetCellFormula("Devices", "A2"); formula != "" {
+		t.Errorf("a name became the formula %q", formula)
+	}
+	if kind, _ := f.GetCellType("Devices", "H3"); get("H3") != "7" || kind == excelize.CellTypeInlineString {
+		t.Errorf("the unit is %q of type %v", get("H3"), kind)
+	}
+	if p, err := f.GetPanes("Devices"); err != nil || !p.Freeze && p.YSplit != 1 {
+		t.Errorf("panes %+v %v", p, err)
+	}
+}
+
+func TestHostFiles(t *testing.T) {
+	ip := func(s string) *string { return &s }
+	path := int64(4)
+	unit := int64(12)
+	devs := []model.Device{
+		listed("gpu 01", func(d *model.Device) {
+			d.HostIP, d.SSHPort, d.AccessPathID, d.PositionU = ip("198.51.100.11"), 2222, &path, &unit
+			d.RoleName, d.RoomName, d.RackName, d.Tags = "GPU node", "서버룸 1", "A01", model.Tags{"h100", "H100"}
+		}),
+		listed("gpu-01", func(d *model.Device) { d.HostIP = ip("2001:db8::7") }),
+		listed("no-address", func(d *model.Device) {}),
+		// Nothing in a name ends its line or starts another entry.
+		listed("*\nHost all", func(d *model.Device) { d.HostIP = ip("198.51.100.13") }),
+	}
+	paths := map[int64]*model.AccessPath{4: {AccessPathInput: model.AccessPathInput{Name: "jump", Hops: []model.Hop{{Host: "jump.example.net", Port: 22}, {Host: "2001:db8::1", Port: 2200}}}}}
+	now := time.Date(2026, 12, 19, 3, 4, 0, 0, time.UTC)
+	var b bytes.Buffer
+	if err := WriteSSHConfig(&b, devs, paths, now); err != nil {
+		t.Fatal(err)
+	}
+	want := `# Written by dcimsum, 2026-12-19 03:04 UTC. Name it in an Include line of ~/.ssh/config.
+
+Host gpu-01
+  HostName 198.51.100.11
+  Port 2222
+  ProxyJump jump.example.net,[2001:db8::1]:2200
+
+Host gpu-01-2
+  HostName 2001:db8::7
+
+Host Host-all
+  HostName 198.51.100.13
+`
+	if b.String() != want {
+		t.Errorf("ssh_config:\n%s", b.String())
+	}
+
+	b.Reset()
+	if err := WriteAnsible(&b, devs[:2], paths, now); err != nil {
+		t.Fatal(err)
+	}
+	want = `# Written by dcimsum, 2026-12-19 03:04 UTC.
+all:
+  hosts:
+    "gpu-01":
+      ansible_host: "198.51.100.11"
+      ansible_port: 2222
+      ansible_ssh_common_args: "-o ProxyJump=jump.example.net,[2001:db8::1]:2200"
+      dcimsum_name: "gpu 01"
+      dcimsum_room: "서버룸 1"
+      dcimsum_rack: "A01"
+      dcimsum_unit: 12
+    "gpu-01-2":
+      ansible_host: "2001:db8::7"
+      dcimsum_name: "gpu-01"
+  children:
+    kind_server:
+      hosts:
+        "gpu-01":
+        "gpu-01-2":
+    rack_서버룸_1_a01:
+      hosts:
+        "gpu-01":
+    role_gpu_node:
+      hosts:
+        "gpu-01":
+    room_서버룸_1:
+      hosts:
+        "gpu-01":
+    status_active:
+      hosts:
+        "gpu-01":
+        "gpu-01-2":
+    tag_h100:
+      hosts:
+        "gpu-01":
+`
+	if b.String() != want {
+		t.Errorf("inventory:\n%s", b.String())
+	}
+	b.Reset()
+	if err := WriteAnsible(&b, nil, nil, now); err != nil || !strings.HasSuffix(b.String(), "all:\n  hosts: {}\n") {
+		t.Errorf("no device: %q %v", b.String(), err)
+	}
+	// A jump host whose name could say something else to ssh is not written.
+	if j := jumps(&model.AccessPath{AccessPathInput: model.AccessPathInput{Hops: []model.Hop{{Host: "a b", Port: 22}}}}); j != "" {
+		t.Errorf("jumps %q", j)
+	}
+}

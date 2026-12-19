@@ -649,7 +649,7 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 // DeviceCables lists the cables with an end at the device.
 func (s *Store) DeviceCables(ctx context.Context, q querier, id int64) ([]Ref, error) {
 	return refs(ctx, q, "cable", `SELECT c.id, CASE c.label WHEN '' THEN e.port ELSE c.label END FROM cables c
-		JOIN cable_ends e ON e.cable_id = c.id WHERE e.device_id = ? ORDER BY e.port`, id)
+		JOIN cable_ends e ON e.cable_id = c.id WHERE e.device_id = ? GROUP BY c.id ORDER BY e.port`, id)
 }
 
 // DeleteDevice deletes a device if it is still at version. Its cables go with it when withCables

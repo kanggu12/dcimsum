@@ -8,6 +8,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// MakeDataFolder is makeDataFolder for a command that works in a folder no server has used yet.
+func MakeDataFolder(dir string) error { return makeDataFolder(dir) }
+
 // makeDataFolder makes the data folder when it is not there, for this account only. Windows has
 // no mode 0700: a new folder takes the permissions of the one it is in, and a folder made on
 // another drive (D:\dcimsum) usually lets every user of the machine read it, the secret key

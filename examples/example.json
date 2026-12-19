@@ -3668,23 +3668,31 @@
    "cidr": "198.51.100.0/24",
    "name": "Hosts",
    "vlan": 100,
+   "vlan_name": "hosts",
+   "gateway": "198.51.100.1",
+   "dhcp_start": "198.51.100.210",
+   "dhcp_end": "198.51.100.239",
+   "dns": [
+    "192.0.2.53"
+   ],
    "site": "Example campus"
   },
   {
    "cidr": "192.0.2.0/24",
    "name": "Management and BMC",
    "vlan": 10,
+   "vlan_name": "mgmt",
+   "gateway": "192.0.2.1",
+   "dns": [
+    "192.0.2.53"
+   ],
    "site": "Example campus"
   }
  ],
  "reservations": [
   {
-   "address": "198.51.100.1",
-   "name": "Hosts gateway"
-  },
-  {
-   "address": "192.0.2.1",
-   "name": "Management gateway"
+   "address": "192.0.2.53",
+   "name": "Resolver VIP"
   },
   {
    "address": "198.51.100.250",

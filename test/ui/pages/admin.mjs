@@ -49,12 +49,18 @@ export async function seed({ api, ids }) {
   // Networks, and reservations in them: one keeps an address for a device while another device
   // has it, which is a conflict.
   made.prefixes.bmc = await api("POST", "/prefixes", { cidr: "192.0.2.0/24", name: "BMC", vlan: 10, site_id: ids.site });
-  made.prefixes.hosts = await api("POST", "/prefixes", { cidr: "198.51.100.0/24", name: "Hosts", vlan: 20, site_id: ids.site });
+  made.prefixes.hosts = await api("POST", "/prefixes", {
+    cidr: "198.51.100.0/24", name: "Hosts", vlan: 20, vlan_name: "hosts", site_id: ids.site,
+    gateway: "198.51.100.1", dhcp_start: "198.51.100.200", dhcp_end: "198.51.100.230", dns: ["192.0.2.53", "2001:db8:20::53"],
+  });
   made.prefixes.storage = await api("POST", "/prefixes", { cidr: "203.0.113.0/24", name: "Storage", vlan: 30, site_id: ids.site });
   await api("POST", "/prefixes", { cidr: "2001:db8:20::/64", name: "Hosts v6", vlan: 20 });
   await api("POST", "/reservations", { address: "192.0.2.250", name: "Spare switch", description: "For the next row" });
   await api("POST", "/reservations", { address: "198.51.100.5", name: "Next GPU node", device_id: dev("spare-1") });
-  await api("POST", "/reservations", { address: "198.51.100.240", name: "Gateway", device_id: dev("sw-a1-tor") });
+  await api("POST", "/reservations", { address: "198.51.100.240", name: "Uplink", device_id: dev("sw-a1-tor") });
+  await api("POST", "/reservations", { address: "198.51.100.210", name: "Printer" });
+  // One in a network nobody recorded: listed under the networks.
+  await api("POST", "/reservations", { address: "10.40.0.9", name: "Old console server" });
 
   // Credentials of each kind, rules that hand them out, and two paths through jump hosts.
   const key = generateKeyPairSync("ed25519", { privateKeyEncoding: { format: "pem", type: "pkcs8" }, publicKeyEncoding: { format: "pem", type: "spki" } }).privateKey;
@@ -92,6 +98,10 @@ export async function seed({ api, ids }) {
   // One setting changed from its default, besides the name and zone the first run set.
   const st = await api("GET", "/settings");
   await api("PUT", "/settings", { values: { "collect.ssh_interval_min": 60 } }, { "If-Match": `"${st.version}"` });
+
+  // Two backups made by hand; the daily one is not due on a new installation.
+  await api("POST", "/backups");
+  await api("POST", "/backups");
 }
 
 // Made-up keys and findings, as collection would report them.
@@ -193,6 +203,10 @@ export async function run({ page, base, width, ko, shot }) {
     await sheet.waitFor();
     await shot("ip-reserve");
     await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: L("Edit network", "네트워크 편집") }).click();
+    await sheet.waitFor();
+    await shot("ip-edit-wiring");
+    await page.keyboard.press("Escape");
     await page.goto(base + `/ip/${made.prefixes.storage.id}`);
     await h1();
     await shot("ip-prefix-empty");
@@ -206,6 +220,16 @@ export async function run({ page, base, width, ko, shot }) {
   await page.goto(base + "/access/credentials");
   await rows();
   await shot("access-credentials");
+  // The same with two credentials the devices refuse, which only collection can bring about.
+  const onto = (id, name, names) => names.map((n, i) => ({ credential_id: id, name, device_id: made.devices[n].id, device_name: n, failures: 3, last_at: ago(5 + i) }));
+  const servers = Object.keys(made.devices).filter((n) => made.devices[n].kind === "server").sort();
+  const refused = [...onto(1, "root on compute", servers.slice(0, 14)), ...onto(3, "BMC admin", servers.slice(20, 22))];
+  await page.route(/\/api\/v1\/credentials\/paused$/, json({ items: refused, total: refused.length }));
+  await page.goto(base + "/access/credentials");
+  await rows();
+  await page.getByRole("region", { name: L("Paused credentials", "멈춘 자격증명") }).waitFor();
+  await shot("access-paused");
+  await page.unroute(/\/api\/v1\/credentials\/paused$/);
   if (wide) {
     await page.locator("main table tbody tr", { hasText: "ops key" }).click();
     await sheet.waitFor();
@@ -226,10 +250,13 @@ export async function run({ page, base, width, ko, shot }) {
   await page.goto(base + "/access/rules");
   await rows();
   await shot("access-rules");
+  await page.locator("main table tbody tr", { hasText: "cn0[0-4]*" }).click();
+  await sheet.waitFor();
+  await sheet.getByText(L("Would use this credential", "이 자격증명을 쓸 장비")).waitFor();
+  // The preview is under the fields: on a phone it is scrolled to.
+  await sheet.getByRole("heading", { name: L("Devices it matches", "맞는 장비") }).scrollIntoViewIfNeeded();
+  await shot("access-rule-edit");
   if (wide) {
-    await page.locator("main table tbody tr", { hasText: "cn0[0-4]*" }).click();
-    await sheet.waitFor();
-    await shot("access-rule-edit");
     await page.keyboard.press("Escape");
   }
   await page.goto(base + "/access/paths");
@@ -259,6 +286,11 @@ export async function run({ page, base, width, ko, shot }) {
   await page.goto(base + "/audit");
   await rows();
   await shot("audit");
+  // Narrowed to what was done, with a word to find.
+  await page.goto(base + "/audit?action=create&q=ri");
+  await page.locator("main table").waitFor();
+  await page.waitForTimeout(400);
+  await shot("audit-find");
   if (wide) {
     // The first run's steps, each named by its step, and the rooms' records, where a saved plan
     // is named by its room with how many things moved (after the first round's plan scenes).
@@ -315,10 +347,16 @@ export async function run({ page, base, width, ko, shot }) {
     await dialog.getByRole("button", { name: L("Use theirs", "상대 변경 받기") }).click();
   }
 
-  // Settings: the tiles, and a value out of range.
+  // Settings: the tiles, and the backups.
   await page.goto(base + "/settings");
   await h1();
   await shot("settings");
+  await page.goto(base + "/settings/backup");
+  await sheet.waitFor();
+  await sheet.getByRole("listitem").first().waitFor();
+  await shot("settings-backup");
+  await page.keyboard.press("Escape");
+  // A value out of range.
   if (wide) {
     await page.goto(base + "/settings/collect");
     await sheet.waitFor();
@@ -342,6 +380,13 @@ export async function run({ page, base, width, ko, shot }) {
   await page.goto(base + "/account");
   await h1();
   await shot("account");
+  // The API's reference, and one operation of it.
+  await page.goto(base + "/account/api");
+  await rows();
+  await shot("account-api");
+  await page.goto(base + "/account/api?op=createCable");
+  await page.locator("aside[role=dialog] dl").first().waitFor();
+  await shot("account-api-one");
   await page.goto(base + "/account/tokens");
   await rows();
   await shot("account-tokens");
