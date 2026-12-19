@@ -97,7 +97,10 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
 - **The record against the machines.** Each device's page puts what is on record beside what was seen: maker, model,
   serial, hostname, addresses, and for every port the cable on record beside the neighbour LLDP sees. Where they
   disagree, the device is listed under Drift until one side is fixed; when the machine is right, the value seen is
-  taken into the record from that list, for one device or many.
+  taken into the record from that list, for one device or many. The same page finds the serial that two devices have,
+  and the node whose kernel, BIOS or memory is unlike the others of its model.
+- **The cabling.** Cables are recorded from what LLDP sees, one or many at once, and drawn by switch and rack. A switch
+  that nothing is collected from still has its ports, as the machines plugged into it see them.
 - **Collection without agents.** Over SSH it runs one read-only script: hardware, the operating system, disks, GPUs,
   InfiniBand ports, network addresses and neighbours, listening ports and services. It reads what it can as the
   account it signs in with, and uses sudo for the rest when the credential says the account has it. BMCs are read
@@ -106,7 +109,8 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
 - **History.** Every change of a value seen is kept with its time, for a year, and every edit by a person goes into the
   audit log, for two; the Settings page changes both.
 - **In and out.** Devices come in from a spreadsheet (CSV or XLSX, with the columns matched on the page), from a
-  dcimsum file, or from a NetBox, read once. The whole record goes out as one JSON file.
+  dcimsum file, or from a NetBox, read once. The whole record goes out as one JSON file, and any filtered list of
+  devices as a spreadsheet, an ssh_config or an Ansible inventory. The database is backed up every day.
 - **People and programs.** Admins, operators and viewers; API tokens for scripts; an HTTP API described in OpenAPI
   3.1, and a command line that talks to it from any machine.
 

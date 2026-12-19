@@ -25,18 +25,30 @@ reads from the devices themselves what each one is.
 - Collection from BMCs over Redfish, with the certificate pinned, or IPMI: power state, sensors, the event log and
   the inventory.
 - Differences between what was recorded and what was collected, per device and in one list, and the values seen
-  taken into the record from that list, one or many at once.
+  taken into the record from that list, one or many at once. Beside them, the serials and hostnames that more than one
+  device has, and the devices whose kernel, operating system, BIOS, GPU driver or memory is unlike the others of their
+  role and model.
+- Cables recorded from what LLDP sees, one or many at once, or with one end until the other is known. A switch's ports
+  show what is plugged into each as the machines at the other end see it, also when nothing is collected from the
+  switch. A diagram draws the cabling of a room or of one device by switch and rack, and marks the cables that LLDP sees
+  going elsewhere.
+- Networks with their gateway, DHCP range, resolvers and VLAN name; the first free address offered is outside them.
 - Credentials kept encrypted, chosen for each device by rules, and access paths of jump hosts. A credential goes only
   where an admin set or confirmed: when someone else changes how a device is reached, or which credential it gets,
-  collection sends it nothing until an admin confirms the change.
+  collection sends it nothing until an admin confirms the change. A rule shows the devices it matches and what each
+  would get before it is saved, and the credentials that the schedule stopped using are listed and released together.
 - Import from a dcimsum file, from CSV or XLSX lists of devices, and from a NetBox through its API; export to a
-  dcimsum file.
-- Users with the roles viewer, operator and admin, API tokens, and an audit log of every change.
+  dcimsum file, and of the device list as it is filtered to CSV, XLSX, an ssh_config or an Ansible inventory.
+- Users with the roles viewer, operator and admin, API tokens with the API described beside them, and an audit log of
+  every change, searched by word, by person and by what was done.
 - A first run in the browser with a setup link that the start prints, and an example installation to try. An
   installation started empty is asked for one credential to collect with, which may be skipped.
 - The history of every value collected, kept as it changed for 365 days, and the audit log for 730, both set on the
   Settings page.
-- `dcimsum backup` while the server runs, `dcimsum admin reset-password` and `admin forget-secrets`, and commands that
-  talk to a server: `login`, `devices`, `collect`, `export`, `import`, `import-netbox`, `remove-example`.
+- A backup of the database every day, the last seven kept, and one at any time from the Settings page or with
+  `dcimsum backup` while the server runs; `dcimsum restore` puts one back.
+- `dcimsum admin reset-password` and `admin forget-secrets`, and commands that talk to a server: `login`, `devices`,
+  `device`, `cables`, `cable-map`, `ports`, `links`, `networks`, `addresses`, `drift`, `credentials`, `rules`, `audit`,
+  `collect`, `export`, `import`, `import-netbox`, `remove-example`.
 - The web pages in English and Korean, with fonts built in, for a server room without internet access.
 - Release archives for Linux, macOS and Windows on x64 and arm64, install scripts, and a container image for Linux.
