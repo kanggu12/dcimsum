@@ -56,6 +56,7 @@ var synopsis = map[string]string{
 	"dcimsum login":                "URL",
 	"dcimsum logout":               "",
 	"dcimsum devices":              "[TEXT]",
+	"dcimsum device":               "NAME",
 	"dcimsum cables":               "[TEXT]",
 	"dcimsum ports":                "NAME [PORT]",
 	"dcimsum links":                "[TEXT]",

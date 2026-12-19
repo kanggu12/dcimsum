@@ -53,6 +53,9 @@ Talking to a server, from any machine that reaches it:
   dcimsum logout                        revoke the token and forget it
   dcimsum devices [TEXT] [--status S] [--kind K] [--room R] [--role R] [--tag T] [--json]
                                         list devices, all of them or those that match TEXT
+  dcimsum device NAME [--fact FACT] [--json]
+                                        one device: its record, what differs from it, and the facts
+                                        collection saw; --fact memory for those of one kind
   dcimsum cables [TEXT] [--device NAME] [--open] [--json]
                                         list cables; --open those with one end on record
   dcimsum ports NAME [PORT] [--json]    a device's ports: the cable on record beside what LLDP
@@ -130,6 +133,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = networksCmd(args[1:], stdout, stderr)
 	case "addresses":
 		err = addressesCmd(args[1:], stdout, stderr)
+	case "device":
+		err = deviceCmd(args[1:], stdout, stderr)
 	case "drift":
 		err = driftCmd(args[1:], stdout, stderr)
 	case "credentials":
