@@ -3131,6 +3131,13 @@
             ],
             "type": "string"
           },
+          "height_u": {
+            "description": "A rack's height in units. Left out, it stays.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
           "id": {
             "format": "int64",
             "minimum": 1,
@@ -3140,6 +3147,12 @@
             "description": "A rack's name, or the words on a floor object. Left out, it stays.",
             "maxLength": 100,
             "type": "string"
+          },
+          "power_budget_w": {
+            "description": "The power a rack may draw, in watts; 0 takes the budget away. Left out, it stays.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           },
           "rotation": {
             "enum": [
@@ -3155,6 +3168,26 @@
             "description": "The row a rack stands in; of no use to a floor object. Left out, it stays.",
             "maxLength": 50,
             "type": "string"
+          },
+          "status": {
+            "description": "A rack's status. Left out, it stays.",
+            "enum": [
+              "active",
+              "planned",
+              "staged",
+              "offline",
+              "decommissioning",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "tags": {
+            "description": "All the tags of a rack; an empty list takes them away. Left out, they stay.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
           },
           "version": {
             "description": "The version the change is made from.",

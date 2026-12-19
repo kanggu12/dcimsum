@@ -14,8 +14,8 @@ import (
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
-// LayoutMove is a change of a rack or floor object already on the plan: its place always, and its
-// size and name when they are given. What is left out stays as stored.
+// LayoutMove is a change of a rack or floor object already on the plan: its place always, and the
+// rest when it is given. What is left out stays as stored.
 type LayoutMove struct {
 	Entity   string  `json:"entity" enum:"rack,room_object"`
 	ID       int64   `json:"id" minimum:"1"`
@@ -27,6 +27,12 @@ type LayoutMove struct {
 	DMM      *int64  `json:"d_mm,omitempty" minimum:"1" maximum:"1000000" doc:"The depth before the turn. Left out, it stays."`
 	Name     *string `json:"name,omitempty" maxLength:"100" doc:"A rack's name, or the words on a floor object. Left out, it stays."`
 	RowLabel *string `json:"row_label,omitempty" maxLength:"50" doc:"The row a rack stands in; of no use to a floor object. Left out, it stays."`
+	// The rest of a rack that many of them have alike, so that a row is changed in one save. A
+	// floor object has none of it.
+	HeightU      *int64     `json:"height_u,omitempty" minimum:"1" maximum:"100" doc:"A rack's height in units. Left out, it stays."`
+	Status       *string    `json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed" doc:"A rack's status. Left out, it stays."`
+	PowerBudgetW *int64     `json:"power_budget_w,omitempty" minimum:"0" doc:"The power a rack may draw, in watts; 0 takes the budget away. Left out, it stays."`
+	Tags         model.Tags `json:"tags,omitempty" nullable:"false" maxItems:"50" doc:"All the tags of a rack; an empty list takes them away. Left out, they stay."`
 }
 
 // LayoutRemove is a rack or floor object taken off the plan.
@@ -304,7 +310,25 @@ func (w *layoutWrite) move(ctx context.Context, tx *sql.Tx, was any, m LayoutMov
 		if m.RowLabel != nil {
 			in.RowLabel = *m.RowLabel
 		}
+		set(&in.HeightU, m.HeightU)
+		if m.Status != nil {
+			in.Status = *m.Status
+		}
+		if m.PowerBudgetW != nil {
+			in.PowerBudgetW = nil
+			if *m.PowerBudgetW > 0 {
+				in.PowerBudgetW = m.PowerBudgetW
+			}
+		}
+		if m.Tags != nil {
+			in.Tags = m.Tags
+		}
 		if err := w.s.store.UpdateRack(ctx, tx, m.ID, m.Version, &in); err != nil {
+			var fe *store.FieldError
+			if errors.As(err, &fe) && fe.Code == "too_short" {
+				// Which of the racks it is, of all those in the request.
+				return &store.FieldError{Code: "too_short", Field: fe.Field, Detail: fmt.Sprintf("rack %q: %s", was.Name, fe.Detail), Blockers: []store.Ref{{Entity: "rack", ID: was.ID, Name: was.Name}}}
+			}
 			return w.taken(ctx, tx, err, in.Name)
 		}
 	case *model.RoomObject:

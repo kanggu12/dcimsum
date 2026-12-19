@@ -19,6 +19,7 @@ import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { S } from "../../api/client";
 import { Level, Status } from "../../components/Bits";
+import { Combo, Field, TagInput } from "../../components/Fields";
 import { Elevation } from "../../components/Elevation";
 import { can } from "../../components/Header";
 import { useT } from "../../i18n";
@@ -27,6 +28,7 @@ import { alignments, readingOrder, type Align, type Point, type Rotation } from 
 import { footprint } from "../../lib/floor";
 import { fitRack } from "../../lib/rackfit";
 import { Facing, NumField, WordField } from "./Choice";
+import { statuses } from "./forms";
 import { nameOf } from "./Drawing";
 import { racksRun, runs } from "./tools";
 import { HOT, WARM, type RackStats } from "./paint";
@@ -36,6 +38,10 @@ import { HOT, WARM, type RackStats } from "./paint";
 export type Acts = {
   // set gives one thing a new look.
   set: (key: string, to: Partial<Look>) => void;
+  // all gives each of the racks picked the same look.
+  all: (to: Partial<Look>) => void;
+  // tag puts tags on each of the racks picked, and takes others off.
+  tag: (on: string[], off: string[]) => void;
   // corner moves one thing so that the corner of the floor it covers is there.
   corner: (key: string, to: Partial<Point>) => void;
   // face turns each of the racks picked where it stands.
@@ -439,9 +445,47 @@ function ManyFields({ picked, acts }: { picked: Item[]; acts: Acts }) {
             </div>
           </div>
           <Facing label={t("plan.face")} value={faces.size === 1 ? [...faces][0]! : null} onSet={acts.face} />
+          <AlikeFields racks={racks.map((i) => i.rack!)} acts={acts} />
         </>
       )}
       <Buttons acts={acts} />
+    </div>
+  );
+}
+
+// AlikeFields are what many racks mostly have alike. A field they do not says so, and what is
+// given in it goes for all of them; what is left alone stays as each has it.
+function AlikeFields({ racks, acts }: { racks: S["Rack"][]; acts: Acts }) {
+  const { t } = useT();
+  const same = <T,>(of: (r: S["Rack"]) => T): T | null => (racks.every((r) => of(r) === of(racks[0]!)) ? of(racks[0]!) : null);
+  const status = same((r) => r.status);
+  const row = same((r) => r.row_label ?? "");
+  const mixed = t("plan.mixed");
+  const on = (r: S["Rack"]) => r.tags ?? [];
+  const tags = on(racks[0]!).filter((x) => racks.every((r) => on(r).includes(x)));
+  const some = [...new Set(racks.flatMap(on))].filter((x) => !tags.includes(x));
+  return (
+    <div className="grid grid-cols-2 gap-4 border-t border-line pt-5">
+      <div className="col-span-2 text-ink-2">{t("plan.many.racks", { n: racks.length })}</div>
+      <Field label={t("plan.rack.status")} className="col-span-2">
+        {(id) => (
+          <Combo
+            id={id}
+            value={status}
+            placeholder={mixed}
+            onChange={(v) => v && acts.all({ status: v })}
+            options={statuses.map((x) => ({ value: x as (typeof statuses)[number] | null, label: <Status status={x} />, text: t(`status.${x}`) }))}
+          />
+        )}
+      </Field>
+      <NumField label={t("plan.rack.height")} unit="U" min={1} max={100} step={1} value={same((r) => r.height_u)} onSet={(height) => acts.all({ height })} />
+      <NumField label={t("plan.rack.budget")} unit="W" min={0} max={1_000_000} step={500} none={t("plan.rack.budget.none")} value={same((r) => r.power_budget_w ?? 0)} onSet={(budget) => acts.all({ budget })} />
+      <NumField label={t("plan.rack.width")} min={100} max={3000} value={same((r) => r.width_mm)} onSet={(w) => acts.all({ w })} />
+      <NumField label={t("plan.rack.depth")} min={100} max={3000} value={same((r) => r.depth_mm)} onSet={(d) => acts.all({ d })} />
+      <WordField className="col-span-2" label={t("plan.rack.row")} optional max={50} value={row ?? ""} placeholder={row === null ? mixed : undefined} onSet={(v) => acts.all({ row: v })} />
+      <Field label={t("device.tags")} className="col-span-2" hint={some.length ? t("plan.many.tags_some", { tags: some.slice(0, 8).join(", ") }) : t("device.tags.hint")}>
+        {(id) => <TagInput id={id} value={tags} onChange={(to) => acts.tag(to.filter((x) => !tags.includes(x)), tags.filter((x) => !to.includes(x)))} />}
+      </Field>
     </div>
   );
 }

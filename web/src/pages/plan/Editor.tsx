@@ -1096,6 +1096,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       if (p?.code === "version_conflict" && Array.isArray(p.current)) setConflicts(p.current as Conflict[]);
       // Someone else took the name meanwhile: which one it is, of all those in the drawing.
       else if (p?.code === "taken" && p.blockers?.[0]) toast(t("plan.name_taken", { name: p.blockers[0].name }), "bad");
+      // Someone else mounted a device higher up in a rack made lower here.
+      else if (p?.code === "too_short" && p.blockers?.[0]) toast(t("plan.too_low", { names: p.blockers[0].name }), "bad");
       else if (p?.code === "not_found") {
         // Someone else deleted a thing changed here, and the page has not heard of it yet: read
         // again, the change of it goes with it (settle).
@@ -1160,21 +1162,42 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
 
   // What the side panel can do to what is picked.
   const renamed = (i: Item, name: string): Partial<Look> => ({ name, ...(i.rack && (i.rack.row_label ?? "") === rowLabel(i.rack.name) ? { row: rowLabel(name) } : {}) });
+  // asked is the look a thing takes when it is given part of one in the panel.
+  const asked = (i: Item, to: Partial<Look>): Partial<Look> => {
+    // The corner of the floor it covers stays where it is when a size is typed, as the places
+    // in the panel say. A turned thing is stored by its middle, so its place is found again.
+    if (roomBox && (to.w !== undefined || to.d !== undefined)) {
+      // No longer than the room, and back inside it where it would grow past a wall.
+      const cover = coverOf({ w: to.w ?? i.size.w, d: to.d ?? i.size.d }, i.pos.rotation);
+      const fits = { w: Math.min(cover.w, roomBox.w), d: Math.min(cover.d, roomBox.d) };
+      const size = sizeOf(fits, i.pos.rotation);
+      return { ...posOfBox(keptIn({ ...boxOf(i), ...fits }, roomBox), size, i.pos.rotation), ...to, w: size.w, d: size.d };
+    }
+    return { ...to, ...(to.name !== undefined ? renamed(i, to.name) : {}) };
+  };
   const acts: Acts = {
     set: (key, to) => {
       const i = byKey.get(key);
-      // The corner of the floor it covers stays where it is when a size is typed, as the places
-      // in the panel say. A turned thing is stored by its middle, so its place is found again.
-      const grown = i && roomBox && (to.w !== undefined || to.d !== undefined);
-      if (grown) {
-        // No longer than the room, and back inside it where it would grow past a wall.
-        const cover = coverOf({ w: to.w ?? i.size.w, d: to.d ?? i.size.d }, i.pos.rotation);
-        const fits = { w: Math.min(cover.w, roomBox.w), d: Math.min(cover.d, roomBox.d) };
-        const size = sizeOf(fits, i.pos.rotation);
-        return commit({ [key]: { ...posOfBox(keptIn({ ...boxOf(i), ...fits }, roomBox), size, i.pos.rotation), ...to, w: size.w, d: size.d } });
-      }
-      commit({ [key]: { ...to, ...(i && to.name !== undefined ? renamed(i, to.name) : {}) } });
+      if (i) commit({ [key]: asked(i, to) });
     },
+    all: (to) => {
+      const these = picked.filter((i) => i.rack);
+      // A rack no lower than what is mounted in it: the server refuses the whole save for one.
+      const full = to.height === undefined ? [] : these.filter((i) => devices.some((d) => d.rack_id === i.id && d.position_u != null && d.position_u + d.height_u - 1 > to.height!));
+      if (full.length) toast(t("plan.too_low", { names: full.slice(0, 5).map((i) => i.rack!.name).join(", ") + (full.length > 5 ? ` ${t("plan.picked.more", { n: full.length - 5 })}` : "") }), "bad");
+      commit(Object.fromEntries(these.filter((i) => !full.includes(i)).map((i) => [i.key, asked(i, to)])));
+    },
+    tag: (on, off) =>
+      commit(
+        Object.fromEntries(
+          picked
+            .filter((i) => i.rack)
+            .map((i) => {
+              const had = (i.rack!.tags ?? []).filter((x) => !off.includes(x));
+              return [i.key, { tags: [...had, ...on.filter((x) => !had.includes(x))] }];
+            }),
+        ),
+      ),
     corner: (key, to) => {
       const i = byKey.get(key);
       if (i && roomBox) commit({ [key]: posOfBox(keptIn({ ...boxOf(i), ...to }, roomBox), i.size, i.pos.rotation) });
@@ -1942,7 +1965,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           // One taken to another room is off this plan, and what was drawn of it here with it.
           onSaved={(r) => {
             const key = keyFor("rack", r.id);
-            setSteps((h) => ({ past: [], now: r.room_id === roomId ? rebase(h.now, key, { rack: r }) : drop(h.now, [key]), future: [] }));
+            setSteps((h) => ({ past: [], now: r.room_id === roomId ? rebase(h.now, key, { rack: r }, form.rack) : drop(h.now, [key]), future: [] }));
             if (r.room_id !== roomId) setSelected(new Set());
           }}
           onDeleted={() => setSelected(new Set())}

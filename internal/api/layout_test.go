@@ -65,6 +65,51 @@ func TestLayoutSavesAPlanAsDrawn(t *testing.T) {
 	}
 }
 
+// A row of racks takes a height, a status, a budget and tags in one save, and what a move leaves
+// out stays. A rack too low for what is in it is named.
+func TestLayoutChangesManyRacks(t *testing.T) {
+	a := newEnv(t).setup()
+	planOf(a)
+	move := func(id, version int, more map[string]any) map[string]any {
+		m := map[string]any{"entity": "rack", "id": id, "version": version, "x_mm": (id - 1) * 600, "y_mm": 0, "rotation": 0}
+		for k, v := range more {
+			m[k] = v
+		}
+		return m
+	}
+	rackNow := func(id int) map[string]any {
+		return a.do("GET", fmt.Sprintf("/racks/%d", id), nil).want(t, 200).body
+	}
+	// An empty list is left out of the answer.
+	tags := func(r map[string]any) int {
+		list, _ := r["tags"].([]any)
+		return len(list)
+	}
+	all := map[string]any{"height_u": 48, "status": "planned", "power_budget_w": 12000, "tags": []string{"gpu", "row a"}}
+	a.do("POST", "/rooms/1/layout", map[string]any{"moves": []map[string]any{move(1, 1, all), move(2, 1, all)}}).want(t, 200)
+	for id := 1; id <= 2; id++ {
+		if r := rackNow(id); r["height_u"] != float64(48) || r["status"] != "planned" || r["power_budget_w"] != float64(12000) || tags(r) != 2 {
+			t.Errorf("rack %d after the save: %v", id, r)
+		}
+	}
+	// Moved alone, the rest stays; a budget of 0 and an empty list take theirs away.
+	a.do("POST", "/rooms/1/layout", map[string]any{"moves": []map[string]any{move(1, 2, nil), move(2, 2, map[string]any{"power_budget_w": 0, "tags": []string{}})}}).want(t, 200)
+	if r := rackNow(1); r["height_u"] != float64(48) || r["power_budget_w"] != float64(12000) || tags(r) != 2 {
+		t.Errorf("a rack only moved: %v", r)
+	}
+	if r := rackNow(2); r["power_budget_w"] != nil || tags(r) != 0 || r["status"] != "planned" {
+		t.Errorf("a rack without its budget and tags: %v", r)
+	}
+	a.do("POST", "/devices", map[string]any{"name": "node01", "kind": "server", "rack_id": 2, "position_u": 45, "height_u": 2}).want(t, 201)
+	p := a.do("POST", "/rooms/1/layout", map[string]any{"moves": []map[string]any{move(1, 3, map[string]any{"height_u": 42}), move(2, 3, map[string]any{"height_u": 42})}}).want(t, 422)
+	if b, _ := p.body["blockers"].([]any); p.body["code"] != "too_short" || len(b) != 1 || b[0].(map[string]any)["name"] != "A02" {
+		t.Errorf("a rack too low for its devices: %v", p.body)
+	}
+	if r := rackNow(1); r["height_u"] != float64(48) {
+		t.Errorf("a refused save changed a rack: %v", r)
+	}
+}
+
 // Racks renamed in one save may pass their names round: a row numbered from its other end.
 func TestLayoutSwapsNames(t *testing.T) {
 	a := newEnv(t).setup()

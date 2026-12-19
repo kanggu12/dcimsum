@@ -21,8 +21,21 @@ export type Item = {
 };
 
 // Look is what the drawing can change of a thing: its place, its size, its name (a floor
-// object's words), and the row a rack stands in.
-export type Look = { x: number; y: number; rotation: number; w: number; d: number; name: string; row: string };
+// object's words), and of a rack its row, its height in units, its status, its power budget (0
+// for none) and its tags. A floor object has the empty ones of those.
+export type Look = {
+  x: number;
+  y: number;
+  rotation: number;
+  w: number;
+  d: number;
+  name: string;
+  row: string;
+  height: number;
+  status: string;
+  budget: number;
+  tags: readonly string[];
+};
 // Edit is a change of a stored thing: the version and the look it was made from, and the look now.
 export type Edit = { entity: Entity; id: number; version: number; base: Look; now: Look };
 export type Added = { entity: "rack"; rack: S["RackInput"] } | { entity: "room_object"; object: S["RoomObjectInput"] };
@@ -43,20 +56,48 @@ export const isNew = (i: { id: number }) => i.id < 0;
 export function lookOf(i: { rack?: S["Rack"] | S["RackInput"]; obj?: S["RoomObject"] | S["RoomObjectInput"] }): Look {
   if (i.rack) {
     const r = i.rack;
-    return { x: r.x_mm, y: r.y_mm, rotation: r.rotation ?? 0, w: r.width_mm ?? 600, d: r.depth_mm ?? 1200, name: r.name, row: r.row_label ?? "" };
+    return {
+      x: r.x_mm,
+      y: r.y_mm,
+      rotation: r.rotation ?? 0,
+      w: r.width_mm ?? 600,
+      d: r.depth_mm ?? 1200,
+      name: r.name,
+      row: r.row_label ?? "",
+      height: r.height_u ?? 42,
+      status: r.status ?? "active",
+      budget: r.power_budget_w ?? 0,
+      tags: r.tags ?? [],
+    };
   }
   const o = i.obj!;
-  return { x: o.x_mm, y: o.y_mm, rotation: o.rotation ?? 0, w: o.w_mm, d: o.d_mm, name: o.label ?? "", row: "" };
+  return { x: o.x_mm, y: o.y_mm, rotation: o.rotation ?? 0, w: o.w_mm, d: o.d_mm, name: o.label ?? "", row: "", height: 0, status: "", budget: 0, tags: [] };
 }
 
-const fields = ["x", "y", "rotation", "w", "d", "name", "row"] as const;
-const alike = (a: Look, b: Look) => fields.every((f) => a[f] === b[f]);
+const fields = ["x", "y", "rotation", "w", "d", "name", "row", "height", "status", "budget", "tags"] as const;
+// Two looks are told apart by what they say: a list of tags is a new one each time it is read.
+const said = (l: Look, f: (typeof fields)[number]) => (f === "tags" ? JSON.stringify(l.tags) : l[f]);
+const alike = (a: Look, b: Look) => fields.every((f) => said(a, f) === said(b, f));
 // whole rounds what is measured to whole millimetres, as it is stored.
 const whole = (l: Look): Look => ({ ...l, x: Math.round(l.x), y: Math.round(l.y), w: Math.round(l.w), d: Math.round(l.d) });
 
 type Turn = 0 | 90 | 180 | 270;
 // rackWith and objectWith put a look onto a rack or a floor object.
-const rackWith = <R extends S["RackInput"]>(r: R, l: Look): R => ({ ...r, x_mm: l.x, y_mm: l.y, rotation: l.rotation as Turn, width_mm: l.w, depth_mm: l.d, name: l.name, row_label: l.row });
+type State = NonNullable<S["RackInput"]["status"]>;
+const rackWith = <R extends S["RackInput"]>(r: R, l: Look): R => ({
+  ...r,
+  x_mm: l.x,
+  y_mm: l.y,
+  rotation: l.rotation as Turn,
+  width_mm: l.w,
+  depth_mm: l.d,
+  name: l.name,
+  row_label: l.row,
+  height_u: l.height,
+  status: l.status as State,
+  power_budget_w: l.budget || null,
+  tags: [...l.tags],
+});
 const objectWith = <O extends S["RoomObjectInput"]>(o: O, l: Look): O => ({ ...o, x_mm: l.x, y_mm: l.y, rotation: l.rotation as Turn, w_mm: l.w, d_mm: l.d, label: l.name });
 
 // rackInput and objectInput are the fields of a stored thing that a person gives it.
@@ -189,7 +230,7 @@ export const countOf = (d: Draft) => Object.keys(d.edits).length + Object.keys(d
 // its place is a new rack.
 export function settle(d: Draft, racks: S["Rack"][], objects: S["RoomObject"][], maybeSaved = false): Draft {
   if (!countOf(d)) return d;
-  const text = (kind: string, l: Look) => [kind, ...fields.map((f) => l[f])].join("\n");
+  const text = (kind: string, l: Look) => [kind, ...fields.map((f) => said(l, f))].join("\n");
   const now = new Map<string, string>([
     ...racks.map((r) => [keyFor("rack", r.id), text("rack", lookOf({ rack: r }))] as const),
     ...objects.map((o) => [keyFor("room_object", o.id), text(o.kind, lookOf({ obj: o }))] as const),
@@ -214,8 +255,9 @@ export function settle(d: Draft, racks: S["Rack"][], objects: S["RoomObject"][],
 
 // rebase puts the change of one thing onto a newer version of it: what the draft changed stays
 // changed, the rest is as it is stored now. Done after its own form saved it, or when a person
-// keeps their drawing over what someone else saved.
-export function rebase(d: Draft, key: string, stored: { rack?: S["Rack"]; obj?: S["RoomObject"] }): Draft {
+// keeps their drawing over what someone else saved. With form, the rack as its form found it, what
+// the form changed is what it was made: a status drawn before came back over the one just saved.
+export function rebase(d: Draft, key: string, stored: { rack?: S["Rack"]; obj?: S["RoomObject"] }, form?: S["Rack"]): Draft {
   const version = (stored.rack ?? stored.obj)!.version;
   const g = d.gone[key];
   if (g) return { ...d, gone: { ...d.gone, [key]: { ...g, version } } };
@@ -223,7 +265,8 @@ export function rebase(d: Draft, key: string, stored: { rack?: S["Rack"]; obj?: 
   if (!e) return d;
   const base = lookOf(stored);
   const now = { ...base };
-  for (const f of fields) if (e.now[f] !== e.base[f]) (now as Record<string, unknown>)[f] = e.now[f];
+  const found = form ? lookOf({ rack: form }) : base;
+  for (const f of fields) if (said(e.now, f) !== said(e.base, f) && said(found, f) === said(base, f)) (now as Record<string, unknown>)[f] = e.now[f];
   const edits = { ...d.edits };
   if (alike(now, base)) delete edits[key];
   else edits[key] = { ...e, version, base, now };
@@ -273,6 +316,10 @@ export function request(d: Draft) {
     ...(e.now.d !== e.base.d ? { d_mm: e.now.d } : {}),
     ...(e.now.name !== e.base.name ? { name: e.now.name } : {}),
     ...(e.now.row !== e.base.row ? { row_label: e.now.row } : {}),
+    ...(e.now.height !== e.base.height ? { height_u: e.now.height } : {}),
+    ...(e.now.status !== e.base.status ? { status: e.now.status as State } : {}),
+    ...(e.now.budget !== e.base.budget ? { power_budget_w: e.now.budget } : {}),
+    ...(said(e.now, "tags") !== said(e.base, "tags") ? { tags: [...e.now.tags] } : {}),
   }));
   return { body: { moves, add_racks, add_objects, remove: Object.values(d.gone) }, racks, objects, moved: Object.keys(d.edits) };
 }

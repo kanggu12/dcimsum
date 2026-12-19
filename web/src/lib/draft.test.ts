@@ -51,6 +51,22 @@ describe("a plan being drawn", () => {
     ]);
   });
 
+  it("changes what many racks have alike, and sends it", () => {
+    const all = { height: 48, status: "planned", budget: 12000, tags: ["gpu"] };
+    const d = change(blank, map(blank), { "rack:1": all, "rack:2": { tags: [], budget: 0 } });
+    // The second one had neither tags nor a budget: no change of it.
+    expect(Object.keys(d.edits)).toEqual(["rack:1"]);
+    expect(map(d).get("rack:1")!.rack).toMatchObject({ height_u: 48, status: "planned", power_budget_w: 12000, tags: ["gpu"] });
+    expect(request(d).body.moves).toEqual([{ entity: "rack", id: 1, version: 1, x_mm: 0, y_mm: 0, rotation: 0, height_u: 48, status: "planned", power_budget_w: 12000, tags: ["gpu"] }]);
+    expect(countOf(change(d, map(d), { "rack:1": { height: 42, status: "active", budget: 0, tags: [] } }))).toBe(0);
+  });
+
+  it("takes from a rack's own form what the form changed", () => {
+    const d = change(blank, map(blank), { "rack:1": { x: 1200, status: "planned", budget: 9000 } });
+    const after = rebase(d, "rack:1", { rack: rack(1, "A01", 0, { version: 2, status: "offline" }) }, racks[0]);
+    expect(after.edits["rack:1"]).toMatchObject({ version: 2, now: { x: 1200, status: "offline", budget: 9000 } });
+  });
+
   it("keeps what was drawn over a newer version, and takes the rest from it", () => {
     const d = change(blank, map(blank), { "rack:1": { x: 1200 } });
     const newer = rebase(d, "rack:1", { rack: rack(1, "A77", 300, { version: 5, y_mm: 600 }) });
