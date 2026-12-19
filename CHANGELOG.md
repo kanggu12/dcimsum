@@ -18,9 +18,8 @@ reads from the devices themselves what each one is.
   pages and through a REST API described by OpenAPI 3.1. Two people editing the same thing at once are told, instead
   of one overwriting the other.
 - A room plan drawn with tools: rows of racks laid and named in one drag, walls, zones, doors and cooling units drawn
-  to size, with snapping, distances, copies, alignment and undo, saved in one step, which undo
-  still takes back, and kept in the browser until then;
-  seen from above or in 3D, with the front and back of each rack.
+  to size, with snapping, distances, copies, alignment and undo, saved in one step, which undo still takes back, and
+  kept in the browser until then; seen from above or in 3D, with the front and back of each rack.
 - On the plan: a picture of the building laid under it and brought to scale, many racks changed at once, racks and
   walls held where they are, layers put out of sight, the cables of the rack in hand with the racks they lead to, and
   who else has the room open.
@@ -48,10 +47,10 @@ reads from the devices themselves what each one is.
 - Networks with their gateway, DHCP range, resolvers and VLAN name; the first free address offered is outside them.
 - What is wrong with each device as one list of issues: no answer, a failing disk or power supply, a lost GPU, a full
   filesystem, air that is too warm, a failed service, a certificate about to run out, a clock that is off, and more.
-  The limits are on the Settings page, an issue may be acknowledged with a note, and the plan, the racks, the lists and
-  the front page show the same state.
+  The limits are on the Settings page and hold at once when they are changed, an issue may be acknowledged with a note,
+  and the plan, the racks, the lists and the front page show the same state.
 - Readings every few minutes: load, memory, filesystems, GPUs, temperatures, power, network and disks, drawn over an
-  hour up to 180 days.
+  hour up to 180 days. What a device said before it stopped answering is in its graphs, and nowhere shown as now.
 - Alerts of issues to webhooks, Slack, Microsoft Teams and mail, with a level, kinds and rooms for each channel,
   devices that fail together in one message, a queue that outlasts a restart, a log, and quiet times for a device, a
   rack, a room or everything.

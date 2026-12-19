@@ -68,6 +68,27 @@ func TestIssuesAndMetrics(t *testing.T) {
 
 // The connections to a device, each with what came of it; one that does not open ends the
 // command with a failure, so that a script can wait for a machine.
+// The sizes are those of the web pages: a port in bits, a disk by 1024s.
+func TestShort(t *testing.T) {
+	for _, c := range []struct {
+		v      float64
+		metric string
+		unit   string
+		want   string
+	}{
+		{1.2e9, "net.rx", "bytes_per_sec", "9.6 Gb/s"}, {0, "net.tx", "bytes_per_sec", "0 b/s"}, {125e6, "net.rx", "bytes_per_sec", "1 Gb/s"},
+		{1536, "disk.read", "bytes_per_sec", "1.5 KiB/s"}, {512, "disk.read", "bytes_per_sec", "512 B/s"}, {300 << 20, "disk.write", "bytes_per_sec", "300 MiB/s"},
+		{41.5, "temp.inlet", "celsius", "41.5 C"},
+	} {
+		if got := short(&c.v, c.metric, c.unit); got != c.want {
+			t.Errorf("%g of %s: %q, want %q", c.v, c.metric, got, c.want)
+		}
+	}
+	if got := short(nil, "net.rx", "bytes_per_sec"); got != "" {
+		t.Errorf("no reading: %q", got)
+	}
+}
+
 func TestCheck(t *testing.T) {
 	ownConfig(t)
 	url := serverWith(t, &fakeCollector{})

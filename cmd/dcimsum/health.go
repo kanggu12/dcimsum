@@ -333,7 +333,7 @@ func metricsCmd(args []string, stdout, stderr io.Writer) error {
 			continue
 		}
 		avg, u := sum/float64(n), unit[l.Metric]
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", visible(l.Metric), visible(l.Label), short(l.Last, u), short(lo, u), short(&avg, u), short(hi, u))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", visible(l.Metric), visible(l.Label), short(l.Last, l.Metric, u), short(lo, l.Metric, u), short(&avg, l.Metric, u), short(hi, l.Metric, u))
 	}
 	if err := w.Flush(); err != nil {
 		return err
@@ -344,17 +344,23 @@ func metricsCmd(args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
-// short is a reading for the table: bytes a second in the size a person reads.
-func short(v *float64, unit string) string {
+// short is a reading for the table. Bytes a second are told in the size a person reads, and as the
+// pages tell them: what a port carries in bits, as its speed is, and what a disk does in bytes by
+// 1024s. The same line read 1.2 GB/s here and 9.6 Gb/s there.
+func short(v *float64, metric, unit string) string {
 	if v == nil || unit != "bytes_per_sec" {
 		return reading(v, unit)
 	}
-	n := *v
-	for _, u := range []string{"B/s", "kB/s", "MB/s", "GB/s"} {
-		if n < 1000 || u == "GB/s" {
-			return strconv.FormatFloat(n, 'f', 1, 64) + " " + u
-		}
-		n /= 1000
+	n, by, units := *v, 1024.0, []string{"B/s", "KiB/s", "MiB/s", "GiB/s"}
+	if strings.HasPrefix(metric, "net.") {
+		n, by, units = *v*8, 1000, []string{"b/s", "kb/s", "Mb/s", "Gb/s", "Tb/s"}
 	}
-	return ""
+	i := 0
+	for ; n >= by && i < len(units)-1; i++ {
+		n /= by
+	}
+	if n >= 100 || i == 0 {
+		return strconv.FormatFloat(n, 'f', 0, 64) + " " + units[i]
+	}
+	return strings.TrimSuffix(strconv.FormatFloat(n, 'f', 1, 64), ".0") + " " + units[i]
 }
