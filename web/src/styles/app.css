@@ -1205,6 +1205,31 @@ a:hover > .logo .logo-lid {
   }
 }
 
+/* The plan on paper: a sheet with the picture alone, whole on one page. On a screen it is not
+   there to be seen. */
+[data-print] {
+  display: none;
+}
+@media print {
+  body:has(> [data-print]) {
+    background: none;
+  }
+  body:has(> [data-print]) > :not([data-print]) {
+    display: none !important;
+  }
+  [data-print] {
+    display: block;
+  }
+  [data-print] > img {
+    display: block;
+    width: 100%;
+    /* A little less than the page: exactly as high, it left an empty second one. */
+    max-height: calc(100vh - 2mm);
+    object-fit: contain;
+    object-position: top left;
+  }
+}
+
 /* Waiting for what a page shows: soft blocks where it will be, with a light passing over them. */
 .skeleton {
   display: block;

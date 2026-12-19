@@ -11986,6 +11986,138 @@
         ]
       }
     },
+    "/rooms/{id}/plan.svg": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "drawRoomPlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "What the racks are painted by: the status, role, power, inlet temperature or drift of their devices, or the units used.",
+            "explode": false,
+            "in": "query",
+            "name": "paint",
+            "schema": {
+              "default": "health",
+              "description": "What the racks are painted by: the status, role, power, inlet temperature or drift of their devices, or the units used.",
+              "enum": [
+                "health",
+                "role",
+                "power",
+                "temp",
+                "drift",
+                "fill"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The language of the legend.",
+            "explode": false,
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "default": "en",
+              "description": "The language of the legend.",
+              "enum": [
+                "en",
+                "ko"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "What to leave out: the racks, the walls with columns, doors and ramps, the equipment, the cable trays, the areas and labels, the picture under the plan.",
+            "explode": false,
+            "in": "query",
+            "name": "hide",
+            "schema": {
+              "description": "What to leave out: the racks, the walls with columns, doors and ramps, the equipment, the cable trays, the areas and labels, the picture under the plan.",
+              "items": {
+                "enum": [
+                  "racks",
+                  "walls",
+                  "units",
+                  "trays",
+                  "words",
+                  "picture"
+                ],
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The picture. It needs nothing beside it: the picture under the plan is in it.",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Security-Policy": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The plan of a room as an SVG picture, with its names and legend",
+        "tags": [
+          "Places"
+        ]
+      }
+    },
     "/rooms/{id}/presence": {
       "delete": {
         "description": "Needs the viewer role.",

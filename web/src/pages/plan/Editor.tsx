@@ -103,6 +103,7 @@ import { Drawing, Minimap, levelOf, nameOf, notesShown } from "./Drawing";
 import { DeviceForm } from "../../components/DeviceForm";
 import { fitRack } from "../../lib/rackfit";
 import { RackForm, RoomForm } from "./forms";
+import { ExportMenu, usePlanPicture } from "./Export";
 import { About, HoverCard } from "./HoverCard";
 import { CableLines, Marks } from "./Marks";
 import { Here } from "./Here";
@@ -330,6 +331,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const draws = drawing && tool !== "measure" && tool !== "picture";
   const laying = drawing && tool === "picture";
   const pic = usePicture(room);
+  const picture = usePlanPicture(roomId, paint, hidden);
   // Whether a length is being measured on the picture, to make it its real size.
   const [scaling, setScaling] = useState(false);
   const panelOpen = drawing ? !narrow || toolOpen : picked.length > 0 || (editing && (dirty || !narrow));
@@ -1460,6 +1462,12 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         if (editing) save();
         return;
       }
+      // The plan on paper, not the page round it; while it has changes not saved, the picture of
+      // what is stored would be another one.
+      if (mod && k === "p" && !dirty) {
+        e.preventDefault();
+        return void picture.print();
+      }
       if (!mod && k === "?") return setKeysOpen(true);
       if (k === "contextmenu" || (e.shiftKey && k === "f10")) {
         e.preventDefault();
@@ -1772,6 +1780,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                     [[t("plan.keys.double")], t("plan.rack.open")],
                     [["F"], t("plan.view.home")],
                     [["V"], t("plan.view.2d_title")],
+                    [["Ctrl", "P"], t("plan.export.print")],
                     ...(operator && !editing ? ([[["E"], t("plan.edit")]] as [string[], string][]) : []),
                   ] as [string[], string][])
                 : ([
@@ -1781,6 +1790,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                     [[t("plan.keys.click"), OR, t("plan.keys.arrows")], t("plan.keys.pick_rack")],
                     [[t("plan.keys.double"), OR, "Enter"], t("plan.rack.open")],
                     [["V"], t("plan.view.3d_title")],
+                    [["Ctrl", "P"], t("plan.export.print")],
                     ...(operator ? ([[["E"], t("plan.edit")]] as [string[], string][]) : []),
                   ] as [string[], string][]);
   // keyCaps sets the keys of one shortcut: a key in its keycap, what the mouse does (click, drag,
@@ -1987,6 +1997,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           {!(editing && slim) && <button className={`btn btn-quiet ${slim || tight ? "btn-icon" : ""}`} onClick={() => (in3d ? setCam(() => camHome) : fitView())} title={t("plan.fit")} aria-label={t("plan.fit")}>
             <Maximize size={14} /> {!slim && !tight && t("plan.fit")}
           </button>}
+          {!editing && room && <ExportMenu picture={picture} small={slim} />}
           {operator && !editing && (
             <>
               {sep}

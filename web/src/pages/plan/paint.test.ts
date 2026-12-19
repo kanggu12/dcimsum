@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { S } from "../../api/client";
-import { legend, levels, look, rackState, rackStats, scaleOf } from "./paint";
+import cases from "./paint.cases.json";
+import { legend, levels, look, paints, rackState, rackStats, scaleOf } from "./paint";
 
 const rack = (id: number, status: string) => ({ id, status, height_u: 42, used_u: 0 }) as S["Rack"];
 const device = (rack_id: number, status: string) => ({ rack_id, status, drift_count: 0, height_u: 1, observed: {} }) as unknown as S["Device"];
@@ -47,4 +48,22 @@ test("an empty rack is counted in the legend as it is drawn", () => {
     ["planned", 1],
     ["empty", 1],
   ]);
+});
+
+// The plan as a picture is drawn by the server (internal/plandraw), which tests itself with the
+// same racks: what they are painted by is the same in both.
+test.each(paints)("painted by %s, the racks look as the picture of the plan has them", (paint) => {
+  const racks = cases.racks as unknown as S["Rack"][];
+  const roles = cases.roles as unknown as S["DeviceRole"][];
+  const stats = rackStats(cases.devices as unknown as S["Device"][]);
+  const scale = scaleOf(racks, stats);
+  const want = cases.want[paint];
+  const looks = Object.fromEntries(
+    racks.map((r) => {
+      const l = look(paint, r, stats.get(r.id), roles, scale);
+      return [r.id, { ring: !!l.ring, dashed: !!l.dashed, key: l.key, note: l.note ?? "", tone: (l.note && l.noteTone) || "", gauge: Math.round((l.gauge ?? 0) * 1000) / 1000, plain: !!l.plain }];
+    }),
+  );
+  expect(looks).toEqual(want.looks);
+  expect(legend(paint, racks, stats, roles, (k) => k).map(({ key, count }) => ({ key, count }))).toEqual(want.legend);
 });
