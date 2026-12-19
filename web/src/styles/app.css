@@ -1004,17 +1004,40 @@
     pointer-events: none;
   }
 
-  /* The lines of the cable diagram: grey, the ice of what is picked when lit, amber where LLDP
-     sees something else. */
+  /* The cable diagram. Its lines are grey, the ice of what is picked when lit, amber where LLDP
+     sees something else. While something is lit the lines at rest and the boxes it does not reach
+     step back, their names still at a contrast that reads. */
   .cable-line {
     stroke: color-mix(in oklab, var(--ink) 42%, transparent);
-    transition: opacity 150ms;
   }
   .cable-line[data-on] {
     stroke: var(--accent);
   }
   .cable-line[data-differs] {
     stroke: var(--warn-dot);
+  }
+  .cable-rest,
+  .cable-light {
+    transition: opacity 150ms;
+  }
+  .cable-box {
+    border-color: var(--line-2);
+    background: var(--map-box);
+    transition: border-color 150ms;
+  }
+  .cable-map[data-lit] .cable-rest {
+    opacity: 0.16;
+  }
+  .cable-map[data-lit] .cable-box:not([data-on]) {
+    border-color: var(--line);
+    color: var(--ink-3);
+  }
+  .cable-map[data-lit] .cable-box:not([data-on]) .cable-light {
+    opacity: 0.4;
+  }
+  .cable-map .cable-box[data-marked] {
+    border-color: var(--accent);
+    background: var(--map-box-on);
   }
 
   kbd {

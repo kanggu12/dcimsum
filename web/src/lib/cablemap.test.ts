@@ -104,6 +104,24 @@ describe("draw", () => {
     const pair = draw([device(1, "a", "switch"), device(2, "b", "switch")], [cable(1, 2)], 800);
     expect(pair.boxes[0]!.x).toBeGreaterThan(200);
   });
+  it("lays out a hall of 8000 servers with every rack open without a wait", () => {
+    const devices: Device[] = [];
+    const cables: Cable[] = [];
+    for (let r = 1; r <= 200; r++) {
+      devices.push(device(r, `leaf${r}`, "switch", r, 42));
+      for (let i = 1; i <= 40; i++) {
+        devices.push(device(r * 1000 + i, `cn${r}-${i}`, "server", r, i));
+        cables.push(cable(r, r * 1000 + i));
+      }
+    }
+    const start = performance.now();
+    const d = draw(devices, cables, 1352, new Set(Array.from({ length: 200 }, (_, i) => `rack ${i + 1}`)));
+    const took = performance.now() - start;
+    expect(d.lines).toHaveLength(8000);
+    // Far over what it takes (some 50 ms), and far under what going through every line for every
+    // box did.
+    expect(took).toBeLessThan(1000);
+  });
   it("is nothing for nothing", () => expect(draw([], [], 800)).toMatchObject({ boxes: [], lines: [], height: 0 }));
 });
 

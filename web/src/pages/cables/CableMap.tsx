@@ -4,7 +4,7 @@
 // it and lists those cables at the foot of the window.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, PageHead, StatusDot } from "../../components/Bits";
@@ -180,112 +180,119 @@ function Waiting() {
   );
 }
 
-// Picture is the drawing itself: the lines in one SVG under the boxes, which are buttons.
+// Picture is the drawing itself: the lines in one SVG under the boxes, which are buttons. What is
+// lit is drawn again over the rest and the rest is dimmed as a whole: a hall with every rack open
+// has thousands of lines and boxes, too many to draw again each time the pointer moves.
 function Picture({ drawing, own, focus, picked, onPick, onToggle }: { drawing: Drawing; own: string; focus: string; picked: string; onPick: (key: string) => void; onToggle: (key: string) => void }) {
   const { t } = useT();
   const [over, setOver] = useState("");
   const lit = over || picked;
-  // The boxes whose lines are lit: the one itself, or every device under an open rack's heading.
-  const of = useMemo(() => {
+  const { lines, reached } = useMemo(() => {
+    if (!lit) return { lines: [], reached: new Set<string>() };
+    // The boxes whose lines are lit: the one itself, or every device under an open rack's heading.
     const rack = drawing.racks.find((r) => r.key === lit && r.open);
-    return new Set(rack ? [lit, ...rack.devices.map((d) => `device ${d.id}`)] : [lit]);
+    const of = new Set(rack ? [lit, ...rack.devices.map((d) => `device ${d.id}`)] : [lit]);
+    const lines = drawing.lines.filter((l) => l.key === lit || of.has(l.a) || of.has(l.b));
+    const reached = new Set([...of, ...lines.flatMap((l) => [l.a, l.b])]);
+    // The heading of an open rack with the devices under it.
+    for (const r of drawing.racks) if (r.open && r.devices.some((d) => reached.has(`device ${d.id}`))) reached.add(r.key);
+    return { lines, reached };
   }, [drawing, lit]);
-  const shines = (l: Drawing["lines"][number]) => l.key === lit || of.has(l.a) || of.has(l.b);
-  const reached = new Set(lit ? [...of, ...drawing.lines.filter(shines).flatMap((l) => [l.a, l.b])] : []);
-  // The heading of an open rack with the devices under it.
-  for (const r of drawing.racks) if (r.open && r.devices.some((d) => reached.has(`device ${d.id}`))) reached.add(r.key);
-  // The lit ones last, over the others.
-  const lines = lit ? [...drawing.lines].sort((a, b) => Number(shines(a)) - Number(shines(b))) : drawing.lines;
-  const nameOf = (key: string) => {
-    const b = drawing.boxes.find((x) => x.key === key);
-    return b?.device?.name ?? (b?.rack?.name || t("cables.map.no_rack"));
-  };
+  const names = useMemo(() => new Map(drawing.boxes.map((b) => [b.key, b.device?.name ?? (b.rack?.name || t("cables.map.no_rack"))])), [drawing, t]);
+  // The boxes and lines keep the functions they were first given.
+  const call = useRef({ onPick, onToggle });
+  call.current = { onPick, onToggle };
+  const pick = useCallback((key: string) => call.current.onPick(key), []);
+  const toggle = useCallback((key: string) => call.current.onToggle(key), []);
   return (
-    <div className="relative" style={{ height: drawing.height }} onMouseLeave={() => setOver("")}>
+    <div className="cable-map relative" data-lit={lit ? true : undefined} style={{ height: drawing.height }} onMouseLeave={() => setOver("")}>
       <svg className="absolute inset-0" width={drawing.width} height={drawing.height} aria-hidden="true">
-        {lines.map((l) => {
-          const on = !!lit && shines(l);
-          return (
-            <g key={l.key} className="cursor-pointer" onMouseEnter={() => setOver(l.key)} onMouseLeave={() => setOver("")} onClick={() => onPick(l.key)}>
-              <title>{t("cables.map.between", { a: nameOf(l.a), b: nameOf(l.b), n: l.cables.length })}</title>
-              {/* A wide unseen line to point at. */}
-              <path d={l.path} fill="none" stroke="transparent" strokeWidth={Math.max(12, l.width + 8)} />
-              <path
-                d={l.path}
-                fill="none"
-                className="cable-line"
-                data-on={on || undefined}
-                data-differs={l.differs || undefined}
-                strokeWidth={on ? l.width + 0.75 : l.width}
-                strokeDasharray={l.planned ? "6 5" : undefined}
-                opacity={lit && !on ? 0.16 : 1}
-              />
-            </g>
-          );
-        })}
+        <Lines lines={drawing.lines} names={names} onOver={setOver} onPick={pick} />
+        <g className="pointer-events-none">
+          {lines.map((l) => (
+            <path key={l.key} d={l.path} fill="none" className="cable-line" data-on data-differs={l.differs || undefined} strokeWidth={l.width + 0.75} strokeDasharray={l.planned ? "6 5" : undefined} />
+          ))}
+        </g>
       </svg>
       {drawing.boxes.map((b) => (
-        <Box
-          key={b.key}
-          box={b}
-          own={own}
-          tone={b.key === picked || b.key === focus ? "picked" : lit && !reached.has(b.key) ? "faint" : ""}
-          pressed={b.key === picked}
-          onOver={setOver}
-          onPick={() => onPick(b.key)}
-          onToggle={b.rack && (() => onToggle(b.key))}
-        />
+        <Box key={b.key} box={b} own={own} on={reached.has(b.key)} marked={b.key === picked || b.key === focus} pressed={b.key === picked} onOver={setOver} onPick={pick} onToggle={toggle} />
       ))}
     </div>
   );
 }
 
+// Lines are the lines at rest, each with a wide unseen one over it to point at.
+const Lines = memo(function Lines({ lines, names, onOver, onPick }: { lines: Drawing["lines"]; names: Map<string, string>; onOver: (key: string) => void; onPick: (key: string) => void }) {
+  const { t } = useT();
+  return (
+    <g className="cable-rest">
+      {lines.map((l) => (
+        <g key={l.key} className="cursor-pointer" onMouseEnter={() => onOver(l.key)} onMouseLeave={() => onOver("")} onClick={() => onPick(l.key)}>
+          <title>{t("cables.map.between", { a: names.get(l.a) ?? "", b: names.get(l.b) ?? "", n: l.cables.length })}</title>
+          <path d={l.path} fill="none" stroke="transparent" strokeWidth={Math.max(12, l.width + 8)} />
+          <path d={l.path} fill="none" className="cable-line" data-differs={l.differs || undefined} strokeWidth={l.width} strokeDasharray={l.planned ? "6 5" : undefined} />
+        </g>
+      ))}
+    </g>
+  );
+});
+
 // Box is a device, or a rack: closed with how many devices it holds, open as the heading of them.
-function Box({ box: b, own, tone, pressed, onOver, onPick, onToggle }: { box: MapBox; own: string; tone: string; pressed: boolean; onOver: (key: string) => void; onPick: () => void; onToggle?: () => void }) {
+// One that is not reached by what is lit fades by the stylesheet, without being drawn again.
+const Box = memo(function Box({ box: b, own, on, marked, pressed, onOver, onPick, onToggle }: {
+  box: MapBox;
+  own: string;
+  on: boolean;
+  marked: boolean;
+  pressed: boolean;
+  onOver: (key: string) => void;
+  onPick: (key: string) => void;
+  onToggle: (key: string) => void;
+}) {
   const { t } = useT();
   const says = [t("cables.map.cables", { n: b.cables }), b.inside > 0 && t("cables.map.inside", { n: b.inside }), b.loose > 0 && t("cables.map.loose", { n: b.loose })].filter(Boolean).join(", ");
   const inRack = !!b.device && b.h < 30;
   return (
     <div
-      className={`absolute flex items-center border transition-[border-color,opacity] duration-150 ${inRack ? "rounded-none border-t-0" : "rounded-[2px]"} ${
-        tone === "picked" ? "border-[var(--accent)] bg-[var(--map-box-on)]" : tone === "faint" ? "border-line bg-[var(--map-box)] text-ink-3" : "border-line-2 bg-[var(--map-box)]"
-      }`}
+      className={`cable-box absolute flex items-center border ${inRack ? "rounded-none border-t-0" : "rounded-[2px]"}`}
       data-box={b.key}
+      data-on={on || undefined}
+      data-marked={marked || undefined}
       style={{ left: b.x, top: b.y, width: b.w, height: b.h }}
       onMouseEnter={() => onOver(b.key)}
       onMouseLeave={() => onOver("")}
     >
-      <button className="flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left sm:px-2.5" onClick={onPick} aria-pressed={pressed} title={b.rack?.open ? undefined : says}>
+      <button className="flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left sm:px-2.5" onClick={() => onPick(b.key)} aria-pressed={pressed} title={b.rack?.open ? undefined : says}>
         {b.device ? (
           <>
             {/* A phone has room for a switch's name or its light. */}
-            <span className={`flex flex-none transition-opacity duration-150 ${inRack ? "" : "max-sm:hidden"} ${tone === "faint" ? "opacity-40" : ""}`}>
+            <span className={`cable-light flex flex-none ${inRack ? "" : "max-sm:hidden"}`}>
               <StatusDot status={b.device.status} />
             </span>
             <span className={`min-w-0 flex-1 truncate ${inRack ? "" : "font-medium"}`}>{b.device.name}</span>
-            {!inRack && <span className={`mono max-sm:hidden ${tone === "picked" ? "text-ink-2" : "text-ink-3"}`}>{b.cables + b.loose}</span>}
+            {!inRack && <span className={`mono max-sm:hidden ${marked ? "text-ink-2" : "text-ink-3"}`}>{b.cables + b.loose}</span>}
           </>
         ) : (
           <>
             <span className="mono truncate font-medium">{b.rack?.name || t("cables.map.no_rack")}</span>
             {b.rack?.name && b.rack.room !== own && <span className="truncate text-ink-2 max-sm:hidden">{b.rack.room}</span>}
-            <span className={`ml-auto flex-none ${tone === "picked" ? "text-ink-2" : "text-ink-3"}`}>{t("cables.map.devices", { n: b.rack?.devices.length ?? 0 })}</span>
+            <span className={`ml-auto flex-none ${marked ? "text-ink-2" : "text-ink-3"}`}>{t("cables.map.devices", { n: b.rack?.devices.length ?? 0 })}</span>
           </>
         )}
       </button>
-      {onToggle && (
+      {b.rack && (
         <button
           className="grid h-full w-7 flex-none place-items-center text-ink-3 hover:text-ink"
-          onClick={onToggle}
-          aria-expanded={b.rack?.open}
-          aria-label={t(b.rack?.open ? "cables.map.close" : "cables.map.open", { name: b.rack?.name || t("cables.map.no_rack") })}
+          onClick={() => onToggle(b.key)}
+          aria-expanded={b.rack.open}
+          aria-label={t(b.rack.open ? "cables.map.close" : "cables.map.open", { name: b.rack.name || t("cables.map.no_rack") })}
         >
-          {b.rack?.open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          {b.rack.open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         </button>
       )}
     </div>
   );
-}
+});
 
 // Cabling lists the cables of what is picked across the foot of the window, where the other lists
 // have the bar of what is selected.

@@ -98,6 +98,13 @@ export function spread(wanted: number[], h: number, gap: number): number[] {
   return out;
 }
 
+// push adds to the list a map has under a key.
+function push<K, V>(m: Map<K, V[]>, key: K, v: V) {
+  const list = m.get(key);
+  if (list) list.push(v);
+  else m.set(key, [v]);
+}
+
 const clamp = (low: number, v: number, high: number) => Math.max(low, Math.min(high, v));
 
 // draw lays a map out in width. toggled are the racks a person opened or closed against the way
@@ -164,8 +171,8 @@ export function draw(devices: Device[], cables: Cable[], width: number, toggled:
   const peers = new Map<number, number[]>();
   for (const c of cables) {
     if (!c.b) continue;
-    peers.set(c.a.device_id, [...(peers.get(c.a.device_id) ?? []), c.b.device_id]);
-    peers.set(c.b.device_id, [...(peers.get(c.b.device_id) ?? []), c.a.device_id]);
+    push(peers, c.a.device_id, c.b.device_id);
+    push(peers, c.b.device_id, c.a.device_id);
   }
   for (let t = 1; t <= deepest; t++) {
     const hubs = devices.filter((d) => tier.get(d.id) === t);
@@ -213,13 +220,19 @@ export function draw(devices: Device[], cables: Cable[], width: number, toggled:
   // go, so that those of one switch do not cross each other.
   const middle = (b: MapBox) => b.y + b.h / 2;
   const all = [...bundles.values()];
+  // By box, as a hall with every rack open has thousands of each.
+  const linesOf = new Map<MapBox, typeof all>();
+  for (const l of all) {
+    push(linesOf, l.a, l);
+    push(linesOf, l.b, l);
+  }
   const ends = new Map<string, number>();
   // Lines of one column leave it at its left and come back there; those of the first at its
   // right, as there is nothing to its left.
   const goesRight = (l: (typeof all)[number], box: MapBox) => (l.a.x === l.b.x ? columns > 1 && box.x < 1 : l.a === box);
-  for (const box of boxes) {
+  for (const [box, its] of linesOf) {
     for (const right of [true, false]) {
-      const mine = all.filter((l) => (l.a === box || l.b === box) && goesRight(l, box) === right);
+      const mine = its.filter((l) => goesRight(l, box) === right);
       const far = (l: (typeof all)[number]) => (l.a === box ? l.b : l.a);
       mine.sort((p, q) => middle(far(p)) - middle(far(q)));
       const room = box.h - 14;
