@@ -91,9 +91,12 @@ export function nextRow(name: string, taken: ReadonlySet<string>): string {
   return "";
 }
 
-// copyNames names the copies of some racks, in their order. A copied row becomes the next row
-// with the numbers it had; one rack, or a mixture, takes the next free name after each.
+// copyNames names the copies of some racks, in their order. Names nobody has here stay as they
+// are: racks cut from one room and put down in another are the same racks. Otherwise a copied row
+// becomes the next row with the numbers it had; one rack, or a mixture, takes the next free name
+// after each.
 export function copyNames(names: string[], taken: ReadonlySet<string>): string[] {
+  if (!names.some((n) => taken.has(n.toLowerCase()))) return names;
   const rows = new Set(names.map(rowLabel));
   const first = names[0];
   if (first !== undefined && names.length > 1 && rows.size === 1 && !rows.has("")) {

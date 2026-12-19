@@ -46,6 +46,13 @@ describe("names", () => {
     expect(copyNames(["A01"], taken)).toEqual(["A04"]);
     expect(copyNames(["A01", "B01"], new Set(["a01", "b01"]))).toEqual(["A02", "B02"]);
   });
+
+  it("keeps the names of racks put down where nobody has them", () => {
+    expect(copyNames(["A01", "A02", "A03"], new Set())).toEqual(["A01", "A02", "A03"]);
+    expect(copyNames(["A01", "A02"], new Set(["b01", "a03"]))).toEqual(["A01", "A02"]);
+    // One of them taken: the row goes on as a row.
+    expect(copyNames(["A01", "A02"], new Set(["a02"]))).toEqual(["B01", "B02"]);
+  });
 });
 
 describe("rows of racks", () => {
