@@ -1940,6 +1940,15 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           sites={sitesQ.data.items}
           things={[...boxes].sort((a, b) => Number(!!b.i.rack) - Number(!!a.i.rack)).map((x) => ({ name: nameOf(x.i, t), box: x.b }))}
           onClose={() => setForm(null)}
+          // The room is gone, and the drawing of it with it: on to the rooms that are left. It
+          // stayed on a page that could only say that there is no such room.
+          onDeleted={() => {
+            flushSync(() => {
+              forget();
+              setForm(null);
+            });
+            nav("/plan");
+          }}
         />
       )}
 
