@@ -16,6 +16,13 @@
 #   bmc-ipmi1  OpenIPMI's ipmi_sim, a Lab Systems LS-1U-2, serial LSX24000117 (FRU product
 #              serial). IPMI 2.0 only, no Redfish.
 #
+# Those four refuse every change. Two more take orders, for machines that exist only in their
+# memory:
+#
+#   bmc-rf4    bmc-rf1's mockup with the serial LSX24000204. It turns on and off, restarts, keeps
+#              a boot device and a light, and can restart itself.
+#   bmc-ipmi2  bmc-ipmi1 again, with an operating system that ignores a request to shut down.
+#
 # Demo data that wants a serial that matches can record 437XR1138R2 for bmc-rf1, 2M220100SL for
 # bmc-rf3 or LSX24000117 for bmc-ipmi1; any other value there is a mismatch.
 
@@ -70,10 +77,34 @@ services:
     environment: *redfish-env
     networks: [internal]
 
+  bmc-rf4:
+    build:
+      context: redfish
+      args:
+        MOCKUP: public-rackmount1
+        NAME: bmc-rf4
+    image: dcimsum-lab-bmc-rf4
+    hostname: bmc-rf4
+    environment:
+      <<: *redfish-env
+      LAB_ORDERS: "1"
+      LAB_SERIAL: LSX24000204
+    networks: [mgmt]
+
   bmc-ipmi1:
     build: ipmi
     image: dcimsum-lab-bmc-ipmi1
     hostname: bmc-ipmi1
     # ipmi_sim keeps its event log and SDRs here; a tmpfs starts each run from the image's.
+    tmpfs: [/run/ipmi-sim]
+    networks: [mgmt]
+
+  bmc-ipmi2:
+    build: ipmi
+    image: dcimsum-lab-bmc-ipmi2
+    hostname: bmc-ipmi2
+    environment:
+      LAB_ORDERS: "1"
+      LAB_HANGS: "1"
     tmpfs: [/run/ipmi-sim]
     networks: [mgmt]

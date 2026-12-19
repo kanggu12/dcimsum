@@ -66,8 +66,12 @@ func newCollectEnv(t *testing.T) *env {
 	}
 	// A short budget per device, so that a read of a trap that never answers ends soon.
 	setting := func(key string, def int) int {
-		if key == collect.SettingTimeout {
+		switch key {
+		case collect.SettingTimeout:
 			return 5
+		case collect.SettingPowerWait:
+			// What a machine gets to shut down; those of the lab need three seconds.
+			return 10
 		}
 		return def
 	}

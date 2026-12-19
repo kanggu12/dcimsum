@@ -1,23 +1,39 @@
 #!/bin/sh
-# Chassis power for ipmi_sim: "chassis-control <mc> get power" prints "power:<0|1>". The state
-# comes from LAB_POWER (1 when unset), so a second pretend BMC can be off. Every "set" (power on,
-# off, cycle, reset, boot device) is refused: the lab is read-only, and dcimsum only reads.
+# The chassis for ipmi_sim: "chassis-control <mc> get power" prints "power:<0|1>", and
+# "chassis-control <mc> set power 0" turns the machine off. Without LAB_ORDERS every "set" is
+# refused. With it the machine, which is two files in the state folder, does what it is told, but
+# for one thing: LAB_HANGS has its operating system ignore a request to shut down.
 set -u
 shift
 op=${1-}
 [ $# -gt 0 ] && shift
+state=/run/ipmi-sim/chassis
+mkdir -p "$state"
+# what NAME DEFAULT prints what was last set.
+what() { cat "$state/$1" 2>/dev/null || echo "$2"; }
 case $op in
 get)
   for parm in "$@"; do
     case $parm in
-    power) echo "power:${LAB_POWER:-1}" ;;
-    boot) echo "boot:default" ;;
+    power) echo "power:$(what power 1)" ;;
+    boot) echo "boot:$(what boot default)" ;;
     *) echo "Invalid parameter: $parm"; exit 1 ;;
     esac
   done
   ;;
+set)
+  [ -n "${LAB_ORDERS-}" ] || { echo "This lab BMC is read-only"; exit 1; }
+  # Every order it got, for the tests to count.
+  echo "$*" >> "$state/orders"
+  case $1 in
+  power | boot) echo "$2" > "$state/$1" ;;
+  shutdown) [ -n "${LAB_HANGS-}" ] || echo 0 > "$state/power" ;;
+  reset | identify) ;;
+  *) echo "Invalid parameter: $1"; exit 1 ;;
+  esac
+  ;;
 *)
-  echo "This lab BMC is read-only"
+  echo "Invalid operation: $op"
   exit 1
   ;;
 esac
