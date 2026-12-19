@@ -174,7 +174,8 @@ export function CableForm({ cable, from, sees, onClose }: { cable?: S["Cable"]; 
           {told && !same && (
             <button
               type="button"
-              className="btn btn-sm flex-none"
+              // As far from the edges as the words are, whose lines have room of their own.
+              className="btn btn-sm my-1 flex-none"
               onClick={() => {
                 setEnd(sees.side, { device_id: told.device_id, port: told.port });
                 setNames((n) => ({ ...n, [sees.side]: told.device_name ?? "" }));

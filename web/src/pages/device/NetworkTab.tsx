@@ -115,7 +115,10 @@ export function NetworkTab() {
       {anyFacts && <FactSections groups={["network"]} data={facts.data} catalog={catalog.data} skip={skip} splitTables />}
       {!anyFacts && !told && (
         <Section title={t("fact.net.interfaces")}>
-          <CollectState source={systemWay(d)} runs={runs.data?.items} compact />
+          {/* Its button stands as far from the foot of the pane as the table of ports from its top. */}
+          <div className="lg:pb-1">
+            <CollectState source={systemWay(d)} runs={runs.data?.items} compact />
+          </div>
         </Section>
       )}
       {form && <CableForm {...form} onClose={() => setForm(null)} />}

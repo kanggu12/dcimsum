@@ -313,7 +313,7 @@ export async function run({ page, base, width, ko, shot }) {
     await shot("device-collect-off");
   }
   await go(`/devices/${at.spare}`);
-  await page.getByText(ko ? "호스트 주소도 BMC 주소도 없음" : "No host or BMC address").waitFor();
+  await page.getByText(ko ? "수집할 주소 없음" : "No address to collect from").waitFor();
   await shot("device-no-address");
 
   // The switch of the first rack, which nothing is collected from: its ports from its cables and
