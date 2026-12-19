@@ -225,14 +225,14 @@ export function Outliers() {
           </tr>
           {items.map((o, i) => (
             <tr key={`${o.device.id} ${o.key}`}>
-              <td className="max-sm:py-1.5">
+              <td className="max-sm:py-2">
                 {/* A device that differs in several things is named on its first line. */}
                 {items[i - 1]?.device.id !== o.device.id && <Name d={o.device} to="/hardware" />}
                 <span className="block text-ink-2 sm:hidden">{factLabel(t, o.key)}</span>
               </td>
               <td className="hidden sm:table-cell">{factLabel(t, o.key)}</td>
-              <td className="mono text-warn max-sm:!whitespace-normal max-sm:[overflow-wrap:anywhere]">{text(o.value)}</td>
-              <td className="mono max-sm:!whitespace-normal max-sm:[overflow-wrap:anywhere]">{text(o.usual)}</td>
+              <td className="mono text-warn max-sm:!whitespace-normal max-sm:py-2 max-sm:[overflow-wrap:anywhere]">{text(o.value)}</td>
+              <td className="mono max-sm:!whitespace-normal max-sm:py-2 max-sm:[overflow-wrap:anywhere]">{text(o.usual)}</td>
               <td className="hidden text-ink-2 md:table-cell">{t("drift.outliers.share", { same: o.same, of: o.of })}</td>
             </tr>
           ))}

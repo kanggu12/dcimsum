@@ -35,16 +35,32 @@ type Heat struct{ Warm, Hot float64 }
 // coldest where that is set very low.
 func (h Heat) top() float64 { return math.Max(h.Hot, coldest+10) }
 
+// degrees writes a temperature whole, or, where rounding would carry it over a limit it is not
+// over, with the digit that says so, rounded down. As the page does it (paint.ts).
+func degrees(v float64, heat Heat) string {
+	whole := math.Floor(v + 0.5)
+	if (v >= heat.Warm) != (whole >= heat.Warm) || (v >= heat.Hot) != (whole >= heat.Hot) {
+		return strconv.FormatFloat(math.Floor(v*10)/10, 'f', 1, 64)
+	}
+	return strconv.Itoa(int(whole))
+}
+
 // The colours of a rack's light, its level and what is past 90 % of it: those of a cabinet on the
 // page, written out, as a picture has no style sheet of its own.
 const (
-	okDot   = "#44d070"
+	fine    = "#3f90b9"
 	warnDot = "#f0c543"
 	badDot  = "#ff5251"
 	tealDot = "#42a3fd"
 	offDot  = "#7a7a7a"
 	unsaid  = "#a3a3a3"
-	gauge   = "#638fa4"
+	// The levels, by what they are of: units, power, and air from cold to mild.
+	roomTint = "#589cf6"
+	wattTint = "#efe360"
+	wattLow  = "#433e1d"
+	wattHigh = "#f8ed60"
+	coldTint = "#24648b"
+	mildTint = "#eae8dd"
 )
 
 // spare are the colours of roles without one of their own, in the order of the roles.
@@ -92,7 +108,7 @@ func statsOf(devices []model.Device) map[int64]*stats {
 			s.critical++
 		case d.Health == "warning":
 			s.warning++
-		case d.Status == "active" && d.Health == "ok":
+		case d.Health == "ok":
 			s.ok++
 		case d.Status == "active":
 			s.unknown++
@@ -159,7 +175,9 @@ type look struct {
 	Note   string  `json:"note"`
 	Tone   string  `json:"tone"`
 	Gauge  float64 `json:"gauge"`
-	Plain  bool    `json:"plain"`
+	// Tint is the colour of the level; the page has it as a name of its style sheet.
+	Tint  string `json:"-"`
+	Plain bool   `json:"plain"`
 }
 
 // lights are the lights of the statuses; a plan has none.
@@ -169,14 +187,14 @@ var lights = map[string]look{
 	"offline":         {Mark: offDot, Ring: true},
 	"staged":          {Mark: tealDot},
 	"planned":         {Dashed: true},
-	"active":          {Mark: okDot},
+	"active":          {Mark: fine},
 }
 
 // conditions are the lights of how the devices of a rack are doing together.
 var conditions = map[string]look{
 	"critical": {Mark: badDot, Ring: true, Tone: "bad"},
 	"warning":  {Mark: warnDot, Ring: true, Tone: "warn"},
-	"ok":       {Mark: okDot},
+	"ok":       {Mark: fine},
 	"unknown":  {Mark: unsaid, Dashes: true},
 	"idle":     {Mark: offDot},
 	"planned":  {Dashed: true},
@@ -266,7 +284,7 @@ func lookOf(paint string, r *model.Rack, s *stats, roles []model.DeviceRole, sc 
 			if sc.budget {
 				of = float64(*r.PowerBudgetW)
 			}
-			l.Gauge, l.Plain = math.Min(1, *s.watts/of), !sc.budget
+			l.Gauge, l.Tint, l.Plain = math.Min(1, *s.watts/of), wattTint, !sc.budget
 		}
 		switch {
 		case s.watts != nil && r.PowerBudgetW != nil && *s.watts > float64(*r.PowerBudgetW):
@@ -276,13 +294,13 @@ func lookOf(paint string, r *model.Rack, s *stats, roles []model.DeviceRole, sc 
 			l.Mark, l.Dashes = unsaid, true
 			return light(l, "unknown", note, "")
 		case s.off == 0:
-			l.Mark = okDot
+			l.Mark = fine
 			return light(l, "on", note, "")
 		case s.on == 0:
 			l.Mark, l.Ring = offDot, true
 			return light(l, "off", note, "")
 		}
-		l.Mark, l.Half = okDot, true
+		l.Mark, l.Half = fine, true
 		return light(l, "some", note, "")
 	case "temp":
 		switch {
@@ -291,8 +309,8 @@ func lookOf(paint string, r *model.Rack, s *stats, roles []model.DeviceRole, sc 
 		case s.inlet == nil:
 			return look{Mark: unsaid, Dashes: true, Key: "unknown"}
 		}
-		l := look{Gauge: math.Min(1, math.Max(0.04, (*s.inlet-coldest)/(heat.top()-coldest))), Plain: true}
-		note := fmt.Sprintf("%d °C", int(math.Floor(*s.inlet+0.5)))
+		l := look{Gauge: math.Min(1, math.Max(0.04, (*s.inlet-coldest)/(heat.top()-coldest))), Tint: airTint(*s.inlet, heat), Plain: true}
+		note := degrees(*s.inlet, heat) + " °C"
 		switch {
 		case *s.inlet >= heat.Hot:
 			l.Mark, l.Ring = badDot, true
@@ -301,7 +319,7 @@ func lookOf(paint string, r *model.Rack, s *stats, roles []model.DeviceRole, sc 
 			l.Mark, l.Ring = warnDot, true
 			return light(l, "warm", note, "warn")
 		}
-		l.Mark = okDot
+		l.Mark = fine
 		return light(l, "ok", note, "")
 	case "drift":
 		switch {
@@ -313,13 +331,13 @@ func lookOf(paint string, r *model.Rack, s *stats, roles []model.DeviceRole, sc 
 		if s.read == 0 {
 			return look{Mark: unsaid, Dashes: true, Key: "unknown"}
 		}
-		return look{Mark: okDot, Key: "same"}
+		return look{Mark: fine, Key: "same"}
 	case "fill":
 		share := 0.0
 		if r.HeightU > 0 {
 			share = math.Min(1, float64(r.UsedU)/float64(r.HeightU))
 		}
-		l := look{Key: "part", Gauge: share, Note: fmt.Sprintf("%d%%", int(math.Floor(share*100+0.5)))}
+		l := look{Key: "part", Gauge: share, Tint: roomTint, Note: fmt.Sprintf("%d%%", int(math.Floor(share*100+0.5)))}
 		if r.UsedU == 0 {
 			l.Key = "empty"
 		} else if share >= full {
@@ -384,7 +402,7 @@ func legend(paint string, looks map[int64]look, roles []model.DeviceRole, w word
 	add := func(key, words string, level float64) {
 		if n := counts[key]; n > 0 {
 			l := first[key]
-			l.Key, l.Gauge = key, level
+			l.Key, l.Gauge, l.Tint = key, level, roomTint
 			out = append(out, row{look: l, words: words, count: n})
 		}
 	}
@@ -444,4 +462,28 @@ func notes(paint string, looks map[int64]look, sc *scale, w words, heat Heat) []
 		out = append(out, w["plan.legend.note."+paint])
 	}
 	return out
+}
+
+// airTint is the colour of a temperature, as on the page (lib/hues.ts): cold far under the first
+// limit, pale just before it, and past a limit the colour of what it is.
+func airTint(c float64, h Heat) string {
+	switch {
+	case c >= h.Hot:
+		return badDot
+	case c >= h.Warm:
+		return warnDot
+	}
+	share := math.Max(0, math.Min(1, (c-coldest)/math.Max(1, h.Warm-coldest)))
+	return mix(coldTint, mildTint, share*share)
+}
+
+// mix is a colour between two, each written as #rrggbb.
+func mix(a, b string, share float64) string {
+	var out [3]int
+	for i := range out {
+		x, _ := strconv.ParseInt(a[1+2*i:3+2*i], 16, 32)
+		y, _ := strconv.ParseInt(b[1+2*i:3+2*i], 16, 32)
+		out[i] = int(math.Round(float64(x) + (float64(y)-float64(x))*share))
+	}
+	return fmt.Sprintf("#%02x%02x%02x", out[0], out[1], out[2])
 }

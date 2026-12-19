@@ -2,18 +2,23 @@
 // beside what collection saw, where the two disagree, how collection of it goes, and the notes
 // people keep on it.
 import { useQuery } from "@tanstack/react-query";
+import { ExternalLink } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
+import { Copyable } from "../../components/Copyable";
+import { ShellCopy } from "../../components/ShellCopy";
 import { formatTime, useT } from "../../i18n";
 import { bytes } from "../../lib/format";
 import { driftWhat } from "../../lib/drift";
 import { duration, isData, rowsOf } from "../../lib/facts";
 import { hasWay, lastTry, sourceNames, systemWay, ways, type Way } from "../../lib/ways";
+import { webPage } from "./BmcControl";
 import { Knock } from "./Knock";
 import { Now } from "./Now";
 import { Outlets } from "./Outlets";
+import { Seat } from "./Seat";
 import { CollectState, collectState, Dash, Outcome, Since, useDevice, useErrorText, useFacts, useRuns, lastRun, Why } from "./parts";
 
 // Addresses a machine always has, which say nothing about where it is reached.
@@ -39,7 +44,7 @@ const emptyWhy = (d: S["Device"]) => ["never", "failed", "no_address"].includes(
 export function OverviewTab() {
   const ctx = useT();
   const { t } = ctx;
-  const { device: d } = useDevice();
+  const { device: d, operator } = useDevice();
   const facts = useFacts(d.id);
   const runs = useRuns(d.id);
   const o = d.observed;
@@ -52,27 +57,36 @@ export function OverviewTab() {
   const others = addrs.filter((a) => a !== d.host_ip);
   const addressSeen = addrs.length ? (
     <span title={addrs.join(", ")}>
-      <span className="mono">{d.host_ip && addrs.includes(d.host_ip) ? d.host_ip : others.slice(0, 2).join(", ")}</span>
+      {d.host_ip && addrs.includes(d.host_ip) ? (
+        <Copyable className="mono" text={d.host_ip} />
+      ) : (
+        others.slice(0, 2).map((a, i) => (
+          <span key={a} className="mono">
+            {i > 0 && ", "}
+            <Copyable text={a} />
+          </span>
+        ))
+      )}
       {d.host_ip && addrs.includes(d.host_ip) && others.length > 0 && <span className="ml-1.5 text-ink-3">{t("detail.more", { n: others.length })}</span>}
     </span>
   ) : d.host_ip && ["ok", "partial"].includes(lastTry(o, systemWay(d)).outcome) && (systemWay(d) === "ssh" || !d.snmp_address) ? (
     // No list of addresses was read, but the device answered on its host address.
-    <span className="mono">{d.host_ip}</span>
+    <Copyable className="mono" text={d.host_ip} />
   ) : null;
 
   const rows: { key: string; label: string; rec: ReactNode; seen: ReactNode; drift?: S["DriftItem"]; mono?: boolean }[] = [
     { key: "manufacturer", label: t("device.manufacturer"), rec: d.recorded_manufacturer, seen: o.manufacturer, drift: find("identity", "manufacturer") },
     { key: "model", label: t("device.model"), rec: d.recorded_model, seen: o.model, drift: find("identity", "model") },
-    { key: "serial", label: t("device.serial"), rec: d.recorded_serial, seen: o.serial, drift: find("identity", "serial"), mono: true },
-    { key: "hostname", label: t("device.hostname"), rec: d.recorded_hostname, seen: o.hostname, drift: find("hostname", "hostname"), mono: true },
+    { key: "serial", label: t("device.serial"), rec: d.recorded_serial && <Copyable text={d.recorded_serial} />, seen: o.serial && <Copyable text={o.serial} />, drift: find("identity", "serial"), mono: true },
+    { key: "hostname", label: t("device.hostname"), rec: d.recorded_hostname && <Copyable text={d.recorded_hostname} />, seen: o.hostname && <Copyable text={o.hostname} />, drift: find("hostname", "hostname"), mono: true },
     {
       key: "address",
       label: t("device.host_ip"),
       rec: d.host_ip && (
-        <span className="mono">
+        <Copyable className="mono" text={d.host_ip} extra={hasWay(d, "ssh") && <ShellCopy device={d} operator={operator} />}>
           {d.host_ip}
           {d.ssh_port !== 22 && <span className="text-ink-3">:{d.ssh_port}</span>}
-        </span>
+        </Copyable>
       ),
       seen: addressSeen,
       drift: find("address", "host_ip"),
@@ -80,8 +94,13 @@ export function OverviewTab() {
     ...(hasWay(d, "snmp") && !d.bmc_address ? [] : [{
       key: "bmc",
       label: t("device.bmc_address"),
-      rec: d.bmc_protocol === "none" ? <span className="text-ink-3">{t("device.bmc_protocol.none")}</span> : d.bmc_address && <span className="mono">{d.bmc_address}</span>,
-      seen: typeof bmcIP === "string" && bmcIP ? <span className="mono">{bmcIP}</span> : null,
+      rec: d.bmc_protocol === "none" ? <span className="text-ink-3">{t("device.bmc_protocol.none")}</span> : d.bmc_address && (
+        // The machine's own page is beside its address: the next thing one does with it.
+        <Copyable className="mono" text={d.bmc_address} extra={<a href={webPage(d)} target="_blank" rel="noreferrer" className="-my-0.5 flex size-5 flex-none items-center justify-center rounded-xs text-ink-3 hover:bg-[var(--hover)] hover:text-ink" aria-label={t("bmcctl.web")} title={t("bmcctl.web")}>
+            <ExternalLink size={13} />
+          </a>} />
+      ),
+      seen: typeof bmcIP === "string" && bmcIP ? <Copyable className="mono" text={bmcIP} /> : null,
     }]),
     // Only one that is not the host address: most switches and PDUs have the one.
     ...(d.snmp_enabled && d.snmp_address
@@ -113,7 +132,7 @@ export function OverviewTab() {
       <div className="flex min-w-0 flex-col gap-4">
         {/* What a PDU is asked about first. */}
         {d.kind === "pdu" && <Outlets />}
-        <section className={`panel ${drift.length ? "" : "flex-1"}`}>
+        <section className={`panel ${drift.length || d.rack_id != null ? "" : "flex-1"}`}>
           {/* Headings here sit 12 px down: their capitals then stand as far from the top as the
               last row's words from the foot. */}
           <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("detail.compare")}</h2>
@@ -157,7 +176,7 @@ export function OverviewTab() {
                       <td className="pt-0.5 pr-4 pb-2 break-words sm:pt-2 sm:pr-5">
                         {r.drift ? (
                           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className={`text-warn ${r.mono || isData(r.drift.observed) ? "mono" : ""}`}>{r.drift.observed}</span>
+                            <Copyable className={`text-warn ${r.mono || isData(r.drift.observed) ? "mono" : ""}`} text={r.drift.observed} />
                             <span className="tag tag-warn">{t("detail.differs")}</span>
                           </span>
                         ) : r.seen ? (
@@ -174,10 +193,15 @@ export function OverviewTab() {
           </table>
         </section>
         {drift.length > 0 && <Differences items={drift} />}
+        {d.rack_id != null && d.kind !== "pdu" && <About wide />}
       </div>
       <div className="flex min-w-0 flex-col gap-4">
+        {/* In a rack: where it stands first, and the notes under the record, so that the two
+            columns come out about as long as each other. */}
+        <Seat />
         <Collection />
-        <About />
+        {/* A PDU's outlets already make the left column the long one. */}
+        {(d.rack_id == null || d.kind === "pdu") && <About />}
       </div>
     </div>
     </>
@@ -189,7 +213,7 @@ function Differences({ items }: { items: S["DriftItem"][] }) {
   const { t } = useT();
   const { device: d } = useDevice();
   return (
-    <section className="panel flex-1">
+    <section className={`panel ${d.rack_id == null ? "flex-1" : ""}`}>
       <div className="flex items-center gap-2.5 px-4 pt-3 pb-2 sm:px-5">
         <span className="dot dot-warn" />
         <h2 className="flex-1">{t("detail.differences", { n: items.length })}</h2>
@@ -277,7 +301,8 @@ function Collection() {
   };
 
   return (
-    <section className="panel">
+    // The last of its column where the notes are in the other one: it ends with that.
+    <section className={`panel ${d.rack_id != null && d.kind !== "pdu" ? "flex-1" : ""}`}>
       <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("detail.collection")}</h2>
       {!d.collect_enabled ? (
         // The button under the words, so that it is always what ends the pane: 16 px under it
@@ -354,15 +379,16 @@ function Collection() {
 }
 
 // About is what people wrote about the device beyond what it is: role, tags, asset tag, notes.
-function About() {
+// wide lays it out in two columns, where it has the room.
+function About({ wide = false }: { wide?: boolean }) {
   const ctx = useT();
   const { t } = ctx;
   const { device: d } = useDevice();
   const place = [t(`device.face.${d.face}`), d.full_depth ? t("device.full_depth") : "", d.bays > 1 ? t("device.bay.n", { n: d.bay, of: d.bays }) : "", d.height_u ? `${d.height_u} U` : ""].filter(Boolean).join(", ");
   return (
-    <section className="panel flex-1">
+    <section className={`panel ${d.kind === "pdu" ? "" : "flex-1"}`}>
       <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("detail.about")}</h2>
-      <dl className="grid grid-cols-[128px_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-3 sm:px-5">
+      <dl className={`grid grid-cols-[128px_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-3 sm:px-5 ${wide ? "md:grid-cols-[104px_minmax(0,1fr)_104px_minmax(0,1fr)]" : ""}`}>
         <dt className="text-ink-3">{t("device.kind")}</dt>
         <dd>{t(`kind.${d.kind}`)}</dd>
         <dt className="text-ink-3">{t("device.role")}</dt>
@@ -377,12 +403,12 @@ function About() {
             <dd>{place}</dd>
           </>
         )}
-        <dt className="text-ink-3">{t("device.description")}</dt>
-        <dd className="break-words whitespace-pre-wrap">{d.description || <Dash />}</dd>
         <dt className="text-ink-3">{t("detail.edited")}</dt>
         <dd title={formatTime(ctx, d.updated_at, "long")}>
           <Since at={d.updated_at} />
         </dd>
+        <dt className="text-ink-3">{t("device.description")}</dt>
+        <dd className={`break-words whitespace-pre-wrap ${wide ? "md:col-span-3" : ""}`}>{d.description || <Dash />}</dd>
       </dl>
     </section>
   );

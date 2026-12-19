@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import { api, call, type S } from "../api/client";
 import { formatTime, useT } from "../i18n";
 import { faultDetail, faultName, type Fault, type Health } from "../lib/health";
-import { useProblemText } from "./Bits";
+import { StatusDot, useProblemText } from "./Bits";
 import { Field } from "./Fields";
 import { Dialog, useToast } from "./Layer";
 
@@ -13,6 +13,16 @@ export function HealthDot({ state, title }: { state: Health | string; title?: st
   const { t } = useT();
   const words = title ?? t(`health.${state}`);
   return <span className={`dot hp-${state}`} role="img" aria-label={words} title={words} />;
+}
+
+// RackDot is the light by a rack's name: what is wrong in it first, as on the plan, where a green
+// light stood beside two critical faults; unlit when it is in use with nothing in it, as nothing
+// there is known to be well; and else the state people gave it.
+export function RackDot({ trouble, status, devices }: { trouble: Health | null; status: string; devices: number }) {
+  const { t } = useT();
+  if (trouble) return <HealthDot state={trouble} />;
+  if (status === "active" && devices === 0) return <HealthDot state="unknown" title={t("plan.paint.empty")} />;
+  return <StatusDot status={status} />;
 }
 
 export function HealthWord({ state }: { state: Health | string }) {
@@ -33,7 +43,7 @@ export function FaultText({ fault }: { fault: Fault }) {
     // Where one line is too short the parts go to the next one whole: "88" and "°C" stay together.
     <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
       <span className="font-medium">{faultName(t, fault.code)}</span>
-      {d.subject && <span className="mono break-all">{d.subject}</span>}
+      {d.subject && <span className="mono [overflow-wrap:anywhere]">{d.subject}</span>}
       {d.text && <span className="text-ink-2">{d.text}</span>}
     </span>
   );

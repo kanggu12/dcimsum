@@ -1,17 +1,20 @@
 // The top of a device's page: what is wrong with it, and how it is doing at this moment, each
-// number with the day behind it.
+// number in the form that fits it: a dial for the processor, blocks for memory, a column for each
+// GPU, a scale with its limits for the air.
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
-import { Spark } from "../../components/Chart";
+import { Swatch } from "../../components/Chart";
 import { AckButton, AckedBy, FaultText, HealthDot } from "../../components/Health";
+import { Blocks, Cards, Day, Dial, Few, Figure, Fills, Warm } from "../../components/Mini";
 import { ago, useT } from "../../i18n";
 import { faultLine, tabOf } from "../../lib/health";
 import { lastOf, type Values } from "../../lib/chart";
 import { withUnit } from "../../lib/facts";
 import { bits, bytes } from "../../lib/format";
+import { inOrder } from "../../lib/text";
 import { systemWay, ways } from "../../lib/ways";
 import { Since, useDevice, useFacts } from "./parts";
 
@@ -44,7 +47,8 @@ function Issues() {
         return (
           <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line-soft px-5 py-2 first:border-t-0 sm:min-h-12 sm:flex-nowrap">
             <HealthDot state={i.level} />
-            <Link to={`/devices/${d.id}/${tabOf(i.code, d)}`} className={`group flex min-w-0 flex-1 items-center gap-1 ${i.acked ? "text-ink-2" : ""}`}>
+            {/* On a phone the fault has the line for itself, and who can do what stands under it. */}
+            <Link to={`/devices/${d.id}/${tabOf(i.code, d)}`} className={`group flex min-w-0 flex-1 items-center gap-1 max-sm:basis-[calc(100%-20px)] ${i.acked ? "text-ink-2" : ""}`}>
               <FaultText fault={i} />
               <ChevronRight size={14} className="flex-none text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
             </Link>
@@ -53,7 +57,7 @@ function Issues() {
                 <AckedBy issue={said} />
               </span>
             )}
-            <Since at={i.opened_at} className="flex-none text-ink-3" />
+            <Since at={i.opened_at} className="flex-none text-ink-3 max-sm:mr-auto max-sm:ml-5" />
             {operator && <AckButton id={i.id} acked={i.acked} what={`${d.name}, ${faultLine(t, locale, i)}`} />}
           </li>
         );
@@ -63,87 +67,196 @@ function Issues() {
 }
 
 // The metrics behind the tiles, all in one question.
-const behind = ["cpu.busy", "memory.used", "filesystem.used", "gpu.busy", "net.rx", "net.tx", "power.draw", "temp.inlet"];
+const behind = ["cpu.busy", "memory.used", "filesystem.used", "gpu.busy", "gpu.temp", "net.rx", "net.tx", "power.draw", "temp.inlet"];
 
-type Tile = { key: string; to: string; label: string; value: ReactNode; more?: ReactNode; line?: Values; min?: number; max?: number; level?: string };
+// GPU_COLD and COLD are what no card and no room is colder than, where the shades of heat begin.
+const GPU_COLD = 25;
+const COLD = 15;
 
-// Now is how the device is doing: a tile for each thing there is a reading of.
+// Cell is one thing the device says of itself: its name, the number, and its picture in the form
+// that fits it.
+type Cell = { key: string; to: string; label: string; level?: string; value: ReactNode; more?: ReactNode; picture: ReactNode; wide?: boolean };
+
+// rowsOf puts the cells in rows with no hole at the end of one. The GPUs of a machine take half a
+// row, as they are drawn card by card; the others share what is left evenly.
+export function rowsOf<T extends { wide?: boolean }>(cells: T[]): { cell: T; span: number }[] {
+  const wide = cells.find((c) => c.wide);
+  const rest = cells.filter((c) => c !== wide);
+  const n = rest.length;
+  const even = (list: T[], room = 12) => list.map((cell) => ({ cell, span: Math.floor(room / list.length) }));
+  if (!wide) {
+    const first = n <= 4 ? n : Math.ceil(n / 2);
+    return [...even(rest.slice(0, first)), ...even(rest.slice(first))];
+  }
+  // Two beside the GPUs at most, and those above them up to four in a row.
+  const beside = n <= 2 ? n : n === 3 ? 0 : n - Math.min(4, n - 1);
+  const above = rest.slice(0, n - beside);
+  return [...even(above), { cell: wide, span: beside ? 6 : 12 }, ...even(rest.slice(n - beside), 6)];
+}
+
+// Now is how the device is doing: a cell for each thing there is a reading of.
 export function Now() {
   const ctx = useT();
   const { t, locale } = ctx;
   const { device: d } = useDevice();
   const facts = useFacts(d.id);
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => call(api.GET("/settings")) });
   const o = d.observed;
   const graph = useGraph(d.id, 24, behind);
   const fact = (k: string) => facts.data?.facts.find((f) => f.key === k)?.value;
-  const line = (metric: string, label?: string) => graph.data?.lines.find((l) => l.metric === metric && (label === undefined || l.label === label))?.avg;
-  // Several lines as one: the GPUs' average, or what all the ports carry together.
-  const joined = (metric: string, how: "sum" | "mean"): Values | undefined => {
-    const all = graph.data?.lines.filter((l) => l.metric === metric) ?? [];
-    if (!all.length) return undefined;
-    return all[0]!.avg.map((_, i) => {
-      const at = all.map((l) => l.avg[i]).filter((v): v is number => v != null);
-      return at.length ? at.reduce((a, b) => a + b, 0) / (how === "mean" ? at.length : 1) : null;
+  const all = (metric: string) => graph.data?.lines.filter((l) => l.metric === metric) ?? [];
+  const line = (metric: string): Values => all(metric)[0]?.avg ?? [];
+  // What all the ports carry together.
+  const sum = (metric: string): Values | undefined => {
+    const lines = all(metric);
+    if (!lines.length) return undefined;
+    return lines[0]!.avg.map((_, i) => {
+      const at = lines.map((l) => l.avg[i]).filter((v): v is number => v != null);
+      return at.length ? at.reduce((a, b) => a + b, 0) : null;
     });
   };
-  // A tile whose reading has a fault open carries the fault's light.
+  // A cell whose reading has a fault open carries the fault's light.
   const worst = (...codes: string[]) => {
     const l = d.issues.filter((i) => codes.includes(i.code)).map((i) => i.level);
     return l.includes("critical") ? "critical" : l[0];
   };
+  const limit = (key: string) => {
+    const v = settings.data?.items.find((s) => s.key === key)?.value;
+    return typeof v === "number" && v > 0 ? v : undefined;
+  };
   const pct = (v: number) => `${Math.round(v)}%`;
   const num = (v: number, digits = 1) => new Intl.NumberFormat(locale === "ko" ? "ko-KR" : "en-US", { maximumFractionDigits: digits }).format(v);
+  const most = (v: Values) => v.reduce<number | null>((a, x) => (x != null && (a === null || x > a) ? x : a), null);
+  // The highest of the last day, beside a number of now.
+  const peak = (v: Values, text: (n: number) => string) => {
+    const top = most(v);
+    return top === null ? null : t("now.peak", { v: text(top) });
+  };
+  const watts = (v: number) => withUnit(locale, Math.round(v), "watts");
+  const celsius = (v: number) => withUnit(locale, v, "celsius");
 
-  const tiles: Tile[] = [];
-  // What it said before it stopped answering stands in no tile: the graphs have it, with its time.
+  // A day nothing was read on leaves no hole in its cell; while it is fetched its place is kept.
+  const day = (v: Values, drawn: ReactNode) => (graph.data && most(v) === null ? null : drawn);
+
+  const cells: Cell[] = [];
+  // What it said before it stopped answering stands in no cell: the graphs have it, with its time.
   const live = !o.reading_stale;
   if (live && o.cpu_busy != null) {
     const cores = fact("cpu.cores");
-    tiles.push({
-      key: "cpu", to: "cpu", label: t("now.cpu"), value: pct(o.cpu_busy), line: line("cpu.busy"), min: 0, max: 100,
-      more: o.load_1m != null && (typeof cores === "number" ? t("now.load", { load: num(o.load_1m), cores }) : t("now.load_only", { load: num(o.load_1m) })),
+    cells.push({
+      key: "cpu", to: "cpu", label: t("now.cpu"), value: null,
+      picture: (
+        <div className="flex items-end gap-5">
+          <Dial share={o.cpu_busy} size={136}>
+            <Figure value={Math.round(o.cpu_busy)} unit="%" />
+          </Dial>
+          <div className="min-w-0 flex-1">
+            <p className="text-ink-2">{o.load_1m != null && (typeof cores === "number" ? t("now.load", { load: num(o.load_1m), cores }) : t("now.load_only", { load: num(o.load_1m) }))}</p>
+            <p className="mb-2 text-ink-3">{peak(line("cpu.busy"), pct)}</p>
+            {day(line("cpu.busy"), <Day values={line("cpu.busy")} form="area" min={0} max={100} height={40} />)}
+          </div>
+        </div>
+      ),
     });
   }
   if (live && o.memory_used != null) {
     const used = fact("memory.used_bytes");
     const total = fact("memory.total_bytes");
-    tiles.push({
-      key: "memory", to: "memory", label: t("now.memory"), value: pct(o.memory_used), line: line("memory.used"), min: 0, max: 100, level: worst("memory"),
+    cells.push({
+      key: "memory", to: "memory", label: t("now.memory"), level: worst("memory"), value: <Figure value={Math.round(o.memory_used)} unit="%" />,
       more: typeof used === "number" && typeof total === "number" && t("now.of", { used: bytes(used), total: bytes(total) }),
+      picture: <Blocks share={o.memory_used} limit={limit("health.memory_warning_percent")} rows={5} />,
     });
   }
-  if (live && o.disk_used != null)
-    tiles.push({ key: "disk", to: "memory", label: t("now.disk"), value: pct(o.disk_used), line: line("filesystem.used", o.disk_mount), min: 0, max: 100, level: worst("filesystem"), more: <span className="mono">{o.disk_mount}</span> });
-  if (live && o.gpu_busy != null) {
-    const n = graph.data?.lines.filter((l) => l.metric === "gpu.busy").length ?? 0;
-    tiles.push({
-      key: "gpu", to: "gpu", label: t("now.gpu"), value: pct(o.gpu_busy), line: joined("gpu.busy", "mean"), min: 0, max: 100, level: worst("gpu_lost", "gpu_ecc", "gpu_temp", "gpu_link"),
-      more: n > 0 && (o.gpu_temp != null ? t("now.gpus", { n, temp: withUnit(locale, o.gpu_temp, "celsius") }) : t("now.gpus.plain", { n })),
+  if (live && o.disk_used != null) {
+    // The fullest first: up to three, which is what a machine usually has.
+    const disks = all("filesystem.used")
+      .map((l) => ({ key: l.label, label: l.label, share: l.last ?? lastOf(l.avg) ?? 0 }))
+      .sort((a, b) => b.share - a.share);
+    const shown = disks.length ? disks : [{ key: o.disk_mount, label: o.disk_mount, share: o.disk_used }];
+    cells.push({
+      key: "disk", to: "memory", label: t("now.disk"), level: worst("filesystem"), value: <Figure value={Math.round(o.disk_used)} unit="%" />,
+      more: shown.length > 2 ? t("now.disks", { n: shown.length }) : undefined,
+      picture: <Fills rows={shown.slice(0, 2)} limit={limit("health.disk_warning_percent")} />,
     });
   }
-  const rx = joined("net.rx", "sum");
-  const tx = joined("net.tx", "sum");
+  const rx = sum("net.rx");
+  const tx = sum("net.tx");
   // The traffic is from the way the ports are read by, which for most switches is SNMP.
   const told = systemWay(d) === "snmp" ? !o.snmp_stale : live;
-  const inNow = rx && lastOf(rx);
-  const outNow = tx && lastOf(tx);
-  if (told && inNow != null && outNow != null) {
-    // The busier way is the figure, the other beside it.
-    const way = inNow >= outNow ? "in" : "out";
-    tiles.push({
-      key: "network", to: "io", label: t("now.network"), value: <Rate v={Math.max(inNow, outNow)} way={t(`now.${way}`)} />, line: way === "in" ? rx : tx, min: 0, level: worst("link"),
-      more: `${t(way === "in" ? "now.out" : "now.in")} ${bits(Math.min(inNow, outNow))}`,
+  // Now is the last reading of each port, as in the list of them, and not the average of the hour.
+  const now = (metric: string) => all(metric).reduce<number | null>((a, l) => (l.last == null ? a : (a ?? 0) + l.last), null);
+  const inNow = rx && (now("net.rx") ?? lastOf(rx));
+  const outNow = tx && (now("net.tx") ?? lastOf(tx));
+  if (told && inNow != null && outNow != null)
+    cells.push({
+      key: "network", to: "io", label: t("now.network"), level: worst("link"),
+      value: (
+        <span className="flex gap-6">
+          <Rate v={inNow} way={t("now.in")} colour="var(--into)" />
+          <Rate v={outNow} way={t("now.out")} colour="var(--outof)" />
+        </span>
+      ),
+      picture: <Day values={rx!} other={tx!} form="mirror" height={64} />,
+    });
+  if (live && o.gpu_busy != null) {
+    const busy = all("gpu.busy");
+    const temps = all("gpu.temp");
+    const warmth = { low: GPU_COLD, warm: limit("health.gpu_warning_c"), hot: limit("health.gpu_critical_c") };
+    // A card the driver no longer has is named by its fault and has no reading: it keeps its place.
+    const gone = d.issues.filter((i) => /^GPU \S+$/.test(i.subject)).map((i) => i.subject.slice(4));
+    const names = [...new Set([...busy.map((l) => l.label), ...gone])].sort(inOrder);
+    const cards = names.map((label) => {
+      const b = busy.find((l) => l.label === label);
+      const c = temps.find((l) => l.label === label);
+      const fault = d.issues.find((i) => i.subject === `GPU ${label}`);
+      const now = b ? (b.last ?? lastOf(b.avg)) : null;
+      const temp = c ? (c.last ?? lastOf(c.avg)) : null;
+      return { key: label, label, busy: now, temp, mark: fault && <HealthDot state={fault.level} />, title: [`GPU ${label}`, now != null && pct(now), temp != null && celsius(temp)].filter(Boolean).join(", ") };
+    });
+    cells.push({
+      key: "gpu", to: "gpu", label: t("now.gpu"), level: worst("gpu_lost", "gpu_ecc", "gpu_temp", "gpu_link"), wide: true, value: <Figure value={Math.round(o.gpu_busy)} unit="%" />,
+      more: cards.length > 0 && (o.gpu_temp != null ? t("now.gpus", { n: busy.length, temp: celsius(o.gpu_temp) }) : t("now.gpus.plain", { n: busy.length })),
+      picture: (
+        <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+          <Cards cards={cards} warmth={warmth} height={82} />
+          <div className="max-sm:hidden">
+            <Few rows={cards.map((c) => ({ key: c.key, values: busy.find((l) => l.label === c.key)?.avg ?? [] }))} height={96} />
+            <p className="mt-1.5 flex justify-between text-[11px] leading-4 text-ink-3">
+              <span>{t("now.ago", { n: 24 })}</span>
+              <span>{t("now.title")}</span>
+            </p>
+          </div>
+        </div>
+      ),
     });
   }
-  if (o.power_watts != null && !o.power_stale)
-    tiles.push({ key: "power", to: "heat", label: t("now.power"), value: o.power_state === "off" ? t("now.off") : withUnit(locale, Math.round(o.power_watts), "watts"), line: o.power_state === "off" ? undefined : line("power.draw"), min: 0, level: worst("psu", "power_off") });
-  if (o.inlet_c != null && !o.power_stale)
-    tiles.push({ key: "inlet", to: "heat", label: t("now.inlet"), value: withUnit(locale, o.inlet_c, "celsius"), line: line("temp.inlet"), level: worst("inlet", "sensor"), more: live && o.cpu_temp != null && t("now.cpu_temp", { temp: withUnit(locale, Math.round(o.cpu_temp), "celsius") }) });
-  // A way that stopped answering takes its readings out of the tiles, and the head says since when.
+  if (o.power_watts != null && !o.power_stale) {
+    const off = o.power_state === "off";
+    cells.push({
+      key: "power", to: "heat", label: t("now.power"), level: worst("psu", "power_off"), value: off ? <span className="readout block text-[26px] leading-8">{t("now.off")}</span> : <Figure value={Math.round(o.power_watts)} unit="W" />,
+      more: !off && peak(line("power.draw"), watts),
+      picture: day(line("power.draw"), <Day values={line("power.draw")} form="columns" hue="watt" max={100} height={cells.some((c) => c.wide) ? 100 : 64} />),
+    });
+  }
+  if (o.inlet_c != null && !o.power_stale) {
+    const warmth = { low: COLD, warm: limit("health.inlet_warning_c"), hot: limit("health.inlet_critical_c") };
+    cells.push({
+      key: "inlet", to: "heat", label: t("now.inlet"), level: worst("inlet", "sensor"), value: <Figure value={o.inlet_c} unit="°C" digits={1} />,
+      more: live && o.cpu_temp != null && t("now.cpu_temp", { temp: celsius(Math.round(o.cpu_temp)) }),
+      picture: (
+        <>
+          <Warm value={o.inlet_c} warmth={warmth} text={(v) => `${v}°`} />
+          {day(line("temp.inlet"), <Day values={line("temp.inlet")} form="line" hue="heat" warmth={warmth} height={cells.some((c) => c.wide) ? 52 : 24} />)}
+        </>
+      ),
+    });
+  }
+  // A way that stopped answering takes its readings out of the cells, and the head says since when.
   // One that never answered had none.
   const silent = [o.reading_stale && "SSH", o.power_stale && "BMC", o.snmp_stale && "SNMP"].filter(Boolean).join(", ");
   const seen = { ssh: o.ssh_seen_at, bmc: o.bmc_seen_at, snmp: o.snmp_seen_at };
-  if (tiles.length === 0 && d.issues.length === 0 && !silent) return null;
+  if (cells.length === 0 && d.issues.length === 0 && !silent) return null;
   return (
     <section className="panel mb-4 overflow-hidden">
       <div className="pane-head flex-wrap gap-x-4 gap-y-0">
@@ -154,19 +267,19 @@ export function Now() {
         </span>
       </div>
       <Issues />
-      {/* Cells of one ruled grid: each draws the line at its right and its foot into the gap, and
-          the last ones' fall outside the pane and are cut. */}
-      <ul hidden={tiles.length === 0} className={`grid grid-cols-2 gap-px border-t border-line-soft sm:grid-cols-3 ${wide[tiles.length] ?? "xl:grid-cols-7"}`}>
-        {tiles.map((c) => (
-          <li key={c.key} className="shadow-[1px_0_0_var(--line-soft),0_1px_0_var(--line-soft)]">
-            <Link to={`/devices/${d.id}/trends#${c.to}`} className="flex h-full flex-col px-5 pt-3 pb-3.5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
+      {/* Cells of one ruled grid: each draws the line at its right and its foot, and the last ones'
+          fall outside the pane and are cut. */}
+      <ul hidden={cells.length === 0} className="-mr-px -mb-px grid border-t border-line-soft sm:grid-cols-2 xl:grid-cols-12">
+        {rowsOf(cells).map(({ cell: c, span }) => (
+          <li key={c.key} className={`border-r border-b border-line-soft ${spans[span]} ${c.wide ? "sm:max-xl:col-span-2" : ""}`}>
+            <Link to={`/devices/${d.id}/trends#${c.to}`} className="flex h-full flex-col px-5 pt-3.5 pb-4 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
               <span className="flex items-center gap-2 text-ink-3">
                 {c.label}
                 {c.level && <HealthDot state={c.level} />}
+                {c.value !== null && c.more && <span className="ml-auto truncate">{c.more}</span>}
               </span>
-              <span className="readout mt-0.5 truncate text-[22px] leading-8">{c.value}</span>
-              <span className="mb-2 block min-h-5 truncate text-ink-2">{c.more || " "}</span>
-              <span className="mt-auto block">{c.line ? <Spark values={c.line} min={c.min} max={c.max} /> : <span className="block h-8" />}</span>
+              {c.value !== null && <span className="mt-0.5 mb-3 block">{c.value}</span>}
+              <span className="mt-auto block">{c.picture}</span>
             </Link>
           </li>
         ))}
@@ -175,20 +288,23 @@ export function Now() {
   );
 }
 
-// As many columns as there are tiles on a wide screen, so that the row has no hole.
-const wide: Record<number, string> = { 1: "xl:grid-cols-1", 2: "xl:grid-cols-2", 3: "xl:grid-cols-3", 4: "xl:grid-cols-4", 5: "xl:grid-cols-5", 6: "xl:grid-cols-6" };
+// How many of the twelve columns of a wide screen a cell takes.
+const spans: Record<number, string> = { 2: "xl:col-span-2", 3: "xl:col-span-3", 4: "xl:col-span-4", 6: "xl:col-span-6", 12: "xl:col-span-12" };
 
-// Rate is a port's traffic as a figure, its unit and way smaller beside it. The small words add
-// nothing to the height of the line, or this tile's would stand lower than its neighbours'.
-function Rate({ v, way }: { v: number; way: string }) {
+// Rate is a way's traffic as a figure, with a block in the colour the way has in the graph.
+function Rate({ v, way, colour }: { v: number; way: string; colour: string }) {
   const [n, unit] = bits(v).split(" ");
   return (
-    <>
-      {n}
-      <span className="ml-1 font-sans text-[13px] leading-none font-medium tracking-normal text-ink-2">
-        {unit} {way}
+    <span>
+      <span className="readout block text-[20px] leading-8 whitespace-nowrap">
+        {n}
+        <span className="ml-1 font-sans text-[13px] font-medium tracking-normal text-ink-2">{unit}</span>
       </span>
-    </>
+      <span className="flex items-center gap-1.5 text-xs text-ink-3">
+        <Swatch colour={colour} />
+        {way}
+      </span>
+    </span>
   );
 }
 

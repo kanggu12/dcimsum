@@ -1,9 +1,9 @@
 // Words used all over: the menu, buttons, states, and the server's error codes.
 export default {
   en: {
-    "app.name": "dcimsum",
     "nav.overview": "Overview",
     "nav.plan": "Floor plan",
+    "nav.racks": "Racks",
     "nav.devices": "Devices",
     "nav.cables": "Cables",
     "nav.ip": "Addresses",
@@ -15,9 +15,13 @@ export default {
     "nav.users": "Users",
     "nav.manage": "Manage",
     "nav.menu": "Menu",
-    "nav.search": "Find a device or rack",
-    "nav.search.hint": "Name, address, serial, MAC, rack",
+    "nav.search": "Search or go to",
+    "nav.search.hint": "Name, address, serial, MAC, rack, page",
     "nav.search.none": "Nothing matches.",
+    "nav.search.recent": "Seen last",
+    "nav.search.do": "Add",
+    "nav.search.go": "Go to",
+    "nav.search.all": "All {n} devices with \"{q}\"",
 
     "menu.account": "Your account",
     "menu.theme": "Theme",
@@ -66,6 +70,7 @@ export default {
     "action.copy": "Copy",
     "action.apply": "Apply",
     "action.copied": "Copied",
+    "action.copy_what": "Copy {what}",
     "action.keep_mine": "Keep my changes",
     "action.take_theirs": "Use theirs",
 
@@ -92,7 +97,6 @@ export default {
     "pager.prev": "Previous page",
     "pager.next": "Next page",
     "pager.page": "Page {page} of {pages}",
-    "empty.none": "Nothing here yet.",
     "loading": "Loading",
     "none": "None",
     "yes": "Yes",
@@ -111,7 +115,6 @@ export default {
     "confirm.type": "Type the name to confirm: {name}",
 
     "toast.saved": "Saved",
-    "toast.created": "Created",
     "toast.deleted": "Deleted",
     "toast.offline": "dcimsum does not answer. Changes will not save until it does.",
     "toast.back": "dcimsum answers again.",
@@ -170,9 +173,9 @@ export default {
     "field.ip": "Use an IP address, like 192.0.2.10.",
   },
   ko: {
-    "app.name": "dcimsum",
     "nav.overview": "개요",
     "nav.plan": "도면",
+    "nav.racks": "랙",
     "nav.devices": "장비",
     "nav.cables": "케이블",
     "nav.ip": "주소",
@@ -184,9 +187,13 @@ export default {
     "nav.users": "사용자",
     "nav.manage": "관리",
     "nav.menu": "메뉴",
-    "nav.search": "장비와 랙 찾기",
-    "nav.search.hint": "별명, 주소, 시리얼, MAC, 랙",
+    "nav.search": "검색, 바로 가기",
+    "nav.search.hint": "별명, 주소, 시리얼, MAC, 랙, 메뉴",
     "nav.search.none": "맞는 것이 없습니다.",
+    "nav.search.recent": "최근 본 것",
+    "nav.search.do": "추가",
+    "nav.search.go": "바로 가기",
+    "nav.search.all": "\"{q}\" 장비 {n}대 모두 보기",
 
     "menu.account": "내 계정",
     "menu.theme": "테마",
@@ -235,6 +242,7 @@ export default {
     "action.copy": "복사",
     "action.apply": "적용",
     "action.copied": "복사함",
+    "action.copy_what": "복사: {what}",
     "action.keep_mine": "내 변경 유지",
     "action.take_theirs": "상대 변경 받기",
 
@@ -261,7 +269,6 @@ export default {
     "pager.prev": "이전 페이지",
     "pager.next": "다음 페이지",
     "pager.page": "{pages}페이지 중 {page}페이지",
-    "empty.none": "아직 없습니다.",
     "loading": "불러오는 중",
     "none": "없음",
     "yes": "예",
@@ -280,7 +287,6 @@ export default {
     "confirm.type": "확인하려면 이름을 그대로 입력하세요: {name}",
 
     "toast.saved": "저장했습니다",
-    "toast.created": "만들었습니다",
     "toast.deleted": "삭제했습니다",
     "toast.offline": "dcimsum이 응답하지 않습니다. 응답할 때까지 변경은 저장되지 않습니다.",
     "toast.back": "dcimsum이 다시 응답합니다.",

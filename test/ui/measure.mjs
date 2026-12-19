@@ -13,6 +13,8 @@
 //             than the field
 //   read      words too faint for what is behind them (under 4.5:1, or 3:1 when large), at the
 //             worst of what can lie behind the glass they stand on
+//   word      the name of a text in place of the text ("overview.drift.tile"): a page asks for
+//             words nobody wrote, or that were taken out
 //   covered   words with another box over them
 //   layer     a floating layer (toast, menu, band) lying across the edge of a box under it;
 //             a box wholly under the layer, one that holds the layer, and what passes under a
@@ -376,6 +378,8 @@ export function measure() {
   }
 
   // ---- the words: every line of text, with the box it belongs to
+  // The names of the texts begin with one of these (web/src/i18n/areas).
+  const KEY = /^(access|account|action|admin|alerts|audit|backup|bmcctl|cables|changes|collect|common|confirm|detail|devices?|drift|error|fact|factcol|field|find|health|ip|issues?|jobs?|kind|login|look|menu|nav|now|overview|pdu|place|plan|power|quiet|racks?|reach|role|runs|session|settings|setup|status|toast|transfer|trends|unsaved|users|wall|watch)(\.[a-z0-9_]+)+$/;
   const lines = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -383,6 +387,7 @@ export function measure() {
     if (!host || !n.textContent.trim() || !shown(host) || drawing(host) || host.closest("script, style, textarea, select, option, [aria-hidden=true]")) continue;
     if (rgba(cs(host).color)[3] < 0.05) continue;
     const text = n.textContent;
+    if (KEY.test(text.trim()) && !/\.(csv|json|xlsx)$/.test(text.trim())) add("word", path(host), `"${text.trim()}" is the name of a text`, 0, 0);
     const rg = document.createRange();
     rg.setStart(n, text.length - text.trimStart().length);
     rg.setEnd(n, text.trimEnd().length);
@@ -568,6 +573,9 @@ export function measure() {
     if (L.bar || L.scrim) continue;
     for (const B of boxes) {
       if (L.root.contains(B) || B.contains(L.root)) continue;
+      // The plan's key floats over the drawing as the layer does: a menu of the toolbar over a
+      // corner of it is one card over another, gone with the next press.
+      if (B.closest("[data-legend]")) continue;
       const vr = visibleRect(B);
       if (area(vr) < 1 || !meets(vr, L.rect) || inside(vr, L.rect)) continue;
       const br = B.getBoundingClientRect();
@@ -942,7 +950,8 @@ export function measure() {
   }
   for (const parent of live) {
     if (dimmed(parent) || drawing(parent)) continue;
-    const kids = [...parent.children].filter((c) => shown(c) && pane(c));
+    // Cards that float over a drawing, each at its own corner, are not a row of panes.
+    const kids = [...parent.children].filter((c) => shown(c) && pane(c) && cs(c).position !== "absolute");
     if (kids.length < 2) continue;
     const rows = new Map();
     for (const c of kids) {
@@ -975,9 +984,13 @@ export function measure() {
         const la = across(A);
         const lb = across(B);
         let worst = 0;
-        for (const y of la) {
-          const d = Math.min(...lb.map((z) => Math.abs(z - y)));
-          if (d > 1 && d <= 40) worst = Math.max(worst, d);
+        // Two lines are a pair when each is the nearest to the other: a list that goes on past
+        // the end of the one beside it has lines there that were never meant as one.
+        const nearest = (list, y) => list.reduce((a, b) => (Math.abs(b - y) < Math.abs(a - y) ? b : a));
+        for (const y of lb.length ? la : []) {
+          const z = nearest(lb, y);
+          const d = Math.abs(z - y);
+          if (d > 1 && d <= 40 && nearest(la, z) === y) worst = Math.max(worst, d);
         }
         const ha = heading(A);
         const hb = heading(B);

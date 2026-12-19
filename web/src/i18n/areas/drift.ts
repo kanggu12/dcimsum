@@ -6,7 +6,7 @@ export default {
     "drift.count_one": "1 difference",
     "drift.tab.record": "Record and seen",
     "drift.tab.duplicates": "Same twice",
-    "drift.tab.outliers": "Unlike their group",
+    "drift.tab.outliers": "Unlike the rest",
     "drift.duplicates.body": "Serials and hostnames that more than one device has.",
     "drift.duplicates.none": "No two devices have the same serial or hostname.",
     "drift.duplicates.serial": "Serial",

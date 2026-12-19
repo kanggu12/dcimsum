@@ -10,6 +10,7 @@ import { Sk, SkButton, SkText, useArrive } from "../../components/Skeleton";
 import { Combo, Segmented } from "../../components/Fields";
 import { useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
+import { copyText } from "../../lib/copy";
 import { bytes } from "../../lib/format";
 import { sourceNames } from "../../lib/ways";
 import { Since, useDevice, useRuns } from "./parts";
@@ -73,23 +74,6 @@ async function fetchRaw(id: number, source: Source) {
     throw new ApiError(r.response.status, problem);
   }
   return { text: String(r.data ?? ""), at: r.response.headers.get("Last-Modified") };
-}
-
-// copyText puts text on the clipboard; on a page served over plain HTTP the clipboard API is
-// not there, and a selected text area does the same.
-async function copyText(text: string) {
-  if (navigator.clipboard && window.isSecureContext) {
-    await navigator.clipboard.writeText(text);
-    return;
-  }
-  const ta = document.createElement("textarea");
-  ta.value = text;
-  ta.style.position = "fixed";
-  ta.style.opacity = "0";
-  document.body.appendChild(ta);
-  ta.select();
-  document.execCommand("copy");
-  ta.remove();
 }
 
 export function RawTab() {
@@ -178,10 +162,7 @@ export function RawTab() {
             <button
               className="btn btn-sm"
               onClick={() =>
-                copyText(raw.data!.text).then(
-                  () => toast(t("action.copied")),
-                  () => toast(t("detail.raw.copy_failed"), "bad"),
-                )
+                void copyText(raw.data!.text).then((ok) => (ok ? toast(t("action.copied")) : toast(t("detail.raw.copy_failed"), "bad")))
               }
             >
               <Copy size={13} /> {t("action.copy")}

@@ -44,6 +44,10 @@
   --panel: #ffffff;
   /* A step off it, as solid: a block standing in a room. */
   --block: #f1f1f2;
+  /* The plan: a room's floor, the mass of its walls and pillars, and what stands keeps dark. */
+  --floor: #ffffff;
+  --mass: #3f3f41;
+  --shade: rgb(0 0 0 / 0.16);
   /* The glass: a pane on the page; what floats over other panes (the bar, a menu, a toast);
      what is read over the page (a sheet, a dialog). The thin one is for a few large words with
      nothing but the desk behind them (the sign-in page). */
@@ -102,11 +106,50 @@
   /* The page's accent, kept for what is drawn inside a cabinet but marks it on the page (a
      picked rack on the plan). */
   --page-accent: oklch(0.52 0.1 236);
+  --page-ink: #4a4a4a;
   /* The mark's lid. */
   --brand: oklch(0.62 0.1 234);
   --ring: oklch(0.55 0.1 236 / 0.34);
   /* A measure (units taken, how full). Kinds of device take its steps, deep to light. */
-  --data: oklch(0.6 0.09 234);
+  --data: oklch(0.58 0.13 236);
+  /* What is measured, by its nature, with one look for each wherever it is drawn: work (a share of
+     a processor in use), room (memory, disks, units: what fills up), power, what goes in and out,
+     and heat. -lo and -hi are the two ends of a shade: light to deep here, dark to bright in the
+     dark theme, so that more is always further from the page. Heat runs from cold over mild, and
+     takes the colours of a warning and of trouble exactly at the limits of the settings. */
+  --load: oklch(0.58 0.13 236);
+  /* Words on a mark of these colours. */
+  --on-mark: #fff;
+  --load-lo: oklch(0.91 0.035 232);
+  --load-hi: oklch(0.46 0.13 240);
+  --room: oklch(0.54 0.17 258);
+  --room-lo: oklch(0.91 0.035 256);
+  --room-hi: oklch(0.45 0.17 260);
+  --watt: oklch(0.67 0.135 97);
+  --watt-lo: oklch(0.93 0.06 102);
+  --watt-hi: oklch(0.56 0.12 92);
+  --air: oklch(0.6 0.02 230);
+  --air-lo: oklch(0.92 0.006 230);
+  --air-hi: oklch(0.5 0.03 230);
+  --into: oklch(0.58 0.13 236);
+  --outof: oklch(0.6 0.17 5);
+  /* What a cable is: copper grey, glass the blues of light, InfiniBand rose, power lemon. Lines
+     and swatches take --wire from the kind. */
+  --wire-copper: oklch(0.56 0 0);
+  --wire-fiber: oklch(0.62 0.13 232);
+  --wire-aoc: oklch(0.72 0.1 205);
+  --wire-dac: oklch(0.5 0.15 260);
+  --wire-infiniband: oklch(0.6 0.17 5);
+  --wire-power: oklch(0.68 0.135 97);
+  /* The wall of racks: the ground a slat stands on, a unit that is free, and a machine with
+     nothing wrong, which is quiet so that what is wrong is not. */
+  --wall: #f4f5f5;
+  --unlit: rgb(0 0 0 / 0.075);
+  --fine: oklch(0.72 0.085 234);
+  --cold: oklch(0.6 0.12 238);
+  /* The words on a tab or a block in one of these. */
+  --on-tab: #ffffff;
+  --mild: oklch(0.93 0.015 100);
   --data-1: oklch(0.4 0.075 238);
   --data-2: oklch(0.52 0.09 236);
   --data-3: oklch(0.63 0.09 234);
@@ -128,7 +171,7 @@
      white (its shape says the status too). */
   --warn: oklch(0.47 0.098 80);
   --warn-dot: oklch(0.72 0.15 84);
-  --bad: oklch(0.48 0.18 27);
+  --bad: oklch(0.47 0.18 27);
   --bad-dot: oklch(0.6 0.21 25);
   /* A red deep enough for white words on it: the main button of a deletion. */
   --danger-fill: oklch(0.53 0.2 26);
@@ -155,6 +198,9 @@
   --desk-sheets: url("../assets/sheets-dark.webp");
   --panel: #161617;
   --block: #1f1f20;
+  --floor: #1a1a1b;
+  --mass: #5b5b5d;
+  --shade: rgb(0 0 0 / 0.5);
   --glass-panel: rgb(23 23 24 / 0.66);
   --glass: rgb(18 18 19 / 0.66);
   --glass-thin: rgb(30 30 31 / 0.4);
@@ -188,9 +234,37 @@
   --accent-soft: oklch(0.8 0.08 230 / 0.17);
   --focus: oklch(0.82 0.08 230);
   --page-accent: oklch(0.82 0.08 230);
+  --page-ink: #c9c9c9;
   --brand: oklch(0.82 0.075 230);
   --ring: oklch(0.82 0.08 230 / 0.4);
-  --data: oklch(0.77 0.08 230);
+  --data: oklch(0.79 0.115 230);
+  --load: oklch(0.79 0.115 230);
+  --on-mark: #0b0b0c;
+  --load-lo: oklch(0.33 0.045 236);
+  --load-hi: oklch(0.83 0.11 228);
+  --room: oklch(0.69 0.15 256);
+  --room-lo: oklch(0.32 0.06 258);
+  --room-hi: oklch(0.76 0.13 254);
+  --watt: oklch(0.9 0.15 104);
+  --watt-lo: oklch(0.36 0.05 100);
+  --watt-hi: oklch(0.93 0.16 105);
+  --air: oklch(0.75 0.02 230);
+  --air-lo: oklch(0.32 0.008 230);
+  --air-hi: oklch(0.8 0.03 230);
+  --into: oklch(0.79 0.115 230);
+  --outof: oklch(0.76 0.13 5);
+  --wire-copper: oklch(0.72 0 0);
+  --wire-fiber: oklch(0.79 0.115 230);
+  --wire-aoc: oklch(0.86 0.08 200);
+  --wire-dac: oklch(0.66 0.15 258);
+  --wire-infiniband: oklch(0.74 0.14 5);
+  --wire-power: oklch(0.9 0.15 104);
+  --wall: #151516;
+  --unlit: rgb(255 255 255 / 0.07);
+  --fine: oklch(0.55 0.085 234);
+  --cold: oklch(0.48 0.09 240);
+  --on-tab: #0b0b0b;
+  --mild: oklch(0.93 0.015 100);
   --data-1: oklch(0.88 0.06 230);
   --data-2: oklch(0.77 0.08 231);
   --data-3: oklch(0.66 0.085 233);
@@ -252,9 +326,28 @@
   --lit: 0 0 5px 0;
   --lit-fade: 45%;
   /* The frame, the empty bay inside it, and a device's plate: three flat greys. */
-  --rail: #161616;
-  --bay: #101010;
-  --face: #2b2b2b;
+  --rail: #1b1b1b;
+  --bay: #0e0e0e;
+  --face: #313131;
+  /* The holes of the rails; what is cut into a plate and what stands out of it; and the same of
+     what is seen from behind. */
+  --hole: #070707;
+  --cut: #181818;
+  --rim: #666666;
+  --ghost: rgb(255 255 255 / 0.055);
+  --ghost-2: rgb(255 255 255 / 0.14);
+  /* The measures, as in the dark theme, and a machine with nothing wrong. */
+  --track: rgb(255 255 255 / 0.13);
+  --fine: oklch(0.62 0.1 234);
+  --load: oklch(0.79 0.115 230);
+  --load-lo: oklch(0.33 0.045 236);
+  --load-hi: oklch(0.83 0.11 228);
+  --room: oklch(0.69 0.15 256);
+  --watt: oklch(0.9 0.15 104);
+  --watt-lo: oklch(0.36 0.05 100);
+  --watt-hi: oklch(0.93 0.16 105);
+  --cold: oklch(0.48 0.09 240);
+  --mild: oklch(0.93 0.015 100);
   color: var(--ink);
 }
 
@@ -424,7 +517,7 @@
     .pane-head {
       flex-wrap: wrap;
       row-gap: 4px;
-      padding-block: 14px;
+      padding-block: 15px 14px;
     }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -433,7 +526,10 @@
     *::after {
       animation-duration: 1ms !important;
       animation-iteration-count: 1 !important;
-      transition-duration: 1ms !important;
+      /* None at all: with any length, every property of every element has a transition, also the
+         padding that a narrower window changes, and graphs were measured a frame too early. */
+      transition-duration: 0s !important;
+      transition-delay: 0s !important;
     }
   }
 }
@@ -857,11 +953,28 @@
     letter-spacing: -0.02em;
     font-feature-settings: "tnum" 1;
   }
-  /* A track a measure runs in: one flat grey. */
+  /* A track a measure runs in: a row of slats, filled up to what is taken. The slats are cut out
+     of the track and of what fills it together, so the fill always ends between two of them. */
   .track {
+    --slat: 5px;
     background: var(--track);
-    border-radius: 2px;
     overflow: hidden;
+    -webkit-mask: repeating-linear-gradient(to right, #000 0 3px, transparent 3px var(--slat));
+    mask: repeating-linear-gradient(to right, #000 0 3px, transparent 3px var(--slat));
+  }
+  .wipe,
+  .reveal {
+    animation: wipe 800ms var(--glide) backwards;
+  }
+  /* The racks of the wall rise one after the other, once; and take a new measure in a wave. */
+  .wall-rack {
+    animation: stand 620ms var(--glide) backwards;
+  }
+  .wall-slat {
+    transition: fill 420ms ease;
+  }
+  .beat {
+    animation: beat 2.8s ease-out infinite;
   }
   /* A device's front plate in a rack (Elevation draws its ears). */
   .face {
@@ -1073,13 +1186,15 @@
      sees something else. While something is lit the lines at rest and the boxes it does not reach
      step back, their names still at a contrast that reads. */
   .cable-line {
-    stroke: color-mix(in oklab, var(--ink) 42%, transparent);
+    stroke: var(--wire);
+    stroke-opacity: 0.62;
   }
   .cable-line[data-on] {
-    stroke: var(--accent);
+    stroke-opacity: 1;
   }
   .cable-line[data-differs] {
     stroke: var(--warn-dot);
+    stroke-opacity: 0.85;
   }
   .cable-rest,
   .cable-light {
@@ -1240,6 +1355,35 @@
   }
   to {
     clip-path: inset(0 0 0 0);
+  }
+}
+/* A graph is drawn from its first reading to its last, once, when it first stands on the page. */
+@keyframes wipe {
+  from {
+    clip-path: inset(-20px 100% -20px 0);
+  }
+  to {
+    clip-path: inset(-20px -20px -20px 0);
+  }
+}
+@keyframes stand {
+  from {
+    clip-path: inset(100% -10px 0 -10px);
+  }
+  to {
+    clip-path: inset(0 -10px 0 -10px);
+  }
+}
+/* The ring round the newest reading of a graph that goes on by itself. */
+@keyframes beat {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.5;
+  }
+  55%,
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
   }
 }
 @keyframes rise {

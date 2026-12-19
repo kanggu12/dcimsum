@@ -7,6 +7,7 @@ export default async function (t) {
   const sheet = (page) => page.locator("aside[role=dialog]");
   const sw = await api.post("/devices", device("leaf-01", { kind: "switch" }));
   const cn = await api.post("/devices", device("cn01"));
+  await api.post("/devices", device("cn02"));
   // pick chooses a device in one of the form's two device fields.
   const pick = async (page, label, name) => {
     await sheet(page).getByLabel(label).click();
@@ -38,6 +39,29 @@ export default async function (t) {
     await page.getByText("No cable matches.").waitFor();
     const c = (await api.get("/cables")).items[0];
     await t.check("cables: the other end is filled in later", c.b?.device_id === cn.id && c.b?.port === "eth0", JSON.stringify(c.b));
+  });
+
+  await t.step("cables: one after another, from the ports a device has", async () => {
+    const { page } = await t.open("admin", "/cables?add=1");
+    const port = (n) => sheet(page).getByRole("combobox", { name: "Port" }).nth(n);
+    await pick(page, "A end device", "leaf-01");
+    await port(0).click();
+    // Ethernet7 has the cable from before: the list says what is at it.
+    const taken = page.getByRole("option", { name: /Ethernet7/ });
+    await t.check("cables: the port list says which are taken, and by what", await waitFor(async () => (await taken.innerText()).includes("cn01 eth0")), await taken.innerText());
+    await port(0).fill("Ethernet8");
+    await pick(page, "B end device", "cn01");
+    await port(1).fill("eth1");
+    await sheet(page).getByRole("button", { name: "Save and add another" }).click();
+    const next = await waitFor(async () => (await port(0).inputValue()) === "Ethernet9" && (await port(1).inputValue()) === "eth2");
+    await t.check("cables: the form stays for the next cable, each end at its next port", !!next, `${await port(0).inputValue()}, ${await port(1).inputValue()}`);
+    // To the next server of the rack: the same port of another machine.
+    await pick(page, "B end device", "cn02");
+    await t.check("cables: another device is asked for the same port", (await port(1).inputValue()) === "eth1", await port(1).inputValue());
+    await sheet(page).getByRole("button", { name: "Create" }).click();
+    await sheet(page).waitFor({ state: "detached" });
+    const all = (await api.get("/cables")).items.map((c) => `${c.a.device_name} ${c.a.port} ${c.b?.device_name} ${c.b?.port}`);
+    await t.check("cables: both are there", all.includes("leaf-01 Ethernet8 cn01 eth1") && all.includes("leaf-01 Ethernet9 cn02 eth1"), all.join("; "));
   });
 
   await t.step("cables: from the audit log", async () => {

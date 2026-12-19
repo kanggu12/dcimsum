@@ -255,7 +255,7 @@ export function Level({ pct, grow = true }: { pct: number; grow?: boolean }) {
   const ok = Math.min(pct, 90);
   return (
     <span className={`flex h-full w-full ${grow ? "origin-left [animation:grow_500ms_ease-out]" : ""}`}>
-      <span className="block h-full flex-none bg-[var(--data)]" style={{ width: `${ok}%` }} />
+      <span className="block h-full flex-none bg-[var(--room)]" style={{ width: `${ok}%` }} />
       {pct > 90 && <span className="block h-full flex-none bg-[var(--warn-dot)]" style={{ width: `${pct - 90}%` }} />}
     </span>
   );

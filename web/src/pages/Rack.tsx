@@ -4,15 +4,15 @@
 // beside the rack, without leaving. An operator adds devices by pressing or sweeping free units,
 // moves them by dragging or with the arrow keys, and picks several to do one thing with them all.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRightLeft, BellOff, ChevronRight, Copy, FileImage, Image as ImageIcon, Map as MapIcon, Pencil, Plus, Printer, QrCode, Redo2, RefreshCw, Search, Undo2 } from "lucide-react";
+import { ArrowRightLeft, BellOff, ChevronLeft, ChevronRight, Copy, FileImage, Image as ImageIcon, Map as MapIcon, Pencil, Plus, Printer, QrCode, Redo2, RefreshCw, Search, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
-import { ErrorNote, Level, PageHead, PowerMark, StatusDot, lost, useProblemText } from "../components/Bits";
+import { ErrorNote, Level, PageHead, PowerMark, lost, useProblemText } from "../components/Bits";
 import { DeviceForm } from "../components/DeviceForm";
 import { Elevation, Light, type Spot } from "../components/Elevation";
 import { Segmented } from "../components/Fields";
-import { HealthDot } from "../components/Health";
+import { RackDot } from "../components/Health";
 import { can } from "../components/Header";
 import { useToast } from "../components/Layer";
 import { useNavigateHere } from "../components/Leave";
@@ -23,11 +23,15 @@ import { QuickLook } from "../components/QuickLook";
 import { SkText, SkeletonElevation, SkeletonRack, SkeletonRackList, useArrive } from "../components/Skeleton";
 import { useWatchJob } from "../components/Watch";
 import { useT } from "../i18n";
+import { kwText, numberText } from "../lib/facts";
 import { inkOf, toneOf, useHeat } from "../lib/heat";
 import { keyOf } from "../lib/keys";
 import { fitRack, inWay } from "../lib/rackfit";
 import { finds, said, sumUp, views, type View } from "../lib/rackview";
+import { inOrder } from "../lib/text";
 import { idOf, notThere } from "../lib/route";
+import { useGone, useSeen } from "../lib/recent";
+import { useUnit } from "../lib/unit";
 import { RackForm } from "./plan/forms";
 import { roleColour } from "./plan/paint";
 import { CopyRack } from "./rack/CopyRack";
@@ -35,12 +39,39 @@ import { AddModes, ManySheet, MountSheet, SendSheet, useRackDevices, type AddMod
 import { SelectBar } from "./rack/SelectBar";
 import { PrintRack, QrDialog, useRackImage } from "./rack/Share";
 import { Uplinks } from "./rack/Uplinks";
+import { RackVitals } from "./rack/Vitals";
 import { useMover, useMoves } from "./rack/move";
 
-// One unit drawn 22 pixels high: a 1U device holds a line of text and its lights.
-const UH = 22;
-
 const none: S["Device"][] = [];
+
+// Along steps to the racks before and after this one in its room, keeping what the plates say: to
+// walk down a row without going back to a list for each rack.
+function Along({ rack, view }: { rack: S["Rack"]; view: View }) {
+  const { t } = useT();
+  const all = useQuery({ queryKey: ["racks", { room: rack.room_id }], queryFn: () => call(api.GET("/racks", { params: { query: { room_id: rack.room_id } } })) }).data?.items ?? [];
+  const row = [...all].sort((a, b) => inOrder(a.name, b.name));
+  const i = row.findIndex((r) => r.id === rack.id);
+  if (row.length < 2 || i < 0) return null;
+  const step = (to: S["Rack"] | undefined, way: "prev" | "next") => {
+    const Icon = way === "prev" ? ChevronLeft : ChevronRight;
+    const words = to ? t(`rack.${way}`, { name: to.name }) : t(`rack.${way}.none`);
+    return to ? (
+      <Link to={`/racks/${to.id}${view === "model" ? "" : `?view=${view}`}`} className="btn btn-sm btn-icon" aria-label={words} title={words}>
+        <Icon size={15} />
+      </Link>
+    ) : (
+      <button className="btn btn-sm btn-icon" disabled aria-label={words} title={words}>
+        <Icon size={15} />
+      </button>
+    );
+  };
+  return (
+    <span className="ml-1 flex flex-none gap-2 text-[13px]">
+      {step(row[i - 1], "prev")}
+      {step(row[i + 1], "next")}
+    </span>
+  );
+}
 
 export default function Rack({ me }: { me: S["Me"] }) {
   // Another rack (a copy opened from its note) is another page: what was picked or typed in this
@@ -50,7 +81,7 @@ export default function Rack({ me }: { me: S["Me"] }) {
 }
 
 function RackView({ me }: { me: S["Me"] }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const toast = useToast();
   const problem = useProblemText();
   const qc = useQueryClient();
@@ -94,6 +125,10 @@ function RackView({ me }: { me: S["Me"] }) {
 
   const devices = devsQ.data?.items ?? none;
   const height = rack?.height_u ?? 42;
+  const uh = useUnit(height);
+  // Remembered for the search to offer; one that was deleted is no longer offered.
+  useSeen(rack ? { kind: "rack", id: rack.id, name: rack.name, where: rack.room_name } : null);
+  useGone("rack", id, lost(rackQ));
   const fit = useMemo(() => fitRack(height, devices), [height, devices]);
   const byId = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices]);
   const sum = useMemo(() => sumUp(devices), [devices]);
@@ -226,9 +261,9 @@ function RackView({ me }: { me: S["Me"] }) {
       <PageHead
         title={
           <span className="flex items-center gap-3">
-            {/* What is wrong in it first, as in the list of racks and on the plan. */}
-            {trouble ? <HealthDot state={trouble} /> : <StatusDot status={rack.status} />}
-            <span className="mono min-w-0 text-[20px] [overflow-wrap:anywhere]">{rack.name}</span>
+            <RackDot trouble={trouble} status={rack.status} devices={rack.devices} />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{rack.name}</span>
+            <Along rack={rack} view={view} />
           </span>
         }
         facts={
@@ -256,13 +291,13 @@ function RackView({ me }: { me: S["Me"] }) {
             {(sum.watts != null || rack.power_budget_w) && (
               <span className={over ? "text-bad" : ""}>
                 {sum.watts != null && rack.power_budget_w
-                  ? t("rack.power_of", { now: (sum.watts / 1000).toFixed(1), budget: (rack.power_budget_w / 1000).toFixed(1) })
+                  ? t("rack.power_of", { now: kwText(locale, sum.watts), budget: kwText(locale, rack.power_budget_w) })
                   : sum.watts != null
-                    ? t("rack.power.now", { now: (sum.watts / 1000).toFixed(1) })
-                    : t("plan.rack.budget_only", { kw: (rack.power_budget_w! / 1000).toFixed(1) })}
+                    ? t("rack.power.now", { now: kwText(locale, sum.watts) })
+                    : t("plan.rack.budget_only", { kw: kwText(locale, rack.power_budget_w!) })}
               </span>
             )}
-            {sum.inlet != null && <span className={inkOf(toneOf(sum.inlet, heat))}>{t("rack.inlet", { c: Math.round(sum.inlet) })}</span>}
+            {sum.inlet != null && <span className={inkOf(toneOf(sum.inlet, heat))}>{t("rack.inlet", { c: numberText(locale, sum.inlet, 1) })}</span>}
             {/* What needs a look, and only when something does. */}
             {sum.critical > 0 && (
               <button type="button" className="text-bad hover:underline" onClick={() => setView("issues")}>
@@ -382,7 +417,7 @@ function RackView({ me }: { me: S["Me"] }) {
                   fit={fit}
                   devices={byId}
                   face={face}
-                  uh={UH}
+                  uh={uh}
                   fold={narrow}
                   say={say}
                   strip={strip}
@@ -406,7 +441,8 @@ function RackView({ me }: { me: S["Me"] }) {
             25 px below the drawings' foot. Never under 260 px: beside a wall rack of six units
             it showed one row. Stacked on a narrower window it is as tall as it is. */}
         <aside className="panel flex min-w-0 flex-col self-stretch lg:mt-[30px] lg:min-h-[260px] lg:[contain:size]" aria-label={t("rack.list")}>
-          <div className="flex items-center gap-2.5 px-4 pt-3 pb-2">
+          {!devicesWaiting && devices.length > 0 && <RackVitals rack={rack} sum={sum} />}
+          <div className="flex items-center gap-2.5 px-4 pt-3 pb-2 sm:px-5">
             {operator && devices.length > 0 && (
               <input
                 type="checkbox"
@@ -425,19 +461,20 @@ function RackView({ me }: { me: S["Me"] }) {
           {devicesWaiting ? (
             <SkeletonRackList rows={Math.min(8, Math.max(1, rack.devices))} />
           ) : devices.length === 0 ? (
-            <p className={`px-4 pb-4 text-ink-3 ${arrive}`}>{t("rack.empty")}</p>
+            <p className={`px-4 pb-4 text-ink-3 sm:px-5 ${arrive}`}>{t("rack.empty")}</p>
           ) : (
             <ul className={`min-h-0 flex-1 overflow-y-auto pb-3 ${arrive}`}>
               {shown(listed).map(row)}
               {shown(unitless).length > 0 && (
                 <>
-                  <li className="px-4 pt-3 pb-1 text-ink-3">{t("rack.unitless")}</li>
+                  <li className="px-4 pt-3 pb-1 text-ink-3 sm:px-5">{t("rack.unitless")}</li>
                   {shown(unitless).map(row)}
                 </>
               )}
             </ul>
           )}
-          <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-line px-4 py-3 text-xs text-ink-3">
+          {/* At the foot of the pane, however short the list is. */}
+          <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1.5 border-t border-line px-4 pt-3 pb-4 text-xs text-ink-3 sm:px-5">
             <span className="flex items-center gap-1.5">
               <span className="cabinet inline-block h-3 w-4 rounded-[1px] border border-dashed border-[var(--behind)] bg-[var(--bay)]" />
               {t("rack.legend.behind")}
@@ -449,7 +486,7 @@ function RackView({ me }: { me: S["Me"] }) {
             <span className="flex items-center gap-1.5">
               <span
                 className="cabinet inline-block h-3 w-4 rounded-[1px] border border-black/50 bg-[var(--bay)]"
-                style={{ backgroundImage: "repeating-linear-gradient(135deg, rgb(255 255 255 / 0.14) 0 1px, transparent 1px 4px)" }}
+                style={{ backgroundImage: "linear-gradient(rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.3))", backgroundSize: "100% 1px", backgroundPosition: "0 50%", backgroundRepeat: "no-repeat" }}
               />
               {t("rack.legend.free")}
             </span>
@@ -561,7 +598,7 @@ function DeviceRow({
 }) {
   const { t } = useT();
   return (
-    <li className="flex h-8 cursor-default items-center gap-2.5 px-4 hover:bg-[var(--hover)]" onPointerEnter={() => onHot(true)} onPointerLeave={() => onHot(false)} onClick={onPeek}>
+    <li className="flex h-8 cursor-default items-center gap-2.5 px-4 sm:px-5 hover:bg-[var(--hover)]" onPointerEnter={() => onHot(true)} onPointerLeave={() => onHot(false)} onClick={onPeek}>
       {picked !== undefined && <input type="checkbox" className="check" checked={picked} onChange={onToggle} onClick={(e) => e.stopPropagation()} aria-label={t("rack.select", { name: d.name })} />}
       <Light d={d} />
       <span className="min-w-0 flex-1 truncate">

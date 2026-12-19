@@ -63,8 +63,9 @@ export function formatTime(ctx: Ctx, iso: string | null | undefined, style: "sho
   const d = new Date(iso);
   const opts: Intl.DateTimeFormatOptions =
     style === "short"
-      ? { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: ctx.tz }
-      : { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: ctx.tz };
+      ? // "19 Dec" in English: 12/19 and 19/12 are read both ways.
+        { month: ctx.locale === "ko" ? "2-digit" : "short", day: ctx.locale === "ko" ? "2-digit" : "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: ctx.tz }
+      : { year: "numeric", month: ctx.locale === "ko" ? "2-digit" : "short", day: ctx.locale === "ko" ? "2-digit" : "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: ctx.tz };
   try {
     return new Intl.DateTimeFormat(ctx.locale === "ko" ? "ko-KR" : "en-GB", opts).format(d);
   } catch {

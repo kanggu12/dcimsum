@@ -9,6 +9,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +26,8 @@ type cases struct {
 	Heat    Heat               `json:"heat"`
 	// Want is, for each paint, how each rack looks and the lines of the legend with their counts.
 	Want map[string]painted `json:"want"`
+	// Tints is, for some of the paints, the colour of each device in its rack.
+	Tints map[string][]string `json:"tints"`
 }
 
 type painted struct {
@@ -63,7 +66,7 @@ func paintedBy(paint string, c cases) painted {
 		if l.Note == "" {
 			l.Tone = ""
 		}
-		l.Mark = ""
+		l.Mark, l.Tint = "", ""
 		out.Looks[c.Racks[i].ID] = l
 	}
 	for _, r := range legend(paint, out.Looks, c.Roles, langs["en"], c.Heat) {
@@ -80,6 +83,19 @@ func TestPaintsAsThePageDoes(t *testing.T) {
 		if got := paintedBy(paint, c); !reflect.DeepEqual(got, c.Want[paint]) {
 			b, _ := json.Marshal(got)
 			t.Errorf("%s: got %s", paint, b)
+		}
+	}
+}
+
+// And each device in its rack has the same colour in both.
+func TestDevicesHaveThePagesColours(t *testing.T) {
+	c := readCases(t)
+	names := map[string]string{fine: "fine", badDot: "bad", warnDot: "warn", offDot: "off", tealDot: "teal"}
+	for paint, want := range c.Tints {
+		for i := range c.Devices {
+			if got := names[tintOf(paint, &c.Devices[i], nil, 1, c.Heat)]; got != want[i] {
+				t.Errorf("%s: device %d is %s, want %s", paint, c.Devices[i].ID, got, want[i])
+			}
 		}
 	}
 }
@@ -230,6 +246,28 @@ func TestClearAlong(t *testing.T) {
 	} {
 		if got, ok := clearAlong(c.run, 40, 14, c.racks, c.floor); got != c.want || ok == c.none {
 			t.Errorf("over %v: %v from the middle, want %v", c.racks, got, c.want)
+		}
+	}
+}
+
+// A temperature is not rounded over a limit it is under. The page has the same cases (paint.test.ts).
+func TestDegrees(t *testing.T) {
+	for v, want := range map[float64]string{27.4: "27", 27.5: "27.5", 27.96: "27.9", 28: "28", 34.7: "34.7", 35: "35"} {
+		if got := degrees(v, Heat{Warm: 28, Hot: 35}); got != want {
+			t.Errorf("%v: %s, want %s", v, got, want)
+		}
+	}
+}
+
+// The fans of a cooling unit leave its name free. The page has the same cases (Drawing.test.ts).
+func TestFans(t *testing.T) {
+	for _, c := range []struct {
+		far, near, long float64
+		at              []float64
+	}{{120, 60, 0, []float64{30, 90}}, {120, 60, 20, []float64{25, 95}}, {20, 10, 0, nil}} {
+		at, r := fans(c.far, c.near, c.long)
+		if !slices.Equal(at, c.at) || (c.at != nil && (r < 21 || r > 22)) {
+			t.Errorf("%v: fans at %v of %v", c, at, r)
 		}
 	}
 }

@@ -96,7 +96,21 @@ export default async function (t) {
     await t.check("draw: an area drawn in the aisle fills it edge to edge", zone && zone.x_mm === 1800 && zone.y_mm === 3000 && zone.w_mm === 4800 && zone.d_mm === 1200, note(zone && [zone.x_mm, zone.y_mm, zone.w_mm, zone.d_mm]));
     await t.check("draw: a click puts down one of the size chosen, numbered", one("cooling").length === 2 && new Set(one("cooling").map((x) => x.label)).size === 2, one("cooling").map((x) => x.label).join(", "));
     const door = one("door")[0];
-    await t.check("draw: a door is as deep as it is wide, inside the room", door && door.w_mm === door.d_mm && door.y_mm + door.d_mm <= D, note(door && [door.x_mm, door.y_mm, door.w_mm, door.d_mm]));
+    await t.check("draw: a door put down by a wall stands in it, as deep as it is wide", door && door.w_mm === door.d_mm && door.y_mm + door.d_mm === D && (door.rotation ?? 0) === 0, note(door && [door.x_mm, door.y_mm, door.w_mm, door.d_mm]));
+  });
+
+  await t.step("a door by the keyboard", async () => {
+    await page.keyboard.press("4");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    await save();
+    const doors = (await objects()).filter((x) => x.kind === "door");
+    const inWall = (o) => [o.y_mm + o.d_mm === D, o.x_mm === 0, o.y_mm === 0, o.x_mm + o.w_mm === W][(o.rotation ?? 0) / 90];
+    const [a, b] = doors;
+    const apart = b && (a.x_mm + a.w_mm <= b.x_mm || b.x_mm + b.w_mm <= a.x_mm || a.y_mm + a.d_mm <= b.y_mm || b.y_mm + b.d_mm <= a.y_mm);
+    await t.check("draw: Enter puts a door in a wall, beside the one that is there", doors.length === 2 && doors.every(inWall) && apart, JSON.stringify(doors.map((o) => [o.x_mm, o.y_mm, o.w_mm, o.d_mm, o.rotation])));
+    await page.keyboard.press("Control+z");
+    await save();
   });
 
   await t.step("sizes by hand and by number", async () => {
@@ -253,6 +267,21 @@ export default async function (t) {
     await page.keyboard.press("v");
     await tools.waitFor();
     await t.check("draw: 3D shows what is drawn before it is saved, and 2D comes back to it", in3d && (await page.getByText(/not saved/).count()) > 0);
+  });
+
+  await t.step("leaving with something not saved", async () => {
+    await page.keyboard.press("Escape");
+    const before = (await objects()).length;
+    await page.keyboard.press("6");
+    await press(15000, 9000);
+    await page.keyboard.press("Escape");
+    await page.getByRole("link", { name: "Racks", exact: true }).first().click();
+    const ask = page.getByRole("alertdialog");
+    await ask.getByRole("button", { name: "Save and leave" }).click();
+    const gone = await waitFor(() => new URL(page.url()).pathname === "/racks");
+    await t.check("draw: leaving can save what was drawn on the way out", gone && (await objects()).length === before + 1, `${page.url()}, ${before} and then ${(await objects()).length}`);
+    await page.goBack();
+    await tools.waitFor();
   });
 
   await t.step("the log tells it", async () => {

@@ -39,8 +39,8 @@ describe("what a view says", () => {
   const sum = sumUp([d, dev({}, { power_watts: 2500 })]);
   it("puts a value and its tone on the plate", () => {
     expect(said("model", d, sum, t)).toEqual({ text: "R760" });
-    expect(said("power", d, sum, t)).toEqual({ text: "1.3 kW", measure: true, share: 0.5 });
-    expect(said("temp", d, sum, t)).toEqual({ text: "33 °C", measure: true, tone: "warn" });
+    expect(said("power", d, sum, t)).toEqual({ text: "1.3 kW", measure: true, share: 0.5, colour: "var(--watt)" });
+    expect(said("temp", d, sum, t)).toMatchObject({ text: "33 °C", measure: true, tone: "warn", share: 0.6, colour: "var(--warn-dot)" });
     expect(said("temp", d, sum, t, { warm: 25, hot: 33 }).tone).toBe("bad");
     expect(said("temp", d, sum, t, { warm: 34, hot: 40 }).tone).toBeUndefined();
     expect(said("role", d, sum, t)).toEqual({ text: "compute" });
@@ -58,7 +58,7 @@ describe("what a view says", () => {
     expect(said("issues", dev({}), sum, t).text).toBe("");
   });
   it("says how busy a machine is by its GPUs when it has them", () => {
-    expect(said("load", dev({}, { cpu_busy: 40 }), sum, t)).toEqual({ text: "CPU 40%", measure: true, share: 0.4 });
+    expect(said("load", dev({}, { cpu_busy: 40 }), sum, t)).toEqual({ text: "CPU 40%", measure: true, share: 0.4, colour: "var(--load)" });
     expect(said("load", dev({}, { cpu_busy: 10, gpu_busy: 97 }), sum, t).text).toBe("GPU 97%");
   });
   it("gives each device the light of its health, and of its status when it is not in service", () => {

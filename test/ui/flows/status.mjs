@@ -54,7 +54,8 @@ export default async function (t) {
     const heat = page.locator("main section a", { hasText: "GPU 6" }).first();
     await heat.click();
     await page.waitForURL(/\/trends/);
-    const picked = page.getByRole("radio", { name: /GPU 6/, checked: true });
+    // The picker of the cards, and that card's row in each strip under it.
+    const picked = page.getByRole("radio", { name: /GPU 6/, checked: true }).first();
     await t.check("device: an issue of a GPU leads to its graphs with that GPU picked", await waitFor(() => picked.isVisible(), 5000), page.url());
   });
 

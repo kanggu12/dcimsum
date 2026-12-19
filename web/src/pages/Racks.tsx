@@ -7,9 +7,8 @@ import { ArrowDown, ArrowUp, Plus, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
-import { Empty, ErrorNote, Level, PageHead, StatusDot } from "../components/Bits";
-import { HealthDot } from "../components/Health";
-import { DeviceTabs } from "../components/DeviceTabs";
+import { Empty, ErrorNote, Level, PageHead } from "../components/Bits";
+import { HealthDot, RackDot } from "../components/Health";
 import { Combo, useDebounced } from "../components/Fields";
 import { useNavigateHere } from "../components/Leave";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
@@ -18,7 +17,10 @@ import { can } from "../components/Header";
 import { rackTrouble } from "./plan/paint";
 import { AddRacks, useRooms } from "./rack/AddRacks";
 import { useT } from "../i18n";
+import { kwText } from "../lib/facts";
+import { useAdding } from "../lib/adding";
 import { toneOf, useHeat } from "../lib/heat";
+import { heatOf } from "../lib/hues";
 import { inOrder } from "../lib/text";
 
 type RackRow = S["Rack"];
@@ -64,17 +66,27 @@ export function matching(racks: RackRow[], text: string): RackRow[] {
   });
 }
 
+// What the list can be cut down to, and whether a rack is of it.
+const shows = ["issues", "over", "free"] as const;
+const shown: Record<(typeof shows)[number], (r: RackRow) => boolean> = {
+  issues: (r) => (r.stats?.critical ?? 0) + (r.stats?.warning ?? 0) > 0,
+  over: (r) => !!r.power_budget_w && (r.stats?.power_w ?? 0) > r.power_budget_w,
+  free: (r) => r.used_u < r.height_u,
+};
+
 export default function Racks({ me }: { me: S["Me"] }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const heat = useHeat();
   const nav = useNavigateHere();
   const operator = can(me, "operator");
   const roomList = useRooms(operator);
   const [adding, setAdding] = useState(false);
+  useAdding(() => setAdding(true), operator);
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
   const room = Number(params.get("room")) || 0;
   const sort = params.get("sort") || "name";
+  const show = shows.find((s) => s === params.get("show")) ?? "";
   const [text, setText] = useState(q);
   const typed = useDebounced(text.trim(), 150);
   const update = (changes: Record<string, string | number | null>) => {
@@ -98,9 +110,9 @@ export default function Racks({ me }: { me: S["Me"] }) {
   const list = useQuery({ queryKey: ["racks", { stats: true }], queryFn: () => call(api.GET("/racks", { params: { query: { stats: true } } })) });
   const all = list.data?.items;
   const rooms = useMemo(() => [...new Map((all ?? []).map((r) => [r.room_id, r.room_name]))].sort((a, b) => inOrder(a[1], b[1])), [all]);
-  const rows = useMemo(() => sorted(matching(room ? (all ?? []).filter((r) => r.room_id === room) : (all ?? []), q), sort), [all, room, q, sort]);
+  const rows = useMemo(() => sorted(matching((all ?? []).filter((r) => (!room || r.room_id === room) && (!show || shown[show](r))), q), sort), [all, room, show, q, sort]);
   const arrive = useArrive(!!all);
-  const filtered = !!(q || room);
+  const filtered = !!(q || room || show);
   const clear = () => {
     setText("");
     setParams(new URLSearchParams(sort !== "name" ? { sort } : {}), { replace: true });
@@ -114,7 +126,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
   const drifted = rows.reduce((n, r) => n + (r.stats?.drift ?? 0), 0);
   const critical = rows.reduce((n, r) => n + (r.stats?.critical ?? 0), 0);
   const warning = rows.reduce((n, r) => n + (r.stats?.warning ?? 0), 0);
-  const kw = (w: number) => (w / 1000).toFixed(1);
+  const kw = (w: number) => kwText(locale, w);
 
   const Th = ({ col, className, children }: { col: Col; className?: string; children: ReactNode }) => {
     const on = sort === col || sort === `-${col}`;
@@ -151,14 +163,15 @@ export default function Racks({ me }: { me: S["Me"] }) {
           )
         }
         actions={
-          operator && (
-            <button className="btn btn-primary" onClick={() => setAdding(true)} disabled={!all || !roomList?.length}>
+          // Without a room there is nowhere to add them to: the way to the plan stands in the list.
+          operator &&
+          (!all || !roomList || roomList.length > 0) && (
+            <button className="btn btn-primary" onClick={() => setAdding(true)} disabled={!all || !roomList}>
               <Plus size={15} /> {t("racks.add")}
             </button>
           )
         }
       />
-      <DeviceTabs />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative w-full min-w-0 sm:w-auto sm:max-w-[420px] sm:flex-1">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
@@ -169,6 +182,9 @@ export default function Racks({ me }: { me: S["Me"] }) {
             <Combo value={room} onChange={(v) => update({ room: v })} label={t("racks.col.room")} options={[{ value: 0, label: t("devices.any_room") }, ...rooms.map(([id, name]) => ({ value: id, label: name }))]} />
           </div>
         )}
+        <div className="w-full sm:w-[180px]">
+          <Combo value={show} onChange={(v) => update({ show: v })} label={t("devices.filter.show")} options={[{ value: "" as typeof show, label: t("racks.show_all") }, ...shows.map((s) => ({ value: s as typeof show, label: t(`racks.only_${s}`) }))]} />
+        </div>
         {filtered && (
           <button className="btn btn-quiet" onClick={clear}>
             <X size={14} /> {t("devices.clear_filters")}
@@ -216,9 +232,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                     <tr key={r.id} className="cursor-pointer" onClick={() => nav(`/racks/${r.id}`)}>
                       <td>
                         <span className="flex items-center gap-2.5">
-                          {/* What is wrong in a rack goes before its own state, as on the plan: a green light
-                              stood beside two critical faults. */}
-                          {trouble ? <HealthDot state={trouble} /> : <StatusDot status={r.status} />}
+                          <RackDot trouble={trouble} status={r.status} devices={r.devices} />
                           <Link to={`/racks/${r.id}`} className="mono font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
                             {r.name}
                           </Link>
@@ -245,7 +259,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                       </td>
                       <td>
                         <span className="flex items-center gap-2.5">
-                          <span data-drawing className="track hidden h-1.5 w-20 flex-none sm:block" aria-hidden="true">
+                          <span data-drawing className="track hidden h-2.5 w-20 flex-none sm:block lg:w-28" aria-hidden="true">
                             <Level pct={Math.round((100 * r.used_u) / r.height_u)} grow={false} />
                           </span>
                           <span className="whitespace-nowrap tabular-nums">
@@ -255,6 +269,14 @@ export default function Racks({ me }: { me: S["Me"] }) {
                       </td>
                       <td className="num hidden md:table-cell">{r.devices}</td>
                       <td className={`num ${over ? "text-bad" : ""}`}>
+                       <span className="flex items-center justify-end gap-2.5">
+                        {/* What it draws of what it is allowed; with no limit there is no share to draw. */}
+                        {s?.power_w != null && !!r.power_budget_w && (
+                          <span data-drawing className="track hidden h-2.5 w-28 flex-none text-left lg:block" aria-hidden="true">
+                            <span className="block h-full" style={{ width: `${Math.min(100, (100 * s.power_w) / r.power_budget_w)}%`, background: over ? "var(--bad-dot)" : "var(--watt)" }} />
+                          </span>
+                        )}
+                        <span className="lg:min-w-[92px]">
                         {s?.power_w != null ? (
                           r.power_budget_w ? (
                             t("racks.power_of", { now: kw(s.power_w), budget: kw(r.power_budget_w) })
@@ -264,9 +286,19 @@ export default function Racks({ me }: { me: S["Me"] }) {
                         ) : (
                           <span className="text-ink-3">-</span>
                         )}
+                        </span>
+                       </span>
                       </td>
                       <td className={`num hidden sm:table-cell ${tone === "bad" ? "text-bad" : tone === "warn" ? "text-warn" : ""}`}>
-                        {s?.inlet_max_c != null ? `${Math.round(s.inlet_max_c)} °C` : <span className="text-ink-3">-</span>}
+                        {s?.inlet_max_c != null ? (
+                          <span className="flex items-center justify-end gap-2.5">
+                            {/* Its place on the scale of the limits, as a swatch of it. */}
+                            <span data-drawing className="h-2.5 w-2.5 flex-none" style={{ background: heatOf(s.inlet_max_c, { low: 15, ...heat }).css }} aria-hidden="true" />
+                            <span className="min-w-9">{Math.round(s.inlet_max_c)} °C</span>
+                          </span>
+                        ) : (
+                          <span className="text-ink-3">-</span>
+                        )}
                       </td>
                       <td className="num hidden md:table-cell">{count(s?.drift ?? 0, "text-warn")}</td>
                     </tr>
@@ -283,7 +315,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                       {t("devices.clear_filters")}
                     </button>
                   ) : (
-                    <Link to="/plan" className="btn">
+                    <Link to="/plan" className={`btn ${roomList?.length ? "" : "btn-primary"}`}>
                       {t("racks.to_plan")}
                     </Link>
                   )

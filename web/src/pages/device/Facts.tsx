@@ -350,7 +350,7 @@ export function FactTable({ fact, value, missing, first, bare }: { fact: Catalog
         </div>
       )}
       {given.length > ROWS && (
-        <button className="btn btn-quiet btn-sm mt-1.5 -ml-2" onClick={() => setAll((a) => !a)}>
+        <button className="btn btn-quiet btn-sm mt-1.5 -mb-1 -ml-2" onClick={() => setAll((a) => !a)}>
           {all ? t("detail.rows.fewer") : t("detail.rows.all", { n: given.length })}
         </button>
       )}

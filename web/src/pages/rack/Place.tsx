@@ -92,12 +92,13 @@ function StartField({ value, onChange, max }: { value: number | null; onChange: 
 // reaches is whether any of them would stand above the rack's top.
 const reaches = (placed: Mount[], height: number) => placed.some((d) => d.position_u != null && d.height_u > 0 && d.position_u + d.height_u - 1 > height);
 
-// SendSheet moves devices of a rack to another one, to other units of theirs, or out of it.
-export function SendSheet({ devices, from, move, onClose, onDone }: { devices: Device[]; from: S["Rack"]; move: Move; onClose: () => void; onDone: () => void }) {
+// SendSheet moves devices of a rack to another one, to other units of theirs, or out of it. Without
+// from they are in no rack yet.
+export function SendSheet({ devices, from, move, onClose, onDone }: { devices: Device[]; from?: Pick<S["Rack"], "id">; move: Move; onClose: () => void; onDone: () => void }) {
   const { t } = useT();
   const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) });
   // The rack they are in at first: its units are there to choose from at once.
-  const [to, setTo] = useState<number | null>(from.id);
+  const [to, setTo] = useState<number | null>(from?.id ?? null);
   const [out, setOut] = useState(false);
   // Null until the person says otherwise: the first place they fit.
   const [start, setStart] = useState<number | null | undefined>(undefined);
@@ -108,7 +109,7 @@ export function SendSheet({ devices, from, move, onClose, onDone }: { devices: D
   const [err, setErr] = useState<unknown>(null);
   const rack = racks.data?.items.find((r) => r.id === to);
   const there = useRackDevices(to);
-  const mates = useRackDevices(from.id).data?.items;
+  const mates = useRackDevices(from?.id ?? null).data?.items;
   // One that stands upright beside the units has none to choose.
   const inUnits = devices.some((d) => d.height_u > 0);
   // What stays in the rack: those that move are not in their own way.
@@ -118,14 +119,14 @@ export function SendSheet({ devices, from, move, onClose, onDone }: { devices: D
   const turned = useMemo(() => devices.map((d) => ({ ...d, face: face ?? d.face, bay: (devices.length === 1 && bay) || d.bay })), [devices, face, bay]);
   const first = useMemo(() => (rack && there.data ? roomFor(rack.height_u, stays, turned, true) : null), [rack, there.data, stays, turned]);
   // In their own rack they start where they are, so that nothing moves until a unit is chosen.
-  const own = to === from.id ? Math.min(...devices.map((d) => (d.height_u > 0 && d.position_u) || Infinity)) : Infinity;
+  const own = from && to === from.id ? Math.min(...devices.map((d) => (d.height_u > 0 && d.position_u) || Infinity)) : Infinity;
   const at = start === undefined ? (Number.isFinite(own) ? own : first) : start;
   const placed = useMemo(() => (at ? placeAll(turned, at, true) : []), [turned, at]);
-  const same = !out && to === from.id && placed.every((p) => devices.some((d) => d.id === p.id && (d.position_u ?? null) === (p.position_u ?? null) && d.face === p.face && d.bay === p.bay));
+  const same = !out && !!from && to === from.id && placed.every((p) => devices.some((d) => d.id === p.id && (d.position_u ?? null) === (p.position_u ?? null) && d.face === p.face && d.bay === p.bay));
   const bad = useMemo(() => blockers(stays, placed).map((d) => d.name), [stays, placed]);
   const above = !!rack && reaches(placed, rack.height_u);
   const options: Option<number>[] = [
-    { value: 0, label: t("rack.place.out"), text: t("rack.place.out") },
+    ...(from ? [{ value: 0, label: t("rack.place.out"), text: t("rack.place.out") }] : []),
     ...(racks.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: `${r.name} ${r.room_name}`, hint: r.room_name })),
   ];
   const go = async () => {
@@ -135,7 +136,7 @@ export function SendSheet({ devices, from, move, onClose, onDone }: { devices: D
       const places: Place[] = out
         ? devices.map((d) => ({ id: d.id, rack_id: null, position_u: null, face: d.face, bays: d.bays, bay: d.bay }))
         : placed.map((d) => ({ id: d.id, rack_id: rack!.id, position_u: d.position_u ?? null, face: d.face, bays: d.bays, bay: d.bay }));
-      await move(devices, places, { rack: rack && rack.id !== from.id ? rack.name : undefined, force, overlapped: devices.some((d) => inWay(mates ?? [], d).length > 0) });
+      await move(devices, places, { rack: rack && rack.id !== from?.id ? rack.name : undefined, force, overlapped: devices.some((d) => inWay(mates ?? [], d).length > 0) });
       onDone();
       onClose();
     } catch (e) {

@@ -1,0 +1,100 @@
+// The arithmetic of the wall, the drawing of every rack beside the others: how wide a rack and how
+// high a unit is, which rack stands where, and how a whole is cut into slats.
+import type { S } from "../api/client";
+import { heatOf, shadeOf, type Shade, type Warmth } from "./hues";
+import { inOrder } from "./text";
+
+export type WallDevice = S["WallDevice"];
+export const measures = ["health", "busy", "power", "inlet"] as const;
+export type Measure = (typeof measures)[number];
+
+// slats cuts a whole into at most so many slats, shared as the parts are: one for each thing when
+// there is room. No part that is there is left without one, however small, as a single failed
+// machine of a thousand is what one looks for.
+export function slats(parts: readonly number[], most: number): number[] {
+  const total = parts.reduce((a, b) => a + b, 0);
+  const there = parts.filter((p) => p > 0).length;
+  if (total <= most || most <= 0) return most <= 0 ? parts.map(() => 0) : [...parts];
+  const n = Math.max(most, there);
+  const exact = parts.map((p) => (p / total) * n);
+  const out = exact.map((e, i) => (parts[i]! > 0 ? Math.max(1, Math.floor(e)) : 0));
+  // What rounding left over goes to the parts that lost the most; what it gave too much is taken
+  // from the largest.
+  for (let left = n - out.reduce((a, b) => a + b, 0); left !== 0; left -= Math.sign(left)) {
+    const i =
+      left > 0
+        ? exact.reduce((best, e, k) => (parts[k]! > 0 && e - out[k]! > exact[best]! - out[best]! ? k : best), exact.findIndex((_, k) => parts[k]! > 0))
+        : out.reduce((best, v, k) => (v > out[best]! ? k : best), 0);
+    out[i]! += Math.sign(left);
+  }
+  return out;
+}
+
+export type WallRoom = { room: S["Room"]; racks: S["Rack"][] };
+
+// roomsOf are the rooms that have racks, each with its racks by row and name.
+export function roomsOf(rooms: S["Room"][], racks: S["Rack"][]): WallRoom[] {
+  const by = new Map<number, S["Rack"][]>();
+  for (const r of racks) by.set(r.room_id, [...(by.get(r.room_id) ?? []), r]);
+  return rooms.filter((r) => by.has(r.id)).map((room) => ({ room, racks: by.get(room.id)!.sort((a, b) => inOrder(a.name, b.name)) }));
+}
+
+// sizeOf is how wide a rack and how high a unit is drawn: as large as lets every rack stand in one
+// row, between what can still be pressed and what is still a rack and not a slab. Past that the
+// racks go on in a second row. A row that is as long as it gets ends with the pane: what rounding
+// the racks left over goes between them.
+export function sizeOf(width: number, rooms: WallRoom[]): { w: number; u: number; gap: number } {
+  const n = rooms.reduce((a, r) => a + r.racks.length, 0);
+  if (!n || !width) return { w: 0, u: 0, gap: 0 };
+  let gap = n > 40 ? 4 : 6;
+  // Never so narrow that a name of up to five letters does not go under its rack: cut to its last
+  // two, A12 and B12 were both "12".
+  const letters = Math.min(5, Math.max(...rooms.flatMap((r) => r.racks.map((x) => x.name.length))));
+  let w = Math.max(width < 600 ? 22 : 16, Math.ceil(letters * LETTER), Math.min(WIDEST, Math.floor((width - (rooms.length - 1) * ROOM_GAP) / n - gap)));
+  const most = Math.max(...rooms.map((r) => r.racks.length));
+  const row = Math.min(most, Math.floor((width + gap) / (w + gap)));
+  if (w < WIDEST && row > 1 && (rooms.length === 1 || most > row)) {
+    w = Math.min(WIDEST, Math.floor((width + gap) / row - gap));
+    if (w < WIDEST) gap = (width - row * w) / (row - 1);
+  }
+  return { w, u: n > 60 ? 3 : n > 30 ? 4 : width < 600 ? 4 : 6, gap };
+}
+export const ROOM_GAP = 36;
+// How wide a letter of a rack's name is under it.
+export const LETTER = 6.8;
+export const WIDEST = 96;
+
+// slotOf is where a device is in its rack's drawing, in pixels: its units from the top, and its
+// part of the width when it shares them.
+export function slotOf(d: WallDevice, height: number, w: number, u: number): { x: number; y: number; w: number; h: number } {
+  const top = Math.min(height, d.u + d.h - 1);
+  const bays = d.bays ?? 1;
+  const each = w / bays;
+  const x = Math.round(((d.bay ?? 1) - 1) * each);
+  return { x, y: (height - top) * u, w: Math.max(1, Math.round((d.bay ?? 1) * each) - x - (bays > 1 && d.bay !== bays ? 1 : 0)), h: Math.max(1, (top - d.u + 1) * u - (u > 3 ? 1.5 : 1)) };
+}
+
+// What a device has nothing to say of: nothing was read of it.
+export type Paint = Shade & { hollow?: boolean };
+const unread: Paint = { key: "unread", css: "var(--ink-3)", hollow: true };
+
+// paintOf is the colour of a device by what is looked at. most is the most any draws for each of
+// its units: so a big machine is not bright for being big, but for being hot to feed.
+export function paintOf(d: WallDevice, by: Measure, most: number, warmth: Warmth): Paint {
+  switch (by) {
+    case "busy":
+      return d.busy == null ? unread : shadeOf("load", d.busy / 100);
+    case "power":
+      return d.watts == null ? unread : shadeOf("watt", d.watts / d.h / Math.max(1, most));
+    case "inlet":
+      return d.inlet_c == null ? unread : heatOf(d.inlet_c, warmth);
+  }
+  // The health the server tells and nothing else, so that the colours are the four of the key and
+  // as many of each as it counts.
+  if (d.health === "critical") return { key: "critical", css: "var(--bad-dot)" };
+  if (d.health === "warning") return { key: "warning", css: "var(--warn-dot)" };
+  return d.health === "ok" ? { key: "ok", css: "var(--fine)" } : unread;
+}
+
+// mostOf is the most a device of these draws for each unit it takes.
+export const mostOf = (devices: readonly WallDevice[]) => devices.reduce((a, d) => (d.watts != null && d.h > 0 ? Math.max(a, d.watts / d.h) : a), 0);

@@ -8,7 +8,7 @@ import { api, call, type S } from "../api/client";
 import { useT } from "../i18n";
 import { cableStart } from "../lib/ports";
 import { ErrorNote, useProblemText } from "./Bits";
-import { CableForm, cableKinds, refetchCables, type CableKind } from "./CableForm";
+import { CableForm, WireKind, cableKinds, refetchCables, type CableKind } from "./CableForm";
 import { EditSheet, useSave } from "./EditSheet";
 import { Combo, Field } from "./Fields";
 import { useToast } from "./Layer";
@@ -133,7 +133,7 @@ function LinksSheet({ device, onClose }: { device?: number; onClose: () => void 
       width={640}
     >
       <div className="mb-4 grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
-        <Field label={t("links.kind")}>{(id) => <Combo id={id} value={kind} onChange={setKind} options={cableKinds.map((k) => ({ value: k, label: t(`cables.kind.${k}`) }))} />}</Field>
+        <Field label={t("links.kind")}>{(id) => <Combo id={id} value={kind} onChange={setKind} options={cableKinds.map((k) => ({ value: k, label: <WireKind kind={k} />, text: t(`cables.kind.${k}`) }))} />}</Field>
         <Field label={t("links.search")}>
           {(id) => (
             <div className="relative">

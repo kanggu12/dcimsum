@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Item } from "../../lib/draft";
-import { rowsOf } from "./Drawing";
+import { fansOf, rowsOf } from "./Drawing";
 
 const rack = (name: string, x: number, y: number) => ({ key: name, pos: { x, y, rotation: 0 }, size: { w: 600, d: 1200 }, rack: { name } }) as unknown as Item;
 const rows = (items: Item[]) => rowsOf(items, (i) => i.pos);
@@ -13,4 +13,14 @@ test("a row is where its racks stand in line, without one carried off", () => {
   expect(rows(moved)).toEqual([{ name: "A", across: true, box: { x: 600, y: 1200, w: 1800, d: 1200 } }]);
   // Racks side by side down the room are a row that runs down.
   expect(rows([0, 1, 2].map((i) => rack(`B${i}`, 600, i * 1200)))[0]).toMatchObject({ name: "B", across: false, box: { x: 600, y: 0, w: 600, d: 3600 } });
+});
+
+test("the fans of a cooling unit leave its name free", () => {
+  // The same are in internal/plandraw.
+  expect(fansOf(120, 60, 0)).toEqual({ at: [30, 90], r: 21.599999999999998 });
+  const { at, r } = fansOf(120, 60, 20);
+  expect(at).toEqual([25, 95]);
+  expect(at.every((v) => Math.abs(v - 60) >= r + 10)).toBe(true);
+  // Too small to be seen, there are none.
+  expect(fansOf(20, 10, 0).at).toEqual([]);
 });

@@ -10,6 +10,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Pager, StatusDot, useProblemText } from "../components/Bits";
 import { LinksButton, PortCable } from "../components/CableLinks";
+import { NothingYet } from "../components/NothingYet";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { Combo } from "../components/Fields";
 import { can } from "../components/Header";
@@ -218,16 +219,13 @@ function Records({ me }: { me: S["Me"] }) {
         <ErrorNote error={drift.error || devices.error} retry={() => (drift.refetch(), devices.refetch())} />
       ) : (
         <div className="panel overflow-hidden">
-          {drift.data && page.length === 0 ? (
+          {drift.data && page.length === 0 && !filtered && nothingSeen ? (
+            <NothingYet me={me} devices={overview.data!.devices} words={t("overview.nothing_seen")} />
+          ) : drift.data && page.length === 0 ? (
             <Empty
               title={
                 filtered ? (
                   t("drift.none_match")
-                ) : nothingSeen ? (
-                  <span className="inline-flex items-center gap-2.5">
-                    <span className="dot" />
-                    {t("overview.nothing_seen")}
-                  </span>
                 ) : (
                   <span className="flex flex-col items-center gap-1.5">
                     <span className="inline-flex items-center gap-2.5 text-ink">
@@ -241,14 +239,6 @@ function Records({ me }: { me: S["Me"] }) {
                     )}
                   </span>
                 )
-              }
-              action={
-                // The access pages are an admin's to change.
-                !filtered && nothingSeen && admin ? (
-                  <Link to="/access" className="btn">
-                    {t("detail.state.access")}
-                  </Link>
-                ) : undefined
               }
             />
           ) : (

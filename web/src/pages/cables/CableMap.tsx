@@ -3,12 +3,12 @@
 // with its racks closed, one line each; a press on a device, a rack or a line lights what runs to
 // it and lists those cables at the foot of the window.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, X } from "lucide-react";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronRight, Plus, X } from "lucide-react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, PageHead, StatusDot } from "../../components/Bits";
-import { CableForm, CableStatus, cableKinds, type CableKind } from "../../components/CableForm";
+import { CableForm, CableStatus, WireKind, cableKinds, wireOf, type CableKind } from "../../components/CableForm";
 import { LinksButton } from "../../components/CableLinks";
 import { DevicePicker } from "../../components/DevicePicker";
 import { Combo } from "../../components/Fields";
@@ -72,12 +72,16 @@ export function CableMap({ me }: { me: S["Me"] }) {
   const closed = drawing.racks.filter((r) => !r.open);
 
   const [pick, setPick] = useState("");
+  const [adding, setAdding] = useState(false);
   // What was picked may be gone: deleted, or inside a rack that was closed.
   const picked = drawing.boxes.some((b) => b.key === pick) || drawing.lines.some((l) => l.key === pick) ? pick : "";
-  useEscape(() => setPick(""), !!picked);
+  useEscape(() => setPick(""), !!picked && !adding);
+  // A new cable begins at the device that is picked, or that the page is of.
+  const at = drawing.boxes.find((b) => b.key === picked)?.device ?? devices.find((d) => d.id === device);
 
   const differ = cables.filter((c) => c.differs).length;
   const planned = cables.filter((c) => c.status === "planned").length;
+  const kinds = cableKinds.map((k) => [k, cables.filter((c) => c.kind === k).length] as const).filter(([, n]) => n > 0);
   const loose = cables.filter((c) => !c.b).length;
   const waiting = !map.data && (map.isLoading || rooms.isLoading);
   const arrive = useArrive(!!map.data);
@@ -110,7 +114,16 @@ export function CableMap({ me }: { me: S["Me"] }) {
             </>
           )
         }
-        actions={operator && <LinksButton />}
+        actions={
+          operator && (
+            <>
+              <LinksButton />
+              <button className="btn btn-primary" onClick={() => setAdding(true)}>
+                <Plus size={15} /> {t("cables.add")}
+              </button>
+            </>
+          )
+        }
       />
       <CableTabs />
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -124,7 +137,7 @@ export function CableMap({ me }: { me: S["Me"] }) {
         </div>
         <DevicePicker className="min-w-0 flex-[1_1_140px] sm:w-[200px] sm:flex-none" value={device || null} onChange={(id) => update({ device: id })} placeholder={t("cables.map.one_device")} clearable />
         <div className="min-w-0 flex-[1_1_140px] sm:w-[150px] sm:flex-none">
-          <Combo value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as CableKind | "", label: t("cables.any_kind") }, ...cableKinds.map((k) => ({ value: k as CableKind | "", label: t(`cables.kind.${k}`) }))]} />
+          <Combo value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as CableKind | "", label: t("cables.any_kind") }, ...cableKinds.map((k) => ({ value: k as CableKind | "", label: <WireKind kind={k} />, text: t(`cables.kind.${k}`) }))]} />
         </div>
         {drawing.racks.length > 1 && (
           <button className="btn sm:ml-auto" onClick={() => toggle((closed.length ? closed : drawing.racks).map((r) => r.key))}>
@@ -135,7 +148,7 @@ export function CableMap({ me }: { me: S["Me"] }) {
       {error ? (
         <ErrorNote error={error} retry={() => (rooms.error ? rooms.refetch() : map.refetch())} />
       ) : (
-        <div className="panel px-4 py-4 sm:px-5 sm:py-5">
+        <div className="panel px-4 pt-3 pb-4 sm:px-5 sm:pt-4 sm:pb-5">
           {/* Always there, as its width is measured before the cables have come. */}
           <div ref={frame}>
             {waiting ? (
@@ -145,6 +158,27 @@ export function CableMap({ me }: { me: S["Me"] }) {
             ) : (
               width > 0 && (
                 <div className={`${arrive} ${map.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
+                  {/* What the colours are, when there is more than one to tell apart. */}
+                  {(kinds.length > 1 || differ > 0) && (
+                    <ul className="mb-4 flex flex-wrap gap-x-6 gap-y-1 text-ink-2">
+                      {kinds.map(([k, n]) => (
+                        <li key={k} className="flex items-center gap-2">
+                          <WireKind kind={k} /> <span className="text-ink tabular-nums">{n}</span>
+                        </li>
+                      ))}
+                      {/* Other than the devices say: in the colour of a warning, which a power
+                          cable's is near, and so with a mark on the line as well. */}
+                      {differ > 0 && (
+                        <li className="flex items-center gap-2">
+                          <svg width="26" height="10" aria-hidden="true">
+                            <line x1="0" y1="5" x2="26" y2="5" stroke="var(--warn-dot)" strokeWidth="2" />
+                            <Differs x={13} y={5} />
+                          </svg>
+                          {t("cables.map.differs")} <span className="text-ink tabular-nums">{differ}</span>
+                        </li>
+                      )}
+                    </ul>
+                  )}
                   <Picture drawing={drawing} own={roomName} focus={device ? `device ${device}` : ""} picked={picked} onPick={(k) => setPick(k === picked ? "" : k)} onToggle={(k) => toggle([k])} />
                 </div>
               )
@@ -152,6 +186,7 @@ export function CableMap({ me }: { me: S["Me"] }) {
           </div>
         </div>
       )}
+      {adding && <CableForm from={at && { a: { device_id: at.id, device_name: at.name, port: "" } }} onClose={() => setAdding(false)} />}
       {picked && map.data && (
         <>
           {/* As much room under the drawing as the list takes, so that its foot can be scrolled clear. */}
@@ -164,6 +199,15 @@ export function CableMap({ me }: { me: S["Me"] }) {
 }
 
 const none: ReadonlySet<string> = new Set();
+
+// Differs is the mark on a line that is not as the devices say: a cross on the drawing's ground,
+// told from the other lines without its colour.
+const Differs = ({ x, y }: { x: number; y: number }) => (
+  <g transform={`translate(${x} ${y})`} style={{ pointerEvents: "none" }}>
+    <circle r="5" style={{ fill: "var(--panel)" }} />
+    <path d="M-3 -3L3 3M-3 3L3 -3" style={{ stroke: "var(--warn-dot)" }} strokeWidth="1.75" strokeLinecap="round" />
+  </g>
+);
 
 // Waiting is the drawing's place before it comes: three columns of boxes.
 function Waiting() {
@@ -210,7 +254,7 @@ function Picture({ drawing, own, focus, picked, onPick, onToggle }: { drawing: D
         <Lines lines={drawing.lines} names={names} onOver={setOver} onPick={pick} />
         <g className="pointer-events-none">
           {lines.map((l) => (
-            <path key={l.key} d={l.path} fill="none" className="cable-line" data-on data-differs={l.differs || undefined} strokeWidth={l.width + 0.75} strokeDasharray={l.planned ? "6 5" : undefined} />
+            <path key={l.key} d={l.path} fill="none" className="cable-line" data-on data-differs={l.differs || undefined} style={{ "--wire": wireOf(l.kind) } as CSSProperties} strokeWidth={l.width + 0.5} strokeDasharray={l.planned ? "6 5" : undefined} />
           ))}
         </g>
       </svg>
@@ -230,9 +274,11 @@ const Lines = memo(function Lines({ lines, names, onOver, onPick }: { lines: Dra
         <g key={l.key} className="cursor-pointer" onMouseEnter={() => onOver(l.key)} onMouseLeave={() => onOver("")} onClick={() => onPick(l.key)}>
           <title>{t("cables.map.between", { a: names.get(l.a) ?? "", b: names.get(l.b) ?? "", n: l.cables.length })}</title>
           <path d={l.path} fill="none" stroke="transparent" strokeWidth={Math.max(12, l.width + 8)} />
-          <path d={l.path} fill="none" className="cable-line" data-differs={l.differs || undefined} strokeWidth={l.width} strokeDasharray={l.planned ? "6 5" : undefined} />
+          <path d={l.path} fill="none" className="cable-line" data-differs={l.differs || undefined} style={{ "--wire": wireOf(l.kind) } as CSSProperties} strokeWidth={l.width} strokeDasharray={l.planned ? "6 5" : undefined} />
         </g>
       ))}
+      {/* Over all the lines, so that none runs through a mark. */}
+      {lines.map((l) => l.differs && <Differs key={`d${l.key}`} x={l.mid[0]} y={l.mid[1]} />)}
     </g>
   );
 });
@@ -274,9 +320,20 @@ const Box = memo(function Box({ box: b, own, on, marked, pressed, onOver, onPick
           </>
         ) : (
           <>
-            <span className="mono truncate font-medium">{b.rack?.name || t("cables.map.no_rack")}</span>
+            {/* The slats of all the racks start in one line, whatever the names before them are. */}
+            <span className={`mono truncate font-medium ${b.rack && !b.rack.open && b.w >= 220 && b.rack.room === own ? "min-w-14" : ""}`}>{b.rack?.name || t("cables.map.no_rack")}</span>
             {b.rack?.name && b.rack.room !== own && <span className="truncate text-ink-2 max-sm:hidden">{b.rack.room}</span>}
-            <span className={`ml-auto flex-none ${marked ? "text-ink-2" : "text-ink-3"}`}>{t("cables.map.devices", { n: b.rack?.devices.length ?? 0 })}</span>
+            {/* The devices of a closed rack, one slat each, so that a failed one is seen from outside. */}
+            {b.rack && !b.rack.open && b.w >= 220 && (
+              <span data-drawing aria-hidden="true" className="flex h-3 gap-[2px]">
+                {b.rack.devices.slice(0, Math.floor((b.w - 150) / 5)).map((d) => (
+                  <span key={d.id} className="w-[3px]" style={d.status === "planned" ? { boxShadow: "inset 0 0 0 1px var(--ink-3)" } : { background: d.status === "failed" ? "var(--bad-dot)" : d.status === "active" ? "var(--fine)" : "var(--off-dot)" }} />
+                ))}
+              </span>
+            )}
+            {/* A narrow box has room for the slats or for what the number is of, and a phone's for
+                the name or that. */}
+            <span className={`ml-auto flex-none ${marked ? "text-ink-2" : "text-ink-3"}`}>{b.w >= 270 ? t("cables.map.devices", { n: b.rack?.devices.length ?? 0 }) : (b.rack?.devices.length ?? 0)}</span>
           </>
         )}
       </button>
@@ -369,7 +426,7 @@ function Cabling({ drawing, cables, devices, picked, operator, alone, onOnly, on
                   <tr key={c.id} className={operator ? "cursor-default" : ""} onClick={operator ? () => setEditing(c.id) : undefined} tabIndex={operator ? 0 : undefined} onKeyDown={operator ? (e) => e.key === "Enter" && setEditing(c.id) : undefined}>
                     <td className="!pl-4 lg:!pl-6">{end(flip ? c.b : c.a)}</td>
                     <td>{end(flip ? c.a : c.b)}</td>
-                    <td className="hidden text-ink-2 md:table-cell">{t(`cables.kind.${c.kind}`)}</td>
+                    <td className="hidden text-ink-2 md:table-cell"><WireKind kind={c.kind} /></td>
                     <td className="!pr-4 max-sm:whitespace-normal lg:!pr-6">{c.differs ? <span className="text-warn">{t("cables.lldp_sees", { what: c.differs })}</span> : <CableStatus status={c.status} />}</td>
                   </tr>
                 );

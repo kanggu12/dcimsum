@@ -90,6 +90,17 @@ describe("draw", () => {
     const d = draw(devices, [cable(1, 2, { differs: "other 1" }), cable(1, 3, { status: "planned" })], 800);
     expect(d.lines.map((l) => [l.b, l.differs, l.planned])).toEqual([["device 2", true, false], ["device 3", false, true]]);
   });
+  it("draws each kind of cable between two boxes as a band of its own, as wide as they are many", () => {
+    const devices = [device(1, "sw", "switch"), device(2, "a")];
+    const many = Array.from({ length: 4 }, () => cable(1, 2, { kind: "dac" }));
+    const d = draw(devices, [...many, cable(1, 2, { kind: "power" }), cable(1, 2, { kind: "dac", differs: "other 1" })], 800);
+    const of = (kind: string, differs: boolean) => d.lines.find((l) => l.kind === kind && l.differs === differs)!;
+    expect(d.lines).toHaveLength(3);
+    expect(of("dac", false).cables).toHaveLength(4);
+    expect(of("dac", false).width).toBeCloseTo(4 * of("power", false).width, 1);
+    // Side by side: together no higher than the box they leave.
+    expect(d.lines.reduce((n, l) => n + l.width, 0)).toBeLessThanOrEqual(d.boxes[0]!.h);
+  });
   it("draws two servers cabled to each other with no switch", () => {
     const d = draw([device(1, "a", "server", 1), device(2, "b", "server", 2)], [cable(1, 2)], 800);
     expect(d.lines).toHaveLength(1);
@@ -98,7 +109,7 @@ describe("draw", () => {
   it("keeps a line between two switches of the first column on the page", () => {
     const { devices, cables } = hall(2);
     const d = draw(devices, [...cables, cable(1, 2)], 800);
-    const xs = [...d.lines.find((l) => l.key === "device 1 - device 2")!.path.matchAll(/(-?[\d.]+) -?[\d.]+/g)].map((m) => Number(m[1]));
+    const xs = [...d.lines.find((l) => l.a === "device 1" && l.b === "device 2")!.path.matchAll(/(-?[\d.]+) -?[\d.]+/g)].map((m) => Number(m[1]));
     expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);
     // And of two alone.
     const pair = draw([device(1, "a", "switch"), device(2, "b", "switch")], [cable(1, 2)], 800);
@@ -131,7 +142,7 @@ describe("touching", () => {
     const d = draw(devices, cables, 1200);
     expect(touching(d, cables, "device 11")).toHaveLength(32);
     expect(touching(d, cables, "rack 2")).toHaveLength(30);
-    expect(touching(d, cables, "device 1 - device 11")).toHaveLength(1);
+    expect(touching(d, cables, d.lines.find((l) => l.a === "device 1" && l.b === "device 11")!.key)).toHaveLength(1);
     expect(touching(d, cables, "nothing")).toEqual([]);
   });
 });

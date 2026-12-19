@@ -96,7 +96,7 @@ export async function seed({ api, ids }) {
   }
   // A budget on A01, shown in its rack's head and the plan's panel.
   const a01 = await api("GET", `/racks/${ids.racks[0]}`);
-  const { id, version, created_at, updated_at, room_name, used_u, devices, worst_status, ...input } = a01;
+  const { id, version, created_at, updated_at, room_name, used_u, devices, worst_status, worst_health, ...input } = a01;
   await api("PUT", `/racks/${id}`, { ...input, power_budget_w: 12000 }, { "If-Match": `"${version}"` });
   extra = { a02, a03: ids.racks[2], b01: rackB[0].id };
 }
@@ -259,9 +259,8 @@ export async function run({ page, base, ids, width, ko, shot }) {
   await shot("rack-edit");
   await page.getByRole("dialog").getByRole("button", { name: ko ? "삭제" : "Delete" }).click();
   await page.getByRole("alertdialog").waitFor();
-  await page.getByRole("alertdialog").locator("input").fill("A02");
-  await page.getByRole("alertdialog").getByRole("button", { name: ko ? "삭제" : "Delete" }).click();
-  await page.getByRole("alertdialog").getByText(ko ? "쓰는 곳:" : "Used by:").waitFor();
+  // A rack that still has devices is not asked about: the dialog names what is in it.
+  await page.getByRole("alertdialog").getByText("cn013").waitFor();
   await shot("rack-delete-refused");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");

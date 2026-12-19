@@ -18,27 +18,28 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useMemo, type ReactNode } from "react";
-import { Link } from "react-router";
+import { useMemo, useState, type ReactNode } from "react";
+import { Link, useNavigate } from "react-router";
 import type { S } from "../../api/client";
-import { Level, Status } from "../../components/Bits";
+import { Status } from "../../components/Bits";
 import { Combo, Field, Segmented, TagInput } from "../../components/Fields";
 import { Elevation } from "../../components/Elevation";
 import { can } from "../../components/Header";
 import { PlaceTrend } from "../../components/PlaceTrend";
 import { useT } from "../../i18n";
-import { isLocked, isNew, keyFor, type Item, type Look, type TextSize } from "../../lib/draft";
+import { changeOf, isLocked, isNew, keyFor, type Draft, type Item, type Look, type TextSize } from "../../lib/draft";
 import { alignments, readingOrder, type Align, type Point, type Rotation } from "../../lib/draw";
-import { footprint } from "../../lib/floor";
-import { inkOf, toneOf, useHeat } from "../../lib/heat";
-import { fitRack } from "../../lib/rackfit";
+import { footprint, type Pos } from "../../lib/floor";
+import { fitRack, type Face } from "../../lib/rackfit";
 import { condition, said, sumUp } from "../../lib/rackview";
 import { inOrder } from "../../lib/text";
+import { RackVitals } from "../rack/Vitals";
 import { Facing, NumField, WordField } from "./Choice";
 import { statuses } from "./forms";
-import { nameOf } from "./Drawing";
+import { nameOf, rowName, rowsOf } from "./Drawing";
 import type { Links } from "./links";
-import { racksRun, runs } from "./tools";
+import { icons } from "./Rail";
+import { racksRun, runs, type ObjectKind } from "./tools";
 import type { RackStats } from "./paint";
 
 // What the panel can do to what is picked, while editing. All of it is a step of the drawing that
@@ -88,8 +89,12 @@ export function SidePanel({
   stats,
   devices,
   links,
+  items,
+  posOf,
+  onPickAll,
   count,
   changes,
+  edits,
   gone,
   same,
   over,
@@ -115,10 +120,16 @@ export function SidePanel({
   devices: S["Device"][];
   // links is what the rack picked is cabled to; null until that is known.
   links: Links | null;
+  // items is everything on the plan, and where each stands.
+  items: Item[];
+  posOf: (i: Item) => Pos;
+  onPickAll: (keys: string[]) => void;
   // count is how many things the drawing changes; changes are those still on the plan, gone the
   // names of those taken off it.
   count: number;
   changes: Item[];
+  // edits is the changes themselves, by the keys of those.
+  edits: Draft["edits"];
   gone: string[];
   // same is the racks that share their name with another: the server takes a name once.
   same: Item[];
@@ -146,7 +157,9 @@ export function SidePanel({
   const one = picked.length === 1 ? picked[0]! : null;
 
   let title: ReactNode;
+  let under: ReactNode = null;
   let body: ReactNode;
+  let foot: ReactNode = null;
   if (tool) {
     title = tool.title;
     body = tool.body;
@@ -164,11 +177,33 @@ export function SidePanel({
         {/* A rack not saved yet has nothing in it to show. */}
         {!isNew(one) && (
           <div className={editing ? "mt-5 border-t border-line pt-5" : undefined}>
-            <RackBody rack={one.rack} stats={stats.get(one.rack.id)} devices={devices} links={links} editing={editing} operator={operator} onEdit={onEditRack} onAdd={onAddDevice} onPick={onPick} />
+            <RackBody rack={one.rack} stats={stats.get(one.rack.id)} devices={devices} links={links} editing={editing} onPick={onPick} />
           </div>
         )}
       </>
     );
+    under = editing ? null : rackFacts(one.rack, t);
+    // What can be done with it stays at the foot of the panel, however long the panel is.
+    if (!isNew(one))
+      foot = (
+        <>
+          {/* Filled while looking, framed while editing: then Save is the one filled button. */}
+          <Link to={`/racks/${one.rack.id}`} className={`btn ${editing ? "" : "btn-primary"}`}>
+            {t("plan.rack.open")}
+          </Link>
+          {operator && (
+            <button className="btn" onClick={() => onAddDevice(one.rack!)}>
+              <Plus size={14} /> {t("devices.add")}
+            </button>
+          )}
+          {/* While editing, its fields and their buttons stand above. */}
+          {operator && !editing && (
+            <button className="btn" onClick={() => onEditRack(one.rack!)}>
+              {t("action.edit")}
+            </button>
+          )}
+        </>
+      );
   } else if (one?.obj) {
     const o = one.obj;
     title = (
@@ -206,15 +241,10 @@ export function SidePanel({
       </>
     );
   } else if (count === 0) {
-    // Editing with nothing picked: the panel says what picking does, and keeps its place.
+    // Editing with nothing picked: the panel lists what is on the floor, to be picked from here
+    // too. On a bare floor it says how one begins.
     title = t("plan.edit");
-    body = (
-      <div className="flex flex-col gap-2 text-ink-2">
-        <p>{t("plan.panel.draw")}</p>
-        <p>{t("plan.panel.none")}</p>
-        <p>{t("plan.panel.none_many")}</p>
-      </div>
-    );
+    body = items.length ? <Placed items={items} posOf={posOf} onPickAll={onPickAll} /> : <p className="text-ink-2">{t("plan.panel.draw")}</p>;
   } else {
     title = t("plan.changes");
     body = (
@@ -224,7 +254,7 @@ export function SidePanel({
             <button className="mono min-w-0 truncate text-left hover:underline" onClick={() => onPick(i.key)}>
               {nameOf(i, t)}
             </button>
-            {isNew(i) && <span className="text-ink-2">{t("plan.changes.new")}</span>}
+            <span className="text-ink-2">{isNew(i) ? t("plan.changes.new") : edits[i.key] && changeOf(edits[i.key]!).map((w) => t(`plan.changes.${w}`)).join(", ")}</span>
           </li>
         ))}
         {gone.map((name, n) => (
@@ -269,7 +299,10 @@ export function SidePanel({
           bar over the plan beside it (top 12, padding 10, a 20 px line). */}
       <header className="flex items-start gap-3 px-5 pt-[19px] pb-3">
         {/* What is picked names the panel at a size of its own, over the panel's 13 px rows. */}
-        <h2 className="min-w-0 flex-1 truncate text-[17px] leading-6">{title}</h2>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-[17px] leading-6">{title}</h2>
+          {under && <p className="mt-0.5 text-ink-2">{under}</p>}
+        </div>
         {(picked.length > 0 || tool) && (
           <button className="btn btn-quiet btn-icon -mt-1 -mr-2" onClick={onClose} aria-label={t("action.close")} title={t("action.close")}>
             <X size={16} />
@@ -296,6 +329,7 @@ export function SidePanel({
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5" inert={saving}>
         {body}
       </div>
+      {foot && <div className="flex flex-wrap gap-2 border-t border-line px-5 py-3">{foot}</div>}
     </aside>
   );
 }
@@ -327,7 +361,7 @@ function Trouble({ says, items, onPick }: { says: string; items: Item[]; onPick:
 function Buttons({ acts, locked }: { acts: Acts; locked: boolean }) {
   const { t } = useT();
   return (
-    <div className="flex flex-wrap gap-2.5">
+    <div className="grid grid-cols-2 gap-2.5">
       <button className="btn" onClick={acts.turn} disabled={locked}>
         <RotateCw size={14} /> {t("plan.turn")}
       </button>
@@ -383,12 +417,15 @@ function RackFields({ item, acts, onMore }: { item: Item; acts: Acts; onMore: ()
           <NumField label={t("plan.rack.width")} min={100} max={3000} value={item.size.w} onSet={(w) => acts.set(item.key, { w })} />
           <NumField label={t("plan.rack.depth")} min={100} max={3000} value={item.size.d} onSet={(d) => acts.set(item.key, { d })} />
         </Held>
+        <NumField label={t("plan.rack.height")} unit="U" min={1} max={100} step={1} value={r.height_u} onSet={(height) => acts.all({ height })} />
+        <NumField label={t("plan.rack.budget")} unit="W" min={0} max={1_000_000} step={500} none={t("plan.rack.budget.none")} value={r.power_budget_w ?? 0} onSet={(budget) => acts.all({ budget })} />
+        <RackState value={r.status} onSet={(status) => acts.all({ status })} />
       </div>
       <Held locked={isLocked(item)}>
         <Facing label={t("plan.face")} value={item.pos.rotation} onSet={acts.face} />
       </Held>
       <Buttons acts={acts} locked={isLocked(item)} />
-      {/* The rest of a rack (height, status, budget, tags, notes) has a form of its own. */}
+      {/* The rest of a rack (tags, notes) has a form of its own. */}
       <button className="btn" onClick={onMore}>
         {t("plan.rack.more")}
       </button>
@@ -502,6 +539,24 @@ function ManyFields({ picked, acts }: { picked: Item[]; acts: Acts }) {
   );
 }
 
+// RackState picks the status of a rack, or of several: none is for racks that differ.
+function RackState({ value, onSet }: { value: S["Rack"]["status"] | null; onSet: (s: S["Rack"]["status"]) => void }) {
+  const { t } = useT();
+  return (
+    <Field label={t("plan.rack.status")} className="col-span-2">
+      {(id) => (
+        <Combo
+          id={id}
+          value={value}
+          placeholder={t("plan.mixed")}
+          onChange={(v) => v && onSet(v)}
+          options={statuses.map((x) => ({ value: x as S["Rack"]["status"] | null, label: <Status status={x} />, text: t(`status.${x}`) }))}
+        />
+      )}
+    </Field>
+  );
+}
+
 // AlikeFields are what many racks mostly have alike. A field they do not says so, and what is
 // given in it goes for all of them; what is left alone stays as each has it.
 function AlikeFields({ racks, acts }: { racks: S["Rack"][]; acts: Acts }) {
@@ -516,17 +571,7 @@ function AlikeFields({ racks, acts }: { racks: S["Rack"][]; acts: Acts }) {
   return (
     <div className="grid grid-cols-2 gap-4 border-t border-line pt-5">
       <div className="col-span-2 text-ink-2">{t("plan.many.racks", { n: racks.length })}</div>
-      <Field label={t("plan.rack.status")} className="col-span-2">
-        {(id) => (
-          <Combo
-            id={id}
-            value={status}
-            placeholder={mixed}
-            onChange={(v) => v && acts.all({ status: v })}
-            options={statuses.map((x) => ({ value: x as (typeof statuses)[number] | null, label: <Status status={x} />, text: t(`status.${x}`) }))}
-          />
-        )}
-      </Field>
+      <RackState value={status} onSet={(status) => acts.all({ status })} />
       <NumField label={t("plan.rack.height")} unit="U" min={1} max={100} step={1} value={same((r) => r.height_u)} onSet={(height) => acts.all({ height })} />
       <NumField label={t("plan.rack.budget")} unit="W" min={0} max={1_000_000} step={500} none={t("plan.rack.budget.none")} value={same((r) => r.power_budget_w ?? 0)} onSet={(budget) => acts.all({ budget })} />
       <NumField label={t("plan.rack.width")} min={100} max={3000} value={same((r) => r.width_mm)} onSet={(w) => acts.all({ w })} />
@@ -604,85 +649,46 @@ function Unwell({ devices }: { devices: S["Device"][] }) {
   );
 }
 
-// RackBody is a rack at a glance: its state, its numbers, its two faces small, and the way to
-// its own page.
-function RackBody({
-  rack,
-  stats,
-  devices,
-  links,
-  editing,
-  operator,
-  onEdit,
-  onAdd,
-  onPick,
-}: {
-  rack: S["Rack"];
-  stats?: RackStats;
-  devices: S["Device"][];
-  links: Links | null;
-  editing: boolean;
-  operator: boolean;
-  onEdit: (r: S["Rack"]) => void;
-  onAdd: (r: S["Rack"]) => void;
-  onPick: (key: string) => void;
-}) {
+// rackFacts is what a rack is, in one line under its name: its row, its size, how many devices
+// stand in it and, when it is not simply in use, that.
+export function rackFacts(r: S["Rack"], t: ReturnType<typeof useT>["t"]): string {
+  return [r.row_label && t("plan.rack.in_row", { row: r.row_label }), t("plan.rack.size", { w: r.width_mm, d: r.depth_mm, u: r.height_u }), t("plan.rack.holds", { n: r.devices }), r.status !== "active" && t(`status.${r.status}`)]
+    .filter(Boolean)
+    .join(", ");
+}
+
+// RackBody is a rack at a glance, what is asked first at the top: how full it is, its power and
+// its air, what is wrong in it, then its face with every machine by name, and the racks it is
+// cabled to. While the plan is drawn only its numbers and its cables.
+function RackBody({ rack, stats, devices, links, editing, onPick }: { rack: S["Rack"]; stats?: RackStats; devices: S["Device"][]; links: Links | null; editing: boolean; onPick: (key: string) => void }) {
   const { t } = useT();
-  const heat = useHeat();
+  const go = useNavigate();
+  const [face, setFace] = useState<Face>("front");
   const mine = useMemo(() => devices.filter((d) => d.rack_id === rack.id), [devices, rack.id]);
   const fit = useMemo(() => fitRack(rack.height_u, mine), [rack.height_u, mine]);
   const byId = useMemo(() => new Map(mine.map((d) => [d.id, d])), [mine]);
-  const pct = rack.height_u ? Math.round((100 * rack.used_u) / rack.height_u) : 0;
-  // Small enough that the whole rack fits beside the plan without scrolling much.
-  const uh = Math.max(4, Math.min(8, Math.floor(330 / rack.height_u)));
-  const rows: [string, ReactNode][] = [
-    [t("plan.rack.status"), <Status status={rack.status} />],
-    // While editing, the row and the size are fields above.
-    [t("plan.rack.row"), rack.row_label && !editing ? <span className="mono">{rack.row_label}</span> : null],
-    [t("plan.size"), editing ? null : <span>{t("plan.rack.size", { w: rack.width_mm, d: rack.depth_mm, u: rack.height_u })}</span>],
-    [t("plan.rack.devices"), <span>{rack.devices}</span>],
-    [t("plan.rack.critical"), stats && stats.critical > 0 ? <span className="text-bad">{stats.critical}</span> : null],
-    [t("plan.rack.warning"), stats && stats.warning > 0 ? <span className="text-warn">{stats.warning}</span> : null],
-    [t("plan.rack.drift"), stats && stats.drift > 0 ? <span className="tag tag-warn">{stats.drift}</span> : null],
-    [
-      t("plan.rack.power"),
-      stats?.watts != null ? (
-        <span>
-          {(stats.watts / 1000).toFixed(1)} kW{rack.power_budget_w ? <span className="text-ink-3"> / {(rack.power_budget_w / 1000).toFixed(1)} kW</span> : null}
-        </span>
-      ) : rack.power_budget_w ? (
-        <span className="text-ink-3">{t("plan.rack.budget_only", { kw: (rack.power_budget_w / 1000).toFixed(1) })}</span>
-      ) : null,
-    ],
-    [
-      t("plan.rack.inlet"),
-      stats?.inlet != null ? <span className={inkOf(toneOf(stats.inlet, heat))}>{Math.round(stats.inlet)} °C</span> : null,
-    ],
-  ];
+  const drift = stats?.drift ?? 0;
   return (
     <>
-      <div className="mb-4">
-        <div className="mb-1.5 flex items-baseline justify-between text-ink-2">
-          <span>{t("plan.rack.units")}</span>
-          <span className="text-ink">
-            {rack.used_u} / {rack.height_u} U
-          </span>
-        </div>
-        <div className="track flex h-1.5" role="img" aria-label={t("plan.units.share", { pct })}>
-          <Level pct={pct} />
-        </div>
-      </div>
-      <dl className="grid grid-cols-[110px_1fr] gap-x-4 gap-y-2">
-        {rows
-          .filter(([, v]) => v != null)
-          .map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="text-ink-3">{k}</dt>
-              <dd className="min-w-0">{v}</dd>
-            </div>
-          ))}
-      </dl>
+      <RackVitals rack={rack} sum={{ watts: stats?.watts ?? null, inlet: stats?.inlet ?? null }} plain />
       {!editing && <Unwell devices={mine} />}
+      {!editing && drift > 0 && (
+        <p className="mt-4 text-ink-2">
+          <Link to={`/racks/${rack.id}?view=drift`} className="hover:underline">
+            {t("plan.rack.drifts", { n: drift })}
+          </Link>
+        </p>
+      )}
+      {!editing && mine.length > 0 && (
+        <section className="mt-5">
+          <div className="mb-2 flex items-center justify-between">
+            <h3 className="font-normal text-ink-3">{t("plan.rack.inside")}</h3>
+            <Segmented label={t("plan.rack.inside")} value={face} onChange={setFace} options={(["front", "rear"] as const).map((f) => ({ value: f, label: t(`rack.${f}`) }))} />
+          </div>
+          {/* High enough for the names; a machine opens its page. */}
+          <Elevation height={rack.height_u} fit={fit} devices={byId} face={face} uh={15} compact fold onPick={(d) => void go(`/devices/${d.id}`)} />
+        </section>
+      )}
       {links && <LinkedRacks links={links} room={rack.room_id} onPick={onPick} />}
       {/* How its power and its air went, while the plan is looked at and not drawn. */}
       {!editing && (
@@ -690,31 +696,68 @@ function RackBody({
           <PlaceTrend place={{ rack: rack.id }} hours={24} stacked />
         </div>
       )}
-      <div className="mt-5 grid grid-cols-2 gap-3">
-        {(["front", "rear"] as const).map((face) => (
-          <div key={face}>
-            <div className="mb-1.5 text-ink-3">{t(`rack.${face}`)}</div>
-            <Elevation height={rack.height_u} fit={fit} devices={byId} face={face} uh={uh} compact scale="none" />
-          </div>
-        ))}
-      </div>
-      <div className="mt-5 flex flex-wrap gap-2">
-        {/* Filled while looking, framed while editing: then Save is the one filled button. */}
-        <Link to={`/racks/${rack.id}`} className={`btn ${editing ? "" : "btn-primary"}`}>
-          {t("plan.rack.open")}
-        </Link>
-        {operator && (
-          <button className="btn" onClick={() => onAdd(rack)}>
-            <Plus size={14} /> {t("devices.add")}
-          </button>
-        )}
-        {/* While editing, its fields and their buttons stand above. */}
-        {operator && !editing && (
-          <button className="btn" onClick={() => onEdit(rack)}>
-            {t("action.edit")}
-          </button>
-        )}
-      </div>
     </>
+  );
+}
+
+// Placed is the list of what stands in the room, while the plan is drawn and nothing is picked:
+// the rows of racks, then the rest by kind. A line picks what it names, wherever it is on the
+// floor, also what lies under something else or is too small to be hit.
+function Placed({ items, posOf, onPickAll }: { items: Item[]; posOf: (i: Item) => Pos; onPickAll: (keys: string[]) => void }) {
+  const { t } = useT();
+  const Rack = icons.rack;
+  const rows = useMemo(() => {
+    const out = rowsOf(items, posOf)
+      .map((r) => ({ name: r.name, keys: items.filter((i) => i.rack && rowName(i) === r.name).map((i) => i.key) }))
+      .sort((a, b) => inOrder(a.name, b.name));
+    const named = new Set(out.flatMap((r) => r.keys));
+    const loose = items.filter((i) => i.rack && !named.has(i.key)).map((i) => ({ name: i.rack!.name, keys: [i.key] }));
+    return [...out, ...loose];
+  }, [items, posOf]);
+  const kinds = useMemo(() => {
+    const out = new Map<ObjectKind, Item[]>();
+    for (const i of items) if (i.obj) out.set(i.obj.kind, [...(out.get(i.obj.kind) ?? []), i]);
+    return [...out];
+  }, [items]);
+  const line = "flex h-7 w-full items-center gap-3 px-2 -mx-2 box-content text-left hover:bg-[var(--hover)]";
+  return (
+    <div data-placed="">
+      {rows.length > 0 && (
+        <section>
+          <h3 className="mb-1 font-normal text-ink-3">{t("plan.placed.racks")}</h3>
+          <ul>
+            {rows.slice(0, 80).map((r) => (
+              <li key={r.keys[0]}>
+                <button className={line} onClick={() => onPickAll(r.keys)}>
+                  <Rack size={15} className="flex-none text-ink-3" />
+                  <span className="mono min-w-0 flex-1 truncate">{r.name}</span>
+                  <span className="text-ink-2">{t("plan.placed.n", { n: r.keys.length })}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {kinds.length > 0 && (
+        <section className={rows.length ? "mt-5" : ""}>
+          <h3 className="mb-1 font-normal text-ink-3">{t("plan.placed.things")}</h3>
+          <ul>
+            {kinds.flatMap(([kind, list]) => {
+              const Icon = icons[kind];
+              // Each by its own name; those without one are one line, by what they are.
+              return [...list.filter((i) => i.obj!.label).map((i) => ({ key: i.key, name: i.obj!.label, kind, keys: [i.key] })), ...(list.some((i) => !i.obj!.label) ? [{ key: kind, name: "", kind, keys: list.filter((i) => !i.obj!.label).map((i) => i.key) }] : [])].map((l) => (
+                <li key={l.key}>
+                  <button className={line} onClick={() => onPickAll(l.keys)}>
+                    <Icon size={15} className="flex-none text-ink-3" />
+                    <span className="min-w-0 flex-1 truncate">{l.name || t(`plan.obj.${kind}`)}</span>
+                    <span className="flex-none text-ink-2">{l.name ? t(`plan.obj.${kind}`) : t("plan.placed.n", { n: l.keys.length })}</span>
+                  </button>
+                </li>
+              ));
+            })}
+          </ul>
+        </section>
+      )}
+    </div>
   );
 }

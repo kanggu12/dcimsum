@@ -12,7 +12,7 @@ export function Tabs({ items, label }: { items: Tab[]; label: string }) {
     // The nav reaches 4px past the page edges so a focus ring is not cut; the line under the
     // tabs is on the inner row, so it ends where the panels below end.
     <nav aria-label={label} className="-mx-1 mb-4 overflow-x-auto px-1">
-      <div className="flex w-full min-w-max items-center gap-5 border-b border-line">
+      <div className="flex w-full min-w-max items-center gap-2 border-b border-line sm:gap-5">
         {items.map((i) => (
           <NavLink
             key={i.to}

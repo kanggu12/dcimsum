@@ -21,8 +21,8 @@ import { ReachNote } from "../components/Reach";
 import { useWatchJob } from "../components/Watch";
 import { ago, formatTime, useT } from "../i18n";
 import { idOf, notThere } from "../lib/route";
-import { inOrder } from "../lib/text";
 import { hasWay, lastTry, ways } from "../lib/ways";
+import { useGone, useSeen } from "../lib/recent";
 import { BmcTab, HardwareTab, SoftwareTab } from "./device/FactTabs";
 import { HistoryTab } from "./device/HistoryTab";
 import { NetworkTab } from "./device/NetworkTab";
@@ -30,6 +30,9 @@ import { OverviewTab } from "./device/OverviewTab";
 import { RawTab } from "./device/RawTab";
 import { TrendsTab } from "./device/TrendsTab";
 import { DeviceProvider } from "./device/parts";
+import { nextTo, useMates } from "./device/Seat";
+import { useMoves } from "./rack/move";
+import { SendSheet } from "./rack/Place";
 import { useNavigateHere } from "../components/Leave";
 import { SkeletonDevice, useArrive } from "../components/Skeleton";
 
@@ -59,6 +62,8 @@ function DeviceView({ me }: { me: S["Me"] }) {
   const nav = useNavigateHere();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const moves = useMoves();
   const [quiet, setQuiet] = useState(false);
   const [jobID, setJobID] = useState<number | null>(null);
   const [collectOff, setCollectOff] = useState(false);
@@ -120,6 +125,11 @@ function DeviceView({ me }: { me: S["Me"] }) {
       toast(problem(e), "bad");
     },
   });
+
+  // Remembered for the search to offer; one that was deleted is no longer offered.
+  const seen = device.data;
+  useSeen(seen ? { kind: "device", id: seen.id, name: seen.name, where: [seen.rack_name, seen.rack_name && seen.position_u ? `U${seen.position_u}` : ""].filter(Boolean).join(" ") } : null);
+  useGone("device", id, lost(device));
 
   // The page fades in where its skeleton stood, when it had to wait for the device.
   const arrive = useArrive(!!device.data);
@@ -206,6 +216,13 @@ function DeviceView({ me }: { me: S["Me"] }) {
                 ) : (
                   <span className="text-ink-3">{t("device.no_rack")}</span>
                 )}
+                {/* To another unit or rack with both in a drawing, as from the rack's page: the form
+                    has a number to type and no word on what is free. */}
+                {operator && (
+                  <button type="button" className="ml-1 inline-flex items-center gap-1 text-ink-2 underline decoration-line-2 underline-offset-2 hover:text-ink hover:decoration-[var(--ink)]" onClick={() => setMoving(true)}>
+                    {t(d.rack_id ? "rack.act.move" : "detail.mount")}
+                  </button>
+                )}
               </nav>
               {/* The light by the name is how it is doing; here is the status people gave it. */}
               <span className="inline-flex items-center gap-2">
@@ -234,7 +251,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
                 {/* No order goes to a BMC whose address waits for an admin, as no collection does. */}
                 {me.can_power && hasBMC(d) && !d.reach_unconfirmed && <PowerMenu devices={[d]} iconClass="max-sm:hidden" />}
                 {/* On a phone its sign alone, so that the buttons stay on one line. */}
-                <button className="btn max-sm:px-2" onClick={() => setQuiet(true)} aria-label={t("quiet.title")} title={t("quiet.title")}>
+                <button className="btn max-sm:w-[30px] max-sm:px-0 max-sm:pointer-coarse:w-10" onClick={() => setQuiet(true)} aria-label={t("quiet.title")} title={t("quiet.title")}>
                   <BellOff size={14} /> <span className="hidden sm:inline">{t("quiet.title")}</span>
                 </button>
                 <button className="btn" onClick={() => setEditing(true)}>
@@ -290,6 +307,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
         {tab === "raw" && <RawTab />}
       </div>
 
+      {moving && <SendSheet devices={[d]} from={d.rack_id ? { id: d.rack_id } : undefined} move={moves.move} onClose={() => setMoving(false)} onDone={() => {}} />}
       {editing && <DeviceForm device={d} onClose={() => setEditing(false)} />}
       {quiet && <QuietSheet about={{ scope: "device", id: d.id, name: d.name, place }} operator={operator} onClose={() => setQuiet(false)} />}
       {deleting && <DeleteDevices devices={[d]} onClose={() => setDeleting(false)} onDeleted={() => nav("/devices", { replace: true })} />}
@@ -331,15 +349,9 @@ function PowerWord({ glance: o }: { glance: S["Glance"] }) {
 // same thing on each machine of a rack.
 function Beside({ device: d, tab }: { device: S["Device"]; tab: Tab }) {
   const { t } = useT();
-  const rack = useQuery({
-    queryKey: ["devices", { rack: d.rack_id, beside: true }],
-    queryFn: () => call(api.GET("/devices", { params: { query: { rack: d.rack_id!, limit: 200 } } })),
-    enabled: d.rack_id != null && d.position_u != null,
-  });
+  const mates = useMates(d);
   if (d.rack_id == null || d.position_u == null) return null;
-  // From the top of the rack down, as one sees it; two in one unit by their names.
-  const list = (rack.data?.items ?? []).filter((x) => x.position_u != null).sort((a, b) => b.position_u! - a.position_u! || inOrder(a.name, b.name));
-  const i = list.findIndex((x) => x.id === d.id);
+  const { above, below } = nextTo(d, mates.data?.items);
   const step = (to: S["Device"] | undefined, way: "above" | "below") => {
     const Icon = way === "above" ? ChevronUp : ChevronDown;
     const words = to ? t(`detail.${way}`, { name: to.name }) : t(`detail.${way}.none`);
@@ -355,8 +367,8 @@ function Beside({ device: d, tab }: { device: S["Device"]; tab: Tab }) {
   };
   return (
     <span className="ml-1 flex flex-none gap-2 text-[13px]">
-      {step(i > 0 ? list[i - 1] : undefined, "above")}
-      {step(i >= 0 ? list[i + 1] : undefined, "below")}
+      {step(above, "above")}
+      {step(below, "below")}
     </span>
   );
 }

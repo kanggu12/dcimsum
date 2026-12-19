@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignBoxes, copyNames, follow, gapsOf, guidesOf, handleAt, keptIn, holdIn, layRows, lengthText, nameRun, nextRow, posOfBox, readingOrder, resizeBox, rowLabel, scaleBar, snapBox, spread, wallBox } from "./draw";
+import { alignBoxes, copyNames, follow, gapsOf, guidesOf, handleAt, keptIn, holdIn, inWall, layRows, lengthText, nameRun, nextRow, posOfBox, readingOrder, resizeBox, rowLabel, scaleBar, snapBox, spread, wallBox, wallSpot } from "./draw";
 import { footprint, type Box } from "./floor";
 
 const room: Box = { x: 0, y: 0, w: 12000, d: 9000 };
@@ -192,5 +192,29 @@ describe("lining up", () => {
   it("numbers a row that runs down the plan from its top", () => {
     const down = [at(0, 1200, 1200, 600), at(10, 0, 1200, 600), at(0, 600, 1200, 600)];
     expect(readingOrder(down)).toEqual([1, 2, 0]);
+  });
+});
+
+describe("a door", () => {
+  const door = { w: 1200, d: 1200 };
+  it("turns into the wall it is held at, as far along it as it is held", () => {
+    expect(inWall(at(5000, 7700, 1200, 1200), door, 90, room)).toEqual({ box: at(5000, 7800, 1200, 1200), rotation: 0 });
+    expect(inWall(at(200, 3000, 1200, 1200), door, 0, room)).toEqual({ box: at(0, 3000, 1200, 1200), rotation: 90 });
+    expect(inWall(at(5000, 100, 1200, 1200), door, 0, room)).toEqual({ box: at(5000, 0, 1200, 1200), rotation: 180 });
+    expect(inWall(at(11000, 3000, 1200, 1200), door, 0, room)).toEqual({ box: at(10800, 3000, 1200, 1200), rotation: 270 });
+  });
+  it("stays as it is turned out on the floor, and in a corner keeps the wall it is in", () => {
+    expect(inWall(at(5000, 4000, 1200, 1200), door, 0, room)).toBeNull();
+    expect(inWall(at(0, 0, 1200, 1200), door, 90, room)!.rotation).toBe(90);
+    expect(inWall(at(0, 0, 1200, 1200), door, 180, room)!.rotation).toBe(180);
+  });
+  it("is put in the nearest free place of a wall", () => {
+    const near = { x: 6000, y: 8000 };
+    expect(wallSpot(door, near, room, [], 600)).toEqual(at(5400, 7800, 1200, 1200));
+    // The place is taken, so it goes beside what is there.
+    const beside = wallSpot(door, near, room, [at(5400, 7800, 1200, 1200)], 600)!;
+    expect(beside).toMatchObject({ y: 7800 });
+    expect(Math.abs(beside.x - 5400)).toBe(1200);
+    expect(wallSpot(door, near, room, [room], 600)).toBeNull();
   });
 });

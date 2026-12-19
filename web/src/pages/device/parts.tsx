@@ -350,7 +350,7 @@ export function CollectState({ source, runs, compact }: { source: Way | "any"; r
   // top as the buttons (or the last words' baseline) from the foot: 5 px less over the words.
   const acts = actions.some(Boolean);
   return (
-    <div className={compact ? "flex flex-col items-start gap-3" : `flex flex-col items-center gap-3 px-6 pt-[51px] text-center ${acts ? "pb-14" : "pb-[51px]"}`}>
+    <div className={compact ? `flex flex-col items-start gap-3 ${acts ? "max-lg:pb-1" : ""}` : `flex flex-col items-center gap-3 px-6 pt-[51px] text-center ${acts ? "pb-14" : "pb-[51px]"}`}>
       {/* As wide as the words, up to a line of 60 characters and never wider than the pane: a
           folded line of the server's words inside is cut at the pane's edge. */}
       <div className="flex max-w-[min(60ch,100%)] items-start gap-2.5 text-left">

@@ -10,20 +10,21 @@ import { useManyRooms } from "../api/queries";
 import { Empty, ErrorNote, PageHead, Pager, PowerMark, Status, useProblemText } from "../components/Bits";
 import { DeleteDevices } from "../components/DeleteDevices";
 import { DeviceForm } from "../components/DeviceForm";
-import { DeviceTabs } from "../components/DeviceTabs";
 import { DevicesFile } from "../components/DevicesFile";
 import { Combo, Field, useDebounced } from "../components/Fields";
 import { QuickLook } from "../components/QuickLook";
 import { can } from "../components/Header";
 import { HealthDot, HealthWord } from "../components/Health";
+import { KindIcon } from "../components/KindIcon";
 import { Sheet, useToast } from "../components/Layer";
 import { PowerMenu } from "../components/Power";
 import { ConfirmReach, ReachMark } from "../components/Reach";
 import { useWatchJob } from "../components/Watch";
 import { ago, useT } from "../i18n";
+import { useAdding } from "../lib/adding";
 import { withUnit } from "../lib/facts";
 import { lastSeen } from "../lib/format";
-import { codes, faultLine, faultName, healths } from "../lib/health";
+import { codes, faultDetail, faultLine, faultName, healths } from "../lib/health";
 import { pastEnd } from "../lib/route";
 import { useNavigateHere } from "../components/Leave";
 import { useErrorText } from "./device/parts";
@@ -51,6 +52,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [peek, setPeek] = useState<S["Device"] | null>(null);
   const [adding, setAdding] = useState(false);
+  useAdding(() => setAdding(true), can(me, "operator"));
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [filtering, setFiltering] = useState(false);
@@ -322,7 +324,6 @@ export function Devices({ me }: { me: S["Me"] }) {
         }
       />
 
-      <DeviceTabs />
       {/* On a phone the search and one button that opens the filters in a sheet: as a grid of
           combos the filters were 170 px of the first screen, over the list. Wider, the search
           has a row and the filters the next, in columns of one width, and a wide window has
@@ -404,10 +405,14 @@ export function Devices({ me }: { me: S["Me"] }) {
                     />
                   </th>
                   <Th col="name">{t("devices.col.name")}</Th>
+                  {/* Why its light is what it is: without it each one had to be opened to see. */}
+                  <Th col="health" high className="hidden md:table-cell">
+                    {t("devices.col.issue")}
+                  </Th>
                   <Th col="status" className="hidden md:table-cell">
                     {t("device.status")}
                   </Th>
-                  <Th col="kind" className="hidden md:table-cell">
+                  <Th col="kind" className="hidden 2xl:table-cell">
                     {t("devices.col.kind")}
                   </Th>
                   <Th col="rack">{t("devices.col.place")}</Th>
@@ -435,9 +440,8 @@ export function Devices({ me }: { me: S["Me"] }) {
                     {t("devices.col.inlet")}
                   </Th>
                   {/* 72 px: in 60 the word ran past the padding, and stood 18 px right of the dots under it. */}
-                  <Th className="w-[72px] text-center">{t("devices.col.power")}</Th>
+                  <Th className="w-[56px] sm:w-[72px] text-center">{t("devices.col.power")}</Th>
                   <Th className="hidden sm:table-cell">{t("devices.col.seen")}</Th>
-                  <Th className="num w-[64px]">{t("devices.col.drift")}</Th>
                 </tr>
               </thead>
               <tbody className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
@@ -446,7 +450,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 {!list.data && (
                   <SkeletonRows
                     rows={12}
-                    cols={["!pr-0", "", "hidden md:table-cell", "hidden md:table-cell", "", "hidden lg:table-cell", "hidden min-[1400px]:table-cell", ...Array<string>(3).fill("num hidden xl:table-cell"), "num hidden 2xl:table-cell", "num hidden xl:table-cell", "num hidden 2xl:table-cell", "", "hidden sm:table-cell", "num"]}
+                    cols={["!pr-0", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", "hidden 2xl:table-cell", "", "hidden lg:table-cell", "hidden min-[1400px]:table-cell", ...Array<string>(3).fill("num hidden xl:table-cell"), "num hidden 2xl:table-cell", "num hidden xl:table-cell", "num hidden 2xl:table-cell", "", "hidden sm:table-cell"]}
                   />
                 )}
                 {items.map((d) => {
@@ -456,23 +460,33 @@ export function Devices({ me }: { me: S["Me"] }) {
                       <td className="!pr-0" onClick={(e) => e.stopPropagation()}>
                         <input type="checkbox" className="check" checked={selected.has(d.id)} onChange={() => toggle(d.id)} aria-label={t("devices.select", { name: d.name })} />
                       </td>
-                      <td>
+                      <td className="max-md:py-2">
                         <span className="flex items-center gap-2.5">
                           {/* How it is doing: what is wrong in words on the light. */}
                           <HealthDot state={d.health} title={[t(`health.${d.health}`), ...d.issues.map((i) => faultLine(t, locale, i))].join("\n")} />
+                          {/* What it is, in a sign: in words where there is room for the column. */}
+                          <KindIcon kind={d.kind} className="text-ink-3 max-sm:hidden 2xl:hidden" />
                           {/* A name may be a hundred letters long, and pushed every column out of sight. */}
-                          <Link to={`/devices/${d.id}`} title={d.name.length > 24 ? d.name : undefined} className="max-w-[160px] truncate font-medium hover:underline sm:max-w-[240px]" onClick={(e) => e.stopPropagation()}>
+                          <Link to={`/devices/${d.id}`} title={d.name.length > 24 ? d.name : undefined} className="max-w-[36vw] truncate font-medium hover:underline sm:max-w-[240px]" onClick={(e) => e.stopPropagation()}>
                             {d.name}
                           </Link>
                           {d.role_name && <span className="hidden text-ink-3 2xl:inline">{d.role_name}</span>}
+                          {/* Few devices differ from their record: the mark stands with the name, as a
+                              column of its own it was an empty one. */}
+                          {d.drift_count > 0 && <span className="tag tag-warn">{t("devices.drift_tag", { n: d.drift_count })}</span>}
                           {/* On a phone the column that says it in words is not shown. */}
                           {d.reach_unconfirmed && <ReachMark iconOnly className="sm:hidden" />}
                         </span>
+                        {/* On a phone under the name, where there is no column for it. */}
+                        <Wrong d={d} first={issue} className="max-w-[40vw] pl-[18px] text-xs sm:max-w-[320px] md:hidden" />
+                      </td>
+                      <td className="hidden md:table-cell">
+                        <Wrong d={d} first={issue} className="max-w-[180px] 2xl:max-w-[260px]" />
                       </td>
                       {/* In words alone: with a light of its own beside the two others each row was
                           a line of green dots. */}
                       <td className={`hidden md:table-cell ${d.status === "failed" ? "text-bad" : "text-ink-2"}`}>{t(`status.${d.status}`)}</td>
-                      <td className="hidden text-ink-2 md:table-cell">{t(`kind.${d.kind}`)}</td>
+                      <td className="hidden text-ink-2 2xl:table-cell">{t(`kind.${d.kind}`)}</td>
                       <td>
                         {d.rack_name ? (
                           <span className="mono flex items-baseline gap-1.5">
@@ -490,8 +504,8 @@ export function Devices({ me }: { me: S["Me"] }) {
                       <td className="mono hidden lg:table-cell">{d.host_ip}</td>
                       <td className="hidden max-w-[200px] truncate text-ink-2 min-[1400px]:table-cell">{d.observed.model || d.recorded_model}</td>
                       <Share v={d.observed.reading_stale ? null : d.observed.cpu_busy} className="hidden xl:table-cell" />
-                      <Share v={d.observed.reading_stale ? null : d.observed.memory_used} at={faultOf(d, "memory")} className="hidden xl:table-cell" />
-                      <Share v={d.observed.reading_stale ? null : d.observed.disk_used} at={faultOf(d, "filesystem")} title={d.observed.disk_mount} className="hidden xl:table-cell" />
+                      <Share v={d.observed.reading_stale ? null : d.observed.memory_used} at={faultOf(d, "memory")} hue="room" className="hidden xl:table-cell" />
+                      <Share v={d.observed.reading_stale ? null : d.observed.disk_used} at={faultOf(d, "filesystem")} hue="room" title={d.observed.disk_mount} className="hidden xl:table-cell" />
                       <Share v={d.observed.reading_stale ? null : d.observed.gpu_busy} className="hidden 2xl:table-cell" />
                       <Read v={d.observed.power_stale ? null : d.observed.power_watts} unit="watts" className="hidden xl:table-cell" />
                       <Read v={d.observed.power_stale ? null : d.observed.inlet_c} unit="celsius" at={faultOf(d, "inlet")} className="hidden 2xl:table-cell" />
@@ -528,7 +542,6 @@ export function Devices({ me }: { me: S["Me"] }) {
                           <span className="text-ink-3">{t("devices.never")}</span>
                         )}
                       </td>
-                      <td className="num">{d.drift_count > 0 && <span className="tag tag-warn">{d.drift_count}</span>}</td>
                     </tr>
                   );
                 })}
@@ -622,16 +635,46 @@ export function Devices({ me }: { me: S["Me"] }) {
   );
 }
 
+// Wrong is what is wrong with a device in a line, the worst of it or the kind the list is of, and
+// how much more there is. What someone has said they know of is told in grey.
+function Wrong({ d, first, className = "" }: { d: S["Device"]; first?: string; className?: string }) {
+  const { t, locale } = useT();
+  const i = d.issues.find((x) => x.code === first) ?? d.issues[0];
+  // Red for what its record says alone.
+  if (!i) return d.status === "failed" ? <span className={`block truncate ${className}`}>{t("devices.said_failed")}</span> : null;
+  const about = faultDetail(t, locale, i);
+  return (
+    <span className={`flex items-baseline gap-1.5 ${className}`} title={d.issues.map((x) => faultLine(t, locale, x)).join("\n")}>
+      <span className="min-w-0 truncate">
+        <span className={i.acked ? "text-ink-3" : ""}>{faultName(t, i.code)}</span>
+        {(about.subject || about.text) && <span className="text-ink-3"> {about.subject || about.text}</span>}
+      </span>
+      {d.issues.length > 1 && <span className="flex-none text-ink-3">+{d.issues.length - 1}</span>}
+    </span>
+  );
+}
+
 // faultOf is how bad a reading of a device is: the level of the fault it has opened.
 const faultOf = (d: S["Device"], code: string) => d.issues.find((i) => i.code === code)?.level;
 const loud = (at?: string) => (at === "critical" ? "text-bad font-medium" : at === "warning" ? "text-warn font-medium" : "");
 
-// Share is a part of a whole as a number; Read a reading with its unit. Amber or red once the
-// reading has opened a fault, a dash where nothing was read.
-function Share({ v, at, title, className }: { v: number | null | undefined; at?: string; title?: string; className: string }) {
+// Share is a part of a whole as a number over a bar, so that a column is read by its lengths;
+// Read a reading with its unit. Amber or red once the reading has opened a fault, a dash where
+// nothing was read. hue is the measure's own colour: work, and what fills up.
+function Share({ v, at, title, className, hue = "load" }: { v: number | null | undefined; at?: string; title?: string; className: string; hue?: "load" | "room" }) {
+  const colour = at === "critical" ? "var(--bad-dot)" : at === "warning" ? "var(--warn-dot)" : `var(--${hue})`;
   return (
     <td className={`num tabular-nums ${className}`} title={title}>
-      {v == null ? <span className="text-ink-3">-</span> : <span className={loud(at)}>{Math.round(v)}%</span>}
+      {v == null ? (
+        <span className="text-ink-3">-</span>
+      ) : (
+        <span className="inline-flex w-[52px] flex-col items-stretch gap-[3px] align-middle">
+          <span className={`leading-4 ${loud(at)}`}>{Math.round(v)}%</span>
+          <span data-drawing aria-hidden="true" className="track block h-[3px]">
+            <span className="block h-full" style={{ width: `${Math.max(0, Math.min(100, v))}%`, background: colour }} />
+          </span>
+        </span>
+      )}
     </td>
   );
 }

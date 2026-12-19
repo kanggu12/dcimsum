@@ -6,7 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
-import { ErrorNote, Level } from "../../components/Bits";
+import { ErrorNote } from "../../components/Bits";
+import { Meter } from "../../components/Front";
 import { SkText } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { withUnit } from "../../lib/facts";
@@ -55,8 +56,8 @@ function Load({ load }: { load: S["PDULoad"] }) {
           <span className={`w-[72px] tabular-nums ${pct != null && pct > 100 ? "text-bad" : ""}`}>{kw(w)}</span>
           {pct != null && (
             <>
-              <span data-drawing className="track h-1.5 w-32" aria-hidden="true">
-                <Level pct={Math.min(pct, 100)} grow={false} />
+              <span className="w-32">
+                <Meter share={Math.min(pct, 100) / 100} colour={pct > 100 ? "var(--bad-dot)" : pct > 80 ? "var(--warn-dot)" : "var(--watt)"} />
               </span>
               <span className={pct > 100 ? "text-bad" : pct > 80 ? "text-warn" : "text-ink-2"}>{pct} %</span>
             </>

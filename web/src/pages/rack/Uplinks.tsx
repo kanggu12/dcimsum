@@ -23,21 +23,21 @@ export function Uplinks({ rack }: { rack: number }) {
   };
   return (
     <section className="panel mt-8 overflow-hidden" aria-label={t("rack.links")}>
-      <h2 className="px-4 pt-3 pb-2">{t("rack.links")}</h2>
+      <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("rack.links")}</h2>
       {q.error && !q.data ? (
-        <div className="px-4 pb-4">
+        <div className="px-4 pb-4 sm:px-5">
           <ErrorNote error={q.error} retry={() => q.refetch()} />
         </div>
       ) : !q.data ? (
-        <p className="px-4 pb-3">
+        <p className="px-4 pb-3 sm:px-5">
           <SkText w={260} />
         </p>
       ) : items.length === 0 ? (
-        <p className="px-4 pb-3 text-ink-3">{t("rack.links.none")}</p>
+        <p className="px-4 pb-3 text-ink-3 sm:px-5">{t("rack.links.none")}</p>
       ) : (
         <div className="max-h-[360px] overflow-auto">
           {/* Its ends stand where the heading over it does. */}
-          <table className="table [&_tr>:first-child]:pl-4! [&_tr>:last-child]:pr-4!">
+          <table className="table [&_tr>:first-child]:pl-4! sm:[&_tr>:first-child]:pl-5! [&_tr>:last-child]:pr-4! sm:[&_tr>:last-child]:pr-5!">
             <thead>
               <tr>
                 <th>{t("rack.links.device")}</th>

@@ -37,11 +37,11 @@ export function SelectBar({ devices, power, onMove, onCollect, collecting, onCle
   return (
     <>
       <div className="glass-strong fixed inset-x-0 bottom-0 z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
-        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2 px-4 py-3 sm:h-14 sm:flex-nowrap sm:py-0 lg:px-6">
+        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2 px-4 py-3 lg:h-14 lg:flex-nowrap lg:px-6 lg:py-0">
           <span className="mr-2 font-medium">{t("rack.selected", { n: devices.length })}</span>
           {/* On a phone the buttons share a row, without their signs, and the two lists the one
-              under it. */}
-          <div className="order-2 flex w-full flex-wrap gap-2 sm:order-1 sm:w-auto sm:flex-nowrap sm:items-center">
+              under it; up to the width that holds all of it in one row they stand under the count. */}
+          <div className="order-2 flex w-full flex-wrap gap-2 sm:items-center lg:order-1 lg:w-auto lg:flex-nowrap">
             <button className="btn flex-auto sm:flex-none" onClick={onMove}>
               <ArrowRightLeft size={14} className="max-sm:hidden" /> {t("rack.act.move")}
             </button>
@@ -75,7 +75,7 @@ export function SelectBar({ devices, power, onMove, onCollect, collecting, onCle
               <Trash2 size={14} className="max-sm:hidden" /> {t("action.delete")}
             </button>
           </div>
-          <button className="btn btn-quiet btn-icon order-1 ml-auto sm:order-2" onClick={onClear} aria-label={t("action.clear")} title={t("action.clear")}>
+          <button className="btn btn-quiet btn-icon order-1 ml-auto lg:order-2" onClick={onClear} aria-label={t("action.clear")} title={t("action.clear")}>
             <X size={15} />
           </button>
         </div>

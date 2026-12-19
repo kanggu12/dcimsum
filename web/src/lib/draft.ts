@@ -269,6 +269,21 @@ export function settle(d: Draft, racks: S["Rack"][], objects: S["RoomObject"][],
   return countOf(out) === countOf(d) ? d : out;
 }
 
+// changeOf is what a change of a thing is, for the list of what is not saved: by name, as only "A12"
+// did not say what had become of it.
+export type ChangeWord = "moved" | "turned" | "sized" | "named" | "other";
+export function changeOf(e: Edit): ChangeWord[] {
+  const differs = (...of: (typeof fields)[number][]) => of.some((f) => said(e.now, f) !== said(e.base, f));
+  const out: ChangeWord[] = [];
+  if (differs("name")) out.push("named");
+  if (differs("rotation")) out.push("turned");
+  // Made larger by one edge it has another corner, and has not been moved.
+  if (differs("w", "d")) out.push("sized");
+  else if (differs("x", "y")) out.push("moved");
+  if (differs("locked", "row", "height", "status", "budget", "tags", "text")) out.push("other");
+  return out;
+}
+
 // rebase puts the change of one thing onto a newer version of it: what the draft changed stays
 // changed, the rest is as it is stored now. Done after its own form saved it, or when a person
 // keeps their drawing over what someone else saved. With form, the rack as its form found it, what
@@ -401,6 +416,14 @@ export function through(h: Steps, f: (d: Draft) => Draft): Steps {
   const future: Draft[] = [];
   for (const d of h.future.map(f)) if (!same(future.at(-1) ?? now, d)) future.push(d);
   return { past, now, future };
+}
+// bySide is the steps after a thing was saved by a form of its own, beside the drawing: the drawing
+// as it is goes on over what was saved (rebase), and back, the steps before it are carried to show
+// the thing as it was then (on). Only those: the drawing with no change of the thing is the same
+// object before and after, and carried along with them it held the old values as a change, which
+// the next save of the plan put back.
+export function bySide(h: Steps, key: string, stored: { rack: S["Rack"] }, form: S["RackInput"], on: (d: Draft) => Draft): Steps {
+  return through({ past: [...h.past, h.now].map(on), now: rebase(h.now, key, stored, form), future: [] }, (d) => d);
 }
 // same is whether two drafts show the same.
 function same(a: Draft, b: Draft): boolean {

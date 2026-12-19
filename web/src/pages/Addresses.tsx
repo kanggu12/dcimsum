@@ -7,7 +7,8 @@ import { ChevronRight, Pencil, Plus, Radar, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { api, call, ifMatch, type S } from "../api/client";
-import { Empty, ErrorNote, Level, PageHead, Pager, lost } from "../components/Bits";
+import { AddressMap, AddressStrip } from "../components/AddressMap";
+import { Empty, ErrorNote, PageHead, Pager, lost } from "../components/Bits";
 import { SkButton, SkText, Sk, SkeletonRows, useArrive } from "../components/Skeleton";
 import { DevicePicker } from "../components/DevicePicker";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
@@ -16,6 +17,8 @@ import { can } from "../components/Header";
 import { ListBox } from "../components/ListBox";
 import { Confirm, useToast } from "../components/Layer";
 import { useT } from "../i18n";
+import { useAdding } from "../lib/adding";
+import { MAPPED } from "../lib/addressmap";
 import { inNetwork } from "../lib/ip";
 import { useListQuery } from "../lib/listquery";
 import { idOf, notThere, pastEnd } from "../lib/route";
@@ -36,24 +39,26 @@ const PAGE = 100;
 // Use is a network's fill: a bar and "used / size". Nearly full is amber, since that is when
 // someone has to plan the next network.
 export function Use({ used, size, wide }: { used: number; size: number; wide?: boolean }) {
-  const { t } = useT();
   const huge = size >= HUGE;
   const share = huge ? 0 : used / Math.max(1, size);
-  const full = share >= 0.9;
   return (
     <span className="flex items-center gap-3">
       {/* data-drawing: a picture of a share, its parts where the numbers put them (the layout
           checks in test/ui leave such pictures out). */}
-      <span data-drawing className={`flex h-2 overflow-hidden rounded-xs bg-[var(--hover)] ${wide ? "w-[96px] sm:w-[180px]" : "w-[64px] sm:w-[96px]"}`}>
-        {used > 0 && !huge && (
-          <Level pct={Math.max(2, 100 * share)} />
-        )}
+      <span data-drawing aria-hidden="true" className={`track block h-2.5 ${wide ? "w-[96px] sm:w-[180px]" : "w-[64px] sm:w-[96px]"}`}>
+        {used > 0 && !huge && <span className="block h-full" style={{ width: `${Math.max(2, 100 * share)}%`, background: share >= 0.9 ? "var(--warn-dot)" : "var(--load)" }} />}
       </span>
-      <span className={`whitespace-nowrap ${full ? "text-warn" : "text-ink-2"}`}>
-        {huge ? t("ip.used_of_many", { used }) : `${used} / ${size.toLocaleString("en-US")}`}
-      </span>
+      <UseText used={used} size={size} />
     </span>
   );
+}
+
+// UseText is the fill in numbers: "used / size".
+function UseText({ used, size }: { used: number; size: number }) {
+  const { t } = useT();
+  const huge = size >= HUGE;
+  const full = !huge && used / Math.max(1, size) >= 0.9;
+  return <span className={`whitespace-nowrap ${full ? "text-warn" : "text-ink-2"}`}>{huge ? t("ip.used_of_many", { used }) : `${used} / ${size.toLocaleString("en-US")}`}</span>;
 }
 
 function PrefixList({ me }: { me: S["Me"] }) {
@@ -70,6 +75,7 @@ function PrefixList({ me }: { me: S["Me"] }) {
   const { q, text, setText } = useListQuery();
   const shown = useMemo(() => items.filter((p) => holds(p, q)), [items, q]);
   const operator = can(me, "operator");
+  useAdding(() => setAdding(true), operator);
   const used = items.reduce((n, p) => n + p.used, 0);
   const clashes = items.reduce((n, p) => n + p.conflicts, 0);
   // The networks fade in where the skeleton stood, the first time they come.
@@ -120,11 +126,12 @@ function PrefixList({ me }: { me: S["Me"] }) {
                   <th className="hidden sm:table-cell">{t("ip.col.name")}</th>
                   <th className="hidden md:table-cell">{t("ip.col.vlan")}</th>
                   <th className="hidden lg:table-cell">{t("ip.col.site")}</th>
-                  <th className="w-[1%]">{t("ip.col.use")}</th>
+                  <th className="hidden w-[34%] md:table-cell">{t("ip.col.map")}</th>
+                  <th className="num w-[1%]">{t("ip.col.use")}</th>
                 </tr>
               </thead>
               <tbody className={arrive}>
-                {!list.data && <SkeletonRows rows={6} cols={["", "hidden sm:table-cell", "hidden md:table-cell", "hidden lg:table-cell", { w: 170 }]} />}
+                {!list.data && <SkeletonRows rows={6} cols={["", "hidden sm:table-cell", "hidden md:table-cell", "hidden lg:table-cell", "hidden md:table-cell", { w: 70 }]} />}
                 {shown.map((p) => (
                   <tr key={p.id} className="cursor-default" onClick={() => nav(`/ip/${p.id}`)}>
                     <td>
@@ -143,8 +150,12 @@ function PrefixList({ me }: { me: S["Me"] }) {
                       {p.vlan_name && <span className={`text-ink-3 ${p.vlan != null ? "ml-2" : ""}`}>{p.vlan_name}</span>}
                     </td>
                     <td className="hidden text-ink-2 lg:table-cell">{p.site_name}</td>
-                    <td>
-                      <Use used={p.used} size={p.size} />
+                    <td className="hidden md:table-cell">
+                      <AddressStrip prefix={p} />
+                    </td>
+                    {/* How many are left is what one comes to this list for. */}
+                    <td className="num whitespace-nowrap tabular-nums">
+                      <UseText used={p.used} size={p.size} />
                     </td>
                   </tr>
                 ))}
@@ -279,7 +290,8 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
   // Where it goes once a save or delete is answered: nowhere if the person left meanwhile.
   const nav = useNavigateHere();
   const [editing, setEditing] = useState(false);
-  const [reserving, setReserving] = useState(false);
+  // The address a reservation is being made for: empty is the first free one.
+  const [reserving, setReserving] = useState<string | null>(null);
   const [changing, setChanging] = useState<S["IPReservation"] | null>(null);
   const [freeing, setFreeing] = useState<S["IPReservation"] | null>(null);
   const operator = can(me, "operator");
@@ -301,6 +313,14 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
   // Reservations by address, so that a reserved row can be changed or freed from here.
   const reservations = useQuery({ queryKey: ["reservations"], queryFn: () => call(api.GET("/reservations")) });
   const byAddress = useMemo(() => new Map((reservations.data?.items ?? []).map((r) => [r.address, r])), [reservations.data]);
+  // A small network's addresses all at once, for its map: the list under it shows a page of them.
+  const size = res.data?.prefix.size ?? 0;
+  const whole = useQuery({
+    queryKey: ["addresses", id, "map"],
+    queryFn: () => call(api.GET("/prefixes/{id}/addresses", { params: { path: { id }, query: { limit: MAPPED } } })),
+    enabled: size > 0 && size <= MAPPED,
+    placeholderData: keepPreviousData,
+  });
   // The addresses fade in where the skeleton stood, the first time they come.
   const arrive = useArrive(!!res.data);
 
@@ -385,7 +405,7 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
               )}
               {/* With no address in use yet, the empty list's own button is the one. */}
               {!empty && (
-                <button className="btn btn-primary max-sm:w-[30px] max-sm:px-0" onClick={() => setReserving(true)} aria-label={t("ip.reserve")} title={t("ip.reserve")}>
+                <button className="btn btn-primary max-sm:w-[30px] max-sm:px-0" onClick={() => setReserving("")} aria-label={t("ip.reserve")} title={t("ip.reserve")}>
                   <Plus size={15} /> <span className="max-sm:hidden">{t("ip.reserve")}</span>
                 </button>
               )}
@@ -394,6 +414,19 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
         }
       />
       <Wiring prefix={p} />
+      {whole.data && (
+        <AddressMap
+          prefix={p}
+          used={whole.data.items}
+          onTake={operator ? setReserving : undefined}
+          // One device has it: there. More, or something without a page: its row in the list.
+          onOpen={(c) => {
+            const ids = [...new Set(c.use!.uses.map((u) => u.device_id).filter(Boolean))];
+            if (ids.length === 1) nav(`/devices/${ids[0]}`);
+            else setText(c.address);
+          }}
+        />
+      )}
       {!empty && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <SearchField label={t("ip.search")} text={text} setText={setText} />
@@ -443,7 +476,7 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
               title={t("ip.empty")}
               action={
                 operator && (
-                  <button className="btn btn-primary" onClick={() => setReserving(true)}>
+                  <button className="btn btn-primary" onClick={() => setReserving("")}>
                     <Plus size={15} /> {t("ip.reserve")}
                   </button>
                 )
@@ -458,7 +491,7 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
         )}
       </div>
       {editing && <PrefixForm prefix={p} onClose={() => setEditing(false)} onDeleted={() => nav("/ip")} />}
-      {reserving && <ReserveForm suggest={d.first_free} prefix={p} onClose={() => setReserving(false)} />}
+      {reserving !== null && <ReserveForm key={reserving} suggest={reserving || d.first_free} first={d.first_free} prefix={p} onClose={() => setReserving(null)} />}
       {changing && <ReserveForm key={changing.id} reservation={changing} prefix={p} onClose={() => setChanging(null)} />}
       {freeing && <Freeing reservation={freeing} onClose={() => setFreeing(null)} />}
     </>
@@ -704,7 +737,9 @@ const reserveShape = (r: S["IPReservation"]): RIn => ({ address: r.address, name
 
 // ReserveForm sets an address aside, or changes what one is set aside for. From a network's page
 // it keeps to that network: an address outside it would be saved and not be on the page.
-function ReserveForm({ reservation, suggest = "", prefix, onClose }: { reservation?: S["IPReservation"]; suggest?: string; prefix?: S["Prefix"]; onClose: () => void }) {
+// suggest is the address it opens with, the one pressed on the map or the first that is free, which
+// first is.
+function ReserveForm({ reservation, suggest = "", first, prefix, onClose }: { reservation?: S["IPReservation"]; suggest?: string; first?: string; prefix?: S["Prefix"]; onClose: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const refetch = useRefetchPlan();
@@ -746,11 +781,11 @@ function ReserveForm({ reservation, suggest = "", prefix, onClose }: { reservati
       saveLabel={reservation ? undefined : t("ip.reserve.action")}
     >
       <FormSection>
-        <Field label={t("ip.col.address")} hint={suggest && f.address === suggest ? t(prefix?.dhcp_start ? "ip.address.first_free_dhcp" : "ip.address.first_free") : undefined} error={addressError}>
-          {(id) => <input id={id} className="field mono" autoFocus={!reservation} spellCheck={false} value={f.address} onChange={(e) => set("address", e.target.value)} aria-invalid={!!addressError} />}
+        <Field label={t("ip.col.address")} hint={first && f.address === first && !reservation ? t(prefix?.dhcp_start ? "ip.address.first_free_dhcp" : "ip.address.first_free") : undefined} error={addressError}>
+          {(id) => <input id={id} className="field mono" autoFocus={!reservation && !suggest} spellCheck={false} value={f.address} onChange={(e) => set("address", e.target.value)} aria-invalid={!!addressError} />}
         </Field>
         <Field label={t("ip.col.name")} optional>
-          {(id) => <input id={id} className="field" placeholder={t("ip.reserve.name.placeholder")} value={f.name ?? ""} onChange={(e) => set("name", e.target.value)} />}
+          {(id) => <input id={id} className="field" autoFocus={!reservation && !!suggest} placeholder={t("ip.reserve.name.placeholder")} value={f.name ?? ""} onChange={(e) => set("name", e.target.value)} />}
         </Field>
         <Field label={t("ip.reserve.device")} hint={t("ip.reserve.device.hint")} optional className="col-span-2">
           {(id) => <DevicePicker id={id} value={f.device_id ?? null} onChange={(v) => set("device_id", v)} placeholder={t("ip.reserve.no_device")} clearable />}

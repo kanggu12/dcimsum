@@ -192,10 +192,15 @@ export function DeviceForm({
   const mount: Mount = { id: 0, position_u: f.position_u, height_u: f.height_u ?? 1, face: f.face, full_depth: f.full_depth, bays: f.bays, bay: f.bay };
   const next = rack && there.data && !standing ? (freePlace(rack.height_u, inRack, mount, from) ?? freePlace(rack.height_u, inRack, mount)) : null;
   const seek = found && !standing && !!rack && !!there.data;
+  // Until the rack is known the place is still to be found: saved before that, the device was in
+  // the rack and in none of its units, and nothing said so.
+  const seeking = found && !standing && !!f.rack_id && (racks.isPending || there.isPending);
   useEffect(() => {
     if (!seek) return;
     setF((x) => (x.position_u === (next?.position_u ?? null) && (!next || x.bay === next.bay) ? x : { ...x, position_u: next?.position_u ?? null, bay: next?.bay ?? x.bay }));
-  }, [seek, next?.position_u, next?.bay]);
+    // Also when the form is made new for the next device: what fits is the same then, and the place
+    // it was found before that is not in the new form.
+  }, [seek, next?.position_u, next?.bay, f.position_u, f.bay]);
   const way = rack && there.data && f.position_u ? inWay(inRack, mount) : [];
   const tooHigh = !!rack && !!f.position_u && mount.height_u > 0 && f.position_u + mount.height_u - 1 > rack.height_u;
   // Where the device stands now may overlap another on purpose: nothing is said until it moves.
@@ -238,7 +243,10 @@ export function DeviceForm({
         setOrigin(blank);
         setFound(!!v.rack_id);
         setForce(false);
+        // The next name is a guess: with all of it selected it is kept by going on and replaced
+        // by typing. Once the field has it, that is.
         nameField.current?.focus();
+        requestAnimationFrame(() => nameField.current?.select());
         return;
       }
       ended.current = true;
@@ -276,11 +284,11 @@ export function DeviceForm({
             {t("action.cancel")}
           </button>
           {!device && (
-            <button className="btn" disabled={busy || !f.name.trim()} onClick={() => save(base, f, true)}>
+            <button className="btn" disabled={busy || seeking || !f.name.trim()} onClick={() => save(base, f, true)}>
               {t("device.save_another")}
             </button>
           )}
-          <button className="btn btn-primary" disabled={busy || !f.name.trim()} onClick={() => save()}>
+          <button className="btn btn-primary" disabled={busy || seeking || !f.name.trim()} onClick={() => save()}>
             {busy ? t("action.saving") : device ? t("action.save") : t("action.create")}
           </button>
         </>

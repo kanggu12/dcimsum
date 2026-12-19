@@ -153,6 +153,7 @@ export function EditSheet({
   creating,
   saveLabel,
   footerStart,
+  onAnother,
   width = 520,
   children,
 }: {
@@ -165,6 +166,8 @@ export function EditSheet({
   creating?: boolean;
   saveLabel?: string;
   footerStart?: ReactNode;
+  // onAnother saves and leaves the form open for the next one.
+  onAnother?: () => void;
   width?: number;
   children: ReactNode;
 }) {
@@ -189,6 +192,11 @@ export function EditSheet({
           <button className="btn" onClick={close} disabled={state.busy}>
             {t("action.cancel")}
           </button>
+          {onAnother && (
+            <button className="btn" disabled={state.busy || !canSave} onClick={onAnother}>
+              {t("device.save_another")}
+            </button>
+          )}
           <button className="btn btn-primary" disabled={state.busy || !canSave} onClick={() => state.save()}>
             {state.busy ? t("action.saving") : saveLabel || (creating ? t("action.create") : t("action.save"))}
           </button>

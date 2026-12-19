@@ -47,6 +47,10 @@ export function ScanForm({ scan, ready, running, primary, prefill }: { scan: S["
   const [err, setErr] = useState<ApiError | null>(null);
 
   const credentials = useQuery({ queryKey: ["credentials"], queryFn: () => call(api.GET("/credentials")) });
+  // The networks on record, to look through with one press. One of more than a /20 is not offered:
+  // a look through it takes long, and is asked for by writing it.
+  const networks = useQuery({ queryKey: ["prefixes"], queryFn: () => call(api.GET("/prefixes")) });
+  const near = (networks.data?.items ?? []).filter((p) => p.size <= 4096).slice(0, 8);
   const paths = useQuery({ queryKey: ["access-paths"], queryFn: () => call(api.GET("/access-paths")) });
   // A credential whose secret was never given, or was emptied, signs in to nothing.
   const usable = (kinds: string[]) => (credentials.data?.items ?? []).filter((c) => kinds.includes(c.kind) && c.has_secret);
@@ -155,6 +159,21 @@ export function ScanForm({ scan, ready, running, primary, prefill }: { scan: S["
             />
           )}
         </Field>
+        {/* The networks on record, beside the field they fill: under it where it has a row of its
+            own, and under the whole row where it does not. */}
+        {near.length > 0 && !running && (
+          <div className="col-span-full flex flex-wrap items-center gap-2 xl:order-last">
+            <span className="mr-1 text-ink-3 max-sm:w-full">{t("find.networks")}</span>
+            {near.map((p) => (
+              <button key={p.id} type="button" className="btn btn-sm" aria-pressed={f.targets.trim() === p.cidr} onClick={() => set("targets", p.cidr)}>
+                <span className="relative top-px flex items-baseline gap-2">
+                  <span className="mono">{p.cidr}</span>
+                  {p.name && <span className="max-w-[160px] truncate font-normal text-ink-2">{p.name}</span>}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
         <Field label={t("find.ssh")} error={fe("ssh_credential_id")}>
           {(id) => <Combo<Way> id={id} disabled={running} value={ssh} options={sshWays} onChange={(v) => set("ssh", v)} invalid={!!fe("ssh_credential_id")} />}
         </Field>

@@ -111,6 +111,19 @@ const focusable = 'a[href], button:not([disabled]), input:not([disabled]):not([t
 // Sheet is a card at the right edge of the window, under the header bar, for a form or a
 // summary next to the list it came from; on a phone it comes up from the foot. It is read, so it
 // is opaque. It glides in, and out again when closed.
+// enterGoes lets Enter in a field of a layer do what its main button does, as in any form, and in
+// a field of several lines Ctrl or Cmd with it. A field that has its own use for the key (a list
+// that is open, a tag being typed) says so by preventing it; a form in the layer has its own way;
+// and the Enter that ends a syllable of Korean is no Enter yet.
+function enterGoes(e: React.KeyboardEvent, panel: HTMLElement | null) {
+  const el = e.target;
+  if (e.key !== "Enter" || e.defaultPrevented || e.nativeEvent.isComposing || !(el instanceof HTMLElement) || !panel?.contains(el)) return;
+  const line = el instanceof HTMLInputElement && !["button", "checkbox", "file", "radio"].includes(el.type) && !el.form;
+  if (!line && !(el instanceof HTMLTextAreaElement && (e.ctrlKey || e.metaKey))) return;
+  e.preventDefault();
+  panel.querySelector<HTMLButtonElement>("[data-foot] .btn-primary:not(:disabled)")?.click();
+}
+
 export function Sheet({
   title,
   subtitle,
@@ -169,7 +182,7 @@ export function Sheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        onKeyDown={onKeyDown}
+        onKeyDown={(e) => (enterGoes(e, panel.current), onKeyDown(e))}
         className={`fixed inset-x-0 top-14 bottom-0 z-50 glass-sheet flex flex-col overflow-hidden rounded-t-[var(--r-xl)] outline-none sm:top-14 sm:right-2 sm:bottom-2 sm:left-auto sm:w-[min(var(--w),calc(100vw-16px))] sm:rounded-[var(--r-xl)] ${
           leaving ? "[animation:sheet-down_200ms_ease-in_forwards] sm:[animation:sheet-out_200ms_ease-in_forwards]" : "[animation:sheet-up_380ms_var(--glide)] sm:[animation:sheet-in_380ms_var(--glide)]"
         }`}
@@ -190,7 +203,7 @@ export function Sheet({
         <div ref={body} className="min-h-0 flex-1 overflow-y-auto border-t border-line px-5 py-4">
           {children}
         </div>
-        {footer && <footer className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</footer>}
+        {footer && <footer data-foot="" className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</footer>}
       </aside>
     </>,
     document.body,
@@ -205,11 +218,14 @@ export function Dialog({
   onClose,
   keep,
   hold,
+  width = 440,
 }: {
   title: ReactNode;
   children?: ReactNode;
   actions: ReactNode;
   onClose: () => void;
+  // width is the most it takes, in pixels.
+  width?: number;
   // hold is asked first, as the sheet's: true keeps the dialog open (its change is under way).
   // Faded out before it was asked, a dialog whose change was then refused lay over the whole
   // window unseen, and nothing could be pressed until the page was read again.
@@ -238,19 +254,23 @@ export function Dialog({
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        onKeyDown={onKeyDown}
+        onKeyDown={(e) => (enterGoes(e, panel.current), onKeyDown(e))}
         // The thickest glass, as the sheet's: a dialog is read, and through the panes' own the
         // black cabinets under it streaked its face from grey to white.
-        className={`glass-sheet w-full max-w-[440px] rounded-[var(--r-xl)] outline-none ${leaving ? "[animation:pop-out_160ms_ease-in_forwards]" : "[animation:pop-in_420ms_var(--spring)]"}`}
+        className={`glass-sheet flex max-h-[calc(100dvh-32px)] w-full flex-col rounded-[var(--r-xl)] outline-none ${leaving ? "[animation:pop-out_160ms_ease-in_forwards]" : "[animation:pop-in_420ms_var(--spring)]"}`}
+        style={{ maxWidth: width }}
         onMouseDown={(e) => e.stopPropagation()}
       >
         {/* One padding all round, 20 px: the title's capitals, the buttons' foot and both sides.
             A dialog is short; its buttons need no band of their own under a rule. */}
-        <div className="px-5 pt-[15px] pb-5">
-          <h2 id={titleId}>{title}</h2>
-          {children && <div className="mt-2 text-ink-2">{children}</div>}
+        <h2 id={titleId} className="px-5 pt-[15px]">
+          {title}
+        </h2>
+        {/* What is longer than the window scrolls between the title and the buttons. */}
+        {children && <div className="mt-2 min-h-0 overflow-y-auto px-5 text-ink-2">{children}</div>}
+        <div data-foot="" className="flex justify-end gap-2 p-5">
+          {actions}
         </div>
-        <div className="flex justify-end gap-2 px-5 pb-5">{actions}</div>
       </div>
     </div>,
     document.body,
@@ -342,7 +362,7 @@ export function Confirm({
       {name && (
         <div className="mt-3">
           <label className="label">{nameLabel ?? t("confirm.type", { name })}</label>
-          <input className="field mono" value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus onKeyDown={(e) => e.key === "Enter" && ok && go()} />
+          <input className="field mono" value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus />
         </div>
       )}
     </Dialog>
@@ -377,6 +397,9 @@ type Place = { left: number; width: number; mode: "free" | "beside" | "full" | "
 // time to press it.
 const heavy = (tone: Toast["tone"] | undefined) => tone === "bad" || tone === "warn";
 const stay = (t: Toast) => (t.action ? 10000 : heavy(t.tone) ? 8000 : 3500);
+// How long a failure is sure to be seen when news waits behind it. Longer, and what was done right
+// after it (the name put right, the plan saved) said nothing for as long as the old failure stood.
+const READ = 3000;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   // The first is shown; the rest wait their turn.
@@ -392,6 +415,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     // out by news that is not one: the news waits for it.
     setQueue((q) => (heavy(q[0]?.tone) && !heavy(tone) ? [...q, t] : [t, ...q.slice(1)]));
   }, []);
+  // shown is when the note now showing came up.
+  const shown = useRef(0);
   const drop = useCallback((id: number) => setQueue((q) => q.filter((x) => x.id !== id)), []);
   const current = queue[0];
   const arm = useCallback(
@@ -402,10 +427,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [drop],
   );
   useEffect(() => {
+    shown.current = Date.now();
     if (current) arm(current);
     return () => window.clearTimeout(timer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.id]);
+  const waiting = queue.length > 1;
+  useEffect(() => {
+    if (waiting && current && heavy(current.tone)) arm(current, Math.max(0, READ - (Date.now() - shown.current)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting]);
 
   // Where the note goes: measured before it is painted, and again when the window or the bar
   // changes (fonts that arrive late make the menu wider).

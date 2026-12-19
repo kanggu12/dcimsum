@@ -60,6 +60,7 @@ const (
 	line    = "#e3e3e3"
 	edge    = "#b9b9b9"
 	block   = "#f1f1f2"
+	mass    = "#3f3f41"
 	cabinet = "#222222"
 	frame   = "#3e3e3e"
 	onDark  = "#eeeeee"
@@ -72,7 +73,7 @@ const (
 )
 
 // The room round the floor: the tiles' names stand in it at the top and the left.
-const margin = 40
+const margin = 48
 
 // page is the picture as it is written.
 type page struct {
@@ -142,7 +143,7 @@ func Draw(in Plan) []byte {
 	// larger, and a floor of hundreds of metres smaller.
 	long := float64(max(r.WidthMM, r.DepthMM))
 	s := math.Min(math.Max(0.1, math.Min(0.16, 1000/long)), 6000/long)
-	p := &page{s: s, x0: margin, y0: 112, w: w}
+	p := &page{s: s, x0: margin, y0: 120, w: w}
 	floorW, floorD := float64(r.WidthMM)*s, float64(r.DepthMM)*s
 	total := math.Max(640, floorW+2*margin)
 	// A narrow room stands in the middle of what its name and legend take.
@@ -189,16 +190,21 @@ func Draw(in Plan) []byte {
 		}
 		things = append(things, thing{level, func() { p.object(o) }, func() { p.objectName(o) }})
 	}
+	slats := slatsOf(in)
 	for i := range racks {
 		k := &racks[i]
-		b := foot(k.XMM, k.YMM, k.WidthMM, k.DepthMM, k.Rotation)
-		p.racks = append(p.racks, box{p.x(b.x), p.y(b.y), b.w * s, b.d * s})
-		things = append(things, thing{3, func() { p.rack(k, looks[k.ID]) }, func() { p.rackName(k, looks[k.ID]) }})
+		p.racks = append(p.racks, p.boxOf(k))
+		things = append(things, thing{3, func() { p.rack(k, looks[k.ID], slats[k.ID], in.Paint) }, func() { p.rackName(k, looks[k.ID]) }})
 	}
 	slices.SortStableFunc(things, func(a, b thing) int { return a.level - b.level })
 
-	// The floor, and on it everything.
+	// The walls, the floor between them, and on it everything.
 	var body bytes.Buffer
+	var doors []model.RoomObject
+	if !hidden("walls") {
+		doors = in.Objects
+	}
+	p.walls(r, doors, floorW, floorD)
 	p.f(`<rect x="%s" y="%s" width="%s" height="%s" fill="%s"/>`+"\n", n(p.x0), n(p.y0), n(floorW), n(floorD), paper)
 	if pic := r.Picture; pic != nil && len(in.Picture) > 0 && !hidden("picture") {
 		// Cut at the walls by a drawing of its own.
@@ -211,13 +217,21 @@ func Draw(in Plan) []byte {
 		p.f(`"/></svg>` + "\n")
 	}
 	p.tiles(r, floorW, floorD)
+	if in.Paint == "temp" {
+		for i := range racks {
+			p.air(&racks[i], looks[racks[i].ID])
+		}
+	}
+	for i := range racks {
+		p.shadow(&racks[i], looks[racks[i].ID])
+	}
 	for _, t := range things {
 		t.shape()
 	}
 	for _, t := range things {
 		t.name()
 	}
-	y := p.y0 + floorD + 34
+	y := p.y0 + floorD + 42
 	if !hidden("racks") {
 		y = p.legend(in, legend(in.Paint, looks, in.Roles, w, in.Heat), notes(in.Paint, looks, sc, w, in.Heat), total, y)
 	}
@@ -265,18 +279,18 @@ func every(step, least float64) int {
 func (p *page) tiles(r *model.Room, w, d float64) {
 	tile := float64(max(1, r.TileMM))
 	step := tile * p.s
-	k := float64(every(step, 6)) * step
+	// Where four tiles meet, a small cross: lines all over the floor ran through what is on it.
+	k := float64(every(step, math.Max(14, math.Max(w, d)/120))) * step
 	var path strings.Builder
 	for x := k; x < w-0.5; x += k {
-		fmt.Fprintf(&path, "M%s %sv%s", n(p.x0+x), n(p.y0), n(d))
-	}
-	for y := k; y < d-0.5; y += k {
-		fmt.Fprintf(&path, "M%s %sh%s", n(p.x0), n(p.y0+y), n(w))
+		for y := k; y < d-0.5; y += k {
+			fmt.Fprintf(&path, "M%s %sh6m-3 -3v6", n(p.x0+x-3), n(p.y0+y))
+		}
 	}
 	if path.Len() > 0 {
-		p.f(`<path d="%s" fill="none" stroke="%s"/>`+"\n", path.String(), line)
+		p.f(`<path d="%s" fill="none" stroke="%s"/>`+"\n", path.String(), edge)
 	}
-	p.f(`<rect x="%s" y="%s" width="%s" height="%s" fill="none" stroke="%s"/>`+"\n", n(p.x0), n(p.y0), n(w), n(d), edge)
+	t := p.wall()
 	cols, rows := int(math.Ceil(w/step-1e-6)), int(math.Ceil(d/step-1e-6))
 	least := 16.0
 	if cols > 26 {
@@ -284,10 +298,10 @@ func (p *page) tiles(r *model.Room, w, d float64) {
 	}
 	font := ` font-family='` + mono + `'`
 	for i := 0; i < cols; i += every(step, least) {
-		p.text(p.x0+(float64(i)*step+math.Min(float64(i+1)*step, w))/2, p.y0-8, 10.5, ink3, "middle", font, TileName(i))
+		p.text(p.x0+(float64(i)*step+math.Min(float64(i+1)*step, w))/2, p.y0-t-7, 10.5, ink3, "middle", font, TileName(i))
 	}
 	for i := 0; i < rows; i += every(step, 16) {
-		p.text(p.x0-8, p.y0+(float64(i)*step+math.Min(float64(i+1)*step, d))/2+3.5, 10.5, ink3, "end", font, strconv.Itoa(i+1))
+		p.text(p.x0-t-6, p.y0+(float64(i)*step+math.Min(float64(i+1)*step, d))/2+3.5, 10.5, ink3, "end", font, strconv.Itoa(i+1))
 	}
 }
 
@@ -331,42 +345,6 @@ func (p *page) rect(b box, fill, stroke, attrs string) {
 // in is a box made smaller on every side.
 func (b box) in(by float64) box { return box{b.x + by, b.y + by, b.w - 2*by, b.d - 2*by} }
 
-// rack draws a cabinet from above: its level, its outline in the colour of trouble, its frame and
-// the light along its front, the bottom edge before it is turned.
-func (p *page) rack(r *model.Rack, l look) {
-	b := p.turned(r.XMM, r.YMM, r.WidthMM, r.DepthMM, r.Rotation)
-	dash := ""
-	if l.Dashed {
-		// Not there yet.
-		dash = ` stroke-dasharray="4 3"`
-	}
-	p.rect(b, cabinet, "#8a8a8a", dash)
-	if l.Gauge > 0 {
-		base := l.Gauge
-		if !l.Plain {
-			base = math.Min(base, full)
-		}
-		in := b.in(1)
-		p.rect(box{in.x, in.y + in.d*(1-base), in.w, in.d * base}, gauge, "none", "")
-		if over := l.Gauge - base; over > 0 {
-			p.rect(box{in.x, in.y + in.d*(1-l.Gauge), in.w, in.d * over}, warnDot, "none", "")
-		}
-	}
-	if l.Mark != "" && l.Ring {
-		p.rect(b.in(1.25), "none", l.Mark, ` stroke-width="1.5"`)
-	}
-	thick := math.Min(3, math.Max(1.5, math.Min(b.w, b.d)/10))
-	if b.w >= 12 && b.d >= 12 {
-		p.rect(box{b.x + 2.5, b.y + 2.5, b.w - 5, b.d - 5 - thick}, "none", frame, "")
-	}
-	front, colour := thick, onDark
-	if l.Mark != "" {
-		front, colour = math.Max(3, thick), l.Mark
-	}
-	p.front(l, b.x+0.5, b.y+b.d-front/2, b.w-1, front, colour)
-	p.f("</g>\n")
-}
-
 // front draws the light along the front of a rack, or of its swatch in the legend.
 func (p *page) front(l look, x, y, long, thick float64, colour string) {
 	dashes := ""
@@ -376,42 +354,6 @@ func (p *page) front(l look, x, y, long, thick float64, colour string) {
 	p.f(`<path d="M%s %sh%s" stroke="%s" stroke-width="%s"%s/>`, n(x), n(y), n(long), colour, n(thick), dashes)
 	if l.Half {
 		p.f(`<path d="M%s %sh%s" stroke="%s" stroke-width="%s"/>`, n(x+long/2), n(y), n(long/2), offDot, n(thick))
-	}
-}
-
-// rackName writes a rack's name upright, as large as it goes in, and its number under it. A
-// picture can be looked at as near as one likes, so a name too small for a screen is still there.
-func (p *page) rackName(r *model.Rack, l look) {
-	b := foot(r.XMM, r.YMM, r.WidthMM, r.DepthMM, r.Rotation)
-	cx, cy := p.x(b.x+b.w/2), p.y(b.y+b.d/2)
-	w, d := b.w*p.s, b.d*p.s
-	font := ` font-family='` + mono + `'`
-	size := math.Min(13, 11*(w-7)/math.Max(1, width(r.Name, 11*1.04)))
-	size = math.Min(size, d*0.6)
-	if size < 1 {
-		return
-	}
-	withNote := l.Note != "" && d >= size*2.6
-	if withNote {
-		cy -= size * 0.6
-	}
-	here := box{p.x(b.x), p.y(b.y), w, d}
-	if slices.ContainsFunc(p.trays, here.over) {
-		// Under a tray the name lies on a plate of graphite: its rails and rungs ran through it.
-		long, high := math.Min(width(r.Name, size*1.04)+6, w-5), size*1.3
-		if withNote {
-			high = size * 2.6
-		}
-		p.f(`<rect x="%s" y="%s" width="%s" height="%s" fill="%s"/>`, n(cx-long/2), n(cy-size*0.65), n(long), n(high), cabinet)
-	}
-	p.text(cx, cy+size*0.35, size, onDark, "middle", font+` font-weight="500"`+halo(cabinet), r.Name)
-	if withNote {
-		colour := onDark2
-		if l.Tone != "" {
-			colour = onDark
-		}
-		small := math.Min(size*0.95, 10.5*(w-7)/math.Max(1, width(l.Note, 11)))
-		p.text(cx, cy+size*1.65, small, colour, "middle", font+halo(cabinet), l.Note)
 	}
 }
 
@@ -460,17 +402,32 @@ func (p *page) object(o *model.RoomObject) {
 		}
 	case "cooling":
 		p.rect(b, block, ink3, "")
-		// Louvres across the unit.
-		k, inset := math.Min(8, math.Floor(b.d/7)), math.Min(6, b.w/6)
-		var d strings.Builder
-		for i := 1.0; i <= k; i++ {
-			fmt.Fprintf(&d, "M%s %sh%s", n(b.x+inset), n(b.y+b.d*i/(k+1)), n(b.w-2*inset))
+		// Its fans along the longer side, as one looks down on it.
+		long := b.d >= b.w
+		far, near := math.Max(b.w, b.d), math.Min(b.w, b.d)
+		ats, r := fans(far, near, p.nameAlong(o, b))
+		for _, at := range ats {
+			x, y := b.x+at, b.y+b.d/2
+			if long {
+				x, y = b.x+b.w/2, b.y+at
+			}
+			p.f(`<circle cx="%s" cy="%s" r="%s" fill="none" stroke="%s"/><circle cx="%s" cy="%s" r="%s" fill="%s"/>`, n(x), n(y), n(r), ink3, n(x), n(y), n(r*0.24), ink3)
+			for a := 0; a < 360; a += 72 {
+				p.f(`<path d="M%s %sq%s %s %s %s" transform="rotate(%d %s %s)" fill="none" stroke="%s" stroke-width=".9"/>`, n(x), n(y-r*0.24), n(r*0.5), n(-r*0.2), n(r*0.28), n(-r*0.64), a, n(x), n(y), ink3)
+			}
 		}
-		lines(d.String(), edge)
 	case "ups":
 		p.rect(b, block, ink3, "")
-		if b.w > 10 && b.d > 10 {
-			p.rect(b.in(3), "none", edge, "")
+		// Its modules side by side, and its name under them.
+		k := math.Max(2, math.Min(8, math.Round(b.w/(b.d*0.42))))
+		low := 0.0
+		if o.Rotation == 0 && b.d >= 44 {
+			low = 18
+		}
+		if wide := (b.w - 10 - 3*(k-1)) / k; wide > 3 && b.d-low > 16 {
+			for i := 0.0; i < k; i++ {
+				p.rect(box{b.x + 5 + i*(wide+3), b.y + 5, wide, b.d - low - 10}, paper, edge, "")
+			}
 		}
 	case "panel":
 		p.rect(b, block, ink3, "")
@@ -520,10 +477,7 @@ var (
 // objectName writes what a thing is called. Walls, columns and doors are plain by their shape;
 // the rest say what they are when nobody has named them.
 func (p *page) objectName(o *model.RoomObject) {
-	s := o.Label
-	if s == "" {
-		s = p.w["plan.obj."+o.Kind]
-	}
+	s := p.nameOf(o)
 	if s == "" {
 		return
 	}
@@ -545,7 +499,12 @@ func (p *page) objectName(o *model.RoomObject) {
 		p.text(b.x+6, b.y+4+size*0.87, size, ink3, "start", "", s)
 	case "sensor":
 		p.text(b.x+b.w+4, cy+4, 11, ink2, "start", halo(paper), s)
-	case "fan", "arrow", "door":
+	case "door":
+		// In the floor its leaf sweeps, off the middle towards the hinge.
+		dx, dy := -0.08*float64(o.WMM)*p.s, 0.2*float64(o.DMM)*p.s
+		sin, cos := math.Sincos(float64(o.Rotation) * math.Pi / 180)
+		p.text(cx+dx*cos-dy*sin, cy+dx*sin+dy*cos+4, 11, ink2, "middle", halo(paper), fit(s, 11, math.Min(b.w, b.d)))
+	case "fan", "arrow":
 		p.text(cx, b.y+b.d+12, 11, ink2, "middle", halo(paper), s)
 	default:
 		colour, ground := ink2, block
@@ -576,9 +535,12 @@ func (p *page) objectName(o *model.RoomObject) {
 				turn = fmt.Sprintf(` transform="rotate(-90 %s %s)"`, n(cx), n(cy))
 			}
 		}
+		if o.Kind == "ups" && o.Rotation == 0 && b.d >= 44 {
+			cy = b.y + b.d - 11
+		}
 		if size >= 1 {
 			switch o.Kind {
-			case "cooling", "tray", "ramp", "tile":
+			case "cooling", "tray", "ramp", "tile", "ups":
 				// Over louvres, rungs or holes the name lies on a plate of the thing's own ground: an
 				// edge round the letters left the lines in sight between them.
 				long := math.Min(width(s, size)+8, math.Max(b.w, b.d)-2)
@@ -587,6 +549,56 @@ func (p *page) objectName(o *model.RoomObject) {
 			p.text(cx, cy+size*0.34, size, colour, "middle", halo(ground)+turn, s)
 		}
 	}
+}
+
+// fans is where the fans of a cooling unit are along its longer side, and how large: spread over
+// all of it, or, where its name stands in the middle and takes long of it, over what is free at
+// both ends. Fans under the name were cut through by it. As the page has them (fansOf).
+func fans(far, near, long float64) ([]float64, float64) {
+	free, most := far, 6.0
+	if long > 0 {
+		free, most = (far-long)/2, 3
+	}
+	k := math.Max(1, math.Min(most, math.Round(free/(near*0.95))))
+	r := math.Min(near*0.36, free/k*0.42)
+	if r <= 4 {
+		return nil, 0
+	}
+	var at []float64
+	for i := 0.0; i < k; i++ {
+		v := free * (i + 0.5) / k
+		at = append(at, v)
+		if long > 0 {
+			at = append(at, far-v)
+		}
+	}
+	return at, r
+}
+
+// nameAlong is how much of the longer side of a unit its name takes: its length where it runs the
+// same way, and else the height of its plate.
+func (p *page) nameAlong(o *model.RoomObject, b box) float64 {
+	s := p.nameOf(o)
+	if s == "" {
+		return 0
+	}
+	along, across, same := b.w, b.d, b.w > b.d
+	if b.d > b.w && width(s, 11) > b.w-6 {
+		along, across, same = b.d, b.w, true
+	}
+	size := math.Min(11.5, math.Min(11*(along-6)/math.Max(1, width(s, 11)), across*0.8))
+	if same {
+		return width(s, size) + 10
+	}
+	return size*1.44 + 4
+}
+
+// nameOf is what is written on a thing: its name, or else what it is.
+func (p *page) nameOf(o *model.RoomObject) string {
+	if o.Label != "" {
+		return o.Label
+	}
+	return p.w["plan.obj."+o.Kind]
 }
 
 // clearAlong is how far from the middle of a run the words on it go, long and high as they are: in
@@ -642,23 +654,26 @@ func (p *page) legend(in Plan, rows []row, notes []string, total, y float64) flo
 		if r.Dashed {
 			dash = ` stroke-dasharray="3 2"`
 		}
-		b := box{at, y - 10, 15, 11}
-		p.rect(b, cabinet, "#8a8a8a", dash)
-		if r.Gauge > 0 {
-			base := math.Min(r.Gauge, full)
-			p.rect(box{b.x + 1, b.y + 1 + (b.d-2)*(1-base), b.w - 2, (b.d - 2) * base}, gauge, "none", "")
-			if r.Gauge > base {
-				p.rect(box{b.x + 1, b.y + 1, b.w - 2, (b.d - 2) * (1 - base)}, warnDot, "none", "")
+		// A rack of those it counts, small: its bay, and its plate or its light.
+		b := box{at, y - 13, 12, 17}
+		if r.Dashed {
+			p.rect(b, "none", ink3, dash)
+		} else {
+			p.rect(b, cabinet, frame, "")
+			bay := box{b.x + 1.5, b.y + 1.5, b.w - 3, b.d - 7.5}
+			p.rect(bay, bayDark, "none", "")
+			if r.Gauge > 0 {
+				p.rect(box{bay.x, bay.y + bay.d*(1-r.Gauge), bay.w, bay.d * r.Gauge}, r.Tint, "none", "")
+			}
+			switch {
+			case r.Ring && r.Mark != "":
+				p.rect(box{b.x + 0.5, b.y + b.d - 5, b.w - 1, 4.5}, r.Mark, "none", "")
+			case r.Mark != "":
+				p.front(r.look, b.x+0.5, b.y+b.d-1.75, b.w-1, 2.5, r.Mark)
 			}
 		}
-		if r.Ring {
-			p.rect(b.in(1), "none", r.Mark, "")
-		}
-		if r.Mark != "" {
-			p.front(r.look, b.x, b.y+b.d-1.5, b.w, 3, r.Mark)
-		}
 		p.f("\n")
-		p.f(`<text x="%s" y="%s" font-size="12" fill="%s">%s <tspan fill="%s">%s</tspan></text>`+"\n", n(at+21), n(y), ink2, esc(words), ink3, count)
+		p.f(`<text x="%s" y="%s" font-size="12" fill="%s">%s <tspan fill="%s">%s</tspan></text>`+"\n", n(at+19), n(y), ink2, esc(words), ink3, count)
 	}
 	for _, s := range notes {
 		p.text(put(width(s, 12)), y, 12, ink3, "start", "", s)

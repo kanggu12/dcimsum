@@ -98,6 +98,10 @@ export function numberText(locale: Locale, n: number, digits = 2): string {
   return new Intl.NumberFormat(locale === "ko" ? "ko-KR" : "en-US", { maximumFractionDigits: digits }).format(n);
 }
 
+// kwText writes watts in kilowatts, the same on every page: with one digit, and under one kilowatt
+// with two.
+export const kwText = (locale: Locale, watts: number): string => numberText(locale, watts / 1000, Math.abs(watts) < 1000 ? 2 : 1);
+
 // duration writes seconds as the two largest units: "12 d 4 h", "3 min 20 s". Below a second it
 // is milliseconds, for a clock's offset.
 export function duration(locale: Locale, seconds: number): string {
@@ -206,8 +210,10 @@ export const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.t
 // word puts the words collection uses in values (ok, warning, up, fan, ssd) into the page's
 // language; any other text is shown as collection read it.
 function word(v: string, t: Translate): string {
-  if (!/^[a-z_]+$/.test(v)) return v;
-  const k = `factval.${v}`;
+  // A graphics driver says "Enabled" where everything else that is read is in small letters.
+  const said = v === "Enabled" || v === "Disabled" ? v.toLowerCase() : v;
+  if (!/^[a-z_]+$/.test(said)) return v;
+  const k = `factval.${said}`;
   const w = t(k);
   return w === k ? v : w;
 }

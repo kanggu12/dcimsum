@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Pager } from "../components/Bits";
-import { CableForm, CableStatus, cableKinds, type CableKind } from "../components/CableForm";
+import { CableForm, CableStatus, WireKind, cableKinds, type CableKind } from "../components/CableForm";
 import { LinksButton } from "../components/CableLinks";
 import { DevicePicker } from "../components/DevicePicker";
 import { Combo, useDebounced } from "../components/Fields";
@@ -15,6 +15,7 @@ import { can } from "../components/Header";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
 import { useT } from "../i18n";
+import { useAdding } from "../lib/adding";
 import { nearestName } from "../lib/colour";
 import { pastEnd } from "../lib/route";
 import { CableMap } from "./cables/CableMap";
@@ -40,6 +41,7 @@ function CableList({ me }: { me: S["Me"] }) {
   }, [q]);
   const [editing, setEditing] = useState<S["Cable"] | "new" | null>(null);
   const operator = can(me, "operator");
+  useAdding(() => setEditing("new"), operator);
 
   const device = Number(params.get("device")) || 0;
   const kind = (params.get("kind") ?? "") as CableKind | "";
@@ -133,7 +135,7 @@ function CableList({ me }: { me: S["Me"] }) {
         {/* On a phone the two pickers share a row; from sm up each has its own width. */}
         <DevicePicker className="min-w-0 flex-1 sm:w-[200px] sm:flex-none" value={device || null} onChange={(id) => update({ device: id })} placeholder={t("cables.any_device")} clearable />
         <div className="min-w-0 flex-1 sm:w-[150px] sm:flex-none">
-          <Combo value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as CableKind | "", label: t("cables.any_kind") }, ...cableKinds.map((k) => ({ value: k as CableKind | "", label: t(`cables.kind.${k}`) }))]} />
+          <Combo value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as CableKind | "", label: t("cables.any_kind") }, ...cableKinds.map((k) => ({ value: k as CableKind | "", label: <WireKind kind={k} />, text: t(`cables.kind.${k}`) }))]} />
         </div>
         <button className="btn" aria-pressed={open} onClick={() => update({ open: open ? null : 1 })}>
           {t("cables.only_open")}
@@ -185,7 +187,7 @@ function CableList({ me }: { me: S["Me"] }) {
                     <td>
                       {c.b ? <End end={c.b} differs={differs.get(`${c.b.device_id}|${c.b.port}`)} /> : <span className="text-ink-3">{t("cables.open_end")}</span>}
                     </td>
-                    <td className="hidden text-ink-2 md:table-cell">{t(`cables.kind.${c.kind}`)}</td>
+                    <td className="hidden text-ink-2 md:table-cell"><WireKind kind={c.kind} /></td>
                     <td className="num hidden lg:table-cell">{c.length_m != null ? `${c.length_m} m` : ""}</td>
                     <td className="hidden lg:table-cell">{c.color && <Swatch color={c.color} />}</td>
                     <td className="mono hidden max-w-[220px] truncate md:table-cell">{c.label}</td>

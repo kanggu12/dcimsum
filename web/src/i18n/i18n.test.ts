@@ -30,6 +30,33 @@ describe("words", () => {
   });
 });
 
+describe("the words the pages ask for", () => {
+  const sources = import.meta.glob(["../**/*.ts", "../**/*.tsx", "!../**/*.test.ts", "!./areas/*"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  const keys = new Set(areas.flatMap((a) => Object.keys(a.en)));
+  const asked = (form: RegExp) => Object.entries(sources).flatMap(([file, text]) => [...text.matchAll(form)].map((m) => ({ file, key: m[1]! })));
+  it("are all there when asked for by name", () => {
+    const named = asked(/\bt\(\s*"([a-z0-9_]+(?:\.[a-z0-9_]+)*)"/g);
+    expect(named.length).toBeGreaterThan(1000);
+    expect(named.filter(({ key }) => !keys.has(key))).toEqual([]);
+  });
+  // `status.${s}`: which one it is comes out only on the page, but some must be of that form.
+  it("are there for a name put together on the page", () => {
+    const made = asked(/\bt\(\s*`([^`]+)`/g);
+    expect(made.length).toBeGreaterThan(50);
+    const form = (key: string) => new RegExp(`^${key.split(/\$\{[^}]*\}/).map((x) => x.replace(/[.]/g, "\\.")).join(".+")}$`);
+    expect(made.filter(({ key }) => ![...keys].some((k) => form(key).test(k)))).toEqual([]);
+  });
+});
+
+describe("two buttons of one page", () => {
+  // Trying whether a device answers and an admin's word that its address is right both stand on
+  // the device's page: in Korean the two had one name.
+  it("do not share a name", () => {
+    const words = (l: "en" | "ko", key: string) => areas.map((x) => (x[l] as Record<string, string>)[key]).find(Boolean);
+    for (const l of ["en", "ko"] as const) expect(words(l, "knock.try")).not.toBe(words(l, "reach.confirm"));
+  });
+});
+
 describe("problem words", () => {
   const codes: string[] = JSON.parse(spec).components.schemas.Problem.properties.code.enum;
   // The words of each code, from every area: a page shows error.<code>, and a code without

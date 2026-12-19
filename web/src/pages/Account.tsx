@@ -12,6 +12,7 @@ import { Combo, Field, PasswordField, Segmented } from "../components/Fields";
 import { Confirm, Dialog, useToast } from "../components/Layer";
 import { Tabs } from "../components/Tabs";
 import { ago, formatTime, useT, type Locale } from "../i18n";
+import { copyText } from "../lib/copy";
 import { keep } from "../lib/keep";
 import ApiDocs from "./account/ApiDocs";
 
@@ -365,13 +366,9 @@ function Reveal({ made, onClose }: { made: S["TokenWithText"]; onClose: () => vo
   const { t } = useT();
   const [copied, setCopied] = useState(false);
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(made.text);
-      setCopied(true);
-    } catch {
-      // Without clipboard access (plain http), the field is selected for Ctrl+C instead.
-      (document.getElementById("token-text") as HTMLTextAreaElement | null)?.select();
-    }
+    if (await copyText(made.text)) setCopied(true);
+    // Where the browser lets nothing be copied, the field is selected for Ctrl+C instead.
+    else (document.getElementById("token-text") as HTMLTextAreaElement | null)?.select();
   };
   return (
     <Dialog

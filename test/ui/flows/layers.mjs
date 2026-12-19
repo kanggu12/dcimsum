@@ -106,7 +106,7 @@ export default async function (t) {
     await page.locator("tbody tr").filter({ hasText: "db-01" }).locator("td").nth(3).click();
     await sheet.waitFor();
     await page.keyboard.press("/");
-    const input = page.getByRole("textbox", { name: "Find a device" });
+    const input = page.getByRole("textbox", { name: "Search or go to" });
     await input.waitFor();
     await page.keyboard.press("Escape");
     await sleep(300);
@@ -134,7 +134,7 @@ export default async function (t) {
     await sleep(300);
     await page.keyboard.press("Escape");
     await page.keyboard.press("/");
-    const field = page.getByRole("textbox", { name: "Find a device" });
+    const field = page.getByRole("textbox", { name: "Search or go to" });
     await t.check("the search opens", await field.waitFor({ timeout: 3000 }).then(() => true, () => false));
     await page.keyboard.type("db");
     // Past the end of the sheet's way out, which must not take the keyboard from the search.
@@ -219,7 +219,7 @@ export default async function (t) {
     await page.goto(t.base + "/devices");
     await page.getByRole("heading", { name: "Devices" }).waitFor();
     await page.keyboard.press("/");
-    const input = page.getByRole("textbox", { name: "Find a device" });
+    const input = page.getByRole("textbox", { name: "Search or go to" });
     await input.waitFor();
     let out = 0;
     for (let i = 0; i < 3; i++) {

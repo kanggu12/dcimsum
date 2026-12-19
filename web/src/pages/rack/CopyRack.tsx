@@ -68,7 +68,7 @@ export function CopyRack({ rack, devices, onClose }: { rack: S["Rack"]; devices:
     >
       <div className="flex flex-col gap-4 pt-1">
         <Field label={t("rack.copy.name")} error={own ? t(`error.${own.code}`) : undefined}>
-          {(id) => <input id={id} className="field mono" autoFocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && to && !busy && go()} />}
+          {(id) => <input id={id} className="field mono" autoFocus value={name} onChange={(e) => setName(e.target.value)} />}
         </Field>
         {devices.length > 0 && (
           <div>

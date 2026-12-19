@@ -15,9 +15,10 @@ export default async function (t) {
   const get = (d) => api.get(`/devices/${d.id}`);
   const rackOf = async (r) => (await api.get(`/devices?rack=${r.id}&limit=100&sort=name`)).items;
 
-  // A front face, its plates, and where a unit of it is: 22 px each, from the top.
+  // A front face, its plates, and how high a unit of it is, which is as the window allows.
   const faceOf = (page, label = "Front") => page.locator(`section[aria-label="${label}"]`);
   const plateOf = (page, name) => faceOf(page).locator(`[role=button][title="${name}"]`);
+  const unitOf = (page) => faceOf(page).locator("[data-uh]").getAttribute("data-uh").then(Number);
   const alertOf = (page) => page.locator("main [role=alert]");
   const openRack = async (who, r, query = "", opts) => {
     const { page } = await t.open(who, `/racks/${r.id}${query}`, opts);
@@ -30,11 +31,12 @@ export default async function (t) {
   // drag takes a plate by its middle and moves it by so many units up and pixels right.
   const drag = async (page, name, up, right = 0, drop = true) => {
     const b = await plateOf(page, name).boundingBox();
+    const uh = await unitOf(page);
     const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
     await page.mouse.move(x, y);
     await page.mouse.down();
-    await page.mouse.move(x + right / 2, y - up * 11, { steps: 6 });
-    await page.mouse.move(x + right, y - up * 22, { steps: 6 });
+    await page.mouse.move(x + right / 2, y - (up * uh) / 2, { steps: 6 });
+    await page.mouse.move(x + right, y - up * uh, { steps: 6 });
     if (drop) await page.mouse.up();
   };
 
@@ -300,9 +302,9 @@ export default async function (t) {
 
   await t.step("the list of racks", async () => {
     const { page } = await t.open("admin", "/devices");
-    await page.getByRole("navigation", { name: "Devices" }).getByRole("link", { name: "Racks" }).click();
+    await page.locator("header").getByRole("link", { name: "Racks", exact: true }).click();
     const rows = page.locator("main tbody tr");
-    await t.check("racks: reached from the devices", await waitFor(async () => (await rows.count()) === 5), `${await rows.count()} rows`);
+    await t.check("racks: reached from the menu", await waitFor(async () => (await rows.count()) === 5), `${await rows.count()} rows`);
     await page.getByRole("button", { name: "Units", exact: true }).click();
     await t.check("racks: the fullest first", await waitFor(async () => (await rows.first().innerText()).startsWith("RK4")), await rows.first().innerText());
     await page.getByLabel("Find a rack by name, room or tag").fill("rk2");

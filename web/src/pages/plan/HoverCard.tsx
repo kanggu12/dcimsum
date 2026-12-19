@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Status } from "../../components/Bits";
 import { useT } from "../../i18n";
+import { kwText } from "../../lib/facts";
 import type { Item } from "../../lib/draft";
 import { inkOf, toneOf, useHeat } from "../../lib/heat";
 import { nameOf } from "./Drawing";
@@ -83,7 +84,7 @@ export function HoverCard({ area, keyAt, about }: { area: RefObject<HTMLElement 
 // About is what the card says of a thing: of a rack its state and its numbers, as far as anything
 // was read of them, and of the rest what it is and its size.
 export function About({ item, stats }: { item: Item; stats?: RackStats }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const heat = useHeat();
   const r = item.rack;
   const rows: [string, ReactNode][] = r
@@ -99,8 +100,8 @@ export function About({ item, stats }: { item: Item; stats?: RackStats }) {
           t("plan.rack.power"),
           stats?.watts != null ? (
             <span className={r.power_budget_w && stats.watts > r.power_budget_w ? "text-bad" : undefined}>
-              {(stats.watts / 1000).toFixed(1)}
-              {r.power_budget_w ? ` / ${(r.power_budget_w / 1000).toFixed(1)}` : ""} kW
+              {kwText(locale, stats.watts)}
+              {r.power_budget_w ? ` / ${kwText(locale, r.power_budget_w)}` : ""} kW
             </span>
           ) : null,
         ],

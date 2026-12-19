@@ -10,12 +10,15 @@ import { Empty, ErrorNote, PageHead, Pager } from "../components/Bits";
 import { Combo, Segmented, Toggle, useDebounced } from "../components/Fields";
 import { can } from "../components/Header";
 import { AckButton, AckDialog, AckedBy, FaultText, HealthDot } from "../components/Health";
+import { NothingYet } from "../components/NothingYet";
 import { QuietMark, QuietSheet, QuietTag } from "../components/Quiet";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
 import { ago, formatTime, useT } from "../i18n";
+import { duration } from "../lib/facts";
 import { codes, faultLine, faultName, tabOf } from "../lib/health";
 import { pastEnd } from "../lib/route";
+import { spanOf, ticksOf, windowOf } from "../lib/spans";
 
 const PAGE = 50;
 type State = "open" | "closed" | "all";
@@ -73,6 +76,8 @@ export default function Issues({ me }: { me: S["Me"] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [past]);
   const filtered = !!(q || level || code || room || unseen || state !== "open");
+  // With nothing found wrong, whether anything was looked at.
+  const overview = useQuery({ queryKey: ["overview"], queryFn: () => call(api.GET("/overview")), enabled: !!list.data && items.length === 0 && !filtered });
 
   // The ones picked, to say of all at once that they are known: a rack that lost its power is
   // thirty of them.
@@ -90,6 +95,9 @@ export default function Issues({ me }: { me: S["Me"] }) {
       return n;
     });
   const ended = state !== "open";
+  // The axis every row's bar is on: as long as most of the faults of this page need.
+  const now = Date.now();
+  const axis = windowOf(items.map((i) => Date.parse(i.opened_at)), now);
   const [quiet, setQuiet] = useState(false);
 
   return (
@@ -155,13 +163,19 @@ export default function Issues({ me }: { me: S["Me"] }) {
                   <th>{t("issues.col.what")}</th>
                   <th className="hidden md:table-cell">{t("issues.col.place")}</th>
                   <th className="hidden sm:table-cell">{t("issues.col.since")}</th>
+                  <th className="hidden w-[24%] lg:table-cell">
+                    <span className="flex justify-between font-normal text-ink-3">
+                      <span>{t("issues.axis.ago", { span: duration(locale, axis / 1000) })}</span>
+                      <span>{t("issues.axis.now")}</span>
+                    </span>
+                  </th>
                   {ended && <th className="hidden sm:table-cell">{t("issues.col.ended")}</th>}
                   <th className="hidden lg:table-cell">{t("issues.col.ack")}</th>
                   {operator && <th />}
                 </tr>
               </thead>
               <tbody className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
-                {!list.data && <SkeletonRows rows={10} cols={[...(operator ? ["!pr-0"] : []), "", "", "hidden md:table-cell", "hidden sm:table-cell", "hidden lg:table-cell", ...(operator ? [""] : [])]} />}
+                {!list.data && <SkeletonRows rows={10} cols={[...(operator ? ["!pr-0"] : []), "", "", "hidden md:table-cell", "hidden sm:table-cell", "hidden lg:table-cell", "hidden lg:table-cell", ...(operator ? [""] : [])]} />}
                 {items.map((i) => {
                   const can = !i.closed_at && !i.acked_at;
                   return (
@@ -180,6 +194,12 @@ export default function Issues({ me }: { me: S["Me"] }) {
                           <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                             <FaultText fault={i} />
                             {!i.closed_at && <QuietTag until={i.quiet_until} />}
+                            {/* Where the columns for them have no room, the place and the time are
+                                under the fault: whoever reads this on a phone is on the way there. */}
+                            <span className="flex basis-full gap-x-2.5 text-xs text-ink-3 sm:hidden">
+                              {i.rack_name && <span className="mono">{[i.rack_name, i.position_u && `U${i.position_u}`].filter(Boolean).join(" ")}</span>}
+                              <span>{ago(ctx, i.opened_at)}</span>
+                            </span>
                           </span>
                         </Link>
                       </td>
@@ -190,6 +210,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                             <Link to={`/racks/${i.rack_id}`} className="mono hover:underline">
                               {i.rack_name}
                             </Link>
+                            {i.position_u != null && <span className="mono text-ink-3">U{i.position_u}</span>}
                           </span>
                         ) : (
                           <span className="text-ink-3">{t("device.no_rack")}</span>
@@ -197,6 +218,9 @@ export default function Issues({ me }: { me: S["Me"] }) {
                       </td>
                       <td className="hidden text-ink-2 sm:table-cell" title={formatTime(ctx, i.opened_at, "long")}>
                         {ago(ctx, i.opened_at)}
+                      </td>
+                      <td className="hidden lg:table-cell">
+                        <SpanBar issue={i} now={now} axis={axis} />
                       </td>
                       {ended && (
                         <td className="hidden text-ink-2 sm:table-cell" title={i.closed_at ? formatTime(ctx, i.closed_at, "long") : undefined}>
@@ -212,7 +236,9 @@ export default function Issues({ me }: { me: S["Me"] }) {
                 })}
               </tbody>
             </table>
-            {list.data && items.length === 0 && past === null && (
+            {list.data && items.length === 0 && past === null && !filtered && overview.data?.collected === 0 ? (
+              <NothingYet me={me} devices={overview.data.devices} words={t("issues.nothing_seen")} />
+            ) : list.data && items.length === 0 && past === null && (filtered || !overview.isPending) && (
               <Empty
                 title={filtered ? t("issues.none_match") : t("issues.none")}
                 action={
@@ -250,5 +276,27 @@ export default function Issues({ me }: { me: S["Me"] }) {
       {quiet && <QuietSheet operator={operator} onClose={() => setQuiet(false)} />}
       {asking && <AckDialog ids={chosen.map((i) => i.id)} what={t("issues.selected", { n: chosen.length })} onClose={() => setAsking(false)} onDone={() => setPicked(new Set())} />}
     </>
+  );
+}
+
+// SpanBar is how long a fault has been there, on the axis all the rows share: faults that began
+// together, as when a feed went, begin at the same place. Where someone said they know of it, the
+// bar goes on thinner.
+function SpanBar({ issue: i, now, axis }: { issue: S["Issue"]; now: number; axis: number }) {
+  const from = Date.parse(i.opened_at);
+  const to = i.closed_at ? Date.parse(i.closed_at) : now;
+  const known = i.acked_at ? Math.min(to, Math.max(from, Date.parse(i.acked_at))) : to;
+  const colour = i.closed_at ? "var(--off-dot)" : i.level === "critical" ? "var(--bad-dot)" : "var(--warn-dot)";
+  const whole = spanOf(from, to, now, axis);
+  const loud = spanOf(from, known, now, axis);
+  return (
+    <span data-drawing aria-hidden="true" className="relative block h-[18px]">
+      {/* The axis, in days where it is some days long, in the hours or months it is made of else. */}
+      {ticksOf(axis).map((x) => (
+        <span key={x} className="absolute inset-y-0 w-px bg-line" style={{ left: `calc(${x * 100}% - ${x}px)` }} />
+      ))}
+      <span className="absolute top-[7px] h-1 min-w-[3px]" style={{ left: `${whole.left * 100}%`, width: `${whole.width * 100}%`, background: colour, opacity: 0.55 }} />
+      <span className="absolute top-[4px] h-2.5 min-w-[3px]" style={{ left: `min(${loud.left * 100}%, calc(100% - 3px))`, width: `${loud.width * 100}%`, background: colour, ...(loud.cut ? { maskImage: "linear-gradient(to right, transparent, black 18px)" } : {}) }} />
+    </span>
   );
 }

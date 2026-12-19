@@ -12,7 +12,7 @@ import { runs, tools, type Choices, type ObjectKind, type RackChoice, type Thing
 // toolWord is the name of a tool; one that draws a thing is named by the thing.
 export const toolWord = (id: ToolId) => (id === "select" || id === "rack" || id === "measure" || id === "picture" ? `plan.tool.${id}` : `plan.obj.${id}`);
 
-const icons: Record<ToolId, typeof BoxIcon> = {
+export const icons: Record<ToolId, typeof BoxIcon> = {
   select: MousePointer2,
   rack: Columns3,
   wall: BrickWall,
@@ -34,8 +34,8 @@ const icons: Record<ToolId, typeof BoxIcon> = {
   picture: ImageIcon,
 };
 
-// high is the room the tools have: in a low window their lines stand closer, so that fewer of them
-// are out of sight.
+// high is the room the tools have: in a low window their lines stand closer, and in one lower yet
+// the tools are signs two by two, as the last of them were cut off with nothing to say so.
 export function Rail({ tool, onTool, strip, high = Infinity }: { tool: ToolId; onTool: (t: ToolId) => void; strip: boolean; high?: number }) {
   const { t } = useT();
   const list = useRef<HTMLDivElement>(null);
@@ -43,14 +43,15 @@ export function Rail({ tool, onTool, strip, high = Infinity }: { tool: ToolId; o
   useEffect(() => {
     if (strip) list.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [tool, strip]);
-  const line = Math.max(22, Math.min(30, Math.floor(high / tools.length)));
+  const line = Math.min(30, Math.floor(high / tools.length));
+  const pairs = !strip && line < 22;
   return (
     <div
       ref={list}
       role="group"
       aria-label={t("plan.tools")}
       className={strip ? // The edge fades, as more tools stand past it; the last one scrolls clear of the fade.
-        "-mx-2.5 flex basis-[calc(100%+20px)] gap-1 overflow-x-auto pr-9 pl-2.5 [mask-image:linear-gradient(90deg,#000_calc(100%-32px),transparent)] [scrollbar-width:none]" : "flex flex-col"}
+        "-mx-2.5 flex basis-[calc(100%+20px)] gap-1 overflow-x-auto pr-9 pl-2.5 [mask-image:linear-gradient(90deg,#000_calc(100%-32px),transparent)] [scrollbar-width:none]" : pairs ? "grid grid-cols-2 gap-x-1" : "flex flex-col"}
     >
       {tools.map(({ id, key }) => {
         const Icon = icons[id];
@@ -61,15 +62,17 @@ export function Rail({ tool, onTool, strip, high = Infinity }: { tool: ToolId; o
             type="button"
             aria-pressed={on}
             onClick={() => onTool(id)}
+            aria-label={pairs ? t(toolWord(id)) : undefined}
+            title={pairs ? t(toolWord(id)) : undefined}
             // The tool in hand is a block of ink, as the page one is on is in the menu.
-            style={{ height: strip ? 30 : line }}
+            style={{ height: strip ? 30 : pairs ? Math.min(30, Math.floor(high / Math.ceil(tools.length / 2))) : line }}
             className={`flex flex-none items-center gap-2.5 px-2.5 text-left whitespace-nowrap transition-colors duration-150 ${strip ? "" : "w-full"} ${
               on ? "bg-[var(--ink)] font-semibold text-[var(--desk)]" : "text-ink hover:bg-[var(--hover)]"
             }`}
           >
             <Icon size={15} className="flex-none" />
-            <span className="flex-1">{t(toolWord(id))}</span>
-            {!strip && key && <span className={`mono text-xs ${on ? "" : "text-ink-2"}`}>{key}</span>}
+            {pairs ? <span className="flex-1" /> : <span className="flex-1">{t(toolWord(id))}</span>}
+            {!strip && <span className={`mono text-xs ${on ? "" : "text-ink-2"}`}>{key || (id === "select" ? "Esc" : "")}</span>}
           </button>
         );
       })}

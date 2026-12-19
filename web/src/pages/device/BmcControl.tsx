@@ -22,7 +22,7 @@ const LAST = 5;
 
 // webPage is the address of the BMC's own page: on the port Redfish was given, if it was given one,
 // as they are one service. IPMI's port is not that of a page. A bare IPv6 address takes brackets.
-const webPage = (d: S["Device"]) => {
+export const webPage = (d: S["Device"]) => {
   let host = d.bmc_address!;
   if (host.split(":").length > 2 && !host.startsWith("[")) host = `[${host}]`;
   else if (d.bmc_protocol === "ipmi") host = host.replace(/:\d+$/, "");

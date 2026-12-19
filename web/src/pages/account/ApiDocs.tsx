@@ -11,6 +11,7 @@ import { Combo, SearchField } from "../../components/Fields";
 import { Sheet } from "../../components/Layer";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { useT } from "../../i18n";
+import { copyText } from "../../lib/copy";
 import { curl, fieldsOf, limits, operationsOf, search, typeText, type Doc, type FieldDoc, type Operation } from "../../lib/apidoc";
 
 const ADDRESS = "/api/v1/openapi.json";
@@ -190,8 +191,7 @@ function Command({ text }: { text: string }) {
   const { t } = useT();
   const [copied, setCopied] = useState(false);
   const copy = async () => {
-    // Without clipboard access (plain http) the words are there to be marked by hand.
-    await navigator.clipboard?.writeText(text).then(() => setCopied(true), () => {});
+    if (await copyText(text)) setCopied(true);
   };
   return (
     // On a phone the button stands under the line, which needs the whole width.

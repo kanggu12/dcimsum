@@ -29,7 +29,8 @@ export default async function (t) {
     const standing = await waitFor(async () => (await names.count()) === 3);
     await t.check("plan 3D: every rack of the drawing stands in the 3D view", drawn === 3 && standing, `drawing ${drawn}, 3D ${await names.count()}`);
     // Something is drawn under the names: the picture is not of one colour.
-    const colours = await scene.locator("canvas").evaluate((c) => {
+    // This browser has no graphics card, so it is the plain drawing that is looked at.
+    const colours = await scene.locator("canvas[data-plain]").evaluate((c) => {
       const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
       const seen = new Set();
       for (let i = 0; i < d.length; i += 4 * 97) seen.add(`${d[i]},${d[i + 1]},${d[i + 2]},${d[i + 3]}`);

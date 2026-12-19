@@ -1,22 +1,20 @@
 // The floor plan's front: the server rooms of each site, each drawn small from its racks, with
 // how full it is. With no room yet, the page is the form for the first one, beside a drawing of
 // the floor as it is typed.
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, Level, PageHead } from "../../components/Bits";
 import { HealthDot } from "../../components/Health";
 import { SkButton, SkText, SkeletonRooms, useArrive } from "../../components/Skeleton";
-import { Combo, Field } from "../../components/Fields";
 import { can } from "../../components/Header";
-import { useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
-import { footprint, gridLines } from "../../lib/floor";
 import { RoomForm, SiteForm, metres } from "./forms";
-import { conditionLight, rackState, rackTrouble } from "./paint";
+import { rackTrouble } from "./paint";
 import { useNavigateHere } from "../../components/Leave";
+import { FirstRoom, Floor } from "./FirstRoom";
 
 export function Rooms({ me }: { me: S["Me"] }) {
   const { t } = useT();
@@ -245,211 +243,6 @@ function RoomCard({ room, racks, objects, floor, told, onEdit }: { room: S["Room
           {t("action.edit")}
         </button>
       )}
-    </div>
-  );
-}
-
-// Floor draws a room small: the paper with its tiles, what stands on it (walls and columns solid,
-// units such as cooling and UPS as light boxes, doors and zones as outlines) and the racks as the
-// graphite cabinets they are everywhere else, a planned one dashed, one in trouble (itself or a
-// device in it, as on the plan) in its colour.
-// It is a picture, not a control.
-export function Floor({
-  room,
-  racks,
-  objects = [],
-  height,
-  tile = true,
-}: {
-  room: { width_mm: number; depth_mm: number; tile_mm: number };
-  racks: S["Rack"][];
-  objects?: S["RoomObject"][];
-  height: number | string;
-  tile?: boolean;
-}) {
-  const W = room.width_mm;
-  const D = room.depth_mm;
-  // A thin line on screen whatever the room's size: the viewBox is in millimetres.
-  const px = Math.max(W, D) / 300;
-  const tiles = tile && W / room.tile_mm < 120 && D / room.tile_mm < 120;
-  return (
-    <svg viewBox={`${-px} ${-px} ${W + 2 * px} ${D + 2 * px}`} className="mx-auto block w-full" style={{ height }} aria-hidden="true" preserveAspectRatio="xMidYMid meet">
-      <rect x={0} y={0} width={W} height={D} style={{ fill: "var(--panel)", stroke: "var(--line-2)", strokeWidth: px }} />
-      {tiles && (
-        <g style={{ stroke: "var(--line)", strokeWidth: px * 0.7 }}>
-          {gridLines(W, room.tile_mm).slice(1, -1).map((x) => (
-            <line key={`x${x}`} x1={x} y1={0} x2={x} y2={D} />
-          ))}
-          {gridLines(D, room.tile_mm).slice(1, -1).map((y) => (
-            <line key={`y${y}`} x1={0} y1={y} x2={W} y2={y} />
-          ))}
-        </g>
-      )}
-      {objects
-        .filter((o) => !["label", "arrow", "sensor"].includes(o.kind))
-        .map((o) => {
-          const b = footprint({ x: o.x_mm, y: o.y_mm, rotation: o.rotation ?? 0 }, { w: o.w_mm, d: o.d_mm });
-          const solid = o.kind === "wall" || o.kind === "column";
-          const outline = ["door", "zone", "tile", "tray"].includes(o.kind);
-          return (
-            <rect
-              key={`o${o.id}`}
-              x={b.x}
-              y={b.y}
-              width={b.w}
-              height={b.d}
-              style={{
-                fill: solid ? "var(--ink-3)" : outline ? "none" : "color-mix(in oklab, var(--ink-3) 18%, var(--panel))",
-                stroke: solid ? "none" : "var(--ink-3)",
-                strokeWidth: px,
-                strokeDasharray: o.kind === "zone" || o.kind === "tray" ? `${px * 3} ${px * 2}` : undefined,
-              }}
-            />
-          );
-        })}
-      {racks.map((r) => {
-        const b = footprint({ x: r.x_mm, y: r.y_mm, rotation: r.rotation ?? 0 }, { w: r.width_mm, d: r.depth_mm });
-        const planned = rackState(r.status, r.worst_status) === "planned";
-        const trouble = rackTrouble(r);
-        const light = trouble && conditionLight[trouble].mark;
-        return (
-          <rect
-            key={r.id}
-            x={b.x}
-            y={b.y}
-            width={b.w}
-            height={b.d}
-            style={{
-              // Outlined as on the plan: without it the graphite was lost on the dark floor, and
-              // the card was an empty black box.
-              fill: planned ? "none" : "#262626",
-              stroke: light ?? "var(--ink-3)",
-              strokeWidth: light ? px * 1.6 : px,
-              strokeDasharray: planned ? `${px * 3} ${px * 2}` : undefined,
-            }}
-          />
-        );
-      })}
-    </svg>
-  );
-}
-
-// FirstRoom is the page before there is any room: the site and room in one form, and the floor
-// drawn from the sizes as they are typed.
-function FirstRoom({ sites, onMade }: { sites: S["Site"][]; onMade: (room: number) => void }) {
-  const { t } = useT();
-  const toast = useToast();
-  const qc = useQueryClient();
-  const [siteId, setSiteId] = useState<number>(sites[0]?.id ?? 0);
-  const [siteName, setSiteName] = useState("");
-  const [name, setName] = useState("");
-  const [w, setW] = useState<number | null>(12);
-  const [d, setD] = useState<number | null>(9);
-  const [tile, setTile] = useState<number | null>(600);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<unknown>(null);
-  const newSite = siteId === 0;
-  const ok = (!newSite || !!siteName.trim()) && !!name.trim() && (w ?? 0) >= 1 && (d ?? 0) >= 1 && (tile ?? 0) >= 100;
-  const room = useMemo(
-    () => ({ width_mm: Math.max(1000, Math.round((w ?? 1) * 1000)), depth_mm: Math.max(1000, Math.round((d ?? 1) * 1000)), tile_mm: Math.max(100, tile ?? 600) }),
-    [w, d, tile],
-  );
-  const make = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      let site = siteId;
-      if (newSite) site = (await call(api.POST("/sites", { body: { name: siteName.trim() } }))).id;
-      const r = await call(
-        api.POST("/rooms", { body: { site_id: site, name: name.trim(), width_mm: Math.round(w! * 1000), depth_mm: Math.round(d! * 1000), tile_mm: tile! } }),
-      );
-      qc.invalidateQueries({ queryKey: ["sites"] });
-      qc.invalidateQueries({ queryKey: ["rooms"] });
-      toast(t("plan.room.created", { name: r.name }));
-      onMade(r.id);
-    } catch (e) {
-      // A site made before the room failed is kept: it is chosen in the form from now on.
-      qc.invalidateQueries({ queryKey: ["sites"] });
-      setErr(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const cols = Math.ceil(room.width_mm / room.tile_mm);
-  const rows = Math.ceil(room.depth_mm / room.tile_mm);
-  return (
-    <div className="panel grid overflow-hidden lg:grid-cols-[minmax(0,1.25fr)_minmax(340px,1fr)]">
-      {/* The preview is small on a phone, so the form starts on the first screen. */}
-      <div className="flex flex-col justify-center gap-3 border-b border-line bg-[var(--desk)] px-6 py-6 lg:border-r lg:border-b-0">
-        <div className="h-[150px] sm:h-[300px]">
-          <Floor room={room} racks={[]} height="100%" />
-        </div>
-        <p className="text-center text-ink-3">{t("plan.first.tiles", { cols, rows, tile: room.tile_mm })}</p>
-      </div>
-      <form
-        className="flex flex-col gap-4 px-6 py-6"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (ok && !busy) make();
-        }}
-      >
-        <div>
-          <h2>{t("plan.first.title")}</h2>
-          <p className="mt-1 text-ink-2">{t("plan.first.body")}</p>
-        </div>
-        {err != null && <ErrorNote error={err} />}
-        {sites.length > 0 && (
-          <Field label={t("plan.room.site")}>
-            {(id) => (
-              <Combo
-                id={id}
-                value={siteId}
-                onChange={setSiteId}
-                options={[...sites.map((s) => ({ value: s.id, label: s.name })), { value: 0, label: t("plan.first.new_site") }]}
-              />
-            )}
-          </Field>
-        )}
-        {newSite && (
-          <Field label={t("plan.site.name")}>
-            {(id) => <input id={id} className="field" autoFocus value={siteName} placeholder={t("plan.site.name.example")} onChange={(e) => setSiteName(e.target.value)} />}
-          </Field>
-        )}
-        <Field label={t("plan.room.name")}>
-          {(id) => <input id={id} className="field" autoFocus={!newSite} value={name} placeholder={t("plan.room.name.example")} onChange={(e) => setName(e.target.value)} />}
-        </Field>
-        <div className="grid grid-cols-3 gap-3">
-          <Field label={t("plan.room.width")}>
-            {(id) => (
-              <div className="with-unit">
-                <input id={id} className="field" type="number" min={1} step={0.1} value={w ?? ""} onChange={(e) => setW(e.target.value === "" ? null : Number(e.target.value))} />
-                <span className="unit">m</span>
-              </div>
-            )}
-          </Field>
-          <Field label={t("plan.room.depth")}>
-            {(id) => (
-              <div className="with-unit">
-                <input id={id} className="field" type="number" min={1} step={0.1} value={d ?? ""} onChange={(e) => setD(e.target.value === "" ? null : Number(e.target.value))} />
-                <span className="unit">m</span>
-              </div>
-            )}
-          </Field>
-          <Field label={t("plan.room.tile")}>
-            {(id) => (
-              <div className="with-unit">
-                <input id={id} className="field" type="number" min={100} step={10} value={tile ?? ""} onChange={(e) => setTile(e.target.value === "" ? null : Number(e.target.value))} />
-                <span className="unit">mm</span>
-              </div>
-            )}
-          </Field>
-        </div>
-        <div className="mt-2">
-          <button className="btn btn-primary" disabled={!ok || busy}>
-            {busy ? t("action.saving") : t("plan.first.make")}
-          </button>
-        </div>
-      </form>
     </div>
   );
 }

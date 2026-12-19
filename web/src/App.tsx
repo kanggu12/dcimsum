@@ -170,14 +170,20 @@ function Shell({ me }: { me: S["Me"] }) {
     return () => window.clearTimeout(id);
   }, []);
 
-  // "/" opens the device search from anywhere but a field, and "?" the list of shortcuts. The plan
+  // "/" opens the search from anywhere but a field, Ctrl+K from a field too, as no field has a use
+  // for it, and "?" the list of shortcuts. The plan
   // answers "?" itself, with the keys of the tool in hand; over an open sheet or dialog it waits.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (el.closest("input, textarea, [contenteditable]")) return;
       const k = keyOf(e);
-      if ((k === "/" && !e.metaKey && !e.ctrlKey && !e.altKey) || (k === "k" && (e.metaKey || e.ctrlKey))) {
+      if (k === "k" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        setSearch(true);
+        return;
+      }
+      if (el.closest("input, textarea, [contenteditable]")) return;
+      if (k === "/" && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         setSearch(true);
       }
@@ -230,7 +236,7 @@ function Shell({ me }: { me: S["Me"] }) {
         </div>
       </main>
       {keys && <Shortcuts me={me} onClose={() => setKeys(false)} />}
-      {search && <SearchPalette onClose={() => setSearch(false)} onPick={(path) => (setSearch(false), nav(path))} />}
+      {search && <SearchPalette me={me} onClose={() => setSearch(false)} onPick={(path) => (setSearch(false), nav(path))} />}
     </JobWatch>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { S } from "../api/client";
-import { add, again, asAdded, blank, carry, change, countOf, drawn, drop, keptOf, rebase, redo, remove, request, settle, started, step, through, undo, type Added, type Draft, type Item } from "./draft";
+import { add, again, asAdded, blank, bySide, carry, change, changeOf, countOf, drawn, drop, keptOf, rebase, redo, remove, request, settle, started, step, through, undo, type Added, type Draft, type Item } from "./draft";
 
 const rack = (id: number, name: string, x: number, more: object = {}) =>
   ({ id, version: 1, room_id: 1, room_name: "Hall", name, row_label: "A", x_mm: x, y_mm: 0, rotation: 0, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active", used_u: 3, devices: 2, tags: [], power_budget_w: null, ...more }) as unknown as S["Rack"];
@@ -77,6 +77,19 @@ describe("a plan being drawn", () => {
     expect(countOf(rebase(d, "rack:1", { rack: rack(1, "A01", 1200, { version: 5 }) }))).toBe(0);
     const gone = remove(blank, [map(blank).get("rack:1")!]);
     expect(rebase(gone, "rack:1", { rack: rack(1, "A01", 0, { version: 5 }) }).gone["rack:1"]!.version).toBe(5);
+  });
+
+  it("has nothing left to save of a rack that its form saved", () => {
+    const before = keptOf([racks[0]!], []);
+    const saved = rack(1, "A01", 0, { version: 2, height_u: 47 });
+    const on = (d: Draft) => carry(d, ["rack:1"], before, keptOf([saved], []), new Map(), (k) => k);
+    const h = bySide(started, "rack:1", { rack: saved }, racks[0]!, on);
+    expect(countOf(h.now)).toBe(0);
+    // A step back draws it as it was before the form.
+    expect(undo(h).now.edits["rack:1"]!.now).toMatchObject({ height: 42 });
+    // What was drawn of something else stays, and is all there is to save.
+    const moved = step(started, change(blank, map(blank), { "rack:2": { x: 1800 } }));
+    expect(Object.keys(bySide(moved, "rack:1", { rack: saved }, racks[0]!, on).now.edits)).toEqual(["rack:2"]);
   });
 
   it("drops changes of what someone else deleted", () => {
@@ -164,5 +177,17 @@ describe("a plan being drawn", () => {
     h = through(h, (d) => drop(d, ["rack:1"]));
     expect(h.past).toEqual([blank]);
     expect(Object.keys(h.now.edits)).toEqual(["rack:2"]);
+  });
+});
+
+describe("what a change is", () => {
+  const of = (to: object, key = "rack:1") => changeOf(change(blank, map(blank), { [key]: to }).edits[key]!);
+  it("is said by what was done", () => {
+    expect(of({ x: 1200 })).toEqual(["moved"]);
+    expect(of({ rotation: 90, name: "A09" })).toEqual(["named", "turned"]);
+    expect(of({ status: "planned" })).toEqual(["other"]);
+  });
+  it("does not call a thing made larger by its left edge moved", () => {
+    expect(of({ x: 2400, w: 1200 }, "room_object:1")).toEqual(["sized"]);
   });
 });

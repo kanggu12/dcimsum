@@ -1,18 +1,28 @@
-// The front page: what needs a look first, then the counts that describe the installation, then
-// the rooms. Everything is a link to the list it counts.
+// The front page: how everything is doing in four figures, then the wall of every rack, on which
+// what is wrong is seen where it stands; what needs a look, with the faults themselves; power and
+// air over the day; and what the installation is made of. Everything leads to the list it counts.
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
-import type { ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../api/client";
-import { ErrorNote, Level, PageHead, StatusDot } from "../components/Bits";
+import { Empty, ErrorNote, PageHead } from "../components/Bits";
+import { Combo, Segmented } from "../components/Fields";
 import { can } from "../components/Header";
-import { HealthDot } from "../components/Health";
-import { TrendPanel } from "../components/PlaceTrend";
+import { FaultText, HealthDot } from "../components/Health";
+import { useNavigateHere } from "../components/Leave";
+import { Blocks, Day, Figure, Parts, Warm } from "../components/Mini";
+import { PlaceTrend, RackHeat, usePlaceGraph, useRackHeat } from "../components/PlaceTrend";
 import { Sk, SkText, useArrive } from "../components/Skeleton";
-import { formatNumber, useT } from "../i18n";
-import { codes, faultName } from "../lib/health";
+import { useWall, Wall, WallKey } from "../components/Wall";
+import { ago, formatNumber, useT } from "../i18n";
+import { kwText } from "../lib/facts";
+import { codes, faultLine, faultName, tabOf } from "../lib/health";
+import { useHeat } from "../lib/heat";
+import { recall, keep } from "../lib/keep";
 import { inOrder } from "../lib/text";
+import { measures, type Measure } from "../lib/wall";
+import { FirstRoom, Floor } from "./plan/FirstRoom";
 import { rackTrouble } from "./plan/paint";
 
 const statuses = ["planned", "staged", "active", "decommissioning", "failed", "offline"] as const;
@@ -20,30 +30,37 @@ const kinds = ["server", "switch", "storage", "pdu", "patch_panel", "other"] as 
 // Each kind of device takes a step of the ice blue, the commonest the strongest; what is not one of
 // the named kinds is grey. Steps of one colour, so a kind is never read as a status.
 const kindPaint: Record<(typeof kinds)[number], string> = {
-  server: "bg-[var(--data-1)]",
-  switch: "bg-[var(--data-2)]",
-  storage: "bg-[var(--data-3)]",
-  pdu: "bg-[var(--data-4)]",
-  patch_panel: "bg-[var(--data-5)]",
-  other: "bg-[var(--off-dot)]",
+  server: "var(--data-1)",
+  switch: "var(--data-2)",
+  storage: "var(--data-3)",
+  pdu: "var(--data-4)",
+  patch_panel: "var(--data-5)",
+  other: "var(--off-dot)",
 };
-// The fill of each status in the bar: the same colour as its light.
-const fill: Record<string, string> = {
-  planned: "bg-[repeating-linear-gradient(135deg,var(--ink-3)_0_1.5px,transparent_1.5px_4px)]",
-  staged: "bg-[var(--teal-dot)]",
-  active: "bg-[var(--ok-dot)]",
-  decommissioning: "bg-[var(--warn-dot)]",
-  failed: "bg-[var(--bad-dot)]",
-  offline: "bg-[var(--off-dot)]",
+// The colour of each status in the strip: that of its light, but in service is the quiet blue the
+// wall has for nothing wrong, as it is nearly all of the strip.
+const statusPaint: Record<string, string> = {
+  planned: "var(--ink-3)",
+  staged: "var(--teal-dot)",
+  active: "var(--fine)",
+  decommissioning: "var(--warn-dot)",
+  failed: "var(--bad-dot)",
+  offline: "var(--off-dot)",
 };
+// With more racks than this the wall shows one room at a time: all of a large site on one page is
+// a texture and not a picture.
+const WALL = 120;
+// With no more racks than this the wall takes half the width.
+const FEW = 10;
 
 export function Overview({ me }: { me: S["Me"] }) {
   const { t, locale } = useT();
   const number = (n: number) => formatNumber(locale, n);
   const o = useQuery({ queryKey: ["overview"], queryFn: () => call(api.GET("/overview")) });
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
-  // Every rack, for the fullest ones and each room's fill: one list, already kept for the plan.
-  const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) });
+  // Every rack with what its devices come to, for the fullest, the heaviest and the warmest: the
+  // list of the racks page.
+  const racks = useQuery({ queryKey: ["racks", { stats: true }], queryFn: () => call(api.GET("/racks", { params: { query: { stats: true } } })) });
   // What is left of the example data, which only an admin can see (and remove).
   const admin = can(me, "admin");
   const example = useQuery({ queryKey: ["example"], queryFn: () => call(api.GET("/example")), enabled: admin, retry: false });
@@ -68,29 +85,7 @@ export function Overview({ me }: { me: S["Me"] }) {
     return (
       <div className={arrive}>
         <PageHead title={t("overview.title")} />
-        {/* 20 px in, as every pane: the words on the left, the first room still to draw on the right. */}
-        <div className="panel grid items-center gap-8 p-5 md:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
-          <div className="flex flex-col items-start gap-3">
-            <h2>{t("overview.empty.title")}</h2>
-            <p className="max-w-[60ch] text-ink-2">{t("overview.empty.body")}</p>
-            {can(me, "operator") && (
-              <div className="mt-2 flex flex-wrap gap-2">
-                <Link to="/plan" className="btn btn-primary">
-                  {t("overview.empty.plan")}
-                </Link>
-                {can(me, "admin") && (
-                  <Link to="/devices/find" className="btn">
-                    {t("overview.empty.find")}
-                  </Link>
-                )}
-                <Link to="/import" className="btn">
-                  {t("overview.empty.import")}
-                </Link>
-              </div>
-            )}
-          </div>
-          <EmptyRoom />
-        </div>
+        <Begin me={me} rooms={rooms.data?.items ?? []} />
       </div>
     );
   }
@@ -101,6 +96,7 @@ export function Overview({ me }: { me: S["Me"] }) {
       // a fault too, so it has no tile of its own.
       [d.health.critical ?? 0, "overview.critical", "/devices?health=critical&sort=name"],
       [d.health.warning ?? 0, "overview.warning", "/devices?health=warning&sort=name"],
+      [d.over_budget, "overview.over_budget", "/racks?show=over&sort=-power"],
       [d.drift, "overview.drift", "/drift"],
       [d.keys_changed, "overview.keys", "/access/keys"],
       // Collection sends these devices nothing until an admin confirms how they are reached.
@@ -114,28 +110,16 @@ export function Overview({ me }: { me: S["Me"] }) {
   // before any device was collected there is nothing to agree, and the line says so in grey.
   // A collection that was tried and failed is said by its own tile: "nothing collected yet" beside
   // it was not so.
-  const kindsOfFault = codes.filter((c) => (d.issues[c] ?? 0) > 0);
+  const kindsOfFault = codes.filter((c) => (d.issues[c] ?? 0) > 0).sort((a, b) => (d.issues[b] ?? 0) - (d.issues[a] ?? 0));
   const nothingSeen = d.collected === 0 && d.failing === 0;
   const calm = !nothingSeen && attention.every(([, key]) => key === "overview.collect_off");
 
   const rackList = racks.data?.items ?? [];
-  const fullest = rackList
-    .filter((r) => r.height_u > 0 && r.used_u > 0)
-    .sort((a, b) => b.used_u / b.height_u - a.used_u / a.height_u || inOrder(a.name, b.name))
-    .slice(0, 5);
-  const roomUnits = new Map<number, { used: number; total: number }>();
-  for (const r of rackList) {
-    const u = roomUnits.get(r.room_id) ?? { used: 0, total: 0 };
-    roomUnits.set(r.room_id, { used: u.used + r.used_u, total: u.total + r.height_u });
-  }
-  // The rooms, with their racks drawn, come first. A site of many rooms has a page of them, so
-  // there the counts come first and the rooms after, a line each.
-  const manyRooms = (rooms.data?.items.length ?? 0) > 1;
-  const many = (rooms.data?.items.length ?? 0) > 6;
+  const roomList = rooms.data?.items ?? [];
   const roomsError = rooms.data && racks.data ? null : (rooms.error ?? racks.error);
-  const hall = (
-    <Hall rooms={rooms.data?.items} racks={rackList} racksReady={racks.isSuccess} error={roomsError} retry={() => (rooms.refetch(), racks.refetch())} roomUnits={roomUnits} short={many} />
-  );
+  // A few racks take half the width, and what needs a look stands beside them: across the whole
+  // page they left half of it empty.
+  const small = !roomsError && rackList.length <= FEW;
   // The example data is removed from the import page; the head says it is there and leads to it.
   const hasExample = Object.keys(example.data?.counts ?? {}).length > 0;
 
@@ -158,20 +142,20 @@ export function Overview({ me }: { me: S["Me"] }) {
           )
         }
       />
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <section className="panel md:col-span-2 xl:col-span-3">
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Vitals o={d} racks={rackList} />
+        {roomsError ? (
+          <section className="panel p-5 lg:col-span-2">
+            <ErrorNote error={roomsError} retry={() => (rooms.refetch(), racks.refetch())} />
+          </section>
+        ) : (
+          <Halls rooms={roomList} racks={rackList} small={small} />
+        )}
+
+        <section className="panel flex min-w-0 flex-col">
           {/* The pane's head: its name, and on the same row what to do about it. */}
           <div className="pane-head">
             <h2>{t("overview.attention")}</h2>
-            {/* The rest of them, which need nothing. */}
-            {!nothingSeen &&
-              (["ok", "unknown"] as const).map((h) => (
-                <Link key={h} to={`/devices?health=${h}`} className="flex items-center gap-2 text-ink-2 hover:text-ink first-of-type:ml-auto">
-                  <HealthDot state={h} />
-                  {t(`health.${h}`)}
-                  <span className="font-medium text-ink">{number(d.health[h] ?? 0)}</span>
-                </Link>
-              ))}
             {nothingSeen && admin && (
               <Link to="/access" className="btn btn-sm ml-auto">
                 {t("detail.state.access")}
@@ -179,7 +163,7 @@ export function Overview({ me }: { me: S["Me"] }) {
             )}
           </div>
           {calm && (
-            <p className={`flex items-center gap-2.5 px-5 text-ink-2 ${attention.length ? "pb-4" : "pb-5"}`}>
+            <p className="flex items-center gap-2.5 px-5 pb-4 text-ink-2">
               <span className="dot dot-ok" />
               {t("overview.calm")}
             </p>
@@ -187,189 +171,452 @@ export function Overview({ me }: { me: S["Me"] }) {
           {/* Before the first collection: grey; the way to give dcimsum its credentials is in
               the head, for an admin, who alone can. */}
           {nothingSeen && (
-            <p className={`flex items-center gap-2.5 px-5 text-ink-2 ${attention.length ? "pb-4" : "pb-5"}`}>
+            <p className="flex items-center gap-2.5 px-5 pb-4 text-ink-2">
               <span className="dot" />
               {t("overview.nothing_seen")}
             </p>
           )}
           {attention.length > 0 && (
-            // One tile each: the count, big, and what it counts under it. Hairlines between the
-            // tiles, none at the pane's edges; the tile's wash, when lit, meets them.
-            <ul className={`grid overflow-hidden border-t border-line-soft ${tiles(attention.length)}`}>
-              {attention.map(([n, key, to], i) => (
-                <li key={key} className={`-mt-px -ml-px border-t border-l border-line-soft ${attention.length % 2 === 1 && attention.length > 3 && i === attention.length - 1 ? "sm:max-xl:col-span-2" : ""} ${attention.length === 7 && i === 6 ? "xl:col-span-2" : ""}`}>
-                  {/* The focus ring is drawn inside the tile: the list clips what is outside it. */}
-                  <Link to={to} className="group flex h-full flex-col gap-1 px-5 pt-3.5 pb-4 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
+            // A line each: the count, big, and what it counts beside it.
+            <ul className={`border-t border-line-soft ${kindsOfFault.length ? "" : nothingSeen && admin ? "pb-1" : "pb-2"}`}>
+              {attention.map(([n, key, to]) => (
+                <li key={key} className="border-b border-line-soft last:border-b-0">
+                  {/* The focus ring is drawn inside the line: the pane clips what is outside it. */}
+                  <Link to={to} className="group grid min-h-9 grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-x-3 px-5 py-1 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
                     <span className="flex items-center gap-2.5">
-                      <span className="readout text-[26px] leading-8">{number(n)}</span>
                       {key === "overview.critical" || key === "overview.warning" ? <HealthDot state={key.slice(9)} /> : <span className={`dot ${tone(key)}`} />}
-                      <ChevronRight size={15} className="ml-auto text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
+                      <Figure value={n} className="text-[17px] leading-6" />
                     </span>
                     <span className={key === "overview.collect_off" ? "text-ink-3" : "text-ink-2"}>{t(`${key}.tile`)}</span>
+                    <ChevronRight size={15} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
                   </Link>
                 </li>
               ))}
             </ul>
           )}
-          {/* What is wrong, by kind: each leads to the devices that have it. */}
+          {/* What is wrong, by kind, the most first: a slat for each fault, so that the kinds are
+              told by length as well. Each leads to the devices that have it. */}
           {kindsOfFault.length > 0 && (
-            <ul className="flex flex-wrap gap-x-6 gap-y-1.5 border-t border-line-soft px-5 pt-3 pb-3.5">
+            <ul className="grid gap-x-8 border-t border-line-soft px-5 pt-2 pb-2 sm:grid-cols-2">
               {kindsOfFault.map((c) => (
                 <li key={c}>
-                  <Link to={`/issues?code=${c}&acked=no`} className="flex items-baseline gap-2 text-ink-2 hover:text-ink">
-                    {faultName(t, c)}
-                    <span className="font-medium text-ink">{number(d.issues[c] ?? 0)}</span>
+                  <Link to={`/issues?code=${c}&acked=no`} className="grid h-7 grid-cols-[minmax(0,1fr)_fit-content(88px)_auto] items-center gap-x-3 text-ink-2 hover:text-ink">
+                    <span className="truncate">{faultName(t, c)}</span>
+                    <span data-drawing aria-hidden="true" className="flex h-2.5 justify-end gap-[2px] overflow-hidden">
+                      {Array.from({ length: Math.min(18, d.issues[c] ?? 0) }, (_, i) => (
+                        <span key={i} className="h-full w-[3px] flex-none bg-[var(--ink-2)]" />
+                      ))}
+                    </span>
+                    <span className="min-w-4 text-right font-medium text-ink tabular-nums">{number(d.issues[c] ?? 0)}</span>
                   </Link>
                 </li>
               ))}
             </ul>
           )}
         </section>
+        <OpenIssues wide={small} failed={d.by_status.failed ?? 0} />
 
-        {!many && hall}
-        <TrendPanel place={{}} className="md:col-span-2 xl:col-span-3" />
+        <DayOfPower many={roomList.length > 1} racks={rackList} />
 
-        {/* Two tiles, each a whole: the devices by status, power and kind, and the rack space
-            with the racks nearest full. They share two rows (Tile): the head, and the parts
-            under it, so the first line across each stands at one height. */}
-        <div className="grid gap-4 md:col-span-2 md:grid-cols-2 xl:col-span-3">
-          <Tile
-            title={t("overview.devices")}
-            to="/devices"
-            figure={number(d.devices)}
-            head={
-              <>
-            <Segments
-              total={d.devices}
-              parts={statuses.map((s) => ({ key: s, value: d.by_status[s] ?? 0, label: t(`status.${s}`), className: fill[s]! }))}
-            />
-            {/* One column on a phone: two did not hold a long status and its count. Three on a
-                wide screen, where the tile is half the page. */}
+        {/* Side by side they share their rows; one under the other each is as high as it is. */}
+        <div className="grid min-w-0 gap-4 max-lg:order-1 lg:col-span-2 lg:grid-cols-2 lg:gap-y-0">
+          <Tile title={t("overview.devices")} to="/devices" figure={number(d.devices)} whole={
+            <>
+            <Parts parts={statuses.map((s) => ({ key: s, value: d.by_status[s] ?? 0, label: t(`status.${s}`), colour: statusPaint[s]!, hollow: s === "planned" }))} height={30} />
             <ul className={`mt-3 ${legend}`}>
               {statuses.map((s) => (
                 <li key={s}>
                   <Link to={`/devices?status=${s}`} className="flex items-center gap-2 hover:text-ink">
-                    <StatusDot status={s} />
+                    <Slat colour={statusPaint[s]!} hollow={s === "planned"} />
                     <span className="flex-1 text-ink-2">{t(`status.${s}`)}</span>
-                    <span className="font-medium text-ink">{number(d.by_status[s] ?? 0)}</span>
+                    <span className="font-medium text-ink tabular-nums">{number(d.by_status[s] ?? 0)}</span>
                   </Link>
                 </li>
               ))}
             </ul>
-              </>
-            }
-          >
+            </>
+          }>
+            <Part title={t("overview.by_kind")}>
+              <Parts parts={kinds.map((k) => ({ key: k, value: d.by_kind[k] ?? 0, label: t(`kind.${k}`), colour: kindPaint[k] }))} />
+              <ul className={`mt-3 ${legend}`}>
+                {kinds
+                  .filter((k) => (d.by_kind[k] ?? 0) > 0)
+                  .map((k) => (
+                    <li key={k}>
+                      <Link to={`/devices?kind=${k}`} className="flex items-center gap-2 text-ink-2 hover:text-ink">
+                        <Slat colour={kindPaint[k]} />
+                        <span className="flex-1">{t(`kind.${k}`)}</span>
+                        <span className="font-medium text-ink tabular-nums">{number(d.by_kind[k] ?? 0)}</span>
+                      </Link>
+                    </li>
+                  ))}
+              </ul>
+            </Part>
             <Part title={t("overview.power")} to="/devices?power=off">
-              <Segments
-                total={d.devices}
+              <Parts
                 parts={[
-                  { key: "on", value: d.power.on ?? 0, label: t("power.on"), className: "bg-[var(--ok-dot)]" },
-                  { key: "off", value: d.power.off ?? 0, label: t("power.off"), className: "bg-[var(--ink-3)]" },
-                  { key: "unknown", value: d.power.unknown ?? 0, label: t("power.unknown"), className: "bg-[var(--line-2)]" },
+                  { key: "on", value: d.power.on ?? 0, label: t("power.on"), colour: "var(--fine)" },
+                  { key: "off", value: d.power.off ?? 0, label: t("power.off"), colour: "var(--ink-2)" },
+                  { key: "unknown", value: d.power.unknown ?? 0, label: t("power.unknown"), colour: "var(--off-dot)", hollow: true },
                 ]}
               />
               {/* One column on a phone, as the status legend: three did not hold "Unknown"
                   and its count. */}
-              <ul className="mt-3 grid gap-x-4 gap-y-1.5 sm:grid-cols-3">
+              <ul className="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-3">
                 {(["on", "off", "unknown"] as const).map((p) => (
                   <li key={p}>
                     <Link to={`/devices?power=${p}`} className="flex items-center gap-2 text-ink-2 hover:text-ink">
+                      <Slat colour={p === "on" ? "var(--fine)" : p === "off" ? "var(--ink-2)" : "var(--off-dot)"} hollow={p === "unknown"} />
                       <span className="flex-1">{t(`power.${p}`)}</span>
-                      <span className="font-medium text-ink">{number(d.power[p] ?? 0)}</span>
+                      <span className="font-medium text-ink tabular-nums">{number(d.power[p] ?? 0)}</span>
                     </Link>
                   </li>
                 ))}
               </ul>
             </Part>
-            {d.devices > 0 && (
-              <Part title={t("overview.by_kind")}>
-                <Segments total={d.devices} parts={kinds.map((k) => ({ key: k, value: d.by_kind[k] ?? 0, label: t(`kind.${k}`), className: kindPaint[k] }))} />
-                <ul className={`mt-3 ${legend}`}>
-                  {kinds
-                    .filter((k) => (d.by_kind[k] ?? 0) > 0)
-                    .map((k) => (
-                      <li key={k}>
-                        <Link to={`/devices?kind=${k}`} className="flex items-center gap-2 text-ink-2 hover:text-ink">
-                          {/* A square, so the kind's swatch is not taken for a status light. */}
-                          <span className={`h-2 w-2 flex-none ${kindPaint[k]}`} aria-hidden="true" />
-                          <span className="flex-1">{t(`kind.${k}`)}</span>
-                          <span className="font-medium text-ink">{number(d.by_kind[k] ?? 0)}</span>
-                        </Link>
-                      </li>
-                    ))}
-                </ul>
-              </Part>
-            )}
           </Tile>
-
-          <Tile
-            title={t("overview.space")}
-            to="/plan"
-            figure={d.units_total ? `${Math.round((100 * d.units_used) / d.units_total)}%` : "-"}
-            head={
-              /* With no rack there is no space to measure: a sentence, not "0%" over an empty
-                 bar and "0 of 0 units". With racks, names and counts in the same grid as the
-                 devices' statuses beside it, so the two read as one table. */
-              d.units_total > 0 ? (
-                <>
-                  <Segments
-                    total={d.units_total}
-                    parts={[{ key: "used", value: d.units_used, label: t("overview.units", { used: d.units_used, total: d.units_total }), className: "bg-[var(--data)]" }]}
-                  />
-                  <ul className={`mt-3 ${legend}`}>
-                    <li className="flex items-center">
-                      <span className="flex-1 text-ink-2">{t("overview.space.used")}</span>
-                      <span className="font-medium">{t("overview.space.u", { n: d.units_used })}</span>
-                    </li>
-                    <li className="flex items-center">
-                      <span className="flex-1 text-ink-2">{t("overview.space.free")}</span>
-                      <span className="font-medium">{t("overview.space.u", { n: d.units_total - d.units_used })}</span>
-                    </li>
-                    <li className="flex items-center">
-                      <span className="flex-1 text-ink-2">{t("overview.space.racks")}</span>
-                      <span className="font-medium">{number(d.racks)}</span>
-                    </li>
-                    {d.unplaced > 0 && (
-                      <li>
-                        <Link to="/devices?unplaced=1" className="flex items-center hover:text-ink">
-                          <span className="flex-1 text-ink-2 underline decoration-line-2 underline-offset-2">{t("overview.space.unplaced")}</span>
-                          <span className="font-medium">{number(d.unplaced)}</span>
-                        </Link>
-                      </li>
-                    )}
-                  </ul>
-                </>
-              ) : (
-                <p className="text-ink-2">{t("overview.no_racks")}</p>
-              )
-            }
-          >
-            {/* Where the room is running out: the five racks with the most of their units
-                taken, each a link to its rack. Five rows bring the tile level with the
-                devices tile beside it. */}
-            {fullest.length > 0 && (
-              <Part title={t("overview.fullest")}>
-                <ul className="grid grid-cols-[auto_minmax(48px,1fr)_auto] items-center gap-x-3 gap-y-1.5">
-                  {fullest.map((r) => (
-                    <li key={r.id} className="contents">
-                      <Link to={`/racks/${r.id}`} className="col-span-3 grid grid-cols-subgrid items-center text-ink-2 hover:text-ink">
-                        <span className="flex items-baseline gap-1.5">
-                          {manyRooms && <span className="max-w-[140px] truncate text-ink-3">{r.room_name}</span>}
-                          <span className="mono text-ink">{r.name}</span>
-                        </span>
-                        <Fill used={r.used_u} total={r.height_u} />
-                        <span className="text-right">{t("rack.units", { used: r.used_u, total: r.height_u })}</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </Part>
-            )}
-          </Tile>
+          <RackTile racks={rackList} many={roomList.length > 1} unplaced={d.unplaced} />
         </div>
-        {many && hall}
       </div>
     </div>
+  );
+}
+
+// Vitals is how everything is doing in four figures, each with its picture: how many devices and
+// what state they are in, what they draw with the day behind it, the warmest air with the limits
+// on its scale, and the units that are taken.
+function Vitals({ o, racks }: { o: S["Overview"]; racks: Rack[] }) {
+  const { t, locale } = useT();
+  const limits = useHeat();
+  const day = usePlaceGraph({}, 24).data;
+  const at = racks.reduce<Rack | null>((a, r) => (r.stats?.inlet_max_c != null && (a === null || r.stats.inlet_max_c > a.stats!.inlet_max_c!) ? r : a), null);
+  const hottest = at?.stats?.inlet_max_c;
+  const top = day ? Math.max(0, ...day.watts.map((w) => w ?? 0)) : 0;
+  const share = o.units_total ? (100 * o.units_used) / o.units_total : 0;
+  const ill = (o.health.critical ?? 0) + (o.health.warning ?? 0);
+  return (
+    <section className="panel overflow-hidden lg:col-span-2">
+      <ul className="-mr-px -mb-px grid grid-cols-2 xl:grid-cols-4">
+        <Vital to="/devices" label={t("overview.devices")} more={ill > 0 ? t("overview.ill", { n: ill }) : undefined} figure={<Figure value={o.devices} className={HERO} />}>
+          <Parts
+            height={28}
+            parts={[
+              { key: "critical", value: o.health.critical ?? 0, label: t("health.critical"), colour: "var(--bad-dot)" },
+              { key: "warning", value: o.health.warning ?? 0, label: t("health.warning"), colour: "var(--warn-dot)" },
+              { key: "ok", value: o.health.ok ?? 0, label: t("health.ok"), colour: "var(--fine)" },
+              { key: "unknown", value: o.health.unknown ?? 0, label: t("health.unknown"), colour: "var(--ink-3)", hollow: true },
+            ]}
+          />
+        </Vital>
+        <Vital to="/racks?sort=-power" label={t("place.power")} more={top > 0 ? t("place.top", { kw: kwText(locale, top) }) : undefined} figure={o.power_read > 0 ? <Figure value={o.watts / 1000} unit="kW" digits={1} className={HERO} /> : <None />}>
+          {o.power_read === 0 && !top && <span className="text-ink-3">{t("overview.unread")}</span>}
+          {day && (o.power_read > 0 || top > 0) && <Day values={day.watts} form="columns" hue="watt" height={28} />}
+        </Vital>
+        <Vital to="/racks?sort=-inlet" label={t("place.inlet")} more={at ? at.name : undefined} figure={hottest != null ? <Figure value={hottest} unit="°C" digits={1} className={HERO} /> : <None />}>
+          {hottest == null && <span className="text-ink-3">{t("overview.unread")}</span>}
+          {hottest != null && (
+            <div className="-mt-3 -mb-4">
+              <Warm value={hottest} warmth={{ low: 15, warm: limits.warm, hot: limits.hot }} text={(v) => `${v}°`} />
+            </div>
+          )}
+        </Vital>
+        <Vital to="/racks?sort=-units" label={t("overview.space")} more={o.units_total ? t("overview.units", { used: o.units_used, total: o.units_total }) : undefined} figure={o.units_total ? <Figure value={Math.round(share)} unit="%" className={HERO} /> : <None />}>
+          {o.units_total > 0 && <Blocks share={share} limit={90} rows={3} />}
+        </Vital>
+      </ul>
+    </section>
+  );
+}
+
+// The figures of the top of the page: the largest there are, a little smaller on a phone.
+const HERO = "text-[28px] sm:text-[38px] sm:leading-[46px]";
+
+const None = () => <span className={`readout text-ink-3 ${HERO}`}>-</span>;
+
+function Vital({ to, label, more, figure, children }: { to: string; label: string; more?: string; figure: ReactNode; children: ReactNode }) {
+  return (
+    <li className="border-r border-b border-line-soft">
+      <Link to={to} className="flex h-full min-h-[148px] flex-col px-5 pt-4 pb-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] max-sm:px-4">
+        <span className="flex flex-wrap items-baseline gap-x-3 text-ink-2">
+          {label}
+          {more && <span className="ml-auto truncate text-ink-3 max-sm:hidden">{more}</span>}
+        </span>
+        <span className="mt-1 block">{figure}</span>
+        <span className="mt-auto block pt-3">{children}</span>
+      </Link>
+    </li>
+  );
+}
+
+// Halls is the wall of racks with the ways to look at it. What was looked at last is kept.
+function Halls({ rooms, racks, small }: { rooms: S["Room"][]; racks: Rack[]; small: boolean }) {
+  const { t } = useT();
+  const [by, setByState] = useState<Measure>(() => measures.find((m) => m === recall("wall")) ?? "health");
+  const setBy = (m: Measure) => {
+    setByState(m);
+    keep("wall", m);
+  };
+  const withRacks = rooms.filter((r) => racks.some((k) => k.room_id === r.id));
+  const one = racks.length > WALL && withRacks.length > 1;
+  // One room at a time on a large site: the one with the worst in it first.
+  const worst = useMemo(() => {
+    const bad = (id: number) => racks.filter((r) => r.room_id === id).reduce((a, r) => a + (rackTrouble(r) === "critical" ? 100 : rackTrouble(r) ? 1 : 0), 0);
+    return [...withRacks].sort((a, b) => bad(b.id) - bad(a.id))[0]?.id ?? 0;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [racks, rooms]);
+  const [picked, setPicked] = useState(0);
+  const room = one ? (withRacks.some((r) => r.id === picked) ? picked : worst) : 0;
+  const wall = useWall(room || undefined, racks.length > 0);
+  const devices = wall.data?.items ?? [];
+  return (
+    <section className={`panel min-w-0 max-lg:order-1 ${small ? "" : "lg:col-span-2"}`}>
+      <div className="pane-head flex-wrap gap-x-6 gap-y-1 py-3">
+        <h2>{t("overview.rooms")}</h2>
+        {racks.length > 0 && (
+          <>
+            {one && (
+              <span className="w-[200px]">
+                <Combo value={room} onChange={setPicked} options={withRacks.map((r) => ({ value: r.id, label: r.name, text: r.name, hint: t("overview.room_racks", { n: r.racks }) }))} />
+              </span>
+            )}
+            <Segmented<Measure> value={by} onChange={setBy} label={t("wall.by")} options={measures.map((m) => ({ value: m, label: t(`wall.${m}`) }))} />
+            {/* In half the width it has a line of its own, from the left as the name over it. */}
+            <span className={small ? "" : "sm:ml-auto"}>
+              <WallKey by={by} devices={devices} room={room || undefined} />
+            </span>
+          </>
+        )}
+      </div>
+      <div className="px-5 pt-1 pb-4">
+        {wall.error && !wall.data ? (
+          <ErrorNote error={wall.error} retry={() => wall.refetch()} />
+        ) : rooms.length === 0 ? (
+          <p className="text-ink-2">{t("overview.no_rooms")}</p>
+        ) : racks.length === 0 ? (
+          <p className="text-ink-2">{t("overview.no_racks")}</p>
+        ) : (
+          <Wall rooms={room ? rooms.filter((r) => r.id === room) : rooms} racks={racks} devices={devices} by={by} />
+        )}
+      </div>
+    </section>
+  );
+}
+
+// OpenIssues is the faults nobody has said they know of, the worst first: what to do next, without
+// going through the list of devices to it.
+function OpenIssues({ wide, failed }: { wide: boolean; failed: number }) {
+  const ctx = useT();
+  const { t } = ctx;
+  const SHOWN = 9;
+  const q = useQuery({ queryKey: ["issues", { front: true }], queryFn: () => call(api.GET("/issues", { params: { query: { acked: "no", limit: SHOWN } } })) });
+  const items = q.data?.items ?? [];
+  const rest = (q.data?.total ?? 0) - items.length;
+  return (
+    <section className={`panel flex min-w-0 flex-col ${wide ? "lg:col-span-2" : ""}`}>
+      <div className="pane-head">
+        <Link to="/issues?acked=no" className="group flex items-center gap-1 hover:text-ink">
+          <h2>{t("overview.issues")}</h2>
+          <ChevronRight size={15} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
+        </Link>
+        {rest > 0 && <span className="ml-auto text-ink-3">{t("overview.issues.more", { n: rest })}</span>}
+      </div>
+      {q.error && !q.data ? (
+        <div className="px-5 pb-4">
+          <ErrorNote error={q.error} retry={() => q.refetch()} />
+        </div>
+      ) : items.length === 0 ? (
+        q.data && (
+          <p className="flex flex-wrap gap-x-4 px-5 pb-[13px] text-ink-2">
+            {t("overview.issues.none")}
+            {/* A device marked failed is critical without a fault that was found: the pane beside
+                this one counted it, and here nothing was said to be wrong. */}
+            {failed > 0 && (
+              <Link to="/devices?status=failed" className="underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
+                {t("overview.issues.failed", { n: failed })}
+              </Link>
+            )}
+          </p>
+        )
+      ) : (
+        // The names take the width of the longest, so that the fault has what is left of the row. The
+        // rows reach out to the pane's edges: a padding of their own would be taken off the columns.
+        <ul className="grid grid-cols-[8px_minmax(0,1fr)_auto] gap-x-3 border-t border-line-soft px-5 pb-1 sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto]">
+          {items.map((i) => (
+            <li key={i.id} className="col-span-full -mx-5 grid grid-cols-subgrid border-b border-line-soft px-5 last:border-b-0">
+              <Link to={`/devices/${i.device_id}/${tabOf(i.code)}`} className="col-span-full -mx-5 grid min-h-9 grid-cols-subgrid items-center px-5 py-1.5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
+                <HealthDot state={i.level} />
+                <span className="min-w-0 truncate sm:pr-4">
+                  <span className="font-medium">{i.device_name}</span>
+                  {/* Where to walk to, beside the name. */}
+                  {i.rack_name && (
+                    <span className="mono ml-2 text-xs text-ink-3">
+                      {i.rack_name}
+                      {i.position_u != null && ` U${i.position_u}`}
+                    </span>
+                  )}
+                </span>
+                {/* Beside the other pane a row has one line, so that the lines of both run on: what does
+                    not fit in it is in the hint and on the device's page. */}
+                <span title={faultLine(t, ctx.locale, i)} className="min-w-0 max-sm:order-last max-sm:col-span-2 max-sm:col-start-2 lg:max-h-5 lg:overflow-hidden">
+                  <FaultText fault={i} />
+                </span>
+                <span className="text-ink-3">{ago(ctx, i.opened_at)}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+// DayOfPower is the last day of everything: the power in columns, and beside it the air at each
+// rack as a strip, so that the place and the hour it got warm are read off together.
+function DayOfPower({ many, racks }: { many: boolean; racks: Rack[] }) {
+  const { t, locale } = useT();
+  const heat = useRackHeat(racks, many);
+  const g = usePlaceGraph({}, 24).data;
+  if (!g || !g.watts.some((w) => w !== null)) return null;
+  const top = Math.max(...g.watts.map((w) => w ?? 0));
+  return (
+    <section className="panel max-lg:order-1 lg:col-span-2">
+      <div className="pane-head">
+        <h2>{t("place.title")}</h2>
+        <span className="text-ink-3">{t("place.day")}</span>
+        {top > 0 && <span className="text-ink-3">{t("place.top", { kw: kwText(locale, top) })}</span>}
+      </div>
+      <div className="px-5 pb-5">
+        <PlaceTrend place={{}} hours={24} height={heat.height} beside={(p) => <RackHeat heat={heat} {...p} />} />
+      </div>
+    </section>
+  );
+}
+
+// RackTile is what is to be had of the racks and what they run out of: units, and power against
+// what each is allowed.
+function RackTile({ racks, many, unplaced }: { racks: Rack[]; many: boolean; unplaced: number }) {
+  const { t, locale } = useT();
+  const fullest = racks
+    .filter((r) => r.height_u > 0 && r.used_u > 0)
+    .sort((a, b) => b.used_u / b.height_u - a.used_u / a.height_u || inOrder(a.name, b.name))
+    .slice(0, 4);
+  const watts = new Map(racks.flatMap((r) => (r.stats?.power_w != null ? [[r.id, r.stats.power_w] as const] : [])));
+  // By how near each is to its own budget, where it has one; the others by what they draw.
+  const near = (r: Rack) => (watts.get(r.id) ?? 0) / (r.power_budget_w || Infinity);
+  const heavy = racks
+    .filter((r) => watts.has(r.id))
+    .sort((a, b) => near(b) - near(a) || watts.get(b.id)! - watts.get(a.id)!)
+    .slice(0, 4);
+  const most = Math.max(1, ...heavy.map((r) => watts.get(r.id)!));
+  const share = (r: Rack) => r.used_u / Math.max(1, r.height_u);
+  const fills = [
+    { key: "full", n: racks.filter((r) => share(r) >= 0.9).length, colour: "var(--warn-dot)" },
+    { key: "half", n: racks.filter((r) => share(r) >= 0.5 && share(r) < 0.9).length, colour: "var(--room)" },
+    { key: "some", n: racks.filter((r) => r.used_u > 0 && share(r) < 0.5).length, colour: "color-mix(in oklab, var(--room) 45%, var(--track))" },
+    { key: "empty", n: racks.filter((r) => r.used_u === 0).length, colour: "var(--ink-3)" },
+  ];
+  const free = racks.reduce((a, r) => a + Math.max(0, r.height_u - r.used_u), 0);
+  const name = (r: Rack) => (
+    <span className="flex min-w-0 items-baseline gap-1.5">
+      {many && <span className="max-w-[140px] truncate text-ink-3">{r.room_name}</span>}
+      <span className="mono text-ink">{r.name}</span>
+    </span>
+  );
+  return (
+    <Tile
+      title={t("overview.space.racks")}
+      to="/racks"
+      figure={formatNumber(locale, racks.length)}
+      whole={
+        racks.length === 0 ? (
+          <p className="text-ink-2">{t("overview.no_racks")}</p>
+        ) : (
+          <>
+            {/* A slat for each rack by how full it is, as beside it one for each device by its state. */}
+            <Parts fill parts={fills.map((f) => ({ key: f.key, value: f.n, label: t(`overview.space.${f.key}`), colour: f.colour, hollow: f.key === "empty" }))} height={30} />
+            <ul className={`mt-3 ${legend}`}>
+              {fills.map((f) => (
+                <li key={f.key} className="flex items-center gap-2 text-ink-2">
+                  <Slat colour={f.colour} hollow={f.key === "empty"} />
+                  <span className="flex-1">{t(`overview.space.${f.key}`)}</span>
+                  <span className="font-medium text-ink tabular-nums">{formatNumber(locale, f.n)}</span>
+                </li>
+              ))}
+              <li className="flex items-center gap-2 text-ink-2">
+                <span className="flex-1">{t("overview.space.free")}</span>
+                <span className="font-medium text-ink tabular-nums">{t("overview.space.u", { n: formatNumber(locale, free) })}</span>
+              </li>
+              <li>
+                <Link to="/devices?unplaced=1" className="flex items-center gap-2 text-ink-2 hover:text-ink">
+                  <span className="flex-1">{t("overview.space.unplaced")}</span>
+                  <span className="font-medium text-ink tabular-nums">{formatNumber(locale, unplaced)}</span>
+                </Link>
+              </li>
+            </ul>
+          </>
+        )
+      }
+    >
+      {racks.length > 0 && (
+        <>
+          {fullest.length > 0 && (
+            <Part title={t("overview.fullest")} to="/racks?sort=-units">
+              <ul className={bars}>
+                {fullest.map((r) => (
+                  <li key={r.id} className="contents">
+                    <Link to={`/racks/${r.id}`} className={bar}>
+                      {name(r)}
+                      <Bar share={(100 * r.used_u) / r.height_u} limit={90} hue="room" />
+                      <span className="text-right tabular-nums">{t("rack.units", { used: r.used_u, total: r.height_u })}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Part>
+          )}
+          {heavy.length > 0 && (
+            <Part title={t("overview.heaviest")} to="/racks?sort=-power">
+              <ul className={bars}>
+                {heavy.map((r) => {
+                  const w = watts.get(r.id)!;
+                  const budget = r.power_budget_w;
+                  const over = !!budget && w > budget;
+                  return (
+                    <li key={r.id} className="contents">
+                      <Link to={`/racks/${r.id}`} className={bar}>
+                        {name(r)}
+                        <Bar share={(100 * w) / (budget || most)} hue="watt" over={over} />
+                        <span className={`text-right tabular-nums ${over ? "text-bad" : ""}`}>
+                          {kwText(locale, w)}
+                          {budget ? ` / ${kwText(locale, budget)} kW` : " kW"}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Part>
+          )}
+        </>
+      )}
+    </Tile>
+  );
+}
+
+// The rows of a list of bars: name, bar, number, each in a column of its own across the rows.
+const bars = "grid grid-cols-[auto_minmax(48px,1fr)_auto] items-center gap-x-3 gap-y-1.5";
+const bar = "col-span-3 grid grid-cols-subgrid items-center text-ink-2 hover:text-ink";
+
+// Bar is a share as a row of slats: golden past a limit, and red all along when it is over what is
+// allowed.
+function Bar({ share, hue, limit, over }: { share: number; hue: "room" | "watt"; limit?: number; over?: boolean }) {
+  const full = Math.min(100, share);
+  const calm = limit === undefined ? full : Math.min(full, limit);
+  return (
+    <span data-drawing className="track flex h-2.5 w-full" aria-hidden="true">
+      <span className="block h-full" style={{ width: `${calm}%`, background: over ? "var(--bad-dot)" : `var(--${hue})` }} />
+      {full > calm && <span className="block h-full bg-[var(--warn-dot)]" style={{ width: `${full - calm}%` }} />}
+    </span>
   );
 }
 
@@ -381,261 +628,128 @@ function OverviewSkeleton() {
     <div role="status" aria-live="polite">
       <span className="sr-only">{t("loading")}</span>
       <PageHead title={t("overview.title")} />
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {/* What needs a look: three tiles, each a big count and a line of what it counts. */}
-        <section className="panel md:col-span-2 xl:col-span-3">
-          <h2 className="px-5 pt-4 pb-2">{t("overview.attention")}</h2>
-          <ul className="grid overflow-hidden border-t border-line-soft sm:grid-cols-3">
-            {[0, 1, 2].map((i) => (
-              <li key={i} className="-mt-px -ml-px flex flex-col gap-1 border-t border-l border-line-soft px-5 pt-3.5 pb-4">
-                {/* The count's 32 px line, then the words' 20 px one. */}
-                <span className="flex h-8 items-center">
-                  <Sk w={36} h={22} />
-                </span>
-                <SkText w={[140, 120, 160][i]} />
-              </li>
-            ))}
-          </ul>
-        </section>
-        {/* The rooms: each its name, place and fill on the left, its racks drawn small beside. */}
-        <section className="panel md:col-span-2 xl:col-span-3">
-          <h2 className="px-5 pt-4 pb-2">{t("overview.rooms")}</h2>
-          <ul>
-            {[10, 6].map((n, i) => (
-              <li key={i} className="flex flex-col gap-3 border-t border-line-soft px-5 py-4 md:flex-row md:gap-6">
-                <span className="flex flex-none flex-col gap-1 md:w-[200px]">
-                  <SkText w={110} />
-                  <SkText w={70} />
-                  <span className="mt-2 flex h-6 items-center">
-                    <Sk w={88} h={14} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        {/* The four figures, each with its picture under it. */}
+        <section className="panel overflow-hidden lg:col-span-2">
+          <ul className="-mr-px -mb-px grid grid-cols-2 xl:grid-cols-4">
+            {[t("overview.devices"), t("place.power"), t("place.inlet"), t("overview.space")].map((label) => (
+              <li key={label} className="border-r border-b border-line-soft">
+                <div className="flex h-full min-h-[148px] flex-col px-5 pt-4 pb-5 text-ink-2 max-sm:px-4">
+                  {label}
+                  <span className="mt-1 flex h-8 items-center sm:h-[46px]">
+                    <Sk w={96} h={28} />
                   </span>
-                  <Sk w="100%" h={6} className="mt-1 max-w-[200px]" />
-                </span>
-                {/* The cabinets: 40 px wide, 88 px tall, a name under each. */}
-                <span className="flex min-w-0 flex-1 flex-wrap content-start gap-x-2 gap-y-3">
-                  {Array.from({ length: n }, (_, c) => (
-                    <span key={c} className="flex w-10 flex-col items-center gap-1.5">
-                      <Sk w={40} h={88} />
-                      <Sk w={28} h={8} />
-                    </span>
-                  ))}
-                </span>
+                  <span className="mt-auto pt-3">
+                    <Sk h={28} />
+                  </span>
+                </div>
               </li>
             ))}
           </ul>
         </section>
-        {/* The two tiles: devices by status and power, and rack space. */}
-        <div className="grid gap-4 md:col-span-2 md:grid-cols-2 xl:col-span-3">
-          {[t("overview.devices"), t("overview.space")].map((title) => (
-            <section key={title} className="panel flex flex-col px-5 pt-4 pb-4">
-              <h2 className="text-[13px] font-medium text-ink-2">{title}</h2>
-              {/* The figure's 34 px line, 4 px under the name and 12 px over the bar. */}
-              <span className="mt-1 mb-3 flex h-[34px] items-center">
-                <Sk w={72} h={24} />
-              </span>
-              <Sk h={8} />
-              <span className="mt-3 grid gap-x-4 gap-y-1.5 sm:grid-cols-2 xl:grid-cols-3">
-                {Array.from({ length: 6 }, (_, i) => (
-                  <SkText key={i} w={[96, 72, 84, 104, 64, 80][i]} />
-                ))}
-              </span>
-            </section>
-          ))}
+        {/* The wall: racks side by side. */}
+        <section className="panel max-lg:order-1 lg:col-span-2">
+          <div className="pane-head">
+            <h2>{t("overview.rooms")}</h2>
+          </div>
+          <div className="flex gap-1.5 overflow-hidden px-5 pt-[34px] pb-5">
+            {Array.from({ length: 20 }, (_, i) => (
+              <Sk key={i} h={252} className="min-w-6 flex-1" />
+            ))}
+          </div>
+        </section>
+        {/* What needs a look, and the faults themselves. */}
+        {[t("overview.attention"), t("overview.issues")].map((title) => (
+          <section key={title} className="panel">
+            <div className="pane-head">
+              <h2>{title}</h2>
+            </div>
+            <ul className="border-t border-line-soft">
+              {[140, 120, 160, 110, 150].map((w, i) => (
+                <li key={i} className="flex h-[37px] items-center gap-4 border-b border-line-soft px-5 last:border-b-0">
+                  <Sk w={28} h={18} />
+                  <SkText w={w} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// tone is the light of a kind of attention: red what failed, amber what waits on someone, blue what
+// has not happened yet, grey what was chosen.
+const tone = (key: string) =>
+  key === "overview.collect_off" ? "" : key === "overview.never" ? "dot-info" : ["overview.drift", "overview.over_budget", "overview.reach", "overview.keys"].includes(key) ? "dot-warn" : "dot-bad";
+
+type Rack = S["Rack"];
+
+// Begin is the overview with nothing in it yet: the first room is made right here, or begun with
+// the devices; a room that has no rack is drawn, with the way to its racks.
+function Begin({ me, rooms }: { me: S["Me"]; rooms: S["Room"][] }) {
+  const { t } = useT();
+  const nav = useNavigateHere();
+  const sites = useQuery({ queryKey: ["sites"], queryFn: () => call(api.GET("/sites")) });
+  const room = rooms[0];
+  if (!can(me, "operator"))
+    return (
+      <div className="panel">
+        <Empty title={t("overview.empty.title")} />
+      </div>
+    );
+  const ways = (
+    <div className="flex flex-wrap gap-2">
+      {can(me, "admin") && (
+        <Link to="/devices/find" className="btn">
+          {t("overview.empty.find")}
+        </Link>
+      )}
+      <Link to="/import" className="btn">
+        {t("overview.empty.import")}
+      </Link>
+    </div>
+  );
+  if (!room) {
+    if (!sites.data) return <ErrorNote error={sites.error} retry={() => sites.refetch()} />;
+    return (
+      <FirstRoom
+        sites={sites.data.items}
+        onMade={(id) => nav(`/plan/${id}?edit=1`)}
+        also={
+          <>
+            <p className="mb-2.5 text-ink-2">{t("overview.empty.devices")}</p>
+            {ways}
+          </>
+        }
+      />
+    );
+  }
+  return (
+    <div className="panel grid overflow-hidden lg:grid-cols-[minmax(0,1.25fr)_minmax(340px,1fr)]">
+      <div className="flex items-center border-b border-line bg-[var(--desk)] px-6 py-6 lg:border-r lg:border-b-0">
+        <div className="h-[150px] w-full sm:h-[300px]">
+          <Floor room={room} racks={[]} height="100%" />
+        </div>
+      </div>
+      <div className="flex flex-col items-start justify-center gap-3 px-6 py-6">
+        <h2>{t("overview.empty.racks", { room: room.name })}</h2>
+        <p className="text-ink-2">{t("overview.empty.body")}</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Link to={`/plan/${room.id}?edit=1`} className="btn btn-primary">
+            {t("overview.empty.plan")}
+          </Link>
+          {ways}
         </div>
       </div>
     </div>
   );
 }
 
-// tiles is the grid of n tiles of what needs a look: no more columns than tiles, at most four on a
-// wide screen and two on a narrow one; five and six are rows of three.
-// Five tiles stand in one row on a wide screen and two columns below it, the last across both, so
-// no cell is left empty with a hairline broken over it.
-const tiles = (n: number) =>
-  n === 1 ? "sm:grid-cols-[minmax(0,400px)]" : n === 2 ? "sm:grid-cols-2" : n === 3 ? "sm:grid-cols-3" : n === 4 ? "sm:grid-cols-2 xl:grid-cols-4" : n === 5 ? "sm:grid-cols-2 xl:grid-cols-5" : n === 6 ? "sm:grid-cols-2 xl:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4";
-
-// tone is the light of a kind of attention: red what failed, amber what waits on someone, blue what
-// has not happened yet, grey what was chosen.
-const tone = (key: string) =>
-  key === "overview.collect_off" ? "" : key === "overview.never" ? "dot-info" : key === "overview.drift" || key === "overview.reach" || key === "overview.keys" ? "dot-warn" : "dot-bad";
-
-type Rack = S["Rack"];
-
-// Hall is every room with its racks drawn as they stand, a small cabinet each, filled to the units
-// taken: where the room is full shows before any number is read. Each cabinet leads to its rack.
-// Until the racks have come, a room says nothing of them rather than that it has none; when the
-// rooms or the racks cannot be read, that is said in the pane.
-function Hall({
-  rooms,
-  racks,
-  racksReady,
-  error,
-  retry,
-  roomUnits,
-  short,
-}: {
-  rooms?: S["Room"][];
-  racks: Rack[];
-  racksReady: boolean;
-  error: unknown;
-  retry: () => void;
-  roomUnits: Map<number, { used: number; total: number }>;
-  // short: a line for each room, without its racks.
-  short: boolean;
-}) {
-  const { t } = useT();
-  const byRoom = new Map<number, Rack[]>();
-  for (const r of racks) {
-    const list = byRoom.get(r.room_id);
-    if (list) list.push(r);
-    else byRoom.set(r.room_id, [r]);
-  }
-  for (const list of byRoom.values()) list.sort((a, b) => inOrder(a.name, b.name));
-  // Each rack's plates rise by themselves, which is a layer of its own for the browser: past a
-  // few rows of racks they only fade in with the page.
-  const still = racks.length > 150;
-  return (
-    <section className="panel md:col-span-2 xl:col-span-3">
-      <div className="pane-head">
-        <h2>{t("overview.rooms")}</h2>
-      </div>
-      {error ? (
-        <div className="px-5 pb-4">
-          <ErrorNote error={error} retry={retry} />
-        </div>
-      ) : rooms && rooms.length === 0 ? (
-        <p className="px-5 pb-4 text-ink-2">{t("overview.no_rooms")}</p>
-      ) : short ? (
-        <ul className="grid md:grid-cols-2 md:gap-x-px xl:grid-cols-3">
-          {(rooms ?? []).map((room) => {
-            const u = roomUnits.get(room.id) ?? { used: 0, total: 0 };
-            return (
-              <li key={room.id} className="min-w-0 border-t border-line-soft">
-                <Link to={`/plan/${room.id}`} className="grid grid-cols-[minmax(0,1fr)_72px_44px] items-center gap-x-3 px-5 py-2.5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{room.name}</span>
-                    <span className="block truncate text-xs text-ink-3">
-                      {room.site_name}, {t("overview.room_racks", { n: room.racks })}
-                    </span>
-                  </span>
-                  {u.total > 0 ? <Fill used={u.used} total={u.total} /> : <span />}
-                  <span className="text-right text-ink-2">{u.total > 0 ? `${Math.round((100 * u.used) / u.total)}%` : ""}</span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <ul>
-          {(rooms ?? []).map((room) => {
-            const u = roomUnits.get(room.id) ?? { used: 0, total: 0 };
-            const list = byRoom.get(room.id) ?? [];
-            const pct = u.total ? Math.round((100 * u.used) / u.total) : 0;
-            return (
-              <li key={room.id} className="flex flex-col gap-3 border-t border-line-soft px-5 py-4 md:flex-row md:gap-6">
-                {/* The room: its name and where it is, how many racks and how full. */}
-                {/* The room beside its racks: its name on their top line, the bar on their foot. */}
-                <Link to={`/plan/${room.id}`} className={`group flex flex-none flex-col gap-1 md:w-[200px] ${list.length ? "md:h-[88px]" : ""}`}>
-                  {/* Pulled up 3 px, so its capitals stand on the racks' top edge. */}
-                  <span className={`flex items-center gap-1 font-medium ${list.length ? "md:-mt-[3px]" : ""}`} title={room.name}>
-                    <span className="truncate">{room.name}</span>
-                    <ChevronRight size={14} className="flex-none text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
-                  </span>
-                  <span className="text-ink-3">{room.site_name}</span>
-                  <span className="mt-2 flex items-baseline gap-2 text-ink-2 md:mt-auto">
-                    {u.total > 0 && <span className={`readout text-[20px] leading-6 ${pct >= 90 ? "text-warn" : "text-ink"}`}>{pct}%</span>}
-                    <span>{t("overview.room_racks", { n: room.racks })}</span>
-                  </span>
-                  {u.total > 0 && (
-                    <span className="mt-1 block w-full max-w-[200px]">
-                      <Fill used={u.used} total={u.total} />
-                    </span>
-                  )}
-                </Link>
-                {list.length === 0 ? (
-                  racksReady && <p className="text-ink-3">{t("overview.no_racks")}</p>
-                ) : (
-                  <div className="flex min-w-0 flex-1 flex-wrap content-start gap-x-2 gap-y-3">
-                    {list.map((r) => (
-                      <Cabinet key={r.id} r={r} still={still} />
-                    ))}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-// EmptyRoom is what the first room will be, drawn small beside the words of an empty overview:
-// the floor's tiles, a room's walls, and a row of racks still to place,
-// dashed as a planned rack is on the plan, with the line of their fronts. Only on a screen wide
-// enough to hold it.
-function EmptyRoom() {
-  const tiles = [];
-  for (let x = 20; x < 380; x += 20) tiles.push(<line key={`x${x}`} x1={x} y1={0} x2={x} y2={160} />);
-  for (let y = 20; y < 160; y += 20) tiles.push(<line key={`y${y}`} x1={0} y1={y} x2={380} y2={y} />);
-  return (
-    <svg viewBox="0 0 380 160" className="hidden h-[160px] w-full md:block" aria-hidden="true" data-drawing>
-      <g style={{ stroke: "var(--line-soft)", strokeWidth: 1 }}>{tiles}</g>
-      <rect x={0.5} y={0.5} width={379} height={159} fill="none" style={{ stroke: "var(--line-2)" }} />
-      {[0, 1, 2, 3, 4, 5, 6].map((i) => (
-        <rect
-          key={i}
-          x={80 + i * 32 + 1}
-          y={41}
-          width={30}
-          height={38}
-          style={{ fill: "var(--accent-soft)", stroke: "var(--data)", strokeDasharray: "4 3" }}
-        />
-      ))}
-      <line x1={81} y1={80} x2={303} y2={80} style={{ stroke: "var(--ink-3)", strokeWidth: 2 }} />
-    </svg>
-  );
-}
-
-// Cabinet is one rack in small: the graphite frame, the units taken as ice-blue plates stacked from
-// the foot (a measure, in the measure's colour: in grey an empty rack was the darkest block of the
-// row and a full one the lightest, golden yellow past 90%, as on the plan), and its name under it. The
-// light along the top is ice blue while it holds devices, and in the colour of what is wrong when
-// something in it is, with the sign of it below: the rack to go to is seen from the front page.
-function Cabinet({ r, still }: { r: Rack; still: boolean }) {
-  const { t } = useT();
-  const pct = r.height_u ? Math.min(100, (100 * r.used_u) / r.height_u) : 0;
-  const trouble = rackTrouble(r);
-  // The plates from the foot up to 90% of the rack are ice blue, and those over it golden.
-  const plates = (colour: string) => `repeating-linear-gradient(to top, color-mix(in oklab, ${colour} 62%, var(--bay)) 0 2.5px, var(--bay) 2.5px 3.5px)`;
-  const about = [t("rack.units", { used: r.used_u, total: r.height_u }), trouble && t(`health.${trouble}`)].filter(Boolean).join(", ");
-  return (
-    <Link to={`/racks/${r.id}`} title={`${r.name}: ${about}`} className="group flex w-10 flex-col items-center gap-1.5">
-      <span
-        data-drawing
-        className="cabinet relative block h-[88px] w-full rounded-[2px] border border-black/60 bg-[var(--rail)] p-[3px] transition-colors duration-150 group-hover:border-[var(--ink-2)]"
-      >
-        <span className="relative block h-full w-full overflow-hidden bg-[var(--bay)]">
-          {/* The plates: a unit's face every 3 px with a dark seam between. */}
-          <span className={`absolute inset-x-0 bottom-0 block origin-bottom ${still ? "" : "[animation:rise_500ms_ease-out]"}`} style={{ height: `${pct}%`, backgroundImage: plates("var(--data)") }} />
-          {pct > 90 && <span className="absolute inset-x-0 block" style={{ bottom: "90%", height: `${pct - 90}%`, backgroundImage: plates("var(--warn-dot)") }} />}
-          {trouble && (
-            // On a ground of its own, so that it is seen over the plates of a full rack.
-            <span className="absolute top-1 left-1/2 flex h-4 w-4 -translate-x-1/2 items-center justify-center bg-[var(--bay)]">
-              <HealthDot state={trouble} />
-            </span>
-          )}
-        </span>
-        {(pct > 0 || trouble) && <span className="absolute inset-x-[3px] top-[1px] h-[2px]" style={{ background: trouble === "critical" ? "var(--bad-dot)" : trouble ? "var(--warn-dot)" : "var(--data)" }} />}
-      </span>
-      <span className="mono text-[11px] leading-3 text-ink-2 group-hover:text-ink">{r.name}</span>
-    </Link>
-  );
-}
-
 // legend is the grid of a tile's list of names and counts: one column on a phone, two, and three
 // on a wide screen where a tile is half the page.
-const legend = "grid gap-x-4 gap-y-1.5 sm:grid-cols-2 xl:grid-cols-3";
+const legend = "grid gap-x-6 gap-y-1.5 sm:grid-cols-2 xl:grid-cols-3";
 
 // Part is a second breakdown in a tile: a line over it, its name (a link when it has a list of
 // its own), and what it holds. 12 px between the line and the name, as between any two parts.
@@ -655,52 +769,28 @@ function Part({ title, to, children }: { title: string; to?: string; children: R
   );
 }
 
-// Fill is the units taken of a rack or a room, a 6 px bar: ice blue, golden yellow past 90%, as on
-// the plan.
-function Fill({ used, total }: { used: number; total: number }) {
-  const pct = total ? Math.round((100 * used) / total) : 0;
-  return (
-    <span data-drawing className="track block h-1.5 w-full" aria-hidden="true">
-      <Level pct={pct} />
-    </span>
-  );
+// Slat is the swatch of a strip's part: one of its slats, an outline where the part is one.
+function Slat({ colour, hollow }: { colour: string; hollow?: boolean }) {
+  return <span aria-hidden="true" className="h-2.5 w-1.5 flex-none" style={hollow ? { border: `1px solid ${colour}` } : { background: colour }} />;
 }
 
-// Tile is one count with its breakdown: the name, the number and its bar and legend (head), then
-// the parts it is made of. Tiles side by side share two rows of their grid (a subgrid), so the
-// heads end, and the first part's line runs, at one height across them.
-function Tile({ title, figure, to, head, children }: { title: string; figure: ReactNode; to: string; head: ReactNode; children?: ReactNode }) {
+// Tile is one count with what it is made of: the name, the number and the whole of it, and up to
+// two parts under that. Its three are rows of the page's grid, so that the lines between them run
+// on in the tile beside it, whatever each holds.
+function Tile({ title, figure, to, whole, children }: { title: string; figure: ReactNode; to: string; whole: ReactNode; children: ReactNode }) {
   return (
-    <section className="panel row-span-2 grid grid-rows-subgrid gap-y-0 px-5 pb-[15px]">
-      <div>
+    <section className="panel min-w-0 px-5 pb-4 lg:row-span-3 lg:grid lg:grid-rows-subgrid">
+      <div className="min-w-0">
         <div className="pane-head -mx-5">
           <Link to={to} className="group flex items-center gap-1 hover:text-ink">
             <h2>{title}</h2>
             <ChevronRight size={15} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
           </Link>
+          <span className="readout ml-auto text-[20px] leading-7">{figure}</span>
         </div>
-        <div className="readout mb-3 text-[28px] leading-[34px]">{figure}</div>
-        {head}
+        {whole}
       </div>
-      <div>{children}</div>
+      {children}
     </section>
-  );
-}
-
-// Segments is one whole split into parts: a thin bar, a 2px gap between parts, and each part's
-// name and count on hover. The legend beside it names the parts in words.
-function Segments({ parts, total }: { parts: { key: string; value: number; label: string; className: string }[]; total: number }) {
-  const shown = parts.filter((p) => p.value > 0);
-  return (
-    <div className="track flex h-2 w-full gap-[2px]" role="img" aria-label={shown.map((p) => `${p.label} ${p.value}`).join(", ")}>
-      {shown.map((p) => (
-        <div
-          key={p.key}
-          title={`${p.label}: ${p.value}`}
-          className={`${p.className} h-full origin-left [animation:grow_500ms_ease-out]`}
-          style={{ width: `${(100 * p.value) / Math.max(1, total)}%` }}
-        />
-      ))}
-    </div>
   );
 }

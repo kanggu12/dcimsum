@@ -59,6 +59,33 @@ export default async function (t) {
     await t.check("addresses: a reservation under the device's own name is no conflict", !!settled, await row.innerText());
   });
 
+  await t.step("addresses: the map", async () => {
+    const net = (await api.get("/prefixes")).items.find((p) => p.cidr === "10.8.0.0/24");
+    const { page } = await t.open("admin", `/ip/${net.id}`);
+    const cell = (a) => page.locator(`[data-address="${a}"]`);
+    await cell("10.8.0.1").waitFor();
+    const kinds = await Promise.all(["10.8.0.0", "10.8.0.1", "10.8.0.50", "10.8.0.100", "10.8.0.101"].map((a) => cell(a).getAttribute("data-kind")));
+    await t.check("addresses: the map says what each address is", kinds.join() === "edge,gateway,dhcp,host,free", kinds.join());
+    await cell("10.8.0.100").hover();
+    const card = page.locator("[data-hover-card]");
+    await card.waitFor();
+    await t.check("addresses: and who has it", (await card.innerText()).includes("lb01"), await card.innerText());
+    // A free address is taken by pressing it.
+    await cell("10.8.0.120").click();
+    const asked = await sheet(page).getByLabel("Address", { exact: true }).inputValue();
+    await sheet(page).getByLabel("Name", { exact: false }).first().fill("From the map");
+    await sheet(page).getByRole("button", { name: "Reserve", exact: true }).click();
+    await sheet(page).waitFor({ state: "detached" });
+    const taken = await waitFor(async () => (await cell("10.8.0.120").getAttribute("data-kind")) === "reserved");
+    await t.check("addresses: a free one is reserved from the map", asked === "10.8.0.120" && !!taken, asked);
+    // The arrows go from cell to cell, and Enter opens the device that has the address.
+    await cell("10.8.0.101").focus();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/devices\/\d+/);
+    await t.check("addresses: an address leads to its device", !!(await waitFor(() => page.getByRole("heading", { name: "lb01" }).isVisible())));
+  });
+
   await t.step("addresses: reservations in no network", async () => {
     await api.post("/reservations", { address: "203.0.113.9", name: "Lost one", description: "", device_id: null });
     const { page } = await t.open("admin", "/ip");

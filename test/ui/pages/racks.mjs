@@ -44,6 +44,10 @@ export async function run({ page, base, width, ko, shot }) {
   const close = async () => {
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
+    // A form with something typed in it asks first.
+    const leave = page.getByRole("alertdialog").getByRole("button", { name: L("Leave", "나가기"), exact: true });
+    if (await leave.isVisible()) await leave.click();
+    await page.waitForTimeout(200);
   };
   await page.goto(base + "/racks");
   await page.locator("table tbody tr").first().waitFor();
@@ -92,6 +96,8 @@ export async function run({ page, base, width, ko, shot }) {
   await page.getByRole("radio", { name: L("Device not in a rack", "랙 밖 장비") }).click();
   await page.getByRole("dialog").getByLabel("spare-z01").check();
   await shot("rack-mount");
+  // What is picked would be lost with the change of way, which is asked about.
+  await page.getByRole("dialog").getByLabel("spare-z01").uncheck();
   await page.getByRole("radio", { name: L("Several at once", "여러 대") }).click();
   await page.getByRole("dialog").getByLabel(L("First name", "첫 이름")).fill("cn-07");
   await shot("rack-many");

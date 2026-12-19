@@ -255,6 +255,52 @@ export function keptIn(b: Box, room: Box): Box {
   return { ...b, x: b.x + by.x, y: b.y + by.y };
 }
 
+// inWall is a door in the wall it is held at: turned so that its opening is in the wall, and up
+// against it, as far along it as it is held. It is null for one held out on the floor, farther than
+// a door's depth from every wall, where it stands as it is turned. In a corner, with two walls as
+// near, the way it is turned already counts.
+export function inWall(b: Box, s: Size, rotation: number, room: Box): { box: Box; rotation: Rotation } | null {
+  const c = { x: b.x + b.w / 2, y: b.y + b.d / 2 };
+  const walls: [Rotation, number][] = [
+    [0, room.y + room.d - c.y],
+    [90, c.x - room.x],
+    [180, c.y - room.y],
+    [270, room.x + room.w - c.x],
+  ];
+  const near = walls.reduce((a, w) => (w[1] < a[1] - 1 || (Math.abs(w[1] - a[1]) <= 1 && w[0] === rotation) ? w : a));
+  if (near[1] > s.d) return null;
+  const turn = near[0];
+  const cover = coverOf(s, turn);
+  const box = keptIn({ x: c.x - cover.w / 2, y: c.y - cover.d / 2, w: cover.w, d: cover.d }, room);
+  if (turn === 0) box.y = room.y + room.d - cover.d;
+  if (turn === 90) box.x = room.x;
+  if (turn === 180) box.y = room.y;
+  if (turn === 270) box.x = room.x + room.w - cover.w;
+  return { box, rotation: turn };
+}
+
+// wallSpot is the free place in a wall for a door nearest a point: along each wall both ways from
+// where the point is, a step at a time.
+export function wallSpot(s: Size, near: Point, room: Box, taken: Box[], step: number): Box | null {
+  const free = (b: Box) => !taken.some((o) => overlaps(b, o));
+  let best: { box: Box; far: number } | null = null;
+  for (const turn of [0, 90, 180, 270] as const) {
+    const cover = coverOf(s, turn);
+    const along = turned(turn);
+    for (let i = 0; i * step <= (along ? room.d : room.w); i++) {
+      const spots = [i * step, -i * step].map((by) =>
+        keptIn({ x: turn === 90 ? room.x : turn === 270 ? room.x + room.w - cover.w : snap(near.x - cover.w / 2, step) + by, y: turn === 180 ? room.y : turn === 0 ? room.y + room.d - cover.d : snap(near.y - cover.d / 2, step) + by, w: cover.w, d: cover.d }, room),
+      );
+      const box = spots.find(free);
+      if (!box) continue;
+      const far = Math.hypot(box.x + cover.w / 2 - near.x, box.y + cover.d / 2 - near.y);
+      if (!best || far < best.far) best = { box, far };
+      break;
+    }
+  }
+  return best?.box ?? null;
+}
+
 // gapsOf measures from a box to the nearest thing on each side. Nothing is given for a side where
 // it touches or lies over something, nor for one that is outside the room.
 export function gapsOf(b: Box, others: Box[], room: Box): Gap[] {

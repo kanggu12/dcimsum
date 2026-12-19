@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { api, call, type S } from "../../api/client";
 import { Dialog, useToast } from "../../components/Layer";
 import { formatTime, useT, type Locale } from "../../i18n";
+import { copyText } from "../../lib/copy";
 import { qr, qrPath } from "../../lib/qr";
 
 // drawing is the rack's two faces as the server draws them, for paper: dark on white, whatever
@@ -85,20 +86,9 @@ export function QrDialog({ rack, onClose }: { rack: S["Rack"]; onClose: () => vo
       onClose={onClose}
       actions={
         <>
-          {/* A page served over plain HTTP has no clipboard; the address is there to select. */}
-          {navigator.clipboard && (
-            <button
-              className="btn"
-              onClick={() =>
-                navigator.clipboard.writeText(url).then(
-                  () => toast(t("rack.qr.copied")),
-                  () => {},
-                )
-              }
-            >
-              {t("rack.qr.copy")}
-            </button>
-          )}
+          <button className="btn" onClick={() => void copyText(url).then((ok) => ok && toast(t("rack.qr.copied")))}>
+            {t("rack.qr.copy")}
+          </button>
           <button className="btn btn-primary" onClick={onClose} autoFocus>
             {t("action.close")}
           </button>

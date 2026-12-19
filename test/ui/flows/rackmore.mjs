@@ -25,10 +25,11 @@ export default async function (t) {
   };
   const drag = async (page, name, up) => {
     const b = await plateOf(page, name).boundingBox();
+    const uh = Number(await faceOf(page).locator("[data-uh]").getAttribute("data-uh"));
     const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
     await page.mouse.move(x, y);
     await page.mouse.down();
-    await page.mouse.move(x, y - up * 22, { steps: 8 });
+    await page.mouse.move(x, y - up * uh, { steps: 8 });
     await page.mouse.up();
   };
   const at = (d, u) => waitFor(async () => (await get(d)).position_u === u);
@@ -87,6 +88,9 @@ export default async function (t) {
 
   await t.step("one after another", async () => {
     const page = await openRack(adds);
+    // The racks answer later than the devices do: the place for the next one was found before the
+    // form was made new, and was then left out of it.
+    await page.route(/\/racks$/, async (r) => (await sleep(700), r.continue()));
     await page.getByRole("button", { name: "Add device" }).click();
     const name = sheet(page).getByLabel("Name", { exact: true });
     await name.fill("srv-09");
@@ -170,6 +174,23 @@ export default async function (t) {
     const seen = await t.open("vera", "/racks");
     await sleep(800);
     await t.check("rackmore: a viewer is not offered it", (await seen.page.getByRole("button", { name: "Add racks" }).count()) === 0);
+  });
+
+  await t.step("from a device's own page to a rack", async () => {
+    const loose = await api.post("/devices", device("loose"));
+    const { page } = await t.open("admin", `/devices/${loose.id}`);
+    page.setDefaultTimeout(8000);
+    await page.getByRole("button", { name: "Put in a rack" }).click();
+    await sheet(page).getByLabel("To", { exact: true }).click();
+    await page.getByRole("option", { name: /^RK3/ }).first().click();
+    await sheet(page).getByRole("button", { name: "Move", exact: true }).click();
+    const there = await waitFor(async () => (await get(loose)).rack_id === adds.id);
+    await t.check("rackmore: a device in no rack is put in one from its page", there && (await get(loose)).position_u > 0, JSON.stringify([(await get(loose)).rack_id, (await get(loose)).position_u]));
+    await sheet(page).waitFor({ state: "detached" });
+    // On the rack's page the arrows go on to the racks beside it.
+    await page.getByRole("navigation").getByRole("link", { name: "RK3", exact: true }).click();
+    await page.getByRole("link", { name: /^Previous rack: RK2/ }).click();
+    await t.check("rackmore: the arrows lead to the rack beside it", await waitFor(() => page.url().endsWith(`/racks/${moves.id}`)), page.url());
   });
 
   await t.step("more outside than are listed", async () => {

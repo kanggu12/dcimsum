@@ -24,6 +24,11 @@
   {"id": 7, "rack_id": 7, "status": "active", "health": "ok", "height_u": 1, "role_id": null, "drift_count": 0, "observed": {"power_state": "", "power_watts": null, "inlet_c": null}},
   {"id": 8, "rack_id": null, "status": "failed", "health": "critical", "height_u": 1, "role_id": null, "drift_count": 0, "observed": {"power_state": "", "power_watts": 99.0, "inlet_c": null}}
  ],
+ "tints": {
+  "health": ["fine", "bad", "warn", "off", "fine", "off", "fine", "bad"],
+  "status": ["fine", "bad", "fine", "teal", "fine", "off", "fine", "bad"],
+  "drift": ["fine", "off", "warn", "off", "fine", "warn", "off", "off"]
+ },
  "want": {
   "health": {
    "looks": {

@@ -2,7 +2,7 @@
 // in, the things to add out. The editor holds the pointer, the panel the choices; what is drawn
 // is worked out here, where a test can reach it.
 import type { S } from "../../api/client";
-import { coverOf, guidesOf, keptIn, layRows, nameRun, nextRow, posOfBox, rowLabel, snapAt, snapBox, spanBox, wallBox, type Guide, type Point, type Rotation } from "../../lib/draw";
+import { coverOf, guidesOf, inWall, keptIn, layRows, nameRun, nextRow, posOfBox, rowLabel, snapAt, snapBox, spanBox, wallBox, type Guide, type Point, type Rotation } from "../../lib/draw";
 import type { Added } from "../../lib/draft";
 import { clamp, overlaps, type Box, type Size } from "../../lib/floor";
 import { inOrder } from "../../lib/text";
@@ -62,6 +62,9 @@ export const objectSizes: Record<ObjectKind, Size> = {
 // tile is the floor itself, a tray runs overhead and a sensor hangs on something.
 const solids = ["cooling", "ups", "column", "wall", "other", "panel", "fan", "ramp"];
 export const solid = (i: { rack?: unknown; obj?: { kind: string } }) => !!i.rack || (!!i.obj && solids.includes(i.obj.kind));
+// kept is whether nothing new is put there: what is solid, and the floor a door swings over. A rack
+// may be moved onto that floor, but a row that is drawn or copied leaves it free.
+export const kept = (i: { rack?: unknown; obj?: { kind: string } }) => solid(i) || i.obj?.kind === "door";
 
 // runs is whether a thing is drawn from one end to the other, with a thickness of its own.
 export const runs = (kind: string) => kind === "wall" || kind === "tray" || kind === "arrow";
@@ -184,6 +187,8 @@ export function drawThing(kind: ObjectKind, c: ThingChoice, from: Point, to: Poi
   };
   let box: Box;
   let guides: Guide[] = [];
+  // A door held at a wall is turned into it, whichever way the last one was.
+  let turn = c.rotation;
   if (runs(kind) && dragged) box = wallBox(at(from), at(to), c.size.d, f.room);
   else if (dragged) {
     const a = at(from);
@@ -192,6 +197,8 @@ export function drawThing(kind: ObjectKind, c: ThingChoice, from: Point, to: Poi
       // A leaf sweeps a quarter circle, so its box is square; it grows the way it is pulled.
       const side = Math.max(300, box.w, box.d);
       box = { x: to.x < from.x ? a.x - side : a.x, y: to.y < from.y ? a.y - side : a.y, w: side, d: side };
+      const wall = f.free ? null : inWall(box, box, turn, f.room);
+      if (wall) ({ box, rotation: turn } = wall);
     }
     box = keptIn(box, f.room);
   } else {
@@ -199,13 +206,15 @@ export function drawThing(kind: ObjectKind, c: ThingChoice, from: Point, to: Poi
     const b = { x: from.x - cover.w / 2, y: from.y - cover.d / 2, w: cover.w, d: cover.d };
     const s = f.free ? { dx: 0, dy: 0 } : snapBox(b, edges, f.room, f.grid, f.reach);
     box = keptIn({ ...b, x: b.x + s.dx, y: b.y + s.dy }, f.room);
+    const wall = kind === "door" && !f.free ? inWall(box, c.size, turn, f.room) : null;
+    if (wall) ({ box, rotation: turn } = wall);
     guides = f.free ? [] : guidesOf(box, edges);
   }
   // A size that was dragged is as it lies on the plan; a turn is kept where it shows. An arrow
   // points the way it was drawn.
   const across = Math.abs(to.x - from.x) >= Math.abs(to.y - from.y);
   const way = across ? (to.x < from.x ? 180 : 0) : to.y < from.y ? 270 : 90;
-  const rotation = !dragged || kind === "door" ? c.rotation : kind === "arrow" ? way : 0;
+  const rotation = !dragged || kind === "door" ? turn : kind === "arrow" ? way : 0;
   const over = solids.includes(kind) && f.solids.some((b) => overlaps(box, b));
   return { racks: [], thing: { kind, box, rotation, label }, over, guides };
 }

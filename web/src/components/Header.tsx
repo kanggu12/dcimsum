@@ -11,23 +11,24 @@ import { NavLink, useLocation, useNavigate } from "react-router";
 import { api, call, type S } from "../api/client";
 import { queryClient, savePrefs, useInfo } from "../api/queries";
 import { useT } from "../i18n";
+import { forgetSeen } from "../lib/recent";
 import { useEscape, useFocusLayer, useToastSlot } from "./Layer";
 import { askLeave } from "./Leave";
 import { Logo } from "./Logo";
 
-// also is a second address whose pages are this item's: the racks are a list under Devices.
-type Item = { to: string; key: string; role?: "operator" | "admin"; also?: string };
-const main: Item[] = [
+type Item = { to: string; key: string; role?: "operator" | "admin" };
+export const main: Item[] = [
   { to: "/", key: "nav.overview" },
   { to: "/plan", key: "nav.plan" },
-  { to: "/devices", key: "nav.devices", also: "/racks" },
+  { to: "/racks", key: "nav.racks" },
+  { to: "/devices", key: "nav.devices" },
   { to: "/issues", key: "nav.issues" },
   { to: "/cables", key: "nav.cables" },
   { to: "/ip", key: "nav.ip" },
   { to: "/drift", key: "nav.drift" },
   { to: "/jobs", key: "nav.jobs" },
 ];
-const more: Item[] = [
+export const more: Item[] = [
   { to: "/access", key: "nav.access", role: "operator" },
   { to: "/audit", key: "nav.audit", role: "operator" },
   { to: "/import", key: "nav.transfer", role: "operator" },
@@ -205,7 +206,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
   const busy = !!jobs.data?.items.some((j) => j.state === "queued" || j.state === "running");
   const items = more.filter((i) => !i.role || can(me, i.role));
   const under = (to: string) => pathname === to || pathname.startsWith(to + "/");
-  const isCurrent = (i: Item) => (i.to === "/" ? pathname === "/" : under(i.to) || (!!i.also && under(i.also)));
+  const isCurrent = (i: Item) => (i.to === "/" ? pathname === "/" : under(i.to));
 
   // Where toasts may go: the bar's free room, between the name and the account button.
   const bar = useRef<HTMLElement>(null);
@@ -227,6 +228,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
     // Nobody is signed in first: the app shows the sign-in page, and the pages go with their
     // queries. Emptying the cache first left the app watching a "me" that was no longer in it,
     // and the signed-out pages stayed until another page was opened.
+    forgetSeen();
     queryClient.setQueryData(["me"], null);
     // Then what the pages fetched goes, so that the next person to sign in here sees none of it.
     // What the app itself watches before anyone signs in stays: it is no one's data.

@@ -3,6 +3,7 @@ export default {
   en: {
     "find.title": "Find on the network",
     "find.targets": "Addresses",
+    "find.networks": "On record",
     "find.targets.hint": "Networks, ranges, addresses or names",
     "find.targets.count": "{n} addresses",
     "find.targets.count_one": "1 address",
@@ -126,6 +127,7 @@ export default {
   ko: {
     "find.title": "네트워크에서 찾기",
     "find.targets": "주소",
+    "find.networks": "등록된 대역",
     "find.targets.hint": "대역, 범위, 주소, 이름",
     "find.targets.count": "주소 {n}개",
     "find.ssh": "SSH 서버",

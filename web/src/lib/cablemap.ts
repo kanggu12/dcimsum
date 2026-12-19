@@ -27,8 +27,10 @@ export type MapBox = {
 };
 export type MapRack = { key: string; name: string; room: string; devices: Device[]; open: boolean };
 
-// MapLine is every cable between two boxes, drawn as one.
-export type MapLine = { key: string; a: string; b: string; cables: Cable[]; path: string; width: number; differs: boolean; planned: boolean };
+// MapLine is every cable of one kind between two boxes, drawn as one band as wide as they are
+// many. The ones a device sees plugged in elsewhere are a band of their own: one in fourteen is
+// not shown as fourteen.
+export type MapLine = { key: string; a: string; b: string; cables: Cable[]; path: string; mid: [number, number]; width: number; kind: string; differs: boolean; planned: boolean };
 export type Drawing = { boxes: MapBox[]; lines: MapLine[]; width: number; height: number; racks: MapRack[] };
 
 export const ROW = 32;
@@ -37,6 +39,9 @@ const HEAD = 30;
 const RACK = 40;
 // Between two boxes of a column.
 const GAP = 12;
+// One cable's width in a line, and the least a line is drawn with.
+const EACH = 1.75;
+const LEAST = 1.25;
 // With more devices than this the racks start closed: the cabling of a hall is first read by rack.
 const OPEN_UP_TO = 40;
 
@@ -192,8 +197,8 @@ export function draw(devices: Device[], cables: Cable[], width: number, toggled:
   for (const b of boxes) b.y -= top;
   height = Math.max(0, ...boxes.map((b) => b.y + b.h));
 
-  // One line for all the cables between two boxes.
-  const bundles = new Map<string, { a: MapBox; b: MapBox; cables: Cable[] }>();
+  // One line for all the cables of a kind between two boxes.
+  const bundles = new Map<string, { key: string; a: MapBox; b: MapBox; cables: Cable[] }>();
   for (const c of cables) {
     let a = boxOf.get(c.a.device_id);
     let b = c.b && boxOf.get(c.b.device_id);
@@ -210,8 +215,8 @@ export function draw(devices: Device[], cables: Cable[], width: number, toggled:
     b.cables++;
     // The left one first; of one column the upper.
     if (a.x > b.x || (a.x === b.x && a.y > b.y)) [a, b] = [b, a];
-    const key = `${a.key} - ${b.key}`;
-    const bundle = bundles.get(key) ?? { a, b, cables: [] };
+    const key = `${a.key} - ${b.key} ${c.kind}${c.differs ? " differs" : ""}`;
+    const bundle = bundles.get(key) ?? { key, a, b, cables: [] };
     bundle.cables.push(c);
     bundles.set(key, bundle);
   }
@@ -219,7 +224,7 @@ export function draw(devices: Device[], cables: Cable[], width: number, toggled:
   // Where the lines of a box leave it: side by side over its height, in the order of where they
   // go, so that those of one switch do not cross each other.
   const middle = (b: MapBox) => b.y + b.h / 2;
-  const all = [...bundles.values()];
+  const all = [...bundles.values()].map((l) => ({ ...l, width: l.cables.length * EACH }));
   // By box, as a hall with every rack open has thousands of each.
   const linesOf = new Map<MapBox, typeof all>();
   for (const l of all) {
@@ -227,42 +232,60 @@ export function draw(devices: Device[], cables: Cable[], width: number, toggled:
     push(linesOf, l.b, l);
   }
   const ends = new Map<string, number>();
+  // The room a box has for its lines on one side. Where they need more, they all get narrower by
+  // as much, so that twice the cables stay twice as wide.
+  const room = (box: MapBox) => box.h - 12;
   // Lines of one column leave it at its left and come back there; those of the first at its
   // right, as there is nothing to its left.
   const goesRight = (l: (typeof all)[number], box: MapBox) => (l.a.x === l.b.x ? columns > 1 && box.x < 1 : l.a === box);
-  for (const [box, its] of linesOf) {
-    for (const right of [true, false]) {
-      const mine = its.filter((l) => goesRight(l, box) === right);
-      const far = (l: (typeof all)[number]) => (l.a === box ? l.b : l.a);
-      mine.sort((p, q) => middle(far(p)) - middle(far(q)));
-      const room = box.h - 14;
-      mine.forEach((l, i) => ends.set(`${box.key} ${l.a.key} ${l.b.key}`, middle(box) + (mine.length > 1 ? (i / (mine.length - 1) - 0.5) * room : 0)));
+  const sides = [...linesOf].flatMap(([box, its]) => [true, false].map((right) => ({ box, mine: its.filter((l) => goesRight(l, box) === right) })));
+  for (const { box, mine } of sides) {
+    const full = mine.reduce((n, l) => n + l.cables.length * EACH, 0);
+    for (const l of mine) l.width = Math.min(l.width, (l.cables.length * EACH * room(box)) / Math.max(full, room(box)));
+  }
+  for (const l of all) l.width = Math.max(LEAST, l.width);
+  for (const { box, mine } of sides) {
+    const far = (l: (typeof all)[number]) => (l.a === box ? l.b : l.a);
+    mine.sort((p, q) => middle(far(p)) - middle(far(q)) || (p.key < q.key ? -1 : 1));
+    // Side by side with even gaps between them; overlapping evenly where even the thinnest do
+    // not all fit.
+    const taken = mine.reduce((n, l) => n + l.width, 0);
+    const gap = mine.length > 1 ? Math.min(6, (room(box) - taken) / (mine.length - 1)) : 0;
+    let at = middle(box) - (taken + gap * (mine.length - 1)) / 2;
+    for (const l of mine) {
+      ends.set(`${box.key} ${l.key}`, at + l.width / 2);
+      at += l.width + gap;
     }
   }
   const lines = all.map((l): MapLine => {
-    const ya = ends.get(`${l.a.key} ${l.a.key} ${l.b.key}`) ?? middle(l.a);
-    const yb = ends.get(`${l.b.key} ${l.a.key} ${l.b.key}`) ?? middle(l.b);
+    const ya = ends.get(`${l.a.key} ${l.key}`) ?? middle(l.a);
+    const yb = ends.get(`${l.b.key} ${l.key}`) ?? middle(l.b);
     const n = (v: number) => Math.round(v * 10) / 10;
     let path: string;
+    // The middle of it, where a mark on it stands.
+    let mid: [number, number];
     if (l.a.x === l.b.x) {
       // Out and back, further out for one that goes further.
       const far = clamp(14, 10 + Math.abs(yb - ya) * 0.25, between ? between * 0.45 : 40);
       const side = goesRight(l, l.a) ? n(l.a.x + l.a.w) : n(l.a.x);
       const out = n(goesRight(l, l.a) ? side + far : side - far);
       path = `M${side} ${n(ya)}C${out} ${n(ya)} ${out} ${n(yb)} ${side} ${n(yb)}`;
+      mid = [n(side + (out - side) * 0.75), n((ya + yb) / 2)];
     } else {
       const x0 = n(l.a.x + l.a.w);
       const half = n((x0 + l.b.x) / 2);
       path = `M${x0} ${n(ya)}C${half} ${n(ya)} ${half} ${n(yb)} ${n(l.b.x)} ${n(yb)}`;
+      mid = [half, n((ya + yb) / 2)];
     }
     return {
-      key: `${l.a.key} - ${l.b.key}`,
+      key: l.key,
       a: l.a.key,
       b: l.b.key,
       cables: l.cables,
       path,
-      // Twice the cables, a step thicker.
-      width: Math.min(6, 1.25 + Math.log2(l.cables.length) * 0.9),
+      mid,
+      width: Math.round(l.width * 100) / 100,
+      kind: l.cables[0]!.kind,
       differs: l.cables.some((c) => !!c.differs),
       planned: l.cables.every((c) => c.status === "planned"),
     };

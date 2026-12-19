@@ -1,6 +1,6 @@
 // A rack face drawn as it stands: the unit scale (unit 1 at the bottom), the devices as plates
-// as tall and as wide as they are, the far end of full-depth devices seen from the other face,
-// free units hatched, and overlaps outlined in red. Big on the rack's page, where a plate is
+// as tall and as wide as they are with the front each kind has (lib/front.ts), the far end of
+// full-depth devices seen from the other face, and overlaps outlined in red. Big on the rack's page, where a plate is
 // dragged or moved with the arrow keys to other units or another bay, and free units are pressed
 // or swept over to add a device there; small and still in the plan's side panel; and in between in
 // the sheets that give devices a place, where they are drawn as they would stand. On a phone the
@@ -12,6 +12,7 @@ import { useT } from "../i18n";
 import { plateOf, plateRect, type Face, type Mount, type Opening, type Plate, type RackFit } from "../lib/rackfit";
 import { condition, type Said } from "../lib/rackview";
 import { PowerMark } from "./Bits";
+import { Front, Meter } from "./Front";
 import { KindIcon } from "./KindIcon";
 
 // Spot is a free place someone chose: its lowest unit, how many units, its face, and its bay when
@@ -52,6 +53,13 @@ type Held = {
   timer?: number;
 };
 
+// The plate's right end, which holds the power light and the unit's number, and the column a
+// measure is written in; and the least room the name has before the front is drawn beside it.
+const END = 68;
+const SAID = 62;
+const NAME = 180;
+const RAIL = 12;
+
 export function Elevation({
   height,
   fit,
@@ -80,7 +88,7 @@ export function Elevation({
   face: Face;
   // uh is the height of one unit in pixels.
   uh: number;
-  // compact is the small drawing: names only where they fit, its plates nothing to press.
+  // compact is the small drawing: names only where they fit.
   compact?: boolean;
   scale?: "left" | "right" | "none";
   // fold draws each run of three or more units free on both faces as one row that says so, and
@@ -125,7 +133,7 @@ export function Elevation({
   const [opened, setOpened] = useState<Set<number>>(new Set());
   const plates = fit[face];
   const free = fit.free[face];
-  const live = !compact && !!onPick;
+  const live = !!onPick;
   // The folded runs, top unit first. Free on both faces, so that a front and a rear drawn side
   // by side fold the same units and stay level.
   const runs = useMemo(() => {
@@ -351,23 +359,35 @@ export function Elevation({
   // data-drawing: the rack drawn to scale; each device stands where its units put it, so the
   // layout checks (test/ui) leave the drawing out.
   return (
-    <div data-drawing className="flex items-start select-none">
+    <div data-drawing data-uh={uh} className="flex items-start select-none">
       {scale === "left" && scaleCol}
       <div
         className="cabinet relative min-w-0 flex-1 rounded-xs border border-black/60"
-        // The frame: one flat graphite, its rails the strip each side of the bay.
-        style={{ backgroundColor: "var(--rail)" }}
+        // The frame: one flat graphite, its rails the strip each side of the bay, with the three
+        // square holes of every unit that a device is screwed to.
+        style={{
+          backgroundColor: "var(--rail)",
+          ...(uh >= 10
+            ? {
+                backgroundImage: holes(uh),
+                backgroundSize: `3px ${uh}px, 3px ${uh}px`,
+                backgroundPosition: "4px 0, calc(100% - 4px) 0",
+                backgroundRepeat: "repeat-y",
+              }
+            : {}),
+        }}
         onPointerLeave={() => setHover(null)}
       >
         {/* The rails: a strip each side, as on a real frame; between them the units. */}
         <div
           ref={rails}
-          className="relative mx-[6px] border-x border-black/50"
+          className="relative border-x border-black/50"
           style={{
             height: h,
-            // Free units: the dark of the bay, a faint hatch and a hairline between units.
+            marginInline: uh >= 10 ? RAIL : 6,
+            // Free units: the dark of the bay and a hairline between units.
             backgroundColor: "var(--bay)",
-            backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${uh - 1}px, rgb(255 255 255 / 0.05) ${uh - 1}px ${uh}px), repeating-linear-gradient(135deg, rgb(255 255 255 / 0.04) 0 1px, transparent 1px 6px)`,
+            backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${uh - 1}px, rgb(255 255 255 / 0.07) ${uh - 1}px ${uh}px)`,
           }}
         >
           {runs.map((r) => (
@@ -435,6 +455,8 @@ export function Elevation({
             const top = yOf(p.top);
             const bad = moving?.bad.has(p.id);
             const tall = r.h >= uh * 2;
+            // Two units of a low rack hold both lines only when they stand close.
+            const low = tall && r.h < 36;
             const named = !compact || r.h >= 11;
             const behind = !from.mounted;
             const can = !!grip && !behind && d.position_u != null;
@@ -449,6 +471,12 @@ export function Elevation({
             // of a single unit takes the place of the unit's number, which the scale says too.
             const aside = !!value?.text && !!value.measure && (wide || !tall);
             const colour = strip?.(d);
+            // The device's front at the right of its plate, every one from the same line, where the
+            // name has its room first. A measure has a column beside it, and its meter in its place.
+            const end = compact ? 5 : behind ? 10 : (p.w > 0.9 ? END : END - 32) + (value?.measure ? SAID : 0);
+            const field = thin ? 0 : Math.round(Math.min(px * (compact ? 0.42 : 0.46), px - end - (compact ? 90 : p.w <= 0.9 ? 96 : behind ? NAME - 60 : NAME)));
+            const front = field >= 48 && r.h >= 13 ? field : 0;
+            const metered = !!value?.measure && value.share != null && !bad;
             const tone = bad || p.overlap || p.above ? "border-[var(--bad-dot)] border-[1.5px]" : behind ? "border-dashed border-[var(--behind)]" : "border-line-2";
             const marked = onMove || picked?.has(p.id) || hot === p.id || lifted === p.id;
             return (
@@ -492,14 +520,26 @@ export function Elevation({
                 // Left with the keyboard, a move that was not put down is not made.
                 onBlur={onMove && !moving?.sent ? () => !held.current && grip?.cancel() : undefined}
               >
-                {/* What the device is for, as a strip down its edge; and for the power view, how
-                    much of the largest it draws. */}
-                {value?.share != null && !bad && (
-                  <span className="absolute inset-y-0 left-0 bg-[color-mix(in_oklab,var(--data)_30%,transparent)]" style={{ width: `${value.share * 100}%` }} aria-hidden="true" />
+                {/* What the device is for, as a strip down its edge; and for a measure how
+                    far up its scale it is, as a meter. */}
+                {front > 0 && !value?.measure && (
+                  <span className="absolute top-0" style={{ right: end }}>
+                    <Front kind={d.kind} u={d.height_u} w={front} h={Math.round(r.h) - 3} gpu={d.observed.gpu_busy != null} outlets={d.pdu_outlets} bays={d.bays} behind={behind} still={!behind && (d.status !== "active" || d.observed.power_state === "off")} />
+                  </span>
                 )}
+                {metered && (front > 0 ? (
+                  <span className="absolute top-[5px]" style={{ right: end, width: front }}>
+                    <Meter share={value.share!} colour={value.colour ?? "var(--data)"} />
+                  </span>
+                ) : (
+                  // Without the room for it, along the foot of the plate.
+                  <span className="absolute inset-x-0 bottom-0 h-[3px]" aria-hidden="true">
+                    <span className="block h-full" style={{ width: `${value.share! * 100}%`, background: value.colour ?? "var(--data)" }} />
+                  </span>
+                ))}
                 {colour && !behind && <span className={`absolute inset-y-0 left-0 ${compact ? "w-[2px]" : "w-[3px]"}`} style={{ background: colour }} aria-hidden="true" />}
                 {named && (
-                  <div className={`relative flex min-w-0 flex-1 flex-col ${compact ? "px-1" : thin ? "px-1.5" : "px-2.5"} ${tall && !compact ? "pt-[3px]" : "justify-center"}`}>
+                  <div className={`relative flex min-w-0 flex-1 flex-col ${compact ? "px-1" : thin ? "px-1.5" : "px-2.5"} ${tall && !compact ? (low ? "" : "pt-[3px]") : "justify-center"}`}>
                     <div className={`flex min-w-0 items-center ${thin && !compact ? "gap-1.5" : "gap-2"}`}>
                       {!behind && !compact && (
                         <span className="flex h-4 flex-none items-center gap-2">
@@ -511,15 +551,16 @@ export function Elevation({
                       {/* Seen from behind there is no light, but the name keeps the light's place: it
                           stood against the dashed edge, 14 px left of the names on the front. */}
                       {compact && behind && <span className="w-[6px] flex-none" aria-hidden="true" />}
-                      <div className={`flex min-w-0 flex-1 items-baseline gap-2 ${compact ? "text-[11px] leading-[14px]" : "leading-4 font-medium"} ${behind ? "text-ink-3" : ""}`}>
+                      <div style={{ marginRight: front ? front + (compact ? 2 : behind ? end - 10 : 0) : undefined }} className={`flex min-w-0 flex-1 items-baseline gap-2 ${compact ? "text-[11px] leading-[14px]" : "leading-4 font-medium"} ${behind ? "text-ink-3" : ""}`}>
                         <Name of={d.name} />
                         {/* A device of one unit has its words beside the name, a taller one under it. */}
                         {!compact && !tall && wide && value?.text && !value.measure && <span className="min-w-0 flex-[0_100_auto] truncate text-xs font-normal text-ink-3">{value.text}</span>}
                       </div>
                       {!behind && !compact && !thin && (
-                        <span className="flex h-4 flex-none items-center gap-2">
+                        // With a front beside it, as wide on every plate, so that the fronts line up.
+                        <span className="flex h-4 flex-none items-center justify-end gap-2" style={{ width: front ? end - 18 : undefined }}>
                           {/* A measure stands at the right, so that a rack reads as a column of them. */}
-                          {aside && <span className={`text-xs ${toneOf(value)}`}>{value!.text}</span>}
+                          {aside && <span className={`text-right text-xs whitespace-nowrap tabular-nums ${wide && p.w > 0.9 ? "w-[54px]" : ""} ${toneOf(value)}`}>{value!.text}</span>}
                           {(wide || !aside) && (
                             <>
                               <PowerMark state={d.observed.power_state} stale={d.observed.power_stale} />
@@ -533,8 +574,8 @@ export function Elevation({
                     {/* Under the name; on a node of a chassis from the plate's edge, as wide as it
                         is: behind the light a model of nine letters was cut to three. */}
                     {tall && !compact && !behind && (thin || (value?.text && !aside)) && (
-                      <div className={`flex min-w-0 items-center gap-2 ${wide ? "pl-[38px]" : ""}`}>
-                        <span className={`min-w-0 flex-1 truncate text-xs leading-4 ${toneOf(value)}`}>{value?.text}</span>
+                      <div className={`flex min-w-0 items-center gap-2 ${wide ? "pl-[38px]" : ""}`} style={{ paddingRight: front ? front + end - 4 : undefined }}>
+                        <span className={`min-w-0 flex-1 truncate ${low ? "text-[11px] leading-[13px]" : "text-xs leading-4"} ${toneOf(value)}`}>{value?.text}</span>
                         {thin && <PowerMark state={d.observed.power_state} stale={d.observed.power_stale} />}
                       </div>
                     )}
@@ -603,6 +644,14 @@ function Name({ of }: { of: string }) {
     </span>
   );
 }
+
+// holes is one unit of a rail: its three square holes.
+const holes = (uh: number) => {
+  const at = (n: number) => Math.round((uh * (2 * n + 1)) / 6 - 1.5);
+  const one = [0, 1, 2].map((n) => `transparent ${n ? at(n - 1) + 3 : 0}px ${at(n)}px, var(--hole) ${at(n)}px ${at(n) + 3}px`).join(", ");
+  const g = `linear-gradient(to bottom, ${one}, transparent ${at(2) + 3}px)`;
+  return `${g}, ${g}`;
+};
 
 const openKey = (o: Opening) => `b${o.bottom}-${o.bays}-${o.bay}`;
 

@@ -80,7 +80,7 @@ async function selftest() {
     // ms): measured at once, they still had the other theme's.
     await page.waitForTimeout(400);
     const planted = await page.evaluate(() => [...document.querySelectorAll("[id^=d-]")].map((e) => e.id).filter((id) => id !== "d-scrim"));
-    const expect = { "d-pagex": "page-x", "d-scrollx": "scroll-x", "d-spill": "spill", "d-clip": "clip", "d-clip-field": "clip", "d-covered": "covered", "d-layer": "layer", "d-glass": "glass", "d-near-a": "near", "d-near-b": "near", "d-near-in": "near", "d-double": "near", "d-label": "label", "d-label-x": "label", "d-pad": "pad", "d-row": "row", "d-hole": "hole", "d-align": "align", "d-tight": "tight", "d-read": "read" };
+    const expect = { "d-pagex": "page-x", "d-scrollx": "scroll-x", "d-spill": "spill", "d-clip": "clip", "d-clip-field": "clip", "d-covered": "covered", "d-layer": "layer", "d-glass": "glass", "d-near-a": "near", "d-near-b": "near", "d-near-in": "near", "d-double": "near", "d-label": "label", "d-label-x": "label", "d-pad": "pad", "d-row": "row", "d-hole": "hole", "d-align": "align", "d-tight": "tight", "d-read": "read", "d-word": "word" };
     const named = (f, id) => (f.what + " " + f.detail).includes("#" + id);
     const one = await page.evaluate(measure);
     const problems = [];
@@ -90,14 +90,14 @@ async function selftest() {
     }
     for (const f of one.findings) if (!planted.some((id) => named(f, id))) problems.push(`found in a right part: ${f.check} ${f.what}: ${f.detail}`);
     // The second pass: a dialog on a light shade. Only the shade is a fault there (with the
-    // page that still scrolls sideways): what is under it is not read.
+    // page that still scrolls sideways, and the words that are none): what is under it is not read.
     await page.evaluate(() => {
       document.getElementById("d-scrim").style.display = "flex";
       document.getElementById("ok-sheet").style.display = "block";
     });
     const two = await page.evaluate(measure);
     if (!two.findings.some((f) => f.check === "scrim")) problems.push("scrim missed #d-scrim");
-    for (const f of two.findings) if (f.check !== "scrim" && f.check !== "page-x") problems.push(`found under the shade: ${f.check} ${f.what}: ${f.detail}`);
+    for (const f of two.findings) if (!["scrim", "page-x", "word"].includes(f.check)) problems.push(`found under the shade: ${f.check} ${f.what}: ${f.detail}`);
     report.push({ theme, findings: one.findings, shaded: two.findings, problems });
     await ctx.close();
   }
@@ -331,7 +331,13 @@ try {
           const fault = (check, what, detail) => measured.at(-1)?.findings.push({ check, what, detail, n: 1 });
           // shot takes another page as its third argument, for a picture of what someone else
           // sees (another account, in a context of its own).
-          await a.run({ page, base, ids, width, theme, locale, ko: locale === "ko", shot: (name, full, other) => shot(other ?? page, `${name}-${tag}`, full), fault });
+          try {
+            await a.run({ page, base, ids, width, theme, locale, ko: locale === "ko", shot: (name, full, other) => shot(other ?? page, `${name}-${tag}`, full), fault });
+          } catch (e) {
+            // What the page looked like when a step of the round could not be done.
+            await page.screenshot({ path: `/w/shots/stopped-${tag}.png` }).catch(() => {});
+            throw e;
+          }
         }
         await ctx.close();
       }

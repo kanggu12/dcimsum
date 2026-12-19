@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { S } from "../../api/client";
 import cases from "./paint.cases.json";
-import { legend, levels, look, paints, rackHealth, rackState, rackStats, rackTrouble, scaleOf } from "./paint";
+import { degrees, deviceTint, legend, levels, look, paints, rackHealth, rackState, rackStats, rackTrouble, scaleOf } from "./paint";
 
 const rack = (id: number, status: string) => ({ id, status, height_u: 42, used_u: 0 }) as S["Rack"];
 const device = (rack_id: number, status: string) => ({ rack_id, status, drift_count: 0, height_u: 1, observed: {} }) as unknown as S["Device"];
@@ -83,4 +83,16 @@ test.each(paints)("painted by %s, the racks look as the picture of the plan has 
   );
   expect(looks).toEqual(want.looks);
   expect(legend(paint, racks, stats, roles, (k) => k, cases.heat).map(({ key, count }) => ({ key, count }))).toEqual(want.legend);
+});
+
+// And each device in its rack has the same colour in both.
+test.each(["health", "status", "drift"] as const)("painted by %s, a device has the colour it has in the picture", (paint) => {
+  const tints = (cases.devices as unknown as S["Device"][]).map((d) => deviceTint(paint, d, [], 1).replace(/^var\(--(\w+?)(-dot)?\)$/, "$1"));
+  expect(tints).toEqual(cases.tints[paint]);
+});
+
+test("a temperature is not rounded over a limit it is under", () => {
+  // The same are in internal/plandraw.
+  const heat = { warm: 28, hot: 35 };
+  expect([27.4, 27.5, 27.96, 28, 34.7, 35].map((v) => degrees(v, heat))).toEqual(["27", "27.5", "27.9", "28", "34.7", "35"]);
 });

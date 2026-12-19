@@ -6,6 +6,8 @@
 // and brass), and matched nothing else in the app.
 import type { S } from "../../api/client";
 import { toneOf, usualHeat, type Heat } from "../../lib/heat";
+import { heatOf, shadeOf } from "../../lib/hues";
+import { plateOf } from "../../lib/rackfit";
 
 export const paints = ["health", "status", "role", "power", "temp", "drift", "fill"] as const;
 export type Paint = (typeof paints)[number];
@@ -28,7 +30,7 @@ export type RackStats = {
   worst: Status | null;
   failed: number;
   // How many have a critical issue open or are out of order, how many a warning and nothing
-  // worse, and of the rest in service how many are well and how many nothing is known of.
+  // worse, how many are well, and of those in service how many nothing is known of.
   critical: number;
   warning: number;
   ok: number;
@@ -80,7 +82,8 @@ export function rackStats(devices: S["Device"][]): Map<number, RackStats> {
     if (st === "failed") s.failed++;
     if (st === "failed" || d.health === "critical") s.critical++;
     else if (d.health === "warning") s.warning++;
-    else if (st === "active") s[d.health === "ok" ? "ok" : "unknown"]++;
+    else if (d.health === "ok") s.ok++;
+    else if (st === "active") s.unknown++;
     if (d.drift_count > 0) s.drift++;
     if (d.observed.last_ssh_at || d.observed.last_bmc_at) s.read++;
     if (d.observed.power_state === "on") s.on++;
@@ -115,10 +118,10 @@ const lit = (v: string, ring = false) => ({ mark: `var(${v})`, ring });
 const unsaid = { mark: "var(--ink-3)", dashes: true };
 // What the second half of a light in two halves is: those that are off.
 export const OFF_HALF = "var(--off-dot)";
-const some = { ...lit("--ok-dot"), half: true };
-// The level of units used: ice blue, as every measure, mixed with the graphite only enough that a
-// name over it still reads; the part past 90 % is golden yellow at full strength.
-export const GAUGE = "color-mix(in oklab, var(--data) 72%, var(--panel))";
+const some = { ...lit("--fine"), half: true };
+// The level of a measure stands at the side of a rack in the colour of what it is: units in clear
+// blue, power in lemon, air in the colour of its degrees. The part past 90 % of what there is
+// to be had is golden yellow.
 export const FULL = 0.9;
 
 // Roles without a colour of their own get one of these, in the order of the roles, so the plan
@@ -159,7 +162,7 @@ export const topOf = (h: Heat) => Math.max(h.hot, COLD + 10);
 // A light is in two halves where some of the devices are on and some are off, and a row of dashes
 // where there are devices and nothing is known of them: with none at all they looked like a rack
 // that stands empty.
-export type Look = { mark?: string; half?: boolean; dashes?: boolean; ring?: boolean; dashed?: boolean; key: string; note?: string; noteTone?: "warn" | "bad"; gauge?: number; plain?: boolean };
+export type Look = { mark?: string; half?: boolean; dashes?: boolean; ring?: boolean; dashed?: boolean; key: string; note?: string; noteTone?: "warn" | "bad"; gauge?: number; tint?: string; heat?: boolean; plain?: boolean };
 
 // levels is the share of a rack its gauge fills in the colour of a measure, and the share over it
 // in golden yellow.
@@ -195,29 +198,29 @@ export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, ro
       const kw = s.watts != null ? s.watts / 1000 : null;
       const note = kw != null ? `${kw < 10 ? kw.toFixed(1) : Math.round(kw)} kW` : undefined;
       const full = scale?.by === "budget" ? rack.power_budget_w : scale?.watts;
-      const level = s.watts != null && full ? { gauge: Math.min(1, s.watts / full), plain: scale?.by === "most" } : {};
+      const level = s.watts != null && full ? { gauge: Math.min(1, s.watts / full), tint: "var(--watt)", plain: scale?.by === "most" } : {};
       if (s.watts != null && rack.power_budget_w && s.watts > rack.power_budget_w) return { ...lit("--bad-dot", true), ...level, key: "over", note, noteTone: "bad" };
       if (s.on === 0 && s.off === 0) return { ...unsaid, ...level, key: "unknown", note };
-      if (s.off === 0) return { ...lit("--ok-dot"), ...level, key: "on", note };
+      if (s.off === 0) return { ...lit("--fine"), ...level, key: "on", note };
       if (s.on === 0) return { ...lit("--off-dot", true), ...level, key: "off", note };
       return { ...some, ...level, key: "some", note };
     }
     case "temp": {
       if (!s) return { key: "empty" };
       if (s.inlet === null) return { ...unsaid, key: "unknown" };
-      const note = `${Math.round(s.inlet)} °C`;
+      const note = `${degrees(s.inlet, heat)} °C`;
       // At least a sliver of it: an inlet at 15 degrees has a reading, as one without has not.
-      const level = { gauge: Math.min(1, Math.max(0.04, (s.inlet - COLD) / (topOf(heat) - COLD))), plain: true };
+      const level = { gauge: Math.min(1, Math.max(0.04, (s.inlet - COLD) / (topOf(heat) - COLD))), tint: heatOf(s.inlet, { low: COLD, ...heat }).css, heat: true, plain: true };
       const tone = toneOf(s.inlet, heat);
       if (tone === "bad") return { ...lit("--bad-dot", true), ...level, key: "hot", note, noteTone: "bad" };
       if (tone === "warn") return { ...lit("--warn-dot", true), ...level, key: "warm", note, noteTone: "warn" };
-      return { ...lit("--ok-dot"), ...level, key: "ok", note };
+      return { ...lit("--fine"), ...level, key: "ok", note };
     }
     case "drift": {
       if (!s || s.devices.length === 0) return { key: "empty" };
       if (s.drift > 0) return { ...lit("--warn-dot", true), key: "drift", note: String(s.drift), noteTone: "warn" };
       if (s.read === 0) return { ...unsaid, key: "unknown" };
-      return { ...lit("--ok-dot"), key: "same" };
+      return { ...lit("--fine"), key: "same" };
     }
     case "fill": {
       const share = rack.height_u > 0 ? Math.min(1, rack.used_u / rack.height_u) : 0;
@@ -227,6 +230,7 @@ export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, ro
         note: `${Math.round(share * 100)}%`,
         noteTone: full ? "warn" : undefined,
         gauge: share,
+        tint: "var(--room)",
       };
     }
   }
@@ -239,14 +243,14 @@ export const statusLight: Record<string, { mark?: string; ring?: boolean }> = {
   offline: lit("--off-dot", true),
   staged: lit("--teal-dot"),
   planned: {},
-  active: lit("--ok-dot"),
+  active: lit("--fine"),
 };
 // The lights of how the devices in a rack are doing. What is not in service has the grey of what
 // is off.
 export const conditionLight: Record<Health, { mark?: string; ring?: boolean }> = {
   critical: lit("--bad-dot", true),
   warning: lit("--warn-dot", true),
-  ok: lit("--ok-dot"),
+  ok: lit("--fine"),
   unknown: unsaid,
   idle: lit("--off-dot"),
   planned: {},
@@ -255,7 +259,7 @@ export const conditionLight: Record<Health, { mark?: string; ring?: boolean }> =
 
 // LegendRow is one line of the legend: a swatch like the racks it counts (its light, dashed for
 // a plan, or the gauge's level), its words and how many racks it has.
-export type LegendRow = { key: string; label: string; mark?: string; half?: boolean; dashes?: boolean; ring?: boolean; dashed?: boolean; gauge?: number; count: number };
+export type LegendRow = { key: string; label: string; mark?: string; half?: boolean; dashes?: boolean; ring?: boolean; dashed?: boolean; gauge?: number; tint?: string; count: number };
 
 // legend lists the entries of a paint in a fixed order, with the racks counted under each;
 // entries no rack has are left out, so the legend says only what the plan shows.
@@ -303,7 +307,7 @@ export function legend(
     case "power":
       rows = [
         { key: "over", label: t("plan.paint.over"), ...lit("--bad-dot", true) },
-        { key: "on", label: t("plan.paint.on"), ...lit("--ok-dot") },
+        { key: "on", label: t("plan.paint.on"), ...lit("--fine") },
         { key: "some", label: t("plan.paint.some_off"), ...some },
         { key: "off", label: t("plan.paint.off"), ...lit("--off-dot", true) },
         { key: "unknown", label: t("plan.paint.no_reading"), ...unsaid },
@@ -314,7 +318,7 @@ export function legend(
       rows = [
         { key: "hot", label: t("plan.paint.hot", { n: heat.hot }), ...lit("--bad-dot", true) },
         { key: "warm", label: t("plan.paint.warm", { from: heat.warm, to: heat.hot }), ...lit("--warn-dot", true) },
-        { key: "ok", label: t("plan.paint.cool", { n: heat.warm }), ...lit("--ok-dot") },
+        { key: "ok", label: t("plan.paint.cool", { n: heat.warm }), ...lit("--fine") },
         { key: "unknown", label: t("plan.paint.no_reading"), ...unsaid },
         { key: "empty", label: t("plan.paint.empty") },
       ];
@@ -322,18 +326,80 @@ export function legend(
     case "drift":
       rows = [
         { key: "drift", label: t("plan.paint.differs"), ...lit("--warn-dot", true) },
-        { key: "same", label: t("plan.paint.same"), ...lit("--ok-dot") },
+        { key: "same", label: t("plan.paint.same"), ...lit("--fine") },
         { key: "unknown", label: t("plan.paint.no_reading"), ...unsaid },
         { key: "empty", label: t("plan.paint.empty") },
       ];
       break;
     case "fill":
       rows = [
-        { key: "full", label: t("plan.paint.full"), gauge: 1 },
-        { key: "part", label: t("plan.paint.part"), gauge: 0.5 },
+        { key: "full", label: t("plan.paint.full"), gauge: 1, tint: "var(--room)" },
+        { key: "part", label: t("plan.paint.part"), gauge: 0.5, tint: "var(--room)" },
         { key: "empty", label: t("plan.paint.empty") },
       ];
       break;
   }
   return rows.map((r) => ({ ...r, count: counts.get(r.key) ?? 0 })).filter((r) => r.count > 0);
 }
+
+// Slat is a device in its rack as the 3D view stands it: where it is, as shares of the rack's
+// height and of its width from the left of the face that is looked at, and its colour. One that is
+// seen from the other side of the rack is behind.
+export type Slat = { id: number; name: string; says?: string; lo: number; hi: number; x: number; w: number; css: string; behind: boolean };
+
+// deviceTint is the colour of one device by what the racks are painted by. What is fine is quiet,
+// so that what is not stands out of a row of racks; what nothing is known of is grey.
+export function deviceTint(paint: Paint, d: S["Device"], roles: S["DeviceRole"][], most: number, heat: Heat = usualHeat): string {
+  const o = d.observed;
+  const grey = "var(--off-dot)";
+  switch (paint) {
+    case "health":
+      if (d.status === "failed" || d.health === "critical") return "var(--bad-dot)";
+      if (d.health === "warning") return "var(--warn-dot)";
+      // As the server counts it, whatever the device is recorded as: one colour here and on the wall.
+      return d.health === "ok" ? "var(--fine)" : grey;
+    case "status":
+      return statusLight[d.status]?.mark ?? grey;
+    case "role":
+      return d.role_id != null ? roleColour(roles, d.role_id) : grey;
+    case "power":
+      if (o.power_state === "off" || o.power_watts == null || o.power_stale) return grey;
+      return shadeOf("watt", o.power_watts / Math.max(1, d.height_u) / Math.max(1, most)).css;
+    case "temp":
+      return o.inlet_c == null || o.power_stale ? grey : heatOf(o.inlet_c, { low: COLD, ...heat }).css;
+    case "drift":
+      return d.drift_count > 0 ? "var(--warn-dot)" : o.last_ssh_at || o.last_bmc_at ? "var(--fine)" : grey;
+    case "fill":
+      return "var(--room)";
+  }
+}
+
+// degrees writes a temperature whole, or, where rounding would carry it over a limit it is not
+// over, with the digit that says so: "28 °C" stood in the colour of one under 28. Rounded down
+// then, as is done in internal/plandraw.
+export function degrees(v: number, heat: Heat): string {
+  const whole = Math.round(v);
+  return [heat.warm, heat.hot].some((l) => l !== undefined && v >= l !== whole >= l) ? (Math.floor(v * 10) / 10).toFixed(1) : String(whole);
+}
+
+// slatsOf is the devices of a rack on its front and on its rear. most is the most watts that a
+// device of the room draws for each of its units.
+export function slatsOf(paint: Paint, height: number, devices: S["Device"][], roles: S["DeviceRole"][], most: number, heat: Heat = usualHeat): { front: Slat[]; rear: Slat[] } {
+  const out: { front: Slat[]; rear: Slat[] } = { front: [], rear: [] };
+  for (const d of devices) {
+    if (d.position_u == null || d.height_u < 1) continue;
+    const css = deviceTint(paint, d, roles, most, heat);
+    const o = d.observed;
+    // What is written at the end of a machine's slat close by: its own share of what is painted.
+    const says = o.power_stale ? undefined : paint === "power" && o.power_watts != null ? `${Math.round(o.power_watts)} W` : paint === "temp" && o.inlet_c != null ? `${degrees(o.inlet_c, heat)} °C` : undefined;
+    for (const face of ["front", "rear"] as const) {
+      const p = plateOf(d, face, height);
+      if (p) out[face].push({ id: d.id, name: d.name, says, lo: (p.bottom - 1) / height, hi: Math.min(1, p.top / height), x: p.x, w: p.w, css, behind: !p.mounted });
+    }
+  }
+  return out;
+}
+
+// densest is the most watts a device of these draws for each unit it takes.
+export const densest = (devices: readonly S["Device"][]): number =>
+  devices.reduce((a, d) => (d.observed.power_watts != null && !d.observed.power_stale && d.height_u > 0 ? Math.max(a, d.observed.power_watts / d.height_u) : a), 0);

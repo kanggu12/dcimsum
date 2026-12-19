@@ -9,9 +9,6 @@ type Order = S["PowerAction"];
 // hasBMC tells whether there is a BMC to give orders to.
 export const hasBMC = (d: S["Device"]) => hasWay(d, "bmc");
 
-// An order that is still waiting or being carried out.
-export const orderOpen = (o: Order) => o.state === "queued" || o.state === "running";
-
 // The light of each end. What was sent and not seen to happen is amber: it may have worked.
 const dots: Record<Order["state"], string> = {
   queued: "dot-info",

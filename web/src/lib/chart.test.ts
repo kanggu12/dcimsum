@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { band, extent, lastOf, path, scale, summary, tickText, timeTicks, zoneOffset } from "./chart";
+import { between, cells, extent, lastOf, piled, scale, smooth, summary, tickText, timeTicks, zoneOffset } from "./chart";
 
 describe("scale", () => {
   it("is round numbers around the readings, in four steps at most", () => {
@@ -21,21 +21,6 @@ describe("scale", () => {
     expect(s.min).toBeLessThan(40);
     expect(s.max).toBeGreaterThan(40);
     expect(scale([0, 0], { from0: true })).toMatchObject({ min: 0, max: 1 });
-  });
-});
-
-describe("path and band", () => {
-  const x = (i: number) => i * 10;
-  const y = (v: number) => v;
-  it("leaves the line open where readings are missing", () => {
-    expect(path([1, 2, null, 3, 4], x, y)).toBe("M0.0 1.0L10.0 2.0M30.0 3.0L40.0 4.0");
-  });
-  it("shows a reading alone between two gaps as a short dash", () => {
-    expect(path([null, 5, null], x, y)).toBe("M9.0 5.0h2");
-    expect(path([5], x, y)).toBe("M-1.0 5.0h2");
-  });
-  it("closes the band around each run of readings", () => {
-    expect(band([1, 1, null, 1], [2, 3, null, 2], x, y)).toBe("M0.0 2.0L10.0 3.0L10.0 1.0L0.0 1.0Z");
   });
 });
 
@@ -61,6 +46,10 @@ describe("time axis", () => {
     // Midnight is the day.
     expect(tickText(at[1]!, 24 * H, "ko", "Asia/Seoul")).toContain("19");
   });
+  it("gives a day that is a step longer than a day its times too", () => {
+    const from = Date.UTC(2026, 0, 5, 1);
+    expect(timeTicks(from, from + 24 * H + H / 12, 2, () => 0)).toHaveLength(2);
+  });
   it("keeps to the clock over its change", () => {
     // Berlin goes from +2 to +1 on 2026-10-25 at 01:00 UTC.
     const from = Date.UTC(2026, 9, 24, 12);
@@ -70,5 +59,29 @@ describe("time axis", () => {
   });
   it("falls back to UTC for a zone the browser does not know", () => {
     expect(zoneOffset("Nowhere/None")(0)).toBe(0);
+  });
+});
+
+describe("curves, piles and cells", () => {
+  const x = (i: number) => i * 10;
+  const y = (v: number) => v;
+  it("a curve is open where readings are missing and shows one alone", () => {
+    const d = smooth([1, 2, null, 5, null, 3, 4], x, y);
+    expect(d.match(/M/g)).toHaveLength(4);
+    expect(d).toContain("M29 5".replace("29 5", "29.0 5.0") + "h2");
+  });
+  it("a surface stands on a number or on another line", () => {
+    expect(between(0, [null, null], x, y)).toBe("");
+    expect(between(0, [1, 2, 3], x, y)).toMatch(/^M0,1.*Z$/);
+    expect(between([1, null, 1], [2, 2, 2], x, y).match(/Z/g)).toHaveLength(2);
+  });
+  it("lines add up, and a step with no reading at all stays a gap", () => {
+    const [a, b] = piled([[1, 2, null], [3, null, null]]);
+    expect(a).toEqual({ low: [0, 0, null], high: [1, 2, null] });
+    expect(b).toEqual({ low: [1, 2, null], high: [4, 2, null] });
+  });
+  it("boxes of one colour that touch are one box, unless there is a gap between boxes", () => {
+    expect(Object.fromEntries(cells(["a", "a", null, "b"], 0, 5, 0, 8, 0))).toEqual({ a: "M0 0h10v8h-10Z", b: "M15 0h5v8h-5Z" });
+    expect(cells(["a", "a"], 0, 5, 0, 8, 1).get("a")!.match(/M/g)).toHaveLength(2);
   });
 });

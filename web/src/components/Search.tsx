@@ -1,19 +1,55 @@
-// The search of the header, opened with "/" from any page: type a name, an address, a serial or a
-// MAC, and Enter opens the device; a rack's name shows the rack on its plan.
+// The search of the header, opened with "/" or Ctrl+K from any page. Before anything is typed it
+// offers what was looked at last, what can be added, and every page. Typed into, it finds devices by
+// name, address, serial or MAC, racks by name, and pages by their names; Enter opens the first.
 import { useQuery } from "@tanstack/react-query";
-import { Columns3, Search, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeftRight, Bell, Cable, Columns3, GitCompare, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Plus, ScrollText, Search, Server, Settings, TriangleAlert, Users, X, type LucideIcon } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useLocation } from "react-router";
 import { api, call, type S } from "../api/client";
 import { useManyRooms } from "../api/queries";
 import { useT } from "../i18n";
-import { StatusDot } from "./Bits";
+import { recent, type Seen } from "../lib/recent";
 import { useDebounced } from "./Fields";
+import { can, main, more } from "./Header";
+import { HealthDot } from "./Health";
 import { useEscape } from "./Layer";
 
 type Found = { rack: S["Rack"]; device?: undefined } | { device: S["Device"]; rack?: undefined };
 
-const pathOf = (f: Found) => (f.rack ? `/plan/${f.rack.room_id}?rack=${f.rack.id}` : `/devices/${f.device.id}`);
+// One row of the list: something found, something seen before, or a place to go.
+type Entry = { to: string; group?: string } & ({ found: Found } | { seen: Seen } | { page: string; icon: LucideIcon });
+
+const pathOf = (f: Found) => (f.rack ? `/racks/${f.rack.id}` : `/devices/${f.device.id}`);
+const seenPath = (s: Seen) => `/${{ room: "plan", rack: "racks", device: "devices" }[s.kind]}/${s.id}`;
+const seenIcon = { device: Server, rack: Columns3, room: MapIcon } as const;
+
+// The sign of each page, by its address.
+const icons: Record<string, LucideIcon> = {
+  "/": LayoutDashboard,
+  "/plan": MapIcon,
+  "/racks": Columns3,
+  "/devices": Server,
+  "/issues": TriangleAlert,
+  "/cables": Cable,
+  "/ip": Network,
+  "/drift": GitCompare,
+  "/jobs": ListChecks,
+  "/access": KeyRound,
+  "/audit": ScrollText,
+  "/import": ArrowLeftRight,
+  "/alerts": Bell,
+  "/users": Users,
+  "/settings": Settings,
+};
+
+// What can be added from anywhere: each list opens its own form when asked so (lib/adding.ts).
+const adds = [
+  { to: "/devices?add=1", key: "devices.add" },
+  { to: "/racks?add=1", key: "racks.add" },
+  { to: "/cables?add=1", key: "cables.add" },
+  { to: "/ip?add=1", key: "ip.add" },
+];
 
 // foundOf puts racks and devices in one list: a rack named as the text starts comes first, as
 // "A01" means the rack and not the devices whose notes speak of it; the other racks come last.
@@ -23,7 +59,38 @@ export function foundOf(q: string, racks: S["Rack"][], devices: S["Device"][]): 
   return [...named.map((rack) => ({ rack })), ...devices.map((device) => ({ device })), ...rest.map((rack) => ({ rack }))];
 }
 
-export function SearchPalette({ onClose, onPick }: { onClose: () => void; onPick: (path: string) => void }) {
+// pagesOf are the pages whose name holds what is typed, the one named exactly so apart: it comes
+// before everything found, as a whole page name typed out means the page.
+export function pagesOf<P extends { page: string }>(q: string, pages: P[]): { exact: P[]; rest: P[] } {
+  const low = q.toLowerCase();
+  const held = pages.filter((p) => p.page.toLowerCase().includes(low));
+  return { exact: held.filter((p) => p.page.toLowerCase() === low), rest: held.filter((p) => p.page.toLowerCase() !== low) };
+}
+
+// whyOf is what a device was found by when that is not its name or its address, which stand in its
+// row anyway: the BMC's address or the serial that was typed, so that one sees it is the right one.
+// key is the name of that field in the words of the device form, or nothing for a tag.
+export function whyOf(q: string, d: S["Device"]): { key?: string; value: string } | undefined {
+  const word = q.toLowerCase().split(/\s+/).find((w) => w && !d.name.toLowerCase().includes(w) && !(d.host_ip ?? "").includes(w));
+  if (!word) return undefined;
+  const o = d.observed;
+  const fields: [string | undefined, string | null | undefined][] = [
+    ["device.bmc_address", d.bmc_address],
+    ["device.snmp_address", d.snmp_address],
+    ["device.serial", d.recorded_serial],
+    ["device.serial", o.serial],
+    ["device.hostname", d.recorded_hostname],
+    ["device.hostname", o.hostname],
+    ["device.asset_tag", d.asset_tag],
+    ["device.model", d.recorded_model],
+    ["device.model", o.model],
+    ...(d.tags ?? []).map((t): [undefined, string] => [undefined, t]),
+  ];
+  const hit = fields.find(([, v]) => v?.toLowerCase().includes(word));
+  return hit && { key: hit[0], value: hit[1]! };
+}
+
+export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: () => void; onPick: (path: string) => void }) {
   const { t } = useT();
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
@@ -44,7 +111,32 @@ export function SearchPalette({ onClose, onPick }: { onClose: () => void; onPick
     enabled: dq.length > 0,
     placeholderData: (prev) => prev,
   });
-  const items = useMemo(() => (dq ? foundOf(dq, rackRes.data?.items ?? [], res.data?.items ?? []) : []), [dq, rackRes.data, res.data]);
+  // What was seen last, as it was when the search opened.
+  const [last] = useState(recent);
+  const here = `${useLocation().pathname}/`;
+  const places = useMemo(() => {
+    const go = (list: typeof main) => list.filter((i) => !i.role || can(me, i.role)).map((i) => ({ to: i.to, page: t(i.key), icon: icons[i.to]! }));
+    const add = can(me, "operator") ? adds.map((a) => ({ to: a.to, page: t(a.key), icon: Plus })) : [];
+    return { add, go: go([...main, ...more]) };
+  }, [me, t]);
+  const items = useMemo((): Entry[] => {
+    if (!dq)
+      return [
+        // Not the page one is on: that is no place to go.
+        ...last.filter((seen) => !here.startsWith(`${seenPath(seen)}/`)).slice(0, 6).map((seen) => ({ to: seenPath(seen), seen, group: t("nav.search.recent") })),
+        ...places.add.map((p) => ({ ...p, group: t("nav.search.do") })),
+        ...places.go.map((p) => ({ ...p, group: t("nav.search.go") })),
+      ];
+    const devices = res.data?.items ?? [];
+    const { exact, rest } = pagesOf(dq, [...places.go, ...places.add]);
+    return [
+      ...exact,
+      ...foundOf(dq, rackRes.data?.items ?? [], devices).map((found) => ({ to: pathOf(found), found })),
+      ...rest,
+      // More than are shown here: the list has them all, with its filters.
+      ...((res.data?.total ?? 0) > devices.length ? [{ to: `/devices?q=${encodeURIComponent(dq)}`, page: t("nav.search.all", { q: dq, n: res.data!.total }), icon: Search }] : []),
+    ];
+  }, [dq, rackRes.data, res.data, last, here, places, t]);
   useEffect(() => setActive(0), [dq]);
   // The list is of what is typed now only once the typing has settled and its answer is in; until
   // then it still shows what the text before found. Enter pressed before that waits for it, and
@@ -54,16 +146,25 @@ export function SearchPalette({ onClose, onPick }: { onClose: () => void; onPick
   useEffect(() => {
     if (!waiting || !settled) return;
     setWaiting(false);
-    if (items[0]) onPick(pathOf(items[0]));
+    if (items[0]) onPick(items[0].to);
   }, [waiting, settled, items, onPick]);
+  // The row the arrows went to is brought into sight; the pointer's is already.
+  const box = useRef<HTMLUListElement>(null);
+  const go = (n: number) => {
+    const at = Math.max(0, Math.min(items.length - 1, n));
+    setActive(at);
+    box.current?.querySelectorAll('[role="option"]')[at]?.scrollIntoView({ block: "nearest" });
+    // The first row's heading too: without it the list looked as if it began in its middle.
+    if (at === 0) box.current?.scrollTo({ top: 0 });
+  };
   // Escape closes the search only: it is the top layer, over any sheet it was opened on. A key
   // listener of its own closed the sheet under it too.
   useEscape(onClose);
   const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowDown") setActive((a) => Math.min(items.length - 1, a + 1));
-    else if (e.key === "ArrowUp") setActive((a) => Math.max(0, a - 1));
+    if (e.key === "ArrowDown") go(active + 1);
+    else if (e.key === "ArrowUp") go(active - 1);
     else if (e.key === "Enter" && !settled) setWaiting(true);
-    else if (e.key === "Enter" && items[active]) onPick(pathOf(items[active]));
+    else if (e.key === "Enter" && items[active]) onPick(items[active].to);
     // The field is the one stop of the search, so Tab stays on it: it went on to the page under
     // the shade, where the next keys typed went.
     else if (e.key !== "Tab") return;
@@ -90,47 +191,32 @@ export function SearchPalette({ onClose, onPick }: { onClose: () => void; onPick
           </button>
         </div>
         {items.length > 0 && (
-          // The rows run from the rule to the foot: a row lit 4 px under the rule drew two
-          // lines close together.
-          <ul className="max-h-[50vh] overflow-y-auto border-t border-line" role="listbox">
-            {items.map((f, i) => (
-              <li
-                key={pathOf(f)}
-                data-found={f.rack ? "rack" : "device"}
-                role="option"
-                aria-selected={i === active}
-                // One line on a wide window; on a phone the name has a line of its own, over the
-                // address and the rack: beside them it was cut to its first letter.
-                className={`flex min-h-10 cursor-pointer flex-wrap items-center gap-x-3 px-4 py-2 sm:flex-nowrap sm:py-0 ${i === active ? "bg-[var(--hover)]" : ""}`}
-                onMouseMove={(e) => {
-                  const at = `${e.clientX},${e.clientY}`;
-                  if (pointer.current && pointer.current !== at) setActive(i);
-                  pointer.current = at;
-                }}
-                onClick={() => onPick(pathOf(f))}
-              >
-                {f.device ? (
-                  <>
-                    <StatusDot status={f.device.status} />
-                    <span className="min-w-0 flex-1 truncate font-medium max-sm:basis-[calc(100%-32px)]">{f.device.name}</span>
-                    <span className="mono truncate text-ink-3 max-sm:ml-5 max-sm:flex-1">{f.device.host_ip}</span>
-                    {/* The rack as the device list writes it: its name, the unit dimmer after it. */}
-                    <span className="mono max-w-[60%] flex-none truncate text-right text-ink-2 sm:w-[200px]">
-                      {manyRooms && f.device.room_name && <span className="font-sans text-ink-3">{f.device.room_name} </span>}
-                      {f.device.rack_name}
-                      {f.device.rack_name && f.device.position_u ? <span className="text-ink-3"> U{f.device.position_u}</span> : null}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    {/* The plan's own sign of a rack, its middle where the devices' marks have theirs. */}
-                    <Columns3 size={14} className="-mx-[3px] flex-none text-ink-2" aria-label={t("plan.tool.rack")} />
-                    <span className="mono min-w-0 flex-1 truncate font-medium max-sm:basis-[calc(100%-32px)]">{f.rack.name}</span>
-                    <span className="truncate text-ink-3 max-sm:ml-5 max-sm:flex-1">{t("plan.racks.devices", { n: f.rack.devices })}</span>
-                    <span className="max-w-[60%] flex-none truncate text-right text-ink-2 sm:w-[200px]">{f.rack.room_name}</span>
-                  </>
+          // The first row begins at the rule: lit 4 px under it, it drew two lines close together.
+          <ul ref={box} className="max-h-[min(70vh,560px)] scroll-py-2 overflow-y-auto border-t border-line pb-1.5" role="listbox" aria-label={t("nav.search")}>
+            {items.map((e, i) => (
+              <Fragment key={e.to}>
+                {e.group && e.group !== items[i - 1]?.group && (
+                  <li role="presentation" className={`px-4 pb-1 text-ink-3 ${i ? "mt-2 border-t border-line pt-3" : "pt-3"}`}>
+                    {e.group}
+                  </li>
                 )}
-              </li>
+                <li
+                  data-found={"found" in e ? (e.found.rack ? "rack" : "device") : "seen" in e ? "seen" : "page"}
+                  role="option"
+                  aria-selected={i === active}
+                  // One line on a wide window; on a phone the name has a line of its own, over the
+                  // address and the rack: beside them it was cut to its first letter.
+                  className={`flex min-h-9 cursor-pointer flex-wrap items-center gap-x-3 px-4 py-1.5 sm:flex-nowrap sm:py-0 ${i === active ? "bg-[var(--hover)]" : ""}`}
+                  onMouseMove={(ev) => {
+                    const at = `${ev.clientX},${ev.clientY}`;
+                    if (pointer.current && pointer.current !== at) setActive(i);
+                    pointer.current = at;
+                  }}
+                  onClick={() => onPick(e.to)}
+                >
+                  {"found" in e ? <FoundRow found={e.found} rooms={manyRooms} q={dq} /> : "seen" in e ? <SeenRow seen={e.seen} /> : <PageRow name={e.page} icon={e.icon} />}
+                </li>
+              </Fragment>
             ))}
           </ul>
         )}
@@ -138,5 +224,63 @@ export function SearchPalette({ onClose, onPick }: { onClose: () => void; onPick
       </div>
     </div>,
     document.body,
+  );
+}
+
+// The sign at the head of a row, its middle where the status marks have theirs.
+const sign = "-mx-[3px] flex-none text-ink-2";
+
+// FoundRow is a device or a rack found: its name, its address, and where it stands.
+function FoundRow({ found: f, rooms, q }: { found: Found; rooms: boolean; q: string }) {
+  const { t } = useT();
+  if (f.rack)
+    return (
+      <>
+        <Columns3 size={14} className={sign} aria-label={t("plan.tool.rack")} />
+        <span className="mono min-w-0 flex-1 truncate font-medium max-sm:basis-[calc(100%-32px)]">{f.rack.name}</span>
+        <span className="truncate text-ink-3 max-sm:ml-5 max-sm:flex-1">{t("plan.racks.devices", { n: f.rack.devices })}</span>
+        <span className="max-w-[60%] flex-none truncate text-right text-ink-2 sm:w-[200px]">{f.rack.room_name}</span>
+      </>
+    );
+  const d = f.device;
+  const why = whyOf(q, d);
+  return (
+    <>
+      {/* How it is doing, as the list of devices has it. */}
+      <HealthDot state={d.health} />
+      <span className="min-w-0 flex-1 truncate font-medium max-sm:basis-[calc(100%-32px)]">{d.name}</span>
+      <span className="truncate text-ink-3 max-sm:ml-5 max-sm:flex-1">
+        {why?.key && <span className="mr-1.5">{t(why.key)}</span>}
+        <span className={`mono ${why ? "text-ink-2" : ""}`}>{why ? why.value : d.host_ip}</span>
+      </span>
+      {/* The rack as the device list writes it: its name, the unit dimmer after it. */}
+      <span className="mono max-w-[60%] flex-none truncate text-right text-ink-2 sm:w-[200px]">
+        {rooms && d.room_name && <span className="mr-1.5 font-sans text-ink-3">{d.room_name}</span>}
+        {d.rack_name}
+        {d.rack_name && d.position_u ? <span className="text-ink-3"> U{d.position_u}</span> : null}
+      </span>
+    </>
+  );
+}
+
+// SeenRow is something looked at before: its sign, its name, and where it was then.
+function SeenRow({ seen }: { seen: Seen }) {
+  const Icon = seenIcon[seen.kind];
+  return (
+    <>
+      <Icon size={14} className={sign} />
+      <span className="min-w-0 flex-1 truncate font-medium">{seen.name}</span>
+      {seen.where && <span className="max-w-[45%] truncate text-right text-ink-3">{seen.where}</span>}
+    </>
+  );
+}
+
+// PageRow is a page to go to, or a thing to add.
+function PageRow({ name, icon: Icon }: { name: string; icon: LucideIcon }) {
+  return (
+    <>
+      <Icon size={14} className={sign} />
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+    </>
   );
 }

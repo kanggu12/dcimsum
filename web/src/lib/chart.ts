@@ -1,5 +1,6 @@
 // The arithmetic of a graph over time: round numbers for its scale, round times for its axis,
 // and the line through the readings, open where there are none.
+import { area, curveMonotoneX, line } from "d3-shape";
 import type { Locale } from "../i18n";
 
 // A line's readings: null is a time with none.
@@ -37,45 +38,70 @@ export function scale(range: [number, number], o: { from0?: boolean; binary?: bo
   return { min, max: ticks[ticks.length - 1]!, ticks };
 }
 
-// path draws one line through its readings: x and y place a point, and a reading that is missing
-// leaves the line open. A reading alone between two gaps is a short dash, or it would not show.
-export function path(values: Values, x: (i: number) => number, y: (v: number) => number): string {
-  let d = "";
-  let open = false;
-  for (let i = 0; i < values.length; i++) {
-    const v = values[i];
-    if (v === null || v === undefined) {
-      open = false;
-      continue;
-    }
-    const px = x(i);
-    const py = y(v).toFixed(1);
-    if (!open && (values[i + 1] === null || i === values.length - 1)) d += `M${(px - 1).toFixed(1)} ${py}h2`;
-    else d += `${open ? "L" : "M"}${px.toFixed(1)} ${py}`;
-    open = true;
-  }
-  return d;
+// smooth is the line through the readings as a soft curve that never goes over or under them (a
+// curve that does shows a peak that was not there). It is open where a reading is missing, and one
+// alone between two gaps is a short dash.
+export function smooth(values: Values, x: (i: number) => number, y: (v: number) => number): string {
+  const here = (i: number) => values[i] !== null && values[i] !== undefined;
+  const d = line<number | null>()
+    .defined((_, i) => here(i))
+    .x((_, i) => x(i))
+    .y((v) => y(v!))
+    .curve(curveMonotoneX)
+    .digits(1)([...values]);
+  let lone = "";
+  for (let i = 0; i < values.length; i++) if (here(i) && !here(i - 1) && !here(i + 1)) lone += `M${(x(i) - 1).toFixed(1)} ${y(values[i]!).toFixed(1)}h2`;
+  return (d ?? "") + lone;
 }
 
-// band is the area between the lowest and the highest of each step, as closed shapes.
-export function band(min: Values, max: Values, x: (i: number) => number, y: (v: number) => number): string {
-  let d = "";
-  for (let i = 0; i < min.length; ) {
-    if (min[i] === null || max[i] === null) {
-      i++;
+// between is the surface from one line to another under the same curve: from zero up to the
+// readings, or from the lowest to the highest of each step.
+export function between(low: Values | number, high: Values, x: (i: number) => number, y: (v: number) => number): string {
+  const lo = (i: number) => (typeof low === "number" ? low : low[i]);
+  return (
+    area<number | null>()
+      .defined((v, i) => v !== null && v !== undefined && lo(i) != null)
+      .x((_, i) => x(i))
+      .y0((_, i) => y(lo(i)!))
+      .y1((v) => y(v!))
+      .curve(curveMonotoneX)
+      .digits(1)([...high]) ?? ""
+  );
+}
+
+// piled adds lines up, one on the other: each gives its lower and its upper edge. A step in which
+// one of them has no reading counts it as nothing, and one in which none has is a gap.
+export function piled(lines: readonly Values[]): { low: Values; high: Values }[] {
+  const n = lines[0]?.length ?? 0;
+  const floor: (number | null)[] = Array.from({ length: n }, (_, i) => (lines.some((l) => l[i] != null) ? 0 : null));
+  return lines.map((l) => {
+    const low = [...floor];
+    for (let i = 0; i < n; i++) if (floor[i] !== null) floor[i] = floor[i]! + (l[i] ?? 0);
+    return { low, high: [...floor] };
+  });
+}
+
+// cells are the boxes of a row of a strip that have one colour, as one shape for each colour:
+// hundreds of boxes side by side are a few paths. gap is left between two boxes; with none, boxes
+// of one colour that touch are one box.
+export function cells(colours: readonly (string | null)[], x0: number, step: number, y: number, h: number, gap: number): Map<string, string> {
+  const out = new Map<string, string>();
+  for (let i = 0; i < colours.length; ) {
+    const c = colours[i];
+    let j = i + 1;
+    if (c == null) {
+      i = j;
       continue;
     }
-    let j = i;
-    let top = "";
-    let foot = "";
-    for (; j < min.length && min[j] !== null && max[j] !== null; j++) {
-      top += `${j === i ? "M" : "L"}${x(j).toFixed(1)} ${y(max[j]!).toFixed(1)}`;
-      foot = `L${x(j).toFixed(1)} ${y(min[j]!).toFixed(1)}${foot}`;
-    }
-    if (j - i > 1) d += `${top}${foot}Z`;
+    if (!gap) while (j < colours.length && colours[j] === c) j++;
+    // On whole pixels, the end of a box where the next begins: between two that met inside one a
+    // hairline of what is behind them showed.
+    const a = Math.round(x0 + i * step);
+    const w = Math.max(1, Math.round(x0 + j * step) - a - gap);
+    out.set(c, `${out.get(c) ?? ""}M${a} ${y}h${w}v${h}h${-w}Z`);
     i = j;
   }
-  return d;
+  return out;
 }
 
 // The lengths between two times on the axis, in minutes.
@@ -86,7 +112,9 @@ const spans = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 4320, 7200, 10
 // distance from UTC in minutes at the time.
 export function timeTicks(from: number, to: number, most: number, offset: (at: number) => number): number[] {
   const min = 60_000;
-  const step = (spans.find((s) => (to - from) / min / s <= most) ?? spans[spans.length - 1]!) * min;
+  // With a little to spare: a day of steps is a little longer than a day, and for that it had one
+  // time on a narrow axis instead of two.
+  const step = (spans.find((s) => (to - from) / min / s <= most * 1.05) ?? spans[spans.length - 1]!) * min;
   const shift = offset(from) * min;
   const out: number[] = [];
   for (let at = Math.ceil((from + shift) / step) * step - shift; at <= to; at += step) {

@@ -10,6 +10,7 @@ import { useLocation } from "react-router";
 import { useMe } from "../api/queries";
 import { useT } from "../i18n";
 import type { View } from "../lib/rackview";
+import { useUnit } from "../lib/unit";
 import { PageHead } from "./Bits";
 import { can } from "./Header";
 
@@ -263,16 +264,15 @@ export function SkeletonRooms() {
   );
 }
 
-// One unit of a rack drawn on its page, in pixels (pages/Rack.tsx).
-const UH = 22;
-
 // SkeletonElevation is a rack face while its devices come: a block as tall as the drawing will
 // be, beside the scale's column. On a phone the page folds each run of three or more empty units
 // into one row, so the drawing is shorter than the rack, by how its devices stand, which is not
 // known yet. folded is the rows guessed for it then: by default a dozen.
 export function SkeletonElevation({ height, folded = 12 }: { height: number; folded?: number }) {
+  // As high as the drawing will have its units.
+  const uh = useUnit(height);
   // The drawing's height, its units (or rows) and its frame's two edges, wide and on a phone.
-  const tall = { "--rack-h": `${height * UH + 2}px`, "--fold-h": `${Math.min(height, folded) * UH + 2}px` } as CSSProperties;
+  const tall = { "--rack-h": `${height * uh + 2}px`, "--fold-h": `${Math.min(height, folded) * uh + 2}px` } as CSSProperties;
   return (
     <div className="flex items-start">
       {/* The unit numbers' column: the face lines up under its heading as the drawing does. */}
@@ -407,24 +407,23 @@ export function SkeletonDeviceOverview() {
   const { t } = useT();
   return (
     <>
-    {/* What it is doing now, over the two columns: six tiles, as most servers have
+    {/* What it is doing now, over the two columns: six cells in two rows, as most servers have
         (pages/device/Now.tsx). */}
     <section className="panel mb-4 overflow-hidden">
       <div className="pane-head">
         <h2>{t("now.title")}</h2>
       </div>
-      <ul className="grid grid-cols-2 gap-px border-t border-line-soft sm:grid-cols-3 xl:grid-cols-6">
+      <ul className="-mr-px -mb-px grid border-t border-line-soft sm:grid-cols-2 xl:grid-cols-3">
         {Array.from({ length: 6 }, (_, i) => (
-          <li key={i} className="flex h-[144px] flex-col px-5 pt-3 pb-3.5 shadow-[1px_0_0_var(--line-soft),0_1px_0_var(--line-soft)]">
+          <li key={i} className="flex h-[180px] flex-col border-r border-b border-line-soft px-5 pt-3.5 pb-4">
             <span className="flex h-5 items-center">
               <Sk w={56} h={10} />
             </span>
             <span className="mt-0.5 flex h-8 items-center">
               <Sk w={72} h={18} />
             </span>
-            <span className="mb-2 flex h-5 items-center">
-              <Sk w={width(i, 1)} h={10} className="max-w-[120px]" />
-            </span>
+            {/* The picture of it, at the foot of the cell. */}
+            <Sk h={48} className="mt-auto" />
           </li>
         ))}
       </ul>
@@ -500,9 +499,9 @@ export function SkeletonDevice({ tab = "overview", operator = false }: { tab?: s
 // SkeletonPaper is the room's paper while the plan waits: one big soft block where the floor
 // will be drawn, inset from the area as the drawing fits the room (pages/plan/Editor.tsx). top
 // and bottom are how far the drawing's room starts from the area's top and ends from its foot.
-export function SkeletonPaper({ top, bottom, side }: { top: number; bottom: number; side: number }) {
+export function SkeletonPaper({ top, bottom, left, right }: { top: number; bottom: number; left: number; right: number }) {
   return (
-    <div className={`pointer-events-none absolute ${paperIn}`} style={{ top, bottom, left: side, right: side }}>
+    <div className={`pointer-events-none absolute ${paperIn}`} style={{ top, bottom, left, right }}>
       <Paper />
     </div>
   );
@@ -518,10 +517,21 @@ const Paper = () => (
   </div>
 );
 
-// SkeletonLegend is the plan's bar of what the racks are painted by, at its place at the
-// bottom left: as tall as the bar with its field. Over the shortcuts' strip on a wide screen, at
-// the foot when narrow; narrow says which, or, left out, the window's 1000 px, as the plan's.
-export function SkeletonLegend({ narrow }: { narrow?: boolean }) {
+// SkeletonLegend is the plan's legend at its place: a card at the left under the toolbar, where
+// most rooms have it, or the bar at the bottom left, as tall as the bar with its field. Over the
+// shortcuts' strip on a wide screen, at the foot when narrow; narrow says which, or, left out, the
+// window's 1000 px, as the plan's.
+export function SkeletonLegend({ narrow, aside, top }: { narrow?: boolean; aside?: boolean; top?: number }) {
+  if (aside)
+    return (
+      <div className="glass pointer-events-none absolute left-3 flex w-[220px] flex-col gap-3 rounded-[var(--r-lg)] p-3.5" style={{ top }}>
+        <Sk w={56} h={10} />
+        <SkField w="100%" />
+        {[0, 1, 2, 3].map((i) => (
+          <Sk key={i} w="100%" h={18} className="my-[7px]" />
+        ))}
+      </div>
+    );
   const foot = narrow === undefined ? "bottom-3 min-[1000px]:bottom-12" : narrow ? "bottom-3" : "bottom-12";
   return (
     <div className={`glass pointer-events-none absolute left-3 flex items-center gap-4 rounded-[var(--r-lg)] py-2.5 pr-3 pl-3 ${foot}`}>
@@ -580,11 +590,18 @@ function SkeletonPlan({ operator }: { operator: boolean }) {
         </div>
         {/* The paper fills the rest, as the plan fits a room under that toolbar: 12 px under it,
             then 28 px round (56 wide), clear of the legend and the shortcuts below. */}
-        <div className={`mx-7 mt-10 mb-[148px] min-h-0 flex-1 min-[1000px]:mx-14 min-[1000px]:mt-[68px] min-[1000px]:mb-[160px] ${paperIn}`}>
+        <div className={`mx-7 mt-10 mb-[148px] min-h-0 flex-1 min-[1000px]:mr-[46px] min-[1000px]:ml-[290px] min-[1000px]:mt-[58px] min-[1000px]:mb-[94px] ${paperIn}`}>
           <Paper />
         </div>
       </div>
-      <SkeletonLegend />
+      {/* Where most rooms have the legend: a card at the left of a wide window, the bar at the foot
+          of a narrow one. */}
+      <div className="min-[1000px]:hidden">
+        <SkeletonLegend narrow />
+      </div>
+      <div className="max-[1000px]:hidden">
+        <SkeletonLegend aside top={74} />
+      </div>
       {/* The strip of shortcuts along the foot, when the plan is wide. */}
       <div className="glass absolute inset-x-0 bottom-0 hidden h-9 items-center gap-5 border-x-0 border-b-0 px-4 min-[1000px]:flex">
         {[90, 70, 60, 90, 80].map((w, i) => (

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { translate } from "../i18n";
-import { cellText, duration, factLabel, humanize, isData, pairUp, sameText, tableChange, tableColumns, toneOf, valueText, withUnit, type CatalogFact } from "./facts";
+import { cellText, duration, factLabel, humanize, isData, kwText, pairUp, sameText, tableChange, tableColumns, toneOf, type CatalogFact, valueText, withUnit } from "./facts";
 
 const en = (k: string) => translate("en", k);
 const ko = (k: string) => translate("ko", k);
@@ -27,6 +27,7 @@ describe("fact values", () => {
     expect(withUnit("en", 23.456, "celsius")).toBe("23.5 °C");
     expect(withUnit("en", 1234.5, "watts")).toBe("1,234.5 W");
     expect(withUnit("en", 12.25, "percent")).toBe("12.3%");
+    expect([0, 640, 1000, 12_340].map((w) => kwText("en", w))).toEqual(["0", "0.64", "1", "12.3"]);
   });
   it("writes durations as the two largest units", () => {
     expect(duration("en", 1_045_000)).toBe("12 d 2 h");

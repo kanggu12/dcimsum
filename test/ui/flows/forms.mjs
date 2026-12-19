@@ -146,7 +146,7 @@ export default async function (t) {
     await page.getByRole("heading", { name: "Cables" }).waitFor();
     await page.locator("body").click({ position: { x: 5, y: 300 } });
     await page.keyboard.press("/");
-    await page.getByRole("textbox", { name: "Find a device" }).fill("slow-delete");
+    await page.getByRole("textbox", { name: "Search or go to" }).fill("slow-delete");
     await page.getByRole("option", { name: /slow-delete/ }).click();
     await page.waitForURL(new RegExp(`/devices/${d.id}$`));
     await page.getByRole("button", { name: "Delete" }).click();

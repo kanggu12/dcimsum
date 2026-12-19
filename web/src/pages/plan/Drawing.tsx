@@ -9,8 +9,9 @@ import { useT } from "../../i18n";
 import { isLocked, type Item, type TextSize } from "../../lib/draft";
 import { bounds, clearAlong, footprint, gridLines, overlaps, tileName, type Box, type Pos, type View } from "../../lib/floor";
 import { textWidth } from "../../lib/text";
-import { GAUGE, levels, type Look, OFF_HALF } from "./paint";
+import type { Look, Slat } from "./paint";
 import type { Under } from "./Picture";
+import { RackNames, RackTop, RackWords, READABLE, shapeOf } from "./RackTop";
 
 // nameOf is what an item is called: a rack's name, an object's label or else its kind.
 export function nameOf(i: Item, t: (k: string) => string): string {
@@ -25,6 +26,8 @@ const css = `
 .pl-draw, .pl-draw .pl-item { cursor: crosshair; }
 .pl-lay, .pl-lay .pl-item { cursor: move; }
 .pl-body { stroke: var(--ink-3); stroke-width: 1; transition: stroke 120ms; }
+.pl-rack .pl-body { stroke: var(--line-2); }
+.pl-rack { transition: opacity 150ms; }
 .pl-item:hover .pl-body { stroke: var(--page-accent); }
 .pl-draw .pl-item:hover:not(.pl-sel) .pl-body { stroke: var(--ink-3); }
 .pl-sel .pl-body, .pl-sel:hover .pl-body { stroke: var(--page-accent); stroke-width: 3; }
@@ -43,11 +46,15 @@ function every(tilePx: number, min: number): number {
   return 1000;
 }
 
-// HALO is a rack name's edge of graphite, drawn under the letters.
-const HALO = { paintOrder: "stroke", stroke: "var(--panel)", strokeWidth: 3, strokeLinejoin: "round" } as const;
+// HALO is an edge of the floor round the words that stand on it, drawn under the letters.
+const HALO = { paintOrder: "stroke", stroke: "var(--floor)", strokeWidth: 3, strokeLinejoin: "round" } as const;
+
+// nameAtFoot is whether a battery unit has its name under its modules: one that is not turned and
+// is deep enough for both.
+const nameAtFoot = (i: Item, rotation: number, w: number, h: number) => i.obj?.kind === "ups" && rotation === 0 && w >= 44 && h >= 44;
 
 // lined is the kinds of things with lines or holes all over them, which a name would lie on.
-const lined = new Set(["cooling", "tray", "ramp", "tile"]);
+const lined = new Set(["cooling", "ups", "tray", "ramp", "tile"]);
 
 // How big words written on the floor are, and the name in the corner of an area, in pixels of the
 // screen: the same at every zoom, as all the plan's words are.
@@ -62,6 +69,8 @@ export function Drawing({
   items,
   posOf,
   looks,
+  slats,
+  spot,
   selected,
   clashes,
   picture,
@@ -71,6 +80,7 @@ export function Drawing({
   marquee,
   under,
   marks,
+  edge,
   svgRef,
   handlers,
 }: {
@@ -81,6 +91,10 @@ export function Drawing({
   items: Item[];
   posOf: (i: Item) => Pos;
   looks: Map<number, Look>;
+  // slats are the devices of each rack as they stand in it; spot is the entry of the legend that
+  // is pointed at: the racks it does not count step back.
+  slats: Map<number, { front: Slat[] }>;
+  spot: string | null;
   selected: Set<string>;
   clashes: ReadonlyMap<string, readonly string[]>;
   // picture is the one under the plan, and laying whether its tool is in hand.
@@ -94,10 +108,25 @@ export function Drawing({
   // what editing draws (Marks.tsx).
   under?: ReactNode;
   marks?: ReactNode;
+  // edge is how much of the drawing's right and foot is under something else: the tiles' names
+  // keep to what is left when the room's own edges are out of sight.
+  edge: { right: number; foot: number };
   svgRef: React.Ref<SVGSVGElement>;
   handlers: React.SVGProps<SVGSVGElement>;
 }) {
   const { t } = useT();
+  // Close by, the machines in the racks on the screen have their names: those of a whole hall were
+  // thousands of words that no one sees. As words of one string, so that the sheet is drawn again
+  // only when another rack comes in.
+  const close = items
+    .filter((i) => {
+      if (!i.rack || (view.s * i.size.d * 0.8) / (i.rack.height_u || 42) < READABLE) return false;
+      const b = footprint(posOf(i), i.size);
+      const [x, y] = [b.x * view.s + view.tx, b.y * view.s + view.ty];
+      return x < width && y < height && x + b.w * view.s > 0 && y + b.d * view.s > 0;
+    })
+    .map((i) => i.id)
+    .join();
   return (
     <svg
       ref={svgRef}
@@ -108,40 +137,81 @@ export function Drawing({
       aria-label={t("plan.drawing", { name: room.name })}
       {...handlers}
     >
-      <style>{css}</style>
+      <style>{css + (spot ? `.pl-rack:not([data-entry="${spot}"]) { opacity: 0.16; }` : "")}</style>
       {/* In whole pixels, as the one-pixel lines of the sheet stand on the half pixel. */}
       <g transform={`translate(${Math.round(view.tx)} ${Math.round(view.ty)})`}>
-        <Sheet room={room} s={view.s} items={items} posOf={posOf} looks={looks} selected={selected} clashes={clashes} picture={picture} laying={laying} editing={editing} />
+        <Sheet room={room} s={view.s} items={items} posOf={posOf} looks={looks} slats={slats} close={close} selected={selected} clashes={clashes} picture={picture} laying={laying} editing={editing} />
       </g>
       {marquee && (
         <rect x={marquee.x} y={marquee.y} width={marquee.w} height={marquee.h} style={{ fill: "var(--accent-soft)", stroke: "var(--accent)", strokeWidth: 1, pointerEvents: "none" }} />
       )}
       {under}
       {marks}
+      <EdgeNames room={room} view={view} right={width - edge.right} foot={height - edge.foot} />
     </svg>
   );
 }
 
-// nameFits is whether a rack's name can be read on it, drawn w by h pixels: with 2 px at least
-// on either side, which a name of three letters has on a small laptop's whole room.
-const nameFits = (name: string, w: number, h: number) => w >= textWidth(name, 6.8) + 4 && h >= 16;
-// noteOn is the number under the name (failed devices, kW) as it goes on a rack of w by h pixels:
-// with its unit, without it, or not at all. Written out whatever the width, the numbers of racks
-// side by side ran into each other.
-function noteOn(note: string | undefined, w: number, h: number, big = false): string | null {
-  if (!note || h < 34) return null;
-  return [note, note.replace(" kW", "").replace(" °C", "°")].find((x) => textWidth(x, big ? 7.2 : 6.3) + 10 <= w) ?? null;
+// EdgeNames are the names of the tiles along the foot and the right of the view, once the ruler at
+// the top or the left of the room has gone out of it: zoomed in on one row, one still reads which
+// tile of the floor a rack stands on.
+function EdgeNames({ room, view: v, right, foot }: { room: S["Room"]; view: View; right: number; foot: number }) {
+  const tile = room.tile_mm || 600;
+  const px = tile * v.s;
+  const [W, D] = [room.width_mm, room.depth_mm];
+  const names = (count: number, from: number, long: number, min: number, put: (i: number, at: number) => ReactNode) => {
+    const step = every(px, min);
+    const out: ReactNode[] = [];
+    for (let i = 0; i < count; i += step) {
+      const at = from + ((i * tile + Math.min((i + 1) * tile, long)) / 2) * v.s;
+      out.push(put(i, at));
+    }
+    return out;
+  };
+  const cols = Math.ceil(W / tile - 1e-6);
+  const rows = Math.ceil(D / tile - 1e-6);
+  // Over the floor only, and not where the two would cross.
+  const [x0, x1] = [Math.max(0, v.tx), Math.min(right - 26, v.tx + W * v.s)];
+  const [y0, y1] = [Math.max(0, v.ty), Math.min(foot - 20, v.ty + D * v.s)];
+  const text = { fill: "var(--ink-2)", fontSize: 10.5 } as const;
+  return (
+    <g className="mono" style={{ pointerEvents: "none" }}>
+      {v.ty < 18 && v.ty + D * v.s > foot && x1 > x0 && (
+        <g data-edge="foot">
+          <rect x={x0} y={foot - 20} width={x1 - x0} height={20} style={{ fill: "color-mix(in oklab, var(--floor) 88%, transparent)" }} />
+          {names(cols, v.tx, W, cols > 26 ? 24 : 16, (i, at) => at > x0 + 6 && at < x1 - 6 && <text key={i} x={at} y={foot - 6} textAnchor="middle" style={text}>{tileName(i)}</text>)}
+        </g>
+      )}
+      {v.tx < 24 && v.tx + W * v.s > right && y1 > y0 && (
+        <g data-edge="right">
+          <rect x={right - 26} y={y0} width={26} height={y1 - y0} style={{ fill: "color-mix(in oklab, var(--floor) 88%, transparent)" }} />
+          {names(rows, v.ty, D, 16, (i, at) => at > y0 + 6 && at < y1 - 6 && <text key={i} x={right - 13} y={at + 3.5} textAnchor="middle" style={text}>{i + 1}</text>)}
+        </g>
+      )}
+    </g>
+  );
+}
+
+// laid is a rack as it is drawn at a scale, in its own frame: its size on the screen before its
+// turn, round the middle of its place.
+function laid(i: Item, p: Pos, look: Look | undefined, s: number) {
+  const b = footprint(p, i.size);
+  const [cx, cy] = [(b.x + b.w / 2) * s, (b.y + b.d / 2) * s];
+  const [w, h] = [i.size.w * s, i.size.d * s];
+  return { cx, cy, shape: shapeOf(cx - w / 2, cy - h / 2, w, h, i.rack!.name, look?.note, p.rotation % 180 !== 0) };
 }
 
 // notesShown is whether any rack of the plan has its number drawn at this scale: the legend then
 // says what the number is.
 export function notesShown(items: Item[], posOf: (i: Item) => Pos, looks: Map<number, Look>, s: number): boolean {
   return items.some((i) => {
-    if (!i.rack || !looks.get(i.id)?.note) return false;
-    const b = footprint(posOf(i), i.size);
-    return nameFits(i.rack.name, b.w * s, b.d * s) && !!noteOn(looks.get(i.id)!.note, b.w * s, b.d * s);
+    return !!i.rack && !!looks.get(i.id)?.note && laid(i, posOf(i), looks.get(i.id), s).shape.note !== null;
   });
 }
+
+// rowName is the row a rack belongs to: the one it says, or what its name starts with before the
+// number ("A" of A01).
+export const rowName = (i: Item) => i.rack?.row_label || i.rack?.name.match(/^(.*?)[\s._-]*\d+$/)?.[1] || "";
 
 // rowsOf is the rows of racks with their place on the floor: by the row each rack says it is in,
 // or else by what its name starts with before the number ("A" of A01). The box is of the
@@ -151,7 +221,7 @@ export function rowsOf(items: Item[], posOf: (i: Item) => Pos): { name: string; 
   const rows = new Map<string, Box[]>();
   for (const i of items) {
     if (!i.rack) continue;
-    const name = i.rack.row_label || i.rack.name.match(/^(.*?)[\s._-]*\d+$/)?.[1] || "";
+    const name = rowName(i);
     if (name) rows.set(name, [...(rows.get(name) ?? []), footprint(posOf(i), i.size)]);
   }
   const median = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1]!;
@@ -179,6 +249,8 @@ const Sheet = memo(function Sheet({
   items,
   posOf,
   looks,
+  slats,
+  close,
   selected,
   clashes,
   picture,
@@ -190,6 +262,9 @@ const Sheet = memo(function Sheet({
   items: Item[];
   posOf: (i: Item) => Pos;
   looks: Map<number, Look>;
+  slats: Map<number, { front: Slat[] }>;
+  // close is the ids of the racks near enough for the names of their machines.
+  close: string;
   selected: Set<string>;
   clashes: ReadonlyMap<string, readonly string[]>;
   picture: Under | null;
@@ -203,18 +278,34 @@ const Sheet = memo(function Sheet({
   const D = room.depth_mm;
   const tile = room.tile_mm || 600;
 
-  // One grid, the floor's tiles: racks are set out on them. A line every metre as well did not
+  // The joints of the floor's tiles: racks are set out on them. A line every metre as well did not
   // fall on the tiles' lines (600 mm and 1000 mm do not nest) and cut the floor into cells of
-  // three widths. Zoomed out, the lines go every 2, 5, 10 tiles, still on tile edges.
+  // three widths. Zoomed out, they are every 2, 5, 10 tiles, still on tile edges. The plan that is
+  // drawn on has them as lines; to look at, the corners where four tiles meet are enough, and the
+  // racks stand out of them.
   const tilePx = tile * s;
-  const lineStep = tile * every(tilePx, 6);
-  const lines: ReactNode[] = [];
-  for (const x of gridLines(W, lineStep).slice(1, -1)) {
-    lines.push(<line key={`x${x}`} x1={crisp(X(x))} y1={Y(0)} x2={crisp(X(x))} y2={Y(D)} style={{ stroke: "var(--line)" }} />);
-  }
-  for (const y of gridLines(D, lineStep).slice(1, -1)) {
-    lines.push(<line key={`y${y}`} x1={X(0)} y1={crisp(Y(y))} x2={X(W)} y2={crisp(Y(y))} style={{ stroke: "var(--line)" }} />);
-  }
+  const lineStep = tile * every(tilePx, editing ? 6 : 14);
+  const [gx, gy] = [gridLines(W, lineStep).slice(1, -1), gridLines(D, lineStep).slice(1, -1)];
+  const joints = editing
+    ? gx.map((x) => `M${crisp(X(x))} 0V${Y(D)}`).join("") + gy.map((y) => `M0 ${crisp(Y(y))}H${X(W)}`).join("")
+    : gx.flatMap((x) => gy.map((y) => `M${crisp(X(x)) - 3} ${crisp(Y(y))}h6m-3 -3v6`)).join("");
+
+  // The walls round the room, outside its floor: as thick as a partition, and to be seen at any
+  // zoom.
+  const thick = Math.round(Math.max(4, Math.min(14, 130 * s)));
+  const [WW, DD] = [Math.round(W * s), Math.round(D * s)];
+  // The openings in them where a door stands in the wall: its front edge on the edge of the floor.
+  const openings = items.flatMap((i) => {
+    if (i.obj?.kind !== "door") return [];
+    const p = posOf(i);
+    const b = footprint(p, i.size);
+    const near = (v: number) => Math.abs(v) < 60;
+    if (p.rotation === 0 && near(b.y + b.d - D)) return [{ x: X(b.x), y: DD, w: b.w * s, d: thick }];
+    if (p.rotation === 180 && near(b.y)) return [{ x: X(b.x), y: -thick, w: b.w * s, d: thick }];
+    if (p.rotation === 90 && near(b.x)) return [{ x: -thick, y: Y(b.y), w: thick, d: b.d * s }];
+    if (p.rotation === 270 && near(b.x + b.w - W)) return [{ x: WW, y: Y(b.y), w: thick, d: b.d * s }];
+    return [];
+  });
 
   // The rulers name the tiles, at their middles: columns by letters, rows by numbers, as the
   // tiles of a raised floor are marked, so that "rack at C4" on the plan is the tile in the room.
@@ -227,33 +318,42 @@ const Sheet = memo(function Sheet({
   for (let i = 0; i < cols; i += colEvery) ticksX.push(i);
   const ticksY: number[] = [];
   for (let i = 0; i < rows; i += rowEvery) ticksY.push(i);
+  // The floor that is under what is picked, within the room.
+  const under = bounds(items.filter((i) => selected.has(i.key)).map((i) => footprint(posOf(i), i.size)));
+  const over = under && overlaps(under, { x: 0, y: 0, w: W, d: D }) ? { x: Math.max(0, under.x), y: Math.max(0, under.y), w: Math.min(W, under.x + under.w) - Math.max(0, under.x), d: Math.min(D, under.y + under.d) - Math.max(0, under.y) } : null;
+  const inside = (i: number, from: number | undefined, long = 0) => from !== undefined && (i + 1) * tile > from + 1 && i * tile < from + long - 1;
   const mid = (i: number, length: number) => (i * tile + Math.min((i + 1) * tile, length)) / 2;
 
   // What is picked goes over the rest, so a rack being moved is not hidden under the one it
   // passes; a zone stays under all of it. Labels go above them all.
+  const nearby = new Set(close.split(",").map(Number));
   const order = (i: Item) => (i.obj?.kind === "zone" ? 0 : levelOf(i) + (selected.has(i.key) ? 5 : 0));
   const sorted = [...items].sort((a, b) => order(a) - order(b));
 
   // Zoomed out, the racks are too small for their names: each row of them is named at its end
   // instead, so that a big room is not a field of boxes without a word.
   const racks = items.filter((i) => i.rack);
-  // Where a thing is on the screen, and where the cable trays are.
+  // Where a thing is on the screen.
   const boxOf = (i: Item): Box => {
     const b = footprint(posOf(i), i.size);
     return { x: X(b.x), y: Y(b.y), w: b.w * s, d: b.d * s };
   };
-  const trays = items.filter((i) => i.obj?.kind === "tray").map(boxOf);
-  const named = racks.filter((i) => {
-    const b = footprint(posOf(i), i.size);
-    return nameFits(i.rack!.name, b.w * s, b.d * s);
-  }).length;
+  const named = racks.filter((i) => laid(i, posOf(i), undefined, s).shape.named).length;
   const rowNames = named * 2 < racks.length ? rowsOf(racks, posOf) : [];
 
   return (
     <>
-      {/* The paper, with a hairline edge and a one-pixel ground below it. */}
-      <rect x={X(0)} y={Y(0) + 1} width={W * s} height={D * s} style={{ fill: "var(--line)" }} />
-      <rect data-paper="" x={X(0)} y={Y(0)} width={W * s} height={D * s} style={{ fill: "var(--panel)" }} />
+      {/* The walls, with their openings, and the floor between them. */}
+      <path
+        data-walls=""
+        fillRule="evenodd"
+        d={`M${-thick} ${-thick}h${WW + 2 * thick}v${DD + 2 * thick}h${-(WW + 2 * thick)}zM0 0h${WW}v${DD}h${-WW}z`}
+        style={{ fill: "var(--mass)" }}
+      />
+      {openings.map((o, k) => (
+        <rect key={k} x={o.x} y={o.y} width={o.w} height={o.d} style={{ fill: "var(--floor)" }} />
+      ))}
+      <rect data-paper="" x={X(0)} y={Y(0)} width={W * s} height={D * s} style={{ fill: "var(--floor)" }} />
       {picture && (
         // Cut at the walls, but while it is being laid: what of it lies outside is seen then.
         <svg x={0} y={0} width={W * s} height={D * s} style={{ overflow: laying ? "visible" : "hidden", pointerEvents: "none" }}>
@@ -271,18 +371,29 @@ const Sheet = memo(function Sheet({
           {laying && <rect x={X(picture.x)} y={Y(picture.y)} width={X(picture.width)} height={Y(picture.depth)} style={{ fill: "none", stroke: "var(--page-accent)", strokeWidth: 1.5, strokeDasharray: "6 4" }} />}
         </svg>
       )}
-      <g>{lines}</g>
-      <rect x={crisp(X(0)) - 0.5} y={crisp(Y(0)) - 0.5} width={Math.round(W * s)} height={Math.round(D * s)} style={{ fill: "none", stroke: "var(--line-2)" }} />
+      <path d={joints} style={{ fill: "none", stroke: editing ? "var(--line)" : "var(--line-2)", pointerEvents: "none" }} />
+      {thermal()}
+      {/* What the racks keep the light off: a step down and to the right, the same all over. */}
+      {tilePx >= 14 && (
+        <path d={racks.filter((i) => !looks.get(i.id)?.dashed).map((i) => boxOf(i)).map((b) => `M${b.x + 2} ${b.y + 3}h${b.w}v${b.d}h${-b.w}z`).join("")} style={{ fill: "var(--shade)", pointerEvents: "none" }} />
+      )}
 
       {/* Rulers: the tiles' names along the top and the left edge, outside the paper. */}
       <g className="mono" style={{ fill: "var(--ink-3)", fontSize: 10.5 }}>
+        {/* The tiles that what is picked stands on, marked on both. */}
+        {over && (
+          <>
+            <rect x={X(over.x)} y={-thick} width={over.w * s} height={thick} style={{ fill: "var(--page-accent)" }} />
+            <rect x={-thick} y={Y(over.y)} width={thick} height={over.d * s} style={{ fill: "var(--page-accent)" }} />
+          </>
+        )}
         {ticksX.map((i) => (
-          <text key={`rx${i}`} x={X(mid(i, W))} y={Y(0) - 8} textAnchor="middle">
+          <text key={`rx${i}`} x={X(mid(i, W))} y={Y(0) - thick - 7} textAnchor="middle" style={inside(i, over?.x, over?.w) ? { fill: "var(--ink)", fontWeight: 600 } : undefined}>
             {tileName(i)}
           </text>
         ))}
         {ticksY.map((i) => (
-          <text key={`ry${i}`} x={X(0) - 8} y={Y(mid(i, D)) + 3.5} textAnchor="end">
+          <text key={`ry${i}`} x={X(0) - thick - 6} y={Y(mid(i, D)) + 3.5} textAnchor="end" style={inside(i, over?.y, over?.d) ? { fill: "var(--ink)", fontWeight: 600 } : undefined}>
             {i + 1}
           </text>
         ))}
@@ -317,6 +428,31 @@ const Sheet = memo(function Sheet({
       })}
     </>
   );
+
+  // thermal is the air in front of the racks, where each takes it in: the floor there in the colour
+  // of its degrees, fainter in three steps as it gets further off. Cold aisles are seen by it, and
+  // where one is warm.
+  function thermal() {
+    const bands = racks.flatMap((i) => {
+      const look = looks.get(i.id);
+      if (!look?.heat || !look.tint) return [];
+      const { cx, cy, shape } = laid(i, posOf(i), look, s);
+      const deep = 300 * s;
+      const turn = posOf(i).rotation;
+      return [0.46, 0.27, 0.12].map((a, k) => (
+        <rect key={`${i.key}.${k}`} x={shape.x} y={shape.y + shape.h + deep * k} width={shape.w} height={deep} transform={turn ? `rotate(${turn} ${cx} ${cy})` : undefined} style={{ fill: look.tint, opacity: a }} />
+      ));
+    });
+    if (!bands.length) return null;
+    return (
+      <g className="cabinet" style={{ pointerEvents: "none" }} clipPath="url(#pl-floor)">
+        <clipPath id="pl-floor">
+          <rect x={0} y={0} width={W * s} height={D * s} />
+        </clipPath>
+        {bands}
+      </g>
+    );
+  }
 
   // shared is the floor that two things stand on at once, hatched in red over both: an outline
   // alone looked like that of a rack with a failed device.
@@ -363,46 +499,14 @@ const Sheet = memo(function Sheet({
     const cls = `pl-item ${selected.has(i.key) ? "pl-sel" : ""} ${isLocked(i) ? "pl-locked" : ""}`;
     if (i.rack) {
       const look = looks.get(i.id);
-      const thick = Math.min(3, Math.max(1.5, Math.min(rw, rh) / 10));
       return (
         // A cabinet: graphite in either theme, as racks are drawn everywhere (app.css).
-        <g key={i.key} data-key={i.key} aria-label={i.rack.name} className={`cabinet ${cls}`} transform={turn}>
-          <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: "var(--panel)", strokeDasharray: look?.dashed ? "4 3" : undefined }} />
-          {look?.gauge != null && look.gauge > 0 && rh > 6 && (
-            // The units used (or the power, or the temperature), as a level rising from the front
-            // edge: ice blue, and golden yellow for the part past 90 %.
-            <>
-              <rect x={rx + 1} y={ry + rh - 1 - (rh - 2) * levels(look).base} width={Math.max(0, rw - 2)} height={(rh - 2) * levels(look).base} style={{ fill: GAUGE, pointerEvents: "none" }} />
-              {levels(look).over > 0 && (
-                <rect x={rx + 1} y={ry + rh - 1 - (rh - 2) * look.gauge} width={Math.max(0, rw - 2)} height={(rh - 2) * levels(look).over} style={{ fill: "var(--warn-dot)", pointerEvents: "none" }} />
-              )}
-            </>
-          )}
-          {look?.mark && look.ring && (
-            // Trouble outlines the rack in its colour, inside the edge that hover and the
-            // selection take.
-            <rect x={rx + 1.25} y={ry + 1.25} width={Math.max(0, rw - 2.5)} height={Math.max(0, rh - 2.5)} style={{ fill: "none", stroke: look.mark, strokeWidth: 1.5, pointerEvents: "none" }} />
-          )}
-          {rw >= 12 && rh >= 12 && (
-            // The cabinet's frame inside its outline: a rack seen from above, not a box.
-            <rect x={rx + 2.5} y={ry + 2.5} width={rw - 5} height={Math.max(0, rh - 5 - thick)} style={{ fill: "none", stroke: "color-mix(in oklab, var(--ink) 16%, transparent)", pointerEvents: "none" }} />
-          )}
-          {/* The front of the rack, in its own frame before the turn: the bottom edge. Its
-              light when it has one, a strip at full strength, a little thicker. */}
-          {(() => {
-            const w = look?.mark ? Math.max(3, thick) : thick;
-            const y = ry + rh - w / 2;
-            return (
-              <>
-                <line x1={rx + 0.5} y1={y} x2={rx + rw - 0.5} y2={y} strokeDasharray={look?.dashes ? "4 3" : undefined} style={{ stroke: look?.mark ?? "var(--ink)", strokeWidth: w, pointerEvents: "none" }} />
-                {look?.half && <line x1={cx} y1={y} x2={rx + rw - 0.5} y2={y} style={{ stroke: OFF_HALF, strokeWidth: w, pointerEvents: "none" }} />}
-              </>
-            );
-          })()}
+        <g key={i.key} data-key={i.key} data-entry={look?.key} aria-label={i.rack.name} className={`cabinet pl-rack ${cls}`} transform={turn}>
+          <RackTop shape={laid(i, p, look, s).shape} look={look} slats={slats.get(i.id)?.front} units={i.rack.height_u || 42} />
         </g>
       );
     }
-    return <FloorObject key={i.key} item={i} cls={cls} rx={rx} ry={ry} rw={rw} rh={rh} turn={turn} editing={editing} />;
+    return <FloorObject key={i.key} item={i} cls={cls} rx={rx} ry={ry} rw={rw} rh={rh} turn={turn} sideways={p.rotation % 180 !== 0} editing={editing} />;
   }
 
   // label is its name, upright whatever the turn, where it fits.
@@ -414,37 +518,18 @@ const Sheet = memo(function Sheet({
     const bh = b.d * s;
     if (i.rack) {
       const look = looks.get(i.id);
-      const name = i.rack.name;
-      if (!nameFits(name, bw, bh)) return null;
-      // Zoomed in, or on a very wide screen, the name grows a step with its rack.
-      const big = bw >= textWidth(name, 8) + 24 && bw >= 60;
-      const note = noteOn(look?.note, bw, bh, big);
-      // Where it only just fits it is half a step smaller, so that it stays off the rack's frame.
-      const snug = bw < textWidth(name, 6.8) + 8;
-      const cy = by + bh / 2 + (note ? (big ? -6 : -5) : 0);
-      // Under a cable tray the name lies on a plate of graphite: its rails and rungs ran through it.
-      const under = trays.some((t) => overlaps(t, { x: bx, y: by, w: bw, d: bh }));
-      const long = Math.min(bw - 5, textWidth(name, big ? 8 : 6.8) + 6);
+      const { cx, cy, shape } = laid(i, posOf(i), look, s);
+      const turn = posOf(i).rotation;
+      const mine = slats.get(i.id)?.front;
+      const near = !!mine && nearby.has(i.id);
       return (
-        <g key={`n${i.key}`} className="cabinet">
-          {under && <rect x={bx + bw / 2 - long / 2} y={cy - 7} width={long} height={note ? (big ? 32 : 28) : 15} style={{ fill: "var(--panel)" }} />}
-          {/* A graphite halo round the letters, so a name reads over the gauge's blue. */}
-          <text className="mono" x={bx + bw / 2} y={cy + 4} textAnchor="middle" style={{ fill: "var(--ink)", fontSize: big ? 13 : snug ? 10 : 11, fontWeight: 500, ...HALO }}>
-            {name}
-          </text>
-          {note && (
-            <text
-              className="mono"
-              x={bx + bw / 2}
-              y={cy + (big ? 20 : 17)}
-              textAnchor="middle"
-              // In the ink of the name: the rack's fill already says how bad it is, and a
-              // red or amber on that fill was too faint to read.
-              style={{ fill: look?.noteTone || look?.gauge ? "var(--ink)" : "var(--ink-2)", fontSize: big ? 12 : 10.5, fontWeight: look?.noteTone ? 600 : 400, ...HALO }}
-            >
-              {note}
-            </text>
+        <g key={`n${i.key}`} data-entry={look?.key} className="cabinet pl-rack">
+          {near && (
+            <g transform={turn ? `rotate(${turn} ${cx} ${cy})` : undefined}>
+              <RackNames shape={shape} slats={mine} flip={turn === 180 || turn === 90} gauged={look?.gauge != null && !look.heat && look.key !== "part" && look.key !== "full"} />
+            </g>
           )}
+          <RackWords name={i.rack.name} shape={shape} look={look} cx={cx} cy={cy} turn={turn} plain={!look?.mark && look?.gauge == null} />
         </g>
       );
     }
@@ -497,13 +582,14 @@ const Sheet = memo(function Sheet({
       );
     const off = o.kind === "tray" ? clearAlong({ x: bx, y: by, w: bw, d: bh }, long, px, racks.map(boxOf), { x: X(0), y: Y(0), w: room.width_mm * s, d: room.depth_mm * s }) : 0;
     if (off === null) return null;
+    const low = nameAtFoot(i, posOf(i).rotation, bw, bh) && !upright;
     const cx = bx + bw / 2 + (bw >= bh ? off : 0);
-    const cy = by + bh / 2 + (bw >= bh ? 0 : off);
+    const cy = low ? by + bh - 13 : by + bh / 2 + (bw >= bh ? 0 : off);
     return (
       <g key={`n${i.key}`} transform={upright ? `rotate(-90 ${cx} ${cy})` : undefined}>
         {/* Over louvres, rungs or holes the name lies on a plate of the thing's own ground: an edge
             round the letters left the lines in sight between them, striking the name through. */}
-        {lined.has(o.kind) && (
+        {lined.has(o.kind) && !low && (
           <rect
             x={cx - long / 2 - 4}
             y={cy - px * 0.72}
@@ -520,9 +606,29 @@ const Sheet = memo(function Sheet({
   }
 });
 
+// fansOf is where the fans of a cooling unit are along its longer side, and how large: spread over
+// all of it, or, where its name stands in the middle and takes long of it, over what is free at
+// both ends. Fans under the name were cut through by it.
+export function fansOf(far: number, near: number, long: number): { at: number[]; r: number } {
+  const free = long > 0 ? (far - long) / 2 : far;
+  const n = Math.max(1, Math.min(long > 0 ? 3 : 6, Math.round(free / (near * 0.95))));
+  const r = Math.min(near * 0.36, (free / n) * 0.42);
+  if (r <= 4) return { at: [], r: 0 };
+  const half = Array.from({ length: n }, (_, k) => (free * (k + 0.5)) / n);
+  return { at: long > 0 ? [...half, ...half.map((v) => far - v).reverse()] : half, r };
+}
+// alongOf is how much of the longer side of a unit its name takes: nothing when it is not drawn,
+// the height of its plate or, running the same way as the unit, its length.
+function alongOf(text: string, w: number, h: number): number {
+  const long = textWidth(text, 6.5);
+  const upright = w < long + 8 && h >= long + 12 && w >= 16;
+  if (!upright && (w < long + 8 || h < 14)) return 0;
+  return upright || w > h ? long + 10 : 20;
+}
+
 // FloorObject draws one thing on the floor that is not a rack, each kind by its silhouette, all
 // in the grey of the paper: colour is kept for what the racks mean.
-function FloorObject({ item, cls, rx, ry, rw, rh, turn, editing }: { item: Item; cls: string; rx: number; ry: number; rw: number; rh: number; turn?: string; editing: boolean }) {
+function FloorObject({ item, cls, rx, ry, rw, rh, turn, sideways, editing }: { item: Item; cls: string; rx: number; ry: number; rw: number; rh: number; turn?: string; sideways: boolean; editing: boolean }) {
   const { t } = useT();
   const o = item.obj!;
   const name = nameOf(item, t);
@@ -541,7 +647,7 @@ function FloorObject({ item, cls, rx, ry, rw, rh, turn, editing }: { item: Item;
     case "wall":
       return (
         <g data-key={item.key} aria-label={name} className={cls} transform={turn}>
-          <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: "var(--ink-2)" }} />
+          <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: "var(--mass)" }} />
         </g>
       );
     case "column":
@@ -551,17 +657,28 @@ function FloorObject({ item, cls, rx, ry, rw, rh, turn, editing }: { item: Item;
       );
       return (
         <g data-key={item.key} aria-label={name} className={cls} transform={turn}>
-          <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: "var(--ink-3)" }} />
+          <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: "var(--mass)" }} />
           <g style={{ pointerEvents: "none" }}>{inner}</g>
         </g>
       );
     case "cooling": {
-      // Louvres across the unit, as on the face of a cooling unit.
-      const n = Math.max(0, Math.min(8, Math.floor(rh / 7)));
-      for (let k = 1; k <= n; k++) {
-        const y = ry + (rh * k) / (n + 1);
-        inner.push(<line key={k} x1={rx + Math.min(6, rw / 6)} y1={crisp(y)} x2={rx + rw - Math.min(6, rw / 6)} y2={crisp(y)} style={{ stroke: "var(--line-2)" }} />);
-      }
+      // Its fans along the longer side, as one looks down on it.
+      const long = rh >= rw;
+      const [far, near] = long ? [rh, rw] : [rw, rh];
+      // As it stands on the screen, on which its name is written level or up whatever way it is turned.
+      const { at, r } = fansOf(far, near, sideways ? alongOf(name, rh, rw) : alongOf(name, rw, rh));
+      at.forEach((v, k) => {
+        const [x, y] = long ? [rx + rw / 2, ry + v] : [rx + v, ry + rh / 2];
+        inner.push(
+          <g key={k} style={{ fill: "none", stroke: "var(--ink-3)" }}>
+            <circle cx={x} cy={y} r={r} />
+            <circle cx={x} cy={y} r={r * 0.24} style={{ fill: "var(--ink-3)", stroke: "none" }} />
+            {[0, 72, 144, 216, 288].map((a) => (
+              <path key={a} d={`M${x} ${y - r * 0.24}q${r * 0.5} ${-r * 0.2} ${r * 0.28} ${-r * 0.64}`} transform={`rotate(${a} ${x} ${y})`} strokeWidth={0.9} />
+            ))}
+          </g>,
+        );
+      });
       break;
     }
     case "tile": {
@@ -641,9 +758,20 @@ function FloorObject({ item, cls, rx, ry, rw, rh, turn, editing }: { item: Item;
       );
     }
     case "ups":
-      // A cabinet: an inner frame.
-      if (rw > 10 && rh > 10)
-        inner.push(<rect key="f" x={rx + 3} y={ry + 3} width={rw - 6} height={rh - 6} style={{ fill: "none", stroke: "var(--line-2)" }} />);
+      // Its battery modules side by side, along the longer side.
+      // On a unit deep enough its name stands under them, and else on them.
+      const foot = nameAtFoot(item, turn ? 90 : 0, rw, rh) ? 18 : 0;
+      if (rw > 24 && rh > 24) {
+        const long = rw >= rh;
+        const [far, near] = long ? [rw, rh] : [rh, rw];
+        const n = Math.max(2, Math.min(8, Math.round(far / (near * 0.42))));
+        const d = Array.from({ length: n }, (_, k) => {
+          const at = 4 + ((far - 8) * k) / n + 2;
+          const w = (far - 8) / n - 4;
+          return long ? `M${rx + at} ${ry + 5}h${w}v${rh - 10 - foot}h${-w}z` : `M${rx + 5} ${ry + at}h${rw - 10}v${w}h${-(rw - 10)}z`;
+        }).join("");
+        inner.push(<path key="m" d={d} style={{ fill: "var(--panel)", stroke: "var(--line-2)" }} />);
+      }
       break;
     case "door": {
       // The plan symbol of a door: the leaf at the hinge and the arc it sweeps, opening onto
@@ -695,7 +823,8 @@ export function Minimap({
   onJump,
 }: {
   room: S["Room"];
-  boxes: { key: string; box: Box; rack: boolean; selected: boolean }[];
+  // trouble is the colour of a rack with something wrong in it.
+  boxes: { key: string; box: Box; rack: boolean; selected: boolean; trouble?: string }[];
   view: View;
   width: number;
   height: number;
@@ -738,7 +867,7 @@ export function Minimap({
           y={b.box.y}
           width={b.box.w}
           height={b.box.d}
-          style={{ fill: b.selected ? "var(--accent)" : b.rack ? "var(--ink-3)" : "var(--line-2)" }}
+          style={{ fill: b.selected ? "var(--accent)" : (b.trouble ?? (b.rack ? "var(--ink-3)" : "var(--line-2)")) }}
         />
       ))}
       <rect x={vx} y={vy} width={vw} height={vh} style={{ fill: "var(--accent-soft)", stroke: "var(--accent)", strokeWidth: 1.5 / k }} />
