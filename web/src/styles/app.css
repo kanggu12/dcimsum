@@ -65,7 +65,7 @@
   --map-box: #fbfbfc;
   --map-box-on: color-mix(in oklab, var(--accent) 14%, #fbfbfc);
   /* A table's head, over the rows that scroll under it. */
-  --glass-head: rgb(255 255 255 / 0.55);
+  --table-head: rgb(249 249 250);
   --line: rgb(0 0 0 / 0.11);
   --line-soft: rgb(0 0 0 / 0.07);
   --line-2: rgb(0 0 0 / 0.2);
@@ -168,7 +168,7 @@
   --panel-2: rgb(255 255 255 / 0.045);
   --map-box: #262627;
   --map-box-on: color-mix(in oklab, var(--accent) 22%, #262627);
-  --glass-head: rgb(30 30 31 / 0.6);
+  --table-head: rgb(28 28 29);
   --line: rgb(255 255 255 / 0.12);
   --line-soft: rgb(255 255 255 / 0.075);
   --line-2: rgb(255 255 255 / 0.21);
@@ -958,14 +958,13 @@
     border-collapse: separate;
     border-spacing: 0;
   }
-  /* The head is glass of its own: rows scrolling under it blur. */
+  /* The head is not glass, as all else of the pane is: the blur of a pane inside a pane does not
+     reach the rows, and they showed through its words as they scrolled under it. */
   .table th {
     position: sticky;
     top: 0;
     z-index: 1;
-    background: var(--glass-head);
-    -webkit-backdrop-filter: blur(14px);
-    backdrop-filter: blur(14px);
+    background: var(--table-head);
     color: var(--ink-3);
     font-size: 12px;
     font-weight: 550;
