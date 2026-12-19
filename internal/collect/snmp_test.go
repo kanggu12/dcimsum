@@ -203,7 +203,9 @@ func TestSNMPSchedule(t *testing.T) {
 	}
 	// Refused: three times, and then no more until a person asks.
 	f.mu.Lock()
-	f.fn = func(SNMPTarget) (*Result, error) { return nil, Errorf(AuthFailed, "the device does not know this user") }
+	f.fn = func(SNMPTarget) (*Result, error) {
+		return nil, Errorf(AuthFailed, "the device does not know this user")
+	}
 	f.mu.Unlock()
 	n := 0
 	for range 8 {

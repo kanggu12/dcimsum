@@ -149,8 +149,8 @@ func TestMACLinks(t *testing.T) {
 	}
 	learns(t, s, leaf, "Eth10=w1 Eth2=d1", nil)
 	list, err := s.ListMACs(ctx, s.Read(), leaf, "")
-	if err != nil || len(list) != 2 || list[0].Port != "Eth2" {
-		t.Errorf("addresses: %v %v", list, err)
+	if err != nil || len(list) != 2 || list[0].Port != "Eth2" || list[0].OwnerID == nil || *list[0].OwnerID != db || list[0].OwnerName != "db" || list[0].Interface != "eno1" {
+		t.Errorf("addresses: %+v %v", list, err)
 	}
 }
 

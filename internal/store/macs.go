@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -40,15 +41,55 @@ func saveMACs(ctx context.Context, tx *sql.Tx, deviceID int64, list []model.Obse
 // ListMACs lists the addresses a switch has learned, port by port as people number them. q keeps
 // those with the words in the address or the port. Ports that learned more than are kept (the way
 // to another switch) are only in the fact switch.macs, with how many there are.
-func (s *Store) ListMACs(ctx context.Context, q querier, deviceID int64, words string) ([]model.ObservedMAC, error) {
+func (s *Store) ListMACs(ctx context.Context, q querier, deviceID int64, words string) ([]model.LearnedMAC, error) {
 	query, args := selectFrom[model.ObservedMAC]("observed_macs")+" WHERE device_id = ?", []any{deviceID}
 	if words = strings.TrimSpace(words); words != "" {
 		like := "%" + likeEscape(strings.ToLower(words)) + "%"
 		query, args = query+` AND (mac LIKE ? ESCAPE '\' OR lower(port) LIKE ? ESCAPE '\')`, append(args, like, like)
 	}
-	out, err := queryAll[model.ObservedMAC](ctx, q, query+" ORDER BY port, vlan, mac", args...)
+	rows, err := queryAll[model.ObservedMAC](ctx, q, query+" ORDER BY port, vlan, mac", args...)
+	if err != nil || len(rows) == 0 {
+		return []model.LearnedMAC{}, err
+	}
+	macs := make([]string, len(rows))
+	for i, r := range rows {
+		macs[i] = r.MAC
+	}
+	slices.Sort(macs)
+	owners, err := macOwners(ctx, q, slices.Compact(macs))
 	if err != nil {
 		return nil, err
+	}
+	names := map[int64]string{}
+	for _, of := range owners {
+		for _, o := range of {
+			names[o.device] = ""
+		}
+	}
+	ids, _ := json.Marshal(slices.Collect(maps.Keys(names)))
+	devs, err := q.QueryContext(ctx, "SELECT id, name FROM devices WHERE id IN (SELECT value FROM json_each(?))", string(ids))
+	if err != nil {
+		return nil, err
+	}
+	for devs.Next() {
+		var id int64
+		var name string
+		if err := devs.Scan(&id, &name); err != nil {
+			devs.Close()
+			return nil, err
+		}
+		names[id] = name
+	}
+	if err := closeRows(devs); err != nil {
+		return nil, err
+	}
+	out := make([]model.LearnedMAC, len(rows))
+	for i, r := range rows {
+		out[i].ObservedMAC = r
+		// Several owners are the interfaces of one device: a bond gives its ports one address.
+		if of := owners[r.MAC]; len(of) > 0 {
+			out[i].OwnerID, out[i].OwnerName, out[i].Interface = &of[0].device, names[of[0].device], of[0].iface
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return model.NaturalLess(out[i].Port, out[j].Port) })
 	return out, nil

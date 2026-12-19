@@ -295,6 +295,10 @@ type PDULoad struct {
 	AloneW float64  `json:"alone_w" doc:"What this PDU would carry if it fed these devices alone, as when the PDU of their other cables fails."`
 	Read   int64    `json:"read" doc:"How many of the outlets have a device whose BMC says what it draws."`
 
+	MeasuredW  *float64 `json:"measured_w" required:"false" doc:"What the PDU itself measures, all its outlets together, read over SNMP; null when it is not read or no longer answers."`
+	MeasuredA  *float64 `json:"measured_a" required:"false" doc:"The current of its phase that carries the most."`
+	MeasuredAt *Millis  `json:"measured_at" required:"false" doc:"When the PDU said so."`
+
 	Outlets []PDUOutlet `json:"outlets" nullable:"false" doc:"The outlets with a power cable in them, in order."`
 }
 
@@ -309,6 +313,8 @@ type PDUOutlet struct {
 	DevicePort string   `json:"device_port"`
 	PowerW     *float64 `json:"power_w" required:"false" doc:"What the whole device draws; null when its BMC does not say."`
 	Cords      int64    `json:"cords" doc:"How many power cables the device has, on this PDU and others."`
+	MeasuredW  *float64 `json:"measured_w" required:"false" doc:"What the PDU measures at this outlet; null when it does not measure each."`
+	State      string   `json:"state,omitempty" enum:"on,off" doc:"Whether the PDU has the outlet switched on; left out when it does not say."`
 }
 
 // WorstFirst is the statuses of a device or rack from the worst to the best: what is made of
@@ -878,6 +884,14 @@ type ObservedMAC struct {
 	Port     string `db:"port" json:"port"`
 	MAC      string `db:"mac" json:"mac"`
 	VLAN     int64  `db:"vlan" json:"vlan" doc:"The VLAN it was learned in; 0 when the switch does not say."`
+}
+
+// LearnedMAC is an address a switch has learned, with the device that has it.
+type LearnedMAC struct {
+	ObservedMAC
+	OwnerID   *int64 `json:"owner_id" required:"false" doc:"The recorded device that has this address; null when collection has seen it on none, or on several."`
+	OwnerName string `json:"owner_name,omitempty"`
+	Interface string `json:"interface,omitempty" doc:"That device's interface with the address."`
 }
 
 // MACLink is a device found at a port of a switch, as the switch learned one of the device's MAC

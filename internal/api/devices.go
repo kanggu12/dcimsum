@@ -256,6 +256,22 @@ func (s *Server) registerDevices(api huma.API) {
 			return listOf(s, ctx, v, err)
 		})
 
+	type MACsInput struct {
+		ID     int64  `path:"id" minimum:"1"`
+		Q      string `query:"q" maxLength:"100" doc:"Only those with this in the address or the port."`
+		Limit  int    `query:"limit" minimum:"1" maximum:"10000" default:"1000"`
+		Offset int    `query:"offset" minimum:"0"`
+	}
+	mo := op("listDeviceMACs", http.MethodGet, "/devices/{id}/macs", viewer, "The MAC addresses a switch has learned at its ports", "Network")
+	mo.Description += " As the last full read over SNMP had them. A port with more than 64 is the way to other switches: its addresses are not listed here, and the fact switch.macs says how many there are."
+	huma.Register(api, mo, func(ctx context.Context, in *MACsInput) (*List[model.LearnedMAC], error) {
+		if _, err := s.store.GetDevice(ctx, s.store.Read(), in.ID); err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		v, err := s.store.ListMACs(ctx, s.store.Read(), in.ID, in.Q)
+		return pageOf(s, ctx, v, err, in.Limit, in.Offset)
+	})
+
 	type RawInput struct {
 		ID     int64  `path:"id" minimum:"1"`
 		Source string `path:"source" enum:"ssh,redfish,ipmi,snmp"`

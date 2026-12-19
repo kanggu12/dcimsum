@@ -217,7 +217,59 @@ func (s *Store) PDULoad(ctx context.Context, q querier, id int64) (*model.PDULoa
 		out.AloneW += w
 	}
 	sort.SliceStable(out.Outlets, func(i, j int) bool { return model.NaturalLess(out.Outlets[i].Port, out.Outlets[j].Port) })
-	return out, nil
+	return out, measuredLoad(ctx, q, id, out)
+}
+
+// measuredLoad adds what the PDU says itself over SNMP, while it answers.
+func measuredLoad(ctx context.Context, q querier, id int64, out *model.PDULoad) error {
+	rows, err := q.QueryContext(ctx, `SELECT key, value, observed_at FROM facts WHERE device_id = ?1 AND key IN ('pdu.power_watts', 'pdu.current_amps', 'pdu.outlets')
+		AND device_id IN (SELECT device_id FROM device_now WHERE snmp_ok = 1 AND snmp_seen_at >= ?2)`, id, seenSince())
+	if err != nil {
+		return err
+	}
+	var outlets []struct {
+		Outlet string   `json:"outlet"`
+		State  string   `json:"state"`
+		Watts  *float64 `json:"power_watts"`
+	}
+	for rows.Next() {
+		var key, value string
+		var at model.Millis
+		if err := rows.Scan(&key, &value, &at); err != nil {
+			rows.Close()
+			return err
+		}
+		switch key {
+		case "pdu.power_watts":
+			err, out.MeasuredAt = json.Unmarshal([]byte(value), &out.MeasuredW), &at
+		case "pdu.current_amps":
+			err, out.MeasuredAt = json.Unmarshal([]byte(value), &out.MeasuredA), &at
+		case "pdu.outlets":
+			err = json.Unmarshal([]byte(value), &outlets)
+		}
+		if err != nil {
+			rows.Close()
+			return err
+		}
+	}
+	if err := closeRows(rows); err != nil {
+		return err
+	}
+	for _, o := range outlets {
+		for i := range out.Outlets {
+			if at := &out.Outlets[i]; outletKey(at.Port) == outletKey(o.Outlet) {
+				at.State, at.MeasuredW = o.State, o.Watts
+			}
+		}
+	}
+	return nil
+}
+
+// outletKey is an outlet's name in the one spelling that compares: 7, outlet 7 and Outlet-07 are
+// one.
+func outletKey(s string) string {
+	s = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(s)), "outlet")
+	return strings.TrimLeft(s, " #_-0")
 }
 
 // ratedWatts is what a PDU can give in watts, nil when its label is not recorded. With three

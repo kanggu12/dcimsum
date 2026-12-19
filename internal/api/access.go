@@ -80,10 +80,18 @@ func (s *Server) registerAccess(api huma.API) {
 				// A form that leaves the secret empty keeps the one stored: pages never have it
 				// to send back.
 				replaced := in.Body.Secret != ""
-				if in.Body.Kind == "snmp_v3" {
-					if replaced, err = s.keepSNMP(ctx, tx, before, &in.Body); err != nil {
-						return nil, err
-					}
+				switch {
+				case in.Body.Kind == "snmp_v3":
+					replaced, err = s.keepSNMP(ctx, tx, before, &in.Body)
+				case in.Body.Kind == "snmp_v2c" && before.Kind != in.Body.Kind && before.HasSecret && !replaced:
+					// A community goes over the network as it is written. What was stored was
+					// given as a password, and is not sent like that.
+					err = fieldProblem("secret", "required", "Give the community; the secret stored for the kind it was before is not used as one.")
+				default:
+					err = checkSNMP(&in.Body, vault.Secret{})
+				}
+				if err != nil {
+					return nil, err
 				}
 				if replaced {
 					if err := s.sealSecret(ctx, tx, in.ID, &in.Body); err != nil {
@@ -364,6 +372,8 @@ func checkSecret(in *model.CredentialInput) error {
 // and one to encrypt with. sec is what the credential will hold.
 func checkSNMP(in *model.CredentialInput, sec vault.Secret) error {
 	switch {
+	case in.Kind != "snmp_v3" && in.AuthProtocol+in.PrivProtocol != "":
+		return fieldProblem("auth_protocol", "invalid", "Only a user of SNMP version 3 has an authentication and a privacy protocol.")
 	case in.Kind != "snmp_v3":
 		return nil
 	case in.Username == "":
