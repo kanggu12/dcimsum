@@ -757,7 +757,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   };
 
   const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (!view) return;
+    // Only the left and the middle button do something to the plan: the right one picked a rack
+    // under the browser's menu.
+    if (!view || e.button > 1) return;
     const p = local(e);
     pointers.current.set(e.pointerId, p);
     e.currentTarget.setPointerCapture(e.pointerId);
