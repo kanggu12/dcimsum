@@ -203,6 +203,14 @@ export function gridLines(length: number, step: number): number[] {
   return out;
 }
 
+// wheelZoom is how much a step of the wheel zooms: with Shift three times as fast, to cross a hall,
+// and with Alt a quarter, to settle on a rack. A pinch on a trackpad arrives as a wheel with ctrl;
+// its steps are small, so they count more. With Shift some systems turn the wheel sideways.
+export function wheelZoom(e: { deltaX: number; deltaY: number; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }): number {
+  const by = e.deltaY || (e.shiftKey ? e.deltaX : 0);
+  return Math.exp(-by * (e.ctrlKey ? 0.01 : 0.0015) * (e.shiftKey ? 3 : e.altKey ? 0.25 : 1));
+}
+
 // tileName is a column of floor tiles named as a raised floor marks it: A to Z, then AA, AB and
 // on, from 0 for the first column.
 export function tileName(i: number): string {

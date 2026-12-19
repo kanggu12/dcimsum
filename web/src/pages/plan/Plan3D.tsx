@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
-import { footprint, type Pos } from "../../lib/floor";
+import { footprint, wheelZoom, type Pos } from "../../lib/floor";
 import { backToFront, inside, lens, type Block, type Point3 } from "../../lib/scene";
 import { textWidth } from "../../lib/text";
 import type { Item } from "../../lib/draft";
@@ -500,8 +500,7 @@ export function Plan3D({
     if (!el) return;
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
-      // A pinch on a trackpad arrives as a wheel with ctrl; its steps are small, so they count more.
-      setCam((c) => ({ ...c, zoom: Math.min(maxZoom, Math.max(0.3, c.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)))) }));
+      setCam((c) => ({ ...c, zoom: Math.min(maxZoom, Math.max(0.3, c.zoom * wheelZoom(e))) }));
     };
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);

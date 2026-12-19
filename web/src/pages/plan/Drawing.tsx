@@ -144,6 +144,10 @@ export function rowsOf(items: Item[], posOf: (i: Item) => Pos): { name: string; 
   });
 }
 
+// levelOf is how high a thing is drawn over the paper. Zones first, then perforated tiles, which
+// are the floor, the rest of what stands on it, the racks, and over them the trays and sensors.
+export const levelOf = (i: Item) => (!i.obj ? 3 : i.obj.kind === "zone" ? 0 : i.obj.kind === "tile" ? 1 : i.obj.kind === "tray" || i.obj.kind === "sensor" ? 4 : 2);
+
 // Sheet is everything of the room at one scale, its corner at the origin. It is kept apart from
 // the view's place and drawn again only when something in it changes: drawn with the place, a
 // step of a drag computed every rack of a big hall anew.
@@ -199,11 +203,9 @@ const Sheet = memo(function Sheet({
   for (let i = 0; i < rows; i += rowEvery) ticksY.push(i);
   const mid = (i: number, length: number) => (i * tile + Math.min((i + 1) * tile, length)) / 2;
 
-  // Zones first, then the other objects, then the racks; what is picked goes over the rest, so a
-  // rack being moved is not hidden under the one it passes. Labels go above them all.
-  // Perforated tiles are the floor, under all that stands on it; trays and sensors are over it.
-  const level = (i: Item) => (!i.obj ? 3 : i.obj.kind === "zone" ? 0 : i.obj.kind === "tile" ? 1 : i.obj.kind === "tray" || i.obj.kind === "sensor" ? 4 : 2);
-  const order = (i: Item) => (i.obj?.kind === "zone" ? 0 : level(i) + (selected.has(i.key) ? 4 : 0));
+  // What is picked goes over the rest, so a rack being moved is not hidden under the one it
+  // passes; a zone stays under all of it. Labels go above them all.
+  const order = (i: Item) => (i.obj?.kind === "zone" ? 0 : levelOf(i) + (selected.has(i.key) ? 5 : 0));
   const sorted = [...items].sort((a, b) => order(a) - order(b));
 
   // Zoomed out, the racks are too small for their names: each row of them is named at its end

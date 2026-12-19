@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignBoxes, copyNames, follow, gapsOf, guidesOf, handleAt, keptIn, holdIn, layRows, lengthText, nameRun, nextRow, posOfBox, readingOrder, resizeBox, rowLabel, snapBox, spread, wallBox } from "./draw";
+import { alignBoxes, copyNames, follow, gapsOf, guidesOf, handleAt, keptIn, holdIn, layRows, lengthText, nameRun, nextRow, posOfBox, readingOrder, resizeBox, rowLabel, scaleBar, snapBox, spread, wallBox } from "./draw";
 import { footprint, type Box } from "./floor";
 
 const room: Box = { x: 0, y: 0, w: 12000, d: 9000 };
@@ -145,6 +145,9 @@ describe("distances", () => {
 
   it("says metres from a metre on", () => {
     expect([450, 1000, 1250, 12345].map(lengthText)).toEqual(["450 mm", "1 m", "1.25 m", "12.35 m"]);
+    // A bar of a round length, never longer than it may be and never shorter than two fifths of it.
+    expect([0.6, 0.1, 0.04, 0.011].map((s) => scaleBar(s).mm)).toEqual([100, 1000, 2000, 10000]);
+    for (let s = 0.001; s < 2; s *= 1.07) expect(scaleBar(s).px > 44 - 1e-6 && scaleBar(s).px <= 110 + 1e-6).toBe(true);
   });
 });
 

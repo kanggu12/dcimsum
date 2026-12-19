@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atCorner, fit, footprint, freeSpot, frontEdge, leftOut, nextRack, snapGroup, toFloor, turnGroup, zoomAt, tileName } from "./floor";
+import { atCorner, fit, footprint, freeSpot, frontEdge, leftOut, nextRack, snapGroup, toFloor, turnGroup, wheelZoom, zoomAt, tileName } from "./floor";
 
 const rack = { w: 600, d: 1200 };
 
@@ -8,6 +8,15 @@ describe("floor", () => {
     expect(footprint({ x: 0, y: 0, rotation: 0 }, rack)).toEqual({ x: 0, y: 0, w: 600, d: 1200 });
     expect(footprint({ x: 0, y: 0, rotation: 90 }, rack)).toEqual({ x: -300, y: 300, w: 1200, d: 600 });
     expect(footprint({ x: 0, y: 0, rotation: 180 }, rack)).toEqual({ x: 0, y: 0, w: 600, d: 1200 });
+  });
+
+  it("zooms faster with Shift and slower with Alt", () => {
+    const turn = (more: object) => wheelZoom({ deltaX: 0, deltaY: -100, ctrlKey: false, shiftKey: false, altKey: false, ...more });
+    expect(turn({ shiftKey: true })).toBeCloseTo(turn({}) ** 3);
+    expect(turn({ altKey: true })).toBeCloseTo(turn({}) ** 0.25);
+    // With Shift the wheel may be told as turned sideways.
+    expect(turn({ shiftKey: true, deltaX: -100, deltaY: 0 })).toBeCloseTo(turn({ shiftKey: true }));
+    expect(turn({ deltaX: -100, deltaY: 0 })).toBe(1);
   });
 
   it("finds the stored corner for a footprint corner", () => {

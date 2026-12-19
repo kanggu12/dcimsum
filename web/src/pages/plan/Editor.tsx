@@ -77,11 +77,13 @@ import {
   guidesOf,
   keptIn,
   holdIn,
+  lengthText,
   nameRun,
   posOfBox,
   readingOrder,
   resizeBox,
   rowLabel,
+  scaleBar,
   sizeOf,
   snapAt,
   snapBox,
@@ -92,12 +94,12 @@ import {
   type Point,
   type Rotation,
 } from "../../lib/draw";
-import { bounds, clamp, fit, footprint, freeSpot, nextRack, overlaps, sticksOut, toFloor, turnGroup, within, zoomAt, type Box, type Pos, type Size, type View } from "../../lib/floor";
+import { bounds, clamp, fit, footprint, freeSpot, nextRack, overlaps, sticksOut, tileName, toFloor, turnGroup, wheelZoom, within, zoomAt, type Box, type Pos, type Size, type View } from "../../lib/floor";
 import { fetchAll } from "../../lib/pages";
 import { keep, recall } from "../../lib/keep";
 import { keyOf } from "../../lib/keys";
 import { Plan3D, camHome, type Cam } from "./Plan3D";
-import { Drawing, Minimap, nameOf, notesShown } from "./Drawing";
+import { Drawing, Minimap, levelOf, nameOf, notesShown } from "./Drawing";
 import { DeviceForm } from "../../components/DeviceForm";
 import { fitRack } from "../../lib/rackfit";
 import { RackForm, RoomForm } from "./forms";
@@ -118,7 +120,8 @@ type Conflict = { entity: "rack" | "room_object"; id: number; current: S["Rack"]
 
 type Gesture =
   | { kind: "pan"; x0: number; y0: number; tx: number; ty: number; tap: string | null; moved: boolean }
-  | { kind: "move"; x0: number; y0: number; keys: string[]; start: Record<string, Pos>; around: Box | null; others: Box[]; moved: boolean; shift: boolean; tap: string }
+  // was is what was picked before the press, which a press with Alt goes on from.
+  | { kind: "move"; was: Set<string>; x0: number; y0: number; keys: string[]; start: Record<string, Pos>; around: Box | null; others: Box[]; moved: boolean; shift: boolean; tap: string }
   // A tool drawing from a point on the floor; under is the thing that was pressed, if one was.
   | { kind: "draw"; x0: number; y0: number; from: Point; under: string | null; moved: boolean }
   | { kind: "tape"; a: Point }
@@ -815,6 +818,19 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     if (i) bring(i);
   };
 
+  // pickBelow picks what lies under what was picked at a point, and from the lowest the highest
+  // again: a wall under a rack, or one of two racks on one spot, was not to be reached at all.
+  const pickBelow = (p: Point, was: ReadonlySet<string>) => {
+    const here = boxes
+      .filter((x) => !hidden.has(layerOf(x.i)) && p.x >= x.b.x && p.x <= x.b.x + x.b.w && p.y >= x.b.y && p.y <= x.b.y + x.b.d)
+      .reverse()
+      .sort((a, b) => levelOf(b.i) - levelOf(a.i))
+      .map((x) => x.i.key);
+    const at = here.findIndex((k) => was.has(k));
+    // With none of them picked yet the highest counts as it: a plain press would have picked that.
+    pickOne(here[(Math.max(0, at) + 1) % here.length] ?? null);
+  };
+
   // pinch starts zooming about the point between the first two fingers, from where they are now.
   const pinch = (from: View) => {
     const [a, b] = [...pointers.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
@@ -878,6 +894,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       const start = Object.fromEntries(keys.map((k) => [k, posOf(byKey.get(k)!)]));
       gesture.current = {
         kind: "move",
+        was: selected,
         x0: p.x,
         y0: p.y,
         keys,
@@ -903,7 +920,18 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     return free ? p : { x: near(p.x, "x"), y: near(p.y, "y") };
   };
 
+  // tell writes where on the floor the pointer is, by itself: a render for every step of the
+  // pointer would draw the page again for a few digits.
+  const spot = useRef<HTMLSpanElement>(null);
+  const tell = (p: Point | null) => {
+    if (!spot.current || !room) return;
+    const at = p && view ? toFloor(view, p.x, p.y) : null;
+    const on = at && at.x >= 0 && at.y >= 0 && at.x < room.width_mm && at.y < room.depth_mm;
+    const tile = room.tile_mm || 600;
+    spot.current.textContent = on ? `${(at.x / 1000).toFixed(2)}, ${(at.y / 1000).toFixed(2)} m  ${tileName(Math.floor(at.x / tile))}${Math.floor(at.y / tile) + 1}` : "";
+  };
   const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    tell(local(e));
     // A button let go where the page could not hear it: nothing is held any more.
     if (gesture.current && e.pointerType === "mouse" && e.buttons === 0) {
       pointers.current.clear();
@@ -1016,7 +1044,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     gesture.current = null;
     if (g.kind === "pan" && !g.moved) {
       // A press without a drag picks what is under it, or clears the pick on bare paper.
-      pickOne(g.tap);
+      if (e.altKey && view) pickBelow(toFloor(view, g.x0, g.y0), selected);
+      else pickOne(g.tap);
     } else if (g.kind === "draw") {
       const p = pen;
       setPen(null);
@@ -1032,13 +1061,15 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       setPreview(null);
     } else if (g.kind === "move") {
       if (g.moved && preview) commit(preview);
+      else if (e.altKey && !g.moved && view) pickBelow(toFloor(view, g.x0, g.y0), g.was);
       else if (!g.shift && !g.moved) pickOne(g.tap);
       setPreview(null);
       setGuides([]);
     } else if (g.kind === "box") {
       if (!g.moved && view) {
         const z = g.tap ?? zoneAt(toFloor(view, g.x0, g.y0))?.key;
-        if (!g.add) pickOne(z);
+        if (e.altKey) pickBelow(toFloor(view, g.x0, g.y0), selected);
+        else if (!g.add) pickOne(z);
         else if (z) setSelected((s) => new Set(s.has(z) ? [...s].filter((k) => k !== z) : [...s, z]));
       }
       setMarquee(null);
@@ -1121,9 +1152,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const r = el.getBoundingClientRect();
-      // A pinch on a trackpad arrives as a wheel with ctrl; its steps are small, so they count more.
-      const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
-      look((v) => (v ? zoomAt(v, f, e.clientX - r.left, e.clientY - r.top) : v));
+      look((v) => (v ? zoomAt(v, wheelZoom(e), e.clientX - r.left, e.clientY - r.top) : v));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
@@ -1500,8 +1529,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       // Not from a field of choices, which they open.
       if (a && selected.size && !(e.target as HTMLElement)?.closest?.("[aria-haspopup], [role=menu]")) {
         e.preventDefault();
-        // Arrows step half a tile; with Alt, 10 mm, for what does not sit on the grid.
-        const far = e.altKey ? 10 : grid;
+        // Arrows step half a tile; with Shift two tiles, and with Alt 10 mm, for what does not sit
+        // on the grid.
+        const far = e.altKey ? 10 : e.shiftKey ? grid * 4 : grid;
         nudge(a[0] * far, a[1] * far, e.repeat && holding.current === k);
         holding.current = k;
       }
@@ -1657,10 +1687,14 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     [["Del"], t("action.delete")],
     [["Ctrl", "Z"], t("plan.undo")],
     [[t("plan.keys.arrows")], t("plan.keys.nudge")],
+    [["Shift", t("plan.keys.arrows")], t("plan.keys.nudge_far")],
+    [["Alt", t("plan.keys.click")], t("plan.keys.below")],
     [["Alt"], t("plan.keys.no_snap")],
     [["Ctrl", "S"], t("action.save")],
     [["Ctrl", "Shift", "Z"], t("plan.redo")],
     [["Space"], t("plan.keys.pan")],
+    [["Shift", t("plan.keys.wheel")], t("plan.keys.zoom_fast")],
+    [["Alt", t("plan.keys.wheel")], t("plan.keys.zoom_slow")],
     [["V"], t(in3d ? "plan.view.2d_title" : "plan.view.3d_title")],
   ];
   const keyRows: [string[], string][] = editing && !in3d
@@ -1805,7 +1839,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                 )
               }
               svgRef={svg}
-              handlers={{ onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave: () => !gesture.current && setPen(null), onDoubleClick, onContextMenu }}
+              handlers={{ onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave: () => (tell(null), !gesture.current && setPen(null)), onDoubleClick, onContextMenu }}
             />
           </div>
         )}
@@ -2040,6 +2074,19 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               {/* Each entry is the keys pressed together, then what they do. */}
               {keyRows.map(keyEntry)}
             </div>
+            {/* Where the pointer is on the floor, with the name of its tile, and how long a metre
+                is: the place is kept for the first, so that nothing moves as it comes and goes. */}
+            {!in3d && view && (
+              <>
+                <span ref={spot} data-spot="" className="mono ml-4 flex h-full w-[148px] flex-none items-center justify-end whitespace-pre" />
+                <span data-scale="" className="ml-4 flex h-full flex-none items-center gap-2">
+                  <svg width={Math.round(scaleBar(view.s).px) + 1} height={7} aria-hidden="true">
+                    <path d={`M0.5 0V6.5H${Math.round(scaleBar(view.s).px) + 0.5}V0`} fill="none" style={{ stroke: "var(--ink-2)" }} />
+                  </svg>
+                  {lengthText(scaleBar(view.s).mm)}
+                </span>
+              </>
+            )}
             <button
               className="ml-4 flex h-full flex-none items-center gap-1 text-ink-2 hover:text-ink"
               onClick={() => setKeysOpen(true)}

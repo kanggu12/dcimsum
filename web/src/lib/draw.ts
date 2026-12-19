@@ -297,6 +297,14 @@ export function lengthText(mm: number): string {
   return v >= 1000 ? `${Number((v / 1000).toFixed(2))} m` : `${v} mm`;
 }
 
+// scaleBar is the length a scale bar shows at s pixels a millimetre, a round one of 1, 2 or 5, and
+// how long it is drawn: as long as it can be within most pixels.
+export function scaleBar(s: number, most = 110): { mm: number; px: number } {
+  const ten = 10 ** Math.floor(Math.log10(most / s));
+  const mm = [5, 2, 1].map((k) => k * ten).find((v) => v * s <= most) ?? ten;
+  return { mm, px: mm * s };
+}
+
 // Walls and areas
 
 // wallBox is a wall of a thickness drawn from one point to another: straight, along the longer
