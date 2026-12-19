@@ -284,6 +284,8 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
   const order = j.kind === "power" ? (params as unknown as Parameters<typeof orderWords.what>[0]) : null;
   const rest = order ? [] : Object.entries(params).filter(([k]) => k !== "device_ids" && k !== "sources");
   const runItems = runs.data?.items ?? [];
+  // A scan's input and counts have words of their own; the others' are read from their names.
+  const named = (k: string) => (j.kind === "scan" ? t(`find.job.${k}`) : humanize(k));
 
   return (
     <>
@@ -374,7 +376,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
                 ...(sources.length > 0
                   ? [{ key: "sources", label: t("job.sources"), value: sources.map((s) => t(s === "ssh" ? "collect.source.ssh" : s === "bmc" ? "collect.source.bmc" : s)).join(", ") }]
                   : []),
-                ...rest.map(([k, v]) => ({ key: k, label: humanize(k), value: <Plain v={v} /> })),
+                ...rest.map(([k, v]) => ({ key: k, label: named(k), value: <Plain v={v} /> })),
               ]}
             />
           </Section>
@@ -479,7 +481,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
         {/* What an order came to is in its rows; their counts under them would say it again. */}
         {summary && j.kind !== "power" && (
           <Section title={t("job.summary")}>
-            <Summary value={summary} />
+            <Summary value={summary} named={named} />
           </Section>
         )}
       </div>
@@ -521,7 +523,8 @@ function Plain({ v }: { v: unknown }) {
 
 // Summary is what a job wrote when it ended. Its shape is the kind's own, so it is drawn by
 // shape: an error first, plain values as names and values, lists of records as tables.
-function Summary({ value }: { value: Record<string, unknown> }) {
+// named gives the plain ones their names.
+function Summary({ value, named }: { value: Record<string, unknown>; named: (k: string) => string }) {
   const { t } = useT();
   const entries = Object.entries(value);
   const error = typeof value.error === "string" ? value.error : "";
@@ -537,7 +540,7 @@ function Summary({ value }: { value: Record<string, unknown> }) {
           </span>
         </div>
       )}
-      {plain.length > 0 && <Pairs items={plain.map(([k, v]) => ({ key: k, label: humanize(k), value: <Plain v={v} /> }))} />}
+      {plain.length > 0 && <Pairs items={plain.map(([k, v]) => ({ key: k, label: named(k), value: <Plain v={v} /> }))} />}
       {tables.map(([k, rows]) => {
         const cols = [...new Set(rows.flatMap((r) => (r && typeof r === "object" ? Object.keys(r) : [])))];
         return (

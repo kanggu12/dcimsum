@@ -165,6 +165,22 @@ export async function run({ page, base, ko, width, shot }) {
   await page.goto(base + "/devices/find");
   await page.locator("table tbody tr").nth(2).waitFor();
   await shot("find-cut");
+  // The scan as a job: what was asked and how it ended, and the way to what it found.
+  const job = { id: 812, kind: "scan", state: "done", actor: "admin", total: 254, done: 254, failed: 0, created_at: report.scan.created_at, started_at: report.scan.created_at, finished_at: report.scan.finished_at };
+  await page.route(/\/api\/v1\/jobs\/812$/, (route) =>
+    route.fulfill({ json: { ...job, params: { targets: "203.0.113.0/24" }, summary: { machines: 24, new: 21, found: 45, ssh: 23, bmc: 22, signed_in: 44, refused: 1, held: 0 } } }),
+  );
+  await page.goto(base + "/jobs/812");
+  await page.getByRole("link", { name: say("What was found", "찾은 장비") }).waitFor();
+  await shot("find-job");
+  await page.unroute(/\/api\/v1\/jobs\/812$/);
+
+  // The way there from a list with no device yet.
+  await page.route(/\/api\/v1\/devices\?/, (route) => route.fulfill({ json: { items: [], total: 0 } }));
+  await page.goto(base + "/devices");
+  await page.getByRole("link", { name: say("Find on the network", "네트워크에서 찾기") }).waitFor();
+  await shot("find-empty-list");
+  await page.unroute(/\/api\/v1\/devices\?/);
   await page.unroute(/\/api\/v1\/credentials$/);
   await page.unroute(/\/api\/v1\/scan$/);
   await page.unroute(/\/api\/v1\/scan\/add$/);

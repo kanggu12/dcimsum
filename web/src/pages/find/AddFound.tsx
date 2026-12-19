@@ -152,10 +152,10 @@ export function AddFound({ machines, scan, admin, onClose }: { machines: Machine
         {/* Which credential a device signs in with is an admin's choice, and nothing is collected
             from an operator's until an admin confirms it. */}
         {admin ? (
-          <div className="col-span-2 flex flex-wrap gap-x-8 gap-y-3 sm:col-span-6">
+          <div className="col-span-2 flex flex-wrap items-center gap-x-8 gap-y-3 sm:col-span-6">
             <Toggle checked={collect} onChange={setCollect} label={t("find.add.collect")} />
             {(scan.ssh_credential_id || scan.bmc_credential_id) && (
-              <div title={t("find.add.own.hint")}>
+              <div className="flex" title={t("find.add.own.hint")}>
                 <Toggle checked={own} onChange={setOwn} label={t("find.add.own")} />
               </div>
             )}

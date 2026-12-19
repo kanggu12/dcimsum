@@ -305,8 +305,9 @@ export function Devices({ me }: { me: S["Me"] }) {
               </button>
             )}
             {operator && !(list.data && total === 0 && !filtered) && (
-              <Link to="/devices/find" className="btn">
-                <Radar size={15} /> {t("find.title")}
+              // On a phone it keeps only its icon, so that the three stand in one line.
+              <Link to="/devices/find" className="btn max-sm:w-[30px] max-sm:px-0" aria-label={t("find.title")} title={t("find.title")}>
+                <Radar size={15} /> <span className="max-sm:hidden">{t("find.title")}</span>
               </Link>
             )}
             {/* One primary button on a screen: with no device yet, the empty list's own is the one. */}

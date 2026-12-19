@@ -69,8 +69,9 @@ docker logs dcimsum
 ```
 
 The first start prints a link with a setup code. Open it, make the admin account, and start empty or with an example
-data centre to look around in. To collect, add a credential and a rule on the Access page, give devices their
-addresses, and press Collect now. The script puts the binary in `/usr/local/bin` as root and in `~/.local/bin`
+data centre to look around in. To collect, add a credential and a rule on the Access page, have the servers of a
+network found (Devices, then Find on the network) or give devices their addresses by hand, and press Collect now. The
+script puts the binary in `/usr/local/bin` as root and in `~/.local/bin`
 otherwise, and puts that folder on the PATH of new terminals; the `export` line does it for the one you have open.
 [Installing dcimsum](docs/install.md) has the archives, a systemd service, a reverse proxy, backups and upgrades.
 
