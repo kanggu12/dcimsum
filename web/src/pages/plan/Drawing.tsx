@@ -423,6 +423,13 @@ const Sheet = memo(function Sheet({
           {text}
         </text>
       );
+    if (o.kind === "fan" || o.kind === "arrow")
+      // Under them: over the blades or the shaft the words were not to be read.
+      return s * 600 < 24 ? null : (
+        <text key={`n${i.key}`} x={bx + bw / 2} y={by + bh + 12} textAnchor="middle" style={{ fill: "var(--ink-2)", fontSize: 11, ...HALO }}>
+          {text}
+        </text>
+      );
     // A tall narrow unit has its words running up it, as its louvres do.
     const upright = !big && o.kind !== "zone" && bw < long + 8 && bh >= long + 12 && bw >= 16;
     if (!big && !upright && (bw < long + 8 || bh < 14)) return null;
@@ -440,7 +447,7 @@ const Sheet = memo(function Sheet({
         y={by + bh / 2 + Math.round(px * 0.34)}
         textAnchor="middle"
         transform={upright ? `rotate(-90 ${bx + bw / 2} ${by + bh / 2})` : undefined}
-        style={{ fill: o.kind === "wall" || o.kind === "column" ? "var(--panel)" : "var(--ink-2)", fontSize: px, fontWeight: big ? 600 : 400, ...(["tray", "fan", "panel", "ramp", "arrow", "tile"].includes(o.kind) ? HALO : {}) }}
+        style={{ fill: o.kind === "wall" || o.kind === "column" ? "var(--panel)" : "var(--ink-2)", fontSize: px, fontWeight: big ? 600 : 400, ...(["tray", "panel", "ramp", "tile"].includes(o.kind) ? HALO : {}) }}
       >
         {text}
       </text>
@@ -500,8 +507,10 @@ function FloorObject({ item, cls, rx, ry, rw, rh, turn, editing }: { item: Item;
       break;
     }
     case "tray": {
-      // A ladder overhead: two rails and its rungs, with what is under it in sight. Only its edge
-      // takes a press, as an area's, so that the racks under it can still be picked.
+      // A ladder overhead: two rails and its rungs, with what is under it in sight. It takes no
+      // press, so that the racks under it are picked: a small plan had its edges over all of it,
+      // and over the middles of a row. What is pressed beside a rack is looked for (zoneAt).
+      // Once it is picked it can be taken by any of it.
       const long = rw >= rh;
       const gap = Math.max(6, 300 * (long ? rw / item.size.w : rh / item.size.d));
       const rungs: string[] = [];
@@ -510,7 +519,7 @@ function FloorObject({ item, cls, rx, ry, rw, rh, turn, editing }: { item: Item;
         <g data-key={item.key} aria-label={name} className={cls} transform={turn}>
           <rect x={rx} y={ry} width={rw} height={rh} style={{ fill: "color-mix(in oklab, var(--ink-3) 10%, transparent)", stroke: "none", pointerEvents: "none" }} />
           <path d={rungs.join("")} style={{ stroke: "color-mix(in oklab, var(--ink-3) 55%, transparent)", pointerEvents: "none" }} />
-          <rect className="pl-hit" x={rx} y={ry} width={rw} height={rh} style={{ fill: "none" }} />
+          {editing && cls.includes("pl-sel") && <rect className="pl-hit" x={rx} y={ry} width={rw} height={rh} />}
           <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: "none", pointerEvents: "none" }} />
         </g>
       );

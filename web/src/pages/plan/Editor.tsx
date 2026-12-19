@@ -133,7 +133,7 @@ type Gesture =
 
 const PANEL = 360;
 // The width the rail of tools takes at the left of the drawing, with the 12 px beside it.
-const RAIL = 176;
+const RAIL = 192;
 
 // Pen is where a tool is: over a point of the floor, or drawn from one to another. What it would
 // put down is worked out from it, so that a turn or another size shows under a resting pointer.
@@ -1839,10 +1839,10 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                 !marquee && (
                   <CableLines
                     view={view}
-                    from={boxOf(cabled)}
+                    from={{ box: boxOf(cabled), rotation: posOf(cabled).rotation }}
                     to={links.racks.flatMap((l) => {
                       const i = byKey.get(keyFor("rack", l.rack));
-                      return i ? [{ key: i.key, box: boxOf(i), count: l.count, planned: l.planned }] : [];
+                      return i ? [{ key: i.key, box: boxOf(i), rotation: posOf(i).rotation, count: l.count, planned: l.planned }] : [];
                     })}
                   />
                 )
@@ -1993,7 +1993,16 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         {loaded && !drawing && (
           <HoverCard
             area={area}
-            keyAt={(x, y) => (in3d ? over3d.current : keyAt(document.elementFromPoint(x, y)))}
+            keyAt={(x, y) => {
+              if (in3d) return over3d.current;
+              const on = keyAt(document.elementFromPoint(x, y));
+              if (on || !view) return on;
+              // A tray takes no press of its own, so it is looked for; an area has no more to tell
+              // than is written in its corner.
+              const r = area.current!.getBoundingClientRect();
+              const z = zoneAt(toFloor(view, x - r.left, y - r.top));
+              return z?.obj?.kind === "tray" ? z.key : null;
+            }}
             about={(key) => {
               const i = selected.has(key) ? undefined : byKey.get(key);
               return i ? <About item={i} stats={stats.get(i.id)} /> : null;

@@ -88,6 +88,8 @@ export function About({ item, stats }: { item: Item; stats?: RackStats }) {
     ? [
         [t("plan.rack.units"), `${r.used_u} / ${r.height_u} U`],
         [t("plan.rack.devices"), r.devices],
+        // What the rack is painted by, where a device in it is worse off than the rack is said to be.
+        [t("plan.rack.worst"), rackState(r.status, stats?.worst) !== (r.status ?? "active") ? <Status status={rackState(r.status, stats?.worst)} /> : null],
         [t("plan.rack.failed"), stats?.failed ? <span className="text-bad">{stats.failed}</span> : null],
         [t("plan.rack.drift"), stats?.drift ? <span className="text-warn">{stats.drift}</span> : null],
         [
@@ -106,7 +108,7 @@ export function About({ item, stats }: { item: Item; stats?: RackStats }) {
     <>
       <div className="flex items-baseline justify-between gap-3">
         <span className={`min-w-0 truncate font-semibold ${r ? "mono" : ""}`}>{nameOf(item, t)}</span>
-        <span className="flex-none text-ink-2">{r ? <Status status={rackState(r.status, stats?.worst)} /> : item.obj!.label ? t(`plan.obj.${item.obj!.kind}`) : null}</span>
+        <span className="flex-none text-ink-2">{r ? <Status status={r.status ?? "active"} /> : item.obj!.label ? t(`plan.obj.${item.obj!.kind}`) : null}</span>
       </div>
       <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
         {rows

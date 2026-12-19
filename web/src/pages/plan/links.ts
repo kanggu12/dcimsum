@@ -36,13 +36,40 @@ export function linksOf(rack: number, cables: S["Cable"][]): Links {
   return { racks, inside, loose };
 }
 
-// linkPath is how a bundle of cables is drawn between the middles of two racks: a bow, so that the
-// lines to several racks of one row do not lie on each other.
-export function linkPath(a: { x: number; y: number }, b: { x: number; y: number }): { d: string; mid: { x: number; y: number } } {
-  const [dx, dy] = [b.x - a.x, b.y - a.y];
-  // Always to the same side as seen from left to right, whichever rack is the one picked.
-  const flip = dx < 0 || (dx === 0 && dy < 0) ? -1 : 1;
-  const bow = 0.18 * flip;
-  const c = { x: (a.x + b.x) / 2 + dy * bow, y: (a.y + b.y) / 2 - dx * bow };
-  return { d: `M${a.x} ${a.y}Q${c.x} ${c.y} ${b.x} ${b.y}`, mid: { x: (a.x + b.x) / 4 + c.x / 2, y: (a.y + b.y) / 4 + c.y / 2 } };
+type Point = { x: number; y: number };
+type Stood = { box: { x: number; y: number; w: number; d: number }; rotation: number };
+
+// The way out of a rack's front, by its turn; its rear is the other way.
+const out: Record<number, Point> = { 0: { x: 0, y: 1 }, 90: { x: -1, y: 0 }, 180: { x: 0, y: -1 }, 270: { x: 1, y: 0 } };
+
+// sides are the middles of a rack's front and rear edges, each with the way out of it.
+function sides({ box, rotation }: Stood): { at: Point; way: Point }[] {
+  const n = out[rotation] ?? out[0]!;
+  return [1, -1].map((k) => ({
+    at: { x: box.x + box.w / 2 + (k * n.x * box.w) / 2, y: box.y + box.d / 2 + (k * n.y * box.d) / 2 },
+    way: { x: k * n.x, y: k * n.y },
+  }));
+}
+
+// linkPath is how the cables from one rack to another are drawn: between the sides of the two
+// that are nearest, the fronts where it is the same, so that the names in their middles stay to
+// be read. Between racks of one row it bows out into the aisle. note is where their number goes:
+// nearer the far end, as the lines of one rack all start together.
+export function linkPath(a: Stood, b: Stood): { d: string; from: Point; to: Point; note: Point } {
+  let best: { p: { at: Point; way: Point }; q: { at: Point; way: Point }; far: number } | null = null;
+  for (const p of sides(a))
+    for (const q of sides(b)) {
+      const far = Math.hypot(p.at.x - q.at.x, p.at.y - q.at.y);
+      // A hair nearer is no nearer: what comes first, the fronts, stays.
+      if (!best || far < best.far - 0.5) best = { p, q, far };
+    }
+  const { p, q, far } = best!;
+  const way = { x: (p.way.x + q.way.x) / 2, y: (p.way.y + q.way.y) / 2 };
+  const bow = Math.min(60, Math.max(16, far * 0.4));
+  const c = { x: (p.at.x + q.at.x) / 2 + way.x * bow, y: (p.at.y + q.at.y) / 2 + way.y * bow };
+  const at = (k: number) => {
+    const l = 1 - k;
+    return { x: l * l * p.at.x + 2 * l * k * c.x + k * k * q.at.x, y: l * l * p.at.y + 2 * l * k * c.y + k * k * q.at.y };
+  };
+  return { d: `M${p.at.x} ${p.at.y}Q${c.x} ${c.y} ${q.at.x} ${q.at.y}`, from: p.at, to: q.at, note: at(0.7) };
 }

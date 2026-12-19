@@ -23,8 +23,17 @@ test("a rack is linked to the racks at the other end of its cables", () => {
   expect([inside, loose]).toEqual([1, 1]);
 });
 
-test("the line between two racks is the same from either end", () => {
-  const [a, b] = [{ x: 0, y: 0 }, { x: 100, y: 0 }];
-  expect(linkPath(a, b).mid).toEqual(linkPath(b, a).mid);
-  expect(linkPath(a, b).mid.y).toBeCloseTo(-9);
+test("the lines go between the sides that face each other, and out into the aisle in one row", () => {
+  const rack = (x: number, y: number, rotation: number) => ({ box: { x, y, w: 60, d: 120 }, rotation });
+  // Two rows facing each other across an aisle of 120: from front to front, straight.
+  const across = linkPath(rack(0, 0, 0), rack(0, 240, 180));
+  expect([across.from, across.to]).toEqual([{ x: 30, y: 120 }, { x: 30, y: 240 }]);
+  expect(across.note.x).toBe(30);
+  // Back to back: between the rears.
+  const behind = linkPath(rack(0, 0, 180), rack(0, 240, 0));
+  expect([behind.from.y, behind.to.y]).toEqual([120, 240]);
+  // Side by side: both at their fronts, and the line in front of them.
+  const beside = linkPath(rack(0, 0, 0), rack(60, 0, 0));
+  expect([beside.from, beside.to]).toEqual([{ x: 30, y: 120 }, { x: 90, y: 120 }]);
+  expect(beside.note.y).toBeGreaterThan(120);
 });

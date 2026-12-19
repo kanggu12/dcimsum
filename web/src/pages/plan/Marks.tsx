@@ -39,26 +39,26 @@ function Note({ x, y, children }: { x: number; y: number; children: string }) {
 
 // CableLines are the cables of the rack picked, a line to each rack of the room they go to, as
 // thick as there are many and with their number where more than one goes.
-export function CableLines({ view, from, to }: { view: View; from: Box; to: { key: string; box: Box; count: number; planned: boolean }[] }) {
-  const middle = (b: Box) => ({ x: view.tx + (b.x + b.w / 2) * view.s, y: view.ty + (b.y + b.d / 2) * view.s });
-  const a = middle(from);
-  const lines = to.map((l) => ({ ...l, ...linkPath(a, middle(l.box)) }));
+export function CableLines({ view, from, to }: { view: View; from: { box: Box; rotation: number }; to: { key: string; box: Box; rotation: number; count: number; planned: boolean }[] }) {
+  const seen = ({ box: b, rotation }: { box: Box; rotation: number }) => ({ box: { x: view.tx + b.x * view.s, y: view.ty + b.y * view.s, w: b.w * view.s, d: b.d * view.s }, rotation });
+  const lines = to.map((l) => ({ ...l, ...linkPath(seen(from), seen(l)) }));
+  const accent = "var(--page-accent)";
   return (
     <g data-cables="" style={{ pointerEvents: "none" }}>
       {lines.map((l) => {
-        const b = l.box;
         const wide = Math.min(4, 1.5 + Math.log2(l.count) * 0.5);
         return (
           <g key={l.key} data-to={l.key}>
-            <rect x={crisp(view.tx + b.x * view.s)} y={crisp(view.ty + b.y * view.s)} width={Math.round(b.w * view.s)} height={Math.round(b.d * view.s)} style={{ fill: "none", stroke: "var(--page-accent)", strokeWidth: 1.5 }} />
             <path d={l.d} style={{ fill: "none", stroke: "var(--panel)", strokeWidth: wide + 2 }} />
-            <path d={l.d} style={{ fill: "none", stroke: "var(--page-accent)", strokeWidth: wide, strokeDasharray: l.planned ? "6 4" : undefined }} />
+            <path d={l.d} style={{ fill: "none", stroke: accent, strokeWidth: wide, strokeDasharray: l.planned ? "6 4" : undefined }} />
+            {[l.from, l.to].map((p, n) => (
+              <circle key={n} cx={p.x} cy={p.y} r={3.5} style={{ fill: accent, stroke: "var(--panel)", strokeWidth: 1.5 }} />
+            ))}
           </g>
         );
       })}
       {/* The numbers over all the lines. One cable is the line itself. */}
-      {lines.map((l) => l.count > 1 && <Note key={l.key} x={l.mid.x} y={l.mid.y}>{String(l.count)}</Note>)}
-      <circle cx={a.x} cy={a.y} r={3} style={{ fill: "var(--page-accent)", stroke: "var(--panel)" }} />
+      {lines.map((l) => l.count > 1 && <Note key={l.key} x={l.note.x} y={l.note.y}>{String(l.count)}</Note>)}
     </g>
   );
 }

@@ -35,6 +35,16 @@ export async function seed({ api, ids }) {
     { kind: "column", label: "", x_mm: 7200, y_mm: 3300, w_mm: 600, d_mm: 600 },
     { kind: "label", label: "Row A", x_mm: 1200, y_mm: 1200, w_mm: 1800, d_mm: 500 },
     { kind: "label", label: "Row B", x_mm: 1200, y_mm: 5500, w_mm: 1800, d_mm: 500 },
+    // What else stands, hangs and lies in a room: the cold air's tiles, a tray over the racks to
+    // the wall, the power panel they are fed from, a circulator, a sensor, the ramp to the door.
+    { kind: "tile", label: "", x_mm: 2400, y_mm: 3000, w_mm: 600, d_mm: 600 },
+    { kind: "tile", label: "", x_mm: 3600, y_mm: 3600, w_mm: 600, d_mm: 600 },
+    { kind: "tray", label: "Tray 1", x_mm: 1200, y_mm: 2550, w_mm: 8400, d_mm: 300 },
+    { kind: "panel", label: "PDB-1", x_mm: 4200, y_mm: 7050, w_mm: 800, d_mm: 300 },
+    { kind: "fan", label: "Fan", x_mm: 9300, y_mm: 3300, w_mm: 500, d_mm: 500 },
+    { kind: "sensor", label: "T-1", x_mm: 3300, y_mm: 3450, w_mm: 300, d_mm: 300 },
+    { kind: "ramp", label: "Ramp", x_mm: 7800, y_mm: 6600, w_mm: 900, d_mm: 1500 },
+    { kind: "arrow", label: "Air", x_mm: 9000, y_mm: 2100, w_mm: 1500, d_mm: 300, rotation: 180 },
   ];
   for (const o of objects) await api("POST", "/room-objects", { room_id: hall, rotation: 0, ...o });
 
@@ -74,9 +84,18 @@ export async function seed({ api, ids }) {
       });
     }
   }
+  // Cables from the storage of B01 to the racks of row A, for the lines of a picked rack.
+  const all = (await api("GET", "/devices?limit=500")).items;
+  const in_ = (rack) => all.filter((d) => d.rack_id === rack && d.kind !== "pdu");
+  const b01 = in_(rackB[0].id);
+  for (const [n, rack] of ids.racks.slice(0, 4).entries()) {
+    for (let k = 0; k <= n && in_(rack)[k]; k++) {
+      await api("POST", "/cables", { kind: k === 1 ? "copper" : "fiber", status: n === 3 ? "planned" : "connected", a: { device_id: b01[k].id, port: `plan-${n}${k}` }, b: { device_id: in_(rack)[k].id, port: `plan-${n}${k}` } });
+    }
+  }
   // A budget on A01, shown in its rack's head and the plan's panel.
   const a01 = await api("GET", `/racks/${ids.racks[0]}`);
-  const { id, version, created_at, updated_at, room_name, used_u, devices, ...input } = a01;
+  const { id, version, created_at, updated_at, room_name, used_u, devices, worst_status, ...input } = a01;
   await api("PUT", `/racks/${id}`, { ...input, power_budget_w: 12000 }, { "If-Match": `"${version}"` });
   extra = { a02, a03: ids.racks[2], b01: rackB[0].id };
 }
@@ -106,6 +125,22 @@ export async function run({ page, base, ids, width, ko, shot }) {
   await page.locator("aside").getByRole("link", { name: ko ? "랙 열기" : "Open rack" }).waitFor();
   await shot("plan-rack");
 
+  // A rack with cables: their lines, and the racks they go to in the panel.
+  await page.locator(`[data-key="rack:${extra.b01}"]`).click();
+  await page.locator("[data-links]").waitFor();
+  await shot("plan-cables");
+  if (wide) {
+    // The card of a rack under a resting pointer, and the menu of the right button.
+    await page.mouse.move(5, 5);
+    await rackA03.hover();
+    await page.locator("[data-hover-card]").waitFor();
+    await shot("plan-card");
+    await page.mouse.move(5, 5);
+    await rackA03.click({ button: "right" });
+    await page.locator("[data-plan-menu]").waitFor();
+    await shot("plan-menu");
+    await page.keyboard.press("Escape");
+  }
   if (wide) {
     // Painted by units used.
     await page.getByRole("button", { name: ko ? "장비 상태" : "Device status" }).click();
