@@ -31,7 +31,7 @@ func TestJobRuns(t *testing.T) {
 			return err
 		}
 		for i, d := range devs {
-			run, err := e.st.StartRun(ctx, tx, d, "ssh", &job)
+			run, err := e.st.StartRun(ctx, tx, d, "ssh", "full", &job)
 			if err != nil {
 				return err
 			}
@@ -44,7 +44,7 @@ func TestJobRuns(t *testing.T) {
 			}
 		}
 		// A run of another job is not this job's.
-		_, err = e.st.StartRun(ctx, tx, devs[0], "ssh", &other)
+		_, err = e.st.StartRun(ctx, tx, devs[0], "ssh", "full", &other)
 		return err
 	})
 	if err != nil {

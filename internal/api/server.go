@@ -146,6 +146,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerNetBox(api)
 	s.registerJobRuns(api)
 	s.registerDrift(api)
+	s.registerHealth(api)
 	return s, mux
 }
 

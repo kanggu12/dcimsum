@@ -304,10 +304,12 @@ type device struct {
 	Position *int64  `json:"position_u"`
 	HostIP   *string `json:"host_ip"`
 	Drift    int64   `json:"drift_count"`
+	Health   string  `json:"health"`
 	// Collect is whether the schedule collects from the device.
 	Collect  bool `json:"collect_enabled"`
 	Observed struct {
 		PowerState string `json:"power_state"`
+		PowerStale bool   `json:"power_stale"`
 		LastSSH    string `json:"last_ssh"`
 	} `json:"observed"`
 }
@@ -337,11 +339,27 @@ func (c *apiClient) listDevices(query url.Values) ([]device, error) {
 	}
 }
 
+// deviceNamed is the id of the device with a name, told apart as the server does it: in any case.
+func (c *apiClient) deviceNamed(name string) (int64, error) {
+	name = strings.TrimSpace(name)
+	list, err := c.listDevices(url.Values{"q": {name}})
+	if err != nil {
+		return 0, err
+	}
+	for _, d := range list {
+		if strings.EqualFold(d.Name, name) {
+			return d.ID, nil
+		}
+	}
+	return 0, fmt.Errorf("there is no device %q", name)
+}
+
 // devicesCmd lists devices as a table, or as JSON.
 func devicesCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum devices", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	status := fs.String("status", "", "only devices with this status")
+	health := fs.String("health", "", "only devices in this state: ok, warning, critical or unknown")
 	asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
 	text, err := parseFlags(fs, args)
 	if err != nil {
@@ -352,6 +370,9 @@ func devicesCmd(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	q := url.Values{}
+	if *health != "" {
+		q.Set("health", *health)
+	}
 	if len(text) > 0 {
 		q.Set("q", strings.Join(text, " "))
 	}
@@ -374,7 +395,7 @@ func devicesCmd(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "NAME\tKIND\tSTATUS\tRACK\tU\tHOST IP\tPOWER\tCOLLECTION\tDRIFT")
+	fmt.Fprintln(w, "NAME\tKIND\tSTATUS\tHEALTH\tRACK\tU\tHOST IP\tPOWER\tCOLLECTION\tDRIFT")
 	for _, d := range list {
 		u, ip, drift := "", "", ""
 		if d.Position != nil {
@@ -386,9 +407,13 @@ func devicesCmd(args []string, stdout, stderr io.Writer) error {
 		if d.Drift > 0 {
 			drift = strconv.FormatInt(d.Drift, 10)
 		}
+		// What a BMC that no longer answers said of the power is not how it is now.
+		if d.Observed.PowerStale {
+			d.Observed.PowerState = ""
+		}
 		// Every word from the server goes through visible: a tab or a newline in a name would
 		// also break the table.
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", visible(d.Name), visible(d.Kind), visible(d.Status),
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", visible(d.Name), visible(d.Kind), visible(d.Status), visible(d.Health),
 			visible(d.RackName), u, visible(ip), visible(d.Observed.PowerState), visible(d.Observed.LastSSH), drift)
 	}
 	if err := w.Flush(); err != nil {

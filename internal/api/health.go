@@ -1,0 +1,185 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"net/http"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/kanggu12/dcimsum/internal/health"
+	"github.com/kanggu12/dcimsum/internal/metrics"
+	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
+)
+
+// maxGraphSpan is the longest time a graph may cover: as long as the hours can be kept.
+const maxGraphSpan = 3650 * 24 * time.Hour
+
+// GraphTime is the time a graph covers: the last so many hours, or from one time to another.
+type GraphTime struct {
+	Hours float64 `query:"hours" minimum:"0" maximum:"87600" doc:"The last so many hours; 24 when neither this nor from is given."`
+	From  int64   `query:"from" minimum:"0" doc:"The start, in milliseconds since 1970, instead of hours."`
+	To    int64   `query:"to" minimum:"0" doc:"The end, in milliseconds since 1970; now when left out."`
+}
+
+// span is the start and the end.
+func (g GraphTime) span() (model.Millis, model.Millis, error) {
+	to := model.Now()
+	if g.To > 0 {
+		to = model.Millis(g.To)
+	}
+	from := model.Millis(g.From)
+	if g.From == 0 {
+		h := g.Hours
+		if h == 0 {
+			h = 24
+		}
+		from = to - model.Millis(h*float64(time.Hour/time.Millisecond))
+	}
+	if from >= to {
+		return 0, 0, fieldProblem("from", "invalid", "The start has to be before the end.")
+	}
+	if time.Duration(to-from)*time.Millisecond > maxGraphSpan {
+		return 0, 0, fieldProblem("from", "invalid", "A graph covers ten years at most.")
+	}
+	return from, to, nil
+}
+
+// registerHealth declares what is wrong with devices and how they have been doing over time.
+func (s *Server) registerHealth(api huma.API) {
+	type IssuesInput struct {
+		Q      string `query:"q" maxLength:"200" doc:"Text found in the device's name or in what has the fault."`
+		State  string `query:"state" enum:"open,closed,all" default:"open" doc:"open is what is wrong now, closed what was."`
+		Level  string `query:"level" enum:",warning,critical"`
+		Code   string `query:"code" maxLength:"40" doc:"What kind of fault: ssh, bmc, power_off, bmc_health, sensor, psu, drive, array, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port or clock."`
+		Acked  string `query:"acked" enum:",yes,no" doc:"yes keeps those someone said they know of, no the others."`
+		Device int64  `query:"device" minimum:"0"`
+		Room   int64  `query:"room" minimum:"0"`
+		Rack   int64  `query:"rack" minimum:"0"`
+		Limit  int    `query:"limit" minimum:"1" maximum:"1000" default:"200"`
+		Offset int    `query:"offset" minimum:"0"`
+	}
+	huma.Register(api, op("listIssues", http.MethodGet, "/issues", viewer, "What is wrong with devices, worst first", "Health"),
+		func(ctx context.Context, in *IssuesInput) (*List[model.Issue], error) {
+			if in.Code != "" && !known(health.Codes, in.Code) {
+				return nil, fieldProblem("code", "invalid", "There is no kind of fault called "+in.Code+".")
+			}
+			f := store.IssueFilter{Q: in.Q, State: in.State, Level: in.Level, Code: in.Code, DeviceID: in.Device, RoomID: in.Room, RackID: in.Rack, Limit: in.Limit, Offset: in.Offset}
+			if in.Acked != "" {
+				yes := in.Acked == "yes"
+				f.Acked = &yes
+			}
+			items, total, err := s.store.ListIssues(ctx, s.store.Read(), f)
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			return &List[model.Issue]{Body: Page[model.Issue]{Items: items, Total: total}}, nil
+		})
+
+	type AckInput struct {
+		ID   int64 `path:"id" minimum:"1"`
+		Body struct {
+			Acked bool   `json:"acked" doc:"true says that someone knows of it, false takes that back."`
+			Note  string `json:"note,omitempty" maxLength:"500" doc:"What is being done about it, for whoever looks next."`
+		}
+	}
+	huma.Register(api, op("ackIssue", http.MethodPost, "/issues/{id}/ack", operator, "Say that a fault is known, so that the device no longer counts as unwell for it", "Health"),
+		func(ctx context.Context, in *AckInput) (*One[model.Issue], error) {
+			who := ""
+			if p := principal(ctx); p != nil {
+				who = p.Actor()
+			}
+			var out *model.Issue
+			_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
+				before, err := s.store.GetIssue(ctx, tx, in.ID)
+				if err != nil {
+					return nil, err
+				}
+				if err := s.store.AckIssue(ctx, tx, in.ID, in.Body.Acked, who, in.Body.Note); err != nil {
+					return nil, err
+				}
+				if out, err = s.store.GetIssue(ctx, tx, in.ID); err != nil {
+					return nil, err
+				}
+				action := "acknowledge"
+				if !in.Body.Acked {
+					action = "unacknowledge"
+				}
+				return &edit{Action: action, Entity: "device", ID: out.DeviceID, Summary: out.DeviceName + ": " + out.Code + " " + out.Subject, Before: before, After: out}, nil
+			})
+			if err != nil {
+				return nil, err
+			}
+			return &One[model.Issue]{Body: out}, nil
+		})
+
+	type MetricsOutput struct {
+		Body struct {
+			Items []metrics.Metric `json:"items" nullable:"false"`
+		}
+	}
+	huma.Register(api, op("listMetrics", http.MethodGet, "/metrics", viewer, "The readings kept over time: their units, and the graph each belongs on", "Health"),
+		func(ctx context.Context, _ *struct{}) (*MetricsOutput, error) {
+			out := &MetricsOutput{}
+			out.Body.Items = metrics.All
+			return out, nil
+		})
+
+	type DeviceGraphInput struct {
+		ID     int64    `path:"id" minimum:"1"`
+		Metric []string `query:"metric" maxItems:"30" doc:"Only these metrics, by their keys in /metrics; all of them when left out."`
+		GraphTime
+	}
+	huma.Register(api, op("getDeviceGraph", http.MethodGet, "/devices/{id}/graph", viewer, "A device's readings over time", "Health"),
+		func(ctx context.Context, in *DeviceGraphInput) (*One[store.Graph], error) {
+			from, to, err := in.span()
+			if err != nil {
+				return nil, err
+			}
+			for _, k := range in.Metric {
+				if _, ok := metrics.Lookup(k); !ok {
+					return nil, fieldProblem("metric", "invalid", "There is no metric "+k+"; the metrics are "+store.MetricKeys()+".")
+				}
+			}
+			if _, err := s.store.GetDevice(ctx, s.store.Read(), in.ID); err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			// A step is no shorter than the time between two reads.
+			every := int64(max(s.settings.Int("collect.ssh_status_interval_min", 5), s.settings.Int("collect.bmc_status_interval_min", 5))) * 60_000
+			g, err := s.store.DeviceGraph(ctx, s.store.Read(), in.ID, from, to, every, in.Metric)
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			return &One[store.Graph]{Body: g}, nil
+		})
+
+	type PlaceGraphInput struct {
+		Room int64 `query:"room" minimum:"0" doc:"Only the devices of a room."`
+		Rack int64 `query:"rack" minimum:"0" doc:"Only the devices of a rack."`
+		GraphTime
+	}
+	huma.Register(api, op("getPlaceGraph", http.MethodGet, "/graph", viewer, "Power added up, and the hottest inlet, over the devices of a room, a rack or everything", "Health"),
+		func(ctx context.Context, in *PlaceGraphInput) (*One[store.PlaceGraph], error) {
+			from, to, err := in.span()
+			if err != nil {
+				return nil, err
+			}
+			g, err := s.store.GetPlaceGraph(ctx, s.store.Read(), in.Room, in.Rack, from, to)
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			return &One[store.PlaceGraph]{Body: g}, nil
+		})
+}
+
+// known tells whether a word is in a list.
+func known(list []string, w string) bool {
+	for _, x := range list {
+		if x == w {
+			return true
+		}
+	}
+	return false
+}

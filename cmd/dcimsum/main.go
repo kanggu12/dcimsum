@@ -53,6 +53,10 @@ Talking to a server, from any machine that reaches it:
                                         list devices, all of them or those that match TEXT
   dcimsum collect NAME... | --all [--only ssh|bmc]
                                         collect from devices now
+  dcimsum issues [TEXT] [--level critical|warning] [--json]
+                                        what is wrong with devices; --ack ID says one is known
+  dcimsum metrics NAME [--hours N] [--metric KEYS] [--csv]
+                                        a device's load, temperatures, traffic and power over time
   dcimsum export [--out FILE]           write the inventory as a dcimsum file
   dcimsum import FILE [--update] [--dry-run] [--create-missing]
                                         take in a dcimsum file, or a CSV or XLSX list of devices
@@ -91,6 +95,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = logout(args[1:], stdout, stderr)
 	case "devices":
 		err = devicesCmd(args[1:], stdout, stderr)
+	case "issues":
+		err = issuesCmd(args[1:], stdout, stderr)
+	case "metrics":
+		err = metricsCmd(args[1:], stdout, stderr)
 	case "collect":
 		err = collectCmd(args[1:], stdout, stderr)
 	case "export":

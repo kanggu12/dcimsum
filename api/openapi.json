@@ -94,6 +94,24 @@
         ],
         "type": "object"
       },
+      "AckInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "acked": {
+            "description": "true says that someone knows of it, false takes that back.",
+            "type": "boolean"
+          },
+          "note": {
+            "description": "What is being done about it, for whoever looks next.",
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "acked"
+        ],
+        "type": "object"
+      },
       "AddressUse": {
         "additionalProperties": false,
         "properties": {
@@ -689,7 +707,7 @@
             "type": "string"
           },
           "unit": {
-            "description": "bytes, mhz, mbps, seconds, celsius, watts, rpm, volts, amps, percent, or empty.",
+            "description": "bytes, mhz, mbps, seconds, celsius, watts, rpm, volts, amps, percent, hours, bytes_per_sec, or empty.",
             "type": "string"
           },
           "volatile": {
@@ -1102,6 +1120,15 @@
             "description": "Takes the unit on both faces of the rack. Left out, true.",
             "type": "boolean"
           },
+          "health": {
+            "enum": [
+              "ok",
+              "warning",
+              "critical",
+              "unknown"
+            ],
+            "type": "string"
+          },
           "height_u": {
             "default": 1,
             "format": "int64",
@@ -1120,6 +1147,12 @@
           "id": {
             "format": "int64",
             "type": "integer"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceIssue"
+            },
+            "type": "array"
           },
           "kind": {
             "enum": [
@@ -1252,6 +1285,8 @@
           "bmc_access_path_name",
           "observed",
           "drift_count",
+          "health",
+          "issues",
           "id",
           "version",
           "created_at",
@@ -1491,6 +1526,61 @@
         "required": [
           "name",
           "kind"
+        ],
+        "type": "object"
+      },
+      "DeviceIssue": {
+        "additionalProperties": false,
+        "properties": {
+          "acked": {
+            "description": "Someone said they know of it: it no longer counts.",
+            "type": "boolean"
+          },
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "level": {
+            "enum": [
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "subject",
+          "level",
+          "value",
+          "unit",
+          "detail",
+          "opened_at",
+          "acked"
         ],
         "type": "object"
       },
@@ -1888,8 +1978,61 @@
       "Glance": {
         "additionalProperties": false,
         "properties": {
+          "bmc_seen_at": {
+            "description": "When the BMC was last read.",
+            "format": "date-time",
+            "type": "string"
+          },
           "cpu": {
             "type": "string"
+          },
+          "cpu_busy": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cpu_temp": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "disk_mount": {
+            "type": "string"
+          },
+          "disk_used": {
+            "description": "The fullest filesystem, and disk_mount which one it is.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "gpu_busy": {
+            "description": "Averaged over the GPUs, as is gpu_memory.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "gpu_memory": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "gpu_temp": {
+            "description": "The hottest GPU.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "hostname": {
             "type": "string"
@@ -1911,6 +2054,11 @@
           "last_bmc_error": {
             "type": "string"
           },
+          "last_bmc_full_at": {
+            "description": "When everything was last read from the BMC.",
+            "format": "date-time",
+            "type": "string"
+          },
           "last_ssh": {
             "type": "string"
           },
@@ -1921,6 +2069,18 @@
           "last_ssh_error": {
             "type": "string"
           },
+          "last_ssh_full_at": {
+            "description": "When everything was last read over SSH, not only how the device is doing.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "load_1m": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "manufacturer": {
             "type": "string"
           },
@@ -1928,11 +2088,21 @@
             "format": "int64",
             "type": "integer"
           },
+          "memory_used": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "model": {
             "type": "string"
           },
           "os": {
             "type": "string"
+          },
+          "power_stale": {
+            "type": "boolean"
           },
           "power_state": {
             "description": "on, off or empty when no BMC has said.",
@@ -1947,6 +2117,11 @@
           },
           "serial": {
             "type": "string"
+          },
+          "ssh_seen_at": {
+            "description": "When the operating system was last read.",
+            "format": "date-time",
+            "type": "string"
           }
         },
         "required": [
@@ -1960,12 +2135,63 @@
           "power_state",
           "power_watts",
           "inlet_c",
+          "power_stale",
           "last_ssh",
           "last_ssh_at",
           "last_ssh_error",
           "last_bmc",
           "last_bmc_at",
-          "last_bmc_error"
+          "last_bmc_error",
+          "last_ssh_full_at",
+          "last_bmc_full_at",
+          "ssh_seen_at",
+          "bmc_seen_at",
+          "cpu_busy",
+          "load_1m",
+          "memory_used",
+          "disk_used",
+          "disk_mount",
+          "cpu_temp",
+          "gpu_busy",
+          "gpu_memory",
+          "gpu_temp"
+        ],
+        "type": "object"
+      },
+      "Graph": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "description": "How many points each line has; point i covers from + i * step up to the next.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/Line"
+            },
+            "type": "array"
+          },
+          "step": {
+            "description": "Milliseconds from one point to the next.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "step",
+          "count",
+          "lines"
         ],
         "type": "object"
       },
@@ -2907,6 +3133,99 @@
         ],
         "type": "object"
       },
+      "Issue": {
+        "additionalProperties": false,
+        "properties": {
+          "ack_note": {
+            "type": "string"
+          },
+          "acked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "acked_by": {
+            "type": "string"
+          },
+          "closed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "level": {
+            "enum": [
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "rack_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rack_name": {
+            "type": "string"
+          },
+          "room_name": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "device_id",
+          "device_name",
+          "rack_id",
+          "rack_name",
+          "room_name",
+          "code",
+          "subject",
+          "level",
+          "value",
+          "unit",
+          "detail",
+          "opened_at",
+          "closed_at",
+          "acked_at",
+          "acked_by",
+          "ack_note"
+        ],
+        "type": "object"
+      },
       "Job": {
         "additionalProperties": false,
         "properties": {
@@ -3031,6 +3350,14 @@
               "null"
             ]
           },
+          "scope": {
+            "description": "full read everything; status only how the device is doing.",
+            "enum": [
+              "full",
+              "status"
+            ],
+            "type": "string"
+          },
           "source": {
             "enum": [
               "ssh",
@@ -3052,6 +3379,7 @@
           "id",
           "device_id",
           "source",
+          "scope",
           "job_id",
           "started_at",
           "finished_at",
@@ -3261,6 +3589,64 @@
         ],
         "type": "object"
       },
+      "Line": {
+        "additionalProperties": false,
+        "properties": {
+          "avg": {
+            "items": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "array"
+          },
+          "label": {
+            "description": "The part the line is of: a port, a mount point, a sensor. Empty for the whole device.",
+            "type": "string"
+          },
+          "last": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "max": {
+            "items": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "array"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "min": {
+            "items": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "metric",
+          "label",
+          "avg",
+          "min",
+          "max",
+          "last"
+        ],
+        "type": "object"
+      },
       "LoginInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -3313,6 +3699,58 @@
           "user",
           "role",
           "via"
+        ],
+        "type": "object"
+      },
+      "Metric": {
+        "additionalProperties": false,
+        "properties": {
+          "group": {
+            "enum": [
+              "cpu",
+              "load",
+              "memory",
+              "filesystem",
+              "network",
+              "disk",
+              "gpu",
+              "gpu_memory",
+              "gpu_temp",
+              "gpu_power",
+              "power",
+              "temperature",
+              "fan"
+            ],
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "per_part": {
+            "type": "boolean"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "group"
+        ],
+        "type": "object"
+      },
+      "MetricsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Metric"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -3553,6 +3991,20 @@
             "format": "int64",
             "type": "integer"
           },
+          "health": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "issues": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          },
           "keys_changed": {
             "format": "int64",
             "type": "integer"
@@ -3567,6 +4019,10 @@
               "type": "integer"
             },
             "type": "object"
+          },
+          "power_read": {
+            "format": "int64",
+            "type": "integer"
           },
           "racks": {
             "format": "int64",
@@ -3591,12 +4047,20 @@
           "unplaced": {
             "format": "int64",
             "type": "integer"
+          },
+          "watts": {
+            "format": "double",
+            "type": "number"
           }
         },
         "required": [
           "devices",
           "by_status",
           "by_kind",
+          "health",
+          "issues",
+          "watts",
+          "power_read",
           "power",
           "drift",
           "failing",
@@ -3839,6 +4303,26 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/IPReservation"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageIssue": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Issue"
             },
             "type": "array"
           },
@@ -4117,6 +4601,64 @@
           "name",
           "failures",
           "last_at"
+        ],
+        "type": "object"
+      },
+      "PlaceGraph": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "devices": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "inlet_c": {
+            "items": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "array"
+          },
+          "step": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "watts": {
+            "items": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "step",
+          "count",
+          "watts",
+          "devices",
+          "inlet_c"
         ],
         "type": "object"
       },
@@ -4995,6 +5537,14 @@
               "null"
             ]
           },
+          "scope": {
+            "description": "full read everything; status only how the device is doing.",
+            "enum": [
+              "full",
+              "status"
+            ],
+            "type": "string"
+          },
           "source": {
             "enum": [
               "ssh",
@@ -5015,6 +5565,7 @@
           "id",
           "device_id",
           "source",
+          "scope",
           "job_id",
           "started_at",
           "finished_at",
@@ -7444,6 +7995,34 @@
             }
           },
           {
+            "description": "Only devices in one state of health; unknown is those nothing was read of in the last day.",
+            "explode": false,
+            "in": "query",
+            "name": "health",
+            "schema": {
+              "description": "Only devices in one state of health; unknown is those nothing was read of in the last day.",
+              "enum": [
+                "",
+                "ok",
+                "warning",
+                "critical",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices with an open fault of this kind, by its code in /issues.",
+            "explode": false,
+            "in": "query",
+            "name": "issue",
+            "schema": {
+              "description": "Only devices with an open fault of this kind, by its code in /issues.",
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
             "description": "Only devices set to be collected that never were.",
             "explode": false,
             "in": "query",
@@ -7516,12 +8095,12 @@
             }
           },
           {
-            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip.",
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, seen.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip.",
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, seen.",
               "type": "string"
             }
           },
@@ -7974,6 +8553,17 @@
             }
           },
           {
+            "description": "Only the changes of one fact.",
+            "explode": false,
+            "in": "query",
+            "name": "key",
+            "schema": {
+              "description": "Only the changes of one fact.",
+              "maxLength": 60,
+              "type": "string"
+            }
+          },
+          {
             "description": "Only changes with an id below this, for the next page.",
             "explode": false,
             "in": "query",
@@ -8206,6 +8796,119 @@
         ]
       }
     },
+    "/devices/{id}/graph": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getDeviceGraph",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only these metrics, by their keys in /metrics; all of them when left out.",
+            "explode": false,
+            "in": "query",
+            "name": "metric",
+            "schema": {
+              "description": "Only these metrics, by their keys in /metrics; all of them when left out.",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 30,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "The last so many hours; 24 when neither this nor from is given.",
+            "explode": false,
+            "in": "query",
+            "name": "hours",
+            "schema": {
+              "description": "The last so many hours; 24 when neither this nor from is given.",
+              "format": "double",
+              "maximum": 87600,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "description": "The start, in milliseconds since 1970, instead of hours.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "The start, in milliseconds since 1970, instead of hours.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The end, in milliseconds since 1970; now when left out.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "The end, in milliseconds since 1970; now when left out.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Graph"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "A device's readings over time",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
     "/devices/{id}/raw/{source}": {
       "get": {
         "description": "Needs the operator role.",
@@ -8235,12 +8938,12 @@
             }
           },
           {
-            "description": "For a BMC: the full read's output or the status read's. Without it, the full read's when there is one.",
+            "description": "The full read's output or the short read's. Without it, the full read's when there is one.",
             "explode": false,
             "in": "query",
             "name": "scope",
             "schema": {
-              "description": "For a BMC: the full read's output or the status read's. Without it, the full read's when there is one.",
+              "description": "The full read's output or the short read's. Without it, the full read's when there is one.",
               "enum": [
                 "",
                 "full",
@@ -8324,6 +9027,72 @@
               "maximum": 1000,
               "minimum": 1,
               "type": "integer"
+            }
+          },
+          {
+            "description": "Only the runs of one way.",
+            "explode": false,
+            "in": "query",
+            "name": "source",
+            "schema": {
+              "description": "Only the runs of one way.",
+              "enum": [
+                "",
+                "ssh",
+                "bmc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the runs that read everything, or only the short ones.",
+            "explode": false,
+            "in": "query",
+            "name": "scope",
+            "schema": {
+              "description": "Only the runs that read everything, or only the short ones.",
+              "enum": [
+                "",
+                "full",
+                "status"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "outcome",
+            "schema": {
+              "enum": [
+                "",
+                "ok",
+                "partial",
+                "failed"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only runs older than this id, for the next page.",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "Only runs older than this id, for the next page.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the last finished run of each way, whatever else there is.",
+            "explode": false,
+            "in": "query",
+            "name": "last",
+            "schema": {
+              "description": "Only the last finished run of each way, whatever else there is.",
+              "type": "boolean"
             }
           }
         ],
@@ -8751,6 +9520,116 @@
         ]
       }
     },
+    "/graph": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getPlaceGraph",
+        "parameters": [
+          {
+            "description": "Only the devices of a room.",
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "description": "Only the devices of a room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the devices of a rack.",
+            "explode": false,
+            "in": "query",
+            "name": "rack",
+            "schema": {
+              "description": "Only the devices of a rack.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The last so many hours; 24 when neither this nor from is given.",
+            "explode": false,
+            "in": "query",
+            "name": "hours",
+            "schema": {
+              "description": "The last so many hours; 24 when neither this nor from is given.",
+              "format": "double",
+              "maximum": 87600,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "description": "The start, in milliseconds since 1970, instead of hours.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "The start, in milliseconds since 1970, instead of hours.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The end, in milliseconds since 1970; now when left out.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "The end, in milliseconds since 1970; now when left out.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceGraph"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Power added up, and the hottest inlet, over the devices of a room, a rack or everything",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "operationId": "getHealth",
@@ -9140,6 +10019,235 @@
         ]
       }
     },
+    "/issues": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listIssues",
+        "parameters": [
+          {
+            "description": "Text found in the device's name or in what has the fault.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text found in the device's name or in what has the fault.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "open is what is wrong now, closed what was.",
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "default": "open",
+              "description": "open is what is wrong now, closed what was.",
+              "enum": [
+                "open",
+                "closed",
+                "all"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "level",
+            "schema": {
+              "enum": [
+                "",
+                "warning",
+                "critical"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "What kind of fault: ssh, bmc, power_off, bmc_health, sensor, psu, drive, array, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port or clock.",
+            "explode": false,
+            "in": "query",
+            "name": "code",
+            "schema": {
+              "description": "What kind of fault: ssh, bmc, power_off, bmc_health, sensor, psu, drive, array, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port or clock.",
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "description": "yes keeps those someone said they know of, no the others.",
+            "explode": false,
+            "in": "query",
+            "name": "acked",
+            "schema": {
+              "description": "yes keeps those someone said they know of, no the others.",
+              "enum": [
+                "",
+                "yes",
+                "no"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "device",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "rack",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 200,
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageIssue"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "What is wrong with devices, worst first",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/issues/{id}/ack": {
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "ackIssue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AckInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Say that a fault is known, so that the device no longer counts as unwell for it",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
     "/jobs": {
       "get": {
         "description": "Needs the viewer role.",
@@ -9384,6 +10492,46 @@
         "summary": "What a job did on each device, the newest first",
         "tags": [
           "System"
+        ]
+      }
+    },
+    "/metrics": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listMetrics",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The readings kept over time: their units, and the graph each belongs on",
+        "tags": [
+          "Health"
         ]
       }
     },
