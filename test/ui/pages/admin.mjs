@@ -380,6 +380,13 @@ export async function run({ page, base, width, ko, shot }) {
   await page.goto(base + "/account");
   await h1();
   await shot("account");
+  // The API's reference, and one operation of it.
+  await page.goto(base + "/account/api");
+  await rows();
+  await shot("account-api");
+  await page.goto(base + "/account/api?op=createCable");
+  await page.locator("aside[role=dialog] dl").first().waitFor();
+  await shot("account-api-one");
   await page.goto(base + "/account/tokens");
   await rows();
   await shot("account-tokens");

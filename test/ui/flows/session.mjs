@@ -101,6 +101,26 @@ export default async function (t) {
     await t.check("the password shows with the eye, is covered when sent, and signs in", covered === "password" && shown === "text" && after === "password" && signedIn, `${covered} ${shown} ${after} ${signedIn}`);
   });
 
+  // The tokens' page leads to what the API can do, and the command it shows works as it stands.
+  await t.step("the API reference", async () => {
+    const { text } = await api.post("/tokens", { name: "docs", scope: "viewer", expires_days: 30 });
+    const { page } = await t.open("admin", "/account/tokens");
+    await page.getByRole("link", { name: "API reference" }).click();
+    await page.getByLabel("Search path or what it does").fill("list racks");
+    const row = page.locator("main table tbody tr", { hasText: "/racks" }).first();
+    await row.click();
+    const sheet = page.locator("aside[role=dialog]");
+    const line = await sheet.locator("pre").innerText();
+    const url = /'(http[^']+)'/.exec(line)?.[1] ?? "";
+    const r = await fetch(url, { headers: { Authorization: `Bearer ${text}` } });
+    const list = r.ok ? await r.json() : {};
+    const fields = await sheet.innerText();
+    await t.check("the API reference shows a call that works, with its answer's fields", r.status === 200 && Array.isArray(list.items) && fields.includes("items[].name") && fields.includes("Needs the role Viewer"), `${r.status} ${line.replace(/\s+/g, " ")}`);
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+    await t.check("closing one operation goes back to the list", !page.url().includes("op="), page.url());
+  });
+
   // A new password revokes the person's tokens: the tokens tab shows them revoked.
   await t.step("tokens after a new password", async () => {
     await api.post("/tokens", { name: "script-1", scope: "viewer", expires_days: 30 });

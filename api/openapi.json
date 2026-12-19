@@ -6545,7 +6545,7 @@
             "token": []
           }
         ],
-        "summary": "Create a access_path",
+        "summary": "Create an access path",
         "tags": [
           "Access"
         ]
@@ -6599,7 +6599,7 @@
             "token": []
           }
         ],
-        "summary": "Delete a access_path",
+        "summary": "Delete an access path",
         "tags": [
           "Access"
         ]
@@ -6656,7 +6656,7 @@
             "token": []
           }
         ],
-        "summary": "Get a access_path",
+        "summary": "Get an access path",
         "tags": [
           "Access"
         ]
@@ -6732,7 +6732,7 @@
             "token": []
           }
         ],
-        "summary": "Replace a access_path",
+        "summary": "Replace an access path",
         "tags": [
           "Access"
         ]
@@ -8037,7 +8037,7 @@
             "token": []
           }
         ],
-        "summary": "Create a credential_rule",
+        "summary": "Create a credential rule",
         "tags": [
           "Access"
         ]
@@ -8157,7 +8157,7 @@
             "token": []
           }
         ],
-        "summary": "Delete a credential_rule",
+        "summary": "Delete a credential rule",
         "tags": [
           "Access"
         ]
@@ -8214,7 +8214,7 @@
             "token": []
           }
         ],
-        "summary": "Get a credential_rule",
+        "summary": "Get a credential rule",
         "tags": [
           "Access"
         ]
@@ -8290,7 +8290,7 @@
             "token": []
           }
         ],
-        "summary": "Replace a credential_rule",
+        "summary": "Replace a credential rule",
         "tags": [
           "Access"
         ]
@@ -13119,7 +13119,7 @@
             "token": []
           }
         ],
-        "summary": "Create a room_object",
+        "summary": "Create a room object",
         "tags": [
           "Places"
         ]
@@ -13173,7 +13173,7 @@
             "token": []
           }
         ],
-        "summary": "Delete a room_object",
+        "summary": "Delete a room object",
         "tags": [
           "Places"
         ]
@@ -13230,7 +13230,7 @@
             "token": []
           }
         ],
-        "summary": "Get a room_object",
+        "summary": "Get a room object",
         "tags": [
           "Places"
         ]
@@ -13306,7 +13306,7 @@
             "token": []
           }
         ],
-        "summary": "Replace a room_object",
+        "summary": "Replace a room object",
         "tags": [
           "Places"
         ]

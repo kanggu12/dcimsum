@@ -13,6 +13,7 @@ import { Confirm, Dialog, useToast } from "../components/Layer";
 import { Tabs } from "../components/Tabs";
 import { ago, formatTime, useT, type Locale } from "../i18n";
 import { keep } from "../lib/keep";
+import ApiDocs from "./account/ApiDocs";
 
 export default function Account({ me }: { me: S["Me"] }) {
   const { t } = useT();
@@ -24,11 +25,13 @@ export default function Account({ me }: { me: S["Me"] }) {
         items={[
           { to: "/account", label: t("account.tab.profile"), end: true },
           { to: "/account/tokens", label: t("account.tab.tokens") },
+          { to: "/account/api", label: t("account.tab.api") },
         ]}
       />
       <Routes>
         <Route index element={<Profile me={me} />} />
         <Route path="tokens" element={<Tokens me={me} />} />
+        <Route path="api" element={<ApiDocs />} />
         <Route path="*" element={<Navigate to="/account" replace />} />
       </Routes>
     </>

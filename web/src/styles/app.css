@@ -367,6 +367,8 @@
     font-size: 12.5px;
     /* A slashed zero: in serials and addresses 0 and O are not the same. */
     font-feature-settings: "zero" 1;
+    /* And none of the face's joined signs: // in an address and >= were drawn as one. */
+    font-variant-ligatures: none;
   }
   /* A page's title, in Unbounded: 20 px on a phone, where more wraps a short one beside its
      buttons. Korean titles are Pretendard, a little bigger to stand as tall. */
