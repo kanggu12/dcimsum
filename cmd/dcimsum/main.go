@@ -51,6 +51,7 @@ Talking to a server, from any machine that reaches it:
   dcimsum logout                        revoke the token and forget it
   dcimsum devices [TEXT] [--status S] [--json]
                                         list devices, all of them or those that match TEXT
+  dcimsum check NAME...                 try the connections to devices, without signing in
   dcimsum collect NAME... | --all [--only ssh|bmc]
                                         collect from devices now
   dcimsum issues [TEXT] [--level critical|warning] [--json]
@@ -99,6 +100,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = issuesCmd(args[1:], stdout, stderr)
 	case "metrics":
 		err = metricsCmd(args[1:], stdout, stderr)
+	case "check":
+		err = checkCmd(args[1:], stdout, stderr)
 	case "collect":
 		err = collectCmd(args[1:], stdout, stderr)
 	case "export":

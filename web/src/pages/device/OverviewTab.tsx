@@ -10,6 +10,7 @@ import { formatTime, useT } from "../../i18n";
 import { bytes } from "../../lib/format";
 import { driftWhat } from "../../lib/drift";
 import { duration, isData, rowsOf } from "../../lib/facts";
+import { Knock } from "./Knock";
 import { Now } from "./Now";
 import { CollectState, collectState, Dash, Outcome, Since, useDevice, useErrorText, useFacts, useRuns, lastRun, Why } from "./parts";
 
@@ -310,6 +311,14 @@ function Collection() {
                   </>
                 )}
               </dd>
+              {(d.host_ip || (d.bmc_address && d.bmc_protocol !== "none")) && (
+                <>
+                  <dt className="text-ink-3">{t("knock.title")}</dt>
+                  <dd>
+                    <Knock id={d.id} />
+                  </dd>
+                </>
+              )}
             </>
           )}
         </dl>

@@ -158,6 +158,76 @@ func issuesCmd(args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
+// checkCmd tries the connections to devices without signing in to them. It ends with a failure
+// when one of them does not open, so that a script can wait for a machine to come up.
+func checkCmd(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum check", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
+	names, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(names) == 0 {
+		return fmt.Errorf("name the devices: dcimsum check NAME...")
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	type check struct {
+		Device  string   `json:"device"`
+		Source  string   `json:"source"`
+		Address string   `json:"address"`
+		Via     []string `json:"via"`
+		State   string   `json:"state"`
+		TookMS  int64    `json:"took_ms"`
+		Says    string   `json:"says,omitempty"`
+		Detail  string   `json:"detail,omitempty"`
+	}
+	all, shut := []check{}, 0
+	for _, name := range names {
+		id, err := c.deviceNamed(name)
+		if err != nil {
+			return err
+		}
+		var got struct {
+			Items []check `json:"items"`
+		}
+		if _, err := c.do(http.MethodPost, "/devices/"+strconv.FormatInt(id, 10)+"/check", nil, &got); err != nil {
+			return fmt.Errorf("%s: %w", visible(name), err)
+		}
+		for _, k := range got.Items {
+			k.Device = name
+			if k.State != "open" {
+				shut++
+			}
+			all = append(all, k)
+		}
+	}
+	if *asJSON {
+		err = printJSON(stdout, all)
+	} else {
+		w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(w, "DEVICE\tWAY\tADDRESS\tTHROUGH\tRESULT\tTOOK\tSAYS")
+		for _, k := range all {
+			says := k.Says
+			if says == "" {
+				says = k.Detail
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%d ms\t%s\n", visible(k.Device), k.Source, visible(k.Address), visible(strings.Join(k.Via, ", ")), strings.ReplaceAll(k.State, "_", " "), k.TookMS, visible(says))
+		}
+		err = w.Flush()
+	}
+	if err != nil {
+		return err
+	}
+	if shut > 0 {
+		return fmt.Errorf("%d of %d connections did not open", shut, len(all))
+	}
+	return nil
+}
+
 // graph is a device's readings as the API gives them.
 type graph struct {
 	From  time.Time `json:"from"`

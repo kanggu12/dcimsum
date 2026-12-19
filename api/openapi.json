@@ -722,6 +722,21 @@
         ],
         "type": "object"
       },
+      "CheckOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConnCheck"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "CollectInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -784,6 +799,65 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "ConnCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The address and port tried.",
+            "type": "string"
+          },
+          "detail": {
+            "description": "The failure in the words of the system or the jump host.",
+            "type": "string"
+          },
+          "says": {
+            "description": "What an SSH server calls itself.",
+            "type": "string"
+          },
+          "source": {
+            "description": "What the connection is for.",
+            "enum": [
+              "ssh",
+              "redfish",
+              "ipmi"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "How it came out.",
+            "enum": [
+              "open",
+              "refused",
+              "no_answer",
+              "no_route",
+              "no_name",
+              "jump_host",
+              "udp_through_jump_host"
+            ],
+            "type": "string"
+          },
+          "took_ms": {
+            "description": "How long it took, in milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "via": {
+            "description": "The jump hosts it went through, in order.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "source",
+          "address",
+          "via",
+          "state",
+          "took_ms"
         ],
         "type": "object"
       },
@@ -4854,6 +4928,8 @@
               "locked",
               "disk_full",
               "not_running",
+              "no_address",
+              "reach_unconfirmed",
               "stopping",
               "gone",
               "internal"
@@ -8619,6 +8695,58 @@
           }
         ],
         "summary": "History of what collection saw change on a device",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/devices/{id}/check": {
+      "post": {
+        "description": "Needs the operator role. Opens the SSH port and the BMC's ports, through the jump hosts that collection uses, and says which answered.",
+        "operationId": "checkDeviceConnection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Try the connections to a device without signing in to it",
         "tags": [
           "Devices"
         ]

@@ -16,6 +16,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/examples"
 	"github.com/kanggu12/dcimsum/internal/api"
+	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/jobs"
@@ -45,6 +46,13 @@ func (f *fakeCollector) CollectNow(_ context.Context, ids []int64, sources []str
 	defer f.mu.Unlock()
 	f.ids, f.sources = ids, sources
 	return 1, nil
+}
+
+func (f *fakeCollector) Knock(context.Context, int64) ([]collect.ConnCheck, error) {
+	return []collect.ConnCheck{
+		{Source: "ssh", Address: "192.0.2.1:22", Via: []string{"jump.example"}, State: "open", TookMS: 4, Says: "SSH-2.0-OpenSSH_9.6"},
+		{Source: "redfish", Address: "192.0.2.2:443", Via: []string{}, State: "no_answer", TookMS: 5000},
+	}, nil
 }
 
 // asked is what the last collection was asked for.

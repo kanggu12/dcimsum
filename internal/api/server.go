@@ -29,6 +29,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"github.com/kanggu12/dcimsum/internal/auth"
+	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/jobs"
@@ -40,6 +41,8 @@ import (
 // Collector starts collection; the collect package's manager is one.
 type Collector interface {
 	CollectNow(ctx context.Context, deviceIDs []int64, sources []string, userID *int64, actor string) (int64, error)
+	// Knock opens a connection on every way a device is collected from, without signing in.
+	Knock(ctx context.Context, device int64) ([]collect.ConnCheck, error)
 }
 
 // Config is what the API needs to know about the installation.

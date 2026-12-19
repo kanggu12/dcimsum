@@ -24,9 +24,10 @@ export default async function (t) {
     const critical = devices.filter((d) => d.health === "critical").length;
     const said = await tile.innerText();
     await tile.click();
-    await page.locator("main tbody tr").first().waitFor();
-    const rows = await page.locator("main tbody tr").count();
-    await t.check("overview: the tile counts the devices with a critical issue and leads to them", said.includes(String(critical)) && rows === critical, `tile "${said.replaceAll("\n", " ")}", ${rows} rows, ${critical} devices`);
+    // The list's placeholder has rows too, so the count is waited for.
+    let rows = 0;
+    const same = await waitFor(async () => (rows = await page.locator("main tbody tr").count()) === critical, 5000);
+    await t.check("overview: the tile counts the devices with a critical issue and leads to them", said.includes(String(critical)) && same, `tile "${said.replaceAll("\n", " ")}", ${rows} rows, ${critical} devices`);
   });
 
   await t.step("acknowledge", async () => {
@@ -55,6 +56,30 @@ export default async function (t) {
     await page.waitForURL(/\/trends/);
     const picked = page.getByRole("radio", { name: /GPU 6/, checked: true });
     await t.check("device: an issue of a GPU leads to its graphs with that GPU picked", await waitFor(() => picked.isVisible(), 5000), page.url());
+  });
+
+  await t.step("connection", async () => {
+    const { page } = await t.open("admin", `/devices/${id("cn001")}`);
+    // This server collects from nothing, and says so; the answer of one that does is given here.
+    await page.getByRole("button", { name: "Try the connection" }).click();
+    const off = await waitFor(() => page.getByText("Collection is off on this dcimsum server.").first().isVisible(), 5000);
+    await t.check("device: a server that does not collect says so when asked to try a connection", off);
+    await page.route("**/api/v1/devices/*/check", (route) =>
+      route.fulfill({
+        json: {
+          items: [
+            { source: "ssh", address: "198.51.100.11:22", via: [], state: "open", took_ms: 3, says: "SSH-2.0-OpenSSH_9.6" },
+            { source: "redfish", address: "192.0.2.111:443", via: [], state: "no_answer", took_ms: 5000 },
+          ],
+        },
+      }),
+    );
+    await page.getByRole("button", { name: "Try the connection" }).click();
+    const said = await waitFor(async () => {
+      const text = await page.locator("main section", { hasText: "Collection" }).last().innerText();
+      return /SSH 22[\s\S]*Open[\s\S]*OpenSSH_9\.6[\s\S]*Redfish 443[\s\S]*No answer[\s\S]*firewall/.test(text);
+    }, 5000);
+    await t.check("device: trying the connection says of each way in whether it opened", said);
   });
 
   await t.step("trends", async () => {

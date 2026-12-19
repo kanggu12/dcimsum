@@ -65,3 +65,23 @@ func TestIssuesAndMetrics(t *testing.T) {
 		t.Fatalf("%d %s", code, errs)
 	}
 }
+
+// The connections to a device, each with what came of it; one that does not open ends the
+// command with a failure, so that a script can wait for a machine.
+func TestCheck(t *testing.T) {
+	ownConfig(t)
+	url := serverWith(t, &fakeCollector{})
+	t.Setenv("DCIMSUM_SERVER", "")
+	t.Setenv("DCIMSUM_TOKEN", "")
+	if _, errs, code := cli(t, "correct horse battery\n", "login", "--user", "admin", url); code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	out, errs, code := cli(t, "", "check", "cn001")
+	if code != 1 || !strings.Contains(out, "OpenSSH_9.6") || !strings.Contains(out, "jump.example") || !strings.Contains(out, "no answer") ||
+		!strings.Contains(errs, "1 of 2 connections did not open") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	if _, errs, code := cli(t, "", "check"); code != 1 || !strings.Contains(errs, "name the devices") {
+		t.Fatalf("%d %s", code, errs)
+	}
+}

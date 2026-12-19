@@ -11,6 +11,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/facts"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -316,6 +317,34 @@ func (s *Server) registerDevices(api huma.API) {
 		}
 		out := &JobStarted{}
 		out.Body.JobID = id
+		return out, nil
+	})
+
+	type CheckOutput struct {
+		Body struct {
+			Items []collect.ConnCheck `json:"items" nullable:"false"`
+		}
+	}
+	ck := op("checkDeviceConnection", http.MethodPost, "/devices/{id}/check", operator, "Try the connections to a device without signing in to it", "Devices")
+	ck.Description += " Opens the SSH port and the BMC's ports, through the jump hosts that collection uses, and says which answered."
+	huma.Register(api, ck, func(ctx context.Context, in *IDInput) (*CheckOutput, error) {
+		if s.collect == nil {
+			return nil, problem(http.StatusServiceUnavailable, "stopping", "Collection is not running in this server.")
+		}
+		items, err := s.collect.Knock(ctx, in.ID)
+		// Nothing was tried: the record lacks an address, or an admin has yet to confirm it.
+		var why *collect.Error
+		if errors.As(err, &why) && why.Class == collect.NotConfigured {
+			return nil, problem(http.StatusConflict, "no_address", "The connection was not tried: "+why.Detail+".")
+		}
+		if errors.As(err, &why) && why.Class == collect.ReachUnconfirmed {
+			return nil, problem(http.StatusConflict, "reach_unconfirmed", "The connection was not tried: "+why.Detail+".")
+		}
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		out := &CheckOutput{}
+		out.Body.Items = items
 		return out, nil
 	})
 
