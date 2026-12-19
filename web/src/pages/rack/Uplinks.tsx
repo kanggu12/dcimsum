@@ -29,11 +29,11 @@ export function Uplinks({ rack }: { rack: number }) {
           <ErrorNote error={q.error} retry={() => q.refetch()} />
         </div>
       ) : !q.data ? (
-        <p className="px-4 pb-4">
+        <p className="px-4 pb-3">
           <SkText w={260} />
         </p>
       ) : items.length === 0 ? (
-        <p className="px-4 pb-4 text-ink-3">{t("rack.links.none")}</p>
+        <p className="px-4 pb-3 text-ink-3">{t("rack.links.none")}</p>
       ) : (
         <div className="max-h-[360px] overflow-auto">
           {/* Its ends stand where the heading over it does. */}

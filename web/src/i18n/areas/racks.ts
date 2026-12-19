@@ -92,7 +92,7 @@ export default {
     "rack.copy.go": "Copy",
     "rack.copy.done": "Copied to {name}.",
     "rack.copy.open": "Open it",
-    "rack.copy.names": "{first} and so on",
+    "rack.copy.names": "The first is named {first}.",
 
     "rack.image.svg": "Save the drawing (SVG)",
     "rack.image.png": "Save the drawing (PNG)",
@@ -250,7 +250,7 @@ export default {
     "rack.copy.go": "복사",
     "rack.copy.done": "{name} 랙으로 복사했습니다.",
     "rack.copy.open": "열기",
-    "rack.copy.names": "{first} 같은 이름으로",
+    "rack.copy.names": "첫 장비 이름은 {first}입니다.",
 
     "rack.image.svg": "그림 저장 (SVG)",
     "rack.image.png": "그림 저장 (PNG)",

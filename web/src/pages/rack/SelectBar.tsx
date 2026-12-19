@@ -36,14 +36,18 @@ export function SelectBar({ devices, onMove, onCollect, collecting, onClear }: {
       <div className="glass-strong fixed inset-x-0 bottom-0 z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
         <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2 px-4 py-3 sm:h-14 sm:flex-nowrap sm:py-0 lg:px-6">
           <span className="mr-2 font-medium">{t("rack.selected", { n: devices.length })}</span>
-          <div className="order-2 grid w-full grid-cols-2 gap-2 sm:order-1 sm:flex sm:w-auto sm:items-center [&>:last-child:nth-child(odd)]:col-span-2">
-            <button className="btn" onClick={onMove}>
+          {/* On a phone the three buttons share a row and the two lists the one under it. */}
+          <div className="order-2 flex w-full flex-wrap gap-2 sm:order-1 sm:w-auto sm:flex-nowrap sm:items-center">
+            <button className="btn flex-auto sm:flex-none" onClick={onMove}>
               <ArrowRightLeft size={14} /> {t("rack.act.move")}
             </button>
-            <button className="btn" onClick={onCollect} disabled={collecting}>
+            <button className="btn flex-auto sm:flex-none" onClick={onCollect} disabled={collecting}>
               <RefreshCw size={14} /> {t("devices.collect_now")}
             </button>
-            <div className="sm:w-[150px]">
+            <button className="btn flex-auto sm:flex-none" onClick={() => setTagging(true)}>
+              <Tags size={14} /> {t("rack.act.tags")}
+            </button>
+            <div className="w-[calc(50%-4px)] sm:w-[150px]">
               <Combo<(typeof statuses)[number] | "">
                 value=""
                 placeholder={t("devices.set_status")}
@@ -52,7 +56,7 @@ export function SelectBar({ devices, onMove, onCollect, collecting, onClear }: {
                 options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))}
               />
             </div>
-            <div className="sm:w-[150px]">
+            <div className="w-[calc(50%-4px)] sm:w-[150px]">
               {/* A role of 0 is no role, as the server takes it. */}
               <Combo<number>
                 value={-1}
@@ -62,9 +66,6 @@ export function SelectBar({ devices, onMove, onCollect, collecting, onClear }: {
                 options={[{ value: 0, label: t("device.no_role") }, ...(roles.data?.items ?? []).map((r) => ({ value: r.id, label: r.name }))]}
               />
             </div>
-            <button className="btn" onClick={() => setTagging(true)}>
-              <Tags size={14} /> {t("rack.act.tags")}
-            </button>
           </div>
           <button className="btn btn-quiet btn-icon order-1 ml-auto sm:order-2" onClick={onClear} aria-label={t("action.clear")} title={t("action.clear")}>
             <X size={15} />

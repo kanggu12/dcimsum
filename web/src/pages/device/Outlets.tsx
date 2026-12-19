@@ -98,23 +98,24 @@ function Strip({ load, count }: { load: S["PDULoad"]; count: number }) {
   const { t } = useT();
   const at = new Map(load.outlets.map((o) => [outletNumber(o.port), o]));
   return (
-    // Eight or twelve to a row: PDUs have 8, 16, 24 or 48, which then fill their rows.
-    <ul className="mt-4 grid max-w-[620px] grid-cols-8 gap-1 sm:grid-cols-12" aria-label={t("pdu.title")}>
+    // Eight or twelve to a row: PDUs have 8, 16, 24 or 48, which then fill their rows. The cells
+    // share their lines: each draws its right and foot, the list its left and top.
+    <ul className="mt-4 grid max-w-[620px] grid-cols-8 border-t border-l border-line-2 sm:grid-cols-12" aria-label={t("pdu.title")}>
       {Array.from({ length: count }, (_, i) => {
         const o = at.get(i + 1);
         return (
-          <li key={i}>
+          <li key={i} className={`border-r border-b border-line-2 ${o ? "bg-[color-mix(in_oklab,var(--data),transparent_65%)] has-[a:hover]:bg-[color-mix(in_oklab,var(--data),transparent_45%)]" : ""}`}>
             {o ? (
               <Link
                 to={`/devices/${o.device_id}`}
-                className="mono flex h-7 items-center justify-center rounded-xs bg-[color-mix(in_oklab,var(--data),transparent_65%)] text-xs text-ink hover:bg-[color-mix(in_oklab,var(--data),transparent_45%)]"
+                className="mono flex h-7 items-center justify-center text-xs text-ink"
                 title={t("pdu.outlet.used", { port: i + 1, name: o.device_name })}
                 aria-label={t("pdu.outlet.used", { port: i + 1, name: o.device_name })}
               >
                 {i + 1}
               </Link>
             ) : (
-              <span className="mono flex h-7 items-center justify-center rounded-xs border border-dashed border-line-2 text-xs text-ink-3" title={t("pdu.outlet.free", { port: i + 1 })}>
+              <span className="mono flex h-7 items-center justify-center text-xs text-ink-3" title={t("pdu.outlet.free", { port: i + 1 })}>
                 {i + 1}
               </span>
             )}

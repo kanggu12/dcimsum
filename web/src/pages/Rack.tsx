@@ -385,7 +385,7 @@ function RackView({ me }: { me: S["Me"] }) {
           ) : devices.length === 0 ? (
             <p className={`px-4 pb-4 text-ink-3 ${arrive}`}>{t("rack.empty")}</p>
           ) : (
-            <ul className={`min-h-0 flex-1 overflow-y-auto pb-2 ${arrive}`}>
+            <ul className={`min-h-0 flex-1 overflow-y-auto pb-3 ${arrive}`}>
               {shown(listed).map(row)}
               {shown(unitless).length > 0 && (
                 <>

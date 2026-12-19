@@ -75,7 +75,7 @@ export function CopyRack({ rack, devices, onClose }: { rack: S["Rack"]; devices:
             <Toggle checked={along} onChange={setAlong} label={t("rack.copy.devices", { n: devices.length })} />
             {along && (
               <p className="mt-2 text-ink-3">
-                {t("rack.copy.note")} {to && <span className="mono">{t("rack.copy.names", { first: copies[0]!.name })}</span>}
+                {t("rack.copy.note")} {to && t("rack.copy.names", { first: copies[0]!.name })}
               </p>
             )}
           </div>

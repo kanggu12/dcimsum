@@ -39,37 +39,42 @@ export function MoreMenu({ label, actions }: { label: string; actions: Action[] 
       </button>
       {open &&
         createPortal(
-          <div
-            ref={list}
-            role="menu"
-            aria-label={label}
-            className="panel fixed z-[45] rounded-[var(--r-md)] py-1 [animation:menu-in_220ms_var(--spring)]"
-            style={{
-              // From the button's right edge where the list would run out of the window.
-              ...(pos.left + 240 > window.innerWidth - 8 ? { right: Math.max(8, window.innerWidth - pos.left - pos.width) } : { left: pos.left }),
-              top: pos.up ? undefined : pos.top,
-              bottom: pos.up ? window.innerHeight - pos.top : undefined,
-              minWidth: Math.max(200, pos.width),
-              boxShadow: "var(--shadow)",
-            }}
-            onKeyDown={keys}
-          >
-            {actions.map((a) => (
-              <button
-                key={a.label}
-                type="button"
-                role="menuitem"
-                className="flex h-8 w-full items-center gap-2.5 px-3 text-left whitespace-nowrap outline-none hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)]"
-                onClick={() => {
-                  close();
-                  a.run();
-                }}
-              >
-                <a.icon size={14} className="flex-none text-ink-3" />
-                {a.label}
-              </button>
-            ))}
-          </div>,
+          <>
+            {/* The page steps back under the list, as it does under a menu of the bar: the list
+                lies over its fields and panels. */}
+            <div className="fixed inset-0 z-[44] bg-[var(--scrim-soft)] [animation:fade-in_200ms]" />
+            <div
+              ref={list}
+              role="menu"
+              aria-label={label}
+              className="panel fixed z-[45] rounded-[var(--r-md)] py-1 [animation:menu-in_220ms_var(--spring)]"
+              style={{
+                // From the button's right edge where the list would run out of the window.
+                ...(pos.left + 240 > window.innerWidth - 8 ? { right: Math.max(8, window.innerWidth - pos.left - pos.width) } : { left: pos.left }),
+                top: pos.up ? undefined : pos.top,
+                bottom: pos.up ? window.innerHeight - pos.top : undefined,
+                minWidth: Math.max(200, pos.width),
+                boxShadow: "var(--shadow)",
+              }}
+              onKeyDown={keys}
+            >
+              {actions.map((a) => (
+                <button
+                  key={a.label}
+                  type="button"
+                  role="menuitem"
+                  className="flex h-8 w-full items-center gap-2.5 px-3 text-left whitespace-nowrap outline-none hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)]"
+                  onClick={() => {
+                    close();
+                    a.run();
+                  }}
+                >
+                  <a.icon size={14} className="flex-none text-ink-3" />
+                  {a.label}
+                </button>
+              ))}
+            </div>
+          </>,
           document.body,
         )}
     </>
