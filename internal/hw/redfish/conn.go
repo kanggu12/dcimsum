@@ -297,8 +297,18 @@ func (c *conn) abs(path string) string {
 	return u.String()
 }
 
+// send sends a signed change, made from the version etag when there is one.
+func (c *conn) send(ctx context.Context, method, path string, body []byte, etag string) (int, []byte, error) {
+	status, _, data, err := c.request(ctx, method, path, body, true, etag)
+	return status, data, err
+}
+
 // do sends a request and reads the whole reply.
 func (c *conn) do(ctx context.Context, method, path string, body []byte, auth bool) (int, http.Header, []byte, error) {
+	return c.request(ctx, method, path, body, auth, "")
+}
+
+func (c *conn) request(ctx context.Context, method, path string, body []byte, auth bool, etag string) (int, http.Header, []byte, error) {
 	var rd io.Reader
 	if body != nil {
 		rd = bytes.NewReader(body)
@@ -310,6 +320,9 @@ func (c *conn) do(ctx context.Context, method, path string, body []byte, auth bo
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if etag != "" {
+		req.Header.Set("If-Match", etag)
 	}
 	// Redfish services may refuse a request without this.
 	req.Header.Set("OData-Version", "4.0")
@@ -495,7 +508,10 @@ func (c *conn) close() { c.tr.CloseIdleConnections() }
 
 // rawLog keeps the JSON the BMC sent for GET requests, up to the size a result may hold.
 type rawLog struct {
-	next  http.RoundTripper
+	next http.RoundTripper
+	// off keeps nothing and counts nothing: a session for orders asks the same small resource
+	// again and again while it waits for a change, and what it heard is of no use later.
+	off   bool
 	mu    sync.Mutex
 	items []rawItem
 	size  int
@@ -514,7 +530,7 @@ type rawItem struct {
 // RoundTrip passes the request on and keeps a copy of a JSON reply to a GET.
 func (r *rawLog) RoundTrip(req *http.Request) (*http.Response, error) {
 	resp, err := r.next.RoundTrip(req)
-	if err != nil || req.Method != http.MethodGet {
+	if err != nil || r.off || req.Method != http.MethodGet {
 		// Logins and logouts are not kept: their bodies hold names and tokens.
 		return resp, err
 	}
