@@ -267,11 +267,11 @@ export function Floor({
         </g>
       )}
       {objects
-        .filter((o) => o.kind !== "label")
+        .filter((o) => !["label", "arrow", "sensor"].includes(o.kind))
         .map((o) => {
           const b = footprint({ x: o.x_mm, y: o.y_mm, rotation: o.rotation ?? 0 }, { w: o.w_mm, d: o.d_mm });
           const solid = o.kind === "wall" || o.kind === "column";
-          const outline = o.kind === "door" || o.kind === "zone";
+          const outline = ["door", "zone", "tile", "tray"].includes(o.kind);
           return (
             <rect
               key={`o${o.id}`}
@@ -283,7 +283,7 @@ export function Floor({
                 fill: solid ? "var(--ink-3)" : outline ? "none" : "color-mix(in oklab, var(--ink-3) 18%, var(--panel))",
                 stroke: solid ? "none" : "var(--ink-3)",
                 strokeWidth: px,
-                strokeDasharray: o.kind === "zone" ? `${px * 3} ${px * 2}` : undefined,
+                strokeDasharray: o.kind === "zone" || o.kind === "tray" ? `${px * 3} ${px * 2}` : undefined,
               }}
             />
           );

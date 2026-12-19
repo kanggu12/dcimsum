@@ -174,12 +174,12 @@ type Room struct {
 }
 
 // Kinds of the things on a floor that are not racks.
-var RoomObjectKinds = []string{"cooling", "ups", "door", "column", "wall", "zone", "label", "other"}
+var RoomObjectKinds = []string{"cooling", "ups", "door", "column", "wall", "zone", "label", "other", "tile", "tray", "panel", "fan", "sensor", "ramp", "arrow"}
 
 // RoomObjectInput is something on a floor that is not a rack.
 type RoomObjectInput struct {
 	RoomID   int64  `db:"room_id" json:"room_id" minimum:"1"`
-	Kind     string `db:"kind" json:"kind" enum:"cooling,ups,door,column,wall,zone,label,other"`
+	Kind     string `db:"kind" json:"kind" enum:"cooling,ups,door,column,wall,zone,label,other,tile,tray,panel,fan,sensor,ramp,arrow" doc:"tile is a perforated floor tile, tray a cable tray overhead, panel a distribution panel, fan an air circulator; an arrow points along x before it is turned."`
 	Label    string `db:"label" json:"label,omitempty" maxLength:"100"`
 	XMM      int64  `db:"x_mm" json:"x_mm" minimum:"-1000000" maximum:"2000000"`
 	YMM      int64  `db:"y_mm" json:"y_mm" minimum:"-1000000" maximum:"2000000"`

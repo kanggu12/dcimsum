@@ -1,13 +1,13 @@
 // The tools the plan is drawn with, in a rail at the left of the drawing, and what each can be
 // set to, in the side panel. On a phone the rail is a strip under the toolbar that scrolls.
-import { AirVent, BatteryCharging, Box as BoxIcon, BrickWall, Columns3, DoorOpen, MousePointer2, Pilcrow, RulerDimensionLine, SquareDashed, SquareX } from "lucide-react";
+import { AirVent, ArrowRight, BatteryCharging, Box as BoxIcon, BrickWall, Columns3, DoorOpen, Fan, Grip, MousePointer2, PanelsTopLeft, Pilcrow, Radar, RulerDimensionLine, SquareDashed, SquareX, TrainTrack, TrendingUp } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Status } from "../../components/Bits";
 import { Combo, Field } from "../../components/Fields";
 import { useT } from "../../i18n";
 import { Facing, NumField, WordField } from "./Choice";
 import { statuses } from "./forms";
-import { tools, type Choices, type ObjectKind, type RackChoice, type ThingChoice, type ToolId } from "./tools";
+import { runs, tools, type Choices, type ObjectKind, type RackChoice, type ThingChoice, type ToolId } from "./tools";
 
 const icons: Record<ToolId, typeof BoxIcon> = {
   select: MousePointer2,
@@ -20,16 +20,26 @@ const icons: Record<ToolId, typeof BoxIcon> = {
   ups: BatteryCharging,
   other: BoxIcon,
   label: Pilcrow,
+  tile: Grip,
+  tray: TrainTrack,
+  panel: PanelsTopLeft,
+  fan: Fan,
+  sensor: Radar,
+  ramp: TrendingUp,
+  arrow: ArrowRight,
   measure: RulerDimensionLine,
 };
 
-export function Rail({ tool, onTool, strip }: { tool: ToolId; onTool: (t: ToolId) => void; strip: boolean }) {
+// high is the room the tools have: in a low window their lines stand closer, so that fewer of them
+// are out of sight.
+export function Rail({ tool, onTool, strip, high = Infinity }: { tool: ToolId; onTool: (t: ToolId) => void; strip: boolean; high?: number }) {
   const { t } = useT();
   const list = useRef<HTMLDivElement>(null);
   // In the strip the tool in hand is kept in sight, whichever way it was taken up.
   useEffect(() => {
     if (strip) list.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [tool, strip]);
+  const line = Math.max(25, Math.min(30, Math.floor(high / tools.length)));
   return (
     <div
       ref={list}
@@ -48,7 +58,8 @@ export function Rail({ tool, onTool, strip }: { tool: ToolId; onTool: (t: ToolId
             aria-pressed={on}
             onClick={() => onTool(id)}
             // The tool in hand is a block of ink, as the page one is on is in the menu.
-            className={`flex h-[30px] flex-none items-center gap-2.5 px-2.5 text-left whitespace-nowrap transition-colors duration-150 ${strip ? "" : "w-full"} ${
+            style={{ height: strip ? 30 : line }}
+            className={`flex flex-none items-center gap-2.5 px-2.5 text-left whitespace-nowrap transition-colors duration-150 ${strip ? "" : "w-full"} ${
               on ? "bg-[var(--ink)] font-semibold text-[var(--desk)]" : "text-ink hover:bg-[var(--hover)]"
             }`}
           >
@@ -115,13 +126,13 @@ export function ToolPanel({
   const c = choices.things[tool];
   return (
     <div className="flex flex-col gap-5">
-      {how(tool === "wall" ? "plan.how.wall" : tool === "label" ? "plan.how.label" : "plan.how.thing")}
-      {tool !== "wall" && tool !== "column" && <WordField label={t("plan.obj.name")} optional={tool !== "label"} mono={false} value={label} placeholder={t(`plan.obj.${tool}.example`)} onSet={(v) => onThing(tool, { label: v })} />}
+      {how(tool === "wall" ? "plan.how.wall" : tool === "tray" ? "plan.how.tray" : tool === "arrow" ? "plan.how.arrow" : tool === "label" ? "plan.how.label" : "plan.how.thing")}
+      {tool !== "wall" && tool !== "column" && tool !== "arrow" && <WordField label={t("plan.obj.name")} optional={tool !== "label"} mono={false} value={label} placeholder={t(`plan.obj.${tool}.example`)} onSet={(v) => onThing(tool, { label: v })} />}
       <div className="grid grid-cols-2 gap-4">
-        {tool === "wall" ? (
+        {runs(tool) ? (
           <>
             <NumField label={t("plan.wall.length")} min={100} max={100000} value={c.size.w} onSet={(w) => onThing(tool, { size: { ...c.size, w } })} />
-            <NumField label={t("plan.wall.thick")} min={10} max={2000} value={c.size.d} onSet={(d) => onThing(tool, { size: { ...c.size, d } })} />
+            <NumField label={t(tool === "wall" ? "plan.wall.thick" : "plan.obj.width")} min={10} max={2000} value={c.size.d} onSet={(d) => onThing(tool, { size: { ...c.size, d } })} />
           </>
         ) : tool === "door" ? (
           // A leaf is as deep as it is wide: it sweeps that much floor.

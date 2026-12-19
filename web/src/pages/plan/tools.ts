@@ -7,11 +7,12 @@ import type { Added } from "../../lib/draft";
 import { clamp, overlaps, type Box, type Size } from "../../lib/floor";
 import { inOrder } from "../../lib/text";
 
-export const objectKinds = ["cooling", "ups", "door", "column", "wall", "zone", "label", "other"] as const;
+export const objectKinds = ["cooling", "ups", "door", "column", "wall", "zone", "label", "other", "tile", "tray", "panel", "fan", "sensor", "ramp", "arrow"] as const;
 export type ObjectKind = (typeof objectKinds)[number];
 
 // The tools in the order they stand in, each with the key that takes it up. The digits go down
-// the list, so that the key is known from the place; they are the same in every language.
+// the list, so that the key is known from the place, and what is drawn less often has a letter;
+// they are the same in every language.
 export const tools = [
   { id: "select", key: "" },
   { id: "rack", key: "1" },
@@ -23,12 +24,21 @@ export const tools = [
   { id: "ups", key: "7" },
   { id: "other", key: "8" },
   { id: "label", key: "9" },
+  { id: "tile", key: "T" },
+  { id: "tray", key: "Y" },
+  { id: "panel", key: "B" },
+  { id: "fan", key: "C" },
+  { id: "sensor", key: "N" },
+  { id: "ramp", key: "P" },
+  { id: "arrow", key: "A" },
   { id: "measure", key: "M" },
 ] as const;
 export type ToolId = (typeof tools)[number]["id"];
 
 // The size a new floor object starts with, in millimetres: a cooling unit and a UPS cabinet of a
-// common size, a door leaf, a building column, a wall's thickness, an aisle, a label.
+// common size, a door leaf, a building column, a wall's thickness, an aisle, a label, one floor
+// tile, a cable tray of a common width, a distribution board, a circulating fan, a sensor big
+// enough to take hold of, a ramp up to a raised floor, an arrow.
 export const objectSizes: Record<ObjectKind, Size> = {
   cooling: { w: 1800, d: 900 },
   ups: { w: 1200, d: 800 },
@@ -38,10 +48,22 @@ export const objectSizes: Record<ObjectKind, Size> = {
   zone: { w: 4800, d: 1200 },
   label: { w: 1800, d: 600 },
   other: { w: 600, d: 600 },
+  tile: { w: 600, d: 600 },
+  tray: { w: 3000, d: 300 },
+  panel: { w: 800, d: 400 },
+  fan: { w: 600, d: 600 },
+  sensor: { w: 300, d: 300 },
+  ramp: { w: 1200, d: 2400 },
+  arrow: { w: 1800, d: 400 },
 };
 
-// solid is whether a thing stands in the way: nothing else can stand where it does.
-export const solid = (i: { rack?: unknown; obj?: { kind: string } }) => !!i.rack || (!!i.obj && ["cooling", "ups", "column", "wall", "other"].includes(i.obj.kind));
+// solid is whether a thing stands in the way: nothing else can stand where it does. A perforated
+// tile is the floor itself, a tray runs overhead and a sensor hangs on something.
+const solids = ["cooling", "ups", "column", "wall", "other", "panel", "fan", "ramp"];
+export const solid = (i: { rack?: unknown; obj?: { kind: string } }) => !!i.rack || (!!i.obj && solids.includes(i.obj.kind));
+
+// runs is whether a thing is drawn from one end to the other, with a thickness of its own.
+export const runs = (kind: string) => kind === "wall" || kind === "tray" || kind === "arrow";
 
 // racksRun is whether the rows of some racks run along x: most of them face up or down the plan.
 export const racksRun = (racks: { pos: { rotation: number } }[]) => racks.filter((r) => r.pos.rotation % 180 === 0).length * 2 >= racks.length;
@@ -161,7 +183,7 @@ export function drawThing(kind: ObjectKind, c: ThingChoice, from: Point, to: Poi
   };
   let box: Box;
   let guides: Guide[] = [];
-  if (kind === "wall" && dragged) box = wallBox(at(from), at(to), c.size.d, f.room);
+  if (runs(kind) && dragged) box = wallBox(at(from), at(to), c.size.d, f.room);
   else if (dragged) {
     const a = at(from);
     box = spanBox(a, at(to), 100);
@@ -178,9 +200,12 @@ export function drawThing(kind: ObjectKind, c: ThingChoice, from: Point, to: Poi
     box = keptIn({ ...b, x: b.x + s.dx, y: b.y + s.dy }, f.room);
     guides = f.free ? [] : guidesOf(box, edges);
   }
-  // A size that was dragged is as it lies on the plan; a turn is kept where it shows.
-  const rotation = dragged && kind !== "door" ? 0 : c.rotation;
-  const over = !["zone", "label", "door"].includes(kind) && f.solids.some((b) => overlaps(box, b));
+  // A size that was dragged is as it lies on the plan; a turn is kept where it shows. An arrow
+  // points the way it was drawn.
+  const across = Math.abs(to.x - from.x) >= Math.abs(to.y - from.y);
+  const way = across ? (to.x < from.x ? 180 : 0) : to.y < from.y ? 270 : 90;
+  const rotation = !dragged || kind === "door" ? c.rotation : kind === "arrow" ? way : 0;
+  const over = solids.includes(kind) && f.solids.some((b) => overlaps(box, b));
   return { racks: [], thing: { kind, box, rotation, label }, over, guides };
 }
 

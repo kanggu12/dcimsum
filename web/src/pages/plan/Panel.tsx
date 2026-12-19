@@ -28,7 +28,7 @@ import { footprint } from "../../lib/floor";
 import { fitRack } from "../../lib/rackfit";
 import { Facing, NumField, WordField } from "./Choice";
 import { nameOf } from "./Drawing";
-import { racksRun } from "./tools";
+import { racksRun, runs } from "./tools";
 import { HOT, WARM, type RackStats } from "./paint";
 
 // What the panel can do to what is picked, while editing. All of it is a step of the drawing that
@@ -354,7 +354,8 @@ function ThingFields({ item, acts, naming, onNamed }: { item: Item; acts: Acts; 
   const o = item.obj!;
   const b = footprint(item.pos, item.size);
   const long = b.w >= b.d;
-  // A wall is as long as it runs and as thick as it is across, whichever way it was stored.
+  // A wall, a tray and an arrow are as long as they run and as thick as they are across, whichever
+  // way they were stored.
   const wall = (length: number | null, thick: number | null) => {
     const side = (v: number | null, was: number) => v ?? was;
     const w = long ? side(length, b.w) : side(thick, b.w);
@@ -367,10 +368,10 @@ function ThingFields({ item, acts, naming, onNamed }: { item: Item; acts: Acts; 
       <div className="grid grid-cols-2 gap-4">
         <WordField className="col-span-2" label={t("plan.obj.name")} optional={o.kind !== "label"} mono={false} value={o.label ?? ""} placeholder={t(`plan.obj.${o.kind}.example`)} focus={naming} onFocused={onNamed} onSet={(name) => acts.set(item.key, { name })} />
         <Places item={item} acts={acts} />
-        {o.kind === "wall" ? (
+        {runs(o.kind) ? (
           <>
             <NumField label={t("plan.wall.length")} min={10} max={1_000_000} step={100} value={long ? b.w : b.d} onSet={(v) => wall(v, null)} />
-            <NumField label={t("plan.wall.thick")} min={10} max={2000} value={long ? b.d : b.w} onSet={(v) => wall(null, v)} />
+            <NumField label={t(o.kind === "wall" ? "plan.wall.thick" : "plan.obj.width")} min={10} max={2000} value={long ? b.d : b.w} onSet={(v) => wall(null, v)} />
           </>
         ) : o.kind === "door" ? (
           <NumField label={t("plan.obj.width")} min={300} max={5000} value={item.size.w} onSet={(w) => acts.set(item.key, { w, d: w })} />

@@ -27,13 +27,16 @@ export const camHome: Cam = { yaw: -28, pitch: 56, zoom: 1, panX: 0, panY: 0 };
 // How tall the things of a room stand, in millimetres: a rack by its units (44.45 mm each, with
 // its plinth and top), the rest by what they usually are.
 const rackHeight = (u: number) => Math.round((u || 42) * 44.45 + 140);
-const objectHeight: Record<string, number> = { wall: 2600, column: 2800, cooling: 2000, ups: 1900, other: 1200 };
+const objectHeight: Record<string, number> = { wall: 2600, column: 2800, cooling: 2000, ups: 1900, other: 1200, panel: 2000, fan: 1500, sensor: 300, ramp: 200 };
+// A cable tray hangs over the racks: from how high to how high.
+const TRAY = [2500, 2600] as const;
 
 // Walls and columns are the building, see-through so that they hide no rack behind them, and
 // clicks go through them too.
 const seeThrough = (i: Item) => i.obj?.kind === "wall" || i.obj?.kind === "column";
-// What lies flat on the floor and does not stand: an aisle, a door's opening, a word.
-const flat = (i: Item) => i.obj?.kind === "zone" || i.obj?.kind === "door" || i.obj?.kind === "label";
+// What lies flat on the floor and does not stand: an aisle, a door's opening, a word, a
+// perforated tile, an arrow.
+const flat = (i: Item) => !!i.obj && ["zone", "door", "label", "tile", "arrow"].includes(i.obj.kind);
 
 // every is the smallest of 1, 2, 5, 10... tiles that keeps the floor's lines min pixels apart.
 function every(tilePx: number, min: number): number {
@@ -158,7 +161,7 @@ export function Plan3D({
   const solids = useMemo<Solid[]>(() => {
     const out: Solid[] = [];
     for (const i of items) {
-      if (flat(i)) continue;
+      if (flat(i) || i.obj?.kind === "tray") continue;
       const p = posOf(i);
       const f = footprint(p, i.size);
       const h = i.rack ? rackHeight(i.rack.height_u) : (objectHeight[i.obj!.kind] ?? 1200);
@@ -289,6 +292,19 @@ export function Plan3D({
       const kind = i.obj!.kind;
       const p = to.poly(onFloor(f.x, f.y, f.x + f.w, f.y + f.d));
       if (!p) continue;
+      if (kind === "arrow") {
+        // As on the drawing: a shaft and a head, along the way it points.
+        const along = i.size.w;
+        const half = i.size.d / 2;
+        const head = Math.min(along / 2, half * 1.6);
+        const turn = (posOf(i).rotation * Math.PI) / 180;
+        const [cos, sin] = [Math.round(Math.cos(turn)), Math.round(Math.sin(turn))];
+        const at = (u: number, v: number): Point3 => [f.x + f.w / 2 + u * cos - v * sin, f.y + f.d / 2 + u * sin + v * cos, 0];
+        const [l, n] = [along / 2, half * 0.35];
+        fill(to.poly([at(-l, -n), at(l - head, -n), at(l - head, -half), at(l, 0), at(l - head, half), at(l - head, n), at(-l, n)]), col("var(--ink-3)"));
+        continue;
+      }
+      if (kind === "tile") fill(p, col("var(--block)"));
       if (kind === "zone") fill(p, col("color-mix(in oklab, var(--ink-3) 7%, transparent)"));
       if (kind !== "label") stroke(p, col("var(--ink-3)"), 1, kind === "zone" ? [4, 3] : undefined);
       if (kind === "zone") continue;
@@ -386,6 +402,32 @@ export function Plan3D({
       }
       if (picked) stroke(roof, col("var(--page-accent)"), 2);
       if (!seeThrough(i)) found.push({ key: i.key, polys: all });
+    }
+
+    // The cable trays last: they hang over all of it, and what is under them shows through.
+    if (rise.current >= 1) {
+      for (const i of items) {
+        if (i.obj?.kind !== "tray") continue;
+        const f = footprint(posOf(i), i.size);
+        const b: Block = { x0: f.x, y0: f.y, x1: f.x + f.w, y1: f.y + f.d, h: TRAY[1] };
+        const thin = "color-mix(in oklab, var(--ink) 45%, transparent)";
+        for (const side of ["x0", "y0", "x1", "y1"] as const) {
+          const p = to.poly(wall(b, side, TRAY[0] / TRAY[1], 1));
+          fill(p, col("color-mix(in oklab, var(--ink) 16%, transparent)"));
+          stroke(p, col(thin));
+        }
+        // The rungs, a hand apart and never closer than 5 pixels.
+        const long = f.w >= f.d;
+        const gap = Math.max(300, 5 / k);
+        c.strokeStyle = col(thin);
+        c.lineWidth = 1;
+        c.beginPath();
+        for (let v = gap; v < (long ? f.w : f.d); v += gap) {
+          const l = long ? to.line([f.x + v, f.y, TRAY[0]], [f.x + v, f.y + f.d, TRAY[0]]) : to.line([f.x, f.y + v, TRAY[0]], [f.x + f.w, f.y + v, TRAY[0]]);
+          if (l) trace(l, false);
+        }
+        c.stroke();
+      }
     }
     shapes.current = found;
   };

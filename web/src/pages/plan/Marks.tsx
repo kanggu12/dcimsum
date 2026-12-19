@@ -5,18 +5,19 @@
 import { handleAt, handles, lengthText, type Gap, type Guide, type Handle, type Point } from "../../lib/draw";
 import type { Box, View } from "../../lib/floor";
 import { textWidth } from "../../lib/text";
-import type { Ghost } from "./tools";
+import { runs, type Ghost } from "./tools";
 
 const crisp = (v: number) => Math.round(v) + 0.5;
 
 // The way the pointer shows a side or corner can be pulled.
 const cursors: Record<Handle, string> = { nw: "nwse-resize", se: "nwse-resize", ne: "nesw-resize", sw: "nesw-resize", n: "ns-resize", s: "ns-resize", e: "ew-resize", w: "ew-resize" };
 
-// handlesFor are the handles one thing gets: a wall is pulled by its two ends, a door by its
+// handlesFor are the handles one thing gets: a wall, a tray and an arrow are pulled by their two
+// ends, a door by its
 // corners, as it stays square; what is small on the screen by its corners only, since handles
 // closer than they are wide cannot be told apart.
 export function handlesFor(kind: string, b: Box, s: number): Handle[] {
-  if (kind === "wall") return b.w >= b.d ? ["w", "e"] : ["n", "s"];
+  if (runs(kind)) return b.w >= b.d ? ["w", "e"] : ["n", "s"];
   if (kind === "door") return ["nw", "ne", "se", "sw"];
   return handles.filter((h) => h.length === 2 || ((h === "n" || h === "s" ? b.w : b.d) * s >= 44));
 }

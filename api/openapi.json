@@ -4817,6 +4817,7 @@
             "type": "integer"
           },
           "kind": {
+            "description": "tile is a perforated floor tile, tray a cable tray overhead, panel a distribution panel, fan an air circulator; an arrow points along x before it is turned.",
             "enum": [
               "cooling",
               "ups",
@@ -4825,7 +4826,14 @@
               "wall",
               "zone",
               "label",
-              "other"
+              "other",
+              "tile",
+              "tray",
+              "panel",
+              "fan",
+              "sensor",
+              "ramp",
+              "arrow"
             ],
             "type": "string"
           },
@@ -4899,6 +4907,7 @@
             "type": "integer"
           },
           "kind": {
+            "description": "tile is a perforated floor tile, tray a cable tray overhead, panel a distribution panel, fan an air circulator; an arrow points along x before it is turned.",
             "enum": [
               "cooling",
               "ups",
@@ -4907,7 +4916,14 @@
               "wall",
               "zone",
               "label",
-              "other"
+              "other",
+              "tile",
+              "tray",
+              "panel",
+              "fan",
+              "sensor",
+              "ramp",
+              "arrow"
             ],
             "type": "string"
           },

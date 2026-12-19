@@ -81,6 +81,17 @@ describe("drawing the rest", () => {
     expect(g.thing!.box).toEqual({ x: 200, y: 2900, w: 4000, d: 200 });
   });
 
+  it("points an arrow the way it was drawn, and runs a tray over the racks", () => {
+    const pulled = (to: { x: number; y: number }) => drawThing("arrow", c.arrow, { x: 6000, y: 4500 }, to, true, floor(), "").thing!;
+    expect([{ x: 9000, y: 4600 }, { x: 5900, y: 7500 }, { x: 3000, y: 4500 }, { x: 6000, y: 1500 }].map((to) => pulled(to).rotation)).toEqual([0, 90, 180, 270]);
+    const down = things(drawThing("arrow", c.arrow, { x: 6000, y: 4500 }, { x: 6000, y: 7500 }, true, floor(), ""), 1, choice)[0];
+    // Stored before the turn: as long as it was drawn, along x.
+    expect(down).toMatchObject({ object: { w_mm: 3000, d_mm: 400, rotation: 90 } });
+    const rack = { x: 2400, y: 2400, w: 600, d: 1200 };
+    expect(drawThing("tray", c.tray, { x: 1200, y: 3000 }, { x: 6000, y: 3000 }, true, floor([rack]), "").over).toBe(false);
+    expect(drawThing("fan", c.fan, { x: 2700, y: 3000 }, { x: 2700, y: 3000 }, false, { ...floor([rack]), free: true }, "").over).toBe(true);
+  });
+
   it("puts a thing down with its usual size when only pressed", () => {
     const g = drawThing("cooling", { ...c.cooling, rotation: 90 }, { x: 6000, y: 3000 }, { x: 6000, y: 3000 }, false, floor(), "CRAC-1");
     expect(g.thing!.box).toMatchObject({ w: 900, d: 1800 });

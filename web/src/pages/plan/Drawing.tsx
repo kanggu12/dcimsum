@@ -195,7 +195,9 @@ const Sheet = memo(function Sheet({
 
   // Zones first, then the other objects, then the racks; what is picked goes over the rest, so a
   // rack being moved is not hidden under the one it passes. Labels go above them all.
-  const order = (i: Item) => (i.obj?.kind === "zone" ? 0 : (i.obj ? 1 : 2) + (selected.has(i.key) ? 2 : 0));
+  // Perforated tiles are the floor, under all that stands on it; trays and sensors are over it.
+  const level = (i: Item) => (!i.obj ? 3 : i.obj.kind === "zone" ? 0 : i.obj.kind === "tile" ? 1 : i.obj.kind === "tray" || i.obj.kind === "sensor" ? 4 : 2);
+  const order = (i: Item) => (i.obj?.kind === "zone" ? 0 : level(i) + (selected.has(i.key) ? 4 : 0));
   const sorted = [...items].sort((a, b) => order(a) - order(b));
 
   // Zoomed out, the racks are too small for their names: each row of them is named at its end
@@ -382,7 +384,7 @@ const Sheet = memo(function Sheet({
     }
     const o = i.obj!;
     // Walls, columns and doors are plain by their shape; the rest say what they are.
-    const text = o.label || (["label", "wall", "column", "door"].includes(o.kind) ? "" : t(`plan.obj.${o.kind}`));
+    const text = o.label || (["label", "wall", "column", "door", "tile", "tray", "ramp", "sensor", "arrow"].includes(o.kind) ? "" : t(`plan.obj.${o.kind}`));
     if (!text) return null;
     const big = o.kind === "label";
     const long = textWidth(text, 6.5);
@@ -402,6 +404,13 @@ const Sheet = memo(function Sheet({
         </text>
       );
     }
+    if (o.kind === "sensor")
+      // Too small for its name, which stands beside it once the racks' own are to be read.
+      return s * 600 < 24 ? null : (
+        <text key={`n${i.key}`} x={bx + bw + 4} y={by + bh / 2 + 4} style={{ fill: "var(--ink-2)", fontSize: 11, ...HALO }}>
+          {text}
+        </text>
+      );
     // A tall narrow unit has its words running up it, as its louvres do.
     const upright = !big && o.kind !== "zone" && bw < long + 8 && bh >= long + 12 && bw >= 16;
     if (!big && !upright && (bw < long + 8 || bh < 14)) return null;
@@ -419,7 +428,7 @@ const Sheet = memo(function Sheet({
         y={by + bh / 2 + 4}
         textAnchor="middle"
         transform={upright ? `rotate(-90 ${bx + bw / 2} ${by + bh / 2})` : undefined}
-        style={{ fill: o.kind === "wall" || o.kind === "column" ? "var(--panel)" : "var(--ink-2)", fontSize: big ? 13 : 11.5, fontWeight: big ? 600 : 400 }}
+        style={{ fill: o.kind === "wall" || o.kind === "column" ? "var(--panel)" : "var(--ink-2)", fontSize: big ? 13 : 11.5, fontWeight: big ? 600 : 400, ...(["tray", "fan", "panel", "ramp", "arrow", "tile"].includes(o.kind) ? HALO : {}) }}
       >
         {text}
       </text>
@@ -472,6 +481,83 @@ function FloorObject({ item, cls, rx, ry, rw, rh, turn, editing }: { item: Item;
         inner.push(<line key={k} x1={rx + Math.min(6, rw / 6)} y1={crisp(y)} x2={rx + rw - Math.min(6, rw / 6)} y2={crisp(y)} style={{ stroke: "var(--line-2)" }} />);
       }
       break;
+    }
+    case "tile": {
+      // A perforated tile: rows of holes, as many as can be told apart, up to eight a side.
+      const along = (px: number) => Math.max(0, Math.min(8, Math.floor((px - 4) / 5)));
+      const [nx, ny] = [along(rw), along(rh)];
+      for (let a = 1; a <= nx; a++) for (let b = 1; b <= ny; b++) inner.push(<circle key={`${a}.${b}`} cx={rx + (rw * a) / (nx + 1)} cy={ry + (rh * b) / (ny + 1)} r={1} style={{ fill: "var(--ink-3)" }} />);
+      break;
+    }
+    case "tray": {
+      // A ladder overhead: two rails and its rungs, with what is under it in sight. Only its edge
+      // takes a press, as an area's, so that the racks under it can still be picked.
+      const long = rw >= rh;
+      const gap = Math.max(6, 300 * (long ? rw / item.size.w : rh / item.size.d));
+      const rungs: string[] = [];
+      for (let v = gap; v < (long ? rw : rh) - 1; v += gap) rungs.push(long ? `M${crisp(rx + v)} ${ry}v${rh}` : `M${rx} ${crisp(ry + v)}h${rw}`);
+      return (
+        <g data-key={item.key} className={cls} transform={turn}>
+          <title>{name}</title>
+          <rect x={rx} y={ry} width={rw} height={rh} style={{ fill: "color-mix(in oklab, var(--ink-3) 10%, transparent)", stroke: "none", pointerEvents: "none" }} />
+          <path d={rungs.join("")} style={{ stroke: "color-mix(in oklab, var(--ink-3) 55%, transparent)", pointerEvents: "none" }} />
+          <rect className="pl-hit" x={rx} y={ry} width={rw} height={rh} style={{ fill: "none" }} />
+          <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: "none", pointerEvents: "none" }} />
+        </g>
+      );
+    }
+    case "panel":
+      // A distribution panel: half of its box filled across, as electrical plans draw one.
+      inner.push(<path key="h" d={`M${rx} ${ry + rh}V${ry}H${rx + rw}Z`} style={{ fill: "color-mix(in oklab, var(--ink-3) 45%, transparent)" }} />);
+      break;
+    case "fan": {
+      // An air circulator: its ring and four blades.
+      const r = Math.min(rw, rh) / 2 - 2;
+      const [x, y] = [rx + rw / 2, ry + rh / 2];
+      if (r > 3) {
+        inner.push(<circle key="r" cx={x} cy={y} r={r} style={{ fill: "none", stroke: "var(--ink-3)" }} />);
+        for (let a = 0; a < 4; a++) inner.push(<path key={a} d={`M${x} ${y}q${r * 0.55} ${-r * 0.75} ${r * 0.9} ${-r * 0.1}z`} transform={`rotate(${a * 90} ${x} ${y})`} style={{ fill: "var(--line-2)", stroke: "var(--ink-3)", strokeWidth: 0.8 }} />);
+      }
+      break;
+    }
+    case "sensor": {
+      // A sensor: a dot in its ring.
+      const r = Math.max(3, Math.min(rw, rh) / 2 - 1);
+      const [x, y] = [rx + rw / 2, ry + rh / 2];
+      return (
+        <g data-key={item.key} className={cls} transform={turn}>
+          <title>{name}</title>
+          <circle className="pl-body" cx={x} cy={y} r={r} style={{ fill: "var(--panel)" }} />
+          <circle cx={x} cy={y} r={Math.max(1.5, r * 0.4)} style={{ fill: "var(--ink-2)", pointerEvents: "none" }} />
+        </g>
+      );
+    }
+    case "ramp": {
+      // A ramp: lines across it, closer together towards its top, the side away from its front.
+      const n = Math.max(0, Math.min(9, Math.floor(rh / 6)));
+      for (let k = 1; k <= n; k++) {
+        const y = ry + rh * (k / (n + 1)) ** 1.5;
+        inner.push(<line key={k} x1={rx + 1} y1={crisp(y)} x2={rx + rw - 1} y2={crisp(y)} style={{ stroke: "var(--line-2)" }} />);
+      }
+      break;
+    }
+    case "arrow": {
+      // An arrow along x before its turn. What takes the press is its whole box.
+      const half = rh / 2;
+      const head = Math.min(rw / 2, half * 1.6);
+      const shaft = Math.max(0.75, half * 0.35);
+      const y = ry + half;
+      return (
+        <g data-key={item.key} className={cls} transform={turn}>
+          <title>{name}</title>
+          <rect x={rx} y={ry} width={rw} height={rh} style={{ fill: "transparent" }} />
+          <path
+            className="pl-body"
+            d={`M${rx} ${y - shaft}H${rx + rw - head}V${ry}L${rx + rw} ${y}L${rx + rw - head} ${ry + rh}V${y + shaft}H${rx}Z`}
+            style={{ fill: "var(--ink-3)" }}
+          />
+        </g>
+      );
     }
     case "ups":
       // A cabinet: an inner frame.

@@ -82,7 +82,7 @@ import { Marks } from "./Marks";
 import { FULL, GAUGE, legend, look as lookOf, paints, rackStats, type Paint } from "./paint";
 import { SidePanel, type Acts } from "./Panel";
 import { Rail, ToolPanel } from "./Rail";
-import { choicesFor, drawRacks, drawThing, firstName, objectKinds, racksRun, solid, thingLabel, things, tools, type Choices, type Floor, type ObjectKind, type ToolId } from "./tools";
+import { choicesFor, drawRacks, drawThing, firstName, objectKinds, racksRun, runs, solid, thingLabel, things, tools, type Choices, type Floor, type ObjectKind, type ToolId } from "./tools";
 import { useLeaveGuard } from "../../components/Leave";
 import { SkText, SkeletonLegend, SkeletonPaper, useArrive } from "../../components/Skeleton";
 
@@ -645,7 +645,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const label = useMemo(() => {
     if (!kind) return "";
     const own = items.flatMap((i) => (i.obj?.kind === kind && i.obj.label ? [i.obj.label] : []));
-    return thingLabel(choices.things[kind].label, own, kind === "cooling" || kind === "ups" ? t(`plan.obj.${kind}.example`) : "");
+    return thingLabel(choices.things[kind].label, own, ["cooling", "ups", "panel", "sensor"].includes(kind) ? t(`plan.obj.${kind}.example`) : "");
   }, [kind, items, choices, t]);
   // floorOf is the floor a tool or a hand works on: what can be snapped to and what is in the way,
   // without the things being moved. An edge pulls from 10 px away, and never from farther than
@@ -737,11 +737,12 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   };
   const keyAt = (target: EventTarget | null) => ((target as Element | null)?.closest?.("[data-key]") as Element | null)?.getAttribute("data-key") ?? null;
 
-  // zoneAt is the smallest area over a point. An area takes no press inside it by itself, so that
-  // a drag there picks the racks in it; a press that goes nowhere is meant for the area.
+  // zoneAt is the smallest area or tray over a point. They take no press inside them by themselves,
+  // so that a drag there picks the racks in an area or under a tray; a press that goes nowhere is
+  // meant for them.
   const zoneAt = (p: Point) =>
     boxes
-      .filter((x) => x.i.obj?.kind === "zone" && p.x >= x.b.x && p.x <= x.b.x + x.b.w && p.y >= x.b.y && p.y <= x.b.y + x.b.d)
+      .filter((x) => (x.i.obj?.kind === "zone" || x.i.obj?.kind === "tray") && p.x >= x.b.x && p.x <= x.b.x + x.b.w && p.y >= x.b.y && p.y <= x.b.y + x.b.d)
       .sort((a, b) => a.b.w * a.b.d - b.b.w * b.b.d)[0]?.i;
   // pickOne picks what was pressed. On a phone its panel covers the lower half of the drawing, so
   // what lies there comes up into sight.
@@ -946,7 +947,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     } else if (g.kind === "draw") {
       const p = pen;
       setPen(null);
-      if (!g.moved && g.under && kind !== "zone" && kind !== "label") {
+      if (!g.moved && g.under && !["zone", "label", "tray", "tile", "sensor", "arrow"].includes(tool)) {
         // Pressed on something that stands there: that is what is meant, and nothing goes over it.
         take("select");
         pickOne(g.under);
@@ -1456,7 +1457,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           [["Esc"], t("plan.keys.stop")],
         ]
       : [
-          [[t("plan.keys.drag")], t(tool === "rack" ? "plan.keys.draw_row" : tool === "wall" ? "plan.keys.draw_wall" : "plan.keys.draw_size")],
+          [[t("plan.keys.drag")], t(tool === "rack" ? "plan.keys.draw_row" : tool === "wall" ? "plan.keys.draw_wall" : runs(tool) ? "plan.keys.draw_along" : "plan.keys.draw_size")],
           [[t("plan.keys.click")], t("plan.keys.put")],
           [["R"], t("plan.turn")],
           [["Enter"], t("plan.keys.place")],
@@ -1534,7 +1535,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // out racks is the width of the aisle. An area lies under things and has no such distances.
   const around = editing ? bounds(picked.map(boxOf)) : null;
   const gaps = (() => {
-    if (!around || drawing || marquee || sized || !roomBox || picked.every((i) => i.obj && ["zone", "label"].includes(i.obj.kind))) return [];
+    if (!around || drawing || marquee || sized || !roomBox || picked.every((i) => i.obj && !solid(i) && i.obj.kind !== "door")) return [];
     return gapsOf(
       around,
       boxes.filter((x) => solid(x.i) && !selected.has(x.i.key)).map((x) => x.b),
@@ -1740,7 +1741,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         {/* The tools, at the left under the toolbar. */}
         {editing && !in3d && !narrow && (
           <div className="glass absolute left-3 overflow-y-auto rounded-[var(--r-lg)] p-2.5" style={{ top: toolsBottom + 12, width: RAIL - 24, maxHeight: size.h - toolsBottom - 12 - 110 }}>
-            <Rail tool={tool} onTool={take} strip={false} />
+            <Rail tool={tool} onTool={take} strip={false} high={size.h - toolsBottom - 12 - 110 - 20} />
           </div>
         )}
 

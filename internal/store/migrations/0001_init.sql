@@ -97,11 +97,14 @@ CREATE TABLE rooms (
   UNIQUE (site_id, name)
 ) STRICT;
 
--- What else stands on a floor: cooling units, UPS, doors, columns, walls, aisle zones, labels.
+-- What else is on a floor, or over it: cooling units, UPS cabinets and distribution panels, air
+-- circulators, sensors, doors, columns, walls, ramps, perforated tiles, cable trays, aisle zones,
+-- arrows and labels.
 CREATE TABLE room_objects (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   room_id    INTEGER NOT NULL REFERENCES rooms (id) ON DELETE CASCADE,
-  kind       TEXT    NOT NULL CHECK (kind IN ('cooling', 'ups', 'door', 'column', 'wall', 'zone', 'label', 'other')),
+  kind       TEXT    NOT NULL CHECK (kind IN ('cooling', 'ups', 'door', 'column', 'wall', 'zone', 'label', 'other',
+                                              'tile', 'tray', 'panel', 'fan', 'sensor', 'ramp', 'arrow')),
   label      TEXT    NOT NULL DEFAULT '',
   x_mm       INTEGER NOT NULL,
   y_mm       INTEGER NOT NULL,
