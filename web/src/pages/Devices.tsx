@@ -7,20 +7,26 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
 import { useManyRooms } from "../api/queries";
-import { Empty, ErrorNote, PageHead, Pager, PowerDot, Status, StatusDot, useProblemText } from "../components/Bits";
+import { Empty, ErrorNote, PageHead, Pager, PowerMark, Status, useProblemText } from "../components/Bits";
 import { DeviceForm } from "../components/DeviceForm";
+import { DeviceTabs } from "../components/DeviceTabs";
 import { DevicesFile } from "../components/DevicesFile";
 import { Combo, Field, useDebounced } from "../components/Fields";
+import { QuickLook } from "../components/QuickLook";
 import { can } from "../components/Header";
+import { HealthDot, HealthWord } from "../components/Health";
 import { Sheet, useToast } from "../components/Layer";
 import { ConfirmReach, ReachMark } from "../components/Reach";
 import { useWatchJob } from "../components/Watch";
-import { ago, formatTime, useT } from "../i18n";
-import { bytes, lastSeen } from "../lib/format";
+import { ago, useT } from "../i18n";
+import { withUnit } from "../lib/facts";
+import { lastSeen } from "../lib/format";
+import { codes, faultLine, faultName, healths } from "../lib/health";
 import { pastEnd } from "../lib/route";
 import { useNavigateHere } from "../components/Leave";
 import { useErrorText } from "./device/parts";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
+import { ListBox } from "../components/ListBox";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 const kinds = ["server", "switch", "storage", "pdu", "patch_panel", "other"] as const;
@@ -29,7 +35,7 @@ type Kind = (typeof kinds)[number];
 const PAGE = 50;
 
 export function Devices({ me }: { me: S["Me"] }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const errorText = useErrorText();
   // Where it goes once a save or delete is answered: nowhere if the person left meanwhile.
   const nav = useNavigateHere();
@@ -54,6 +60,8 @@ export function Devices({ me }: { me: S["Me"] }) {
   const kind = get("kind") as Kind | "";
   const room = Number(get("room")) || 0;
   const power = get("power") as "" | "on" | "off" | "unknown";
+  const health = get("health") as "" | (typeof healths)[number];
+  const issue = get("issue");
   // "Show" narrows to one kind of trouble; it is one of these at a time.
   const show = (["drift", "failing", "never", "unconfirmed", "unplaced", "collect_off"] as const).find((k) => get(k) === "1") ?? "";
   const flags = {
@@ -95,6 +103,8 @@ export function Devices({ me }: { me: S["Me"] }) {
     kind: kind ? [kind] : undefined,
     room: room || undefined,
     power: power || undefined,
+    health: health || undefined,
+    issue: issue || undefined,
     drift: flags.drift || undefined,
     failing: flags.failing || undefined,
     never: flags.never || undefined,
@@ -122,7 +132,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     const shown = new Set(list.data.items.map((d) => d.id));
     setSelected((s) => ([...s].every((id) => shown.has(id)) ? s : new Set([...s].filter((id) => shown.has(id)))));
   }, [list.data, list.isPlaceholderData]);
-  const filtered = !!(q || status || kind || room || power || show);
+  const filtered = !!(q || status || kind || room || power || health || issue || show);
   // An offset past the end (an old link, the last rows deleted) goes to the last page; until it
   // has, the list is not called empty.
   const past = list.data && !list.isPlaceholderData ? pastEnd(offset, PAGE, total) : null;
@@ -169,13 +179,14 @@ export function Devices({ me }: { me: S["Me"] }) {
   // The selected devices that wait for an admin to confirm how they are reached: an admin can
   // confirm them from the bar, the others in the selection are left as they are.
   const waiting = items.filter((d) => selected.has(d.id) && d.reach_unconfirmed);
-  const sortBy = (col: string) => update({ sort: sort === col ? `-${col}` : col });
-  const Th = ({ col, children, className = "" }: { col?: string; children?: React.ReactNode; className?: string }) => {
+  // high is a reading: the first press puts the highest on top, which is what one looks for.
+  const sortBy = (col: string, high?: boolean) => update({ sort: sort === (high ? `-${col}` : col) ? (high ? col : `-${col}`) : high ? `-${col}` : col });
+  const Th = ({ col, high, children, className = "" }: { col?: string; high?: boolean; children?: React.ReactNode; className?: string }) => {
     const on = col && (sort === col || sort === `-${col}`);
     return (
       <th className={className} aria-sort={on ? (sort.startsWith("-") ? "descending" : "ascending") : undefined}>
         {col ? (
-          <button className={`inline-flex items-center gap-1 ${on ? "text-ink" : "hover:text-ink"}`} onClick={() => sortBy(col)}>
+          <button className={`inline-flex items-center gap-1 ${on ? "text-ink" : "hover:text-ink"}`} onClick={() => sortBy(col, high)}>
             {children}
             {on && (sort.startsWith("-") ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
           </button>
@@ -190,16 +201,33 @@ export function Devices({ me }: { me: S["Me"] }) {
     () => [{ value: 0, label: t("devices.any_room") }, ...(rooms.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))],
     [rooms.data, t],
   );
-  // The four "any …" filters share one width (150 px and an even share of what is left: they
-  // were 130 to 160 and looked ragged); what to show takes more, for its longer choices.
+  // The filters of one choice share one width; what to show takes more, for its longer choices.
   // The filters, each a combo: in a row on a wide window, in a sheet of labelled fields on a
   // phone. The room's only when there is more than one room to choose. A combo is made for the
   // id its label names in the sheet: made once without one, the sheet's labels named nothing.
   const filterBy: { key: string; label: string; width: string; combo: (id?: string) => ReactNode }[] = [
     {
+      key: "health",
+      label: t("health"),
+      width: "xl:flex-[1_1_118px]",
+      // How a device is doing, or one kind of fault: one choice of both, as a fault says the first.
+      combo: (id) => (
+        <Combo
+          id={id}
+          value={issue ? `issue:${issue}` : health}
+          onChange={(v) => update(v.startsWith("issue:") ? { issue: v.slice(6), health: null } : { health: v, issue: null })}
+          options={[
+            { value: "", label: t("health.any") },
+            ...healths.map((h) => ({ value: h as string, label: <HealthWord state={h} />, text: t(`health.${h}`) })),
+            ...codes.map((c) => ({ value: `issue:${c}`, label: faultName(t, c), text: faultName(t, c) })),
+          ]}
+        />
+      ),
+    },
+    {
       key: "status",
       label: t("device.status"),
-      width: "sm:flex-[1_1_150px]",
+      width: "xl:flex-[1_1_118px]",
       combo: (id) => (
         <Combo
           id={id}
@@ -212,16 +240,16 @@ export function Devices({ me }: { me: S["Me"] }) {
     {
       key: "kind",
       label: t("device.kind"),
-      width: "sm:flex-[1_1_150px]",
+      width: "xl:flex-[1_1_118px]",
       combo: (id) => <Combo id={id} value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as Kind | "", label: t("devices.any_kind") }, ...kinds.map((k) => ({ value: k as Kind | "", label: t(`kind.${k}`) }))]} />,
     },
     ...(roomOptions.length > 2
-      ? [{ key: "room", label: t("devices.filter.room"), width: "sm:flex-[1_1_150px]", combo: (id?: string) => <Combo id={id} value={room} onChange={(v) => update({ room: v })} options={roomOptions} /> }]
+      ? [{ key: "room", label: t("devices.filter.room"), width: "xl:flex-[1_1_118px]", combo: (id?: string) => <Combo id={id} value={room} onChange={(v) => update({ room: v })} options={roomOptions} /> }]
       : []),
     {
       key: "power",
       label: t("devices.col.power"),
-      width: "sm:flex-[1_1_150px]",
+      width: "xl:flex-[1_1_118px]",
       combo: (id) => (
         <Combo
           id={id}
@@ -239,7 +267,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     {
       key: "show",
       label: t("devices.filter.show"),
-      width: "sm:flex-[1_1_196px]",
+      width: "xl:flex-[1_1_140px]",
       combo: (id) => (
         <Combo
           id={id}
@@ -254,7 +282,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     },
   ];
   // How many of them are set, on the phone's button.
-  const chosen = [status, kind, room, power, show].filter(Boolean).length;
+  const chosen = [status, kind, room, power, health || issue, show].filter(Boolean).length;
   const clearFilters = () => {
     setText("");
     setParams(new URLSearchParams(sort !== "name" ? { sort } : {}), { replace: true });
@@ -285,11 +313,13 @@ export function Devices({ me }: { me: S["Me"] }) {
         }
       />
 
+      <DeviceTabs />
       {/* On a phone the search and one button that opens the filters in a sheet: as a grid of
           combos the filters were 170 px of the first screen, over the list. Wider, the search
-          and the filters grow to fill the row, so it ends where the list under it ends. */}
+          has a row and the filters the next, in columns of one width, and a wide window has
+          all in one row: left to break where they would, one filter had a row to itself. */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 sm:flex-[2_1_300px]">
+        <div className="relative min-w-0 flex-1 xl:flex-[2_1_220px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           {/* The placeholder names what is searched; the icon says it is a search. With the
               verb it did not fit beside the filters button on a phone. */}
@@ -301,16 +331,18 @@ export function Devices({ me }: { me: S["Me"] }) {
           {t("devices.filters")}
           {chosen > 0 && <span className="text-ink-2">{chosen}</span>}
         </button>
-        {filterBy.map((f) => (
-          <div key={f.key} className={`hidden min-w-0 sm:block ${f.width}`}>
-            {f.combo()}
-          </div>
-        ))}
         {filtered && (
-          <button className="btn btn-quiet hidden sm:inline-flex" onClick={clearFilters}>
+          <button className="btn btn-quiet hidden sm:inline-flex xl:order-last" onClick={clearFilters}>
             <X size={14} /> {t("devices.clear_filters")}
           </button>
         )}
+        <div className="hidden basis-full gap-2 sm:grid sm:grid-cols-3 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none xl:contents">
+          {filterBy.map((f) => (
+            <div key={f.key} className={`min-w-0 ${f.width}`}>
+              {f.combo()}
+            </div>
+          ))}
+        </div>
       </div>
       {filtering && (
         <Sheet
@@ -346,7 +378,7 @@ export function Devices({ me }: { me: S["Me"] }) {
         // The list scrolls in itself, and the page ends 8 px under it: with the room every page
         // leaves at its foot, the window had a second scrollbar for 56 px of nothing.
         <div className="panel overflow-hidden lg:-mb-14">
-          <div className="max-h-[calc(100dvh-236px)] overflow-auto">
+          <ListBox>
             <table className="table">
               <thead>
                 <tr>
@@ -363,6 +395,9 @@ export function Devices({ me }: { me: S["Me"] }) {
                     />
                   </th>
                   <Th col="name">{t("devices.col.name")}</Th>
+                  <Th col="status" className="hidden md:table-cell">
+                    {t("device.status")}
+                  </Th>
                   <Th col="kind" className="hidden md:table-cell">
                     {t("devices.col.kind")}
                   </Th>
@@ -370,7 +405,26 @@ export function Devices({ me }: { me: S["Me"] }) {
                   <Th col="host_ip" className="hidden lg:table-cell">
                     {t("devices.col.ip")}
                   </Th>
-                  <Th className="hidden xl:table-cell">{t("devices.col.model")}</Th>
+                  <Th className="hidden min-[1400px]:table-cell">{t("devices.col.model")}</Th>
+                  {/* How busy, full and hot it is, each a column to sort by: the busiest first. */}
+                  <Th col="cpu" high className="num hidden xl:table-cell">
+                    {t("devices.col.cpu")}
+                  </Th>
+                  <Th col="memory" high className="num hidden xl:table-cell">
+                    {t("devices.col.memory")}
+                  </Th>
+                  <Th col="disk" high className="num hidden xl:table-cell">
+                    {t("devices.col.disk")}
+                  </Th>
+                  <Th col="gpu" high className="num hidden 2xl:table-cell">
+                    {t("devices.col.gpu")}
+                  </Th>
+                  <Th col="power" high className="num hidden xl:table-cell">
+                    {t("devices.col.watts")}
+                  </Th>
+                  <Th col="inlet" high className="num hidden 2xl:table-cell">
+                    {t("devices.col.inlet")}
+                  </Th>
                   {/* 72 px: in 60 the word ran past the padding, and stood 18 px right of the dots under it. */}
                   <Th className="w-[72px] text-center">{t("devices.col.power")}</Th>
                   <Th className="hidden sm:table-cell">{t("devices.col.seen")}</Th>
@@ -383,7 +437,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 {!list.data && (
                   <SkeletonRows
                     rows={12}
-                    cols={["!pr-0", "", "hidden md:table-cell", "", "hidden lg:table-cell", "hidden xl:table-cell", "", "hidden sm:table-cell", "num"]}
+                    cols={["!pr-0", "", "hidden md:table-cell", "hidden md:table-cell", "", "hidden lg:table-cell", "hidden min-[1400px]:table-cell", ...Array<string>(3).fill("num hidden xl:table-cell"), "num hidden 2xl:table-cell", "num hidden xl:table-cell", "num hidden 2xl:table-cell", "", "hidden sm:table-cell", "num"]}
                   />
                 )}
                 {items.map((d) => {
@@ -395,7 +449,8 @@ export function Devices({ me }: { me: S["Me"] }) {
                       </td>
                       <td>
                         <span className="flex items-center gap-2.5">
-                          <StatusDot status={d.status} />
+                          {/* How it is doing: what is wrong in words on the light. */}
+                          <HealthDot state={d.health} title={[t(`health.${d.health}`), ...d.issues.map((i) => faultLine(t, locale, i))].join("\n")} />
                           <Link to={`/devices/${d.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
                             {d.name}
                           </Link>
@@ -404,6 +459,9 @@ export function Devices({ me }: { me: S["Me"] }) {
                           {d.reach_unconfirmed && <ReachMark iconOnly className="sm:hidden" />}
                         </span>
                       </td>
+                      {/* In words alone: with a light of its own beside the two others each row was
+                          a line of green dots. */}
+                      <td className={`hidden md:table-cell ${d.status === "failed" ? "text-bad" : "text-ink-2"}`}>{t(`status.${d.status}`)}</td>
                       <td className="hidden text-ink-2 md:table-cell">{t(`kind.${d.kind}`)}</td>
                       <td>
                         {d.rack_name ? (
@@ -420,12 +478,18 @@ export function Devices({ me }: { me: S["Me"] }) {
                         )}
                       </td>
                       <td className="mono hidden lg:table-cell">{d.host_ip}</td>
-                      <td className="hidden max-w-[260px] truncate text-ink-2 xl:table-cell">{d.observed.model || d.recorded_model}</td>
+                      <td className="hidden max-w-[200px] truncate text-ink-2 min-[1400px]:table-cell">{d.observed.model || d.recorded_model}</td>
+                      <Share v={d.observed.cpu_busy} className="hidden xl:table-cell" />
+                      <Share v={d.observed.memory_used} at={faultOf(d, "memory")} className="hidden xl:table-cell" />
+                      <Share v={d.observed.disk_used} at={faultOf(d, "filesystem")} title={d.observed.disk_mount} className="hidden xl:table-cell" />
+                      <Share v={d.observed.gpu_busy} className="hidden 2xl:table-cell" />
+                      <Read v={d.observed.power_stale ? null : d.observed.power_watts} unit="watts" className="hidden xl:table-cell" />
+                      <Read v={d.observed.power_stale ? null : d.observed.inlet_c} unit="celsius" at={faultOf(d, "inlet")} className="hidden 2xl:table-cell" />
                       <td className="text-center">
                         {/* Not known: a grey dash, where a blank cell read as a dot that failed
                             to draw. */}
-                        {d.observed.power_state === "on" || d.observed.power_state === "off" ? (
-                          <PowerDot state={d.observed.power_state} />
+                        {(d.observed.power_state === "on" || d.observed.power_state === "off") && !d.observed.power_stale ? (
+                          <PowerMark state={d.observed.power_state} />
                         ) : (
                           <span className="text-ink-3" title={t("power.unknown")}>
                             -
@@ -478,7 +542,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 }
               />
             )}
-          </div>
+          </ListBox>
           {total > PAGE && (
             <div className="flex justify-end border-t border-line px-3 py-2">
               <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o }, true)} />
@@ -537,97 +601,26 @@ export function Devices({ me }: { me: S["Me"] }) {
   );
 }
 
+// faultOf is how bad a reading of a device is: the level of the fault it has opened.
+const faultOf = (d: S["Device"], code: string) => d.issues.find((i) => i.code === code)?.level;
+const loud = (at?: string) => (at === "critical" ? "text-bad font-medium" : at === "warning" ? "text-warn font-medium" : "");
+
+// Share is a part of a whole as a number; Read a reading with its unit. Amber or red once the
+// reading has opened a fault, a dash where nothing was read.
+function Share({ v, at, title, className }: { v: number | null | undefined; at?: string; title?: string; className: string }) {
+  return (
+    <td className={`num tabular-nums ${className}`} title={title}>
+      {v == null ? <span className="text-ink-3">-</span> : <span className={loud(at)}>{Math.round(v)}%</span>}
+    </td>
+  );
+}
+
+function Read({ v, unit, at, className }: { v: number | null | undefined; unit: string; at?: string; className: string }) {
+  const { locale } = useT();
+  return <td className={`num tabular-nums ${className}`}>{v == null ? <span className="text-ink-3">-</span> : <span className={loud(at)}>{withUnit(locale, unit === "watts" ? Math.round(v) : v, unit)}</span>}</td>;
+}
+
 function TimeAgo({ iso }: { iso: string }) {
   const ctx = useT();
   return <>{ago(ctx, iso)}</>;
-}
-
-// QuickLook is a device at a glance, without leaving the list.
-function QuickLook({ device, me, onClose, onOpen }: { device: S["Device"]; me: S["Me"]; onClose: () => void; onOpen: () => void }) {
-  const ctx = useT();
-  const { t } = ctx;
-  const [editing, setEditing] = useState(false);
-  // The list's row may be older than the device; the sheet shows the newest.
-  const fresh = useQuery({ queryKey: ["device", device.id], queryFn: () => call(api.GET("/devices/{id}", { params: { path: { id: device.id } } })) });
-  const d = fresh.data ?? device;
-  const o = d.observed;
-  const rows: [string, React.ReactNode][] = [
-    [t("device.status"), <Status status={d.status} />],
-    [
-      t("device.location"),
-      d.rack_name ? (
-        // As the list under it writes a place.
-        <span className="flex items-baseline gap-1.5">
-          <span className="min-w-0 truncate">{d.room_name}</span>
-          <span className="mono whitespace-nowrap">
-            {d.rack_name}
-            {d.position_u ? <span className="text-ink-3"> U{d.position_u}</span> : null}
-          </span>
-        </span>
-      ) : (
-        t("device.no_rack")
-      ),
-    ],
-    [t("device.host_ip"), d.host_ip && <span className="mono">{d.host_ip}</span>],
-    [t("device.bmc_address"), d.bmc_address && <span className="mono">{d.bmc_address}</span>],
-    [t("device.model"), [o.manufacturer || d.recorded_manufacturer, o.model || d.recorded_model].filter(Boolean).join(" ")],
-    [t("device.serial"), (o.serial || d.recorded_serial) && <span className="mono">{o.serial || d.recorded_serial}</span>],
-    [t("device.os"), o.os],
-    [t("device.cpu"), o.cpu],
-    [t("device.memory"), o.memory_bytes ? bytes(o.memory_bytes) : ""],
-    [t("device.inlet"), o.inlet_c != null ? `${o.inlet_c} °C` : ""],
-    [t("device.watts"), o.power_watts != null ? `${o.power_watts} W` : ""],
-    [t("device.last_ssh"), o.last_ssh_at ? <CollectedAt at={o.last_ssh_at} outcome={o.last_ssh} error={o.last_ssh_error} /> : ""],
-    [t("device.last_bmc"), o.last_bmc_at ? <CollectedAt at={o.last_bmc_at} outcome={o.last_bmc} error={o.last_bmc_error} /> : ""],
-  ];
-  if (editing) return <DeviceForm device={d} onClose={() => setEditing(false)} />;
-  return (
-    <Sheet
-      title={d.name}
-      subtitle={[t(`kind.${d.kind}`), d.role_name].filter(Boolean).join(", ")}
-      onClose={onClose}
-      width={440}
-      footer={
-        <>
-          {can(me, "operator") && (
-            <button className="btn" onClick={() => setEditing(true)}>
-              {t("action.edit")}
-            </button>
-          )}
-          <button className="btn btn-primary" onClick={onOpen}>
-            {t("devices.open")}
-          </button>
-        </>
-      }
-    >
-      <dl className="grid grid-cols-[minmax(120px,auto)_1fr] gap-x-4 gap-y-2.5">
-        {rows
-          .filter(([, v]) => v)
-          .map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="text-ink-3">{k}</dt>
-              <dd className="min-w-0 break-words">{v}</dd>
-            </div>
-          ))}
-      </dl>
-      {d.drift_count > 0 && (
-        <Link to={`/devices/${d.id}/hardware`} className="mt-5 flex items-center gap-2 rounded-[var(--r-md)] border border-line px-3 py-2 hover:bg-[var(--hover)]">
-          <span className="tag tag-warn">{d.drift_count}</span>
-          {t("nav.drift")}
-        </Link>
-      )}
-    </Sheet>
-  );
-}
-
-// CollectedAt is when a way of collecting last ran, and why it failed in words when it did.
-function CollectedAt({ at, outcome, error }: { at: string; outcome: string; error: string }) {
-  const ctx = useT();
-  const errorText = useErrorText();
-  return (
-    <span className={outcome === "failed" ? (error === "reach_unconfirmed" ? "text-warn" : "text-bad") : ""}>
-      {formatTime(ctx, at)}
-      {outcome === "failed" && error ? `, ${errorText(error)}` : ""}
-    </span>
-  );
 }

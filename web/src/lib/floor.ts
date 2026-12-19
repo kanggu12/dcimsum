@@ -43,6 +43,19 @@ export function within(a: Box, b: Box): boolean {
   return a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.d <= b.y + b.d;
 }
 
+// sticksOut is whether some of a box lies outside another by more than the rounding of a turn: a
+// thing 605 mm wide turned about its middle lies half a millimetre past the wall it stands at.
+export function sticksOut(a: Box, b: Box): boolean {
+  return !within({ x: a.x + 1, y: a.y + 1, w: a.w - 2, d: a.d - 2 }, b);
+}
+
+// leftOut is the names of what stood in a room and would stand past its walls once the room has
+// another size, in the order given. What stands outside already is not this change's doing.
+export function leftOut(things: { name: string; box: Box }[], was: Size, now: Size): string[] {
+  const floor = (s: Size): Box => ({ x: 0, y: 0, w: s.w, d: s.d });
+  return things.filter((i) => sticksOut(i.box, floor(now)) && !sticksOut(i.box, floor(was))).map((i) => i.name);
+}
+
 // bounds is the smallest box around all the boxes; null when there are none.
 export function bounds(boxes: Box[]): Box | null {
   if (boxes.length === 0) return null;
@@ -190,6 +203,14 @@ export function gridLines(length: number, step: number): number[] {
   return out;
 }
 
+// wheelZoom is how much a step of the wheel zooms: with Shift three times as fast, to cross a hall,
+// and with Alt a quarter, to settle on a rack. A pinch on a trackpad arrives as a wheel with ctrl;
+// its steps are small, so they count more. With Shift some systems turn the wheel sideways.
+export function wheelZoom(e: { deltaX: number; deltaY: number; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }): number {
+  const by = e.deltaY || (e.shiftKey ? e.deltaX : 0);
+  return Math.exp(-by * (e.ctrlKey ? 0.01 : 0.0015) * (e.shiftKey ? 3 : e.altKey ? 0.25 : 1));
+}
+
 // tileName is a column of floor tiles named as a raised floor marks it: A to Z, then AA, AB and
 // on, from 0 for the first column.
 export function tileName(i: number): string {
@@ -201,4 +222,22 @@ export function tileName(i: number): string {
     n = Math.floor((n - 1) / 26);
   }
   return out;
+}
+
+// clearAlong is how far from the middle of a run the words on it go, long and high as they are: in
+// the middle, or else at the end of it that is clear of the racks, or just past an end, still on
+// the floor. A cable tray hangs over a row, and its name in the middle lay on the names of the
+// racks under it. Null where there is no such place: the racks' names count for more.
+export function clearAlong(run: Box, long: number, high: number, racks: Box[], floor: Box): number | null {
+  const across = run.w >= run.d;
+  const half = (across ? run.w : run.d) / 2;
+  const end = half - long / 2 - 8;
+  const past = half + long / 2 + 8;
+  const clear = (off: number) => {
+    const [w, d] = across ? [long, high] : [high, long];
+    const words = { x: run.x + run.w / 2 + (across ? off : 0) - w / 2, y: run.y + run.d / 2 + (across ? 0 : off) - d / 2, w, d };
+    const inside = words.x >= floor.x && words.y >= floor.y && words.x + w <= floor.x + floor.w && words.y + d <= floor.y + floor.d;
+    return inside && !racks.some((r) => overlaps(words, r));
+  };
+  return [0, ...(end > 0 ? [end, -end] : []), past, -past].find(clear) ?? null;
 }

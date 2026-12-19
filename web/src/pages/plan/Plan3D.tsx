@@ -12,12 +12,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
-import { footprint, type Pos } from "../../lib/floor";
+import { footprint, wheelZoom, type Pos } from "../../lib/floor";
 import { backToFront, inside, lens, type Block, type Point3 } from "../../lib/scene";
 import { textWidth } from "../../lib/text";
 import type { Item } from "../../lib/draft";
-import { nameOf, rowsOf } from "./Drawing";
-import { FULL, GAUGE, type Look } from "./paint";
+import { nameOf, rowsOf, wordPx } from "./Drawing";
+import { GAUGE, levels, type Look } from "./paint";
 
 // Cam is where the plan is seen from: turned about the vertical by yaw, tipped from looking
 // straight down by pitch (degrees), zoomed, and moved by pan (pixels).
@@ -27,13 +27,16 @@ export const camHome: Cam = { yaw: -28, pitch: 56, zoom: 1, panX: 0, panY: 0 };
 // How tall the things of a room stand, in millimetres: a rack by its units (44.45 mm each, with
 // its plinth and top), the rest by what they usually are.
 const rackHeight = (u: number) => Math.round((u || 42) * 44.45 + 140);
-const objectHeight: Record<string, number> = { wall: 2600, column: 2800, cooling: 2000, ups: 1900, other: 1200 };
+const objectHeight: Record<string, number> = { wall: 2600, column: 2800, cooling: 2000, ups: 1900, other: 1200, panel: 2000, fan: 1500, sensor: 300, ramp: 200 };
+// A cable tray hangs over the racks: from how high to how high.
+const TRAY = [2500, 2600] as const;
 
 // Walls and columns are the building, see-through so that they hide no rack behind them, and
 // clicks go through them too.
 const seeThrough = (i: Item) => i.obj?.kind === "wall" || i.obj?.kind === "column";
-// What lies flat on the floor and does not stand: an aisle, a door's opening, a word.
-const flat = (i: Item) => i.obj?.kind === "zone" || i.obj?.kind === "door" || i.obj?.kind === "label";
+// What lies flat on the floor and does not stand: an aisle, a door's opening, a word, a
+// perforated tile, an arrow.
+const flat = (i: Item) => !!i.obj && ["zone", "door", "label", "tile", "arrow"].includes(i.obj.kind);
 
 // every is the smallest of 1, 2, 5, 10... tiles that keeps the floor's lines min pixels apart.
 function every(tilePx: number, min: number): number {
@@ -126,6 +129,9 @@ export function Plan3D({
   cam,
   setCam,
   onPick,
+  onHover,
+  onOpen,
+  onMenu,
 }: {
   room: S["Room"];
   items: Item[];
@@ -144,6 +150,12 @@ export function Plan3D({
   cam: Cam;
   setCam: (f: (c: Cam) => Cam) => void;
   onPick: (key: string | null) => void;
+  // onHover says what the pointer is on now.
+  onHover: (key: string | null) => void;
+  // onOpen is a second press on the same thing.
+  onOpen: (key: string) => void;
+  // onMenu is a press of the right button that moved nothing, at a point of the window.
+  onMenu: (x: number, y: number, key: string | null) => void;
 }) {
   const { t } = useT();
   const frame = useRef<HTMLDivElement>(null);
@@ -151,6 +163,9 @@ export function Plan3D({
   const palette = usePalette();
   // A press: where it was, whether it has moved (a drag) and what it was on (a click picks that).
   const drag = useRef<{ x: number; y: number; moved: boolean; pan: boolean; id: number; key: string | null } | null>(null);
+  // The thing of the press before, as the first of two opens the panel and the room glides aside:
+  // the second one is of the same thing, whatever lies under the pointer by then.
+  const twice = useRef<{ key: string | null; t: number; x: number; y: number }>({ key: null, t: 0, x: 0, y: 0 });
   // Fingers on the view: two of them pinch to zoom.
   const touches = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<number | null>(null);
@@ -158,7 +173,7 @@ export function Plan3D({
   const solids = useMemo<Solid[]>(() => {
     const out: Solid[] = [];
     for (const i of items) {
-      if (flat(i)) continue;
+      if (flat(i) || i.obj?.kind === "tray") continue;
       const p = posOf(i);
       const f = footprint(p, i.size);
       const h = i.rack ? rackHeight(i.rack.height_u) : (objectHeight[i.obj!.kind] ?? 1200);
@@ -289,6 +304,19 @@ export function Plan3D({
       const kind = i.obj!.kind;
       const p = to.poly(onFloor(f.x, f.y, f.x + f.w, f.y + f.d));
       if (!p) continue;
+      if (kind === "arrow") {
+        // As on the drawing: a shaft and a head, along the way it points.
+        const along = i.size.w;
+        const half = i.size.d / 2;
+        const head = Math.min(along / 2, half * 1.6);
+        const turn = (posOf(i).rotation * Math.PI) / 180;
+        const [cos, sin] = [Math.round(Math.cos(turn)), Math.round(Math.sin(turn))];
+        const at = (u: number, v: number): Point3 => [f.x + f.w / 2 + u * cos - v * sin, f.y + f.d / 2 + u * sin + v * cos, 0];
+        const [l, n] = [along / 2, half * 0.35];
+        fill(to.poly([at(-l, -n), at(l - head, -n), at(l - head, -half), at(l, 0), at(l - head, half), at(l - head, n), at(-l, n)]), col("var(--ink-3)"));
+        continue;
+      }
+      if (kind === "tile") fill(p, col("var(--block)"));
       if (kind === "zone") fill(p, col("color-mix(in oklab, var(--ink-3) 7%, transparent)"));
       if (kind !== "label") stroke(p, col("var(--ink-3)"), 1, kind === "zone" ? [4, 3] : undefined);
       if (kind === "zone") continue;
@@ -304,7 +332,7 @@ export function Plan3D({
       const s = (yaw > 90 && yaw < 270 ? -1 : 1) / (100 * k);
       c.save();
       c.transform((ax[2]! - ax[0]!) * s, (ax[3]! - ax[1]!) * s, (ay[2]! - ay[0]!) * s, (ay[3]! - ay[1]!) * s, ax[0]!, ax[1]!);
-      c.font = `${kind === "label" ? "600 13px" : "400 11px"} ${getComputedStyle(frame.current!).fontFamily}`;
+      c.font = `${kind === "label" ? `600 ${wordPx[i.obj!.text_size ?? "normal"]}px` : "400 11px"} ${getComputedStyle(frame.current!).fontFamily}`;
       c.textAlign = "center";
       c.textBaseline = "middle";
       c.fillStyle = col("var(--ink-2)");
@@ -340,12 +368,13 @@ export function Plan3D({
             continue;
           }
           // The front: a seam every two units, as the plates of a filled rack, under the light as
-          // a band across its head. Painted by units used, the used share of it from the floor
-          // up, ice blue and golden yellow past 90 %, as on the drawing.
+          // a band across its head. Painted by a measure, its level from the floor up, ice blue
+          // and golden yellow past 90 %, as on the drawing.
           fill(p, col("var(--face)", true));
           if (look?.gauge) {
-            fill(to.poly(wall(s, f, 0, Math.min(look.gauge, FULL))), col(GAUGE, true));
-            if (look.gauge > FULL) fill(to.poly(wall(s, f, FULL, Math.min(1, look.gauge))), col("var(--warn-dot)", true));
+            const { base, over } = levels(look);
+            fill(to.poly(wall(s, f, 0, base)), col(GAUGE, true));
+            if (over > 0) fill(to.poly(wall(s, f, base, Math.min(1, base + over))), col("var(--warn-dot)", true));
           }
           // Seams closer than three pixels are only a grey, and the most of the work.
           const seam = 44.45 * 2;
@@ -386,6 +415,32 @@ export function Plan3D({
       }
       if (picked) stroke(roof, col("var(--page-accent)"), 2);
       if (!seeThrough(i)) found.push({ key: i.key, polys: all });
+    }
+
+    // The cable trays last: they hang over all of it, and what is under them shows through.
+    if (rise.current >= 1) {
+      for (const i of items) {
+        if (i.obj?.kind !== "tray") continue;
+        const f = footprint(posOf(i), i.size);
+        const b: Block = { x0: f.x, y0: f.y, x1: f.x + f.w, y1: f.y + f.d, h: TRAY[1] };
+        const thin = "color-mix(in oklab, var(--ink) 45%, transparent)";
+        for (const side of ["x0", "y0", "x1", "y1"] as const) {
+          const p = to.poly(wall(b, side, TRAY[0] / TRAY[1], 1));
+          fill(p, col("color-mix(in oklab, var(--ink) 16%, transparent)"));
+          stroke(p, col(thin));
+        }
+        // The rungs, a hand apart and never closer than 5 pixels.
+        const long = f.w >= f.d;
+        const gap = Math.max(300, 5 / k);
+        c.strokeStyle = col(thin);
+        c.lineWidth = 1;
+        c.beginPath();
+        for (let v = gap; v < (long ? f.w : f.d); v += gap) {
+          const l = long ? to.line([f.x + v, f.y, TRAY[0]], [f.x + v, f.y + f.d, TRAY[0]]) : to.line([f.x, f.y + v, TRAY[0]], [f.x + f.w, f.y + v, TRAY[0]]);
+          if (l) trace(l, false);
+        }
+        c.stroke();
+      }
     }
     shapes.current = found;
   };
@@ -445,8 +500,7 @@ export function Plan3D({
     if (!el) return;
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
-      // A pinch on a trackpad arrives as a wheel with ctrl; its steps are small, so they count more.
-      setCam((c) => ({ ...c, zoom: Math.min(maxZoom, Math.max(0.3, c.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)))) }));
+      setCam((c) => ({ ...c, zoom: Math.min(maxZoom, Math.max(0.3, c.zoom * wheelZoom(e))) }));
     };
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
@@ -578,10 +632,10 @@ export function Plan3D({
   const point = (key: string | null) => {
     if (hover.current === key) return;
     hover.current = key;
-    const el = frame.current!;
     const i = key ? items.find((i) => i.key === key) : undefined;
-    el.style.cursor = key ? "pointer" : "grab";
-    el.title = i ? nameOf(i, t) : "";
+    frame.current!.style.cursor = key ? "pointer" : "grab";
+    frame.current!.dataset.over = i ? nameOf(i, t) : "";
+    onHover(key);
     latest.current();
   };
 
@@ -590,7 +644,13 @@ export function Plan3D({
     drag.current = null;
     if (!g || g.id !== e.pointerId) return;
     // A click: the rack it was on, or nothing.
-    if (!g.moved) onPick(g.key);
+    if (g.moved) return;
+    if (e.button === 2) return onMenu(e.clientX, e.clientY, g.key);
+    const was = twice.current;
+    const again = was.key && e.timeStamp - was.t < 500 && Math.hypot(e.clientX - was.x, e.clientY - was.y) < 6;
+    twice.current = { key: again ? null : g.key, t: e.timeStamp, x: e.clientX, y: e.clientY };
+    if (again) return onOpen(was.key!);
+    onPick(g.key);
   };
 
   return (

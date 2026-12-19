@@ -1,57 +1,133 @@
 // A rack's page: its front and rear side by side (one above the other on a narrow screen), the
-// devices in it listed beside them, and in the head what it holds: units, devices and power.
-// An operator adds a device by pressing a free unit, moves one by dragging it to another unit,
-// and edits or deletes the rack from its sheet.
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Map as MapIcon, Plus } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router";
-import { ApiError, api, call, ifMatch, type S } from "../api/client";
-import { ErrorNote, Level, PageHead, PowerDot, StatusDot, lost } from "../components/Bits";
-import { DeviceForm, inputOf } from "../components/DeviceForm";
-import { Elevation } from "../components/Elevation";
+// devices in it listed beside them, where its network goes under them, and in the head what it
+// holds: units, power, the warmest inlet and what needs a look. A press on a device shows it
+// beside the rack, without leaving. An operator adds devices by pressing or sweeping free units,
+// moves them by dragging or with the arrow keys, and picks several to do one thing with them all.
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowRightLeft, ChevronRight, Copy, FileImage, Image as ImageIcon, Map as MapIcon, Pencil, Plus, Printer, QrCode, RefreshCw, Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
+import { ApiError, api, call, type S } from "../api/client";
+import { ErrorNote, Level, PageHead, PowerMark, StatusDot, lost, useProblemText } from "../components/Bits";
+import { DeviceForm } from "../components/DeviceForm";
+import { Elevation, Light, type Spot } from "../components/Elevation";
+import { Segmented } from "../components/Fields";
 import { can } from "../components/Header";
 import { useToast } from "../components/Layer";
-import { useT } from "../i18n";
-import { idOf, notThere } from "../lib/route";
-import { fitRack, type Face } from "../lib/rackfit";
-import { RackForm } from "./plan/forms";
 import { useNavigateHere } from "../components/Leave";
+import { MoreMenu } from "../components/MoreMenu";
+import { TrendPanel } from "../components/PlaceTrend";
+import { QuickLook } from "../components/QuickLook";
 import { SkText, SkeletonElevation, SkeletonRack, SkeletonRackList, useArrive } from "../components/Skeleton";
+import { useWatchJob } from "../components/Watch";
+import { useT } from "../i18n";
+import { fitRack, inWay } from "../lib/rackfit";
+import { finds, heat, said, sumUp, views, type View } from "../lib/rackview";
+import { idOf, notThere } from "../lib/route";
+import { RackForm } from "./plan/forms";
+import { roleColour } from "./plan/paint";
+import { CopyRack } from "./rack/CopyRack";
+import { AddModes, ManySheet, MountSheet, SendSheet, useRackDevices, type AddMode } from "./rack/Place";
+import { SelectBar } from "./rack/SelectBar";
+import { PrintRack, QrDialog, useRackImage } from "./rack/Share";
+import { Uplinks } from "./rack/Uplinks";
+import { useMover } from "./rack/move";
 
 // One unit drawn 22 pixels high: a 1U device holds a line of text and its lights.
 const UH = 22;
 
+const none: S["Device"][] = [];
+
 export default function Rack({ me }: { me: S["Me"] }) {
+  // Another rack (a copy opened from its note) is another page: what was picked or typed in this
+  // one is not carried over to it.
+  const { id } = useParams();
+  return <RackView key={id} me={me} />;
+}
+
+function RackView({ me }: { me: S["Me"] }) {
   const { t } = useT();
   const toast = useToast();
+  const problem = useProblemText();
   const qc = useQueryClient();
+  const watch = useWatchJob();
   // Where it goes once a save or delete is answered: nowhere if the person left meanwhile.
   const nav = useNavigateHere();
   // An address whose id is not one (/racks/abc, /racks/0) is a rack that is not there.
   const id = idOf(useParams().id);
   const operator = can(me, "operator");
   const rackQ = useQuery({ queryKey: ["rack", id], queryFn: () => call(api.GET("/racks/{id}", { params: { path: { id } } })), enabled: id > 0 });
-  const devsQ = useQuery({
-    queryKey: ["devices", { rack: id, limit: 5000 }],
-    queryFn: () => call(api.GET("/devices", { params: { query: { rack: id, limit: 5000, sort: "name" } } })),
-    enabled: id > 0,
-  });
+  const devsQ = useRackDevices(id);
   const rack = rackQ.data;
   const roomQ = useQuery({
     queryKey: ["room", rack?.room_id],
     queryFn: () => call(api.GET("/rooms/{id}", { params: { path: { id: rack!.room_id } } })),
     enabled: !!rack,
   });
-  const [adding, setAdding] = useState<{ u: number; face: Face } | null>(null);
+  const rolesQ = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
+  // What the plates say is in the address, so that a rack can be sent as it is looked at.
+  const [params, setParams] = useSearchParams();
+  const view = views.find((v) => v === params.get("view")) ?? "model";
+  const setView = (v: View) => {
+    const next = new URLSearchParams(params);
+    if (v === "model") next.delete("view");
+    else next.set("view", v);
+    setParams(next, { replace: true });
+  };
+  const [text, setText] = useState("");
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [hot, setHot] = useState<number | null>(null);
+  const [peek, setPeek] = useState<S["Device"] | null>(null);
+  const [adding, setAdding] = useState<{ spot: Spot | null; mode: AddMode } | null>(null);
+  const [sending, setSending] = useState<S["Device"][] | null>(null);
   const [editing, setEditing] = useState(false);
-  const [pending, setPending] = useState<{ id: number; position: number } | null>(null);
-  const [moveError, setMoveError] = useState<unknown>(null);
-  const narrow = useNarrow();
+  const [open, setOpen] = useState<"copy" | "qr" | "print" | null>(null);
+  // Below the width where front and rear stand side by side each face folds its long runs of
+  // free units.
+  const narrow = useMatch("(max-width: 1023.98px)");
+  const phone = useMatch("(max-width: 639.98px)");
+  const image = useRackImage(rack);
 
-  const devices = useMemo(() => devsQ.data?.items ?? [], [devsQ.data]);
-  const fit = useMemo(() => fitRack(rack?.height_u ?? 42, devices), [rack?.height_u, devices]);
+  const devices = devsQ.data?.items ?? none;
+  const height = rack?.height_u ?? 42;
+  const fit = useMemo(() => fitRack(height, devices), [height, devices]);
   const byId = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices]);
+  const sum = useMemo(() => sumUp(devices), [devices]);
+  const mover = useMover(id, height, devices, picked);
+  // A device that left the rack leaves the selection with it.
+  useEffect(() => setPicked((s) => ([...s].every((x) => byId.has(x)) ? s : new Set([...s].filter((x) => byId.has(x))))), [byId]);
+  const toggle = (d: S["Device"]) =>
+    setPicked((s) => {
+      const n = new Set(s);
+      if (!n.delete(d.id)) n.add(d.id);
+      return n;
+    });
+  const q = text.trim();
+  const hits = useMemo(() => (q ? new Set(devices.filter((d) => finds(d, q)).map((d) => d.id)) : null), [devices, q]);
+  const roles = rolesQ.data?.items;
+  const say = useCallback((d: S["Device"]) => said(view, d, sum, t), [view, sum, t]);
+  const strip = useCallback((d: S["Device"]) => (d.role_id && roles ? roleColour(roles, d.role_id) : undefined), [roles]);
+  const blank = devices.length > 0 && devices.every((d) => !said(view, d, sum, t).text);
+  const dim = useMemo(() => (hits ? (d: S["Device"]) => !hits.has(d.id) : undefined), [hits]);
+
+  const collect = useMutation({
+    mutationFn: (ids: number[]) => call(api.POST("/collect", { body: { device_ids: ids } })),
+    onSuccess: (r, ids) => {
+      toast(t("devices.collect.started", { n: ids.length }));
+      qc.invalidateQueries({ queryKey: ["jobs"] });
+      // Its end is told wherever the person is by then, with the way to the job.
+      watch({ job: r.job_id, to: `/jobs/${r.job_id}`, n: ids.length });
+    },
+    onError: (e) => (e instanceof ApiError && e.status === 503 ? toast(t("devices.collect.off"), "info") : toast(problem(e), "bad")),
+  });
+  // The whole rack: what the schedule collects from. A planned device is not there yet, and one
+  // that collection was turned off for is left alone.
+  const collectRack = () => {
+    const ids = devices.filter((d) => d.collect_enabled && d.status !== "planned").map((d) => d.id);
+    if (ids.length) collect.mutate(ids);
+    else toast(t("rack.collect.none"), "info");
+  };
+
   // The devices are on their way: the faces and the list wait for them, as blocks, since drawn
   // without them a rack is all free units (on a phone one folded row) until they come.
   const devicesWaiting = !devsQ.data && !devsQ.error;
@@ -61,18 +137,33 @@ export default function Rack({ me }: { me: S["Me"] }) {
   // The device form a person is typing in stays when the rack goes away meanwhile: the error
   // takes the page's place, the form keeps its place by its key, and the rack field says the
   // rack is not there when it is saved.
-  const addForm = adding && (
+  const spot = adding?.spot;
+  const onMode = (mode: AddMode) => setAdding((a) => a && { ...a, mode });
+  const addForm = adding?.mode === "new" && (
     <DeviceForm
       key="add"
-      initial={{ rack_id: id, position_u: adding.u, face: adding.face, height_u: 1 }}
-      onClose={() => setAdding(null)}
+      initial={
+        spot
+          ? // As deep as the rack where the other face is free there too, else as deep as its half.
+            { rack_id: id, ...spot, full_depth: inWay(devices, { id: 0, ...spot, full_depth: true }).length === 0 }
+          : { rack_id: id }
+      }
+      head={(leave) => <AddModes mode="new" onMode={(m) => leave(() => onMode(m))} />}
+      onClose={() => setAdding((a) => (a?.mode === "new" ? null : a))}
       onSaved={() => qc.invalidateQueries({ queryKey: ["rack", id] })}
     />
   );
   if (!(id > 0) || lost(rackQ)) {
     return (
       <>
-        <PageHead title={t("rack.title")} actions={<Link to="/plan" className="btn">{t("plan.rooms.back")}</Link>} />
+        <PageHead
+          title={t("rack.title")}
+          actions={
+            <Link to="/racks" className="btn">
+              {t("rack.back")}
+            </Link>
+          }
+        />
         <ErrorNote key="error" error={id > 0 ? rackQ.error : notThere} retry={id > 0 ? () => rackQ.refetch() : undefined} />
         {addForm}
       </>
@@ -81,29 +172,32 @@ export default function Rack({ me }: { me: S["Me"] }) {
   // Waiting for the rack: its page's shape, with the buttons an operator will have.
   if (!rack) return <SkeletonRack operator={operator} />;
 
-  // Moving a device is a change of the device: the whole device is sent, at the version shown.
-  // When the units are taken the server refuses with what is in them, and the device stays.
-  const move = async (d: S["Device"], position: number) => {
-    setMoveError(null);
-    setPending({ id: d.id, position });
-    try {
-      await call(api.PUT("/devices/{id}", { params: { path: { id: d.id } }, body: { ...inputOf(d), position_u: position }, headers: ifMatch(d.version) }));
-      await Promise.all([qc.invalidateQueries({ queryKey: ["devices"] }), qc.invalidateQueries({ queryKey: ["rack", id] })]);
-      toast(t("rack.moved", { name: d.name, u: position }));
-    } catch (e) {
-      setMoveError(e);
-      if (e instanceof ApiError && e.code === "version_conflict") qc.invalidateQueries({ queryKey: ["devices"] });
-    } finally {
-      setPending(null);
-    }
-  };
-
-  const watts = devices.reduce<number | null>((n, d) => (d.observed.power_watts != null ? (n ?? 0) + d.observed.power_watts : n), null);
   const unitless = fit.unitless.map((x) => byId.get(x)).filter((d): d is S["Device"] => !!d);
-  // The list beside the drawing: highest unit first, as the rack reads from the top.
-  const listed = devices.filter((d) => d.position_u != null && d.height_u > 0).sort((a, b) => (b.position_u ?? 0) + b.height_u - ((a.position_u ?? 0) + a.height_u));
+  // The list beside the drawing: highest unit first, as the rack reads from the top, and the
+  // nodes of a chassis from the left.
+  const listed = devices.filter((d) => d.position_u != null && d.height_u > 0).sort((a, b) => (b.position_u ?? 0) + b.height_u - ((a.position_u ?? 0) + a.height_u) || a.bay - b.bay);
   const overlapping = new Set([...fit.front, ...fit.rear].filter((p) => p.overlap || p.above).map((p) => p.id));
   const pct = rack.height_u ? Math.round((100 * rack.used_u) / rack.height_u) : 0;
+  const over = sum.watts != null && !!rack.power_budget_w && sum.watts > rack.power_budget_w;
+  const shown = (list: S["Device"][]) => (hits ? list.filter((d) => hits.has(d.id)) : list);
+  // With nodes of a chassis in the list the units are written "U3 1/4", and need more room.
+  const split = devices.some((d) => d.position_u != null && d.bays > 1);
+  const chosen = devices.filter((d) => picked.has(d.id));
+  const row = (d: S["Device"]) => (
+    <DeviceRow
+      key={d.id}
+      d={d}
+      warn={overlapping.has(d.id)}
+      picked={operator ? picked.has(d.id) : undefined}
+      split={split}
+      onToggle={() => toggle(d)}
+      onHot={(on) => setHot(on ? d.id : null)}
+      onPeek={() => setPeek(d)}
+    />
+  );
+  const held = mover.moving && !mover.moving.sent ? [...mover.moving.at.values()][0] : undefined;
+  const refused = mover.refused;
+  const taken = refused?.error instanceof ApiError && !!refused.error.problem.fields?.some((f) => f.code === "overlap");
 
   return (
     <>
@@ -136,29 +230,61 @@ export default function Rack({ me }: { me: S["Me"] }) {
               <span>{t("rack.units", { used: rack.used_u, total: rack.height_u })}</span>
             </span>
             <span>{t("plan.racks.devices", { n: rack.devices })}</span>
-            {(watts != null || rack.power_budget_w) && (
-              <span className={watts != null && rack.power_budget_w && watts > rack.power_budget_w ? "text-bad" : ""}>
-                {watts != null && rack.power_budget_w
-                  ? t("rack.power_of", { now: (watts / 1000).toFixed(1), budget: (rack.power_budget_w / 1000).toFixed(1) })
-                  : watts != null
-                    ? t("rack.power", { now: (watts / 1000).toFixed(1) })
+            {(sum.watts != null || rack.power_budget_w) && (
+              <span className={over ? "text-bad" : ""}>
+                {sum.watts != null && rack.power_budget_w
+                  ? t("rack.power_of", { now: (sum.watts / 1000).toFixed(1), budget: (rack.power_budget_w / 1000).toFixed(1) })
+                  : sum.watts != null
+                    ? t("rack.power", { now: (sum.watts / 1000).toFixed(1) })
                     : t("plan.rack.budget_only", { kw: (rack.power_budget_w! / 1000).toFixed(1) })}
               </span>
+            )}
+            {sum.inlet != null && <span className={heat(sum.inlet) === "bad" ? "text-bad" : heat(sum.inlet) === "warn" ? "text-warn" : ""}>{t("rack.inlet", { c: Math.round(sum.inlet) })}</span>}
+            {/* What needs a look, and only when something does. */}
+            {sum.critical > 0 && (
+              <button type="button" className="text-bad hover:underline" onClick={() => setView("issues")}>
+                {t("rack.critical", { n: sum.critical })}
+              </button>
+            )}
+            {sum.warning > 0 && (
+              <button type="button" className="text-warn hover:underline" onClick={() => setView("issues")}>
+                {t("rack.warning", { n: sum.warning })}
+              </button>
+            )}
+            {sum.drift > 0 && (
+              <button type="button" className="text-warn hover:underline" onClick={() => setView("drift")}>
+                {t("rack.drift", { n: sum.drift })}
+              </button>
             )}
           </>
         }
         actions={
           <>
-            <Link to={`/plan/${rack.room_id}?rack=${rack.id}`} className="btn">
-              <MapIcon size={14} /> {t("rack.on_plan")}
-            </Link>
+            <MoreMenu
+              label={t("rack.more")}
+              actions={[
+                { label: t("rack.on_plan"), icon: MapIcon, run: () => nav(`/plan/${rack.room_id}?rack=${rack.id}`) },
+                // A phone's row has room for two buttons beside this one.
+                ...(operator && phone ? [{ label: t("rack.edit"), icon: Pencil, run: () => setEditing(true) }] : []),
+                ...(operator ? [{ label: t("rack.copy"), icon: Copy, run: () => setOpen("copy") }] : []),
+                { label: t("rack.image.svg"), icon: FileImage, run: () => void image("svg") },
+                { label: t("rack.image.png"), icon: ImageIcon, run: () => void image("png") },
+                { label: t("rack.print"), icon: Printer, run: () => setOpen("print") },
+                { label: t("rack.qr"), icon: QrCode, run: () => setOpen("qr") },
+              ]}
+            />
             {operator && (
+              <button className="btn" onClick={collectRack} disabled={collect.isPending || devicesWaiting}>
+                <RefreshCw size={14} /> {t("rack.collect")}
+              </button>
+            )}
+            {operator && !phone && (
               <button className="btn" onClick={() => setEditing(true)}>
                 {t("rack.edit")}
               </button>
             )}
             {operator && (
-              <button className="btn btn-primary" onClick={() => setAdding({ u: firstFree(fit.free.front, rack.height_u), face: "front" })}>
+              <button className="btn btn-primary" onClick={() => setAdding({ spot: null, mode: "new" })}>
                 <Plus size={15} /> {t("devices.add")}
               </button>
             )}
@@ -166,11 +292,32 @@ export default function Rack({ me }: { me: S["Me"] }) {
         }
       />
 
-      {moveError != null && (
-        <div className="mb-4">
-          <ErrorNote error={moveError} retry={() => setMoveError(null)} />
+      {/* What the plates say, and looking for one of them. */}
+      <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <Segmented label={t("rack.view")} value={view} onChange={setView} options={views.map((v) => ({ value: v, label: t(`rack.view.${v}`) }))} />
+          {/* Plates that say nothing look as if the view did not work, so why is said; not of the
+              models, which is how the page opens. */}
+          {blank && view !== "model" && <span className="pb-0.5 text-ink-3">{t(`rack.view.none.${view}`)}</span>}
         </div>
-      )}
+        <div className="relative w-full sm:ml-auto sm:w-[300px]">
+          <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
+          <input className="field pl-8" value={text} placeholder={t("rack.find.fields")} aria-label={t("rack.find")} onChange={(e) => setText(e.target.value)} />
+        </div>
+      </div>
+
+      {/* A move by the keys, said as it goes. */}
+      <div className="sr-only" aria-live="polite">
+        {held &&
+          [
+            (held.bays ?? 1) > 1
+              ? t("rack.moving.bay", { name: byId.get(held.id)?.name ?? "", u: held.position_u ?? "", n: held.bay ?? 1, of: held.bays ?? 1 })
+              : t("rack.moving", { name: byId.get(held.id)?.name ?? "", u: held.position_u ?? "" }),
+            mover.moving!.bad.size > 0 && t("rack.moving.bad", { names: [...mover.moving!.bad].map((x) => byId.get(x)?.name).join(", ") }),
+          ]
+            .filter(Boolean)
+            .join(", ")}
+      </div>
       {devsQ.error && !devsQ.data && (
         <div className="mb-4">
           <ErrorNote error={devsQ.error} retry={() => devsQ.refetch()} />
@@ -200,10 +347,17 @@ export default function Rack({ me }: { me: S["Me"] }) {
                   face={face}
                   uh={UH}
                   fold={narrow}
-                  pending={pending}
-                  onPick={(d) => nav(`/devices/${d.id}`)}
-                  onAdd={operator ? (u, f) => setAdding({ u, face: f }) : undefined}
-                  onMove={operator ? move : undefined}
+                  say={say}
+                  strip={strip}
+                  picked={picked}
+                  dim={dim}
+                  hot={hot}
+                  moving={mover.moving}
+                  ghosts={mover.ghosts}
+                  onPick={setPeek}
+                  onToggle={operator ? toggle : undefined}
+                  onAdd={operator ? (s) => setAdding({ spot: s, mode: "new" }) : undefined}
+                  grip={operator ? mover.grip : undefined}
                 />
               </div>
             )}
@@ -215,22 +369,33 @@ export default function Rack({ me }: { me: S["Me"] }) {
             25 px below the drawings' foot. Never under 260 px: beside a wall rack of six units
             it showed one row. Stacked on a narrower window it is as tall as it is. */}
         <aside className="panel flex min-w-0 flex-col self-stretch lg:mt-[30px] lg:min-h-[260px] lg:[contain:size]" aria-label={t("rack.list")}>
-          <h2 className="px-4 pt-3 pb-2">{t("rack.list")}</h2>
+          <div className="flex items-center gap-2.5 px-4 pt-3 pb-2">
+            {operator && devices.length > 0 && (
+              <input
+                type="checkbox"
+                className="check"
+                ref={(el) => {
+                  if (el) el.indeterminate = picked.size > 0 && picked.size < devices.length;
+                }}
+                checked={picked.size > 0 && picked.size === devices.length}
+                onChange={() => setPicked(picked.size ? new Set() : new Set(shown(devices).map((d) => d.id)))}
+                aria-label={t("rack.select_all")}
+              />
+            )}
+            <h2 className="flex-1">{t("rack.list")}</h2>
+            {hits && <span className="text-ink-3">{t("rack.found", { n: hits.size })}</span>}
+          </div>
           {devicesWaiting ? (
             <SkeletonRackList rows={Math.min(8, Math.max(1, rack.devices))} />
           ) : devices.length === 0 ? (
             <p className={`px-4 pb-4 text-ink-3 ${arrive}`}>{t("rack.empty")}</p>
           ) : (
-            <ul className={`min-h-0 flex-1 overflow-y-auto pb-2 ${arrive}`}>
-              {listed.map((d) => (
-                <DeviceRow key={d.id} d={d} warn={overlapping.has(d.id)} />
-              ))}
-              {unitless.length > 0 && (
+            <ul className={`min-h-0 flex-1 overflow-y-auto pb-3 ${arrive}`}>
+              {shown(listed).map(row)}
+              {shown(unitless).length > 0 && (
                 <>
                   <li className="px-4 pt-3 pb-1 text-ink-3">{t("rack.unitless")}</li>
-                  {unitless.map((d) => (
-                    <DeviceRow key={d.id} d={d} />
-                  ))}
+                  {shown(unitless).map(row)}
                 </>
               )}
             </ul>
@@ -255,44 +420,123 @@ export default function Rack({ me }: { me: S["Me"] }) {
         </aside>
       </div>
 
+      <TrendPanel place={{ rack: id }} className="mt-8" />
+      <Uplinks rack={id} />
+      {/* The bar over the foot of the window must not hide the page's last rows. */}
+      {(chosen.length > 0 || refused) && <div className="h-28 sm:h-12" aria-hidden="true" />}
+
+      {chosen.length > 0 && (
+        <SelectBar devices={chosen} onMove={() => setSending(chosen)} onCollect={() => collect.mutate(chosen.map((d) => d.id))} collecting={collect.isPending} onClear={() => setPicked(new Set())} />
+      )}
+      {refused && (
+        // What was asked and why it was not done; where only devices are in the way, the same
+        // again over them. At the foot of the window, over the bar of what is picked: over the
+        // drawings it was out of sight for a device put down low in a tall rack.
+        <div role="alert" className="glass-strong fixed inset-x-0 bottom-0 z-[31] border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
+          <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-3 sm:min-h-14 lg:px-6">
+            <span className="dot dot-bad" />
+            <span className="min-w-0 flex-[1_1_240px] [overflow-wrap:anywhere]">
+              {!taken || !refused.names.length
+                ? problem(refused.error)
+                : refused.to.length === 1
+                  ? t("rack.taken", { name: refused.devices[0]!.name, u: refused.to[0]!.position_u ?? "", names: refused.names.join(", ") })
+                  : t("rack.taken.n", { n: refused.to.length, names: refused.names.join(", ") })}
+            </span>
+            <span className="flex gap-2">
+              <button className="btn" onClick={mover.drop}>
+                {t("action.close")}
+              </button>
+              {taken && (
+                <button className="btn" onClick={mover.force}>
+                  {t("rack.taken.force")}
+                </button>
+              )}
+            </span>
+          </div>
+        </div>
+      )}
       {addForm}
+      {adding?.mode === "outside" && <MountSheet rack={rack} inRack={devices} spot={adding.spot} mode="outside" onMode={onMode} onClose={() => setAdding(null)} />}
+      {adding?.mode === "many" && <ManySheet rack={rack} inRack={devices} spot={adding.spot} mode="many" onMode={onMode} onClose={() => setAdding(null)} />}
+      {sending && <SendSheet devices={sending} from={rack} onClose={() => setSending(null)} onDone={() => setPicked(new Set())} />}
+      {peek && (
+        <QuickLook
+          device={peek}
+          me={me}
+          onClose={() => setPeek(null)}
+          onOpen={() => nav(`/devices/${peek.id}`)}
+          more={
+            operator && (
+              <button
+                className="btn mr-auto"
+                onClick={() => {
+                  setPeek(null);
+                  setSending([byId.get(peek.id) ?? peek]);
+                }}
+              >
+                <ArrowRightLeft size={14} /> {t("rack.act.move")}
+              </button>
+            )
+          }
+        />
+      )}
       {editing && <RackForm me={me} rack={rack} onClose={() => setEditing(false)} onDeleted={() => nav(`/plan/${rack.room_id}`)} />}
+      {open === "copy" && <CopyRack rack={rack} devices={devices} onClose={() => setOpen(null)} />}
+      {open === "qr" && <QrDialog rack={rack} onClose={() => setOpen(null)} />}
+      {open === "print" && <PrintRack rack={rack} devices={devices} onClose={() => setOpen(null)} />}
     </>
   );
 }
 
-// firstFree is the lowest free unit, where "add device" in the head starts; the top unit when
-// the rack is full, for the person to change.
-function firstFree(free: Set<number>, height: number): number {
-  for (let u = 1; u <= height; u++) if (free.has(u)) return u;
-  return height;
-}
-
-// useNarrow is whether the window is below the width where front and rear stand side by side:
-// stacked, each face folds its long runs of free units.
-function useNarrow() {
-  const query = "(max-width: 1023.98px)";
-  const [narrow, setNarrow] = useState(() => window.matchMedia(query).matches);
+// useMatch is whether the window answers a media query now.
+function useMatch(query: string) {
+  const [yes, setYes] = useState(() => window.matchMedia(query).matches);
   useEffect(() => {
     const m = window.matchMedia(query);
-    const on = () => setNarrow(m.matches);
+    const on = () => setYes(m.matches);
     m.addEventListener("change", on);
     return () => m.removeEventListener("change", on);
-  }, []);
-  return narrow;
+  }, [query]);
+  return yes;
 }
 
 // DeviceRow is a device in the list beside the drawing, at the unit the drawing shows on its
-// plate (its lowest), so that the two say the same.
-function DeviceRow({ d, warn }: { d: S["Device"]; warn?: boolean }) {
+// plate (its lowest), so that the two say the same. A press on the row shows the device beside the
+// rack, its name opens its page, and the pointer over it marks its plate.
+function DeviceRow({
+  d,
+  warn,
+  picked,
+  split,
+  onToggle,
+  onHot,
+  onPeek,
+}: {
+  d: S["Device"];
+  warn: boolean;
+  // picked is undefined for someone who may not change anything: there is no box then.
+  picked?: boolean;
+  split: boolean;
+  onToggle: () => void;
+  onHot: (on: boolean) => void;
+  onPeek: () => void;
+}) {
+  const { t } = useT();
   return (
-    <li>
-      <Link to={`/devices/${d.id}`} className="flex h-8 items-center gap-2.5 px-4 hover:bg-[var(--hover)]">
-        <StatusDot status={d.status} />
-        <span className={`min-w-0 flex-1 truncate ${warn ? "text-bad" : ""}`}>{d.name}</span>
-        <PowerDot state={d.observed.power_state} />
-        <span className="mono w-10 text-right text-ink-3">{d.position_u == null ? "" : `U${d.position_u}`}</span>
-      </Link>
+    <li className="flex h-8 cursor-default items-center gap-2.5 px-4 hover:bg-[var(--hover)]" onPointerEnter={() => onHot(true)} onPointerLeave={() => onHot(false)} onClick={onPeek}>
+      {picked !== undefined && <input type="checkbox" className="check" checked={picked} onChange={onToggle} onClick={(e) => e.stopPropagation()} aria-label={t("rack.select", { name: d.name })} />}
+      <Light d={d} />
+      <span className="min-w-0 flex-1 truncate">
+        <Link to={`/devices/${d.id}`} className={`hover:underline ${warn ? "text-bad" : ""}`} onClick={(e) => e.stopPropagation()}>
+          {d.name}
+        </Link>
+      </span>
+      <PowerMark state={d.observed.power_state} stale={d.observed.power_stale} />
+      {/* One width for all, so that the power lights stand in a column. */}
+      <span className={`mono text-right whitespace-nowrap text-ink-3 ${split ? "w-12" : "w-6"}`}>
+        {d.position_u == null ? "" : `U${d.position_u}`}
+        {d.position_u != null && d.bays > 1 && ` ${d.bay}/${d.bays}`}
+      </span>
     </li>
   );
 }

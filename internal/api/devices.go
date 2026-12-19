@@ -10,6 +10,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/facts"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -27,6 +28,8 @@ type DeviceFilters struct {
 	Tag     string   `query:"tag" maxLength:"100"`
 	Drift   bool     `query:"drift" doc:"Only devices whose record disagrees with what collection saw."`
 	Failing bool     `query:"failing" doc:"Only devices whose last collection failed."`
+	Health  string   `query:"health" enum:",ok,warning,critical,unknown" doc:"Only devices in one state of health; unknown is those nothing was read of in the last day."`
+	Issue   string   `query:"issue" maxLength:"40" doc:"Only devices with an open fault of this kind, by its code in /issues."`
 	Never   bool     `query:"never" doc:"Only devices set to be collected that never were."`
 	// Unconfirmed is the list an admin works through: the devices collection sends nothing to.
 	Unconfirmed bool    `query:"unconfirmed" doc:"Only devices that wait for an admin to confirm how they are reached."`
@@ -34,12 +37,12 @@ type DeviceFilters struct {
 	Power       string  `query:"power" enum:",on,off,unknown"`
 	Unplaced    bool    `query:"unplaced" doc:"Only devices in no rack."`
 	IDs         []int64 `query:"id" maxItems:"5000" doc:"Only these devices, at most 5000."`
-	Sort        string  `query:"sort" doc:"A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip."`
+	Sort        string  `query:"sort" doc:"A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, seen."`
 }
 
 func (in *DeviceFilters) filter() store.DeviceFilter {
 	return store.DeviceFilter{Q: in.Q, Status: in.Status, Kind: in.Kind, RoleID: in.Role, RoomID: in.Room, RackID: in.Rack,
-		Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Never: in.Never, Unconfirmed: in.Unconfirmed, CollectOff: in.CollectOff, Power: in.Power, Unplaced: in.Unplaced, IDs: in.IDs,
+		Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Health: in.Health, Issue: in.Issue, Never: in.Never, Unconfirmed: in.Unconfirmed, CollectOff: in.CollectOff, Power: in.Power, Unplaced: in.Unplaced, IDs: in.IDs,
 		Sort: in.Sort}
 }
 
@@ -68,7 +71,8 @@ type DeviceCreateInput struct {
 
 // switchesOn turns on the device's switches that are on unless said otherwise, when the request
 // left them out. (A default in the schema would not do: the API's decoder fills a default in
-// over a false that was sent, and false is the point of these.)
+// over a false that was sent, and false is the point of these.) For the same reason it puts back
+// a height of 0 that was sent, which the decoder took for one left out and made 1.
 func switchesOn(raw []byte, in *model.DeviceInput) {
 	var keys map[string]json.RawMessage
 	if json.Unmarshal(raw, &keys) != nil {
@@ -79,6 +83,10 @@ func switchesOn(raw []byte, in *model.DeviceInput) {
 	}
 	if _, ok := keys["collect_enabled"]; !ok {
 		in.CollectEnabled = true
+	}
+	var height *int64
+	if json.Unmarshal(keys["height_u"], &height) == nil && height != nil && *height == 0 {
+		in.HeightU = 0
 	}
 }
 
@@ -215,13 +223,14 @@ func (s *Server) registerDevices(api huma.API) {
 		})
 
 	type ChangesInput struct {
-		ID     int64 `path:"id" minimum:"1"`
-		Before int64 `query:"before" minimum:"0" doc:"Only changes with an id below this, for the next page."`
-		Limit  int   `query:"limit" minimum:"1" maximum:"1000" default:"200"`
+		ID     int64  `path:"id" minimum:"1"`
+		Key    string `query:"key" maxLength:"60" doc:"Only the changes of one fact."`
+		Before int64  `query:"before" minimum:"0" doc:"Only changes with an id below this, for the next page."`
+		Limit  int    `query:"limit" minimum:"1" maximum:"1000" default:"200"`
 	}
 	huma.Register(api, op("listDeviceChanges", http.MethodGet, "/devices/{id}/changes", viewer, "History of what collection saw change on a device", "Devices"),
 		func(ctx context.Context, in *ChangesInput) (*List[model.FactChange], error) {
-			v, err := s.store.ListFactChanges(ctx, s.store.Read(), in.ID, in.Before, in.Limit)
+			v, err := s.store.ListFactChanges(ctx, s.store.Read(), in.ID, in.Key, in.Before, in.Limit)
 			if err == nil && !seesPrivate(ctx) {
 				// The history holds the same rows as the facts, so it leaves out the same.
 				for i := range v {
@@ -233,19 +242,24 @@ func (s *Server) registerDevices(api huma.API) {
 		})
 
 	type RunsInput struct {
-		ID    int64 `path:"id" minimum:"1"`
-		Limit int   `query:"limit" minimum:"1" maximum:"1000" default:"100"`
+		ID      int64  `path:"id" minimum:"1"`
+		Limit   int    `query:"limit" minimum:"1" maximum:"1000" default:"100"`
+		Source  string `query:"source" enum:",ssh,bmc" doc:"Only the runs of one way."`
+		Scope   string `query:"scope" enum:",full,status" doc:"Only the runs that read everything, or only the short ones."`
+		Outcome string `query:"outcome" enum:",ok,partial,failed"`
+		Before  int64  `query:"before" minimum:"0" doc:"Only runs older than this id, for the next page."`
+		Last    bool   `query:"last" doc:"Only the last finished run of each way, whatever else there is."`
 	}
 	huma.Register(api, op("listDeviceRuns", http.MethodGet, "/devices/{id}/runs", viewer, "Collection runs of a device", "Devices"),
 		func(ctx context.Context, in *RunsInput) (*List[model.Run], error) {
-			v, err := s.store.ListRuns(ctx, s.store.Read(), in.ID, in.Limit)
+			v, err := s.store.ListRuns(ctx, s.store.Read(), store.RunFilter{DeviceID: in.ID, Source: in.Source, Scope: in.Scope, Outcome: in.Outcome, Before: in.Before, Last: in.Last, Limit: in.Limit})
 			return listOf(s, ctx, v, err)
 		})
 
 	type RawInput struct {
 		ID     int64  `path:"id" minimum:"1"`
 		Source string `path:"source" enum:"ssh,redfish,ipmi"`
-		Scope  string `query:"scope" enum:",full,status" doc:"For a BMC: the full read's output or the status read's. Without it, the full read's when there is one."`
+		Scope  string `query:"scope" enum:",full,status" doc:"The full read's output or the short read's. Without it, the full read's when there is one."`
 	}
 	type RawOutput struct {
 		ContentType  string `header:"Content-Type"`
@@ -337,6 +351,34 @@ func (s *Server) registerDevices(api huma.API) {
 		}
 		out := &JobStarted{}
 		out.Body.JobID = id
+		return out, nil
+	})
+
+	type CheckOutput struct {
+		Body struct {
+			Items []collect.ConnCheck `json:"items" nullable:"false"`
+		}
+	}
+	ck := op("checkDeviceConnection", http.MethodPost, "/devices/{id}/check", operator, "Try the connections to a device without signing in to it", "Devices")
+	ck.Description += " Opens the SSH port and the BMC's ports, through the jump hosts that collection uses, and says which answered."
+	huma.Register(api, ck, func(ctx context.Context, in *IDInput) (*CheckOutput, error) {
+		if s.collect == nil {
+			return nil, problem(http.StatusServiceUnavailable, "stopping", "Collection is not running in this server.")
+		}
+		items, err := s.collect.Knock(ctx, in.ID)
+		// Nothing was tried: the record lacks an address, or an admin has yet to confirm it.
+		var why *collect.Error
+		if errors.As(err, &why) && why.Class == collect.NotConfigured {
+			return nil, problem(http.StatusConflict, "no_address", "The connection was not tried: "+why.Detail+".")
+		}
+		if errors.As(err, &why) && why.Class == collect.ReachUnconfirmed {
+			return nil, problem(http.StatusConflict, "reach_unconfirmed", "The connection was not tried: "+why.Detail+".")
+		}
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		out := &CheckOutput{}
+		out.Body.Items = items
 		return out, nil
 	})
 

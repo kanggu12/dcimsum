@@ -23,8 +23,8 @@ export function useCatalog() {
 }
 
 // The groups each tab of a device shows, in the order they are read: what the machine is, then
-// its parts from the processor out, then what runs on it. Network and BMC have tabs of their own.
-export const hardwareGroups = ["system", "cpu", "memory", "storage", "gpu", "infiniband", "software"] as const;
+// its parts from the processor out. What runs on it, network and BMC have tabs of their own.
+export const hardwareGroups = ["system", "cpu", "memory", "storage", "gpu", "infiniband"] as const;
 
 // Words that are written in capitals or a set way, for keys that have no words of their own.
 const spelled: Record<string, string> = {
@@ -117,6 +117,10 @@ export function withUnit(locale: Locale, n: number, unit: string | undefined): s
   switch (unit) {
     case "bytes":
       return bytes(n);
+    case "bytes_per_sec":
+      return `${bytes(n)}/s`;
+    case "hours":
+      return duration(locale, n * 3600);
     case "mhz":
       return n >= 1000 ? `${numberText(locale, n / 1000)} GHz` : `${numberText(locale, n)} MHz`;
     case "mbps":
@@ -220,6 +224,8 @@ const tones: Record<string, "ok" | "warn" | "bad" | "off"> = {
   enabled: "ok",
   warning: "warn",
   degraded: "warn",
+  rebuilding: "warn",
+  inactive: "bad",
   critical: "bad",
   failed: "bad",
   error: "bad",
@@ -247,9 +253,13 @@ export function tableColumns(f: CatalogFact): { columns: CatalogColumn[]; rowUni
   return { columns: rowUnit ? all.filter((c) => c.key !== "unit") : all, rowUnit };
 }
 
+// Numbers that name a thing: "port 6,818" is no port.
+const namesInNumbers = new Set(["pid", "port", "index", "lid", "sm_lid", "id", "metric", "uid"]);
+
 // cellText writes one cell of a table fact.
 export function cellText(row: Row, col: CatalogColumn, rowUnit: boolean, locale: Locale, t: Translate): string {
   const v = row[col.key];
+  if (typeof v === "number" && namesInNumbers.has(col.key)) return String(v);
   const unit = col.unit || (rowUnit && typeof v === "number" ? unitWord(row.unit) : undefined);
   return valueText(v, col.type, unit, locale, t);
 }

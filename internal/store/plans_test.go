@@ -107,11 +107,11 @@ func TestSlowQueriesUseTheirIndexes(t *testing.T) {
 		{"failing", func(q querier) error {
 			_, _, err := s.ListDevices(ctx, q, DeviceFilter{Failing: true, Limit: 10})
 			return err
-		}, []string{"runs_source"}, []string{"runs_device"}},
+		}, []string{"issues_open"}, []string{"SCAN runs"}},
 		{"overview", func(q querier) error {
 			_, err := s.GetOverview(ctx, q)
 			return err
-		}, []string{"facts_power", "runs_source", "facts_search"}, []string{"PRIMARY KEY (device_id=? AND key=?)"}},
+		}, []string{"facts_power", "issues_open", "facts_search"}, []string{"PRIMARY KEY (device_id=? AND key=?)"}},
 		{"audit of a person", func(q querier) error {
 			_, err := s.ListAudit(ctx, q, AuditFilter{UserID: 1})
 			return err
@@ -167,6 +167,8 @@ func TestPowerAndFailingAnswers(t *testing.T) {
 	write(t, s, func(tx *sql.Tx) error {
 		for _, name := range []string{"on", "off", "odd", "none", "fixed"} {
 			in := device(name)
+			// Failing is about the ways a device has.
+			bothWays(&in, name)
 			id, err := s.CreateDevice(ctx, tx, &in, false)
 			if err != nil {
 				return err
@@ -177,7 +179,7 @@ func TestPowerAndFailingAnswers(t *testing.T) {
 	})
 	run := func(name, source, outcome string, facts map[string]any) {
 		write(t, s, func(tx *sql.Tx) error {
-			id, err := s.StartRun(ctx, tx, ids[name], source, nil)
+			id, err := s.StartRun(ctx, tx, ids[name], source, "full", nil)
 			if err != nil {
 				return err
 			}

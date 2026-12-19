@@ -9,7 +9,27 @@
 // and redo, until Save sends it in one request (POST /rooms/{id}/layout): all is saved or none,
 // each change checked against the version it was made from.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, Copy, Maximize, Minus, Plus, Redo2, RotateCw, Settings2, SlidersHorizontal, Trash2, Undo2 } from "lucide-react";
+import {
+  ChevronLeft,
+  ClipboardPaste,
+  Copy,
+  CopyPlus,
+  Lock,
+  LockOpen,
+  Maximize,
+  Minus,
+  PencilRuler,
+  Plus,
+  Redo2,
+  RotateCw,
+  Scissors,
+  Server as ServerIcon,
+  Settings2,
+  SlidersHorizontal,
+  SquareDashedMousePointer,
+  Trash2,
+  Undo2,
+} from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link, useNavigate, useSearchParams } from "react-router";
@@ -21,6 +41,7 @@ import { Dialog, useToast } from "../../components/Layer";
 import { formatTime, useT } from "../../i18n";
 import {
   add,
+  again,
   asAdded,
   blank,
   change,
@@ -28,6 +49,7 @@ import {
   drawn,
   drop,
   fill,
+  isLocked,
   isNew,
   keyFor,
   most,
@@ -52,11 +74,16 @@ import {
   copyNames,
   coverOf,
   gapsOf,
+  guidesOf,
+  keptIn,
+  holdIn,
+  lengthText,
   nameRun,
   posOfBox,
   readingOrder,
   resizeBox,
   rowLabel,
+  scaleBar,
   sizeOf,
   snapAt,
   snapBox,
@@ -67,18 +94,28 @@ import {
   type Point,
   type Rotation,
 } from "../../lib/draw";
-import { bounds, clamp, fit, footprint, freeSpot, nextRack, overlaps, toFloor, turnGroup, within, zoomAt, type Box, type Pos, type Size, type View } from "../../lib/floor";
+import { bounds, clamp, fit, footprint, freeSpot, nextRack, overlaps, sticksOut, tileName, toFloor, turnGroup, wheelZoom, within, zoomAt, type Box, type Pos, type Size, type View } from "../../lib/floor";
 import { fetchAll } from "../../lib/pages";
 import { keep, recall } from "../../lib/keep";
 import { keyOf } from "../../lib/keys";
 import { Plan3D, camHome, type Cam } from "./Plan3D";
-import { Drawing, Minimap, nameOf, notesShown } from "./Drawing";
+import { Drawing, Minimap, levelOf, nameOf, notesShown } from "./Drawing";
+import { DeviceForm } from "../../components/DeviceForm";
+import { fitRack } from "../../lib/rackfit";
 import { RackForm, RoomForm } from "./forms";
-import { Marks } from "./Marks";
-import { FULL, GAUGE, legend, look as lookOf, paints, rackStats, type Paint } from "./paint";
+import { ExportMenu, usePlanPicture } from "./Export";
+import { About, HoverCard } from "./HoverCard";
+import { CableLines, Marks } from "./Marks";
+import { Here } from "./Here";
+import { PlanMenu, type MenuItem } from "./Menu";
+import { PicturePanel, usePicture } from "./Picture";
+import { COLD, FULL, GAUGE, HOTTEST, legend, look as lookOf, paints, rackStats, scaleOf, type Paint } from "./paint";
+import { HIDDEN, hiddenNow, layerOf, layerOfTool, type Layer } from "./layers";
+import { LayerSwitch } from "./Layers";
+import { linksOf } from "./links";
 import { SidePanel, type Acts } from "./Panel";
-import { Rail, ToolPanel } from "./Rail";
-import { choicesFor, drawRacks, drawThing, firstName, objectKinds, racksRun, solid, thingLabel, things, tools, type Choices, type Floor, type ObjectKind, type ToolId } from "./tools";
+import { Rail, ToolPanel, toolWord } from "./Rail";
+import { choicesFor, drawRacks, drawThing, firstName, objectKinds, racksRun, runs, solid, thingLabel, things, tools, type Choices, type Floor, type ObjectKind, type ToolId } from "./tools";
 import { useLeaveGuard } from "../../components/Leave";
 import { SkText, SkeletonLegend, SkeletonPaper, useArrive } from "../../components/Skeleton";
 
@@ -87,17 +124,21 @@ type Conflict = { entity: "rack" | "room_object"; id: number; current: S["Rack"]
 
 type Gesture =
   | { kind: "pan"; x0: number; y0: number; tx: number; ty: number; tap: string | null; moved: boolean }
-  | { kind: "move"; x0: number; y0: number; keys: string[]; start: Record<string, Pos>; around: Box | null; others: Box[]; moved: boolean; shift: boolean; tap: string }
+  // was is what was picked before the press, which a press with Alt goes on from.
+  | { kind: "move"; was: Set<string>; x0: number; y0: number; keys: string[]; start: Record<string, Pos>; around: Box | null; others: Box[]; moved: boolean; shift: boolean; tap: string }
   // A tool drawing from a point on the floor; under is the thing that was pressed, if one was.
   | { kind: "draw"; x0: number; y0: number; from: Point; under: string | null; moved: boolean }
   | { kind: "tape"; a: Point }
+  // The picture under the plan, carried from where it lay.
+  | { kind: "picture"; x0: number; y0: number; x: number; y: number; moved: boolean }
   | { kind: "size"; x0: number; y0: number; key: string; handle: Handle; box: Box; others: Box[]; moved: boolean }
-  | { kind: "box"; x0: number; y0: number; x1: number; y1: number; add: boolean; base: Set<string>; moved: boolean }
+  // tap is the locked thing that was pressed, if one was: a press picks it, a drag goes on over it.
+  | { kind: "box"; x0: number; y0: number; x1: number; y1: number; add: boolean; base: Set<string>; moved: boolean; tap: string | null }
   | { kind: "pinch"; d0: number; s0: View; mx: number; my: number };
 
 const PANEL = 360;
 // The width the rail of tools takes at the left of the drawing, with the 12 px beside it.
-const RAIL = 176;
+const RAIL = 192;
 
 // Pen is where a tool is: over a point of the floor, or drawn from one to another. What it would
 // put down is worked out from it, so that a turn or another size shows under a resting pointer.
@@ -196,8 +237,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const changeView = (m: "2d" | "3d") => (editing ? setEditView(m) : setMode(m));
   const in3d = shownView === "3d";
   const [conflicts, setConflicts] = useState<Conflict[] | null>(null);
-  // The open form: a stored rack's, one drawn and not saved yet, or the room's.
-  const [form, setForm] = useState<{ kind: "rack"; rack: S["Rack"] } | { kind: "draft"; key: string; rack: S["RackInput"] } | { kind: "room" } | null>(null);
+  // The open form: a stored rack's, one drawn and not saved yet, a new device's for a rack, or
+  // the room's.
+  const [form, setForm] = useState<{ kind: "rack"; rack: S["Rack"] } | { kind: "draft"; key: string; rack: S["RackInput"] } | { kind: "device"; rack: S["Rack"] } | { kind: "room" } | null>(null);
   const [leavingEdit, setLeavingEdit] = useState(false);
   // The sites, for the room's form only.
   const sitesQ = useQuery({ queryKey: ["sites"], queryFn: () => call(api.GET("/sites")), enabled: form?.kind === "room" });
@@ -215,6 +257,17 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // wraps to two lines on a phone, and its buttons differ while editing.
   const toolbar = useRef<HTMLDivElement>(null);
   const [toolsBottom, setToolsBottom] = useState(64);
+  // How tall the legend is, at the foot of the drawing: the rail of tools ends over it. It has two
+  // lines beside the panel of a small laptop, and lay over the last tools there.
+  const [legendHigh, setLegendHigh] = useState(52);
+  const legendBar = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const read = () => setLegendHigh(el.offsetHeight);
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   // Whether the list of all the shortcuts is open.
   const [keysOpen, setKeysOpen] = useState(false);
   useLayoutEffect(() => {
@@ -251,8 +304,47 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // While editing the panel stays beside it, picked or not: opening under the hand that had just
   // taken hold of a rack, it moved the plan and the rack slid away from the pointer.
   const picked = [...selected].map((k) => byKey.get(k)).filter((i): i is Item => !!i);
+  // loose is what of it is not locked: what is moved, turned, lined up and deleted.
+  const loose = picked.filter((i) => !isLocked(i));
+  // shown is what is in sight, and can be picked (layers.ts).
+  const [hidden, setHidden] = useState(hiddenNow);
+  const shown = useMemo(() => (hidden.size ? items.filter((i) => !hidden.has(layerOf(i))) : items), [items, hidden]);
+  const hide = (l: Layer, on: boolean) => {
+    const next = new Set(hidden);
+    if (on) next.add(l);
+    else next.delete(l);
+    setHidden(next);
+    keep(HIDDEN, [...next].join(","));
+    if (!on) return;
+    setSelected((s) => new Set([...s].filter((k) => byKey.has(k) && layerOf(byKey.get(k)!) !== l)));
+    // What is put out of sight is not drawn on either: its tool is put away.
+    if (layerOfTool(tool) === l) take("select");
+  };
+  // What the one rack picked is cabled to, for the lines of it and the list in the panel.
+  const cabled = picked.length === 1 && picked[0]!.rack && !isNew(picked[0]!) ? picked[0]! : null;
+  const cablesQ = useQuery({
+    queryKey: ["cables", { rack_id: cabled?.id }],
+    queryFn: () => call(api.GET("/cables", { params: { query: { rack_id: cabled!.id, limit: 10000 } } })),
+    enabled: !!cabled,
+  });
+  const links = useMemo(() => (cabled && cablesQ.data ? linksOf(cabled.id, cablesQ.data.items) : null), [cabled?.id, cablesQ.data]);
+  // What is picked by other ways than a press on it (a search, a name in the panel, a step back)
+  // comes in sight, and so does what a tool in hand puts down.
+  const wanted = [...new Set([...picked.map(layerOf), layerOfTool(tool)])].find((l) => l && hidden.has(l));
+  useEffect(() => {
+    if (wanted) hide(wanted, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- by what is wanted alone
+  }, [wanted]);
   // A tool in hand has the panel; on a phone, where it lies over the drawing, only when asked for.
   const drawing = editing && !in3d && tool !== "select";
+  // Whether the tool puts something down where it is pressed, and whether it is the one of the
+  // picture under the plan.
+  const draws = drawing && tool !== "measure" && tool !== "picture";
+  const laying = drawing && tool === "picture";
+  const pic = usePicture(room);
+  const picture = usePlanPicture(roomId, paint, hidden);
+  // Whether a length is being measured on the picture, to make it its real size.
+  const [scaling, setScaling] = useState(false);
   const panelOpen = drawing ? !narrow || toolOpen : picked.length > 0 || (editing && (dirty || !narrow));
   // The rail's room is kept while 3D is looked at, so that the drawing is where it was after it.
   const rail = editing && !narrow ? RAIL : 0;
@@ -414,7 +506,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     if (!saving) setSteps(f);
   };
   // commit gives things a new look as one step that undo takes back.
-  const commit = (to: Record<string, Partial<Look>>) => edit((h) => step(h, change(h.now, byKey, to)));
+  // With on it is one step with the one before.
+  const commit = (to: Record<string, Partial<Look>>, on = false) => edit((h) => (on ? again : step)(h, change(h.now, byKey, to)));
   // What is drawn and not saved is kept in this browser as it grows (lib/draftkeep.ts), under a
   // name of this editor's own, and what was left behind is offered when the room is opened again.
   const born = useMemo(() => bornOf(racks, objects), [racks, objects]);
@@ -493,14 +586,33 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // boxes is the floor every thing covers now.
   const boxes = useMemo(() => items.map((i) => ({ i, b: footprint(posOf(i), i.size) })), [items, posOf]);
   const boxOf = (i: Item) => footprint(posOf(i), i.size);
+  // inside keeps things in the room: where some of them would stand past a wall, all of them go
+  // back by as much, and keep their places to each other. Nothing said so when a rack was carried
+  // out of the room, and it was saved where neither the fitted plan nor the minimap showed it.
+  const inside = <T extends { x: number; y: number }>(list: { to: T; box: Box }[]): T[] => {
+    const all = bounds(list.map((l) => l.box));
+    const by = all && roomBox ? holdIn(all, roomBox) : { x: 0, y: 0 };
+    return list.map(({ to }) => ({ ...to, x: to.x + by.x, y: to.y + by.y }));
+  };
   const turnSelection = () => {
-    if (!picked.length) return;
-    const to = turnGroup(picked.map((i) => ({ pos: posOf(i), size: i.size })));
-    commit(Object.fromEntries(picked.map((i, n) => [i.key, to[n]!])));
+    if (!loose.length) return;
+    const to = turnGroup(loose.map((i) => ({ pos: posOf(i), size: i.size })));
+    const there = inside(loose.map((i, n) => ({ to: to[n]!, box: footprint(to[n]!, i.size) })));
+    commit(Object.fromEntries(loose.map((i, n) => [i.key, there[n]!])));
   };
   // shift moves each of the things picked by its own way.
-  const shift = (by: Point[]) => commit(Object.fromEntries(picked.map((i, n) => [i.key, { x: i.pos.x + by[n]!.x, y: i.pos.y + by[n]!.y }])));
-  const nudge = (dx: number, dy: number) => shift(picked.map(() => ({ x: dx, y: dy })));
+  const shift = (by: Point[], on = false) => {
+    const there = inside(
+      loose.map((i, n) => {
+        const to = { ...i.pos, x: i.pos.x + by[n]!.x, y: i.pos.y + by[n]!.y };
+        return { to, box: footprint(to, i.size) };
+      }),
+    );
+    commit(Object.fromEntries(loose.map((i, n) => [i.key, there[n]!])), on);
+  };
+  const nudge = (dx: number, dy: number, on = false) => shift(loose.map(() => ({ x: dx, y: dy })), on);
+  // lock holds what is picked where it is, or lets it go.
+  const lock = (on: boolean) => commit(Object.fromEntries(picked.map((i) => [i.key, { locked: on }])));
 
   // layDown puts copies of some things on the plan: beside where they came from, or about a
   // point. One thing goes beside itself along its row; a row goes across, an aisle away, and
@@ -527,7 +639,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     for (let i = 0; firm && !about && i < 200 && within(there, roomBox!) && !free(there); i++) {
       there = below ? { ...there, y: there.y + all.d + aisle } : { ...there, x: there.x + all.w + aisle };
     }
-    const spot = !firm || free(there) ? there : (freeSpot({ w: all.w, d: all.d }, there.x + all.w / 2, there.y + all.d / 2, roomBox!, solids, grid) ?? { x: all.x + grid, y: all.y + grid });
+    const spot = keptIn(!firm || free(there) ? there : { ...all, ...(freeSpot({ w: all.w, d: all.d }, there.x + all.w / 2, there.y + all.d / 2, roomBox!, solids, grid) ?? { x: all.x + grid, y: all.y + grid }) }, roomBox!);
     const dx = Math.round(spot.x - all.x);
     const dy = Math.round(spot.y - all.y);
     // Racks are named in the order they stand in; numbered things count on.
@@ -589,6 +701,15 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     if (picked.length === 1) return (clashes.get(picked[0]!.key) ?? []).flatMap((k) => byKey.get(k) ?? []);
     return clashes.size ? (picked.length ? picked : items).filter((i) => clashes.has(i.key)) : [];
   }, [clashes, picked, items, byKey]);
+  // What stands past the room's walls: a plan brought in from elsewhere, or a room made smaller,
+  // can have some, and neither the fitted plan nor the minimap shows them.
+  const outside = useMemo(() => {
+    if (!room) return [];
+    const floor = { x: 0, y: 0, w: room.width_mm, d: room.depth_mm };
+    const all = boxes.filter((x) => sticksOut(x.b, floor)).map((x) => x.i);
+    return picked.length ? all.filter((i) => selected.has(i.key)) : all;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- picked is made of selected and items
+  }, [boxes, room, selected]);
   // The names of what the drawing takes off the plan.
   const goneNames = useMemo(() => {
     const names = new Map([...racks.map((r) => [keyFor("rack", r.id), r.name] as const), ...objects.map((o) => [keyFor("room_object", o.id), o.label || t(`plan.obj.${o.kind}`)] as const)]);
@@ -603,7 +724,17 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   }, [items, racksNow]);
 
   const stats = useMemo(() => rackStats(devices), [devices]);
-  const looks = useMemo(() => new Map(racksNow.map((r) => [r.id, lookOf(paint, r, stats.get(r.id), roles)])), [racksNow, paint, stats, roles]);
+  const scale = useMemo(() => scaleOf(racksNow, stats), [racksNow, stats]);
+  const looks = useMemo(() => new Map(racksNow.map((r) => [r.id, lookOf(paint, r, stats.get(r.id), roles, scale)])), [racksNow, paint, stats, roles, scale]);
+  // What the height of a rack's level says, for the legend.
+  const levelSays =
+    paint === "temp" && [...looks.values()].some((l) => l.gauge)
+      ? t("plan.legend.level.temp", { from: COLD, to: HOTTEST })
+      : paint === "power" && scale
+        ? scale.by === "budget"
+          ? t("plan.legend.level.budget")
+          : t("plan.legend.level.most", { kw: (scale.watts / 1000).toFixed(1) })
+        : null;
   const legendRows = useMemo(() => legend(paint, racksNow, stats, roles, t), [paint, racksNow, stats, roles, t]);
 
   // Drawing with a tool. names are those the racks have, first the one the next rack gets, and
@@ -614,7 +745,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const label = useMemo(() => {
     if (!kind) return "";
     const own = items.flatMap((i) => (i.obj?.kind === kind && i.obj.label ? [i.obj.label] : []));
-    return thingLabel(choices.things[kind].label, own, kind === "cooling" || kind === "ups" ? t(`plan.obj.${kind}.example`) : "");
+    return thingLabel(choices.things[kind].label, own, ["cooling", "ups", "panel", "sensor"].includes(kind) ? t(`plan.obj.${kind}.example`) : "");
   }, [kind, items, choices, t]);
   // floorOf is the floor a tool or a hand works on: what can be snapped to and what is in the way,
   // without the things being moved. An edge pulls from 10 px away, and never from farther than
@@ -637,13 +768,16 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // take picks up a tool, or puts it down for the hand.
   const take = (to: ToolId) => {
     setTool(to);
-    setToolOpen(false);
+    // On a phone a picture is chosen in the panel, so it opens with the tool.
+    setToolOpen(to === "picture" && !room?.picture);
+    setScaling(false);
     letGo();
   };
   // letGo ends what the pointer is doing with nothing changed: what it held is where it was.
   const letGo = () => {
     const g = gesture.current;
     if (g?.kind === "box") setSelected(new Set(g.base));
+    if (g?.kind === "picture") pic.drop();
     gesture.current = null;
     setPen(null);
     setTape(null);
@@ -704,13 +838,16 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     const r = svg.current!.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
+  // over3d is what the pointer is on in the 3D view, which draws one picture of it all.
+  const over3d = useRef<string | null>(null);
   const keyAt = (target: EventTarget | null) => ((target as Element | null)?.closest?.("[data-key]") as Element | null)?.getAttribute("data-key") ?? null;
 
-  // zoneAt is the smallest area over a point. An area takes no press inside it by itself, so that
-  // a drag there picks the racks in it; a press that goes nowhere is meant for the area.
+  // zoneAt is the smallest area or tray over a point. They take no press inside them by themselves,
+  // so that a drag there picks the racks in an area or under a tray; a press that goes nowhere is
+  // meant for them.
   const zoneAt = (p: Point) =>
     boxes
-      .filter((x) => x.i.obj?.kind === "zone" && p.x >= x.b.x && p.x <= x.b.x + x.b.w && p.y >= x.b.y && p.y <= x.b.y + x.b.d)
+      .filter((x) => (x.i.obj?.kind === "zone" || x.i.obj?.kind === "tray") && !hidden.has(layerOf(x.i)) && p.x >= x.b.x && p.x <= x.b.x + x.b.w && p.y >= x.b.y && p.y <= x.b.y + x.b.d)
       .sort((a, b) => a.b.w * a.b.d - b.b.w * b.b.d)[0]?.i;
   // pickOne picks what was pressed. On a phone its panel covers the lower half of the drawing, so
   // what lies there comes up into sight.
@@ -720,6 +857,19 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     if (i) bring(i);
   };
 
+  // pickBelow picks what lies under what was picked at a point, and from the lowest the highest
+  // again: a wall under a rack, or one of two racks on one spot, was not to be reached at all.
+  const pickBelow = (p: Point, was: ReadonlySet<string>) => {
+    const here = boxes
+      .filter((x) => !hidden.has(layerOf(x.i)) && p.x >= x.b.x && p.x <= x.b.x + x.b.w && p.y >= x.b.y && p.y <= x.b.y + x.b.d)
+      .reverse()
+      .sort((a, b) => levelOf(b.i) - levelOf(a.i))
+      .map((x) => x.i.key);
+    const at = here.findIndex((k) => was.has(k));
+    // With none of them picked yet the highest counts as it: a plain press would have picked that.
+    pickOne(here[(Math.max(0, at) + 1) % here.length] ?? null);
+  };
+
   // pinch starts zooming about the point between the first two fingers, from where they are now.
   const pinch = (from: View) => {
     const [a, b] = [...pointers.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
@@ -727,8 +877,13 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     gesture.current = { kind: "pinch", d0: Math.hypot(a.x - b.x, a.y - b.y), s0: from, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
   };
 
+  // The first of two quick presses, for what the second one is of: the first opens the panel and
+  // the plan glides aside, and another rack lies under the pointer by then.
+  const pressed = useRef<{ key: string | null; t: number }>({ key: null, t: 0 });
   const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (!view) return;
+    // Only the left and the middle button do something to the plan: the right one picked a rack
+    // under the browser's menu.
+    if (!view || e.button > 1) return;
     const p = local(e);
     pointers.current.set(e.pointerId, p);
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -737,6 +892,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     if (pointers.current.size === 2) return pinch(view);
     setTouch(e.pointerType !== "mouse");
     const key = keyAt(e.target);
+    if (e.timeStamp - pressed.current.t > 500) pressed.current = { key, t: e.timeStamp };
     // The plan can be looked about while it is being saved, and changed when it is.
     const panning = e.button === 1 || space.current || !editing || saving;
     if (panning) {
@@ -745,8 +901,13 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     }
     if (e.button !== 0) return;
     const at = toFloor(view, p.x, p.y);
-    if (tool === "measure") {
-      const a = onEdge(at, e.altKey);
+    if (laying && !scaling) {
+      if (pic.place) gesture.current = { kind: "picture", x0: p.x, y0: p.y, x: pic.place.x, y: pic.place.y, moved: false };
+      return;
+    }
+    if (tool === "measure" || laying) {
+      // On the picture the two points are where they are seen, not on the edge of a rack nearby.
+      const a = onEdge(at, e.altKey || laying);
       gesture.current = { kind: "tape", a };
       setTape({ a, b: a });
       return;
@@ -757,12 +918,15 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       return;
     }
     const handle = (e.target as Element).closest("[data-handle]")?.getAttribute("data-handle") as Handle | null | undefined;
-    if (handle && picked.length === 1) {
+    if (handle && loose.length === 1) {
       const it = picked[0]!;
       gesture.current = { kind: "size", x0: p.x, y0: p.y, key: it.key, handle, box: boxOf(it), others: floorOf(false, new Set([it.key])).edges, moved: false };
       return;
     }
-    if (key) {
+    // A locked thing is as the paper to a drag: the racks before a locked wall are picked by a box
+    // begun on it.
+    const held = key && byKey.get(key);
+    if (key && held && !isLocked(held)) {
       let sel = selected;
       if (e.shiftKey) {
         sel = new Set(selected);
@@ -770,10 +934,11 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         else sel.add(key);
       } else if (!selected.has(key)) sel = new Set([key]);
       setSelected(sel);
-      const keys = sel.has(key) ? [...sel] : [];
+      const keys = sel.has(key) ? [...sel].filter((k) => !isLocked(byKey.get(k)!)) : [];
       const start = Object.fromEntries(keys.map((k) => [k, posOf(byKey.get(k)!)]));
       gesture.current = {
         kind: "move",
+        was: selected,
         x0: p.x,
         y0: p.y,
         keys,
@@ -786,7 +951,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       };
       return;
     }
-    gesture.current = { kind: "box", x0: p.x, y0: p.y, x1: p.x, y1: p.y, add: e.shiftKey, base: e.shiftKey ? new Set(selected) : new Set(), moved: false };
+    gesture.current = { kind: "box", x0: p.x, y0: p.y, x1: p.x, y1: p.y, add: e.shiftKey, base: e.shiftKey ? new Set(selected) : new Set(), moved: false, tap: key };
   };
 
   // onEdge is a point of the tape measure: on the nearest edge within reach, or where it is.
@@ -799,14 +964,25 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     return free ? p : { x: near(p.x, "x"), y: near(p.y, "y") };
   };
 
+  // tell writes where on the floor the pointer is, by itself: a render for every step of the
+  // pointer would draw the page again for a few digits.
+  const spot = useRef<HTMLSpanElement>(null);
+  const tell = (p: Point | null) => {
+    if (!spot.current || !room) return;
+    const at = p && view ? toFloor(view, p.x, p.y) : null;
+    const on = at && at.x >= 0 && at.y >= 0 && at.x < room.width_mm && at.y < room.depth_mm;
+    const tile = room.tile_mm || 600;
+    spot.current.textContent = on ? `${(at.x / 1000).toFixed(2)}, ${(at.y / 1000).toFixed(2)} m  ${tileName(Math.floor(at.x / tile))}${Math.floor(at.y / tile) + 1}` : "";
+  };
   const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    tell(local(e));
     // A button let go where the page could not hear it: nothing is held any more.
     if (gesture.current && e.pointerType === "mouse" && e.buttons === 0) {
       pointers.current.clear();
       letGo();
     }
     const g = gesture.current;
-    if (!g && drawing && tool !== "measure" && view && e.pointerType === "mouse") {
+    if (!g && draws && view && e.pointerType === "mouse") {
       // A tool shows under the resting pointer what a press would put down.
       const p = local(e);
       const at = toFloor(view, p.x, p.y);
@@ -835,10 +1011,14 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       g.moved = true;
       setPen({ from: g.from, to: at, dragged: true, free: e.altKey });
     } else if (g.kind === "tape") {
-      let b = onEdge(at, e.altKey);
+      let b = onEdge(at, e.altKey || laying);
       // With Shift the tape stays level or upright.
       if (e.shiftKey) b = Math.abs(b.x - g.a.x) >= Math.abs(b.y - g.a.y) ? { x: b.x, y: g.a.y } : { x: g.a.x, y: b.y };
       setTape({ a: g.a, b });
+    } else if (g.kind === "picture") {
+      if (!g.moved && !far) return;
+      g.moved = true;
+      pic.hold({ x: g.x + dx / view.s, y: g.y + dy / view.s });
     } else if (g.kind === "size") {
       if (!g.moved && !far) return;
       g.moved = true;
@@ -848,12 +1028,14 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       // The sides the handle holds go with the pointer from where they were, not jump to it.
       const side = { x: g.handle.includes("w") ? g.box.x : g.box.x + g.box.w, y: g.handle.includes("n") ? g.box.y : g.box.y + g.box.d };
       const to = { x: side.x + dx / view.s, y: side.y + dy / view.s };
-      const hold = e.altKey ? to : { x: snapAt(to.x, "x", g.others, f.room, grid, f.reach), y: snapAt(to.y, "y", g.others, f.room, grid, f.reach) };
+      const near = e.altKey ? to : { x: snapAt(to.x, "x", g.others, f.room, grid, f.reach), y: snapAt(to.y, "y", g.others, f.room, grid, f.reach) };
+      // A side goes as far as the wall.
+      const hold = { x: clamp(near.x, 0, f.room.w), y: clamp(near.y, 0, f.room.d) };
       let box = resizeBox(g.box, g.handle, hold, 100);
       if (it.obj?.kind === "door") {
         // A leaf stays square: its longer side leads, from the corner that stays.
         const s = Math.max(300, box.w, box.d);
-        box = { x: g.handle.includes("w") ? g.box.x + g.box.w - s : g.box.x, y: g.handle.includes("n") ? g.box.y + g.box.d - s : g.box.y, w: s, d: s };
+        box = keptIn({ x: g.handle.includes("w") ? g.box.x + g.box.w - s : g.box.x, y: g.handle.includes("n") ? g.box.y + g.box.d - s : g.box.y, w: s, d: s }, f.room);
       }
       const size = sizeOf({ w: box.w, d: box.d }, it.pos.rotation);
       setSized({ key: g.key, size, box });
@@ -867,14 +1049,17 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       g.moved = true;
       let mx = dx / view.s;
       let my = dy / view.s;
-      if (g.around && !e.altKey) {
+      if (g.around) {
         // What is held snaps as one thing, by the box around it: to the edge of what is near, or
         // else to the grid. The things in it keep their places to each other.
-        const s = snapBox({ ...g.around, x: g.around.x + mx, y: g.around.y + my }, g.others, roomBox!, grid, Math.min(10 / view.s, grid / 2));
-        mx += s.dx;
-        my += s.dy;
-        setGuides(s.guides);
-      } else setGuides([]);
+        const to = { ...g.around, x: g.around.x + mx, y: g.around.y + my };
+        const s = e.altKey ? { dx: 0, dy: 0 } : snapBox(to, g.others, roomBox!, grid, Math.min(10 / view.s, grid / 2));
+        // The walls hold it, also with nothing to snap to.
+        const there = keptIn({ ...to, x: to.x + s.dx, y: to.y + s.dy }, roomBox!);
+        mx = there.x - g.around.x;
+        my = there.y - g.around.y;
+        setGuides(e.altKey ? [] : guidesOf(there, g.others));
+      }
       setPreview(Object.fromEntries(g.keys.map((k) => [k, { ...g.start[k]!, x: g.start[k]!.x + mx, y: g.start[k]!.y + my }])));
     } else if (g.kind === "box") {
       g.x1 = p.x;
@@ -885,7 +1070,10 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       setMarquee(r);
       const a = toFloor(view, r.x, r.y);
       const fb = { x: a.x, y: a.y, w: r.w / view.s, d: r.h / view.s };
-      const hit = items.filter((i) => overlaps(footprint(posOf(i), i.size), fb)).map((i) => i.key);
+      // A wall, an area or a tray runs past the racks one is after: it is taken only when all of
+      // it is in the box. What is locked is not taken at all.
+      const long = ["wall", "zone", "tray"];
+      const hit = boxes.filter(({ i, b }) => !isLocked(i) && !hidden.has(layerOf(i)) && (i.obj && long.includes(i.obj.kind) ? within(b, fb) : overlaps(b, fb))).map(({ i }) => i.key);
       setSelected(new Set([...g.base, ...hit]));
     }
   };
@@ -904,15 +1092,18 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     gesture.current = null;
     if (g.kind === "pan" && !g.moved) {
       // A press without a drag picks what is under it, or clears the pick on bare paper.
-      pickOne(g.tap);
+      if (e.altKey && view) pickBelow(toFloor(view, g.x0, g.y0), selected);
+      else pickOne(g.tap);
     } else if (g.kind === "draw") {
       const p = pen;
       setPen(null);
-      if (!g.moved && g.under && kind !== "zone" && kind !== "label") {
+      if (!g.moved && g.under && !["zone", "label", "tray", "tile", "sensor", "arrow"].includes(tool)) {
         // Pressed on something that stands there: that is what is meant, and nothing goes over it.
         take("select");
         pickOne(g.under);
       } else if (p) lay(p);
+    } else if (g.kind === "picture") {
+      pic.settle();
     } else if (g.kind === "size") {
       const to = preview?.[g.key];
       if (g.moved && sized && to) commit({ [g.key]: { x: to.x, y: to.y, w: sized.size.w, d: sized.size.d } });
@@ -920,13 +1111,15 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       setPreview(null);
     } else if (g.kind === "move") {
       if (g.moved && preview) commit(preview);
+      else if (e.altKey && !g.moved && view) pickBelow(toFloor(view, g.x0, g.y0), g.was);
       else if (!g.shift && !g.moved) pickOne(g.tap);
       setPreview(null);
       setGuides([]);
     } else if (g.kind === "box") {
       if (!g.moved && view) {
-        const z = zoneAt(toFloor(view, g.x0, g.y0))?.key;
-        if (!g.add) pickOne(z);
+        const z = g.tap ?? zoneAt(toFloor(view, g.x0, g.y0))?.key;
+        if (e.altKey) pickBelow(toFloor(view, g.x0, g.y0), selected);
+        else if (!g.add) pickOne(z);
         else if (z) setSelected((s) => new Set(s.has(z) ? [...s].filter((k) => k !== z) : [...s, z]));
       }
       setMarquee(null);
@@ -948,10 +1141,16 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the drawing comes or goes
   }, [in3d, editing]);
 
-  // A second press on a rack picks its whole row, and on a floor object goes to its words.
+  // A second press on a rack opens it while looking, and while editing picks its whole row; on a
+  // floor object it goes to its words.
+  const openRack = (key: string | null) => {
+    const i = key ? byKey.get(key) : undefined;
+    if (i?.rack && !isNew(i)) nav(`/racks/${i.id}`);
+  };
   const onDoubleClick = (e: React.MouseEvent<SVGSVGElement>) => {
+    if (!editing) return openRack(pressed.current.key);
     // The drawing holds the pointer from the press on, so the event itself names only the drawing.
-    if (!editing || drawing || !view) return;
+    if (drawing || !view) return;
     const p = local(e);
     const it = byKey.get(keyAt(document.elementFromPoint(e.clientX, e.clientY)) ?? "") ?? zoneAt(toFloor(view, p.x, p.y));
     if (!it) return;
@@ -961,6 +1160,41 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     if (row) setSelected(new Set(items.filter((i) => i.rack && rowOf(i.rack) === row).map((i) => i.key)));
   };
 
+  // The menu of a press with the right button, or of the menu key: where it was asked for in the
+  // window, and on the floor for what is put down there. What was pressed is picked, unless it is
+  // one of those picked already, which the menu is then of.
+  const [menu, setMenu] = useState<{ x: number; y: number; floor: Point | null } | null>(null);
+  const openMenu = (x: number, y: number, key: string | null) => {
+    if (drawing) take("select");
+    else letGo();
+    pointers.current.clear();
+    if (!key) setSelected(new Set());
+    else if (!selected.has(key)) setSelected(new Set([key]));
+    const r = area.current!.getBoundingClientRect();
+    setMenu({ x, y, floor: in3d || !view ? null : toFloor(view, x - r.left, y - r.top) });
+  };
+  const onContextMenu = (e: React.MouseEvent<SVGSVGElement>) => {
+    e.preventDefault();
+    if (!view || saving) return;
+    const p = local(e);
+    openMenu(e.clientX, e.clientY, keyAt(e.target) ?? zoneAt(toFloor(view, p.x, p.y))?.key ?? null);
+  };
+  // By the keyboard it is of what is picked, at the middle of it.
+  const menuByKey = () => {
+    const r = area.current!.getBoundingClientRect();
+    const b = bounds(picked.map(boxOf));
+    const at = b && view && !in3d ? { x: view.tx + (b.x + b.w / 2) * view.s, y: view.ty + (b.y + b.d / 2) * view.s } : { x: size.w / 2, y: size.h / 2 };
+    openMenu(r.left + clamp(at.x, 12, size.w - 12), r.top + clamp(at.y, 12, size.h - 12), picked[0]?.key ?? null);
+  };
+  // pasteAt puts down what was copied, about a point of the floor.
+  const pasteAt = (at: Point | null) => {
+    take("select");
+    layDown(clip, at);
+  };
+  const copyPicked = () => {
+    clip = picked.map(asAdded);
+  };
+
   // The wheel zooms about the pointer; it is a native listener, as React's is passive.
   useEffect(() => {
     const el = svg.current;
@@ -968,9 +1202,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const r = el.getBoundingClientRect();
-      // A pinch on a trackpad arrives as a wheel with ctrl; its steps are small, so they count more.
-      const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
-      look((v) => (v ? zoomAt(v, f, e.clientX - r.left, e.clientY - r.top) : v));
+      look((v) => (v ? zoomAt(v, wheelZoom(e), e.clientX - r.left, e.clientY - r.top) : v));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
@@ -1057,6 +1289,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       if (p?.code === "version_conflict" && Array.isArray(p.current)) setConflicts(p.current as Conflict[]);
       // Someone else took the name meanwhile: which one it is, of all those in the drawing.
       else if (p?.code === "taken" && p.blockers?.[0]) toast(t("plan.name_taken", { name: p.blockers[0].name }), "bad");
+      // Someone else mounted a device higher up in a rack made lower here.
+      else if (p?.code === "too_short" && p.blockers?.[0]) toast(t("plan.too_low", { names: p.blockers[0].name }), "bad");
       else if (p?.code === "not_found") {
         // Someone else deleted a thing changed here, and the page has not heard of it yet: read
         // again, the change of it goes with it (settle).
@@ -1092,12 +1326,14 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // removeSelection takes what is picked off the plan, to be saved with the rest. A rack with
   // devices in it stays: the server keeps it too, and would refuse the whole drawing for it.
   const removeSelection = () => {
-    const full = picked.filter((i) => i.rack && i.rack.devices > 0);
-    const go = picked.filter((i) => !full.includes(i));
+    const held = picked.filter(isLocked);
+    const full = loose.filter((i) => i.rack && i.rack.devices > 0);
+    const go = loose.filter((i) => !full.includes(i));
+    if (held.length) toast(t("plan.locked.stay", { names: held.slice(0, 5).map((i) => nameOf(i, t)).join(", ") + (held.length > 5 ? ` ${t("plan.picked.more", { n: held.length - 5 })}` : "") }), "bad");
     if (full.length) toast(full.length === 1 ? t("plan.full.one", { name: full[0]!.rack!.name, n: full[0]!.rack!.devices }) : t("plan.full.many", { n: full.length }), "bad");
     if (!go.length) return;
     edit((h) => step(h, remove(h.now, go)));
-    setSelected(new Set(full.map((i) => i.key)));
+    setSelected(new Set([...held, ...full].map((i) => i.key)));
   };
 
   // startEditing begins on the drawing; a room without a rack begins with the tool for them.
@@ -1121,23 +1357,67 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
 
   // What the side panel can do to what is picked.
   const renamed = (i: Item, name: string): Partial<Look> => ({ name, ...(i.rack && (i.rack.row_label ?? "") === rowLabel(i.rack.name) ? { row: rowLabel(name) } : {}) });
+  // asked is the look a thing takes when it is given part of one in the panel.
+  const asked = (i: Item, to: Partial<Look>): Partial<Look> => {
+    // The corner of the floor it covers stays where it is when a size is typed, as the places
+    // in the panel say. A turned thing is stored by its middle, so its place is found again.
+    if (roomBox && (to.w !== undefined || to.d !== undefined)) {
+      // No longer than the room, and back inside it where it would grow past a wall.
+      const cover = coverOf({ w: to.w ?? i.size.w, d: to.d ?? i.size.d }, i.pos.rotation);
+      const fits = { w: Math.min(cover.w, roomBox.w), d: Math.min(cover.d, roomBox.d) };
+      const size = sizeOf(fits, i.pos.rotation);
+      return { ...posOfBox(keptIn({ ...boxOf(i), ...fits }, roomBox), size, i.pos.rotation), ...to, w: size.w, d: size.d };
+    }
+    return { ...to, ...(to.name !== undefined ? renamed(i, to.name) : {}) };
+  };
+  const pickAll = () => {
+    take("select");
+    setSelected(new Set(shown.filter((i) => !isLocked(i)).map((i) => i.key)));
+  };
   const acts: Acts = {
     set: (key, to) => {
       const i = byKey.get(key);
-      // The corner of the floor it covers stays where it is when a size is typed, as the places
-      // in the panel say. A turned thing is stored by its middle, so its place is found again.
-      const grown = i && (to.w !== undefined || to.d !== undefined);
-      const size = i && { w: to.w ?? i.size.w, d: to.d ?? i.size.d };
-      const at = grown ? posOfBox({ ...boxOf(i), ...coverOf(size!, i.pos.rotation) }, size!, i.pos.rotation) : {};
-      commit({ [key]: { ...at, ...to, ...(i && to.name !== undefined ? renamed(i, to.name) : {}) } });
+      if (i) commit({ [key]: asked(i, to) });
     },
+    all: (to) => {
+      const these = picked.filter((i) => i.rack);
+      // A rack no lower than what is mounted in it: the server refuses the whole save for one.
+      const full = to.height === undefined ? [] : these.filter((i) => devices.some((d) => d.rack_id === i.id && d.position_u != null && d.position_u + d.height_u - 1 > to.height!));
+      if (full.length) toast(t("plan.too_low", { names: full.slice(0, 5).map((i) => i.rack!.name).join(", ") + (full.length > 5 ? ` ${t("plan.picked.more", { n: full.length - 5 })}` : "") }), "bad");
+      // A locked one keeps its size.
+      const sizes = to.w !== undefined || to.d !== undefined;
+      commit(Object.fromEntries(these.filter((i) => !full.includes(i) && !(sizes && isLocked(i))).map((i) => [i.key, asked(i, to)])));
+    },
+    tag: (on, off) =>
+      commit(
+        Object.fromEntries(
+          picked
+            .filter((i) => i.rack)
+            .map((i) => {
+              const had = (i.rack!.tags ?? []).filter((x) => !off.includes(x));
+              return [i.key, { tags: [...had, ...on.filter((x) => !had.includes(x))] }];
+            }),
+        ),
+      ),
     corner: (key, to) => {
       const i = byKey.get(key);
-      if (i) commit({ [key]: posOfBox({ ...boxOf(i), ...to }, i.size, i.pos.rotation) });
+      if (i && roomBox) commit({ [key]: posOfBox(keptIn({ ...boxOf(i), ...to }, roomBox), i.size, i.pos.rotation) });
     },
-    face: (rotation: Rotation) => commit(Object.fromEntries(picked.filter((i) => i.rack).map((i) => [i.key, { rotation }]))),
-    align: (how: Align) => shift(alignBoxes(picked.map(boxOf), how)),
-    spread: (gap) => shift(spread(picked.map(boxOf), gap)),
+    // Each turns where it stands, and one that stood at a wall stays in front of it.
+    face: (rotation: Rotation) =>
+      commit(
+        Object.fromEntries(
+          loose
+            .filter((i) => i.rack)
+            .map((i) => {
+              const to = { ...i.pos, rotation };
+              return [i.key, inside([{ to, box: footprint(to, i.size) }])[0]!];
+            }),
+        ),
+      ),
+    inside: () => commit(Object.fromEntries(outside.map((i) => [i.key, inside([{ to: i.pos, box: boxOf(i) }])[0]!]))),
+    align: (how: Align) => shift(alignBoxes(loose.map(boxOf), how)),
+    spread: (gap) => shift(spread(loose.map(boxOf), gap)),
     number: (from, backwards) => {
       const these = picked.filter((i) => i.rack);
       const order = readingOrder(these.map(boxOf), racksRun(these));
@@ -1146,6 +1426,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       const run = nameRun(from, these.length, new Set(names.filter((n) => !mine.has(n)).map((n) => n.toLowerCase())));
       commit(Object.fromEntries(order.map((n, i) => [these[n]!.key, renamed(these[n]!, run[i]!)])));
     },
+    lock,
     turn: turnSelection,
     copy: copySelection,
     remove: removeSelection,
@@ -1153,9 +1434,14 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
 
   const latest = useRef(save);
   latest.current = save;
+  // Which arrow is held down, whose first press has made a step: its repeats go on with that one.
+  // Each was a step of its own, and an arrow held for a few seconds pushed out all the steps
+  // before it.
+  const holding = useRef("");
   // Keys. Nothing here when typing in a field, but for the save, or when a dialog or sheet is open over the plan.
   useEffect(() => {
-    const typing = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.("input, textarea, [contenteditable], [role=listbox]");
+    // A slider takes the arrows alone, which theirs says.
+    const typing = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.("input:not([type=range]), textarea, [contenteditable], [role=listbox]");
     // Where the arrows are the control's own: the side panel, a menu, a field of choices.
     const theirs = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.("aside, select, [role=combobox], [role=menu], [aria-haspopup], [aria-expanded=true]");
     const overlay = () => !!document.querySelector('[aria-modal="true"]');
@@ -1187,7 +1473,17 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         if (editing) save();
         return;
       }
+      // The plan on paper, not the page round it; while it has changes not saved, the picture of
+      // what is stored would be another one.
+      if (mod && k === "p" && !dirty) {
+        e.preventDefault();
+        return void picture.print();
+      }
       if (!mod && k === "?") return setKeysOpen(true);
+      if (k === "contextmenu" || (e.shiftKey && k === "f10")) {
+        e.preventDefault();
+        return menuByKey();
+      }
       if (!mod && (k === "f" || k === "0")) return in3d ? setCam(() => camHome) : fitView();
       if (!mod && (k === "+" || k === "=")) return in3d ? zoom3d(1.25) : zoomBy(1.25);
       if (!mod && (k === "-" || k === "_")) return in3d ? zoom3d(0.8) : zoomBy(0.8);
@@ -1195,6 +1491,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       if (k === "escape") {
         // One step back at a time: what is being drawn, the tool, then the pick.
         if (gesture.current) return letGo();
+        // The measuring on the picture before its tool.
+        if (scaling) return (setScaling(false), letGo());
         if (drawing) return take("select");
         return setSelected(new Set());
       }
@@ -1222,7 +1520,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         const from = [...selected].map((x) => byKey.get(x)).find((i) => i?.rack);
         if (way) {
           e.preventDefault();
-          const to = nextRack(items.filter((i) => i.rack).map((i) => ({ key: i.key, box: footprint(posOf(i), i.size) })), from?.key, way);
+          const to = nextRack(shown.filter((i) => i.rack).map((i) => ({ key: i.key, box: footprint(posOf(i), i.size) })), from?.key, way);
           const it = to && byKey.get(to);
           if (it) {
             setSelected(new Set([it.key]));
@@ -1233,6 +1531,18 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         if (k === "enter" && from && !(e.target as HTMLElement)?.closest?.("button, a")) return nav(`/racks/${from.id}`);
       }
       if (!editing) return;
+      // With the picture in hand a step back is one of it, and the arrows move it.
+      if (laying && mod && k === "z") {
+        e.preventDefault();
+        return pic.back?.();
+      }
+      const push = ({ arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] } as Record<string, [number, number]>)[k];
+      if (laying && push && pic.place && !theirs(e.target)) {
+        e.preventDefault();
+        const far = e.altKey ? 1 : e.shiftKey ? 100 : 10;
+        pic.hold({ x: pic.place.x + push[0] * far, y: pic.place.y + push[1] * far });
+        return pic.settleSoon();
+      }
       if (mod && k === "z") {
         e.preventDefault();
         if (e.shiftKey) forth();
@@ -1246,9 +1556,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       }
       if (mod && k === "a") {
         e.preventDefault();
-        take("select");
-        setSelected(new Set(items.map((i) => i.key)));
-        return;
+        return pickAll();
       }
       if (mod && k === "d") {
         e.preventDefault();
@@ -1258,22 +1566,23 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       // Words marked on the page are what copy means then.
       if (mod && (k === "c" || k === "x") && picked.length && !String(window.getSelection())) {
         e.preventDefault();
-        clip = picked.map(asAdded);
+        copyPicked();
         if (k === "x") removeSelection();
         return;
       }
       if (mod && k === "v" && clip.length) {
         e.preventDefault();
-        take("select");
         // Beside where they came from in their own room; in another, in the middle of what is seen.
         const m = middle();
         const here = clip.every((a) => (a.entity === "rack" ? a.rack : a.object).room_id === roomId);
-        return layDown(clip, here || !view ? null : toFloor(view, m.x, m.y));
+        return pasteAt(here || !view ? null : toFloor(view, m.x, m.y));
       }
       if (!mod && !in3d) {
         const to = tools.find((x) => x.key && x.key.toLowerCase() === k);
         if (to) return take(to.id === tool ? "select" : to.id);
       }
+      // All of it unlocked when all of it is locked, and locked otherwise.
+      if (!mod && k === "l" && picked.length && !drawing) return lock(!picked.every(isLocked));
       if (!mod && k === "r") {
         if (!drawing) return turnSelection();
         // With a tool in hand it is the next thing that turns.
@@ -1281,7 +1590,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         else if (kind) setChoices({ ...choices, things: { ...choices.things, [kind]: { ...choices.things[kind], rotation: ((choices.things[kind].rotation + 90) % 360) as Rotation } } });
         return;
       }
-      if (k === "enter" && drawing && tool !== "measure" && !(e.target as HTMLElement)?.closest?.("button, a")) return place();
+      if (k === "enter" && draws && !(e.target as HTMLElement)?.closest?.("button, a")) return place();
+      // What was picked before the picture was taken in hand is not what is meant.
+      if (laying) return;
       if (k === "delete" || k === "backspace") {
         e.preventDefault();
         return removeSelection();
@@ -1291,13 +1602,16 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       // Not from a field of choices, which they open.
       if (a && selected.size && !(e.target as HTMLElement)?.closest?.("[aria-haspopup], [role=menu]")) {
         e.preventDefault();
-        // Arrows step half a tile; with Alt, 10 mm, for what does not sit on the grid.
-        const step = e.altKey ? 10 : grid;
-        nudge(a[0] * step, a[1] * step);
+        // Arrows step half a tile; with Shift two tiles, and with Alt 10 mm, for what does not sit
+        // on the grid.
+        const far = e.altKey ? 10 : e.shiftKey ? grid * 4 : grid;
+        nudge(a[0] * far, a[1] * far, e.repeat && holding.current === k);
+        holding.current = k;
       }
     };
     const up = (e: KeyboardEvent) => {
       if (e.key === " ") space.current = false;
+      holding.current = "";
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
@@ -1320,7 +1634,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
 
   // Whether a rack's number is on the drawing at this zoom: the legend then says what it counts.
   const numbers = in3d ? racksNow.some((r) => looks.get(r.id)?.note) : !!view && notesShown(items, posOf, looks, view.s);
-  const miniBoxes = items.map((i) => ({ key: i.key, box: footprint(posOf(i), i.size), rack: !!i.rack, selected: selected.has(i.key) }));
+  const miniBoxes = shown.map((i) => ({ key: i.key, box: footprint(posOf(i), i.size), rack: !!i.rack, selected: selected.has(i.key) }));
   // The minimap is for finding one's way in a room bigger than the screen: drawn bigger than the
   // room between the toolbar and the shortcuts, at the zoom it is at. A room that would fit but
   // is only moved part off the side (as when the side panel opens) does not need it: shown
@@ -1330,10 +1644,14 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // line. Editing has more tools: on a tablet two lines of them, and beside the panel of a laptop
   // one line with two of them as signs alone.
   const slim = editing ? narrow : size.w < 640;
-  const tight = editing && (narrow || frameW - PANEL < 980);
+  // Looking, the same where a small laptop's panel stands open: as words, Edit plan went to a line
+  // of its own under the rest.
+  const tight = editing ? narrow || frameW - PANEL < 980 : size.w < 900;
   // Beside the panel of a small laptop the edit tools are two lines, broken where one group ends:
   // left to wrap, the second line started with the mark between two groups.
   const twoLines = editing && !narrow && frameW - PANEL < 790;
+  // Under the toolbar, and 12 px over the legend, which stands 48 px from the foot.
+  const railHigh = size.h - toolsBottom - 12 - legendHigh - 48 - 12;
   const sep = <span className="mx-1 h-5 w-px flex-none bg-[var(--glass-line)]" aria-hidden="true" />;
   // The edit tools, put in one line or two by the width.
   const history = (
@@ -1372,9 +1690,40 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     </button>
   );
 
+  // What the menu offers: of a rack its page and a device for it, of anything what the toolbar and
+  // the panel do to it while editing, and of the bare floor what is done to the whole plan.
+  const menuItems = (): MenuItem[] => {
+    const one = picked.length === 1 && picked[0]!.rack && !isNew(picked[0]!) ? picked[0]!.rack : null;
+    const locked = picked.length > 0 && picked.every(isLocked);
+    const hand = editing && !in3d;
+    const paste: MenuItem = { label: t("plan.menu.paste"), icon: <ClipboardPaste size={14} />, keys: "Ctrl+V", off: !clip.length, onPick: () => pasteAt(menu?.floor ?? null) };
+    return [
+      one && { label: t("plan.rack.open"), icon: <ServerIcon size={14} />, keys: editing ? undefined : "Enter", onPick: () => nav(`/racks/${one.id}`) },
+      one && operator && { label: t("devices.add"), icon: <Plus size={14} />, onPick: () => setForm({ kind: "device", rack: one }) },
+      null,
+      ...(hand && picked.length
+        ? [
+            { label: t("plan.copy"), icon: <CopyPlus size={14} />, keys: "Ctrl+D", onPick: copySelection },
+            { label: t("plan.menu.copy"), icon: <Copy size={14} />, keys: "Ctrl+C", onPick: copyPicked },
+            { label: t("plan.menu.cut"), icon: <Scissors size={14} />, keys: "Ctrl+X", off: locked, onPick: () => (copyPicked(), removeSelection()) },
+            paste,
+            null,
+            { label: t("plan.turn"), icon: <RotateCw size={14} />, keys: "R", off: locked, onPick: turnSelection },
+            { label: t(locked ? "plan.unlock" : "plan.lock"), icon: locked ? <LockOpen size={14} /> : <Lock size={14} />, keys: "L", onPick: () => lock(!locked) },
+            null,
+            { label: t("action.delete"), icon: <Trash2 size={14} />, keys: "Del", danger: true, off: locked, onPick: removeSelection },
+          ]
+        : [
+            ...(hand ? [paste, { label: t("plan.menu.all"), icon: <SquareDashedMousePointer size={14} />, keys: "Ctrl+A", onPick: pickAll }, null] : []),
+            operator && !editing && { label: t("plan.edit"), icon: <PencilRuler size={14} />, keys: "E", onPick: startEditing },
+            { label: t("plan.fit"), icon: <Maximize size={14} />, keys: "F", onPick: () => (in3d ? setCam(() => camHome) : fitView()) },
+          ]),
+    ].filter((i) => i !== false);
+  };
+
   // The shortcuts' words for the mouse, and the mark between two ways of doing one thing.
   const OR = "\u0000or";
-  const mouse = new Set([t("plan.keys.click"), t("plan.keys.double"), t("plan.keys.drag"), t("plan.keys.wheel")]);
+  const mouse = new Set([t("plan.keys.right"), t("plan.keys.click"), t("plan.keys.double"), t("plan.keys.drag"), t("plan.keys.wheel")]);
   const group = (keys: string[]) =>
     keys.reduce<string[]>((out, k) => {
       const last = out[out.length - 1];
@@ -1385,9 +1734,17 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     }, []);
 
   // The shortcuts of the mode the plan is in, from the most used.
-  const toolName = t(tool === "select" || tool === "rack" || tool === "measure" ? `plan.tool.${tool}` : `plan.obj.${tool}`);
-  const toolKeys: [string[], string][] =
-    tool === "measure"
+  const toolName = t(toolWord(tool));
+  const toolKeys: [string[], string][] = laying
+    ? [
+        [[t("plan.keys.drag")], t(scaling ? "plan.keys.measure" : "plan.keys.pic_move")],
+        [[t("plan.keys.arrows")], "10 mm"],
+        [["Shift", t("plan.keys.arrows")], "100 mm"],
+        [["Alt", t("plan.keys.arrows")], "1 mm"],
+        [["Ctrl", "Z"], t("plan.undo")],
+        [["Esc"], t("plan.keys.stop")],
+      ]
+    : tool === "measure"
       ? [
           [[t("plan.keys.drag")], t("plan.keys.measure")],
           [["Shift"], t("plan.keys.straight")],
@@ -1395,7 +1752,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           [["Esc"], t("plan.keys.stop")],
         ]
       : [
-          [[t("plan.keys.drag")], t(tool === "rack" ? "plan.keys.draw_row" : tool === "wall" ? "plan.keys.draw_wall" : "plan.keys.draw_size")],
+          [[t("plan.keys.drag")], t(tool === "rack" ? "plan.keys.draw_row" : tool === "wall" ? "plan.keys.draw_wall" : runs(tool) ? "plan.keys.draw_along" : "plan.keys.draw_size")],
           [[t("plan.keys.click")], t("plan.keys.put")],
           [["R"], t("plan.turn")],
           [["Enter"], t("plan.keys.place")],
@@ -1408,15 +1765,21 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     [[t("plan.keys.drag")], t("plan.keys.box_or_move")],
     [["Shift"], t("plan.keys.more")],
     [[t("plan.keys.double")], t("plan.keys.row")],
+    [[t("plan.keys.right")], t("plan.keys.menu")],
     [["R"], t("plan.turn")],
+    [["L"], t("plan.keys.lock")],
     [["Ctrl", "D"], t("plan.copy")],
     [["Del"], t("action.delete")],
     [["Ctrl", "Z"], t("plan.undo")],
     [[t("plan.keys.arrows")], t("plan.keys.nudge")],
+    [["Shift", t("plan.keys.arrows")], t("plan.keys.nudge_far")],
+    [["Alt", t("plan.keys.click")], t("plan.keys.below")],
     [["Alt"], t("plan.keys.no_snap")],
     [["Ctrl", "S"], t("action.save")],
     [["Ctrl", "Shift", "Z"], t("plan.redo")],
     [["Space"], t("plan.keys.pan")],
+    [["Shift", t("plan.keys.wheel")], t("plan.keys.zoom_fast")],
+    [["Alt", t("plan.keys.wheel")], t("plan.keys.zoom_slow")],
     [["V"], t(in3d ? "plan.view.2d_title" : "plan.view.3d_title")],
   ];
   const keyRows: [string[], string][] = editing && !in3d
@@ -1429,8 +1792,10 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                     [["Shift", t("plan.keys.drag")], t("plan.keys.pan")],
                     [[t("plan.keys.wheel")], t("plan.zoom")],
                     [[t("plan.keys.click")], t("plan.keys.pick")],
+                    [[t("plan.keys.double")], t("plan.rack.open")],
                     [["F"], t("plan.view.home")],
                     [["V"], t("plan.view.2d_title")],
+                    [["Ctrl", "P"], t("plan.export.print")],
                     ...(operator && !editing ? ([[["E"], t("plan.edit")]] as [string[], string][]) : []),
                   ] as [string[], string][])
                 : ([
@@ -1438,8 +1803,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                     [[t("plan.keys.wheel")], t("plan.zoom")],
                     [["F"], t("plan.fit")],
                     [[t("plan.keys.click"), OR, t("plan.keys.arrows")], t("plan.keys.pick_rack")],
-                    [["Enter"], t("plan.rack.open")],
+                    [[t("plan.keys.double"), OR, "Enter"], t("plan.rack.open")],
                     [["V"], t("plan.view.3d_title")],
+                    [["Ctrl", "P"], t("plan.export.print")],
                     ...(operator ? ([[["E"], t("plan.edit")]] as [string[], string][]) : []),
                   ] as [string[], string][]);
   // keyCaps sets the keys of one shortcut: a key in its keycap, what the mouse does (click, drag,
@@ -1473,7 +1839,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // out racks is the width of the aisle. An area lies under things and has no such distances.
   const around = editing ? bounds(picked.map(boxOf)) : null;
   const gaps = (() => {
-    if (!around || drawing || marquee || sized || !roomBox || picked.every((i) => i.obj && ["zone", "label"].includes(i.obj.kind))) return [];
+    if (!around || drawing || marquee || sized || !roomBox || picked.every((i) => i.obj && !solid(i) && i.obj.kind !== "door")) return [];
     return gapsOf(
       around,
       boxes.filter((x) => solid(x.i) && !selected.has(x.i.key)).map((x) => x.b),
@@ -1507,7 +1873,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           <div className={arrive}>
             <Plan3D
               room={room}
-              items={items}
+              items={shown}
               posOf={posOf}
               looks={looks}
               selected={selected}
@@ -1522,6 +1888,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               cam={cam}
               setCam={setCam}
               onPick={(key) => setSelected(key ? new Set([key]) : new Set())}
+              onHover={(key) => (over3d.current = key)}
+              onOpen={openRack}
+              onMenu={openMenu}
             />
           </div>
         )}
@@ -1533,14 +1902,31 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               view={view}
               width={size.w}
               height={size.h}
-              items={items}
+              items={shown}
               posOf={posOf}
               looks={looks}
               selected={selected}
               clashes={clashes}
+              picture={hidden.has("picture") ? null : pic.under}
+              laying={laying && !scaling}
               editing={editing}
               drawing={drawing}
               marquee={marquee}
+              under={
+                cabled &&
+                links &&
+                !hidden.has("cables") &&
+                !marquee && (
+                  <CableLines
+                    view={view}
+                    from={{ box: boxOf(cabled), rotation: posOf(cabled).rotation }}
+                    to={links.racks.flatMap((l) => {
+                      const i = byKey.get(keyFor("rack", l.rack));
+                      return i ? [{ key: i.key, box: boxOf(i), rotation: posOf(i).rotation, count: l.count, planned: l.planned }] : [];
+                    })}
+                  />
+                )
+              }
               marks={
                 editing && (
                   <Marks
@@ -1549,7 +1935,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                     guides={ghost ? ghost.guides : guides}
                     gaps={gaps}
                     around={!drawing && picked.length > 1 && !marquee ? around : null}
-                    pull={!drawing && picked.length === 1 && picked[0]!.obj ? { box: sized?.box ?? boxOf(picked[0]!), kind: picked[0]!.obj.kind } : null}
+                    pull={!drawing && loose.length === 1 && picked.length === 1 && picked[0]!.obj ? { box: sized?.box ?? boxOf(picked[0]!), kind: picked[0]!.obj.kind } : null}
                     sized={sized?.box ?? (pen?.dragged ? ghostBox : null)}
                     tape={tape}
                     touch={touch}
@@ -1557,7 +1943,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                 )
               }
               svgRef={svg}
-              handlers={{ onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave: () => !gesture.current && setPen(null), onDoubleClick }}
+              handlers={{ onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave: () => (tell(null), !gesture.current && setPen(null)), onDoubleClick, onContextMenu }}
             />
           </div>
         )}
@@ -1571,13 +1957,14 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           {/* On a phone the name takes what its line leaves, and editing there the size line goes
               (the room's settings have it), so Done stays on the name's line: a long name took
               lines of its own, and the tools up to four over the plan. */}
-          <div className={`mr-2 min-w-0 leading-tight ${slim ? "flex-1 basis-0" : "max-w-[260px]"}`} title={room?.name}>
+          <div className={`mr-2 min-w-0 leading-tight ${slim ? "flex-1 basis-0" : tight && !editing ? "max-w-[170px]" : "max-w-[260px]"}`} title={room?.name}>
             {/* Waiting, blocks in the name's and the size's lines, which keep their heights. */}
             <h1 className="truncate text-[15px] leading-5">{room ? room.name : <SkText w={96} h={11} />}</h1>
             {/* In the second ink, as the legend's counts: the toolbar is glass, and the third ink
                 was faint with black racks under it. */}
             <div className={`truncate text-xs text-ink-2 ${slim && editing ? "hidden" : ""}`}>{room ? t("plan.room.size_tiles", { w: metresOf(room.width_mm), d: metresOf(room.depth_mm), tile: room.tile_mm || 600 }) : <SkText w={140} h={8} />}</div>
           </div>
+          <Here me={me} roomId={roomId} editing={editing} small={slim || tight} />
           {sep}
           {/* Zooming by buttons is for a mouse; on a phone two fingers do it. */}
           {/* From above to edit, or standing up to look at: two words, the chosen one on a
@@ -1625,6 +2012,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           {!(editing && slim) && <button className={`btn btn-quiet ${slim || tight ? "btn-icon" : ""}`} onClick={() => (in3d ? setCam(() => camHome) : fitView())} title={t("plan.fit")} aria-label={t("plan.fit")}>
             <Maximize size={14} /> {!slim && !tight && t("plan.fit")}
           </button>}
+          {!editing && room && <ExportMenu roomId={roomId} picture={picture} file={operator} small={slim || tight} />}
           {operator && !editing && (
             <>
               {sep}
@@ -1678,13 +2066,34 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
 
         {/* The tools, at the left under the toolbar. */}
         {editing && !in3d && !narrow && (
-          <div className="glass absolute left-3 overflow-y-auto rounded-[var(--r-lg)] p-2.5" style={{ top: toolsBottom + 12, width: RAIL - 24, maxHeight: size.h - toolsBottom - 12 - 110 }}>
-            <Rail tool={tool} onTool={take} strip={false} />
+          <div className="glass absolute left-3 overflow-y-auto rounded-[var(--r-lg)] p-2.5" style={{ top: toolsBottom + 12, width: RAIL - 24, maxHeight: railHigh }}>
+            <Rail tool={tool} onTool={take} strip={false} high={railHigh - 20} />
           </div>
         )}
 
+        {/* What the pointer rests on, but for what is picked, whose panel says more. */}
+        {loaded && !drawing && (
+          <HoverCard
+            area={area}
+            keyAt={(x, y) => {
+              if (in3d) return over3d.current;
+              const on = keyAt(document.elementFromPoint(x, y));
+              if (on || !view) return on;
+              // A tray takes no press of its own, so it is looked for; an area has no more to tell
+              // than is written in its corner.
+              const r = area.current!.getBoundingClientRect();
+              const z = zoneAt(toFloor(view, x - r.left, y - r.top));
+              return z?.obj?.kind === "tray" ? z.key : null;
+            }}
+            about={(key) => {
+              const i = selected.has(key) ? undefined : byKey.get(key);
+              return i ? <About item={i} stats={stats.get(i.id)} /> : null;
+            }}
+          />
+        )}
+
         {/* An empty floor says what to do with it, until something is being drawn. */}
-        {room && loaded && view && !in3d && items.length === 0 && !pen && (
+        {room && loaded && view && !in3d && items.length === 0 && !pen && !laying && (
           <div className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-3 text-center" style={{ left: view.tx + (room.width_mm * view.s) / 2, top: view.ty + (room.depth_mm * view.s) / 2, width: Math.min(340, Math.max(200, room.width_mm * view.s - 32)) }}>
             <p className="bg-panel px-2 text-[15px] font-semibold">{t(editing ? "plan.empty.draw" : "plan.empty")}</p>
             {editing ? (
@@ -1699,17 +2108,18 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           </div>
         )}
 
-        {/* What the racks are painted by, in words: one bar along the bottom left. A room without a
-            rack has nothing to paint. */}
-        {room && racksQ.data && racksNow.length > 0 && (
+        {/* What the racks are painted by, in words, and what of the plan is in sight: one bar along
+            the bottom left. A room without a rack has nothing to paint. */}
+        {room && loaded && (items.length > 0 || pic.under) && (
           <div
+            ref={legendBar}
             // 14 px between entries and a 150 px chooser, so that the whole legend keeps one line
             // beside the open side panel at 1280.
             className={`glass absolute left-3 flex flex-wrap items-center gap-x-3.5 select-none gap-y-1.5 rounded-[var(--r-lg)] px-3 py-2.5 ${narrow ? "bottom-3" : "bottom-12"}`}
             // The strong glass: the racks' colours under it read as stains through the light one.
             style={{ maxWidth: "calc(100% - 24px)", background: "var(--glass-strong)" }}
           >
-            <div className="flex items-center gap-2">
+            {racksNow.length > 0 && <div className="flex items-center gap-2">
               {/* One inset for the whole legend, so a line it wraps onto starts under this word. */}
               <span className="text-ink-2">{t("plan.paint")}</span>
               <div className="w-[150px]">
@@ -1723,7 +2133,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                   options={paints.map((p) => ({ value: p, label: t(`plan.paint.by.${p}`) }))}
                 />
               </div>
-            </div>
+            </div>}
             {/* Until the devices have come there is nothing to count: counted then, every rack
                 was one without devices. */}
             {!devsQ.data && (devsQ.error ? <span className="text-ink-3">{t("plan.legend.no_devices")}</span> : <SkText w={180} />)}
@@ -1746,8 +2156,10 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                 <span className="text-ink-2">{r.count}</span>
               </span>
             ))}
+            {devsQ.data && levelSays && <span className="whitespace-nowrap text-ink-2">{levelSays}</span>}
             {/* What the bare number under a rack's name counts; the other notes carry a unit. */}
-            {(paint === "health" || paint === "drift") && numbers && <span className="whitespace-nowrap text-ink-2">{t(`plan.legend.note.${paint}`)}</span>}
+            {(paint === "health" || paint === "status" || paint === "drift") && numbers && <span className="whitespace-nowrap text-ink-2">{t(`plan.legend.note.${paint}`)}</span>}
+            <LayerSwitch there={new Set<Layer>([...items.map(layerOf), ...(racksNow.length && !in3d ? (["cables"] as const) : []), ...(pic.under && !in3d ? (["picture"] as const) : [])])} hidden={hidden} onHide={hide} />
           </div>
         )}
 
@@ -1778,6 +2190,19 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               {/* Each entry is the keys pressed together, then what they do. */}
               {keyRows.map(keyEntry)}
             </div>
+            {/* Where the pointer is on the floor, with the name of its tile, and how long a metre
+                is: the place is kept for the first, so that nothing moves as it comes and goes. */}
+            {!in3d && view && (
+              <>
+                <span ref={spot} data-spot="" className="mono ml-4 flex h-full w-[148px] flex-none items-center justify-end whitespace-pre" />
+                <span data-scale="" className="ml-4 flex h-full flex-none items-center gap-2">
+                  <svg width={Math.round(scaleBar(view.s).px) + 1} height={7} aria-hidden="true">
+                    <path d={`M0.5 0V6.5H${Math.round(scaleBar(view.s).px) + 0.5}V0`} fill="none" style={{ stroke: "var(--ink-2)" }} />
+                  </svg>
+                  {lengthText(scaleBar(view.s).mm)}
+                </span>
+              </>
+            )}
             <button
               className="ml-4 flex h-full flex-none items-center gap-1 text-ink-2 hover:text-ink"
               onClick={() => setKeysOpen(true)}
@@ -1822,18 +2247,31 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           picked={picked}
           stats={stats}
           devices={devices}
+          links={links}
           count={count}
           changes={items.filter((i) => isNew(i) || draft.edits[i.key])}
           gone={goneNames}
           same={sameName}
           over={over}
+          outside={outside}
           saving={saving}
           acts={acts}
           tool={
             drawing
               ? {
                   title: toolName,
-                  body: (
+                  body: laying ? (
+                    <PicturePanel
+                      room={room}
+                      pic={pic}
+                      tape={tape}
+                      scaling={scaling}
+                      onScaling={(on) => {
+                        setTape(null);
+                        setScaling(on);
+                      }}
+                    />
+                  ) : (
                     <ToolPanel
                       tool={tool}
                       choices={choices}
@@ -1876,12 +2314,51 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           onClose={() => setForm(null)}
           // What is drawn of it goes on over the version its form just saved, so that the change
           // of its tags does not make its move a conflict with itself.
-          onSaved={(r) => setSteps((h) => ({ past: [], now: rebase(h.now, keyFor("rack", r.id), { rack: r }), future: [] }))}
+          // One taken to another room is off this plan, and what was drawn of it here with it.
+          onSaved={(r) => {
+            const key = keyFor("rack", r.id);
+            setSteps((h) => ({ past: [], now: r.room_id === roomId ? rebase(h.now, key, { rack: r }, form.rack) : drop(h.now, [key]), future: [] }));
+            if (r.room_id !== roomId) setSelected(new Set());
+          }}
           onDeleted={() => setSelected(new Set())}
         />
       )}
       {form?.kind === "draft" && <RackForm me={me} draft={form.rack} onDraft={(r) => edit((h) => step(h, fill(h.now, form.key, r)))} onClose={() => setForm(null)} />}
-      {form?.kind === "room" && room && sitesQ.data && <RoomForm me={me} room={room} sites={sitesQ.data.items} onClose={() => setForm(null)} />}
+      {/* On the lowest unit that is free: the form says where it goes, and asks for another. */}
+      {form?.kind === "device" && (
+        <DeviceForm
+          initial={{ rack_id: form.rack.id, position_u: [...fitRack(form.rack.height_u, devices.filter((d) => d.rack_id === form.rack.id)).free.front].sort((a, b) => a - b)[0] ?? null, face: "front", height_u: 1 }}
+          onClose={() => setForm(null)}
+          onSaved={() => setForm(null)}
+        />
+      )}
+      {form?.kind === "room" && room && sitesQ.data && (
+        <RoomForm
+          me={me}
+          room={room}
+          sites={sitesQ.data.items}
+          things={[...boxes].sort((a, b) => Number(!!b.i.rack) - Number(!!a.i.rack)).map((x) => ({ name: nameOf(x.i, t), box: x.b }))}
+          onClose={() => setForm(null)}
+          // The room is gone, and the drawing of it with it: on to the rooms that are left. It
+          // stayed on a page that could only say that there is no such room.
+          onDeleted={() => {
+            flushSync(() => {
+              forget();
+              setForm(null);
+            });
+            nav("/plan");
+          }}
+        />
+      )}
+
+      {menu && (
+        <PlanMenu
+          at={menu}
+          title={picked.length === 1 ? nameOf(picked[0]!, t) : picked.length ? t("plan.picked", { n: picked.length }) : (room?.name ?? "")}
+          items={menuItems()}
+          onClose={() => setMenu(null)}
+        />
+      )}
 
       {conflicts && room && (
         <ConflictDialog

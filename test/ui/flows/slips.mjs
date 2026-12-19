@@ -197,11 +197,11 @@ export default async function (t) {
     await h.page.keyboard.press("Control+z");
     await h.panel.getByRole("button", { name: "Front at the bottom" }).click();
     await t.check("slips: what changes nothing is no step", await h.page.getByRole("button", { name: "Redo" }).isEnabled());
-    // A number with digits too many is taken as far as one can go, and the plan can be saved.
+    // A number with digits too many goes as far as the wall, and the plan can be saved.
     await h.panel.getByLabel("From the left").fill("30000000");
     await h.page.keyboard.press("Enter");
     await h.save();
-    await t.check("slips: a place typed far off can still be saved", (await h.racks()).some((x) => x.x_mm > 1_000_000));
+    await t.check("slips: a place typed far off is at the wall, and saved", (await h.racks()).some((x) => x.x_mm === W - 600));
   });
 
   await t.step("one on another", async () => {

@@ -25,6 +25,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/backup"
 	"github.com/kanggu12/dcimsum/internal/config"
 	"github.com/kanggu12/dcimsum/internal/events"
+	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/settings"
@@ -132,14 +133,19 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	if err != nil {
 		return err
 	}
+	// The machines of the example answer out of this program, not over the network.
+	world, err := example.New(examples.Example, st.MadeByExample)
+	if err != nil {
+		return err
+	}
 	apiCfg := api.Config{
 		Version: version.String(), PublicURL: c.PublicURL, TrustedProxies: c.TrustedProxies, SetupCode: code,
 		SetupCodeUsed: func() { os.Remove(filepath.Join(c.Data, setupCodeFile)) },
-		Example:       examples.Example,
+		Example:       examples.Example, Machines: world,
 	}
 	keeper := backup.NewKeeper(st, c.Data, sc, log, func() { ev.Changed("backup", 0) })
 	deps := api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Backups: keeper}
-	collector, stopCollect := startCollection(ctx, c, st, v, jm, ev, sc, log)
+	collector, stopCollect := startCollection(ctx, c, st, v, jm, ev, sc, world, log)
 	if collector != nil {
 		deps.Collector = collector
 	}
@@ -259,6 +265,11 @@ func maintain(ctx context.Context, st *store.Store, sc *settings.Cache, last tim
 		if err := st.Write(ctx, func(tx *sql.Tx) error { return st.DeleteExpiredSessions(ctx, tx) }); err != nil && ctx.Err() == nil {
 			log.Warn("deleting expired sessions", "error", err)
 		}
+		if err := st.Write(ctx, func(tx *sql.Tx) error {
+			return st.PruneStatusRuns(ctx, tx, model.Millis(time.Now().Add(-24*time.Hour).UnixMilli()))
+		}); err != nil && ctx.Err() == nil {
+			log.Warn("deleting short reads of a day ago", "error", err)
+		}
 		if time.Since(lastPrune) > 24*time.Hour {
 			lastPrune = time.Now()
 			// Counted back from now, but from no later than a day after the last thing stored
@@ -273,8 +284,11 @@ func maintain(ctx context.Context, st *store.Store, sc *settings.Cache, last tim
 				return model.Millis(from.Add(-time.Duration(sc.Int(key, def)) * 24 * time.Hour).UnixMilli())
 			}
 			err := st.Write(ctx, func(tx *sql.Tx) error {
-				return st.Prune(ctx, tx, days("retention.fact_changes_days", 365), days("retention.runs_days", 90), days("retention.audit_days", 730))
+				return st.Prune(ctx, tx, days("retention.fact_changes_days", 365), days("retention.runs_days", 90), days("retention.audit_days", 730), days("retention.issues_days", 365))
 			})
+			if err == nil {
+				err = st.PruneSamples(ctx, days("retention.samples_days", 7), days("retention.sample_hours_days", 180))
+			}
 			if err != nil && ctx.Err() == nil {
 				log.Warn("pruning old history", "error", err)
 			}

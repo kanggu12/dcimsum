@@ -12,14 +12,23 @@ type Overview struct {
 	// a page draws a stable bar.
 	ByStatus map[string]int64 `json:"by_status"`
 	ByKind   map[string]int64 `json:"by_kind"`
-	// Power counts devices by what their BMC said last: on, off, or unknown.
+	// Health counts devices by the worst fault they have: critical, warning, ok, or unknown for
+	// those nothing was read of in the last day.
+	Health map[string]int64 `json:"health"`
+	// Issues counts the open faults nobody has said they know of, by what kind they are.
+	Issues map[string]int64 `json:"issues"`
+	// Watts is the power the devices draw now, added up over the PowerRead of them whose BMC
+	// says.
+	Watts     float64 `json:"watts"`
+	PowerRead int64   `json:"power_read"`
+	// Power counts devices by what their BMC said last: on, off, or unknown. A BMC that no longer
+	// answers says nothing.
 	Power map[string]int64 `json:"power"`
 	// Drift counts devices whose record disagrees with what collection saw.
 	Drift int64 `json:"drift"`
-	// Failing counts devices whose last collection, of either source, failed. A run refused
-	// because the device's connection waits for an admin is not a failure: nothing was tried,
-	// and ReachUnconfirmed counts those devices. Counted in both, a device that only waited
-	// showed as broken, and a front page of such devices hid the ones that were.
+	// Failing counts devices in use that did not answer collection the last time, by any way they
+	// have. A run refused because the device's connection waits for an admin is not a failure:
+	// nothing was tried, and ReachUnconfirmed counts those devices.
 	Failing int64 `json:"failing"`
 	// NeverCollected counts devices that are set to be collected and never were.
 	NeverCollected int64 `json:"never_collected"`
@@ -44,7 +53,8 @@ type Overview struct {
 
 // GetOverview counts.
 func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
-	o := &Overview{ByStatus: map[string]int64{}, ByKind: map[string]int64{}, Power: map[string]int64{"on": 0, "off": 0, "unknown": 0}}
+	o := &Overview{ByStatus: map[string]int64{}, ByKind: map[string]int64{}, Power: map[string]int64{"on": 0, "off": 0, "unknown": 0},
+		Health: map[string]int64{"critical": 0, "warning": 0, "ok": 0, "unknown": 0}, Issues: map[string]int64{}}
 	for _, st := range []string{"active", "planned", "staged", "offline", "decommissioning", "failed"} {
 		o.ByStatus[st] = 0
 	}
@@ -60,20 +70,34 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 	// On and off from the index of power states; the rest of the devices are unknown. Reading
 	// each device's row of facts instead took 215 ms of the page's 360 for 20,000 devices.
 	if err := groupCount(ctx, q, `SELECT CASE value WHEN '"on"' THEN 'on' ELSE 'off' END, count(*)
-		FROM facts WHERE key = 'bmc.power_state' AND value IN ('"on"', '"off"') GROUP BY 1`, o.Power); err != nil {
+		FROM facts WHERE key = 'bmc.power_state' AND value IN ('"on"', '"off"') AND device_id IN (`+powerKnown+`) GROUP BY 1`, o.Power, seenSince()); err != nil {
 		return nil, err
 	}
+	if err := groupCount(ctx, q, "SELECT code, count(*) FROM issues WHERE closed_at IS NULL AND acked_at IS NULL GROUP BY code", o.Issues); err != nil {
+		return nil, err
+	}
+	var seen int64
+	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM ("+known+")", seenSince()).Scan(&seen); err != nil {
+		return nil, err
+	}
+	if err := q.QueryRowContext(ctx, "SELECT count(power_watts), ifnull(sum(power_watts), 0.0) FROM device_now WHERE bmc_ok = 1 AND bmc_seen_at >= ?", seenSince()).Scan(&o.PowerRead, &o.Watts); err != nil {
+		return nil, err
+	}
+	var critical, warning, seenUnwell int64
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE level = 1), count(*) FILTER (WHERE level = 0),
+		count(*) FILTER (WHERE device_id IN (`+known+`))
+		FROM (SELECT device_id, max(level = 'critical') AS level FROM issues WHERE closed_at IS NULL AND acked_at IS NULL GROUP BY device_id)`, seenSince()).
+		Scan(&critical, &warning, &seenUnwell); err != nil {
+		return nil, err
+	}
+	o.Health["critical"], o.Health["warning"], o.Health["ok"] = critical, warning, seen-seenUnwell
 	for _, c := range []struct {
 		dst *int64
 		sql string
 	}{
 		{&o.Devices, "SELECT count(*) FROM devices"},
 		{&o.Drift, "SELECT count(DISTINCT device_id) FROM drift_items"},
-		// The last run of each device and source, from the runs_source index in one pass; a query
-		// for each run that failed took 159 ms over 300,000 runs, this 29 ms. A run held for an
-		// admin's confirmation is counted apart, not as a failure.
-		{&o.Failing, `SELECT count(DISTINCT device_id) FROM runs
-			WHERE id IN (SELECT max(id) FROM runs GROUP BY device_id, source) AND outcome = 'failed' AND error_class <> 'reach_unconfirmed'`},
+		{&o.Failing, "SELECT count(*) FROM (" + failing + ")"},
 		{&o.NeverCollected, "SELECT count(*) FROM devices d WHERE collect_enabled = 1 AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.device_id = d.id)"},
 		// Nearly every device collected holds one of the facts the search looks in, so those come
 		// from the search's small index, and only the rest are looked up among all the facts: a
@@ -99,12 +123,13 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 		}
 	}
 	o.Power["unknown"] = o.Devices - o.Power["on"] - o.Power["off"]
+	o.Health["unknown"] = o.Devices - o.Health["critical"] - o.Health["warning"] - o.Health["ok"]
 	return o, nil
 }
 
 // groupCount adds the rows of a two-column count query to a map.
-func groupCount(ctx context.Context, q querier, query string, into map[string]int64) error {
-	rows, err := q.QueryContext(ctx, query)
+func groupCount(ctx context.Context, q querier, query string, into map[string]int64, args ...any) error {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}

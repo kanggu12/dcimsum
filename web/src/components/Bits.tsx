@@ -1,6 +1,6 @@
 // Small parts shared by the pages: status lights, the page head, the pager, error notes.
 import { Logo } from "./Logo";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Power } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { ApiError } from "../api/client";
@@ -22,12 +22,21 @@ export function Status({ status }: { status: string }) {
   );
 }
 
-// PowerDot is what the BMC said last: on (green), off (grey ring) or unknown (nothing).
-export function PowerDot({ state }: { state?: string }) {
+// PowerMark is whether a machine is on: the sign on its button in green, or the word when it is off,
+// which is the one to be noticed. A dot, as it was, looked the same as the light of its health beside
+// it. What is not known, or was said by a BMC that has stopped answering, leaves the place empty.
+// Beside words that say it already (sign), it is the sign alone, grey when off.
+export function PowerMark({ state, stale, sign }: { state?: string; stale?: boolean; sign?: boolean }) {
   const { t } = useT();
-  if (state === "on") return <span className="dot dot-ok" title={t("power.on")} />;
-  if (state === "off") return <span className="dot border border-line-2 bg-transparent" title={t("power.off")} />;
-  return <span className="dot opacity-0" />;
+  const on = state === "on";
+  if (state === "off" && !stale && !sign) return <span className="flex-none text-[11px] leading-4 font-normal text-ink-2">{t("power.off")}</span>;
+  if ((on || state === "off") && !stale)
+    return (
+      <span className={`inline-flex w-3 flex-none justify-center ${on ? "text-[var(--ok-dot)]" : "text-ink-3"}`} role="img" aria-label={t(`power.${state}`)} title={t(`power.${state}`)}>
+        <Power size={12} strokeWidth={2.25} aria-hidden="true" />
+      </span>
+    );
+  return <span className="w-3 flex-none" />;
 }
 
 // PageHead is a page's title, a line of facts, and the page's actions on the right.
@@ -37,13 +46,13 @@ export function PageHead({ title, facts, actions }: { title: ReactNode; facts?: 
       {/* 21 px over the row: the title's capitals then stand as far under the bar as the first
           pane stands under their foot (26 px each). */}
       {/* The title and the actions on one row, their middles on one line; the title takes the
-          room left by the actions, but never less than 240 px: on a narrow screen the actions
-          go below it rather than squeezing it to a column. The facts under both. */}
-      <div className="flex min-h-[30px] flex-wrap items-center gap-x-6 gap-y-3">
-        <h1 className="min-w-0 flex-[1_1_240px]">{title}</h1>
-        {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
+          room left by the actions, but never less than 240 px. The facts under both; on a narrow
+          screen they follow the title, which they belong to, and the actions come last. */}
+      <div className="flex flex-wrap items-center gap-x-6">
+        <h1 className="min-h-[30px] min-w-0 flex-[1_1_240px] content-center">{title}</h1>
+        {actions && <div className="order-3 mt-3 flex basis-full flex-wrap items-center gap-3 md:order-none md:mt-0 md:basis-auto">{actions}</div>}
+        {facts && <div className="order-2 mt-1 flex basis-full flex-wrap items-center gap-x-4 gap-y-1 text-ink-2">{facts}</div>}
       </div>
-      {facts && <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-ink-2">{facts}</div>}
     </div>
   );
 }
@@ -126,7 +135,8 @@ export function Blockers({ blockers }: { blockers: { entity: string; id: number;
       {blockers.map((b, i) => {
         const h = href(b);
         return (
-          <span key={`${b.entity}${b.id}`}>
+          // One that is not saved yet (another of the same batch) has no id, only its name.
+          <span key={`${b.entity}${b.id || b.name}`}>
             {i > 0 && ", "}
             {h ? (
               <Link className="underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]" to={h}>

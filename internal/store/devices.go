@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"strconv"
@@ -25,6 +26,10 @@ type DeviceFilter struct {
 	Tag     string
 	Drift   bool
 	Failing bool
+	// Health is devices in one state: critical, warning, ok or unknown. Issue is devices with an
+	// open fault of a code.
+	Health string
+	Issue  string
 	// Never is devices that are set to be collected and never were.
 	Never bool
 	// Unconfirmed is devices whose way of being reached waits for an admin to confirm it.
@@ -51,6 +56,14 @@ var sortColumns = map[string][]string{
 	"host_ip":    {"d.host_ip"},
 	"updated_at": {"d.updated_at"},
 	"created_at": {"d.created_at"},
+	// How a device is doing. One that was never read comes last either way.
+	"cpu":    {"n.cpu_busy"},
+	"memory": {"n.memory_used"},
+	"disk":   {"n.disk_used"},
+	"gpu":    {"n.gpu_busy"},
+	"power":  {"n.power_watts"},
+	"inlet":  {"n.inlet_temp"},
+	"seen":   {"max(ifnull(n.ssh_seen_at, 0), ifnull(n.bmc_seen_at, 0))"},
 }
 
 // orderBy is the ORDER BY of a sort: "-" in front turns every column of the order the other
@@ -68,6 +81,9 @@ func orderBy(sort string) string {
 		// The column ends up DESC when exactly one of its own way and the request says so.
 		if down != desc {
 			col += " DESC"
+		}
+		if strings.HasPrefix(col, "n.") {
+			col += " NULLS LAST"
 		}
 		out[i] = col
 	}
@@ -130,12 +146,8 @@ func (f DeviceFilter) where() (string, []any) {
 		conds = append(conds, "EXISTS (SELECT 1 FROM drift_items x WHERE x.device_id = d.id)")
 	}
 	if f.Failing {
-		// The newest run of any source failed: the last runs from the runs_source index in one
-		// pass, as the front page counts them. A run refused while the connection waits for an
-		// admin is not a failure, as the overview counts it: the list it links to has to hold
-		// the devices it counts.
-		conds = append(conds, `d.id IN (SELECT device_id FROM runs
-			WHERE id IN (SELECT max(id) FROM runs GROUP BY device_id, source) AND outcome = 'failed' AND error_class <> 'reach_unconfirmed')`)
+		// As the front page counts them: the list it links to has to hold the devices it counts.
+		conds = append(conds, "d.id IN ("+failing+")")
 	}
 	if f.Never {
 		conds = append(conds, "d.collect_enabled = 1 AND NOT EXISTS (SELECT 1 FROM runs n WHERE n.device_id = d.id)")
@@ -145,6 +157,19 @@ func (f DeviceFilter) where() (string, []any) {
 		// holds exactly the devices it sends nothing to.
 		conds = append(conds, "d.reach_unconfirmed = 1")
 	}
+	switch f.Health {
+	case "critical":
+		conds = append(conds, "d.id IN ("+unwell("critical")+")")
+	case "warning":
+		conds = append(conds, "d.id IN ("+unwell("warning")+") AND d.id NOT IN ("+unwell("critical")+")")
+	case "unknown":
+		conds, args = append(conds, "d.id NOT IN ("+unwell("critical")+") AND d.id NOT IN ("+unwell("warning")+") AND d.id NOT IN ("+known+")"), append(args, seenSince())
+	case "ok":
+		conds, args = append(conds, "d.id NOT IN ("+unwell("critical")+") AND d.id NOT IN ("+unwell("warning")+") AND d.id IN ("+known+")"), append(args, seenSince())
+	}
+	if f.Issue != "" {
+		conds, args = append(conds, "d.id IN (SELECT device_id FROM issues WHERE closed_at IS NULL AND code = ?)"), append(args, f.Issue)
+	}
 	if f.CollectOff {
 		conds = append(conds, "d.collect_enabled = 0")
 	}
@@ -152,9 +177,9 @@ func (f DeviceFilter) where() (string, []any) {
 	// 200 ms over 20,000 devices that way.
 	switch f.Power {
 	case "on", "off":
-		conds, args = append(conds, "d.id IN (SELECT device_id FROM facts WHERE key = 'bmc.power_state' AND value = ?)"), append(args, `"`+f.Power+`"`)
+		conds, args = append(conds, "d.id IN (SELECT device_id FROM facts WHERE key = 'bmc.power_state' AND value = ?) AND d.id IN ("+powerKnown+")"), append(args, `"`+f.Power+`"`, seenSince())
 	case "unknown":
-		conds = append(conds, "d.id NOT IN (SELECT device_id FROM facts WHERE key = 'bmc.power_state' AND value IN ('\"on\"', '\"off\"'))")
+		conds, args = append(conds, "d.id NOT IN (SELECT device_id FROM facts WHERE key = 'bmc.power_state' AND value IN ('\"on\"', '\"off\"') AND device_id IN ("+powerKnown+"))"), append(args, seenSince())
 	}
 	if f.Unplaced {
 		conds = append(conds, "d.rack_id IS NULL")
@@ -184,7 +209,7 @@ func (f DeviceFilter) where() (string, []any) {
 // ListDevices lists devices that match f, with the total that match before the page is cut.
 func (s *Store) ListDevices(ctx context.Context, q querier, f DeviceFilter) ([]model.Device, int64, error) {
 	where, args := f.where()
-	from := " FROM devices d LEFT JOIN racks r ON r.id = d.rack_id"
+	from := " FROM devices d LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN device_now n ON n.device_id = d.id"
 	var total int64
 	if err := q.QueryRowContext(ctx, "SELECT count(*)"+from+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
@@ -354,19 +379,20 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 		g.PowerWatts = factFloat(f, "bmc.power_watts")
 		g.InletC = factFloat(f, "bmc.inlet_temp_c")
 	}
-	// The last run of each kind: SSH, and the BMC's (Redfish or IPMI, whichever ran last).
-	rows, err = q.QueryContext(ctx, `SELECT device_id, source, outcome, error_class, finished_at FROM runs
+	// The last run of each kind: SSH, and the BMC's (Redfish or IPMI, whichever ran last), full
+	// ones and short ones apart.
+	rows, err = q.QueryContext(ctx, `SELECT device_id, source, scope, outcome, error_class, finished_at FROM runs
 		WHERE id IN (SELECT max(id) FROM runs WHERE device_id IN `+in+` AND finished_at IS NOT NULL
-		GROUP BY device_id, CASE source WHEN 'ssh' THEN 'ssh' ELSE 'bmc' END)`, ids...)
+		GROUP BY device_id, CASE source WHEN 'ssh' THEN 'ssh' ELSE 'bmc' END, scope) ORDER BY id`, ids...)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var id int64
-		var source, class string
+		var source, scope, class string
 		var outcome sql.NullString
 		var at sql.NullInt64
-		if err := rows.Scan(&id, &source, &outcome, &class, &at); err != nil {
+		if err := rows.Scan(&id, &source, &scope, &outcome, &class, &at); err != nil {
 			rows.Close()
 			return err
 		}
@@ -376,6 +402,13 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 			g.LastSSH, g.LastSSHAt, g.LastSSHError = outcome.String, &when, class
 		} else {
 			g.LastBMC, g.LastBMCAt, g.LastBMCError = outcome.String, &when, class
+		}
+		// The rows come oldest first, so what is set last above is the newest of both scopes.
+		switch {
+		case scope == "full" && source == "ssh":
+			g.LastSSHFull, g.LastSSHFullAt, g.LastSSHFullError = outcome.String, &when, class
+		case scope == "full":
+			g.LastBMCFull, g.LastBMCFullAt, g.LastBMCFullError = outcome.String, &when, class
 		}
 	}
 	if err := closeRows(rows); err != nil {
@@ -388,7 +421,7 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 	for id, n := range drift {
 		devs[pos[id]].DriftCount = n
 	}
-	return nil
+	return fillNow(ctx, q, devs, pos, in, ids)
 }
 
 // Placement is where a device takes room in a rack, for the overlap check.
@@ -399,11 +432,23 @@ type Placement struct {
 	HeightU   int64
 	Face      string
 	FullDepth bool
-	Bay       string
+	// Bays and Bay are the part of the units' width it takes: bay 2 of 4 is the second quarter
+	// from the left.
+	Bays int64
+	Bay  int64
+}
+
+// PlacementOf is where a stored device takes room, and whether it is mounted at a unit at all.
+func PlacementOf(d *model.Device) (Placement, bool) {
+	if d.RackID == nil || d.PositionU == nil {
+		return Placement{}, false
+	}
+	return Placement{ID: d.ID, Name: d.Name, PositionU: *d.PositionU, HeightU: d.HeightU, Face: d.Face, FullDepth: d.FullDepth, Bays: d.Bays, Bay: d.Bay}, true
 }
 
 // Overlaps tells whether two devices would take the same space: the same units, on a face they
-// both use, in a bay they both use. A device of no height (a vertical PDU) takes no units.
+// both use, in a part of the width they both use. A device of no height (a vertical PDU) takes
+// no units.
 func Overlaps(a, b Placement) bool {
 	if a.HeightU == 0 || b.HeightU == 0 {
 		return false
@@ -414,10 +459,9 @@ func Overlaps(a, b Placement) bool {
 	if !a.FullDepth && !b.FullDepth && a.Face != b.Face {
 		return false
 	}
-	if a.Bay != "full" && b.Bay != "full" && a.Bay != b.Bay {
-		return false
-	}
-	return true
+	// The parts of the width are fractions, compared multiplied out so that nothing is rounded:
+	// the second third ends where the last third starts, and a half next to a quarter does too.
+	return (a.Bay-1)*b.Bays < b.Bay*a.Bays && (b.Bay-1)*a.Bays < a.Bay*b.Bays
 }
 
 // maxHeightU is the most units a rack or a device has, as the API takes them.
@@ -462,8 +506,8 @@ func checkPlacement(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceI
 	if force {
 		return nil
 	}
-	me := Placement{ID: id, PositionU: *in.PositionU, HeightU: in.HeightU, Face: in.Face, FullDepth: in.FullDepth, Bay: in.Bay}
-	rows, err := tx.QueryContext(ctx, `SELECT id, name, position_u, height_u, face, full_depth, bay FROM devices
+	me := Placement{ID: id, PositionU: *in.PositionU, HeightU: in.HeightU, Face: in.Face, FullDepth: in.FullDepth, Bays: in.Bays, Bay: in.Bay}
+	rows, err := tx.QueryContext(ctx, `SELECT id, name, position_u, height_u, face, full_depth, bays, bay FROM devices
 		WHERE rack_id = ? AND position_u IS NOT NULL AND id <> ?`, *in.RackID, id)
 	if err != nil {
 		return err
@@ -472,7 +516,7 @@ func checkPlacement(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceI
 	var blockers []Ref
 	for rows.Next() {
 		var p Placement
-		if err := rows.Scan(&p.ID, &p.Name, &p.PositionU, &p.HeightU, &p.Face, &p.FullDepth, &p.Bay); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.PositionU, &p.HeightU, &p.Face, &p.FullDepth, &p.Bays, &p.Bay); err != nil {
 			return err
 		}
 		if Overlaps(me, p) {
@@ -486,6 +530,30 @@ func checkPlacement(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceI
 		return &FieldError{Code: "overlap", Field: "position_u", Detail: "another device takes these units", Blockers: blockers}
 	}
 	return nil
+}
+
+// staysPut is whether the device as in has it takes the same space as the stored one. A device
+// that is not there does not: the update says so.
+func staysPut(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceInput) (bool, error) {
+	var was model.DeviceInput
+	err := tx.QueryRowContext(ctx, "SELECT rack_id, position_u, height_u, face, full_depth, bays, bay FROM devices WHERE id = ?", id).
+		Scan(&was.RackID, &was.PositionU, &was.HeightU, &was.Face, &was.FullDepth, &was.Bays, &was.Bay)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return sameID(was.RackID, in.RackID) && sameID(was.PositionU, in.PositionU) && was.HeightU == in.HeightU &&
+		was.Face == in.Face && was.FullDepth == in.FullDepth && was.Bays == in.Bays && was.Bay == in.Bay, nil
+}
+
+// sameID is whether two optional numbers are the same: both left out, or both there and equal.
+func sameID(a, b *int64) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 // checkDeviceRefs makes sure what the device points at is there, so the error names the field.
@@ -506,6 +574,10 @@ func checkDeviceRefs(ctx context.Context, tx *sql.Tx, in *model.DeviceInput) err
 	if in.PositionU != nil && in.RackID == nil {
 		return &FieldError{Code: "invalid", Field: "position_u", Detail: "a unit needs a rack"}
 	}
+	// Checked here and not with the place, as a device in no rack keeps its bay too.
+	if in.Bay > in.Bays {
+		return &FieldError{Code: "invalid", Field: "bay", Detail: fmt.Sprintf("the units are split into %d bays; there is no bay %d", in.Bays, in.Bay)}
+	}
 	return nil
 }
 
@@ -525,7 +597,7 @@ func (s *Store) CreateDevice(ctx context.Context, tx *sql.Tx, in *model.DeviceIn
 	if err := noteReach(ctx, tx, id, nil, reachOf(in)); err != nil {
 		return 0, err
 	}
-	return id, RecomputeDrift(ctx, tx, id)
+	return id, recheck(ctx, tx, id)
 }
 
 // UpdateDevice replaces a device's fields if it is still at version.
@@ -533,7 +605,13 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	if err := checkDeviceRefs(ctx, tx, in); err != nil {
 		return err
 	}
-	if err := checkPlacement(ctx, tx, id, in, force); err != nil {
+	// A device that stays where it is takes no space it did not have: one mounted over another on
+	// purpose is saved like any other, whatever field the save is about.
+	stays, err := staysPut(ctx, tx, id, in)
+	if err != nil {
+		return err
+	}
+	if err := checkPlacement(ctx, tx, id, in, force || stays); err != nil {
 		return err
 	}
 	// How the device was reached before, to tell whether this write changes it.
@@ -565,7 +643,7 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 			return err
 		}
 	}
-	return RecomputeDrift(ctx, tx, id)
+	return recheck(ctx, tx, id)
 }
 
 // DeviceCables lists the cables with an end at the device.
@@ -604,7 +682,7 @@ func (s *Store) DeleteDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 		return err
 	}
 	for _, p := range peers {
-		if err := RecomputeDrift(ctx, tx, p); err != nil {
+		if err := recheck(ctx, tx, p); err != nil {
 			return err
 		}
 	}

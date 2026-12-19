@@ -18,7 +18,7 @@ import (
 )
 
 // read reads a fixture and fails the test on an error or a result that breaks the catalog.
-func read(t *testing.T, tg collect.BMCTarget, scope collect.BMCScope) *collect.Result {
+func read(t *testing.T, tg collect.BMCTarget, scope collect.Scope) *collect.Result {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

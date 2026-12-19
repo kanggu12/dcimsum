@@ -17,7 +17,7 @@ func observe(t *testing.T, e *env, dev int64, facts map[string]any, addrs ...str
 	t.Helper()
 	ctx := context.Background()
 	err := e.st.Write(ctx, func(tx *sql.Tx) error {
-		run, err := e.st.StartRun(ctx, tx, dev, "ssh", nil)
+		run, err := e.st.StartRun(ctx, tx, dev, "ssh", "full", nil)
 		if err != nil {
 			return err
 		}

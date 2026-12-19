@@ -1,15 +1,16 @@
 // The history tab: what collection saw change, each run of collection, and the edits people
 // made, newest first.
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { Fragment, useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
+import { Combo } from "../../components/Fields";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { formatTime, useT } from "../../i18n";
-import { duration, factLabel, isData, rowsOf, tableChange, useCatalog, valueText, type CatalogFact } from "../../lib/facts";
+import { cellText, columnLabel, duration, factLabel, groupLabel, isData, rowsOf, tableChange, tableColumns, useCatalog, valueText, type CatalogFact } from "../../lib/facts";
 import { olderThan, shownOf } from "../../lib/pages";
-import { Dash, Outcome, Section, useDevice, useErrorText, useRuns } from "./parts";
+import { Dash, Outcome, Section, useDevice, useErrorText } from "./parts";
 
 const PAGE = 50;
 
@@ -31,13 +32,16 @@ function Changes() {
   const { t } = ctx;
   const { device: d } = useDevice();
   const catalog = useCatalog();
-  const runs = useRuns(d.id);
+  // One fact's changes over time, by the address: a value on another tab leads to its own.
+  const [params, setParams] = useSearchParams();
+  const only = params.get("fact") ?? "";
   const q = useInfiniteQuery({
-    queryKey: ["device", d.id, "changes"],
+    queryKey: ["device", d.id, "changes", only],
     // One more than a page shows, to know whether there is an older page (lib/pages.ts).
-    queryFn: ({ pageParam }) => call(api.GET("/devices/{id}/changes", { params: { path: { id: d.id }, query: { before: pageParam, limit: PAGE + 1 } } })),
+    queryFn: ({ pageParam }) => call(api.GET("/devices/{id}/changes", { params: { path: { id: d.id }, query: { key: only || undefined, before: pageParam, limit: PAGE + 1 } } })),
     initialPageParam: 0,
     getNextPageParam: (last) => olderThan(last.items, PAGE),
+    placeholderData: keepPreviousData,
   });
   const [open, setOpen] = useState<Set<number>>(new Set());
   const facts = new Map((catalog.data ?? []).map((c) => [c.key, c]));
@@ -49,11 +53,31 @@ function Changes() {
     if (g && g.run === c.run_id) g.items.push(c);
     else groups.push({ run: c.run_id, at: c.at, items: [c] });
   }
-  const source = (run: number) => runs.data?.items.find((r) => r.id === run)?.source;
+  // Which way a run went is the way its facts are read by. It was looked up in the newest hundred
+  // runs, and changes older than a few hours had none.
+  const source = (items: S["FactChange"][]) => facts.get(items[0]?.key ?? "")?.source;
   // The changes fade in where the skeleton's rows stood, the first time they come.
   const arrive = useArrive(!!q.data);
   return (
     <Section title={t("detail.history.changes")}>
+      {(items.length > 0 || only) && catalog.data && (
+        <div className="mb-2 sm:w-[300px]">
+          <Combo
+            value={only}
+            onChange={(v) => {
+              const n = new URLSearchParams(params);
+              if (v) n.set("fact", v);
+              else n.delete("fact");
+              setParams(n, { replace: true, preventScrollReset: true });
+            }}
+            options={[
+              { value: "", label: t("changes.any_fact") },
+              // Only what has a history: a reading that moves on every run keeps none.
+              ...catalog.data.filter((c) => !c.volatile).map((c) => ({ value: c.key, label: factLabel(t, c.key), text: `${factLabel(t, c.key)} ${c.key}`, hint: groupLabel(t, c.group) })),
+            ]}
+          />
+        </div>
+      )}
       {q.error && !q.data ? (
         <ErrorNote error={q.error} retry={() => q.refetch()} />
       ) : q.data && items.length === 0 ? (
@@ -74,7 +98,7 @@ function Changes() {
               {groups.map((g) => {
                 const first = g.items.filter((c) => c.old_value === null || c.old_value === undefined);
                 const changed = g.items.filter((c) => !(c.old_value === null || c.old_value === undefined));
-                const src = source(g.run);
+                const src = source(g.items);
                 const rows: ReactNode[] = changed.map((c) => <ChangeRow key={c.id} c={c} fact={facts.get(c.key)} />);
                 if (first.length > 0) {
                   const shown = open.has(g.run);
@@ -128,11 +152,14 @@ function Changes() {
 
 function ChangeRow({ c, fact }: { c: S["FactChange"]; fact?: CatalogFact }) {
   const { t, locale } = useT();
+  const [open, setOpen] = useState(false);
   const text = (v: unknown) => (fact ? valueText(v, fact.type, fact.unit, locale, t) : v === null || v === undefined ? "" : JSON.stringify(v));
   let was: ReactNode;
   let now: ReactNode;
+  let detail: ReactNode = null;
   if (fact?.type === "table") {
-    // A table is told as rows added, removed and changed, by its identity column.
+    // A table is told as rows added, removed and changed, by its identity column; which rows, and
+    // what of them, under it.
     const ch = tableChange(fact, c.old_value, c.new_value);
     const parts = [
       ch.added.length ? t("detail.history.added", { n: ch.added.length }) : "",
@@ -144,39 +171,133 @@ function ChangeRow({ c, fact }: { c: S["FactChange"]; fact?: CatalogFact }) {
       c.new_value === null ? (
         <span className="text-ink-3">{t("detail.history.gone")}</span>
       ) : (
-        <span title={[...ch.added, ...ch.removed, ...ch.changed].join(", ")}>{parts.join(", ") || t("detail.rows", { n: rowsOf(c.new_value).length })}</span>
+        <>
+          {parts.join(", ") || t("detail.rows", { n: rowsOf(c.new_value).length })}
+          {c.old_value !== null && parts.length > 0 && (
+            <button className="btn btn-quiet btn-sm ml-2" aria-expanded={open} onClick={() => setOpen(!open)}>
+              {t(open ? "detail.history.hide" : "detail.history.show")}
+            </button>
+          )}
+        </>
       );
+    if (open) detail = <TableDiff fact={fact} c={c} ch={ch} />;
   } else {
     const mono = (v: unknown) => (isData(v) ? "mono" : "");
     was = c.old_value === null ? <Dash /> : <span className={`text-ink-3 line-through decoration-[var(--ink-3)] ${mono(c.old_value)}`}>{text(c.old_value)}</span>;
     now = c.new_value === null ? <span className="text-ink-3">{t("detail.history.gone")}</span> : <span className={mono(c.new_value)}>{text(c.new_value)}</span>;
   }
   return (
-    <tr>
-      <td />
-      <td>{factLabel(t, c.key)}</td>
-      <td className="max-w-[360px] truncate">{was}</td>
-      <td className="max-w-[360px] truncate">{now}</td>
-    </tr>
+    <>
+      <tr>
+        <td />
+        <td>{factLabel(t, c.key)}</td>
+        <td className="max-w-[360px] truncate">{was}</td>
+        <td className="max-w-[360px] truncate">{now}</td>
+      </tr>
+      {detail && (
+        <tr>
+          <td />
+          <td colSpan={3} className="!h-auto !whitespace-normal pt-1 pb-3">
+            {detail}
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 
-// Runs are the tries of collection, with how each went and why one failed.
+// TableDiff is what changed in a table: the rows that came and went by name, and each changed one
+// with the cells that did.
+function TableDiff({ fact, c, ch }: { fact: CatalogFact; c: S["FactChange"]; ch: ReturnType<typeof tableChange> }) {
+  const { t, locale } = useT();
+  const id = fact.identity || "";
+  const { columns, rowUnit } = tableColumns(fact);
+  const row = (v: unknown, k: string) => rowsOf(v).find((r, i) => (id && r[id] !== undefined ? String(r[id]) : String(i)) === k);
+  const names = (list: string[], word: string) =>
+    list.length > 0 && (
+      <li className="grid gap-x-4 sm:grid-cols-[120px_minmax(0,1fr)]">
+        <span className="text-ink-3">{t(word, { n: list.length })}</span>
+        <span className="mono break-words">{list.join(", ")}</span>
+      </li>
+    );
+  return (
+    <ul className="flex flex-col gap-1">
+      {names(ch.added, "detail.history.added")}
+      {names(ch.removed, "detail.history.removed")}
+      {ch.changed.map((k) => {
+        const a = row(c.old_value, k) ?? {};
+        const b = row(c.new_value, k) ?? {};
+        const cells = columns.filter((x) => !x.volatile && JSON.stringify(a[x.key] ?? null) !== JSON.stringify(b[x.key] ?? null));
+        return (
+          <li key={k} className="grid gap-x-4 sm:grid-cols-[120px_minmax(0,1fr)]">
+            <span className="mono truncate" title={k}>
+              {k}
+            </span>
+            <span className="flex flex-col">
+              {cells.map((x) => (
+                <span key={x.key} className="break-words">
+                  <span className="text-ink-3">{columnLabel(t, x.key)}</span> <span className="text-ink-3 line-through">{cellText(a, x, rowUnit, locale, t) || "-"}</span>{" "}
+                  <span>{cellText(b, x, rowUnit, locale, t) || "-"}</span>
+                </span>
+              ))}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+// Runs are the tries of collection, with how each went and why one failed. The BMC and the short
+// SSH reads run every few minutes: the ones a person looks for are found by way, by what was read
+// and by how it went.
 function Runs() {
   const ctx = useT();
   const { t, locale } = ctx;
   const { device: d } = useDevice();
   const errorText = useErrorText();
-  const runs = useRuns(d.id);
-  const items = runs.data?.items ?? [];
+  const [by, setBy] = useState<{ source: "" | "ssh" | "bmc"; scope: "" | "full" | "status"; outcome: "" | "ok" | "partial" | "failed" }>({ source: "", scope: "", outcome: "" });
+  const runs = useInfiniteQuery({
+    queryKey: ["device", d.id, "run-list", by],
+    queryFn: ({ pageParam }) =>
+      call(
+        api.GET("/devices/{id}/runs", {
+          params: { path: { id: d.id }, query: { source: by.source || undefined, scope: by.scope || undefined, outcome: by.outcome || undefined, before: pageParam || undefined, limit: PAGE + 1 } },
+        }),
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (last) => olderThan(last.items, PAGE),
+    placeholderData: keepPreviousData,
+  });
+  const items = runs.data?.pages.flatMap((p) => shownOf(p.items, PAGE)) ?? [];
+  const filtered = !!(by.source || by.scope || by.outcome);
   // The runs fade in where the skeleton's rows stood, the first time they come.
   const arrive = useArrive(!!runs.data);
   return (
-    <Section title={t("detail.history.runs")} extra={items.length >= 100 ? t("detail.history.runs_newest") : undefined}>
+    <Section title={t("detail.history.runs")}>
+      {(items.length > 0 || filtered) && (
+        <div className="mb-2 grid gap-2 sm:grid-cols-[150px_150px_150px]">
+          <Combo
+            value={by.source}
+            onChange={(v) => setBy({ ...by, source: v })}
+            options={[{ value: "" as typeof by.source, label: t("runs.any_way") }, { value: "ssh" as const, label: t("collect.source.ssh") }, { value: "bmc" as const, label: t("collect.source.bmc") }]}
+          />
+          <Combo
+            value={by.scope}
+            onChange={(v) => setBy({ ...by, scope: v })}
+            options={[{ value: "" as typeof by.scope, label: t("runs.any_scope") }, { value: "full" as const, label: t("runs.scope.full") }, { value: "status" as const, label: t("runs.scope.status") }]}
+          />
+          <Combo
+            value={by.outcome}
+            onChange={(v) => setBy({ ...by, outcome: v })}
+            options={[{ value: "" as typeof by.outcome, label: t("runs.any_outcome") }, ...(["ok", "partial", "failed"] as const).map((o) => ({ value: o, label: t(`collect.outcome.${o}`) }))]}
+          />
+        </div>
+      )}
       {runs.error && !runs.data ? (
         <ErrorNote error={runs.error} retry={() => runs.refetch()} />
       ) : runs.data && items.length === 0 ? (
-        <p className="text-ink-2">{t("detail.history.no_runs")}</p>
+        <p className="text-ink-2">{t(filtered ? "runs.none_match" : "detail.history.no_runs")}</p>
       ) : (
         <div className="-mx-2.5 overflow-x-auto">
           <table className="table">
@@ -184,6 +305,7 @@ function Runs() {
               <tr>
                 <th className="w-[150px]">{t("detail.history.when")}</th>
                 <th>{t("detail.history.way")}</th>
+                <th className="hidden sm:table-cell">{t("runs.read")}</th>
                 <th>{t("detail.history.result")}</th>
                 <th className="num">{t("detail.history.took")}</th>
                 <th className="hidden md:table-cell">{t("detail.history.root")}</th>
@@ -191,12 +313,13 @@ function Runs() {
                 <th className="hidden sm:table-cell">{t("detail.history.job")}</th>
               </tr>
             </thead>
-            <tbody className={arrive}>
-              {!runs.data && <SkeletonRows rows={3} cols={[{ w: 120 }, "", "", "num", "hidden md:table-cell", "", "hidden sm:table-cell"]} />}
+            <tbody className={`${arrive} ${runs.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
+              {!runs.data && <SkeletonRows rows={3} cols={[{ w: 120 }, "", "hidden sm:table-cell", "", "num", "hidden md:table-cell", "", "hidden sm:table-cell"]} />}
               {items.map((r) => (
                 <tr key={r.id}>
                   <td className="tabular-nums">{formatTime(ctx, r.started_at, "long")}</td>
                   <td>{r.source === "ssh" ? "SSH" : r.source === "redfish" ? "Redfish" : "IPMI"}</td>
+                  <td className="hidden text-ink-2 sm:table-cell">{t(`runs.scope.${r.scope || "full"}`)}</td>
                   <td>
                     <Outcome outcome={r.outcome} cls={r.error_class} />
                   </td>
@@ -221,6 +344,11 @@ function Runs() {
           </table>
         </div>
       )}
+      {runs.hasNextPage && (
+        <button className="btn btn-sm mt-3" disabled={runs.isFetchingNextPage} onClick={() => runs.fetchNextPage()}>
+          {t("detail.history.older")}
+        </button>
+      )}
     </Section>
   );
 }
@@ -237,7 +365,12 @@ const fieldWords: Record<string, string> = {
   height_u: "device.height",
   face: "device.face",
   full_depth: "device.full_depth",
+  bays: "device.bays",
   bay: "device.bay",
+  pdu_volts: "device.pdu_volts",
+  pdu_amps: "device.pdu_amps",
+  pdu_phases: "device.pdu_phases",
+  pdu_outlets: "device.pdu_outlets",
   host_ip: "device.host_ip",
   ssh_port: "device.ssh_port",
   access_path_id: "device.access_path",
@@ -315,7 +448,7 @@ function Edits() {
                 const verb = e.action.split(".").pop() ?? e.action;
                 // A change of many devices that changed this one alone keeps it in a list of one.
                 const one = (v: unknown) => (Array.isArray(v) && v.length === 1 ? v[0] : v);
-                const listed = ["update", "bulk", "drift_accept", "reach_confirm"].includes(verb);
+                const listed = ["update", "bulk", "move", "drift_accept", "reach_confirm"].includes(verb);
                 const changes = listed ? diff(one(e.before), one(e.after)) : [];
                 const k = `detail.audit.${verb}`;
                 return (

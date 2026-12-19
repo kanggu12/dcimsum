@@ -47,17 +47,62 @@ Usage:
   dcimsum openapi                       print the API description (OpenAPI 3.1)
   dcimsum version                       print the version
 
-Talking to a server, from any machine that reaches it:
+The rest talk to a server, from any machine that reaches it. A list takes --json for scripts.
   dcimsum login URL [--user NAME] [--days N]
                                         sign in once; a token for this machine is saved
   dcimsum logout                        revoke the token and forget it
-  dcimsum devices [TEXT] [--status S] [--kind K] [--room R] [--role R] [--tag T] [--json]
+
+Devices and how they are doing:
+  dcimsum devices [TEXT] [--health H] [--status S] [--kind K] [--room R] [--role R] [--tag T] [--json]
                                         list devices, all of them or those that match TEXT
   dcimsum device NAME [--fact FACT] [--json]
                                         one device: its record, what differs from it, and the facts
                                         collection saw; --fact memory for those of one kind
-  dcimsum cables [TEXT] [--device NAME] [--open] [--json]
-                                        list cables; --open those with one end on record
+  dcimsum issues [TEXT] [--level critical|warning] [--json]
+                                        what is wrong with devices; --ack ID says one is known
+  dcimsum metrics NAME [--hours N] [--metric KEYS] [--csv]
+                                        a device's load, temperatures, traffic and power over time
+  dcimsum collect NAME... | --rack R | --all [--only ssh|bmc]
+                                        collect from devices now
+  dcimsum check NAME...                 try the connections to devices, without signing in
+  dcimsum drift [--duplicates | --outliers] [--json]
+                                        where records and what collection saw disagree; or the
+                                        serials and hostnames that several devices have, or the
+                                        devices unlike the others of their role and model
+
+Rooms and racks:
+  dcimsum rooms [--json]                list rooms, and who has the plan of each open
+  dcimsum set-room ROOM [--name NAME] [--description TEXT]
+                                        rename a room, or give it a line about it
+  dcimsum room-picture ROOM [FILE] [--x MM] [--y MM] [--width MM] [--opacity N] [--remove] [--out FILE]
+                                        put a PNG, JPEG or WebP file under a room's plan, or move,
+                                        take away or save the one there
+  dcimsum plan ROOM [--out FILE] [--paint P] [--lang en|ko] [--hide L,L]
+                                        write a room's plan as an SVG picture
+  dcimsum racks [TEXT] [--room ROOM] [--json]
+                                        list racks: units, power, the warmest inlet, what needs a look
+  dcimsum rack NAME [--json] [--image FILE.svg]
+                                        one rack: its devices from the top down and its uplinks, or
+                                        its drawing
+  dcimsum set-racks NAME... [--room ROOM] [--status S] [--row R] [--height U] [--budget W]
+                            [--width MM] [--depth MM] [--tags T,T] [--lock]
+                                        change racks of one room in one save; "A*" is every rack
+                                        whose name starts with A
+  dcimsum copy-rack NAME NEW [--devices]
+                                        copy a rack to the next free place in its room
+  dcimsum add NAME [--count N] [--rack R --u N] [--height H] [--bays N]
+                                        add devices; the names count on from the first, and --bays
+                                        puts that many side by side
+  dcimsum move NAME... --rack R [--u N] [--bay 2/4] [--force] | --out
+                                        move devices, all of them or none
+  dcimsum set NAME... | --rack R [--status S] [--role R] [--tag T] [--untag T] [--collect on|off]
+                                        change many devices at once
+  dcimsum pdu NAME [--json]             what is plugged into a PDU, against its rating
+
+Cables and addresses:
+  dcimsum cables [TEXT] [--device NAME] [--rack NAME] [--room ROOM] [--open] [--json]
+                                        list cables with both of their ends; --open those with one
+                                        end on record
   dcimsum cable-map --room ROOM | --device NAME [--kind K] [--json]
                                         how many cables run between each switch and each rack
   dcimsum ports NAME [PORT] [--json]    a device's ports: the cable on record beside what LLDP
@@ -69,10 +114,8 @@ Talking to a server, from any machine that reaches it:
   dcimsum addresses NETWORK [TEXT] [--conflicts] [--free] [--json]
                                         who has the addresses of a network; --free prints the
                                         first free one, outside the DHCP range
-  dcimsum drift [--duplicates | --outliers] [--json]
-                                        where records and what collection saw disagree; or the
-                                        serials and hostnames that several devices have, or the
-                                        devices unlike the others of their role and model
+
+Access and changes:
   dcimsum credentials [--paused] [--release NAME [--device D]] [--json]
                                         list the credentials; --paused where the schedule stopped
                                         using one after refused sign-ins, --release uses it again
@@ -80,9 +123,10 @@ Talking to a server, from any machine that reaches it:
                                         devices one matches and what each gets
   dcimsum audit [TEXT] [--user NAME] [--entity KIND] [--action WHAT] [--since 7d] [--limit N] [--json]
                                         what was changed and by whom, the newest first
-  dcimsum collect NAME... | --all [--only ssh|bmc]
-                                        collect from devices now
-  dcimsum export [--out FILE]           write the inventory as a dcimsum file
+
+Files in and out:
+  dcimsum export [--room ROOM] [--no-pictures] [--out FILE]
+                                        write the inventory, or one room, as a dcimsum file
   dcimsum export --format csv|xlsx|ssh-config|ansible [--room R] [--role R] [--tag T] [--out FILE]
                                         write the devices as a spreadsheet, or as hosts for ssh
                                         or Ansible
@@ -125,10 +169,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = logout(args[1:], stdout, stderr)
 	case "devices":
 		err = devicesCmd(args[1:], stdout, stderr)
-	case "cables":
-		err = cablesCmd(args[1:], stdout, stderr)
 	case "cable-map":
 		err = cableMapCmd(args[1:], stdout, stderr)
+	case "issues":
+		err = issuesCmd(args[1:], stdout, stderr)
+	case "metrics":
+		err = metricsCmd(args[1:], stdout, stderr)
+	case "check":
+		err = checkCmd(args[1:], stdout, stderr)
 	case "ports":
 		err = portsCmd(args[1:], stdout, stderr)
 	case "links":
@@ -149,6 +197,32 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = auditCmd(args[1:], stdout, stderr)
 	case "collect":
 		err = collectCmd(args[1:], stdout, stderr)
+	case "rooms":
+		err = roomsCmd(args[1:], stdout, stderr)
+	case "set-room":
+		err = setRoomCmd(args[1:], stdout, stderr)
+	case "room-picture":
+		err = roomPictureCmd(args[1:], stdout, stderr)
+	case "plan":
+		err = planCmd(args[1:], stdout, stderr)
+	case "set-racks":
+		err = setRacksCmd(args[1:], stdout, stderr)
+	case "cables":
+		err = cablesCmd(args[1:], stdout, stderr)
+	case "racks":
+		err = racksCmd(args[1:], stdout, stderr)
+	case "rack":
+		err = rackCmd(args[1:], stdout, stderr)
+	case "add":
+		err = addCmd(args[1:], stdout, stderr)
+	case "move":
+		err = moveCmd(args[1:], stdout, stderr)
+	case "set":
+		err = setCmd(args[1:], stdout, stderr)
+	case "copy-rack":
+		err = copyRackCmd(args[1:], stdout, stderr)
+	case "pdu":
+		err = pduCmd(args[1:], stdout, stderr)
 	case "export":
 		err = exportCmd(args[1:], stdout, stderr)
 	case "import":

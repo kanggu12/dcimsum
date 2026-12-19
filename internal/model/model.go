@@ -171,21 +171,47 @@ type Room struct {
 	RoomInput
 	SiteName string `db:"-" json:"site_name"`
 	Racks    int64  `db:"-" json:"racks"`
+	// Picture is the background picture of its plan, when it has one.
+	Picture *RoomPicture `db:"-" json:"picture,omitempty" doc:"The picture under the plan; left out for a room without one. The file itself is at /rooms/{id}/picture."`
 }
 
+// RoomPictureInput is where the picture under a plan lies on the floor, and how faint it is.
+type RoomPictureInput struct {
+	XMM     int64 `db:"x_mm" json:"x_mm" minimum:"-1000000" maximum:"2000000" doc:"Its left edge on the floor, in millimetres."`
+	YMM     int64 `db:"y_mm" json:"y_mm" minimum:"-1000000" maximum:"2000000" doc:"Its top edge on the floor, in millimetres."`
+	WidthMM int64 `db:"width_mm" json:"width_mm" minimum:"10" maximum:"2000000" doc:"How wide it is on the floor, in millimetres; its depth follows."`
+	Opacity int64 `db:"opacity" json:"opacity" minimum:"5" maximum:"100" doc:"In percent."`
+}
+
+// RoomPicture is what is stored of the picture under a plan, without the file. Its id is the
+// room's.
+type RoomPicture struct {
+	Meta
+	RoomPictureInput
+	Type string `db:"type" json:"type" enum:"image/png,image/jpeg,image/webp"`
+	WPx  int64  `db:"w_px" json:"w_px"`
+	HPx  int64  `db:"h_px" json:"h_px"`
+	Hash string `db:"hash" json:"hash" doc:"What the file is known by; another file has another."`
+}
+
+// TextSizes is how big the words of a label or of an area are drawn on the plan.
+var TextSizes = []string{"small", "normal", "large", "huge"}
+
 // Kinds of the things on a floor that are not racks.
-var RoomObjectKinds = []string{"cooling", "ups", "door", "column", "wall", "zone", "label", "other"}
+var RoomObjectKinds = []string{"cooling", "ups", "door", "column", "wall", "zone", "label", "other", "tile", "tray", "panel", "fan", "sensor", "ramp", "arrow"}
 
 // RoomObjectInput is something on a floor that is not a rack.
 type RoomObjectInput struct {
 	RoomID   int64  `db:"room_id" json:"room_id" minimum:"1"`
-	Kind     string `db:"kind" json:"kind" enum:"cooling,ups,door,column,wall,zone,label,other"`
+	Kind     string `db:"kind" json:"kind" enum:"cooling,ups,door,column,wall,zone,label,other,tile,tray,panel,fan,sensor,ramp,arrow" doc:"tile is a perforated floor tile, tray a cable tray overhead, panel a distribution panel, fan an air circulator; an arrow points along x before it is turned."`
 	Label    string `db:"label" json:"label,omitempty" maxLength:"100"`
 	XMM      int64  `db:"x_mm" json:"x_mm" minimum:"-1000000" maximum:"2000000"`
 	YMM      int64  `db:"y_mm" json:"y_mm" minimum:"-1000000" maximum:"2000000"`
 	WMM      int64  `db:"w_mm" json:"w_mm" minimum:"1" maximum:"1000000"`
 	DMM      int64  `db:"d_mm" json:"d_mm" minimum:"1" maximum:"1000000"`
 	Rotation int64  `db:"rotation" json:"rotation,omitempty" enum:"0,90,180,270"`
+	Locked   bool   `db:"locked" json:"locked" required:"false" doc:"Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does."`
+	TextSize string `db:"text_size" json:"text_size,omitempty" enum:"small,normal,large,huge" default:"normal" doc:"How big the words of a label or of an area are drawn."`
 }
 
 // RoomObject is a stored floor object.
@@ -210,6 +236,7 @@ type RackInput struct {
 	PowerBudgetW *int64 `db:"power_budget_w" json:"power_budget_w" required:"false" minimum:"1" doc:"Power the rack may draw, in watts; null when nobody has said."`
 	Description  string `db:"description" json:"description,omitempty" maxLength:"2000"`
 	Tags         Tags   `db:"tags" json:"tags,omitempty" nullable:"false" maxItems:"50"`
+	Locked       bool   `db:"locked" json:"locked" required:"false" doc:"Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does."`
 }
 
 // Rack is a stored rack.
@@ -220,7 +247,73 @@ type Rack struct {
 	// UsedU is how many units mounted devices take, counting a unit once on each face.
 	UsedU   int64 `db:"-" json:"used_u"`
 	Devices int64 `db:"-" json:"devices"`
+	// WorstStatus is the worst status of its devices, the rack's own left out.
+	WorstStatus string `db:"-" json:"worst_status" doc:"The worst status of the devices in it; empty for a rack without any."`
+	// WorstHealth is the worst that is open on its devices and nobody has said they know of.
+	WorstHealth string `db:"-" json:"worst_health" doc:"The worst health of the devices in it, critical or warning; empty when nothing is wrong that is known of."`
+	// Stats are worked out from what collection saw, so they come only where they are asked for.
+	Stats *RackStats `db:"-" json:"stats,omitempty" doc:"What the rack's devices say together, when the list is asked for with stats."`
 }
+
+// RackStats is what the devices of a rack say together.
+type RackStats struct {
+	PowerW    *float64 `json:"power_w" required:"false" doc:"What its devices draw, of those whose BMC says; null when none does."`
+	PowerRead int64    `json:"power_read" doc:"How many devices power_w is the sum of."`
+	InletMaxC *float64 `json:"inlet_max_c" required:"false" doc:"The warmest air a device in it takes in, in degrees Celsius."`
+	Critical  int64    `json:"critical" doc:"Devices with a critical issue open, or recorded as failed."`
+	Warning   int64    `json:"warning" doc:"Devices with a warning open and nothing critical."`
+	Drift     int64    `json:"drift" doc:"Devices whose record disagrees with what collection saw."`
+	Failing   int64    `json:"failing" doc:"Devices whose last collection failed."`
+}
+
+// RackUplink is a port of a device in a rack that is joined to something outside it.
+type RackUplink struct {
+	DeviceID   int64  `json:"device_id"`
+	DeviceName string `json:"device_name"`
+	DeviceKind string `json:"device_kind"`
+	Port       string `json:"port"`
+	// State and SpeedMbps are what the interface says, when the device is collected over SSH.
+	State     string `json:"state,omitempty"`
+	SpeedMbps *int64 `json:"speed_mbps" required:"false"`
+	PeerID    *int64 `json:"peer_id" required:"false" doc:"The device at the other end, when it is a recorded one."`
+	PeerName  string `json:"peer_name"`
+	PeerPort  string `json:"peer_port"`
+	PeerRack  string `json:"peer_rack,omitempty"`
+	// CableID is the recorded cable, and Seen whether LLDP sees a neighbor at the port.
+	CableID     *int64 `json:"cable_id" required:"false" doc:"The recorded cable; null for a link only LLDP saw."`
+	CableKind   string `json:"cable_kind,omitempty"`
+	CableStatus string `json:"cable_status,omitempty"`
+	Seen        bool   `json:"seen" doc:"Whether LLDP sees a neighbor at the port."`
+	SeenPeer    string `json:"seen_peer,omitempty" doc:"The device LLDP sees there, when it is another than the cable's."`
+}
+
+// PDULoad is what is plugged into a PDU, and what that draws against what the PDU can give.
+type PDULoad struct {
+	RatedW *float64 `json:"rated_w" required:"false" doc:"What the PDU can give, from its rated volts, amps and phases; null when they are not recorded."`
+	Count  *int64   `json:"count" required:"false" doc:"How many outlets the PDU has; null when it is not recorded."`
+	LoadW  float64  `json:"load_w" doc:"What the devices plugged in draw from this PDU: a device's power is split evenly over its power cables."`
+	AloneW float64  `json:"alone_w" doc:"What this PDU would carry if it fed these devices alone, as when the PDU of their other cables fails."`
+	Read   int64    `json:"read" doc:"How many of the outlets have a device whose BMC says what it draws."`
+
+	Outlets []PDUOutlet `json:"outlets" nullable:"false" doc:"The outlets with a power cable in them, in order."`
+}
+
+// PDUOutlet is an outlet with a power cable in it.
+type PDUOutlet struct {
+	Port       string   `json:"port"`
+	CableID    int64    `json:"cable_id"`
+	Label      string   `json:"label,omitempty"`
+	DeviceID   int64    `json:"device_id"`
+	DeviceName string   `json:"device_name"`
+	DeviceKind string   `json:"device_kind"`
+	DevicePort string   `json:"device_port"`
+	PowerW     *float64 `json:"power_w" required:"false" doc:"What the whole device draws; null when its BMC does not say."`
+	Cords      int64    `json:"cords" doc:"How many power cables the device has, on this PDU and others."`
+}
+
+// WorstFirst is the statuses of a device or rack from the worst to the best: what is made of
+// several things shows the worst of theirs.
+var WorstFirst = []string{"failed", "decommissioning", "offline", "staged", "planned", "active"}
 
 // DeviceRoleInput is what a kind of device is for, in the words of those who run it.
 type DeviceRoleInput struct {
@@ -249,10 +342,16 @@ type DeviceInput struct {
 	// PositionU is the lowest unit the device takes in its rack; null when it is in the rack but
 	// not in a unit (a vertical PDU, or one not placed yet).
 	PositionU *int64 `db:"position_u" json:"position_u" required:"false" minimum:"1" maximum:"100"`
-	HeightU   int64  `db:"height_u" json:"height_u,omitempty" minimum:"0" maximum:"100" default:"1"`
+	// HeightU is 0 for a device that takes no unit (a PDU along the side of the rack), so a 0 is
+	// written out as any other height is.
+	HeightU   int64  `db:"height_u" json:"height_u" required:"false" minimum:"0" maximum:"100" default:"1"`
 	Face      string `db:"face" json:"face,omitempty" enum:"front,rear" default:"front"`
 	FullDepth bool   `db:"full_depth" json:"full_depth" required:"false" doc:"Takes the unit on both faces of the rack. Left out, true."`
-	Bay       string `db:"bay" json:"bay,omitempty" enum:"full,left,right" default:"full" doc:"For half-width devices, the side of the rack."`
+	// Bays and Bay are for devices that share their units side by side: the nodes of a chassis
+	// (2U with four nodes across is four devices, 2 units high, in bays 1 to 4 of 4) and
+	// half-width gear. A device as wide as the rack is in bay 1 of 1.
+	Bays int64 `db:"bays" json:"bays,omitempty" minimum:"1" maximum:"24" default:"1" doc:"Into how many bays its units are split across; 1 for a device as wide as the rack."`
+	Bay  int64 `db:"bay" json:"bay,omitempty" minimum:"1" maximum:"24" default:"1" doc:"Which of those bays it is in, 1 the leftmost seen from the front of the rack."`
 
 	HostIP          *string `db:"host_ip" json:"host_ip" required:"false" format:"ip" doc:"The address to reach the device's operating system over SSH."`
 	SSHPort         int64   `db:"ssh_port" json:"ssh_port,omitempty" minimum:"1" maximum:"65535" default:"22"`
@@ -272,6 +371,13 @@ type DeviceInput struct {
 
 	CollectEnabled     bool   `db:"collect_enabled" json:"collect_enabled" required:"false" doc:"Collect from this device on the schedule. Left out, true."`
 	CollectIntervalMin *int64 `db:"collect_interval_min" json:"collect_interval_min" required:"false" minimum:"5" maximum:"10080" doc:"Minutes between collections over SSH, a week at most; null for the setting of the installation."`
+
+	// What a PDU can give, from its label. Power in watts is volts times amps, times the square
+	// root of 3 with three phases, whose volts are between two phases.
+	PDUVolts   *int64 `db:"pdu_volts" json:"pdu_volts" required:"false" minimum:"1" maximum:"1000" doc:"For a PDU: its rated voltage, between two phases when it has three."`
+	PDUAmps    *int64 `db:"pdu_amps" json:"pdu_amps" required:"false" minimum:"1" maximum:"1000" doc:"For a PDU: its rated current."`
+	PDUPhases  int64  `db:"pdu_phases" json:"pdu_phases,omitempty" enum:"1,3" default:"1" doc:"For a PDU: 1 or 3 phases."`
+	PDUOutlets *int64 `db:"pdu_outlets" json:"pdu_outlets" required:"false" minimum:"1" maximum:"200" doc:"For a PDU: how many outlets it has."`
 }
 
 // Device is a stored device, with the names of what it points at and a short view of what
@@ -297,6 +403,10 @@ type Device struct {
 	BMCAccessPathName string `db:"-" json:"bmc_access_path_name"`
 	Observed          Glance `db:"-" json:"observed"`
 	DriftCount        int64  `db:"-" json:"drift_count"`
+	// Health is the worst of Issues nobody has said they know of: critical, warning, ok when
+	// there are none, or unknown when nothing was read of the device in the last day.
+	Health string        `db:"-" json:"health" enum:"ok,warning,critical,unknown"`
+	Issues []DeviceIssue `db:"-" json:"issues" nullable:"false"`
 }
 
 // Glance is what collection saw of a device, the few values a list shows.
@@ -311,6 +421,10 @@ type Glance struct {
 	PowerState   string   `json:"power_state" doc:"on, off or empty when no BMC has said."`
 	PowerWatts   *float64 `json:"power_watts"`
 	InletC       *float64 `json:"inlet_c"`
+	// PowerStale says that the BMC no longer answers: the power state, the watts and the
+	// temperature are what it said last, not what they are.
+	PowerStale bool `json:"power_stale"`
+	Reading
 	// LastSSH and LastBMC are the outcome of the last run of each: ok, partial, failed or empty.
 	LastSSH      string  `json:"last_ssh"`
 	LastSSHAt    *Millis `json:"last_ssh_at"`
@@ -318,6 +432,64 @@ type Glance struct {
 	LastBMC      string  `json:"last_bmc"`
 	LastBMCAt    *Millis `json:"last_bmc_at"`
 	LastBMCError string  `json:"last_bmc_error"`
+	// The same for the last full run of each: between them the runs read only how the device is
+	// doing. The schedule goes by these, and so does nothing else.
+	LastSSHFull      string  `json:"-"`
+	LastSSHFullAt    *Millis `json:"last_ssh_full_at" doc:"When everything was last read over SSH, not only how the device is doing."`
+	LastSSHFullError string  `json:"-"`
+	LastBMCFull      string  `json:"-"`
+	LastBMCFullAt    *Millis `json:"last_bmc_full_at" doc:"When everything was last read from the BMC."`
+	LastBMCFullError string  `json:"-"`
+}
+
+// Reading is how a device is doing, in the few numbers a list can show: each in percent, but the
+// load and the temperatures. A nil was never read.
+type Reading struct {
+	SSHSeenAt  *Millis  `json:"ssh_seen_at" doc:"When the operating system was last read."`
+	BMCSeenAt  *Millis  `json:"bmc_seen_at" doc:"When the BMC was last read."`
+	CPUBusy    *float64 `json:"cpu_busy"`
+	Load       *float64 `json:"load_1m"`
+	MemoryUsed *float64 `json:"memory_used"`
+	DiskUsed   *float64 `json:"disk_used" doc:"The fullest filesystem, and disk_mount which one it is."`
+	DiskMount  string   `json:"disk_mount"`
+	CPUTemp    *float64 `json:"cpu_temp"`
+	GPUBusy    *float64 `json:"gpu_busy" doc:"Averaged over the GPUs, as is gpu_memory."`
+	GPUMemory  *float64 `json:"gpu_memory"`
+	GPUTemp    *float64 `json:"gpu_temp" doc:"The hottest GPU."`
+}
+
+// DeviceIssue is an open fault of a device, as the device carries it.
+type DeviceIssue struct {
+	ID       int64    `json:"id"`
+	Code     string   `json:"code"`
+	Subject  string   `json:"subject"`
+	Level    string   `json:"level" enum:"warning,critical"`
+	Value    *float64 `json:"value"`
+	Unit     string   `json:"unit"`
+	Detail   string   `json:"detail"`
+	OpenedAt Millis   `json:"opened_at"`
+	Acked    bool     `json:"acked" doc:"Someone said they know of it: it no longer counts."`
+}
+
+// Issue is a fault of a device with where the device is, open or over.
+type Issue struct {
+	ID         int64    `json:"id"`
+	DeviceID   int64    `json:"device_id"`
+	DeviceName string   `json:"device_name"`
+	RackID     *int64   `json:"rack_id"`
+	RackName   string   `json:"rack_name"`
+	RoomName   string   `json:"room_name"`
+	Code       string   `json:"code"`
+	Subject    string   `json:"subject"`
+	Level      string   `json:"level" enum:"warning,critical"`
+	Value      *float64 `json:"value"`
+	Unit       string   `json:"unit"`
+	Detail     string   `json:"detail"`
+	OpenedAt   Millis   `json:"opened_at"`
+	ClosedAt   *Millis  `json:"closed_at"`
+	AckedAt    *Millis  `json:"acked_at"`
+	AckedBy    string   `json:"acked_by"`
+	AckNote    string   `json:"ack_note"`
 }
 
 // AccessPathInput is a list of hosts to go through, in order, to reach devices that this server
@@ -463,6 +635,12 @@ type CableEnd struct {
 	DeviceID   int64  `json:"device_id" minimum:"1"`
 	Port       string `json:"port" minLength:"1" maxLength:"100"`
 	DeviceName string `json:"device_name,omitempty" readOnly:"true"`
+	// Where the device stands, so that the plan can draw the cable without asking for the devices
+	// of the other rooms.
+	RackID   int64  `json:"rack_id,omitempty" readOnly:"true" doc:"The rack the device is in; left out for a device in none."`
+	RackName string `json:"rack_name,omitempty" readOnly:"true"`
+	RoomID   int64  `json:"room_id,omitempty" readOnly:"true"`
+	RoomName string `json:"room_name,omitempty" readOnly:"true"`
 }
 
 // Cable is a stored cable.
@@ -539,6 +717,7 @@ type Run struct {
 	ID          int64   `db:"id" json:"id"`
 	DeviceID    int64   `db:"device_id" json:"device_id"`
 	Source      string  `db:"source" json:"source" enum:"ssh,redfish,ipmi"`
+	Scope       string  `db:"scope" json:"scope" enum:"full,status" doc:"full read everything; status only how the device is doing."`
 	JobID       *int64  `db:"job_id" json:"job_id"`
 	StartedAt   Millis  `db:"started_at" json:"started_at"`
 	FinishedAt  *Millis `db:"finished_at" json:"finished_at"`
@@ -671,4 +850,16 @@ type ObservedNeighbor struct {
 	PortDescr   string `db:"port_descr" json:"port_descr"`
 	MgmtAddress string `db:"mgmt_address" json:"mgmt_address"`
 	Source      string `db:"source" json:"source"`
+}
+
+// DeviceModel is a model that devices here are recorded with, and how the most of them are
+// mounted, so that another one can start from that.
+type DeviceModel struct {
+	Manufacturer string `json:"manufacturer"`
+	Model        string `json:"model"`
+	Kind         string `json:"kind"`
+	HeightU      int64  `json:"height_u"`
+	FullDepth    bool   `json:"full_depth"`
+	Bays         int64  `json:"bays"`
+	Devices      int64  `json:"devices" doc:"How many devices are of this model."`
 }

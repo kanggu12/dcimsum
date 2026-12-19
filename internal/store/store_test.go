@@ -76,9 +76,15 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"device_credentials": "read by ResolveCredentials, written by SetDeviceCredential",
 		"cable_ends":         "read by fillCables, written by writeEnds",
 		"raw_outputs":        "gzip'ed blobs, read by RawOutput",
+		"room_pictures":      "the file is read by RoomPictureFile alone, the rest of it through model.RoomPicture",
 		"settings":           "key and JSON value only",
 		"example_items":      "kind and id only, read by ExampleItems",
 		"auth_strikes":       "counts only, read by AuthPaused",
+		"device_now":         "read by fillNow, written by noteSeen",
+		"issues":             "read by ListIssues and fillNow, written by recomputeIssues",
+		"sample_series":      "read by seriesNames, written by seriesIDs",
+		"samples":            "packed readings, read by DeviceGraph",
+		"sample_hours":       "packed readings, read by DeviceGraph and GetPlaceGraph",
 	}
 	// Fields worked out when a row is read, each listed with the readers that work it out: a plain
 	// selectFrom of the type would ask for a column that is not there.
@@ -182,7 +188,7 @@ func fixture(t *testing.T, s *Store) (site, room, rack int64) {
 
 // device is a device input with the defaults the API fills in.
 func device(name string) model.DeviceInput {
-	return model.DeviceInput{Name: name, Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bay: "full",
+	return model.DeviceInput{Name: name, Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bays: 1, Bay: 1, PDUPhases: 1,
 		SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin", CollectEnabled: true, Tags: model.Tags{}}
 }
 
@@ -251,44 +257,44 @@ func TestPlacement(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
 	_, _, rack := fixture(t, s)
-	place := func(name string, pos, h int64, face string, full bool, bay string, force bool) error {
+	place := func(name string, pos, h int64, face string, full bool, bays, bay int64, force bool) error {
 		in := device(name)
-		in.RackID, in.PositionU, in.HeightU, in.Face, in.FullDepth, in.Bay = &rack, &pos, h, face, full, bay
+		in.RackID, in.PositionU, in.HeightU, in.Face, in.FullDepth, in.Bays, in.Bay = &rack, &pos, h, face, full, bays, bay
 		return s.Write(ctx, func(tx *sql.Tx) error { _, err := s.CreateDevice(ctx, tx, &in, force); return err })
 	}
-	if err := place("big", 10, 4, "front", true, "full", false); err != nil {
+	if err := place("big", 10, 4, "front", true, 1, 1, false); err != nil {
 		t.Fatal(err)
 	}
 	// Inside the big one's units: refused, naming it. The earlier tool drew such a device
 	// nowhere.
-	err := place("small", 12, 1, "front", true, "full", false)
+	err := place("small", 12, 1, "front", true, 1, 1, false)
 	var fe *FieldError
 	if !errors.As(err, &fe) || fe.Code != "overlap" || len(fe.Blockers) != 1 || fe.Blockers[0].Name != "big" {
 		t.Fatalf("overlap: %v", err)
 	}
 	// Forced in: allowed, both are kept.
-	if err := place("small", 12, 1, "front", true, "full", true); err != nil {
+	if err := place("small", 12, 1, "front", true, 1, 1, true); err != nil {
 		t.Fatal(err)
 	}
 	// Half-depth on the rear does not touch a half-depth on the front.
-	if err := place("front-half", 20, 1, "front", false, "full", false); err != nil {
+	if err := place("front-half", 20, 1, "front", false, 1, 1, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := place("rear-half", 20, 1, "rear", false, "full", false); err != nil {
+	if err := place("rear-half", 20, 1, "rear", false, 1, 1, false); err != nil {
 		t.Fatal(err)
 	}
 	// Left and right bays share a unit.
-	if err := place("left", 30, 1, "front", true, "left", false); err != nil {
+	if err := place("left", 30, 1, "front", true, 2, 1, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := place("right", 30, 1, "front", true, "right", false); err != nil {
+	if err := place("right", 30, 1, "front", true, 2, 2, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := place("full", 30, 1, "front", true, "full", false); err == nil {
+	if err := place("full", 30, 1, "front", true, 1, 1, false); err == nil {
 		t.Fatal("a full-width device went into a unit with two half-width ones")
 	}
 	// Above the top of the rack: refused even when forced.
-	err = place("tall", 41, 3, "front", true, "full", true)
+	err = place("tall", 41, 3, "front", true, 1, 1, true)
 	if !errors.As(err, &fe) || fe.Code != "out_of_rack" {
 		t.Fatalf("out of rack: %v", err)
 	}
@@ -307,6 +313,94 @@ func TestPlacement(t *testing.T) {
 	// taken by big, small, front-half, rear-half, left and right; full and tall were refused.
 	if r.UsedU != 6 || r.Devices != 6 {
 		t.Fatalf("used %d units by %d devices", r.UsedU, r.Devices)
+	}
+	// The rack says the worst of what is in it, whatever it is itself.
+	if r.WorstStatus != "active" {
+		t.Fatalf("the worst of active devices is %q", r.WorstStatus)
+	}
+	for _, status := range []string{"planned", "failed", "offline"} {
+		in := device("is-" + status)
+		in.RackID, in.Status = &rack, status
+		write(t, s, func(tx *sql.Tx) error { _, err := s.CreateDevice(ctx, tx, &in, false); return err })
+	}
+	all, err := s.ListRacks(ctx, s.Read(), RackFilter{})
+	if err != nil || len(all) != 1 || all[0].WorstStatus != "failed" {
+		t.Fatalf("racks with a failed device in one: %+v, %v", all, err)
+	}
+}
+
+// A rack is found by its name, row, notes, tags and room, the one named so first.
+func TestFindRacks(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, room, _ := fixture(t, s)
+	for _, r := range []model.RackInput{
+		{Name: "B01", RowLabel: "B", Description: "next to A01"},
+		{Name: "B02", RowLabel: "B", Tags: model.Tags{"gpu"}},
+		{Name: "100%", RowLabel: "C"},
+	} {
+		r.RoomID, r.WidthMM, r.DepthMM, r.HeightU, r.Status = room, 600, 1200, 42, "active"
+		write(t, s, func(tx *sql.Tx) error { _, err := s.CreateRack(ctx, tx, &r); return err })
+	}
+	for _, c := range []struct {
+		f    RackFilter
+		want string
+	}{
+		{RackFilter{Q: "a01"}, "A01 B01"},
+		{RackFilter{Q: "a01", Limit: 1}, "A01"},
+		{RackFilter{Q: "gpu"}, "B02"},
+		{RackFilter{Q: "hall b"}, "B01 B02"},
+		// A sign of LIKE is a plain letter here.
+		{RackFilter{Q: "0%"}, "100%"},
+		{RackFilter{Q: "a01", RoomID: room + 1}, ""},
+	} {
+		racks, err := s.ListRacks(ctx, s.Read(), c.f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, r := range racks {
+			names = append(names, r.Name)
+		}
+		if got := strings.Join(names, " "); got != c.want {
+			t.Errorf("%+v found %q, not %q", c.f, got, c.want)
+		}
+	}
+}
+
+// A device mounted over another on purpose is saved like any other while it stays there: turning
+// its collection on was refused as an overlap nobody had asked to make again.
+func TestSaveOfOverlappingDevice(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, _, rack := fixture(t, s)
+	pos := int64(10)
+	in := device("under")
+	in.RackID, in.PositionU = &rack, &pos
+	write(t, s, func(tx *sql.Tx) error { _, err := s.CreateDevice(ctx, tx, &in, false); return err })
+	over := in
+	over.Name = "over"
+	var id int64
+	write(t, s, func(tx *sql.Tx) (err error) { id, err = s.CreateDevice(ctx, tx, &over, true); return err })
+	// The same place and another field: saved, without force.
+	over.CollectEnabled, over.Description = false, "shares its unit"
+	write(t, s, func(tx *sql.Tx) error { return s.UpdateDevice(ctx, tx, id, 1, &over, false) })
+	// Two units high now, which is a place it did not have: judged again.
+	taller := over
+	taller.HeightU = 2
+	err := s.Write(ctx, func(tx *sql.Tx) error { return s.UpdateDevice(ctx, tx, id, 2, &taller, false) })
+	var fe *FieldError
+	if !errors.As(err, &fe) || fe.Code != "overlap" {
+		t.Fatalf("a new place over another device: %v", err)
+	}
+	// Out to a free unit, and back over the other one: the way back is a new place as well.
+	free := int64(20)
+	away := over
+	away.PositionU = &free
+	write(t, s, func(tx *sql.Tx) error { return s.UpdateDevice(ctx, tx, id, 2, &away, false) })
+	err = s.Write(ctx, func(tx *sql.Tx) error { return s.UpdateDevice(ctx, tx, id, 3, &over, false) })
+	if !errors.As(err, &fe) || fe.Code != "overlap" {
+		t.Fatalf("back over the other device: %v", err)
 	}
 }
 
@@ -332,6 +426,7 @@ func TestDeleteGuards(t *testing.T) {
 func TestCablesAndDeviceDelete(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
+	_, room, rack := fixture(t, s)
 	var a, b int64
 	write(t, s, func(tx *sql.Tx) (err error) {
 		ia, ib := device("a"), device("b")
@@ -350,6 +445,24 @@ func TestCablesAndDeviceDelete(t *testing.T) {
 	if !errors.As(err, &fe) || fe.Code != "taken" || fe.Field != "a.port" {
 		t.Fatalf("second cable in a port: %v", err)
 	}
+	// A cable is found by the rack and the room at either end, and says where its ends are.
+	in := device("c")
+	in.RackID = &rack
+	var c int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		if c, err = s.CreateDevice(ctx, tx, &in, false); err != nil {
+			return err
+		}
+		_, err = s.CreateCable(ctx, tx, &model.CableInput{Kind: "fiber", Status: "connected", A: model.CableEnd{DeviceID: b, Port: "eno9"}, B: &model.CableEnd{DeviceID: c, Port: "eno9"}})
+		return err
+	})
+	for _, f := range []CableFilter{{RackID: rack}, {RoomID: room}} {
+		found, total, err := s.ListCables(ctx, s.Read(), f)
+		if err != nil || total != 1 || len(found) != 1 || found[0].B.RackID != rack || found[0].B.RackName != "A01" || found[0].B.RoomID != room || found[0].A.RackID != 0 {
+			t.Fatalf("cables by %+v: %d, %+v, %v", f, total, found, err)
+		}
+	}
+	write(t, s, func(tx *sql.Tx) error { return s.DeleteDevice(ctx, tx, c, 1, true) })
 	// A device with a cable is not deleted without saying so.
 	err = s.Write(ctx, func(tx *sql.Tx) error { return s.DeleteDevice(ctx, tx, a, 1, false) })
 	var iu *InUseError
@@ -437,7 +550,7 @@ func TestObservationHistoryAndDrift(t *testing.T) {
 	run := func(facts map[string]any, missing map[string]string, partial bool) {
 		t.Helper()
 		write(t, s, func(tx *sql.Tx) error {
-			id, err := s.StartRun(ctx, tx, dev, "ssh", nil)
+			id, err := s.StartRun(ctx, tx, dev, "ssh", "full", nil)
 			if err != nil {
 				return err
 			}
@@ -464,7 +577,7 @@ func TestObservationHistoryAndDrift(t *testing.T) {
 	if !slices.Equal(keys, []string{"os.hostname", "system.serial"}) {
 		t.Errorf("facts after the second run: %v", keys)
 	}
-	changes, _ := s.ListFactChanges(ctx, s.Read(), dev, 0, 0)
+	changes, _ := s.ListFactChanges(ctx, s.Read(), dev, "", 0, 0)
 	// First run: 4 new facts. Second: serial changed, disks and bad gone. The unchanged
 	// hostname is not history.
 	if len(changes) != 7 {
@@ -639,7 +752,7 @@ func TestVolatileFactsKeepNoHistory(t *testing.T) {
 	run := func(watts float64, temp float64, status string) {
 		t.Helper()
 		write(t, s, func(tx *sql.Tx) error {
-			id, err := s.StartRun(ctx, tx, dev, "redfish", nil)
+			id, err := s.StartRun(ctx, tx, dev, "redfish", "full", nil)
 			if err != nil {
 				return err
 			}
@@ -653,7 +766,7 @@ func TestVolatileFactsKeepNoHistory(t *testing.T) {
 	run(310, 22.5, "ok")
 	run(355, 23, "ok")
 	run(298, 24.5, "ok")
-	changes, _ := s.ListFactChanges(ctx, s.Read(), dev, 0, 0)
+	changes, _ := s.ListFactChanges(ctx, s.Read(), dev, "", 0, 0)
 	if len(changes) != 2 {
 		t.Fatalf("%d changes after three readings, want the first two only", len(changes))
 	}
@@ -664,7 +777,7 @@ func TestVolatileFactsKeepNoHistory(t *testing.T) {
 		}
 	}
 	run(300, 47, "critical")
-	changes, _ = s.ListFactChanges(ctx, s.Read(), dev, 0, 0)
+	changes, _ = s.ListFactChanges(ctx, s.Read(), dev, "", 0, 0)
 	if len(changes) != 3 || changes[0].Key != "bmc.sensors" {
 		t.Fatalf("a sensor going critical is history: %d changes", len(changes))
 	}
@@ -677,16 +790,21 @@ func TestPruneKeepsTheLastRuns(t *testing.T) {
 	ctx := context.Background()
 	var a, b int64
 	write(t, s, func(tx *sql.Tx) (err error) {
-		if a, err = s.CreateDevice(ctx, tx, ptr(device("a")), false); err != nil {
+		both := func(name string) *model.DeviceInput {
+			in := device(name)
+			bothWays(&in, name)
+			return &in
+		}
+		if a, err = s.CreateDevice(ctx, tx, both("a"), false); err != nil {
 			return err
 		}
-		b, err = s.CreateDevice(ctx, tx, ptr(device("b")), false)
+		b, err = s.CreateDevice(ctx, tx, both("b"), false)
 		return err
 	})
 	run := func(dev int64, source, outcome string) {
 		t.Helper()
 		write(t, s, func(tx *sql.Tx) error {
-			id, err := s.StartRun(ctx, tx, dev, source, nil)
+			id, err := s.StartRun(ctx, tx, dev, source, "full", nil)
 			if err != nil {
 				return err
 			}
@@ -707,7 +825,7 @@ func TestPruneKeepsTheLastRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Every run is older than the cut-off.
-	write(t, s, func(tx *sql.Tx) error { return s.Prune(ctx, tx, 0, model.Now()+3600_000, 0) })
+	write(t, s, func(tx *sql.Tx) error { return s.Prune(ctx, tx, 0, model.Now()+3600_000, 0, 0) })
 	after, err := s.GetOverview(ctx, s.Read())
 	if err != nil {
 		t.Fatal(err)
@@ -719,7 +837,7 @@ func TestPruneKeepsTheLastRuns(t *testing.T) {
 	if d.Observed.LastSSH != "ok" || d.Observed.LastBMC != "failed" {
 		t.Fatalf("%+v", d.Observed)
 	}
-	runs, err := s.ListRuns(ctx, s.Read(), a, 0)
+	runs, err := s.ListRuns(ctx, s.Read(), RunFilter{DeviceID: a})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -730,7 +848,7 @@ func TestPruneKeepsTheLastRuns(t *testing.T) {
 	if !slices.Equal(kept, []string{"ipmi failed", "redfish ok", "ssh ok"}) {
 		t.Fatalf("runs of a: %v", kept)
 	}
-	if runs, _ := s.ListRuns(ctx, s.Read(), b, 0); len(runs) != 1 {
+	if runs, _ := s.ListRuns(ctx, s.Read(), RunFilter{DeviceID: b}); len(runs) != 1 {
 		t.Fatalf("runs of b: %d", len(runs))
 	}
 }

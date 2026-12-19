@@ -9,6 +9,7 @@
 #   DCIMSUM_PW     the account's password, for DCIMSUM_SUDO=password only
 #   DCIMSUM_LIB    the helpers (lib.sh)
 #   DCIMSUM_ROOT   the sections that need root (root.sh)
+#   DCIMSUM_STATE  the sections that say how the machine is doing now (state.sh)
 # Every command reads /dev/null as its input: the rest of this script is on stdin, and a command
 # that read stdin would eat it.
 
@@ -121,7 +122,7 @@ esac
 
 # NVIDIA GPUs. The header line names the columns, so a field an old driver lacks cannot shift
 # the others. Only fields that do not change by the minute: the history keeps what changed.
-sec nvidia nvidia-smi --query-gpu=index,name,uuid,serial,pci.bus_id,memory.total,driver_version,vbios_version,power.limit,persistence_mode --format=csv,nounits
+sec nvidia nvidia-smi --query-gpu=index,name,uuid,serial,pci.bus_id,memory.total,driver_version,vbios_version,power.limit,persistence_mode,pcie.link.gen.max,pcie.link.width.max --format=csv,nounits
 
 # InfiniBand: ibstat when infiniband-diags is installed, otherwise the same from sysfs.
 sec ibstat ibstat
@@ -129,6 +130,14 @@ case $_r in
 0) ;;
 *) sec ib-sys sh -c 'grep -s -H . /sys/class/infiniband/*/fw_ver /sys/class/infiniband/*/node_guid /sys/class/infiniband/*/board_id /sys/class/infiniband/*/hca_type /sys/class/infiniband/*/ports/*/state /sys/class/infiniband/*/ports/*/phys_state /sys/class/infiniband/*/ports/*/rate /sys/class/infiniband/*/ports/*/lid /sys/class/infiniband/*/ports/*/sm_lid /sys/class/infiniband/*/ports/*/link_layer /sys/class/infiniband/*/ports/*/gids/0; exit 0' ;;
 esac
+# The vendor's driver package, where it stands in for the kernel's own.
+sec ofed ofed_info -s
+
+# How the machine is doing: the sections the status probe runs by themselves between full runs.
+eval "$DCIMSUM_STATE"
+
+# The routes: where the machine sends what is not for its own networks.
+sec routes ip route show
 
 # Running services.
 sec services systemctl list-units --type=service --state=running --no-pager --no-legend --plain

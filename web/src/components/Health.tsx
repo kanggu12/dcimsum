@@ -1,0 +1,126 @@
+// How a device is doing, as a light and in words. Colour is not all that tells the states apart:
+// healthy is round, a warning a triangle, critical a diamond, and not known an empty ring.
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { api, call, type S } from "../api/client";
+import { formatTime, useT } from "../i18n";
+import { faultDetail, faultName, type Fault, type Health } from "../lib/health";
+import { useProblemText } from "./Bits";
+import { Field } from "./Fields";
+import { Dialog, useToast } from "./Layer";
+
+export function HealthDot({ state, title }: { state: Health | string; title?: string }) {
+  const { t } = useT();
+  const words = title ?? t(`health.${state}`);
+  return <span className={`dot hp-${state}`} role="img" aria-label={words} title={words} />;
+}
+
+export function HealthWord({ state }: { state: Health | string }) {
+  const { t } = useT();
+  return (
+    <span className="inline-flex items-center gap-2">
+      <HealthDot state={state} />
+      {t(`health.${state}`)}
+    </span>
+  );
+}
+
+// FaultText is a fault: what kind, the part it is of, and how bad.
+export function FaultText({ fault }: { fault: Fault }) {
+  const { t, locale } = useT();
+  const d = faultDetail(t, locale, fault);
+  return (
+    // Where one line is too short the parts go to the next one whole: "88" and "°C" stay together.
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+      <span className="font-medium">{faultName(t, fault.code)}</span>
+      {d.subject && <span className="mono break-all">{d.subject}</span>}
+      {d.text && <span className="text-ink-2">{d.text}</span>}
+    </span>
+  );
+}
+
+// useAck says for everyone that someone has seen faults, with a note on what is done about them,
+// or takes that back.
+function useAck(ids: number[], done: () => void) {
+  const { t } = useT();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const problem = useProblemText();
+  return useMutation({
+    mutationFn: async (v: { acked: boolean; note: string }) => {
+      for (const id of ids) await call(api.POST("/issues/{id}/ack", { params: { path: { id } }, body: v }));
+    },
+    onSuccess: (_, v) => {
+      toast(t(v.acked ? "issues.ack.done" : "issues.ack.undone"));
+      done();
+    },
+    onError: (e) => toast(problem(e), "bad"),
+    // Also after a failure: those before it were saved.
+    onSettled: () => {
+      for (const k of ["issues", "device", "devices", "overview"]) qc.invalidateQueries({ queryKey: [k] });
+    },
+  });
+}
+
+// AckDialog asks for the note that goes with it.
+export function AckDialog({ ids, what, onClose, onDone }: { ids: number[]; what: ReactNode; onClose: () => void; onDone?: () => void }) {
+  const { t } = useT();
+  const [note, setNote] = useState("");
+  const save = useAck(ids, () => (onDone?.(), onClose()));
+  return (
+    <Dialog
+      title={t("issues.ack")}
+      onClose={onClose}
+      hold={() => save.isPending}
+      actions={
+        <>
+          <button className="btn" onClick={onClose} disabled={save.isPending}>
+            {t("action.cancel")}
+          </button>
+          <button className="btn btn-primary" disabled={save.isPending} onClick={() => save.mutate({ acked: true, note: note.trim() })}>
+            {t("issues.ack")}
+          </button>
+        </>
+      }
+    >
+      <p className="mb-4 text-ink">{what}</p>
+      <Field label={t("issues.ack.note")} hint={t("issues.ack.note.hint")} optional>
+        {(fid) => <textarea id={fid} className="field" rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} autoFocus />}
+      </Field>
+    </Dialog>
+  );
+}
+
+// AckButton is that for one fault, at the end of its line.
+export function AckButton({ id, acked, what }: { id: number; acked: boolean; what: string }) {
+  const { t } = useT();
+  const [asking, setAsking] = useState(false);
+  const back = useAck([id], () => {});
+  if (acked)
+    return (
+      <button className="btn btn-quiet btn-sm" disabled={back.isPending} onClick={() => back.mutate({ acked: false, note: "" })}>
+        {t("issues.unack")}
+      </button>
+    );
+  return (
+    <>
+      <button className="btn btn-sm" onClick={() => setAsking(true)}>
+        {t("issues.ack")}
+      </button>
+      {asking && <AckDialog ids={[id]} what={what} onClose={() => setAsking(false)} />}
+    </>
+  );
+}
+
+// AckedBy is who has seen a fault, when, and their note.
+export function AckedBy({ issue }: { issue: S["Issue"] }) {
+  const ctx = useT();
+  const { t } = ctx;
+  if (!issue.acked_at) return <span className="text-ink-3">{t("issues.ack.unseen")}</span>;
+  return (
+    <span title={formatTime(ctx, issue.acked_at, "long")}>
+      {issue.acked_by}
+      {issue.ack_note && <span className="ml-2 text-ink-3">{issue.ack_note}</span>}
+    </span>
+  );
+}

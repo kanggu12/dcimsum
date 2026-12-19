@@ -39,7 +39,7 @@ func TestClockAheadKeepsHistory(t *testing.T) {
 			if !crashed {
 				return nil
 			}
-			id, err := st.CreateDevice(ctx, tx, &model.DeviceInput{Name: "a", Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bay: "full",
+			id, err := st.CreateDevice(ctx, tx, &model.DeviceInput{Name: "a", Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bays: 1, Bay: 1, PDUPhases: 1,
 				SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin", CollectEnabled: true, Tags: model.Tags{}}, false)
 			if err != nil {
 				return err

@@ -4,7 +4,6 @@ package main
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,17 +12,6 @@ import (
 	"strconv"
 	"strings"
 )
-
-// findRoom is the id of the server room of a name, as the --room of a list of devices finds it.
-func findRoom(c *apiClient, name string) (string, error) {
-	fs := flag.NewFlagSet("", flag.ContinueOnError)
-	ask := deviceFlags(fs)
-	if err := fs.Set("room", name); err != nil {
-		return "", err
-	}
-	q, err := ask(c)
-	return q.Get("room"), err
-}
 
 // cableMap is the cabling of a room or a device as the API gives it for drawing.
 type cableMap struct {
@@ -105,13 +93,13 @@ func trunks(m *cableMap) []trunk {
 // cableMapCmd prints the cabling of a room or a device, gathered by switch and rack.
 func cableMapCmd(args []string, stdout, stderr io.Writer) error {
 	l := newLook("cable-map", stdout, stderr)
-	room := l.String("room", "", "the cabling of this server room")
+	in := l.String("room", "", "the cabling of this room, as ROOM or SITE/ROOM")
 	dev := l.String("device", "", "the cabling of this device")
 	kind := l.String("kind", "", "only cables of this kind: copper, fiber, dac, aoc, infiniband, power or other")
 	if err := parseOnlyFlags(l.FlagSet, args); err != nil {
 		return err
 	}
-	if (*room == "") == (*dev == "") {
+	if (*in == "") == (*dev == "") {
 		return errors.New("give --room or --device, one of the two")
 	}
 	c, err := loadClient()
@@ -122,12 +110,12 @@ func cableMapCmd(args []string, stdout, stderr io.Writer) error {
 	if *kind != "" {
 		q.Set("kind", *kind)
 	}
-	if *room != "" {
-		id, err := findRoom(c, *room)
+	if *in != "" {
+		r, err := findRoom(c, *in)
 		if err != nil {
 			return err
 		}
-		q.Set("room_id", id)
+		q.Set("room_id", strconv.FormatInt(r.ID, 10))
 	} else {
 		id, err := findDevice(c, *dev)
 		if err != nil {

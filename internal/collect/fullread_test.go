@@ -14,7 +14,7 @@ func TestFailedFullReadIsTriedAgainSoon(t *testing.T) {
 	bmcDevice(e)
 	fail := true
 	e.bmc.mu.Lock()
-	e.bmc.fn = func(_ BMCTarget, scope BMCScope) (*Result, error) {
+	e.bmc.fn = func(_ BMCTarget, scope Scope) (*Result, error) {
 		if fail {
 			return nil, Errorf(Unreachable, "away for a moment")
 		}
@@ -29,10 +29,10 @@ func TestFailedFullReadIsTriedAgainSoon(t *testing.T) {
 	e.bmc.mu.Lock()
 	fail = false
 	e.bmc.mu.Unlock()
-	scopes := func() []BMCScope {
+	scopes := func() []Scope {
 		e.bmc.mu.Lock()
 		defer e.bmc.mu.Unlock()
-		return append([]BMCScope(nil), e.bmc.scopes...)
+		return append([]Scope(nil), e.bmc.scopes...)
 	}
 	// Status reads every five minutes meanwhile; within the hour a full read again.
 	for range 12 {

@@ -1,31 +1,35 @@
-// A device's own page: its name, lights and place at the top with what can be done to it, and
-// tabs for what it is (record beside what collection saw), its hardware, network, BMC, history
-// and the raw output collection read.
+// A device's own page: its name, health and place at the top with what can be done to it, and
+// tabs for how it is and what it is (record beside what collection saw), the graphs of its
+// readings, its hardware, what runs on it, its network, BMC, history and the raw output
+// collection read.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, RefreshCw, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, useParams } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
-import { ErrorNote, PageHead, lost, PowerDot, StatusDot, useProblemText } from "../components/Bits";
+import { ErrorNote, PageHead, lost, PowerMark, StatusDot, useProblemText } from "../components/Bits";
 import { DeviceForm, inputOf } from "../components/DeviceForm";
 import { Toggle } from "../components/Fields";
+import { HealthDot } from "../components/Health";
 import { can } from "../components/Header";
 import { useJobEnd } from "../components/Job";
 import { Confirm, useToast } from "../components/Layer";
 import { ReachNote } from "../components/Reach";
 import { useWatchJob } from "../components/Watch";
-import { useT } from "../i18n";
+import { ago, formatTime, useT } from "../i18n";
 import { idOf, notThere } from "../lib/route";
-import { BmcTab, HardwareTab } from "./device/FactTabs";
+import { inOrder } from "../lib/text";
+import { BmcTab, HardwareTab, SoftwareTab } from "./device/FactTabs";
 import { HistoryTab } from "./device/HistoryTab";
 import { NetworkTab } from "./device/NetworkTab";
 import { OverviewTab } from "./device/OverviewTab";
 import { RawTab } from "./device/RawTab";
+import { TrendsTab } from "./device/TrendsTab";
 import { DeviceProvider } from "./device/parts";
 import { useNavigateHere } from "../components/Leave";
 import { SkeletonDevice, useArrive } from "../components/Skeleton";
 
-const tabs = ["overview", "hardware", "network", "bmc", "history", "raw"] as const;
+const tabs = ["overview", "trends", "hardware", "software", "network", "bmc", "history", "raw"] as const;
 type Tab = (typeof tabs)[number];
 
 // The states in which a job has stopped working.
@@ -161,9 +165,10 @@ function DeviceView({ me }: { me: S["Me"] }) {
       <div className={arrive}>
         <PageHead
           title={
-            <span className="flex min-w-0 items-center gap-3" title={t(`status.${d.status}`)}>
-              <StatusDot status={d.status} />
+            <span className="flex min-w-0 items-center gap-3">
+              <HealthDot state={d.health} />
               <span className="truncate">{d.name}</span>
+              <Beside device={d} tab={tab} />
             </span>
           }
           facts={
@@ -179,7 +184,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
                     )}
                     {d.room_id && (
                       <>
-                        <Link to={`/plan/${d.room_id}`} className="hover:text-ink hover:underline">
+                        <Link to={`/plan/${d.room_id}?rack=${d.rack_id}`} className="hover:text-ink hover:underline">
                           {d.room_name}
                         </Link>
                         <ChevronRight size={13} className="text-ink-3" />
@@ -194,15 +199,13 @@ function DeviceView({ me }: { me: S["Me"] }) {
                   <span className="text-ink-3">{t("device.no_rack")}</span>
                 )}
               </nav>
-              {/* The light by the name is the status; the word is here. Power is what the BMC said. */}
-              <span>{t(`status.${d.status}`)}</span>
-              {(d.observed.power_state === "on" || d.observed.power_state === "off") && (
-                <span className="inline-flex items-center gap-2">
-                  <PowerDot state={d.observed.power_state} />
-                  {t(`detail.power.${d.observed.power_state}`)}
-                </span>
-              )}
-              <span>{[t(`kind.${d.kind}`), d.role_name].filter(Boolean).join(", ")}</span>
+              {/* The light by the name is how it is doing; here is the status people gave it. */}
+              <span className="inline-flex items-center gap-2">
+                <StatusDot status={d.status} />
+                {t(`status.${d.status}`)}
+              </span>
+              <PowerWord glance={d.observed} />
+              <span>{[...new Set([t(`kind.${d.kind}`), d.role_name])].filter(Boolean).join(", ")}</span>
             </>
           }
           actions={
@@ -234,9 +237,9 @@ function DeviceView({ me }: { me: S["Me"] }) {
         <ReachNote device={d} admin={can(me, "admin")} />
       </div>
 
-      {/* On a phone the tabs are two rows of three, each row on its own line: in one row they do
+      {/* On a phone the tabs are two rows of four, each row on its own line: in one row they do
           not fit, and a row that scrolls hides tabs without saying so. */}
-      <nav className="mb-4 grid grid-cols-3 border-b border-line sm:flex sm:gap-5" aria-label={t("detail.tabs")}>
+      <nav className="mb-4 grid grid-cols-4 border-b border-line sm:flex sm:gap-5" aria-label={t("detail.tabs")}>
         {tabs
           .filter((x) => x !== "raw" || operator)
           .map((x) => (
@@ -262,7 +265,9 @@ function DeviceView({ me }: { me: S["Me"] }) {
       {/* The open tab, faded in where the skeleton's panes stood. */}
       <div className={arrive}>
         {tab === "overview" && <OverviewTab />}
+        {tab === "trends" && <TrendsTab />}
         {tab === "hardware" && <HardwareTab />}
+        {tab === "software" && <SoftwareTab />}
         {tab === "network" && <NetworkTab />}
         {tab === "bmc" && <BmcTab />}
         {tab === "history" && <HistoryTab />}
@@ -272,6 +277,62 @@ function DeviceView({ me }: { me: S["Me"] }) {
       {editing && <DeviceForm device={d} onClose={() => setEditing(false)} />}
       {deleting && <DeleteDevice device={d} onClose={() => setDeleting(false)} onDeleted={() => nav("/devices", { replace: true })} />}
     </DeviceProvider>
+  );
+}
+
+// PowerWord is what the BMC said of the power. Once it has stopped answering that is only what
+// it said last, and the words are in the past: a machine that lost its power with its BMC was
+// shown as on for days.
+function PowerWord({ glance: o }: { glance: S["Glance"] }) {
+  const ctx = useT();
+  const { t } = ctx;
+  if (o.power_state !== "on" && o.power_state !== "off") return null;
+  if (o.power_stale)
+    return (
+      <span className="inline-flex items-center gap-2 text-ink-3" title={formatTime(ctx, o.bmc_seen_at, "long")}>
+        <PowerMark state="off" sign />
+        {t(`detail.power.was.${o.power_state}`, { at: ago(ctx, o.bmc_seen_at) })}
+      </span>
+    );
+  return (
+    <span className="inline-flex items-center gap-2">
+      <PowerMark state={o.power_state} sign />
+      {t(`detail.power.${o.power_state}`)}
+    </span>
+  );
+}
+
+// Beside steps to the devices mounted over and under this one, keeping the tab: to look at the
+// same thing on each machine of a rack.
+function Beside({ device: d, tab }: { device: S["Device"]; tab: Tab }) {
+  const { t } = useT();
+  const rack = useQuery({
+    queryKey: ["devices", { rack: d.rack_id, beside: true }],
+    queryFn: () => call(api.GET("/devices", { params: { query: { rack: d.rack_id!, limit: 200 } } })),
+    enabled: d.rack_id != null && d.position_u != null,
+  });
+  if (d.rack_id == null || d.position_u == null) return null;
+  // From the top of the rack down, as one sees it; two in one unit by their names.
+  const list = (rack.data?.items ?? []).filter((x) => x.position_u != null).sort((a, b) => b.position_u! - a.position_u! || inOrder(a.name, b.name));
+  const i = list.findIndex((x) => x.id === d.id);
+  const step = (to: S["Device"] | undefined, way: "above" | "below") => {
+    const Icon = way === "above" ? ChevronUp : ChevronDown;
+    const words = to ? t(`detail.${way}`, { name: to.name }) : t(`detail.${way}.none`);
+    return to ? (
+      <Link to={`/devices/${to.id}${tab === "overview" ? "" : `/${tab}`}`} className="btn btn-sm btn-icon" aria-label={words} title={words}>
+        <Icon size={15} />
+      </Link>
+    ) : (
+      <button className="btn btn-sm btn-icon" disabled aria-label={words} title={words}>
+        <Icon size={15} />
+      </button>
+    );
+  };
+  return (
+    <span className="ml-1 flex flex-none gap-2 text-[13px]">
+      {step(i > 0 ? list[i - 1] : undefined, "above")}
+      {step(i >= 0 ? list[i + 1] : undefined, "below")}
+    </span>
   );
 }
 

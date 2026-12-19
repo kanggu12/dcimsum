@@ -9,6 +9,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/collect/sshx"
 	"github.com/kanggu12/dcimsum/internal/config"
 	"github.com/kanggu12/dcimsum/internal/events"
+	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/hw"
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/settings"
@@ -19,7 +20,7 @@ import (
 // startCollection starts collecting from devices on the schedule and returns what the API starts
 // collections with, and a function that stops it and waits for the runs it started.
 func startCollection(ctx context.Context, c *config.Config, st *store.Store, v *vault.Vault, jm *jobs.Manager,
-	ev *events.Broker, sc *settings.Cache, log *slog.Logger) (api.Collector, func()) {
+	ev *events.Broker, sc *settings.Cache, world *example.World, log *slog.Logger) (api.Collector, func()) {
 	// --no-collect: nothing is collected, on the schedule or by hand. A copy of a database
 	// opened to look at must not reach out to the devices it lists.
 	if c.NoCollect {
@@ -39,6 +40,9 @@ func startCollection(ctx context.Context, c *config.Config, st *store.Store, v *
 	}
 	m := collect.New(st, v, jm, ev, sshx.New(), hw.New(log), setting)
 	m.SetLog(log)
+	if world != nil {
+		m.SetStandin(world)
+	}
 	m.Start(ctx)
 	return m, m.Stop
 }

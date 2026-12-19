@@ -29,11 +29,13 @@ import { LeaveBlocker } from "./components/Leave";
 // going back to it, and a tab left open through an upgrade of the server has them all.
 type Mine = { me: S["Me"] };
 const Plan = later<Mine>(() => import("./pages/Plan"));
+const Racks = later<Mine>(() => import("./pages/Racks"));
 const RackPage = later<Mine>(() => import("./pages/Rack"));
 const DevicePage = later<Mine>(() => import("./pages/Device"));
 const Cables = later<Mine>(() => import("./pages/Cables"));
 const Addresses = later<Mine>(() => import("./pages/Addresses"));
 const Drift = later<Mine>(() => import("./pages/Drift"));
+const Issues = later<Mine>(() => import("./pages/Issues"));
 const Jobs = later<Mine>(() => import("./pages/Jobs"));
 const Access = later<Mine>(() => import("./pages/Access"));
 const Audit = later<Mine>(() => import("./pages/Audit"));
@@ -50,6 +52,7 @@ const pages: Record<string, LaterPage<Mine>> = {
   cables: Cables,
   ip: Addresses,
   drift: Drift,
+  issues: Issues,
   jobs: Jobs,
   access: Access,
   audit: Audit,
@@ -62,7 +65,9 @@ const pages: Record<string, LaterPage<Mine>> = {
 // loadPage asks for the code of the page at an address, beside the questions the app starts with
 // (who is signed in), not after their answers.
 export function loadPage(path: string) {
-  void pages[path.split("/")[1] ?? ""]?.load().catch(() => {});
+  // A rack and the list of racks are two pages under one name.
+  const page = path === "/racks" ? Racks : pages[path.split("/")[1] ?? ""];
+  void page?.load().catch(() => {});
 }
 
 export function App() {
@@ -187,6 +192,7 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/" element={<Overview me={me} />} />
               <Route path="/plan" element={<Plan me={me} />} />
               <Route path="/plan/:room" element={<Plan me={me} />} />
+              <Route path="/racks" element={<Racks me={me} />} />
               <Route path="/racks/:id" element={<RackPage me={me} />} />
               <Route path="/devices" element={<Devices me={me} />} />
               <Route path="/devices/:id" element={<DevicePage me={me} />} />
@@ -196,6 +202,7 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/ip" element={<Addresses me={me} />} />
               <Route path="/ip/:prefix" element={<Addresses me={me} />} />
               <Route path="/drift" element={<Drift me={me} />} />
+              <Route path="/issues" element={<Issues me={me} />} />
               <Route path="/drift/:part" element={<Drift me={me} />} />
               <Route path="/jobs" element={<Jobs me={me} />} />
               <Route path="/jobs/:id" element={<Jobs me={me} />} />
@@ -211,7 +218,7 @@ function Shell({ me }: { me: S["Me"] }) {
         </div>
       </main>
       {keys && <Shortcuts me={me} onClose={() => setKeys(false)} />}
-      {search && <SearchPalette onClose={() => setSearch(false)} onPick={(id) => (setSearch(false), nav(`/devices/${id}`))} />}
+      {search && <SearchPalette onClose={() => setSearch(false)} onPick={(path) => (setSearch(false), nav(path))} />}
     </JobWatch>
   );
 }

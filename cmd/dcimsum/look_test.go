@@ -77,7 +77,7 @@ func TestNetworkCommands(t *testing.T) {
 
 func TestCableCommands(t *testing.T) {
 	signedIn(t)
-	want(t, []string{"cables"}, "A END", "B END", "cn001 eth0")
+	want(t, []string{"cables"}, "RACK", "DEVICE", "PORT", "LENGTH", "cn001")
 	list := jsonItems(t, "cables", "--device", "leaf-a01")
 	if len(list) == 0 {
 		t.Fatal("leaf-a01 has no cable")
@@ -132,8 +132,9 @@ func TestExportFormats(t *testing.T) {
 	}
 	wantError(t, []string{"export", "--format", "xlsx"}, "--out")
 	wantError(t, []string{"export", "--format", "pdf"}, "not a format")
-	wantError(t, []string{"export", "--room", "Hall A"}, "whole inventory")
-	wantError(t, []string{"export", "--format", "csv", "--room", "Nowhere"}, "no server room")
+	wantError(t, []string{"export", "--role", "compute"}, "whole inventory")
+	wantError(t, []string{"export", "--format", "csv", "--no-pictures"}, "json")
+	wantError(t, []string{"export", "--format", "csv", "--room", "Nowhere"}, "no room is named")
 }
 
 // Text of many lines keeps its lines and tabs and loses what a terminal acts on.
@@ -202,7 +203,7 @@ func TestCableMapCommand(t *testing.T) {
 		t.Errorf("--json: %v %v", err, m)
 	}
 	wantError(t, []string{"cable-map"}, "one of the two")
-	wantError(t, []string{"cable-map", "--room", "nowhere"}, "no server room")
+	wantError(t, []string{"cable-map", "--room", "nowhere"}, "no room is named")
 }
 
 func TestDriftCommand(t *testing.T) {

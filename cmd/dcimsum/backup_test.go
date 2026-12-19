@@ -52,7 +52,7 @@ func TestRestore(t *testing.T) {
 		}
 		defer st.Close()
 		if err := st.Write(ctx, func(tx *sql.Tx) error {
-			_, err := st.CreateDevice(ctx, tx, &model.DeviceInput{Name: name, Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bay: "full",
+			_, err := st.CreateDevice(ctx, tx, &model.DeviceInput{Name: name, Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bays: 1, Bay: 1, PDUPhases: 1,
 				SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin", Tags: model.Tags{}}, false)
 			return err
 		}); err != nil {

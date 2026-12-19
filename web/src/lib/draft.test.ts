@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { S } from "../api/client";
-import { add, blank, change, countOf, drawn, drop, rebase, redo, remove, request, settle, started, step, undo, type Added, type Draft, type Item } from "./draft";
+import { add, again, asAdded, blank, change, countOf, drawn, drop, rebase, redo, remove, request, settle, started, step, undo, type Added, type Draft, type Item } from "./draft";
 
 const rack = (id: number, name: string, x: number, more: object = {}) =>
   ({ id, version: 1, room_id: 1, room_name: "Hall", name, row_label: "A", x_mm: x, y_mm: 0, rotation: 0, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active", used_u: 3, devices: 2, tags: [], power_budget_w: null, ...more }) as unknown as S["Rack"];
@@ -39,7 +39,7 @@ describe("a plan being drawn", () => {
   });
 
   it("sends only what changed", () => {
-    let d = change(blank, map(blank), { "rack:1": { x: 1200 }, "rack:2": { name: "A01" }, "room_object:1": { d: 300, name: "C1" } });
+    let d = change(blank, map(blank), { "rack:1": { x: 1200 }, "rack:2": { name: "A01" }, "room_object:1": { d: 300, name: "C1", text: "huge" } });
     d = add(d, { "rack:-1": fresh });
     const r = request(d);
     expect(r.racks).toEqual(["rack:-1"]);
@@ -47,8 +47,26 @@ describe("a plan being drawn", () => {
     expect(r.body.moves).toEqual([
       { entity: "rack", id: 1, version: 1, x_mm: 1200, y_mm: 0, rotation: 0 },
       { entity: "rack", id: 2, version: 1, x_mm: 600, y_mm: 0, rotation: 0, name: "A01" },
-      { entity: "room_object", id: 1, version: 4, x_mm: 3000, y_mm: 3000, rotation: 0, d_mm: 300, name: "C1" },
+      { entity: "room_object", id: 1, version: 4, x_mm: 3000, y_mm: 3000, rotation: 0, d_mm: 300, name: "C1", text_size: "huge" },
     ]);
+  });
+
+  it("changes what many racks have alike, and sends it", () => {
+    const all = { height: 48, status: "planned", budget: 12000, tags: ["gpu"], locked: true };
+    const d = change(blank, map(blank), { "rack:1": all, "rack:2": { tags: [], budget: 0 } });
+    // The second one had neither tags nor a budget: no change of it.
+    expect(Object.keys(d.edits)).toEqual(["rack:1"]);
+    expect(map(d).get("rack:1")!.rack).toMatchObject({ height_u: 48, status: "planned", power_budget_w: 12000, tags: ["gpu"] });
+    expect(request(d).body.moves).toEqual([{ entity: "rack", id: 1, version: 1, x_mm: 0, y_mm: 0, rotation: 0, locked: true, height_u: 48, status: "planned", power_budget_w: 12000, tags: ["gpu"] }]);
+    expect(countOf(change(d, map(d), { "rack:1": { height: 42, status: "active", budget: 0, tags: [], locked: false } }))).toBe(0);
+    // A copy of a locked rack is to be put somewhere, and is not locked.
+    expect(asAdded(map(d).get("rack:1")!)).toMatchObject({ rack: { height_u: 48, locked: false } });
+  });
+
+  it("takes from a rack's own form what the form changed", () => {
+    const d = change(blank, map(blank), { "rack:1": { x: 1200, status: "planned", budget: 9000 } });
+    const after = rebase(d, "rack:1", { rack: rack(1, "A01", 0, { version: 2, status: "offline" }) }, racks[0]);
+    expect(after.edits["rack:1"]).toMatchObject({ version: 2, now: { x: 1200, status: "offline", budget: 9000 } });
   });
 
   it("keeps what was drawn over a newer version, and takes the rest from it", () => {
@@ -70,7 +88,7 @@ describe("a plan being drawn", () => {
 
   it("leaves out what the plan already has", () => {
     let d = change(blank, map(blank), { "rack:1": { x: 1200 }, "rack:2": { x: 1800 } });
-    d = add(d, { "rack:-1": fresh, "room_object:-2": { entity: "room_object", object: { room_id: 1, kind: "column", label: "", x_mm: 9000, y_mm: 0, w_mm: 600, d_mm: 600, rotation: 0 } } });
+    d = add(d, { "rack:-1": fresh, "room_object:-2": { entity: "room_object", object: { room_id: 1, kind: "column", label: "", x_mm: 9000, y_mm: 0, w_mm: 600, d_mm: 600, rotation: 0, text_size: "normal" } } });
     // Saved meanwhile: the first rack where it was drawn and the new rack. The rest is still to do.
     const now = [rack(1, "A01", 1200, { version: 2 }), racks[1]!, rack(3, "B01", 0, { y_mm: 4000, row_label: "" })];
     expect(Object.keys(settle(d, now, [column]).added)).toEqual(["rack:-1", "room_object:-2"]);
@@ -84,7 +102,7 @@ describe("a plan being drawn", () => {
   it("keeps a new thing where an old one is taken away or moved off", () => {
     // Drawn anew in the old one's place, the same in name and size.
     const a01: Added = { entity: "rack", rack: { ...fresh.rack, name: "A01", x_mm: 0, y_mm: 0, row_label: racks[0]!.row_label } } as Added;
-    const same: Added = { entity: "room_object", object: { room_id: 1, kind: column.kind, label: column.label, x_mm: column.x_mm, y_mm: column.y_mm, w_mm: column.w_mm, d_mm: column.d_mm, rotation: column.rotation } };
+    const same: Added = { entity: "room_object", object: { room_id: 1, kind: column.kind, label: column.label, x_mm: column.x_mm, y_mm: column.y_mm, w_mm: column.w_mm, d_mm: column.d_mm, rotation: column.rotation, text_size: "normal" } };
     const gone = add(remove(blank, [map(blank).get("rack:1")!]), { "rack:-1": a01 });
     const off = add(change(blank, map(blank), { "room_object:1": { x: 9000 } }), { "room_object:-2": same });
     for (const maybe of [false, true]) {
@@ -95,6 +113,15 @@ describe("a plan being drawn", () => {
     const two = add(blank, { "room_object:-3": same, "room_object:-4": same });
     expect(countOf(settle(two, racks, [column], true))).toBe(1);
     expect(countOf(settle(two, racks, [column]))).toBe(2);
+  });
+
+  it("takes back at once what a held key did", () => {
+    const at = (x: number) => change(blank, map(blank), { "rack:1": { x } });
+    const [one, two, three] = [at(10), at(20), at(30)];
+    const h = again(again(step(started, one), two), three);
+    expect(h.now).toBe(three);
+    expect(undo(h).now).toBe(blank);
+    expect(again(h, three)).toBe(h);
   });
 
   it("goes back and forth one step at a time", () => {

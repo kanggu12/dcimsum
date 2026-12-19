@@ -1,4 +1,4 @@
-// The hardware and BMC tabs: facts by their group in the catalog, with the empty state of
+// The hardware, software and BMC tabs: facts by their group in the catalog, with the empty state of
 // collection when there are none yet.
 import type { ReactNode } from "react";
 import { ErrorNote } from "../../components/Bits";
@@ -22,6 +22,10 @@ function useTabData() {
   return { facts: facts.data, runs: runs.data?.items, catalog: catalog.data, error, retry, arrive };
 }
 
+// The list of every PCI device is long and looked at last: under the system it pushed the
+// processors, memory and disks a screen down.
+const pci = ["pci.devices"];
+
 export function HardwareTab() {
   const { facts, runs, catalog, error, retry, arrive } = useTabData();
   if (error) return <ErrorNote error={error} retry={retry} />;
@@ -37,7 +41,29 @@ export function HardwareTab() {
       ) : (
         <>
           <StaleNote source="ssh" runs={runs} />
-          <FactSections groups={hardwareGroups} data={facts} catalog={catalog} drift={driftByFact(facts.drift, facts.facts)} />
+          <FactSections groups={hardwareGroups} data={facts} catalog={catalog} drift={driftByFact(facts.drift, facts.facts)} last={pci} />
+        </>
+      )}
+    </div>
+  );
+}
+
+// SoftwareTab is what runs on the machine: what failed first, then containers, processes, open
+// ports, services, scheduled work, the kernel's errors and the settings files.
+export function SoftwareTab() {
+  const { facts, runs, catalog, error, retry, arrive } = useTabData();
+  if (error) return <ErrorNote error={error} retry={retry} />;
+  if (!facts || !catalog) return <SkeletonSections />;
+  const keys = new Set(catalog.filter((c) => c.group === "software").map((c) => c.key));
+  const any = facts.facts.some((f) => keys.has(f.key)) || facts.missing.some((m) => keys.has(m.key));
+  return (
+    <div className={`panel ${arrive}`}>
+      {!any ? (
+        <CollectState source="ssh" runs={runs} />
+      ) : (
+        <>
+          <StaleNote source="ssh" runs={runs} />
+          <FactSections groups={["software"]} data={facts} catalog={catalog} splitTables />
         </>
       )}
     </div>

@@ -304,8 +304,13 @@ export function SkeletonRack({ operator = false, height = 42 }: { operator?: boo
   const { t } = useT();
   return (
     <>
-      {/* The buttons: on the plan, and for an operator Edit and Add device. */}
-      <SkeletonHead title={150} facts={380} actions={operator ? [124, 84, 118] : [124]} />
+      {/* The buttons: more, and for an operator Collect, Edit and Add device. */}
+      <SkeletonHead title={150} facts={380} actions={operator ? [80, 118, 84, 118] : [80]} />
+      {/* The row that chooses what the plates say, and the search of the devices. */}
+      <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <Sk w={360} h={28} className="max-w-full" />
+        <SkField w={300} className="max-sm:w-full! sm:ml-auto" />
+      </div>
       {/* The grid of pages/Rack.tsx: two faces and the list. */}
       <div className="grid items-start gap-x-6 gap-y-8 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
         {(["front", "rear"] as const).map((face) => (
@@ -335,14 +340,14 @@ export function SkeletonRack({ operator = false, height = 42 }: { operator?: boo
 }
 
 // The tabs of a device's page (pages/Device.tsx), the last for operators only.
-const deviceTabs = ["overview", "hardware", "network", "bmc", "history", "raw"] as const;
+const deviceTabs = ["overview", "trends", "hardware", "software", "network", "bmc", "history", "raw"] as const;
 
 // SkeletonDeviceTabs is the device page's row of tabs, drawn as there: their names are known
 // before the device is, so they stand in their places at once, the open one underlined.
 function SkeletonDeviceTabs({ tab, operator }: { tab: string; operator: boolean }) {
   const { t } = useT();
   return (
-    <div className="mb-4 grid grid-cols-3 border-b border-line sm:flex sm:gap-5" aria-hidden="true">
+    <div className="mb-4 grid grid-cols-4 border-b border-line sm:flex sm:gap-5" aria-hidden="true">
       {deviceTabs
         .filter((x) => x !== "raw" || operator)
         .map((x) => (
@@ -384,6 +389,29 @@ function SkeletonPairs({ title, lines }: { title: string; lines: number }) {
 export function SkeletonDeviceOverview() {
   const { t } = useT();
   return (
+    <>
+    {/* What it is doing now, over the two columns: six tiles, as most servers have
+        (pages/device/Now.tsx). */}
+    <section className="panel mb-4 overflow-hidden">
+      <div className="pane-head">
+        <h2>{t("now.title")}</h2>
+      </div>
+      <ul className="grid grid-cols-2 gap-px border-t border-line-soft sm:grid-cols-3 xl:grid-cols-6">
+        {Array.from({ length: 6 }, (_, i) => (
+          <li key={i} className="flex h-[144px] flex-col px-5 pt-3 pb-3.5 shadow-[1px_0_0_var(--line-soft),0_1px_0_var(--line-soft)]">
+            <span className="flex h-5 items-center">
+              <Sk w={56} h={10} />
+            </span>
+            <span className="mt-0.5 flex h-8 items-center">
+              <Sk w={72} h={18} />
+            </span>
+            <span className="mb-2 flex h-5 items-center">
+              <Sk w={width(i, 1)} h={10} className="max-w-[120px]" />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
     <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(300px,2fr)] xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)]">
       <div className="flex min-w-0 flex-col gap-4">
         <section className="panel flex-1">
@@ -410,6 +438,7 @@ export function SkeletonDeviceOverview() {
         <SkeletonPairs title={t("detail.about")} lines={7} />
       </div>
     </div>
+    </>
   );
 }
 
@@ -552,7 +581,8 @@ function SkeletonPlan({ operator }: { operator: boolean }) {
 // The shape of each page that loads when first visited, by its address: what kind of page, its
 // title when it has one before its data, and its columns for a list.
 type Shape =
-  | { kind: "list"; title?: string; filters?: boolean; tabs?: boolean; cols: number }
+  // tabs is how many the page has over its list.
+  | { kind: "list"; title?: string; filters?: boolean; tabs?: number; cols: number }
   | { kind: "rooms" | "tiles" | "rack" | "plan" | "sections" | "form"; title?: string; tabs?: boolean }
   | { kind: "device"; tab: string };
 
@@ -563,9 +593,9 @@ function shapeOf(path: string, t: (k: string) => string): Shape {
     case "plan":
       return second ? { kind: "plan" } : { kind: "rooms", title: t("nav.plan") };
     case "racks":
-      return { kind: "rack" };
+      return second ? { kind: "rack" } : { kind: "list", title: t("racks.title"), tabs: 2, filters: true, cols: 8 };
     case "devices":
-      return second ? { kind: "device", tab: third || "overview" } : { kind: "list", title: t("devices.title"), filters: true, cols: 9 };
+      return second ? { kind: "device", tab: third || "overview" } : { kind: "list", title: t("devices.title"), tabs: 2, filters: true, cols: 9 };
     case "cables":
       return { kind: "list", title: t("cables.title"), filters: true, cols: 7 };
     case "ip":
@@ -575,7 +605,7 @@ function shapeOf(path: string, t: (k: string) => string): Shape {
     case "jobs":
       return second ? { kind: "sections" } : { kind: "list", title: t("jobs.title"), cols: 9 };
     case "access":
-      return { kind: "list", title: t("access.title"), tabs: true, cols: 6 };
+      return { kind: "list", title: t("access.title"), tabs: 4, cols: 6 };
     case "audit":
       return { kind: "list", title: t("audit.title"), filters: true, cols: 4 };
     case "users":
@@ -608,7 +638,7 @@ export function SkeletonPage({ kind, cols = 6 }: { kind?: "table" | "cards" | "d
       body = (
         <>
           <SkeletonHead title={title} facts={120} />
-          {shape.tabs && <SkeletonTabs />}
+          {shape.tabs && <SkeletonTabs n={shape.tabs} />}
           {shape.filters && <SkeletonFilters />}
           <SkeletonTable cols={shape.cols} />
         </>

@@ -8,7 +8,7 @@ func TestStatusReadKeepsTheFullRead(t *testing.T) {
 	e := newEnv(t)
 	dev := bmcDevice(e)
 	e.bmc.mu.Lock()
-	e.bmc.fn = func(_ BMCTarget, scope BMCScope) (*Result, error) {
+	e.bmc.fn = func(_ BMCTarget, scope Scope) (*Result, error) {
 		if scope == Full {
 			return &Result{Facts: map[string]any{"bmc.power_state": "on", "bmc.system.serial": "SN-1"},
 				Missing: map[string]string{"bmc.firmware": "unsupported", "bmc.sensors": "error"}, Raw: []byte(`{"read":"full"}`)}, nil
@@ -18,7 +18,7 @@ func TestStatusReadKeepsTheFullRead(t *testing.T) {
 	e.bmc.mu.Unlock()
 	e.collect([]int64{dev}, "bmc")
 	// A status read, as the schedule does.
-	e.m.collectOne(e.ctx, dev, SourceBMC, false, nil, true, false)
+	e.m.collectOne(e.ctx, dev, SourceBMC, Status, nil, true, false)
 	missing, err := e.s.ListMissing(e.ctx, e.s.Read(), dev)
 	if err != nil {
 		t.Fatal(err)

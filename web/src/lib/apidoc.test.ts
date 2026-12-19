@@ -38,7 +38,7 @@ describe("fieldsOf", () => {
   it("lists what a body takes", () => {
     const f = fieldsOf(doc, op("createDevice").body);
     expect(f.find((x) => x.name === "name")).toMatchObject({ type: "string", required: true });
-    expect(f.find((x) => x.name === "bay")).toMatchObject({ limits: "full, left, right", def: "full", required: false });
+    expect(f.find((x) => x.name === "face")).toMatchObject({ limits: "front, rear", def: "front", required: false });
     expect(f.find((x) => x.name === "host_ip")?.type).toBe("ip | null");
   });
   it("names a field inside a list by its whole path", () => {

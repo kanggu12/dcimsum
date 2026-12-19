@@ -307,66 +307,6 @@ func (e *cableEnd) String() string {
 	return e.DeviceName + " " + e.Port
 }
 
-// cablesCmd lists the cables on record.
-func cablesCmd(args []string, stdout, stderr io.Writer) error {
-	l := newLook("cables", stdout, stderr)
-	dev := l.String("device", "", "only the cables of this device")
-	open := l.Bool("open", false, "only cables whose other end is not on record")
-	text, err := parseFlags(l.FlagSet, args)
-	if err != nil {
-		return err
-	}
-	c, err := loadClient()
-	if err != nil {
-		return err
-	}
-	q := url.Values{}
-	if len(text) > 0 {
-		q.Set("q", strings.Join(text, " "))
-	}
-	if *open {
-		q.Set("open", "true")
-	}
-	if *dev != "" {
-		id, err := findDevice(c, *dev)
-		if err != nil {
-			return err
-		}
-		q.Set("device_id", strconv.FormatInt(id, 10))
-	}
-	items, err := listAll(c, "/cables", q)
-	if err != nil {
-		return err
-	}
-	if *l.asJSON {
-		return l.json(items)
-	}
-	list, err := readAs[struct {
-		A      cableEnd  `json:"a"`
-		B      *cableEnd `json:"b"`
-		Kind   string    `json:"kind"`
-		Status string    `json:"status"`
-		Length *float64  `json:"length_m"`
-		Label  string    `json:"label"`
-	}](items)
-	if err != nil {
-		return err
-	}
-	rows := make([][]string, 0, len(list))
-	for _, x := range list {
-		length := ""
-		if x.Length != nil {
-			length = strconv.FormatFloat(*x.Length, 'f', -1, 64) + " m"
-		}
-		rows = append(rows, []string{x.A.String(), x.B.String(), x.Kind, length, x.Label, x.Status})
-	}
-	if err := l.table([]string{"A END", "B END", "KIND", "LENGTH", "LABEL", "STATUS"}, rows); err != nil {
-		return err
-	}
-	l.counted(len(rows), "cable", "cables")
-	return nil
-}
-
 // portsCmd lists a device's ports with the cable on record beside what LLDP sees at each, from the
 // device and from the ones plugged into it.
 func portsCmd(args []string, stdout, stderr io.Writer) error {

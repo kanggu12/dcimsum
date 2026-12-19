@@ -2,6 +2,7 @@ package importer
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -9,11 +10,28 @@ import (
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
-// Export reads the whole inventory into a Document. Everything is in a stable order (by name,
+// ExportOptions say what of the inventory goes into a file.
+type ExportOptions struct {
+	// Pictures puts the background pictures of the plans into it: they are most of its size.
+	Pictures bool
+	// RoomID, when given, is the one room that goes into it: its plan, its racks with their
+	// devices, the roles of those and the cables between them.
+	RoomID int64
+}
+
+// Export reads the inventory, or one room of it, into a Document. Everything is in a stable order (by name,
 // then by place), so that two exports of the same data are the same file and a diff of two
 // exports shows only what changed.
-func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time) (*Document, error) {
+func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time, o ExportOptions) (*Document, error) {
 	d := &Document{Format: Format, Version: Version, ExportedAt: now.UTC().Format(time.RFC3339)}
+	var siteID int64
+	if o.RoomID != 0 {
+		r, err := st.GetRoom(ctx, q, o.RoomID)
+		if err != nil {
+			return nil, err
+		}
+		siteID = r.SiteID
+	}
 
 	sites, err := st.ListSites(ctx, q)
 	if err != nil {
@@ -22,6 +40,9 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	siteName := map[int64]string{}
 	for _, s := range sites {
 		siteName[s.ID] = s.Name
+		if siteID != 0 && s.ID != siteID {
+			continue
+		}
 		d.Sites = append(d.Sites, Site{Name: s.Name, Description: s.Description})
 	}
 
@@ -34,17 +55,28 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	roomOf := map[int64]place{}
 	for _, r := range rooms {
 		roomOf[r.ID] = place{siteName[r.SiteID], r.Name}
-		d.Rooms = append(d.Rooms, Room{Site: siteName[r.SiteID], Name: r.Name, WidthMM: r.WidthMM, DepthMM: r.DepthMM, TileMM: r.TileMM, Description: r.Description})
+		if o.RoomID != 0 && r.ID != o.RoomID {
+			continue
+		}
+		room := Room{Site: siteName[r.SiteID], Name: r.Name, WidthMM: r.WidthMM, DepthMM: r.DepthMM, TileMM: r.TileMM, Description: r.Description}
+		if p := r.Picture; p != nil && o.Pictures {
+			file, _, err := st.RoomPictureFile(ctx, q, r.ID)
+			if err != nil {
+				return nil, err
+			}
+			room.Picture = &Picture{File: file, XMM: &p.XMM, YMM: &p.YMM, WidthMM: &p.WidthMM, Opacity: &p.Opacity}
+		}
+		d.Rooms = append(d.Rooms, room)
 	}
 
-	objects, err := st.ListRoomObjects(ctx, q, 0)
+	objects, err := st.ListRoomObjects(ctx, q, o.RoomID)
 	if err != nil {
 		return nil, err
 	}
-	for _, o := range objects {
-		p := roomOf[o.RoomID]
-		d.RoomObjects = append(d.RoomObjects, RoomObject{Site: p.site, Room: p.room, Kind: o.Kind, Label: o.Label,
-			XMM: o.XMM, YMM: o.YMM, WMM: o.WMM, DMM: o.DMM, Rotation: o.Rotation})
+	for _, b := range objects {
+		p := roomOf[b.RoomID]
+		d.RoomObjects = append(d.RoomObjects, RoomObject{Site: p.site, Room: p.room, Kind: b.Kind, Label: b.Label,
+			XMM: b.XMM, YMM: b.YMM, WMM: b.WMM, DMM: b.DMM, Rotation: b.Rotation, Locked: b.Locked, TextSize: b.TextSize})
 	}
 
 	roles, err := st.ListRoles(ctx, q)
@@ -57,7 +89,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 		d.Roles = append(d.Roles, Role{Name: r.Name, Color: r.Color, Description: r.Description})
 	}
 
-	racks, err := st.ListRacks(ctx, q, 0)
+	racks, err := st.ListRacks(ctx, q, store.RackFilter{RoomID: o.RoomID})
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +106,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 		}
 		d.Racks = append(d.Racks, Rack{Site: p.site, Room: p.room, Name: k.Name, RowLabel: &k.RowLabel, XMM: &k.XMM, YMM: &k.YMM,
 			Rotation: &k.Rotation, WidthMM: k.WidthMM, DepthMM: k.DepthMM, HeightU: k.HeightU, Status: k.Status,
-			PowerBudgetW: budget, Description: k.Description, Tags: k.Tags})
+			PowerBudgetW: budget, Description: k.Description, Tags: k.Tags, Locked: &k.Locked})
 	}
 
 	creds, err := st.ListCredentials(ctx, q)
@@ -122,7 +154,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	}
 
 	// No limit: an export is all of it.
-	devices, _, err := st.ListDevices(ctx, q, store.DeviceFilter{})
+	devices, _, err := st.ListDevices(ctx, q, store.DeviceFilter{RoomID: o.RoomID})
 	if err != nil {
 		return nil, err
 	}
@@ -135,8 +167,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	mounted := map[int64][]store.Placement{}
 	for _, v := range devices {
 		force := false
-		if v.RackID != nil && v.PositionU != nil {
-			me := store.Placement{ID: v.ID, PositionU: *v.PositionU, HeightU: v.HeightU, Face: v.Face, FullDepth: v.FullDepth, Bay: v.Bay}
+		if me, ok := store.PlacementOf(&v); ok {
 			for _, other := range mounted[*v.RackID] {
 				if store.Overlaps(me, other) {
 					force = true
@@ -145,12 +176,16 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 			}
 			mounted[*v.RackID] = append(mounted[*v.RackID], me)
 		}
-		dev := Device{Name: v.Name, Force: force, Kind: v.Kind, Status: v.Status, Face: v.Face, Bay: v.Bay, SSHPort: v.SSHPort,
+		dev := Device{Name: v.Name, Force: force, Kind: v.Kind, Status: v.Status, Face: v.Face, Bays: v.Bays, Bay: v.Bay, SSHPort: v.SSHPort,
 			BMCProtocol: v.BMCProtocol, BMCTLS: v.BMCTLS, Hostname: v.RecordedHostname, Manufacturer: v.RecordedManufacturer,
 			Model: v.RecordedModel, Serial: v.RecordedSerial, AssetTag: v.AssetTag, Description: v.Description, Tags: v.Tags,
 			PositionU: v.PositionU, CollectIntervalMin: v.CollectIntervalMin, Credentials: own[v.ID]}
 		h, fd, ce := v.HeightU, v.FullDepth, v.CollectEnabled
 		dev.HeightU, dev.FullDepth, dev.CollectEnabled = &h, &fd, &ce
+		// A server has no rating, and its file does not say it has one phase.
+		if v.Kind == "pdu" {
+			dev.PDUVolts, dev.PDUAmps, dev.PDUPhases, dev.PDUOutlets = v.PDUVolts, v.PDUAmps, v.PDUPhases, v.PDUOutlets
+		}
 		if v.RoleID != nil {
 			dev.Role = roleName[*v.RoleID]
 		}
@@ -173,11 +208,16 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 		d.Devices = append(d.Devices, dev)
 	}
 
-	cables, _, err := st.ListCables(ctx, q, store.CableFilter{})
+	cables, _, err := st.ListCables(ctx, q, store.CableFilter{RoomID: o.RoomID})
 	if err != nil {
 		return nil, err
 	}
 	for _, c := range cables {
+		// Of one room, the cables between its devices: one that leaves it has an end that the
+		// file does not. One whose other end is not on record is in the room it starts in.
+		if o.RoomID != 0 && (c.A.RoomID != o.RoomID || c.B != nil && c.B.RoomID != o.RoomID) {
+			continue
+		}
 		out := Cable{Kind: c.Kind, Status: c.Status, LengthM: c.LengthM, Color: c.Color, Label: c.Label,
 			Description: c.Description, A: End{c.A.DeviceName, c.A.Port}}
 		if c.B != nil {
@@ -209,5 +249,22 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	for _, r := range reservations {
 		d.Reservations = append(d.Reservations, Reservation{Address: r.Address, Name: r.Name, Description: r.Description, Device: r.DeviceName})
 	}
+	if o.RoomID != 0 {
+		d.roomAlone()
+	}
 	return d, nil
+}
+
+// roomAlone takes out of the file of one room what belongs to the whole installation: how its
+// devices are reached (credentials and the paths to them), the networks, and the roles none of
+// its devices has. The file is for another installation, or for someone to look at.
+func (d *Document) roomAlone() {
+	d.Credentials, d.AccessPaths, d.CredentialRules, d.Prefixes, d.Reservations = nil, nil, nil, nil, nil
+	used := map[string]bool{}
+	for i := range d.Devices {
+		v := &d.Devices[i]
+		v.AccessPath, v.BMCAccessPath, v.Credentials = "", "", nil
+		used[v.Role] = true
+	}
+	d.Roles = slices.DeleteFunc(d.Roles, func(r Role) bool { return !used[r.Name] })
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atCorner, fit, footprint, freeSpot, frontEdge, nextRack, snapGroup, toFloor, turnGroup, zoomAt, tileName } from "./floor";
+import { atCorner, fit, footprint, freeSpot, frontEdge, leftOut, nextRack, snapGroup, toFloor, turnGroup, wheelZoom, zoomAt, tileName, clearAlong } from "./floor";
 
 const rack = { w: 600, d: 1200 };
 
@@ -8,6 +8,15 @@ describe("floor", () => {
     expect(footprint({ x: 0, y: 0, rotation: 0 }, rack)).toEqual({ x: 0, y: 0, w: 600, d: 1200 });
     expect(footprint({ x: 0, y: 0, rotation: 90 }, rack)).toEqual({ x: -300, y: 300, w: 1200, d: 600 });
     expect(footprint({ x: 0, y: 0, rotation: 180 }, rack)).toEqual({ x: 0, y: 0, w: 600, d: 1200 });
+  });
+
+  it("zooms faster with Shift and slower with Alt", () => {
+    const turn = (more: object) => wheelZoom({ deltaX: 0, deltaY: -100, ctrlKey: false, shiftKey: false, altKey: false, ...more });
+    expect(turn({ shiftKey: true })).toBeCloseTo(turn({}) ** 3);
+    expect(turn({ altKey: true })).toBeCloseTo(turn({}) ** 0.25);
+    // With Shift the wheel may be told as turned sideways.
+    expect(turn({ shiftKey: true, deltaX: -100, deltaY: 0 })).toBeCloseTo(turn({ shiftKey: true }));
+    expect(turn({ deltaX: -100, deltaY: 0 })).toBe(1);
   });
 
   it("finds the stored corner for a footprint corner", () => {
@@ -67,6 +76,16 @@ describe("floor", () => {
   });
 });
 
+describe("a room made smaller", () => {
+  it("names what its new walls would leave outside, and not what was outside before", () => {
+    const at = (name: string, x: number) => ({ name, box: { x, y: 0, w: 600, d: 1200 } });
+    const things = [at("A01", 0), at("A02", 5400), at("A03", 5401), at("A04", 11400), at("Old", 13000)];
+    expect(leftOut(things, { w: 12000, d: 9000 }, { w: 6000, d: 9000 })).toEqual(["A04"]);
+    expect(leftOut(things, { w: 12000, d: 9000 }, { w: 12000, d: 1000 })).toEqual(["A01", "A02", "A03", "A04"]);
+    expect(leftOut(things, { w: 12000, d: 9000 }, { w: 14000, d: 9000 })).toEqual([]);
+  });
+});
+
 describe("tileName", () => {
   // The columns of a raised floor: letters, then two letters past Z.
   it("names columns as a raised floor marks them", () => {
@@ -94,4 +113,18 @@ describe("the arrows on the plan", () => {
     expect(nextRack(racks, "A01", [-1, 0])).toBe(null);
     expect(nextRack(racks, "B02", [0, 1])).toBe(null);
   });
+});
+
+it("the name of a tray keeps off the racks under it", () => {
+  const tray = { x: 0, y: 0, w: 400, d: 20 };
+  const floor = { x: 0, y: 0, w: 500, d: 500 };
+  expect(clearAlong(tray, 40, 14, [], floor)).toBe(0);
+  // A row under its middle and left part: the name is at the right end.
+  expect(clearAlong(tray, 40, 14, [{ x: 0, y: 0, w: 300, d: 60 }], floor)).toBe(172);
+  expect(clearAlong(tray, 40, 14, [{ x: 100, y: 0, w: 300, d: 60 }], floor)).toBe(-172);
+  // Racks all along it: just past its end, where that is still on the floor.
+  const row = [{ x: 0, y: 0, w: 400, d: 60 }];
+  expect(clearAlong(tray, 40, 14, row, floor)).toBe(228);
+  expect(clearAlong(tray, 40, 14, row, { ...floor, w: 400 })).toBe(null);
+  expect(clearAlong({ x: 0, y: 0, w: 20, d: 400 }, 40, 14, [{ x: 0, y: 0, w: 60, d: 300 }], floor)).toBe(172);
 });

@@ -36,8 +36,11 @@ export function useDevice(): DeviceCtx {
 export function useFacts(id: number) {
   return useQuery({ queryKey: ["device", id, "facts"], queryFn: () => call(api.GET("/devices/{id}/facts", { params: { path: { id } } })) });
 }
+// useRuns is the last finished run of each way. The BMC is read every few minutes, so the newest
+// hundred runs reach back only hours: an SSH that had stopped was not among them any more, and
+// why it had stopped was gone from the page.
 export function useRuns(id: number) {
-  return useQuery({ queryKey: ["device", id, "runs"], queryFn: () => call(api.GET("/devices/{id}/runs", { params: { path: { id }, query: { limit: 100 } } })) });
+  return useQuery({ queryKey: ["device", id, "runs"], queryFn: () => call(api.GET("/devices/{id}/runs", { params: { path: { id }, query: { last: true } } })) });
 }
 
 // Section is one part of a tab: its title on the left on a wide screen, above on a narrow one.

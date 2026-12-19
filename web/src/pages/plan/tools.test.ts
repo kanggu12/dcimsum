@@ -66,10 +66,30 @@ describe("drawing racks", () => {
 
 describe("drawing the rest", () => {
   const c = choicesFor([] as S["Rack"][]).things;
+  it("stay inside the room, drawn past its wall or pressed beside it", () => {
+    const inRoom = (b: Box) => b.x >= 0 && b.y >= 0 && b.x + b.w <= room.w && b.y + b.d <= room.d;
+    const far = { x: room.w + 4000, y: room.d + 4000 };
+    expect(inRoom(drawThing("cooling", c.cooling, { x: 100, y: 100 }, { x: 100, y: 100 }, false, floor(), "").thing!.box)).toBe(true);
+    expect(inRoom(drawThing("zone", c.zone, { x: 3000, y: 3000 }, far, true, floor(), "").thing!.box)).toBe(true);
+    expect(inRoom(drawThing("wall", c.wall, { x: 3000, y: 3000 }, { x: far.x, y: 3100 }, true, floor(), "").thing!.box)).toBe(true);
+    expect(inRoom(drawThing("door", c.door, { x: 3000, y: 3000 }, far, true, { ...floor(), free: true }, "").thing!.box)).toBe(true);
+  });
+
   it("draws a wall along the drag, from the edge of the one it meets", () => {
     const wall = { x: 0, y: 0, w: 200, d: 9000 };
     const g = drawThing("wall", c.wall, { x: 230, y: 3020 }, { x: 4180, y: 3100 }, true, floor([], [wall]), "");
     expect(g.thing!.box).toEqual({ x: 200, y: 2900, w: 4000, d: 200 });
+  });
+
+  it("points an arrow the way it was drawn, and runs a tray over the racks", () => {
+    const pulled = (to: { x: number; y: number }) => drawThing("arrow", c.arrow, { x: 6000, y: 4500 }, to, true, floor(), "").thing!;
+    expect([{ x: 9000, y: 4600 }, { x: 5900, y: 7500 }, { x: 3000, y: 4500 }, { x: 6000, y: 1500 }].map((to) => pulled(to).rotation)).toEqual([0, 90, 180, 270]);
+    const down = things(drawThing("arrow", c.arrow, { x: 6000, y: 4500 }, { x: 6000, y: 7500 }, true, floor(), ""), 1, choice)[0];
+    // Stored before the turn: as long as it was drawn, along x.
+    expect(down).toMatchObject({ object: { w_mm: 3000, d_mm: 400, rotation: 90 } });
+    const rack = { x: 2400, y: 2400, w: 600, d: 1200 };
+    expect(drawThing("tray", c.tray, { x: 1200, y: 3000 }, { x: 6000, y: 3000 }, true, floor([rack]), "").over).toBe(false);
+    expect(drawThing("fan", c.fan, { x: 2700, y: 3000 }, { x: 2700, y: 3000 }, false, { ...floor([rack]), free: true }, "").over).toBe(true);
   });
 
   it("puts a thing down with its usual size when only pressed", () => {

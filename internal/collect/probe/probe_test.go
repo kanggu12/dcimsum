@@ -139,7 +139,7 @@ func TestRunScript(t *testing.T) {
 			{"probe"}, {"hostname"}, {"os-release"}, {"uname"}, {"lscpu", "lscpu-text"}, {"cpuinfo"}, {"meminfo"},
 			{"dmi-id"}, {"dmidecode"}, {"lldp"}, {"ports", "ports-netstat"}, {"cron"}, {"lsblk", "lsblk-pairs", "partitions"},
 			{"df", "df-plain"}, {"ip-addr", "ip-addr-text"}, {"net-sys"}, {"lspci", "lspci-mm"}, {"nvidia"},
-			{"ibstat", "ib-sys"}, {"services"}, {"ps-cpu", "ps-busybox"}, {"uptime"}, {"cmdline"}, {"security"},
+			{"ibstat", "ib-sys"}, {"ofed"}, {"sminfo"}, {"services"}, {"ps-cpu", "ps-busybox"}, {"uptime"}, {"cmdline"}, {"security"},
 			{"timedatectl", "timedatectl-status"}, {"chrony"}, {"fqdn"},
 		} {
 			found := false

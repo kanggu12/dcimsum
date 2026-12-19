@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 )
@@ -99,6 +100,8 @@ type Result struct {
 	Raw []byte
 	// SudoUsed says that commands ran with sudo.
 	SudoUsed bool
+	// Counters are the kernel's counters at the end of an SSH run, for the rates of the next.
+	Counters *Counters
 }
 
 // Auth is how to sign in: a username with a password, a private key, or both.
@@ -128,6 +131,8 @@ type SSHTarget struct {
 	// Sudo is how sudo works for the account: none, nopasswd, or password (the account's own
 	// password, sent to sudo -S).
 	Sudo string
+	// Scope is how much to read: everything, or only how the machine is doing.
+	Scope Scope
 }
 
 // HostKeys checks SSH host keys: the first key seen for an address and port is trusted and
@@ -162,14 +167,22 @@ type BMCTarget struct {
 	Pins TLSPins
 }
 
-// BMCScope says how much to read: Status is power state and sensors, cheap and often; Full adds
-// inventory, firmware and the event log.
-type BMCScope int
+// Scope says how much to read. Status is how a machine is doing, cheap and often: power state
+// and sensors from a BMC, load, memory, disks and GPUs over SSH. Full adds what it is.
+type Scope int
 
 const (
-	Status BMCScope = iota
-	Full
+	Full Scope = iota
+	Status
 )
+
+// String is the scope as runs keep it.
+func (s Scope) String() string {
+	if s == Status {
+		return "status"
+	}
+	return "full"
+}
 
 // SSHCollector collects from a device over SSH.
 type SSHCollector interface {
@@ -179,5 +192,13 @@ type SSHCollector interface {
 // BMCReader reads a device's BMC. The source it used (redfish or ipmi) comes back with the
 // result, so that the run is recorded under it.
 type BMCReader interface {
-	Read(ctx context.Context, t BMCTarget, scope BMCScope) (source string, r *Result, err error)
+	Read(ctx context.Context, t BMCTarget, scope Scope) (source string, r *Result, err error)
+}
+
+// Standin answers in the place of devices that do not exist: the machines of the example
+// installation, whose addresses lead nowhere. A device it covers is never reached for, and no
+// credential is opened for it.
+type Standin interface {
+	Covers(ctx context.Context, d *model.Device) bool
+	Read(d *model.Device, source string, scope Scope, at time.Time) (*Result, error)
 }

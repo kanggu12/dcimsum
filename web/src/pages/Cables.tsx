@@ -13,6 +13,7 @@ import { DevicePicker } from "../components/DevicePicker";
 import { Combo, useDebounced } from "../components/Fields";
 import { can } from "../components/Header";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
+import { ListBox } from "../components/ListBox";
 import { useT } from "../i18n";
 import { nearestName } from "../lib/colour";
 import { pastEnd } from "../lib/route";
@@ -154,7 +155,7 @@ function CableList({ me }: { me: S["Me"] }) {
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
         <div className="panel overflow-hidden">
-          <div className="max-h-[calc(100dvh-290px)] overflow-auto">
+          <ListBox>
             <table className="table">
               <thead>
                 <tr>
@@ -210,7 +211,7 @@ function CableList({ me }: { me: S["Me"] }) {
                 }
               />
             )}
-          </div>
+          </ListBox>
           {total > PAGE && (
             <div className="flex justify-end border-t border-line px-3 py-2">
               <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o }, true)} />

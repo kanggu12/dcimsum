@@ -5,6 +5,7 @@ import (
 	"io"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -143,12 +144,27 @@ func pciBusID(v string) string {
 // gpuRows reads nvidia-smi --query-gpu=... --format=csv,nounits. The header names the columns
 // ("memory.total [MiB]"), so they are found by name, not by place.
 func gpuRows(out []byte) (table, error) {
+	rows := table{}
+	err := eachGPU(out, func(get func(string) string) {
+		rows = append(rows, row{
+			"index": atoi(get("index")), "name": get("name"), "uuid": get("uuid"), "serial": get("serial"),
+			"pci_slot": pciBusID(get("pci.bus_id")), "memory_bytes": atoi(get("memory.total")) << 20,
+			"driver_version": get("driver_version"), "vbios_version": get("vbios_version"),
+			"power_limit_watts": atof(get("power.limit")), "persistence_mode": get("persistence_mode"),
+			"pcie_gen_max": atoi(get("pcie.link.gen.max")), "pcie_width_max": atoi(get("pcie.link.width.max")),
+		})
+	})
+	return rows, err
+}
+
+// eachGPU calls row for each GPU of nvidia-smi's CSV, with a way to read a field by its name.
+func eachGPU(out []byte, row func(get func(string) string)) error {
 	rd := csv.NewReader(strings.NewReader(string(out)))
 	rd.TrimLeadingSpace = true
 	rd.FieldsPerRecord = -1
 	head, err := rd.Read()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	col := map[string]int{}
 	for i, h := range head {
@@ -156,33 +172,25 @@ func gpuRows(out []byte) (table, error) {
 		name, _, _ := strings.Cut(strings.TrimSpace(h), " ")
 		col[name] = i
 	}
-	get := func(rec []string, name string) string {
-		if i, ok := col[name]; ok && i < len(rec) {
-			return nvidiaValue(rec[i])
-		}
-		return ""
-	}
-	rows := table{}
 	for {
 		rec, err := rd.Read()
 		if err == io.EOF {
-			break
+			return nil
 		}
 		if err != nil {
-			return nil, err
+			return err
 		}
-		uuid := get(rec, "uuid")
-		if uuid == "" {
-			continue
+		get := func(name string) string {
+			if i, ok := col[name]; ok && i < len(rec) {
+				return nvidiaValue(rec[i])
+			}
+			return ""
 		}
-		rows = append(rows, row{
-			"index": atoi(get(rec, "index")), "name": get(rec, "name"), "uuid": uuid, "serial": get(rec, "serial"),
-			"pci_slot": pciBusID(get(rec, "pci.bus_id")), "memory_bytes": atoi(get(rec, "memory.total")) << 20,
-			"driver_version": get(rec, "driver_version"), "vbios_version": get(rec, "vbios_version"),
-			"power_limit_watts": atof(get(rec, "power.limit")), "persistence_mode": get(rec, "persistence_mode"),
-		})
+		// A line without a GPU's own id is a message, not a GPU.
+		if get("uuid") != "" {
+			row(get)
+		}
 	}
-	return rows, nil
 }
 
 // parseGPU reads nvidia-smi. Without it, lspci tells a machine without NVIDIA GPUs (none to
@@ -387,9 +395,46 @@ func parseIB(r *run) {
 		// grep exits 2 when no file matched: no adapter.
 		rows = ibSysPorts(s.Out)
 	} else {
-		r.fail([]string{"ib.ports"}, "ibstat", "ib-sys")
+		r.fail([]string{"ib.ports", "ib.ofed_version", "ib.sm_guid", "ib.sm_lid", "ib.sm_priority"}, "ibstat", "ib-sys")
 		return
 	}
 	sortRows(rows, "port")
 	r.set("ib.ports", []any(rows))
+	parseFabric(r, rows)
+}
+
+// reSM is the line sminfo prints: "sminfo: sm lid 1 sm guid 0x9803..., activity count 3862
+// priority 14 state 3 SMINFO_MASTER".
+var reSM = regexp.MustCompile(`sm lid (\d+) sm guid (0x[0-9a-fA-F]+), activity count \d+ priority (\d+)`)
+
+// parseFabric reads the driver package and the subnet manager of a machine that has InfiniBand
+// ports. To others it does not apply: an adapter that runs Ethernet has no fabric.
+func parseFabric(r *run, ports table) {
+	if s, ok := r.ok("ofed"); ok {
+		// "MLNX_OFED_LINUX-5.8-1.1.2.1:", with the colon its longer form lists packages after.
+		first, _, _ := strings.Cut(strings.TrimSpace(string(s.Out)), "\n")
+		r.set("ib.ofed_version", strings.TrimSuffix(strings.TrimSpace(first), ":"))
+	}
+	// Without the package the kernel's own driver runs the card, which is no gap.
+	r.miss(Unsupported, false, "ib.ofed_version")
+	keys := []string{"ib.sm_guid", "ib.sm_lid", "ib.sm_priority"}
+	fabric := slices.ContainsFunc(ports, func(p any) bool {
+		m, ok := p.(row)
+		return ok && m["link_layer"] == "InfiniBand"
+	})
+	if !fabric {
+		r.miss(Unsupported, false, keys...)
+		return
+	}
+	if s, ok := r.ok("sminfo"); ok {
+		if m := reSM.FindStringSubmatch(string(s.Out)); m != nil {
+			r.set(keys[0], guid(m[2]))
+			r.set(keys[1], atoi(m[1]))
+			r.set(keys[2], atoi(m[3]))
+		}
+	}
+	// The ports are what matters, so a fabric that does not answer does not make the run a
+	// partial one.
+	reason, _ := r.why("sminfo")
+	r.miss(reason, false, keys...)
 }

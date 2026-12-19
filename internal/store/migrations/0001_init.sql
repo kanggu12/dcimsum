@@ -97,22 +97,50 @@ CREATE TABLE rooms (
   UNIQUE (site_id, name)
 ) STRICT;
 
--- What else stands on a floor: cooling units, UPS, doors, columns, walls, aisle zones, labels.
+-- What else is on a floor, or over it: cooling units, UPS cabinets and distribution panels, air
+-- circulators, sensors, doors, columns, walls, ramps, perforated tiles, cable trays, aisle zones,
+-- arrows and labels.
 CREATE TABLE room_objects (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   room_id    INTEGER NOT NULL REFERENCES rooms (id) ON DELETE CASCADE,
-  kind       TEXT    NOT NULL CHECK (kind IN ('cooling', 'ups', 'door', 'column', 'wall', 'zone', 'label', 'other')),
+  kind       TEXT    NOT NULL CHECK (kind IN ('cooling', 'ups', 'door', 'column', 'wall', 'zone', 'label', 'other',
+                                              'tile', 'tray', 'panel', 'fan', 'sensor', 'ramp', 'arrow')),
   label      TEXT    NOT NULL DEFAULT '',
   x_mm       INTEGER NOT NULL,
   y_mm       INTEGER NOT NULL,
   w_mm       INTEGER NOT NULL CHECK (w_mm > 0),
   d_mm       INTEGER NOT NULL CHECK (d_mm > 0),
   rotation   INTEGER NOT NULL DEFAULT 0 CHECK (rotation IN (0, 90, 180, 270)),
+  -- Held where it is in the plan editor, so that a hand after the racks does not take the wall.
+  locked     INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0, 1)),
+  -- How big its words are drawn; used by labels and by the names of areas.
+  text_size  TEXT    NOT NULL DEFAULT 'normal' CHECK (text_size IN ('small', 'normal', 'large', 'huge')),
   version    INTEGER NOT NULL DEFAULT 1,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX room_objects_room ON room_objects (room_id);
+
+-- The picture under a room's plan, such as the architect's drawing the plan is traced from: the
+-- file itself, so that a backup has it, and where it lies on the floor. The id is the room's; its
+-- depth on the floor follows from its width.
+CREATE TABLE room_pictures (
+  id         INTEGER PRIMARY KEY REFERENCES rooms (id) ON DELETE CASCADE,
+  type       TEXT    NOT NULL CHECK (type IN ('image/png', 'image/jpeg', 'image/webp')),
+  w_px       INTEGER NOT NULL CHECK (w_px > 0),
+  h_px       INTEGER NOT NULL CHECK (h_px > 0),
+  -- What the file is known by: a page keeps a picture it has seen until this is another.
+  hash       TEXT    NOT NULL,
+  x_mm       INTEGER NOT NULL,
+  y_mm       INTEGER NOT NULL,
+  width_mm   INTEGER NOT NULL CHECK (width_mm > 0),
+  opacity    INTEGER NOT NULL DEFAULT 50 CHECK (opacity BETWEEN 5 AND 100),
+  version    INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  -- Last, so that the rest of a row is read without it.
+  data       BLOB    NOT NULL
+) STRICT;
 
 -- Racks stand on a floor at a place in millimetres, with the front facing the way rotation says
 -- (0 = the front faces down the plan, to larger y).
@@ -131,6 +159,7 @@ CREATE TABLE racks (
   power_budget_w INTEGER CHECK (power_budget_w IS NULL OR power_budget_w > 0),
   description    TEXT    NOT NULL DEFAULT '',
   tags           TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(tags) AND json_type(tags) = 'array'),
+  locked         INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0, 1)),
   version        INTEGER NOT NULL DEFAULT 1,
   created_at     INTEGER NOT NULL,
   updated_at     INTEGER NOT NULL,
@@ -199,7 +228,10 @@ CREATE TABLE devices (
   height_u              INTEGER NOT NULL DEFAULT 1 CHECK (height_u BETWEEN 0 AND 100),
   face                  TEXT    NOT NULL DEFAULT 'front' CHECK (face IN ('front', 'rear')),
   full_depth            INTEGER NOT NULL DEFAULT 1 CHECK (full_depth IN (0, 1)),
-  bay                   TEXT    NOT NULL DEFAULT 'full' CHECK (bay IN ('full', 'left', 'right')),
+  -- The units can be split across into bays, for the nodes of a chassis and half-width gear:
+  -- node 2 of a four-node chassis is bay 2 of 4, and a device as wide as the rack bay 1 of 1.
+  bays                  INTEGER NOT NULL DEFAULT 1 CHECK (bays BETWEEN 1 AND 24),
+  bay                   INTEGER NOT NULL DEFAULT 1 CHECK (bay BETWEEN 1 AND 24),
   -- How to reach it: the first address cannot be found out by collection, so a person gives it.
   host_ip               TEXT,
   ssh_port              INTEGER NOT NULL DEFAULT 22 CHECK (ssh_port BETWEEN 1 AND 65535),
@@ -227,11 +259,17 @@ CREATE TABLE devices (
   tags                  TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(tags) AND json_type(tags) = 'array'),
   collect_enabled       INTEGER NOT NULL DEFAULT 1 CHECK (collect_enabled IN (0, 1)),
   collect_interval_min  INTEGER CHECK (collect_interval_min IS NULL OR collect_interval_min >= 5),
+  -- What is on a PDU's label: what it can give, and how many sockets it has.
+  pdu_volts             INTEGER CHECK (pdu_volts IS NULL OR pdu_volts BETWEEN 1 AND 1000),
+  pdu_amps              INTEGER CHECK (pdu_amps IS NULL OR pdu_amps BETWEEN 1 AND 1000),
+  pdu_phases            INTEGER NOT NULL DEFAULT 1 CHECK (pdu_phases IN (1, 3)),
+  pdu_outlets           INTEGER CHECK (pdu_outlets IS NULL OR pdu_outlets BETWEEN 1 AND 200),
   version               INTEGER NOT NULL DEFAULT 1,
   created_at            INTEGER NOT NULL,
   updated_at            INTEGER NOT NULL,
   -- A mounted device has a unit, and a unit means nothing without a rack.
-  CHECK ((rack_id IS NULL AND position_u IS NULL) OR rack_id IS NOT NULL)
+  CHECK ((rack_id IS NULL AND position_u IS NULL) OR rack_id IS NOT NULL),
+  CHECK (bay <= bays)
 ) STRICT;
 -- An address is unique among the devices reached the same way: the same private address can be
 -- two machines behind two different jump hosts.
@@ -393,6 +431,8 @@ CREATE TABLE runs (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   device_id    INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
   source       TEXT    NOT NULL CHECK (source IN ('ssh', 'redfish', 'ipmi')),
+  -- full reads everything; status only how the device is doing, every few minutes.
+  scope        TEXT    NOT NULL DEFAULT 'full' CHECK (scope IN ('full', 'status')),
   job_id       INTEGER REFERENCES jobs (id) ON DELETE SET NULL,
   started_at   INTEGER NOT NULL,
   finished_at  INTEGER,
@@ -407,7 +447,10 @@ CREATE INDEX runs_job ON runs (job_id);
 -- The last run of each device and source is the largest id in its part of this index (the id is
 -- in every index): what "failing" asks, on the front page and in the device filter. Counting the
 -- failing devices of 300,000 runs took 159 ms with a query for each run, 29 ms with this.
-CREATE INDEX runs_source ON runs (device_id, source);
+CREATE INDEX runs_source ON runs (device_id, source, scope);
+-- The status reads that went well, which are kept for a day: there are hundreds a day of each
+-- device, and the graphs hold what they read.
+CREATE INDEX runs_status ON runs (finished_at) WHERE scope = 'status' AND outcome = 'ok';
 
 -- What collection saw last, one row per device and fact. changed_at is when the value last
 -- changed; observed_at is when it was last seen at all.
@@ -518,6 +561,76 @@ CREATE TABLE drift_items (
   observed  TEXT    NOT NULL DEFAULT '',
   since     INTEGER NOT NULL,
   PRIMARY KEY (device_id, kind, field)
+) WITHOUT ROWID, STRICT;
+
+-- How each device is doing now: when each way last read it and whether its last run worked, and
+-- the few numbers the lists show and sort by. The full readings are in facts and samples; this is
+-- one small row a device, as the lists read it for every device they show.
+CREATE TABLE device_now (
+  device_id   INTEGER PRIMARY KEY REFERENCES devices (id) ON DELETE CASCADE,
+  ssh_seen_at INTEGER,
+  bmc_seen_at INTEGER,
+  ssh_ok      INTEGER NOT NULL DEFAULT 0 CHECK (ssh_ok IN (0, 1)),
+  bmc_ok      INTEGER NOT NULL DEFAULT 0 CHECK (bmc_ok IN (0, 1)),
+  cpu_busy    REAL,
+  load_1m     REAL,
+  memory_used REAL,
+  disk_used   REAL,
+  disk_mount  TEXT    NOT NULL DEFAULT '',
+  cpu_temp    REAL,
+  gpu_busy    REAL,
+  gpu_memory  REAL,
+  gpu_temp    REAL,
+  power_watts REAL,
+  inlet_temp  REAL
+) STRICT;
+
+-- What is wrong with devices, opened when it is first found and closed when it is gone. acked_at
+-- is when someone said they know of it: the device then no longer counts as unwell for it.
+CREATE TABLE issues (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  code      TEXT    NOT NULL,
+  subject   TEXT    NOT NULL DEFAULT '',
+  level     TEXT    NOT NULL CHECK (level IN ('warning', 'critical')),
+  value     REAL,
+  unit      TEXT    NOT NULL DEFAULT '',
+  detail    TEXT    NOT NULL DEFAULT '',
+  opened_at INTEGER NOT NULL,
+  closed_at INTEGER,
+  acked_at  INTEGER,
+  acked_by  TEXT    NOT NULL DEFAULT '',
+  ack_note  TEXT    NOT NULL DEFAULT ''
+) STRICT;
+-- A fault is open once.
+CREATE UNIQUE INDEX issues_open ON issues (device_id, code, subject) WHERE closed_at IS NULL;
+-- The devices that are unwell, for the filters and the front page.
+CREATE INDEX issues_level ON issues (level, device_id) WHERE closed_at IS NULL AND acked_at IS NULL;
+CREATE INDEX issues_device ON issues (device_id, opened_at);
+CREATE INDEX issues_closed ON issues (closed_at) WHERE closed_at IS NOT NULL;
+
+-- Readings over time, for the graphs (internal/metrics). A series is one line: a metric and the
+-- part of a device it is of, shared by all devices. A row of samples is all the numbers of one
+-- run, packed; a row of sample_hours the lowest, average and highest of each over an hour.
+CREATE TABLE sample_series (
+  id     INTEGER PRIMARY KEY,
+  metric TEXT    NOT NULL,
+  label  TEXT    NOT NULL,
+  UNIQUE (metric, label)
+) STRICT;
+CREATE TABLE samples (
+  device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  source    TEXT    NOT NULL CHECK (source IN ('ssh', 'bmc')),
+  at        INTEGER NOT NULL,
+  data      BLOB    NOT NULL,
+  PRIMARY KEY (device_id, source, at)
+) WITHOUT ROWID, STRICT;
+CREATE TABLE sample_hours (
+  device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  source    TEXT    NOT NULL CHECK (source IN ('ssh', 'bmc')),
+  hour      INTEGER NOT NULL,
+  data      BLOB    NOT NULL,
+  PRIMARY KEY (device_id, source, hour)
 ) WITHOUT ROWID, STRICT;
 
 -- Every change anyone made, with the row before and after. before and after come last: a row

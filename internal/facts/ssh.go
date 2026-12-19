@@ -8,6 +8,10 @@ func init() {
 	col := func(key string, t Type, unit string) Column { return Column{Key: key, Type: t, Unit: unit} }
 	str := func(key string) Column { return col(key, String, "") }
 	num := func(key string) Column { return col(key, Integer, "") }
+	// moving is a column that is another number on every run.
+	moving := func(key string, t Type, unit string) Column {
+		return Column{Key: key, Type: t, Unit: unit, Volatile: true}
+	}
 
 	register(
 		// What the probe could do as root: "root" when it signed in as root, "sudo" when sudo
@@ -39,6 +43,12 @@ func init() {
 		Fact{Key: "load.avg_1m", Type: Number, Source: "ssh", Group: "system", Volatile: true},
 		Fact{Key: "load.avg_5m", Type: Number, Source: "ssh", Group: "system", Volatile: true},
 		Fact{Key: "load.avg_15m", Type: Number, Source: "ssh", Group: "system", Volatile: true},
+		// The share of the processors' time that went to work, and to waiting for disks, since
+		// the run before.
+		Fact{Key: "cpu.busy_percent", Type: Number, Unit: "percent", Source: "ssh", Group: "cpu", Volatile: true},
+		Fact{Key: "cpu.iowait_percent", Type: Number, Unit: "percent", Source: "ssh", Group: "cpu", Volatile: true},
+		// The hottest of the processors' own sensors, from the operating system.
+		Fact{Key: "cpu.temperature_c", Type: Number, Unit: "celsius", Source: "ssh", Group: "cpu", Volatile: true},
 
 		// Time keeping: a clock that drifts breaks logs, Kerberos and TLS long before anyone
 		// looks at it.
@@ -68,6 +78,25 @@ func init() {
 		Fact{Key: "security.lsm", Type: List, Source: "ssh", Group: "software"},
 		Fact{Key: "services.running", Type: Table, Source: "ssh", Group: "software", Identity: "name", Columns: []Column{
 			str("name"), str("description"), str("state"),
+		}},
+		// Services that should run and do not.
+		Fact{Key: "services.failed", Type: Table, Source: "ssh", Group: "software", Identity: "name", Columns: []Column{
+			str("name"), str("description"), str("state"),
+		}},
+		// Containers under docker, podman or a Kubernetes runtime. state is the tool's own words
+		// ("Up 3 hours"), so it moves.
+		Fact{Key: "containers.running", Type: Table, Source: "ssh", Group: "software", Root: true, Identity: "name", Columns: []Column{
+			str("name"), str("image"), str("runtime"), moving("state", String, ""), str("ports"),
+		}},
+		// The newest errors the kernel logged since the machine started. A message can name
+		// files and people.
+		Fact{Key: "kernel.errors", Type: Table, Source: "ssh", Group: "software", Root: true, Identity: "entry", Volatile: true, Columns: []Column{
+			{Key: "entry", Type: String, Private: true}, str("time"), {Key: "message", Type: String, Private: true},
+		}},
+		// Settings files and the firewall's rules, for noticing that one changed. What looks like
+		// a password in them is hidden before they are kept.
+		Fact{Key: "config.files", Type: Table, Source: "ssh", Group: "software", Root: true, Identity: "path", Columns: []Column{
+			str("path"), num("lines"), {Key: "content", Type: String, Private: true},
 		}},
 		// The processes that use the most CPU and the most memory, the two lists merged. The
 		// earlier tool dropped this list to save time and its pages went blank; it stays.
@@ -105,6 +134,10 @@ func init() {
 		// Memory. memory.total_bytes (core.go) is what the kernel can use; installed_bytes is
 		// the sum of the modules, which is what was bought and what the BMC says.
 		Fact{Key: "memory.swap_bytes", Type: Integer, Unit: "bytes", Source: "ssh", Group: "memory"},
+		// In use is what a new program could not have: caches the kernel would give back do not
+		// count.
+		Fact{Key: "memory.used_bytes", Type: Integer, Unit: "bytes", Source: "ssh", Group: "memory", Volatile: true},
+		Fact{Key: "memory.swap_used_bytes", Type: Integer, Unit: "bytes", Source: "ssh", Group: "memory", Volatile: true},
 		Fact{Key: "memory.installed_bytes", Type: Integer, Unit: "bytes", Source: "ssh", Group: "memory", Root: true},
 		Fact{Key: "memory.max_bytes", Type: Integer, Unit: "bytes", Source: "ssh", Group: "memory", Root: true},
 		Fact{Key: "memory.slots_total", Type: Integer, Source: "ssh", Group: "memory", Root: true},
@@ -129,10 +162,34 @@ func init() {
 			{Key: "used_bytes", Type: Integer, Unit: "bytes", Volatile: true}, {Key: "available_bytes", Type: Integer, Unit: "bytes", Volatile: true},
 		}},
 
+		// What each disk says of its own health (SMART): ok or critical, how worn an SSD is, and
+		// the counts that go up before a disk fails.
+		Fact{Key: "storage.smart", Type: Table, Source: "ssh", Group: "storage", Root: true, Identity: "name", Columns: []Column{
+			str("name"), str("health"), moving("temperature_c", Integer, "celsius"), moving("wear_percent", Integer, "percent"),
+			num("reallocated"), num("pending"), num("media_errors"), moving("power_on_hours", Integer, "hours"),
+		}},
+		// Software RAID. state is ok, degraded, rebuilding or inactive.
+		Fact{Key: "storage.arrays", Type: Table, Source: "ssh", Group: "storage", Identity: "name", Columns: []Column{
+			str("name"), str("level"), str("state"), num("disks"), num("disks_working"), moving("rebuild_percent", Number, "percent"), str("members"),
+		}},
+		// How busy each disk was since the run before.
+		Fact{Key: "storage.io", Type: Table, Source: "ssh", Group: "storage", Identity: "name", Volatile: true, Columns: []Column{
+			str("name"), col("read_bytes_per_sec", Number, "bytes_per_sec"), col("write_bytes_per_sec", Number, "bytes_per_sec"), col("busy_percent", Number, "percent"),
+		}},
+
 		// Network.
 		Fact{Key: "net.interfaces", Type: Table, Source: "ssh", Group: "network", Identity: "name", Columns: []Column{
 			str("name"), str("mac"), str("permanent_mac"), num("mtu"), str("state"), col("speed_mbps", Integer, "mbps"),
 			str("duplex"), str("driver"), str("kind"), str("master"), str("pci_slot"), col("addresses", List, ""),
+		}},
+		// What went through each port since the run before, and the errors counted since the
+		// machine started. Ports of containers and virtual machines are left out.
+		Fact{Key: "net.traffic", Type: Table, Source: "ssh", Group: "network", Identity: "name", Volatile: true, Columns: []Column{
+			str("name"), col("rx_bytes_per_sec", Number, "bytes_per_sec"), col("tx_bytes_per_sec", Number, "bytes_per_sec"),
+			num("rx_errors"), num("tx_errors"), num("rx_dropped"), num("tx_dropped"),
+		}},
+		Fact{Key: "net.routes", Type: Table, Source: "ssh", Group: "network", Identity: "route", Columns: []Column{
+			str("route"), str("destination"), str("gateway"), str("interface"), str("kind"), num("metric"),
 		}},
 		Fact{Key: "lldp.neighbors", Type: Table, Source: "ssh", Group: "network", Identity: "local_port", Columns: []Column{
 			str("local_port"), str("protocol"), str("chassis_id"), str("system_name"), str("system_description"),
@@ -145,8 +202,22 @@ func init() {
 		Fact{Key: "gpu.devices", Type: Table, Source: "ssh", Group: "gpu", Identity: "uuid", Columns: []Column{
 			num("index"), str("name"), str("uuid"), str("serial"), str("pci_slot"), col("memory_bytes", Integer, "bytes"),
 			str("driver_version"), str("vbios_version"), col("power_limit_watts", Number, "watts"), str("persistence_mode"),
+			num("pcie_gen_max"), num("pcie_width_max"),
+		}},
+		// What each GPU is doing. pcie_width under its highest is a card that is not seated well
+		// or a lane that failed; a card lowers pcie_gen by itself when it is idle.
+		Fact{Key: "gpu.state", Type: Table, Source: "ssh", Group: "gpu", Identity: "uuid", Volatile: true, Columns: []Column{
+			num("index"), str("uuid"), str("name"), col("busy_percent", Number, "percent"), col("memory_used_bytes", Integer, "bytes"),
+			col("memory_total_bytes", Integer, "bytes"), col("temperature_c", Number, "celsius"), col("power_watts", Number, "watts"),
+			num("pcie_gen"), num("pcie_width"), num("pcie_width_max"), num("ecc_errors"),
 		}},
 
+		// The vendor's driver package, and the subnet manager that runs the fabric: another one
+		// taking over is a change worth seeing.
+		Fact{Key: "ib.ofed_version", Type: String, Source: "ssh", Group: "infiniband"},
+		Fact{Key: "ib.sm_guid", Type: String, Source: "ssh", Group: "infiniband"},
+		Fact{Key: "ib.sm_lid", Type: Integer, Source: "ssh", Group: "infiniband"},
+		Fact{Key: "ib.sm_priority", Type: Integer, Source: "ssh", Group: "infiniband"},
 		// InfiniBand ports: port is "mlx5_0/1", the adapter and the port number.
 		Fact{Key: "ib.ports", Type: Table, Source: "ssh", Group: "infiniband", Identity: "port", Columns: []Column{
 			str("port"), str("ca"), str("ca_type"), str("firmware"), str("node_guid"), str("port_guid"), str("state"),

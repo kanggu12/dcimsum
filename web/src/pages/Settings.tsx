@@ -16,7 +16,7 @@ import { formatTime, useT, type Vars } from "../i18n";
 
 type Item = S["SettingValue"];
 // The groups in the order a person thinks of them; a group the server adds later comes after.
-const order = ["install", "collect", "retention", "backup", "auth"];
+const order = ["install", "collect", "health", "retention", "backup", "auth"];
 const groupOf = (key: string) => key.split(".")[0] ?? key;
 
 export default function Settings(_: { me: S["Me"] }) {
@@ -40,7 +40,14 @@ function useWord() {
 
 // unit is what a whole-number setting counts, read from its key.
 const unitOf = (key: string) =>
-  key.endsWith("_min") ? "min" : key.endsWith("_sec") ? "sec" : key.endsWith("_days") ? "days" : key.endsWith("_concurrency") ? "at_once" : key.endsWith(".keep") ? "kept" : "";
+  key.endsWith("_min") ? "min"
+  : key.endsWith("_sec") ? "sec"
+  : key.endsWith("_days") ? "days"
+  : key.endsWith("_concurrency") ? "at_once"
+  : key.endsWith("_percent") ? "percent"
+  : key.endsWith("_c") ? "celsius"
+  : key.endsWith(".keep") ? "kept"
+  : "";
 
 // show writes a value for people: minutes as hours or days when they divide evenly.
 function useShow() {
@@ -51,6 +58,8 @@ function useShow() {
     const n = Number(v);
     const unit = unitOf(s.key);
     if (unit === "min") {
+      // Every 0 minutes is not at all.
+      if (n === 0) return t("settings.off");
       if (n % 1440 === 0) return t("settings.n_days", { n: n / 1440 });
       if (n % 60 === 0) return t("settings.n_hours", { n: n / 60 });
       return t("settings.n_min", { n });
@@ -58,6 +67,8 @@ function useShow() {
     if (unit === "sec") return n % 60 === 0 ? t("settings.n_min", { n: n / 60 }) : t("settings.n_sec", { n });
     if (unit === "days") return t("settings.n_days", { n });
     if (unit === "at_once") return t("settings.n_at_once", { n });
+    if (unit === "percent") return `${n}%`;
+    if (unit === "celsius") return `${n} °C`;
     if (unit === "kept") return t("settings.n_kept", { n });
     return String(n);
   };

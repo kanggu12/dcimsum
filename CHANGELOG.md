@@ -20,6 +20,10 @@ reads from the devices themselves what each one is.
 - A room plan drawn with tools: rows of racks laid and named in one drag, walls, zones, doors and cooling units drawn
   to size, with snapping, distances, copies, alignment and undo, saved in one step, and kept in the browser until then;
   seen from above or in 3D, with the front and back of each rack.
+- On the plan: a picture of the building laid under it and brought to scale, many racks changed at once, racks and
+  walls held where they are, layers put out of sight, the cables of the rack in hand with the racks they lead to, and
+  who else has the room open.
+- The plan saved as an SVG or PNG picture, or printed, and one room exported as a file of its own.
 - Collection over SSH, through chains of jump hosts, with host keys pinned on first use: hardware, operating system,
   disks, network interfaces and LLDP neighbors, also without root.
 - Collection from BMCs over Redfish, with the certificate pinned, or IPMI: power state, sensors, the event log and
@@ -48,7 +52,8 @@ reads from the devices themselves what each one is.
 - A backup of the database every day, the last seven kept, and one at any time from the Settings page or with
   `dcimsum backup` while the server runs; `dcimsum restore` puts one back.
 - `dcimsum admin reset-password` and `admin forget-secrets`, and commands that talk to a server: `login`, `devices`,
-  `device`, `cables`, `cable-map`, `ports`, `links`, `networks`, `addresses`, `drift`, `credentials`, `rules`, `audit`,
-  `collect`, `export`, `import`, `import-netbox`, `remove-example`.
+  `device`, `issues`, `metrics`, `collect`, `check`, `drift`, `rooms`, `set-room`, `room-picture`, `plan`, `racks`,
+  `rack`, `set-racks`, `copy-rack`, `add`, `move`, `set`, `pdu`, `cables`, `cable-map`, `ports`, `links`, `networks`,
+  `addresses`, `credentials`, `rules`, `audit`, `export`, `import`, `import-netbox`, `remove-example`.
 - The web pages in English and Korean, with fonts built in, for a server room without internet access.
 - Release archives for Linux, macOS and Windows on x64 and arm64, install scripts, and a container image for Linux.

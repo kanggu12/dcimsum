@@ -57,6 +57,17 @@ type Room struct {
 	DepthMM     int64  `json:"depth_mm,omitempty"`
 	TileMM      int64  `json:"tile_mm,omitempty" doc:"Left out, a room there already keeps its tiles, and a new one gets 600 mm."`
 	Description string `json:"description,omitempty"`
+	// Picture is the background picture of its plan.
+	Picture *Picture `json:"picture,omitempty"`
+}
+
+// Picture is the picture under a room's plan, with the file itself.
+type Picture struct {
+	File    []byte `json:"file" doc:"PNG, JPEG or WebP, in base64."`
+	XMM     *int64 `json:"x_mm,omitempty" doc:"Where it lies and how wide it is on the floor. Left out, it is put in the middle of the room, as large as it goes in whole."`
+	YMM     *int64 `json:"y_mm,omitempty"`
+	WidthMM *int64 `json:"width_mm,omitempty"`
+	Opacity *int64 `json:"opacity,omitempty" doc:"In percent; 50 when left out."`
 }
 
 // RoomObject is something on a floor that is not a rack.
@@ -71,6 +82,8 @@ type RoomObject struct {
 	WMM      int64  `json:"w_mm"`
 	DMM      int64  `json:"d_mm"`
 	Rotation int64  `json:"rotation,omitempty"`
+	Locked   bool   `json:"locked,omitempty"`
+	TextSize string `json:"text_size,omitempty" doc:"small, normal, large or huge; normal when left out."`
 }
 
 // Role is a device role.
@@ -97,6 +110,7 @@ type Rack struct {
 	PowerBudgetW *int64     `json:"power_budget_w,omitempty" doc:"In watts; 0 says the rack has none."`
 	Description  string     `json:"description,omitempty"`
 	Tags         model.Tags `json:"tags,omitempty"`
+	Locked       *bool      `json:"locked,omitempty" doc:"Held where it is in the plan editor. Left out, a rack there already stays as it is."`
 }
 
 // Credential is a credential. Secret and Passphrase are only ever read, never written.
@@ -150,7 +164,10 @@ type Device struct {
 	HeightU   *int64 `json:"height_u,omitempty"`
 	Face      string `json:"face,omitempty"`
 	FullDepth *bool  `json:"full_depth,omitempty"`
-	Bay       string `json:"bay,omitempty"`
+	// Bays and Bay are the part of the rack's width it takes: bay 2 of 4 for the second of four
+	// nodes side by side.
+	Bays int64 `json:"bays,omitempty" doc:"Into how many bays its units are split across; left out, a new device is as wide as the rack."`
+	Bay  int64 `json:"bay,omitempty" doc:"Which of those bays it is in, 1 the leftmost seen from the front."`
 	// Force mounts the device even where a device before it in the file is: an export says so
 	// of a device that was mounted that way on purpose.
 	Force bool `json:"force,omitempty" doc:"Mount the device even where a device before it in the file is."`
@@ -175,6 +192,12 @@ type Device struct {
 
 	CollectEnabled     *bool  `json:"collect_enabled,omitempty"`
 	CollectIntervalMin *int64 `json:"collect_interval_min,omitempty"`
+
+	// What a PDU can give and how many outlets it has, from its label.
+	PDUVolts   *int64 `json:"pdu_volts,omitempty"`
+	PDUAmps    *int64 `json:"pdu_amps,omitempty"`
+	PDUPhases  int64  `json:"pdu_phases,omitempty"`
+	PDUOutlets *int64 `json:"pdu_outlets,omitempty"`
 
 	// KindGuessed is a kind that is a guess (from the words of a NetBox role or type): it is given
 	// to a new device and does not change the kind of one that is there, which people set.

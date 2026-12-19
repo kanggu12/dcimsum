@@ -7,6 +7,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 func (s *Server) registerPlaces(api huma.API) {
@@ -55,11 +56,28 @@ func (s *Server) registerPlaces(api huma.API) {
 	}).register(s, api)
 
 	type RacksInput struct {
-		RoomID int64 `query:"room_id" minimum:"0" doc:"Only the racks of this room."`
+		RoomID int64  `query:"room_id" minimum:"0" doc:"Only the racks of this room."`
+		Q      string `query:"q" maxLength:"200" doc:"Words that must each be in the rack's name, row, notes or tags, or in its room's name."`
+		Limit  int    `query:"limit" minimum:"0" maximum:"10000" doc:"At most this many; all of them when left out."`
+		Stats  bool   `query:"stats" doc:"With each rack what its devices say together: their power, the warmest air they take in, and how many have an issue, disagree with their record or could not be collected."`
 	}
 	huma.Register(api, op("listRacks", http.MethodGet, "/racks", viewer, "List racks", "Places"),
 		func(ctx context.Context, in *RacksInput) (*List[model.Rack], error) {
-			v, err := s.store.ListRacks(ctx, s.store.Read(), in.RoomID)
+			q := s.store.Read()
+			v, err := s.store.ListRacks(ctx, q, store.RackFilter{RoomID: in.RoomID, Q: in.Q, Limit: in.Limit})
+			if err == nil && in.Stats {
+				stats, failed := s.store.RackStatsOf(ctx, q, 0)
+				if failed != nil {
+					return nil, s.fail(ctx, failed)
+				}
+				for i := range v {
+					// A rack with nothing to say has zeros, so that a reader need not tell it from
+					// a list asked for without stats.
+					if v[i].Stats = stats[v[i].ID]; v[i].Stats == nil {
+						v[i].Stats = &model.RackStats{}
+					}
+				}
+			}
 			return listOf(s, ctx, v, err)
 		})
 	(&resource[model.RackInput, model.Rack]{
@@ -82,6 +100,9 @@ func (s *Server) registerPlaces(api huma.API) {
 	}).register(s, api)
 
 	s.registerLayout(api)
+	s.registerPictures(api)
+	s.registerPresence(api)
+	s.registerPlanDraw(api)
 }
 
 // listOf answers a list read.

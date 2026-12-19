@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/picture"
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
@@ -358,8 +359,56 @@ func (a *applier) rooms(d *Document) error {
 		if !sized && did == created {
 			a.madeRooms[id] = true
 		}
+		if id != 0 && r.Picture != nil {
+			if err := a.picture(id, key, r.Picture); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
+}
+
+// laid is a picture as put compares it and the audit log keeps it: where it lies, and its file by
+// what it is known by.
+type laid struct {
+	model.RoomPictureInput
+	Hash string `json:"hash"`
+}
+
+// picture puts the file's picture under a room's plan.
+func (a *applier) picture(roomID int64, key string, p *Picture) error {
+	room, err := a.st.GetRoom(a.ctx, a.tx, roomID)
+	if err != nil {
+		return err
+	}
+	info, err := picture.Read(p.File)
+	if err != nil {
+		a.problem("room_picture", key, "file", "invalid", err.Error())
+		return nil
+	}
+	in := laid{store.FitPicture(room, info.W, info.H), store.PictureHash(p.File)}
+	for to, v := range map[*int64]*int64{&in.XMM: p.XMM, &in.YMM: p.YMM, &in.WidthMM: p.WidthMM, &in.Opacity: p.Opacity} {
+		if v != nil {
+			*to = *v
+		}
+	}
+	_, _, err = a.put("room_picture", key,
+		func() (int64, error) {
+			if room.Picture == nil {
+				return 0, store.ErrNotFound
+			}
+			return roomID, nil
+		},
+		func() (int64, error) {
+			return roomID, a.st.CreateRoomPicture(a.ctx, a.tx, roomID, p.File, &in.RoomPictureInput)
+		},
+		func(int64) (int64, any, error) {
+			return room.Picture.Version, laid{room.Picture.RoomPictureInput, room.Picture.Hash}, nil
+		},
+		func(id, version int64) error {
+			return a.st.UpdateRoomPicture(a.ctx, a.tx, id, version, p.File, &in.RoomPictureInput)
+		}, in)
+	return err
 }
 
 // roomID finds a room, or makes it when missing names may be made. An empty name stands for the
@@ -464,7 +513,7 @@ func (a *applier) racks(d *Document) error {
 		// them (a sheet, NetBox) must not undo it.
 		in := model.RackInput{RoomID: roomID, Name: k.Name, RowLabel: deref(k.RowLabel), Rotation: deref(k.Rotation),
 			WidthMM: orInt(k.WidthMM, 600), DepthMM: orInt(k.DepthMM, 1200), HeightU: orInt(k.HeightU, 42),
-			Status: orStr(k.Status, "active"), PowerBudgetW: budget(k.PowerBudgetW), Description: k.Description, Tags: orTags(k.Tags)}
+			Status: orStr(k.Status, "active"), PowerBudgetW: budget(k.PowerBudgetW), Description: k.Description, Tags: orTags(k.Tags), Locked: deref(k.Locked)}
 		stored, err := a.st.RackIDByName(a.ctx, a.tx, k.Site, k.Room, k.Name)
 		switch {
 		case err == nil:
@@ -484,6 +533,9 @@ func (a *applier) racks(d *Document) error {
 			}
 			in.WidthMM, in.DepthMM, in.HeightU = orInt(k.WidthMM, v.WidthMM), orInt(k.DepthMM, v.DepthMM), orInt(k.HeightU, v.HeightU)
 			in.Status = orStr(k.Status, v.Status)
+			if k.Locked == nil {
+				in.Locked = v.Locked
+			}
 		case !errors.Is(err, store.ErrNotFound):
 			return err
 		}
@@ -613,7 +665,7 @@ func (a *applier) roomObjects(d *Document) error {
 		if roomID == 0 {
 			continue
 		}
-		in := model.RoomObjectInput{RoomID: roomID, Kind: o.Kind, Label: o.Label, XMM: o.XMM, YMM: o.YMM, WMM: o.WMM, DMM: o.DMM, Rotation: o.Rotation}
+		in := model.RoomObjectInput{RoomID: roomID, Kind: o.Kind, Label: o.Label, XMM: o.XMM, YMM: o.YMM, WMM: o.WMM, DMM: o.DMM, Rotation: o.Rotation, Locked: o.Locked, TextSize: orStr(o.TextSize, "normal")}
 		// A floor object has no name; the same kind at the same place is the same object.
 		var existing int64
 		err = a.tx.QueryRowContext(a.ctx, "SELECT count(*) FROM room_objects WHERE room_id = ? AND kind = ? AND label = ? AND x_mm = ? AND y_mm = ?",
@@ -839,7 +891,7 @@ func (a *applier) device(v Device) error {
 	}
 	// A new device starts from the API's defaults; an update from what is stored, and only the
 	// fields the file has are changed.
-	in := model.DeviceInput{Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bay: "full", SSHPort: 22,
+	in := model.DeviceInput{Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bays: 1, Bay: 1, PDUPhases: 1, SSHPort: 22,
 		BMCProtocol: "auto", BMCTLS: "pin", CollectEnabled: true, Tags: model.Tags{}}
 	var before *model.Device
 	if exists {
@@ -896,8 +948,9 @@ func (a *applier) device(v Device) error {
 	if has("full_depth") && v.FullDepth != nil {
 		in.FullDepth = *v.FullDepth
 	}
-	if has("bay") && v.Bay != "" {
-		in.Bay = v.Bay
+	// The two are one value, said together: a file with neither leaves the bay as it is.
+	if (has("bay") || has("bays")) && (v.Bays != 0 || v.Bay != 0) {
+		in.Bays, in.Bay = max(v.Bays, 1), max(v.Bay, 1)
 	}
 	if has("host_ip") {
 		in.HostIP = orNil(v.HostIP)
@@ -948,6 +1001,18 @@ func (a *applier) device(v Device) error {
 	}
 	if has("collect_interval_min") {
 		in.CollectIntervalMin = v.CollectIntervalMin
+	}
+	if has("pdu_volts") {
+		in.PDUVolts = v.PDUVolts
+	}
+	if has("pdu_amps") {
+		in.PDUAmps = v.PDUAmps
+	}
+	if has("pdu_phases") && v.PDUPhases != 0 {
+		in.PDUPhases = v.PDUPhases
+	}
+	if has("pdu_outlets") {
+		in.PDUOutlets = v.PDUOutlets
 	}
 	// The device's own credentials, by name.
 	creds := map[string]int64{}
@@ -1057,10 +1122,10 @@ func (a *applier) cables(d *Document) error {
 					return 0, nil, err
 				}
 				cur := v.CableInput
-				// The file's side has no names, only the devices they led to.
-				cur.A.DeviceName = ""
+				// Only what a cable's end is made of: its names and places are read with it.
+				cur.A = model.CableEnd{DeviceID: cur.A.DeviceID, Port: cur.A.Port}
 				if cur.B != nil {
-					cur.B.DeviceName = ""
+					cur.B = &model.CableEnd{DeviceID: cur.B.DeviceID, Port: cur.B.Port}
 				}
 				return v.Version, cur, nil
 			},

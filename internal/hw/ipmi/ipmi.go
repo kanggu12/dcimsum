@@ -63,7 +63,7 @@ func New(log *slog.Logger) *Reader {
 var ErrNoJumpHost = errors.New("IPMI runs over UDP and cannot go through an SSH jump host")
 
 // Read reads a BMC. A failure is an *collect.Error.
-func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.BMCScope) (*collect.Result, error) {
+func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Scope) (*collect.Result, error) {
 	if t.Dial != nil {
 		// SSH forwards TCP only; RMCP+ is UDP.
 		return nil, &collect.Error{Class: collect.Unsupported, Detail: "use Redfish for a BMC behind a jump host", Err: ErrNoJumpHost}
@@ -247,7 +247,7 @@ func (s *session) unsupported(ctx context.Context, err error, what string, keys 
 }
 
 // read asks the BMC for everything the scope covers.
-func (s *session) read(ctx context.Context, scope collect.BMCScope) error {
+func (s *session) read(ctx context.Context, scope collect.Scope) error {
 	st, err := s.c.GetChassisStatus(ctx)
 	if err := s.soft(ctx, err, "reading the chassis status", "bmc.power_state"); err != nil {
 		return err

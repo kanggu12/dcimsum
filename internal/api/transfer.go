@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"net/url"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -14,6 +15,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/importer"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/plandraw"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
@@ -87,9 +89,13 @@ func (s *Server) registerTransfer(api huma.API) {
 		ContentDisposition string `header:"Content-Disposition"`
 		Body               *importer.Document
 	}
+	type ExportInput struct {
+		RoomID   int64 `query:"room_id" minimum:"1" doc:"Only this room: its plan, its racks with their devices, the roles of those and the cables between them. Credentials, access paths and networks are left out."`
+		Pictures bool  `query:"pictures" default:"true" doc:"Whether the pictures under the plans go into the file. They are most of its size; a file larger than 64 MiB is not taken in again."`
+	}
 	huma.Register(api, op("exportInventory", http.MethodGet, "/export", operator,
-		"Write the whole inventory as a dcimsum file, by name, without secrets", "Transfer"),
-		func(ctx context.Context, _ *struct{}) (*ExportOutput, error) {
+		"Write the inventory, or one room of it, as a dcimsum file, by name, without secrets", "Transfer"),
+		func(ctx context.Context, in *ExportInput) (*ExportOutput, error) {
 			// One read, so that the file is the inventory at one moment: a device saved halfway
 			// through is in it whole or not at all.
 			tx, err := s.store.Read().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
@@ -98,12 +104,16 @@ func (s *Server) registerTransfer(api huma.API) {
 			}
 			defer tx.Rollback()
 			now := time.Now()
-			d, err := importer.Export(ctx, s.store, tx, now)
+			d, err := importer.Export(ctx, s.store, tx, now, importer.ExportOptions{Pictures: in.Pictures, RoomID: in.RoomID})
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
+			name := "dcimsum"
+			if in.RoomID != 0 {
+				name += "-" + plandraw.FileName(d.Rooms[0].Name)
+			}
 			return &ExportOutput{
-				ContentDisposition: `attachment; filename="dcimsum-` + now.UTC().Format("2006-01-02") + `.json"`,
+				ContentDisposition: "attachment; filename*=UTF-8''" + url.PathEscape(name+"-"+now.UTC().Format("2006-01-02")+".json"),
 				Body:               d,
 			}, nil
 		})

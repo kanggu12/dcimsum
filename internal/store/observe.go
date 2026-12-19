@@ -105,17 +105,51 @@ func (s *Store) GetJob(ctx context.Context, q querier, id int64) (*model.Job, er
 // Runs
 
 // StartRun opens a run of one source on one device.
-func (s *Store) StartRun(ctx context.Context, tx *sql.Tx, deviceID int64, source string, jobID *int64) (int64, error) {
-	res, err := tx.ExecContext(ctx, "INSERT INTO runs (device_id, source, job_id, started_at) VALUES (?, ?, ?, ?)", deviceID, source, jobID, model.Now())
+// scope is full, or status for a short read of how the device is doing.
+func (s *Store) StartRun(ctx context.Context, tx *sql.Tx, deviceID int64, source, scope string, jobID *int64) (int64, error) {
+	res, err := tx.ExecContext(ctx, "INSERT INTO runs (device_id, source, scope, job_id, started_at) VALUES (?, ?, ?, ?, ?)", deviceID, source, scope, jobID, model.Now())
 	if err != nil {
 		return 0, err
 	}
 	return res.LastInsertId()
 }
 
+// RunFilter selects runs of a device. Source is ssh, or bmc for Redfish and IPMI both.
+type RunFilter struct {
+	DeviceID int64
+	Source   string
+	Scope    string
+	Outcome  string
+	// Before pages by "older than this one".
+	Before int64
+	// Last keeps only the last finished run of each way: the short reads of a few hours push an
+	// older failure of the other way off any page.
+	Last  bool
+	Limit int
+}
+
 // ListRuns lists a device's newest runs first.
-func (s *Store) ListRuns(ctx context.Context, q querier, deviceID int64, limit int) ([]model.Run, error) {
-	return queryAll[model.Run](ctx, q, selectFrom[model.Run]("runs")+" WHERE device_id = ? ORDER BY id DESC LIMIT "+itoa(pageLimit(limit, 50)), deviceID)
+func (s *Store) ListRuns(ctx context.Context, q querier, f RunFilter) ([]model.Run, error) {
+	where, args := " WHERE device_id = ?", []any{f.DeviceID}
+	switch f.Source {
+	case "ssh":
+		where += " AND source = 'ssh'"
+	case "bmc":
+		where += " AND source <> 'ssh'"
+	}
+	if f.Scope != "" {
+		where, args = where+" AND scope = ?", append(args, f.Scope)
+	}
+	if f.Outcome != "" {
+		where, args = where+" AND outcome = ?", append(args, f.Outcome)
+	}
+	if f.Before > 0 {
+		where, args = where+" AND id < ?", append(args, f.Before)
+	}
+	if f.Last {
+		where, args = where+" AND id IN (SELECT max(id) FROM runs WHERE device_id = ? AND finished_at IS NOT NULL GROUP BY source = 'ssh')", append(args, f.DeviceID)
+	}
+	return queryAll[model.Run](ctx, q, selectFrom[model.Run]("runs")+where+" ORDER BY id DESC LIMIT "+itoa(pageLimit(f.Limit, 50)), args...)
 }
 
 // Observation is what one run saw.
@@ -162,7 +196,10 @@ func (s *Store) FinishRun(ctx context.Context, tx *sql.Tx, runID, deviceID int64
 	if err != nil {
 		return err
 	}
-	return RecomputeDrift(ctx, tx, deviceID)
+	if err := s.noteSeen(ctx, tx, deviceID, source, outcome != "failed" && obs != nil, obs, now); err != nil {
+		return err
+	}
+	return recheck(ctx, tx, deviceID)
 }
 
 // saveObservation writes the facts, history, missing list, indexes and raw output of a run.
@@ -385,10 +422,13 @@ func (s *Store) ListMissing(ctx context.Context, q querier, deviceID int64) ([]m
 }
 
 // ListFactChanges lists a device's history, the newest first, before id when it is not 0.
-func (s *Store) ListFactChanges(ctx context.Context, q querier, deviceID, before int64, limit int) ([]model.FactChange, error) {
+func (s *Store) ListFactChanges(ctx context.Context, q querier, deviceID int64, key string, before int64, limit int) ([]model.FactChange, error) {
 	limit = pageLimit(limit, 200)
 	query := selectFrom[model.FactChange]("fact_changes") + " WHERE device_id = ?"
 	args := []any{deviceID}
+	if key != "" {
+		query, args = query+" AND key = ?", append(args, key)
+	}
 	if before != 0 {
 		query, args = query+" AND id < ?", append(args, before)
 	}
@@ -728,8 +768,8 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 // and finished jobs. It never deletes current facts, nor a device's last finished run of each
 // source: the device list, the overview and drift read the last run, and without it a device
 // collected long ago showed as never collected, and its addresses were no longer compared.
-func (s *Store) Prune(ctx context.Context, tx *sql.Tx, changesBefore, runsBefore, auditBefore model.Millis) error {
-	for i, at := range []model.Millis{changesBefore, runsBefore, runsBefore, auditBefore} {
+func (s *Store) Prune(ctx context.Context, tx *sql.Tx, changesBefore, runsBefore, auditBefore, issuesBefore model.Millis) error {
+	for i, at := range []model.Millis{changesBefore, runsBefore, runsBefore, auditBefore, issuesBefore} {
 		if at <= 0 {
 			continue
 		}
@@ -758,7 +798,7 @@ func (s *Store) LastActivity(ctx context.Context) (time.Time, error) {
 // A backup is written compact (VACUUM INTO), and its WAL goes back to WALLimit by itself.
 
 // prunes are the deletes of Prune, in the order of its cut-off times: changes, runs, jobs
-// (by the time of runs) and audit entries.
+// (by the time of runs), audit entries and faults that are over.
 var prunes = []string{
 	"DELETE FROM fact_changes WHERE at < ?",
 	// The last finished run is kept by source, not by SSH and BMC: the failing count looks at
@@ -767,4 +807,14 @@ var prunes = []string{
 		AND id NOT IN (SELECT max(id) FROM runs WHERE finished_at IS NOT NULL GROUP BY device_id, source)`,
 	"DELETE FROM jobs WHERE finished_at IS NOT NULL AND finished_at < ?",
 	"DELETE FROM audit WHERE at < ?",
+	"DELETE FROM issues WHERE closed_at IS NOT NULL AND closed_at < ?",
+}
+
+// PruneStatusRuns deletes the short reads that went well before a time. There is one every few
+// minutes from each device and each way, and nothing looks at them after the next: kept as long
+// as the full runs they were nine rows in ten of the database.
+func (s *Store) PruneStatusRuns(ctx context.Context, tx *sql.Tx, before model.Millis) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM runs WHERE scope = 'status' AND outcome = 'ok' AND finished_at < ?
+		AND id NOT IN (SELECT max(id) FROM runs WHERE finished_at IS NOT NULL GROUP BY device_id, source)`, before)
+	return err
 }

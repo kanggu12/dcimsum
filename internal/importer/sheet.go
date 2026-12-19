@@ -63,6 +63,13 @@ var deviceColumns = []deviceColumn{
 	}},
 	{"height_u", 9, func(d *model.Device, _ string) any { return d.HeightU }},
 	{"face", 8, func(d *model.Device, _ string) any { return d.Face }},
+	// Of those side by side, 2 of 4: a spreadsheet would make a date of 2/4.
+	{"bay", 9, func(d *model.Device, _ string) any {
+		if d.Bays <= 1 {
+			return "full"
+		}
+		return fmt.Sprintf("%d of %d", d.Bay, d.Bays)
+	}},
 	{"host_ip", 18, func(d *model.Device, _ string) any { return textOf(d.HostIP) }},
 	{"bmc_address", 18, func(d *model.Device, _ string) any { return textOf(d.BMCAddress) }},
 	{"manufacturer", 16, func(d *model.Device, _ string) any { return d.RecordedManufacturer }},

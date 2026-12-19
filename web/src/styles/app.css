@@ -416,6 +416,15 @@
     min-height: 52px;
     padding: 0 20px;
   }
+  /* On a phone its parts may take two lines: the first is then as far from the edge as the words
+     are from the sides. */
+  @media (max-width: 639px) {
+    .pane-head {
+      flex-wrap: wrap;
+      row-gap: 4px;
+      padding-block: 14px;
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -639,6 +648,29 @@
     transform: translateY(-50%);
     color: var(--ink-3);
     pointer-events: none;
+  }
+  /* A slider: a line with what is taken of it in ink, and a square to hold, which fills the
+     height a thumb needs on a phone. --at is how far along it is. */
+  .slider {
+    appearance: none;
+    height: 34px;
+    margin: 0;
+    background: linear-gradient(var(--ink), var(--ink)) left center / var(--at, 0%) 2px no-repeat, linear-gradient(var(--track), var(--track)) center / 100% 2px no-repeat;
+    cursor: pointer;
+  }
+  .slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 12px;
+    height: 18px;
+    border-radius: var(--r-sm);
+    background: var(--ink);
+  }
+  .slider::-moz-range-thumb {
+    width: 12px;
+    height: 18px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: var(--ink);
   }
   /* A number field has no spin buttons: they took a third of a narrow field (a floor tile's
      "600" was cut on a phone), and a size is typed, not stepped. */
@@ -890,6 +922,34 @@
     transform: rotate(45deg);
     background: var(--bad-dot);
     box-shadow: var(--lit) color-mix(in oklab, var(--bad-dot), transparent var(--lit-fade));
+  }
+
+  /* How a device is doing (components/Health.tsx): round when well, a triangle for a warning, a
+     diamond for what is critical, an empty ring while nothing is known. */
+  .hp-ok {
+    background: var(--ok-dot);
+    box-shadow: var(--lit) color-mix(in oklab, var(--ok-dot), transparent var(--lit-fade));
+  }
+  .hp-warning {
+    width: 10px;
+    height: 9px;
+    margin: 0 -1px;
+    border-radius: 0;
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+    background: var(--warn-dot);
+  }
+  .hp-critical {
+    width: 7px;
+    height: 7px;
+    margin: 0.5px;
+    border-radius: 1px;
+    transform: rotate(45deg);
+    background: var(--bad-dot);
+    box-shadow: var(--lit) color-mix(in oklab, var(--bad-dot), transparent var(--lit-fade));
+  }
+  .hp-unknown {
+    background: transparent;
+    border: 1.5px solid var(--off-dot);
   }
 
   /* Tables: dense rows, a hairline between them, the header stuck to the top of the pane. */
@@ -1229,6 +1289,31 @@ a:hover > .logo .logo-lid {
   }
 }
 
+/* The plan on paper: a sheet with the picture alone, whole on one page. On a screen it is not
+   there to be seen. */
+[data-print] {
+  display: none;
+}
+@media print {
+  body:has(> [data-print]) {
+    background: none;
+  }
+  body:has(> [data-print]) > :not([data-print]) {
+    display: none !important;
+  }
+  [data-print] {
+    display: block;
+  }
+  [data-print] > img {
+    display: block;
+    width: 100%;
+    /* A little less than the page: exactly as high, it left an empty second one. */
+    max-height: calc(100vh - 2mm);
+    object-fit: contain;
+    object-position: top left;
+  }
+}
+
 /* Waiting for what a page shows: soft blocks where it will be, with a light passing over them. */
 .skeleton {
   display: block;
@@ -1304,4 +1389,61 @@ a:hover > .logo .logo-lid {
 ::view-transition-new(root) {
   animation-duration: 360ms;
   animation-timing-function: var(--glide);
+}
+
+/* A rack's sheet for its door (pages/rack/Share.tsx): not seen on the screen, and the only thing
+   on the paper, black on white whatever the theme. */
+.print-sheet {
+  display: none;
+}
+@media print {
+  body:has(> .print-sheet) > *:not(.print-sheet) {
+    display: none !important;
+  }
+  html:has(.print-sheet),
+  body:has(> .print-sheet) {
+    background: #fff !important;
+  }
+  .print-sheet {
+    display: block;
+    color: #000;
+    font-size: 11px;
+    line-height: 1.45;
+  }
+  .print-sheet header {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 14px;
+  }
+  .print-sheet h1 {
+    font-size: 26px;
+    line-height: 1.2;
+    margin-bottom: 6px;
+  }
+  /* The drawing takes the rest of the first page, and the table the pages after it. */
+  .print-sheet img {
+    display: block;
+    max-width: 100%;
+    max-height: 215mm;
+    margin: 0 auto;
+    break-after: page;
+  }
+  .print-sheet table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .print-sheet th,
+  .print-sheet td {
+    padding: 3px 8px 3px 0;
+    border-bottom: 0.5pt solid #999;
+    text-align: left;
+    vertical-align: top;
+  }
+  .print-sheet th {
+    font-weight: 600;
+  }
+  .print-sheet tr {
+    break-inside: avoid;
+  }
 }

@@ -300,7 +300,7 @@ func SetString(f map[string]any, key, value string) {
 var statusKeys = []string{"bmc.power_state", "bmc.power_watts", "bmc.inlet_temp_c", "bmc.health", "bmc.sensors"}
 
 // Keys are the facts a scope covers.
-func Keys(scope collect.BMCScope) []string {
+func Keys(scope collect.Scope) []string {
 	if scope == collect.Status {
 		return statusKeys
 	}
@@ -315,7 +315,7 @@ func Keys(scope collect.BMCScope) []string {
 
 // Owns tells whether a read of a scope is responsible for a fact: a Status read must not make
 // the inventory that only a Full read sees look gone.
-func Owns(scope collect.BMCScope, key string) bool {
+func Owns(scope collect.Scope, key string) bool {
 	for _, k := range Keys(scope) {
 		if k == key {
 			return true
@@ -326,7 +326,7 @@ func Owns(scope collect.BMCScope, key string) bool {
 
 // Finish notes every fact of the scope that the read did not report as missing, with why: the
 // reason already noted for it, or unsupported (the BMC does not give it).
-func Finish(r *collect.Result, scope collect.BMCScope) {
+func Finish(r *collect.Result, scope collect.Scope) {
 	if r.Missing == nil {
 		r.Missing = map[string]string{}
 	}

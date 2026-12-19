@@ -13,13 +13,14 @@ import { Combo, Field, Segmented, Toggle } from "../components/Fields";
 import { can } from "../components/Header";
 import { Confirm, Sheet, useToast } from "../components/Layer";
 import { useT } from "../i18n";
+import { base64 } from "../lib/file";
 
 type Result = S["ImportResult"];
 type Preview = S["TablePreview"];
 type Mode = "create" | "update";
 
 // The kinds of things in the order an import goes through them, for listing counts.
-const entities = ["site", "room", "room_object", "role", "rack", "credential", "access_path", "credential_rule", "device", "cable", "prefix", "reservation"];
+const entities = ["site", "room", "room_object", "room_picture", "role", "rack", "credential", "access_path", "credential_rule", "device", "cable", "prefix", "reservation"];
 
 export default function Transfer({ me }: { me: S["Me"] }) {
   const { t } = useT();
@@ -57,13 +58,7 @@ export default function Transfer({ me }: { me: S["Me"] }) {
           {admin && <ExampleTile />}
         </Group>
         <Group title={t("transfer.group.out")}>
-          <Tile title={t("transfer.export.title")} body={t("transfer.export.body")}>
-            {/* A plain link: the browser saves the answer under the name the server gives it. */}
-            <a className="btn" href="/api/v1/export" download>
-              <Download size={15} />
-              {t("transfer.export.open")}
-            </a>
-          </Tile>
+          <ExportTile />
           <Tile title={t("transfer.devices.title")} body={t("transfer.devices.body")}>
             <button className="btn" onClick={() => setOpen("devices")}>
               <Download size={15} />
@@ -98,6 +93,47 @@ function Tile({ title, body, children }: { title: string; body: ReactNode; child
       <p className="flex-1 text-ink-2">{body}</p>
       <div className="flex flex-wrap gap-2">{children}</div>
     </section>
+  );
+}
+
+// The export is one file. With pictures under the plans it can be many megabytes, so those can be
+// left out; the switch is there only when a room has one.
+function ExportTile() {
+  const { t } = useT();
+  const [pictures, setPictures] = useState(true);
+  const [room, setRoom] = useState(0);
+  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
+  const items = rooms.data?.items ?? [];
+  const some = items.some((r) => r.picture && (!room || r.id === room));
+  const query = [room && `room_id=${room}`, some && !pictures && "pictures=false"].filter(Boolean).join("&");
+  return (
+    <Tile title={t("transfer.export.title")} body={t("transfer.export.body")}>
+      {items.length > 1 && (
+        <div className="basis-full">
+          <Field label={t("transfer.export.what")}>
+            {(id) => (
+              <Combo
+                id={id}
+                value={room}
+                options={[{ value: 0, label: t("transfer.export.all") }, ...items.map((r) => ({ value: r.id, label: `${r.site_name} / ${r.name}` }))]}
+                onChange={setRoom}
+              />
+            )}
+          </Field>
+        </div>
+      )}
+      {/* A plain link: the browser saves the answer under the name the server gives it. */}
+      <a className="btn" href={`/api/v1/export${query && `?${query}`}`} download>
+        <Download size={15} />
+        {t("transfer.export.open")}
+      </a>
+      {some && (
+        <div className="flex basis-full items-center justify-between gap-4 pt-1">
+          <label htmlFor="export-pictures">{t("transfer.export.pictures")}</label>
+          <Toggle id="export-pictures" checked={pictures} onChange={setPictures} />
+        </div>
+      )}
+    </Tile>
   );
 }
 
@@ -217,15 +253,6 @@ function Pick({ accept, onFile, busy, error }: { accept: string; onFile: (f: Fil
       )}
     </div>
   );
-}
-
-// base64 is a file's bytes as the API takes them, read in pieces so that a large sheet does
-// not overflow the call stack.
-async function base64(f: File): Promise<string> {
-  const bytes = new Uint8Array(await f.arrayBuffer());
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
 }
 
 function SheetImport({ onClose }: { onClose: () => void }) {
@@ -538,8 +565,8 @@ function Outcome({ result, canMake }: { result: Result; canMake?: boolean }) {
 // The kinds of field a refused value can be in, by the field's name (the last part of a path
 // such as interfaces[2].address): each has a sentence of its own on the page.
 const addressFields = new Set(["host_ip", "bmc_address", "address", "mgmt_address", "network"]);
-const choiceFields = new Set(["kind", "status", "face", "bay", "bmc_protocol", "bmc_tls", "purpose", "match", "side"]);
-const numberFields = new Set(["position_u", "height_u", "u_height", "ssh_port", "length_m", "priority", "collect_interval_min", "x", "y", "width", "depth"]);
+const choiceFields = new Set(["kind", "status", "face", "bay", "bmc_protocol", "pdu_phases", "bmc_tls", "purpose", "match", "side"]);
+const numberFields = new Set(["position_u", "height_u", "bays", "pdu_volts", "pdu_amps", "pdu_outlets", "u_height", "ssh_port", "length_m", "priority", "collect_interval_min", "x", "y", "width", "depth"]);
 function fieldKind(field: string): "address" | "choice" | "number" | "text" {
   const last = field.split(".").pop()!.replace(/\[\d+\]$/, "");
   return addressFields.has(last) ? "address" : choiceFields.has(last) ? "choice" : numberFields.has(last) ? "number" : "text";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitRack, plateRect, type Mount, type Plate } from "./rackfit";
+import { blockers, fitRack, freePlace, inWay, keepIn, namesFrom, overlaps, placeAll, plateRect, roomFor, rowPlaces, shifted, type Mount, type Plate } from "./rackfit";
 
 const dev = (id: number, position_u: number | null, height_u: number, more: Partial<Mount> = {}): Mount => ({
   id,
@@ -7,7 +7,6 @@ const dev = (id: number, position_u: number | null, height_u: number, more: Part
   height_u,
   face: "front",
   full_depth: true,
-  bay: "full",
   ...more,
 });
 
@@ -55,7 +54,7 @@ describe("fitRack", () => {
   });
 
   it("keeps half-width devices side by side without calling it an overlap", () => {
-    const fit = drawn(42, [dev(1, 5, 1, { bay: "left" }), dev(2, 5, 1, { bay: "right" })]);
+    const fit = drawn(42, [dev(1, 5, 1, { bays: 2, bay: 1 }), dev(2, 5, 1, { bays: 2, bay: 2 })]);
     expect(fit.front.every((p) => !p.overlap)).toBe(true);
     expect(plateRect(fit.front.find((p) => p.id === 2)!, 42, 10, 100).x).toBe(50);
   });
@@ -88,7 +87,7 @@ describe("fitRack", () => {
     let id = 1;
     for (let u = 1; u <= 40; u += 3) {
       many.push(dev(id++, u, 4));
-      many.push(dev(id++, u + 1, 1, { bay: id % 2 ? "left" : "right", full_depth: false }));
+      many.push(dev(id++, u + 1, 1, { bays: 2, bay: id % 2 ? 1 : 2, full_depth: false }));
       many.push(dev(id++, u + 2, 2, { face: "rear" }));
     }
     const fit = drawn(42, many);
@@ -99,5 +98,133 @@ describe("fitRack", () => {
     const fit = fitRack(10, [dev(1, 1, 2), dev(2, 9, 1, { full_depth: false, face: "rear" })]);
     expect([...fit.free.front].sort((a, b) => a - b)).toEqual([3, 4, 5, 6, 7, 8, 9, 10]);
     expect([...fit.free.rear].sort((a, b) => a - b)).toEqual([3, 4, 5, 6, 7, 8, 10]);
+  });
+
+  it("draws the nodes of a chassis beside each other, the first on the right from behind", () => {
+    const nodes = [1, 2, 3, 4].map((n) => dev(n, 10, 2, { bays: 4, bay: n }));
+    const fit = drawn(42, nodes);
+    expect(fit.front.every((p) => !p.overlap)).toBe(true);
+    expect(fit.front.find((p) => p.id === 1)).toMatchObject({ x: 0, w: 0.25 });
+    expect(fit.rear.find((p) => p.id === 1)).toMatchObject({ x: 0.75, w: 0.25, mounted: false });
+  });
+
+  it("shares only the width an overlap covers, and draws over nothing beside it", () => {
+    // The two that share bay 4 are halved in it; the other nodes stay as they are.
+    const chassis = [1, 2, 3, 4].map((n) => dev(n, 10, 2, { bays: 4, bay: n }));
+    let fit = drawn(42, [...chassis, dev(5, 11, 1, { bays: 4, bay: 4 })]);
+    expect(fit.front.find((p) => p.id === 3)).toMatchObject({ overlap: false, w: 0.25 });
+    expect(fit.front.find((p) => p.id === 5)).toMatchObject({ overlap: true, x: 0.875, w: 0.125 });
+    // A wide device over the left half, and a half beside them both: it takes a lane, unmarked.
+    fit = drawn(42, [dev(1, 2, 1), dev(2, 1, 2, { bays: 2, bay: 1 }), dev(3, 1, 1, { bays: 2, bay: 2 })]);
+    expect(fit.front.find((p) => p.id === 3)!.overlap).toBe(false);
+  });
+
+  it("offers the free bays beside a device, as high as it is", () => {
+    const fit = fitRack(42, [dev(1, 10, 2, { bays: 4, bay: 2 }), dev(2, 10, 1, { bays: 4, bay: 4 }), dev(3, 20, 1, { bays: 2, bay: 1 })]);
+    // Beside the 2U node: bays 1 and 3; bay 4 is half taken by the 1U one, and its other unit is
+    // beside no device of one unit.
+    expect(fit.openings.front.map((o) => [o.bottom, o.height, o.bays, o.bay])).toEqual([
+      [20, 1, 2, 2],
+      [10, 2, 4, 1],
+      [10, 2, 4, 3],
+    ]);
+    // What is seen from behind is not a chassis to fill from there.
+    expect(fit.openings.rear).toEqual([]);
+  });
+});
+
+describe("overlaps", () => {
+  it("compares parts of the width of different splits", () => {
+    const at = (bays: number, bay: number) => dev(bays * 100 + bay, 5, 1, { bays, bay });
+    expect(overlaps(at(2, 1), at(4, 2))).toBe(true);
+    expect(overlaps(at(2, 1), at(4, 3))).toBe(false);
+    expect(overlaps(at(3, 1), at(3, 2))).toBe(false);
+    expect(overlaps(at(3, 2), at(2, 2))).toBe(true);
+    expect(overlaps(at(1, 1), at(24, 24))).toBe(true);
+  });
+
+  it("names what is in the way, and never the device itself", () => {
+    const all = [dev(1, 5, 2), dev(2, 7, 1), dev(3, null, 1), dev(4, 5, 0)];
+    expect(inWay(all, dev(9, 6, 2)).map((d) => d.id)).toEqual([1, 2]);
+    expect(inWay(all, dev(1, 6, 1)).map((d) => d.id)).toEqual([]);
+  });
+});
+
+describe("freePlace", () => {
+  it("looks at both faces for a device that goes through the rack", () => {
+    const behind = [dev(1, 1, 1, { face: "rear", full_depth: false })];
+    expect(freePlace(42, behind, { height_u: 1, face: "front", full_depth: true })).toEqual({ position_u: 2, bay: 1 });
+    expect(freePlace(42, behind, { height_u: 1, face: "front", full_depth: false })).toEqual({ position_u: 1, bay: 1 });
+  });
+
+  it("finds the free bay of a unit in use, and nothing in a full rack", () => {
+    const half = [dev(1, 1, 1, { bays: 2, bay: 1 }), dev(2, 2, 2)];
+    expect(freePlace(3, half, { height_u: 1, face: "front", bays: 2 })).toEqual({ position_u: 1, bay: 2 });
+    expect(freePlace(3, half, { height_u: 1, face: "front" })).toBeNull();
+    expect(freePlace(3, [], { height_u: 4, face: "front" })).toBeNull();
+  });
+});
+
+describe("a row of devices", () => {
+  it("counts names on from the first, as wide as they were written", () => {
+    expect(namesFrom("cn008", 3)).toEqual(["cn008", "cn009", "cn010"]);
+    expect(namesFrom("rack2-node9.lab", 2)).toEqual(["rack2-node9.lab", "rack2-node10.lab"]);
+    expect(namesFrom("web", 2)).toEqual(["web-01", "web-02"]);
+    expect(namesFrom("web", 1)).toEqual(["web"]);
+  });
+
+  it("fills the bays of one place before the next", () => {
+    const row = rowPlaces({ name: "n1", count: 5, position_u: 1, step: 2, height_u: 2, face: "front", bays: 4 });
+    expect(row.map((p) => [p.name, p.position_u, p.bay])).toEqual([
+      ["n1", 1, 1],
+      ["n2", 1, 2],
+      ["n3", 1, 3],
+      ["n4", 1, 4],
+      ["n5", 3, 1],
+    ]);
+  });
+});
+
+describe("moving devices", () => {
+  const all = [dev(1, 5, 2), dev(2, 7, 1), dev(3, 10, 1, { bays: 2, bay: 1 }), dev(4, null, 0)];
+
+  it("moves several together and stops them at the rack's ends", () => {
+    expect(shifted(all, { ids: [1, 2], du: 3 }).map((d) => d.position_u)).toEqual([8, 10]);
+    expect(shifted(all, { ids: [3], du: 0, bay: 2 })[0]!.bay).toBe(2);
+    expect(keepIn(42, all, [1, 2], -9)).toBe(-4);
+    expect(keepIn(42, all, [1, 2], 99)).toBe(35);
+    // One that reaches above the rack comes down, and goes no higher.
+    expect(keepIn(6, [dev(1, 6, 2)], [1], 3)).toBe(0);
+    expect(keepIn(6, [dev(1, 6, 2)], [1], -1)).toBe(-1);
+  });
+
+  it("names what stays in the way", () => {
+    expect(blockers(all, shifted(all, { ids: [1], du: 1 })).map((d) => d.id)).toEqual([2]);
+    expect(blockers(all, shifted(all, { ids: [1, 2], du: 1 }))).toEqual([]);
+  });
+
+  it("places devices from a unit up, as they stood or one over the other", () => {
+    expect(placeAll([dev(1, 5, 2), dev(2, 9, 1)], 20, true).map((d) => d.position_u)).toEqual([20, 24]);
+    const loose = [dev(1, null, 2), dev(2, null, 1, { bays: 2 }), dev(3, null, 1, { bays: 2 }), dev(4, null, 1, { bays: 2 }), dev(5, null, 0)];
+    expect(placeAll(loose, 20, true).map((d) => [d.position_u, d.bay])).toEqual([
+      [20, 1],
+      [22, 1],
+      [22, 2],
+      [23, 1],
+      [null, undefined],
+    ]);
+    // Beside what is in the first units already, from the bay pressed.
+    const nodes = [1, 2, 3].map((id) => dev(id, null, 2, { bays: 4 }));
+    expect(placeAll(nodes, 5, false, 3).map((d) => [d.position_u, d.bay])).toEqual([
+      [5, 3],
+      [5, 4],
+      [7, 1],
+    ]);
+  });
+
+  it("finds room for all of them or none", () => {
+    expect(roomFor(12, all, [dev(8, 1, 1), dev(9, 4, 1)], true)).toBe(1);
+    expect(roomFor(12, all, [dev(8, null, 3)], true)).toBe(1);
+    expect(roomFor(12, all, [dev(8, null, 5)], true)).toBeNull();
   });
 });

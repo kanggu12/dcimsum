@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, Level, PageHead } from "../../components/Bits";
+import { HealthDot } from "../../components/Health";
 import { SkButton, SkText, SkeletonRooms, useArrive } from "../../components/Skeleton";
 import { Combo, Field } from "../../components/Fields";
 import { can } from "../../components/Header";
@@ -14,6 +15,7 @@ import { useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
 import { footprint, gridLines } from "../../lib/floor";
 import { RoomForm, SiteForm, metres } from "./forms";
+import { conditionLight, rackState, rackTrouble } from "./paint";
 import { useNavigateHere } from "../../components/Leave";
 
 export function Rooms({ me }: { me: S["Me"] }) {
@@ -145,6 +147,7 @@ export function Rooms({ me }: { me: S["Me"] }) {
                         racks={byRoom.get(room.id) ?? []}
                         objects={objectsOf.get(room.id) ?? []}
                         floor={floorHeight(list.length)}
+                        told={list.some((r) => r.description?.trim())}
                         onEdit={operator ? () => setRoomForm({ room }) : undefined}
                       />
                     </li>
@@ -193,7 +196,7 @@ const floorHeight = (n: number) => (n === 1 ? "min(280px, 50vw)" : n === 2 ? "mi
 
 // RoomCard is a room at a glance: its floor drawn small with the racks on it, its name and
 // size, and how many of its units are used.
-function RoomCard({ room, racks, objects, floor, onEdit }: { room: S["Room"]; racks: S["Rack"][]; objects: S["RoomObject"][]; floor: number | string; onEdit?: () => void }) {
+function RoomCard({ room, racks, objects, floor, told, onEdit }: { room: S["Room"]; racks: S["Rack"][]; objects: S["RoomObject"][]; floor: number | string; told: boolean; onEdit?: () => void }) {
   const { t } = useT();
   const used = racks.reduce((n, r) => n + r.used_u, 0);
   const total = racks.reduce((n, r) => n + r.height_u, 0);
@@ -209,8 +212,25 @@ function RoomCard({ room, racks, objects, floor, onEdit }: { room: S["Room"]; ra
             <span className="min-w-0 flex-1 truncate font-medium" title={room.name}>{room.name}</span>
             <span className="whitespace-nowrap text-ink-3">{t("plan.room.size", { w: metres(room.width_mm), d: metres(room.depth_mm) })}</span>
           </div>
+          {/* What the room is for, in one line; the rest of it is in its settings. Every card of a
+              site keeps the line when one of them has it, so that their numbers stand level. */}
+          {told && <div className="-mt-1.5 h-5 truncate text-ink-2" title={room.description}>{(room.description ?? "").split("\n", 1)[0]}</div>}
           <div className="flex items-center gap-3 text-ink-2">
-            <span className="flex-1">{t("plan.racks.count", { n: racks.length })}</span>
+            <span>{t("plan.racks.count", { n: racks.length })}</span>
+            {/* How many of them have something wrong in them, by how bad it is. */}
+            <span className="flex flex-1 items-center gap-3 tabular-nums">
+              {(["critical", "warning"] as const).map((level) => {
+                const n = racks.filter((r) => rackTrouble(r) === level).length;
+                return (
+                  n > 0 && (
+                    <span key={level} className="flex items-center gap-1.5" title={t(`plan.rooms.${level}`, { n })}>
+                      <HealthDot state={level} />
+                      {n}
+                    </span>
+                  )
+                );
+              })}
+            </span>
             <span>{total ? `${used} / ${total} U` : ""}</span>
           </div>
           <div className="track flex h-1.5 w-full" role="img" aria-label={t("plan.units.share", { pct })}>
@@ -231,7 +251,8 @@ function RoomCard({ room, racks, objects, floor, onEdit }: { room: S["Room"]; ra
 
 // Floor draws a room small: the paper with its tiles, what stands on it (walls and columns solid,
 // units such as cooling and UPS as light boxes, doors and zones as outlines) and the racks as the
-// graphite cabinets they are everywhere else, a planned one dashed, one in trouble in its colour.
+// graphite cabinets they are everywhere else, a planned one dashed, one in trouble (itself or a
+// device in it, as on the plan) in its colour.
 // It is a picture, not a control.
 export function Floor({
   room,
@@ -265,11 +286,11 @@ export function Floor({
         </g>
       )}
       {objects
-        .filter((o) => o.kind !== "label")
+        .filter((o) => !["label", "arrow", "sensor"].includes(o.kind))
         .map((o) => {
           const b = footprint({ x: o.x_mm, y: o.y_mm, rotation: o.rotation ?? 0 }, { w: o.w_mm, d: o.d_mm });
           const solid = o.kind === "wall" || o.kind === "column";
-          const outline = o.kind === "door" || o.kind === "zone";
+          const outline = ["door", "zone", "tile", "tray"].includes(o.kind);
           return (
             <rect
               key={`o${o.id}`}
@@ -281,15 +302,16 @@ export function Floor({
                 fill: solid ? "var(--ink-3)" : outline ? "none" : "color-mix(in oklab, var(--ink-3) 18%, var(--panel))",
                 stroke: solid ? "none" : "var(--ink-3)",
                 strokeWidth: px,
-                strokeDasharray: o.kind === "zone" ? `${px * 3} ${px * 2}` : undefined,
+                strokeDasharray: o.kind === "zone" || o.kind === "tray" ? `${px * 3} ${px * 2}` : undefined,
               }}
             />
           );
         })}
       {racks.map((r) => {
         const b = footprint({ x: r.x_mm, y: r.y_mm, rotation: r.rotation ?? 0 }, { w: r.width_mm, d: r.depth_mm });
-        const planned = r.status === "planned";
-        const light = r.status === "failed" ? "var(--bad-dot)" : r.status === "decommissioning" ? "var(--warn-dot)" : null;
+        const planned = rackState(r.status, r.worst_status) === "planned";
+        const trouble = rackTrouble(r);
+        const light = trouble && conditionLight[trouble].mark;
         return (
           <rect
             key={r.id}

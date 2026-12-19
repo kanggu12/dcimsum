@@ -109,7 +109,7 @@ func target(name, addr, protocol, user, pass string, p *pins) collect.BMCTarget 
 }
 
 // read reads a target and fails the test on an error.
-func read(t *testing.T, r collect.BMCReader, tg collect.BMCTarget, scope collect.BMCScope) (string, *collect.Result) {
+func read(t *testing.T, r collect.BMCReader, tg collect.BMCTarget, scope collect.Scope) (string, *collect.Result) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()

@@ -112,6 +112,12 @@ func (e *apiError) Error() string {
 // do sends a request with a JSON body (when in is not nil) and reads a JSON answer into out
 // (when out is not nil). The answer's headers are returned.
 func (c *apiClient) do(method, path string, in, out any) (http.Header, error) {
+	return c.ask(method, path, 0, in, out)
+}
+
+// ask is do for a change of something that was read at version: the server refuses it when
+// someone changed the thing in the meantime. Version 0 names none.
+func (c *apiClient) ask(method, path string, version int64, in, out any) (http.Header, error) {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -126,6 +132,9 @@ func (c *apiClient) do(method, path string, in, out any) (http.Header, error) {
 	}
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if version != 0 {
+		req.Header.Set("If-Match", strconv.Quote(strconv.FormatInt(version, 10)))
 	}
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
@@ -304,10 +313,12 @@ type device struct {
 	Position *int64  `json:"position_u"`
 	HostIP   *string `json:"host_ip"`
 	Drift    int64   `json:"drift_count"`
+	Health   string  `json:"health"`
 	// Collect is whether the schedule collects from the device.
 	Collect  bool `json:"collect_enabled"`
 	Observed struct {
 		PowerState string `json:"power_state"`
+		PowerStale bool   `json:"power_stale"`
 		LastSSH    string `json:"last_ssh"`
 	} `json:"observed"`
 }
@@ -343,7 +354,7 @@ func deviceFlags(fs *flag.FlagSet) func(c *apiClient) (url.Values, error) {
 	status := fs.String("status", "", "only devices with this status")
 	kind := fs.String("kind", "", "only this kind: server, switch, storage, pdu, patch_panel or other")
 	role := fs.String("role", "", "only devices of this role")
-	room := fs.String("room", "", "only devices in this server room")
+	in := fs.String("room", "", "only what is in this server room, as ROOM or SITE/ROOM")
 	tag := fs.String("tag", "", "only devices with this tag")
 	return func(c *apiClient) (url.Values, error) {
 		q := url.Values{}
@@ -352,31 +363,28 @@ func deviceFlags(fs *flag.FlagSet) func(c *apiClient) (url.Values, error) {
 				q.Set(k, v)
 			}
 		}
-		for _, n := range []struct{ key, path, name, what string }{{"role", "/roles", *role, "role"}, {"room", "/rooms", *room, "server room"}} {
-			if n.name == "" {
-				continue
-			}
-			var p struct {
-				Items []struct {
-					ID   int64  `json:"id"`
-					Name string `json:"name"`
-				} `json:"items"`
-			}
-			if _, err := c.do(http.MethodGet, n.path, nil, &p); err != nil {
+		if *in != "" {
+			r, err := findRoom(c, *in)
+			if err != nil {
 				return nil, err
 			}
-			for _, x := range p.Items {
-				if !strings.EqualFold(x.Name, n.name) {
-					continue
-				}
-				// Two sites may each have a room of the name: which is meant is not guessed.
-				if q.Has(n.key) {
-					return nil, fmt.Errorf("more than one %s is called %q", n.what, n.name)
-				}
-				q.Set(n.key, strconv.FormatInt(x.ID, 10))
+			q.Set("room", strconv.FormatInt(r.ID, 10))
+		}
+		if *role != "" {
+			roles, _, err := listOf[struct {
+				ID   int64  `json:"id"`
+				Name string `json:"name"`
+			}](c, "/roles")
+			if err != nil {
+				return nil, err
 			}
-			if !q.Has(n.key) {
-				return nil, fmt.Errorf("there is no %s %q", n.what, n.name)
+			for _, r := range roles {
+				if strings.EqualFold(r.Name, *role) {
+					q.Set("role", strconv.FormatInt(r.ID, 10))
+				}
+			}
+			if !q.Has("role") {
+				return nil, fmt.Errorf("there is no role %q", *role)
 			}
 		}
 		return q, nil
@@ -388,6 +396,7 @@ func devicesCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum devices", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	narrow := deviceFlags(fs)
+	health := fs.String("health", "", "only devices in this state: ok, warning, critical or unknown")
 	asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
 	text, err := parseFlags(fs, args)
 	if err != nil {
@@ -400,6 +409,9 @@ func devicesCmd(args []string, stdout, stderr io.Writer) error {
 	q, err := narrow(c)
 	if err != nil {
 		return err
+	}
+	if *health != "" {
+		q.Set("health", *health)
 	}
 	if len(text) > 0 {
 		q.Set("q", strings.Join(text, " "))
@@ -420,7 +432,7 @@ func devicesCmd(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "NAME\tKIND\tSTATUS\tRACK\tU\tHOST IP\tPOWER\tCOLLECTION\tDRIFT")
+	fmt.Fprintln(w, "NAME\tKIND\tSTATUS\tHEALTH\tRACK\tU\tHOST IP\tPOWER\tCOLLECTION\tDRIFT")
 	for _, d := range list {
 		u, ip, drift := "", "", ""
 		if d.Position != nil {
@@ -432,9 +444,13 @@ func devicesCmd(args []string, stdout, stderr io.Writer) error {
 		if d.Drift > 0 {
 			drift = strconv.FormatInt(d.Drift, 10)
 		}
+		// What a BMC that no longer answers said of the power is not how it is now.
+		if d.Observed.PowerStale {
+			d.Observed.PowerState = ""
+		}
 		// Every word from the server goes through visible: a tab or a newline in a name would
 		// also break the table.
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", visible(d.Name), visible(d.Kind), visible(d.Status),
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", visible(d.Name), visible(d.Kind), visible(d.Status), visible(d.Health),
 			visible(d.RackName), u, visible(ip), visible(d.Observed.PowerState), visible(d.Observed.LastSSH), drift)
 	}
 	if err := w.Flush(); err != nil {
@@ -450,12 +466,14 @@ func collectCmd(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	all := fs.Bool("all", false, "collect from every device that collection is on for, but planned ones, as the schedule does")
 	source := fs.String("only", "", "ssh or bmc; both when not given")
+	rack := fs.String("rack", "", "collect from the devices of this rack that collection is on for, but planned ones")
+	room := fs.String("room", "", "the rack's room, when racks of two rooms have the name")
 	names, err := parseFlags(fs, args)
 	if err != nil {
 		return err
 	}
-	if !*all && len(names) == 0 {
-		return errors.New("name the devices, or give --all")
+	if !*all && *rack == "" && len(names) == 0 {
+		return errors.New("name the devices, or give --rack or --all")
 	}
 	c, err := loadClient()
 	if err != nil {
@@ -482,6 +500,20 @@ func collectCmd(args []string, stdout, stderr io.Writer) error {
 		}
 		if len(ids) == 0 && len(names) == 0 {
 			return errors.New("collection is on for no device that is not planned")
+		}
+	}
+	if *rack != "" {
+		in, err := c.inRack(*rack, *room)
+		if err != nil {
+			return err
+		}
+		for _, d := range in {
+			if d.Collect && d.Status != "planned" && !slices.Contains(ids, d.ID) {
+				ids = append(ids, d.ID)
+			}
+		}
+		if len(ids) == 0 && len(names) == 0 {
+			return errors.New("collection is on for no device in the rack that is not planned")
 		}
 	}
 	for _, name := range names {
@@ -517,12 +549,13 @@ func exportCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum export", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	out := fs.String("out", "", "the file to write; standard output when not given")
-	format := fs.String("format", "json", "json for the whole inventory, or the devices as csv, xlsx, ssh-config or ansible")
+	format := fs.String("format", "json", "json for the inventory, or the devices as csv, xlsx, ssh-config or ansible")
+	bare := fs.Bool("no-pictures", false, "leave the pictures under the plans out of the json")
 	narrow := deviceFlags(fs)
 	if err := parseOnlyFlags(fs, args); err != nil {
 		return err
 	}
-	path, ok := map[string]string{"json": "/export", "csv": "/devices/export?format=csv&", "xlsx": "/devices/export?format=xlsx&",
+	path, ok := map[string]string{"json": "/export?", "csv": "/devices/export?format=csv&", "xlsx": "/devices/export?format=xlsx&",
 		"ssh-config": "/export/ssh-config?", "ansible": "/export/ansible?"}[*format]
 	if !ok {
 		return fmt.Errorf("%s is not a format: json, csv, xlsx, ssh-config or ansible", visible(*format))
@@ -539,28 +572,33 @@ func exportCmd(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if *format == "json" {
-		// The dcimsum file is the inventory whole; part of one would not import.
-		if len(q) > 0 {
-			return errors.New("the json file is the whole inventory; the filters go with the other formats")
+		// The dcimsum file is the inventory, or one room of it: less of it would not import.
+		for k := range q {
+			if k != "room" {
+				return errors.New("the json file is the whole inventory or one --room; the other filters go with the other formats")
+			}
 		}
-	} else {
-		path += q.Encode()
+		if q.Has("room") {
+			q = url.Values{"room_id": q["room"]}
+		}
+		if *bare {
+			q.Set("pictures", "false")
+		}
+	} else if *bare {
+		return errors.New("--no-pictures goes with the json file")
 	}
-	if *out == "" {
-		// To a terminal, maybe: the names in it go out as visibleJSON writes them. A file
-		// given with --out gets the server's bytes as they are.
-		var b bytes.Buffer
-		if _, err := c.do(http.MethodGet, path, nil, &b); err != nil {
-			return err
-		}
-		if *format != "json" {
-			_, err := io.WriteString(stdout, visibleText(b.String()))
-			return err
-		}
-		_, err := stdout.Write(visibleJSON(b.Bytes()))
-		return err
+	// To a terminal, maybe: the names in it go out as visibleJSON writes them. A file given with
+	// --out gets the server's bytes as they are.
+	show := visibleJSON
+	if *format != "json" {
+		show = func(b []byte) []byte { return []byte(visibleText(string(b))) }
 	}
-	dst := *out
+	return download(c, path+q.Encode(), *out, stdout, stderr, show)
+}
+
+// saveTo has write fill the file dst, and leaves what was there when it fails.
+func saveTo(dst string, stderr io.Writer, write func(io.Writer) error) error {
+	asked := dst
 	if fi, err := os.Stat(dst); err == nil && !fi.Mode().IsRegular() {
 		// A device or a pipe is written to. Moved over it, the file took its place: as root,
 		// --out /dev/null left a plain file where /dev/null had been.
@@ -571,8 +609,7 @@ func exportCmd(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		_, err = c.do(http.MethodGet, path, nil, f)
-		return errors.Join(err, f.Close())
+		return errors.Join(write(f), f.Close())
 	}
 	// A link stays a link: what it leads to is what is written.
 	if real, err := filepath.EvalSymlinks(dst); err == nil {
@@ -584,7 +621,7 @@ func exportCmd(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, err = c.do(http.MethodGet, path, nil, f)
+	err = write(f)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -595,7 +632,7 @@ func exportCmd(args []string, stdout, stderr io.Writer) error {
 	if err := os.Rename(tmp, dst); err != nil {
 		return err
 	}
-	fmt.Fprintln(stderr, "Wrote", *out)
+	fmt.Fprintln(stderr, "Wrote", asked)
 	return nil
 }
 

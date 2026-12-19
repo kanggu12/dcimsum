@@ -402,7 +402,7 @@ export async function run({ page, base, width, ko, shot }) {
   if (wide) {
     await page.goto(base + "/settings/collect");
     await sheet.waitFor();
-    await sheet.getByLabel(L("OS over SSH, every", "SSH OS 수집 주기")).fill("1");
+    await sheet.getByLabel(L("Everything over SSH, every", "SSH 전체 수집 주기")).fill("1");
     await sheet.getByRole("button", { name: L("Save", "저장") }).click();
     await sheet.locator('input[aria-invalid="true"]').waitFor();
     await shot("settings-range");

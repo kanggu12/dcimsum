@@ -1,5 +1,6 @@
-// The first tab of a device: what was recorded beside what collection saw, where the two
-// disagree, how collection of it goes, and the notes people keep on it.
+// The first tab of a device: what is wrong with it and how it is doing now, what was recorded
+// beside what collection saw, where the two disagree, how collection of it goes, and the notes
+// people keep on it.
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
@@ -9,6 +10,9 @@ import { formatTime, useT } from "../../i18n";
 import { bytes } from "../../lib/format";
 import { driftWhat } from "../../lib/drift";
 import { duration, isData, rowsOf } from "../../lib/facts";
+import { Knock } from "./Knock";
+import { Now } from "./Now";
+import { Outlets } from "./Outlets";
 import { CollectState, collectState, Dash, Outcome, Since, useDevice, useErrorText, useFacts, useRuns, lastRun, Why } from "./parts";
 
 // Addresses a machine always has, which say nothing about where it is reached.
@@ -32,7 +36,8 @@ export function seenAddresses(facts: S["DeviceFacts"] | undefined): string[] {
 const emptyWhy = (d: S["Device"]) => ["never", "failed", "no_address"].includes(collectState(d, "any"));
 
 export function OverviewTab() {
-  const { t } = useT();
+  const ctx = useT();
+  const { t } = ctx;
   const { device: d } = useDevice();
   const facts = useFacts(d.id);
   const runs = useRuns(d.id);
@@ -79,15 +84,28 @@ export function OverviewTab() {
     },
   ];
 
+  const fact = (k: string) => facts.data?.facts.find((f) => f.key === k)?.value;
+  const up = fact("uptime.seconds");
+  // "8 x EX-G80": the GPUs by their names.
+  const cards = new Map<string, number>();
+  for (const r of rowsOf(fact("gpu.devices"))) cards.set(String(r.name ?? ""), (cards.get(String(r.name ?? "")) ?? 0) + 1);
+  const gpus = [...cards].filter(([name]) => name).map(([name, n]) => `${n} x ${name}`);
+
   const seenOnly: [string, ReactNode][] = [
     [t("device.os"), o.os],
     [t("device.cpu"), o.cpu],
     [t("device.memory"), o.memory_bytes ? bytes(o.memory_bytes) : ""],
+    ...(gpus.length ? [[t("factgroup.gpu"), gpus.join(", ")] as [string, ReactNode]] : []),
+    [t("fact.uptime.seconds"), typeof up === "number" ? <span title={formatTime(ctx, new Date(Date.now() - up * 1000).toISOString(), "long")}>{duration(ctx.locale, up)}</span> : ""],
   ];
 
   return (
+    <>
+    <Now />
     <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(300px,2fr)] xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)]">
       <div className="flex min-w-0 flex-col gap-4">
+        {/* What a PDU is asked about first. */}
+        {d.kind === "pdu" && <Outlets />}
         <section className={`panel ${drift.length ? "" : "flex-1"}`}>
           {/* Headings here sit 12 px down: their capitals then stand as far from the top as the
               last row's words from the foot. */}
@@ -155,6 +173,7 @@ export function OverviewTab() {
         <About />
       </div>
     </div>
+    </>
   );
 }
 
@@ -295,6 +314,14 @@ function Collection() {
                   </>
                 )}
               </dd>
+              {(d.host_ip || (d.bmc_address && d.bmc_protocol !== "none")) && (
+                <>
+                  <dt className="text-ink-3">{t("knock.title")}</dt>
+                  <dd>
+                    <Knock id={d.id} />
+                  </dd>
+                </>
+              )}
             </>
           )}
         </dl>
@@ -319,7 +346,7 @@ function About() {
   const ctx = useT();
   const { t } = ctx;
   const { device: d } = useDevice();
-  const place = [t(`device.face.${d.face}`), d.full_depth ? t("device.full_depth") : "", d.bay !== "full" ? t(`device.bay.${d.bay}`) : "", d.height_u ? `${d.height_u} U` : ""].filter(Boolean).join(", ");
+  const place = [t(`device.face.${d.face}`), d.full_depth ? t("device.full_depth") : "", d.bays > 1 ? t("device.bay.n", { n: d.bay, of: d.bays }) : "", d.height_u ? `${d.height_u} U` : ""].filter(Boolean).join(", ");
   return (
     <section className="panel flex-1">
       <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("detail.about")}</h2>

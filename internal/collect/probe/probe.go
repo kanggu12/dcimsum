@@ -17,6 +17,10 @@ var (
 	libScript string
 	//go:embed root.sh
 	rootScript string
+	//go:embed state.sh
+	stateScript string
+	//go:embed status.sh
+	statusScript string
 )
 
 // Version is the probe's version, as the probe section says it. A parser that needs to know
@@ -31,12 +35,24 @@ type Options struct {
 	Sudo string
 	// Password is the account's password, for Sudo password.
 	Password string
+	// Status asks for the short script that reads only how the machine is doing. It never uses
+	// sudo, whatever the settings above say.
+	Status bool
 }
 
 // Script is the text to send on stdin to "sh -s": the settings, then the script. Nothing secret
 // goes on the command line, where every user of the device could read it in ps.
 func Script(o Options) []byte {
 	var b bytes.Buffer
+	if o.Status {
+		// Neither sudo nor the password: the short script has no use for them, and what is not
+		// sent cannot leak.
+		b.WriteString("DCIMSUM_NONCE=" + plainWord(o.Nonce) + "\n")
+		b.WriteString("DCIMSUM_LIB=" + quote(libScript) + "\n")
+		b.WriteString("DCIMSUM_STATE=" + quote(stateScript) + "\n")
+		b.WriteString(statusScript)
+		return b.Bytes()
+	}
 	sudo := o.Sudo
 	switch sudo {
 	case "nopasswd", "password":
@@ -54,6 +70,7 @@ func Script(o Options) []byte {
 	}
 	b.WriteString("DCIMSUM_LIB=" + quote(libScript) + "\n")
 	b.WriteString("DCIMSUM_ROOT=" + quote(rootScript) + "\n")
+	b.WriteString("DCIMSUM_STATE=" + quote(stateScript) + "\n")
 	b.WriteString(mainScript)
 	return b.Bytes()
 }
@@ -78,7 +95,7 @@ func plainWord(s string) string {
 	return b.String()
 }
 
-// MaxSections is the most sections Split keeps. The probe prints about 35; a device that prints
+// MaxSections is the most sections Split keeps. The probe prints about 50; a device that prints
 // more is not running it as written, and each section is work for the parsers.
 const MaxSections = 256
 

@@ -9,7 +9,8 @@ import { useT } from "../../i18n";
 import type { Rotation } from "../../lib/draw";
 
 // NumField is a number with its unit. Up and down step it; empty, or not a number, it goes back
-// to what it was.
+// to what it was. Its value is null when the things it is of do not have the same; with none, the
+// word for having no number at all, 0 shows as that word and an empty field says 0.
 export function NumField({
   label,
   value,
@@ -18,17 +19,23 @@ export function NumField({
   min,
   max,
   step = 10,
+  none,
+  placeholder,
   className,
 }: {
   label: string;
-  value: number;
+  value: number | null;
   onSet: (v: number) => void;
   unit?: string;
   min?: number;
   max?: number;
   step?: number;
+  none?: string;
+  // placeholder stands in an empty field in place of the word for mixed ones.
+  placeholder?: string;
   className?: string;
 }) {
+  const { t } = useT();
   const [text, setText] = useState<string | null>(null);
   const dropped = useRef(false);
   // Let go of when something else changes the value (a drag, an undo): the field shows that.
@@ -39,7 +46,8 @@ export function NumField({
     const to = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, Math.round(v)));
     if (to !== value) onSet(to);
   };
-  const typed = text === null || text.trim() === "" ? NaN : Number(text);
+  const typed = text === null ? NaN : text.trim() === "" ? (none === undefined ? NaN : 0) : Number(text);
+  const shown = value === null || (none !== undefined && value === 0) ? "" : String(Math.round(value));
   return (
     <Field label={label} className={className}>
       {(id) => (
@@ -48,7 +56,8 @@ export function NumField({
             id={id}
             className="field mono"
             inputMode="numeric"
-            value={text ?? String(Math.round(value))}
+            value={text ?? shown}
+            placeholder={placeholder ?? (value === null ? t("plan.mixed") : none)}
             onChange={(e) => setText(e.target.value)}
             onFocus={(e) => e.target.select()}
             onBlur={() => {
@@ -62,7 +71,7 @@ export function NumField({
                 e.currentTarget.blur();
               } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
                 e.preventDefault();
-                take((Number.isFinite(typed) ? typed : value) + (e.key === "ArrowUp" ? step : -step));
+                take((Number.isFinite(typed) ? typed : (value ?? min ?? 0)) + (e.key === "ArrowUp" ? step : -step));
               }
             }}
           />

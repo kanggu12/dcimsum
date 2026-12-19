@@ -39,7 +39,7 @@ func New(log *slog.Logger) *Reader {
 
 // Read reads a BMC. A failure is an *collect.Error; one that wraps ErrNoService means no
 // Redfish service is at the address.
-func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.BMCScope) (*collect.Result, error) {
+func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Scope) (*collect.Result, error) {
 	c, err := newConn(t, r.log, r.Wrap)
 	if err != nil {
 		return nil, err

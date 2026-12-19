@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 )
@@ -68,7 +70,7 @@ func (s *Store) DeleteSite(ctx context.Context, tx *sql.Tx, id, version int64) e
 // roomQuery selects rooms; the names and counts are filled in by fillRooms.
 var roomQuery = selectFrom[model.Room]("rooms")
 
-// fillRooms adds each room's site name and rack count.
+// fillRooms adds each room's site name, rack count and picture.
 func fillRooms(ctx context.Context, q querier, rooms []model.Room) error {
 	sites, err := namesBy(ctx, q, "SELECT id, name FROM sites")
 	if err != nil {
@@ -78,9 +80,20 @@ func fillRooms(ctx context.Context, q querier, rooms []model.Room) error {
 	if err != nil {
 		return err
 	}
+	// Pictures are few and their rows without the files small: all of them are read, as the racks
+	// are counted.
+	pictures, err := queryAll[model.RoomPicture](ctx, q, pictureQuery)
+	if err != nil {
+		return err
+	}
+	of := make(map[int64]*model.RoomPicture, len(pictures))
+	for i := range pictures {
+		of[pictures[i].ID] = &pictures[i]
+	}
 	for i := range rooms {
 		rooms[i].SiteName = sites[rooms[i].SiteID]
 		rooms[i].Racks = counts[rooms[i].ID]
+		rooms[i].Picture = of[rooms[i].ID]
 	}
 	return nil
 }
@@ -166,7 +179,16 @@ func (s *Store) CreateRoomObject(ctx context.Context, tx *sql.Tx, in *model.Room
 	if err := mustExist(ctx, tx, "rooms", &in.RoomID, "room_id"); err != nil {
 		return 0, err
 	}
+	sizeWords(in)
 	return insertRow(ctx, tx, "room_objects", in)
+}
+
+// sizeWords gives a floor object that says nothing about its words the usual size of them, as a
+// request to the API has from its description.
+func sizeWords(in *model.RoomObjectInput) {
+	if in.TextSize == "" {
+		in.TextSize = "normal"
+	}
 }
 
 // UpdateRoomObject replaces a floor object if it is still at version.
@@ -174,6 +196,7 @@ func (s *Store) UpdateRoomObject(ctx context.Context, tx *sql.Tx, id, version in
 	if err := mustExist(ctx, tx, "rooms", &in.RoomID, "room_id"); err != nil {
 		return err
 	}
+	sizeWords(in)
 	return updateRow(ctx, tx, "room_objects", id, version, in, func() (any, error) { return s.GetRoomObject(ctx, tx, id) })
 }
 
@@ -201,6 +224,14 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 		only, args = " AND rack_id = ?", []any{racks[0].ID}
 	}
 	counts, err := countBy(ctx, q, "SELECT rack_id, count(*) FROM devices WHERE rack_id IS NOT NULL"+only+" GROUP BY rack_id", args...)
+	if err != nil {
+		return err
+	}
+	worst, err := worstStatuses(ctx, q, only, args...)
+	if err != nil {
+		return err
+	}
+	ill, err := worstHealth(ctx, q, only, args...)
 	if err != nil {
 		return err
 	}
@@ -232,15 +263,89 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 		racks[i].RoomName = rooms[racks[i].RoomID]
 		racks[i].Devices = counts[racks[i].ID]
 		racks[i].UsedU = used[racks[i].ID]
+		racks[i].WorstStatus = worst[racks[i].ID]
+		racks[i].WorstHealth = ill[racks[i].ID]
 	}
 	return nil
 }
 
-// ListRacks lists racks, of one room when roomID is not 0, by name.
-func (s *Store) ListRacks(ctx context.Context, q querier, roomID int64) ([]model.Rack, error) {
-	query, args := rackQuery+" ORDER BY room_id, name", []any{}
-	if roomID != 0 {
-		query, args = rackQuery+" WHERE room_id = ? ORDER BY name", []any{roomID}
+// worstStatuses is the worst status of the devices of each rack that has any.
+func worstStatuses(ctx context.Context, q querier, only string, args ...any) (map[int64]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT rack_id, status FROM devices WHERE rack_id IS NOT NULL`+only, args...)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]string{}
+	for rows.Next() {
+		var rack int64
+		var status string
+		if err := rows.Scan(&rack, &status); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if was, ok := out[rack]; !ok || slices.Index(model.WorstFirst, status) < slices.Index(model.WorstFirst, was) {
+			out[rack] = status
+		}
+	}
+	return out, closeRows(rows)
+}
+
+// worstHealth is the worst level of the open issues of the devices of each rack that has any.
+func worstHealth(ctx context.Context, q querier, only string, args ...any) (map[int64]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT d.rack_id, i.level FROM issues i JOIN (SELECT id, rack_id FROM devices WHERE rack_id IS NOT NULL`+only+`) d ON d.id = i.device_id
+		WHERE i.closed_at IS NULL AND i.acked_at IS NULL AND i.level IN ('critical', 'warning')`, args...)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]string{}
+	for rows.Next() {
+		var rack int64
+		var level string
+		if err := rows.Scan(&rack, &level); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if out[rack] != "critical" {
+			out[rack] = level
+		}
+	}
+	return out, closeRows(rows)
+}
+
+// RackFilter is which racks ListRacks gives; what is empty leaves nothing out.
+type RackFilter struct {
+	RoomID int64
+	// Q is words that must each be in the rack's name, row, notes or tags, or in its room's name.
+	Q     string
+	Limit int
+}
+
+// ListRacks lists racks by room and name. With words to find, those whose name starts with the
+// first of them come before the rest, so that a list cut short has what was typed.
+func (s *Store) ListRacks(ctx context.Context, q querier, f RackFilter) ([]model.Rack, error) {
+	var conds []string
+	var args []any
+	if f.RoomID != 0 {
+		conds, args = append(conds, "room_id = ?"), append(args, f.RoomID)
+	}
+	words := strings.Fields(f.Q)
+	for _, w := range words {
+		like := "%" + likeEscape(w) + "%"
+		conds = append(conds, `(name LIKE ? ESCAPE '\' OR row_label LIKE ? ESCAPE '\' OR description LIKE ? ESCAPE '\' OR tags LIKE ? ESCAPE '\'
+			OR room_id IN (SELECT id FROM rooms WHERE name LIKE ? ESCAPE '\'))`)
+		args = append(args, like, like, like, like, like)
+	}
+	query := rackQuery
+	if len(conds) > 0 {
+		query += " WHERE " + strings.Join(conds, " AND ")
+	}
+	query += " ORDER BY "
+	if len(words) > 0 {
+		query, args = query+`name LIKE ? ESCAPE '\' DESC, `, append(args, likeEscape(words[0])+"%")
+	}
+	query += "room_id, name"
+	if f.Limit > 0 {
+		query, args = query+" LIMIT ?", append(args, f.Limit)
 	}
 	out, err := queryAll[model.Rack](ctx, q, query, args...)
 	if err != nil {

@@ -30,7 +30,9 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/auth"
 	"github.com/kanggu12/dcimsum/internal/backup"
+	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/events"
+	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -40,6 +42,8 @@ import (
 // Collector starts collection; the collect package's manager is one.
 type Collector interface {
 	CollectNow(ctx context.Context, deviceIDs []int64, sources []string, userID *int64, actor string) (int64, error)
+	// Knock opens a connection on every way a device is collected from, without signing in.
+	Knock(ctx context.Context, device int64) ([]collect.ConnCheck, error)
 }
 
 // Config is what the API needs to know about the installation.
@@ -60,6 +64,9 @@ type Config struct {
 	// Example is the example installation as a dcimsum file, offered at the end of the first
 	// run; empty when there is none.
 	Example []byte
+	// Machines answer in the place of the example's devices, which do not exist; nil leaves them
+	// as records that nothing was ever read from.
+	Machines *example.World
 }
 
 // Deps are the parts the API works with.
@@ -105,6 +112,11 @@ type Server struct {
 	healthMu  sync.Mutex
 	healthAt  time.Time
 	healthErr error
+	// places are the power and the air of a room, a rack or everything, added up from the hours
+	// of all the devices in it.
+	places kept[*store.PlaceGraph]
+	// present is who has the plan of a room open.
+	present presence
 }
 
 // New makes the API and returns its handler, to be served under /api/v1.
@@ -113,6 +125,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector,
 		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: auth.NewLimiter(), guesses: auth.NewLimiter(), setupCode: cfg.SetupCode,
 		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second,
+		present: presence{tabs: map[tab]seen{}, now: time.Now},
 	}
 	mux := http.NewServeMux()
 	// The description's version is the API's, which changes only when the API breaks; the
@@ -144,6 +157,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerSetup(api)
 	s.registerPlaces(api)
 	s.registerDevices(api)
+	s.registerRacks(api)
 	s.registerNetwork(api)
 	s.registerLinks(api)
 	s.registerAccess(api)
@@ -152,6 +166,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerNetBox(api)
 	s.registerJobRuns(api)
 	s.registerDrift(api)
+	s.registerHealth(api)
 	return s, mux
 }
 

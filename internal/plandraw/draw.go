@@ -1,0 +1,686 @@
+package plandraw
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/xml"
+	"fmt"
+	"math"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// Layers are the sheets of a plan that can be left out, as the page can put them out of sight.
+var Layers = []string{"racks", "walls", "units", "trays", "words", "picture"}
+
+// layerOf is the sheet a thing on the floor is on.
+func layerOf(kind string) string {
+	switch kind {
+	case "wall", "column", "door", "ramp":
+		return "walls"
+	case "tray":
+		return "trays"
+	case "zone", "label", "arrow":
+		return "words"
+	}
+	return "units"
+}
+
+// Plan is what a picture is made of.
+type Plan struct {
+	Room    *model.Room
+	Racks   []model.Rack
+	Objects []model.RoomObject
+	Devices []model.Device
+	Roles   []model.DeviceRole
+	// Picture is the file of the picture under the plan; none when the room has none.
+	Picture []byte
+	// Paint is one of Paints, Lang one of Langs, and Hide the sheets left out.
+	Paint string
+	Lang  string
+	Hide  []string
+	// At is when it was drawn, as it is written under the room's name.
+	At time.Time
+}
+
+// The greys of a light sheet of paper and of a cabinet on it.
+const (
+	paper   = "#ffffff"
+	ink     = "#141414"
+	ink2    = "#3f3f3f"
+	ink3    = "#525252"
+	line    = "#e3e3e3"
+	edge    = "#b9b9b9"
+	block   = "#f1f1f2"
+	cabinet = "#222222"
+	frame   = "#3e3e3e"
+	onDark  = "#eeeeee"
+	onDark2 = "#c4c4c4"
+)
+
+const (
+	sans = `Pretendard, "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif`
+	mono = `"JetBrains Mono", Consolas, Menlo, ui-monospace, monospace`
+)
+
+// The room round the floor: the tiles' names stand in it at the top and the left.
+const margin = 40
+
+// page is the picture as it is written.
+type page struct {
+	bytes.Buffer
+	// s is how many pixels a millimetre is, and x0, y0 where the floor's corner is.
+	s, x0, y0 float64
+	w         words
+	// racks is where the racks stand, for what is written over them to keep off their names.
+	racks []box
+	// trays is where the cable trays hang, whose rungs a rack's name keeps clear of; floor is the
+	// room.
+	trays []box
+	floor box
+}
+
+// f writes a piece of it.
+func (p *page) f(format string, args ...any) { fmt.Fprintf(p, format, args...) }
+
+func (p *page) x(mm float64) float64 { return p.x0 + mm*p.s }
+func (p *page) y(mm float64) float64 { return p.y0 + mm*p.s }
+
+// n is a length in the picture, to a hundredth of a pixel.
+func n(v float64) string { return strconv.FormatFloat(math.Round(v*100)/100, 'f', -1, 64) }
+
+// esc is text as it may stand in XML. Signs XML cannot hold are replaced.
+func esc(s string) string {
+	var b strings.Builder
+	xml.EscapeText(&b, []byte(s))
+	return b.String()
+}
+
+// width is about how wide text is in letters of a size: a Korean or Chinese letter is nearly as
+// wide as it is high, and a Latin one a little more than half.
+func width(s string, size float64) float64 {
+	w := 0.0
+	for _, r := range s {
+		if unicode.In(r, unicode.Hangul, unicode.Han, unicode.Hiragana, unicode.Katakana) || r >= 0xff00 && r < 0xff61 {
+			w += 1.0
+		} else {
+			w += 0.58
+		}
+	}
+	return w * size
+}
+
+// text writes words at a point; attrs is what else the element has.
+func (p *page) text(x, y, size float64, colour, anchor, attrs, s string) {
+	p.f(`<text x="%s" y="%s" font-size="%s" fill="%s" text-anchor="%s"%s>%s</text>`+"\n", n(x), n(y), n(size), colour, anchor, attrs, esc(s))
+}
+
+// bold and halo are attributes of words: heavy ones, and ones with an edge of the ground's colour
+// round them, where they stand over lines.
+const bold = ` font-weight="700"`
+
+func halo(ground string) string {
+	return ` paint-order="stroke" stroke="` + ground + `" stroke-width="3" stroke-linejoin="round"`
+}
+
+// Draw is the plan as an SVG picture.
+func Draw(in Plan) []byte {
+	r := in.Room
+	w, ok := langs[in.Lang]
+	if !ok {
+		w = langs["en"]
+	}
+	// A rack 600 mm wide is 60 pixels, in which its name can be read. A small room is drawn
+	// larger, and a floor of hundreds of metres smaller.
+	long := float64(max(r.WidthMM, r.DepthMM))
+	s := math.Min(math.Max(0.1, math.Min(0.16, 1000/long)), 6000/long)
+	p := &page{s: s, x0: margin, y0: 112, w: w}
+	floorW, floorD := float64(r.WidthMM)*s, float64(r.DepthMM)*s
+	total := math.Max(640, floorW+2*margin)
+	// A narrow room stands in the middle of what its name and legend take.
+	p.x0 = (total - floorW) / 2
+
+	hidden := func(layer string) bool { return slices.Contains(in.Hide, layer) }
+	racks := in.Racks
+	if hidden("racks") {
+		racks = nil
+	}
+	of := statsOf(in.Devices)
+	sc := scaleOf(racks, of)
+	looks := make(map[int64]look, len(racks))
+	for i := range racks {
+		looks[racks[i].ID] = lookOf(in.Paint, &racks[i], of[racks[i].ID], in.Roles, sc)
+	}
+
+	// What stands on the floor, the lowest first: areas, tiles, the rest, racks, and what hangs
+	// over them.
+	type thing struct {
+		level int
+		shape func()
+		name  func()
+	}
+	var things []thing
+	p.floor = box{p.x0, p.y0, floorW, floorD}
+	for i := range in.Objects {
+		o := &in.Objects[i]
+		if hidden(layerOf(o.Kind)) {
+			continue
+		}
+		level := 2
+		switch o.Kind {
+		case "zone":
+			level = 0
+		case "tile":
+			level = 1
+		case "tray", "sensor":
+			level = 4
+		}
+		if o.Kind == "tray" {
+			b := foot(o.XMM, o.YMM, o.WMM, o.DMM, o.Rotation)
+			p.trays = append(p.trays, box{p.x(b.x), p.y(b.y), b.w * s, b.d * s})
+		}
+		things = append(things, thing{level, func() { p.object(o) }, func() { p.objectName(o) }})
+	}
+	for i := range racks {
+		k := &racks[i]
+		b := foot(k.XMM, k.YMM, k.WidthMM, k.DepthMM, k.Rotation)
+		p.racks = append(p.racks, box{p.x(b.x), p.y(b.y), b.w * s, b.d * s})
+		things = append(things, thing{3, func() { p.rack(k, looks[k.ID]) }, func() { p.rackName(k, looks[k.ID]) }})
+	}
+	slices.SortStableFunc(things, func(a, b thing) int { return a.level - b.level })
+
+	// The floor, and on it everything.
+	var body bytes.Buffer
+	p.f(`<rect x="%s" y="%s" width="%s" height="%s" fill="%s"/>`+"\n", n(p.x0), n(p.y0), n(floorW), n(floorD), paper)
+	if pic := r.Picture; pic != nil && len(in.Picture) > 0 && !hidden("picture") {
+		// Cut at the walls by a drawing of its own.
+		p.f(`<svg x="%s" y="%s" width="%s" height="%s"><image x="%s" y="%s" width="%s" height="%s" opacity="%s" preserveAspectRatio="none" href="data:%s;base64,`,
+			n(p.x0), n(p.y0), n(floorW), n(floorD), n(float64(pic.XMM)*s), n(float64(pic.YMM)*s), n(float64(pic.WidthMM)*s),
+			n(float64(pic.WidthMM)*s*float64(pic.HPx)/float64(pic.WPx)), n(float64(pic.Opacity)/100), pic.Type)
+		enc := base64.NewEncoder(base64.StdEncoding, p)
+		enc.Write(in.Picture)
+		enc.Close()
+		p.f(`"/></svg>` + "\n")
+	}
+	p.tiles(r, floorW, floorD)
+	for _, t := range things {
+		t.shape()
+	}
+	for _, t := range things {
+		t.name()
+	}
+	y := p.y0 + floorD + 34
+	if !hidden("racks") {
+		y = p.legend(in, legend(in.Paint, looks, in.Roles, w), notes(in.Paint, looks, sc, w), total, y)
+	}
+	y = p.ruler(total, y)
+	body.Write(p.Bytes())
+	p.Reset()
+
+	p.f(`<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="0 0 %s %s" font-family='%s'>`+"\n", n(total), n(y), n(total), n(y), sans)
+	p.f("<title>%s</title>\n", esc(r.Name))
+	p.f(`<rect width="%s" height="%s" fill="%s"/>`+"\n", n(total), n(y), paper)
+	p.text(margin, 42, 22, ink, "start", bold, fit(r.Name, 22, total-2*margin))
+	size := w.of("plan.room.size_tiles", "w", metres(r.WidthMM), "d", metres(r.DepthMM), "tile", r.TileMM)
+	p.text(margin, 64, 12, ink2, "start", "", fit(r.SiteName+", "+size, 12, total-2*margin-130))
+	p.text(total-margin, 64, 12, ink2, "end", "", in.At.Format("2006-01-02 15:04"))
+	p.Write(body.Bytes())
+	p.f("</svg>\n")
+	return p.Bytes()
+}
+
+// fit is text cut to a width, with dots for what is left out.
+func fit(s string, size, room float64) string {
+	if width(s, size) <= room {
+		return s
+	}
+	r := []rune(s)
+	for len(r) > 0 && width(string(r)+"...", size) > room {
+		r = r[:len(r)-1]
+	}
+	return string(r) + "..."
+}
+
+func metres(mm int64) string { return strconv.FormatFloat(float64(mm)/1000, 'f', -1, 64) }
+
+// every is the smallest of 1, 2, 5, 10 ... steps that stand at least least pixels apart.
+func every(step, least float64) int {
+	for _, k := range []int{1, 2, 5, 10, 20, 50, 100, 200, 500} {
+		if float64(k)*step >= least {
+			return k
+		}
+	}
+	return 1000
+}
+
+// tiles draws the floor's tiles and their names: letters across, numbers down.
+func (p *page) tiles(r *model.Room, w, d float64) {
+	tile := float64(max(1, r.TileMM))
+	step := tile * p.s
+	k := float64(every(step, 6)) * step
+	var path strings.Builder
+	for x := k; x < w-0.5; x += k {
+		fmt.Fprintf(&path, "M%s %sv%s", n(p.x0+x), n(p.y0), n(d))
+	}
+	for y := k; y < d-0.5; y += k {
+		fmt.Fprintf(&path, "M%s %sh%s", n(p.x0), n(p.y0+y), n(w))
+	}
+	if path.Len() > 0 {
+		p.f(`<path d="%s" fill="none" stroke="%s"/>`+"\n", path.String(), line)
+	}
+	p.f(`<rect x="%s" y="%s" width="%s" height="%s" fill="none" stroke="%s"/>`+"\n", n(p.x0), n(p.y0), n(w), n(d), edge)
+	cols, rows := int(math.Ceil(w/step-1e-6)), int(math.Ceil(d/step-1e-6))
+	least := 16.0
+	if cols > 26 {
+		least = 24
+	}
+	font := ` font-family='` + mono + `'`
+	for i := 0; i < cols; i += every(step, least) {
+		p.text(p.x0+(float64(i)*step+math.Min(float64(i+1)*step, w))/2, p.y0-8, 10.5, ink3, "middle", font, TileName(i))
+	}
+	for i := 0; i < rows; i += every(step, 16) {
+		p.text(p.x0-8, p.y0+(float64(i)*step+math.Min(float64(i+1)*step, d))/2+3.5, 10.5, ink3, "end", font, strconv.Itoa(i+1))
+	}
+}
+
+// TileName is the letters of a column of tiles, from 0: A to Z, then AA.
+func TileName(i int) string {
+	out := ""
+	for n := i + 1; n > 0; n = (n - 1) / 26 {
+		out = string(rune('A'+(n-1)%26)) + out
+	}
+	return out
+}
+
+// box is what a thing covers on the floor once it is turned about its middle.
+type box struct{ x, y, w, d float64 }
+
+func foot(x, y, w, d, rotation int64) box {
+	b := box{float64(x), float64(y), float64(w), float64(d)}
+	if rotation == 90 || rotation == 270 {
+		return box{b.x + (b.w-b.d)/2, b.y + (b.d-b.w)/2, b.d, b.w}
+	}
+	return b
+}
+
+// turned opens a group with a thing turned about its middle, and gives its box as it stands
+// before the turn, in pixels.
+func (p *page) turned(x, y, w, d, rotation int64) box {
+	b := box{p.x(float64(x)), p.y(float64(y)), float64(w) * p.s, float64(d) * p.s}
+	if rotation != 0 {
+		p.f(`<g transform="rotate(%d %s %s)">`, rotation, n(b.x+b.w/2), n(b.y+b.d/2))
+	} else {
+		p.f("<g>")
+	}
+	return b
+}
+
+// rect is a box with a fill and an edge; attrs is what else it has.
+func (p *page) rect(b box, fill, stroke, attrs string) {
+	p.f(`<rect x="%s" y="%s" width="%s" height="%s" fill="%s" stroke="%s"%s/>`, n(b.x), n(b.y), n(math.Max(0, b.w)), n(math.Max(0, b.d)), fill, stroke, attrs)
+}
+
+// in is a box made smaller on every side.
+func (b box) in(by float64) box { return box{b.x + by, b.y + by, b.w - 2*by, b.d - 2*by} }
+
+// rack draws a cabinet from above: its level, its outline in the colour of trouble, its frame and
+// the light along its front, the bottom edge before it is turned.
+func (p *page) rack(r *model.Rack, l look) {
+	b := p.turned(r.XMM, r.YMM, r.WidthMM, r.DepthMM, r.Rotation)
+	dash := ""
+	if l.Dashed {
+		// Not there yet.
+		dash = ` stroke-dasharray="4 3"`
+	}
+	p.rect(b, cabinet, "#8a8a8a", dash)
+	if l.Gauge > 0 {
+		base := l.Gauge
+		if !l.Plain {
+			base = math.Min(base, full)
+		}
+		in := b.in(1)
+		p.rect(box{in.x, in.y + in.d*(1-base), in.w, in.d * base}, gauge, "none", "")
+		if over := l.Gauge - base; over > 0 {
+			p.rect(box{in.x, in.y + in.d*(1-l.Gauge), in.w, in.d * over}, warnDot, "none", "")
+		}
+	}
+	if l.Mark != "" && l.Ring {
+		p.rect(b.in(1.25), "none", l.Mark, ` stroke-width="1.5"`)
+	}
+	thick := math.Min(3, math.Max(1.5, math.Min(b.w, b.d)/10))
+	if b.w >= 12 && b.d >= 12 {
+		p.rect(box{b.x + 2.5, b.y + 2.5, b.w - 5, b.d - 5 - thick}, "none", frame, "")
+	}
+	front, colour := thick, onDark
+	if l.Mark != "" {
+		front, colour = math.Max(3, thick), l.Mark
+	}
+	p.f(`<path d="M%s %sh%s" stroke="%s" stroke-width="%s"/></g>`+"\n", n(b.x+0.5), n(b.y+b.d-front/2), n(b.w-1), colour, n(front))
+}
+
+// rackName writes a rack's name upright, as large as it goes in, and its number under it. A
+// picture can be looked at as near as one likes, so a name too small for a screen is still there.
+func (p *page) rackName(r *model.Rack, l look) {
+	b := foot(r.XMM, r.YMM, r.WidthMM, r.DepthMM, r.Rotation)
+	cx, cy := p.x(b.x+b.w/2), p.y(b.y+b.d/2)
+	w, d := b.w*p.s, b.d*p.s
+	font := ` font-family='` + mono + `'`
+	size := math.Min(13, 11*(w-7)/math.Max(1, width(r.Name, 11*1.04)))
+	size = math.Min(size, d*0.6)
+	if size < 1 {
+		return
+	}
+	withNote := l.Note != "" && d >= size*2.6
+	if withNote {
+		cy -= size * 0.6
+	}
+	here := box{p.x(b.x), p.y(b.y), w, d}
+	if slices.ContainsFunc(p.trays, here.over) {
+		// Under a tray the name lies on a plate of graphite: its rails and rungs ran through it.
+		long, high := math.Min(width(r.Name, size*1.04)+6, w-5), size*1.3
+		if withNote {
+			high = size * 2.6
+		}
+		p.f(`<rect x="%s" y="%s" width="%s" height="%s" fill="%s"/>`, n(cx-long/2), n(cy-size*0.65), n(long), n(high), cabinet)
+	}
+	p.text(cx, cy+size*0.35, size, onDark, "middle", font+` font-weight="500"`+halo(cabinet), r.Name)
+	if withNote {
+		colour := onDark2
+		if l.Tone != "" {
+			colour = onDark
+		}
+		small := math.Min(size*0.95, 10.5*(w-7)/math.Max(1, width(l.Note, 11)))
+		p.text(cx, cy+size*1.65, small, colour, "middle", font+halo(cabinet), l.Note)
+	}
+}
+
+// object draws one thing on the floor that is not a rack, each kind by its silhouette.
+func (p *page) object(o *model.RoomObject) {
+	b := p.turned(o.XMM, o.YMM, o.WMM, o.DMM, o.Rotation)
+	defer p.f("</g>\n")
+	// lines draws a path in the colour of an edge.
+	lines := func(d, colour string) {
+		if d != "" {
+			p.f(`<path d="%s" fill="none" stroke="%s"/>`, d, colour)
+		}
+	}
+	switch o.Kind {
+	case "zone":
+		p.rect(b, ink3, ink3, ` fill-opacity=".07" stroke-dasharray="6 4"`)
+	case "wall":
+		p.rect(b, ink2, ink3, "")
+	case "column":
+		p.rect(b, ink3, ink3, "")
+		lines(fmt.Sprintf("M%s %sl%s %sM%s %sl%s %s", n(b.x), n(b.y), n(b.w), n(b.d), n(b.x+b.w), n(b.y), n(-b.w), n(b.d)), paper)
+	case "tray":
+		// A ladder: two rails and its rungs, with what is under it in sight.
+		p.rect(b, ink3, ink3, ` fill-opacity=".1"`)
+		gap := math.Max(6, 300*p.s)
+		var d strings.Builder
+		if b.w >= b.d {
+			for v := gap; v < b.w-1; v += gap {
+				fmt.Fprintf(&d, "M%s %sv%s", n(b.x+v), n(b.y), n(b.d))
+			}
+		} else {
+			for v := gap; v < b.d-1; v += gap {
+				fmt.Fprintf(&d, "M%s %sh%s", n(b.x), n(b.y+v), n(b.w))
+			}
+		}
+		lines(d.String(), "#8f8f8f")
+	case "tile":
+		p.rect(b, block, ink3, "")
+		// Rows of holes, as many as can be told apart, up to eight a side.
+		holes := func(px float64) int { return int(math.Max(0, math.Min(8, math.Floor((px-4)/5)))) }
+		nx, ny := holes(b.w), holes(b.d)
+		for i := 1; i <= nx; i++ {
+			for j := 1; j <= ny; j++ {
+				p.f(`<circle cx="%s" cy="%s" r="1" fill="%s"/>`, n(b.x+b.w*float64(i)/float64(nx+1)), n(b.y+b.d*float64(j)/float64(ny+1)), ink3)
+			}
+		}
+	case "cooling":
+		p.rect(b, block, ink3, "")
+		// Louvres across the unit.
+		k, inset := math.Min(8, math.Floor(b.d/7)), math.Min(6, b.w/6)
+		var d strings.Builder
+		for i := 1.0; i <= k; i++ {
+			fmt.Fprintf(&d, "M%s %sh%s", n(b.x+inset), n(b.y+b.d*i/(k+1)), n(b.w-2*inset))
+		}
+		lines(d.String(), edge)
+	case "ups":
+		p.rect(b, block, ink3, "")
+		if b.w > 10 && b.d > 10 {
+			p.rect(b.in(3), "none", edge, "")
+		}
+	case "panel":
+		p.rect(b, block, ink3, "")
+		p.f(`<path d="M%s %sV%sH%sZ" fill="%s" fill-opacity=".45"/>`, n(b.x), n(b.y+b.d), n(b.y), n(b.x+b.w), ink3)
+	case "fan":
+		p.rect(b, block, ink3, "")
+		r, x, y := math.Min(b.w, b.d)/2-2, b.x+b.w/2, b.y+b.d/2
+		if r > 3 {
+			p.f(`<circle cx="%s" cy="%s" r="%s" fill="none" stroke="%s"/>`, n(x), n(y), n(r), ink3)
+			for a := range 4 {
+				p.f(`<path d="M%s %sq%s %s %s %sz" transform="rotate(%d %s %s)" fill="%s" stroke="%s" stroke-width=".8"/>`, n(x), n(y), n(r*0.55), n(-r*0.75), n(r*0.9), n(-r*0.1), a*90, n(x), n(y), edge, ink3)
+			}
+		}
+	case "sensor":
+		r, x, y := math.Max(3, math.Min(b.w, b.d)/2-1), b.x+b.w/2, b.y+b.d/2
+		p.f(`<circle cx="%s" cy="%s" r="%s" fill="%s" stroke="%s"/><circle cx="%s" cy="%s" r="%s" fill="%s"/>`, n(x), n(y), n(r), paper, ink3, n(x), n(y), n(math.Max(1.5, r*0.4)), ink2)
+	case "ramp":
+		p.rect(b, block, ink3, "")
+		// Lines across it, closer together towards its top.
+		k := math.Min(9, math.Floor(b.d/6))
+		var d strings.Builder
+		for i := 1.0; i <= k; i++ {
+			fmt.Fprintf(&d, "M%s %sh%s", n(b.x+1), n(b.y+b.d*math.Pow(i/(k+1), 1.5)), n(b.w-2))
+		}
+		lines(d.String(), edge)
+	case "arrow":
+		half := b.d / 2
+		head, shaft, y := math.Min(b.w/2, half*1.6), math.Max(0.75, half*0.35), b.y+half
+		p.f(`<path d="M%s %sH%sV%sL%s %sL%s %sV%sH%sZ" fill="%s"/>`, n(b.x), n(y-shaft), n(b.x+b.w-head), n(b.y), n(b.x+b.w), n(y), n(b.x+b.w-head), n(b.y+b.d), n(y+shaft), n(b.x), ink3)
+	case "door":
+		// The leaf at its hinge and the arc it sweeps.
+		r, y := math.Min(b.w, b.d), b.y+b.d
+		p.f(`<path d="M%s %sV%sA%s %s 0 0 1 %s %s" fill="none" stroke="%s"/><path d="M%s %sh%s" stroke="%s" stroke-width="2"/>`, n(b.x), n(y), n(y-r), n(r), n(r), n(b.x+r), n(y), ink3, n(b.x), n(y), n(b.w), ink2)
+	case "label":
+		// Words alone.
+	default:
+		p.rect(b, block, ink3, "")
+	}
+}
+
+// The sizes of the words on the floor and of the name in the corner of an area, as on the page.
+var (
+	wordPx = map[string]float64{"small": 11, "normal": 13, "large": 18, "huge": 26}
+	zonePx = map[string]float64{"small": 10.5, "normal": 11.5, "large": 16, "huge": 22}
+)
+
+// objectName writes what a thing is called. Walls, columns and doors are plain by their shape;
+// the rest say what they are when nobody has named them.
+func (p *page) objectName(o *model.RoomObject) {
+	s := o.Label
+	if s == "" {
+		s = p.w["plan.obj."+o.Kind]
+	}
+	if s == "" {
+		return
+	}
+	f := foot(o.XMM, o.YMM, o.WMM, o.DMM, o.Rotation)
+	b := box{p.x(f.x), p.y(f.y), f.w * p.s, f.d * p.s}
+	cx, cy := b.x+b.w/2, b.y+b.d/2
+	switch o.Kind {
+	case "label":
+		size := wordPx[o.TextSize]
+		if size == 0 {
+			size = wordPx["normal"]
+		}
+		p.text(cx, cy+size*0.34, size, ink2, "middle", bold, s)
+	case "zone":
+		size := zonePx[o.TextSize]
+		if size == 0 {
+			size = zonePx["normal"]
+		}
+		p.text(b.x+6, b.y+4+size*0.87, size, ink3, "start", "", s)
+	case "sensor":
+		p.text(b.x+b.w+4, cy+4, 11, ink2, "start", halo(paper), s)
+	case "fan", "arrow", "door":
+		p.text(cx, b.y+b.d+12, 11, ink2, "middle", halo(paper), s)
+	default:
+		colour, ground := ink2, block
+		switch o.Kind {
+		case "wall", "column":
+			colour, ground = paper, ink3
+		case "tray":
+			ground = paper
+		}
+		// Along the longer side, and as large as it goes in.
+		along, across, turn := b.w, b.d, ""
+		if b.d > b.w && width(s, 11) > b.w-6 {
+			along, across = b.d, b.w
+			turn = fmt.Sprintf(` transform="rotate(-90 %s %s)"`, n(cx), n(cy))
+		}
+		size := math.Min(11.5, math.Min(11*(along-6)/math.Max(1, width(s, 11)), across*0.8))
+		if o.Kind == "tray" {
+			off, ok := clearAlong(b, width(s, size), size, p.racks, p.floor)
+			if !ok {
+				return
+			}
+			if b.w >= b.d {
+				cx += off
+			} else {
+				cy += off
+			}
+			if turn != "" {
+				turn = fmt.Sprintf(` transform="rotate(-90 %s %s)"`, n(cx), n(cy))
+			}
+		}
+		if size >= 1 {
+			switch o.Kind {
+			case "cooling", "tray", "ramp", "tile":
+				// Over louvres, rungs or holes the name lies on a plate of the thing's own ground: an
+				// edge round the letters left the lines in sight between them.
+				long := math.Min(width(s, size)+8, math.Max(b.w, b.d)-2)
+				p.f(`<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>`, n(cx-long/2), n(cy-size*0.72), n(long), n(size*1.44), ground, turn)
+			}
+			p.text(cx, cy+size*0.34, size, colour, "middle", halo(ground)+turn, s)
+		}
+	}
+}
+
+// clearAlong is how far from the middle of a run the words on it go, long and high as they are: in
+// the middle, or else at the end of it that is clear of the racks, or just past an end, still on
+// the floor, as on the page. Where there is no such place it is false: the racks' names count for
+// more.
+func clearAlong(run box, long, high float64, racks []box, floor box) (float64, bool) {
+	across := run.w >= run.d
+	half := math.Max(run.w, run.d) / 2
+	end, past := half-long/2-8, half+long/2+8
+	places := []float64{0, past, -past}
+	if end > 0 {
+		places = []float64{0, end, -end, past, -past}
+	}
+	for _, off := range places {
+		at := box{run.x + run.w/2 - high/2, run.y + run.d/2 + off - long/2, high, long}
+		if across {
+			at = box{run.x + run.w/2 + off - long/2, run.y + run.d/2 - high/2, long, high}
+		}
+		inside := at.x >= floor.x && at.y >= floor.y && at.x+at.w <= floor.x+floor.w && at.y+at.d <= floor.y+floor.d
+		if inside && !slices.ContainsFunc(racks, at.over) {
+			return off, true
+		}
+	}
+	return 0, false
+}
+
+// over tells whether two boxes cover any of the same ground.
+func (b box) over(r box) bool {
+	return b.x < r.x+r.w && r.x < b.x+b.w && b.y < r.y+r.d && r.y < b.y+b.d
+}
+
+// legend writes what the racks are painted by and how many there are of each, in lines as wide as
+// the picture, and gives where the ruler goes: on its last line when there is room for it.
+func (p *page) legend(in Plan, rows []row, notes []string, total, y float64) float64 {
+	x := float64(margin)
+	// put gives the place of the next words, on another line when they do not go on this one.
+	put := func(w float64) float64 {
+		if x > margin && x+w > total-margin {
+			x, y = margin, y+22
+		}
+		at := x
+		x += w + 22
+		return at
+	}
+	title := p.w["plan.paint.by."+in.Paint]
+	p.text(put(width(title, 12)), y, 12, ink, "start", bold, title)
+	for _, r := range rows {
+		words := fit(r.words, 12, total-2*margin-60)
+		count := strconv.Itoa(r.count)
+		at := put(22 + width(words, 12) + 6 + width(count, 12))
+		dash := ""
+		if r.Dashed {
+			dash = ` stroke-dasharray="3 2"`
+		}
+		b := box{at, y - 10, 15, 11}
+		p.rect(b, cabinet, "#8a8a8a", dash)
+		if r.Gauge > 0 {
+			base := math.Min(r.Gauge, full)
+			p.rect(box{b.x + 1, b.y + 1 + (b.d-2)*(1-base), b.w - 2, (b.d - 2) * base}, gauge, "none", "")
+			if r.Gauge > base {
+				p.rect(box{b.x + 1, b.y + 1, b.w - 2, (b.d - 2) * (1 - base)}, warnDot, "none", "")
+			}
+		}
+		if r.Ring {
+			p.rect(b.in(1), "none", r.Mark, "")
+		}
+		if r.Mark != "" {
+			p.f(`<path d="M%s %sh%s" stroke="%s" stroke-width="3"/>`, n(b.x), n(b.y+b.d-1.5), n(b.w), r.Mark)
+		}
+		p.f("\n")
+		p.f(`<text x="%s" y="%s" font-size="12" fill="%s">%s <tspan fill="%s">%s</tspan></text>`+"\n", n(at+21), n(y), ink2, esc(words), ink3, count)
+	}
+	for _, s := range notes {
+		p.text(put(width(s, 12)), y, 12, ink3, "start", "", s)
+	}
+	if x+rulerRoom > total-margin {
+		return y + 26
+	}
+	return y
+}
+
+// rulerRoom is the most that the bar of the scale takes with its words.
+const rulerRoom = 230
+
+// ruler draws a bar of a round length, so that the picture can be measured on paper at whatever
+// size it is printed, and gives where the picture ends.
+func (p *page) ruler(total, y float64) float64 {
+	mm := 1000.0
+	for _, v := range []float64{1000, 2000, 5000, 10000, 20000, 50000, 100000} {
+		if v*p.s <= 160 {
+			mm = v
+		}
+	}
+	w := mm * p.s
+	x := total - margin - w
+	p.f(`<path d="M%s %sv5h%sv-5" fill="none" stroke="%s"/>`+"\n", n(x), n(y-5), n(w), ink2)
+	p.text(x-8, y, 11, ink2, "end", "", metres(int64(mm))+" m")
+	return y + 28
+}
+
+// unsafeName is what is left out of a file name.
+var unsafeName = regexp.MustCompile(`[^\p{L}\p{N}]+`)
+
+// FileName is a room's name as a file's: its letters and digits, with underscores for the rest.
+func FileName(room string) string {
+	s := strings.Trim(unsafeName.ReplaceAllString(room, "_"), "_")
+	if s == "" {
+		return "room"
+	}
+	return strings.ToLower(s)
+}

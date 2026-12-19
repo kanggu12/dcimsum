@@ -18,7 +18,7 @@ func TestHeldIsNotFailing(t *testing.T) {
 	a := e.setup()
 	ctx := context.Background()
 	mk := func(name string, on bool) int64 {
-		return int64(a.do("POST", "/devices", map[string]any{"name": name, "kind": "server", "collect_enabled": on}).want(t, 201).body["id"].(float64))
+		return int64(a.do("POST", "/devices", map[string]any{"name": name, "kind": "server", "host_ip": fmt.Sprintf("192.0.2.%d", name[0]), "collect_enabled": on}).want(t, 201).body["id"].(float64))
 	}
 	held, broken, fine := mk("held", true), mk("broken", true), mk("fine", true)
 	mk("off", false)
@@ -29,7 +29,7 @@ func TestHeldIsNotFailing(t *testing.T) {
 			return err
 		}
 		finish := func(dev int64, source, outcome, class string, obs *store.Observation) error {
-			run, err := e.st.StartRun(ctx, tx, dev, source, &job)
+			run, err := e.st.StartRun(ctx, tx, dev, source, "full", &job)
 			if err != nil {
 				return err
 			}

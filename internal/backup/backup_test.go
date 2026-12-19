@@ -185,8 +185,9 @@ func TestDaily(t *testing.T) {
 		t.Errorf("switched off, the next is %v", next)
 	}
 	set("backup.enabled", true)
-	for range 2 {
-		if err := k.Tick(ctx, now); err != nil {
+	// The second look is a minute later, as the server's is.
+	for i := range 2 {
+		if err := k.Tick(ctx, now.Add(time.Duration(i)*time.Minute)); err != nil {
 			t.Fatal(err)
 		}
 	}

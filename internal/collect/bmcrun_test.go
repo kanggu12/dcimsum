@@ -35,7 +35,7 @@ func TestBMCProtocolSwitchKeepsHistory(t *testing.T) {
 	dev := bmcDevice(e)
 	e.bmc.mu.Lock()
 	e.bmc.source = "ipmi"
-	e.bmc.fn = func(BMCTarget, BMCScope) (*Result, error) {
+	e.bmc.fn = func(BMCTarget, Scope) (*Result, error) {
 		return &Result{Facts: map[string]any{"bmc.power_state": "on", "bmc.system.serial": "SN-1", "bmc.ipmi_version": "2.0"}, Missing: map[string]string{}}, nil
 	}
 	e.bmc.mu.Unlock()
@@ -44,7 +44,7 @@ func TestBMCProtocolSwitchKeepsHistory(t *testing.T) {
 
 	e.bmc.mu.Lock()
 	e.bmc.source = "redfish"
-	e.bmc.fn = func(BMCTarget, BMCScope) (*Result, error) {
+	e.bmc.fn = func(BMCTarget, Scope) (*Result, error) {
 		return &Result{Facts: map[string]any{"bmc.power_state": "on", "bmc.system.serial": "SN-1"}, Missing: map[string]string{}}, nil
 	}
 	e.bmc.mu.Unlock()

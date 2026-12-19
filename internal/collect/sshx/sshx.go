@@ -307,7 +307,7 @@ func runProbe(ctx context.Context, client *ssh.Client, t collect.SSHTarget) (*co
 	// Sudo with a password needs the account's password; a key-only credential has none,
 	// and sudo is then tried without one and found refused.
 	n := nonce()
-	script := probe.Script(probe.Options{Nonce: n, Sudo: t.Sudo, Password: t.Auth.Password})
+	script := probe.Script(probe.Options{Nonce: n, Sudo: t.Sudo, Password: t.Auth.Password, Status: t.Scope == collect.Status})
 	sess.Stdin = bytes.NewReader(script)
 	sess.Stdout = out
 	sess.Stderr = stderr
@@ -330,7 +330,11 @@ func runProbe(ctx context.Context, client *ssh.Client, t collect.SSHTarget) (*co
 		}
 		return nil, &collect.Error{Class: collect.Protocol, Detail: "the probe did not start: " + detail, Err: runErr}
 	}
-	res := parse.ParseSections(sections, raw)
+	read := parse.ParseSections
+	if t.Scope == collect.Status {
+		read = parse.ParseStatus
+	}
+	res := read(sections, raw)
 	switch {
 	case ctx.Err() != nil:
 		// What was printed before the time ran out is kept; the run is partial.
