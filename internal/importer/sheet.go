@@ -1,0 +1,303 @@
+package importer
+
+import (
+	"archive/zip"
+	"encoding/csv"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// A list of devices as a spreadsheet: one row each, the record under the names ReadTable takes
+// back, then what collection saw.
+
+// deviceColumn is a column of that sheet. get gives text, an int64 or a float64, or nil for an
+// empty cell; place is where the device's rack is.
+type deviceColumn struct {
+	name string
+	// width is the column's width in a workbook, in characters.
+	width int
+	get   func(d *model.Device, site string) any
+}
+
+func textOf(s *string) any {
+	if s == nil {
+		return nil
+	}
+	return *s
+}
+
+func timeOf(t *model.Millis) any {
+	if t == nil {
+		return nil
+	}
+	// A sheet has no time zone, so the zone is in the text.
+	return time.UnixMilli(int64(*t)).UTC().Format(time.RFC3339)
+}
+
+func floatOf(f *float64) any {
+	if f == nil {
+		return nil
+	}
+	return *f
+}
+
+var deviceColumns = []deviceColumn{
+	{"name", 22, func(d *model.Device, _ string) any { return d.Name }},
+	{"kind", 12, func(d *model.Device, _ string) any { return d.Kind }},
+	{"role", 14, func(d *model.Device, _ string) any { return d.RoleName }},
+	{"status", 14, func(d *model.Device, _ string) any { return d.Status }},
+	{"site", 14, func(_ *model.Device, site string) any { return site }},
+	{"room", 14, func(d *model.Device, _ string) any { return d.RoomName }},
+	{"rack", 10, func(d *model.Device, _ string) any { return d.RackName }},
+	{"position_u", 10, func(d *model.Device, _ string) any {
+		if d.PositionU == nil {
+			return nil
+		}
+		return *d.PositionU
+	}},
+	{"height_u", 9, func(d *model.Device, _ string) any { return d.HeightU }},
+	{"face", 8, func(d *model.Device, _ string) any { return d.Face }},
+	{"host_ip", 18, func(d *model.Device, _ string) any { return textOf(d.HostIP) }},
+	{"bmc_address", 18, func(d *model.Device, _ string) any { return textOf(d.BMCAddress) }},
+	{"manufacturer", 16, func(d *model.Device, _ string) any { return d.RecordedManufacturer }},
+	{"model", 22, func(d *model.Device, _ string) any { return d.RecordedModel }},
+	{"serial", 18, func(d *model.Device, _ string) any { return d.RecordedSerial }},
+	{"hostname", 22, func(d *model.Device, _ string) any { return d.RecordedHostname }},
+	{"asset_tag", 14, func(d *model.Device, _ string) any { return d.AssetTag }},
+	{"tags", 20, func(d *model.Device, _ string) any { return strings.Join(d.Tags, ", ") }},
+	{"description", 30, func(d *model.Device, _ string) any { return d.Description }},
+	// What collection saw has names of its own, which no import takes for the record.
+	{"seen_hostname", 22, func(d *model.Device, _ string) any { return d.Observed.Hostname }},
+	{"seen_manufacturer", 16, func(d *model.Device, _ string) any { return d.Observed.Manufacturer }},
+	{"seen_model", 22, func(d *model.Device, _ string) any { return d.Observed.Model }},
+	{"seen_serial", 18, func(d *model.Device, _ string) any { return d.Observed.Serial }},
+	{"seen_os", 26, func(d *model.Device, _ string) any { return d.Observed.OS }},
+	{"seen_cpu", 34, func(d *model.Device, _ string) any { return d.Observed.CPU }},
+	{"seen_memory_gib", 12, func(d *model.Device, _ string) any {
+		if d.Observed.MemoryBytes == 0 {
+			return nil
+		}
+		return float64((d.Observed.MemoryBytes + 1<<29) >> 30)
+	}},
+	{"power", 8, func(d *model.Device, _ string) any { return d.Observed.PowerState }},
+	{"power_watts", 12, func(d *model.Device, _ string) any { return floatOf(d.Observed.PowerWatts) }},
+	{"inlet_c", 9, func(d *model.Device, _ string) any { return floatOf(d.Observed.InletC) }},
+	{"last_ssh", 10, func(d *model.Device, _ string) any { return d.Observed.LastSSH }},
+	{"last_ssh_at", 22, func(d *model.Device, _ string) any { return timeOf(d.Observed.LastSSHAt) }},
+	{"last_bmc", 10, func(d *model.Device, _ string) any { return d.Observed.LastBMC }},
+	{"last_bmc_at", 22, func(d *model.Device, _ string) any { return timeOf(d.Observed.LastBMCAt) }},
+	{"differences", 12, func(d *model.Device, _ string) any { return d.DriftCount }},
+}
+
+// WriteDevices writes devices as a sheet, "csv" or "xlsx". sites names the site of each room.
+func WriteDevices(w io.Writer, format string, devs []model.Device, sites map[int64]string) error {
+	names, widths := make([]string, len(deviceColumns)), make([]int, len(deviceColumns))
+	for i, c := range deviceColumns {
+		names[i], widths[i] = c.name, c.width
+	}
+	row := func(i int) []any {
+		d := &devs[i]
+		site := ""
+		if d.RoomID != nil {
+			site = sites[*d.RoomID]
+		}
+		out := make([]any, len(deviceColumns))
+		for j, c := range deviceColumns {
+			out[j] = c.get(d, site)
+		}
+		return out
+	}
+	if format == "xlsx" {
+		return writeXLSX(w, "Devices", names, widths, len(devs), row)
+	}
+	return writeCSV(w, names, len(devs), row)
+}
+
+// cellText is a value as text.
+func cellText(v any) string {
+	switch v := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return v
+	case int64:
+		return strconv.FormatInt(v, 10)
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	}
+	return fmt.Sprint(v)
+}
+
+// formulaStart are the first characters a spreadsheet takes a cell of a CSV file for a formula by,
+// or skips on its way to one. Text that starts with one of them gets an apostrophe in front, the
+// spreadsheets' own mark for "this is text": a device named =HYPERLINK(...) would otherwise run in
+// the sheet of whoever opens the file. readCSV takes the apostrophe off again.
+const formulaStart = "=+-@\t\r\n"
+
+func guard(s string) string {
+	if s != "" && strings.IndexByte(formulaStart, s[0]) >= 0 {
+		return "'" + s
+	}
+	return s
+}
+
+// unguard is guard undone, for a file this server wrote and reads back.
+func unguard(s string) string {
+	if len(s) > 1 && s[0] == '\'' && strings.IndexByte(formulaStart, s[1]) >= 0 {
+		return s[1:]
+	}
+	return s
+}
+
+// writeCSV writes a sheet as UTF-8 text with the mark that has Excel read it as such; without it
+// Korean names came out as noise. Lines end in CR LF, as the CSV format says.
+func writeCSV(w io.Writer, names []string, rows int, row func(i int) []any) error {
+	if _, err := io.WriteString(w, "\ufeff"); err != nil {
+		return err
+	}
+	c := csv.NewWriter(w)
+	c.UseCRLF = true
+	if err := c.Write(names); err != nil {
+		return err
+	}
+	rec := make([]string, len(names))
+	for i := range rows {
+		for j, v := range row(i) {
+			// A number below zero is a number: only text is guarded.
+			if s, ok := v.(string); ok {
+				rec[j] = guard(s)
+			} else {
+				rec[j] = cellText(v)
+			}
+		}
+		if err := c.Write(rec); err != nil {
+			return err
+		}
+	}
+	c.Flush()
+	return c.Error()
+}
+
+// The parts of a workbook that say the same in every file.
+const (
+	xlsxTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`
+	xlsxRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`
+	xlsxBookRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`
+	// Two styles: 0 for the rows and 1, bold, for the names over them.
+	xlsxStyles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
+)
+
+// xlsxText is text as XML takes it: the characters XML has a meaning for written out, and the ones
+// it has no place for (control characters) left out, since Excel refuses the whole file for one.
+func xlsxText(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r == '&':
+			b.WriteString("&amp;")
+		case r == '<':
+			b.WriteString("&lt;")
+		case r == '>':
+			b.WriteString("&gt;")
+		case r == '"':
+			b.WriteString("&quot;")
+		case r == '\r':
+			b.WriteString("&#13;")
+		case r < 0x20 && r != '\t' && r != '\n', r == 0xFFFE, r == 0xFFFF, r == utf8.RuneError:
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// maxXLSXCell is the most characters Excel takes in a cell; it offers to repair a file with more.
+const maxXLSXCell = 32767
+
+// writeXLSX writes a workbook of one sheet, its first row bold, kept in sight and with the filter
+// arrows on. Text is text whatever it starts with, so nothing in it is taken for a formula.
+func writeXLSX(w io.Writer, sheet string, names []string, widths []int, rows int, row func(i int) []any) error {
+	z := zip.NewWriter(w)
+	part := func(name, body string) error {
+		f, err := z.Create(name)
+		if err == nil {
+			_, err = io.WriteString(f, body)
+		}
+		return err
+	}
+	last := colName(len(names)) + strconv.Itoa(rows+1)
+	for _, p := range [][2]string{
+		{"[Content_Types].xml", xlsxTypes},
+		{"_rels/.rels", xlsxRels},
+		{"xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="` + xlsxText(sheet) + `" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">` + xlsxText(sheet) + `!$A$1:$` + colName(len(names)) + `$` + strconv.Itoa(rows+1) + `</definedName></definedNames></workbook>`},
+		{"xl/_rels/workbook.xml.rels", xlsxBookRels},
+		{"xl/styles.xml", xlsxStyles},
+	} {
+		if err := part(p[0], p[1]); err != nil {
+			return err
+		}
+	}
+	f, err := z.Create("xl/worksheets/sheet1.xml")
+	if err != nil {
+		return err
+	}
+	var b strings.Builder
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:` + last + `"/><sheetViews><sheetView tabSelected="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>`)
+	for i, n := range widths {
+		fmt.Fprintf(&b, `<col min="%d" max="%d" width="%d" customWidth="1"/>`, i+1, i+1, n)
+	}
+	b.WriteString("</cols><sheetData>")
+	write := func(n int, style string, cells []any) {
+		fmt.Fprintf(&b, `<row r="%d">`, n)
+		for i, v := range cells {
+			at := colName(i+1) + strconv.Itoa(n)
+			switch v := v.(type) {
+			case nil:
+			case string:
+				// An empty cell is left out: written as empty text it would count as filled.
+				if v == "" {
+					continue
+				}
+				if utf8.RuneCountInString(v) > maxXLSXCell {
+					v = string([]rune(v)[:maxXLSXCell])
+				}
+				b.WriteString(`<c r="` + at + `" t="inlineStr"` + style + `><is><t xml:space="preserve">` + xlsxText(v) + `</t></is></c>`)
+			default:
+				b.WriteString(`<c r="` + at + `"` + style + `><v>` + cellText(v) + `</v></c>`)
+			}
+		}
+		b.WriteString("</row>")
+	}
+	head := make([]any, len(names))
+	for i, n := range names {
+		head[i] = n
+	}
+	write(1, ` s="1"`, head)
+	for i := range rows {
+		write(i+2, "", row(i))
+		// Written on in pieces, so that a long list is not held whole.
+		if b.Len() > 1<<16 {
+			if _, err := io.WriteString(f, b.String()); err != nil {
+				return err
+			}
+			b.Reset()
+		}
+	}
+	b.WriteString(`</sheetData><autoFilter ref="A1:` + last + `"/></worksheet>`)
+	if _, err := io.WriteString(f, b.String()); err != nil {
+		return err
+	}
+	return z.Close()
+}

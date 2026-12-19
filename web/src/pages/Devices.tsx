@@ -2,13 +2,14 @@
 // sent as a link), sorting by column, paging, and actions on a selection. A row opens a quick
 // look on the right; the name opens the device's page.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Plus, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, Plus, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
 import { useManyRooms } from "../api/queries";
 import { Empty, ErrorNote, PageHead, Pager, PowerDot, Status, StatusDot, useProblemText } from "../components/Bits";
 import { DeviceForm } from "../components/DeviceForm";
+import { DevicesFile } from "../components/DevicesFile";
 import { Combo, Field, useDebounced } from "../components/Fields";
 import { can } from "../components/Header";
 import { Sheet, useToast } from "../components/Layer";
@@ -44,6 +45,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   const [adding, setAdding] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [filtering, setFiltering] = useState(false);
+  const [taking, setTaking] = useState(false);
   const watch = useWatchJob();
 
   // The filters live in the address bar.
@@ -266,13 +268,20 @@ export function Devices({ me }: { me: S["Me"] }) {
         // not when the list could not be read, which is said under it and waits for nothing.
         facts={list.data ? <span>{t("devices.count", { n: total })}</span> : !list.error && <SkText w={120} />}
         actions={
-          // One primary button on a screen: with no device yet, the empty list's own is the one.
-          operator &&
-          !(list.data && total === 0 && !filtered) && (
-            <button className="btn btn-primary" onClick={() => setAdding(true)}>
-              <Plus size={15} /> {t("devices.add")}
-            </button>
-          )
+          <>
+            {/* The list as it is filtered now; with nothing in it there is nothing to take. */}
+            {total > 0 && (
+              <button className="btn" onClick={() => setTaking(true)}>
+                <Download size={15} /> {t("devices.file.open")}
+              </button>
+            )}
+            {/* One primary button on a screen: with no device yet, the empty list's own is the one. */}
+            {operator && !(list.data && total === 0 && !filtered) && (
+              <button className="btn btn-primary" onClick={() => setAdding(true)}>
+                <Plus size={15} /> {t("devices.add")}
+              </button>
+            )}
+          </>
         }
       />
 
@@ -521,6 +530,8 @@ export function Devices({ me }: { me: S["Me"] }) {
 
       {confirming && <ConfirmReach devices={waiting} onClose={() => setConfirming(false)} onDone={() => setSelected(new Set())} />}
       {peek && <QuickLook device={peek} me={me} onClose={() => setPeek(null)} onOpen={() => nav(`/devices/${peek.id}`)} />}
+      {/* Of the whole filtered list, not only the page in sight. */}
+      {taking && <DevicesFile query={{ ...query, limit: undefined, offset: undefined }} n={total} operator={operator} onClose={() => setTaking(false)} />}
       {adding && <DeviceForm onClose={() => setAdding(false)} onSaved={(id) => nav(`/devices/${id}`)} />}
     </>
   );

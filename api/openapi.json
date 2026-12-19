@@ -8186,6 +8186,283 @@
         ]
       }
     },
+    "/devices/export": {
+      "get": {
+        "description": "Needs the viewer role. One row for each device: the record, under names the import of a spreadsheet takes back, then what collection saw. In CSV, text that a spreadsheet would run as a formula has an apostrophe in front.",
+        "operationId": "exportDevices",
+        "parameters": [
+          {
+            "description": "Text found in the name, addresses, serials, tags, description, or what collection saw (hostname, MAC, any interface address).",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text found in the name, addresses, serials, tags, description, or what collection saw (hostname, MAC, any interface address).",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "items": {
+                "enum": [
+                  "active",
+                  "planned",
+                  "staged",
+                  "offline",
+                  "decommissioning",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              "maxItems": 6,
+              "type": [
+                "array",
+                "null"
+              ],
+              "uniqueItems": true
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "items": {
+                "enum": [
+                  "server",
+                  "switch",
+                  "storage",
+                  "pdu",
+                  "patch_panel",
+                  "other"
+                ],
+                "type": "string"
+              },
+              "maxItems": 6,
+              "type": [
+                "array",
+                "null"
+              ],
+              "uniqueItems": true
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "role",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "rack",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "tag",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices whose record disagrees with what collection saw.",
+            "explode": false,
+            "in": "query",
+            "name": "drift",
+            "schema": {
+              "description": "Only devices whose record disagrees with what collection saw.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices whose last collection failed.",
+            "explode": false,
+            "in": "query",
+            "name": "failing",
+            "schema": {
+              "description": "Only devices whose last collection failed.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices set to be collected that never were.",
+            "explode": false,
+            "in": "query",
+            "name": "never",
+            "schema": {
+              "description": "Only devices set to be collected that never were.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices that wait for an admin to confirm how they are reached.",
+            "explode": false,
+            "in": "query",
+            "name": "unconfirmed",
+            "schema": {
+              "description": "Only devices that wait for an admin to confirm how they are reached.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices that are not collected on the schedule.",
+            "explode": false,
+            "in": "query",
+            "name": "collect_off",
+            "schema": {
+              "description": "Only devices that are not collected on the schedule.",
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "power",
+            "schema": {
+              "enum": [
+                "",
+                "on",
+                "off",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices in no rack.",
+            "explode": false,
+            "in": "query",
+            "name": "unplaced",
+            "schema": {
+              "description": "Only devices in no rack.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only these devices, at most 5000.",
+            "explode": false,
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "description": "Only these devices, at most 5000.",
+              "items": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "maxItems": 5000,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip.",
+            "explode": false,
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip.",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv; charset=utf-8": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Write the devices a filter finds as a spreadsheet",
+        "tags": [
+          "Devices",
+          "Transfer"
+        ]
+      }
+    },
     "/devices/reach/confirm": {
       "post": {
         "description": "Needs the admin role. A device waits for this when someone who is not an admin changed its addresses, or changed its tags, role, room or name so that it gets another credential. All the devices are confirmed or none; a device at another version than the one named is a version_conflict with it as it is now.",
@@ -9254,6 +9531,518 @@
           }
         ],
         "summary": "Write the whole inventory as a dcimsum file, by name, without secrets",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/export/ansible": {
+      "get": {
+        "description": "Needs the operator role. Devices without a host address are left out. It holds no user, key or password.",
+        "operationId": "exportAnsible",
+        "parameters": [
+          {
+            "description": "Text found in the name, addresses, serials, tags, description, or what collection saw (hostname, MAC, any interface address).",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text found in the name, addresses, serials, tags, description, or what collection saw (hostname, MAC, any interface address).",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "items": {
+                "enum": [
+                  "active",
+                  "planned",
+                  "staged",
+                  "offline",
+                  "decommissioning",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              "maxItems": 6,
+              "type": [
+                "array",
+                "null"
+              ],
+              "uniqueItems": true
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "items": {
+                "enum": [
+                  "server",
+                  "switch",
+                  "storage",
+                  "pdu",
+                  "patch_panel",
+                  "other"
+                ],
+                "type": "string"
+              },
+              "maxItems": 6,
+              "type": [
+                "array",
+                "null"
+              ],
+              "uniqueItems": true
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "role",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "rack",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "tag",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices whose record disagrees with what collection saw.",
+            "explode": false,
+            "in": "query",
+            "name": "drift",
+            "schema": {
+              "description": "Only devices whose record disagrees with what collection saw.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices whose last collection failed.",
+            "explode": false,
+            "in": "query",
+            "name": "failing",
+            "schema": {
+              "description": "Only devices whose last collection failed.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices set to be collected that never were.",
+            "explode": false,
+            "in": "query",
+            "name": "never",
+            "schema": {
+              "description": "Only devices set to be collected that never were.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices that wait for an admin to confirm how they are reached.",
+            "explode": false,
+            "in": "query",
+            "name": "unconfirmed",
+            "schema": {
+              "description": "Only devices that wait for an admin to confirm how they are reached.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices that are not collected on the schedule.",
+            "explode": false,
+            "in": "query",
+            "name": "collect_off",
+            "schema": {
+              "description": "Only devices that are not collected on the schedule.",
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "power",
+            "schema": {
+              "enum": [
+                "",
+                "on",
+                "off",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices in no rack.",
+            "explode": false,
+            "in": "query",
+            "name": "unplaced",
+            "schema": {
+              "description": "Only devices in no rack.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only these devices, at most 5000.",
+            "explode": false,
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "description": "Only these devices, at most 5000.",
+              "items": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "maxItems": 5000,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip.",
+            "explode": false,
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/yaml": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Write the devices as an Ansible inventory, grouped by kind, role, status, room, rack and tag",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/export/ssh-config": {
+      "get": {
+        "description": "Needs the operator role. Devices without a host address are left out. It holds no user, key or password.",
+        "operationId": "exportSSHConfig",
+        "parameters": [
+          {
+            "description": "Text found in the name, addresses, serials, tags, description, or what collection saw (hostname, MAC, any interface address).",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text found in the name, addresses, serials, tags, description, or what collection saw (hostname, MAC, any interface address).",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "items": {
+                "enum": [
+                  "active",
+                  "planned",
+                  "staged",
+                  "offline",
+                  "decommissioning",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              "maxItems": 6,
+              "type": [
+                "array",
+                "null"
+              ],
+              "uniqueItems": true
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "items": {
+                "enum": [
+                  "server",
+                  "switch",
+                  "storage",
+                  "pdu",
+                  "patch_panel",
+                  "other"
+                ],
+                "type": "string"
+              },
+              "maxItems": 6,
+              "type": [
+                "array",
+                "null"
+              ],
+              "uniqueItems": true
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "role",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "rack",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "tag",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices whose record disagrees with what collection saw.",
+            "explode": false,
+            "in": "query",
+            "name": "drift",
+            "schema": {
+              "description": "Only devices whose record disagrees with what collection saw.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices whose last collection failed.",
+            "explode": false,
+            "in": "query",
+            "name": "failing",
+            "schema": {
+              "description": "Only devices whose last collection failed.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices set to be collected that never were.",
+            "explode": false,
+            "in": "query",
+            "name": "never",
+            "schema": {
+              "description": "Only devices set to be collected that never were.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices that wait for an admin to confirm how they are reached.",
+            "explode": false,
+            "in": "query",
+            "name": "unconfirmed",
+            "schema": {
+              "description": "Only devices that wait for an admin to confirm how they are reached.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices that are not collected on the schedule.",
+            "explode": false,
+            "in": "query",
+            "name": "collect_off",
+            "schema": {
+              "description": "Only devices that are not collected on the schedule.",
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "power",
+            "schema": {
+              "enum": [
+                "",
+                "on",
+                "off",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices in no rack.",
+            "explode": false,
+            "in": "query",
+            "name": "unplaced",
+            "schema": {
+              "description": "Only devices in no rack.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only these devices, at most 5000.",
+            "explode": false,
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "description": "Only these devices, at most 5000.",
+              "items": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "maxItems": 5000,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip.",
+            "explode": false,
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain; charset=utf-8": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Write the devices as an ssh_config file",
         "tags": [
           "Transfer"
         ]

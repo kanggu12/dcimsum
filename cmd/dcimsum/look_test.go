@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -100,4 +102,41 @@ func TestCableCommands(t *testing.T) {
 		t.Errorf("links: %v", l)
 	}
 	want(t, []string{"links", "--record"}, "Recorded 0 cables.")
+}
+
+// The devices go out as a spreadsheet and as hosts, narrowed by room, role, kind, status and tag
+// as the list is.
+func TestExportFormats(t *testing.T) {
+	signedIn(t)
+	if list := jsonItems(t, "devices", "--kind", "switch"); len(list) == 0 || list[0]["kind"] != "switch" {
+		t.Errorf("switches: %v", list)
+	}
+	out := want(t, []string{"export", "--format", "csv", "--kind", "switch"}, "name,kind,role", "leaf-a01,switch")
+	if strings.Contains(out, "cn001") {
+		t.Errorf("a server among the switches:\n%.500s", out)
+	}
+	out = want(t, []string{"export", "--format", "ssh-config", "--role", "compute", "--room", "HALL A"}, "Host cn001\n  HostName 198.51.100.11\n")
+	if strings.Contains(out, "Host leaf-a01") {
+		t.Errorf("a switch among the compute nodes:\n%.500s", out)
+	}
+	want(t, []string{"export", "--format", "ansible"}, "all:\n  hosts:\n", "    kind_server:\n")
+
+	file := filepath.Join(t.TempDir(), "devices.xlsx")
+	if _, errs, code := cli(t, "", "export", "--format", "xlsx", "--out", file); code != 0 || !strings.Contains(errs, "Wrote") {
+		t.Fatalf("a workbook: %d %s", code, errs)
+	}
+	if b, err := os.ReadFile(file); err != nil || !strings.HasPrefix(string(b), "PK") {
+		t.Errorf("the workbook: %v", err)
+	}
+	wantError(t, []string{"export", "--format", "xlsx"}, "--out")
+	wantError(t, []string{"export", "--format", "pdf"}, "not a format")
+	wantError(t, []string{"export", "--room", "Hall A"}, "whole inventory")
+	wantError(t, []string{"export", "--format", "csv", "--room", "Nowhere"}, "no server room")
+}
+
+// Text of many lines keeps its lines and tabs and loses what a terminal acts on.
+func TestVisibleText(t *testing.T) {
+	if got := visibleText("\ufeffa\tb\r\n\x1b[2Jc\n"); got != "\ufeffa\tb\r\n\\x1b[2Jc\n" {
+		t.Errorf("%q", got)
+	}
 }

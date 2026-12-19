@@ -337,11 +337,57 @@ func (c *apiClient) listDevices(query url.Values) ([]device, error) {
 	}
 }
 
+// deviceFlags adds the flags that narrow a list of devices, and gives back what they say as the
+// server takes it, with the room and the role looked up by name.
+func deviceFlags(fs *flag.FlagSet) func(c *apiClient) (url.Values, error) {
+	status := fs.String("status", "", "only devices with this status")
+	kind := fs.String("kind", "", "only this kind: server, switch, storage, pdu, patch_panel or other")
+	role := fs.String("role", "", "only devices of this role")
+	room := fs.String("room", "", "only devices in this server room")
+	tag := fs.String("tag", "", "only devices with this tag")
+	return func(c *apiClient) (url.Values, error) {
+		q := url.Values{}
+		for k, v := range map[string]string{"status": *status, "kind": *kind, "tag": *tag} {
+			if v != "" {
+				q.Set(k, v)
+			}
+		}
+		for _, n := range []struct{ key, path, name, what string }{{"role", "/roles", *role, "role"}, {"room", "/rooms", *room, "server room"}} {
+			if n.name == "" {
+				continue
+			}
+			var p struct {
+				Items []struct {
+					ID   int64  `json:"id"`
+					Name string `json:"name"`
+				} `json:"items"`
+			}
+			if _, err := c.do(http.MethodGet, n.path, nil, &p); err != nil {
+				return nil, err
+			}
+			for _, x := range p.Items {
+				if !strings.EqualFold(x.Name, n.name) {
+					continue
+				}
+				// Two sites may each have a room of the name: which is meant is not guessed.
+				if q.Has(n.key) {
+					return nil, fmt.Errorf("more than one %s is called %q", n.what, n.name)
+				}
+				q.Set(n.key, strconv.FormatInt(x.ID, 10))
+			}
+			if !q.Has(n.key) {
+				return nil, fmt.Errorf("there is no %s %q", n.what, n.name)
+			}
+		}
+		return q, nil
+	}
+}
+
 // devicesCmd lists devices as a table, or as JSON.
 func devicesCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum devices", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	status := fs.String("status", "", "only devices with this status")
+	narrow := deviceFlags(fs)
 	asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
 	text, err := parseFlags(fs, args)
 	if err != nil {
@@ -351,12 +397,12 @@ func devicesCmd(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	q := url.Values{}
+	q, err := narrow(c)
+	if err != nil {
+		return err
+	}
 	if len(text) > 0 {
 		q.Set("q", strings.Join(text, " "))
-	}
-	if *status != "" {
-		q.Set("status", *status)
 	}
 	list, err := c.listDevices(q)
 	if err != nil {
@@ -471,18 +517,44 @@ func exportCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum export", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	out := fs.String("out", "", "the file to write; standard output when not given")
+	format := fs.String("format", "json", "json for the whole inventory, or the devices as csv, xlsx, ssh-config or ansible")
+	narrow := deviceFlags(fs)
 	if err := parseOnlyFlags(fs, args); err != nil {
 		return err
+	}
+	path, ok := map[string]string{"json": "/export", "csv": "/devices/export?format=csv&", "xlsx": "/devices/export?format=xlsx&",
+		"ssh-config": "/export/ssh-config?", "ansible": "/export/ansible?"}[*format]
+	if !ok {
+		return fmt.Errorf("%s is not a format: json, csv, xlsx, ssh-config or ansible", visible(*format))
+	}
+	if *format == "xlsx" && *out == "" {
+		return errors.New("a workbook is not text: give the file with --out")
 	}
 	c, err := loadClient()
 	if err != nil {
 		return err
 	}
+	q, err := narrow(c)
+	if err != nil {
+		return err
+	}
+	if *format == "json" {
+		// The dcimsum file is the inventory whole; part of one would not import.
+		if len(q) > 0 {
+			return errors.New("the json file is the whole inventory; the filters go with the other formats")
+		}
+	} else {
+		path += q.Encode()
+	}
 	if *out == "" {
 		// To a terminal, maybe: the names in it go out as visibleJSON writes them. A file
 		// given with --out gets the server's bytes as they are.
 		var b bytes.Buffer
-		if _, err := c.do(http.MethodGet, "/export", nil, &b); err != nil {
+		if _, err := c.do(http.MethodGet, path, nil, &b); err != nil {
+			return err
+		}
+		if *format != "json" {
+			_, err := io.WriteString(stdout, visibleText(b.String()))
 			return err
 		}
 		_, err := stdout.Write(visibleJSON(b.Bytes()))
@@ -499,7 +571,7 @@ func exportCmd(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		_, err = c.do(http.MethodGet, "/export", nil, f)
+		_, err = c.do(http.MethodGet, path, nil, f)
 		return errors.Join(err, f.Close())
 	}
 	// A link stays a link: what it leads to is what is written.
@@ -512,7 +584,7 @@ func exportCmd(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, err = c.do(http.MethodGet, "/export", nil, f)
+	_, err = c.do(http.MethodGet, path, nil, f)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}

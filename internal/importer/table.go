@@ -179,6 +179,10 @@ func readCSV(ctx context.Context, data []byte) (*Table, error) {
 		if err != nil {
 			return nil, fmt.Errorf("the file cannot be read as CSV: %w", err)
 		}
+		// The apostrophe writeCSV puts before text that looks like a formula is not part of it.
+		for i, c := range rec {
+			rec[i] = unguard(c)
+		}
 		if err := all.add(rec); err != nil {
 			return nil, err
 		}
@@ -330,7 +334,8 @@ func fold(s string) string {
 var foldedAliases = func() map[string]map[string]bool {
 	out := map[string]map[string]bool{}
 	for _, f := range TableFields {
-		out[f.Name] = map[string]bool{}
+		// Its own name too, as the exported list of devices writes it: position_u.
+		out[f.Name] = map[string]bool{fold(f.Name): true}
 		for _, a := range f.Aliases {
 			out[f.Name][fold(a)] = true
 		}

@@ -15,8 +15,9 @@ import (
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
-// DevicesInput filters and sorts the device list.
-type DevicesInput struct {
+// DeviceFilters are what a list of devices is narrowed by, the same for the list and for the files
+// made of it.
+type DeviceFilters struct {
 	Q       string   `query:"q" maxLength:"200" doc:"Text found in the name, addresses, serials, tags, description, or what collection saw (hostname, MAC, any interface address)."`
 	Status  []string `query:"status" maxItems:"6" uniqueItems:"true" enum:"active,planned,staged,offline,decommissioning,failed"`
 	Kind    []string `query:"kind" maxItems:"6" uniqueItems:"true" enum:"server,switch,storage,pdu,patch_panel,other"`
@@ -34,8 +35,19 @@ type DevicesInput struct {
 	Unplaced    bool    `query:"unplaced" doc:"Only devices in no rack."`
 	IDs         []int64 `query:"id" maxItems:"5000" doc:"Only these devices, at most 5000."`
 	Sort        string  `query:"sort" doc:"A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip."`
-	Limit       int     `query:"limit" minimum:"1" maximum:"5000" default:"500"`
-	Offset      int     `query:"offset" minimum:"0"`
+}
+
+func (in *DeviceFilters) filter() store.DeviceFilter {
+	return store.DeviceFilter{Q: in.Q, Status: in.Status, Kind: in.Kind, RoleID: in.Role, RoomID: in.Room, RackID: in.Rack,
+		Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Never: in.Never, Unconfirmed: in.Unconfirmed, CollectOff: in.CollectOff, Power: in.Power, Unplaced: in.Unplaced, IDs: in.IDs,
+		Sort: in.Sort}
+}
+
+// DevicesInput filters and sorts the device list.
+type DevicesInput struct {
+	DeviceFilters
+	Limit  int `query:"limit" minimum:"1" maximum:"5000" default:"500"`
+	Offset int `query:"offset" minimum:"0"`
 }
 
 // DeviceWriteInput is a new or replaced device.
@@ -89,9 +101,8 @@ type DeviceFacts struct {
 func (s *Server) registerDevices(api huma.API) {
 	huma.Register(api, op("listDevices", http.MethodGet, "/devices", viewer, "List devices", "Devices"),
 		func(ctx context.Context, in *DevicesInput) (*List[model.Device], error) {
-			f := store.DeviceFilter{Q: in.Q, Status: in.Status, Kind: in.Kind, RoleID: in.Role, RoomID: in.Room, RackID: in.Rack,
-				Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Never: in.Never, Unconfirmed: in.Unconfirmed, CollectOff: in.CollectOff, Power: in.Power, Unplaced: in.Unplaced, IDs: in.IDs,
-				Sort: in.Sort, Limit: in.Limit, Offset: in.Offset}
+			f := in.filter()
+			f.Limit, f.Offset = in.Limit, in.Offset
 			items, total, err := s.store.ListDevices(ctx, s.store.Read(), f)
 			if err != nil {
 				return nil, s.fail(ctx, err)

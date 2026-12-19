@@ -8,6 +8,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
 import { PageHead, useProblemText } from "../components/Bits";
+import { DevicesFile } from "../components/DevicesFile";
 import { Combo, Field, Segmented, Toggle } from "../components/Fields";
 import { can } from "../components/Header";
 import { Confirm, Sheet, useToast } from "../components/Layer";
@@ -22,7 +23,7 @@ const entities = ["site", "room", "room_object", "role", "rack", "credential", "
 
 export default function Transfer({ me }: { me: S["Me"] }) {
   const { t } = useT();
-  const [open, setOpen] = useState<"" | "sheet" | "file" | "netbox">("");
+  const [open, setOpen] = useState<"" | "sheet" | "file" | "netbox" | "devices">("");
   const admin = can(me, "admin");
   return (
     <>
@@ -63,22 +64,29 @@ export default function Transfer({ me }: { me: S["Me"] }) {
               {t("transfer.export.open")}
             </a>
           </Tile>
+          <Tile title={t("transfer.devices.title")} body={t("transfer.devices.body")}>
+            <button className="btn" onClick={() => setOpen("devices")}>
+              <Download size={15} />
+              {t("devices.file.open")}
+            </button>
+          </Tile>
         </Group>
       </div>
       {open === "sheet" && <SheetImport onClose={() => setOpen("")} />}
       {open === "file" && <FileImport onClose={() => setOpen("")} />}
       {open === "netbox" && <NetBoxImport onClose={() => setOpen("")} />}
+      {open === "devices" && <DevicesFile query={{}} operator onClose={() => setOpen("")} />}
     </>
   );
 }
 
-// Group is a named row of tiles: three across on a wide screen, or four when there are four, and
-// two on a middle one, where an odd last tile is as wide as the row.
+// Group is a named row of tiles: three across on a wide screen, or as many as there are of two or
+// four, and two on a middle one, where an odd last tile is as wide as the row.
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
       <h2 className="mb-3 text-ink-2">{title}</h2>
-      <div className="grid gap-4 md:grid-cols-2 md:max-xl:[&>*:last-child:nth-child(odd):not(:only-child)]:col-span-2 xl:grid-cols-3 xl:has-[>:nth-child(4)]:grid-cols-4">{children}</div>
+      <div className="grid gap-4 md:grid-cols-2 md:max-xl:[&>*:last-child:nth-child(odd):not(:only-child)]:col-span-2 xl:grid-cols-3 xl:has-[>:nth-child(2):last-child]:grid-cols-2 xl:has-[>:nth-child(4)]:grid-cols-4">{children}</div>
     </section>
   );
 }

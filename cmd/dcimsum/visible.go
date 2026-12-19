@@ -32,6 +32,21 @@ func visible(s string) string {
 	return b.String()
 }
 
+// visibleText is visible for a text of many lines: its line ends and tabs, and the mark at the
+// start of a CSV file, stay.
+func visibleText(s string) string {
+	lines := strings.SplitAfter(s, "\n")
+	for i, l := range lines {
+		end := strings.TrimRight(l, "\r\n")
+		cells := strings.Split(end, "\t")
+		for j, c := range cells {
+			cells[j] = visible(c)
+		}
+		lines[i] = strings.Join(cells, "\t") + l[len(end):]
+	}
+	return strings.Join(lines, "")
+}
+
 // hidden is whether a terminal acts on r, or r turns the direction of the text around it.
 func hidden(r rune) bool {
 	return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r)

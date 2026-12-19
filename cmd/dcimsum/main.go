@@ -49,7 +49,7 @@ Talking to a server, from any machine that reaches it:
   dcimsum login URL [--user NAME] [--days N]
                                         sign in once; a token for this machine is saved
   dcimsum logout                        revoke the token and forget it
-  dcimsum devices [TEXT] [--status S] [--json]
+  dcimsum devices [TEXT] [--status S] [--kind K] [--room R] [--role R] [--tag T] [--json]
                                         list devices, all of them or those that match TEXT
   dcimsum cables [TEXT] [--device NAME] [--open] [--json]
                                         list cables; --open those with one end on record
@@ -65,6 +65,9 @@ Talking to a server, from any machine that reaches it:
   dcimsum collect NAME... | --all [--only ssh|bmc]
                                         collect from devices now
   dcimsum export [--out FILE]           write the inventory as a dcimsum file
+  dcimsum export --format csv|xlsx|ssh-config|ansible [--room R] [--role R] [--tag T] [--out FILE]
+                                        write the devices as a spreadsheet, or as hosts for ssh
+                                        or Ansible
   dcimsum import FILE [--update] [--dry-run] [--create-missing]
                                         take in a dcimsum file, or a CSV or XLSX list of devices
                                         (with --sheet, --site, --room and --map field=column)
