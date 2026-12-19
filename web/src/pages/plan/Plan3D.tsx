@@ -130,6 +130,7 @@ export function Plan3D({
   setCam,
   onPick,
   onHover,
+  onOpen,
 }: {
   room: S["Room"];
   items: Item[];
@@ -150,6 +151,8 @@ export function Plan3D({
   onPick: (key: string | null) => void;
   // onHover says what the pointer is on now.
   onHover: (key: string | null) => void;
+  // onOpen is a second press on the same thing.
+  onOpen: (key: string) => void;
 }) {
   const { t } = useT();
   const frame = useRef<HTMLDivElement>(null);
@@ -157,6 +160,9 @@ export function Plan3D({
   const palette = usePalette();
   // A press: where it was, whether it has moved (a drag) and what it was on (a click picks that).
   const drag = useRef<{ x: number; y: number; moved: boolean; pan: boolean; id: number; key: string | null } | null>(null);
+  // The thing of the press before, as the first of two opens the panel and the room glides aside:
+  // the second one is of the same thing, whatever lies under the pointer by then.
+  const twice = useRef<{ key: string | null; t: number; x: number; y: number }>({ key: null, t: 0, x: 0, y: 0 });
   // Fingers on the view: two of them pinch to zoom.
   const touches = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<number | null>(null);
@@ -636,7 +642,12 @@ export function Plan3D({
     drag.current = null;
     if (!g || g.id !== e.pointerId) return;
     // A click: the rack it was on, or nothing.
-    if (!g.moved) onPick(g.key);
+    if (g.moved) return;
+    const was = twice.current;
+    const again = was.key && e.timeStamp - was.t < 500 && Math.hypot(e.clientX - was.x, e.clientY - was.y) < 6;
+    twice.current = { key: again ? null : g.key, t: e.timeStamp, x: e.clientX, y: e.clientY };
+    if (again) return onOpen(was.key!);
+    onPick(g.key);
   };
 
   return (

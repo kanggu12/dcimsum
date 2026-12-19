@@ -798,6 +798,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     gesture.current = { kind: "pinch", d0: Math.hypot(a.x - b.x, a.y - b.y), s0: from, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
   };
 
+  // The first of two quick presses, for what the second one is of: the first opens the panel and
+  // the plan glides aside, and another rack lies under the pointer by then.
+  const pressed = useRef<{ key: string | null; t: number }>({ key: null, t: 0 });
   const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     // Only the left and the middle button do something to the plan: the right one picked a rack
     // under the browser's menu.
@@ -810,6 +813,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     if (pointers.current.size === 2) return pinch(view);
     setTouch(e.pointerType !== "mouse");
     const key = keyAt(e.target);
+    if (e.timeStamp - pressed.current.t > 500) pressed.current = { key, t: e.timeStamp };
     // The plan can be looked about while it is being saved, and changed when it is.
     const panning = e.button === 1 || space.current || !editing || saving;
     if (panning) {
@@ -1032,10 +1036,16 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the drawing comes or goes
   }, [in3d, editing]);
 
-  // A second press on a rack picks its whole row, and on a floor object goes to its words.
+  // A second press on a rack opens it while looking, and while editing picks its whole row; on a
+  // floor object it goes to its words.
+  const openRack = (key: string | null) => {
+    const i = key ? byKey.get(key) : undefined;
+    if (i?.rack && !isNew(i)) nav(`/racks/${i.id}`);
+  };
   const onDoubleClick = (e: React.MouseEvent<SVGSVGElement>) => {
+    if (!editing) return openRack(pressed.current.key);
     // The drawing holds the pointer from the press on, so the event itself names only the drawing.
-    if (!editing || drawing || !view) return;
+    if (drawing || !view) return;
     const p = local(e);
     const it = byKey.get(keyAt(document.elementFromPoint(e.clientX, e.clientY)) ?? "") ?? zoneAt(toFloor(view, p.x, p.y));
     if (!it) return;
@@ -1567,6 +1577,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                     [["Shift", t("plan.keys.drag")], t("plan.keys.pan")],
                     [[t("plan.keys.wheel")], t("plan.zoom")],
                     [[t("plan.keys.click")], t("plan.keys.pick")],
+                    [[t("plan.keys.double")], t("plan.rack.open")],
                     [["F"], t("plan.view.home")],
                     [["V"], t("plan.view.2d_title")],
                     ...(operator && !editing ? ([[["E"], t("plan.edit")]] as [string[], string][]) : []),
@@ -1576,7 +1587,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                     [[t("plan.keys.wheel")], t("plan.zoom")],
                     [["F"], t("plan.fit")],
                     [[t("plan.keys.click"), OR, t("plan.keys.arrows")], t("plan.keys.pick_rack")],
-                    [["Enter"], t("plan.rack.open")],
+                    [[t("plan.keys.double"), OR, "Enter"], t("plan.rack.open")],
                     [["V"], t("plan.view.3d_title")],
                     ...(operator ? ([[["E"], t("plan.edit")]] as [string[], string][]) : []),
                   ] as [string[], string][]);
@@ -1661,6 +1672,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               setCam={setCam}
               onPick={(key) => setSelected(key ? new Set([key]) : new Set())}
               onHover={(key) => (over3d.current = key)}
+              onOpen={openRack}
             />
           </div>
         )}
