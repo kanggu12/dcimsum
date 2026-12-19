@@ -593,8 +593,17 @@ func checkDeviceRefs(ctx context.Context, tx *sql.Tx, in *model.DeviceInput) err
 	return nil
 }
 
+// standing takes the unit from a device of no height: a PDU that stands along the rack is in none.
+// Kept, the unit moved along with the devices picked with it, and held them back at the rack's end.
+func standing(in *model.DeviceInput) {
+	if in.HeightU == 0 {
+		in.PositionU, in.Bays, in.Bay = nil, 1, 1
+	}
+}
+
 // CreateDevice adds a device. force mounts it even where another device is.
 func (s *Store) CreateDevice(ctx context.Context, tx *sql.Tx, in *model.DeviceInput, force bool) (int64, error) {
+	standing(in)
 	if err := checkDeviceRefs(ctx, tx, in); err != nil {
 		return 0, err
 	}
@@ -614,6 +623,7 @@ func (s *Store) CreateDevice(ctx context.Context, tx *sql.Tx, in *model.DeviceIn
 
 // UpdateDevice replaces a device's fields if it is still at version.
 func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64, in *model.DeviceInput, force bool) error {
+	standing(in)
 	if err := checkDeviceRefs(ctx, tx, in); err != nil {
 		return err
 	}

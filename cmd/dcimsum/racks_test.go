@@ -57,6 +57,8 @@ func TestRackCommands(t *testing.T) {
 	if out := ok("rack", "A06"); !strings.Contains(out, "22-23") || !strings.Contains(out, "4/4") {
 		t.Errorf("%s", out)
 	}
+	// The refusal names what is there.
+	refused("in the way: nx01, nx02", "add", "ny01", "--count", "2", "--rack", "A06", "--u", "21")
 	refused("another device takes these units", "add", "ny01", "--count", "2", "--rack", "A06", "--u", "21")
 	// Of a model there is, as that one is mounted: four nodes side by side in two units.
 	ok("add", "nz1", "--rack", "B03", "--u", "30", "--model", "ex-2200n4", "--count", "2")
@@ -94,6 +96,28 @@ func TestRackCommands(t *testing.T) {
 	if out := ok("pdu", "pdu-a01-a"); !strings.Contains(out, "rated 7.4 kW") || !strings.Contains(out, "leaf-a01") {
 		t.Errorf("%s", out)
 	}
+	if out := ok("add-racks", "E01", "--room", "Hall A", "--count", "2", "--height", "24"); !strings.Contains(out, "E01 to E02") {
+		t.Errorf("%s", out)
+	}
+	if out := ok("racks", "E0"); !strings.Contains(out, "E01") || !strings.Contains(out, "of 24") {
+		t.Errorf("%s", out)
+	}
+	refused("--room", "add-racks", "E03")
+
+	// Deleted only once how many they are is typed, and not while one has cables unless told to.
+	if out, errs, code := cli(t, "y\n", "delete", "nx07", "nx08"); code != 1 || !strings.Contains(errs, "nx07\n  nx08") || !strings.Contains(errs, "nothing was done") {
+		t.Fatalf("exit %d, %q, %q", code, out, errs)
+	}
+	if out, errs, code := cli(t, "2\n", "delete", "nx07", "nx08"); code != 0 || !strings.Contains(out, "Deleted 2 devices") {
+		t.Fatalf("exit %d, %q, %q", code, out, errs)
+	}
+	refused(`no device "nx07"`, "delete", "nx07", "--yes")
+	refused("the devices have cables", "delete", "nx06", "leaf-a01", "--yes")
+	if out := ok("devices", "nx06"); !strings.Contains(out, "nx06") {
+		t.Errorf("one of two was deleted: %s", out)
+	}
+	ok("delete", "nx06", "leaf-a01", "--with-cables", "--yes")
+
 	// The devices of a rack that the schedule takes: none of a rack that is all planned.
 	refused("collection is on for no device in the rack", "collect", "--rack", "B09")
 	ok("collect", "--rack", "A01")

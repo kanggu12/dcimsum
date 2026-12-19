@@ -48,7 +48,7 @@ func TestPowerCommands(t *testing.T) {
 		{"y\n", []string{"off", "cn001", "cn002"}, "Type how many devices"},
 	} {
 		_, errs, code := cli(t, c.answer, append([]string{"power"}, c.args...)...)
-		if code != 1 || !strings.Contains(errs, c.asks) || !strings.Contains(errs, "nothing was sent") {
+		if code != 1 || !strings.Contains(errs, c.asks) || !strings.Contains(errs, "nothing was done") {
 			t.Errorf("%v answered %q: %d %s", c.args, c.answer, code, errs)
 		}
 	}

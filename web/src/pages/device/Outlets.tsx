@@ -113,11 +113,15 @@ function Load({ load }: { load: S["PDULoad"] }) {
 function Strip({ load, count }: { load: S["PDULoad"]; count: number }) {
   const { t } = useT();
   const at = new Map(load.outlets.map((o) => [outletNumber(o.port), o]));
+  // A cable in outlet 9 of a PDU said to have 8: the outlet is drawn, as the cable is there, and
+  // the number on record said to be wrong.
+  const most = Math.min(200, Math.max(count, ...at.keys()));
   return (
-    // Eight or twelve to a row: PDUs have 8, 16, 24 or 48, which then fill their rows. The cells
-    // share their lines: each draws its right and foot, the list its left and top.
+    <>
+    {/* Eight or twelve to a row: PDUs have 8, 16, 24 or 48, which then fill their rows. The cells
+        share their lines: each draws its right and foot, the list its left and top. */}
     <ul className="mt-4 grid max-w-[620px] grid-cols-8 border-t border-l border-line-2 sm:grid-cols-12" aria-label={t("pdu.title")}>
-      {Array.from({ length: count }, (_, i) => {
+      {Array.from({ length: most }, (_, i) => {
         const o = at.get(i + 1);
         return (
           <li key={i} className={`border-r border-b border-line-2 ${o ? "bg-[color-mix(in_oklab,var(--data),transparent_65%)] has-[a:hover]:bg-[color-mix(in_oklab,var(--data),transparent_45%)]" : ""}`}>
@@ -139,6 +143,8 @@ function Strip({ load, count }: { load: S["PDULoad"]; count: number }) {
         );
       })}
     </ul>
+    {most > count && <p className="mt-2.5 text-warn">{t("pdu.past", { n: count, most })}</p>}
+    </>
   );
 }
 

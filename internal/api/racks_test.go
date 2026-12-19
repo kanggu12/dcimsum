@@ -84,6 +84,38 @@ func TestCreateMany(t *testing.T) {
 }
 
 // A rack is copied with the devices named, and its list says what its devices say together.
+// Racks added without a place go on beside the last one, and in a room without any from its corner.
+func TestAddRacksWhereThereIsFloor(t *testing.T) {
+	a := rackOfTwo(t)
+	was := a.do("GET", "/racks", nil).want(t, 200).body["items"].([]any)
+	last := was[len(was)-1].(map[string]any)
+	made := a.do("POST", "/rooms/1/racks", map[string]any{"names": []string{"B01", "B02"}, "height_u": 24}).want(t, 201).body["items"].([]any)
+	x := last["x_mm"].(float64)
+	for i, v := range made {
+		k := v.(map[string]any)
+		if k["height_u"] != float64(24) || k["width_mm"] != last["width_mm"] || k["y_mm"] != last["y_mm"] || k["x_mm"] != x+float64(600*(i+1)) || k["status"] != "active" {
+			t.Errorf("rack %d after one at %v: %v", i+1, x, k)
+		}
+	}
+	// All of them or none, and which name was taken.
+	r := a.do("POST", "/rooms/1/racks", map[string]any{"names": []string{"B03", "B01"}}).want(t, 409, "taken")
+	if f := r.body["fields"].([]any)[0].(map[string]any); f["field"] != "names[1]" {
+		t.Errorf("the field: %v", f)
+	}
+	if n := len(a.do("GET", "/racks", nil).want(t, 200).body["items"].([]any)); n != len(was)+2 {
+		t.Errorf("%d racks", n)
+	}
+	room := a.do("POST", "/rooms", map[string]any{"site_id": 1, "name": "Small", "width_mm": 2400, "depth_mm": 2400}).want(t, 201).body["id"]
+	path := fmt.Sprintf("/rooms/%v/racks", room)
+	first := a.do("POST", path, map[string]any{"names": []string{"S1"}}).want(t, 201).body["items"].([]any)[0].(map[string]any)
+	if first["x_mm"] != float64(600) || first["height_u"] != float64(42) {
+		t.Errorf("the first of a room: %v", first)
+	}
+	a.do("POST", path, map[string]any{"names": []string{"S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9"}}).want(t, 422, "no_place")
+	a.do("POST", "/rooms/99/racks", map[string]any{"names": []string{"X"}}).want(t, 404, "not_found")
+	a.do("POST", path, map[string]any{"names": []string{""}}).want(t, 422, "invalid")
+}
+
 func TestCopyRackAndStats(t *testing.T) {
 	a := rackOfTwo(t)
 	r := a.do("POST", "/racks/1/copy", map[string]any{"name": "A03", "devices": []map[string]any{{"id": 1, "name": "web-11"}}}).want(t, 201)

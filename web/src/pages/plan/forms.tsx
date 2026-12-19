@@ -4,13 +4,14 @@
 // its message under the field.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
+import { Link } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { ErrorNote, Status } from "../../components/Bits";
 import { FieldsNote, useFieldText } from "../../components/EditSheet";
 import { Combo, Field, TagInput, type Option } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { Confirm, Dialog, Sheet, useToast } from "../../components/Layer";
-import { useLeaveGuard } from "../../components/Leave";
+import { useUnsaved } from "../../components/Unsaved";
 import { useT } from "../../i18n";
 import { rackInput } from "../../lib/draft";
 import { keptIn, posOfBox } from "../../lib/draw";
@@ -128,22 +129,8 @@ function FormSheet({
   children: ReactNode;
 }) {
   const { t } = useT();
-  // The question before leaving with changes; go and stay are set when a link or the back
-  // button asked it (components/Leave.tsx). While the save is on its way nothing asks.
-  const [leaving, setLeaving] = useState<{ go?: () => void; stay?: () => void } | null>(null);
-  useLeaveGuard(
-    () => dirty && !busy,
-    (go, stay) => setLeaving({ go, stay }),
-  );
-  // hold keeps the form open while its save is on its way, and asks first when it has changes.
-  const hold = () => {
-    if (busy) return true;
-    if (dirty) setLeaving({});
-    return dirty;
-  };
-  const close = () => {
-    if (!hold()) onClose();
-  };
+  // The question before leaving with changes.
+  const { hold, close, question } = useUnsaved(dirty, busy, onClose);
   // A problem of no field is said at the top; so are the fields the form has no place for.
   const general = err && !err.problem.fields?.length && err.code !== "version_conflict" ? err : null;
   const others = err && err.problem.fields?.length ? stray() : [];
@@ -189,24 +176,7 @@ function FormSheet({
         {/* Enter in a field saves, as in any form. */}
         <button type="submit" hidden />
       </form>
-      {leaving && (
-        <Dialog
-          title={t("unsaved.title")}
-          onClose={() => (leaving.stay?.(), setLeaving(null))}
-          actions={
-            <>
-              <button className="btn" onClick={() => (leaving.stay?.(), setLeaving(null))} autoFocus>
-                {t("unsaved.stay")}
-              </button>
-              <button className="btn btn-primary btn-danger" onClick={() => (setLeaving(null), leaving.go?.(), onClose())}>
-                {t("unsaved.leave")}
-              </button>
-            </>
-          }
-        >
-          {t("unsaved.body")}
-        </Dialog>
-      )}
+      {question}
       {conflict && (
         <Dialog
           title={t("conflict.title")}
@@ -688,16 +658,43 @@ export function RackForm({
   );
 }
 
-// DeleteRack asks for the rack's name before deleting it. A rack with devices is refused by the
-// server, which names them; the dialog shows them as links.
+// DeleteRack asks for the rack's name before deleting it. A rack with devices in it is not deleted:
+// it says so at once, with the devices and the way to them, where it asked for the name first and
+// refused after.
 export function DeleteRack({ rack, onClose, onDeleted }: { rack: S["Rack"]; onClose: () => void; onDeleted?: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
+  const within = useQuery({
+    queryKey: ["devices", { rack: rack.id, limit: 5000 }],
+    queryFn: () => call(api.GET("/devices", { params: { query: { rack: rack.id, limit: 5000, sort: "name" } } })),
+  });
+  const names = within.data?.items.map((d) => d.name) ?? [];
+  const n = within.data ? names.length : rack.devices;
+  if (n > 0)
+    return (
+      <Dialog
+        title={t("plan.rack.delete", { name: rack.name })}
+        onClose={onClose}
+        actions={
+          <>
+            <button className="btn" onClick={onClose} autoFocus>
+              {t("action.close")}
+            </button>
+            <Link to={`/racks/${rack.id}`} className="btn btn-primary" onClick={onClose}>
+              {t("plan.rack.open")}
+            </Link>
+          </>
+        }
+      >
+        <p>{t("plan.rack.delete.full", { n })}</p>
+        {names.length > 0 && <p className="mt-2 max-h-[30vh] overflow-y-auto text-ink [overflow-wrap:anywhere]">{names.join(", ")}</p>}
+      </Dialog>
+    );
   return (
     <Confirm
       title={t("plan.rack.delete", { name: rack.name })}
-      body={rack.devices > 0 ? t("plan.rack.delete.full", { n: rack.devices }) : t("plan.rack.delete.body")}
+      body={t("plan.rack.delete.body")}
       action={t("action.delete")}
       name={rack.name}
       onClose={onClose}

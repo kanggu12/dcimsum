@@ -20,15 +20,20 @@ import (
 // Paints are the ways to paint racks, the first when none is asked for.
 var Paints = []string{"health", "status", "role", "power", "temp", "drift", "fill"}
 
-// Inlet temperatures over which a rack is warm and hot, the range a level of them runs over, and
-// the share past which a level is nearly full. See paint.ts for where they come from.
+// The inlet temperature a level starts at, and the share past which a level is nearly full. See
+// paint.ts for where they come from.
 const (
-	warm    = 27
-	hot     = 32
 	coldest = 15
-	hottest = 35
 	full    = 0.9
 )
+
+// Heat is the inlet temperatures from which a rack is warm and hot: the limits of the settings,
+// from which they are a warning and critical.
+type Heat struct{ Warm, Hot float64 }
+
+// top is the temperature at which a level is full: where it is critical, and 10 degrees over the
+// coldest where that is set very low.
+func (h Heat) top() float64 { return math.Max(h.Hot, coldest+10) }
 
 // The colours of a rack's light, its level and what is past 90 % of it: those of a cabinet on the
 // page, written out, as a picture has no style sheet of its own.
@@ -218,7 +223,7 @@ func scaleOf(racks []model.Rack, of map[int64]*stats) *scale {
 }
 
 // lookOf is how one rack is drawn when racks are painted by paint.
-func lookOf(paint string, r *model.Rack, s *stats, roles []model.DeviceRole, sc *scale) look {
+func lookOf(paint string, r *model.Rack, s *stats, roles []model.DeviceRole, sc *scale, heat Heat) look {
 	light := func(l look, key, note, tone string) look {
 		l.Key, l.Note, l.Tone = key, note, tone
 		return l
@@ -275,13 +280,13 @@ func lookOf(paint string, r *model.Rack, s *stats, roles []model.DeviceRole, sc 
 		case s.inlet == nil:
 			return look{Key: "unknown"}
 		}
-		l := look{Gauge: math.Min(1, math.Max(0.04, (*s.inlet-coldest)/(hottest-coldest))), Plain: true}
+		l := look{Gauge: math.Min(1, math.Max(0.04, (*s.inlet-coldest)/(heat.top()-coldest))), Plain: true}
 		note := fmt.Sprintf("%d °C", int(math.Floor(*s.inlet+0.5)))
 		switch {
-		case *s.inlet > hot:
+		case *s.inlet >= heat.Hot:
 			l.Mark, l.Ring = badDot, true
 			return light(l, "hot", note, "bad")
-		case *s.inlet > warm:
+		case *s.inlet >= heat.Warm:
 			l.Mark, l.Ring = warnDot, true
 			return light(l, "warm", note, "warn")
 		}
@@ -351,7 +356,7 @@ type row struct {
 }
 
 // legend lists what the racks are painted by in a fixed order, without the lines no rack has.
-func legend(paint string, looks map[int64]look, roles []model.DeviceRole, w words) []row {
+func legend(paint string, looks map[int64]look, roles []model.DeviceRole, w words, heat Heat) []row {
 	counts := map[string]int{}
 	for _, l := range looks {
 		counts[l.Key]++
@@ -386,9 +391,9 @@ func legend(paint string, looks map[int64]look, roles []model.DeviceRole, w word
 			add(k[0], w["plan.paint."+k[1]], 0)
 		}
 	case "temp":
-		add("hot", w.of("plan.paint.hot", "n", hot), 0)
-		add("warm", w.of("plan.paint.warm", "from", warm, "to", hot), 0)
-		add("ok", w.of("plan.paint.cool", "n", warm), 0)
+		add("hot", w.of("plan.paint.hot", "n", int(heat.Hot)), 0)
+		add("warm", w.of("plan.paint.warm", "from", int(heat.Warm), "to", int(heat.Hot)), 0)
+		add("ok", w.of("plan.paint.cool", "n", int(heat.Warm)), 0)
 		add("unknown", w["plan.paint.no_reading"], 0)
 	case "drift":
 		add("drift", w["plan.paint.differs"], 0)
@@ -406,7 +411,7 @@ func legend(paint string, looks map[int64]look, roles []model.DeviceRole, w word
 }
 
 // notes are the lines under the legend that say what a level and a number mean.
-func notes(paint string, looks map[int64]look, sc *scale, w words) []string {
+func notes(paint string, looks map[int64]look, sc *scale, w words, heat Heat) []string {
 	var out []string
 	level, number := false, false
 	for _, l := range looks {
@@ -415,7 +420,7 @@ func notes(paint string, looks map[int64]look, sc *scale, w words) []string {
 	}
 	switch {
 	case paint == "temp" && level:
-		out = append(out, w.of("plan.legend.level.temp", "from", coldest, "to", hottest))
+		out = append(out, w.of("plan.legend.level.temp", "from", coldest, "to", int(heat.top())))
 	case paint == "power" && sc != nil && sc.budget:
 		out = append(out, w["plan.legend.level.budget"])
 	case paint == "power" && sc != nil:

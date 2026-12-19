@@ -95,13 +95,13 @@ import {
   type Rotation,
 } from "../../lib/draw";
 import { bounds, clamp, fit, footprint, freeSpot, nextRack, overlaps, sticksOut, tileName, toFloor, turnGroup, wheelZoom, within, zoomAt, type Box, type Pos, type Size, type View } from "../../lib/floor";
+import { useHeat } from "../../lib/heat";
 import { fetchAll } from "../../lib/pages";
 import { keep, recall } from "../../lib/keep";
 import { keyOf } from "../../lib/keys";
 import { Plan3D, camHome, type Cam } from "./Plan3D";
 import { Drawing, Minimap, levelOf, nameOf, notesShown } from "./Drawing";
 import { DeviceForm } from "../../components/DeviceForm";
-import { fitRack } from "../../lib/rackfit";
 import { RackForm, RoomForm } from "./forms";
 import { ExportMenu, usePlanPicture } from "./Export";
 import { About, HoverCard } from "./HoverCard";
@@ -109,7 +109,7 @@ import { CableLines, Marks } from "./Marks";
 import { Here } from "./Here";
 import { PlanMenu, type MenuItem } from "./Menu";
 import { PicturePanel, usePicture } from "./Picture";
-import { COLD, FULL, GAUGE, HOTTEST, legend, look as lookOf, paints, rackStats, scaleOf, type Paint } from "./paint";
+import { COLD, FULL, GAUGE, legend, look as lookOf, paints, rackStats, scaleOf, topOf, type Paint } from "./paint";
 import { HIDDEN, hiddenNow, layerOf, layerOfTool, type Layer } from "./layers";
 import { LayerSwitch } from "./Layers";
 import { linksOf } from "./links";
@@ -727,17 +727,18 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
 
   const stats = useMemo(() => rackStats(devices), [devices]);
   const scale = useMemo(() => scaleOf(racksNow, stats), [racksNow, stats]);
-  const looks = useMemo(() => new Map(racksNow.map((r) => [r.id, lookOf(paint, r, stats.get(r.id), roles, scale)])), [racksNow, paint, stats, roles, scale]);
+  const heat = useHeat();
+  const looks = useMemo(() => new Map(racksNow.map((r) => [r.id, lookOf(paint, r, stats.get(r.id), roles, scale, heat)])), [racksNow, paint, stats, roles, scale, heat]);
   // What the height of a rack's level says, for the legend.
   const levelSays =
     paint === "temp" && [...looks.values()].some((l) => l.gauge)
-      ? t("plan.legend.level.temp", { from: COLD, to: HOTTEST })
+      ? t("plan.legend.level.temp", { from: COLD, to: topOf(heat) })
       : paint === "power" && scale
         ? scale.by === "budget"
           ? t("plan.legend.level.budget")
           : t("plan.legend.level.most", { kw: (scale.watts / 1000).toFixed(1) })
         : null;
-  const legendRows = useMemo(() => legend(paint, racksNow, stats, roles, t), [paint, racksNow, stats, roles, t]);
+  const legendRows = useMemo(() => legend(paint, racksNow, stats, roles, t, heat), [paint, racksNow, stats, roles, t, heat]);
 
   // Drawing with a tool. names are those the racks have, first the one the next rack gets, and
   // label the words of the next floor object.
@@ -2330,7 +2331,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       {/* On the lowest unit that is free: the form says where it goes, and asks for another. */}
       {form?.kind === "device" && (
         <DeviceForm
-          initial={{ rack_id: form.rack.id, position_u: [...fitRack(form.rack.height_u, devices.filter((d) => d.rack_id === form.rack.id)).free.front].sort((a, b) => a - b)[0] ?? null, face: "front", height_u: 1 }}
+          // Where it fits is looked for by the form, on both faces.
+          initial={{ rack_id: form.rack.id }}
           onClose={() => setForm(null)}
           onSaved={() => setForm(null)}
         />

@@ -117,9 +117,8 @@ func TestPositionInRange(t *testing.T) {
 	}
 }
 
-// A device of no height at the top unit keeps its rack from going below that unit: it was
-// counted one unit lower, the rack was made shorter, and the device could not be saved again.
-func TestZeroHeightDeviceAtTheTop(t *testing.T) {
+// A device of no height is in no unit, whichever it is given, and holds its rack to no height.
+func TestZeroHeightDeviceIsInNoUnit(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
 	_, _, rack := fixture(t, s)
@@ -133,12 +132,14 @@ func TestZeroHeightDeviceAtTheTop(t *testing.T) {
 	k, _ := s.GetRack(ctx, s.Read(), rack)
 	in := k.RackInput
 	in.HeightU = 41
-	var field *FieldError
 	err := s.Write(ctx, func(tx *sql.Tx) error { return s.UpdateRack(ctx, tx, rack, k.Version, &in) })
-	if !errors.As(err, &field) || field.Code != "too_short" {
-		t.Fatalf("made shorter than its 0U device: %v", err)
+	if err != nil {
+		t.Fatalf("not made shorter for a device in no unit: %v", err)
 	}
 	d, _ := s.GetDevice(ctx, s.Read(), id)
+	if d.PositionU != nil || *d.RackID != rack {
+		t.Fatalf("it stands at %v in %v", d.PositionU, d.RackID)
+	}
 	write(t, s, func(tx *sql.Tx) error { return s.UpdateDevice(ctx, tx, d.ID, d.Version, &d.DeviceInput, false) })
 }
 

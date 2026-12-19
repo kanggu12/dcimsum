@@ -24,6 +24,9 @@ reads from the devices themselves what each one is.
   walls held where they are, layers put out of sight, the cables of the rack in hand with the racks they lead to, and
   who else has the room open.
 - The plan saved as an SVG or PNG picture, or printed, and one room exported as a file of its own.
+- A rack's page with its front and back: devices dragged to other units or picked and sent to another rack, with undo
+  and redo; several added at once or one after another, also half units, chassis nodes and PDUs that stand upright
+  beside the units; and those picked given a status, a role or tags, collected, turned on or off, or deleted together.
 - Collection over SSH, through chains of jump hosts, with host keys pinned on first use: hardware, operating system,
   disks, network interfaces and LLDP neighbors, also without root.
 - Collection from BMCs over Redfish, with the certificate pinned, or IPMI: power state, sensors, the event log and

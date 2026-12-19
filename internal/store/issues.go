@@ -17,8 +17,8 @@ import (
 // first found and closed when it is gone. The closed ones stay, so that a device's history says
 // when its power supply failed and when it was put right.
 
-// limits reads where a reading becomes a fault from the settings.
-func limits(ctx context.Context, q querier) (health.Limits, error) {
+// Limits reads where a reading becomes a fault from the settings.
+func Limits(ctx context.Context, q querier) (health.Limits, error) {
 	l := health.DefaultLimits
 	rows, err := q.QueryContext(ctx, "SELECT key, value FROM settings WHERE key LIKE 'health.%'")
 	if err != nil {
@@ -76,7 +76,7 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	if err != nil {
 		return err
 	}
-	if in.Limits, err = limits(ctx, tx); err != nil {
+	if in.Limits, err = Limits(ctx, tx); err != nil {
 		return err
 	}
 	if in.TurnedOff, in.Starting, in.BMCRestarting, err = powerOrders(ctx, tx, deviceID); err != nil {

@@ -500,6 +500,68 @@ func (s *Store) CopyRack(ctx context.Context, tx *sql.Tx, id int64, name string,
 	return rack, made, nil
 }
 
+// RackShape is what new racks are like. What is left at 0 or empty is as on the rack they stand
+// beside, or as a rack usually is in a room that has none.
+type RackShape struct {
+	WidthMM, DepthMM, HeightU int64
+	Status                    string
+}
+
+// AddRacks adds racks to a room where there is floor for them: beside its last one by name, each
+// next to the one before, or from the corner of a room that has none.
+func (s *Store) AddRacks(ctx context.Context, tx *sql.Tx, roomID int64, names []string, shape RackShape) ([]int64, error) {
+	room, err := s.GetRoom(ctx, tx, roomID)
+	if err != nil {
+		return nil, err
+	}
+	racks, err := s.ListRacks(ctx, tx, RackFilter{RoomID: roomID})
+	if err != nil {
+		return nil, err
+	}
+	last := model.Rack{RackInput: model.RackInput{RoomID: roomID, XMM: room.TileMM, YMM: room.TileMM, WidthMM: 600, DepthMM: 1200, HeightU: 42, Status: "active"}}
+	if n := len(racks); n > 0 {
+		last = racks[n-1]
+		last.Status = "active"
+	}
+	for _, f := range []struct{ to, from *int64 }{{&last.WidthMM, &shape.WidthMM}, {&last.DepthMM, &shape.DepthMM}, {&last.HeightU, &shape.HeightU}} {
+		if *f.from != 0 {
+			*f.to = *f.from
+		}
+	}
+	if shape.Status != "" {
+		last.Status = shape.Status
+	}
+	ids := make([]int64, len(names))
+	for i, name := range names {
+		in := last.RackInput
+		// What is said of one rack alone is not said of the next.
+		in.Name, in.Description, in.Tags, in.Locked = name, "", nil, false
+		if in.XMM, in.YMM, err = s.placeBeside(ctx, tx, &last); err != nil {
+			return nil, err
+		}
+		// The name of a row goes on only along the row.
+		if along := in.YMM == last.YMM; along != (in.Rotation%180 == 0) {
+			in.RowLabel = ""
+		}
+		if ids[i], err = s.CreateRack(ctx, tx, &in); err != nil {
+			return nil, inName(i, err)
+		}
+		last.RackInput = in
+	}
+	return ids, nil
+}
+
+// inName is err with its field named as that of the i-th name of a list.
+func inName(i int, err error) error {
+	var fe *FieldError
+	if !errors.As(err, &fe) || fe.Field != "name" {
+		return err
+	}
+	c := *fe
+	c.Field = "names[" + itoa(i) + "]"
+	return &c
+}
+
 // inDevice is err with its field named as that of the i-th device of a copied rack.
 func inDevice(i int, err error) error {
 	var fe *FieldError

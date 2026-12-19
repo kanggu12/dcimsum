@@ -8,7 +8,7 @@ import { useT } from "../i18n";
 import { mergeMine } from "../lib/merge";
 import { ProblemLine } from "./Bits";
 import { Dialog, Sheet } from "./Layer";
-import { useLeaveGuard } from "./Leave";
+import { useUnsaved } from "./Unsaved";
 
 export type Save = {
   busy: boolean;
@@ -169,23 +169,8 @@ export function EditSheet({
   children: ReactNode;
 }) {
   const { t } = useT();
-  // The question before leaving with changes; go and stay are set when a link or the back
-  // button asked it (components/Leave.tsx).
-  const [leaving, setLeaving] = useState<{ go?: () => void; stay?: () => void } | null>(null);
-  useLeaveGuard(
-    () => dirty && !state.busy && !state.ended.current,
-    (go, stay) => setLeaving({ go, stay }),
-  );
-  // While the save is on its way the sheet stays, and asks nothing.
-  // hold keeps the form open while its save is on its way, and asks first when it has changes.
-  const hold = () => {
-    if (state.busy) return true;
-    if (dirty) setLeaving({});
-    return dirty;
-  };
-  const close = () => {
-    if (!hold()) onClose();
-  };
+  // The question before leaving with changes.
+  const { hold, close, question } = useUnsaved(dirty, state.busy, onClose, () => state.ended.current);
   // A conflict has its own question; every other problem is said once at the top, with the
   // fields' own words under the fields.
   const general = state.err && state.err.code !== "version_conflict" ? state.err : null;
@@ -212,24 +197,7 @@ export function EditSheet({
     >
       {general && <FieldsNote error={general} stray={state.stray()} />}
       {children}
-      {leaving && (
-        <Dialog
-          title={t("unsaved.title")}
-          onClose={() => (leaving.stay?.(), setLeaving(null))}
-          actions={
-            <>
-              <button className="btn" onClick={() => (leaving.stay?.(), setLeaving(null))} autoFocus>
-                {t("unsaved.stay")}
-              </button>
-              <button className="btn btn-primary btn-danger" onClick={() => (setLeaving(null), leaving.go?.(), onClose())}>
-                {t("unsaved.leave")}
-              </button>
-            </>
-          }
-        >
-          {t("unsaved.body")}
-        </Dialog>
-      )}
+      {question}
       {state.conflict && (
         <Dialog
           title={t("conflict.title")}

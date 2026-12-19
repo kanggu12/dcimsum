@@ -416,6 +416,14 @@ func TestDeviceOfNoHeight(t *testing.T) {
 	if r.body["height_u"] != float64(0) {
 		t.Fatalf("made with no height: %s", r.raw)
 	}
+	// It stands along the rack and is in no unit: one that is sent is not kept.
+	a.do("POST", "/sites", map[string]any{"name": "Main"}).want(t, 201)
+	a.do("POST", "/rooms", map[string]any{"site_id": 1, "name": "Hall", "width_mm": 10000, "depth_mm": 8000}).want(t, 201)
+	a.do("POST", "/racks", map[string]any{"room_id": 1, "name": "A01", "x_mm": 0, "y_mm": 0}).want(t, 201)
+	stood := a.do("POST", "/devices", map[string]any{"name": "pdu0", "kind": "pdu", "height_u": 0, "rack_id": 1, "position_u": 5}).want(t, 201)
+	if stood.body["position_u"] != nil || stood.body["rack_id"] != float64(1) {
+		t.Fatalf("a unit for a device of no height: %s", stood.raw)
+	}
 	pdu["description"] = "left side"
 	r = a.do("PUT", path, pdu, "If-Match", r.header.Get("ETag")).want(t, 200)
 	if r.body["height_u"] != float64(0) {
@@ -427,6 +435,46 @@ func TestDeviceOfNoHeight(t *testing.T) {
 		if d := got.body["items"].([]any)[0].(map[string]any); d["height_u"] != want {
 			t.Fatalf("%s is %v units high, not %v", name, d["height_u"], want)
 		}
+	}
+}
+
+// Devices are deleted together or not at all, and their cables only when told to.
+func TestDeleteManyDevices(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	made := a.do("POST", "/devices/batch", map[string]any{"items": []map[string]any{{"name": "n1", "kind": "server"}, {"name": "n2", "kind": "server"}, {"name": "n3", "kind": "server"}}}).want(t, 201)
+	item := func(i int) map[string]any {
+		d := made.body["items"].([]any)[i].(map[string]any)
+		return map[string]any{"id": d["id"], "version": d["version"]}
+	}
+	left := func(want int) {
+		t.Helper()
+		if n := len(a.do("GET", "/devices", nil).want(t, 200).body["items"].([]any)); n != want {
+			t.Fatalf("%d devices left, not %d", n, want)
+		}
+	}
+	id := func(i int) any { return item(i)["id"] }
+	a.do("POST", "/cables", map[string]any{"a": map[string]any{"device_id": id(0), "port": "eth0"}, "b": map[string]any{"device_id": id(1), "port": "eth0"}}).want(t, 201)
+	// One cable between two of them is named once.
+	r := a.do("POST", "/devices/delete", map[string]any{"items": []any{item(0), item(1), item(2)}}).want(t, 409, "in_use")
+	if n := len(r.body["blockers"].([]any)); n != 1 {
+		t.Fatalf("%d in the way: %s", n, r.raw)
+	}
+	old := item(2)
+	old["version"] = 99
+	a.do("POST", "/devices/delete", map[string]any{"items": []any{item(0), old}, "with_cables": true}).want(t, 409, "version_conflict")
+	left(3)
+	a.do("POST", "/devices/delete", map[string]any{"items": []any{item(0), item(1), item(0)}, "with_cables": true}).want(t, 204)
+	left(1)
+	if n := len(a.do("GET", "/cables", nil).want(t, 200).body["items"].([]any)); n != 0 {
+		t.Fatalf("%d cables left", n)
+	}
+	// The log names them, and has each as it was.
+	log := a.do("GET", "/audit?action=device.delete", nil).want(t, 200)
+	entry := log.body["items"].([]any)[0].(map[string]any)
+	full := a.do("GET", fmt.Sprintf("/audit/%v", entry["id"]), nil).want(t, 200)
+	if b, _ := full.body["before"].([]any); len(b) != 2 || !strings.Contains(string(full.raw), `"n2"`) {
+		t.Fatalf("the log: %s", full.raw)
 	}
 }
 

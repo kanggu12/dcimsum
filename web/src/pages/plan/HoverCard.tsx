@@ -5,8 +5,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { Status } from "../../components/Bits";
 import { useT } from "../../i18n";
 import type { Item } from "../../lib/draft";
+import { inkOf, toneOf, useHeat } from "../../lib/heat";
 import { nameOf } from "./Drawing";
-import { HOT, WARM, rackState, type RackStats } from "./paint";
+import { rackState, type RackStats } from "./paint";
 
 // How long the pointer rests before the card comes: less, and it flickered over every rack on the
 // way across the hall.
@@ -83,6 +84,7 @@ export function HoverCard({ area, keyAt, about }: { area: RefObject<HTMLElement 
 // was read of them, and of the rest what it is and its size.
 export function About({ item, stats }: { item: Item; stats?: RackStats }) {
   const { t } = useT();
+  const heat = useHeat();
   const r = item.rack;
   const rows: [string, ReactNode][] = r
     ? [
@@ -102,7 +104,7 @@ export function About({ item, stats }: { item: Item; stats?: RackStats }) {
             </span>
           ) : null,
         ],
-        [t("plan.rack.inlet"), stats?.inlet != null ? <span className={stats.inlet > HOT ? "text-bad" : stats.inlet > WARM ? "text-warn" : undefined}>{Math.round(stats.inlet)} °C</span> : null],
+        [t("plan.rack.inlet"), stats?.inlet != null ? <span className={inkOf(toneOf(stats.inlet, heat))}>{Math.round(stats.inlet)} °C</span> : null],
       ]
     : [[t("plan.size"), t("plan.mm", { w: item.size.w, d: item.size.d })]];
   return (

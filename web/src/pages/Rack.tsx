@@ -4,8 +4,8 @@
 // beside the rack, without leaving. An operator adds devices by pressing or sweeping free units,
 // moves them by dragging or with the arrow keys, and picks several to do one thing with them all.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRightLeft, BellOff, ChevronRight, Copy, FileImage, Image as ImageIcon, Map as MapIcon, Pencil, Plus, Printer, QrCode, RefreshCw, Search } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowRightLeft, BellOff, ChevronRight, Copy, FileImage, Image as ImageIcon, Map as MapIcon, Pencil, Plus, Printer, QrCode, Redo2, RefreshCw, Search, Undo2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
 import { ErrorNote, Level, PageHead, PowerMark, StatusDot, lost, useProblemText } from "../components/Bits";
@@ -23,8 +23,10 @@ import { QuickLook } from "../components/QuickLook";
 import { SkText, SkeletonElevation, SkeletonRack, SkeletonRackList, useArrive } from "../components/Skeleton";
 import { useWatchJob } from "../components/Watch";
 import { useT } from "../i18n";
+import { inkOf, toneOf, useHeat } from "../lib/heat";
+import { keyOf } from "../lib/keys";
 import { fitRack, inWay } from "../lib/rackfit";
-import { finds, heat, said, sumUp, views, type View } from "../lib/rackview";
+import { finds, said, sumUp, views, type View } from "../lib/rackview";
 import { idOf, notThere } from "../lib/route";
 import { RackForm } from "./plan/forms";
 import { roleColour } from "./plan/paint";
@@ -33,7 +35,7 @@ import { AddModes, ManySheet, MountSheet, SendSheet, useRackDevices, type AddMod
 import { SelectBar } from "./rack/SelectBar";
 import { PrintRack, QrDialog, useRackImage } from "./rack/Share";
 import { Uplinks } from "./rack/Uplinks";
-import { useMover } from "./rack/move";
+import { useMover, useMoves } from "./rack/move";
 
 // One unit drawn 22 pixels high: a 1U device holds a line of text and its lights.
 const UH = 22;
@@ -95,7 +97,25 @@ function RackView({ me }: { me: S["Me"] }) {
   const fit = useMemo(() => fitRack(height, devices), [height, devices]);
   const byId = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices]);
   const sum = useMemo(() => sumUp(devices), [devices]);
-  const mover = useMover(id, height, devices, picked);
+  const heat = useHeat();
+  const moves = useMoves();
+  const mover = useMover(id, height, devices, picked, moves.move);
+  // The last move taken back and done again by the keys, as on the plan. Not while a form is open
+  // or something is typed, whose own undo the keys are.
+  const keys = useRef(moves);
+  keys.current = moves;
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const k = keyOf(e);
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || (k !== "z" && k !== "y")) return;
+      if ((e.target as HTMLElement)?.closest?.("input:not([type=checkbox]), textarea, [contenteditable=true]") || document.querySelector("[role=dialog]")) return;
+      e.preventDefault();
+      if (k === "y" || e.shiftKey) keys.current.redo?.();
+      else keys.current.undo?.();
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, []);
   // A device that left the rack leaves the selection with it.
   useEffect(() => setPicked((s) => ([...s].every((x) => byId.has(x)) ? s : new Set([...s].filter((x) => byId.has(x))))), [byId]);
   const toggle = (d: S["Device"]) =>
@@ -107,7 +127,7 @@ function RackView({ me }: { me: S["Me"] }) {
   const q = text.trim();
   const hits = useMemo(() => (q ? new Set(devices.filter((d) => finds(d, q)).map((d) => d.id)) : null), [devices, q]);
   const roles = rolesQ.data?.items;
-  const say = useCallback((d: S["Device"]) => said(view, d, sum, t), [view, sum, t]);
+  const say = useCallback((d: S["Device"]) => said(view, d, sum, t, heat), [view, sum, t, heat]);
   const strip = useCallback((d: S["Device"]) => (d.role_id && roles ? roleColour(roles, d.role_id) : undefined), [roles]);
   const blank = devices.length > 0 && devices.every((d) => !said(view, d, sum, t).text);
   const dim = useMemo(() => (hits ? (d: S["Device"]) => !hits.has(d.id) : undefined), [hits]);
@@ -152,7 +172,6 @@ function RackView({ me }: { me: S["Me"] }) {
       }
       head={(leave) => <AddModes mode="new" onMode={(m) => leave(() => onMode(m))} />}
       onClose={() => setAdding((a) => (a?.mode === "new" ? null : a))}
-      onSaved={() => qc.invalidateQueries({ queryKey: ["rack", id] })}
     />
   );
   if (!(id > 0) || lost(rackQ)) {
@@ -239,11 +258,11 @@ function RackView({ me }: { me: S["Me"] }) {
                 {sum.watts != null && rack.power_budget_w
                   ? t("rack.power_of", { now: (sum.watts / 1000).toFixed(1), budget: (rack.power_budget_w / 1000).toFixed(1) })
                   : sum.watts != null
-                    ? t("rack.power", { now: (sum.watts / 1000).toFixed(1) })
+                    ? t("rack.power.now", { now: (sum.watts / 1000).toFixed(1) })
                     : t("plan.rack.budget_only", { kw: (rack.power_budget_w! / 1000).toFixed(1) })}
               </span>
             )}
-            {sum.inlet != null && <span className={heat(sum.inlet) === "bad" ? "text-bad" : heat(sum.inlet) === "warn" ? "text-warn" : ""}>{t("rack.inlet", { c: Math.round(sum.inlet) })}</span>}
+            {sum.inlet != null && <span className={inkOf(toneOf(sum.inlet, heat))}>{t("rack.inlet", { c: Math.round(sum.inlet) })}</span>}
             {/* What needs a look, and only when something does. */}
             {sum.critical > 0 && (
               <button type="button" className="text-bad hover:underline" onClick={() => setView("issues")}>
@@ -306,9 +325,21 @@ function RackView({ me }: { me: S["Me"] }) {
               models, which is how the page opens. */}
           {blank && view !== "model" && <span className="pb-0.5 text-ink-3">{t(`rack.view.none.${view}`)}</span>}
         </div>
-        <div className="relative w-full sm:ml-auto sm:w-[300px]">
-          <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-          <input className="field pl-8" value={text} placeholder={t("rack.find.fields")} aria-label={t("rack.find")} onChange={(e) => setText(e.target.value)} />
+        <div className="flex w-full items-center gap-1 sm:ml-auto sm:w-auto">
+          {operator && (
+            <>
+              <button className="btn btn-quiet btn-icon" disabled={!moves.undo || moves.busy} onClick={moves.undo} title={t("rack.undo")} aria-label={t("rack.undo")}>
+                <Undo2 size={15} />
+              </button>
+              <button className="btn btn-quiet btn-icon" disabled={!moves.redo || moves.busy} onClick={moves.redo} title={t("rack.redo")} aria-label={t("rack.redo")}>
+                <Redo2 size={15} />
+              </button>
+            </>
+          )}
+          <div className="relative min-w-0 flex-1 sm:w-[300px] sm:flex-none">
+            <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
+            <input className="field pl-8" value={text} placeholder={t("rack.find.fields")} aria-label={t("rack.find")} onChange={(e) => setText(e.target.value)} />
+          </div>
         </div>
       </div>
 
@@ -408,7 +439,7 @@ function RackView({ me }: { me: S["Me"] }) {
           )}
           <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-line px-4 py-3 text-xs text-ink-3">
             <span className="flex items-center gap-1.5">
-              <span className="cabinet inline-block h-3 w-4 rounded-[1px] border border-dashed border-line-2 bg-[var(--bay)]" />
+              <span className="cabinet inline-block h-3 w-4 rounded-[1px] border border-dashed border-[var(--behind)] bg-[var(--bay)]" />
               {t("rack.legend.behind")}
             </span>
             <span className="flex items-center gap-1.5">
@@ -462,9 +493,9 @@ function RackView({ me }: { me: S["Me"] }) {
         </div>
       )}
       {addForm}
-      {adding?.mode === "outside" && <MountSheet rack={rack} inRack={devices} spot={adding.spot} mode="outside" onMode={onMode} onClose={() => setAdding(null)} />}
+      {adding?.mode === "outside" && <MountSheet rack={rack} inRack={devices} spot={adding.spot} mode="outside" move={moves.move} onMode={onMode} onClose={() => setAdding(null)} />}
       {adding?.mode === "many" && <ManySheet rack={rack} inRack={devices} spot={adding.spot} mode="many" onMode={onMode} onClose={() => setAdding(null)} />}
-      {sending && <SendSheet devices={sending} from={rack} onClose={() => setSending(null)} onDone={() => setPicked(new Set())} />}
+      {sending && <SendSheet devices={sending} from={rack} move={moves.move} onClose={() => setSending(null)} onDone={() => setPicked(new Set())} />}
       {peek && (
         <QuickLook
           device={peek}
@@ -538,6 +569,7 @@ function DeviceRow({
           {d.name}
         </Link>
       </span>
+      {warn && <span className="flex-none text-xs text-bad">{t("rack.legend.overlap")}</span>}
       <PowerMark state={d.observed.power_state} stale={d.observed.power_stale} />
       {/* One width for all, so that the power lights stand in a column. */}
       <span className={`mono text-right whitespace-nowrap text-ink-3 ${split ? "w-12" : "w-6"}`}>

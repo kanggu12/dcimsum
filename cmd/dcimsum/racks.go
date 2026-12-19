@@ -424,6 +424,47 @@ func moveCmd(args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
+// deleteCmd deletes devices, after saying which and asking.
+func deleteCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum delete", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	cables := fs.Bool("with-cables", false, "delete their cables too; without it nothing is deleted when one has cables")
+	yes := fs.Bool("yes", false, "do not ask")
+	names, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(names) == 0 {
+		return errors.New("name the devices to delete")
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	devices, err := c.devicesNamed(names)
+	if err != nil {
+		return err
+	}
+	if !*yes {
+		does := "Delete from the record"
+		if *cables {
+			does = "Delete from the record, with their cables"
+		}
+		if err := confirm(stdin, stderr, does, devices, true); err != nil {
+			return err
+		}
+	}
+	items := make([]map[string]any, len(devices))
+	for i, d := range devices {
+		items[i] = map[string]any{"id": d.ID, "version": d.Version}
+	}
+	if _, err := c.do(http.MethodPost, "/devices/delete", map[string]any{"items": items, "with_cables": *cables}, nil); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Deleted %d %s.\n", len(devices), plural(len(devices), "device"))
+	return nil
+}
+
 // stepOr is a step that was given, or the height of the device; at least a unit.
 func stepOr(step, height int64) int64 {
 	if step > 0 {
@@ -790,6 +831,55 @@ func copyRackCmd(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(stdout, "%s is in %s with %d %s.\n", visible(made.Rack.Name), visible(made.Rack.RoomName), len(made.Devices), plural(len(made.Devices), "device"))
+	return nil
+}
+
+// addRacksCmd adds racks to a room, where there is floor for them.
+func addRacksCmd(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum add-racks", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	room := fs.String("room", "", "the server room they go into")
+	count := fs.Int("count", 1, "how many; the names count on from the first")
+	height := fs.Int64("height", 0, "how many units high; as the room's last rack when not given")
+	width := fs.Int64("width", 0, "how wide, in millimetres; as the room's last rack when not given")
+	depth := fs.Int64("depth", 0, "how deep, in millimetres; as the room's last rack when not given")
+	status := fs.String("status", "active", "active, planned, staged, offline, decommissioning or failed")
+	names, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(names) != 1 {
+		return errors.New("give the name of the first rack")
+	}
+	if *room == "" {
+		return errors.New("give the server room with --room")
+	}
+	if *count < 1 || *count > 50 {
+		return errors.New("--count is 1 to 50")
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	to, err := findRoom(c, *room)
+	if err != nil {
+		return err
+	}
+	list := namesFrom(names[0], *count)
+	body := map[string]any{"names": list, "status": *status}
+	for key, v := range map[string]int64{"height_u": *height, "width_mm": *width, "depth_mm": *depth} {
+		if v != 0 {
+			body[key] = v
+		}
+	}
+	if _, err := c.do(http.MethodPost, "/rooms/"+strconv.FormatInt(to.ID, 10)+"/racks", body, nil); err != nil {
+		return err
+	}
+	which := visible(list[0])
+	if len(list) > 1 {
+		which += " to " + visible(list[len(list)-1])
+	}
+	fmt.Fprintf(stdout, "Added %s to %s, beside the last rack there. Move them on the plan.\n", which, visible(to.Name))
 	return nil
 }
 

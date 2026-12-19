@@ -1,5 +1,6 @@
 {
  "about": "What racks are painted by, for the page's own drawing and for the plan as a picture: both are tested with these.",
+ "heat": {"warm": 27, "hot": 33},
  "roles": [
   {"id": 1, "name": "Compute", "color": "#2266aa"},
   {"id": 2, "name": "Storage"}
@@ -74,8 +75,8 @@
   },
   "temp": {
    "looks": {
-    "1": {"ring": true, "dashed": false, "key": "hot", "note": "33 °C", "tone": "bad", "gauge": 0.905, "plain": true},
-    "2": {"ring": true, "dashed": false, "key": "warm", "note": "28 °C", "tone": "warn", "gauge": 0.65, "plain": true},
+    "1": {"ring": true, "dashed": false, "key": "hot", "note": "33 °C", "tone": "bad", "gauge": 1, "plain": true},
+    "2": {"ring": true, "dashed": false, "key": "warm", "note": "28 °C", "tone": "warn", "gauge": 0.722, "plain": true},
     "3": {"ring": false, "dashed": false, "key": "empty", "note": "", "tone": "", "gauge": 0, "plain": false},
     "4": {"ring": false, "dashed": false, "key": "empty", "note": "", "tone": "", "gauge": 0, "plain": false},
     "5": {"ring": false, "dashed": false, "key": "ok", "note": "12 °C", "tone": "", "gauge": 0.04, "plain": true},

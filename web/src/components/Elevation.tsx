@@ -449,7 +449,7 @@ export function Elevation({
             // of a single unit takes the place of the unit's number, which the scale says too.
             const aside = !!value?.text && !!value.measure && (wide || !tall);
             const colour = strip?.(d);
-            const tone = bad || p.overlap || p.above ? "border-[var(--bad-dot)] border-[1.5px]" : behind ? "border-dashed border-line-2" : "border-line-2";
+            const tone = bad || p.overlap || p.above ? "border-[var(--bad-dot)] border-[1.5px]" : behind ? "border-dashed border-[var(--behind)]" : "border-line-2";
             const marked = onMove || picked?.has(p.id) || hot === p.id || lifted === p.id;
             return (
               <div
@@ -512,7 +512,7 @@ export function Elevation({
                           stood against the dashed edge, 14 px left of the names on the front. */}
                       {compact && behind && <span className="w-[6px] flex-none" aria-hidden="true" />}
                       <div className={`flex min-w-0 flex-1 items-baseline gap-2 ${compact ? "text-[11px] leading-[14px]" : "leading-4 font-medium"} ${behind ? "text-ink-3" : ""}`}>
-                        <span className="min-w-0 truncate">{d.name}</span>
+                        <Name of={d.name} />
                         {/* A device of one unit has its words beside the name, a taller one under it. */}
                         {!compact && !tall && wide && value?.text && !value.measure && <span className="min-w-0 flex-[0_100_auto] truncate text-xs font-normal text-ink-3">{value.text}</span>}
                       </div>
@@ -576,7 +576,11 @@ export function Elevation({
                   backgroundColor: "color-mix(in oklab, var(--accent) 22%, var(--face))",
                 }}
               >
-                {p.mounted && uh >= 11 && <span className="truncate text-[11px] leading-[14px] text-ink">{g.name}</span>}
+                {p.mounted && uh >= 11 && (
+                  <span className="flex min-w-0 text-[11px] leading-[14px] text-ink">
+                    <Name of={g.name} />
+                  </span>
+                )}
               </div>
             );
           })}
@@ -584,6 +588,19 @@ export function Elevation({
       </div>
       {scale === "right" && scaleCol}
     </div>
+  );
+}
+
+// Name is a device's name cut in its middle where there is no room for it: the number at its end is
+// what tells the nodes of a chassis apart, and cut at the end four of them read alike.
+function Name({ of }: { of: string }) {
+  const m = /^(.*?)([-_.]?\d{1,4}[a-z]?)$/i.exec(of);
+  if (!m || m[1]!.length < 4) return <span className="min-w-0 truncate">{of}</span>;
+  return (
+    <span className="flex min-w-0">
+      <span className="min-w-0 truncate whitespace-pre">{m[1]}</span>
+      <span className="flex-none">{m[2]}</span>
+    </span>
   );
 }
 

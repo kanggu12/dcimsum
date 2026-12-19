@@ -45,6 +45,8 @@ type Plan struct {
 	Paint string
 	Lang  string
 	Hide  []string
+	// Heat is where an inlet temperature is a warning and critical.
+	Heat Heat
 	// At is when it was drawn, as it is written under the room's name.
 	At time.Time
 }
@@ -155,7 +157,7 @@ func Draw(in Plan) []byte {
 	sc := scaleOf(racks, of)
 	looks := make(map[int64]look, len(racks))
 	for i := range racks {
-		looks[racks[i].ID] = lookOf(in.Paint, &racks[i], of[racks[i].ID], in.Roles, sc)
+		looks[racks[i].ID] = lookOf(in.Paint, &racks[i], of[racks[i].ID], in.Roles, sc, in.Heat)
 	}
 
 	// What stands on the floor, the lowest first: areas, tiles, the rest, racks, and what hangs
@@ -217,7 +219,7 @@ func Draw(in Plan) []byte {
 	}
 	y := p.y0 + floorD + 34
 	if !hidden("racks") {
-		y = p.legend(in, legend(in.Paint, looks, in.Roles, w), notes(in.Paint, looks, sc, w), total, y)
+		y = p.legend(in, legend(in.Paint, looks, in.Roles, w, in.Heat), notes(in.Paint, looks, sc, w, in.Heat), total, y)
 	}
 	y = p.ruler(total, y)
 	body.Write(p.Bytes())

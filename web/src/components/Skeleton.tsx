@@ -322,7 +322,11 @@ export function SkeletonRack({ operator = false, height = 42 }: { operator?: boo
             </span>
           ))}
         </div>
-        <SkField w={300} className="max-sm:w-full! sm:ml-auto" />
+        {/* Undo and redo stand before the search for an operator. */}
+        <div className="flex w-full items-center gap-1 sm:ml-auto sm:w-auto" aria-hidden="true">
+          {operator && [0, 1].map((i) => <span key={i} className="btn btn-icon invisible flex-none" />)}
+          <SkField w={300} className="max-sm:w-full!" />
+        </div>
       </div>
       {/* The grid of pages/Rack.tsx: two faces and the list. */}
       <div className="grid items-start gap-x-6 gap-y-8 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">

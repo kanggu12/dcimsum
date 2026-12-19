@@ -3,7 +3,7 @@
 // one more device, or the one that runs hot, is found without opening each. The search, the
 // room and the order are in the address bar, as the device list's are.
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
@@ -14,9 +14,11 @@ import { Combo, useDebounced } from "../components/Fields";
 import { useNavigateHere } from "../components/Leave";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
+import { can } from "../components/Header";
 import { rackTrouble } from "./plan/paint";
+import { AddRacks, useRooms } from "./rack/AddRacks";
 import { useT } from "../i18n";
-import { heat } from "../lib/rackview";
+import { toneOf, useHeat } from "../lib/heat";
 import { inOrder } from "../lib/text";
 
 type RackRow = S["Rack"];
@@ -62,9 +64,13 @@ export function matching(racks: RackRow[], text: string): RackRow[] {
   });
 }
 
-export default function Racks() {
+export default function Racks({ me }: { me: S["Me"] }) {
   const { t } = useT();
+  const heat = useHeat();
   const nav = useNavigateHere();
+  const operator = can(me, "operator");
+  const roomList = useRooms(operator);
+  const [adding, setAdding] = useState(false);
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
   const room = Number(params.get("room")) || 0;
@@ -144,6 +150,13 @@ export default function Racks() {
             !list.error && <SkText w={240} />
           )
         }
+        actions={
+          operator && (
+            <button className="btn btn-primary" onClick={() => setAdding(true)} disabled={!all || !roomList?.length}>
+              <Plus size={15} /> {t("racks.add")}
+            </button>
+          )
+        }
       />
       <DeviceTabs />
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -197,7 +210,7 @@ export default function Racks() {
                 {rows.map((r) => {
                   const s = r.stats;
                   const over = s?.power_w != null && !!r.power_budget_w && s.power_w > r.power_budget_w;
-                  const tone = s?.inlet_max_c != null ? heat(s.inlet_max_c) : undefined;
+                  const tone = s?.inlet_max_c != null ? toneOf(s.inlet_max_c, heat) : undefined;
                   const trouble = rackTrouble(r);
                   return (
                     <tr key={r.id} className="cursor-pointer" onClick={() => nav(`/racks/${r.id}`)}>
@@ -280,6 +293,7 @@ export default function Racks() {
           </ListBox>
         </div>
       )}
+      {adding && all && roomList && <AddRacks racks={all} rooms={roomList} room={room} onClose={() => setAdding(false)} />}
     </>
   );
 }

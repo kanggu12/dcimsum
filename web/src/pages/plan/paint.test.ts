@@ -48,8 +48,8 @@ test("power stands as high as its share of the budget, or of the most a rack dra
   const most = gauges(of([10000, null, 20000]));
   expect(most.map((l) => +l.gauge!.toFixed(2))).toEqual([0.33, 0.79, 1]);
   expect(levels(most[2]!)).toEqual({ base: 1, over: 0 });
-  // Temperatures stand on one scale in every room.
-  expect(of([null, null, null]).map((r) => look("temp", r, stats.get(r.id), []).gauge)).toEqual([0.25, 0.5, 1]);
+  // Temperatures stand on one scale in every room, full where one is critical.
+  expect(of([null, null, null]).map((r) => look("temp", r, stats.get(r.id), []).gauge)).toEqual([0.2, 0.4, 1]);
   expect(scaleOf(of([null]), new Map())).toBe(null);
 });
 
@@ -77,10 +77,10 @@ test.each(paints)("painted by %s, the racks look as the picture of the plan has 
   const want = cases.want[paint];
   const looks = Object.fromEntries(
     racks.map((r) => {
-      const l = look(paint, r, stats.get(r.id), roles, scale);
+      const l = look(paint, r, stats.get(r.id), roles, scale, cases.heat);
       return [r.id, { ring: !!l.ring, dashed: !!l.dashed, key: l.key, note: l.note ?? "", tone: (l.note && l.noteTone) || "", gauge: Math.round((l.gauge ?? 0) * 1000) / 1000, plain: !!l.plain }];
     }),
   );
   expect(looks).toEqual(want.looks);
-  expect(legend(paint, racks, stats, roles, (k) => k).map(({ key, count }) => ({ key, count }))).toEqual(want.legend);
+  expect(legend(paint, racks, stats, roles, (k) => k, cases.heat).map(({ key, count }) => ({ key, count }))).toEqual(want.legend);
 });

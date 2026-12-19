@@ -2,10 +2,11 @@
 // device list has. Moving opens the sheet that gives them a place; the rest is done at once, on
 // all of them or none.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRightLeft, RefreshCw, Tags, X } from "lucide-react";
+import { ArrowRightLeft, RefreshCw, Tags, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { api, call, type S } from "../../api/client";
 import { Status, useProblemText } from "../../components/Bits";
+import { DeleteDevices } from "../../components/DeleteDevices";
 import { Combo, Field, TagInput } from "../../components/Fields";
 import { Dialog, useToast } from "../../components/Layer";
 import { PowerMenu } from "../../components/Power";
@@ -20,6 +21,7 @@ export function SelectBar({ devices, power, onMove, onCollect, collecting, onCle
   const qc = useQueryClient();
   const problem = useProblemText();
   const [tagging, setTagging] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
   const bulk = useMutation({
     mutationFn: (set: S["BulkSet"]) => call(api.POST("/devices/bulk", { body: { items: devices.map((d) => ({ id: d.id, version: d.version })), set } })),
@@ -69,12 +71,16 @@ export function SelectBar({ devices, power, onMove, onCollect, collecting, onCle
                 options={[{ value: 0, label: t("device.no_role") }, ...(roles.data?.items ?? []).map((r) => ({ value: r.id, label: r.name }))]}
               />
             </div>
+            <button className="btn btn-danger flex-auto sm:flex-none" onClick={() => setDeleting(true)}>
+              <Trash2 size={14} className="max-sm:hidden" /> {t("action.delete")}
+            </button>
           </div>
           <button className="btn btn-quiet btn-icon order-1 ml-auto sm:order-2" onClick={onClear} aria-label={t("action.clear")} title={t("action.clear")}>
             <X size={15} />
           </button>
         </div>
       </div>
+      {deleting && <DeleteDevices devices={devices} onClose={() => setDeleting(false)} onDeleted={onClear} />}
       {tagging && <TagDialog devices={devices} onClose={() => setTagging(false)} onSave={(set) => bulk.mutate(set)} />}
     </>
   );

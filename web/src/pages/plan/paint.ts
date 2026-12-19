@@ -5,6 +5,7 @@
 // wrong. Mixed into the graphite, the status colours went to mud (red to brick, yellow to olive
 // and brass), and matched nothing else in the app.
 import type { S } from "../../api/client";
+import { toneOf, usualHeat, type Heat } from "../../lib/heat";
 
 export const paints = ["health", "status", "role", "power", "temp", "drift", "fill"] as const;
 export type Paint = (typeof paints)[number];
@@ -12,11 +13,6 @@ export type Paint = (typeof paints)[number];
 // The worst status first: a rack shows the worst of its devices.
 const worstFirst = ["failed", "decommissioning", "offline", "staged", "planned", "active"] as const;
 type Status = (typeof worstFirst)[number];
-
-// Inlet temperatures, in degrees Celsius: ASHRAE's recommended range for air-cooled equipment
-// ends at 27, and 32 is the top of its allowable class A1.
-export const WARM = 27;
-export const HOT = 32;
 
 // rackState is the status a rack shows: the worst of its devices, or its own where that is
 // trouble and worse. A rack given up as failed was painted active while one device in it was, and
@@ -141,11 +137,11 @@ export function scaleOf(racks: S["Rack"][], stats: Map<number, RackStats>): Scal
   return { by: "most", watts: Math.max(1, ...read.map((r) => stats.get(r.id)!.watts!)) };
 }
 
-// The level of an inlet temperature runs over these degrees, the coldest and the hottest air a
-// room's racks are likely to take in, so that a rack two degrees warmer than its row stands out
-// of it from across the hall, where its number is too small to be drawn.
+// The level of an inlet temperature runs from the coldest air a room's racks are likely to take in
+// to where it is critical, so that a rack two degrees warmer than its row stands out of it from
+// across the hall, where its number is too small to be drawn.
 export const COLD = 15;
-export const HOTTEST = 35;
+export const topOf = (h: Heat) => Math.max(h.hot, COLD + 10);
 
 // Look is how one rack is drawn: its light (the colour of the strip along its front, and whether
 // its outline takes it), whether its outline is dashed (not real yet), the legend entry it counts
@@ -158,7 +154,7 @@ export type Look = { mark?: string; ring?: boolean; dashed?: boolean; key: strin
 // in golden yellow.
 export const levels = (l: Look) => ({ base: Math.min(l.gauge ?? 0, l.plain ? 1 : FULL), over: l.plain ? 0 : Math.max(0, (l.gauge ?? 0) - FULL) });
 
-export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, roles: S["DeviceRole"][], scale: Scale | null = null): Look {
+export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, roles: S["DeviceRole"][], scale: Scale | null = null, heat: Heat = usualHeat): Look {
   switch (paint) {
     case "health": {
       const key = rackHealth(rack.status, s);
@@ -198,9 +194,10 @@ export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, ro
       if (!s || s.inlet === null) return { key: s?.devices.length ? "unknown" : "empty" };
       const note = `${Math.round(s.inlet)} °C`;
       // At least a sliver of it: an inlet at 15 degrees has a reading, as one without has not.
-      const level = { gauge: Math.min(1, Math.max(0.04, (s.inlet - COLD) / (HOTTEST - COLD))), plain: true };
-      if (s.inlet > HOT) return { ...lit("--bad-dot", true), ...level, key: "hot", note, noteTone: "bad" };
-      if (s.inlet > WARM) return { ...lit("--warn-dot", true), ...level, key: "warm", note, noteTone: "warn" };
+      const level = { gauge: Math.min(1, Math.max(0.04, (s.inlet - COLD) / (topOf(heat) - COLD))), plain: true };
+      const tone = toneOf(s.inlet, heat);
+      if (tone === "bad") return { ...lit("--bad-dot", true), ...level, key: "hot", note, noteTone: "bad" };
+      if (tone === "warn") return { ...lit("--warn-dot", true), ...level, key: "warm", note, noteTone: "warn" };
       return { ...lit("--ok-dot"), ...level, key: "ok", note };
     }
     case "drift": {
@@ -256,10 +253,11 @@ export function legend(
   stats: Map<number, RackStats>,
   roles: S["DeviceRole"][],
   t: (k: string, v?: Record<string, string | number>) => string,
+  heat: Heat = usualHeat,
 ): LegendRow[] {
   const counts = new Map<string, number>();
   for (const r of racks) {
-    const k = look(paint, r, stats.get(r.id), roles).key;
+    const k = look(paint, r, stats.get(r.id), roles, null, heat).key;
     counts.set(k, (counts.get(k) ?? 0) + 1);
   }
   let rows: Omit<LegendRow, "count">[] = [];
@@ -302,9 +300,9 @@ export function legend(
       break;
     case "temp":
       rows = [
-        { key: "hot", label: t("plan.paint.hot", { n: HOT }), ...lit("--bad-dot", true) },
-        { key: "warm", label: t("plan.paint.warm", { from: WARM, to: HOT }), ...lit("--warn-dot", true) },
-        { key: "ok", label: t("plan.paint.cool", { n: WARM }), ...lit("--ok-dot") },
+        { key: "hot", label: t("plan.paint.hot", { n: heat.hot }), ...lit("--bad-dot", true) },
+        { key: "warm", label: t("plan.paint.warm", { from: heat.warm, to: heat.hot }), ...lit("--warn-dot", true) },
+        { key: "ok", label: t("plan.paint.cool", { n: heat.warm }), ...lit("--ok-dot") },
         { key: "unknown", label: t("plan.paint.no_reading") },
         { key: "empty", label: t("plan.paint.empty") },
       ];

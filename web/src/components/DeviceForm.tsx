@@ -6,16 +6,20 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { useT } from "../i18n";
 import { mergeMine } from "../lib/merge";
-import { freePlace, inWay, type Mount } from "../lib/rackfit";
+import { freePlace, inWay, namesFrom, type Mount } from "../lib/rackfit";
 import { BayField } from "./BayField";
 import { ErrorNote, Status } from "./Bits";
 import { FieldsNote, useFieldText } from "./EditSheet";
 import { Combo, Field, Segmented, TagInput, Toggle, type Option } from "./Fields";
 import { Dialog, Sheet, useToast } from "./Layer";
-import { useLeaveGuard } from "./Leave";
+import { useUnsaved } from "./Unsaved";
 import { ModelField } from "./ModelField";
 
 type In = S["DeviceInput"];
+
+// What a saved device changes on the pages that are open: the device, its rack and what is counted
+// of them.
+const touched = ["devices", "device", "racks", "rack", "uplinks", "overview"];
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 const kinds = ["server", "switch", "storage", "pdu", "patch_panel", "other"] as const;
 
@@ -133,7 +137,7 @@ export function DeviceForm({
   const qc = useQueryClient();
   // What the form starts from, so that a new device with fields filled in is not "changed"
   // until the person changes something.
-  const [start] = useState<In>(() => (device ? inputOf(device) : { ...blankDevice(), ...initial }));
+  const [start, setStart] = useState<In>(() => (device ? inputOf(device) : { ...blankDevice(), ...initial }));
   const [f, setF] = useState<In>(start);
   const [err, setErr] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
@@ -150,17 +154,10 @@ export function DeviceForm({
   // theirs to be asked about on leaving.
   const [found, setFound] = useState(() => !device && !!initial?.rack_id && initial.position_u == null);
   const dirty = JSON.stringify(found ? { ...f, position_u: start.position_u, bay: start.bay } : f) !== JSON.stringify(start);
-  // The question before leaving with changes; go and stay are set when a link or the back
-  // button asked it, and they carry on or stop that navigation.
-  const [leaving, setLeaving] = useState<{ go?: () => void; stay?: () => void; swap?: boolean } | null>(null);
   // Saved: the page may go to the saved device without asking.
   const ended = useRef(false);
-  // A link or Back with changes asks first; while the save is on its way it does not, and the
-  // page that sent it no longer moves when the answer comes (useNavigateHere).
-  useLeaveGuard(
-    () => dirty && !busy && !ended.current,
-    (go, stay) => setLeaving({ go, stay }),
-  );
+  // Leaving with changes asks first, by a link and the back button too.
+  const { hold, close, swap, question } = useUnsaved(dirty, busy, onClose, () => ended.current);
 
   const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) });
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
@@ -177,6 +174,11 @@ export function DeviceForm({
   const usual = (k: "ssh_port" | "height_u") => (e: React.ChangeEvent<HTMLInputElement>) =>
     set(k, (e.target.value === "" ? undefined : Number(e.target.value)) as unknown as In[typeof k]);
   const { fe, stray } = useFieldText(err, deviceWords(t));
+  // Beside the units: of no height, and so in no unit.
+  const standing = f.height_u === 0;
+  const nameField = useRef<HTMLInputElement>(null);
+  // The unit the next of several was looked for from: the one the last of them took.
+  const [from, setFrom] = useState(1);
 
   // What stands in the chosen rack, to say what is in the way before the save does, and to find a
   // place in it.
@@ -188,8 +190,8 @@ export function DeviceForm({
   });
   const inRack = (there.data?.items ?? []).filter((d) => d.id !== device?.id);
   const mount: Mount = { id: 0, position_u: f.position_u, height_u: f.height_u ?? 1, face: f.face, full_depth: f.full_depth, bays: f.bays, bay: f.bay };
-  const next = rack && there.data ? freePlace(rack.height_u, inRack, mount) : null;
-  const seek = found && !!rack && !!there.data;
+  const next = rack && there.data && !standing ? (freePlace(rack.height_u, inRack, mount, from) ?? freePlace(rack.height_u, inRack, mount)) : null;
+  const seek = found && !standing && !!rack && !!there.data;
   useEffect(() => {
     if (!seek) return;
     setF((x) => (x.position_u === (next?.position_u ?? null) && (!next || x.bay === next.bay) ? x : { ...x, position_u: next?.position_u ?? null, bay: next?.bay ?? x.bay }));
@@ -208,11 +210,13 @@ export function DeviceForm({
   const roleOptions: Option<number | null>[] = [{ value: null, label: t("device.no_role") }, ...(roles.data?.items ?? []).map((r) => ({ value: r.id, label: r.name }))];
   const pathOptions: Option<number | null>[] = [{ value: null, label: t("device.direct") }, ...(paths.data?.items ?? []).map((p) => ({ value: p.id, label: p.name }))];
 
-  const save = async (from = base, v = f) => {
+  // another keeps the form open for the next device of the kind: in the same rack, under the next
+  // name, without what only one device can have.
+  const save = async (from = base, v = f, another = false) => {
     setBusy(true);
     setErr(null);
     try {
-      const body = { ...v, name: v.name.trim(), position_u: v.rack_id ? v.position_u : null };
+      const body = { ...v, name: v.name.trim(), position_u: v.rack_id && v.height_u !== 0 ? v.position_u : null };
       let id: number;
       if (device) {
         await call(api.PUT("/devices/{id}", { params: { path: { id: device.id }, query: { force } }, body, headers: ifMatch(from) }));
@@ -223,10 +227,20 @@ export function DeviceForm({
         id = d.id;
         toast(t("device.created"));
       }
-      qc.invalidateQueries({ queryKey: ["devices"] });
-      qc.invalidateQueries({ queryKey: ["device", id] });
-      qc.invalidateQueries({ queryKey: ["racks"] });
-      qc.invalidateQueries({ queryKey: ["overview"] });
+      // The next one's place is looked for among the devices there are now, so that is waited for.
+      const fresh = Promise.all(touched.map((k) => qc.invalidateQueries({ queryKey: [k] })));
+      if (another) {
+        await fresh;
+        const blank = { ...v, name: namesFrom(body.name, 2)[1] ?? "", host_ip: null, bmc_address: null, recorded_serial: "", recorded_hostname: "", asset_tag: "", position_u: null };
+        setFrom(body.position_u ?? 1);
+        setF(blank);
+        setStart(blank);
+        setOrigin(blank);
+        setFound(!!v.rack_id);
+        setForce(false);
+        nameField.current?.focus();
+        return;
+      }
       ended.current = true;
       onSaved?.(id);
       onClose();
@@ -238,17 +252,6 @@ export function DeviceForm({
     }
   };
 
-  // While the save is on its way the form stays: asking then whether to leave without saving
-  // was a question about a save that went through anyway.
-  // hold keeps the form open while its save is on its way, and asks first when it has changes.
-  const hold = () => {
-    if (busy) return true;
-    if (dirty) setLeaving({});
-    return dirty;
-  };
-  const close = () => {
-    if (!hold()) onClose();
-  };
   const overlap = err?.problem.fields?.some((x) => x.code === "overlap");
   // A problem of no field is said at the top; so are the fields the form has no place for.
   const general = err && !err.problem.fields?.length && err.code !== "version_conflict" ? err : null;
@@ -272,6 +275,11 @@ export function DeviceForm({
           <button className="btn" onClick={close} disabled={busy}>
             {t("action.cancel")}
           </button>
+          {!device && (
+            <button className="btn" disabled={busy || !f.name.trim()} onClick={() => save(base, f, true)}>
+              {t("device.save_another")}
+            </button>
+          )}
           <button className="btn btn-primary" disabled={busy || !f.name.trim()} onClick={() => save()}>
             {busy ? t("action.saving") : device ? t("action.save") : t("action.create")}
           </button>
@@ -284,10 +292,10 @@ export function DeviceForm({
         </div>
       )}
       {err && (others.length > 0 || named) && <FieldsNote error={err} stray={others} />}
-      {head?.((go) => (dirty ? setLeaving({ go, swap: true }) : go()))}
+      {head?.(swap)}
       <Section title={t("device.section.identity")}>
         <Field label={t("device.name")} error={fe("name")} className="col-span-2">
-          {(id) => <input id={id} className="field" autoFocus={!device} value={f.name} onChange={text("name")} aria-invalid={!!fe("name")} />}
+          {(id) => <input id={id} ref={nameField} className="field" autoFocus={!device} value={f.name} onChange={text("name")} aria-invalid={!!fe("name")} />}
         </Field>
         <Field label={t("device.kind")}>
           {(id) => <Combo id={id} value={f.kind} onChange={(v) => set("kind", v)} options={kinds.map((k) => ({ value: k, label: t(`kind.${k}`) }))} />}
@@ -348,42 +356,62 @@ export function DeviceForm({
             />
           )}
         </Field>
-        <Field label={t("device.position")} error={fe("position_u")}>
-          {(id) => (
-            <input id={id} className="field mono" type="number" min={1} disabled={!f.rack_id} value={f.position_u ?? ""} onChange={(e) => (setFound(false), num("position_u")(e))} aria-invalid={!!fe("position_u")} />
-          )}
-        </Field>
-        <Field label={t("device.height")} error={fe("height_u")}>
-          {(id) => (
-            <div className="with-unit">
-              <input id={id} className="field mono" type="number" min={0} max={100} placeholder="1" value={f.height_u ?? ""} onChange={usual("height_u")} aria-invalid={!!fe("height_u")} />
-              <span className="unit">{t("device.height.unit")}</span>
-            </div>
-          )}
-        </Field>
-        {/* What is in the way there, and the way to a place where nothing is. */}
-        {rack && there.data && (moved ? way.length > 0 || tooHigh || (found && !next) : false) && (
-          <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-2" role="status">
-            <span className={`dot ${found && !next ? "dot-warn" : "dot-bad"}`} />
-            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-              {found && !next ? t("place.full", { rack: rack.name }) : tooHigh ? t("place.above") : t("place.blocked", { names: way.map((d) => d.name).join(", ") })}
-            </span>
-            {next && (
-              <button type="button" className="btn btn-sm" onClick={() => setF((x) => ({ ...x, position_u: next.position_u, bay: next.bay }))}>
-                {t("place.blocked.use", { u: next.position_u })}
-              </button>
+        {/* A PDU most often stands along the rack: that is a choice by name, as nobody would guess
+            that a height of 0 says it. */}
+        {(f.kind === "pdu" || standing) && (
+          <Field label={t("device.stands")} hint={standing ? t("device.stands.hint") : undefined} className="col-span-2">
+            {() => (
+              <Segmented
+                value={standing ? "beside" : "units"}
+                onChange={(v) => {
+                  set("height_u", v === "beside" ? 0 : start.height_u || 1);
+                  if (v === "units" && f.rack_id && !f.position_u) setFound(true);
+                }}
+                options={(["units", "beside"] as const).map((v) => ({ value: v, label: t(`device.stands.${v}`) }))}
+              />
             )}
-          </div>
+          </Field>
         )}
-        <Field label={t("device.face")}>
-          {() => <Segmented value={f.face} onChange={(v) => set("face", v)} options={(["front", "rear"] as const).map((v) => ({ value: v, label: t(`device.face.${v}`) }))} />}
-        </Field>
-        <Field label={t("device.bays")} hint={t("device.bays.hint")} error={fe("bay") ?? fe("bays")} className="col-span-2">
-          {(id) => <BayField id={id} bays={f.bays} bay={f.bay} onChange={(bays, bay) => setF((x) => ({ ...x, bays, bay }))} />}
-        </Field>
-        <Field label={t("device.full_depth")} hint={t("device.full_depth.hint")} className="col-span-2">
-          {(id) => <Toggle id={id} checked={f.full_depth ?? true} onChange={(v) => set("full_depth", v)} />}
-        </Field>
+        {!standing && (
+          <>
+            <Field label={t("device.position")} error={fe("position_u")}>
+              {(id) => (
+                <input id={id} className="field mono" type="number" min={1} disabled={!f.rack_id} value={f.position_u ?? ""} onChange={(e) => (setFound(false), num("position_u")(e))} aria-invalid={!!fe("position_u")} />
+              )}
+            </Field>
+            <Field label={t("device.height")} error={fe("height_u")}>
+              {(id) => (
+                <div className="with-unit">
+                  <input id={id} className="field mono" type="number" min={0} max={100} placeholder="1" value={f.height_u ?? ""} onChange={usual("height_u")} aria-invalid={!!fe("height_u")} />
+                  <span className="unit">{t("device.height.unit")}</span>
+                </div>
+              )}
+            </Field>
+            {/* What is in the way there, and the way to a place where nothing is. */}
+            {rack && there.data && (moved ? way.length > 0 || tooHigh || (found && !next) : false) && (
+              <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-2" role="status">
+                <span className={`dot ${found && !next ? "dot-warn" : "dot-bad"}`} />
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  {found && !next ? t("place.full", { rack: rack.name }) : tooHigh ? t("place.above") : t("place.blocked", { names: way.map((d) => d.name).join(", ") })}
+                </span>
+                {next && (
+                  <button type="button" className="btn btn-sm" onClick={() => setF((x) => ({ ...x, position_u: next.position_u, bay: next.bay }))}>
+                    {t("place.blocked.use", { u: next.position_u })}
+                  </button>
+                )}
+              </div>
+            )}
+            <Field label={t("device.face")}>
+              {() => <Segmented value={f.face} onChange={(v) => set("face", v)} options={(["front", "rear"] as const).map((v) => ({ value: v, label: t(`device.face.${v}`) }))} />}
+            </Field>
+            <Field label={t("device.bays")} hint={t("device.bays.hint")} error={fe("bay") ?? fe("bays")} className="col-span-2">
+              {(id) => <BayField id={id} bays={f.bays} bay={f.bay} onChange={(bays, bay) => setF((x) => ({ ...x, bays, bay }))} />}
+            </Field>
+            <Field label={t("device.full_depth")} hint={t("device.full_depth.hint")} className="col-span-2">
+              {(id) => <Toggle id={id} checked={f.full_depth ?? true} onChange={(v) => set("full_depth", v)} />}
+            </Field>
+          </>
+        )}
       </Section>
 
       {/* Only a PDU has these; a device changed to another kind keeps them out of sight. */}
@@ -504,24 +532,7 @@ export function DeviceForm({
         </Field>
       </Section>
 
-      {leaving && (
-        <Dialog
-          title={t("unsaved.title")}
-          onClose={() => (leaving.stay?.(), setLeaving(null))}
-          actions={
-            <>
-              <button className="btn" onClick={() => (leaving.stay?.(), setLeaving(null))} autoFocus>
-                {t("unsaved.stay")}
-              </button>
-              <button className="btn btn-primary btn-danger" onClick={() => (setLeaving(null), leaving.go?.(), !leaving.swap && onClose())}>
-                {t("unsaved.leave")}
-              </button>
-            </>
-          }
-        >
-          {t("unsaved.body")}
-        </Dialog>
-      )}
+      {question}
       {conflict && (
         <Dialog
           title={t("conflict.title")}
