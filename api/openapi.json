@@ -9937,6 +9937,30 @@
               "minimum": 0,
               "type": "integer"
             }
+          },
+          {
+            "description": "Words that must each be in the rack's name, row, notes or tags, or in its room's name.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words that must each be in the rack's name, row, notes or tags, or in its room's name.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "At most this many; all of them when left out.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "At most this many; all of them when left out.",
+              "format": "int64",
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            }
           }
         ],
         "responses": {

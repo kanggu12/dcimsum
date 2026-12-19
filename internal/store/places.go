@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 )
@@ -273,11 +274,40 @@ func worstStatuses(ctx context.Context, q querier, only string, args ...any) (ma
 	return out, closeRows(rows)
 }
 
-// ListRacks lists racks, of one room when roomID is not 0, by name.
-func (s *Store) ListRacks(ctx context.Context, q querier, roomID int64) ([]model.Rack, error) {
-	query, args := rackQuery+" ORDER BY room_id, name", []any{}
-	if roomID != 0 {
-		query, args = rackQuery+" WHERE room_id = ? ORDER BY name", []any{roomID}
+// RackFilter is which racks ListRacks gives; what is empty leaves nothing out.
+type RackFilter struct {
+	RoomID int64
+	// Q is words that must each be in the rack's name, row, notes or tags, or in its room's name.
+	Q     string
+	Limit int
+}
+
+// ListRacks lists racks by room and name. With words to find, those whose name starts with the
+// first of them come before the rest, so that a list cut short has what was typed.
+func (s *Store) ListRacks(ctx context.Context, q querier, f RackFilter) ([]model.Rack, error) {
+	var conds []string
+	var args []any
+	if f.RoomID != 0 {
+		conds, args = append(conds, "room_id = ?"), append(args, f.RoomID)
+	}
+	words := strings.Fields(f.Q)
+	for _, w := range words {
+		like := "%" + likeEscape(w) + "%"
+		conds = append(conds, `(name LIKE ? ESCAPE '\' OR row_label LIKE ? ESCAPE '\' OR description LIKE ? ESCAPE '\' OR tags LIKE ? ESCAPE '\'
+			OR room_id IN (SELECT id FROM rooms WHERE name LIKE ? ESCAPE '\'))`)
+		args = append(args, like, like, like, like, like)
+	}
+	query := rackQuery
+	if len(conds) > 0 {
+		query += " WHERE " + strings.Join(conds, " AND ")
+	}
+	query += " ORDER BY "
+	if len(words) > 0 {
+		query, args = query+`name LIKE ? ESCAPE '\' DESC, `, append(args, likeEscape(words[0])+"%")
+	}
+	query += "room_id, name"
+	if f.Limit > 0 {
+		query, args = query+" LIMIT ?", append(args, f.Limit)
 	}
 	out, err := queryAll[model.Rack](ctx, q, query, args...)
 	if err != nil {

@@ -15,8 +15,9 @@ export default {
     "nav.users": "Users",
     "nav.manage": "Manage",
     "nav.menu": "Menu",
-    "nav.search": "Find a device",
-    "nav.search.hint": "Name, address, serial, MAC",
+    "nav.search": "Find a device or rack",
+    "nav.search.hint": "Name, address, serial, MAC, rack",
+    "nav.search.none": "Nothing matches.",
 
     "menu.account": "Your account",
     "menu.theme": "Theme",
@@ -156,8 +157,9 @@ export default {
     "nav.users": "사용자",
     "nav.manage": "관리",
     "nav.menu": "메뉴",
-    "nav.search": "장비 찾기",
-    "nav.search.hint": "별명, 주소, 시리얼, MAC",
+    "nav.search": "장비와 랙 찾기",
+    "nav.search.hint": "별명, 주소, 시리얼, MAC, 랙",
+    "nav.search.none": "맞는 것이 없습니다.",
 
     "menu.account": "내 계정",
     "menu.theme": "테마",

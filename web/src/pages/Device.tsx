@@ -179,7 +179,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
                     )}
                     {d.room_id && (
                       <>
-                        <Link to={`/plan/${d.room_id}`} className="hover:text-ink hover:underline">
+                        <Link to={`/plan/${d.room_id}?rack=${d.rack_id}`} className="hover:text-ink hover:underline">
                           {d.room_name}
                         </Link>
                         <ChevronRight size={13} className="text-ink-3" />

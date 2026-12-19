@@ -57,7 +57,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 		d.Roles = append(d.Roles, Role{Name: r.Name, Color: r.Color, Description: r.Description})
 	}
 
-	racks, err := st.ListRacks(ctx, q, 0)
+	racks, err := st.ListRacks(ctx, q, store.RackFilter{})
 	if err != nil {
 		return nil, err
 	}

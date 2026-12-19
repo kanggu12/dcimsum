@@ -111,7 +111,7 @@ func (s *Server) registerLayout(api huma.API) {
 			out.Body.AddedRacks, out.Body.AddedObjects = append([]int64{}, w.racks...), append([]int64{}, w.objects...)
 			read := s.store.Read()
 			var err error
-			if out.Body.Racks, err = s.store.ListRacks(ctx, read, in.ID); err != nil {
+			if out.Body.Racks, err = s.store.ListRacks(ctx, read, store.RackFilter{RoomID: in.ID}); err != nil {
 				return nil, s.fail(ctx, err)
 			}
 			if out.Body.Objects, err = s.store.ListRoomObjects(ctx, read, in.ID); err != nil {

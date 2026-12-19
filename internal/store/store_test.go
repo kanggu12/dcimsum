@@ -317,9 +317,48 @@ func TestPlacement(t *testing.T) {
 		in.RackID, in.Status = &rack, status
 		write(t, s, func(tx *sql.Tx) error { _, err := s.CreateDevice(ctx, tx, &in, false); return err })
 	}
-	all, err := s.ListRacks(ctx, s.Read(), 0)
+	all, err := s.ListRacks(ctx, s.Read(), RackFilter{})
 	if err != nil || len(all) != 1 || all[0].WorstStatus != "failed" {
 		t.Fatalf("racks with a failed device in one: %+v, %v", all, err)
+	}
+}
+
+// A rack is found by its name, row, notes, tags and room, the one named so first.
+func TestFindRacks(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, room, _ := fixture(t, s)
+	for _, r := range []model.RackInput{
+		{Name: "B01", RowLabel: "B", Description: "next to A01"},
+		{Name: "B02", RowLabel: "B", Tags: model.Tags{"gpu"}},
+		{Name: "100%", RowLabel: "C"},
+	} {
+		r.RoomID, r.WidthMM, r.DepthMM, r.HeightU, r.Status = room, 600, 1200, 42, "active"
+		write(t, s, func(tx *sql.Tx) error { _, err := s.CreateRack(ctx, tx, &r); return err })
+	}
+	for _, c := range []struct {
+		f    RackFilter
+		want string
+	}{
+		{RackFilter{Q: "a01"}, "A01 B01"},
+		{RackFilter{Q: "a01", Limit: 1}, "A01"},
+		{RackFilter{Q: "gpu"}, "B02"},
+		{RackFilter{Q: "hall b"}, "B01 B02"},
+		// A sign of LIKE is a plain letter here.
+		{RackFilter{Q: "0%"}, "100%"},
+		{RackFilter{Q: "a01", RoomID: room + 1}, ""},
+	} {
+		racks, err := s.ListRacks(ctx, s.Read(), c.f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, r := range racks {
+			names = append(names, r.Name)
+		}
+		if got := strings.Join(names, " "); got != c.want {
+			t.Errorf("%+v found %q, not %q", c.f, got, c.want)
+		}
 	}
 }
 
