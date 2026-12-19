@@ -108,6 +108,8 @@ Cables and addresses:
   dcimsum cables [TEXT] [--device NAME] [--rack NAME] [--room ROOM] [--open] [--json]
                                         list cables with both of their ends; --open those with one
                                         end on record
+  dcimsum cable-map --room ROOM | --device NAME [--kind K] [--json]
+                                        how many cables run between each switch and each rack
   dcimsum ports NAME [PORT] [--json]    a device's ports: the cable on record beside what LLDP
                                         sees, also for a switch nothing is collected from
   dcimsum links [TEXT] [--device NAME] [--record [--kind K]] [--json]
@@ -172,6 +174,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = logout(args[1:], stdout, stderr)
 	case "devices":
 		err = devicesCmd(args[1:], stdout, stderr)
+	case "cable-map":
+		err = cableMapCmd(args[1:], stdout, stderr)
 	case "issues":
 		err = issuesCmd(args[1:], stdout, stderr)
 	case "metrics":

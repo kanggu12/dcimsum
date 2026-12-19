@@ -1174,6 +1174,28 @@
         ],
         "type": "object"
       },
+      "CableMap": {
+        "additionalProperties": false,
+        "properties": {
+          "cables": {
+            "items": {
+              "$ref": "#/components/schemas/MapCable"
+            },
+            "type": "array"
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/MapDevice"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "devices",
+          "cables"
+        ],
+        "type": "object"
+      },
       "CatalogColumn": {
         "additionalProperties": false,
         "properties": {
@@ -4929,6 +4951,135 @@
         "required": [
           "username",
           "password"
+        ],
+        "type": "object"
+      },
+      "MapCable": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/MapEnd"
+          },
+          "b": {
+            "$ref": "#/components/schemas/MapEnd",
+            "description": "Left out when the other end is not on record."
+          },
+          "differs": {
+            "description": "What LLDP sees at one of its ports, where that is not the end on record.",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "copper",
+              "fiber",
+              "dac",
+              "aoc",
+              "infiniband",
+              "power",
+              "other"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "planned",
+              "connected",
+              "decommissioning"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "a"
+        ],
+        "type": "object"
+      },
+      "MapDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "server",
+              "switch",
+              "storage",
+              "pdu",
+              "patch_panel",
+              "other"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position_u": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rack_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rack_name": {
+            "type": "string"
+          },
+          "room_name": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "planned",
+              "staged",
+              "offline",
+              "decommissioning",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "rack_id",
+          "id",
+          "name",
+          "status",
+          "room_name",
+          "rack_name",
+          "position_u"
+        ],
+        "type": "object"
+      },
+      "MapEnd": {
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "port": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "port"
         ],
         "type": "object"
       },
@@ -10579,6 +10730,92 @@
           }
         ],
         "summary": "The links LLDP sees that no cable on record stands for",
+        "tags": [
+          "Network"
+        ]
+      }
+    },
+    "/cables/map": {
+      "get": {
+        "description": "Needs the viewer role. Give device_id or room_id. All of it comes at once.",
+        "operationId": "getCableMap",
+        "parameters": [
+          {
+            "description": "The cables of this device.",
+            "explode": false,
+            "in": "query",
+            "name": "device_id",
+            "schema": {
+              "description": "The cables of this device.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The cables with an end in this room.",
+            "explode": false,
+            "in": "query",
+            "name": "room_id",
+            "schema": {
+              "description": "The cables with an end in this room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only cables of this kind.",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "description": "Only cables of this kind.",
+              "enum": [
+                "copper",
+                "fiber",
+                "dac",
+                "aoc",
+                "infiniband",
+                "power",
+                "other",
+                ""
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CableMap"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The cables of a room or of a device with the devices at their ends, for drawing",
         "tags": [
           "Network"
         ]

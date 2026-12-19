@@ -91,7 +91,7 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<void> {
 // event refresh nothing.
 export const affects: Record<string, string[]> = {
   device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet"],
-  rack: ["racks", "rack", "rooms", "devices", "overview"],
+  rack: ["racks", "rack", "rooms", "devices", "cables", "overview"],
   room: ["rooms", "room", "racks", "overview"],
   room_object: ["room-objects"],
   room_picture: ["rooms", "room"],

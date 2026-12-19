@@ -74,6 +74,7 @@ var synopsis = map[string]string{
 	"dcimsum alerts resend":        "ID",
 	"dcimsum quiet end":            "ID",
 	"dcimsum cables":               "[TEXT]",
+	"dcimsum cable-map":            "--room ROOM | --device NAME",
 	"dcimsum ports":                "NAME [PORT]",
 	"dcimsum links":                "[TEXT]",
 	"dcimsum networks":             "",

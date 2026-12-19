@@ -19,7 +19,8 @@ export default async function (t) {
     await waitFor(async () => (await names()) === "cn99");
     await t.check("audit: and what was done narrows it", (await names()) === "cn99" && /q=cn/.test(page.url()) && /action=delete/.test(page.url()), `${await names()} at ${page.url()}`);
     await page.getByRole("button", { name: "Clear filters" }).click();
-    await waitFor(async () => (await rows.count()) > 4);
+    // The field follows the address a moment after the list does.
+    await waitFor(async () => (await rows.count()) > 4 && (await page.getByLabel("Search name, person or address").inputValue()) === "");
     const empty = await page.getByLabel("Search name, person or address").inputValue();
     await t.check("audit: clearing the filters empties the search too", empty === "" && !page.url().includes("?"), `${JSON.stringify(empty)} at ${page.url()}`);
   });

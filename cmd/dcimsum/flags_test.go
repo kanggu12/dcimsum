@@ -174,6 +174,7 @@ func TestEveryCommandsHelp(t *testing.T) {
 		{[]string{"plan", "-h"}, "Usage: dcimsum plan ROOM [flags]"},
 		{[]string{"set-racks", "-h"}, "Usage: dcimsum set-racks NAME... [flags]"},
 		{[]string{"cables", "-h"}, "Usage: dcimsum cables [TEXT] [flags]"},
+		{[]string{"cable-map", "-h"}, "Usage: dcimsum cable-map --room ROOM | --device NAME [flags]"},
 		{[]string{"collect", "-h"}, "Usage: dcimsum collect NAME... | --rack R | --all [flags]"},
 		{[]string{"racks", "-h"}, "Usage: dcimsum racks [TEXT] [flags]"},
 		{[]string{"rack", "-h"}, "Usage: dcimsum rack NAME [flags]"},
