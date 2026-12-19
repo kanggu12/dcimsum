@@ -202,13 +202,70 @@ variable. A variable or flag that dcimsum does not know stops the start with a m
 | `--tls-cert`, `--tls-key` | `DCIMSUM_TLS_CERT`, `DCIMSUM_TLS_KEY` | | A certificate and its key, to serve https itself. |
 | `--log-format` | `DCIMSUM_LOG_FORMAT` | `text` | `text` or `json`. |
 | `--log-level` | `DCIMSUM_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
-| `--no-collect` | `DCIMSUM_NO_COLLECT` | `false` | Collect from no device, for a copy of a database. |
+| `--no-collect` | `DCIMSUM_NO_COLLECT` | `false` | Collect from no device and send no alerts but tests, for a copy of a database. |
+| `--alerts-to-this-host` | `DCIMSUM_ALERTS_TO_THIS_HOST` | `false` | Let alerts go to services on this machine's own loopback addresses. |
 | | `DCIMSUM_SECRET_KEY` | | The credentials' key in base64, instead of `secret.key` in the data folder. |
 
 What the server keeps, and for how long, is set on its Settings page or through `PUT /api/v1/settings`. By default it
 deletes the history of collected values after 365 days, the record of collection runs after 90 (keeping the last run of
-each device and way) and the audit log after 730. Backups are not deleted: old ones stay in `backups/` until you remove
-them.
+each device and way), the log of alerts after 90 and the audit log after 730. Backups are not deleted: old ones stay in
+`backups/` until you remove them.
+
+## Alerts
+
+An admin adds channels on the Alerts page: a webhook, Slack, Microsoft Teams or mail. Each channel has its own level,
+kinds of issue and server rooms, and tells of an issue once it has lasted as long as the channel says. Devices that
+fail together, as when a rack loses its power, come as one message. A message that does not get through is sent again
+with growing gaps for a day, also after a restart of the server. Quiet times stop the alerts of a device, a rack, a
+room or everything while someone works on it.
+
+- Slack: the address of an incoming webhook. Mattermost and Rocket.Chat take the same messages.
+- Teams: the address that the Workflows app gives for "Post to a channel when a webhook request is received".
+- Mail: a mail server with STARTTLS or TLS; a password is never sent without one of them.
+- Webhook: a POST with JSON, which has the issues as fields and as `title` and `text`.
+
+Addresses on private networks are allowed. Addresses on the server's own machine are refused unless it was started
+with `--alerts-to-this-host`, since a service that listens there trusts whoever reaches it. Link-local addresses,
+where clouds hand out credentials, are always refused, and redirects are not followed. A proxy is taken from
+`HTTPS_PROXY`, and a private certificate authority from `SSL_CERT_FILE`.
+
+Every request of a webhook carries an `Idempotency-Key`, which stays the same when a message is sent again because
+nobody knows whether it arrived: a receiver that has seen the key has the message already. With a signing secret it
+also carries `X-Dcimsum-Timestamp` and `X-Dcimsum-Signature`, the HMAC-SHA256 of the timestamp, a full stop and the
+body as it came:
+
+```python
+import hashlib, hmac
+
+def is_from_dcimsum(secret: str, headers, body: bytes) -> bool:
+    signed = headers["X-Dcimsum-Timestamp"].encode() + b"." + body
+    want = "sha256=" + hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(want, headers["X-Dcimsum-Signature"])
+```
+
+## Prometheus
+
+`/metrics` has the health, the open issues and the last readings of every device, and the state of the server itself,
+in Prometheus' text format. It takes an API token with the role viewer, made on the Account page:
+
+```yaml
+scrape_configs:
+  - job_name: dcimsum
+    scheme: https
+    scrape_interval: 1m
+    authorization:
+      credentials_file: /etc/prometheus/dcimsum-token
+    static_configs:
+      - targets: [dcim.example.com]
+```
+
+A reading is left out once the device did not answer the last time or the reading is a day old, so a graph ends where
+the machine stopped answering. `dcimsum_device_info` names the room, the rack and the kind of each device:
+
+```promql
+# The power of each rack, in kilowatts.
+sum by (room, rack) (dcimsum_device_power_watts * on (device) group_left (room, rack) dcimsum_device_info) / 1000
+```
 
 ## Behind a reverse proxy
 
