@@ -166,6 +166,8 @@ func TestEveryCommandsHelp(t *testing.T) {
 		{[]string{"login", "-h"}, "Usage: dcimsum login URL [flags]"},
 		{[]string{"logout", "-h"}, "Usage: dcimsum logout [flags]"},
 		{[]string{"devices", "-h"}, "Usage: dcimsum devices [TEXT] [flags]"},
+		{[]string{"networks", "-h"}, "Usage: dcimsum networks [flags]"},
+		{[]string{"addresses", "-h"}, "Usage: dcimsum addresses NETWORK [TEXT] [flags]"},
 		{[]string{"collect", "-h"}, "Usage: dcimsum collect NAME... | --all [flags]"},
 		{[]string{"export", "-h"}, "Usage: dcimsum export [flags]"},
 		{[]string{"import", "-h"}, "Usage: dcimsum import FILE [flags]"},

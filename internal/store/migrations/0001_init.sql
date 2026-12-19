@@ -345,6 +345,13 @@ CREATE TABLE prefixes (
   cidr        TEXT    NOT NULL UNIQUE,
   name        TEXT    NOT NULL DEFAULT '',
   vlan        INTEGER CHECK (vlan IS NULL OR vlan BETWEEN 1 AND 4094),
+  vlan_name   TEXT    NOT NULL DEFAULT '',
+  -- The router's address, the range a DHCP server hands out and the resolvers, '' and [] when not
+  -- on record. The first free address offered for a reservation stays clear of the first two.
+  gateway     TEXT    NOT NULL DEFAULT '',
+  dhcp_start  TEXT    NOT NULL DEFAULT '',
+  dhcp_end    TEXT    NOT NULL DEFAULT '',
+  dns         TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(dns)),
   site_id     INTEGER REFERENCES sites (id) ON DELETE RESTRICT,
   description TEXT    NOT NULL DEFAULT '',
   version     INTEGER NOT NULL DEFAULT 1,

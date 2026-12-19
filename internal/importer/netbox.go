@@ -36,7 +36,7 @@ package importer
 //     aoc aoc, power power, the rest (coaxial, rg-*, lmr-*, usb) other; no type is copper. NetBox
 //     4.7 has no InfiniBand cable type, so InfiniBand cables come as dac, aoc or fiber. Its colour,
 //     length (in metres) and label are kept.
-//   - A prefix is a prefix, with its VLAN's number, and its site when its scope is a site (or a
+//   - A prefix is a prefix, with its VLAN's number and name, and its site when its scope is a site (or a
 //     location of one). A network that NetBox has more than once (in VRFs) is taken once: from
 //     the global table when it is there, else the first.
 //   - An IP address that is reserved, or on no interface, is a reservation, named by its DNS
@@ -477,7 +477,8 @@ type nbPrefix struct {
 	ScopeType *string `json:"scope_type"`
 	Scope     *nbRef  `json:"scope"`
 	VLAN      *struct {
-		VID int64 `json:"vid"`
+		VID  int64  `json:"vid"`
+		Name string `json:"name"`
 	} `json:"vlan"`
 	Description string `json:"description"`
 }
@@ -1122,7 +1123,7 @@ func (c *converter) prefixes() {
 		out := Prefix{CIDR: p.Prefix, Description: p.Description}
 		if p.VLAN != nil {
 			vid := p.VLAN.VID
-			out.VLAN = &vid
+			out.VLAN, out.VLANName = &vid, p.VLAN.Name
 		}
 		// The site of a site's network, or of a location's.
 		if p.ScopeType != nil && p.Scope != nil {

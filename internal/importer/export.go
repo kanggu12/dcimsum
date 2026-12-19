@@ -191,7 +191,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 		return nil, err
 	}
 	for _, p := range prefixes {
-		px := Prefix{CIDR: p.CIDR, Name: p.Name, VLAN: p.VLAN, Description: p.Description}
+		px := Prefix{CIDR: p.CIDR, Name: p.Name, VLAN: p.VLAN, VLANName: p.VLANName, Gateway: p.Gateway, DHCPStart: p.DHCPStart, DHCPEnd: p.DHCPEnd, DNS: p.DNS, Description: p.Description}
 		if p.SiteID != nil {
 			px.Site = siteName[*p.SiteID]
 		}

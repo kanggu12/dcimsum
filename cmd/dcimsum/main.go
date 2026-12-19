@@ -51,6 +51,10 @@ Talking to a server, from any machine that reaches it:
   dcimsum logout                        revoke the token and forget it
   dcimsum devices [TEXT] [--status S] [--json]
                                         list devices, all of them or those that match TEXT
+  dcimsum networks [--json]             list the networks with how full each is
+  dcimsum addresses NETWORK [TEXT] [--conflicts] [--free] [--json]
+                                        who has the addresses of a network; --free prints the
+                                        first free one, outside the DHCP range
   dcimsum collect NAME... | --all [--only ssh|bmc]
                                         collect from devices now
   dcimsum export [--out FILE]           write the inventory as a dcimsum file
@@ -91,6 +95,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = logout(args[1:], stdout, stderr)
 	case "devices":
 		err = devicesCmd(args[1:], stdout, stderr)
+	case "networks":
+		err = networksCmd(args[1:], stdout, stderr)
+	case "addresses":
+		err = addressesCmd(args[1:], stdout, stderr)
 	case "collect":
 		err = collectCmd(args[1:], stdout, stderr)
 	case "export":

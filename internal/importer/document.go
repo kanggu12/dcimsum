@@ -224,11 +224,16 @@ type End struct {
 
 // Prefix is a network of the address plan.
 type Prefix struct {
-	CIDR        string `json:"cidr"`
-	Name        string `json:"name,omitempty"`
-	VLAN        *int64 `json:"vlan,omitempty"`
-	Site        string `json:"site,omitempty"`
-	Description string `json:"description,omitempty"`
+	CIDR        string   `json:"cidr"`
+	Name        string   `json:"name,omitempty"`
+	VLAN        *int64   `json:"vlan,omitempty"`
+	VLANName    string   `json:"vlan_name,omitempty"`
+	Gateway     string   `json:"gateway,omitempty"`
+	DHCPStart   string   `json:"dhcp_start,omitempty"`
+	DHCPEnd     string   `json:"dhcp_end,omitempty"`
+	DNS         []string `json:"dns,omitempty" nullable:"false"`
+	Site        string   `json:"site,omitempty"`
+	Description string   `json:"description,omitempty"`
 }
 
 // Reservation is an address set aside by hand.

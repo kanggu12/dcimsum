@@ -100,19 +100,24 @@
           "address": {
             "type": "string"
           },
+          "conflict": {
+            "type": "boolean"
+          },
+          "dhcp": {
+            "type": "boolean"
+          },
           "uses": {
             "items": {
               "$ref": "#/components/schemas/AddressUser"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
           "address",
-          "uses"
+          "uses",
+          "conflict",
+          "dhcp"
         ],
         "type": "object"
       },
@@ -134,7 +139,8 @@
               "host",
               "bmc",
               "seen",
-              "reserved"
+              "reserved",
+              "gateway"
             ],
             "type": "string"
           },
@@ -154,6 +160,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "first_free": {
+            "type": "string"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/AddressUse"
@@ -162,12 +171,18 @@
           },
           "prefix": {
             "$ref": "#/components/schemas/Prefix"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
           "prefix",
           "items",
-          "conflicts"
+          "total",
+          "conflicts",
+          "first_free"
         ],
         "type": "object"
       },
@@ -2589,6 +2604,21 @@
           "description": {
             "type": "string"
           },
+          "dhcp_end": {
+            "type": "string"
+          },
+          "dhcp_start": {
+            "type": "string"
+          },
+          "dns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "gateway": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -2598,6 +2628,9 @@
           "vlan": {
             "format": "int64",
             "type": "integer"
+          },
+          "vlan_name": {
+            "type": "string"
           }
         },
         "required": [
@@ -4129,12 +4162,42 @@
             "minLength": 3,
             "type": "string"
           },
+          "conflicts": {
+            "format": "int64",
+            "type": "integer"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
           },
           "description": {
             "maxLength": 2000,
+            "type": "string"
+          },
+          "dhcp_end": {
+            "description": "The last address a DHCP server hands out.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "dhcp_start": {
+            "description": "The first address a DHCP server hands out; with dhcp_end, or neither.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "dns": {
+            "description": "The resolvers of the network, in the order they are asked.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "gateway": {
+            "description": "The router's address in the network.",
+            "maxLength": 64,
             "type": "string"
           },
           "id": {
@@ -4180,12 +4243,17 @@
               "integer",
               "null"
             ]
+          },
+          "vlan_name": {
+            "maxLength": 100,
+            "type": "string"
           }
         },
         "required": [
           "site_name",
           "size",
           "used",
+          "conflicts",
           "id",
           "version",
           "created_at",
@@ -4205,6 +4273,32 @@
           },
           "description": {
             "maxLength": 2000,
+            "type": "string"
+          },
+          "dhcp_end": {
+            "description": "The last address a DHCP server hands out.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "dhcp_start": {
+            "description": "The first address a DHCP server hands out; with dhcp_end, or neither.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "dns": {
+            "description": "The resolvers of the network, in the order they are asked.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "gateway": {
+            "description": "The router's address in the network.",
+            "maxLength": 64,
             "type": "string"
           },
           "name": {
@@ -4227,6 +4321,10 @@
               "integer",
               "null"
             ]
+          },
+          "vlan_name": {
+            "maxLength": 100,
+            "type": "string"
           }
         },
         "required": [
@@ -4282,6 +4380,7 @@
             "enum": [
               "bad_request",
               "invalid",
+              "outside",
               "unauthorized",
               "forbidden",
               "csrf",
@@ -9723,6 +9822,49 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "description": "Only addresses that contain this, or whose device, interface or reservation does.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Only addresses that contain this, or whose device, interface or reservation does.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only addresses that more than one thing claims.",
+            "explode": false,
+            "in": "query",
+            "name": "conflicts",
+            "schema": {
+              "description": "Only addresses that more than one thing claims.",
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 1000,
+              "format": "int64",
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -9755,7 +9897,7 @@
             "token": []
           }
         ],
-        "summary": "Every address in a network that something has, and who has it",
+        "summary": "The addresses in a network that something has, who has each, and the first free one",
         "tags": [
           "Network"
         ]
@@ -10061,6 +10203,18 @@
       "get": {
         "description": "Needs the viewer role.",
         "operationId": "listReservations",
+        "parameters": [
+          {
+            "description": "Only the reservations that are in no recorded network, which no network's addresses show.",
+            "explode": false,
+            "in": "query",
+            "name": "outside",
+            "schema": {
+              "description": "Only the reservations that are in no recorded network, which no network's addresses show.",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

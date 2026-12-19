@@ -3,8 +3,6 @@ package api
 import (
 	"context"
 	"net/http"
-	"net/netip"
-	"sort"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -50,22 +48,30 @@ func (s *Server) registerNetwork(api huma.API) {
 		read: viewer, write: operator, del: operator,
 	}).register(s, api)
 
+	type AddressesInput struct {
+		ID        int64  `path:"id" minimum:"1"`
+		Q         string `query:"q" maxLength:"200" doc:"Only addresses that contain this, or whose device, interface or reservation does."`
+		Conflicts bool   `query:"conflicts" doc:"Only addresses that more than one thing claims."`
+		Limit     int    `query:"limit" minimum:"0" maximum:"10000" default:"1000"`
+		Offset    int    `query:"offset" minimum:"0"`
+	}
 	type AddressesOutput struct {
 		Body struct {
 			Prefix model.Prefix       `json:"prefix"`
 			Items  []store.AddressUse `json:"items" nullable:"false"`
-			// Conflicts counts addresses that more than one thing has.
+			// Total counts the addresses that match, of which items is one page.
+			Total int `json:"total"`
+			// Conflicts counts the addresses of the whole network that more than one thing claims.
 			Conflicts int `json:"conflicts"`
+			// FirstFree is the address to offer for something new: the lowest one nothing has,
+			// outside the DHCP range. Empty when the network is full.
+			FirstFree string `json:"first_free"`
 		}
 	}
-	huma.Register(api, op("listPrefixAddresses", http.MethodGet, "/prefixes/{id}/addresses", viewer, "Every address in a network that something has, and who has it", "Network"),
-		func(ctx context.Context, in *IDInput) (*AddressesOutput, error) {
+	huma.Register(api, op("listPrefixAddresses", http.MethodGet, "/prefixes/{id}/addresses", viewer, "The addresses in a network that something has, who has each, and the first free one", "Network"),
+		func(ctx context.Context, in *AddressesInput) (*AddressesOutput, error) {
 			q := s.store.Read()
 			p, err := s.store.GetPrefix(ctx, q, in.ID)
-			if err != nil {
-				return nil, s.fail(ctx, err)
-			}
-			net, err := netip.ParsePrefix(p.CIDR)
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
@@ -73,32 +79,32 @@ func (s *Server) registerNetwork(api huma.API) {
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
+			found := store.AddressesIn(p, all, in.Q, in.Conflicts)
 			out := &AddressesOutput{}
 			out.Body.Prefix = *p
-			out.Body.Items = []store.AddressUse{}
-			for a, uses := range all {
-				addr, err := netip.ParseAddr(a)
-				if err != nil || !net.Contains(addr) {
-					continue
-				}
-				out.Body.Items = append(out.Body.Items, store.AddressUse{Address: a, Uses: uses})
-				if conflicting(uses) {
-					out.Body.Conflicts++
-				}
+			out.Body.Total = len(found)
+			out.Body.Conflicts = int(p.Conflicts)
+			out.Body.FirstFree = store.FirstFree(p, all)
+			from := min(in.Offset, len(found))
+			to := len(found)
+			if in.Limit > 0 {
+				to = min(from+in.Limit, len(found))
 			}
-			// In address order, not text order: 10.0.0.9 comes before 10.0.0.10.
-			sort.Slice(out.Body.Items, func(i, j int) bool {
-				a, _ := netip.ParseAddr(out.Body.Items[i].Address)
-				b, _ := netip.ParseAddr(out.Body.Items[j].Address)
-				return a.Less(b)
-			})
+			out.Body.Items = nonNil(found[from:to])
 			return out, nil
 		})
 
+	type ReservationsInput struct {
+		Outside bool `query:"outside" doc:"Only the reservations that are in no recorded network, which no network's addresses show."`
+	}
 	huma.Register(api, op("listReservations", http.MethodGet, "/reservations", viewer, "List reserved addresses", "Network"),
-		func(ctx context.Context, _ *struct{}) (*List[model.IPReservation], error) {
+		func(ctx context.Context, in *ReservationsInput) (*List[model.IPReservation], error) {
 			v, err := s.store.ListReservations(ctx, s.store.Read())
-			return listOf(s, ctx, v, err)
+			if err != nil || !in.Outside {
+				return listOf(s, ctx, v, err)
+			}
+			prefixes, err := s.store.ListPrefixes(ctx, s.store.Read())
+			return listOf(s, ctx, store.Outside(prefixes, v), err)
 		})
 	(&resource[model.IPReservationInput, model.IPReservation]{
 		entity: "reservation", noun: "Reservation", path: "/reservations", tag: "Network",
@@ -106,23 +112,4 @@ func (s *Server) registerNetwork(api huma.API) {
 		name: func(v *model.IPReservation) string { return v.Address }, version: func(v *model.IPReservation) int64 { return v.Version },
 		read: viewer, write: operator, del: operator,
 	}).register(s, api)
-}
-
-// conflicting tells whether an address's uses clash: two devices, or a device and a
-// reservation for something else. One device that has it as host_ip and was also seen with it
-// is one use, not a clash.
-func conflicting(uses []store.AddressUser) bool {
-	devices := map[int64]bool{}
-	reserved := 0
-	for _, u := range uses {
-		if u.Kind == "reserved" {
-			reserved++
-			if u.DeviceID != 0 {
-				devices[u.DeviceID] = true
-			}
-			continue
-		}
-		devices[u.DeviceID] = true
-	}
-	return len(devices) > 1 || reserved > 1
 }

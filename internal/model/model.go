@@ -456,6 +456,11 @@ type PrefixInput struct {
 	CIDR        string `db:"cidr" json:"cidr" minLength:"3" maxLength:"64" doc:"The network, as 10.0.0.0/24 or fd00::/64."`
 	Name        string `db:"name" json:"name,omitempty" maxLength:"100"`
 	VLAN        *int64 `db:"vlan" json:"vlan" required:"false" minimum:"1" maximum:"4094"`
+	VLANName    string `db:"vlan_name" json:"vlan_name,omitempty" maxLength:"100"`
+	Gateway     string `db:"gateway" json:"gateway,omitempty" maxLength:"64" doc:"The router's address in the network."`
+	DHCPStart   string `db:"dhcp_start" json:"dhcp_start,omitempty" maxLength:"64" doc:"The first address a DHCP server hands out; with dhcp_end, or neither."`
+	DHCPEnd     string `db:"dhcp_end" json:"dhcp_end,omitempty" maxLength:"64" doc:"The last address a DHCP server hands out."`
+	DNS         Tags   `db:"dns" json:"dns,omitempty" maxItems:"8" doc:"The resolvers of the network, in the order they are asked."`
 	SiteID      *int64 `db:"site_id" json:"site_id" required:"false" minimum:"1"`
 	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
 }
@@ -468,6 +473,8 @@ type Prefix struct {
 	// Size is how many addresses the network has (capped for IPv6) and Used how many are taken.
 	Size int64 `db:"-" json:"size"`
 	Used int64 `db:"-" json:"used"`
+	// Conflicts counts the addresses of the network that more than one thing claims.
+	Conflicts int64 `db:"-" json:"conflicts"`
 }
 
 // IPReservationInput sets an address aside by hand.

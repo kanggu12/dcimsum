@@ -49,12 +49,18 @@ export async function seed({ api, ids }) {
   // Networks, and reservations in them: one keeps an address for a device while another device
   // has it, which is a conflict.
   made.prefixes.bmc = await api("POST", "/prefixes", { cidr: "192.0.2.0/24", name: "BMC", vlan: 10, site_id: ids.site });
-  made.prefixes.hosts = await api("POST", "/prefixes", { cidr: "198.51.100.0/24", name: "Hosts", vlan: 20, site_id: ids.site });
+  made.prefixes.hosts = await api("POST", "/prefixes", {
+    cidr: "198.51.100.0/24", name: "Hosts", vlan: 20, vlan_name: "hosts", site_id: ids.site,
+    gateway: "198.51.100.1", dhcp_start: "198.51.100.200", dhcp_end: "198.51.100.230", dns: ["192.0.2.53", "2001:db8:20::53"],
+  });
   made.prefixes.storage = await api("POST", "/prefixes", { cidr: "203.0.113.0/24", name: "Storage", vlan: 30, site_id: ids.site });
   await api("POST", "/prefixes", { cidr: "2001:db8:20::/64", name: "Hosts v6", vlan: 20 });
   await api("POST", "/reservations", { address: "192.0.2.250", name: "Spare switch", description: "For the next row" });
   await api("POST", "/reservations", { address: "198.51.100.5", name: "Next GPU node", device_id: dev("spare-1") });
-  await api("POST", "/reservations", { address: "198.51.100.240", name: "Gateway", device_id: dev("sw-a1-tor") });
+  await api("POST", "/reservations", { address: "198.51.100.240", name: "Uplink", device_id: dev("sw-a1-tor") });
+  await api("POST", "/reservations", { address: "198.51.100.210", name: "Printer" });
+  // One in a network nobody recorded: listed under the networks.
+  await api("POST", "/reservations", { address: "10.40.0.9", name: "Old console server" });
 
   // Credentials of each kind, rules that hand them out, and two paths through jump hosts.
   const key = generateKeyPairSync("ed25519", { privateKeyEncoding: { format: "pem", type: "pkcs8" }, publicKeyEncoding: { format: "pem", type: "spki" } }).privateKey;
@@ -192,6 +198,10 @@ export async function run({ page, base, width, ko, shot }) {
     await page.getByRole("button", { name: L("Reserve address", "주소 예약") }).click();
     await sheet.waitFor();
     await shot("ip-reserve");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: L("Edit network", "네트워크 편집") }).click();
+    await sheet.waitFor();
+    await shot("ip-edit-wiring");
     await page.keyboard.press("Escape");
     await page.goto(base + `/ip/${made.prefixes.storage.id}`);
     await h1();
