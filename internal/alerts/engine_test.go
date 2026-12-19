@@ -408,3 +408,52 @@ func TestTestMessage(t *testing.T) {
 		t.Fatalf("%+v %v", m, err)
 	}
 }
+
+// BenchmarkLook is one look at a site of 20,000 devices that all stopped answering, with three
+// channels that were told: what the engine does every ten seconds of a long outage. How long the
+// messages of the outage itself took to make is logged.
+func BenchmarkLook(b *testing.B) {
+	st, err := store.Open(context.Background(), b.TempDir()+"/dcimsum.db")
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer st.Close()
+	sc, err := settings.NewCache(context.Background(), st)
+	if err != nil {
+		b.Fatal(err)
+	}
+	if err := st.Write(context.Background(), func(tx *sql.Tx) error {
+		for _, q := range []string{
+			`WITH RECURSIVE i(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM i WHERE n < 20000) INSERT INTO devices (name, kind, created_at, updated_at) SELECT 'node-' || n, 'server', 1, 1 FROM i`,
+			`INSERT INTO issues (device_id, code, level, opened_at) SELECT id, 'ssh', 'warning', 1 FROM devices`,
+			`INSERT INTO alert_channels (name, kind, created_at, updated_at) VALUES ('a', 'slack', 1, 1), ('b', 'teams', 1, 1), ('c', 'webhook', 1, 1)`,
+			`INSERT INTO quiet_times (device_id, starts_at, ends_at, created_at, updated_at) SELECT id, 1, 4102444800000, 1, 1 FROM devices WHERE id <= 20`,
+		} {
+			if _, err := tx.Exec(q); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		b.Fatal(err)
+	}
+	e := New(Options{Store: st, Settings: sc, Log: slog.New(slog.DiscardHandler), Sender: &Sender{}})
+	now := time.Now()
+	e.now = func() time.Time { return now }
+	look := func() time.Duration {
+		start := time.Now()
+		if err := e.look(context.Background()); err != nil {
+			b.Fatal(err)
+		}
+		return time.Since(start)
+	}
+	first := look()
+	now = now.Add(waveGap)
+	b.Logf("first look %v, making three messages of 19,980 faults %v", first, look())
+	if l, err := st.ListAlertSends(context.Background(), st.Read(), store.AlertFilter{}); err != nil || len(l) != 3 || l[0].Opened != 19980 {
+		b.Fatalf("%+v %v", l, err)
+	}
+	for b.Loop() {
+		look()
+	}
+}

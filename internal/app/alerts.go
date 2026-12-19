@@ -1,0 +1,34 @@
+package app
+
+import (
+	"context"
+	"log/slog"
+	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/alerts"
+	"github.com/kanggu12/dcimsum/internal/config"
+	"github.com/kanggu12/dcimsum/internal/events"
+	"github.com/kanggu12/dcimsum/internal/settings"
+	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/vault"
+	"github.com/kanggu12/dcimsum/internal/version"
+)
+
+// startAlerts makes the alert engine and starts it, and gives what stops it, which can be called
+// more than once.
+func startAlerts(ctx context.Context, c *config.Config, st *store.Store, v *vault.Vault, ev *events.Broker, sc *settings.Cache, log *slog.Logger) (*alerts.Engine, func()) {
+	e := alerts.New(alerts.Options{
+		Store: st, Vault: v, Settings: sc, Log: log, URL: strings.TrimRight(c.PublicURL, "/"),
+		Sender:  &alerts.Sender{Version: version.String(), ThisHost: c.AlertsToThisHost},
+		Changed: func(channel int64) { ev.Changed("alert_send", channel) },
+	})
+	// A copy of a database opened to look at has the channels of the server it was copied from,
+	// and would tell everyone a second time. A test that someone asks for still goes.
+	if c.NoCollect {
+		return e, func() {}
+	}
+	// Not with ctx: it ends when the server is told to stop, and the last messages are to be noted
+	// before the database is closed. stop is what ends it.
+	e.Start(context.WithoutCancel(ctx))
+	return e, e.Stop
+}

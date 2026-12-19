@@ -250,16 +250,16 @@ func (s *Server) registerSystem(api huma.API) {
 
 // adminsOnlyAudit is what the descriptions of the audit log say about the entries an operator
 // does not see.
-const adminsOnlyAudit = " Entries about users and tokens are for admins only."
+const adminsOnlyAudit = " Entries about users, tokens and alert channels are for admins only."
 
 // hiddenAudit is the entities whose audit entries the request may not read. Who signs in and
-// when, the users there are and the tokens they made are for admins: an operator reads the log
+// when, the users there are and the tokens they made, and where alerts go, are for admins: an operator reads the log
 // of the inventory, and the users list itself is closed to them.
 func hiddenAudit(ctx context.Context) []string {
 	if principal(ctx).Can(admin) {
 		return nil
 	}
-	return []string{"user", "token"}
+	return []string{"user", "token", "alert_channel"}
 }
 
 // writable is whether the database takes writes, from a test write at most once a second; the

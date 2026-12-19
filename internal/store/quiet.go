@@ -154,6 +154,17 @@ func (s *Store) UpdateQuietTime(ctx context.Context, tx *sql.Tx, id, version int
 	return updateRow(ctx, tx, "quiet_times", id, version, in, func() (any, error) { return s.GetQuietTime(ctx, tx, id) })
 }
 
+// EndQuietTime ends a quiet time now. One that has not started would end before it does, and is
+// deleted; one that is over stays as it was.
+func (s *Store) EndQuietTime(ctx context.Context, tx *sql.Tx, id int64) error {
+	now := model.Now()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM quiet_times WHERE id = ? AND starts_at >= ?", id, now); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE quiet_times SET ends_at = ?, version = version + 1, updated_at = ? WHERE id = ? AND ends_at > ?", now, now, id, now)
+	return err
+}
+
 // DeleteQuietTime deletes a quiet time; what it held back is told then, if it is still wrong.
 func (s *Store) DeleteQuietTime(ctx context.Context, tx *sql.Tx, id, version int64) error {
 	return deleteRow(ctx, tx, "quiet_times", id, version, func() (any, error) { return s.GetQuietTime(ctx, tx, id) })

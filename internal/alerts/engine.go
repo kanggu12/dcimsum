@@ -160,6 +160,12 @@ func (e *Engine) Wake() {
 	}
 }
 
+// Running is whether the queue is being sent.
+func (e *Engine) Running() bool { return e.cancel != nil }
+
+// ThisHost is whether alerts may go to this host's own addresses.
+func (e *Engine) ThisHost() bool { return e.sender.ThisHost }
+
 // Counts are how many messages were sent and given up since the start.
 func (e *Engine) Counts() (sent, failed int64) { return e.sent.Load(), e.failed.Load() }
 

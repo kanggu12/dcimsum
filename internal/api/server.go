@@ -75,6 +75,7 @@ type Deps struct {
 	Jobs      *jobs.Manager
 	Events    *events.Broker
 	Collector Collector
+	Alerts    Alerter
 	Settings  *settings.Cache
 	Log       *slog.Logger
 }
@@ -87,6 +88,7 @@ type Server struct {
 	jobs     *jobs.Manager
 	events   *events.Broker
 	collect  Collector
+	alerts   Alerter
 	settings *settings.Cache
 	log      *slog.Logger
 	limiter  *auth.Limiter
@@ -118,7 +120,7 @@ type Server struct {
 // New makes the API and returns its handler, to be served under /api/v1.
 func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s := &Server{
-		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector,
+		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector, alerts: d.Alerts,
 		settings: d.Settings, log: d.Log, limiter: auth.NewLimiter(), guesses: auth.NewLimiter(), setupCode: cfg.SetupCode,
 		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second,
 		present: presence{tabs: map[tab]seen{}, now: time.Now},
@@ -161,6 +163,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerJobRuns(api)
 	s.registerDrift(api)
 	s.registerHealth(api)
+	s.registerAlerts(api)
 	return s, mux
 }
 
