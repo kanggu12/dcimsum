@@ -9,6 +9,7 @@ import { formatTime, useT } from "../../i18n";
 import { bytes } from "../../lib/format";
 import { driftWhat } from "../../lib/drift";
 import { duration, isData, rowsOf } from "../../lib/facts";
+import { Outlets } from "./Outlets";
 import { CollectState, collectState, Dash, Outcome, Since, useDevice, useErrorText, useFacts, useRuns, lastRun, Why } from "./parts";
 
 // Addresses a machine always has, which say nothing about where it is reached.
@@ -88,6 +89,8 @@ export function OverviewTab() {
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(300px,2fr)] xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)]">
       <div className="flex min-w-0 flex-col gap-4">
+        {/* What a PDU is asked about first. */}
+        {d.kind === "pdu" && <Outlets />}
         <section className={`panel ${drift.length ? "" : "flex-1"}`}>
           {/* Headings here sit 12 px down: their capitals then stand as far from the top as the
               last row's words from the foot. */}

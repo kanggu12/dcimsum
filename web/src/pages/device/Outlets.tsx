@@ -1,0 +1,167 @@
+// What a PDU carries: its rating, what the devices in its outlets draw of it now and would draw
+// if it had to feed them alone, and each outlet with the device in it. The outlets are drawn as
+// a strip, free ones too, since the question before plugging in is which one is free.
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
+import { api, call, type S } from "../../api/client";
+import { ErrorNote, Level } from "../../components/Bits";
+import { SkText } from "../../components/Skeleton";
+import { useT } from "../../i18n";
+import { useDevice } from "./parts";
+
+export function Outlets() {
+  const { t } = useT();
+  const { device: d } = useDevice();
+  const q = useQuery({ queryKey: ["pdu", d.id], queryFn: () => call(api.GET("/devices/{id}/pdu", { params: { path: { id: d.id } } })) });
+  const load = q.data;
+  return (
+    <section className="panel overflow-hidden">
+      <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("pdu.title")}</h2>
+      <div className="border-t border-line px-4 py-3 sm:px-5">
+        {q.error && !load ? (
+          <ErrorNote error={q.error} retry={() => q.refetch()} />
+        ) : !load ? (
+          <div className="flex flex-col gap-2.5">
+            <SkText w={320} />
+            <SkText w={260} />
+          </div>
+        ) : (
+          <Load load={load} />
+        )}
+      </div>
+      {load && load.outlets.length > 0 && <Plugged load={load} />}
+      {load && load.outlets.length === 0 && <p className="border-t border-line px-4 py-3 text-ink-3 sm:px-5">{t("pdu.none")}</p>}
+    </section>
+  );
+}
+
+function Load({ load }: { load: S["PDULoad"] }) {
+  const { t } = useT();
+  const { device: d } = useDevice();
+  const kw = (w: number) => `${(w / 1000).toFixed(2)} kW`;
+  const unread = load.outlets.length - load.read;
+  // A load with the bar of its share of the rating, where the rating is known.
+  const line = (label: string, w: number, title?: string) => {
+    const pct = load.rated_w ? Math.round((100 * w) / load.rated_w) : null;
+    return (
+      <>
+        <dt className="text-ink-3" title={title}>
+          {label}
+        </dt>
+        <dd className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className={`w-[72px] tabular-nums ${pct != null && pct > 100 ? "text-bad" : ""}`}>{kw(w)}</span>
+          {pct != null && (
+            <>
+              <span data-drawing className="track h-1.5 w-32" aria-hidden="true">
+                <Level pct={Math.min(pct, 100)} grow={false} />
+              </span>
+              <span className={pct > 100 ? "text-bad" : pct > 80 ? "text-warn" : "text-ink-2"}>{pct} %</span>
+            </>
+          )}
+        </dd>
+      </>
+    );
+  };
+  return (
+    <>
+      <dl className="grid grid-cols-[128px_minmax(0,1fr)] gap-x-4 gap-y-2.5">
+        <dt className="text-ink-3">{t("pdu.rated")}</dt>
+        <dd>
+          {load.rated_w ? (
+            <>
+              {kw(load.rated_w)}
+              <span className="ml-2 text-ink-3">{[`${d.pdu_volts} V`, `${d.pdu_amps} A`, t(`device.pdu_phases.${d.pdu_phases ?? 1}`)].join(", ")}</span>
+            </>
+          ) : (
+            <span className="text-ink-3">{t("pdu.rated.none")}</span>
+          )}
+        </dd>
+        {load.read > 0 && line(t("pdu.load"), load.load_w)}
+        {load.read > 0 && line(t("pdu.alone"), load.alone_w, t("pdu.alone.hint"))}
+        {load.count != null && (
+          <>
+            <dt className="text-ink-3">{t("pdu.used")}</dt>
+            <dd>{t("pdu.used.of", { n: load.outlets.length, of: load.count })}</dd>
+          </>
+        )}
+      </dl>
+      {unread > 0 && <p className="mt-2.5 text-ink-3">{t("pdu.unread", { n: unread })}</p>}
+      {load.count != null && <Strip load={load} count={load.count} />}
+    </>
+  );
+}
+
+// Strip draws the outlets in a row, as they are on the PDU's side: each a socket with its number,
+// filled where a device is plugged in. An outlet whose name is no number of the PDU's (A1, L2-3)
+// has no place in the row and is in the table under it.
+function Strip({ load, count }: { load: S["PDULoad"]; count: number }) {
+  const { t } = useT();
+  const at = new Map(load.outlets.map((o) => [outletNumber(o.port), o]));
+  return (
+    // Eight or twelve to a row: PDUs have 8, 16, 24 or 48, which then fill their rows.
+    <ul className="mt-4 grid max-w-[620px] grid-cols-8 gap-1 sm:grid-cols-12" aria-label={t("pdu.title")}>
+      {Array.from({ length: count }, (_, i) => {
+        const o = at.get(i + 1);
+        return (
+          <li key={i}>
+            {o ? (
+              <Link
+                to={`/devices/${o.device_id}`}
+                className="mono flex h-7 items-center justify-center rounded-xs bg-[color-mix(in_oklab,var(--data),transparent_65%)] text-xs text-ink hover:bg-[color-mix(in_oklab,var(--data),transparent_45%)]"
+                title={t("pdu.outlet.used", { port: i + 1, name: o.device_name })}
+                aria-label={t("pdu.outlet.used", { port: i + 1, name: o.device_name })}
+              >
+                {i + 1}
+              </Link>
+            ) : (
+              <span className="mono flex h-7 items-center justify-center rounded-xs border border-dashed border-line-2 text-xs text-ink-3" title={t("pdu.outlet.free", { port: i + 1 })}>
+                {i + 1}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+// outletNumber is an outlet's place on its PDU, as ports are called: 7, outlet 7, Outlet-07.
+export function outletNumber(port: string): number {
+  const m = /^(?:outlet)?[\s#_-]*0*(\d+)$/i.exec(port.trim());
+  return m ? Number(m[1]) : 0;
+}
+
+function Plugged({ load }: { load: S["PDULoad"] }) {
+  const { t } = useT();
+  return (
+    <div className="max-h-[420px] overflow-auto border-t border-line">
+      {/* Its ends stand where the rest of the panel does. */}
+      <table className="table [&_tr>:first-child]:pl-4! [&_tr>:last-child]:pr-4! sm:[&_tr>:first-child]:pl-5! sm:[&_tr>:last-child]:pr-5!">
+        <thead>
+          <tr>
+            <th className="w-[88px]">{t("pdu.outlet")}</th>
+            <th>{t("pdu.device")}</th>
+            <th className="hidden sm:table-cell">{t("pdu.inlet")}</th>
+            <th className="num hidden md:table-cell">{t("pdu.cords")}</th>
+            <th className="num">{t("pdu.draws")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {load.outlets.map((o) => (
+            <tr key={o.cable_id}>
+              <td className="mono">{o.port}</td>
+              <td>
+                <Link to={`/devices/${o.device_id}`} className="hover:underline">
+                  {o.device_name}
+                </Link>
+              </td>
+              <td className="mono hidden sm:table-cell">{o.device_port}</td>
+              <td className="num hidden md:table-cell">{o.cords}</td>
+              <td className="num">{o.power_w != null ? `${Math.round(o.power_w)} W` : <span className="text-ink-3">-</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
