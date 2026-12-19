@@ -18,7 +18,7 @@ func TestExportOneRoom(t *testing.T) {
 	whole := sample()
 	whole.Roles = append(whole.Roles, Role{Name: "Storage"})
 	// A cable inside the room, beside the one of the sample that leaves it.
-	whole.Cables = append(whole.Cables, Cable{Kind: "copper", A: End{"cn01", "eth1"}, B: End{"cn02", "eth1"}})
+	whole.Cables = append(whole.Cables, Cable{Kind: "copper", A: End{"cn01", "eth1"}, B: &End{"cn02", "eth1"}})
 	if res := run(t, s, whole, Options{Mode: "create"}); !res.Applied {
 		t.Fatalf("%+v", res.Problems)
 	}

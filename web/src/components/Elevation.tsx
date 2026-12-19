@@ -11,7 +11,7 @@ import type { S } from "../api/client";
 import { useT } from "../i18n";
 import { plateOf, plateRect, type Face, type Mount, type Opening, type Plate, type RackFit } from "../lib/rackfit";
 import { condition, type Said } from "../lib/rackview";
-import { PowerDot } from "./Bits";
+import { PowerMark } from "./Bits";
 import { KindIcon } from "./KindIcon";
 
 // Spot is a free place someone chose: its lowest unit, how many units, its face, and its bay when
@@ -522,7 +522,7 @@ export function Elevation({
                           {aside && <span className={`text-xs ${toneOf(value)}`}>{value!.text}</span>}
                           {(wide || !aside) && (
                             <>
-                              <PowerDot state={d.observed.power_state} />
+                              <PowerMark state={d.observed.power_state} stale={d.observed.power_stale} />
                               {/* Side by side the name needs the room, and the units stand on the rail. */}
                               {p.w > 0.9 && <span className={`mono text-right text-[11px] text-ink-3 ${wide ? "w-6" : ""}`}>U{(onMove && moving?.at.get(p.id)?.position_u) || d.position_u}</span>}
                             </>
@@ -535,7 +535,7 @@ export function Elevation({
                     {tall && !compact && !behind && (thin || (value?.text && !aside)) && (
                       <div className={`flex min-w-0 items-center gap-2 ${wide ? "pl-[38px]" : ""}`}>
                         <span className={`min-w-0 flex-1 truncate text-xs leading-4 ${toneOf(value)}`}>{value?.text}</span>
-                        {thin && <PowerDot state={d.observed.power_state} />}
+                        {thin && <PowerMark state={d.observed.power_state} stale={d.observed.power_stale} />}
                       </div>
                     )}
                   </div>

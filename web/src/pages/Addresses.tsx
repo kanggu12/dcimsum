@@ -2,20 +2,22 @@
 // addresses with who has each. "Who has it" is worked out by the server from devices' host and
 // BMC addresses, what collection saw on interfaces, and reservations made here; an address two
 // things claim is a conflict and is red.
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight, Pencil, Plus, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { api, call, ifMatch, type S } from "../api/client";
-import { Empty, ErrorNote, Level, PageHead, lost } from "../components/Bits";
+import { Empty, ErrorNote, Level, PageHead, Pager, lost } from "../components/Bits";
 import { SkButton, SkText, Sk, SkeletonRows, useArrive } from "../components/Skeleton";
 import { DevicePicker } from "../components/DevicePicker";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
-import { Combo, Field } from "../components/Fields";
+import { Combo, Field, SearchField } from "../components/Fields";
 import { can } from "../components/Header";
 import { Confirm, useToast } from "../components/Layer";
 import { useT } from "../i18n";
-import { idOf, notThere } from "../lib/route";
+import { inNetwork } from "../lib/ip";
+import { useListQuery } from "../lib/listquery";
+import { idOf, notThere, pastEnd } from "../lib/route";
 import { useNavigateHere } from "../components/Leave";
 
 export default function Addresses({ me }: { me: S["Me"] }) {
@@ -26,6 +28,9 @@ export default function Addresses({ me }: { me: S["Me"] }) {
 // A network bigger than this is counted as "many": a /64 has more addresses than a page can
 // write, and the server caps its size.
 const HUGE = 2 ** 52;
+
+// How many addresses a network's table shows at once: a /16 of a large site has tens of thousands.
+const PAGE = 100;
 
 // Use is a network's fill: a bar and "used / size". Nearly full is amber, since that is when
 // someone has to plan the next network.
@@ -56,9 +61,16 @@ function PrefixList({ me }: { me: S["Me"] }) {
   const nav = useNavigateHere();
   const [adding, setAdding] = useState(false);
   const list = useQuery({ queryKey: ["prefixes"], queryFn: () => call(api.GET("/prefixes")) });
+  // Reservations that no network shows: an address set aside in a network that was never recorded,
+  // or is deleted now, would be seen and freed nowhere.
+  const outside = useQuery({ queryKey: ["reservations", "outside"], queryFn: () => call(api.GET("/reservations", { params: { query: { outside: true } } })) });
+  const loose = outside.data?.items ?? [];
   const items = list.data?.items ?? [];
+  const { q, text, setText } = useListQuery();
+  const shown = useMemo(() => items.filter((p) => holds(p, q)), [items, q]);
   const operator = can(me, "operator");
   const used = items.reduce((n, p) => n + p.used, 0);
+  const clashes = items.reduce((n, p) => n + p.conflicts, 0);
   // The networks fade in where the skeleton stood, the first time they come.
   const arrive = useArrive(!!list.data);
 
@@ -75,6 +87,7 @@ function PrefixList({ me }: { me: S["Me"] }) {
             <>
               <span>{t("ip.count", { n: items.length })}</span>
               {items.length > 0 && <span>{t("ip.used_total", { n: used })}</span>}
+              {clashes > 0 && <Clashes n={clashes} />}
             </>
           )
         }
@@ -88,6 +101,12 @@ function PrefixList({ me }: { me: S["Me"] }) {
           )
         }
       />
+      {/* Not on an empty plan, where there is nothing to look for; waiting, its place is kept. */}
+      {!(list.data && items.length === 0) && !(list.error && !list.data) && (
+        <div className="mb-3 flex">
+          <SearchField label={t("ip.search_networks")} text={text} setText={setText} />
+        </div>
+      )}
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
@@ -98,22 +117,30 @@ function PrefixList({ me }: { me: S["Me"] }) {
                 <tr>
                   <th>{t("ip.col.network")}</th>
                   <th className="hidden sm:table-cell">{t("ip.col.name")}</th>
-                  <th className="num hidden md:table-cell">{t("ip.col.vlan")}</th>
+                  <th className="hidden md:table-cell">{t("ip.col.vlan")}</th>
                   <th className="hidden lg:table-cell">{t("ip.col.site")}</th>
                   <th className="w-[1%]">{t("ip.col.use")}</th>
                 </tr>
               </thead>
               <tbody className={arrive}>
-                {!list.data && <SkeletonRows rows={6} cols={["", "hidden sm:table-cell", "num hidden md:table-cell", "hidden lg:table-cell", { w: 170 }]} />}
-                {items.map((p) => (
+                {!list.data && <SkeletonRows rows={6} cols={["", "hidden sm:table-cell", "hidden md:table-cell", "hidden lg:table-cell", { w: 170 }]} />}
+                {shown.map((p) => (
                   <tr key={p.id} className="cursor-default" onClick={() => nav(`/ip/${p.id}`)}>
                     <td>
                       <Link to={`/ip/${p.id}`} className="mono font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
                         {p.cidr}
                       </Link>
+                      {p.conflicts > 0 && (
+                        <span className="ml-3 text-[12px]">
+                          <Clashes n={p.conflicts} row />
+                        </span>
+                      )}
                     </td>
                     <td className="hidden max-w-[280px] truncate sm:table-cell">{p.name}</td>
-                    <td className="num hidden text-ink-2 md:table-cell">{p.vlan ?? ""}</td>
+                    <td className="hidden whitespace-nowrap text-ink-2 md:table-cell">
+                      {p.vlan ?? ""}
+                      {p.vlan_name && <span className={`text-ink-3 ${p.vlan != null ? "ml-2" : ""}`}>{p.vlan_name}</span>}
+                    </td>
                     <td className="hidden text-ink-2 lg:table-cell">{p.site_name}</td>
                     <td>
                       <Use used={p.used} size={p.size} />
@@ -134,53 +161,143 @@ function PrefixList({ me }: { me: S["Me"] }) {
                 }
               />
             )}
+            {items.length > 0 && shown.length === 0 && <Empty title={t("ip.none_match")} />}
           </div>
         </div>
       )}
+      {loose.length > 0 && <Loose items={loose} operator={operator} />}
       {adding && <PrefixForm onClose={() => setAdding(false)} onSaved={(id) => nav(`/ip/${id}`)} />}
     </>
   );
 }
 
-// v4 reads an IPv4 address as a number, or null for anything else.
-function v4(text: string): number | null {
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(text);
-  if (!m) return null;
-  const [a = 0, b = 0, c = 0, d = 0] = m.slice(1).map(Number);
-  if ([a, b, c, d].some((x) => x > 255)) return null;
-  return ((a << 24) >>> 0) + (b << 16) + (c << 8) + d;
+// holds tells whether a network answers a search: by its own address, name, VLAN or site, or
+// because the address that was typed is in it.
+function holds(p: S["Prefix"], q: string): boolean {
+  const s = q.trim().toLowerCase();
+  if (!s || inNetwork(p.cidr, s)) return true;
+  return [p.cidr, p.name, p.vlan_name, p.site_name, p.vlan == null ? "" : String(p.vlan)].some((x) => x?.toLowerCase().includes(s));
 }
-const v4text = (n: number) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join(".");
 
-// firstFree is the lowest address of an IPv4 network that nothing has, past the network's own
-// address and short of its broadcast, as the address to offer for a new reservation.
-export function firstFree(cidr: string, taken: string[]): string {
-  const [addr = "", bits = ""] = cidr.split("/");
-  const base = v4(addr);
-  const b = Number(bits);
-  if (base === null || !(b >= 0 && b <= 32)) return "";
-  const size = 2 ** (32 - b);
-  const used = new Set(taken.map(v4).filter((x): x is number => x !== null));
-  const [from, to] = size <= 2 ? [0, size] : [1, size - 1];
-  // A huge network is not walked to the end: the first free address is near the start.
-  for (let i = from; i < Math.min(to, 65536); i++) {
-    if (!used.has(base + i)) return v4text(base + i);
-  }
-  return "";
+// Clashes says how many addresses more than one thing claims, in red as everywhere.
+// In a row of the list, a phone has room for the number only.
+function Clashes({ n, row }: { n: number; row?: boolean }) {
+  const { t } = useT();
+  return (
+    <span className="inline-flex items-center gap-2 whitespace-nowrap text-bad" title={row ? t("ip.conflicts", { n }) : undefined}>
+      <span className="dot dot-bad" />
+      {row && <span className="sm:hidden">{n}</span>}
+      <span className={row ? "max-sm:hidden" : ""}>{t("ip.conflicts", { n })}</span>
+    </span>
+  );
+}
+
+// Loose is the reservations in no recorded network, under the networks.
+function Loose({ items, operator }: { items: S["IPReservation"][]; operator: boolean }) {
+  const { t } = useT();
+  const [editing, setEditing] = useState<S["IPReservation"] | null>(null);
+  const [freeing, setFreeing] = useState<S["IPReservation"] | null>(null);
+  return (
+    <section className="mt-6">
+      <h2 className="mb-3">{t("ip.outside", { n: items.length })}</h2>
+      <div className="panel overflow-hidden">
+        <div className="max-h-[360px] overflow-auto">
+          <table className="table">
+            <AddressHead operator={operator} />
+            <tbody>
+              {items.map((r) => (
+                <tr key={r.id}>
+                  <td className="mono">{r.address}</td>
+                  <td>
+                    <span className="flex py-1.5">
+                      <UseOf use={{ kind: "reserved", device_id: r.device_id ?? 0, device_name: r.device_name ?? "", interface: "", name: r.name ?? "" }} />
+                    </span>
+                  </td>
+                  {operator && <RowTools reservation={r} onEdit={setEditing} onFree={setFreeing} />}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {editing && <ReserveForm key={editing.id} reservation={editing} onClose={() => setEditing(null)} />}
+      {freeing && <Freeing reservation={freeing} onClose={() => setFreeing(null)} />}
+    </section>
+  );
+}
+
+// RowTools is the end of a reserved address's row: change the reservation, or free the address.
+function RowTools({ reservation: r, onEdit, onFree }: { reservation?: S["IPReservation"]; onEdit: (r: S["IPReservation"]) => void; onFree: (r: S["IPReservation"]) => void }) {
+  const { t } = useT();
+  return (
+    <td className="text-right">
+      {r && (
+        <span className="inline-flex">
+          <button className="btn btn-quiet btn-sm btn-icon" onClick={() => onEdit(r)} aria-label={t("ip.reserve.edit", { address: r.address })} title={t("ip.reserve.edit", { address: r.address })}>
+            <Pencil size={14} />
+          </button>
+          <button className="btn btn-quiet btn-sm btn-icon" onClick={() => onFree(r)} aria-label={t("ip.free", { address: r.address })} title={t("ip.free", { address: r.address })}>
+            <Trash2 size={14} />
+          </button>
+        </span>
+      )}
+    </td>
+  );
+}
+
+// refetchPlan has everything that shows addresses ask again after a reservation changed.
+function useRefetchPlan() {
+  const qc = useQueryClient();
+  return () => {
+    for (const key of ["reservations", "addresses", "prefixes"]) qc.invalidateQueries({ queryKey: [key] });
+  };
+}
+
+// Freeing asks before a reservation goes.
+function Freeing({ reservation: r, onClose }: { reservation: S["IPReservation"]; onClose: () => void }) {
+  const { t } = useT();
+  const toast = useToast();
+  const refetch = useRefetchPlan();
+  return (
+    <Confirm
+      title={t("ip.free.title", { address: r.address })}
+      body={t("ip.free.body")}
+      action={t("ip.free.action")}
+      onClose={onClose}
+      onConfirm={async () => {
+        await call(api.DELETE("/reservations/{id}", { params: { path: { id: r.id } }, headers: ifMatch(r.version) }));
+        toast(t("ip.freed", { address: r.address }));
+        refetch();
+      }}
+    />
+  );
 }
 
 function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
   const { t } = useT();
-  const toast = useToast();
-  const qc = useQueryClient();
   // Where it goes once a save or delete is answered: nowhere if the person left meanwhile.
   const nav = useNavigateHere();
   const [editing, setEditing] = useState(false);
   const [reserving, setReserving] = useState(false);
+  const [changing, setChanging] = useState<S["IPReservation"] | null>(null);
   const [freeing, setFreeing] = useState<S["IPReservation"] | null>(null);
   const operator = can(me, "operator");
-  const res = useQuery({ queryKey: ["addresses", id], queryFn: () => call(api.GET("/prefixes/{id}/addresses", { params: { path: { id } } })), enabled: id > 0 });
-  // Reservations by address, so that a reserved row can be freed from here.
+  const { params, q, text, setText, offset, update, clear } = useListQuery();
+  const onlyClashes = params.get("conflicts") === "1";
+  const query = { q: q || undefined, conflicts: onlyClashes || undefined, limit: PAGE, offset };
+  const res = useQuery({
+    queryKey: ["addresses", id, query],
+    queryFn: () => call(api.GET("/prefixes/{id}/addresses", { params: { path: { id }, query } })),
+    enabled: id > 0,
+    placeholderData: keepPreviousData,
+  });
+  // An offset past the end goes to the last page, as on the device list.
+  const past = res.data && !res.isPlaceholderData ? pastEnd(offset, PAGE, res.data.total) : null;
+  useEffect(() => {
+    if (past !== null) update({ offset: past }, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [past]);
+  // Reservations by address, so that a reserved row can be changed or freed from here.
   const reservations = useQuery({ queryKey: ["reservations"], queryFn: () => call(api.GET("/reservations")) });
   const byAddress = useMemo(() => new Map((reservations.data?.items ?? []).map((r) => [r.address, r])), [reservations.data]);
   // The addresses fade in where the skeleton stood, the first time they come.
@@ -214,6 +331,8 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
             )
           }
         />
+        {/* The search field's place, so the table stands where it will. */}
+        <Sk h={34} className="mb-3 w-full sm:w-[300px]" />
         <div className="panel overflow-hidden">
           <div className="overflow-x-auto">
             <table className="table">
@@ -229,6 +348,8 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
   }
   const p = d.prefix;
   const items = d.items;
+  const filtered = !!q || onlyClashes;
+  const empty = items.length === 0 && !filtered;
 
   return (
     <>
@@ -237,19 +358,14 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
         facts={
           <>
             {p.name && <span className="text-ink">{p.name}</span>}
-            {p.vlan != null && (
+            {(p.vlan != null || p.vlan_name) && (
               <span>
-                {t("ip.col.vlan")} <span>{p.vlan}</span>
+                {t("ip.col.vlan")} {p.vlan ?? ""} {p.vlan_name}
               </span>
             )}
             {p.site_name && <span>{p.site_name}</span>}
             <Use used={p.used} size={p.size} wide />
-            {d.conflicts > 0 && (
-              <span className="inline-flex items-center gap-2 text-bad">
-                <span className="dot dot-bad" />
-                {t("ip.conflicts", { n: d.conflicts })}
-              </span>
-            )}
+            {d.conflicts > 0 && <Clashes n={d.conflicts} />}
           </>
         }
         actions={
@@ -261,7 +377,7 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
                 <span className="max-sm:hidden">{t("ip.edit")}</span>
               </button>
               {/* With no address in use yet, the empty list's own button is the one. */}
-              {items.length > 0 && (
+              {!empty && (
                 <button className="btn btn-primary max-sm:w-[30px] max-sm:px-0" onClick={() => setReserving(true)} aria-label={t("ip.reserve")} title={t("ip.reserve")}>
                   <Plus size={15} /> <span className="max-sm:hidden">{t("ip.reserve")}</span>
                 </button>
@@ -270,14 +386,30 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
           )
         }
       />
+      <Wiring prefix={p} />
+      {!empty && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <SearchField label={t("ip.search")} text={text} setText={setText} />
+          {(d.conflicts > 0 || onlyClashes) && (
+            <button className="btn" aria-pressed={onlyClashes} onClick={() => update({ conflicts: onlyClashes ? null : 1 })}>
+              {t("ip.only_conflicts")}
+            </button>
+          )}
+          {filtered && (
+            <button className="btn btn-quiet" onClick={clear}>
+              <X size={14} /> {t("devices.clear_filters")}
+            </button>
+          )}
+        </div>
+      )}
       <div className="panel overflow-hidden">
         <div className="overflow-x-auto">
           <table className="table">
             <AddressHead operator={operator} />
-            <tbody className={arrive}>
+            <tbody className={`${arrive} ${res.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
               {items.map((a) => {
                 const uses = a.uses ?? [];
-                const clash = conflicting(uses);
+                const clash = a.conflict;
                 const reserved = byAddress.get(a.address);
                 return (
                   <tr key={a.address}>
@@ -288,23 +420,18 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
                         {uses.map((u, i) => (
                           <UseOf key={i} use={u} />
                         ))}
+                        {/* An address fixed by hand that the DHCP server may hand to another machine. */}
+                        {a.dhcp && <span className="tag">{t("ip.in_dhcp")}</span>}
                       </span>
                     </td>
-                    {operator && (
-                      <td className="text-right">
-                        {reserved && (
-                          <button className="btn btn-quiet btn-sm btn-icon" onClick={() => setFreeing(reserved)} aria-label={t("ip.free", { address: a.address })} title={t("ip.free", { address: a.address })}>
-                            <Trash2 size={14} />
-                          </button>
-                        )}
-                      </td>
-                    )}
+                    {operator && <RowTools reservation={reserved} onEdit={setChanging} onFree={setFreeing} />}
                   </tr>
                 );
               })}
             </tbody>
           </table>
-          {items.length === 0 && (
+          {items.length === 0 && filtered && past === null && <Empty title={t("ip.none_match_address")} />}
+          {empty && past === null && (
             <Empty
               title={t("ip.empty")}
               action={
@@ -318,24 +445,39 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
           )}
         </div>
       </div>
-      {editing && <PrefixForm prefix={p} onClose={() => setEditing(false)} onDeleted={() => nav("/ip")} />}
-      {reserving && <ReserveForm suggest={firstFree(p.cidr, items.map((a) => a.address))} cidr={p.cidr} onClose={() => setReserving(false)} />}
-      {freeing && (
-        <Confirm
-          title={t("ip.free.title", { address: freeing.address })}
-          body={t("ip.free.body")}
-          action={t("ip.free.action")}
-          onClose={() => setFreeing(null)}
-          onConfirm={async () => {
-            await call(api.DELETE("/reservations/{id}", { params: { path: { id: freeing.id } }, headers: ifMatch(freeing.version) }));
-            toast(t("ip.freed", { address: freeing.address }));
-            qc.invalidateQueries({ queryKey: ["reservations"] });
-            qc.invalidateQueries({ queryKey: ["addresses"] });
-            qc.invalidateQueries({ queryKey: ["prefixes"] });
-          }}
-        />
+      {/* No wrapper when one page holds them all: its margin made an otherwise full page scroll. */}
+      {d.total > PAGE && (
+        <div className="mt-3 flex justify-end">
+          <Pager offset={offset} limit={PAGE} total={d.total} onChange={(o) => update({ offset: o }, true)} />
+        </div>
       )}
+      {editing && <PrefixForm prefix={p} onClose={() => setEditing(false)} onDeleted={() => nav("/ip")} />}
+      {reserving && <ReserveForm suggest={d.first_free} prefix={p} onClose={() => setReserving(false)} />}
+      {changing && <ReserveForm key={changing.id} reservation={changing} prefix={p} onClose={() => setChanging(null)} />}
+      {freeing && <Freeing reservation={freeing} onClose={() => setFreeing(null)} />}
     </>
+  );
+}
+
+// Wiring is what a machine in the network is set up with: its gateway, resolvers and the range
+// the DHCP server hands out. Nothing when none is on record.
+function Wiring({ prefix: p }: { prefix: S["Prefix"] }) {
+  const { t } = useT();
+  const rows: [string, ReactNode][] = [];
+  if (p.gateway) rows.push([t("ip.gateway"), p.gateway]);
+  if (p.dns?.length) rows.push([t("ip.dns"), p.dns.join(", ")]);
+  if (p.dhcp_start) rows.push([t("ip.dhcp"), `${p.dhcp_start} - ${p.dhcp_end}`]);
+  if (!rows.length) return null;
+  return (
+    // On a phone the names are a column and the values another; from sm up they run in one line.
+    <dl className="panel mb-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 px-4 py-3 sm:flex sm:flex-wrap sm:gap-x-10">
+      {rows.map(([name, value]) => (
+        <div key={name} className="contents sm:flex sm:items-baseline sm:gap-3">
+          <dt className="whitespace-nowrap text-ink-3">{name}</dt>
+          <dd className="mono">{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -371,18 +513,6 @@ function Crumb({ cidr, waiting }: { cidr?: string; waiting?: boolean }) {
   );
 }
 
-// conflicting is the server's rule, read the same way here: two devices, or two reservations,
-// for one address. A device that has it and was also seen with it is one use.
-function conflicting(uses: S["AddressUser"][]) {
-  const devices = new Set<number>();
-  let reserved = 0;
-  for (const u of uses) {
-    if (u.kind === "reserved") reserved++;
-    if (u.device_id) devices.add(u.device_id);
-  }
-  return devices.size > 1 || reserved > 1;
-}
-
 // UseOf is one thing that has an address: a device (linked) and how, or a reservation's name.
 function UseOf({ use }: { use: S["AddressUser"] }) {
   const { t } = useT();
@@ -392,9 +522,9 @@ function UseOf({ use }: { use: S["AddressUser"] }) {
     </Link>
   ) : null;
   const how =
-    use.kind === "seen" ? t("ip.use.seen", { iface: use.interface || "?" }) : use.kind === "reserved" ? t("ip.use.reserved") : t(`ip.use.${use.kind}`);
+    use.kind === "seen" ? t("ip.use.seen", { iface: use.interface || "?" }) : t(`ip.use.${use.kind}`);
   return (
-    <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+    <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
       {device}
       {use.kind === "reserved" && use.name && <span>{use.name}</span>}
       <span className="text-ink-3">{how}</span>
@@ -404,21 +534,46 @@ function UseOf({ use }: { use: S["AddressUser"] }) {
 
 type PIn = S["PrefixInput"];
 // prefixShape is what the network form holds of a network, or of a new one.
-const prefixShape = (p?: S["Prefix"]): PIn => ({ cidr: p?.cidr ?? "", name: p?.name ?? "", vlan: p?.vlan ?? null, site_id: p?.site_id ?? null, description: p?.description ?? "" });
+const prefixShape = (p?: S["Prefix"]): PIn => ({
+  cidr: p?.cidr ?? "",
+  name: p?.name ?? "",
+  vlan: p?.vlan ?? null,
+  vlan_name: p?.vlan_name ?? "",
+  gateway: p?.gateway ?? "",
+  dhcp_start: p?.dhcp_start ?? "",
+  dhcp_end: p?.dhcp_end ?? "",
+  dns: p?.dns ?? [],
+  site_id: p?.site_id ?? null,
+  description: p?.description ?? "",
+});
+
+// resolvers reads the DNS field: addresses apart by commas or spaces.
+const resolvers = (text: string) => text.split(/[\s,]+/).filter(Boolean);
+
 function PrefixForm({ prefix, onClose, onSaved, onDeleted }: { prefix?: S["Prefix"]; onClose: () => void; onSaved?: (id: number) => void; onDeleted?: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
   const start = useMemo(() => prefixShape(prefix), [prefix]);
   const [f, setF] = useState<PIn>(start);
+  // The resolvers as they are typed: splitting them on every key took away the comma just typed.
+  const [dns, setDns] = useState(() => (start.dns ?? []).join(", "));
   const [deleting, setDeleting] = useState(false);
   const sites = useQuery({ queryKey: ["sites"], queryFn: () => call(api.GET("/sites")) });
   const set = <K extends keyof PIn>(k: K, v: PIn[K]) => setF((x) => ({ ...x, [k]: v }));
   const state = useSave({
     version: prefix?.version,
-    form: { start, value: f, set: setF, from: prefixShape },
+    form: {
+      start,
+      value: f,
+      set: (v) => {
+        setF(v);
+        setDns((v.dns ?? []).join(", "));
+      },
+      from: prefixShape,
+    },
     run: (version, f) => {
-      const body = { ...f, cidr: f.cidr.trim(), name: f.name?.trim() };
+      const body = { ...f, cidr: f.cidr.trim(), name: f.name?.trim(), vlan_name: f.vlan_name?.trim() };
       return prefix ? call(api.PUT("/prefixes/{id}", { params: { path: { id: prefix.id } }, body, headers: ifMatch(version) })) : call(api.POST("/prefixes", { body }));
     },
     done: (p) => {
@@ -431,6 +586,14 @@ function PrefixForm({ prefix, onClose, onSaved, onDeleted }: { prefix?: S["Prefi
     words: (field, code) => {
       if (field === "cidr") return code === "taken" ? t("ip.error.cidr_taken") : t("ip.error.cidr");
       if (field === "vlan") return t("ip.error.vlan");
+      if (field === "gateway" || field === "dhcp_start" || field === "dhcp_end") {
+        if (code === "outside") return t("ip.error.outside");
+        if (code === "required") return t("ip.error.dhcp_half");
+        // A range the wrong way round has two addresses that are right by themselves.
+        if (field === "dhcp_end" && inNetwork(f.cidr, f.dhcp_end ?? "") !== null) return t("ip.error.dhcp_order");
+        return t("ip.error.address");
+      }
+      if (field === "dns") return t("ip.error.dns");
       return undefined;
     },
   });
@@ -471,14 +634,43 @@ function PrefixForm({ prefix, onClose, onSaved, onDeleted }: { prefix?: S["Prefi
             />
           )}
         </Field>
-        <Field label={t("ip.col.name")} optional className="col-span-2">
+        <Field label={t("ip.col.name")} optional>
           {(id) => <input id={id} className="field" placeholder={t("ip.name.placeholder")} value={f.name ?? ""} onChange={(e) => set("name", e.target.value)} />}
+        </Field>
+        <Field label={t("ip.vlan_name")} optional>
+          {(id) => <input id={id} className="field" maxLength={100} value={f.vlan_name ?? ""} onChange={(e) => set("vlan_name", e.target.value)} />}
         </Field>
         <Field label={t("ip.col.site")} className="col-span-2">
           {(id) => <Combo id={id} value={f.site_id ?? null} onChange={(v) => set("site_id", v)} options={siteOptions} />}
         </Field>
         <Field label={t("device.description")} optional className="col-span-2">
           {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={(e) => set("description", e.target.value)} />}
+        </Field>
+      </FormSection>
+      <FormSection title={t("ip.wiring")}>
+        <Field label={t("ip.gateway")} error={state.fe("gateway")} optional className="col-span-2">
+          {(id) => <input id={id} className="field mono" spellCheck={false} value={f.gateway ?? ""} onChange={(e) => set("gateway", e.target.value)} aria-invalid={!!state.fe("gateway")} />}
+        </Field>
+        <Field label={t("ip.dns")} error={state.fe("dns")} optional className="col-span-2">
+          {(id) => (
+            <input
+              id={id}
+              className="field mono"
+              spellCheck={false}
+              value={dns}
+              onChange={(e) => {
+                setDns(e.target.value);
+                set("dns", resolvers(e.target.value));
+              }}
+              aria-invalid={!!state.fe("dns")}
+            />
+          )}
+        </Field>
+        <Field label={t("ip.dhcp_start")} hint={t("ip.dhcp.hint")} error={state.fe("dhcp_start")} optional>
+          {(id) => <input id={id} className="field mono" spellCheck={false} value={f.dhcp_start ?? ""} onChange={(e) => set("dhcp_start", e.target.value)} aria-invalid={!!state.fe("dhcp_start")} />}
+        </Field>
+        <Field label={t("ip.dhcp_end")} error={state.fe("dhcp_end")} optional>
+          {(id) => <input id={id} className="field mono" spellCheck={false} value={f.dhcp_end ?? ""} onChange={(e) => set("dhcp_end", e.target.value)} aria-invalid={!!state.fe("dhcp_end")} />}
         </Field>
       </FormSection>
       {deleting && prefix && (
@@ -501,22 +693,32 @@ function PrefixForm({ prefix, onClose, onSaved, onDeleted }: { prefix?: S["Prefi
 }
 
 type RIn = S["IPReservationInput"];
-function ReserveForm({ suggest, cidr, onClose }: { suggest: string; cidr: string; onClose: () => void }) {
+// reserveShape is what the reservation form holds of a reservation.
+const reserveShape = (r: S["IPReservation"]): RIn => ({ address: r.address, name: r.name ?? "", description: r.description ?? "", device_id: r.device_id ?? null });
+
+// ReserveForm sets an address aside, or changes what one is set aside for. From a network's page
+// it keeps to that network: an address outside it would be saved and not be on the page.
+function ReserveForm({ reservation, suggest = "", prefix, onClose }: { reservation?: S["IPReservation"]; suggest?: string; prefix?: S["Prefix"]; onClose: () => void }) {
   const { t } = useT();
   const toast = useToast();
-  const qc = useQueryClient();
+  const refetch = useRefetchPlan();
   // The address suggested when the form opened: a refetch that suggests another one (someone
   // took it) does not make the form look changed.
-  const [start] = useState<RIn>(() => ({ address: suggest, name: "", description: "", device_id: null }));
+  const [start] = useState<RIn>(() => (reservation ? reserveShape(reservation) : { address: suggest, name: "", description: "", device_id: null }));
   const [f, setF] = useState<RIn>(start);
   const set = <K extends keyof RIn>(k: K, v: RIn[K]) => setF((x) => ({ ...x, [k]: v }));
   const state = useSave({
-    run: () => call(api.POST("/reservations", { body: { ...f, address: f.address.trim(), name: f.name?.trim() } })),
+    version: reservation?.version,
+    form: { start, value: f, set: setF, from: reserveShape },
+    run: (version, f) => {
+      const body = { ...f, address: f.address.trim(), name: f.name?.trim() };
+      return reservation
+        ? call(api.PUT("/reservations/{id}", { params: { path: { id: reservation.id } }, body, headers: ifMatch(version) }))
+        : call(api.POST("/reservations", { body }));
+    },
     done: (r) => {
-      toast(t("ip.reserved", { address: r.address }));
-      qc.invalidateQueries({ queryKey: ["reservations"] });
-      qc.invalidateQueries({ queryKey: ["addresses"] });
-      qc.invalidateQueries({ queryKey: ["prefixes"] });
+      toast(reservation ? t("ip.reserve.saved") : t("ip.reserved", { address: r.address }));
+      refetch();
       onClose();
     },
     words: (field, code) => {
@@ -525,19 +727,21 @@ function ReserveForm({ suggest, cidr, onClose }: { suggest: string; cidr: string
       return undefined;
     },
   });
+  const outside = !!prefix && inNetwork(prefix.cidr, f.address) === false;
+  const addressError = outside ? t("ip.error.not_in", { cidr: prefix.cidr }) : state.fe("address");
   return (
     <EditSheet
-      title={t("ip.reserve")}
-      subtitle={<span className="mono">{cidr}</span>}
+      title={reservation ? <span className="mono">{reservation.address}</span> : t("ip.reserve")}
+      subtitle={prefix && <span className="mono">{prefix.cidr}</span>}
       onClose={onClose}
       dirty={JSON.stringify(f) !== JSON.stringify(start)}
       state={state}
-      canSave={f.address.trim() !== ""}
-      saveLabel={t("ip.reserve.action")}
+      canSave={f.address.trim() !== "" && !outside}
+      saveLabel={reservation ? undefined : t("ip.reserve.action")}
     >
       <FormSection>
-        <Field label={t("ip.col.address")} hint={suggest && f.address === suggest ? t("ip.address.first_free") : undefined} error={state.fe("address")}>
-          {(id) => <input id={id} className="field mono" autoFocus spellCheck={false} value={f.address} onChange={(e) => set("address", e.target.value)} aria-invalid={!!state.fe("address")} />}
+        <Field label={t("ip.col.address")} hint={suggest && f.address === suggest ? t(prefix?.dhcp_start ? "ip.address.first_free_dhcp" : "ip.address.first_free") : undefined} error={addressError}>
+          {(id) => <input id={id} className="field mono" autoFocus={!reservation} spellCheck={false} value={f.address} onChange={(e) => set("address", e.target.value)} aria-invalid={!!addressError} />}
         </Field>
         <Field label={t("ip.col.name")} optional>
           {(id) => <input id={id} className="field" placeholder={t("ip.reserve.name.placeholder")} value={f.name ?? ""} onChange={(e) => set("name", e.target.value)} />}

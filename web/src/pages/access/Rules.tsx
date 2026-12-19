@@ -13,6 +13,7 @@ import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
 import { kindsFor, type ListQ } from "./Credentials";
+import { RulePreview } from "./RulePreview";
 
 const purposes = ["ssh", "bmc", "snmp"] as const;
 const matches = ["all", "role", "tag", "room", "name_glob", "cidr"] as const;
@@ -279,6 +280,7 @@ function RuleForm({
           {(id) => <input id={id} className="field w-[120px]" type="number" value={f.priority ?? 0} onChange={(e) => set("priority", Number(e.target.value) || 0)} />}
         </Field>
       </FormSection>
+      <RulePreview id={rule?.id} rule={f} />
       {deleting && rule && (
         <Confirm
           title={t("access.rule.delete.title")}

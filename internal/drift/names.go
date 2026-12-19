@@ -10,7 +10,7 @@ func SamePort(a, b string) bool { return samePort(a, b) }
 // HostKey is a name reduced to what one host is found by among many: its short name in small
 // letters. It is empty for a name that says nothing, as a system that calls itself localhost.
 func HostKey(s string) string {
-	h := shortHost(s)
+	h := ShortHost(s)
 	if h == "localhost" || !known(strings.TrimSpace(s)) {
 		return ""
 	}

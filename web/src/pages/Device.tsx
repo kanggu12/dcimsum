@@ -7,7 +7,7 @@ import { ChevronDown, ChevronRight, ChevronUp, RefreshCw, Trash2 } from "lucide-
 import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, useParams } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
-import { ErrorNote, PageHead, lost, PowerDot, StatusDot, useProblemText } from "../components/Bits";
+import { ErrorNote, PageHead, lost, PowerMark, StatusDot, useProblemText } from "../components/Bits";
 import { DeviceForm, inputOf } from "../components/DeviceForm";
 import { Toggle } from "../components/Fields";
 import { HealthDot } from "../components/Health";
@@ -290,13 +290,13 @@ function PowerWord({ glance: o }: { glance: S["Glance"] }) {
   if (o.power_stale)
     return (
       <span className="inline-flex items-center gap-2 text-ink-3" title={formatTime(ctx, o.bmc_seen_at, "long")}>
-        <PowerDot state="unknown" />
+        <PowerMark state="off" sign />
         {t(`detail.power.was.${o.power_state}`, { at: ago(ctx, o.bmc_seen_at) })}
       </span>
     );
   return (
     <span className="inline-flex items-center gap-2">
-      <PowerDot state={o.power_state} />
+      <PowerMark state={o.power_state} sign />
       {t(`detail.power.${o.power_state}`)}
     </span>
   );

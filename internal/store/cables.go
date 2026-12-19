@@ -23,6 +23,10 @@ type CableFilter struct {
 	RackID int64
 	RoomID int64
 	Kind   string
+	// ID is one cable, for a link to it from elsewhere.
+	ID int64
+	// Open keeps the cables whose other end is not on record.
+	Open   bool
 	Q      string
 	Limit  int
 	Offset int
@@ -40,6 +44,12 @@ func (s *Store) ListCables(ctx context.Context, q querier, f CableFilter) ([]mod
 	}
 	if f.RoomID != 0 {
 		conds, args = append(conds, "c.id IN (SELECT e.cable_id FROM cable_ends e JOIN devices d ON d.id = e.device_id JOIN racks k ON k.id = d.rack_id WHERE k.room_id = ?)"), append(args, f.RoomID)
+	}
+	if f.ID != 0 {
+		conds, args = append(conds, "c.id = ?"), append(args, f.ID)
+	}
+	if f.Open {
+		conds = append(conds, "c.id NOT IN (SELECT cable_id FROM cable_ends WHERE side = 'b')")
 	}
 	if f.Kind != "" {
 		conds, args = append(conds, "c.kind = ?"), append(args, f.Kind)
@@ -124,7 +134,7 @@ func fillSomeCables(ctx context.Context, q querier, cables []model.Cable) error 
 		if side == "a" {
 			cables[pos[id]].A = end
 		} else {
-			cables[pos[id]].B = end
+			cables[pos[id]].B = &end
 		}
 	}
 	return rows.Err()
@@ -145,19 +155,26 @@ func rowOf(in *model.CableInput) *cableRow {
 	return &cableRow{Kind: in.Kind, Status: in.Status, LengthM: in.LengthM, Color: in.Color, Label: in.Label, Description: in.Description}
 }
 
-// writeEnds replaces both ends of a cable. A port that already has a cable is refused by the
-// unique index; the error names the port.
-func writeEnds(ctx context.Context, tx *sql.Tx, id int64, a, b model.CableEnd) error {
-	if a.DeviceID == b.DeviceID && strings.EqualFold(strings.TrimSpace(a.Port), strings.TrimSpace(b.Port)) {
-		return &FieldError{Code: "invalid", Field: "b.port", Detail: "both ends are the same port"}
+// cableSide is one end to store, with the side it is.
+type cableSide struct {
+	side string
+	end  model.CableEnd
+}
+
+// writeEnds replaces the ends of a cable, the other one only when it is on record. A port that
+// already has a cable is refused by the unique index; the error names the port.
+func writeEnds(ctx context.Context, tx *sql.Tx, id int64, a model.CableEnd, b *model.CableEnd) error {
+	ends := []cableSide{{"a", a}}
+	if b != nil {
+		if a.DeviceID == b.DeviceID && strings.EqualFold(strings.TrimSpace(a.Port), strings.TrimSpace(b.Port)) {
+			return &FieldError{Code: "invalid", Field: "b.port", Detail: "both ends are the same port"}
+		}
+		ends = append(ends, cableSide{"b", *b})
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM cable_ends WHERE cable_id = ?", id); err != nil {
 		return err
 	}
-	for _, e := range []struct {
-		side string
-		end  model.CableEnd
-	}{{"a", a}, {"b", b}} {
+	for _, e := range ends {
 		if err := mustExist(ctx, tx, "devices", &e.end.DeviceID, e.side+".device_id"); err != nil {
 			return err
 		}
@@ -220,7 +237,7 @@ func (s *Store) CreateCable(ctx context.Context, tx *sql.Tx, in *model.CableInpu
 	if err := writeEnds(ctx, tx, id, in.A, in.B); err != nil {
 		return 0, err
 	}
-	return id, recomputeFor(ctx, tx, in.A.DeviceID, in.B.DeviceID)
+	return id, recomputeFor(ctx, tx, in.EndDevices()...)
 }
 
 // UpdateCable replaces a cable and its ends if it is still at version.
@@ -235,7 +252,7 @@ func (s *Store) UpdateCable(ctx context.Context, tx *sql.Tx, id, version int64, 
 	if err := writeEnds(ctx, tx, id, in.A, in.B); err != nil {
 		return err
 	}
-	return recomputeFor(ctx, tx, append(before, in.A.DeviceID, in.B.DeviceID)...)
+	return recomputeFor(ctx, tx, append(before, in.EndDevices()...)...)
 }
 
 // DeleteCable deletes a cable if it is still at version.
@@ -324,6 +341,9 @@ func fillPrefixes(ctx context.Context, q querier, prefixes []model.Prefix) error
 				break
 			}
 			p.Used++
+			if Conflicting(used[ip.String()]) {
+				p.Conflicts++
+			}
 		}
 	}
 	sort.Slice(prefixes, func(i, j int) bool {
@@ -360,19 +380,9 @@ func CanonicalAddress(s string) string {
 	return a.Unmap().String()
 }
 
-// normCIDR makes a network canonical (10.0.0.5/24 is 10.0.0.0/24) or says why it cannot.
-func normCIDR(in *model.PrefixInput) error {
-	p, err := netip.ParsePrefix(strings.TrimSpace(in.CIDR))
-	if err != nil {
-		return &FieldError{Code: "invalid", Field: "cidr", Detail: "not a network as 10.0.0.0/24 or fd00::/64"}
-	}
-	in.CIDR = p.Masked().String()
-	return nil
-}
-
 // CreatePrefix adds a network.
 func (s *Store) CreatePrefix(ctx context.Context, tx *sql.Tx, in *model.PrefixInput) (int64, error) {
-	if err := normCIDR(in); err != nil {
+	if err := normPrefix(in); err != nil {
 		return 0, err
 	}
 	if err := mustExist(ctx, tx, "sites", in.SiteID, "site_id"); err != nil {
@@ -383,7 +393,7 @@ func (s *Store) CreatePrefix(ctx context.Context, tx *sql.Tx, in *model.PrefixIn
 
 // UpdatePrefix replaces a network if it is still at version.
 func (s *Store) UpdatePrefix(ctx context.Context, tx *sql.Tx, id, version int64, in *model.PrefixInput) error {
-	if err := normCIDR(in); err != nil {
+	if err := normPrefix(in); err != nil {
 		return err
 	}
 	if err := mustExist(ctx, tx, "sites", in.SiteID, "site_id"); err != nil {
@@ -400,15 +410,20 @@ func (s *Store) DeletePrefix(ctx context.Context, tx *sql.Tx, id, version int64)
 // AddressUse is an address in use and what uses it.
 type AddressUse struct {
 	Address string `json:"address"`
-	// Uses are the things that have the address. More than one is a conflict.
-	Uses []AddressUser `json:"uses"`
+	// Uses are the things that have the address.
+	Uses []AddressUser `json:"uses" nullable:"false"`
+	// Conflict says that the uses clash: two devices have the address, or it is set aside for
+	// something else than the device that has it.
+	Conflict bool `json:"conflict"`
+	// DHCP says that the address is in the range the network's DHCP server hands out.
+	DHCP bool `json:"dhcp"`
 }
 
 // AddressUser is one thing that has an address.
 type AddressUser struct {
 	// Kind is host (a device's host_ip), bmc (its BMC address), seen (collection saw the device
-	// have it) or reserved.
-	Kind       string `json:"kind" enum:"host,bmc,seen,reserved"`
+	// have it), reserved, or gateway (the network's record names it as its router).
+	Kind       string `json:"kind" enum:"host,bmc,seen,reserved,gateway"`
 	DeviceID   int64  `json:"device_id,omitempty"`
 	DeviceName string `json:"device_name,omitempty"`
 	Interface  string `json:"interface,omitempty"`
@@ -416,7 +431,7 @@ type AddressUser struct {
 }
 
 // AddressesInUse gathers every address something has: devices' host and BMC addresses, what
-// collection saw on interfaces, and reservations.
+// collection saw on interfaces, reservations, and the networks' gateways.
 func AddressesInUse(ctx context.Context, q querier) (map[string][]AddressUser, error) {
 	out := map[string][]AddressUser{}
 	rows, err := q.QueryContext(ctx, `SELECT id, name, host_ip, bmc_address FROM devices WHERE host_ip IS NOT NULL OR bmc_address IS NOT NULL`)
@@ -458,8 +473,9 @@ func AddressesInUse(ctx context.Context, q querier) (map[string][]AddressUser, e
 		}
 		a := canonIP(addr)
 		ip := net.ParseIP(a)
-		// Loopback and link-local addresses are on every machine; they are not in a plan.
-		if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+		// Loopback and link-local addresses are on every machine, and those of a container
+		// engine's own bridges too; they are not in a plan.
+		if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() || hostOnly.MatchString(u.Interface) {
 			continue
 		}
 		// A device seen with the address it is recorded to have is one use, not two.
@@ -481,15 +497,32 @@ func AddressesInUse(ctx context.Context, q querier) (map[string][]AddressUser, e
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	for rows.Next() {
 		var addr string
 		u := AddressUser{Kind: "reserved"}
 		if err := rows.Scan(&addr, &u.Name, &u.DeviceID, &u.DeviceName); err != nil {
+			rows.Close()
 			return nil, err
 		}
 		a := canonIP(addr)
 		out[a] = append(out[a], u)
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	// The gateways the networks name: taken, whether or not the router is a device here.
+	rows, err = q.QueryContext(ctx, "SELECT gateway, name FROM prefixes WHERE gateway <> ''")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var addr string
+		u := AddressUser{Kind: "gateway"}
+		if err := rows.Scan(&addr, &u.Name); err != nil {
+			return nil, err
+		}
+		out[addr] = append(out[addr], u)
 	}
 	return out, rows.Err()
 }

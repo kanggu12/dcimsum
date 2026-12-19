@@ -345,10 +345,14 @@ try {
     await page.goto(base + "/");
     await page.getByRole("button", { name: "Sign in" }).waitFor();
     await page.getByLabel("User name").fill("admin");
-    await page.getByLabel("Password").fill("wrong password here");
+    await page.getByLabel("Password", { exact: true }).fill("wrong password here");
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.getByRole("alert").waitFor();
     await shot(page, `login-${theme}`);
+    // What was typed, shown by the eye in the field.
+    await page.getByLabel("Password", { exact: true }).fill("correct horse batery");
+    await page.getByRole("button", { name: "Show the password" }).click();
+    await shot(page, `login-shown-${theme}`);
     await ctx.close();
   }
 } catch (e) {

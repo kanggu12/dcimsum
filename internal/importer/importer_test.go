@@ -112,7 +112,9 @@ func sample() *Document {
 			{Name: "sw01", Kind: "switch", Site: "South", Room: "Hall A", Rack: "A01", PositionU: ptr(int64(48)), FullDepth: ptr(false)},
 			{Name: "spare", Status: "planned", CollectEnabled: ptr(false)},
 		},
-		Cables:       []Cable{{Kind: "fiber", LengthM: ptr(3.0), A: End{"cn01", "eth0"}, B: End{"sw01", "Ethernet1"}}},
+		Cables: []Cable{{Kind: "fiber", LengthM: ptr(3.0), A: End{"cn01", "eth0"}, B: &End{"sw01", "Ethernet1"}},
+			// One whose other end nobody has followed yet.
+			{Kind: "copper", Label: "found", A: End{"sw01", "Ethernet2"}}},
 		Prefixes:     []Prefix{{CIDR: "198.51.100.0/24", Name: "hosts", VLAN: ptr(int64(100)), Site: "North"}},
 		Reservations: []Reservation{{Address: "198.51.100.254", Name: "gateway"}, {Address: "198.51.100.1", Device: "cn01"}},
 	}
@@ -126,7 +128,7 @@ func TestRoundTrip(t *testing.T) {
 	if !res.Applied || len(res.Problems) != 0 {
 		t.Fatalf("%s", asJSON(t, res))
 	}
-	if res.Counts["device"].Created != 4 || res.Counts["cable"].Created != 1 || res.Counts["credential_rule"].Created != 2 {
+	if res.Counts["device"].Created != 4 || res.Counts["cable"].Created != 2 || res.Counts["credential_rule"].Created != 2 {
 		t.Fatalf("%s", asJSON(t, res.Counts))
 	}
 	first := export(t, a)
@@ -170,7 +172,7 @@ func TestProblemsStoreNothing(t *testing.T) {
 		Device{Name: "odd", Status: "sleeping"},
 		Device{Name: "nameless", Role: "Storage"},
 	)
-	d.Cables = append(d.Cables, Cable{A: End{"cn01", "eth0"}, B: End{"ghost", "p1"}})
+	d.Cables = append(d.Cables, Cable{A: End{"cn01", "eth0"}, B: &End{"ghost", "p1"}})
 	res := run(t, s, d, Options{})
 	if res.Applied {
 		t.Fatal("applied with problems")
@@ -403,7 +405,7 @@ func TestRemove(t *testing.T) {
 	// document's devices, and their own cn01.
 	mine := &Document{Format: Format, Version: Version, Sites: []Site{{Name: "Mine"}},
 		Devices: []Device{{Name: "my-box", Site: "North", Room: "Hall A", Rack: "A01", PositionU: ptr(int64(20))}, {Name: "cn01"}},
-		Cables:  []Cable{{A: End{"my-box", "eth0"}, B: End{"cn02", "eth9"}}}}
+		Cables:  []Cable{{A: End{"my-box", "eth0"}, B: &End{"cn02", "eth9"}}}}
 	if res := run(t, s, mine, Options{}); !res.Applied {
 		t.Fatalf("%s", asJSON(t, res))
 	}

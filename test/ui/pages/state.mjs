@@ -197,6 +197,26 @@ export async function run({ page, base, width, ko, shot }) {
   await shot("drift-taken");
   await page.unroute(accept);
 
+  // The other two parts of the drift page, over more devices than are read here: the answers are
+  // made of the real devices, with values made up. Their own flow test has real ones.
+  const { items: devs } = await (await page.request.get(`${base}/api/v1/devices?kind=server&limit=1000&sort=name`)).json();
+  const place = (d) => ({ id: d.id, name: d.name, status: d.status, room_name: d.room_name ?? "", rack_name: d.rack_name ?? "", position_u: d.position_u ?? null });
+  const dup = (kind, value, ...on) => ({ kind, value, devices: on.map(([i, ...from]) => ({ ...place(devs[i]), from })) });
+  const duplicates = [dup("serial", "7Q2K9X4", [3, "record", "ssh"], [17, "bmc"]), dup("serial", "S401822X9", [8, "record"], [9, "record", "ssh", "bmc"], [21, "ssh"]), dup("hostname", "cn013", [0, "record", "ssh"], [30, "ssh"])];
+  const odd = (i, role, model, key, value, usual, same, of) => ({ device: place(devs[i]), role, model, key, value, usual, same, of });
+  const outliers = [
+    odd(4, "Compute", "PowerEdge R760", "kernel.release", "5.15.0-105-generic", "6.8.0-51-generic", 31, 33),
+    odd(4, "Compute", "PowerEdge R760", "memory.total_bytes", 506 * 1e9, 540 * 1e9, 32, 33),
+    odd(11, "Compute", "PowerEdge R760", "bios.version", "1.4.2", "2.1.5", 32, 33),
+    odd(15, "Compute", "PowerEdge R760", "os.name", "Ubuntu 22.04.4 LTS", "Ubuntu 24.04.1 LTS", 32, 33),
+    odd(33, "GPU", "PowerEdge XE9680", "gpu.driver_version", "550.90.07", "560.35.03", 7, 8),
+  ];
+  for (const [part, items] of Object.entries({ duplicates, outliers })) await page.route((url) => url.pathname === `/api/v1/drift/${part}`, (r) => r.fulfill({ json: { items, total: items.length } }));
+  await go("/drift/duplicates", "main table");
+  await shot("drift-duplicates");
+  await go("/drift/outliers", "main table");
+  await shot("drift-outliers");
+
   // Jobs: failed, partly failed, waiting for an admin; and the page of the mixed one.
   await go("/jobs", "main table");
   await shot("jobs-states");

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -17,8 +16,9 @@ import (
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
-// DevicesInput filters and sorts the device list.
-type DevicesInput struct {
+// DeviceFilters are what a list of devices is narrowed by, the same for the list and for the files
+// made of it.
+type DeviceFilters struct {
 	Q       string   `query:"q" maxLength:"200" doc:"Text found in the name, addresses, serials, tags, description, or what collection saw (hostname, MAC, any interface address)."`
 	Status  []string `query:"status" maxItems:"6" uniqueItems:"true" enum:"active,planned,staged,offline,decommissioning,failed"`
 	Kind    []string `query:"kind" maxItems:"6" uniqueItems:"true" enum:"server,switch,storage,pdu,patch_panel,other"`
@@ -38,8 +38,19 @@ type DevicesInput struct {
 	Unplaced    bool    `query:"unplaced" doc:"Only devices in no rack."`
 	IDs         []int64 `query:"id" maxItems:"5000" doc:"Only these devices, at most 5000."`
 	Sort        string  `query:"sort" doc:"A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, seen."`
-	Limit       int     `query:"limit" minimum:"1" maximum:"5000" default:"500"`
-	Offset      int     `query:"offset" minimum:"0"`
+}
+
+func (in *DeviceFilters) filter() store.DeviceFilter {
+	return store.DeviceFilter{Q: in.Q, Status: in.Status, Kind: in.Kind, RoleID: in.Role, RoomID: in.Room, RackID: in.Rack,
+		Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Health: in.Health, Issue: in.Issue, Never: in.Never, Unconfirmed: in.Unconfirmed, CollectOff: in.CollectOff, Power: in.Power, Unplaced: in.Unplaced, IDs: in.IDs,
+		Sort: in.Sort}
+}
+
+// DevicesInput filters and sorts the device list.
+type DevicesInput struct {
+	DeviceFilters
+	Limit  int `query:"limit" minimum:"1" maximum:"5000" default:"500"`
+	Offset int `query:"offset" minimum:"0"`
 }
 
 // DeviceWriteInput is a new or replaced device.
@@ -98,9 +109,8 @@ type DeviceFacts struct {
 func (s *Server) registerDevices(api huma.API) {
 	huma.Register(api, op("listDevices", http.MethodGet, "/devices", viewer, "List devices", "Devices"),
 		func(ctx context.Context, in *DevicesInput) (*List[model.Device], error) {
-			f := store.DeviceFilter{Q: in.Q, Status: in.Status, Kind: in.Kind, RoleID: in.Role, RoomID: in.Room, RackID: in.Rack,
-				Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Health: in.Health, Issue: in.Issue, Never: in.Never, Unconfirmed: in.Unconfirmed, CollectOff: in.CollectOff, Power: in.Power, Unplaced: in.Unplaced, IDs: in.IDs,
-				Sort: in.Sort, Limit: in.Limit, Offset: in.Offset}
+			f := in.filter()
+			f.Limit, f.Offset = in.Limit, in.Offset
 			items, total, err := s.store.ListDevices(ctx, s.store.Read(), f)
 			if err != nil {
 				return nil, s.fail(ctx, err)
@@ -296,6 +306,25 @@ func (s *Server) registerDevices(api huma.API) {
 			return &struct{ Body DriftPage }{Body: DriftPage{Items: items, Total: total, All: *all}}, nil
 		})
 
+	// The two comparisons of devices with each other are worked out from all of them each time, and
+	// paged after.
+	type FleetInput struct {
+		Limit  int `query:"limit" minimum:"1" maximum:"1000" default:"100"`
+		Offset int `query:"offset" minimum:"0"`
+	}
+	dp := op("listDuplicates", http.MethodGet, "/drift/duplicates", viewer, "Serials and hostnames that more than one device has", "Devices")
+	dp.Description += " From the records and from what collection saw. A serial that the firmware came with and the name localhost are left out."
+	huma.Register(api, dp, func(ctx context.Context, in *FleetInput) (*List[store.Duplicate], error) {
+		v, err := s.store.Duplicates(ctx, s.store.Read())
+		return pageOf(s, ctx, v, err, in.Limit, in.Offset)
+	})
+	ol := op("listOutliers", http.MethodGet, "/drift/outliers", viewer, "Devices that are not like the others of their role and model", "Devices")
+	ol.Description += " Compared are the operating system, the kernel, the BIOS, the GPU driver and the memory. A group has a usual value when at least two thirds of three devices or more share it; sizes of memory within 2% are the same."
+	huma.Register(api, ol, func(ctx context.Context, in *FleetInput) (*List[store.Outlier], error) {
+		v, err := s.store.Outliers(ctx, s.store.Read())
+		return pageOf(s, ctx, v, err, in.Limit, in.Offset)
+	})
+
 	type CollectInput struct {
 		Body struct {
 			DeviceIDs []int64  `json:"device_ids" minItems:"1" maxItems:"10000" nullable:"false"`
@@ -426,19 +455,11 @@ func (s *Server) registerReach(api huma.API) {
 
 // deviceNames names devices in an audit summary: how many, and the first few by name.
 func deviceNames(devs []model.Device) string {
-	const shown = 5
-	names := make([]string, 0, shown)
+	names := make([]string, len(devs))
 	for i, d := range devs {
-		if i == shown {
-			break
-		}
-		names = append(names, d.Name)
+		names[i] = d.Name
 	}
-	out := itoa(len(devs)) + " devices: " + strings.Join(names, ", ")
-	if len(devs) > shown {
-		out += " and " + itoa(len(devs)-shown) + " more"
-	}
-	return out
+	return fewNames(names, "devices")
 }
 
 // nonNil makes a nil list an empty one, so that the API sends [] and never null.

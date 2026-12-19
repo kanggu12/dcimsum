@@ -675,24 +675,33 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		if err := closeRows(rows); err != nil {
 			return err
 		}
-		rows, err = tx.QueryContext(ctx, "SELECT local_port, system_name, port_id, port_descr FROM observed_neighbors WHERE device_id = ?", deviceID)
+		rows, err = tx.QueryContext(ctx, "SELECT local_port, system_name, port_id, port_descr, chassis_id, mgmt_address FROM observed_neighbors WHERE device_id = ?", deviceID)
 		if err != nil {
 			return err
 		}
+		var hardware [][2]string
 		for rows.Next() {
 			var n drift.Neighbor
-			if err := rows.Scan(&n.LocalPort, &n.SystemName, &n.PortID, &n.PortDescr); err != nil {
+			var chassis, mgmt string
+			if err := rows.Scan(&n.LocalPort, &n.SystemName, &n.PortID, &n.PortDescr, &chassis, &mgmt); err != nil {
 				rows.Close()
 				return err
 			}
 			o.Neighbors = append(o.Neighbors, n)
+			hardware = append(hardware, [2]string{chassis, mgmt})
 		}
 		if err := closeRows(rows); err != nil {
 			return err
 		}
+		// Which device each neighbor is by its hardware, once the rows are read.
+		for i, h := range hardware {
+			if o.Neighbors[i].PeerID, err = peerOf(ctx, tx, h[0], h[1]); err != nil {
+				return err
+			}
+		}
 	}
 	// The recorded cables at this device's ports, with every name the peer goes by.
-	rows, err = tx.QueryContext(ctx, `SELECT e.port, o.port, p.name, p.recorded_hostname,
+	rows, err = tx.QueryContext(ctx, `SELECT e.port, o.port, p.id, p.name, p.recorded_hostname,
 		ifnull((SELECT json_extract(value, '$') FROM facts f WHERE f.device_id = p.id AND f.key = 'os.hostname'), '')
 		FROM cable_ends e JOIN cable_ends o ON o.cable_id = e.cable_id AND o.side <> e.side JOIN devices p ON p.id = o.device_id
 		WHERE e.device_id = ?`, deviceID)
@@ -702,7 +711,7 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	for rows.Next() {
 		var c drift.Cable
 		var name, rec, seen string
-		if err := rows.Scan(&c.LocalPort, &c.PeerPort, &name, &rec, &seen); err != nil {
+		if err := rows.Scan(&c.LocalPort, &c.PeerPort, &c.PeerID, &name, &rec, &seen); err != nil {
 			rows.Close()
 			return err
 		}
