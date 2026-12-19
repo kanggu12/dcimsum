@@ -22,6 +22,7 @@ type cases struct {
 	Roles   []model.DeviceRole `json:"roles"`
 	Racks   []model.Rack       `json:"racks"`
 	Devices []model.Device     `json:"devices"`
+	Heat    Heat               `json:"heat"`
 	// Want is, for each paint, how each rack looks and the lines of the legend with their counts.
 	Want map[string]painted `json:"want"`
 }
@@ -56,7 +57,7 @@ func paintedBy(paint string, c cases) painted {
 	sc := scaleOf(c.Racks, of)
 	out := painted{Looks: map[int64]look{}}
 	for i := range c.Racks {
-		l := lookOf(paint, &c.Racks[i], of[c.Racks[i].ID], c.Roles, sc)
+		l := lookOf(paint, &c.Racks[i], of[c.Racks[i].ID], c.Roles, sc, c.Heat)
 		l.Gauge = math.Round(l.Gauge*1000) / 1000
 		// The tone of a number that is not there says nothing.
 		if l.Note == "" {
@@ -65,7 +66,7 @@ func paintedBy(paint string, c cases) painted {
 		l.Mark = ""
 		out.Looks[c.Racks[i].ID] = l
 	}
-	for _, r := range legend(paint, out.Looks, c.Roles, langs["en"]) {
+	for _, r := range legend(paint, out.Looks, c.Roles, langs["en"], c.Heat) {
 		out.Legend = append(out.Legend, counted{r.Key, r.count})
 	}
 	return out
@@ -114,7 +115,7 @@ func hall() Plan {
 	bad := model.Device{DeviceInput: model.DeviceInput{Name: "db", Status: "failed", RackID: id(2), HeightU: 2}}
 	p := Plan{
 		Room:    &model.Room{RoomInput: model.RoomInput{Name: `Hall <A> & "B"`, WidthMM: 9000, DepthMM: 6000, TileMM: 600}, SiteName: "본관"},
-		Devices: []model.Device{on, bad}, Paint: "health", Lang: "ko", At: time.Date(2026, 5, 6, 7, 8, 0, 0, time.UTC),
+		Devices: []model.Device{on, bad}, Paint: "health", Lang: "ko", Heat: Heat{32, 40}, At: time.Date(2026, 5, 6, 7, 8, 0, 0, time.UTC),
 	}
 	for i, name := range []string{"A01", "A02", "A03-with-a-rather-long-name"} {
 		r := model.Rack{RackInput: model.RackInput{Name: name, XMM: 600 + int64(i)*600, YMM: 1200, WidthMM: 600, DepthMM: 1200, HeightU: 42, Status: "active", Rotation: int64(i) * 90}}

@@ -29,6 +29,7 @@ import { useT } from "../../i18n";
 import { isLocked, isNew, keyFor, type Item, type Look, type TextSize } from "../../lib/draft";
 import { alignments, readingOrder, type Align, type Point, type Rotation } from "../../lib/draw";
 import { footprint } from "../../lib/floor";
+import { inkOf, toneOf, useHeat } from "../../lib/heat";
 import { fitRack } from "../../lib/rackfit";
 import { condition, said, sumUp } from "../../lib/rackview";
 import { inOrder } from "../../lib/text";
@@ -37,7 +38,7 @@ import { statuses } from "./forms";
 import { nameOf } from "./Drawing";
 import type { Links } from "./links";
 import { racksRun, runs } from "./tools";
-import { HOT, WARM, type RackStats } from "./paint";
+import type { RackStats } from "./paint";
 
 // What the panel can do to what is picked, while editing. All of it is a step of the drawing that
 // can be taken back.
@@ -622,6 +623,7 @@ function RackBody({
   onPick: (key: string) => void;
 }) {
   const { t } = useT();
+  const heat = useHeat();
   const mine = useMemo(() => devices.filter((d) => d.rack_id === rack.id), [devices, rack.id]);
   const fit = useMemo(() => fitRack(rack.height_u, mine), [rack.height_u, mine]);
   const byId = useMemo(() => new Map(mine.map((d) => [d.id, d])), [mine]);
@@ -649,7 +651,7 @@ function RackBody({
     ],
     [
       t("plan.rack.inlet"),
-      stats?.inlet != null ? <span className={`${stats.inlet > HOT ? "text-bad" : stats.inlet > WARM ? "text-warn" : ""}`}>{Math.round(stats.inlet)} °C</span> : null,
+      stats?.inlet != null ? <span className={inkOf(toneOf(stats.inlet, heat))}>{Math.round(stats.inlet)} °C</span> : null,
     ],
   ];
   return (

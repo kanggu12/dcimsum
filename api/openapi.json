@@ -112,6 +112,57 @@
         ],
         "type": "object"
       },
+      "AddInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "depth_mm": {
+            "description": "As deep as the room's last rack when left out.",
+            "format": "int64",
+            "maximum": 3000,
+            "minimum": 100,
+            "type": "integer"
+          },
+          "height_u": {
+            "description": "As high as the room's last rack when left out.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "names": {
+            "description": "The names of the racks, each of 1 to 100 characters.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array"
+          },
+          "status": {
+            "default": "active",
+            "enum": [
+              "active",
+              "planned",
+              "staged",
+              "offline",
+              "decommissioning",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "width_mm": {
+            "description": "As wide as the room's last rack when left out.",
+            "format": "int64",
+            "maximum": 3000,
+            "minimum": 100,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "names"
+        ],
+        "type": "object"
+      },
       "AddressUse": {
         "additionalProperties": false,
         "properties": {
@@ -1787,6 +1838,27 @@
           "credential_id",
           "purpose",
           "match"
+        ],
+        "type": "object"
+      },
+      "DeleteManyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BulkItem"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "type": "array"
+          },
+          "with_cables": {
+            "description": "Delete their cables too; without this nothing is deleted when one of them has cables.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -12557,6 +12629,49 @@
         ]
       }
     },
+    "/devices/delete": {
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "deleteDevices",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteManyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete many devices at once, all of them or none",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
     "/devices/export": {
       "get": {
         "description": "Needs the viewer role. One row for each device: the record, under names the import of a spreadsheet takes back, then what collection saw. In CSV, text that a spreadsheet would run as a formula has an apostrophe in front.",
@@ -19339,6 +19454,68 @@
           }
         ],
         "summary": "Say that a page has the room's plan open, and hear who else does",
+        "tags": [
+          "Places"
+        ]
+      }
+    },
+    "/rooms/{id}/racks": {
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "addRacks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageRack"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Add racks to the nearest free places beside a room's last rack, all of them or none",
         "tags": [
           "Places"
         ]

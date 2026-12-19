@@ -15,8 +15,9 @@ import { KindIcon } from "../../components/KindIcon";
 import { Sheet, useToast } from "../../components/Layer";
 import { ModelField } from "../../components/ModelField";
 import { useT } from "../../i18n";
-import { blockers, fitRack, placeAll, roomFor, rowPlaces, type Face, type Mount } from "../../lib/rackfit";
-import { rackKeys, useMoveDevices, type Place } from "./move";
+import { blockers, fitRack, inWay, placeAll, roomFor, rowPlaces, type Face, type Mount } from "../../lib/rackfit";
+import { useUnsaved } from "../../components/Unsaved";
+import { rackKeys, type Move, type Place } from "./move";
 
 type Device = S["Device"];
 type Ghost = Mount & { name: string };
@@ -92,9 +93,8 @@ function StartField({ value, onChange, max }: { value: number | null; onChange: 
 const reaches = (placed: Mount[], height: number) => placed.some((d) => d.position_u != null && d.height_u > 0 && d.position_u + d.height_u - 1 > height);
 
 // SendSheet moves devices of a rack to another one, to other units of theirs, or out of it.
-export function SendSheet({ devices, from, onClose, onDone }: { devices: Device[]; from: S["Rack"]; onClose: () => void; onDone: () => void }) {
+export function SendSheet({ devices, from, move, onClose, onDone }: { devices: Device[]; from: S["Rack"]; move: Move; onClose: () => void; onDone: () => void }) {
   const { t } = useT();
-  const move = useMoveDevices();
   const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) });
   // The rack they are in at first: its units are there to choose from at once.
   const [to, setTo] = useState<number | null>(from.id);
@@ -108,6 +108,9 @@ export function SendSheet({ devices, from, onClose, onDone }: { devices: Device[
   const [err, setErr] = useState<unknown>(null);
   const rack = racks.data?.items.find((r) => r.id === to);
   const there = useRackDevices(to);
+  const mates = useRackDevices(from.id).data?.items;
+  // One that stands upright beside the units has none to choose.
+  const inUnits = devices.some((d) => d.height_u > 0);
   // What stays in the rack: those that move are not in their own way.
   const stays = useMemo(() => (there.data?.items ?? []).filter((d) => !devices.some((x) => x.id === d.id)), [there.data, devices]);
   // The bay pressed, for one device that takes a part of the width.
@@ -115,7 +118,7 @@ export function SendSheet({ devices, from, onClose, onDone }: { devices: Device[
   const turned = useMemo(() => devices.map((d) => ({ ...d, face: face ?? d.face, bay: (devices.length === 1 && bay) || d.bay })), [devices, face, bay]);
   const first = useMemo(() => (rack && there.data ? roomFor(rack.height_u, stays, turned, true) : null), [rack, there.data, stays, turned]);
   // In their own rack they start where they are, so that nothing moves until a unit is chosen.
-  const own = to === from.id ? Math.min(...devices.map((d) => d.position_u ?? Infinity)) : Infinity;
+  const own = to === from.id ? Math.min(...devices.map((d) => (d.height_u > 0 && d.position_u) || Infinity)) : Infinity;
   const at = start === undefined ? (Number.isFinite(own) ? own : first) : start;
   const placed = useMemo(() => (at ? placeAll(turned, at, true) : []), [turned, at]);
   const same = !out && to === from.id && placed.every((p) => devices.some((d) => d.id === p.id && (d.position_u ?? null) === (p.position_u ?? null) && d.face === p.face && d.bay === p.bay));
@@ -132,7 +135,7 @@ export function SendSheet({ devices, from, onClose, onDone }: { devices: Device[
       const places: Place[] = out
         ? devices.map((d) => ({ id: d.id, rack_id: null, position_u: null, face: d.face, bays: d.bays, bay: d.bay }))
         : placed.map((d) => ({ id: d.id, rack_id: rack!.id, position_u: d.position_u ?? null, face: d.face, bays: d.bays, bay: d.bay }));
-      await move(devices, places, { rack: rack && rack.id !== from.id ? rack.name : undefined, force });
+      await move(devices, places, { rack: rack && rack.id !== from.id ? rack.name : undefined, force, overlapped: devices.some((d) => inWay(mates ?? [], d).length > 0) });
       onDone();
       onClose();
     } catch (e) {
@@ -173,12 +176,13 @@ export function SendSheet({ devices, from, onClose, onDone }: { devices: Device[
                     setOut(v === 0);
                     setTo(v > 0 ? v : null);
                     setStart(undefined);
+                    setBay(null);
                     setForce(false);
                   }}
                 />
               )}
             </Field>
-            {rack && (
+            {rack && inUnits && (
               <div className="grid grid-cols-2 gap-4">
                 <StartField value={at} onChange={setStart} max={rack.height_u} />
                 <Field label={t("device.face")}>{() => <Segmented<Face | ""> value={face ?? ""} onChange={(v) => v && setFace(v)} options={faces(t)} />}</Field>
@@ -241,9 +245,8 @@ export function AddModes({ mode, onMode }: { mode: AddMode; onMode: (m: AddMode)
 }
 
 // MountSheet puts devices that are in no rack into this one, or those of it that are in no unit.
-export function MountSheet({ rack, inRack, spot, mode, onMode, onClose }: { rack: S["Rack"]; inRack: Device[]; spot: Spot | null; mode: AddMode; onMode: (m: AddMode) => void; onClose: () => void }) {
+export function MountSheet({ rack, inRack, spot, mode, move, onMode, onClose }: { rack: S["Rack"]; inRack: Device[]; spot: Spot | null; mode: AddMode; move: Move; onMode: (m: AddMode) => void; onClose: () => void }) {
   const { t } = useT();
-  const move = useMoveDevices();
   const [text, setText] = useState("");
   const q = useDebounced(text.trim(), 200);
   const found = useQuery({
@@ -267,6 +270,9 @@ export function MountSheet({ rack, inRack, spot, mode, onMode, onClose }: { rack
   const placed = useMemo(() => (at ? placeAll(turned, at, false, start === undefined ? 1 : bay) : []), [turned, at, start, bay]);
   const bad = useMemo(() => blockers(stays, placed).map((d) => d.name), [stays, placed]);
   const above = reaches(placed, rack.height_u);
+  const { hold, close, swap, question } = useUnsaved(chosen.length > 0, busy, onClose);
+  // The list stops at the first 200: said, as the one looked for may be after them.
+  const more = found.data && found.data.total > found.data.items.length ? found.data.total : 0;
   const toggle = (d: Device) => setChosen((c) => (c.some((x) => x.id === d.id) ? c.filter((x) => x.id !== d.id) : [...c, d]));
   const go = async () => {
     setBusy(true);
@@ -287,11 +293,11 @@ export function MountSheet({ rack, inRack, spot, mode, onMode, onClose }: { rack
     <Sheet
       title={t("devices.add")}
       onClose={onClose}
-      hold={() => busy}
+      hold={hold}
       width={720}
       footer={
         <>
-          <button className="btn" onClick={onClose} disabled={busy}>
+          <button className="btn" onClick={close} disabled={busy}>
             {t("action.cancel")}
           </button>
           <button className="btn btn-primary" onClick={go} disabled={busy || !chosen.length || at == null || above || (bad.length > 0 && !force)}>
@@ -300,7 +306,7 @@ export function MountSheet({ rack, inRack, spot, mode, onMode, onClose }: { rack
         </>
       }
     >
-      <AddModes mode={mode} onMode={onMode} />
+      <AddModes mode={mode} onMode={(m) => m !== mode && swap(() => onMode(m))} />
       <Sides
         fields={
           <>
@@ -326,6 +332,7 @@ export function MountSheet({ rack, inRack, spot, mode, onMode, onClose }: { rack
                   </li>
                 ))}
               </ul>
+              {more > 0 && <p className="mt-2 text-ink-3">{t("rack.mount.more", { n: found.data!.items.length, total: more })}</p>}
             </div>
             <div className="grid grid-cols-2 gap-4">
               <StartField value={at ?? null} onChange={setStart} max={rack.height_u} />
@@ -347,6 +354,7 @@ export function MountSheet({ rack, inRack, spot, mode, onMode, onClose }: { rack
           />
         }
       />
+      {question}
     </Sheet>
   );
 }
@@ -367,7 +375,7 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
   const [name, setName] = useState("");
   const [count, setCount] = useState<number | null>(4);
   const [kind, setKind] = useState<(typeof kinds)[number]>("server");
-  const [status, setStatus] = useState<(typeof statuses)[number]>("planned");
+  const [status, setStatus] = useState<(typeof statuses)[number]>("active");
   const [role, setRole] = useState<number | null>(null);
   const [maker, setMaker] = useState("");
   const [model, setModel] = useState("");
@@ -381,7 +389,9 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
   const [force, setForce] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<ApiError | null>(null);
-  const h = Math.max(1, height ?? 1);
+  // Vertical PDUs stand beside the units, in none of them.
+  const standing = height === 0;
+  const h = height ?? 1;
   const n = Math.min(MOST, Math.max(0, Math.floor(count ?? 0)));
   const like = { height_u: h, face, full_depth: deep, bays };
   const apart = Math.max(1, step ?? h);
@@ -396,8 +406,13 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
     return null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rack.height_u, inRack, n, apart, bay, h, face, deep, bays]);
-  const at = start === undefined ? first : start;
+  const at = standing ? 1 : start === undefined ? first : start;
   const row = at ? from(at) : [];
+  // Set closer than they are high they would lie over each other, which the server refuses.
+  const tight = !standing && apart < h && n > bays - Math.min(bay, bays) + 1;
+  const typed = JSON.stringify([name.trim(), count, kind, status, role, maker.trim(), model.trim(), height, step]);
+  const [blank] = useState(typed);
+  const { hold, close, swap, question } = useUnsaved(typed !== blank, busy, onClose);
   const bad = blockers(inRack, row).map((d) => d.name);
   const above = reaches(row, rack.height_u);
   const add = async () => {
@@ -412,7 +427,7 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
         status,
         role_id: role,
         rack_id: rack.id,
-        position_u: p.position_u,
+        position_u: standing ? null : p.position_u,
         bay: p.bay,
         recorded_manufacturer: maker.trim(),
         recorded_model: model.trim(),
@@ -438,21 +453,21 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
     <Sheet
       title={t("devices.add")}
       onClose={onClose}
-      hold={() => busy}
+      hold={hold}
       problem={err}
       width={720}
       footer={
         <>
-          <button className="btn" onClick={onClose} disabled={busy}>
+          <button className="btn" onClick={close} disabled={busy}>
             {t("action.cancel")}
           </button>
-          <button className="btn btn-primary" onClick={add} disabled={busy || !name.trim() || n < 1 || at == null || above || (bad.length > 0 && !force)}>
+          <button className="btn btn-primary" onClick={add} disabled={busy || !name.trim() || n < 1 || at == null || above || tight || (bad.length > 0 && !force)}>
             {t("rack.many.go", { n })}
           </button>
         </>
       }
     >
-      <AddModes mode={mode} onMode={onMode} />
+      <AddModes mode={mode} onMode={(m) => m !== mode && swap(() => onMode(m))} />
       <Sides
         fields={
           <>
@@ -477,7 +492,7 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
                       setModel(m.model);
                       setMaker(m.manufacturer);
                       setKind(m.kind as typeof kind);
-                      setHeight(m.height_u || 1);
+                      setHeight(m.height_u);
                       setDeep(m.full_depth);
                       setBays(m.bays);
                       setBay(1);
@@ -488,31 +503,40 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
               <Field label={t("device.role")}>
                 {(id) => <Combo id={id} value={role} onChange={setRole} options={[{ value: null, label: t("device.no_role") }, ...(roles.data?.items ?? []).map((r) => ({ value: r.id as number | null, label: r.name }))]} />}
               </Field>
-              <Field label={t("device.height")}>{number(height, setHeight, 1, rack.height_u, "1")}</Field>
-              <StartField value={at ?? null} onChange={setStart} max={rack.height_u} />
-              <Field label={t("rack.many.step")}>
-                {(id) => (
-                  <div className="with-unit">
-                    {number(step, setStep, 1, rack.height_u, String(h))(id)}
-                    <span className="unit">U</span>
-                  </div>
-                )}
-              </Field>
-              <Field label={t("device.bays")} className="col-span-2">
-                {(id) => (
-                  <BayField
-                    id={id}
-                    bays={bays}
-                    bay={bay}
-                    onChange={(b, at) => {
-                      setBays(b);
-                      setBay(at);
-                    }}
-                  />
-                )}
-              </Field>
-              <Field label={t("device.face")}>{() => <Segmented value={face} onChange={setFace} options={faces(t)} />}</Field>
-              <Field label={t("device.full_depth")}>{(id) => <Toggle id={id} checked={deep} onChange={setDeep} />}</Field>
+              {(kind === "pdu" || standing) && (
+                <Field label={t("device.stands")} hint={standing ? t("device.stands.hint") : undefined} className="col-span-2">
+                  {() => <Segmented value={standing ? "beside" : "units"} onChange={(v) => setHeight(v === "beside" ? 0 : 1)} options={(["units", "beside"] as const).map((v) => ({ value: v, label: t(`device.stands.${v}`) }))} />}
+                </Field>
+              )}
+              {!standing && (
+                <>
+                  <Field label={t("device.height")}>{number(height, setHeight, 0, rack.height_u, "1")}</Field>
+                  <StartField value={at ?? null} onChange={setStart} max={rack.height_u} />
+                  <Field label={t("rack.many.step")} error={tight ? t("rack.many.tight", { h }) : undefined}>
+                    {(id) => (
+                      <div className="with-unit">
+                        {number(step, setStep, 1, rack.height_u, String(h))(id)}
+                        <span className="unit">U</span>
+                      </div>
+                    )}
+                  </Field>
+                  <Field label={t("device.bays")} className="col-span-2">
+                    {(id) => (
+                      <BayField
+                        id={id}
+                        bays={bays}
+                        bay={bay}
+                        onChange={(b, at) => {
+                          setBays(b);
+                          setBay(at);
+                        }}
+                      />
+                    )}
+                  </Field>
+                  <Field label={t("device.face")}>{() => <Segmented value={face} onChange={setFace} options={faces(t)} />}</Field>
+                  <Field label={t("device.full_depth")}>{(id) => <Toggle id={id} checked={deep} onChange={setDeep} />}</Field>
+                </>
+              )}
             </div>
             <Why names={bad} above={above} none={at == null && start === undefined ? t("rack.place.none", { rack: rack.name }) : undefined} force={force} onForce={setForce} />
           </>
@@ -521,7 +545,7 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
           <PlaceDrawing
             rack={rack}
             inRack={inRack}
-            ghosts={row}
+            ghosts={standing ? [] : row}
             face={face}
             onStart={(s) => {
               setStart(s.position_u);
@@ -530,6 +554,7 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
           />
         }
       />
+      {question}
     </Sheet>
   );
 }

@@ -40,7 +40,9 @@ describe("what a view says", () => {
   it("puts a value and its tone on the plate", () => {
     expect(said("model", d, sum, t)).toEqual({ text: "R760" });
     expect(said("power", d, sum, t)).toEqual({ text: "1.3 kW", measure: true, share: 0.5 });
-    expect(said("temp", d, sum, t)).toEqual({ text: "33 °C", measure: true, tone: "bad" });
+    expect(said("temp", d, sum, t)).toEqual({ text: "33 °C", measure: true, tone: "warn" });
+    expect(said("temp", d, sum, t, { warm: 25, hot: 33 }).tone).toBe("bad");
+    expect(said("temp", d, sum, t, { warm: 34, hot: 40 }).tone).toBeUndefined();
     expect(said("role", d, sum, t)).toEqual({ text: "compute" });
     expect(said("drift", d, sum, t).tone).toBe("warn");
     expect(said("power", dev({}, { power_state: "off" }), sum, t).text).toBe("power.off");

@@ -180,6 +180,8 @@ func TestEveryCommandsHelp(t *testing.T) {
 		{[]string{"rack", "-h"}, "Usage: dcimsum rack NAME [flags]"},
 		{[]string{"add", "-h"}, "Usage: dcimsum add NAME [flags]"},
 		{[]string{"move", "-h"}, "Usage: dcimsum move NAME... --rack R | --out [flags]"},
+		{[]string{"add-racks", "-h"}, "Usage: dcimsum add-racks NAME --room R [flags]"},
+		{[]string{"delete", "-h"}, "Usage: dcimsum delete NAME... [flags]"},
 		{[]string{"set", "-h"}, "Usage: dcimsum set NAME... | --rack R [flags]"},
 		{[]string{"copy-rack", "-h"}, "Usage: dcimsum copy-rack NAME NEW [flags]"},
 		{[]string{"pdu", "-h"}, "Usage: dcimsum pdu NAME [flags]"},

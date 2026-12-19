@@ -248,7 +248,7 @@ export function keepIn(height: number, devices: Mount[], ids: number[], du: numb
   let down = -Infinity;
   let up = Infinity;
   for (const d of devices) {
-    if (!ids.includes(d.id) || d.position_u == null) continue;
+    if (!ids.includes(d.id) || d.position_u == null || d.height_u <= 0) continue;
     down = Math.max(down, 1 - d.position_u);
     up = Math.min(up, height - (d.position_u + d.height_u - 1));
   }

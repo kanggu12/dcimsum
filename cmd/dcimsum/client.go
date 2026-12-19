@@ -98,6 +98,9 @@ type apiError struct {
 		Field   string `json:"field"`
 		Message string `json:"message"`
 	} `json:"fields"`
+	Blockers []struct {
+		Name string `json:"name"`
+	} `json:"blockers"`
 }
 
 func (e *apiError) Error() string {
@@ -105,6 +108,20 @@ func (e *apiError) Error() string {
 	b.WriteString(visible(e.Detail))
 	for _, f := range e.Fields {
 		fmt.Fprintf(&b, "\n  %s: %s", visible(f.Field), visible(f.Message))
+	}
+	// What is in the way, by name: the devices in those units, the cables of one to be deleted.
+	var names []string
+	for _, r := range e.Blockers {
+		if len(names) == 10 {
+			names = append(names, fmt.Sprintf("and %d more", len(e.Blockers)-10))
+			break
+		}
+		if r.Name != "" {
+			names = append(names, visible(r.Name))
+		}
+	}
+	if len(names) > 0 {
+		fmt.Fprintf(&b, "\n  in the way: %s", strings.Join(names, ", "))
 	}
 	return b.String()
 }

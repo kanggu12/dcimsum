@@ -102,11 +102,15 @@ Rooms and racks:
                                         whose name starts with A
   dcimsum copy-rack NAME NEW [--devices]
                                         copy a rack to the next free place in its room
+  dcimsum add-racks NAME --room R [--count N] [--height H]
+                                        add racks beside the last one of a room
   dcimsum add NAME [--count N] [--rack R --u N] [--height H] [--bays N]
                                         add devices; the names count on from the first, and --bays
                                         puts that many side by side
   dcimsum move NAME... --rack R [--u N] [--bay 2/4] [--force] | --out
                                         move devices, all of them or none
+  dcimsum delete NAME... [--with-cables] [--yes]
+                                        delete devices, all of them or none, after asking
   dcimsum set NAME... | --rack R [--status S] [--role R] [--tag T] [--untag T] [--collect on|off]
                                         change many devices at once
   dcimsum pdu NAME [--json]             what is plugged into a PDU, against its rating
@@ -233,8 +237,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = addCmd(args[1:], stdout, stderr)
 	case "move":
 		err = moveCmd(args[1:], stdout, stderr)
+	case "delete":
+		err = deleteCmd(args[1:], stdin, stdout, stderr)
 	case "set":
 		err = setCmd(args[1:], stdout, stderr)
+	case "add-racks":
+		err = addRacksCmd(args[1:], stdout, stderr)
 	case "copy-rack":
 		err = copyRackCmd(args[1:], stdout, stderr)
 	case "pdu":

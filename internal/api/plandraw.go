@@ -51,6 +51,11 @@ func (s *Server) registerPlanDraw(api huma.API) {
 		if p.Devices, _, err = s.store.ListDevices(ctx, tx, store.DeviceFilter{RoomID: in.ID}); err != nil {
 			return nil, s.fail(ctx, err)
 		}
+		limits, err := store.Limits(ctx, tx)
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		p.Heat = plandraw.Heat{Warm: limits.InletWarning, Hot: limits.InletCritical}
 		if p.Roles, err = s.store.ListRoles(ctx, tx); err != nil {
 			return nil, s.fail(ctx, err)
 		}

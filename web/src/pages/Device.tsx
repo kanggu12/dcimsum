@@ -8,12 +8,12 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, useParams } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { ErrorNote, PageHead, lost, PowerMark, StatusDot, useProblemText } from "../components/Bits";
+import { DeleteDevices } from "../components/DeleteDevices";
 import { DeviceForm, inputOf } from "../components/DeviceForm";
-import { Toggle } from "../components/Fields";
 import { HealthDot } from "../components/Health";
 import { can } from "../components/Header";
 import { useJobEnd } from "../components/Job";
-import { Confirm, useToast } from "../components/Layer";
+import { useToast } from "../components/Layer";
 import { PowerMenu } from "../components/Power";
 import { hasBMC } from "../components/PowerWords";
 import { QuietMark, QuietSheet } from "../components/Quiet";
@@ -290,7 +290,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
 
       {editing && <DeviceForm device={d} onClose={() => setEditing(false)} />}
       {quiet && <QuietSheet about={{ scope: "device", id: d.id, name: d.name, place }} operator={operator} onClose={() => setQuiet(false)} />}
-      {deleting && <DeleteDevice device={d} onClose={() => setDeleting(false)} onDeleted={() => nav("/devices", { replace: true })} />}
+      {deleting && <DeleteDevices devices={[d]} onClose={() => setDeleting(false)} onDeleted={() => nav("/devices", { replace: true })} />}
     </DeviceProvider>
   );
 }
@@ -356,62 +356,5 @@ function Beside({ device: d, tab }: { device: S["Device"]; tab: Tab }) {
       {step(i > 0 ? list[i - 1] : undefined, "above")}
       {step(i >= 0 ? list[i + 1] : undefined, "below")}
     </span>
-  );
-}
-
-// DeleteDevice asks for the device's name before deleting it, and whether its cables go too.
-// A device with cables is not deleted without them: the server says which cables are in the way.
-function DeleteDevice({ device: d, onClose, onDeleted }: { device: S["Device"]; onClose: () => void; onDeleted: () => void }) {
-  const { t } = useT();
-  const toast = useToast();
-  const qc = useQueryClient();
-  const [withCables, setWithCables] = useState(false);
-  const [err, setErr] = useState<unknown>(null);
-  const cables = useQuery({
-    queryKey: ["cables", { device_id: d.id }],
-    queryFn: () => call(api.GET("/cables", { params: { query: { device_id: d.id, limit: 1000 } } })),
-  });
-  const n = cables.data?.total ?? 0;
-  const blocked = err instanceof ApiError && err.code === "in_use" && !withCables ? (err.problem.blockers ?? []) : null;
-  return (
-    <Confirm
-      title={t("detail.delete.title", { name: d.name })}
-      action={t("action.delete")}
-      name={d.name}
-      ownError
-      again={withCables}
-      onClose={onClose}
-      onConfirm={async () => {
-        setErr(null);
-        try {
-          await call(api.DELETE("/devices/{id}", { params: { path: { id: d.id }, query: { with_cables: withCables } }, headers: ifMatch(d.version) }));
-        } catch (e) {
-          setErr(e);
-          throw e;
-        }
-        toast(t("detail.delete.done", { name: d.name }));
-        qc.removeQueries({ queryKey: ["device", d.id] });
-        qc.invalidateQueries({ queryKey: ["devices"] });
-        qc.invalidateQueries({ queryKey: ["overview"] });
-        onDeleted();
-      }}
-      body={
-        <div className="flex flex-col gap-3">
-          <p>{t("detail.delete.body")}</p>
-          {n > 0 && <Toggle checked={withCables} onChange={(v) => (setWithCables(v), setErr(null))} label={t("detail.delete.cables", { n })} />}
-          {blocked ? (
-            // Cables in the way: say which, and that the switch above takes them along.
-            <div className="flex items-start gap-2.5">
-              <span className="dot dot-bad mt-1.5" />
-              <span>
-                {t("detail.delete.blocked")} <span className="text-ink-2">{blocked.map((b) => b.name).join(", ")}</span>
-              </span>
-            </div>
-          ) : (
-            err != null && <ErrorNote error={err} />
-          )}
-        </div>
-      }
-    />
   );
 }

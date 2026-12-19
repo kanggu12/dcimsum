@@ -215,12 +215,12 @@ func confirm(stdin io.Reader, stderr io.Writer, does string, devs []mounted, for
 	line = strings.TrimSpace(line)
 	if err != nil && line == "" {
 		fmt.Fprintln(stderr)
-		return errors.New("nobody answered, so nothing was sent (--yes goes on without asking)")
+		return errors.New("nobody answered, so nothing was done (--yes goes on without asking)")
 	}
 	if want == "" && (strings.EqualFold(line, "y") || strings.EqualFold(line, "yes")) || want != "" && strings.EqualFold(line, want) {
 		return nil
 	}
-	return errors.New("nothing was sent")
+	return errors.New("nothing was done")
 }
 
 // powerStatus asks the BMCs of devices how they are, a few at a time.

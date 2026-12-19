@@ -194,6 +194,69 @@ func (s *Server) registerDevices(api huma.API) {
 		return nil, err
 	})
 
+	type DeleteManyInput struct {
+		Body struct {
+			Items      []BulkItem `json:"items" minItems:"1" maxItems:"5000" nullable:"false"`
+			WithCables bool       `json:"with_cables,omitempty" doc:"Delete their cables too; without this nothing is deleted when one of them has cables."`
+		}
+	}
+	many := op("deleteDevices", http.MethodPost, "/devices/delete", operator, "Delete many devices at once, all of them or none", "Devices")
+	many.DefaultStatus = http.StatusNoContent
+	huma.Register(api, many, func(ctx context.Context, in *DeleteManyInput) (*Empty, error) {
+		items, err := oneEach(in.Body.Items)
+		if err != nil {
+			return nil, err
+		}
+		ids := make([]int64, len(items))
+		err = s.store.Write(ctx, func(tx *sql.Tx) error {
+			var conflicts []LayoutConflict
+			var cables []store.Ref
+			var gone []model.Device
+			for i, it := range items {
+				ids[i] = it.ID
+				d, err := s.store.GetDevice(ctx, tx, it.ID)
+				if err != nil {
+					return err
+				}
+				if d.Version != it.Version {
+					conflicts = append(conflicts, LayoutConflict{Entity: "device", ID: it.ID, Current: d})
+					continue
+				}
+				gone = append(gone, *d)
+				if !in.Body.WithCables {
+					c, err := s.store.DeviceCables(ctx, tx, it.ID)
+					if err != nil {
+						return err
+					}
+					cables = append(cables, c...)
+				}
+			}
+			if len(conflicts) > 0 {
+				p := problem(http.StatusConflict, "version_conflict", "Someone else changed some of these devices in the meantime. Nothing was deleted.")
+				p.Current = conflicts
+				return p
+			}
+			// One cable between two of them is one thing in the way.
+			if cables = uniq(cables); len(cables) > 0 {
+				return &store.InUseError{Detail: "the devices have cables; delete them with them, or first", Blockers: cables}
+			}
+			before := make([]any, len(gone))
+			for i, d := range gone {
+				if err := s.store.DeleteDevice(ctx, tx, d.ID, d.Version, true); err != nil {
+					return err
+				}
+				before[i] = d
+			}
+			return s.audit(ctx, tx, &edit{Action: "delete", Entity: "device", ID: soleDevice(gone), Summary: deviceNames(gone), Before: before})
+		})
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		s.events.ChangedAll("device", ids)
+		s.audited()
+		return nil, nil
+	})
+
 	huma.Register(api, op("getDeviceFacts", http.MethodGet, "/devices/{id}/facts", viewer, "What collection saw on a device", "Devices"),
 		func(ctx context.Context, in *IDInput) (*struct{ Body DeviceFacts }, error) {
 			q := s.store.Read()

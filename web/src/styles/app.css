@@ -229,6 +229,8 @@
   --line: #323232;
   --line-soft: #2c2c2c;
   --line-2: #424242;
+  /* The dashes round what is seen from behind: in --line-2 they were lost on the bay's black. */
+  --behind: #7c7c7c;
   --ink: #eeeeee;
   --ink-2: #c4c4c4;
   --ink-3: #a3a3a3;
@@ -570,6 +572,10 @@
   }
   .btn-danger {
     color: var(--bad);
+  }
+  /* On the glass of a bar what passes under it can be light: the red leans to the ink there. */
+  .glass-strong .btn-danger {
+    color: color-mix(in oklab, var(--bad), var(--ink) 30%);
   }
   .btn-danger.btn-primary {
     background: var(--danger-fill);

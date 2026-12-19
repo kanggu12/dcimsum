@@ -63,7 +63,7 @@ export default async function (t) {
     const page = await openRack("admin", moves);
     await drag(page, "one", 2);
     await t.check("rack: a device dragged two units up is there", await waitFor(async () => (await get(one)).position_u === 3));
-    await page.getByRole("button", { name: "Undo" }).click();
+    await page.getByRole("button", { name: "Undo" }).last().click();
     await t.check("rack: Undo puts it back", await waitFor(async () => (await get(one)).position_u === 1));
     // Two bays to the right: a bay is a quarter of the face.
     const quarter = (await plateOf(page, "n1").boundingBox()).width;
@@ -110,7 +110,7 @@ export default async function (t) {
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("Enter");
     await t.check("rack: Escape lets go and Enter puts it down", await waitFor(async () => (await get(one)).position_u === 2), `U${(await get(one)).position_u}`);
-    await waitFor(() => page.getByRole("button", { name: "Undo" }).isVisible());
+    await waitFor(() => page.getByText("Moved one to U2.").isVisible());
     await plateOf(page, "two").focus();
     await page.keyboard.press("Space");
     await t.check("rack: Space opens the device's card", await waitFor(() => page.getByRole("dialog").getByRole("button", { name: "Open device" }).isVisible()));
@@ -246,7 +246,7 @@ export default async function (t) {
     });
     const at = (there || []).map((d) => `${d.name} U${d.position_u} ${d.bay}/4 ${d.face}`).join(", ");
     await t.check("rack: and go to another rack in the places they had to each other", at === "n1 U1 3/4 front, n2 U1 2/4 rear", at);
-    await page.getByRole("button", { name: "Undo" }).click();
+    await page.getByRole("button", { name: "Undo" }).last().click();
     await t.check("rack: which Undo takes back", await waitFor(async () => (await rackOf(rack)).length === 0 && (await get(n1)).position_u === 8));
   });
 

@@ -1,8 +1,8 @@
 // What a rack's drawing says of each device and what its head says of them together: the light of
 // a plate, the value each view puts on the plates, and the sums over the rack.
 import type { S } from "../api/client";
-import { HOT, WARM } from "../pages/plan/paint";
 import { faultName } from "./health";
+import { toneOf, usualHeat, type Heat } from "./heat";
 
 type Device = S["Device"];
 
@@ -59,9 +59,6 @@ export function sumUp(devices: Device[]): RackSum {
 export const views = ["model", "issues", "load", "power", "temp", "role", "drift"] as const;
 export type View = (typeof views)[number];
 
-// heat is the tone of an inlet temperature, by the limits the plan paints racks with.
-export const heat = (c: number): "warn" | "bad" | undefined => (c > HOT ? "bad" : c > WARM ? "warn" : undefined);
-
 // watts writes a power: a device's in watts, a kilowatt and more in kilowatts.
 export const wattsOf = (w: number): string => (w >= 1000 ? `${(w / 1000).toFixed(1)} kW` : `${Math.round(w)} W`);
 
@@ -70,7 +67,7 @@ export const wattsOf = (w: number): string => (w >= 1000 ? `${(w / 1000).toFixed
 // rack's largest, drawn as a bar behind them. Nothing known is an empty text.
 export type Said = { text: string; tone?: "warn" | "bad"; measure?: boolean; share?: number };
 
-export function said(view: View, d: Device, sum: RackSum, t: (key: string, vars?: Record<string, string | number>) => string): Said {
+export function said(view: View, d: Device, sum: RackSum, t: (key: string, vars?: Record<string, string | number>) => string, heat: Heat = usualHeat): Said {
   const o = d.observed;
   switch (view) {
     case "model":
@@ -93,7 +90,7 @@ export function said(view: View, d: Device, sum: RackSum, t: (key: string, vars?
       if (o.power_watts != null) return { text: wattsOf(o.power_watts), measure: true, share: sum.most > 0 ? o.power_watts / sum.most : 0 };
       return { text: o.power_state === "off" ? t("power.off") : "", measure: true };
     case "temp":
-      return o.inlet_c != null && !o.power_stale ? { text: `${Math.round(o.inlet_c)} °C`, measure: true, tone: heat(o.inlet_c) } : { text: "" };
+      return o.inlet_c != null && !o.power_stale ? { text: `${Math.round(o.inlet_c)} °C`, measure: true, tone: toneOf(o.inlet_c, heat) } : { text: "" };
     case "role":
       return { text: d.role_name ?? "" };
     case "drift":

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"unicode/utf8"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -37,6 +38,7 @@ func (s *Server) registerRacks(api huma.API) {
 	s.registerMove(api)
 	s.registerBatch(api)
 	s.registerCopyRack(api)
+	s.registerAddRacks(api)
 
 	huma.Register(api, op("listRackUplinks", http.MethodGet, "/racks/{id}/uplinks", viewer,
 		"List the ports in a rack that are joined to something outside it, by a recorded cable or by what LLDP saw", "Places"),
@@ -224,6 +226,56 @@ func (s *Server) registerBatch(api huma.API) {
 			return nil, s.fail(ctx, err)
 		}
 		s.events.ChangedAll("device", ids)
+		s.audited()
+		return page(out), nil
+	})
+}
+
+// registerAddRacks declares the adding of racks without a place: the list of racks and the command
+// line add them so, and the plan is where they are moved.
+func (s *Server) registerAddRacks(api huma.API) {
+	type AddInput struct {
+		ID   int64 `path:"id" minimum:"1"`
+		Body struct {
+			Names   []string `json:"names" minItems:"1" maxItems:"50" nullable:"false" doc:"The names of the racks, each of 1 to 100 characters."`
+			WidthMM int64    `json:"width_mm,omitempty" minimum:"100" maximum:"3000" doc:"As wide as the room's last rack when left out."`
+			DepthMM int64    `json:"depth_mm,omitempty" minimum:"100" maximum:"3000" doc:"As deep as the room's last rack when left out."`
+			HeightU int64    `json:"height_u,omitempty" minimum:"1" maximum:"100" doc:"As high as the room's last rack when left out."`
+			Status  string   `json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed" default:"active"`
+		}
+	}
+	add := op("addRacks", http.MethodPost, "/rooms/{id}/racks", operator, "Add racks to the nearest free places beside a room's last rack, all of them or none", "Places")
+	add.DefaultStatus = http.StatusCreated
+	huma.Register(api, add, func(ctx context.Context, in *AddInput) (*List[model.Rack], error) {
+		for i, name := range in.Body.Names {
+			if n := utf8.RuneCountInString(name); n < 1 || n > 100 {
+				return nil, fieldProblem("names["+itoa(i)+"]", "invalid", "A rack's name has 1 to 100 characters.")
+			}
+		}
+		var out []model.Rack
+		var ids []int64
+		err := s.store.Write(ctx, func(tx *sql.Tx) (err error) {
+			b := &in.Body
+			if ids, err = s.store.AddRacks(ctx, tx, in.ID, b.Names, store.RackShape{WidthMM: b.WidthMM, DepthMM: b.DepthMM, HeightU: b.HeightU, Status: b.Status}); err != nil {
+				return err
+			}
+			for _, id := range ids {
+				r, err := s.store.GetRack(ctx, tx, id)
+				if err != nil {
+					return err
+				}
+				// An entry for each, as for a rack added alone: its history starts there.
+				if err := s.audit(ctx, tx, &edit{Action: "create", Entity: "rack", ID: id, Summary: r.Name, After: r}); err != nil {
+					return err
+				}
+				out = append(out, *r)
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		s.events.ChangedAll("rack", ids)
 		s.audited()
 		return page(out), nil
 	})

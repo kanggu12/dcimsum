@@ -2,12 +2,13 @@
 // sent as a link), sorting by column, paging, and actions on a selection. A row opens a quick
 // look on the right; the name opens the device's page.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Download, Plus, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, Plus, RefreshCw, Search, ShieldCheck, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
 import { useManyRooms } from "../api/queries";
 import { Empty, ErrorNote, PageHead, Pager, PowerMark, Status, useProblemText } from "../components/Bits";
+import { DeleteDevices } from "../components/DeleteDevices";
 import { DeviceForm } from "../components/DeviceForm";
 import { DeviceTabs } from "../components/DeviceTabs";
 import { DevicesFile } from "../components/DevicesFile";
@@ -51,6 +52,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   const [peek, setPeek] = useState<S["Device"] | null>(null);
   const [adding, setAdding] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [filtering, setFiltering] = useState(false);
   const [taking, setTaking] = useState(false);
   const watch = useWatchJob();
@@ -577,6 +579,9 @@ export function Devices({ me }: { me: S["Me"] }) {
                         options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))}
                       />
                     </div>
+                    <button className="btn btn-danger" onClick={() => setDeleting(true)}>
+                      <Trash2 size={14} /> {t("action.delete")}
+                    </button>
                   </>
                 )}
                 {/* Only the selected devices that wait are confirmed; the dialog names them. */}
@@ -594,6 +599,7 @@ export function Devices({ me }: { me: S["Me"] }) {
         </div>
       )}
 
+      {deleting && <DeleteDevices devices={items.filter((d) => selected.has(d.id))} onClose={() => setDeleting(false)} onDeleted={() => setSelected(new Set())} />}
       {confirming && <ConfirmReach devices={waiting} onClose={() => setConfirming(false)} onDone={() => setSelected(new Set())} />}
       {peek && <QuickLook device={peek} me={me} onClose={() => setPeek(null)} onOpen={() => nav(`/devices/${peek.id}`)} />}
       {/* Of the whole filtered list, not only the page in sight. */}
