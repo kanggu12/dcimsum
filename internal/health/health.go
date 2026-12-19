@@ -1,0 +1,396 @@
+// Package health finds what is wrong with a device now, from what collection saw of it last: a
+// fault the BMC reports, a disk that is failing or full, a service that does not run, a machine
+// that does not answer. It is a pure function, so every rule here is tested with plain values and
+// no database.
+//
+// The result is one list of faults for a device, which the device's page, the lists, the racks,
+// the plan and the front page all show. Before there was one, the light beside a device's name
+// was green while its BMC said that a power supply had failed.
+package health
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// Levels of a fault. Critical is something that is down or about to take something with it;
+// warning is something to look at before it becomes that.
+const (
+	Warning  = "warning"
+	Critical = "critical"
+)
+
+// Codes name what kind of fault it is. The pages have words for each.
+const (
+	// NoSSH and NoBMC: the last run by that way failed. Detail is the class of the failure.
+	NoSSH = "ssh"
+	NoBMC = "bmc"
+	// PoweredOff: the device is recorded as in use and its BMC says it is off.
+	PoweredOff = "power_off"
+	// BMCHealth: the BMC calls the machine unwell and gives no sensor or part for it.
+	BMCHealth = "bmc_health"
+	Sensor    = "sensor"
+	PSU       = "psu"
+	Drive     = "drive"
+	Array     = "array"
+	// Filesystem, Memory, Inlet and GPUTemp are readings past a limit of the settings.
+	Filesystem = "filesystem"
+	Memory     = "memory"
+	Inlet      = "inlet"
+	GPUTemp    = "gpu_temp"
+	// GPULost: the machine has the GPU on its bus and the driver no longer sees it.
+	GPULost = "gpu_lost"
+	GPUECC  = "gpu_ecc"
+	GPULink = "gpu_link"
+	Service = "service"
+	// Link: a port with a cable in it, recorded or seen before, that is down.
+	Link = "link"
+	// IBPort: an InfiniBand port whose cable is live and that no subnet manager has set up.
+	IBPort = "ib_port"
+	Clock  = "clock"
+)
+
+// Codes is every code, in the order a list shows faults of the same level.
+var Codes = []string{NoSSH, NoBMC, PoweredOff, Drive, Array, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, Filesystem, Memory, Link, IBPort, GPULink, Service, Clock}
+
+// Limits are where a reading becomes a fault.
+type Limits struct {
+	DiskWarning, DiskCritical   float64
+	MemoryWarning               float64
+	InletWarning, InletCritical float64
+	GPUWarning, GPUCritical     float64
+}
+
+// DefaultLimits are the limits of an installation that set none. 32 degrees is the top of
+// ASHRAE's allowable range for class A1 equipment, 40 that of class A3.
+var DefaultLimits = Limits{DiskWarning: 90, DiskCritical: 97, MemoryWarning: 95, InletWarning: 32, InletCritical: 40, GPUWarning: 85, GPUCritical: 92}
+
+// Run is how the last run by one way ended.
+type Run struct {
+	Outcome string
+	Class   string
+}
+
+// Input is what is known of a device.
+type Input struct {
+	// Status is the device's recorded status: a machine recorded as offline is not at fault for
+	// being off.
+	Status string
+	// Collected says that the schedule collects from it.
+	Collected bool
+	// SSH and BMC are the last runs by each way the device has; nil for a way it has not, or that
+	// was never tried.
+	SSH, BMC *Run
+	// Facts are the last seen values as JSON, by key.
+	Facts map[string]json.RawMessage
+	// Wired are the ports with a cable recorded.
+	Wired []string
+	// Open are the faults found before, by Key: a failure seen twice in a row weighs more than
+	// one.
+	Open   map[string]bool
+	Limits Limits
+}
+
+// Issue is one fault.
+type Issue struct {
+	Code string
+	// Subject is what has the fault, where a device has several of the kind: the sensor's name,
+	// the mount point, the port.
+	Subject string
+	Level   string
+	// Value and Unit are the reading, when the fault is one.
+	Value *float64
+	Unit  string
+	// Detail is what else there is to say: the class of a failure, a service's description.
+	Detail string
+}
+
+// Key tells faults of a device apart.
+func (i Issue) Key() string { return i.Code + "\x00" + i.Subject }
+
+// Facts are the facts the rules read, so that the store reads no others.
+var Facts = []string{"bmc.health", "bmc.power_state", "bmc.sensors", "bmc.psus", "bmc.drives", "bmc.inlet_temp_c",
+	"storage.filesystems", "storage.smart", "storage.arrays", "memory.total_bytes", "memory.used_bytes", "gpu.state", "gpu.count",
+	"pci.devices", "services.failed", "net.interfaces", "ib.ports", "time.synchronized", "time.offset_seconds"}
+
+// maxOfKind is the most faults of one kind kept for a device: a machine with sixty failed
+// services has one problem, not sixty.
+const maxOfKind = 12
+
+// Check finds the faults.
+func Check(in Input) []Issue {
+	c := &checker{in: in, seen: map[string]bool{}, kind: map[string]int{}}
+	c.reach()
+	c.hardware()
+	c.readings()
+	c.gpus()
+	c.ports()
+	c.system()
+	slices.SortStableFunc(c.out, compare)
+	return c.out
+}
+
+// compare puts critical faults first, then those of the same level in the order of Codes.
+func compare(a, b Issue) int {
+	if a.Level != b.Level {
+		if a.Level == Critical {
+			return -1
+		}
+		return 1
+	}
+	if x, y := slices.Index(Codes, a.Code), slices.Index(Codes, b.Code); x != y {
+		return x - y
+	}
+	return strings.Compare(a.Subject, b.Subject)
+}
+
+type checker struct {
+	in   Input
+	out  []Issue
+	seen map[string]bool
+	kind map[string]int
+}
+
+func (c *checker) add(i Issue) {
+	if c.seen[i.Key()] || c.kind[i.Code] >= maxOfKind {
+		return
+	}
+	c.seen[i.Key()] = true
+	c.kind[i.Code]++
+	c.out = append(c.out, i)
+}
+
+// read decodes a fact, false when it is not there.
+func (c *checker) read(key string, into any) bool {
+	v, ok := c.in.Facts[key]
+	return ok && json.Unmarshal(v, into) == nil
+}
+
+func (c *checker) rows(key string) []map[string]any {
+	var rows []map[string]any
+	c.read(key, &rows)
+	return rows
+}
+
+func text(m map[string]any, k string) string { s, _ := m[k].(string); return s }
+func num(m map[string]any, k string) float64 { n, _ := m[k].(float64); return n }
+
+// inUse tells whether the device should be up: the statuses for one that is not there yet, is
+// being set up, or is on its way out, say that it may not be.
+func (c *checker) inUse() bool { return c.in.Status == "active" || c.in.Status == "failed" }
+
+// reach is whether the device answers.
+func (c *checker) reach() {
+	if !c.in.Collected || !c.inUse() {
+		return
+	}
+	for _, w := range []struct {
+		code string
+		run  *Run
+	}{{NoSSH, c.in.SSH}, {NoBMC, c.in.BMC}} {
+		if w.run == nil || w.run.Outcome != "failed" || w.run.Class == "reach_unconfirmed" {
+			// What waits for an admin was never tried: nothing is known to be wrong.
+			continue
+		}
+		i := Issue{Code: w.code, Level: Warning, Detail: w.run.Class}
+		// A server that does not answer twice in a row is down, or as good as. Once is a
+		// network that hiccuped, and a refused sign-in is a machine that is up.
+		if w.code == NoSSH && (w.run.Class == "unreachable" || w.run.Class == "timeout") && c.in.Open[i.Key()] {
+			i.Level = Critical
+		}
+		c.add(i)
+	}
+	var state string
+	if c.in.Status == "active" && c.read("bmc.power_state", &state) && state == "off" {
+		c.add(Issue{Code: PoweredOff, Level: Critical})
+	}
+}
+
+// levelOf is the level for the words BMCs and disks use.
+func levelOf(status string) string {
+	switch status {
+	case "warning":
+		return Warning
+	case "critical":
+		return Critical
+	}
+	return ""
+}
+
+// hardware is what the parts say of themselves.
+func (c *checker) hardware() {
+	named := false
+	for _, s := range c.rows("bmc.sensors") {
+		if l := levelOf(text(s, "status")); l != "" {
+			named = true
+			i := Issue{Code: Sensor, Subject: text(s, "name"), Level: l, Unit: text(s, "unit")}
+			if v, ok := s["value"].(float64); ok {
+				i.Value = &v
+			}
+			c.add(i)
+		}
+	}
+	for _, p := range c.rows("bmc.psus") {
+		if l := levelOf(text(p, "state")); l != "" {
+			named = true
+			c.add(Issue{Code: PSU, Subject: text(p, "name"), Level: l})
+		}
+	}
+	for _, d := range c.rows("bmc.drives") {
+		if l := levelOf(text(d, "health")); l != "" {
+			named = true
+			c.add(Issue{Code: Drive, Subject: text(d, "name"), Level: l, Detail: text(d, "model")})
+		}
+	}
+	for _, d := range c.rows("storage.smart") {
+		switch {
+		case text(d, "health") == "critical":
+			c.add(Issue{Code: Drive, Subject: text(d, "name"), Level: Critical, Detail: "smart"})
+		case num(d, "pending") > 0:
+			// Sectors the disk could not read and waits to write again.
+			v := num(d, "pending")
+			c.add(Issue{Code: Drive, Subject: text(d, "name"), Level: Warning, Value: &v, Detail: "pending"})
+		case num(d, "wear_percent") >= 90:
+			v := num(d, "wear_percent")
+			c.add(Issue{Code: Drive, Subject: text(d, "name"), Level: Warning, Value: &v, Unit: "percent", Detail: "wear"})
+		}
+	}
+	for _, a := range c.rows("storage.arrays") {
+		switch text(a, "state") {
+		case "degraded", "inactive":
+			c.add(Issue{Code: Array, Subject: text(a, "name"), Level: Critical, Detail: text(a, "state")})
+		case "rebuilding":
+			v := num(a, "rebuild_percent")
+			c.add(Issue{Code: Array, Subject: text(a, "name"), Level: Warning, Value: &v, Unit: "percent", Detail: "rebuilding"})
+		}
+	}
+	// The BMC's word for the whole machine, when nothing above says which part it means.
+	var h string
+	if c.read("bmc.health", &h) && !named {
+		if l := levelOf(h); l != "" {
+			c.add(Issue{Code: BMCHealth, Level: l})
+		}
+	}
+}
+
+// over is the level of a reading against two limits; a limit of 0 is none.
+func over(v, warn, crit float64) string {
+	switch {
+	case crit > 0 && v >= crit:
+		return Critical
+	case warn > 0 && v >= warn:
+		return Warning
+	}
+	return ""
+}
+
+// fixedFS are filesystems that are full by design: images mounted to be read.
+var fixedFS = map[string]bool{"squashfs": true, "iso9660": true, "udf": true, "erofs": true, "cramfs": true}
+
+// readings are the numbers that went past a limit.
+func (c *checker) readings() {
+	l := c.in.Limits
+	for _, f := range c.rows("storage.filesystems") {
+		used, free := num(f, "used_bytes"), num(f, "available_bytes")
+		if fixedFS[text(f, "fstype")] || used+free <= 0 {
+			continue
+		}
+		// As df works it out: of what users can have, without the part kept for root.
+		pct := 100 * used / (used + free)
+		if lv := over(pct, l.DiskWarning, l.DiskCritical); lv != "" {
+			c.add(Issue{Code: Filesystem, Subject: text(f, "mount"), Level: lv, Value: &pct, Unit: "percent"})
+		}
+	}
+	var used, total float64
+	if c.read("memory.used_bytes", &used) && c.read("memory.total_bytes", &total) && total > 0 {
+		pct := 100 * used / total
+		if lv := over(pct, l.MemoryWarning, 0); lv != "" {
+			c.add(Issue{Code: Memory, Level: lv, Value: &pct, Unit: "percent"})
+		}
+	}
+	var inlet float64
+	if c.read("bmc.inlet_temp_c", &inlet) {
+		if lv := over(inlet, l.InletWarning, l.InletCritical); lv != "" {
+			c.add(Issue{Code: Inlet, Level: lv, Value: &inlet, Unit: "celsius"})
+		}
+	}
+}
+
+// gpus are NVIDIA's, as nvidia-smi and the PCI bus have them.
+func (c *checker) gpus() {
+	state := c.rows("gpu.state")
+	for _, g := range state {
+		name := fmt.Sprintf("GPU %d", int(num(g, "index")))
+		if t := num(g, "temperature_c"); t > 0 {
+			if lv := over(t, c.in.Limits.GPUWarning, c.in.Limits.GPUCritical); lv != "" {
+				c.add(Issue{Code: GPUTemp, Subject: name, Level: lv, Value: &t, Unit: "celsius"})
+			}
+		}
+		if e := num(g, "ecc_errors"); e > 0 {
+			c.add(Issue{Code: GPUECC, Subject: name, Level: Critical, Value: &e})
+		}
+		if w, full := num(g, "pcie_width"), num(g, "pcie_width_max"); w > 0 && full > w {
+			c.add(Issue{Code: GPULink, Subject: name, Level: Warning, Value: &w, Detail: fmt.Sprintf("x%d", int(full))})
+		}
+	}
+	// Cards on the bus that the driver does not list. Only where it lists some: none at all is a
+	// driver that is not installed, and the facts say so.
+	onBus := 0
+	for _, d := range c.rows("pci.devices") {
+		if text(d, "vendor_id") == "10de" && strings.HasPrefix(text(d, "class_id"), "03") {
+			onBus++
+		}
+	}
+	if len(state) > 0 && onBus > len(state) {
+		v := float64(onBus - len(state))
+		c.add(Issue{Code: GPULost, Level: Critical, Value: &v})
+	}
+}
+
+// ports are links that should be up.
+func (c *checker) ports() {
+	for _, p := range c.rows("net.interfaces") {
+		name := text(p, "name")
+		if strings.EqualFold(text(p, "state"), "down") && slices.Contains(c.in.Wired, name) {
+			c.add(Issue{Code: Link, Subject: name, Level: Warning})
+		}
+	}
+	for _, p := range c.rows("ib.ports") {
+		// The cable is live and the port is not: no subnet manager answers on that fabric.
+		if text(p, "physical_state") == "LinkUp" && text(p, "state") != "Active" && text(p, "link_layer") != "Ethernet" {
+			c.add(Issue{Code: IBPort, Subject: text(p, "port"), Level: Warning, Detail: text(p, "state")})
+		}
+	}
+}
+
+// system is the operating system's own troubles.
+func (c *checker) system() {
+	for _, s := range c.rows("services.failed") {
+		c.add(Issue{Code: Service, Subject: text(s, "name"), Level: Warning, Detail: text(s, "description")})
+	}
+	var off float64
+	if c.read("time.offset_seconds", &off) && (off >= 1 || off <= -1) {
+		c.add(Issue{Code: Clock, Level: Warning, Value: &off, Unit: "seconds"})
+		return
+	}
+	var synced bool
+	if c.read("time.synchronized", &synced) && !synced {
+		c.add(Issue{Code: Clock, Level: Warning})
+	}
+}
+
+// Worst is the state of a device in one word from its faults: critical, warning, or ok when there
+// are none and something is known of it. A device nothing is known of is unknown, not ok.
+func Worst(levels []string, known bool) string {
+	switch {
+	case slices.Contains(levels, Critical):
+		return Critical
+	case slices.Contains(levels, Warning):
+		return Warning
+	case known:
+		return "ok"
+	}
+	return "unknown"
+}

@@ -1,0 +1,110 @@
+package health
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+)
+
+// in is a device in use that is collected, with facts given as JSON.
+func in(facts ...string) Input {
+	i := Input{Status: "active", Collected: true, SSH: &Run{Outcome: "ok"}, BMC: &Run{Outcome: "ok"}, Facts: map[string]json.RawMessage{}, Limits: DefaultLimits}
+	for k := 0; k+1 < len(facts); k += 2 {
+		i.Facts[facts[k]] = json.RawMessage(facts[k+1])
+	}
+	return i
+}
+
+// say is the faults in a line each, to compare.
+func say(list []Issue) string {
+	var out []string
+	for _, i := range list {
+		s := i.Level + " " + i.Code
+		if i.Subject != "" {
+			s += " " + i.Subject
+		}
+		if i.Value != nil {
+			s += fmt.Sprintf(" %.0f", *i.Value)
+		}
+		if i.Detail != "" {
+			s += " (" + i.Detail + ")"
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, "; ")
+}
+
+func TestCheck(t *testing.T) {
+	with := func(i Input, f func(*Input)) Input { f(&i); return i }
+	for _, c := range []struct {
+		name string
+		in   Input
+		want string
+	}{
+		{"nothing wrong", in("bmc.health", `"ok"`, "bmc.power_state", `"on"`, "services.failed", `[]`, "time.synchronized", `true`), ""},
+		{"no answer once", with(in(), func(i *Input) { i.SSH = &Run{"failed", "unreachable"} }), "warning ssh (unreachable)"},
+		{"no answer twice", with(in(), func(i *Input) {
+			i.SSH = &Run{"failed", "unreachable"}
+			i.Open = map[string]bool{Issue{Code: NoSSH}.Key(): true}
+		}), "critical ssh (unreachable)"},
+		{"refused twice is a machine that is up", with(in(), func(i *Input) {
+			i.SSH = &Run{"failed", "auth"}
+			i.Open = map[string]bool{Issue{Code: NoSSH}.Key(): true}
+		}), "warning ssh (auth)"},
+		{"waiting for an admin", with(in(), func(i *Input) { i.SSH = &Run{"failed", "reach_unconfirmed"} }), ""},
+		{"planned devices do not answer yet", with(in(), func(i *Input) { i.Status = "planned"; i.SSH = &Run{"failed", "unreachable"} }), ""},
+		{"not collected any more", with(in(), func(i *Input) { i.Collected = false; i.BMC = &Run{"failed", "timeout"} }), ""},
+		{"off and in use", in("bmc.power_state", `"off"`), "critical power_off"},
+		{"off and recorded as offline", with(in("bmc.power_state", `"off"`), func(i *Input) { i.Status = "offline" }), ""},
+		{"a part says it", in("bmc.health", `"critical"`, "bmc.psus", `[{"name":"PSU 2","state":"critical"},{"name":"PSU 1","state":"ok"}]`), "critical psu PSU 2"},
+		{"only the BMC says it", in("bmc.health", `"warning"`), "warning bmc_health"},
+		{"a sensor", in("bmc.sensors", `[{"name":"Fan 3","status":"critical","value":0,"unit":"rpm"},{"name":"Fan 4","status":"ok","value":5000}]`), "critical sensor Fan 3 0"},
+		{"disks", in("storage.smart", `[{"name":"sda","health":"critical"},{"name":"sdb","health":"ok","pending":8},{"name":"nvme0n1","health":"ok","wear_percent":95},{"name":"sdc","health":"ok"}]`),
+			"critical drive sda (smart); warning drive nvme0n1 95 (wear); warning drive sdb 8 (pending)"},
+		{"arrays", in("storage.arrays", `[{"name":"md0","state":"degraded"},{"name":"md1","state":"rebuilding","rebuild_percent":40},{"name":"md2","state":"ok"}]`),
+			"critical array md0 (degraded); warning array md1 40 (rebuilding)"},
+		// 91 of 100 that users can have, though df's own size holds 5 more for root.
+		{"filling disks", in("storage.filesystems", `[{"mount":"/","fstype":"ext4","used_bytes":91,"available_bytes":9,"size_bytes":105},{"mount":"/data","fstype":"xfs","used_bytes":99,"available_bytes":1},{"mount":"/snap/core/1","fstype":"squashfs","used_bytes":1,"available_bytes":0},{"mount":"/var","fstype":"ext4","used_bytes":50,"available_bytes":50}]`),
+			"critical filesystem /data 99; warning filesystem / 91"},
+		{"memory", in("memory.used_bytes", `97`, "memory.total_bytes", `100`), "warning memory 97"},
+		{"hot air", in("bmc.inlet_temp_c", `41`), "critical inlet 41"},
+		{"a GPU gone from the driver", in("gpu.state", `[{"index":0,"temperature_c":50,"pcie_width":16,"pcie_width_max":16}]`,
+			"pci.devices", `[{"vendor_id":"10de","class_id":"0302"},{"vendor_id":"10de","class_id":"0302"},{"vendor_id":"10de","class_id":"0680"},{"vendor_id":"1a03","class_id":"0300"}]`), "critical gpu_lost 1"},
+		{"no driver at all", in("gpu.state", `[]`, "pci.devices", `[{"vendor_id":"10de","class_id":"0302"}]`), ""},
+		{"GPU troubles", in("gpu.state", `[{"index":2,"temperature_c":93,"ecc_errors":4,"pcie_width":8,"pcie_width_max":16}]`),
+			"critical gpu_ecc GPU 2 4; critical gpu_temp GPU 2 93; warning gpu_link GPU 2 8 (x16)"},
+		{"a cabled port that is down", with(in("net.interfaces", `[{"name":"eno1","state":"UP"},{"name":"eno2","state":"DOWN"},{"name":"eno3","state":"DOWN"}]`), func(i *Input) { i.Wired = []string{"eno2"} }), "warning link eno2"},
+		{"InfiniBand with no subnet manager", in("ib.ports", `[{"port":"mlx5_0/1","state":"Initialize","physical_state":"LinkUp","link_layer":"InfiniBand"},{"port":"mlx5_1/1","state":"Down","physical_state":"Polling","link_layer":"InfiniBand"}]`), "warning ib_port mlx5_0/1 (Initialize)"},
+		{"services", in("services.failed", `[{"name":"nfs-server.service","description":"NFS server"}]`), "warning service nfs-server.service (NFS server)"},
+		{"a clock far off", in("time.offset_seconds", `-3.5`, "time.synchronized", `false`), "warning clock -4"},
+	} {
+		if got := say(Check(c.in)); got != c.want {
+			t.Errorf("%s: %s\n  want %s", c.name, got, c.want)
+		}
+	}
+}
+
+// A machine with a hundred failed services has one problem: the list stays readable.
+func TestManyOfOneKind(t *testing.T) {
+	var s []string
+	for i := range 100 {
+		s = append(s, fmt.Sprintf(`{"name":"unit-%d.service"}`, i))
+	}
+	if n := len(Check(in("services.failed", "["+strings.Join(s, ",")+"]"))); n != maxOfKind {
+		t.Fatalf("%d faults", n)
+	}
+}
+
+// A device with no fault is well only when something was read of it.
+func TestWorst(t *testing.T) {
+	for _, c := range []struct {
+		levels []string
+		known  bool
+		want   string
+	}{{nil, true, "ok"}, {nil, false, "unknown"}, {[]string{Warning}, false, "warning"}, {[]string{Warning, Critical}, true, "critical"}} {
+		if got := Worst(c.levels, c.known); got != c.want {
+			t.Errorf("%v %v: %s", c.levels, c.known, got)
+		}
+	}
+}
