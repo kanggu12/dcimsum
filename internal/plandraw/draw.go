@@ -80,6 +80,10 @@ type page struct {
 	w         words
 	// racks is where the racks stand, for what is written over them to keep off their names.
 	racks []box
+	// trays is where the cable trays hang, whose rungs a rack's name keeps clear of; floor is the
+	// room.
+	trays []box
+	floor box
 }
 
 // f writes a piece of it.
@@ -162,6 +166,7 @@ func Draw(in Plan) []byte {
 		name  func()
 	}
 	var things []thing
+	p.floor = box{p.x0, p.y0, floorW, floorD}
 	for i := range in.Objects {
 		o := &in.Objects[i]
 		if hidden(layerOf(o.Kind)) {
@@ -175,6 +180,10 @@ func Draw(in Plan) []byte {
 			level = 1
 		case "tray", "sensor":
 			level = 4
+		}
+		if o.Kind == "tray" {
+			b := foot(o.XMM, o.YMM, o.WMM, o.DMM, o.Rotation)
+			p.trays = append(p.trays, box{p.x(b.x), p.y(b.y), b.w * s, b.d * s})
 		}
 		things = append(things, thing{level, func() { p.object(o) }, func() { p.objectName(o) }})
 	}
@@ -371,6 +380,15 @@ func (p *page) rackName(r *model.Rack, l look) {
 	if withNote {
 		cy -= size * 0.6
 	}
+	here := box{p.x(b.x), p.y(b.y), w, d}
+	if slices.ContainsFunc(p.trays, here.over) {
+		// Under a tray the name lies on a plate of graphite: its rails and rungs ran through it.
+		long, high := math.Min(width(r.Name, size*1.04)+6, w-5), size*1.3
+		if withNote {
+			high = size * 2.6
+		}
+		p.f(`<rect x="%s" y="%s" width="%s" height="%s" fill="%s"/>`, n(cx-long/2), n(cy-size*0.65), n(long), n(high), cabinet)
+	}
 	p.text(cx, cy+size*0.35, size, onDark, "middle", font+` font-weight="500"`+halo(cabinet), r.Name)
 	if withNote {
 		colour := onDark2
@@ -530,7 +548,10 @@ func (p *page) objectName(o *model.RoomObject) {
 		}
 		size := math.Min(11.5, math.Min(11*(along-6)/math.Max(1, width(s, 11)), across*0.8))
 		if o.Kind == "tray" {
-			off := clearAlong(b, width(s, size), size, p.racks)
+			off, ok := clearAlong(b, width(s, size), size, p.racks, p.floor)
+			if !ok {
+				return
+			}
 			if b.w >= b.d {
 				cx += off
 			} else {
@@ -542,7 +563,7 @@ func (p *page) objectName(o *model.RoomObject) {
 		}
 		if size >= 1 {
 			switch o.Kind {
-			case "cooling", "tray", "panel", "ramp", "tile":
+			case "cooling", "tray", "ramp", "tile":
 				// Over louvres, rungs or holes the name lies on a plate of the thing's own ground: an
 				// edge round the letters left the lines in sight between them.
 				long := math.Min(width(s, size)+8, math.Max(b.w, b.d)-2)
@@ -554,25 +575,33 @@ func (p *page) objectName(o *model.RoomObject) {
 }
 
 // clearAlong is how far from the middle of a run the words on it go, long and high as they are: in
-// the middle, or else at the end of it that is clear of the racks, as on the page.
-func clearAlong(run box, long, high float64, racks []box) float64 {
+// the middle, or else at the end of it that is clear of the racks, or just past an end, still on
+// the floor, as on the page. Where there is no such place it is false: the racks' names count for
+// more.
+func clearAlong(run box, long, high float64, racks []box, floor box) (float64, bool) {
 	across := run.w >= run.d
-	end := math.Max(run.w, run.d)/2 - long/2 - 8
-	if end <= 0 {
-		return 0
+	half := math.Max(run.w, run.d) / 2
+	end, past := half-long/2-8, half+long/2+8
+	places := []float64{0, past, -past}
+	if end > 0 {
+		places = []float64{0, end, -end, past, -past}
 	}
-	for _, off := range []float64{0, end, -end} {
+	for _, off := range places {
 		at := box{run.x + run.w/2 - high/2, run.y + run.d/2 + off - long/2, high, long}
 		if across {
 			at = box{run.x + run.w/2 + off - long/2, run.y + run.d/2 - high/2, long, high}
 		}
-		if !slices.ContainsFunc(racks, func(r box) bool {
-			return at.x < r.x+r.w && r.x < at.x+at.w && at.y < r.y+r.d && r.y < at.y+at.d
-		}) {
-			return off
+		inside := at.x >= floor.x && at.y >= floor.y && at.x+at.w <= floor.x+floor.w && at.y+at.d <= floor.y+floor.d
+		if inside && !slices.ContainsFunc(racks, at.over) {
+			return off, true
 		}
 	}
-	return 0
+	return 0, false
+}
+
+// over tells whether two boxes cover any of the same ground.
+func (b box) over(r box) bool {
+	return b.x < r.x+r.w && r.x < b.x+b.w && b.y < r.y+r.d && r.y < b.y+b.d
 }
 
 // legend writes what the racks are painted by and how many there are of each, in lines as wide as

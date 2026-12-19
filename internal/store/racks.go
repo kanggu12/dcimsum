@@ -153,8 +153,10 @@ func (s *Store) RackStatsOf(ctx context.Context, q querier, only int64) (map[int
 		add func(*model.RackStats, int64)
 		sql string
 	}{
-		{func(st *model.RackStats, n int64) { st.Critical = n }, "d.id IN (" + unwell("critical") + ")"},
-		{func(st *model.RackStats, n int64) { st.Warning = n }, "d.id IN (" + unwell("warning") + ") AND d.id NOT IN (" + unwell("critical") + ")"},
+		// A device recorded as failed is critical whether or not anything is read of it, as on the
+		// rack's own page and on the plan.
+		{func(st *model.RackStats, n int64) { st.Critical = n }, "(d.status = 'failed' OR d.id IN (" + unwell("critical") + "))"},
+		{func(st *model.RackStats, n int64) { st.Warning = n }, "d.status <> 'failed' AND d.id IN (" + unwell("warning") + ") AND d.id NOT IN (" + unwell("critical") + ")"},
 		{func(st *model.RackStats, n int64) { st.Drift = n }, "EXISTS (SELECT 1 FROM drift_items x WHERE x.device_id = d.id)"},
 		// The same failures the device list filters by, so that a count leads to a list of as many.
 		{func(st *model.RackStats, n int64) { st.Failing = n }, "d.id IN (" + failing + ")"},

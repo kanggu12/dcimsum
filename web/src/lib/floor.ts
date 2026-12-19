@@ -225,16 +225,19 @@ export function tileName(i: number): string {
 }
 
 // clearAlong is how far from the middle of a run the words on it go, long and high as they are: in
-// the middle, or else at the end of it that is clear of the racks. A cable tray hangs over a row,
-// and its name in the middle lay on the names of the racks under it.
-export function clearAlong(run: Box, long: number, high: number, racks: Box[]): number {
+// the middle, or else at the end of it that is clear of the racks, or just past an end, still on
+// the floor. A cable tray hangs over a row, and its name in the middle lay on the names of the
+// racks under it. Null where there is no such place: the racks' names count for more.
+export function clearAlong(run: Box, long: number, high: number, racks: Box[], floor: Box): number | null {
   const across = run.w >= run.d;
-  const end = (across ? run.w : run.d) / 2 - long / 2 - 8;
-  if (end <= 0) return 0;
+  const half = (across ? run.w : run.d) / 2;
+  const end = half - long / 2 - 8;
+  const past = half + long / 2 + 8;
   const clear = (off: number) => {
     const [w, d] = across ? [long, high] : [high, long];
     const words = { x: run.x + run.w / 2 + (across ? off : 0) - w / 2, y: run.y + run.d / 2 + (across ? 0 : off) - d / 2, w, d };
-    return !racks.some((r) => overlaps(words, r));
+    const inside = words.x >= floor.x && words.y >= floor.y && words.x + w <= floor.x + floor.w && words.y + d <= floor.y + floor.d;
+    return inside && !racks.some((r) => overlaps(words, r));
   };
-  return [0, end, -end].find(clear) ?? 0;
+  return [0, ...(end > 0 ? [end, -end] : []), past, -past].find(clear) ?? null;
 }

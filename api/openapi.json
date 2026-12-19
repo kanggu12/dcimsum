@@ -5898,7 +5898,7 @@
         "additionalProperties": false,
         "properties": {
           "critical": {
-            "description": "Devices with a critical issue open.",
+            "description": "Devices with a critical issue open, or recorded as failed.",
             "format": "int64",
             "type": "integer"
           },

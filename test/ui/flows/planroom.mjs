@@ -92,7 +92,7 @@ export default async function (t) {
     const { room_id, name, x_mm, y_mm, width_mm, depth_mm, height_u, version } = await api.get(`/racks/${rack.id}`);
     await api.put(`/racks/${rack.id}`, { room_id, name, x_mm, y_mm, width_mm, depth_mm, height_u, status: "failed" }, version);
     // The page fetches again at a pace set by what a fetch costs, so a busy machine takes longer.
-    const counted = await waitFor(() => page.getByText("Failed", { exact: true }).count(), 15000);
+    const counted = await waitFor(() => page.getByText("Critical", { exact: true }).count(), 15000);
     await t.check("room: a rack given up as failed is painted so whatever is in it", counted > 0);
   });
 
