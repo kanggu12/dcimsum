@@ -53,6 +53,7 @@ func (s *Server) registerRacks(api huma.API) {
 		ID   int64  `path:"id" minimum:"1"`
 		Face string `query:"face" enum:"both,front,rear" default:"both"`
 		Lang string `query:"lang" enum:"en,ko" default:"en" doc:"The language of the drawing's own words."`
+		Name bool   `query:"name" default:"true" doc:"Whether the rack's name and room stand over the drawing."`
 	}
 	type ImageOutput struct {
 		ContentType string `header:"Content-Type"`
@@ -78,7 +79,7 @@ func (s *Server) registerRacks(api huma.API) {
 				colours[v.ID] = v.Color
 			}
 			return &ImageOutput{ContentType: "image/svg+xml; charset=utf-8",
-				Body: elevation.SVG(r, devices, elevation.Options{Face: in.Face, Lang: in.Lang, Colours: colours})}, nil
+				Body: elevation.SVG(r, devices, elevation.Options{Face: in.Face, Lang: in.Lang, NoName: !in.Name, Colours: colours})}, nil
 		})
 
 	huma.Register(api, op("listDeviceModels", http.MethodGet, "/device-models", viewer,

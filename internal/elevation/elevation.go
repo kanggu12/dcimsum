@@ -20,6 +20,8 @@ type Options struct {
 	Face string
 	// Lang is the language of the words of the drawing itself: en or ko.
 	Lang string
+	// NoName leaves out the rack's name and room, for a page that has them over the drawing.
+	NoName bool
 	// Colours are the roles' colours by their ids, for the strip on a device's edge.
 	Colours map[int64]string
 }
@@ -197,7 +199,11 @@ func SVG(r *model.Rack, devices []model.Device, o Options) []byte {
 			list = append(list, n)
 		}
 	}
-	height := margin*2 + headH + titleH + rackH
+	head := headH
+	if o.NoName {
+		head = 0
+	}
+	height := margin*2 + head + titleH + rackH
 	if len(list) > 0 {
 		height += lineH * float64(len(list)+2)
 	}
@@ -206,14 +212,16 @@ func SVG(r *model.Rack, devices []model.Device, o Options) []byte {
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="0 0 %s %s" font-family="Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', 'Segoe UI', Roboto, sans-serif">`,
 		n(width), n(height), n(width), n(height))
 	b.WriteString(`<rect width="100%" height="100%" fill="#ffffff"/>`)
-	text(&b, margin, margin+20, 20, "#16181b", "600", "", r.Name)
-	text(&b, margin, margin+40, 12, "#5b6068", "400", "", strings.Join([]string{r.RoomName, fmt.Sprintf(tr["used"], r.UsedU, r.HeightU)}, "   "))
+	if !o.NoName {
+		text(&b, margin, margin+20, 20, "#16181b", "600", "", r.Name)
+		text(&b, margin, margin+40, 12, "#5b6068", "400", "", strings.Join([]string{r.RoomName, fmt.Sprintf(tr["used"], r.UsedU, r.HeightU)}, "   "))
+	}
 	for i, face := range faces {
 		x := margin + float64(i)*(scaleW+faceW+between)
-		drawFace(&b, r, devices, face, tr[face], x, margin+headH, o)
+		drawFace(&b, r, devices, face, tr[face], x, margin+head, o)
 	}
 	if len(list) > 0 {
-		y := margin + headH + titleH + rackH + lineH*1.5
+		y := margin + head + titleH + rackH + lineH*1.5
 		text(&b, margin, y, 12, "#5b6068", "400", "", tr["unitless"])
 		for i, l := range list {
 			text(&b, margin, y+lineH*float64(i+1), 12, "#16181b", "500", "", l)

@@ -10961,6 +10961,17 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "description": "Whether the rack's name and room stand over the drawing.",
+            "explode": false,
+            "in": "query",
+            "name": "name",
+            "schema": {
+              "default": true,
+              "description": "Whether the rack's name and room stand over the drawing.",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

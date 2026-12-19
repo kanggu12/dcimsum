@@ -87,6 +87,9 @@ func TestSVGIsWellFormed(t *testing.T) {
 			t.Errorf("%s", b)
 		}
 	}
+	if s := string(SVG(r, devices, Options{NoName: true})); strings.Contains(s, "A&lt;01&gt;") || !strings.Contains(s, "Front") {
+		t.Errorf("without its name: %s", s)
+	}
 	if s := string(SVG(r, devices, Options{Lang: "ko"})); !strings.Contains(s, "42U 중 4U 사용") || !strings.Contains(s, "뒷면") {
 		t.Errorf("%s", s)
 	}
