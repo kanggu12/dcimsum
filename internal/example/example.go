@@ -177,6 +177,7 @@ const (
 	otherName   = "gpu06"
 	narrowGPU   = "gpu07"
 	rebuilding  = "st03"
+	oldCert     = "st02"
 )
 
 // off tells whether the machine has no power.

@@ -19,14 +19,14 @@ var faultNames = map[string]map[string]string{
 		"array": "RAID not whole", "psu": "Power supply fault", "gpu_lost": "GPU missing", "gpu_ecc": "GPU memory errors",
 		"gpu_link": "GPU on fewer lanes", "sensor": "Sensor past its limit", "bmc_health": "BMC reports a fault",
 		"inlet": "Warm inlet air", "gpu_temp": "Hot GPU", "filesystem": "Filesystem nearly full", "memory": "Memory nearly full",
-		"link": "Link down", "ib_port": "InfiniBand port not active", "service": "Failed service", "clock": "Clock off",
+		"link": "Link down", "ib_port": "InfiniBand port not active", "service": "Failed service", "certificate": "Certificate running out", "clock": "Clock off",
 	},
 	"ko": {
 		"ssh": "SSH 응답 없음", "bmc": "BMC 읽기 실패", "power_off": "전원 꺼짐", "drive": "디스크 이상",
 		"array": "RAID 이상", "psu": "전원 장치 이상", "gpu_lost": "GPU 사라짐", "gpu_ecc": "GPU 메모리 오류",
 		"gpu_link": "GPU 레인 부족", "sensor": "센서 한계 초과", "bmc_health": "BMC가 이상 보고",
 		"inlet": "흡기 온도 높음", "gpu_temp": "GPU 온도 높음", "filesystem": "디스크 공간 부족", "memory": "메모리 부족",
-		"link": "포트 끊김", "ib_port": "InfiniBand 포트 비활성", "service": "서비스 실패", "clock": "시계 어긋남",
+		"link": "포트 끊김", "ib_port": "InfiniBand 포트 비활성", "service": "서비스 실패", "certificate": "인증서 만료", "clock": "시계 어긋남",
 	},
 }
 
@@ -39,12 +39,13 @@ var detailWords = map[string]map[string]string{
 		"array.rebuilding": "rebuilding, {value}", "gpu_lost.n": "{n} on the bus and not in the driver",
 		"gpu_lost.n_one": "1 on the bus and not in the driver", "gpu_ecc.n": "{n} errors", "gpu_ecc.n_one": "1 error",
 		"gpu_link.width": "{now} of {full}", "clock.off": "{value} away", "clock.unsynced": "not synchronized",
+		"certificate.expired": "has run out", "certificate.soon": "{n} days left", "certificate.soon_one": "1 day left",
 	},
 	"ko": {
 		"drive.smart": "자체 검사 실패", "drive.pending": "읽지 못한 섹터 {n}개", "drive.wear": "수명 {value} 사용",
 		"array.degraded": "디스크 빠짐", "array.inactive": "멈춤", "array.rebuilding": "재구성 {value}",
 		"gpu_lost.n": "꽂혀 있으나 드라이버에 없는 GPU {n}개", "gpu_ecc.n": "오류 {n}건", "gpu_link.width": "{full} 중 {now}",
-		"clock.off": "{value} 차이", "clock.unsynced": "동기화 안 됨",
+		"clock.off": "{value} 차이", "clock.unsynced": "동기화 안 됨", "certificate.expired": "만료됨", "certificate.soon": "{n}일 남음",
 	},
 }
 
@@ -146,7 +147,7 @@ func faultDetail(lang string, i *model.Issue) string {
 			return v
 		}
 		return i.Detail
-	case "drive", "array":
+	case "drive", "array", "certificate":
 		return known(i.Code + "." + i.Detail)
 	case "gpu_lost", "gpu_ecc":
 		return of(i.Code + ".n")

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/facts"
 	"github.com/kanggu12/dcimsum/internal/health"
@@ -27,6 +28,7 @@ func limits(ctx context.Context, q querier) (health.Limits, error) {
 		"health.disk_warning_percent": &l.DiskWarning, "health.disk_critical_percent": &l.DiskCritical,
 		"health.memory_warning_percent": &l.MemoryWarning, "health.inlet_warning_c": &l.InletWarning, "health.inlet_critical_c": &l.InletCritical,
 		"health.gpu_warning_c": &l.GPUWarning, "health.gpu_critical_c": &l.GPUCritical,
+		"health.certificate_days": &l.CertificateDays,
 	}
 	for rows.Next() {
 		var k, v string
@@ -62,7 +64,7 @@ type openIssue struct {
 // recomputeIssues finds a device's faults again, opens the new ones and closes those that are
 // gone.
 func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
-	in := health.Input{Facts: map[string]json.RawMessage{}, Open: map[string]bool{}}
+	in := health.Input{Facts: map[string]json.RawMessage{}, Open: map[string]bool{}, Now: time.Now()}
 	var host, bmcAddr sql.NullString
 	var bmcProto string
 	err := tx.QueryRowContext(ctx, "SELECT status, collect_enabled, host_ip, bmc_address, bmc_protocol FROM devices WHERE id = ?", deviceID).

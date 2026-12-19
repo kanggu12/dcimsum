@@ -53,6 +53,7 @@ var Catalog = []Setting{
 	{Key: "health.inlet_critical_c", Type: "integer", Default: int64(40), Min: 10, Max: 80, Doc: "The inlet temperature, in degrees Celsius, from which it is critical."},
 	{Key: "health.gpu_warning_c", Type: "integer", Default: int64(85), Min: 30, Max: 120, Doc: "The temperature of a GPU, in degrees Celsius, from which it is a warning."},
 	{Key: "health.gpu_critical_c", Type: "integer", Default: int64(92), Min: 30, Max: 120, Doc: "The temperature of a GPU, in degrees Celsius, from which it is critical."},
+	{Key: "health.certificate_days", Type: "integer", Default: int64(14), Min: 1, Max: 365, Doc: "Days before a certificate of a service runs out from which it is a warning."},
 	{Key: "retention.fact_changes_days", Type: "integer", Default: int64(365), Min: 7, Max: 3650, Doc: "Days the history of changed facts is kept."},
 	{Key: "retention.samples_days", Type: "integer", Default: int64(7), Min: 1, Max: 90, Doc: "Days every reading of the graphs is kept."},
 	{Key: "retention.sample_hours_days", Type: "integer", Default: int64(180), Min: 7, Max: 3650, Doc: "Days the lowest, average and highest of each hour are kept for the graphs."},

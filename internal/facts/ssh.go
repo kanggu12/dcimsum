@@ -112,6 +112,11 @@ func init() {
 			// A restarted service has a new pid; that alone is not a change worth a history entry.
 			str("endpoint"), str("protocol"), str("address"), num("port"), str("process"), {Key: "pid", Type: Integer, Volatile: true},
 		}},
+		// Certificates of the services that answer over TLS here. endpoint is the address and the
+		// port, "*:443" where it answers on every address.
+		Fact{Key: "tls.certificates", Type: Table, Source: "ssh", Group: "software", Identity: "endpoint", Columns: []Column{
+			str("endpoint"), str("subject"), str("issuer"), str("issued"), str("expires"), str("names"),
+		}},
 		// entry is the file and the line as written: nothing shorter tells two entries apart.
 		// The line and its command can carry a password; where, whose and when do not.
 		Fact{Key: "cron.entries", Type: Table, Source: "ssh", Group: "software", Root: true, Identity: "entry", Columns: []Column{

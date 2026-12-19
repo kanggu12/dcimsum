@@ -62,6 +62,7 @@ var parsers = []func(*run){
 	parseDMI,
 	parseLLDP,
 	parsePorts,
+	parseCertificates,
 	parseCron,
 	parseDisks,
 	parseFilesystems,
