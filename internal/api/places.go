@@ -56,10 +56,25 @@ func (s *Server) registerPlaces(api huma.API) {
 
 	type RacksInput struct {
 		RoomID int64 `query:"room_id" minimum:"0" doc:"Only the racks of this room."`
+		Stats  bool  `query:"stats" doc:"With each rack what its devices say together: their power, the warmest air they take in, and how many disagree with their record or could not be collected."`
 	}
 	huma.Register(api, op("listRacks", http.MethodGet, "/racks", viewer, "List racks", "Places"),
 		func(ctx context.Context, in *RacksInput) (*List[model.Rack], error) {
-			v, err := s.store.ListRacks(ctx, s.store.Read(), in.RoomID)
+			q := s.store.Read()
+			v, err := s.store.ListRacks(ctx, q, in.RoomID)
+			if err == nil && in.Stats {
+				stats, failed := s.store.RackStatsOf(ctx, q, 0)
+				if failed != nil {
+					return nil, s.fail(ctx, failed)
+				}
+				for i := range v {
+					// A rack with nothing to say has zeros, so that a reader need not tell it from
+					// a list asked for without stats.
+					if v[i].Stats = stats[v[i].ID]; v[i].Stats == nil {
+						v[i].Stats = &model.RackStats{}
+					}
+				}
+			}
 			return listOf(s, ctx, v, err)
 		})
 	(&resource[model.RackInput, model.Rack]{

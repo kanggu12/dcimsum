@@ -313,6 +313,27 @@
         ],
         "type": "object"
       },
+      "BatchInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "force": {
+            "description": "Mount them even where they overlap another device, or each other.",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceInput"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "BulkInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -766,6 +787,72 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "CopyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "description": "The devices to copy with it, into the same units. A copy is planned and has no address, serial, asset tag or hostname.",
+            "items": {
+              "$ref": "#/components/schemas/CopyItem"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "name": {
+            "description": "The new rack's name.",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "CopyItem": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "A device in the rack.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "name": {
+            "description": "The name of its copy.",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "CopyOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "description": "The ids of the copies, in the order they were named.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "rack": {
+            "$ref": "#/components/schemas/Rack"
+          }
+        },
+        "required": [
+          "rack",
+          "devices"
         ],
         "type": "object"
       },
@@ -1583,6 +1670,68 @@
         "required": [
           "name",
           "kind"
+        ],
+        "type": "object"
+      },
+      "DeviceMove": {
+        "additionalProperties": false,
+        "properties": {
+          "bay": {
+            "description": "Left out, it stays.",
+            "format": "int64",
+            "maximum": 24,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "bays": {
+            "description": "Left out, it stays.",
+            "format": "int64",
+            "maximum": 24,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "face": {
+            "description": "Left out, it stays.",
+            "enum": [
+              "front",
+              "rear"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "position_u": {
+            "description": "The lowest unit it takes there; null or left out for in the rack without a unit.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rack_id": {
+            "description": "The rack it goes to; null or left out takes it out of its rack.",
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "The version the move is made from.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version"
         ],
         "type": "object"
       },
@@ -3431,6 +3580,27 @@
         ],
         "type": "object"
       },
+      "MoveInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "force": {
+            "description": "Move them even where they overlap another device; both are kept and shown overlapping.",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceMove"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "NetBoxInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -3725,6 +3895,107 @@
           "rooms",
           "keys_changed",
           "reach_unconfirmed"
+        ],
+        "type": "object"
+      },
+      "PDULoad": {
+        "additionalProperties": false,
+        "properties": {
+          "alone_w": {
+            "description": "What this PDU would carry if it fed these devices alone, as when the PDU of their other cables fails.",
+            "format": "double",
+            "type": "number"
+          },
+          "count": {
+            "description": "How many outlets the PDU has; null when it is not recorded.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "load_w": {
+            "description": "What the devices plugged in draw from this PDU: a device's power is split evenly over its power cables.",
+            "format": "double",
+            "type": "number"
+          },
+          "outlets": {
+            "description": "The outlets with a power cable in them, in order.",
+            "items": {
+              "$ref": "#/components/schemas/PDUOutlet"
+            },
+            "type": "array"
+          },
+          "rated_w": {
+            "description": "What the PDU can give, from its rated volts, amps and phases; null when they are not recorded.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "read": {
+            "description": "How many of the outlets have a device whose BMC says what it draws.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "load_w",
+          "alone_w",
+          "read",
+          "outlets"
+        ],
+        "type": "object"
+      },
+      "PDUOutlet": {
+        "additionalProperties": false,
+        "properties": {
+          "cable_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cords": {
+            "description": "How many power cables the device has, on this PDU and others.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_kind": {
+            "type": "string"
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "device_port": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "port": {
+            "type": "string"
+          },
+          "power_w": {
+            "description": "What the whole device draws; null when its BMC does not say.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "port",
+          "cable_id",
+          "device_id",
+          "device_name",
+          "device_kind",
+          "device_port",
+          "cords"
         ],
         "type": "object"
       },
@@ -4034,6 +4305,26 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/Rack"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageRackUplink": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RackUplink"
             },
             "type": "array"
           },
@@ -4410,6 +4701,7 @@
               "overlap",
               "out_of_rack",
               "too_short",
+              "no_place",
               "last_admin",
               "self",
               "setup_done",
@@ -4744,6 +5036,83 @@
           "power_read",
           "drift",
           "failing"
+        ],
+        "type": "object"
+      },
+      "RackUplink": {
+        "additionalProperties": false,
+        "properties": {
+          "cable_id": {
+            "description": "The recorded cable; null for a link only LLDP saw.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cable_kind": {
+            "type": "string"
+          },
+          "cable_status": {
+            "type": "string"
+          },
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_kind": {
+            "type": "string"
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "peer_id": {
+            "description": "The device at the other end, when it is a recorded one.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "peer_name": {
+            "type": "string"
+          },
+          "peer_port": {
+            "type": "string"
+          },
+          "peer_rack": {
+            "type": "string"
+          },
+          "port": {
+            "type": "string"
+          },
+          "seen": {
+            "description": "Whether LLDP sees a neighbor at the port.",
+            "type": "boolean"
+          },
+          "seen_peer": {
+            "description": "The device LLDP sees there, when it is another than the cable's.",
+            "type": "string"
+          },
+          "speed_mbps": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "device_name",
+          "device_kind",
+          "port",
+          "peer_name",
+          "peer_port",
+          "seen"
         ],
         "type": "object"
       },
@@ -7812,6 +8181,56 @@
         ]
       }
     },
+    "/devices/batch": {
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "createDevices",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDevice"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Create many devices at once, all of them or none",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
     "/devices/bulk": {
       "post": {
         "description": "Needs the operator role.",
@@ -7857,6 +8276,56 @@
           }
         ],
         "summary": "Change many devices at once",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/devices/move": {
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "moveDevices",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDevice"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Move devices to other units or another rack, all of them or none",
         "tags": [
           "Devices"
         ]
@@ -8362,6 +8831,58 @@
           }
         ],
         "summary": "What collection saw on a device",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/devices/{id}/pdu": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getPDULoad",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PDULoad"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "What is plugged into a PDU's outlets, and what that draws against what the PDU can give",
         "tags": [
           "Devices"
         ]
@@ -9938,6 +10459,16 @@
               "minimum": 0,
               "type": "integer"
             }
+          },
+          {
+            "description": "With each rack what its devices say together: their power, the warmest air they take in, and how many disagree with their record or could not be collected.",
+            "explode": false,
+            "in": "query",
+            "name": "stats",
+            "schema": {
+              "description": "With each rack what its devices say together: their power, the warmest air they take in, and how many disagree with their record or could not be collected.",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -10213,6 +10744,216 @@
           }
         ],
         "summary": "Replace a rack",
+        "tags": [
+          "Places"
+        ]
+      }
+    },
+    "/racks/{id}/copy": {
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "copyRack",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyOutputBody"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Copy a rack, with the devices named, to the nearest free place in its room",
+        "tags": [
+          "Places"
+        ]
+      }
+    },
+    "/racks/{id}/image": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getRackImage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "face",
+            "schema": {
+              "default": "both",
+              "enum": [
+                "both",
+                "front",
+                "rear"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The language of the drawing's own words.",
+            "explode": false,
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "default": "en",
+              "description": "The language of the drawing's own words.",
+              "enum": [
+                "en",
+                "ko"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "contentEncoding": "base64",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "A drawing of a rack and its devices, as SVG",
+        "tags": [
+          "Places"
+        ]
+      }
+    },
+    "/racks/{id}/uplinks": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listRackUplinks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageRackUplink"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the ports in a rack that are joined to something outside it, by a recorded cable or by what LLDP saw",
         "tags": [
           "Places"
         ]

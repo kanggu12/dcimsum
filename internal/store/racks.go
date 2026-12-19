@@ -1,0 +1,551 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/drift"
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// What is done with the devices of a rack together: moving many at once, adding many at once,
+// copying a rack, and what a rack as a whole draws, how warm it is and where its cables go.
+
+// Move is a new place for a device.
+type Move struct {
+	ID        int64
+	Version   int64
+	RackID    *int64
+	PositionU *int64
+	Face      string
+	Bays      int64
+	Bay       int64
+}
+
+// inItem is err with its field named as that of the i-th thing of a list, so that a form of many
+// shows the error at the one it is about.
+func inItem(i int, err error) error {
+	var fe *FieldError
+	if !errors.As(err, &fe) {
+		return err
+	}
+	c := *fe
+	c.Field = "items[" + itoa(i) + "]." + fe.Field
+	return &c
+}
+
+// MoveDevices gives each device its new place. The places are judged once all of them are
+// written: two devices that trade places would each be in the other's way in either order. A
+// device that overlaps where it ends up is refused unless force is set, and with it all of them.
+func (s *Store) MoveDevices(ctx context.Context, tx *sql.Tx, moves []Move, force bool) error {
+	placed := make([]*model.DeviceInput, len(moves))
+	for i, m := range moves {
+		d, err := s.GetStoredDevice(ctx, tx, m.ID)
+		if err != nil {
+			return err
+		}
+		in := d.DeviceInput
+		in.RackID, in.PositionU, in.Face, in.Bays, in.Bay = m.RackID, m.PositionU, m.Face, m.Bays, m.Bay
+		// One that stays where it is keeps an overlap it was given on purpose.
+		stays, err := staysPut(ctx, tx, m.ID, &in)
+		if err != nil {
+			return err
+		}
+		if !stays {
+			placed[i] = &in
+		}
+		if err := s.UpdateDevice(ctx, tx, m.ID, m.Version, &in, true); err != nil {
+			return inItem(i, err)
+		}
+	}
+	if force {
+		return nil
+	}
+	for i, in := range placed {
+		if in == nil {
+			continue
+		}
+		if err := checkPlacement(ctx, tx, moves[i].ID, in, false); err != nil {
+			return inItem(i, err)
+		}
+	}
+	return nil
+}
+
+// CreateDevices adds devices in their order, all of them or none, and returns their ids. One
+// that takes the space of another of the list is refused like one over a device that is there.
+func (s *Store) CreateDevices(ctx context.Context, tx *sql.Tx, in []model.DeviceInput, force bool) ([]int64, error) {
+	ids := make([]int64, len(in))
+	made := map[int64]bool{}
+	for i := range in {
+		id, err := s.CreateDevice(ctx, tx, &in[i], force)
+		if err != nil {
+			var fe *FieldError
+			if errors.As(err, &fe) {
+				// The ones added before it are gone with the write, so they are named without an
+				// id: a link to one would lead nowhere.
+				for j, b := range fe.Blockers {
+					if b.Entity == "device" && made[b.ID] {
+						fe.Blockers[j].ID = 0
+					}
+				}
+			}
+			return nil, inItem(i, err)
+		}
+		ids[i], made[id] = id, true
+	}
+	return ids, nil
+}
+
+// RackStatsOf works out what the devices of racks say together, of one rack when only is not 0:
+// the power they draw, the warmest air they take in, and how many of them disagree with their
+// record or could not be collected.
+func (s *Store) RackStatsOf(ctx context.Context, q querier, only int64) (map[int64]*model.RackStats, error) {
+	out := map[int64]*model.RackStats{}
+	at := func(rack int64) *model.RackStats {
+		if out[rack] == nil {
+			out[rack] = &model.RackStats{}
+		}
+		return out[rack]
+	}
+	where, args := "", []any{}
+	if only != 0 {
+		where, args = " AND d.rack_id = ?", []any{only}
+	}
+	rows, err := q.QueryContext(ctx, `SELECT d.rack_id, f.key, f.value FROM devices d JOIN facts f ON f.device_id = d.id
+		WHERE d.rack_id IS NOT NULL AND f.key IN ('bmc.power_watts', 'bmc.inlet_temp_c')`+where, args...)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var rack int64
+		var key, value string
+		if err := rows.Scan(&rack, &key, &value); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		var n *float64
+		if json.Unmarshal([]byte(value), &n) != nil || n == nil {
+			continue
+		}
+		st := at(rack)
+		if key == "bmc.power_watts" {
+			if st.PowerW == nil {
+				st.PowerW = new(float64)
+			}
+			*st.PowerW += *n
+			st.PowerRead++
+		} else if st.InletMaxC == nil || *n > *st.InletMaxC {
+			st.InletMaxC = n
+		}
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	for _, c := range []struct {
+		add func(*model.RackStats, int64)
+		sql string
+	}{
+		{func(st *model.RackStats, n int64) { st.Drift = n }, "EXISTS (SELECT 1 FROM drift_items x WHERE x.device_id = d.id)"},
+		// The same failures the device list filters by, so that a count leads to a list of as many.
+		{func(st *model.RackStats, n int64) { st.Failing = n }, failingSQL},
+	} {
+		counts, err := countBy(ctx, q, "SELECT d.rack_id, count(*) FROM devices d WHERE d.rack_id IS NOT NULL AND "+c.sql+where+" GROUP BY d.rack_id", args...)
+		if err != nil {
+			return nil, err
+		}
+		for rack, n := range counts {
+			c.add(at(rack), n)
+		}
+	}
+	return out, nil
+}
+
+// Power of a PDU
+
+// PDULoad is a PDU's outlets with what is plugged into them, and what that draws against what
+// the PDU can give. A device with two power cables on two PDUs draws part of its power from
+// each, taken as even parts; if the other PDU fails it draws all of it from this one.
+func (s *Store) PDULoad(ctx context.Context, q querier, id int64) (*model.PDULoad, error) {
+	d, err := s.GetDevice(ctx, q, id)
+	if err != nil {
+		return nil, err
+	}
+	out := &model.PDULoad{Outlets: []model.PDUOutlet{}, RatedW: ratedWatts(&d.DeviceInput), Count: d.PDUOutlets}
+	rows, err := q.QueryContext(ctx, `SELECT e.port, e.cable_id, c.label, o.port, p.id, p.name, p.kind,
+		(SELECT value FROM facts f WHERE f.device_id = p.id AND f.key = 'bmc.power_watts'),
+		(SELECT count(*) FROM cable_ends x JOIN cables y ON y.id = x.cable_id WHERE x.device_id = p.id AND y.kind = 'power')
+		FROM cable_ends e JOIN cables c ON c.id = e.cable_id JOIN cable_ends o ON o.cable_id = e.cable_id AND o.side <> e.side
+		JOIN devices p ON p.id = o.device_id WHERE e.device_id = ? AND c.kind = 'power'`, id)
+	if err != nil {
+		return nil, err
+	}
+	// whole is the power of each device plugged in, once however many of its cables are here.
+	whole := map[int64]float64{}
+	for rows.Next() {
+		var v model.PDUOutlet
+		var watts sql.NullString
+		if err := rows.Scan(&v.Port, &v.CableID, &v.Label, &v.DevicePort, &v.DeviceID, &v.DeviceName, &v.DeviceKind, &watts, &v.Cords); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if watts.Valid {
+			json.Unmarshal([]byte(watts.String), &v.PowerW)
+		}
+		if v.PowerW != nil {
+			out.LoadW += *v.PowerW / float64(max(v.Cords, 1))
+			whole[v.DeviceID] = *v.PowerW
+			out.Read++
+		}
+		out.Outlets = append(out.Outlets, v)
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	for _, w := range whole {
+		out.AloneW += w
+	}
+	sort.SliceStable(out.Outlets, func(i, j int) bool { return model.NaturalLess(out.Outlets[i].Port, out.Outlets[j].Port) })
+	return out, nil
+}
+
+// ratedWatts is what a PDU can give in watts, nil when its label is not recorded. With three
+// phases the voltage is between two of them, and the power is the square root of 3 times theirs.
+func ratedWatts(in *model.DeviceInput) *float64 {
+	if in.PDUVolts == nil || in.PDUAmps == nil {
+		return nil
+	}
+	w := float64(*in.PDUVolts) * float64(*in.PDUAmps)
+	if in.PDUPhases == 3 {
+		w *= math.Sqrt(3)
+	}
+	w = math.Round(w)
+	return &w
+}
+
+// Uplinks
+
+// RackUplinks lists where the network of a rack goes: each port of a device in it that is joined
+// to something outside it, by a recorded cable, by what LLDP saw, or by both. Power cables are
+// left out, and so are links between two devices of the rack.
+func (s *Store) RackUplinks(ctx context.Context, q querier, rack int64) ([]model.RackUplink, error) {
+	type device struct {
+		id         int64
+		name, kind string
+		rack       sql.NullInt64
+		rackName   string
+	}
+	// Every device by the names it goes by, to tell whose port LLDP saw. Two devices of one name
+	// say nothing about which it was.
+	byID := map[int64]device{}
+	byName := map[string]int64{}
+	rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.rack_id, ifnull(r.name, ''), d.recorded_hostname,
+		ifnull((SELECT json_extract(f.value, '$') FROM facts f WHERE f.device_id = d.id AND f.key = 'os.hostname'), '')
+		FROM devices d LEFT JOIN racks r ON r.id = d.rack_id`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var d device
+		var recorded, seen string
+		if err := rows.Scan(&d.id, &d.name, &d.kind, &d.rack, &d.rackName, &recorded, &seen); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		byID[d.id] = d
+		for _, n := range []string{d.name, recorded, seen} {
+			k := drift.HostKey(n)
+			if k == "" {
+				continue
+			}
+			if other, ok := byName[k]; ok && other != d.id {
+				byName[k] = 0
+			} else {
+				byName[k] = d.id
+			}
+		}
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	inside := func(id int64) bool { d, ok := byID[id]; return ok && d.rack.Valid && d.rack.Int64 == rack }
+	out := []model.RackUplink{}
+	// The ports with a recorded cable, also those that stay in the rack: what LLDP sees there is
+	// not an uplink without a cable.
+	type port struct {
+		name string
+		at   int // in out, -1 for a cable that stays in the rack
+	}
+	cabled := map[int64][]port{}
+	rows, err = q.QueryContext(ctx, `SELECT e.device_id, e.port, e.cable_id, c.kind, c.status, o.device_id, o.port FROM devices d
+		JOIN cable_ends e ON e.device_id = d.id JOIN cables c ON c.id = e.cable_id
+		JOIN cable_ends o ON o.cable_id = e.cable_id AND o.side <> e.side
+		WHERE d.rack_id = ? AND c.kind <> 'power' ORDER BY e.device_id, e.port`, rack)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var u model.RackUplink
+		var cable, peer int64
+		if err := rows.Scan(&u.DeviceID, &u.Port, &cable, &u.CableKind, &u.CableStatus, &peer, &u.PeerPort); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if inside(peer) {
+			cabled[u.DeviceID] = append(cabled[u.DeviceID], port{u.Port, -1})
+			continue
+		}
+		p := byID[peer]
+		u.CableID, u.PeerID, u.PeerName, u.PeerRack = &cable, &peer, p.name, p.rackName
+		cabled[u.DeviceID] = append(cabled[u.DeviceID], port{u.Port, len(out)})
+		out = append(out, u)
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	rows, err = q.QueryContext(ctx, `SELECT n.device_id, n.local_port, n.system_name, n.port_id, n.port_descr FROM devices d
+		JOIN observed_neighbors n ON n.device_id = d.id WHERE d.rack_id = ? ORDER BY n.device_id, n.local_port`, rack)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var u model.RackUplink
+		var id, descr string
+		if err := rows.Scan(&u.DeviceID, &u.Port, &u.PeerName, &id, &descr); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		peer := byName[drift.HostKey(u.PeerName)]
+		known := false
+		for _, p := range cabled[u.DeviceID] {
+			if !drift.SamePort(p.name, u.Port) {
+				continue
+			}
+			known = true
+			if p.at >= 0 {
+				// The cable is recorded: LLDP saw the same device at its end, or another one.
+				out[p.at].Seen = true
+				if c := out[p.at]; peer != 0 && c.PeerID != nil && peer != *c.PeerID {
+					out[p.at].SeenPeer = u.PeerName
+				}
+			}
+		}
+		if known || (peer != 0 && inside(peer)) {
+			continue
+		}
+		u.Seen, u.PeerPort = true, firstOf(id, descr)
+		if peer != 0 {
+			p := byID[peer]
+			u.PeerID, u.PeerName, u.PeerRack = &peer, p.name, p.rackName
+		}
+		out = append(out, u)
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	// What the interface itself says about its link: up or down, and how fast it runs.
+	rows, err = q.QueryContext(ctx, `SELECT d.id, json_extract(i.value, '$.name'), ifnull(json_extract(i.value, '$.state'), ''), json_extract(i.value, '$.speed_mbps')
+		FROM devices d JOIN facts f ON f.device_id = d.id AND f.key = 'net.interfaces', json_each(f.value) i WHERE d.rack_id = ?`, rack)
+	if err != nil {
+		return nil, err
+	}
+	type link struct {
+		state string
+		speed sql.NullFloat64
+	}
+	links := map[int64]map[string]link{}
+	for rows.Next() {
+		var id int64
+		var name sql.NullString
+		var l link
+		if err := rows.Scan(&id, &name, &l.state, &l.speed); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if links[id] == nil {
+			links[id] = map[string]link{}
+		}
+		links[id][strings.ToLower(name.String)] = l
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		u := &out[i]
+		u.DeviceName, u.DeviceKind = byID[u.DeviceID].name, byID[u.DeviceID].kind
+		if l, ok := links[u.DeviceID][strings.ToLower(u.Port)]; ok {
+			u.State = l.state
+			if l.speed.Valid && l.speed.Float64 > 0 {
+				n := int64(l.speed.Float64)
+				u.SpeedMbps = &n
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.DeviceName != b.DeviceName {
+			return model.NaturalLess(a.DeviceName, b.DeviceName)
+		}
+		return model.NaturalLess(a.Port, b.Port)
+	})
+	return out, nil
+}
+
+// Copying a rack
+
+// DeviceCopy is a device to copy and the name of its copy.
+type DeviceCopy struct {
+	ID   int64
+	Name string
+}
+
+// CopyRack adds a rack like another one, next to it in its room, and with it copies of the
+// devices named: each in the same units, planned, with what says which machine it is (its
+// addresses, serial, asset tag and hostname) and who reads it left out.
+func (s *Store) CopyRack(ctx context.Context, tx *sql.Tx, id int64, name string, devices []DeviceCopy) (rack int64, made []int64, err error) {
+	from, err := s.GetRack(ctx, tx, id)
+	if err != nil {
+		return 0, nil, err
+	}
+	in := from.RackInput
+	in.Name = name
+	if in.XMM, in.YMM, err = s.placeBeside(ctx, tx, from); err != nil {
+		return 0, nil, err
+	}
+	if rack, err = s.CreateRack(ctx, tx, &in); err != nil {
+		return 0, nil, err
+	}
+	for i, c := range devices {
+		d, err := s.GetStoredDevice(ctx, tx, c.ID)
+		if err != nil {
+			return 0, nil, err
+		}
+		if d.RackID == nil || *d.RackID != id {
+			return 0, nil, inDevice(i, &FieldError{Code: "invalid", Field: "id", Detail: d.Name + " is not in the rack"})
+		}
+		n := model.DeviceInput{Name: c.Name, Kind: d.Kind, RoleID: d.RoleID, Status: "planned", RackID: &rack, PositionU: d.PositionU,
+			HeightU: d.HeightU, Face: d.Face, FullDepth: d.FullDepth, Bays: d.Bays, Bay: d.Bay, SSHPort: d.SSHPort,
+			BMCProtocol: d.BMCProtocol, BMCTLS: d.BMCTLS, RecordedManufacturer: d.RecordedManufacturer, RecordedModel: d.RecordedModel,
+			Tags: d.Tags, PDUVolts: d.PDUVolts, PDUAmps: d.PDUAmps, PDUPhases: d.PDUPhases, PDUOutlets: d.PDUOutlets}
+		// Two devices the first rack holds in one place on purpose are in one place in the copy.
+		did, err := s.CreateDevice(ctx, tx, &n, true)
+		if err != nil {
+			return 0, nil, inDevice(i, err)
+		}
+		made = append(made, did)
+	}
+	return rack, made, nil
+}
+
+// inDevice is err with its field named as that of the i-th device of a copied rack.
+func inDevice(i int, err error) error {
+	var fe *FieldError
+	if !errors.As(err, &fe) {
+		return err
+	}
+	c := *fe
+	c.Field = "devices[" + itoa(i) + "]." + fe.Field
+	return &c
+}
+
+// box is a rectangle of a room's floor in millimetres.
+type box struct{ x, y, w, d int64 }
+
+// footprint is the floor a thing covers: its size turned about its middle.
+func footprint(x, y, w, d, rotation int64) box {
+	if rotation%180 == 0 {
+		return box{x, y, w, d}
+	}
+	return box{x + (w-d)/2, y + (d-w)/2, d, w}
+}
+
+func (b box) meets(o box) bool {
+	return b.x < o.x+o.w && o.x < b.x+b.w && b.y < o.y+o.d && o.y < b.y+b.d
+}
+
+// placeBeside is the free place of a room nearest to a rack for another of its size, turned the
+// same way: on along its row first, then in any row. A room with no such place is said so.
+func (s *Store) placeBeside(ctx context.Context, tx *sql.Tx, r *model.Rack) (x, y int64, err error) {
+	room, err := s.GetRoom(ctx, tx, r.RoomID)
+	if err != nil {
+		return 0, 0, err
+	}
+	racks, err := s.ListRacks(ctx, tx, r.RoomID)
+	if err != nil {
+		return 0, 0, err
+	}
+	things, err := s.ListRoomObjects(ctx, tx, r.RoomID)
+	if err != nil {
+		return 0, 0, err
+	}
+	var taken []box
+	for _, k := range racks {
+		taken = append(taken, footprint(k.XMM, k.YMM, k.WidthMM, k.DepthMM, k.Rotation))
+	}
+	for _, o := range things {
+		// A zone or a label marks the floor and takes none of it.
+		if o.Kind == "zone" || o.Kind == "label" {
+			continue
+		}
+		taken = append(taken, footprint(o.XMM, o.YMM, o.WMM, o.DMM, o.Rotation))
+	}
+	me := footprint(r.XMM, r.YMM, r.WidthMM, r.DepthMM, r.Rotation)
+	// The way along the row is the way the rack is wide.
+	stepX, stepY := me.w, room.TileMM
+	if r.Rotation%180 != 0 {
+		stepX, stepY = room.TileMM, me.d
+	}
+	free := func(b box) bool {
+		if b.x < 0 || b.y < 0 || b.x+b.w > room.WidthMM || b.y+b.d > room.DepthMM {
+			return false
+		}
+		for _, t := range taken {
+			if b.meets(t) {
+				return false
+			}
+		}
+		return true
+	}
+	// Places in steps from the rack, the nearest first; a step off its row counts as ten along
+	// it, so that the row it stands in fills before another one starts.
+	type place struct{ dx, dy, far int64 }
+	var places []place
+	for dx := -room.WidthMM / stepX; dx <= room.WidthMM/stepX; dx++ {
+		for dy := -room.DepthMM / stepY; dy <= room.DepthMM/stepY; dy++ {
+			along, off := dx, dy
+			if r.Rotation%180 != 0 {
+				along, off = dy, dx
+			}
+			// Of two as near, the one on to the right or further down comes first.
+			far := (abs(along)+10*abs(off))*2 + btoi(along < 0 || (along == 0 && off < 0))
+			places = append(places, place{dx, dy, far})
+		}
+	}
+	sort.SliceStable(places, func(i, j int) bool { return places[i].far < places[j].far })
+	for _, p := range places {
+		if b := (box{me.x + p.dx*stepX, me.y + p.dy*stepY, me.w, me.d}); free(b) {
+			return r.XMM + p.dx*stepX, r.YMM + p.dy*stepY, nil
+		}
+	}
+	return 0, 0, &FieldError{Code: "no_place", Field: "room_id", Detail: fmt.Sprintf("%s has no free place for another rack of this size", room.Name)}
+}
+
+func abs(n int64) int64 {
+	if n < 0 {
+		return -n
+	}
+	return n
+}
+
+func btoi(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}

@@ -139,6 +139,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerSetup(api)
 	s.registerPlaces(api)
 	s.registerDevices(api)
+	s.registerRacks(api)
 	s.registerNetwork(api)
 	s.registerAccess(api)
 	s.registerTransfer(api)
