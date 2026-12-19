@@ -21,6 +21,7 @@ import { Dialog, useToast } from "../../components/Layer";
 import { formatTime, useT } from "../../i18n";
 import {
   add,
+  again,
   asAdded,
   blank,
   change,
@@ -417,7 +418,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     if (!saving) setSteps(f);
   };
   // commit gives things a new look as one step that undo takes back.
-  const commit = (to: Record<string, Partial<Look>>) => edit((h) => step(h, change(h.now, byKey, to)));
+  // With on it is one step with the one before.
+  const commit = (to: Record<string, Partial<Look>>, on = false) => edit((h) => (on ? again : step)(h, change(h.now, byKey, to)));
   // What is drawn and not saved is kept in this browser as it grows (lib/draftkeep.ts), under a
   // name of this editor's own, and what was left behind is offered when the room is opened again.
   const born = useMemo(() => bornOf(racks, objects), [racks, objects]);
@@ -511,16 +513,16 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     commit(Object.fromEntries(picked.map((i, n) => [i.key, there[n]!])));
   };
   // shift moves each of the things picked by its own way.
-  const shift = (by: Point[]) => {
+  const shift = (by: Point[], on = false) => {
     const there = inside(
       picked.map((i, n) => {
         const to = { ...i.pos, x: i.pos.x + by[n]!.x, y: i.pos.y + by[n]!.y };
         return { to, box: footprint(to, i.size) };
       }),
     );
-    commit(Object.fromEntries(picked.map((i, n) => [i.key, there[n]!])));
+    commit(Object.fromEntries(picked.map((i, n) => [i.key, there[n]!])), on);
   };
-  const nudge = (dx: number, dy: number) => shift(picked.map(() => ({ x: dx, y: dy })));
+  const nudge = (dx: number, dy: number, on = false) => shift(picked.map(() => ({ x: dx, y: dy })), on);
 
   // layDown puts copies of some things on the plan: beside where they came from, or about a
   // point. One thing goes beside itself along its row; a row goes across, an aisle away, and
@@ -1206,6 +1208,10 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
 
   const latest = useRef(save);
   latest.current = save;
+  // Which arrow is held down, whose first press has made a step: its repeats go on with that one.
+  // Each was a step of its own, and an arrow held for a few seconds pushed out all the steps
+  // before it.
+  const holding = useRef("");
   // Keys. Nothing here when typing in a field, but for the save, or when a dialog or sheet is open over the plan.
   useEffect(() => {
     const typing = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.("input, textarea, [contenteditable], [role=listbox]");
@@ -1345,12 +1351,14 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       if (a && selected.size && !(e.target as HTMLElement)?.closest?.("[aria-haspopup], [role=menu]")) {
         e.preventDefault();
         // Arrows step half a tile; with Alt, 10 mm, for what does not sit on the grid.
-        const step = e.altKey ? 10 : grid;
-        nudge(a[0] * step, a[1] * step);
+        const far = e.altKey ? 10 : grid;
+        nudge(a[0] * far, a[1] * far, e.repeat && holding.current === k);
+        holding.current = k;
       }
     };
     const up = (e: KeyboardEvent) => {
       if (e.key === " ") space.current = false;
+      holding.current = "";
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);

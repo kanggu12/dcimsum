@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { S } from "../api/client";
-import { add, blank, change, countOf, drawn, drop, rebase, redo, remove, request, settle, started, step, undo, type Added, type Draft, type Item } from "./draft";
+import { add, again, blank, change, countOf, drawn, drop, rebase, redo, remove, request, settle, started, step, undo, type Added, type Draft, type Item } from "./draft";
 
 const rack = (id: number, name: string, x: number, more: object = {}) =>
   ({ id, version: 1, room_id: 1, room_name: "Hall", name, row_label: "A", x_mm: x, y_mm: 0, rotation: 0, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active", used_u: 3, devices: 2, tags: [], power_budget_w: null, ...more }) as unknown as S["Rack"];
@@ -95,6 +95,15 @@ describe("a plan being drawn", () => {
     const two = add(blank, { "room_object:-3": same, "room_object:-4": same });
     expect(countOf(settle(two, racks, [column], true))).toBe(1);
     expect(countOf(settle(two, racks, [column]))).toBe(2);
+  });
+
+  it("takes back at once what a held key did", () => {
+    const at = (x: number) => change(blank, map(blank), { "rack:1": { x } });
+    const [one, two, three] = [at(10), at(20), at(30)];
+    const h = again(again(step(started, one), two), three);
+    expect(h.now).toBe(three);
+    expect(undo(h).now).toBe(blank);
+    expect(again(h, three)).toBe(h);
   });
 
   it("goes back and forth one step at a time", () => {

@@ -284,5 +284,8 @@ export const started: Steps = { past: [], now: blank, future: [] };
 // step makes a new draft the present one, which undo takes back. A draft that changed nothing is
 // no step.
 export const step = (h: Steps, now: Draft): Steps => (now === h.now ? h : { past: [...h.past.slice(-199), h.now], now, future: [] });
+// again makes a draft the present one in place of the one before, as one step with it: what a held
+// key does is one step, however often the key repeats.
+export const again = (h: Steps, now: Draft): Steps => (now === h.now ? h : { past: h.past, now, future: [] });
 export const undo = (h: Steps): Steps => (h.past.length ? { past: h.past.slice(0, -1), now: h.past.at(-1)!, future: [h.now, ...h.future] } : h);
 export const redo = (h: Steps): Steps => (h.future.length ? { past: [...h.past, h.now], now: h.future[0]!, future: h.future.slice(1) } : h);
