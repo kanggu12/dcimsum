@@ -154,7 +154,7 @@ function CableList({ me }: { me: S["Me"] }) {
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
-        <div className="panel overflow-hidden">
+        <div className="panel overflow-hidden lg:-mb-14">
           <ListBox>
             <table className="table">
               <thead>

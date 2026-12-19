@@ -8,6 +8,7 @@ import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, entityHref } from "../components/Bits";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
+import { ListBox } from "../components/ListBox";
 import { Combo, SearchField, Toggle, useDebounced } from "../components/Fields";
 import { Sheet } from "../components/Layer";
 import { formatTime, useT } from "../i18n";
@@ -184,8 +185,8 @@ export default function Audit(_: { me: S["Me"] }) {
       {log.error && !log.data ? (
         <ErrorNote error={log.error} retry={() => log.refetch()} />
       ) : (
-        <div className="panel overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="panel overflow-hidden lg:-mb-14">
+          <ListBox>
             <table className="table">
               <thead>
                 <tr>
@@ -213,7 +214,7 @@ export default function Audit(_: { me: S["Me"] }) {
               </tbody>
             </table>
             {log.data && items.length === 0 && <Empty title={filtered ? t("audit.none_match") : t("audit.none")} />}
-          </div>
+          </ListBox>
           {log.hasNextPage && (
             <div className="flex justify-center border-t border-line px-3 py-2">
               <button className="btn" disabled={log.isFetchingNextPage} onClick={() => log.fetchNextPage()}>

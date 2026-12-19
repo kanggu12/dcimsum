@@ -13,6 +13,7 @@ import { DevicePicker } from "../components/DevicePicker";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
 import { Combo, Field, SearchField } from "../components/Fields";
 import { can } from "../components/Header";
+import { ListBox } from "../components/ListBox";
 import { Confirm, useToast } from "../components/Layer";
 import { useT } from "../i18n";
 import { inNetwork } from "../lib/ip";
@@ -333,15 +334,15 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
         />
         {/* The search field's place, so the table stands where it will. */}
         <Sk h={34} className="mb-3 w-full sm:w-[300px]" />
-        <div className="panel overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="panel overflow-hidden lg:-mb-14">
+          <ListBox>
             <table className="table">
               <AddressHead operator={operator} />
               <tbody>
                 <SkeletonRows rows={10} cols={operator ? [{ w: 96 }, "", { w: 0 }] : [{ w: 96 }, ""]} />
               </tbody>
             </table>
-          </div>
+          </ListBox>
         </div>
       </>
     );
@@ -402,8 +403,8 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
           )}
         </div>
       )}
-      <div className="panel overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="panel overflow-hidden lg:-mb-14">
+        <ListBox>
           <table className="table">
             <AddressHead operator={operator} />
             <tbody className={`${arrive} ${res.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
@@ -443,14 +444,13 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
               }
             />
           )}
-        </div>
+        </ListBox>
+        {d.total > PAGE && (
+          <div className="flex justify-end border-t border-line px-3 py-2">
+            <Pager offset={offset} limit={PAGE} total={d.total} onChange={(o) => update({ offset: o }, true)} />
+          </div>
+        )}
       </div>
-      {/* No wrapper when one page holds them all: its margin made an otherwise full page scroll. */}
-      {d.total > PAGE && (
-        <div className="mt-3 flex justify-end">
-          <Pager offset={offset} limit={PAGE} total={d.total} onChange={(o) => update({ offset: o }, true)} />
-        </div>
-      )}
       {editing && <PrefixForm prefix={p} onClose={() => setEditing(false)} onDeleted={() => nav("/ip")} />}
       {reserving && <ReserveForm suggest={d.first_free} prefix={p} onClose={() => setReserving(false)} />}
       {changing && <ReserveForm key={changing.id} reservation={changing} prefix={p} onClose={() => setChanging(null)} />}

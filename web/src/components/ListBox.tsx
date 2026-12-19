@@ -18,9 +18,11 @@ export function ListBox({ children }: { children: ReactNode }) {
       setTaken(Math.round(above + under + 8));
     };
     measure();
-    // What stands above the list has the page grow or shrink when it changes.
+    // What stands above the list has the page grow or shrink when it changes, and what stands
+    // under it in the panel, like a row to turn the page, the panel.
     const seen = new ResizeObserver(measure);
     seen.observe(page);
+    seen.observe(panel);
     return () => seen.disconnect();
   }, []);
   // In a window too low for a list, the page scrolls instead of the list going to nothing.
