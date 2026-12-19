@@ -36,6 +36,14 @@ export function linksOf(rack: number, cables: S["Cable"][]): Links {
   return { racks, inside, loose };
 }
 
+// notesApart are the notes that can stand beside each other, w wide and h high, the earlier of two
+// in one place: on a phone the numbers of a rack's lines lay over one another. The panel has all.
+export function notesApart<N extends { note: Point }>(all: N[], w: number, h: number): N[] {
+  const put: N[] = [];
+  for (const n of all) if (!put.some((p) => Math.abs(p.note.x - n.note.x) < w && Math.abs(p.note.y - n.note.y) < h)) put.push(n);
+  return put;
+}
+
 type Point = { x: number; y: number };
 type Stood = { box: { x: number; y: number; w: number; d: number }; rotation: number };
 

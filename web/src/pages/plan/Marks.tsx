@@ -5,7 +5,7 @@
 import { handleAt, handles, lengthText, type Gap, type Guide, type Handle, type Point } from "../../lib/draw";
 import type { Box, View } from "../../lib/floor";
 import { textWidth } from "../../lib/text";
-import { linkPath } from "./links";
+import { linkPath, notesApart } from "./links";
 import { runs, type Ghost } from "./tools";
 
 const crisp = (v: number) => Math.round(v) + 0.5;
@@ -58,7 +58,7 @@ export function CableLines({ view, from, to }: { view: View; from: { box: Box; r
         );
       })}
       {/* The numbers over all the lines. One cable is the line itself. */}
-      {lines.map((l) => l.count > 1 && <Note key={l.key} x={l.note.x} y={l.note.y}>{String(l.count)}</Note>)}
+      {notesApart(lines.filter((l) => l.count > 1), 22, 20).map((l) => <Note key={l.key} x={l.note.x} y={l.note.y}>{String(l.count)}</Note>)}
     </g>
   );
 }

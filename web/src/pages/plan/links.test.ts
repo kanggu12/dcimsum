@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { S } from "../../api/client";
-import { linkPath, linksOf } from "./links";
+import { linkPath, linksOf, notesApart } from "./links";
 
 const end = (rack: number, room = 1) => ({ device_id: rack * 10, port: "eno1", ...(rack ? { rack_id: rack, rack_name: `A0${rack}`, room_id: room, room_name: `Hall ${room}` } : {}) });
 const cable = (a: object, b: object, kind = "fiber", status = "connected") => ({ a, b, kind, status }) as unknown as S["Cable"];
@@ -36,4 +36,11 @@ test("the lines go between the sides that face each other, and out into the aisl
   const beside = linkPath(rack(0, 0, 0), rack(60, 0, 0));
   expect([beside.from, beside.to]).toEqual([{ x: 30, y: 120 }, { x: 90, y: 120 }]);
   expect(beside.note.y).toBeGreaterThan(120);
+});
+
+test("of two numbers in one place the first is written", () => {
+  const at = (x: number, y: number) => ({ note: { x, y } });
+  const [a, b, c] = [at(0, 0), at(12, 3), at(24, 3)];
+  expect(notesApart([a, b, c], 22, 20)).toEqual([a, c]);
+  expect(notesApart([a, at(0, 20)], 22, 20)).toHaveLength(2);
 });
