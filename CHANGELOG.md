@@ -26,8 +26,9 @@ reads from the devices themselves what each one is.
   who else has the room open.
 - The plan saved as an SVG or PNG picture, or printed, and one room exported as a file of its own.
 - A rack's page with its front and back: devices dragged to other units or picked and sent to another rack, with undo
-  and redo; several added at once or one after another, also half units, chassis nodes and PDUs that stand upright
-  beside the units; and those picked given a status, a role or tags, collected, turned on or off, or deleted together.
+  and redo; several added at once, with names, host addresses and BMC addresses that count on from the first, or one
+  after another, also half units, chassis nodes and PDUs that stand upright beside the units; and those picked given a
+  status, a role or tags, collected, turned on or off, or deleted together.
 - Collection over SSH, through chains of jump hosts, with host keys pinned on first use: hardware, operating system,
   disks, network interfaces and LLDP neighbors, also without root.
 - Collection from BMCs over Redfish, with the certificate pinned, or IPMI: power state, sensors, the event log and
@@ -47,14 +48,14 @@ reads from the devices themselves what each one is.
   role and model.
 - Cables recorded from what LLDP sees, one or many at once, or by hand one after another, with the ports that a device is
   known to have to pick from, or with one end until the other is known. A switch's ports show what is plugged into each
-  as the machines at the other end see it, also when nothing is collected from the switch. A diagram draws the cabling
-  of a room or of one device by switch and rack, and marks the cables that LLDP sees going elsewhere.
+  as the machines at the other end see it, also when nothing is collected from the switch, and which are free. A diagram
+  draws the cabling of a room or of one device by switch and rack, and marks the cables that LLDP sees going elsewhere.
 - Networks with their gateway, DHCP range, resolvers and VLAN name; the first free address offered is outside them. A
   network is drawn address by address, and a free one is reserved from there.
 - What is wrong with each device as one list of issues: no answer, a failing disk or power supply, a lost GPU, a full
   filesystem, air that is too warm, a failed service, a certificate about to run out, a clock that is off, and more.
-  The limits are on the Settings page and hold at once when they are changed, an issue may be acknowledged with a note,
-  and the plan, the racks, the lists and the front page show the same state.
+  The limits are on the Settings page and hold at once when they are changed, an issue may be acknowledged with a note
+  and leads to the part it is about, and the plan, the racks, the lists and the front page show the same state.
 - Readings every few minutes: load, memory, filesystems, GPUs, temperatures, power, network and disks, drawn over an
   hour up to 180 days, each in the form that fits it: shares as filled blocks up to their limit, what goes in and out
   as two sides of one line, power as columns from zero, the GPUs of a machine as a strip of time for each card. What a
@@ -65,14 +66,14 @@ reads from the devices themselves what each one is.
   looked at last, every page, and what may be added. Serials and addresses are copied with a press, and so is the SSH
   command of a device with its port and jump hosts.
 - Alerts of issues to webhooks, Slack, Microsoft Teams and mail, with a level, kinds and rooms for each channel,
-  devices that fail together in one message, a queue that outlasts a restart, a log, and quiet times for a device, a
-  rack, a room or everything.
+  devices that fail together in one message, a queue that outlasts a restart, a log, and maintenance windows for a
+  device, a rack, a room or everything.
 - `/metrics` for Prometheus: the health, the issues and the last readings of every device, and the server's own state.
 - Credentials kept encrypted, chosen for each device by rules, and access paths of jump hosts. A credential goes only
   where an admin set or confirmed: when someone else changes how a device is reached, or which credential it gets,
   collection sends it nothing until an admin confirms the change. A rule shows the devices it matches and what each
   would get before it is saved, and the credentials that the schedule stopped using are listed and released together.
-- A look around the network for SSH servers and BMCs, straight or through jump hosts: what answered, which of it is
+- Discovery of SSH servers and BMCs on the network, straight or through jump hosts: what answered, which of it is
   recorded already or has moved to another address, and the rest added in one go. A credential picked for it is tried
   once on each machine, and kept from the rest once three have refused it.
 - Import from a dcimsum file, from CSV or XLSX lists of devices, and from a NetBox through its API; export to a
@@ -85,10 +86,11 @@ reads from the devices themselves what each one is.
   Settings page.
 - A backup of the database every day, the last seven kept, and one at any time from the Settings page or with
   `dcimsum backup` while the server runs; `dcimsum restore` puts one back.
-- `dcimsum admin reset-password` and `admin forget-secrets`, and commands that talk to a server: `login`, `devices`,
-  `device`, `issues`, `alerts`, `quiet`, `metrics`, `collect`, `power`, `boot`, `identify`, `check`, `drift`, `rooms`,
-  `set-room`, `room-picture`, `plan`, `racks`, `wall`, `rack-metrics`, `rack`, `set-racks`, `copy-rack`, `add`, `move`,
-  `set`, `pdu`, `cables`, `cable-map`, `ports`, `links`, `networks`, `addresses`, `credentials`, `rules`, `audit`,
-  `export`, `import`, `import-netbox`, `remove-example`.
+- `dcimsum admin reset-password` and `admin forget-secrets`, and commands that talk to a server: `login`, `logout`,
+  `devices`, `device`, `issues`, `alerts`, `quiet`, `metrics`, `collect`, `check`, `discover`, `power`, `boot`,
+  `identify`, `drift`, `rooms`, `set-room`, `room-picture`, `plan`, `racks`, `wall`, `rack-metrics`, `rack`,
+  `set-racks`, `add-racks`, `copy-rack`, `add`, `move`, `set`, `delete`, `pdu`, `cables`, `cable-map`, `ports`, `macs`,
+  `links`, `networks`, `addresses`, `credentials`, `rules`, `audit`, `export`, `import`, `import-netbox`,
+  `remove-example`.
 - The web pages in English and Korean, with fonts built in, for a server room without internet access.
 - Release archives for Linux, macOS and Windows on x64 and arm64, install scripts, and a container image for Linux.

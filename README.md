@@ -135,8 +135,9 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
 - **Collection without agents.** Over SSH it runs one read-only script: hardware, the operating system, disks, GPUs,
   InfiniBand ports, network addresses and neighbours, listening ports and services. It reads what it can as the
   account it signs in with, and uses sudo for the rest when the credential says the account has it. BMCs are read
-  over Redfish or IPMI: power, health, power supplies, drives, firmware and the event log. Both go through jump
-  hosts, and the same private address can be two machines behind two of them.
+  over Redfish or IPMI: power, health, power supplies, drives, firmware and the event log. SSH and Redfish go through
+  jump hosts, and the same private address can be two machines behind two of them. IPMI and SNMP are UDP, which SSH
+  does not carry: those need a way from the dcimsum server itself.
 - **Switches and PDUs.** Over SNMP, version 2c or 3, a switch gives its ports with their speed, traffic and errors, its
   VLANs, neighbours and PoE, and a PDU the watts and amps of the whole and of each outlet that measures them. Power
   supplies, fans and temperatures become issues like those of a server.
