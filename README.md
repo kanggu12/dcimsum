@@ -65,9 +65,9 @@ kubectl logs deploy/dcimsum
 ```
 
 The first start prints a link. It opens a short setup in the browser: the admin account, then your first room, a list to
-import, or an example data center to look around in. `sudo dcimsum service install` makes dcimsum a systemd service.
-[Installing and running](docs/install.md) has the setup in a terminal, Docker Compose, archives, a reverse proxy,
-backups and upgrades.
+import, or an example data center to look around in. `sudo "$(command -v dcimsum)" service install` makes dcimsum a
+systemd service that starts with the machine. [Installing and running](docs/install.md) has the setup in a terminal,
+Docker Compose, archives, a reverse proxy, backups and upgrades.
 
 ## What it does
 
