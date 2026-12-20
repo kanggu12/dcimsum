@@ -1,0 +1,28 @@
+name: Bug report
+description: Something in dcimsum does not work as the docs say.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: For a server, BMC, switch or PDU that is read wrong or not at all, use "A device is read wrong" instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. A screenshot helps for a page.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: The server's log
+      description: The lines from around that time, from `docker logs dcimsum` or `journalctl -u dcimsum`. Names and addresses can be replaced.
+      render: text
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: What `dcimsum version` prints, how it was installed, and the browser for a page.
+      placeholder: dcimsum vX.Y.Z, container on Debian 13, Firefox 146
+    validations:
+      required: true

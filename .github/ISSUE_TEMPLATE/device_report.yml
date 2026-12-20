@@ -1,0 +1,44 @@
+name: A device is read wrong
+description: A server, BMC, switch or PDU that dcimsum cannot read, or shows a wrong value for.
+labels: [bug]
+body:
+  - type: input
+    id: device
+    attributes:
+      label: The device
+      description: Its make and model, and the operating system or the firmware version.
+      placeholder: Supermicro X12, BMC firmware 01.04.09
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: How it is read
+      options:
+        - SSH
+        - Redfish
+        - IPMI
+        - SNMP
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wrong
+      description: The message shown, or the value dcimsum shows and the one that is right.
+    validations:
+      required: true
+  - type: textarea
+    id: raw
+    attributes:
+      label: What the device answered
+      description: The part of the Raw output tab, of the BMC's answer or of `snmpwalk` that has the value. Serials, names and addresses can be replaced.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: What `dcimsum version` prints.
+      placeholder: dcimsum vX.Y.Z
+    validations:
+      required: true

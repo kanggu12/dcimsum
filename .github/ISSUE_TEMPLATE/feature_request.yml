@@ -1,0 +1,16 @@
+name: Feature request
+description: Something dcimsum could do, or do differently.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do in your server room, and where dcimsum gets in the way or falls short.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How it could work. For a device that is not supported yet, its make, model and the protocol it speaks.

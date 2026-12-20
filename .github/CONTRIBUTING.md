@@ -11,7 +11,8 @@
 
 dcimsum is one Go binary, `cmd/dcimsum`: the server (`dcimsum serve`), the commands that work on its data folder
 (`backup`, `admin reset-password`, `admin forget-secrets`), and a command line client of its API (`login`, `devices`,
-`import`, `remove-example` and the rest). The server keeps everything in one SQLite file and serves the web pages from inside the binary.
+`import`, `remove-example` and the rest). The server keeps everything in one SQLite file and serves the web pages from
+inside the binary.
 
 | Folder | What it is |
 |:---|:---|
@@ -64,9 +65,8 @@ scripts/load.sh                             # bursts, a full disk and a crash, o
 The tests that need the lab, real SSH servers or a NetBox are built with the tags `lab`, `ssh` and `netbox`; the first
 lines of each such test file say how to run it, and [lab/README.md](../lab/README.md) how to start the lab.
 
-`make check` runs everything CI checks: gofmt, `go mod tidy`, `go vet`, staticcheck, shellcheck,
-the Go tests and the web app's. CI runs it on fresh machines. With Go, Node.js and shellcheck in a container of your
-own, `scripts/throwaway.sh` runs it there:
+`make check` is the first job of CI: gofmt, `go mod tidy`, `go vet`, staticcheck, shellcheck, the Go tests and the web
+app's. With Go, Node.js and shellcheck in a container of your own, `scripts/throwaway.sh` runs it there:
 
 ```sh
 IMAGE=your-image-with-go-node-and-shellcheck scripts/throwaway.sh make check
@@ -109,7 +109,6 @@ By contributing you agree that your contribution is licensed under the [MIT Lice
 
 ## Report a problem
 
-- **Something that does not work:** open an [issue](https://github.com/kanggu12/dcimsum/issues) with the version
-  (`dcimsum version`), what you did, what you saw and what you expected. For a device that is read wrong, the
-  device's make and model, and the output of the command or the BMC's answer when you can share it.
+- **Something that does not work, or a device that is read wrong:** open an
+  [issue](https://github.com/kanggu12/dcimsum/issues/new/choose); the forms ask for what helps to find it.
 - **A security problem:** report it privately, as [SECURITY.md](SECURITY.md) says.
