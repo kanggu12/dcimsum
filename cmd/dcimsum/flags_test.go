@@ -167,6 +167,7 @@ func TestEveryCommandsHelp(t *testing.T) {
 		{[]string{"admin", "forget-secrets", "-h"}, "Usage: dcimsum admin forget-secrets [flags]"},
 		{[]string{"service", "install", "-h"}, "Usage: dcimsum service install [flags]"},
 		{[]string{"service", "remove", "-h"}, "Usage: dcimsum service remove [flags]"},
+		{[]string{"setup", "-h"}, "Usage: dcimsum setup [flags]"},
 		{[]string{"login", "-h"}, "Usage: dcimsum login URL [flags]"},
 		{[]string{"logout", "-h"}, "Usage: dcimsum logout [flags]"},
 		{[]string{"devices", "-h"}, "Usage: dcimsum devices [TEXT] [flags]"},

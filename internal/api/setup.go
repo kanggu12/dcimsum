@@ -208,7 +208,7 @@ func (s *Server) registerSetup(api huma.API) {
 			if s.cfg.SetupCodeUsed != nil {
 				s.cfg.SetupCodeUsed()
 			}
-			s.log.Info("first admin made; setup goes on in the browser", "username", in.Body.Username)
+			s.log.Info("first admin made; setup goes on", "username", in.Body.Username)
 			return &out, nil
 		})
 

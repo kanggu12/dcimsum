@@ -42,6 +42,9 @@ Usage:
   dcimsum service install [flags] | remove
                                         run it as a systemd service, started with the machine, or
                                         bring that one up to date; or take it off again
+  dcimsum setup [--name NAME] [--timezone ZONE] [--admin USER] [--example]
+                                        the first run in a terminal, for a server that nobody opened
+                                        in a browser yet (dcimsum setup -h says how in a script)
   dcimsum backup [--data DIR] [--out FILE]
                                         write a copy of the database, also while the server runs
   dcimsum restore FILE [--data DIR]     put such a copy in the place of the database, with the
@@ -202,6 +205,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = serve(args[1:], stdout, stderr)
 	case "service":
 		err = serviceCmd(args[1:], stdout, stderr)
+	case "setup":
+		err = setupCmd(args[1:], stdin, stdout, stderr)
 	case "backup":
 		err = backupCmd(args[1:], stdout, stderr)
 	case "restore":

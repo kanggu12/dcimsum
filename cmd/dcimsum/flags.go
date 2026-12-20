@@ -55,6 +55,7 @@ func parseFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 var synopsis = map[string]string{
 	"dcimsum service install":      "",
 	"dcimsum service remove":       "",
+	"dcimsum setup":                "",
 	"dcimsum login":                "URL",
 	"dcimsum logout":               "",
 	"dcimsum devices":              "[TEXT]",
@@ -113,6 +114,11 @@ the service. Run again, it takes over what is new: this program after an update,
 flags given now. The settings not named stay as they are, and one given empty, as in
 --public-url "", goes back to its default.`,
 	"dcimsum service remove": `Stops the service and takes it out of systemd. The data, the user and the program stay.`,
+	"dcimsum setup": `Sets a new server up: the name of the installation, its time zone, the first admin, and
+whether it starts with the example data center. On a terminal it asks for what no flag says.
+In a script it takes the password from standard input and asks nothing:
+
+  printf '%s\n' "$PASSWORD" | dcimsum setup --password-stdin --name "Server room"`,
 }
 
 // printUsage writes "Usage: dcimsum import FILE [flags]" and the flags under it, where flag
