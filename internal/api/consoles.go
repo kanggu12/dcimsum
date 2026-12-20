@@ -317,12 +317,16 @@ func (s *Server) consoleProblem(ctx context.Context, err error) error {
 // ownOrigin tells whether a WebSocket is asked for by a page of this installation or by a program.
 // A page of another site can open one with the cookie of whoever looks at it, and no CSRF value
 // goes with it, but a browser says where the page is from.
-func (s *Server) ownOrigin(origin, host string) bool {
+func (s *Server) ownOrigin(ctx context.Context, origin, host string) bool {
 	if origin == "" {
 		return true
 	}
 	u, err := url.Parse(origin)
 	if err != nil || u.Host == "" {
+		return false
+	}
+	// A page over http at the same name is whoever sits on the line.
+	if s.overTLS(ctx) && !strings.EqualFold(u.Scheme, "https") {
 		return false
 	}
 	if strings.EqualFold(u.Host, host) {
@@ -349,7 +353,7 @@ func (s *Server) serveConsole(hctx huma.Context, p *auth.Principal, sess *consol
 		writeProblem(s.api, hctx, problem(http.StatusUpgradeRequired, "", "This is a WebSocket."))
 		return
 	}
-	if !s.ownOrigin(r.Header.Get("Origin"), r.Host) {
+	if !s.ownOrigin(hctx.Context(), r.Header.Get("Origin"), r.Host) {
 		writeProblem(s.api, hctx, problem(http.StatusForbidden, "other_origin", "The page that asks is not from this server's address. Start the server with the address people open it at (--public-url)."))
 		return
 	}

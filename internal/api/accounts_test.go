@@ -13,6 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
+
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store/storetest"
@@ -203,6 +206,14 @@ func TestForwardedFor(t *testing.T) {
 		if got != c.want {
 			t.Errorf("X-Forwarded-For %q: the audit log says %v, want %s", c.header, got, c.want)
 		}
+	}
+	// Some proxies add a line of their own under the one the client sent, and only theirs counts.
+	req, _ := http.NewRequest("GET", e.ts.URL+"/api/v1/info", nil)
+	req.Header.Add("X-Forwarded-For", "198.51.100.1")
+	req.Header.Add("X-Forwarded-For", "203.0.113.9")
+	req.RemoteAddr = "127.0.0.1:4000"
+	if got := e.srv.clientIP(humago.NewContext(&huma.Operation{}, req, httptest.NewRecorder())); got != "203.0.113.9" {
+		t.Errorf("of two X-Forwarded-For lines the address is %s", got)
 	}
 	// Without the header, the request is the proxy's own.
 	a.do("POST", "/sites", map[string]any{"name": "from-the-proxy"}).want(t, 201)

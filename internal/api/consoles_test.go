@@ -338,6 +338,10 @@ func TestConsoleOfAnotherSite(t *testing.T) {
 	if _, status := a.at(t, id, "Origin", "http://dc.example"); status != 403 {
 		t.Errorf("from that address without TLS: %d", status)
 	}
+	// The name the request was sent to is this server, but a page that came without TLS is not its.
+	if _, status := a.at(t, id, "Origin", e.ts.URL); status != 403 {
+		t.Errorf("from a page over http of an installation over https: %d", status)
+	}
 	// Asked for as a page.
 	a.do("GET", "/consoles/"+id+"/stream", nil).want(t, 426)
 	// Opening one takes the page's own value, as every write does.

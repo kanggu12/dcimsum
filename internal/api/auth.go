@@ -218,12 +218,14 @@ func (s *Server) maxSessionAge(u *model.User) time.Duration {
 // (the public URL says https) or by dcimsum itself (--tls-cert), where there may be no public
 // URL and a cookie without Secure would also go out over plain http to the same host.
 func (s *Server) cookie(ctx context.Context, value string, maxAge int) http.Cookie {
-	secure := request(ctx).TLS
-	if u, err := url.Parse(s.cfg.PublicURL); err == nil && u.Scheme == "https" {
-		secure = true
-	}
-	return http.Cookie{Name: SessionCookie, Value: value, Path: cmp.Or(s.base, "/"), HttpOnly: true, Secure: secure,
+	return http.Cookie{Name: SessionCookie, Value: value, Path: cmp.Or(s.base, "/"), HttpOnly: true, Secure: s.overTLS(ctx),
 		SameSite: http.SameSiteLaxMode, MaxAge: maxAge}
+}
+
+// overTLS is whether people open dcimsum over https.
+func (s *Server) overTLS(ctx context.Context) bool {
+	u, err := url.Parse(s.cfg.PublicURL)
+	return request(ctx).TLS || err == nil && u.Scheme == "https"
 }
 
 // startSession signs a user in and returns the cookie to set and the CSRF value.

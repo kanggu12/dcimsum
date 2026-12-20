@@ -280,7 +280,10 @@ func (s *Server) clientIP(ctx huma.Context) string {
 	if err != nil || !s.trusted(addr) {
 		return host
 	}
-	parts := strings.Split(ctx.Header("X-Forwarded-For"), ",")
+	// Every line of it: some proxies add a line of their own under the one a client sent, which the
+	// client can write as it likes.
+	r, _ := humago.Unwrap(ctx)
+	parts := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
 	for i := len(parts) - 1; i >= 0; i-- {
 		v := strings.TrimSpace(parts[i])
 		if v == "" {
