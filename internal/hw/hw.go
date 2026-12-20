@@ -59,6 +59,9 @@ func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Sc
 	if err == nil || !errors.Is(err, redfish.ErrNoService) {
 		return "redfish", res, err
 	}
+	if perr := r.pinned(ctx, t, err); perr != nil {
+		return "redfish", nil, perr
+	}
 	r.log.Debug("no Redfish on a BMC, trying IPMI", "device", t.Name, "err", err)
 	res, ierr := r.ipmi.Read(ctx, t, scope)
 	if ierr == nil {
@@ -83,6 +86,35 @@ func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Sc
 		cause = err
 	}
 	return "redfish", nil, &collect.Error{Class: rf.Class, Detail: rf.Detail + "; IPMI: " + detail, Err: cause}
+}
+
+// pinKnower is a certificate check that can tell whether it has a certificate to compare with.
+type pinKnower interface {
+	Known(ctx context.Context, address string, port int) (bool, error)
+}
+
+// pinned is why a BMC that did not answer Redfish (err) is not asked over IPMI: nil when it may be.
+// A certificate trusted there says that the BMC has Redfish. Gone now, it is down, or someone on
+// the way keeps it from answering to be asked the weaker way, where no certificate is checked.
+func (r *Reader) pinned(ctx context.Context, t collect.BMCTarget, err error) error {
+	k, ok := t.Pins.(pinKnower)
+	if !ok || t.TLS != "pin" {
+		return nil
+	}
+	a, aerr := bmc.ParseAddress(t.Address)
+	if aerr != nil || a.Scheme == "http" {
+		return nil
+	}
+	known, kerr := k.Known(ctx, a.Host, a.PortOr(443))
+	if kerr != nil {
+		return &collect.Error{Class: collect.Internal, Detail: "checking the certificate", Err: kerr}
+	}
+	if !known {
+		return nil
+	}
+	rf := &collect.Error{Class: collect.Unreachable, Detail: err.Error()}
+	errors.As(err, &rf)
+	return &collect.Error{Class: rf.Class, Detail: rf.Detail + "; IPMI is not tried, as a certificate is trusted there", Err: rf.Err}
 }
 
 // Look reads what a BMC says over Redfish without signing in; nil when it has no Redfish.
@@ -111,6 +143,9 @@ func (r *Reader) Open(ctx context.Context, t collect.BMCTarget, o collect.Order)
 	}
 	if t.Protocol == "redfish" || !errors.Is(err, redfish.ErrNoService) {
 		return nil, err
+	}
+	if perr := r.pinned(ctx, t, err); perr != nil {
+		return nil, perr
 	}
 	i, ierr := overIPMI()
 	if ierr == nil || (collect.ClassOf(ierr) != collect.Unreachable && !errors.Is(ierr, ipmi.ErrNoJumpHost)) {

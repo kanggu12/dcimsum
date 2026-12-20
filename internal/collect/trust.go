@@ -125,6 +125,12 @@ func TLSFingerprint(cert *x509.Certificate) string {
 	return strings.Join(parts, ":")
 }
 
+// Known tells whether a certificate is trusted at an address.
+func (p *TLSPinStore) Known(ctx context.Context, address string, port int) (bool, error) {
+	pin, err := p.s.TLSPinFor(ctx, p.s.Read(), p.via, address, int64(port))
+	return pin != nil, err
+}
+
 // Check checks a certificate.
 func (p *TLSPinStore) Check(ctx context.Context, address string, port int, cert *x509.Certificate) error {
 	fp := TLSFingerprint(cert)
