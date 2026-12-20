@@ -172,15 +172,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	mux.Handle("/api/", http.NotFoundHandler())
 	mux.Handle("/metrics", apiServer.Metrics())
 	mux.Handle("/", webui.Handler())
-	srv := &http.Server{
-		Handler: logRequests(log, compress(mux)),
-		// Slow clients cannot hold connections open by sending headers a byte at a time.
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       2 * time.Minute,
-		MaxHeaderBytes:    64 << 10,
-		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
-		// No WriteTimeout: the event stream stays open for as long as a page is.
-	}
+	srv := newServer(log, mux)
 	addr := publicAddress(c, ln.Addr())
 	log.Info("dcimsum started", "version", version.String(), "listen", ln.Addr().String(), "data", c.Data)
 	if code != "" {
@@ -227,6 +219,25 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	jm.Shutdown(stopCtx)
 	log.Info("stopped")
 	return nil
+}
+
+// newServer is the HTTP server for a handler, with the limits that keep slow clients from holding
+// its connections.
+func newServer(log *slog.Logger, h http.Handler) *http.Server {
+	return &http.Server{
+		Handler: logRequests(log, compress(h)),
+		// Slow clients cannot hold connections open by sending headers a byte at a time.
+		ReadHeaderTimeout: 10 * time.Second,
+		// Nor by sending the body so: also that of a request nobody reads the body of, such as one
+		// refused for its sign-in, which the server reads to its end before it answers. The
+		// operations that take files give themselves longer. The event stream has no body, and
+		// net/http takes the deadline away once a request is read.
+		ReadTimeout:    api.BodyTime,
+		IdleTimeout:    2 * time.Minute,
+		MaxHeaderBytes: 64 << 10,
+		ErrorLog:       slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+		// No WriteTimeout: the event stream stays open for as long as a page is.
+	}
 }
 
 // publicAddress is the address to print for people: the public URL when set, else the address

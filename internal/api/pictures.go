@@ -72,7 +72,7 @@ func (s *Server) registerPictures(api huma.API) {
 		Body    pictureBody
 	}
 	put := op("putRoomPicture", http.MethodPut, "/rooms/{id}/picture", operator, "Put a picture under a room's plan, or move the one there", "Places")
-	put.MaxBodyBytes = maxPictureBody
+	takesUpTo(&put, maxPictureBody)
 	huma.Register(api, put, func(ctx context.Context, in *PutInput) (*One[model.RoomPicture], error) {
 		var out *model.RoomPicture
 		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {

@@ -148,7 +148,7 @@ func (s *Server) registerTransfer(api huma.API) {
 	}
 	imp := op("importInventory", http.MethodPost, "/import", admin,
 		"Take in a dcimsum file: all of it or, on any problem, none of it", "Transfer")
-	imp.MaxBodyBytes = maxImportBytes
+	takesUpTo(&imp, maxImportBytes)
 	imp.Middlewares = huma.Middlewares{s.oneImport}
 	imp.Description += " Things are matched by name. Every problem is listed at once, and with any problem nothing is stored."
 	huma.Register(api, imp, func(ctx context.Context, in *ImportInput) (*struct{ Body *importer.Result }, error) {
@@ -191,7 +191,7 @@ func (s *Server) registerTransfer(api huma.API) {
 
 	tbl := op("importTable", http.MethodPost, "/import/table", operator,
 		"Read a spreadsheet of devices (CSV or XLSX), and with a mapping take its rows in", "Transfer")
-	tbl.MaxBodyBytes = maxTableBytes
+	takesUpTo(&tbl, maxTableBytes)
 	tbl.Middlewares = huma.Middlewares{s.oneImport}
 	huma.Register(api, tbl, func(ctx context.Context, in *TableInput) (*struct{ Body TableResult }, error) {
 		t, err := importer.ReadTable(ctx, in.Body.Filename, in.Body.File, in.Body.Sheet)

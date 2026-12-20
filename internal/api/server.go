@@ -422,11 +422,29 @@ func request(ctx context.Context) *requestInfo {
 	return &requestInfo{}
 }
 
+// How long a request may take to send its body. Without an end, a client that sends a byte now and
+// then, or nothing more, holds its connection for as long as it likes. They are variables for the
+// tests, which do not wait that long.
+var (
+	// BodyTime is for every request; the server sets it also for those that no operation reads the
+	// body of. It is for a megabyte at most, which a slow line carries in that time.
+	BodyTime = 30 * time.Second
+	// uploadTime is for the operations that take files and whole plans: 64 MiB over a line of
+	// 2 Mbit/s.
+	uploadTime = 5 * time.Minute
+)
+
+// takesUpTo lets an operation take a body larger than the megabyte the others take, and gives it
+// the time that takes to arrive.
+func takesUpTo(o *huma.Operation, bytes int64) {
+	o.MaxBodyBytes, o.BodyReadTimeout = bytes, uploadTime
+}
+
 // op declares an operation with the role it requires.
 func op(id, method, path, role, summary string, tags ...string) huma.Operation {
 	o := huma.Operation{
 		OperationID: id, Method: method, Path: path, Summary: summary, Tags: tags,
-		Metadata: map[string]any{"role": role},
+		Metadata: map[string]any{"role": role}, BodyReadTimeout: BodyTime,
 	}
 	if role != public {
 		o.Security = []map[string][]string{{"session": {}}, {"token": {}}}

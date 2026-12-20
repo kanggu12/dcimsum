@@ -83,7 +83,7 @@ func (s *Server) registerLayout(api huma.API) {
 		}
 	}
 	save := op("saveLayout", http.MethodPost, "/rooms/{id}/layout", operator, "Save a room's plan as drawn, all or none", "Places")
-	save.MaxBodyBytes = maxLayoutBytes
+	takesUpTo(&save, maxLayoutBytes)
 	huma.Register(api, save,
 		func(ctx context.Context, in *LayoutInput) (*LayoutOutput, error) {
 			b := &in.Body

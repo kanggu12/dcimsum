@@ -188,7 +188,7 @@ func (s *Server) registerBatch(api huma.API) {
 	}
 	create := op("createDevices", http.MethodPost, "/devices/batch", operator, "Create many devices at once, all of them or none", "Devices")
 	create.DefaultStatus = http.StatusCreated
-	create.MaxBodyBytes = maxBatchBytes
+	takesUpTo(&create, maxBatchBytes)
 	huma.Register(api, create, func(ctx context.Context, in *BatchInput) (*List[model.Device], error) {
 		// Each device's own JSON, for the switches that are on unless it says otherwise.
 		var raw struct {

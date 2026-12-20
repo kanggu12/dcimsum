@@ -1,0 +1,119 @@
+package app
+
+import (
+	"bufio"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kanggu12/dcimsum/internal/api"
+)
+
+// shortBodyTime makes the time for a body short for a test.
+func shortBodyTime(t *testing.T) {
+	was := api.BodyTime
+	api.BodyTime = 300 * time.Millisecond
+	t.Cleanup(func() { api.BodyTime = was })
+}
+
+// A request whose body never comes is answered and its connection closed, also where nobody reads
+// the body: the server reads what is left of it before it sends a refusal, and waited for that
+// without an end.
+func TestBodyThatNeverComesIsGivenUp(t *testing.T) {
+	shortBodyTime(t)
+	ts := httptest.NewUnstartedServer(nil)
+	ts.Config = newServer(slog.New(slog.DiscardHandler), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "Sign in first.", http.StatusUnauthorized)
+	}))
+	ts.Start()
+	defer ts.Close()
+	conn, err := net.Dial("tcp", ts.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	// A thousand bytes promised and one sent.
+	fmt.Fprint(conn, "POST /api/v1/sites HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{")
+	conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	r := bufio.NewReader(conn)
+	res, err := http.ReadResponse(r, nil)
+	if err != nil {
+		t.Fatalf("no answer while the body is waited for: %v", err)
+	}
+	io.Copy(io.Discard, res.Body)
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("status %d", res.StatusCode)
+	}
+	// The rest of the body could still come and be taken for a request, so the connection ends.
+	if _, err := r.ReadByte(); err != io.EOF {
+		t.Fatalf("after the answer: %v, want the connection closed", err)
+	}
+}
+
+// What lasts longer than a body may take goes on: an event stream, which has none, and an upload
+// that was given more time. Over HTTP/2 the deadlines are kept another way, so both are tried.
+func TestTheTimeForABodyEndsNothingElse(t *testing.T) {
+	shortBodyTime(t)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /events", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, ": hello\n\n")
+		http.NewResponseController(w).Flush()
+		select {
+		case <-r.Context().Done():
+			// The server took the page for gone.
+		case <-time.After(4 * api.BodyTime):
+			fmt.Fprint(w, "data: later\n\n")
+		}
+	})
+	mux.HandleFunc("POST /upload", func(w http.ResponseWriter, r *http.Request) {
+		// As the operations that take files do, through every writer the server puts around its own.
+		if err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(time.Minute)); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		b, err := io.ReadAll(r.Body)
+		fmt.Fprintf(w, "%s %v", b, err)
+	})
+	for _, proto := range []string{"HTTP/1.1", "HTTP/2.0"} {
+		ts := httptest.NewUnstartedServer(nil)
+		ts.Config = newServer(slog.New(slog.DiscardHandler), mux)
+		ts.EnableHTTP2 = proto == "HTTP/2.0"
+		ts.StartTLS()
+		defer ts.Close()
+		res, err := ts.Client().Get(ts.URL + "/events")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Proto != proto {
+			t.Fatalf("spoke %s, want %s", res.Proto, proto)
+		}
+		b, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if !strings.Contains(string(b), "later") {
+			t.Errorf("%s: the event stream was cut off: %q", proto, b)
+		}
+		body, send := io.Pipe()
+		go func() {
+			io.WriteString(send, "first ")
+			time.Sleep(3 * api.BodyTime)
+			io.WriteString(send, "second")
+			send.Close()
+		}()
+		res, err = ts.Client().Post(ts.URL+"/upload", "application/json", body)
+		if err != nil {
+			t.Fatalf("%s: the upload: %v", proto, err)
+		}
+		b, _ = io.ReadAll(res.Body)
+		res.Body.Close()
+		if string(b) != "first second <nil>" {
+			t.Errorf("%s: the upload came as %q", proto, b)
+		}
+	}
+}
