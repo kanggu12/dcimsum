@@ -396,11 +396,24 @@ func (s *Server) serveConsole(hctx huma.Context, p *auth.Principal, sess *consol
 			s.log.Debug("typing into a console", "device", sess.Info().Device, "error", err)
 		}
 	})
+	view.OnFall(keys.drop)
+	// What was read goes to the device also when the stream ends right after it, and before that the
+	// view does not leave: without the keyboard it would go nowhere.
+	typing, stop := context.WithCancel(context.WithoutCancel(ctx))
+	typed := make(chan struct{})
+	defer func() {
+		cancel()
+		keys.finish(typed, typedLast)
+		stop()
+	}()
+	go func() {
+		defer close(typed)
+		keys.run(typing)
+	}()
 	go func() {
 		defer cancel()
-		s.hearConsole(ctx, c, p, sess, view, hold, keys)
+		s.hearConsole(ctx, typing, c, p, sess, view, hold, keys)
 	}()
-	go keys.run(ctx)
 	go s.watchConsole(ctx, cancel, c, p, view, hold, keys)
 	for {
 		n, err := view.Next(ctx)
@@ -447,7 +460,8 @@ func tell(ctx context.Context, c *websocket.Conn, m told) error {
 }
 
 // hearConsole takes what one person types and asks for, until their end of the stream is gone.
-func (s *Server) hearConsole(ctx context.Context, c *websocket.Conn, p *auth.Principal, sess *console.Session, view *console.View, hold *gate, keys *typist) {
+// typing is for what has its place between what is typed, and may be done after that.
+func (s *Server) hearConsole(ctx, typing context.Context, c *websocket.Conn, p *auth.Principal, sess *console.Session, view *console.View, hold *gate, keys *typist) {
 	for goesOn := true; goesOn; {
 		kind, b, err := c.Read(ctx)
 		if err != nil {
@@ -480,7 +494,7 @@ func (s *Server) hearConsole(ctx context.Context, c *websocket.Conn, p *auth.Pri
 					info := sess.Info()
 					after := noted(info)
 					after["from"] = from
-					if err := s.auditConsole(ctx, "console_take", info, after); err != nil {
+					if err := s.auditConsole(typing, "console_take", info, after); err != nil {
 						s.log.Error("writing who took a console to the audit log", "device", info.Device, "error", err)
 					}
 				}
@@ -491,7 +505,7 @@ func (s *Server) hearConsole(ctx context.Context, c *websocket.Conn, p *auth.Pri
 			hold.open()
 		case "break":
 			goesOn = keys.then(ctx, func() {
-				bctx, done := context.WithTimeout(ctx, tellTime)
+				bctx, done := context.WithTimeout(typing, tellTime)
 				defer done()
 				if err := view.Break(bctx); err != nil {
 					tell(ctx, c, told{Type: "error", Detail: "No break was sent: " + err.Error() + "."})
@@ -554,11 +568,36 @@ func (g *gate) wait(ctx context.Context) error {
 	}
 }
 
+// silentMost is how often in a row the other end of a stream may leave a question unanswered while
+// the device takes nothing of what it typed.
+const silentMost = 4
+
+// lost says whether the other end of a stream is gone, from how a question whether it is there ended,
+// and from how often the reading of it had begun or ended to wait before and after. The answer stands
+// behind what was typed and could not be read yet, so no answer says little while the reading waits;
+// that the question could not be sent says all. silent counts the questions in a row that nothing was
+// heard after.
+func lost(err error, before, after int64, silent *int) bool {
+	switch {
+	case err == nil:
+		*silent = 0
+		return false
+	case !errors.Is(err, context.DeadlineExceeded) || before == after && after%2 == 0:
+		return true
+	case before != after:
+		*silent = 0
+		return false
+	}
+	*silent++
+	return *silent >= silentMost
+}
+
 // watchConsole asks now and then whether the other end is there, and whether who looks still may.
 func (s *Server) watchConsole(ctx context.Context, gone context.CancelFunc, c *websocket.Conn, p *auth.Principal, view *console.View, hold *gate, keys *typist) {
 	ask, recheck := time.NewTicker(askEvery), time.NewTicker(s.streamCheck)
 	defer ask.Stop()
 	defer recheck.Stop()
+	silent := 0
 	for {
 		select {
 		case <-ctx.Done():
@@ -568,11 +607,7 @@ func (s *Server) watchConsole(ctx context.Context, gone context.CancelFunc, c *w
 			waits := keys.waits.Load()
 			err := c.Ping(actx)
 			done()
-			if n := keys.waits.Load(); err != nil && (n != waits || n%2 == 1) {
-				// The answer stands behind what was typed and could not be read yet.
-				continue
-			}
-			if err != nil {
+			if lost(err, waits, keys.waits.Load(), &silent) {
 				gone()
 				return
 			}

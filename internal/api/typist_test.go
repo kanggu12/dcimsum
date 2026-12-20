@@ -3,6 +3,8 @@ package api
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"io"
 	"strings"
 	"sync"
 	"testing"
@@ -111,4 +113,82 @@ func TestTypist(t *testing.T) {
 	cancel()
 	<-over
 	d.free()
+}
+
+// What was read before the stream ended is typed all the same, but not for ever.
+func TestTypistFinishes(t *testing.T) {
+	begin := func(d *slow) (*typist, chan struct{}) {
+		q, done := newTypist(d.take), make(chan struct{})
+		go func() { defer close(done); q.run(t.Context()) }()
+		return q, done
+	}
+	d := &slow{}
+	d.hold()
+	q, done := begin(d)
+	for _, k := range []string{"touch ", "/tmp/x", "\r"} {
+		q.put(t.Context(), []byte(k))
+	}
+	time.AfterFunc(20*time.Millisecond, d.free)
+	q.finish(done, time.Minute)
+	if got := d.typed(); got != "touch /tmp/x\r" {
+		t.Errorf("typed %q", got)
+	}
+
+	stuck := &slow{}
+	stuck.hold()
+	q, done = begin(stuck)
+	q.put(t.Context(), []byte(strings.Repeat("x", 8*typedPiece)))
+	q.finish(done, 20*time.Millisecond)
+	stuck.free()
+	<-done
+	if n := len(stuck.typed()); n != typedPiece {
+		t.Errorf("a device that took nothing got %d bytes after it was given up, want the piece that was on its way", n)
+	}
+}
+
+// Ctrl-C in a paste ends the paste too, when it had begun to go in.
+func TestTypistEndsAPaste(t *testing.T) {
+	paste := string(pasteBegins) + strings.Repeat("a line\r", typedPiece) + string(pasteEnds)
+	for _, c := range []struct {
+		name string
+		took int
+		want string
+	}{
+		{"that has begun", 1, string(pasteEnds) + "\x03"},
+		{"of which nothing went in", 0, "\x03"},
+	} {
+		q := newTypist(nil)
+		q.put(t.Context(), []byte(paste))
+		q.keys = q.keys[c.took:]
+		q.put(t.Context(), []byte{3})
+		var got []byte
+		for _, k := range q.keys {
+			got = append(got, k.text...)
+		}
+		if string(got) != c.want {
+			t.Errorf("a paste %s: %q waits, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestLost(t *testing.T) {
+	late := fmt.Errorf("no answer: %w", context.DeadlineExceeded)
+	for _, c := range []struct {
+		name          string
+		err           error
+		before, after int64
+		silent        int
+		want          bool
+	}{
+		{"an answer", nil, 1, 1, 3, false},
+		{"no answer while nothing waits", late, 2, 2, 0, true},
+		{"no answer, and the device took some", late, 2, 3, 3, false},
+		{"no answer, and the device took nothing", late, 3, 3, 0, false},
+		{"no answer for long", late, 3, 3, silentMost - 1, true},
+		{"the stream is closed", io.ErrClosedPipe, 3, 3, 0, true},
+	} {
+		if got := lost(c.err, c.before, c.after, &c.silent); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
+		}
+	}
 }

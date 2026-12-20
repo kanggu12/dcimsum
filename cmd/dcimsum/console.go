@@ -417,10 +417,11 @@ func (a *attached) who() {
 }
 
 // termAsks is what a program asks a terminal: what it is, where its cursor stands, how large it is,
-// which colours it has. A terminal answers as if somebody typed, so once more would be in the shell.
+// which colours it has, whether it draws pictures. A terminal answers as if somebody typed, so once more would be in the shell.
 var termAsks = regexp.MustCompile(`\x05|\x1bZ|` +
-	`\x1b\[(?:[>=]?[0-9;]*c|\??[0-9;]*n|\??[0-9;]*\$p|[0-9;]*x|\?u|>[0-9]*q|(?:1[134589]|2[01])(?:;[0-9]*)*t)|` +
+	`\x1b\[(?:[>=]?[0-9;]*c|\??[0-9;]*n|\??[0-9;]*\$p|[0-9;]*x|\?u|>[0-9]*q|(?:1[1345689]|2[01])(?:;[0-9]*)*t|\?[0-9;]*S)|` +
 	`\x1bP[+$]q[^\x1b\x07]*(?:\x1b\\|\x07)|` +
+	`\x1b_G(?:[^;\x1b]*,)?a=q[^\x1b]*\x1b\\|` +
 	`\x1b\](?:4|5|1[0-9]|52);[0-9a-z;?]*\?(?:\x1b\\|\x07)`)
 
 // hear takes a message about the console. It says whether the console is over, and whether what comes

@@ -277,12 +277,12 @@ func TestConsoleCommandGoesOn(t *testing.T) {
 // What programs asked a terminal is taken out of what is shown again, and nothing else is.
 func TestQuestions(t *testing.T) {
 	for _, q := range []string{"\x05", "\x1bZ", "\x1b[c", "\x1b[0c", "\x1b[>c", "\x1b[=0c", "\x1b[5n", "\x1b[6n", "\x1b[?6n", "\x1b[?2004$p", "\x1b[4$p", "\x1b[x", "\x1b[?u", "\x1b[>q", "\x1b[>0q",
-		"\x1b[14t", "\x1b[18t", "\x1b[21t", "\x1b[14;2t", "\x1bP+q544e\x1b\\", "\x1bP$qm\x1b\\", "\x1b]11;?\x07", "\x1b]10;?\x1b\\", "\x1b]4;1;?\x07", "\x1b]52;c;?\x07"} {
+		"\x1b[14t", "\x1b[18t", "\x1b[21t", "\x1b[14;2t", "\x1b[16t", "\x1b[?1;1;0S", "\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\", "\x1b_Ga=q;\x1b\\", "\x1bP+q544e\x1b\\", "\x1bP$qm\x1b\\", "\x1b]11;?\x07", "\x1b]10;?\x1b\\", "\x1b]4;1;?\x07", "\x1b]52;c;?\x07"} {
 		if got := termAsks.ReplaceAllString("a"+q+"b", ""); got != "ab" {
 			t.Errorf("%q stays: %q", q, got)
 		}
 	}
-	for _, s := range []string{"\x1b[0m", "\x1b[31;1mred\x1b[m", "\x1b[2J\x1b[H", "\x1b[?25l", "\x1b[?2004h", "\x1b[>4;1m", "\x1b[22;0;0t", "\x1b[8;24;80t", "\x1b]0;what?\x07", "\x1b]11;#000000\x07", "\x1b[>1u", "\x1b[3 q", "is it 5n or 6c?"} {
+	for _, s := range []string{"\x1b[0m", "\x1b[31;1mred\x1b[m", "\x1b[2J\x1b[H", "\x1b[?25l", "\x1b[?2004h", "\x1b[>4;1m", "\x1b[22;0;0t", "\x1b[8;24;80t", "\x1b]0;what?\x07", "\x1b]11;#000000\x07", "\x1b[>1u", "\x1b[3 q", "is it 5n or 6c?", "\x1b[3S", "\x1b_Ga=T,f=100;AAAA\x1b\\"} {
 		if got := termAsks.ReplaceAllString(s, ""); got != s {
 			t.Errorf("%q became %q", s, got)
 		}

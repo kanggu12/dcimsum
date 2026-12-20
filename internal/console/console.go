@@ -505,6 +505,16 @@ type View struct {
 	fresh bool
 	// live is set once it was told that what comes now is being printed, and no longer a replay.
 	live bool
+	// fell is called when the keyboard is taken from the view because it is too far behind.
+	fell func()
+}
+
+// OnFall has f called when the keyboard is taken from the view because it is too far behind. What its
+// person typed before and is still on its way would take the keyboard again.
+func (v *View) OnFall(f func()) {
+	v.s.mu.Lock()
+	v.fell = f
+	v.s.mu.Unlock()
 }
 
 // First tells whether somebody who did not open the console looks at it for the first time.
@@ -707,8 +717,12 @@ func (v *View) drop() {
 		return
 	}
 	s.hand = nil
+	fell := v.fell
 	s.wake()
 	s.mu.Unlock()
+	if fell != nil {
+		fell()
+	}
 	s.m.changed()
 }
 
