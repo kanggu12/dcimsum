@@ -1483,9 +1483,11 @@
   }
   /* A table that scrolls sideways fades at the side where there is more, and stops fading at the
      side scrolled to: cut at the edge of a phone, its last column looked whole. The fade follows
-     the scroll (scroll-fade below); a table that fits has a scroll that does not run, and none. */
+     the scroll (scroll-fade below); a table that fits has a scroll that does not run, and none.
+     The racks of a row do the same, where the one beside the last shows only its edge. */
   @supports (animation-timeline: scroll()) {
-    :is(.overflow-x-auto, .overflow-auto):has(> table) {
+    :is(.overflow-x-auto, .overflow-auto):has(> table),
+    [data-strip] {
       mask-image: linear-gradient(to right, rgb(0 0 0 / 0.2), #000 var(--fade-l), #000 calc(100% - var(--fade-r)), rgb(0 0 0 / 0.2));
       animation: scroll-fade linear both;
       animation-timeline: scroll(self inline);
