@@ -218,6 +218,9 @@ quick_start() {
   # Red Hat's systems put ~/.local/bin on every user's PATH: the script then has nothing to add.
   # shellcheck disable=SC2016 # expanded by the user's shell
   had=$(as_root su -l "$user" -c 'case ":$PATH:" in *":$HOME/.local/bin:"*) echo yes ;; esac') || true
+  # Some systems give a new user a ~/.bash_profile, which gets the line as well.
+  # shellcheck disable=SC2016 # expanded by the user's shell
+  more=$(as_root su -l "$user" -c '[ ! -e ~/.bash_profile ] || echo yes') || true
   as_root su -l "$user" <"$q/lines" >"$q/out" 2>&1 &
   qpid=$!
   for _ in $(seq 150); do
@@ -251,6 +254,7 @@ quick_start() {
   # shellcheck disable=SC2016 # expanded by the user's shell
   lines=$(as_root su -l "$user" -c 'cat ~/.profile ~/.bash_profile ~/.bashrc ~/.zshenv ~/.zprofile 2>/dev/null | grep -c "^# dcimsum\$"') || true
   case $shell in */bash) want=2 ;; */zsh) want=3 ;; *) want=1 ;; esac
+  [ -z "$more" ] || want=$((want + 1))
   [ "$had" != yes ] || want=0
   [ "$lines" = "$want" ] || fail "after a second install $user ($shell) has $lines PATH lines, not $want"
   echo "ok   the README's quick start as a new user with $shell, and a new terminal after"
