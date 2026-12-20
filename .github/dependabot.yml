@@ -1,0 +1,58 @@
+# New versions of what dcimsum is built from, once a week, gathered into one pull request for each
+# kind of thing. A version waits a week before it is proposed, as a bad one is mostly found by
+# then; a fix of a known vulnerability does not wait.
+#
+# docs/THIRD_PARTY_NOTICES.md lists the Go modules and the npm packages with their versions, and CI
+# fails until `make notices` was run on the branch of the pull request.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      go:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      # A new major version changes how something is used, so it comes on its own.
+      npm:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # The commit and the version in the comment beside it move together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The image is written down twice, in the Dockerfile at the top and in the release's, and CI
+  # compares the two, so they change together. The lab's images are not published and are left out.
+  - package-ecosystem: docker
+    directories: ["/", "/.github"]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      images:
+        patterns: ["*"]
+    ignore:
+      # The Go release is go.mod's to choose, and the Node.js one that of scripts/web.sh and CI.
+      - dependency-name: golang
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]

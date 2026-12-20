@@ -1,0 +1,30 @@
+name: Vulnerabilities
+
+# CI looks for known vulnerabilities with every change. One can become known while nothing changes
+# here, so the main branch is looked at every week as well.
+on:
+  schedule:
+    - cron: "20 4 * * 1"
+  # By hand, from the Actions tab or `gh workflow run vulnerabilities.yml`.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vuln:
+    name: known vulnerabilities in the code the program reaches
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          # The Go a release would be built with today: part of what is found is in its standard
+          # library, and a newer patch has the fix.
+          go-version: "1.26.x"
+          check-latest: true
+      - run: make vuln
