@@ -1,10 +1,11 @@
 name: installer
 
-# The installer and the image as people use them, from a published release: the release's
-# linux-installer.sh from the address the docs give and with nothing set, so that it installs the
-# release it came with; and the image with its version. Each checks that the binary is that release
-# and that a server it starts answers. A release made by the release workflow does not start other
-# workflows, so that workflow calls this one once the release is out.
+# The installer, the image and the Helm chart as people use them, from a published release: the
+# release's linux-installer.sh from the address the docs give and with nothing set, so that it
+# installs the release it came with; and the image with its version. Each checks that the binary is
+# that release and that a server it starts answers. The chart is looked at for the image it runs,
+# and the signed records of both are checked. A release made by the release workflow does not start
+# other workflows, so that workflow calls this one once the release is out.
 on:
   workflow_call:
     inputs:
@@ -87,3 +88,35 @@ jobs:
           grep -q '/setup?code=' log.txt
           curl -fsS http://127.0.0.1:8740/api/v1/info | grep -qF "\"version\":\"$V\""
           docker stop dcimsum
+
+  chart:
+    name: the Helm chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - name: the release
+        id: release
+        env:
+          WANT: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=${WANT:-$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)}
+          case "$v" in v*) ;; *) v=v$v ;; esac
+          echo "version=$v" >>"$GITHUB_OUTPUT"
+      # From the registry and without a sign-in, as anyone gets it.
+      - name: the chart runs the image of its release
+        env:
+          V: ${{ steps.release.outputs.version }}
+        run: |
+          helm template dcimsum "oci://ghcr.io/${{ github.repository_owner }}/charts/dcimsum" --version "${V#v}" >chart.yaml
+          grep -F "image: ghcr.io/${{ github.repository }}:${V#v}" chart.yaml
+      - name: signed records of the image and the chart
+        env:
+          V: ${{ steps.release.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh attestation verify "oci://ghcr.io/${{ github.repository }}:${V#v}" --repo "$GITHUB_REPOSITORY"
+          gh attestation verify "oci://ghcr.io/${{ github.repository_owner }}/charts/dcimsum:${V#v}" --repo "$GITHUB_REPOSITORY"
