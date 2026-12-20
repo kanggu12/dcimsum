@@ -403,6 +403,7 @@ func (l *look) changed(c *apiClient, method, path string, version int64, v saved
 	if err := json.Unmarshal(got, &v); err != nil {
 		return err
 	}
-	fmt.Fprintf(l.stdout, "%s %s of %s: %s\n", word, visible(v.Name), v.Page, visible(v.Query))
+	// The name in quotes: of several words it ran into the line ("Saved Down nodes of devices").
+	fmt.Fprintf(l.stdout, "%s %q of %s: %s\n", word, visible(v.Name), v.Page, visible(v.Query))
 	return nil
 }

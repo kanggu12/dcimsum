@@ -14,7 +14,7 @@ import (
 // them by the name.
 func TestViewsCommand(t *testing.T) {
 	signedIn(t)
-	want(t, []string{"views", "save", "GPU servers", "https://dcim.example.net/devices?q=gpu0&kind=server&offset=50&sort=-name"}, "Saved GPU servers of devices: kind=server&q=gpu0&sort=-name")
+	want(t, []string{"views", "save", "GPU servers", "https://dcim.example.net/devices?q=gpu0&kind=server&offset=50&sort=-name"}, `Saved "GPU servers" of devices: kind=server&q=gpu0&sort=-name`)
 	out := want(t, []string{"devices", "--view", "gpu SERVERS"}, "gpu08")
 	if strings.Index(out, "gpu08") > strings.Index(out, "gpu01") || strings.Contains(out, "cn001") {
 		t.Errorf("the view is not what is listed:\n%s", out)
@@ -54,7 +54,7 @@ func TestViewsCommand(t *testing.T) {
 	if l := jsonItems(t, "views", "list", "--page", "racks"); len(l) != 1 {
 		t.Errorf("views of racks: %v", l)
 	}
-	want(t, []string{"views", "set", "critical", "--name", "Down", "--address", "issues?code=ssh"}, "Changed Down of issues: code=ssh")
+	want(t, []string{"views", "set", "critical", "--name", "Down", "--address", "issues?code=ssh"}, `Changed "Down" of issues: code=ssh`)
 	want(t, []string{"views", "delete", "Down"}, "Deleted Down of issues")
 
 	wantError(t, []string{"issues", "--view", "Down"}, "there is no saved view")

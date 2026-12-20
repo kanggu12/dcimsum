@@ -122,7 +122,7 @@ func photosCmd(args []string, stdout, stderr io.Writer) error {
 		return printItems(stdout, raw)
 	}
 	if *to != "" {
-		fmt.Fprintf(stderr, "%d photos\n", len(photos))
+		fmt.Fprintln(stderr, count(int64(len(photos)), "photo"))
 		return nil
 	}
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
@@ -134,7 +134,7 @@ func photosCmd(args []string, stdout, stderr io.Writer) error {
 	if err := w.Flush(); err != nil {
 		return err
 	}
-	fmt.Fprintf(stderr, "%d photos\n", len(photos))
+	fmt.Fprintln(stderr, count(int64(len(photos)), "photo"))
 	return nil
 }
 
@@ -222,6 +222,10 @@ func setPhotoCmd(args []string, stdout, stderr io.Writer) error {
 	at := fmt.Sprintf("/photos/%d", id)
 	var p photo
 	if _, err := c.do(http.MethodGet, at, nil, &p); err != nil {
+		// Named, as the other commands name what they did not find.
+		if ae := (*apiError)(nil); errors.As(err, &ae) && ae.Status == http.StatusNotFound {
+			return fmt.Errorf("there is no photo %d (dcimsum photos lists them)", id)
+		}
 		return err
 	}
 	if *remove {

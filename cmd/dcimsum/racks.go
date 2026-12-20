@@ -159,13 +159,34 @@ func kg(v *float64) string {
 	return strconv.FormatFloat(*v, 'f', -1, 64)
 }
 
-// weight is what a rack holds and of how much, and empty when neither is known.
+// weight is what a rack holds and of how much, and empty when neither is known. A limit with
+// nothing weighed is "- of 600": "of 600" alone was read as a number missing.
 func (r *rackRow) weight() string {
-	holds := kg(r.WeightKG)
-	if r.MaxWeightKG != nil {
-		holds = strings.TrimSpace(holds + " of " + kg(r.MaxWeightKG))
+	if r.MaxWeightKG == nil {
+		return kg(r.WeightKG)
 	}
-	return holds
+	return ofLimit(r.WeightKG, *r.MaxWeightKG, kg)
+}
+
+// overWeight is whether a rack holds more than it may.
+func (r *rackRow) overWeight() bool {
+	return r.WeightKG != nil && r.MaxWeightKG != nil && *r.WeightKG > *r.MaxWeightKG
+}
+
+// ofLimit is a value against its limit, "-" for no value.
+func ofLimit(v *float64, limit float64, text func(*float64) string) string {
+	if v == nil {
+		return "- of " + text(&limit)
+	}
+	return text(v) + " of " + text(&limit)
+}
+
+// over marks a value in a list that is past its limit: 19.2 of 12.0 stood unmarked among the rest.
+func over(s string, past bool) string {
+	if past {
+		return s + " (over)"
+	}
+	return s
 }
 
 // tooHeavy says of a rack that devices were put into that it holds more than it may, and nothing
@@ -175,7 +196,7 @@ func (c *apiClient) tooHeavy(w io.Writer, id int64) error {
 	if _, err := c.do(http.MethodGet, "/racks/"+strconv.FormatInt(id, 10), nil, &r); err != nil {
 		return err
 	}
-	if r.WeightKG != nil && r.MaxWeightKG != nil && *r.WeightKG > *r.MaxWeightKG {
+	if r.overWeight() {
 		fmt.Fprintf(w, "%s holds %s kg.\n", visible(r.Name), r.weight())
 	}
 	return nil
@@ -232,17 +253,18 @@ func racksCmd(args []string, stdout, stderr io.Writer) error {
 	fmt.Fprintln(w, "NAME\tROOM\tSTATUS\tUNITS\tDEVICES\tKW\tKG\tINLET C\tCRITICAL\tWARNING\tDRIFT")
 	for _, r := range list {
 		power, inlet, critical, warning, drift := "", "", "", "", ""
+		var watts *float64
 		if s := r.Stats; s != nil {
+			watts = s.PowerW
 			power, critical, warning, drift = kw(s.PowerW), some(s.Critical), some(s.Warning), some(s.Drift)
 			if s.InletC != nil {
 				inlet = strconv.FormatFloat(*s.InletC, 'f', 0, 64)
 			}
 		}
 		if r.Budget != nil {
-			b := float64(*r.Budget)
-			power = strings.TrimSpace(power + " of " + kw(&b))
+			power = over(ofLimit(watts, float64(*r.Budget), kw), watts != nil && *watts > float64(*r.Budget))
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%d of %d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n", visible(r.Name), visible(r.RoomName), visible(r.Status), r.UsedU, r.HeightU, r.Devices, power, r.weight(), inlet, critical, warning, drift)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%d of %d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n", visible(r.Name), visible(r.RoomName), visible(r.Status), r.UsedU, r.HeightU, r.Devices, power, over(r.weight(), r.overWeight()), inlet, critical, warning, drift)
 	}
 	if err := w.Flush(); err != nil {
 		return err

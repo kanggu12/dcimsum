@@ -132,8 +132,25 @@ func compareCmd(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 	}
-	fmt.Fprintf(stderr, "%d different, %d the same", got.Different, got.Same)
-	if got.Different > 0 {
+	// With --fact the counts are of the lines shown: the server's are of every fact, and stood
+	// over a table of a few. Of the differing lines only, how many are the same is not known.
+	diff, same := got.Different, got.Same
+	if *only != "" {
+		diff, same = 0, 0
+		for _, x := range lines {
+			if x.Differs {
+				diff++
+			} else {
+				same++
+			}
+		}
+	}
+	if *only != "" && !*all {
+		fmt.Fprintf(stderr, "%d different", diff)
+	} else {
+		fmt.Fprintf(stderr, "%d different, %d the same", diff, same)
+	}
+	if diff > 0 {
 		fmt.Fprint(stderr, "; * is not what most of them have, or not what the first has")
 	}
 	fmt.Fprintln(stderr)

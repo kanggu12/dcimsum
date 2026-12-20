@@ -228,3 +228,29 @@ func TestWallLetters(t *testing.T) {
 		t.Errorf("narrow:\n%s", b.String())
 	}
 }
+
+// A rack's power and weight against its limit: a limit with nothing read is said with a dash, and
+// one past it is marked.
+func TestOfLimit(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	for _, c := range []struct {
+		r    rackRow
+		want string
+	}{
+		{rackRow{}, ""},
+		{rackRow{WeightKG: f(18.5)}, "18.5"},
+		{rackRow{MaxWeightKG: f(600)}, "- of 600"},
+		{rackRow{WeightKG: f(18.5), MaxWeightKG: f(600)}, "18.5 of 600"},
+		{rackRow{WeightKG: f(313.5), MaxWeightKG: f(300)}, "313.5 of 300 (over)"},
+	} {
+		if got := over(c.r.weight(), c.r.overWeight()); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.r, got, c.want)
+		}
+	}
+	if got := ofLimit(nil, 12000, kw); got != "- of 12.0" {
+		t.Errorf("no reading: %q", got)
+	}
+	if got := over(ofLimit(f(19200), 12000, kw), true); got != "19.2 of 12.0 (over)" {
+		t.Errorf("over: %q", got)
+	}
+}
