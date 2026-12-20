@@ -1,7 +1,7 @@
 // The front page: how everything is doing in four figures, then the wall of every rack, on which
 // what is wrong is seen where it stands; what needs a look, with the faults themselves; power and
 // air over the day; and what the installation is made of. Everything leads to the list it counts.
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
@@ -21,6 +21,7 @@ import { kwText } from "../lib/facts";
 import { codes, faultLine, faultName, issuePath } from "../lib/health";
 import { useHeat } from "../lib/heat";
 import { recall, keep } from "../lib/keep";
+import { useMatch } from "../lib/match";
 import { inOrder } from "../lib/text";
 import { measures, type Measure } from "../lib/wall";
 import { tooHeavy, weightText } from "../lib/weight";
@@ -227,7 +228,7 @@ export function Overview({ me }: { me: S["Me"] }) {
             </ul>
           )}
         </section>
-        <OpenIssues wide={small} failed={d.by_status.failed ?? 0} />
+        <OpenIssues wide={small} failed={d.by_status.failed ?? 0} room={attention.length * 37 + (kindsOfFault.length ? Math.ceil(kindsOfFault.length / 2) * 28 + 17 : 0)} />
 
         <DayOfPower many={roomList.length > 1} racks={rackList} />
 
@@ -437,12 +438,14 @@ function Halls({ rooms, racks, small }: { rooms: S["Room"][]; racks: Rack[]; sma
 }
 
 // OpenIssues is the faults nobody has said they know of, the worst first: what to do next, without
-// going through the list of devices to it.
-function OpenIssues({ wide, failed }: { wide: boolean; failed: number }) {
+// going through the list of devices to it. Beside the other pane it has as many lines as that one
+// leaves room for, in pixels: with fewer its foot was empty while its head said that there are more.
+function OpenIssues({ wide, failed, room }: { wide: boolean; failed: number; room: number }) {
   const ctx = useT();
   const { t } = ctx;
-  const SHOWN = 9;
-  const q = useQuery({ queryKey: ["issues", { front: true }], queryFn: () => call(api.GET("/issues", { params: { query: { acked: "no", limit: SHOWN } } })) });
+  const beside = useMatch("(min-width: 1024px)") && !wide;
+  const shown = beside ? Math.min(20, Math.max(5, Math.floor(room / 37))) : 9;
+  const q = useQuery({ queryKey: ["issues", { front: shown }], queryFn: () => call(api.GET("/issues", { params: { query: { acked: "no", limit: shown } } })), placeholderData: keepPreviousData });
   const items = q.data?.items ?? [];
   const rest = (q.data?.total ?? 0) - items.length;
   return (
@@ -614,47 +617,50 @@ function RackTile({ racks, many, unplaced }: { racks: Rack[]; many: boolean; unp
               </ul>
             </Part>
           )}
-          {heavy.length > 0 && (
-            <Part title={t("overview.heaviest")} to="/racks?sort=-power">
-              <ul className={bars}>
-                {heavy.map((r) => {
-                  const w = watts.get(r.id)!;
-                  const budget = r.power_budget_w;
-                  const over = !!budget && w > budget;
-                  return (
-                    <li key={r.id} className="contents">
-                      <Link to={`/racks/${r.id}`} className={bar}>
-                        {name(r)}
-                        <Bar share={(100 * w) / (budget || most)} hue="watt" over={over} />
-                        <span className={`text-right tabular-nums ${over ? "text-bad" : ""}`}>
-                          {kwText(locale, w)}
-                          {budget ? ` / ${kwText(locale, budget)} kW` : " kW"}
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </Part>
-          )}
-          {loaded.length > 0 && (
-            <Part title={t("overview.loaded")} to="/racks?sort=-weight">
-              <ul className={bars}>
-                {loaded.map((r) => {
-                  const over = tooHeavy(r.weight_kg, r.max_weight_kg);
-                  return (
-                    <li key={r.id} className="contents">
-                      <Link to={`/racks/${r.id}`} className={bar}>
-                        {name(r)}
-                        <Bar share={100 * load(r)} hue="steel" over={over} />
-                        <span className={`text-right tabular-nums ${over ? "text-bad" : ""}`}>{weightText(locale, { kg: r.weight_kg ?? null, unweighed: r.unweighed }, r.max_weight_kg)}</span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </Part>
-          )}
+          {/* One row of the two tiles for both, as beside it power and clusters. */}
+          <div>
+            {heavy.length > 0 && (
+              <Part title={t("overview.heaviest")} to="/racks?sort=-power">
+                <ul className={bars}>
+                  {heavy.map((r) => {
+                    const w = watts.get(r.id)!;
+                    const budget = r.power_budget_w;
+                    const over = !!budget && w > budget;
+                    return (
+                      <li key={r.id} className="contents">
+                        <Link to={`/racks/${r.id}`} className={bar}>
+                          {name(r)}
+                          <Bar share={(100 * w) / (budget || most)} hue="watt" over={over} />
+                          <span className={`text-right tabular-nums ${over ? "text-bad" : ""}`}>
+                            {kwText(locale, w)}
+                            {budget ? ` / ${kwText(locale, budget)} kW` : " kW"}
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Part>
+            )}
+            {loaded.length > 0 && (
+              <Part title={t("overview.loaded")} to="/racks?sort=-weight">
+                <ul className={bars}>
+                  {loaded.map((r) => {
+                    const over = tooHeavy(r.weight_kg, r.max_weight_kg);
+                    return (
+                      <li key={r.id} className="contents">
+                        <Link to={`/racks/${r.id}`} className={bar}>
+                          {name(r)}
+                          <Bar share={100 * load(r)} hue="steel" over={over} />
+                          <span className={`text-right tabular-nums ${over ? "text-bad" : ""}`}>{weightText(locale, { kg: r.weight_kg ?? null, unweighed: r.unweighed }, r.max_weight_kg)}</span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Part>
+            )}
+          </div>
         </>
       )}
     </Tile>

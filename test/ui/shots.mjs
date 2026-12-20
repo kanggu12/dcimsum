@@ -45,7 +45,8 @@ async function measureAll(page) {
   const first = await page.evaluate(measure);
   const { tall, top } = await page.evaluate(() => ({ tall: document.documentElement.scrollHeight, top: window.scrollY }));
   const steps = [];
-  for (let y = top + first.height - 120; y < tall - first.height / 3 && steps.length < 6; y += first.height - 120) steps.push(y);
+  // Until a window has reached the foot: what is left out would be the last rows of the page.
+  for (let y = top + first.height - 120; y + 120 < tall && steps.length < 12; y += first.height - 120) steps.push(y);
   const out = { findings: first.findings, sizes: first.sizes, scrolls: first.scrolls, width: first.width };
   const seen = new Set(first.findings.map((f) => f.check + "|" + f.what + "|" + f.detail));
   for (const y of steps) {
