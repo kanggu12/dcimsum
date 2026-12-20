@@ -66,7 +66,7 @@ func TestPortBeforeWriting(t *testing.T) {
 	var said strings.Builder
 	log := slog.New(slog.NewTextHandler(&said, nil))
 	err = Run(context.Background(), &config.Config{Data: dir, Listen: ln.Addr().String()}, log, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "listening on") {
+	if err == nil || !strings.Contains(err.Error(), "serving on") {
 		t.Fatalf("the port is taken: %v", err)
 	}
 	// The setup code is the first thing a new folder gets after the database and the key.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -87,6 +88,14 @@ func openLock(dir string) (*os.File, error) {
 	if err == nil {
 		// Made by a command run as root, it would keep a server that runs as another user out.
 		backup.LikeOwner(path, dir)
+	}
+	// The first thing written in the folder, so the first to say that it cannot be.
+	if errors.Is(err, fs.ErrPermission) {
+		who := "this user"
+		if uid := os.Getuid(); uid >= 0 {
+			who = fmt.Sprintf("the user it runs as (%d)", uid)
+		}
+		return nil, fmt.Errorf("dcimsum cannot write in its data folder %s: give the folder to %s, or name another with --data", dir, who)
 	}
 	return f, err
 }

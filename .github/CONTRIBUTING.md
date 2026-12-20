@@ -24,6 +24,12 @@ dcimsum is one Go binary, `cmd/dcimsum`: the server (`dcimsum serve`), the comma
 | `internal/vault` | Seals credentials with `secret.key`, which lives beside the database and not in it. |
 | `internal/collect` | Collection over SSH: `sshx` connects, through jump hosts too; `probe` is the script that runs on a device; `parse` turns its output into facts. Host keys and BMC certificates are trusted on first use. |
 | `internal/hw` | Reading BMCs: `redfish`, `ipmi`, and what both share in `bmc`. |
+| `internal/snmp` | Reading switches and PDUs over SNMP. |
+| `internal/discover` | The look around a network for SSH servers and BMCs. |
+| `internal/health`, `internal/alerts` | What is wrong with a device, and telling people of it: webhooks, Slack, Teams and mail. |
+| `internal/metrics` | The readings kept over time, for the graphs and the CSV. |
+| `internal/plandraw`, `internal/elevation`, `internal/picture` | The floor plan and the racks drawn as pictures, and the background picture of a room. |
+| `internal/backup` | Copies of the database, daily and by hand, and putting one back. |
 | `internal/facts` | The list of everything collection finds, with each fact's kind and meaning. |
 | `internal/drift` | Where what people recorded and what collection saw disagree. |
 | `internal/importer` | dcimsum's own JSON file in and out, tables, and NetBox. |

@@ -102,6 +102,13 @@ install_dcimsum() {
   # HOME (a bare container, a service) there is no ~/.local/bin to fall back on.
   if [ -n "${DCIMSUM_BIN_DIR:-}" ]; then
     bin_dir=$DCIMSUM_BIN_DIR
+    # From the root: it goes on the PATH, where a folder named from here would be another one in
+    # every folder a terminal is in. A ~ in quotes is still a ~ when it comes here.
+    case $bin_dir in
+      /*) ;;
+      "~/"*) bin_dir=$HOME/${bin_dir#"~/"} ;;
+      *) bin_dir=$PWD/${bin_dir#./} ;;
+    esac
   elif [ "$(id -u)" = 0 ]; then
     bin_dir=/usr/local/bin
   elif [ -n "${HOME:-}" ]; then

@@ -15,6 +15,7 @@ import (
 	"path"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -122,7 +123,7 @@ func Parse(args []string, env []string, out io.Writer) (*Config, error) {
 	}
 	var proxies string
 	fs.StringVar(&c.Data, "data", DefaultData(), "folder for the database, the secret key and backups")
-	fs.StringVar(&c.Listen, "listen", ":8740", "address to serve on")
+	fs.StringVar(&c.Listen, "listen", ":8740", "address to serve on, or a port alone")
 	fs.StringVar(&c.PublicURL, "public-url", "", "address people open dcimsum at, like https://dcim.example.com (for links and the cookie)")
 	fs.StringVar(&proxies, "trusted-proxies", "", "comma-separated addresses or networks of reverse proxies whose X-Forwarded-For is believed")
 	fs.StringVar(&c.TLSCert, "tls-cert", "", "certificate file, to serve https directly")
@@ -166,6 +167,10 @@ func Parse(args []string, env []string, out io.Writer) (*Config, error) {
 // check checks the values together.
 func (c *Config) check(proxies string) error {
 	var errs []error
+	// A port alone is what most people type first.
+	if n, err := strconv.ParseUint(c.Listen, 10, 16); err == nil {
+		c.Listen = fmt.Sprintf(":%d", n)
+	}
 	if c.Data == "" {
 		errs = append(errs, errors.New("--data cannot be empty"))
 	}

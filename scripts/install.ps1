@@ -38,7 +38,7 @@
 
   # The machine's own processor, from the machine's environment: a PowerShell that runs as x64
   # on an Arm computer sees AMD64 in its own. The words are those of the release's file names.
-  $cpu = [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE', 'Machine')
+  $cpu = [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE', 'Device found')
   if (-not $cpu) { $cpu = $env:PROCESSOR_ARCHITECTURE }
   switch ($cpu) {
     'AMD64' { $arch = 'x64' }

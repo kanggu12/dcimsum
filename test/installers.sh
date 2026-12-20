@@ -153,6 +153,14 @@ cmd=$(sed -n 's/^start it with: \(.*\) serve$/\1 version/p' "$work/out")
 eval "$cmd" | grep -qx "dcimsum $v" || fail "the printed command does not run: $cmd"
 echo "ok   prints a start command that pastes as it is"
 
+# A folder named from where one is goes on the PATH from the root: as it was typed, it was another
+# folder in every folder a terminal is in.
+mkdir "$work/from"
+(cd "$work/from" && DCIMSUM_BASE_URL=$base DCIMSUM_BIN_DIR=./here DCIMSUM_NO_PATH=1 sh "$inst/linux-installer.sh") >"$work/out" 2>&1 ||
+  { cat "$work/out"; fail "the install into a folder named from here"; }
+grep -qF "start it with: '$work/from/here/dcimsum' serve" "$work/out" || fail "not named from the root: $(cat "$work/out")"
+echo "ok   a folder named from here is named from the root"
+
 # 9. The README's quick start, as a new user pastes it into the shell they log in with: the
 # lines of its Linux block, with the release's address pointed at the files here. Debian puts
 # ~/.local/bin on the PATH only when it is there at login, Alpine never, and "dcimsum serve"

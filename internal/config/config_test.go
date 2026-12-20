@@ -103,3 +103,12 @@ func TestDefaultDataHere(t *testing.T) {
 		t.Fatalf("%q is not absolute", d)
 	}
 }
+
+func TestAPortAloneIsAnAddress(t *testing.T) {
+	for in, want := range map[string]string{"8741": ":8741", ":8741": ":8741", "127.0.0.1:8741": "127.0.0.1:8741", "87410": "87410"} {
+		c, err := Parse([]string{"--listen", in}, nil, io.Discard)
+		if err != nil || c.Listen != want {
+			t.Errorf("--listen %s serves on %v, want %s (%v)", in, c, want, err)
+		}
+	}
+}

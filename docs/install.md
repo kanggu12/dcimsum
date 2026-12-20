@@ -11,10 +11,13 @@ and a checksums file; the image is `ghcr.io/kanggu12/dcimsum`.
 - [As a systemd service](#as-a-systemd-service)
 - [The first start](#the-first-start)
 - [Settings](#settings)
+- [Alerts](#alerts)
+- [Prometheus](#prometheus)
 - [Behind a reverse proxy](#behind-a-reverse-proxy)
 - [HTTPS without a proxy](#https-without-a-proxy)
 - [Backup and restore](#backup-and-restore)
 - [Upgrade](#upgrade)
+- [Start over](#start-over)
 - [Uninstall](#uninstall)
 
 In the commands below, `X.Y.Z` is the release, such as `0.1.0`.
@@ -98,7 +101,8 @@ docker logs dcimsum
 ```
 
 The image is for x64 and arm64. The server runs as user 65532, not root, with its data in the volume at `/data`; a new
-volume gets that owner and mode 0700 from the image. `latest` is the newest release. The settings below go in as
+volume gets that owner and mode 0700 from the image. A folder of the host used in its place is given to that user
+first, with `sudo chown 65532:65532 FOLDER`. `latest` is the newest release. The settings below go in as
 `-e DCIMSUM_...` variables. The same with Compose:
 
 ```yaml
@@ -373,12 +377,23 @@ on `dcimsum.lock` there as long as it runs.
 
 ## Upgrade
 
-Run the install script of the new release, or put its binary in the place of the old one, and start the server again:
+Run the install script of the new release the way the old one was installed, and start the server again. Installed for
+yourself, as in the quick start:
+
+```sh
+curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-linux-installer.sh | sh
+```
+
+Installed for everyone, with the service:
 
 ```sh
 curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-linux-installer.sh | sudo sh
 sudo systemctl restart dcimsum
 ```
+
+The two are separate copies, in `~/.local/bin` and in `/usr/local/bin`, and a terminal takes the first one its PATH
+has. To go from the one to the other, remove the old binary, and take the data along: stop the server, then
+`sudo cp -a ~/.local/share/dcimsum/. /var/lib/dcimsum/` and `sudo chown -R dcimsum: /var/lib/dcimsum`.
 
 A running server goes on with the old binary until it is started again. The new version brings the database up to
 date when it starts. An older version does not open a database that a newer one brought up to date; going back takes a
@@ -389,6 +404,21 @@ docker pull ghcr.io/kanggu12/dcimsum:X.Y.Z
 docker rm -f dcimsum
 docker run -d --name dcimsum -p 8740:8740 -v dcimsum-data:/data --restart unless-stopped ghcr.io/kanggu12/dcimsum:X.Y.Z
 ```
+
+## Start over
+
+Setup is asked once. For an empty dcimsum again, stop the server, move the data folder away and start it: it makes a
+new one and prints a new setup code. With the service:
+
+```sh
+sudo systemctl stop dcimsum
+sudo mv /var/lib/dcimsum /var/lib/dcimsum.old
+sudo systemctl start dcimsum
+sudo journalctl -u dcimsum
+```
+
+Without it, the folder is `~/.local/share/dcimsum` (on macOS `~/Library/Application Support/dcimsum`, on Windows
+`%LOCALAPPDATA%\dcimsum`). In a container, remove the container and its volume and run it again.
 
 ## Uninstall
 

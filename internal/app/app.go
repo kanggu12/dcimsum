@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/kanggu12/dcimsum/examples"
@@ -41,6 +42,19 @@ const (
 	keyFile       = "secret.key"
 	setupCodeFile = "setup-code"
 )
+
+// listenError says what to do about an address that cannot be served on.
+func listenError(addr string, err error) error {
+	var no syscall.Errno
+	// 10048 is what Windows calls a port in use; no other system has that number.
+	if errors.As(err, &no) && (no == syscall.EADDRINUSE || no == 10048) {
+		return fmt.Errorf("another program is serving on %s already: stop it, or start this one elsewhere, as with --listen :8741", addr)
+	}
+	if errors.As(err, &no) && no == syscall.EACCES {
+		return fmt.Errorf("this user may not serve on %s: ports under 1024 are for root, so pick one over that with --listen", addr)
+	}
+	return fmt.Errorf("listening on %s: %w", addr, err)
+}
 
 // Logger makes the server's logger.
 func Logger(c *config.Config, w io.Writer) *slog.Logger {
@@ -114,7 +128,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	// having changed what is stored.
 	ln, err := net.Listen("tcp", c.Listen)
 	if err != nil {
-		return fmt.Errorf("listening on %s: %w", c.Listen, err)
+		return listenError(c.Listen, err)
 	}
 	// Closed again by the server below; here for the ways out before it serves.
 	defer ln.Close()
