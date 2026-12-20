@@ -94,6 +94,10 @@ Devices and how they are doing:
                                         do not; bmc-restart restarts the BMC alone
   dcimsum boot NAME none|network|disk|cd|bios [--always] [--yes]
                                         what a device starts from, the next time or every time
+  dcimsum console NAME [--serial | --bmc] [--user NAME] [--take] [--force]
+                                        a shell on a device in this terminal, its serial port
+                                        through the BMC, or the BMC's own command line
+  dcimsum console --list | --join ID    the consoles that are open, or look at one of them
   dcimsum identify NAME on|off [--yes]  switch the light that tells a device from its neighbours
   dcimsum drift [--duplicates | --outliers] [--json]
                                         where records and what collection saw disagree; or the
@@ -297,6 +301,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = powerCmd(args[1:], stdin, stdout, stderr)
 	case "boot":
 		err = bootCmd(args[1:], stdin, stdout, stderr)
+	case "console":
+		err = consoleCmd(args[1:], stdin, stdout, stderr)
 	case "identify":
 		err = identifyCmd(args[1:], stdin, stdout, stderr)
 	case "export":

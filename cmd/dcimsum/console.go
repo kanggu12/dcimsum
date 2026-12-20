@@ -1,0 +1,504 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/coder/websocket"
+	"golang.org/x/term"
+)
+
+// openConsole is a console as the server lists it.
+type openConsole struct {
+	ID       string    `json:"id"`
+	Device   string    `json:"device"`
+	Kind     string    `json:"kind"`
+	Account  string    `json:"account"`
+	Shared   bool      `json:"shared"`
+	OpenedBy string    `json:"opened_by"`
+	OpenedAt time.Time `json:"opened_at"`
+	Watching int       `json:"watching"`
+	Typing   string    `json:"typing"`
+}
+
+// consoleKinds are the kinds in words.
+var consoleKinds = map[string]string{"ssh": "SSH", "serial": "serial port", "bmc": "BMC"}
+
+// consoleCmd opens a console on a device in this terminal, or joins one that is open.
+func consoleCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	l := newLook("console", stdout, stderr)
+	serial := l.Bool("serial", false, "the serial port, through the BMC (Serial over LAN)")
+	bmc := l.Bool("bmc", false, "the command line of the BMC itself")
+	user := l.String("user", "", "sign in to the device with this account, and not with its credential; the password is asked for")
+	force := l.Bool("force", false, "with --serial: end the session another program has on the serial port")
+	take := l.Bool("take", false, "take the keyboard when somebody else has it")
+	list := l.Bool("list", false, "list the consoles that are open")
+	join := l.String("join", "", "look at the open console with this ID")
+	words, err := parseFlags(l.FlagSet, args)
+	if err != nil {
+		return err
+	}
+	switch {
+	case *list || *join != "":
+		if *list && *join != "" || len(words) > 0 {
+			return errors.New("--list and --join ID stand alone")
+		}
+	case len(words) != 1:
+		return errors.New("console takes one device's name, --list or --join ID")
+	case *serial && *bmc:
+		return errors.New("--serial and --bmc are two different consoles")
+	case *force && !*serial:
+		return errors.New("--force goes with --serial")
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	if *list {
+		return listConsoles(c, l)
+	}
+	in, ok := stdin.(*os.File)
+	if !ok || !term.IsTerminal(int(in.Fd())) {
+		return errors.New("a console needs a terminal to type in")
+	}
+	size := func() (cols, rows int) {
+		cols, rows, err := term.GetSize(int(in.Fd()))
+		if err != nil || cols < 10 || rows < 2 {
+			return 80, 24
+		}
+		return min(cols, 500), min(rows, 300)
+	}
+	id := *join
+	if id == "" {
+		ask := map[string]any{"kind": "ssh"}
+		if *serial {
+			ask["kind"] = "serial"
+			ask["force"] = *force
+		} else if *bmc {
+			ask["kind"] = "bmc"
+		}
+		dev, err := findDevice(c, words[0])
+		if err != nil {
+			return err
+		}
+		if *user != "" {
+			password, err := readSignInPassword(stdin, bufio.NewReader(stdin), stderr)
+			if err != nil {
+				return err
+			}
+			ask["username"], ask["password"] = *user, password
+		}
+		ask["cols"], ask["rows"] = size()
+		var got openConsole
+		if _, err := c.do(http.MethodPost, fmt.Sprintf("/devices/%d/consoles", dev), ask, &got); err != nil {
+			var p *apiError
+			if errors.As(err, &p) && p.Code == "console_busy" {
+				return fmt.Errorf("%w\n--force ends the other session", err)
+			}
+			return err
+		}
+		id = got.ID
+		fmt.Fprintf(stderr, "[%s, %s, as %s. Enter and ~? for the keys that are for dcimsum.]\n", visible(got.Device), consoleKinds[got.Kind], visible(got.Account))
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	resized := make(chan os.Signal, 1)
+	signal.Notify(resized, syscall.SIGWINCH)
+	defer signal.Stop(resized)
+	was, err := term.MakeRaw(int(in.Fd()))
+	if err != nil {
+		return err
+	}
+	// Whatever happens, the terminal is given back as it was.
+	defer term.Restore(int(in.Fd()), was)
+	a := &attached{c: c, id: id, out: stdout, say: stderr, size: size, resized: resized, take: *take, retry: 2 * time.Second, patience: 2 * time.Minute}
+	return a.run(ctx, in)
+}
+
+// listConsoles prints the consoles that are open.
+func listConsoles(c *apiClient, l *look) error {
+	items, err := listAll(c, "/consoles", url.Values{})
+	if err != nil {
+		return err
+	}
+	if *l.asJSON {
+		return l.json(items)
+	}
+	open, err := readAs[openConsole](items)
+	if err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, o := range open {
+		typing := o.Typing
+		if typing == "" {
+			typing = "-"
+		}
+		rows = append(rows, []string{o.ID, o.Device, consoleKinds[o.Kind], o.Account, o.OpenedBy, o.OpenedAt.Local().Format("2006-01-02 15:04"), fmt.Sprint(o.Watching), typing})
+	}
+	if len(rows) > 0 {
+		if err := l.table([]string{"ID", "DEVICE", "KIND", "ACCOUNT", "OPENED BY", "SINCE", "WATCHING", "TYPING"}, rows); err != nil {
+			return err
+		}
+	}
+	l.counted(len(rows), "console", "consoles")
+	return nil
+}
+
+// attached is a console shown in this terminal.
+type attached struct {
+	c        *apiClient
+	id       string
+	out, say io.Writer
+	size     func() (cols, rows int)
+	resized  <-chan os.Signal
+	take     bool
+	// A lost connection is made again every retry, for as long as patience.
+	retry, patience time.Duration
+	// mine says whether what is typed here goes to the device, typing who has the keyboard.
+	mine   bool
+	typing string
+	// told is set once something was said about who types, and said is what was said last.
+	told bool
+	said string
+}
+
+// note tells something about the console, on a line of its own, in a terminal that is raw.
+func (a *attached) note(format string, args ...any) {
+	fmt.Fprintf(a.say, "\r\n["+format+"]\r\n", args...)
+}
+
+// news is a message of the stream.
+type news struct {
+	kind   websocket.MessageType
+	bytes  []byte
+	err    error
+	stream *websocket.Conn
+}
+
+// keyHelp is what ~? prints.
+const keyHelp = "\r\nAfter Enter:\r\n" +
+	"  ~.  end the console\r\n" +
+	"  ~d  leave it open and go\r\n" +
+	"  ~t  take the keyboard\r\n" +
+	"  ~B  send a break to the serial port\r\n" +
+	"  ~~  type one ~\r\n"
+
+// errLeft is the end of a console that goes on without this terminal.
+var errLeft = errors.New("left")
+
+// run shows the console and types into it until it ends or is left.
+func (a *attached) run(ctx context.Context, keys io.Reader) error {
+	typed := make(chan []byte)
+	go func() {
+		defer close(typed)
+		for {
+			b := make([]byte, 4096)
+			n, err := keys.Read(b)
+			if n > 0 {
+				select {
+				case typed <- b[:n]:
+				case <-ctx.Done():
+					return
+				}
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	esc := &escapes{fresh: true}
+	lost := time.Time{}
+	for {
+		stream, err := a.dial(ctx)
+		if err == nil {
+			if !lost.IsZero() {
+				// The server sends the last of what was printed once more, so the screen is begun anew.
+				fmt.Fprint(a.out, "\x1bc")
+			}
+			lost = time.Time{}
+			err = a.show(ctx, stream, typed, esc)
+			stream.CloseNow()
+			if err == nil || errors.Is(err, errLeft) {
+				return nil
+			}
+		}
+		var p *apiError
+		if errors.As(err, &p) {
+			if !lost.IsZero() && p.Status == http.StatusNotFound {
+				a.note("the console has ended meanwhile")
+				return nil
+			}
+			if lost.IsZero() || p.Status < 500 {
+				return err
+			}
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if lost.IsZero() {
+			if a.typing == "" && !a.told {
+				// It was never there.
+				return err
+			}
+			lost = time.Now()
+			a.note("the connection to the server was lost; trying again")
+		} else if time.Since(lost) > a.patience {
+			return fmt.Errorf("the connection was lost and could not be made again: %w", err)
+		}
+		select {
+		case <-time.After(a.retry):
+		case <-ctx.Done():
+			return ctx.Err()
+		case b, ok := <-typed:
+			// Nothing typed meanwhile goes anywhere, but Ctrl-C gives up.
+			if !ok || strings.ContainsRune(string(b), 3) {
+				return fmt.Errorf("the connection was lost: %w", err)
+			}
+		}
+	}
+}
+
+// dial opens the stream of the console.
+func (a *attached) dial(ctx context.Context) (*websocket.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	h := http.Header{}
+	if a.c.token != "" {
+		h.Set("Authorization", "Bearer "+a.c.token)
+	}
+	// The client's own limit would end the stream after some minutes.
+	hc := *a.c.http
+	hc.Timeout = 0
+	s, res, err := websocket.Dial(ctx, a.c.base+"/consoles/"+url.PathEscape(a.id)+"/stream", &websocket.DialOptions{HTTPClient: &hc, HTTPHeader: h})
+	if err != nil {
+		if res != nil && res.StatusCode >= 400 {
+			p := &apiError{Status: res.StatusCode}
+			if json.NewDecoder(res.Body).Decode(p) != nil || p.Detail == "" {
+				p.Detail = res.Status
+			}
+			return nil, p
+		}
+		return nil, err
+	}
+	s.SetReadLimit(1 << 20)
+	return s, nil
+}
+
+// show passes what is typed and printed, until the stream ends. nil is the end of the console.
+func (a *attached) show(ctx context.Context, stream *websocket.Conn, typed <-chan []byte, esc *escapes) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	got := make(chan news)
+	go func() {
+		for {
+			kind, b, err := stream.Read(ctx)
+			select {
+			case got <- news{kind: kind, bytes: b, err: err}:
+			case <-ctx.Done():
+				return
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	send := func(kind websocket.MessageType, b []byte) error {
+		wctx, done := context.WithTimeout(ctx, 20*time.Second)
+		defer done()
+		return stream.Write(wctx, kind, b)
+	}
+	fit := func() error {
+		cols, rows := a.size()
+		return send(websocket.MessageText, fmt.Appendf(nil, `{"type":"resize","cols":%d,"rows":%d}`, cols, rows))
+	}
+	if a.take {
+		a.take = false
+		if err := send(websocket.MessageText, []byte(`{"type":"take"}`)); err != nil {
+			return err
+		}
+	}
+	first := true
+	for {
+		select {
+		case n := <-got:
+			if n.err != nil {
+				return n.err
+			}
+			if n.kind == websocket.MessageBinary {
+				if _, err := a.out.Write(n.bytes); err != nil {
+					return errLeft
+				}
+				continue
+			}
+			had := a.mine
+			over, err := a.hear(n.bytes)
+			if over || err != nil {
+				return err
+			}
+			if a.mine && (first || !had) {
+				first = false
+				if err := fit(); err != nil {
+					return err
+				}
+			}
+		case <-a.resized:
+			if a.mine {
+				if err := fit(); err != nil {
+					return err
+				}
+			}
+		case b, ok := <-typed:
+			if !ok {
+				return errLeft
+			}
+			pass, order := esc.take(b)
+			if len(pass) > 0 {
+				if !a.mine {
+					a.who()
+				} else if err := send(websocket.MessageBinary, pass); err != nil {
+					return err
+				}
+			}
+			switch order {
+			case '.':
+				if _, err := a.c.do(http.MethodDelete, "/consoles/"+url.PathEscape(a.id), nil, nil); err != nil {
+					return err
+				}
+				a.note("ended")
+				return errLeft
+			case 'd':
+				a.note("left open; dcimsum console --join %s goes back to it", visible(a.id))
+				return errLeft
+			case 't':
+				if err := send(websocket.MessageText, []byte(`{"type":"take"}`)); err != nil {
+					return err
+				}
+			case 'B':
+				if err := send(websocket.MessageText, []byte(`{"type":"break"}`)); err != nil {
+					return err
+				}
+			case '?':
+				fmt.Fprint(a.say, keyHelp)
+			}
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// who says who has the keyboard, once for each who has it.
+func (a *attached) who() {
+	s := "nobody has the keyboard; Enter and ~t take it"
+	if a.typing != "" {
+		s = visible(a.typing) + " has the keyboard; Enter and ~t take it"
+	}
+	if s != a.said {
+		a.said = s
+		a.note("%s", s)
+	}
+}
+
+// hear takes a message about the console. It says whether the console is over.
+func (a *attached) hear(b []byte) (over bool, err error) {
+	var m struct {
+		Type, Typing, Why, Detail string
+		Mine                      bool
+	}
+	if err := json.Unmarshal(b, &m); err != nil {
+		return false, fmt.Errorf("the server sent something else than a console: %w", err)
+	}
+	switch m.Type {
+	case "state":
+		had := a.mine
+		a.mine, a.typing = m.Mine, m.Typing
+		if a.mine {
+			a.said = ""
+			if a.told && !had {
+				a.note("you have the keyboard")
+			}
+		} else {
+			a.who()
+		}
+		a.told = true
+	case "missed":
+		a.note("some of the output was left out: it came faster than it could be shown")
+	case "error":
+		a.note("%s", visible(m.Detail))
+	case "end":
+		a.note("%s", ending(m.Why, visible(m.Detail)))
+		return true, nil
+	}
+	return false, nil
+}
+
+// ending says why a console is over.
+func ending(why, detail string) string {
+	with := func(s, more string) string {
+		if detail == "" {
+			return s
+		}
+		return s + more + detail
+	}
+	switch why {
+	case "person":
+		return with("the console was ended", " by ")
+	case "left":
+		return "the console was ended: nobody looked at it any more"
+	case "idle":
+		return "the console was ended: nothing was typed for a long time"
+	case "stopping":
+		return "the server is stopping"
+	case "signed_out":
+		return "the sign-in to dcimsum no longer allows consoles"
+	case "lost":
+		return with("the connection to the device was lost", ": ")
+	}
+	return "the device ended the console"
+}
+
+// escapes finds the orders for dcimsum in what is typed: ~ and a letter after Enter, as in ssh.
+type escapes struct {
+	// fresh is set at the start of a line, held while a ~ there waits for its letter.
+	fresh, held bool
+}
+
+// take gives what goes to the device, up to the first order in it. An order is the last thing that
+// was typed in one go, or what follows it is dropped.
+func (e *escapes) take(b []byte) (pass []byte, order byte) {
+	for _, c := range b {
+		if e.held {
+			e.held = false
+			switch c {
+			case '.', 'd', 't', 'B', '?':
+				// The line is as empty as it was.
+				e.fresh = true
+				return pass, c
+			case '~':
+				pass = append(pass, '~')
+				e.fresh = false
+				continue
+			}
+			pass = append(pass, '~')
+			e.fresh = false
+		}
+		if c == '~' && e.fresh {
+			e.held = true
+			continue
+		}
+		pass = append(pass, c)
+		e.fresh = c == '\r' || c == '\n'
+	}
+	return pass, 0
+}
