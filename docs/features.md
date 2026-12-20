@@ -9,6 +9,11 @@ the example data center it offers has all of this to try.
 - [Monitoring and power](#monitoring-and-power)
 - [Data and access](#data-and-access)
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screen-overview-dark.png">
+  <img alt="The overview of the example data center. Along the top the devices, the power they draw, the warmest inlet and the rack space, each with its own small drawing. Under it every rack of both rooms with each device in its units, colored by health. Below, what needs a look and the open issues with the device, rack and unit of each." src="assets/screen-overview-light.png" width="100%">
+</picture>
+
 ## Rooms and racks
 
 ### Floor plan
@@ -16,6 +21,11 @@ the example data center it offers has all of this to try.
 Sites, rooms drawn to scale on a tile grid, racks in rows, and devices in their units, front or rear, as wide as the
 rack or side by side in bays, as the nodes of a chassis are. The plan is seen from above, with the devices drawn in
 each rack, or in 3D, and colored by health, power, inlet temperature or space.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screen-plan3d-dark.png">
+  <img alt="A room of the example in 3D, with light and shadow: the racks with their devices in front, colored by health, the planned ones in outline." src="assets/screen-plan3d-light.png" width="100%">
+</picture>
 
 ### Drawing the plan
 
@@ -121,10 +131,24 @@ a spreadsheet, an ssh_config or an Ansible inventory. The database is backed up 
 Every change of a collected value is kept with its time for a year, and every edit by a person stays in the audit log
 for two years. The Settings page changes both.
 
-### Users, tokens and the API
+### The first setup
 
-Admins, operators and viewers; API tokens for scripts; an HTTP API described in OpenAPI 3.1, and a command line that
-talks to it from any machine.
+The first start prints a link to a short setup in the browser: the admin account, a name and a time zone, and how to
+begin, which is a first room drawn from its size and number of racks, a list or a NetBox to import, or the example. It
+ends with the accounts that servers and BMCs are read with. `dcimsum setup` does the first of it in a terminal, for a
+server without a browser near it.
+
+### Users and sign-in
+
+Admins, operators and viewers, with a password here or with the account they have already: an OpenID Connect provider
+such as Keycloak, or a directory such as Active Directory and OpenLDAP. Groups there decide the role at each sign-in.
+[Sign-in](sign-in.md) has the steps for each.
+
+### The API and the command line
+
+Everything the pages do is an operation of an HTTP API described in OpenAPI 3.1, which the page Account shows with an
+example for each. Scripts use a token with a role of its own, and the command line talks to the same API from any
+machine.
 
 ### Tools for agents
 

@@ -9,6 +9,8 @@
 
 ## How it fits together
 
+[Architecture](../docs/architecture.md) says what the parts do and why they are so. This is where they are.
+
 dcimsum is one Go binary, `cmd/dcimsum`: the server (`dcimsum serve`), the commands that work on its data folder
 (`backup`, `admin reset-password`, `admin forget-secrets`), and a command line client of its API (`login`, `devices`,
 `import`, `remove-example` and the rest). The server keeps everything in one SQLite file and serves the web pages from
@@ -23,6 +25,8 @@ inside the binary.
 | `internal/api` | The HTTP API. The web pages use it and nothing else, so everything they do is in it. `api/openapi.json` describes it. |
 | `internal/mcp` | The same operations as tools for agents and editors, over the Model Context Protocol. Every tool is made of requests to the API. |
 | `internal/auth` | Sign-in, sessions, API tokens and roles. |
+| `internal/sso` | Sign-in with a directory (LDAP) or an OpenID Connect provider. `ssotest` has made-up ones for the tests. |
+| `internal/outbound`, `internal/bound` | What is asked of addresses that people type in: which are refused, and how much of an answer is read. |
 | `internal/vault` | Seals credentials with `secret.key`, which lives beside the database and not in it. |
 | `internal/collect` | Collection over SSH: `sshx` connects, through jump hosts too; `probe` is the script that runs on a device; `parse` turns its output into facts. Host keys and BMC certificates are trusted on first use. |
 | `internal/hw` | Reading BMCs: `redfish`, `ipmi`, and what both share in `bmc`. |
@@ -57,6 +61,7 @@ scripts/throwaway.sh                        # every Go test, with the race detec
 scripts/throwaway.sh go test ./internal/store/...
 scripts/throwaway.sh sh test/smoke.sh       # a new server's first run, through the API
 scripts/sshtest.sh                          # collection against real OpenSSH servers, through a jump host
+scripts/ssotest.sh                          # sign-in against a real Keycloak, OpenLDAP and Samba domain
 scripts/web.sh check                        # type-check and test the web app
 scripts/flows.sh out                        # what a person does on the pages, in a browser (after web.sh build)
 scripts/e2e.sh out                          # the first run to a collection, in a browser, against the lab

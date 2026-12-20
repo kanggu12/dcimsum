@@ -27,11 +27,18 @@
   <a href="#contributing">Contributing</a>
 </p>
 
-dcimsum keeps the record of a server room: its floor plan, racks, devices, cables and addresses. Then it checks the
-record against the machines. It signs in to the servers over SSH, reads their BMCs, and reads switches and PDUs over
-SNMP, and it shows what was seen beside what is written down: the serial that changed when a board was swapped, the
-cable that goes to another switch port, the node that answers on another address. It is one program with its database
-and its pages inside, and it installs nothing on the machines it reads.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.png">
+    <img alt="The overview of a sample data center: 104 devices, 72 kilowatts, the warmest inlet at 34.3 degrees and 22 percent of the rack space, over every rack of two halls with each device in its units, colored by health. In front of it stands one of the halls in 3D, with its two rows of racks, cooling units, batteries and door." src="docs/assets/hero-light.png" width="100%">
+  </picture>
+</p>
+
+dcimsum keeps the record of a server room, its floor plan, racks, devices, cables and addresses, and checks that record
+against the machines. It signs in to the servers over SSH, reads their BMCs, switches and PDUs, and shows what it saw
+beside what is written down: the serial that changed with a board, the cable that goes to another switch port, the node
+that answers on another address. It is one program with its database and its pages inside, and it installs nothing on
+the machines it reads.
 
 ## Quick start
 
@@ -43,43 +50,65 @@ export PATH="$HOME/.local/bin:$PATH"
 dcimsum serve
 ```
 
-Or with Docker, with the data in a volume:
+With Docker, the data is in a volume:
 
 ```bash
 docker run -d --name dcimsum -p 8740:8740 -v dcimsum-data:/data ghcr.io/kanggu12/dcimsum:0.1.0
 docker logs dcimsum
 ```
 
-The first start prints a link with a setup code. Open it, make the admin account, and start empty or with an example
-data center to look around in. To collect, add a credential on the Access page and a rule there that says which devices
-it is for, have the servers of a network found (Devices, then Find on the network) or give devices their addresses by
-hand, and press Collect now.
+In Kubernetes, with Helm:
 
-The script puts the binary in `/usr/local/bin` as root and in `~/.local/bin` otherwise, and puts that folder on the
-PATH of new terminals; the `export` line does it for the one you have open. [Installing dcimsum](docs/install.md) has
-the archives, a systemd service, a reverse proxy, backups and upgrades.
+```bash
+helm install dcimsum oci://ghcr.io/kanggu12/charts/dcimsum --version 0.1.0
+kubectl logs deploy/dcimsum
+```
+
+The first start prints a link. It opens a short setup in the browser: the admin account, then your first room, a list to
+import, or an example data center to look around in. `sudo dcimsum service install` makes dcimsum a systemd service.
+[Installing and running](docs/install.md) has the setup in a terminal, Docker Compose, archives, a reverse proxy,
+backups and upgrades.
 
 ## What it does
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-overview-dark.png">
-  <img alt="The overview of a sample data center. Along the top the devices, the power they draw, the warmest inlet and the rack space, each with its own small drawing. Under it every rack of both rooms with each device in its units, colored by health: most are blue, a few yellow and red. Below, what needs a look and the open issues with the device, rack and unit of each." src="docs/assets/screen-overview-light.png" width="100%">
-</picture>
+### Draw the room
+
+Rooms are drawn to scale, with tools for rows of racks, walls, doors, cooling and power, over a picture of the building
+if there is one. The same room is there in 3D, and both are colored by health, power, inlet temperature or free space.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-plan-dark.png">
   <img alt="The floor plan of a room being edited. Two rows of racks stand between two cooling units, each drawn with the devices in it, with a column, a UPS and the door of the room. The tool for racks is in hand: a third row of six racks, named C01 to C06, is being drawn with its size under it. The drawing tools are at the left, and the panel at the right holds the first name, the size of the racks, the aisle and which side the front is on." src="docs/assets/screen-plan-light.png" width="100%">
 </picture>
 
+### Fill the racks
+
+Front and rear, down to the drive bays. Devices are dragged to other units or sent to another rack, many at a time, and
+a move can be undone. Beside the rack are the units taken, the power drawn and the warmest inlet.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-rack-dark.png">
+  <img alt="Rack A05 from the front and the rear, each device with its drive bays, name, model and power light, and beside it the units taken, the power drawn and the warmest inlet." src="docs/assets/screen-rack-light.png" width="100%">
+</picture>
+
+### See where the record is wrong
+
+Collection never overwrites what people wrote down. Where the two disagree, both values are shown with the time, and
+the one that was seen goes into the record with a press, for one device or for many. Cables are compared the same way,
+from LLDP and the MAC tables of the switches.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-drift-dark.png">
+  <img alt="The Drift page with three devices: one whose cable goes to another switch port than recorded, one whose serial is another than recorded, and one that still has the host name of a template. Each row has the recorded value, the collected one, since when, and a button that updates the record." src="docs/assets/screen-drift-light.png" width="100%">
+</picture>
+
+### Watch the machines
+
+Load, memory, disks, GPUs, network, power and temperatures, now and over up to 180 days. A failing disk, a lost GPU or a
+certificate about to run out is an issue, sent to Slack, Microsoft Teams, mail or a webhook. Devices are turned on, shut
+down or restarted through their BMC, one or a rack at a time, and each order ends with what the BMC showed afterwards.
+
 <p>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-plan3d-dark.png">
-    <img alt="The same room in 3D, with light and shadow: the racks with their devices in front, colored by health, the planned ones in outline." src="docs/assets/screen-plan3d-light.png" width="49%">
-  </picture>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-rack-dark.png">
-    <img alt="Rack A05 from the front and the rear, each device with its drive bays, name, model and power light, and beside it the units taken, the power drawn and the warmest inlet." src="docs/assets/screen-rack-light.png" width="49%">
-  </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-device-dark.png">
     <img alt="A GPU server now: a dial for the processors, blocks for the memory, bars for the filesystems, traffic in and out, a column and a strip of time for each GPU, watts, and a scale with the inlet temperature." src="docs/assets/screen-device-light.png" width="49%">
@@ -90,27 +119,17 @@ the archives, a systemd service, a reverse proxy, backups and upgrades.
   </picture>
 </p>
 
-- **Floor plans and racks.** Rooms are drawn to scale, with tools for rows of racks, walls, doors and cooling, and
-  seen from above or in 3D, colored by health, power, inlet temperature or space. Devices are dragged to other units
-  and bays or sent to another rack, and a move can be undone.
-- **The record against the machines.** Each device shows what is recorded beside what was seen: model, serial,
-  hostname, addresses and cables. What disagrees is listed under Drift, and the value seen is taken into the record
-  from there.
-- **Collection without agents.** One read-only script over SSH, Redfish or IPMI for BMCs, and SNMP for switches and
-  PDUs. SSH and Redfish go through jump hosts. A scan of a network lists the servers and BMCs that are not recorded
-  yet.
-- **Health, trends and alerts.** Load, memory, disks, GPUs, network, power and temperatures, now and over up to 180
-  days. A failing disk, a lost GPU or a certificate about to run out is an issue, sent to Slack, Microsoft Teams, a
-  webhook or mail. Prometheus reads `/metrics`.
-- **Cabling.** Cables are recorded from what LLDP and the switches' MAC tables show, or by hand, and drawn by switch
-  and rack.
-- **Power through the BMC.** Devices are turned on, shut down or restarted, one or a rack at a time, and each order
-  ends with what the BMC showed afterwards.
-- **In and out.** Devices come in from CSV, XLSX, NetBox or a dcimsum file, and go out as a spreadsheet, an ssh_config
-  or an Ansible inventory. Everything the pages do is in an HTTP API described in OpenAPI 3.1, and a command line
-  talks to it.
-- **A record of changes.** Roles for people, tokens for scripts, an audit log of every edit, the history of every
-  value seen, and a backup of the database every day.
+### Connect what you have
+
+| | |
+|:---|:---|
+| **Sign-in** | Keycloak or another OpenID Connect provider, Active Directory, OpenLDAP or another LDAP directory, with [roles by group](docs/sign-in.md) |
+| **Monitoring** | `/metrics` for Prometheus, a Grafana dashboard, a health check for load balancers |
+| **Automation** | [An HTTP API](api/openapi.json) with everything the pages do, described in OpenAPI 3.1, and a command line that talks to it |
+| **Agents and editors** | [49 tools over MCP](docs/mcp.md): find devices, read their health, change the record, give power orders, as far as the token's role goes |
+| **Data in** | A scan of a network for servers and BMCs, CSV, XLSX, NetBox |
+| **Data out** | CSV, XLSX, an ssh_config, an Ansible inventory, plans and racks as SVG, PNG or print |
+| **Who did what** | An audit log of every edit, the history of every value that was seen, and a backup every day |
 
 [What dcimsum does](docs/features.md) goes through all of it, part by part.
 
@@ -119,19 +138,20 @@ the archives, a systemd service, a reverse proxy, backups and upgrades.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/how-it-works-dark.png">
-    <img alt="How dcimsum fits together. On the left, people and programs: a browser showing the plan, racks, each machine and what drifted; the command line; scripts using the REST API with a token. They reach one program over HTTP on port 8740. In it: the pages and API, a scheduler that reads load and health every 5 minutes and all the rest every 6 hours or daily, trust in host keys and certificates pinned on first sight, the SQLite database in the data folder, and import of CSV and XLSX lists, dcimsum files and a NetBox. On the right, what it reads without installing anything: servers over SSH with one read-only script, one of them with a serial that differs from the record; servers and BMCs behind jump hosts; BMCs over Redfish and IPMI; and switches and PDUs over SNMP." src="docs/assets/how-it-works-light.png" width="100%">
+    <img alt="How dcimsum fits together. On the left, people and programs: a browser; the command line and scripts over the API; agents and editors over MCP; Prometheus. They reach one program over HTTP on port 8740. In it: the pages and API, sign-in with its own accounts, OpenID Connect, LDAP and Active Directory, a scheduler that reads load and health every 5 minutes and all the rest every 6 hours or daily, trust in host keys and certificates pinned on first sight, the SQLite database in the data folder, and alerts to Slack, Teams, mail and webhooks. On the right, what it reads without installing anything: servers over SSH with one read-only script, servers and BMCs behind jump hosts, BMCs over Redfish and IPMI, and switches and PDUs over SNMP." src="docs/assets/how-it-works-light.png" width="100%">
   </picture>
 </p>
 
-dcimsum is a Go program. It keeps its data in SQLite, in one folder, and serves its pages and its API on one port. A
-scheduler reads each device on its own interval: by default the load and health of servers, BMCs, switches and PDUs
-every 5 minutes, and everything else every 6 hours, from BMCs once a day. A collection run is a job that the pages
-follow as it goes. The first host key and the first BMC certificate seen at an address are trusted; a different one
-later stops collection from that address until an admin looks. A credential refused three times in a row is not tried
-again until someone collects by hand, so a wrong password cannot lock an account. A credential goes only to an address
-an admin set or confirmed: when an operator changes how a device is reached, or which credential it gets, collection
-sends it nothing until an admin confirms. The secrets of the credentials are encrypted with a key kept beside the
-database, and never come back out of the API.
+- **One process, one folder.** A Go program with SQLite inside. The folder has the database, the key of the credentials
+  and the daily backups.
+- **Nothing on the machines.** One read-only script over SSH, also through jump hosts, and the protocols that BMCs,
+  switches and PDUs speak already.
+- **Passwords go where an admin said.** A credential is sent only to an address an admin set or confirmed, and not at
+  all once a host key or certificate has changed. They are stored encrypted, and the API never gives them back.
+- **No locked accounts.** A credential that a device refused three times in a row rests until someone collects by hand.
+
+[Architecture](docs/architecture.md) has the whole of it: one read from start to end, what is kept and where, measured
+sizes, and what happens when something fails.
 
 ## How it compares
 
@@ -154,10 +174,15 @@ a switch and a PDU.
 
 ## Documentation
 
-- [What dcimsum does](docs/features.md): every part of it, from the floor plan to the alerts
-- [Installing dcimsum](docs/install.md): every way to install, run, back up and upgrade it
-- [The lab](lab/README.md): pretend equipment to collect from
-- The API: `dcimsum openapi` prints its description, which the server also serves at `/api/v1/openapi.json`
+| | |
+|:---|:---|
+| [What dcimsum does](docs/features.md) | Every part, from the floor plan to the alerts |
+| [Installing and running](docs/install.md) | The script, Docker, Compose, Helm, systemd, HTTPS, backups, upgrades, removal |
+| [Sign-in](docs/sign-in.md) | OpenID Connect and LDAP, step by step: Keycloak, Entra ID, Active Directory, OpenLDAP |
+| [MCP server](docs/mcp.md) | Connecting an agent or an editor, and its tools |
+| [Architecture](docs/architecture.md) | How it is built, trust and secrets, size and load, availability |
+| [The lab](lab/README.md) | Pretend servers, BMCs, a switch and a PDU to collect from |
+| The API | `dcimsum openapi` prints its description, and a server has it at `/api/v1/openapi.json` |
 
 ## Contributing
 
