@@ -1,0 +1,27 @@
+# Two servers on a PostgreSQL of the CloudNativePG operator, behind a Gateway.
+replicas: 2
+publicUrl: https://dcim.example.com:8443
+database:
+  cloudnativepg:
+    enabled: true
+    instances: 3
+    storage:
+      size: 20Gi
+      storageClass: fast
+    spec:
+      storage:
+        size: 30Gi
+      resources:
+        requests:
+          memory: 512Mi
+secretKey:
+  existingSecret: dcimsum-key
+httpRoute:
+  enabled: true
+  annotations:
+    example.com/team: infrastructure
+  parentRefs:
+    - name: gateway
+      namespace: gateways
+      sectionName: https
+trustedProxies: [10.244.0.0/16]

@@ -1,5 +1,6 @@
 {{- include "dcimsum.check" . -}}
 {{- $several := include "dcimsum.several" . -}}
+{{- $database := include "dcimsum.databaseName" . -}}
 {{- $info := ternary "/api/v1/info?standby=ok" "/api/v1/info" (not (empty $several)) -}}
 apiVersion: apps/v1
 kind: StatefulSet
@@ -82,8 +83,8 @@ spec:
             - name: http
               containerPort: 8740
               protocol: TCP
-          # /api/v1/info reads the database, so a server that hangs or cannot read fails all three.
-          # They do not ask /api/v1/health, which is for a monitor: it also says 503 when the volume
+          # /api/v1/info reads the database, so a server that hangs or cannot read fails them. They do
+          # not ask /api/v1/health, which is for a monitor: it also says 503 when the volume
           # is nearly full. A restart frees no space, so the probes would only hide the pages from the
           # admin who can delete old backups. With standby=ok a server that stands by passes too.
           startupProbe:
@@ -96,9 +97,16 @@ spec:
             # answers, which takes a while on a large one.
             failureThreshold: 120
           livenessProbe:
+            {{- if $database }}
+            # The server waits for a database that does not answer and goes on when it is back, so
+            # the pod is not started again for that.
+            tcpSocket:
+              port: http
+            {{- else }}
             httpGet:
               path: {{ $info }}
               port: http
+            {{- end }}
             periodSeconds: 30
             timeoutSeconds: 10
             failureThreshold: 4

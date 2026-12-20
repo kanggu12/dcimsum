@@ -1,0 +1,29 @@
+{{- with .Values.database.cloudnativepg }}
+{{- if .enabled }}
+{{- $spec := .spec | default dict | deepCopy }}
+{{- $storage := dict "size" .storage.size }}
+{{- with .storage.storageClass }}
+{{- $_ := set $storage "storageClass" . }}
+{{- end }}
+{{- /* An empty database, or what a recovery from a backup or a copy of another cluster begins with. */ -}}
+{{- $begin := dict }}
+{{- range $how := keys ($spec.bootstrap | default (dict "initdb" dict)) }}
+{{- if dig "bootstrap" $how "secret" "" $spec }}
+{{- fail (printf "database.cloudnativepg.spec.bootstrap.%s.secret: the operator makes the Secret with the address only for a user it names itself" $how) }}
+{{- end }}
+{{- $_ := set $begin $how (dict "database" "dcimsum" "owner" "dcimsum") }}
+{{- end }}
+{{- $own := dict "instances" .instances "storage" $storage "bootstrap" $begin }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ include "dcimsum.clusterName" $ }}
+  labels:
+    {{- include "dcimsum.labels" $ | nindent 4 }}
+  annotations:
+    # A removal of the release leaves the data, as it leaves the volumes.
+    helm.sh/resource-policy: keep
+spec:
+  {{- toYaml (mergeOverwrite $own $spec) | nindent 2 }}
+{{- end }}
+{{- end }}

@@ -59,13 +59,26 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 {{- end -}}
 
+{{/* The name of the CloudNativePG cluster, which the operator takes up to 50 letters of. */}}
+{{- define "dcimsum.clusterName" -}}
+{{- printf "%s-db" (include "dcimsum.fullname" . | trunc 47 | trimSuffix "-") -}}
+{{- end -}}
+
 {{/* The Secret with the address of the database; nothing when the data is in the volume. */}}
 {{- define "dcimsum.databaseName" -}}
-{{- if .Values.database.existingSecret -}}
+{{- if .Values.database.cloudnativepg.enabled -}}
+{{- /* The operator makes it, with the user that owns the database. */ -}}
+{{- printf "%s-app" (include "dcimsum.clusterName" .) -}}
+{{- else if .Values.database.existingSecret -}}
 {{- .Values.database.existingSecret -}}
 {{- else if .Values.database.value -}}
 {{- include "dcimsum.fullname" . -}}
 {{- end -}}
+{{- end -}}
+
+{{/* The key in that Secret. */}}
+{{- define "dcimsum.databaseKey" -}}
+{{- if .Values.database.cloudnativepg.enabled }}uri{{ else }}{{ .Values.database.key }}{{ end -}}
 {{- end -}}
 
 {{/* Whether servers stand by. */}}
@@ -77,8 +90,11 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- define "dcimsum.check" -}}
 {{- $database := include "dcimsum.databaseName" . -}}
 {{- $key := include "dcimsum.secretKeyName" . -}}
+{{- if and .Values.database.cloudnativepg.enabled (or .Values.database.existingSecret .Values.database.value) -}}
+{{- fail "database.cloudnativepg.enabled makes a database, and database.existingSecret or database.value names another: use one of them" -}}
+{{- end -}}
 {{- if and (include "dcimsum.several" .) (not $database) -}}
-{{- fail "replicas is more than 1, and the data is in the volume of one pod: name a database on a server in database.existingSecret or database.value" -}}
+{{- fail "replicas is more than 1, and the data is in the volume of one pod: name a database on a server in database.existingSecret or database.value, or have one made with database.cloudnativepg.enabled" -}}
 {{- end -}}
 {{- if and (include "dcimsum.several" .) (not $key) -}}
 {{- fail "replicas is more than 1, and each would make a key of its own for the stored passwords: give them one in secretKey.existingSecret or secretKey.value" -}}
@@ -117,7 +133,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
   valueFrom:
     secretKeyRef:
       name: {{ . }}
-      key: {{ $.Values.database.key }}
+      key: {{ include "dcimsum.databaseKey" $ }}
 {{- end }}
 {{- if include "dcimsum.several" . }}
 - name: POD_NAMESPACE

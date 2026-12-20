@@ -1,7 +1,7 @@
 #!/bin/sh
 # Check the Helm chart (deploy/helm/dcimsum): lint it, render it with each file of values in its ci
-# folder and with none, and hold what comes out against the schemas of Kubernetes and of the
-# Prometheus Operator. Then look that the values it must refuse are refused, and that the packed
+# folder and with none, and hold what comes out against the schemas of Kubernetes, of the Gateway API
+# and of the Prometheus and CloudNativePG operators. Then look that the values it must refuse are refused, and that the packed
 # chart has the dashboard itself in it. Helm and kubeconform run in throwaway containers, which get
 # a copy of the deploy folder; no cluster is asked for anything.
 #
@@ -13,7 +13,7 @@ set -eu
 cd "$(dirname "$0")/.."
 helms="3.14.4 3.22.2 4.3.3"
 kubernetes="1.25.0 1.34.0"
-# The operator's schemas, by the commit that was looked at.
+# The other schemas, by the commit that was looked at.
 crds=3b743852b824013b4c6f16fbe7668882adb3e9af
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -55,6 +55,27 @@ for helm in $helms; do
       # shellcheck disable=SC2086
       refused "would go with the pod" $database --set persistence.enabled=false
       refused "database.value" --set database.value=db.example.com
+      made="--set database.cloudnativepg.enabled=true"
+      # shellcheck disable=SC2086
+      refused "use one of them" $made $database
+      # shellcheck disable=SC2086
+      refused "a key of its own" $made --set replicas=2
+      refused "httpRoute.parentRefs" --set httpRoute.enabled=true
+      refused "needs publicUrl" --set "httpRoute.enabled=true,httpRoute.parentRefs[0].name=gateway"
+      # shellcheck disable=SC2086
+      refused "names itself" $made --set database.cloudnativepg.spec.bootstrap.initdb.secret.name=mine
+      # One that begins otherwise than with an empty database has no initdb, and the same names.
+      # shellcheck disable=SC2086
+      helm template dcimsum "$chart" $made --set database.cloudnativepg.spec.bootstrap.recovery.source=old,database.cloudnativepg.spec.bootstrap.recovery.owner=me >/tmp/cluster 2>/dev/null
+      if grep -q initdb /tmp/cluster; then exit 1; fi
+      grep -A3 "^    recovery:" /tmp/cluster | tr -d " \n" | grep -q "^recovery:database:dcimsumowner:mesource:old$"
+      # shellcheck disable=SC2086
+      helm template dcimsum "$chart" $made --set database.cloudnativepg.spec=null >/dev/null 2>&1
+      # The operator takes no name that is longer than 50 letters.
+      long=$(printf "%050d" 0 | tr 0 a)
+      # shellcheck disable=SC2086
+      name=$(helm template "$long" "$chart" $made | sed -n "/^kind: Cluster/,/^  labels/s/^  name: //p")
+      [ "${#name}" -le 50 ] && [ "${name%-db}" != "$name" ]
       # The packed chart stands alone: the file and not a link to one, and nothing of the checks.
       quiet helm package "$chart" --version 9.8.7 --app-version 9.8.7 --destination /tmp >/dev/null
       mkdir /tmp/packed && tar -xzf /tmp/dcimsum-9.8.7.tgz -C /tmp/packed
@@ -69,12 +90,18 @@ done
 for helm in $helms; do diff -rB "$work/${helms%% *}" "$work/$helm"; done
 
 # The server is one unless more are asked for, and then the Service goes to the one at work. The
-# probes do not ask the address that fails on a nearly full volume.
+# probes do not ask the address that fails on a nearly full volume, and the one that has the pod
+# started again does not ask for a database elsewhere.
 for f in "$work/${helms%% *}"/*.yaml; do
-  replicas=1 info='path: /api/v1/info$' labels=0
-  if [ "$(basename "$f")" = standby.yaml ]; then replicas=3 info='path: /api/v1/info?standby=ok$' labels=1; fi
+  replicas=1 info='path: /api/v1/info$' asked=3 labels=0
+  case $(basename "$f") in
+    standby.yaml) replicas=3 ;;
+    operators.yaml) replicas=2 ;;
+    elsewhere.yaml) asked=2 ;;
+  esac
+  if [ "$replicas" != 1 ]; then info='path: /api/v1/info?standby=ok$' asked=2 labels=1; fi
   [ "$(grep -c "^  replicas: $replicas\$" "$f")" = 1 ]
-  [ "$(grep -c "$info" "$f")" = 3 ]
+  [ "$(grep -c "$info" "$f")" = "$asked" ]
   [ "$(grep -c 'dcimsum-at-work: "true"' "$f")" = "$labels" ]
   if grep -q 'path: /api/v1/health' "$f"; then echo "chart: a probe asks /api/v1/health in $f" >&2; exit 1; fi
 done

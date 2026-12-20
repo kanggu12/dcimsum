@@ -1,8 +1,9 @@
 #!/bin/sh
 # Run the Helm chart on a cluster the way docs/install.md says to, with the image given: install it,
 # set dcimsum up with the link in the log, replace its pod, upgrade it, put a backup back, and remove
-# it, and look each time that the data is there. It makes, changes and deletes things, so it takes
-# only a cluster made by kind, which CI makes for it with the image already loaded.
+# it, and look each time that the data is there. Then its data goes into a database with two servers,
+# of which the one at work is ended. It makes, changes and deletes things, so it takes only a cluster made by
+# kind, which CI makes for it with the image already loaded.
 #
 #   test/helm.sh dcimsum:ci
 #
@@ -62,7 +63,34 @@ send() { curl -fsS -b "$jar" -c "$jar" -H "X-CSRF-Token: $csrf" -H 'Content-Type
 signin() { csrf=$(get /auth/me | jq -r .csrf); }
 up() { k rollout status statefulset/dcimsum --timeout 5m >&2 || fail "the pod is not ready"; }
 name() { get /info | jq -r .name; }
+login() {
+  csrf=
+  send --retry 30 --retry-delay 1 --retry-all-errors -d '{"username":"admin","password":"correct horse battery"}' "$url/api/v1/auth/login" >/dev/null ||
+    fail "signing in after the restore"
+  signin
+}
 sites() { get /sites | jq -r '[.. | .name? // empty] | sort | join(",")'; }
+
+# back_up makes a backup in the pod given, whose name is then in $backup.
+back_up() {
+  backup=$(k exec "$1" -- /usr/local/bin/dcimsum backup 2>/dev/null | sed -n 's|^/data/backups/||p')
+  [ -n "$backup" ] || fail "no backup was made"
+}
+# manifests writes the pod of docs/install.md that restores, with that backup and this image in it, and
+# the same pod as one that copies files.
+manifests() {
+  awk '/^```yaml/ { b = ""; on = 1; next } /^```/ { if (on && b ~ /name: dcimsum-restore/) printf "%s", b; on = 0 } on { b = b $0 "\n" }' \
+    docs/install.md | sed -e "s|dcimsum-auto-[0-9-]*\.db|$backup|" -e "s|ghcr\.io/kanggu12/dcimsum:X\.Y\.Z|$image|" >"$work/restore.yaml"
+  sed -e 's|image: .*|image: busybox|' -e 's|args: .*|command: [sleep, "3600"]|' "$work/restore.yaml" >"$work/copy.yaml"
+}
+gone() { k wait --for=delete pod -l app.kubernetes.io/instance=dcimsum --timeout=2m || fail "the server does not end"; }
+restore() {
+  k apply -f "$work/restore.yaml"
+  k wait --for=jsonpath='{.status.phase}'=Succeeded pod/dcimsum-restore --timeout=3m || { k logs dcimsum-restore >&2; fail "the restore did not end well"; }
+  k logs dcimsum-restore
+  if k logs dcimsum-restore | grep -q 'another secret key'; then fail "the restore did not get the key"; fi
+  k delete pod dcimsum-restore
+}
 
 step "install"
 k create secret generic dcimsum-key --from-literal=secret-key="$(openssl rand -base64 32)"
@@ -109,33 +137,22 @@ up
 [ "$(sites)" = Before ] || fail "the sites are $(sites)"
 
 step "a backup, taken out, deleted, copied in and put back"
-backup=$(k exec dcimsum-0 -- /usr/local/bin/dcimsum backup 2>/dev/null | sed -n 's|^/data/backups/||p')
-[ -n "$backup" ] || fail "no backup was made"
+back_up dcimsum-0
 get "/backups/$backup" >"$work/$backup"
 send -X DELETE "$url/api/v1/backups/$backup" >/dev/null || fail "deleting the backup"
 send -d '{"name":"After"}' "$url/api/v1/sites" >/dev/null || fail "making a second site"
 [ "$(sites)" = After,Before ] || fail "the sites are $(sites)"
-# The pod of docs/install.md, with this backup and this image in it.
-awk '/^```yaml/ { b = ""; on = 1; next } /^```/ { if (on && b ~ /name: dcimsum-restore/) printf "%s", b; on = 0 } on { b = b $0 "\n" }' \
-  docs/install.md | sed -e "s|dcimsum-auto-[0-9-]*\.db|$backup|" -e "s|ghcr\.io/kanggu12/dcimsum:X\.Y\.Z|$image|" >"$work/restore.yaml"
-sed -e 's|image: .*|image: busybox|' -e 's|args: .*|command: [sleep, "3600"]|' "$work/restore.yaml" >"$work/copy.yaml"
+manifests
 k scale statefulset/dcimsum --replicas=0
-k wait --for=delete pod/dcimsum-0 --timeout=2m
+gone
 k apply -f "$work/copy.yaml"
 k wait --for=condition=Ready pod/dcimsum-restore --timeout=3m || fail "the pod that copies does not run"
 k cp "$work/$backup" "dcimsum-restore:/data/backups/"
 k delete pod dcimsum-restore --grace-period=1
-k apply -f "$work/restore.yaml"
-k wait --for=jsonpath='{.status.phase}'=Succeeded pod/dcimsum-restore --timeout=3m || { k logs dcimsum-restore >&2; fail "the restore did not end well"; }
-k logs dcimsum-restore
-if k logs dcimsum-restore | grep -q 'another secret key'; then fail "the restore did not get the key"; fi
-k delete pod dcimsum-restore
+restore
 k scale statefulset/dcimsum --replicas=1
 up
-csrf=
-send --retry 30 --retry-delay 1 --retry-all-errors -d '{"username":"admin","password":"correct horse battery"}' "$url/api/v1/auth/login" >/dev/null ||
-  fail "signing in after the restore"
-signin
+login
 [ "$(sites)" = Before ] || fail "after the restore the sites are $(sites)"
 
 step "a removal leaves the volume, and an install finds it again"
@@ -145,4 +162,86 @@ k get pvc data-dcimsum-0
 h install dcimsum "$chart" --values "$work/values.yaml"
 up
 [ "$(sites)" = Before ] || fail "after the second install the sites are $(sites)"
+
+step "the data moves to a database, for two servers"
+k apply -f - <<DATABASE
+apiVersion: v1
+kind: Pod
+metadata:
+  name: database
+  labels: {app: database}
+spec:
+  securityContext: {runAsNonRoot: true, runAsUser: 70, runAsGroup: 70, fsGroup: 70, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: postgres
+      image: postgres:18-alpine
+      env:
+        - {name: POSTGRES_USER, value: dcimsum}
+        - {name: POSTGRES_PASSWORD, value: a password}
+        - {name: PGDATA, value: /data/db}
+      readinessProbe:
+        exec: {command: [pg_isready, -h, 127.0.0.1, -U, dcimsum]}
+        periodSeconds: 2
+      securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+      volumeMounts:
+        - {name: data, mountPath: /data}
+        - {name: run, mountPath: /var/run/postgresql}
+  volumes:
+    - {name: data, emptyDir: {}}
+    - {name: run, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: database
+spec:
+  selector: {app: database}
+  ports: [{port: 5432}]
+DATABASE
+k wait --for=condition=Ready pod/database --timeout=3m || fail "the database does not run"
+k create secret generic dcimsum-database --from-literal=database-url='postgres://dcimsum:a%20password@database/dcimsum?sslmode=disable'
+back_up dcimsum-0
+two="--set replicas=2 --set database.existingSecret=dcimsum-database"
+# shellcheck disable=SC2086 # several words
+h upgrade dcimsum "$chart" --values "$work/values.yaml" $two
+up
+# at_work is the pod whose server works, once there is one, other than the one given.
+at_work() {
+  n=0
+  while :; do
+    pod=$(k get pods -l dcimsum-at-work=true -o jsonpath='{.items[*].metadata.name}')
+    case $pod in dcimsum-[01]) if [ "$pod" != "${1-}" ]; then echo "$pod"; return; fi ;; esac
+    n=$((n + 1))
+    [ "$n" -lt 60 ] || return 1
+    sleep 1
+  done
+}
+first=$(at_work) || fail "no pod says that it is at work"
+k logs "$first" | grep -q '/setup?code=' || fail "on an empty database the log has no setup link"
+manifests
+k scale statefulset/dcimsum --replicas=0
+gone
+restore
+k scale statefulset/dcimsum --replicas=2
+up
+first=$(at_work) || fail "no pod says that it is at work after the restore"
+login
+[ "$(name)" = Kind ] || fail "the installation lost its name on the way to the database"
+[ "$(sites)" = Before ] || fail "in the database the sites are $(sites)"
+
+step "the one at work is gone, and the other takes over"
+# Without the StatefulSet, which would have the pod back within a second: as when its node is gone.
+k delete statefulset dcimsum --cascade=orphan
+k delete pod "$first" --grace-period=0 --force
+second=$(at_work "$first") || fail "nobody took over from $first"
+[ "$second" != "$first" ] || fail "$first still says that it is at work"
+[ "$(name)" = Kind ] || fail "the installation lost its name"
+[ "$(sites)" = Before ] || fail "after the takeover the sites are $(sites)"
+
+step "an upgrade of both"
+# shellcheck disable=SC2086
+h upgrade dcimsum "$chart" --values "$work/values.yaml" $two --set podAnnotations.example=second
+up
+at_work >/dev/null || fail "after the upgrade no pod is at work"
+[ "$(sites)" = Before ] || fail "after the upgrade the sites are $(sites)"
 echo "helm: all steps passed"

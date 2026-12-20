@@ -42,7 +42,21 @@
       "properties": {
         "existingSecret": { "type": "string" },
         "key": { "type": "string", "minLength": 1 },
-        "value": { "type": "string", "pattern": "^((postgres|postgresql|mysql|mariadb)://.+)?$" }
+        "value": { "type": "string", "pattern": "^((postgres|postgresql|mysql|mariadb)://.+)?$" },
+        "cloudnativepg": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "instances": { "type": "integer", "minimum": 1 },
+            "storage": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": { "size": { "type": ["string", "integer"] }, "storageClass": { "type": "string" } }
+            },
+            "spec": { "type": ["object", "null"], "description": "What else the operator's Cluster takes." }
+          }
+        }
       }
     },
     "extraEnv": { "type": "array", "items": { "type": "object", "required": ["name"] } },
@@ -80,6 +94,17 @@
         "annotations": { "$ref": "#/definitions/strings" },
         "hosts": { "type": "array", "items": { "type": "string", "minLength": 1 } },
         "tls": { "$ref": "#/definitions/objects" }
+      }
+    },
+    "httpRoute": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "parentRefs": { "type": "array", "items": { "type": "object", "required": ["name"] } },
+        "hostnames": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "annotations": { "$ref": "#/definitions/strings" },
+        "requestTimeout": { "type": "string", "pattern": "^(([0-9]{1,5}(h|m|s|ms)){1,4})?$" }
       }
     },
     "serviceMonitor": {

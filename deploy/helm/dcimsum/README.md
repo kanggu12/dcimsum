@@ -12,7 +12,7 @@ The log has the link that sets dcimsum up. Without an Ingress, `kubectl port-for
 the link work from your machine as it is printed.
 
 [Installing dcimsum](https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#kubernetes) goes on from here: the
-Ingress, the key for the stored passwords, Prometheus, updates, backups and removal.
+Ingress or the Gateway, the key for the stored passwords, Prometheus, updates, backups and removal.
 
 ## One server or several
 
@@ -31,6 +31,16 @@ secretKey:
 ```
 
 [The guide](https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#one-server-or-several) makes the two Secrets.
+With the [CloudNativePG](https://cloudnative-pg.io) operator the chart has the database made too, and needs no address:
+
+```yaml
+replicas: 2
+database:
+  cloudnativepg:
+    enabled: true
+secretKey:
+  existingSecret: dcimsum-key
+```
 
 ## Values
 
@@ -44,15 +54,20 @@ secretKey:
 | `imagePullSecrets` | `[]` | For a registry that asks for a sign-in. |
 | `nameOverride` | | In place of `dcimsum` in the names and labels. |
 | `fullnameOverride` | | The whole name of everything the chart makes. |
-| `publicUrl` | | The address people open. Empty is the first host of the Ingress. |
-| `trustedProxies` | `[]` | Addresses or networks of the proxies in front, such as those of the Ingress controller's pods. |
+| `publicUrl` | | The address people open. Empty is the first host of the Ingress. An HTTPRoute takes its name from here. |
+| `trustedProxies` | `[]` | Addresses or networks of the proxies in front, such as those of the Ingress controller's pods or the Gateway's. |
 | `timeZone` | | The time zone of the times in the log; UTC when empty. |
 | `secretKey.existingSecret` | | A Secret with the key that stored passwords are sealed with. |
 | `secretKey.key` | `secret-key` | The key in that Secret. |
 | `secretKey.value` | | The key itself, for which the chart makes a Secret. With neither, dcimsum makes a key and keeps it in the volume. |
 | `database.existingSecret` | | A Secret with the address of a PostgreSQL, MySQL or MariaDB database, such as `postgres://dcimsum:PASSWORD@db.example.com/dcimsum`. |
 | `database.key` | `database-url` | The key in that Secret. |
-| `database.value` | | The address itself, for which the chart makes a Secret. With neither, the data is in SQLite in the volume. |
+| `database.value` | | The address itself, for which the chart makes a Secret. With neither, and no database made as below, the data is in SQLite in the volume. |
+| `database.cloudnativepg.enabled` | `false` | Have the CloudNativePG operator make a PostgreSQL for dcimsum. `helm uninstall` leaves it. |
+| `database.cloudnativepg.instances` | `2` | How many instances it has, of which one takes over when the first is gone. |
+| `database.cloudnativepg.storage.size` | `10Gi` | The size of the volume of each. |
+| `database.cloudnativepg.storage.storageClass` | | Empty is the cluster's default. |
+| `database.cloudnativepg.spec` | `{}` | Anything else of the operator's Cluster, such as `imageName`, `resources` or `backup`. |
 | `extraEnv` | `[]` | More variables, as in a pod: every [setting](https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#settings) has one. |
 | `extraArgs` | `[]` | More flags of `dcimsum serve`. |
 | `extraVolumes` | `[]` | More volumes of the pod. |
@@ -72,6 +87,11 @@ secretKey:
 | `ingress.annotations` | `{}` | Annotations for the controller. |
 | `ingress.hosts` | `[]` | The names it answers to. |
 | `ingress.tls` | `[]` | The certificates, as in an Ingress. |
+| `httpRoute.enabled` | `false` | Make an HTTPRoute of the Gateway API, which needs `publicUrl`. |
+| `httpRoute.parentRefs` | `[]` | The Gateway, as in an HTTPRoute: `name`, and `namespace` and `sectionName` where they are needed. |
+| `httpRoute.hostnames` | `[]` | All the names it answers to, when that of `publicUrl` is not the only one. |
+| `httpRoute.annotations` | `{}` | Annotations of the route. |
+| `httpRoute.requestTimeout` | `0s` | How long the Gateway lets a request take. `0s` is without end, for the events an open page listens to; empty leaves it to the Gateway. |
 | `serviceMonitor.enabled` | `false` | Make a ServiceMonitor for the Prometheus Operator. |
 | `serviceMonitor.tokenSecret.name` | | The Secret with an API token of the role viewer. |
 | `serviceMonitor.tokenSecret.key` | `token` | The key in that Secret. |

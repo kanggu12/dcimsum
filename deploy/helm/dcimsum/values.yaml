@@ -18,11 +18,12 @@ nameOverride: ""
 fullnameOverride: ""
 
 # The address people open, such as https://dcim.example.com, for the links dcimsum makes and the
-# sign-in cookie. Empty, it is that of the first host of the Ingress, when there is one.
+# sign-in cookie. Empty, it is that of the first host of the Ingress, when there is one. An HTTPRoute
+# takes its hostname from here.
 publicUrl: ""
 
 # The addresses or networks of the proxies in front of dcimsum, whose X-Forwarded-For names the
-# client: behind an Ingress, the network its controller's pods are in. Empty, the log shows the
+# client: behind an Ingress or a Gateway, the network its pods are in. Empty, the log shows the
 # controller's address for everyone, and wrong passwords are counted for everyone together.
 trustedProxies: []
 #  - 10.244.0.0/16
@@ -43,7 +44,7 @@ secretKey:
   # where others may read those.
   value: ""
 
-# Where the data is. With neither of these it is in an SQLite file in the volume. The address is one of
+# Where the data is. With none of these it is in an SQLite file in the volume. The address is one of
 # PostgreSQL 14, MySQL 8.0.21 or MariaDB 10.11 and newer, like
 # postgres://dcimsum:password@db.example.com/dcimsum.
 database:
@@ -54,6 +55,18 @@ database:
   # The address itself, with the password in it. A Secret of your own is better where others may read
   # the values of the release.
   value: ""
+  # A PostgreSQL made for dcimsum by the CloudNativePG operator, which has to be in the cluster: as
+  # many instances as named here, of which one takes over when the first is gone.
+  cloudnativepg:
+    enabled: false
+    instances: 2
+    storage:
+      size: 10Gi
+      # Empty is the cluster's default class.
+      storageClass: ""
+    # Anything else of the operator's Cluster, which wins over the above: imageName, resources, backup,
+    # or a bootstrap.recovery that begins with a backup in place of an empty database.
+    spec: {}
 
 # More settings, as DCIMSUM_ variables or any other.
 extraEnv: []
@@ -62,7 +75,8 @@ extraEnv: []
 #  - name: HTTPS_PROXY
 #    value: http://proxy.example.com:3128
 
-# More flags of `dcimsum serve`. The Service and the probes speak http, so TLS is the Ingress's.
+# More flags of `dcimsum serve`. The Service and the probes speak http, so TLS is the Ingress's or the
+# Gateway's.
 extraArgs: []
 #  - --log-level=debug
 
@@ -104,6 +118,22 @@ ingress:
   tls: []
   #  - secretName: dcim-example-com-tls
   #    hosts: [dcim.example.com]
+
+# The same with the Gateway API: a route of a Gateway that is there already, which has the certificate.
+# Its hostname is that of publicUrl.
+httpRoute:
+  enabled: false
+  # The Gateway, and the listener when it has several.
+  parentRefs: []
+  #  - name: gateway
+  #    namespace: gateways
+  #    sectionName: https
+  # All the names, when that of publicUrl is not the only one.
+  hostnames: []
+  annotations: {}
+  # 0s is none: a page that is open keeps a connection on which it hears of changes, and some Gateways
+  # end a request after 15 seconds. Empty leaves it to the Gateway, for one that does not know it.
+  requestTimeout: 0s
 
 # Needs the Prometheus Operator. /metrics takes an API token with the role viewer, made on dcimsum's
 # Account page once it is set up, and Prometheus gets it from a Secret in this namespace:

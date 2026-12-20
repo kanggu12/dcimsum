@@ -1,0 +1,37 @@
+{{- if .Values.httpRoute.enabled }}
+{{- if not .Values.httpRoute.parentRefs }}
+{{- fail "httpRoute.enabled needs the Gateway it belongs to in httpRoute.parentRefs, such as {name: gateway, namespace: gateways}" }}
+{{- end }}
+{{- if not .Values.publicUrl }}
+{{- fail "httpRoute.enabled needs publicUrl, such as https://dcim.example.com: whether people come with https is in the Gateway and not in the route" }}
+{{- end }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "dcimsum.fullname" . }}
+  labels:
+    {{- include "dcimsum.labels" . | nindent 4 }}
+  {{- with .Values.httpRoute.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  parentRefs:
+    {{- toYaml .Values.httpRoute.parentRefs | nindent 4 }}
+  hostnames:
+    {{- range .Values.httpRoute.hostnames | default (list ((urlParse .Values.publicUrl).hostname | lower)) }}
+    - {{ . | quote }}
+    {{- end }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: {{ include "dcimsum.fullname" . }}
+          port: {{ .Values.service.port }}
+      {{- with .Values.httpRoute.requestTimeout }}
+      timeouts:
+        request: {{ . }}
+      {{- end }}
+{{- end }}
