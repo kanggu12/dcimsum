@@ -23,6 +23,29 @@ describe("words", () => {
       }
     }
   });
+  // One thing has one name on every page. These are names that a thing had before, or that only this
+  // program would use; the first in each line is what it is called.
+  it("keeps to the words the trade uses", () => {
+    const ko: [string, RegExp][] = [
+      ["서버룸", /전산실/],
+      ["경유 호스트", /점프 호스트|거쳐 가는/],
+      ["직접 연결", /바로 연결/],
+      ["실패", /고장/],
+      ["화면, 방향", /(?<![한양앞뒤왼위래른안깥])쪽/],
+      ["방법, 이유, 위치", /꼴|까닭|자리/],
+      ["문장 부호", /\u2014/],
+    ];
+    const en: [string, RegExp][] = [
+      ["jump host", /\bhop\b/i],
+      ["detected", /\bseen by\b|\bwhat is seen\b/i],
+      ["place, add", /\bput down\b/i],
+      ["succeeded", /\bworked\b/i],
+      ["turned on", /\bswitched (on|off)\b/i],
+      ["a comma or a full stop", /\u2014/],
+    ];
+    const odd = (words: Record<string, string>, rules: [string, RegExp][]) => Object.entries(words).flatMap(([k, v]) => rules.filter(([, r]) => r.test(v)).map(([say]) => `${k}: "${v}" (${say})`));
+    for (const a of areas) expect([...odd(a.en, en), ...odd(a.ko, ko)]).toEqual([]);
+  });
   it("fills in numbers and picks the form for one", () => {
     expect(translate("en", "devices.count", { n: 1 })).toBe("1 device");
     expect(translate("en", "devices.count", { n: 1200 })).toBe("1,200 devices");

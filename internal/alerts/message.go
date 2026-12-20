@@ -245,7 +245,7 @@ func serious(level string) int {
 	return 0
 }
 
-// line is one fault: "gpu05: Hot GPU, GPU 3 93 °C", and where and when.
+// line is one fault: "gpu05: High GPU temperature, GPU 3 93 °C", and where and when.
 func (f *Fault) line(lang string, zone *time.Location) line {
 	i := model.Issue{Code: f.Code, Value: f.Value, Unit: f.Unit, Detail: f.Detail}
 	what := f.Device + ": " + faultName(lang, f.Code)
@@ -255,7 +255,7 @@ func (f *Fault) line(lang string, zone *time.Location) line {
 	return line{Level: levelNames[lang][f.Level], What: what, Where: joined(place(f.Room, f.Rack), when(lang, f.OpenedAt, f.EndedAt, zone))}
 }
 
-// line is many faults of one kind: "No answer over SSH: 24 devices (cn001, cn002 and 22 more)".
+// line is many faults of one kind: "No SSH response: 24 devices (cn001, cn002 and 22 more)".
 func (g *group) line(lang string, zone *time.Location) line {
 	const named = 6
 	names := g.devices()

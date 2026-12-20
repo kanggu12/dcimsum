@@ -396,7 +396,7 @@ func TestTestMessage(t *testing.T) {
 			t.Fatalf("%+v %v", m, err)
 		}
 	}
-	if p := r.posts(t); p[0].Event != "test" || p[0].Title != "Test message" {
+	if p := r.posts(t); p[0].Event != "test" || p[0].Title != "Test alert" {
 		t.Fatalf("%+v", p)
 	}
 	// A secret sealed with another key cannot be opened, and the log says that.

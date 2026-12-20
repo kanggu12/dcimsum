@@ -51,7 +51,7 @@ func TestAlertChannels(t *testing.T) {
 	in["address"] = "https://chat.example/hooks/" + secret
 	a.do("PUT", path, in, "If-Match", `"2"`).want(t, 200)
 	for _, p := range []string{path, "/alert-channels", "/alert-sends", "/audit", "/audit/3", "/audit/4", "/audit/5", "/audit/6"} {
-		if r := a.do("GET", p, nil); strings.Contains(string(r.raw), "SECRET") || strings.Contains(string(r.raw), "T0") {
+		if r := a.do("GET", p, nil); strings.Contains(string(r.raw), "SECRET") || strings.Contains(string(r.raw), "/T0/") {
 			t.Errorf("%s gives the address away: %s", p, r.raw)
 		}
 	}
@@ -133,7 +133,7 @@ func TestAlertTestAndResend(t *testing.T) {
 	made := a.do("POST", "/alert-channels", map[string]any{"name": "ops", "kind": "webhook", "enabled": true, "tell_ended": true, "address": ts.URL + "/in", "secret": "s"}).want(t, 201)
 	path := fmt.Sprintf("/alert-channels/%v", made.body["id"])
 	first := a.do("POST", path+"/test", nil).want(t, 200).body
-	if first["state"] != "sent" || first["status"] != 200.0 || first["created_by"] != "admin" || first["title"] != "Test message" {
+	if first["state"] != "sent" || first["status"] != 200.0 || first["created_by"] != "admin" || first["title"] != "Test alert" {
 		t.Fatalf("%v", first)
 	}
 	answer.Store(404)

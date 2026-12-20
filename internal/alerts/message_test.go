@@ -79,7 +79,7 @@ func TestOneFaultInWords(t *testing.T) {
 	m := Message{Event: "issues", Site: "Lab", URL: "https://dcim.example", OpenedCount: 1, Opened: []Fault{f}}
 	seoul, _ := time.LoadLocation("Asia/Seoul")
 	for lang, want := range map[string][3]string{
-		"en": {"gpu05: Hot GPU", "[Critical] gpu05: Hot GPU, GPU 3 93 °C\n    Room A / B03, since Mar 4 14:06\n", "https://dcim.example/issues"},
+		"en": {"gpu05: High GPU temperature", "[Critical] gpu05: High GPU temperature, GPU 3 93 °C\n    Room A / B03, since Mar 4 14:06\n", "https://dcim.example/issues"},
 		"ko": {"gpu05: GPU 온도 높음", "[심각] gpu05: GPU 온도 높음, GPU 3 93 °C\n    Room A / B03, 3월 4일 14:06부터\n", "https://dcim.example/issues"},
 	} {
 		w := m.words(lang, seoul)
@@ -91,7 +91,7 @@ func TestOneFaultInWords(t *testing.T) {
 	f.EndedAt = ptr(at + 3_600_000)
 	m = Message{Event: "issues", Site: "Lab", EndedCount: 1, Ended: []Fault{f}}
 	w := m.words("en", time.UTC)
-	if got := w.plainText(); w.Title != "gpu05: Hot GPU, ended" || !strings.Contains(got, "Mar 4 05:06 to 06:06") || strings.Contains(got, "http") {
+	if got := w.plainText(); w.Title != "gpu05: High GPU temperature, resolved" || !strings.Contains(got, "Mar 4 05:06 to 06:06") || strings.Contains(got, "http") {
 		t.Errorf("%q\n%s", w.Title, got)
 	}
 }
@@ -108,7 +108,7 @@ func TestManyFaultsAreAFewLines(t *testing.T) {
 	if len(w.Parts) != 1 || len(w.Parts[0].Lines) != 4 || w.Title != "50 new issues" || w.Parts[0].Rest != "" {
 		t.Fatalf("%+v", w)
 	}
-	if l := w.Parts[0].Lines[0]; l.Level != "Critical" || l.What != "BMC could not be read: 24 devices (cn001, cn002, cn003, cn004, cn005, cn006 and 18 more)" || l.Where != "Room A / A01, since Mar 4 05:06" {
+	if l := w.Parts[0].Lines[0]; l.Level != "Critical" || l.What != "BMC collection failed: 24 devices (cn001, cn002, cn003, cn004, cn005, cn006 and 18 more)" || l.Where != "Room A / A01, since Mar 4 05:06" {
 		t.Errorf("%+v", l)
 	}
 	if l := w.Parts[0].Lines[3]; l.Level != "Warning" {
@@ -121,7 +121,7 @@ func TestManyFaultsAreAFewLines(t *testing.T) {
 		list = append(list, fault(i+1, fmt.Sprintf("cn%03d", i+1), fmt.Sprintf("A%02d", i/10), "ssh", "warning"))
 	}
 	m = Message{Event: "issues", Site: "Lab", OpenedCount: 200, Opened: list}
-	if w = m.words("ko", time.UTC); len(w.Parts[0].Lines) != 1 || !strings.Contains(w.Parts[0].Lines[0].What, "장비 200대 (cn001") || !strings.HasPrefix(w.Parts[0].Lines[0].Where, "Room A, 랙 20대") {
+	if w = m.words("ko", time.UTC); len(w.Parts[0].Lines) != 1 || !strings.Contains(w.Parts[0].Lines[0].What, "장비 200대 (cn001") || !strings.HasPrefix(w.Parts[0].Lines[0].Where, "Room A, 랙 20개") {
 		t.Errorf("%+v", w.Parts[0])
 	}
 

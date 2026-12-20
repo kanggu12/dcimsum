@@ -42,7 +42,7 @@ func TestAlertsCommand(t *testing.T) {
 		t.Fatalf("%d %s", code, errs)
 	}
 	out, errs, code = cli(t, "", "alerts", "log", "Night shift", "--state", "failed")
-	if code != 0 || !strings.Contains(out, "Test message") || !strings.Contains(out, "status, 403") || !strings.Contains(errs, "1 message\n") {
+	if code != 0 || !strings.Contains(out, "Test alert") || !strings.Contains(out, "status, 403") || !strings.Contains(errs, "1 message\n") {
 		t.Fatalf("%d %s %s", code, out, errs)
 	}
 	var log []alertSend

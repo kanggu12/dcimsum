@@ -15,18 +15,18 @@ import (
 // faultNames are the kinds of fault, by language.
 var faultNames = map[string]map[string]string{
 	"en": {
-		"ssh": "No answer over SSH", "bmc": "BMC could not be read", "snmp": "No answer over SNMP", "power_off": "Powered off", "drive": "Failing disk",
-		"array": "RAID not whole", "psu": "Power supply fault", "gpu_lost": "GPU missing", "gpu_ecc": "GPU memory errors",
-		"gpu_link": "GPU on fewer lanes", "sensor": "Sensor past its limit", "bmc_health": "BMC reports a fault",
-		"inlet": "Warm inlet air", "gpu_temp": "Hot GPU", "filesystem": "Filesystem nearly full", "memory": "Memory nearly full",
-		"link": "Link down", "ib_port": "InfiniBand port not active", "service": "Failed service", "certificate": "Certificate running out", "clock": "Clock off",
+		"ssh": "No SSH response", "bmc": "BMC collection failed", "snmp": "No SNMP response", "power_off": "Powered off", "drive": "Disk fault",
+		"array": "RAID degraded", "psu": "Power supply fault", "gpu_lost": "GPU not detected", "gpu_ecc": "GPU ECC errors",
+		"gpu_link": "GPU PCIe lanes reduced", "sensor": "Sensor over threshold", "bmc_health": "BMC reports a fault",
+		"inlet": "High inlet temperature", "gpu_temp": "High GPU temperature", "filesystem": "Low disk space", "memory": "Low memory",
+		"link": "Port link down", "ib_port": "InfiniBand port inactive", "service": "Service failed", "certificate": "Certificate expiry", "clock": "Clock drift",
 	},
 	"ko": {
-		"ssh": "SSH 응답 없음", "bmc": "BMC 읽기 실패", "snmp": "SNMP 응답 없음", "power_off": "전원 꺼짐", "drive": "디스크 이상",
-		"array": "RAID 이상", "psu": "전원 장치 이상", "gpu_lost": "GPU 사라짐", "gpu_ecc": "GPU 메모리 오류",
-		"gpu_link": "GPU 레인 부족", "sensor": "센서 한계 초과", "bmc_health": "BMC가 이상 보고",
+		"ssh": "SSH 응답 없음", "bmc": "BMC 수집 실패", "snmp": "SNMP 응답 없음", "power_off": "전원 꺼짐", "drive": "디스크 이상",
+		"array": "RAID 이상", "psu": "전원 장치 이상", "gpu_lost": "GPU 인식 안 됨", "gpu_ecc": "GPU ECC 오류",
+		"gpu_link": "GPU PCIe 레인 감소", "sensor": "센서 임계값 초과", "bmc_health": "BMC 상태 이상",
 		"inlet": "흡기 온도 높음", "gpu_temp": "GPU 온도 높음", "filesystem": "디스크 공간 부족", "memory": "메모리 부족",
-		"link": "포트 끊김", "ib_port": "InfiniBand 포트 비활성", "service": "서비스 실패", "certificate": "인증서 만료", "clock": "시계 어긋남",
+		"link": "포트 연결 끊김", "ib_port": "InfiniBand 포트 비활성", "service": "서비스 실패", "certificate": "인증서 만료", "clock": "시각 오차",
 	},
 }
 
@@ -34,36 +34,36 @@ var faultNames = map[string]map[string]string{
 // {n} is its number and {value} the number in its unit.
 var detailWords = map[string]map[string]string{
 	"en": {
-		"drive.smart": "fails its own check", "drive.pending": "{n} sectors could not be read", "drive.pending_one": "1 sector could not be read",
-		"drive.wear": "{value} of its life used", "array.degraded": "a disk is missing", "array.inactive": "stopped",
-		"array.rebuilding": "rebuilding, {value}", "gpu_lost.n": "{n} on the bus and not in the driver",
-		"gpu_lost.n_one": "1 on the bus and not in the driver", "gpu_ecc.n": "{n} errors", "gpu_ecc.n_one": "1 error",
-		"gpu_link.width": "{now} of {full}", "clock.off": "{value} away", "clock.unsynced": "not synchronized",
-		"certificate.expired": "has run out", "certificate.soon": "{n} days left", "certificate.soon_one": "1 day left",
+		"drive.smart": "SMART self-check failed", "drive.pending": "{n} unreadable sectors", "drive.pending_one": "1 unreadable sector",
+		"drive.wear": "{value} of lifetime used", "array.degraded": "disk missing", "array.inactive": "inactive",
+		"array.rebuilding": "rebuilding, {value}", "gpu_lost.n": "{n} missing from the driver",
+		"gpu_lost.n_one": "1 missing from the driver", "gpu_ecc.n": "{n} errors", "gpu_ecc.n_one": "1 error",
+		"gpu_link.width": "{now} of {full} lanes", "clock.off": "off by {value}", "clock.unsynced": "not synchronized",
+		"certificate.expired": "expired", "certificate.soon": "{n} days left", "certificate.soon_one": "1 day left",
 	},
 	"ko": {
-		"drive.smart": "자체 검사 실패", "drive.pending": "읽지 못한 섹터 {n}개", "drive.wear": "수명 {value} 사용",
-		"array.degraded": "디스크 빠짐", "array.inactive": "멈춤", "array.rebuilding": "재구성 {value}",
-		"gpu_lost.n": "꽂혀 있으나 드라이버에 없는 GPU {n}개", "gpu_ecc.n": "오류 {n}건", "gpu_link.width": "{full} 중 {now}",
-		"clock.off": "{value} 차이", "clock.unsynced": "동기화 안 됨", "certificate.expired": "만료됨", "certificate.soon": "{n}일 남음",
+		"drive.smart": "SMART 자체 검사 실패", "drive.pending": "읽을 수 없는 섹터 {n}개", "drive.wear": "수명 사용률 {value}",
+		"array.degraded": "디스크 누락", "array.inactive": "비활성", "array.rebuilding": "재구성 중 {value}",
+		"gpu_lost.n": "드라이버에서 {n}장 누락", "gpu_ecc.n": "오류 {n}건", "gpu_link.width": "{full}레인 중 {now}레인",
+		"clock.off": "{value} 오차", "clock.unsynced": "동기화 안 됨", "certificate.expired": "만료됨", "certificate.soon": "{n}일 남음",
 	},
 }
 
 // collectWords are why a device could not be read, the detail of the kinds ssh, bmc and snmp.
 var collectWords = map[string]map[string]string{
 	"en": {
-		"unreachable": "Cannot reach it", "auth": "Sign-in refused", "host_key_changed": "SSH host key changed",
-		"tls_pin_changed": "BMC certificate changed", "timeout": "Took too long", "busy": "Jump host connections all in use",
-		"protocol": "Unexpected answer", "permission": "sudo refused", "not_configured": "Not set up",
-		"reach_unconfirmed": "Connection not confirmed", "unsupported": "Not supported", "internal": "Fault in dcimsum",
-		"interrupted": "The server stopped during it", "udp_through_jump_host": "Not through a jump host",
+		"unreachable": "Connection failed", "auth": "Sign-in refused", "host_key_changed": "SSH host key changed",
+		"tls_pin_changed": "BMC certificate changed", "timeout": "Timed out", "busy": "Jump host connection limit reached",
+		"protocol": "Invalid response", "permission": "sudo refused", "not_configured": "Not configured",
+		"reach_unconfirmed": "Connection not confirmed", "unsupported": "Not supported", "internal": "Internal error",
+		"interrupted": "Cut off: server stopped", "udp_through_jump_host": "Not possible through a jump host",
 	},
 	"ko": {
-		"unreachable": "연결 안 됨", "auth": "로그인 거부", "host_key_changed": "SSH 호스트 키 바뀜",
-		"tls_pin_changed": "BMC 인증서 바뀜", "timeout": "시간 초과", "busy": "경유 호스트 연결이 모두 사용 중",
-		"protocol": "예상 밖 응답", "permission": "sudo 거부", "not_configured": "설정 빠짐",
-		"reach_unconfirmed": "연결 확인 기다림", "unsupported": "지원 안 함", "internal": "dcimsum 내부 오류",
-		"interrupted": "도중에 서버가 멈춤", "udp_through_jump_host": "경유할 수 없음",
+		"unreachable": "연결 실패", "auth": "로그인 거부", "host_key_changed": "SSH 호스트 키 변경됨",
+		"tls_pin_changed": "BMC 인증서 변경됨", "timeout": "시간 초과", "busy": "경유 호스트 연결 한도 초과",
+		"protocol": "올바르지 않은 응답", "permission": "sudo 권한 거부", "not_configured": "설정 누락",
+		"reach_unconfirmed": "연결 확인 대기", "unsupported": "지원 안 함", "internal": "dcimsum 내부 오류",
+		"interrupted": "서버 종료로 중단됨", "udp_through_jump_host": "경유 호스트 사용 불가",
 	},
 }
 
@@ -76,16 +76,16 @@ var levelNames = map[string]map[string]string{
 // phrases are the rest of a message.
 var phrases = map[string]map[string]string{
 	"en": {
-		"opened": "{n} new issues", "opened_one": "1 new issue", "ended": "{n} issues ended", "ended_one": "1 issue ended",
-		"over": "Ended", "devices": "{n} devices", "devices_one": "1 device", "racks": "{n} racks", "racks_one": "1 rack",
+		"opened": "{n} new issues", "opened_one": "1 new issue", "ended": "{n} issues resolved", "ended_one": "1 issue resolved",
+		"over": "Resolved", "devices": "{n} devices", "devices_one": "1 device", "racks": "{n} racks", "racks_one": "1 rack",
 		"rooms": "{n} rooms", "more": "and {n} more", "since": "since {at}", "lasted": "{from} to {to}",
 		"open": "Open dcimsum", "rest": "{n} more issues are in dcimsum.", "rest_one": "1 more issue is in dcimsum.",
-		"test": "Test message", "test.body": "Alerts from {name} will arrive here.",
+		"test": "Test alert", "test.body": "Alerts from {name} will arrive here.",
 	},
 	"ko": {
-		"opened": "새 문제 {n}건", "ended": "끝난 문제 {n}건", "over": "끝남", "devices": "장비 {n}대", "racks": "랙 {n}대",
+		"opened": "새 문제 {n}건", "ended": "해결된 문제 {n}건", "over": "해결됨", "devices": "장비 {n}대", "racks": "랙 {n}개",
 		"rooms": "서버룸 {n}곳", "more": "외 {n}대", "since": "{at}부터", "lasted": "{from}부터 {to}까지", "open": "dcimsum 열기",
-		"rest": "나머지 {n}건은 dcimsum에 있습니다.", "test": "시험 알림", "test.body": "{name}의 알림이 이곳으로 옵니다.",
+		"rest": "나머지 {n}건은 dcimsum에서 확인하세요.", "test": "테스트 알림", "test.body": "{name}의 알림이 이 채널로 전송됩니다.",
 	},
 }
 
@@ -149,8 +149,14 @@ func faultDetail(lang string, i *model.Issue) string {
 		return i.Detail
 	case "drive", "array", "certificate":
 		return known(i.Code + "." + i.Detail)
-	case "gpu_lost", "gpu_ecc":
-		return of(i.Code + ".n")
+	case "gpu_lost":
+		// With the slots of those that are gone, when they are known.
+		if i.Detail != "" {
+			return of("gpu_lost.n") + ", PCI " + i.Detail
+		}
+		return of("gpu_lost.n")
+	case "gpu_ecc":
+		return of("gpu_ecc.n")
 	case "gpu_link":
 		return of("gpu_link.width", "now", "x"+number(n, 0), "full", i.Detail)
 	case "clock":

@@ -87,7 +87,7 @@ func TestPlainWebhook(t *testing.T) {
 	if err := json.Unmarshal([]byte(r.bodies[0]), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body["version"] != 1.0 || body["id"] != "key-1" || body["title"] != "cn001: No answer over SSH" || body["opened_count"] != 1.0 || len(body["ended"].([]any)) != 0 ||
+	if body["version"] != 1.0 || body["id"] != "key-1" || body["title"] != "cn001: No SSH response" || body["opened_count"] != 1.0 || len(body["ended"].([]any)) != 0 ||
 		body["opened"].([]any)[0].(map[string]any)["opened_at"] != "2027-03-04T05:06:00.000Z" {
 		t.Errorf("%s", r.bodies[0])
 	}
@@ -107,7 +107,7 @@ func TestSlackAndTeamsShapes(t *testing.T) {
 		}
 	}
 	var sl struct{ Text string }
-	if err := json.Unmarshal([]byte(r.bodies[0]), &sl); err != nil || sl.Text != "*Lab: cn001: No answer over SSH*\n*Critical*  cn001: No answer over SSH\n_Room A / A01, since Mar 4 05:06_\n<https://dcim.example/issues|Open dcimsum>" {
+	if err := json.Unmarshal([]byte(r.bodies[0]), &sl); err != nil || sl.Text != "*Lab: cn001: No SSH response*\n*Critical*  cn001: No SSH response\n_Room A / A01, since Mar 4 05:06_\n<https://dcim.example/issues|Open dcimsum>" {
 		t.Errorf("%v %q", err, sl.Text)
 	}
 	var te struct {
