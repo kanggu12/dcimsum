@@ -193,6 +193,11 @@ export default async function (t) {
     await sheet(page).getByLabel("How many").fill("2");
     await sheet(page).getByRole("button", { name: "Add 2 devices" }).click();
     await t.check("rack: a taken name refuses the whole row and is named", (await waitFor(() => sheet(page).getByText("These names are already in use: node-11").isVisible())) && (await rackOf(adds)).length === 4);
+    // The refusal speaks of what was sent, not of the name typed since.
+    await sheet(page).getByLabel("Start name").fill("node-31");
+    await sleep(200);
+    const note = await sheet(page).getByText(/These names are already in use/).innerText();
+    await t.check("rack: the refusal keeps the name that was refused while another is typed", note.endsWith(": node-11"), note);
   });
 
   await t.step("a device that waits outside", async () => {

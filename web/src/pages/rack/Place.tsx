@@ -394,6 +394,8 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
   const [force, setForce] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<ApiError | null>(null);
+  // sent is what the last press asked for: a refusal speaks of it, not of what the fields say by now.
+  const [sent, setSent] = useState<S["DeviceInput"][]>([]);
   // Vertical PDUs stand beside the units, in none of them.
   const standing = height === 0;
   const h = height ?? 1;
@@ -427,22 +429,23 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
   const add = async () => {
     setBusy(true);
     setErr(null);
+    const items = row.map((p, i) => ({
+      ...blankDevice(),
+      ...like,
+      name: p.name,
+      kind,
+      status,
+      role_id: role,
+      rack_id: rack.id,
+      position_u: standing ? null : p.position_u,
+      bay: p.bay,
+      host_ip: hosts?.[i] ?? null,
+      bmc_address: bmcs?.[i] ?? null,
+      recorded_manufacturer: maker.trim(),
+      recorded_model: model.trim(),
+    }));
+    setSent(items);
     try {
-      const items = row.map((p, i) => ({
-        ...blankDevice(),
-        ...like,
-        name: p.name,
-        kind,
-        status,
-        role_id: role,
-        rack_id: rack.id,
-        position_u: standing ? null : p.position_u,
-        bay: p.bay,
-        host_ip: hosts?.[i] ?? null,
-        bmc_address: bmcs?.[i] ?? null,
-        recorded_manufacturer: maker.trim(),
-        recorded_model: model.trim(),
-      }));
       await call(api.POST("/devices/batch", { body: { items, force } }));
       for (const k of rackKeys) void qc.invalidateQueries({ queryKey: [k] });
       toast(t("rack.many.done", { n: items.length }));
@@ -452,14 +455,14 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
       setBusy(false);
     }
   };
-  // What is taken already, by the devices it was asked for: names, or addresses.
-  const refused = (what: string, of: (i: number) => string | undefined) =>
+  // What is taken already, of the devices that were sent: names, or addresses.
+  const refused = (what: "name" | "host_ip" | "bmc_address") =>
     (err?.problem.fields ?? [])
       .filter((f) => f.code === "taken" && f.field.endsWith(`.${what}`))
-      .map((f) => of(Number(/^items\[(\d+)\]/.exec(f.field)?.[1] ?? -1)))
+      .map((f) => sent[Number(/^items\[(\d+)\]/.exec(f.field)?.[1] ?? -1)]?.[what])
       .filter((x): x is string => !!x);
-  const taken = refused("name", (i) => row[i]?.name);
-  const used = [...refused("host_ip", (i) => hosts?.[i]), ...refused("bmc_address", (i) => bmcs?.[i])];
+  const taken = refused("name");
+  const used = [...refused("host_ip"), ...refused("bmc_address")];
   const address = (first: string, set: (v: string) => void, list: string[] | null, label: string) => (
     <Field label={label} optional className={asks.host && asks.bmc ? "" : "col-span-2"} error={first.trim() && !list && n > 0 ? t("field.ip") : undefined} hint={list && n > 1 && list.length > 1 ? t("rack.many.names", { first: list[0]!, last: list[n - 1]! }) : undefined}>
       {(id) => <input id={id} className="field mono" spellCheck={false} autoComplete="off" value={first} onChange={(e) => set(e.target.value)} aria-invalid={(!!first.trim() && !list) || undefined} />}
