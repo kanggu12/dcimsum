@@ -55,6 +55,13 @@ var known = []string{"MIT", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "ISC",
 type component struct {
 	name, version, license, source, what string
 	text                                 []byte
+	more                                 []notice // further terms the package carries
+}
+
+// notice is a file of terms beside a package's own license.
+type notice struct {
+	name string
+	text []byte
 }
 
 func main() {
@@ -158,7 +165,11 @@ func goModules() ([]component, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
-		mods = append(mods, component{name: path, version: version, license: kind, source: "https://pkg.go.dev/" + path, text: text})
+		more, err := otherNotices(dirs[k], text)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		mods = append(mods, component{name: path, version: version, license: kind, source: "https://pkg.go.dev/" + path, text: text, more: more})
 	}
 	return mods, nil
 }
@@ -316,6 +327,33 @@ func licenseText(dir string) ([]byte, error) {
 	return nil, errors.New("no license file")
 }
 
+// otherNotices are the further files of terms a module carries beside its own license: the ones of
+// code it was made from (modernc.org/libc is musl in Go, and says so in LICENSE-3RD-PARTY.md), and
+// the NOTICE an Apache license asks to be passed on. They go into the binary with the module.
+func otherNotices(dir string, own []byte) ([]notice, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var out []notice
+	for _, e := range entries {
+		name := strings.ToLower(e.Name())
+		// A logo's license is of a picture that is not in the binary.
+		if e.IsDir() || strings.Contains(name, "logo") || !strings.HasPrefix(name, "license") && !strings.HasPrefix(name, "licence") && !strings.HasPrefix(name, "copying") && !strings.HasPrefix(name, "notice") {
+			continue
+		}
+		text, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			return nil, err
+		}
+		if len(bytes.TrimSpace(text)) == 0 || bytes.Equal(text, own) {
+			continue
+		}
+		out = append(out, notice{name: e.Name(), text: text})
+	}
+	return out, nil
+}
+
 // kindOf names a Go module's license from words every copy of it carries; Go modules have no
 // field that says it.
 func kindOf(text []byte) (string, error) {
@@ -376,16 +414,24 @@ func write(b *bytes.Buffer, mods []component, std component, npm []component) {
 		p("")
 		p("### %s %s", c.name, c.version)
 		p("")
-		// A fence longer than any run of backticks in the text, so that none ends it early.
-		fence := "```"
-		for strings.Contains(string(c.text), fence) {
-			fence += "`"
+		full(b, c.text)
+		for _, n := range c.more {
+			p("")
+			p("Beside it, `%s`:", n.name)
+			p("")
+			full(b, n.text)
 		}
-		p("%stext", fence)
-		b.Write(bytes.TrimRight(bytes.ReplaceAll(c.text, []byte("\r\n"), []byte("\n")), "\n"))
-		p("")
-		p("%s", fence)
 	}
+}
+
+// full writes a text as it is, in a fence longer than any run of backticks in it, so that none ends
+// it early.
+func full(b *bytes.Buffer, text []byte) {
+	fence := "```"
+	for bytes.Contains(text, []byte(fence)) {
+		fence += "`"
+	}
+	fmt.Fprintf(b, "%stext\n%s\n%s\n", fence, bytes.TrimRight(bytes.ReplaceAll(text, []byte("\r\n"), []byte("\n")), "\n"), fence)
 }
 
 // output runs a command and gives back what it printed; its errors go to stderr.
