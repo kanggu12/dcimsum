@@ -7,6 +7,9 @@ is `ghcr.io/kanggu12/dcimsum`.
 - [With the install script](#with-the-install-script)
 - [From an archive](#from-an-archive)
 - [Container](#container)
+- [Docker Compose](#docker-compose)
+- [The image from the source](#the-image-from-the-source)
+- [Kubernetes](#kubernetes)
 - [As a systemd service](#as-a-systemd-service)
 - [The first start](#the-first-start)
 - [Settings](#settings)
@@ -76,26 +79,256 @@ docker logs dcimsum
 The image is for x64 and arm64. The server runs as user 65532, not root, with its data in the volume at `/data`; a new
 volume gets that owner and mode 0700 from the image. A folder of the host used in its place is given to that user
 first, with `sudo chown 65532:65532 FOLDER`. `latest` is the newest release. The settings below go in as
-`-e DCIMSUM_...` variables. The same with Compose:
-
-```yaml
-services:
-  dcimsum:
-    image: ghcr.io/kanggu12/dcimsum:X.Y.Z
-    ports:
-      - "8740:8740"
-    volumes:
-      - data:/data
-    restart: unless-stopped
-volumes:
-  data:
-```
+`-e DCIMSUM_...` variables. With `--read-only` the container also needs `--tmpfs /tmp`, for the temporary files of the
+database.
 
 The commands of the binary run in the container too, on a stopped server's volume as well:
 
 ```sh
 docker run --rm -v dcimsum-data:/data --entrypoint /usr/local/bin/dcimsum ghcr.io/kanggu12/dcimsum:X.Y.Z backup --data /data
 ```
+
+The image has a signed record as the archives do:
+`gh attestation verify oci://ghcr.io/kanggu12/dcimsum:X.Y.Z --repo kanggu12/dcimsum`.
+
+## Docker Compose
+
+[compose.yaml](../compose.yaml) runs the image with its data in a volume, a read-only file system and no capabilities.
+The file alone is enough:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/kanggu12/dcimsum/vX.Y.Z/compose.yaml
+docker compose up -d
+docker compose logs dcimsum
+```
+
+What it passes on to dcimsum it takes from the shell or from a file named `.env` beside it:
+
+```sh
+DCIMSUM_VERSION=X.Y.Z
+DCIMSUM_PUBLIC_URL=https://dcim.example.com
+DCIMSUM_TRUSTED_PROXIES=192.0.2.10
+```
+
+`DCIMSUM_VERSION` is the release, `latest` when it is not set, and `DCIMSUM_SECRET_KEY` the key for the stored
+passwords. Any other [setting](#settings) goes under `environment` in the file. For a new release, change
+`DCIMSUM_VERSION` and run `docker compose pull` and `docker compose up -d`. To put a backup back:
+
+```sh
+docker compose stop
+docker compose run --rm dcimsum restore dcimsum-auto-20261218-180000.db
+docker compose start
+```
+
+`docker compose down` removes the container and leaves the volume; with `--volumes` the data goes too.
+
+## The image from the source
+
+The [Dockerfile](../Dockerfile) at the top of the repository builds the pages, the binary and the image. Docker is all
+it needs:
+
+```sh
+git clone --branch vX.Y.Z --depth 1 https://github.com/kanggu12/dcimsum
+cd dcimsum
+docker build -t dcimsum --build-arg VERSION=vX.Y.Z .
+```
+
+`docker compose up -d --build` in the same folder builds it and starts it. For a registry of your own, with both
+processors in one image:
+
+```sh
+docker buildx build --platform linux/amd64,linux/arm64 -t registry.example.com/dcimsum:X.Y.Z --build-arg VERSION=vX.Y.Z --push .
+```
+
+## Kubernetes
+
+The Helm chart runs dcimsum on Kubernetes 1.25 or newer, with Helm 3.14 or newer or Helm 4:
+
+```sh
+helm install dcimsum oci://ghcr.io/kanggu12/charts/dcimsum --version X.Y.Z
+kubectl rollout status statefulset/dcimsum
+kubectl logs statefulset/dcimsum
+```
+
+The log has the link that sets dcimsum up. `kubectl port-forward service/dcimsum 8740:8740` makes it work from your
+machine as it is printed, when there is no Ingress.
+
+It runs as one copy. The database is a file on one volume that one server has open, so there is no mode with two
+servers that stand in for each other, and the chart has no value for it. When the pod ends or its node fails,
+Kubernetes starts it again, on another node if need be and on the same volume, and dcimsum does not answer until it
+has. Two things decide how long that takes. The volume has to be one that other nodes can attach. And a node that has
+only stopped answering may still run the pod, so Kubernetes starts no other until the node is back, or until someone
+says that it is off, with `kubectl delete node NODE` or
+`kubectl taint node NODE node.kubernetes.io/out-of-service=nodeshutdown:NoExecute`.
+
+### The values that matter
+
+```yaml
+# values.yaml
+secretKey:
+  existingSecret: dcimsum-key
+persistence:
+  size: 20Gi
+ingress:
+  enabled: true
+  className: traefik
+  hosts: [dcim.example.com]
+  tls:
+    - secretName: dcim-example-com-tls
+      hosts: [dcim.example.com]
+# The network the pods of the Ingress controller are in.
+trustedProxies: [10.244.0.0/16]
+```
+
+```sh
+kubectl create secret generic dcimsum-key --from-literal=secret-key="$(openssl rand -base64 32)"
+helm install dcimsum oci://ghcr.io/kanggu12/charts/dcimsum --version X.Y.Z -f values.yaml
+```
+
+- **The key for the stored passwords.** Without `secretKey`, dcimsum makes a key and keeps it in the volume, beside the
+  database. In a Secret it is apart from the volume and from its backups. Decide before the first start: later the
+  Secret has to hold the key that is in use. Keep a copy of it, since no backup has it.
+- **The Ingress.** The address that people open is taken from the first host; `publicUrl` sets another, also for a
+  route of your own that leads to the Service. dcimsum takes files of up to 64 MiB, and a controller may allow less:
+  with ingress-nginx, `nginx.ingress.kubernetes.io/proxy-body-size: 64m` goes in `ingress.annotations`.
+- **The way to the devices.** dcimsum reaches them from its pod. `nodeSelector` keeps it on the nodes that have a way
+  to the management network, and the devices see the node's address.
+- **Any other setting** goes in `extraEnv`, as `DCIMSUM_LOG_FORMAT`, `HTTPS_PROXY` or `SSL_CERT_FILE`.
+
+[The chart's README](../deploy/helm/dcimsum/README.md) lists every value. The probes ask `/api/v1/info`, which answers
+as long as the server works. A monitor outside the cluster asks `/api/v1/health` instead: it also answers 503 when the
+volume is nearly full, with less than 32 MiB left, which no restart would mend.
+
+### Metrics
+
+With the Prometheus Operator, make an API token with the role viewer on the Account page, put it in a Secret and turn
+on what you use:
+
+```sh
+kubectl create secret generic dcimsum-metrics --from-literal=token=dcs_...
+```
+
+```yaml
+serviceMonitor:
+  enabled: true
+  tokenSecret:
+    name: dcimsum-metrics
+  # The label your operator picks its monitors by.
+  labels:
+    release: kube-prometheus-stack
+prometheusRule:
+  enabled: true
+  labels:
+    release: kube-prometheus-stack
+grafanaDashboard:
+  enabled: true
+```
+
+The rules alert when dcimsum gives no metrics, when it reads no device any more, when its own alerts do not get
+through, and when a rack draws more than its power limit. The dashboard is a ConfigMap that Grafana's sidecar loads.
+
+### Update
+
+```sh
+kubectl exec dcimsum-0 -- /usr/local/bin/dcimsum backup
+helm upgrade dcimsum oci://ghcr.io/kanggu12/charts/dcimsum --version X.Y.Z -f values.yaml
+```
+
+The new version brings the database up to date when it starts, and an older one does not open it after that. To go
+back, `helm rollback` alone is not enough: put the backup back as well, as below.
+
+Kubernetes does not let an upgrade change the size of the volume. With a storage class that can grow its volumes, the
+claim is changed, the StatefulSet removed without its pod, and the upgrade makes it again:
+
+```sh
+kubectl patch pvc data-dcimsum-0 --patch '{"spec":{"resources":{"requests":{"storage":"40Gi"}}}}'
+kubectl delete statefulset dcimsum --cascade=orphan
+helm upgrade dcimsum oci://ghcr.io/kanggu12/charts/dcimsum --version X.Y.Z -f values.yaml --set persistence.size=40Gi
+```
+
+### Backup and restore in a cluster
+
+The daily backups are in the volume, so copy them out of it, through the API. The token is one of an admin:
+
+```sh
+curl -fsS -H "Authorization: Bearer $DCIMSUM_TOKEN" https://dcim.example.com/api/v1/backups
+curl -fsS -H "Authorization: Bearer $DCIMSUM_TOKEN" -O https://dcim.example.com/api/v1/backups/dcimsum-auto-20261218-180000.db
+```
+
+To put one back, stop the server and let a pod do it that has the same volume:
+
+```yaml
+# restore.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: dcimsum-restore
+spec:
+  restartPolicy: Never
+  enableServiceLinks: false
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: restore
+      image: ghcr.io/kanggu12/dcimsum:X.Y.Z
+      args: [restore, dcimsum-auto-20261218-180000.db]
+      env:
+        # The key in the Secret of your values, if there is one: restore says whether it opens the passwords.
+        - name: DCIMSUM_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: dcimsum-key
+              key: secret-key
+              optional: true
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
+      volumeMounts:
+        - name: data
+          mountPath: /data
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: data-dcimsum-0
+```
+
+```sh
+kubectl scale statefulset/dcimsum --replicas=0
+kubectl wait --for=delete pod/dcimsum-0 --timeout=2m
+kubectl apply -f restore.yaml
+kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/dcimsum-restore --timeout=5m
+kubectl logs dcimsum-restore
+kubectl delete pod dcimsum-restore
+kubectl scale statefulset/dcimsum --replicas=1
+```
+
+A copy that is not in the volume is put there first, with the server stopped. dcimsum's own image has no `tar`, which
+`kubectl cp` needs, so the same pod does it with `image: busybox` and `command: [sleep, "3600"]` in place of `args`:
+`kubectl cp dcimsum-auto-20261218-180000.db dcimsum-restore:/data/backups/`, and then the pod is deleted.
+[Backup and restore](#backup-and-restore) says what `restore` does and what it leaves alone.
+
+### Removal
+
+```sh
+helm uninstall dcimsum
+kubectl delete pvc data-dcimsum-0
+```
+
+The first command leaves the volume and the Secrets you made, and an install of the same name finds the data again.
+The second deletes the data.
+
+### Without the chart
+
+Two things in a manifest of your own that are easy to miss. The pod needs `enableServiceLinks: false`: for a Service
+named dcimsum, Kubernetes sets variables such as `DCIMSUM_PORT` in every pod, and dcimsum does not start with a
+`DCIMSUM_` variable it does not know. And with a read-only root file system it needs an `emptyDir` at `/tmp`.
 
 ## As a systemd service
 
@@ -249,6 +482,9 @@ sum by (site, room, rack) (dcimsum_device_power_watts * on (device) group_left (
 # The units of each rack that are free.
 dcimsum_rack_units - dcimsum_rack_units_used
 ```
+
+[deploy/grafana/dcimsum.json](../deploy/grafana/dcimsum.json) is a Grafana dashboard of them: the state of the devices,
+the power and the space of each rack, temperatures, GPUs and collection. Import it under Dashboards, New, Import.
 
 ## MCP clients
 
