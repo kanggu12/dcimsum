@@ -10,8 +10,8 @@ date when the release is tagged.
 ## [0.1.0] - 2026-12-20
 
 The first release of dcimsum: a console for server rooms in one binary, which keeps where every device stands and
-reads from the devices themselves what each one is.
-[What dcimsum does](https://github.com/kanggu12/dcimsum/blob/v0.1.0/docs/features.md) goes through it part by part.
+reads from the devices themselves what each one is. [What dcimsum
+does](https://github.com/kanggu12/dcimsum/blob/v0.1.0/docs/features.md) goes through it part by part.
 
 ### Added
 
@@ -36,5 +36,5 @@ reads from the devices themselves what each one is.
 - Users with the roles viewer, operator and admin, API tokens, an audit log, the history of every collected value, and a
   backup of the database every day.
 - An HTTP API described by OpenAPI 3.1, and a command line that works with it.
-- Pages in English and Korean that need no internet access, and an example data centre to try.
+- Pages in English and Korean that need no internet access, and an example data center to try.
 - Archives for Linux on x64 and arm64, an install script and a container image.

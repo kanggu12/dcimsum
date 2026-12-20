@@ -324,7 +324,7 @@ var WorstFirst = []string{"failed", "decommissioning", "offline", "staged", "pla
 // DeviceRoleInput is what a kind of device is for, in the words of those who run it.
 type DeviceRoleInput struct {
 	Name        string `db:"name" json:"name" minLength:"1" maxLength:"100"`
-	Color       string `db:"color" json:"color,omitempty" pattern:"^(#[0-9a-fA-F]{6})?$" doc:"A colour for the plan, as #rrggbb."`
+	Color       string `db:"color" json:"color,omitempty" pattern:"^(#[0-9a-fA-F]{6})?$" doc:"A color for the plan, as #rrggbb."`
 	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
 }
 

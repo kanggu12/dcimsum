@@ -61,8 +61,8 @@ sudo install -m 0755 dcimsum-X.Y.Z-linux-x64/dcimsum /usr/local/bin/dcimsum
 dcimsum version
 ```
 
-The archive also holds the license, the third-party notices, the changelog and `dcimsum.service` for systemd. Every
-file of a release is signed with where it was built from, which the GitHub CLI checks:
+The archive also holds the license, the third-party notices, the changelog and `dcimsum.service` for systemd. A signed
+record says which commit and workflow built each file of a release, and the GitHub CLI checks a download against it:
 `gh attestation verify dcimsum-X.Y.Z-linux-x64.tar.gz --repo kanggu12/dcimsum`.
 
 ## Container
@@ -159,7 +159,7 @@ permissions it has. A forgotten password is set again with `dcimsum admin reset-
 server running or not.
 
 One server uses a data folder at a time. A second one started on the same folder waits half a minute for the first to
-stop, as one that takes its place may need, and then ends with a message.
+stop, so that a restart works, and then ends with a message.
 
 ## Settings
 
@@ -180,32 +180,32 @@ variable. A variable or flag that dcimsum does not know stops the start with a m
 | | `DCIMSUM_SECRET_KEY` | | The credentials' key in base64, instead of `secret.key` in the data folder. |
 
 What the server keeps, and for how long, is set on its Settings page or through `PUT /api/v1/settings`. By default it
-deletes the history of collected values after 365 days, the record of collection runs after 90 (keeping the last run of
-each device and way), the log of alerts after 90 and the audit log after 730. Of the daily backups it keeps the last 7;
-a backup made by hand stays in `backups/` until someone deletes it.
+deletes the history of collected values after 365 days, the record of collection runs after 90 (but for the last run
+of each device over SSH, its BMC and SNMP), the log of alerts after 90 and the audit log after 730. Of the daily
+backups it keeps the last 7; a backup made by hand stays in `backups/` until someone deletes it.
 
 ## Alerts
 
 An admin adds channels on the Alerts page: a webhook, Slack, Microsoft Teams or mail. Each channel has its own level,
 kinds of issue and server rooms, and tells of an issue once it has lasted as long as the channel says. Devices that
 fail together, as when a rack loses its power, come as one message. A message that does not get through is sent again
-with growing gaps for a day, also after a restart of the server. Quiet times stop the alerts of a device, a rack, a
-room or everything while someone works on it.
+with growing gaps for a day, also after a restart of the server. A maintenance window, `dcimsum quiet` on the
+command line, stops the alerts of a device, a rack, a room or everything while someone works on it.
 
 - Slack: the address of an incoming webhook. Mattermost and Rocket.Chat take the same messages.
 - Teams: the address that the Workflows app gives for "Post to a channel when a webhook request is received".
 - Mail: a mail server with STARTTLS or TLS; a password is never sent without one of them.
 - Webhook: a POST with JSON, which has the issues as fields and as `title` and `text`.
 
-Addresses on private networks are allowed. Addresses on the server's own machine are refused unless it was started
-with `--alerts-to-this-host`, since a service that listens there trusts whoever reaches it. Link-local addresses,
-where clouds hand out credentials, are always refused, and redirects are not followed. A proxy is taken from
-`HTTPS_PROXY`, and a private certificate authority from `SSL_CERT_FILE`.
+Addresses on private networks are allowed. Loopback addresses, which are services on the server's own machine, are
+refused unless it was started with `--alerts-to-this-host`, since a service that listens there trusts whoever reaches
+it. Link-local addresses, where clouds hand out credentials, are always refused, and redirects are not followed. A
+proxy is taken from `HTTPS_PROXY`, and a private certificate authority from `SSL_CERT_FILE`.
 
 Every request of a webhook carries an `Idempotency-Key`, which stays the same when a message is sent again because
 nobody knows whether it arrived: a receiver that has seen the key has the message already. With a signing secret it
-also carries `X-Dcimsum-Timestamp` and `X-Dcimsum-Signature`, the HMAC-SHA256 of the timestamp, a full stop and the
-body as it came:
+also carries `X-Dcimsum-Timestamp` and `X-Dcimsum-Signature`, which is `sha256=` and the HMAC-SHA256 of the timestamp, a
+full stop and the body as it came:
 
 ```python
 import hashlib, hmac
@@ -249,7 +249,8 @@ dcimsum serves at the root of its address. The proxy passes everything to it, an
 server {
     listen 443 ssl;
     server_name dcim.example.com;
-    # ssl_certificate and ssl_certificate_key as for any site.
+    ssl_certificate /etc/ssl/dcim.example.com.pem;
+    ssl_certificate_key /etc/ssl/dcim.example.com.key;
     # A dcimsum file to import may be up to 64 MiB.
     client_max_body_size 64m;
     location / {
@@ -323,12 +324,13 @@ docker run --rm -v dcimsum-data:/data --entrypoint /usr/local/bin/dcimsum ghcr.i
 docker start dcimsum
 ```
 
-`restore` takes the name of a file in `backups/` or the path of any other, and without one lists what is in `backups/`.
-It reads the whole file before it changes anything and refuses a damaged one, one that is not dcimsum's, and one that a
-newer version made. The database that was there stays beside the new one as `dcimsum.db.before-<time>`; delete it when
-all is well. Everyone signs in again. Users, passwords and API tokens are as they were when the copy was made, so a token
-revoked since works again until it is revoked again. On a new machine it makes the data folder, and says so when the
-`secret.key` there is not the one the credentials were sealed with: put the old one there before you start the server.
+`restore` takes the name of a file in `backups/` or the path of any other, and without one lists what is in
+`backups/`. It reads the whole file before it changes anything and refuses a damaged one, one that is not dcimsum's,
+and one that a newer version made. The database that was there stays beside the new one as `dcimsum.db.before-<time>`;
+delete it when all is well. Everyone signs in again. Users, passwords and API tokens are as they were when the copy
+was made, so a token revoked since works again until it is revoked again. On a new machine it makes the data folder,
+and says so when the `secret.key` there is not the one the credentials were sealed with: put the old one there before
+you start the server.
 
 A server refuses to start with a key that does not open the database's credentials. When the key is lost, stop the
 server and run `dcimsum admin forget-secrets --data FOLDER` as the user the server runs as, so that the new key is that
@@ -341,7 +343,7 @@ sudo systemctl start dcimsum
 ```
 
 It empties the stored secrets, keeping the credentials' names and users, and the server starts with a new key; the
-secrets are then typed again on the access page. Neither command runs while a server uses the folder, which holds a lock
+secrets are then typed again on the Access page. Neither command runs while a server uses the folder, which holds a lock
 on `dcimsum.lock` there as long as it runs.
 
 ## Upgrade

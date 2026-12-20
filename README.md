@@ -51,8 +51,9 @@ docker logs dcimsum
 ```
 
 The first start prints a link with a setup code. Open it, make the admin account, and start empty or with an example
-data centre to look around in. To collect, add a credential and a rule on the Access page, have the servers of a
-network found (Devices, then Find on the network) or give devices their addresses by hand, and press Collect now.
+data center to look around in. To collect, add a credential on the Access page and a rule there that says which devices
+it is for, have the servers of a network found (Devices, then Find on the network) or give devices their addresses by
+hand, and press Collect now.
 
 The script puts the binary in `/usr/local/bin` as root and in `~/.local/bin` otherwise, and puts that folder on the
 PATH of new terminals; the `export` line does it for the one you have open. [Installing dcimsum](docs/install.md) has
@@ -62,7 +63,7 @@ the archives, a systemd service, a reverse proxy, backups and upgrades.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-overview-dark.png">
-  <img alt="The overview of a sample data centre. Along the top the devices, the power they draw, the warmest inlet and the rack space, each with its own small drawing. Under it every rack of both rooms with each device in its units, coloured by health: most are blue, a few yellow and red. Below, what needs a look and the open issues with the device, rack and unit of each." src="docs/assets/screen-overview-light.png" width="100%">
+  <img alt="The overview of a sample data center. Along the top the devices, the power they draw, the warmest inlet and the rack space, each with its own small drawing. Under it every rack of both rooms with each device in its units, colored by health: most are blue, a few yellow and red. Below, what needs a look and the open issues with the device, rack and unit of each." src="docs/assets/screen-overview-light.png" width="100%">
 </picture>
 
 <picture>
@@ -73,7 +74,7 @@ the archives, a systemd service, a reverse proxy, backups and upgrades.
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-plan3d-dark.png">
-    <img alt="The same room in 3D, with light and shadow: the racks with their devices in front, coloured by health, the planned ones in outline." src="docs/assets/screen-plan3d-light.png" width="49%">
+    <img alt="The same room in 3D, with light and shadow: the racks with their devices in front, colored by health, the planned ones in outline." src="docs/assets/screen-plan3d-light.png" width="49%">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-rack-dark.png">
@@ -90,7 +91,7 @@ the archives, a systemd service, a reverse proxy, backups and upgrades.
 </p>
 
 - **Floor plans and racks.** Rooms are drawn to scale, with tools for rows of racks, walls, doors and cooling, and
-  seen from above or in 3D, coloured by health, power, inlet temperature or space. Devices are dragged to other units
+  seen from above or in 3D, colored by health, power, inlet temperature or space. Devices are dragged to other units
   and bays or sent to another rack, and a move can be undone.
 - **The record against the machines.** Each device shows what is recorded beside what was seen: model, serial,
   hostname, addresses and cables. What disagrees is listed under Drift, and the value seen is taken into the record
@@ -123,14 +124,14 @@ the archives, a systemd service, a reverse proxy, backups and upgrades.
 </p>
 
 dcimsum is a Go program. It keeps its data in SQLite, in one folder, and serves its pages and its API on one port. A
-scheduler collects from each device on its own interval: every 6 hours over SSH, the BMC's power and health every 5
-minutes and the rest of it once a day, the ports and loads of switches and PDUs every 5 minutes and the rest of them
-every 6 hours, by default. A collection run is a job that the pages follow as it goes. The first host key and the first
-BMC certificate seen at an address are trusted; a different one later stops collection from that address until an admin
-looks. A credential refused three times in a row is not tried again until someone collects by hand, so a wrong password
-cannot lock an account. A credential goes only to an address an admin set or confirmed: when an operator changes how a
-device is reached, or which credential it gets, collection sends it nothing until an admin confirms. The secrets of the
-credentials are encrypted with a key kept beside the database, and never come back out of the API.
+scheduler reads each device on its own interval: by default the load and health of servers, BMCs, switches and PDUs
+every 5 minutes, and everything else every 6 hours, from BMCs once a day. A collection run is a job that the pages
+follow as it goes. The first host key and the first BMC certificate seen at an address are trusted; a different one
+later stops collection from that address until an admin looks. A credential refused three times in a row is not tried
+again until someone collects by hand, so a wrong password cannot lock an account. A credential goes only to an address
+an admin set or confirmed: when an operator changes how a device is reached, or which credential it gets, collection
+sends it nothing until an admin confirms. The secrets of the credentials are encrypted with a key kept beside the
+database, and never come back out of the API.
 
 ## How it compares
 
@@ -146,8 +147,8 @@ already written down there.
 
 The server and its command line run on Linux, on x64 and arm64, as one binary or as a container image. It collects from
 Linux machines over SSH, any distribution with `/bin/sh`, from BMCs that speak Redfish or IPMI 2.0, and from switches
-and PDUs that speak SNMP version 2c or 3: the standard tables, and the own ones of APC and Raritan PDUs. The pages need
-a current Chrome, Edge, Firefox or Safari. To try collection without a data centre, [the lab](lab/README.md) starts
+and PDUs that speak SNMP version 2c or 3, with the standard tables and those of APC and Raritan PDUs. The pages need
+a current Chrome, Edge, Firefox or Safari. To try collection without a data center, [the lab](lab/README.md) starts
 pretend equipment in Docker beside a server: a jump host, BMCs that serve the DMTF's Redfish mockups, an IPMI simulator,
 a switch and a PDU.
 

@@ -91,12 +91,12 @@ IMAGE=your-image-with-go-node-and-shellcheck scripts/throwaway.sh make check
 
 ## Release
 
-A release is a `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md` that opens with a sentence on what the release is, a
-commit, and an annotated `vX.Y.Z` tag on it once CI is green. The section is the release's notes:
+A release is a `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md` that opens with a sentence on what the release is,
+a commit, and an annotated `vX.Y.Z` tag on it once CI is green. The section is the release's notes:
 `.github/workflows/release.yml` refuses a tag without one. The workflow builds the archives for x64 and arm64, the
-install script and the container image, signs where each file was built, and then installs the release on both as
-people would. `make snapshot` builds the same files in `dist/`. Versions follow
-[semantic versioning](https://semver.org/).
+install script and the container image, signs a record of where each file was built, and then installs the release on
+x64 and on arm64 as people would. `make snapshot` builds the same files in `dist/`. Versions follow [semantic
+versioning](https://semver.org/).
 
 ## Style
 

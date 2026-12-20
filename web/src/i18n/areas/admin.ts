@@ -73,7 +73,7 @@ export default {
     "cables.color.placeholder": "blue",
     "cables.colour.black": "Black",
     "cables.colour.white": "White",
-    "cables.colour.grey": "Grey",
+    "cables.colour.grey": "Gray",
     "cables.colour.red": "Red",
     "cables.colour.brown": "Brown",
     "cables.colour.orange": "Orange",

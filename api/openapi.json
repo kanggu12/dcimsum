@@ -3000,7 +3000,7 @@
         "additionalProperties": false,
         "properties": {
           "color": {
-            "description": "A colour for the plan, as #rrggbb.",
+            "description": "A color for the plan, as #rrggbb.",
             "pattern": "^(#[0-9a-fA-F]{6})?$",
             "type": "string"
           },
@@ -3048,7 +3048,7 @@
         "additionalProperties": false,
         "properties": {
           "color": {
-            "description": "A colour for the plan, as #rrggbb.",
+            "description": "A color for the plan, as #rrggbb.",
             "pattern": "^(#[0-9a-fA-F]{6})?$",
             "type": "string"
           },

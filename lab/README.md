@@ -1,6 +1,6 @@
 # The lab
 
-Pretend equipment for the tests and for trying dcimsum out without a data centre. It runs in
+Pretend equipment for the tests and for trying dcimsum out without a data center. It runs in
 Docker on this machine only, on two networks of its own:
 
 - `dcimsum-lab-mgmt`, the management network the dcimsum server is on

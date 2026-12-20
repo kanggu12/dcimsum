@@ -1,7 +1,7 @@
 # What dcimsum does
 
 Every part of dcimsum, from the floor plan to the API. [Quick start](../README.md#quick-start) starts a server, and
-the example data centre it offers has all of this to try.
+the example data center it offers has all of this to try.
 
 - [Rooms and racks](#rooms-and-racks)
 - [Recorded and collected](#recorded-and-collected)
@@ -15,7 +15,7 @@ the example data centre it offers has all of this to try.
 
 Sites, rooms drawn to scale on a tile grid, racks in rows, and devices in their units, front or rear, as wide as the
 rack or side by side in bays, as the nodes of a chassis are. The plan is seen from above, with the devices drawn in
-each rack, or in 3D, and coloured by health, power, inlet temperature or space.
+each rack, or in 3D, and colored by health, power, inlet temperature or space.
 
 ### Drawing the plan
 
@@ -29,23 +29,23 @@ people changing the same rack get asked whose version to keep.
 ### Background picture, export and print
 
 A picture of the building goes under the plan and is brought to scale by marking a distance that is known on it. The
-plan is saved as SVG or PNG, or printed, in the colours it has on the screen.
+plan is saved as SVG or PNG, or printed, in the colors it has on the screen.
 
 ### Racks
 
 A device is dragged to other units or to another bay, or moved with the arrow keys; what is in its way turns red, and
-a move can be undone. A new device, one that waits outside or a numbered row of them goes into the units pressed,
-several go to another rack together, and a rack is copied with what is in it. The front shows each device's model,
-power, inlet temperature, role or drift. All racks are listed with their units, power and warmest inlet, and a PDU
-with the device in each outlet and its load against its rating. A rack is printed for its door, with a QR code of its
-page.
+a move can be undone. A click on free units puts a new device there, one that has no rack yet, or a numbered row of
+them; several go to another rack together, and a rack is copied with what is in it. The front shows each device's
+model, power, inlet temperature, role or drift. All racks are listed with their units, power and warmest inlet, and a
+PDU with the device in each outlet and its load against its rating. A rack is printed for its door, with a QR code of
+its page.
 
 ## Recorded and collected
 
 ### Drift
 
 Each device's page puts what is on record beside what was seen: maker, model, serial, hostname, addresses, and for
-every port the cable on record beside the neighbour LLDP sees. Where they disagree, the device is listed under Drift
+every port the cable on record beside the neighbor LLDP sees. Where they disagree, the device is listed under Drift
 until one side is fixed; when the machine is right, the value seen is taken into the record from that list, for one
 device or many. The same page finds the serial that two devices have, and the node whose kernel, BIOS or memory is
 unlike the others of its model.
@@ -67,16 +67,16 @@ once.
 
 ### Servers and BMCs
 
-Over SSH it runs one read-only script: hardware, the operating system, disks, GPUs, InfiniBand ports, network
-addresses and neighbours, listening ports and services. It reads what it can as the account it signs in with, and uses
-sudo for the rest when the credential says the account has it. BMCs are read over Redfish or IPMI: power, health,
-power supplies, drives, firmware and the event log. SSH and Redfish go through jump hosts, and the same private
-address can be two machines behind two of them. IPMI and SNMP are UDP, which SSH does not carry: those need a way from
-the dcimsum server itself.
+Over SSH it runs one read-only script, every 5 minutes for load and health and every 6 hours for the rest: hardware,
+the operating system, disks, GPUs, InfiniBand ports, network addresses and neighbors, listening ports and services. It
+reads what it can as the account it signs in with, and uses sudo for the rest when the credential says the account has
+it. BMCs are read over Redfish or IPMI: power, health, power supplies, drives, firmware and the event log. SSH and
+Redfish go through jump hosts, and the same private address can be two machines behind two of them. IPMI and SNMP are
+UDP, which SSH does not carry: those need a way from the dcimsum server itself.
 
 ### Switches and PDUs
 
-Over SNMP, version 2c or 3, a switch gives its ports with their speed, traffic and errors, its VLANs, neighbours and
+Over SNMP, version 2c or 3, a switch gives its ports with their speed, traffic and errors, its VLANs, neighbors and
 PoE, and a PDU the watts and amps of the whole and of each outlet that measures them. Power supplies, fans and
 temperatures become issues like those of a server.
 
@@ -118,8 +118,8 @@ a spreadsheet, an ssh_config or an Ansible inventory. The database is backed up 
 
 ### History and audit log
 
-Every change of a value seen is kept with its time, for a year, and every edit by a person goes into the audit log,
-for two; the Settings page changes both.
+Every change of a collected value is kept with its time for a year, and every edit by a person stays in the audit log
+for two years. The Settings page changes both.
 
 ### Users, tokens and the API
 
