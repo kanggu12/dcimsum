@@ -532,9 +532,13 @@ export function Elevation({
             // One of four in a rack among others of its row: its name has the first line to itself, and
             // the light goes down to the second. Beside it the name was one letter and "...".
             const slip = !compact && !behind && tall && px < 70;
-            // A measure beside the name: on a node of a chassis it goes under the name, or on one
-            // of a single unit takes the place of the unit's number, which the scale says too.
-            const aside = !!value?.text && !!value.measure && (wide || !tall);
+            // A measure stands beside the name where a rack has the window to itself. Among others of
+            // its row, and on a node of a chassis, it goes under the name, and on a device of one unit
+            // it takes the place of the kind, the power light and the unit's number, which the scale
+            // says too: with all of them in one line the name was one letter and "...".
+            const roomy = px >= 260;
+            const aside = !!value?.text && !!value.measure && (roomy || !tall);
+            const alone = aside && !roomy;
             const colour = strip?.(d);
             // The device's front at the right of its plate, every one from the same line, where the
             // name has its room first. A measure has a column beside it, and its meter in its place.
@@ -614,7 +618,7 @@ export function Elevation({
                       {!behind && !slim && !slip && (
                         <span className="flex h-4 flex-none items-center gap-2">
                           <Light d={d} />
-                          {wide && <KindIcon kind={d.kind} className="text-ink-3" />}
+                          {wide && !alone && <KindIcon kind={d.kind} className="text-ink-3" />}
                         </span>
                       )}
                       {slim && !behind && <span className={`dot ${condition(d).light} !h-[6px] !w-[6px]`} />}
@@ -623,7 +627,7 @@ export function Elevation({
                       {slim && behind && <span className="w-[6px] flex-none" aria-hidden="true" />}
                       <div style={{ marginRight: front ? front + (compact ? 2 : behind ? end - 10 : 0) : undefined }} className={`flex min-w-0 flex-1 items-baseline gap-2 ${slim ? "text-[11px] leading-[14px]" : "leading-4 font-medium"} ${behind ? "text-ink-3" : ""}`}>
                         {/* Less the plate's edges, its light and the gap after it. */}
-                        <Name of={d.name} room={slip ? px - 14 : slim && thin ? px - 20 : undefined} />
+                        <Name of={d.name} room={slip ? px - 14 : slim && thin ? px - 20 : undefined} letter={slip ? 8 : undefined} />
                         {/* A device of one unit has its words beside the name, a taller one under it. */}
                         {beside && <span className="min-w-0 flex-[0_100_auto] truncate text-xs font-normal text-ink-3">{value!.text}</span>}
                       </div>
@@ -631,8 +635,8 @@ export function Elevation({
                         // With a front beside it, as wide on every plate, so that the fronts line up.
                         <span className="flex h-4 flex-none items-center justify-end gap-2" style={{ width: front ? end - 18 : undefined }}>
                           {/* A measure stands at the right, so that a rack reads as a column of them. */}
-                          {aside && <span className={`text-right text-xs whitespace-nowrap tabular-nums ${wide && p.w > 0.9 ? "w-[62px]" : ""} ${toneOf(value)}`}>{value!.text}</span>}
-                          {(wide || !aside) && (
+                          {aside && <span className={`text-right text-xs whitespace-nowrap tabular-nums ${roomy && p.w > 0.9 ? "w-[62px]" : ""} ${toneOf(value)}`}>{value!.text}</span>}
+                          {!alone && (
                             <>
                               <PowerMark state={d.observed.power_state} stale={d.observed.power_stale} />
                               {/* Side by side the name needs the room, and the units stand on the rail. */}
@@ -712,11 +716,12 @@ export function Elevation({
 
 // Name is a device's name cut in its middle where there is no room for it: the number at its end is
 // what tells the nodes of a chassis apart, and cut at the end four of them read alike. Where not
-// even a short name fits (room, in pixels, at eleven to a line) the number stands alone. It gives
-// no way to what is beside it: sharing the row, it lost a fifth of a pixel and with it its middle.
-function Name({ of, room }: { of: string; room?: number }) {
+// even a short name fits (room and the width of a letter, in pixels) the number stands alone. It
+// gives no way to what is beside it: sharing the row, it lost a fifth of a pixel and with it its
+// middle.
+function Name({ of, room, letter = 6.6 }: { of: string; room?: number; letter?: number }) {
   const m = /^(.*?)([-_.]?\d{1,4}[a-z]?)$/i.exec(of);
-  if (m?.[1] && room !== undefined && of.length * 6.6 > room && room < 40) return <span className="min-w-0 truncate">{m[2]!.replace(/^[-_.]/, "")}</span>;
+  if (m?.[1] && room !== undefined && of.length * letter > room && (room < 40 || m[1].length < 4)) return <span className="min-w-0 truncate">{m[2]!.replace(/^[-_.]/, "")}</span>;
   if (!m || m[1]!.length < 4) return <span className="max-w-full flex-none truncate">{of}</span>;
   return (
     <span className="flex max-w-full flex-none">
