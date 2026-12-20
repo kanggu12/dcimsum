@@ -341,8 +341,8 @@
           },
           "expr": "sum(dcimsum_device_power_watts * on (instance, device) group_left (site, room, rack) dcimsum_device_info{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
           "editorMode": "code",
-          "range": true,
-          "instant": false,
+          "range": false,
+          "instant": true,
           "format": "time_series",
           "legendFormat": "Power"
         }
@@ -398,8 +398,8 @@
           },
           "expr": "max(dcimsum_device_inlet_temperature_celsius * on (instance, device) group_left (site, room, rack) dcimsum_device_info{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
           "editorMode": "code",
-          "range": true,
-          "instant": false,
+          "range": false,
+          "instant": true,
           "format": "time_series",
           "legendFormat": "Inlet"
         }
@@ -471,8 +471,8 @@
           },
           "expr": "sum(dcimsum_rack_units{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"} - dcimsum_rack_units_used{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
           "editorMode": "code",
-          "range": true,
-          "instant": false,
+          "range": false,
+          "instant": true,
           "format": "time_series",
           "legendFormat": "Free"
         }
