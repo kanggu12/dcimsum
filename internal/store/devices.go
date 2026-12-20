@@ -695,6 +695,11 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	if err != nil {
 		return err
 	}
+	// The devices at the other ends of its cables say its name where what they see disagrees.
+	var name string
+	if err := tx.QueryRowContext(ctx, "SELECT name FROM devices WHERE id = ?", id).Scan(&name); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	// Which credentials it got before, when the write could give it another one unconfirmed:
 	// a write by someone who is not an admin, of a device left with an address to send to. An
 	// admin's write is the admin choosing, and is not compared. Measured: an operator's edit of
@@ -724,6 +729,17 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	if creds != nil {
 		if _, err := s.noteCredentials(ctx, tx, id, creds); err != nil {
 			return err
+		}
+	}
+	if name != in.Name {
+		peers, err := cablePeers(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		for _, p := range peers {
+			if err := recheck(ctx, tx, p); err != nil {
+				return err
+			}
 		}
 	}
 	return recheck(ctx, tx, id)

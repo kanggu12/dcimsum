@@ -147,6 +147,41 @@ func TestCableLinks(t *testing.T) {
 	}
 }
 
+// A device that is renamed is named so in what the devices at the other ends of its cables disagree
+// with.
+func TestRenameTellsThePeers(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	ids := lldpSite(t, s)
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := s.CreateCable(ctx, tx, &model.CableInput{Kind: "copper", Status: "connected", A: model.CableEnd{DeviceID: ids["cn01"], Port: "eth0"}, B: &model.CableEnd{DeviceID: ids["cn02"], Port: "eth0"}})
+		return err
+	})
+	sees(t, s, ids["cn01"], "ok", model.ObservedNeighbor{LocalPort: "eth0", SystemName: "leaf-01", PortID: "Ethernet2"})
+	recorded := func() string {
+		t.Helper()
+		var v string
+		if err := s.Read().QueryRowContext(ctx, "SELECT recorded FROM drift_items WHERE device_id = ? AND kind = 'cable'", ids["cn01"]).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	if got := recorded(); !strings.Contains(got, "cn02") {
+		t.Fatalf("on record %q", got)
+	}
+	write(t, s, func(tx *sql.Tx) error {
+		v, err := s.GetStoredDevice(ctx, tx, ids["cn02"])
+		if err != nil {
+			return err
+		}
+		v.Name = "cn02-new"
+		return s.UpdateDevice(ctx, tx, v.ID, v.Version, &v.DeviceInput, false)
+	})
+	if got := recorded(); !strings.Contains(got, "cn02-new") {
+		t.Errorf("after the rename, on record %q", got)
+	}
+}
+
 // Two servers that both say they are in one port of a switch are not guessed between, unless the
 // switch itself says which it is.
 func TestCableLinksLeaveOutWhatIsNotSettled(t *testing.T) {
