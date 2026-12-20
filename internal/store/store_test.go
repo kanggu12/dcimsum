@@ -815,6 +815,15 @@ func TestOverview(t *testing.T) {
 		o.Unplaced != 1 || o.UnitsUsed != 3 || o.UnitsTotal != 42 || o.Power["unknown"] != 4 || o.NeverCollected != 4 {
 		t.Fatalf("%+v", o)
 	}
+	// The two lists the numbers of the page lead to: in a rack, and in none.
+	for _, f := range []struct {
+		f    DeviceFilter
+		want int
+	}{{DeviceFilter{Mounted: true}, 3}, {DeviceFilter{Unplaced: true}, 1}} {
+		if l, _, err := s.ListDevices(ctx, s.Read(), f.f); err != nil || len(l) != f.want {
+			t.Errorf("%+v: %d, want %d (%v)", f.f, len(l), f.want, err)
+		}
+	}
 }
 
 // Readings that move on every run keep their value up to date and add nothing to the history,

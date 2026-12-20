@@ -294,15 +294,19 @@ func worstStatuses(ctx context.Context, q querier, only string, args ...any) (ma
 	return out, closeRows(rows)
 }
 
-// worstHealth is the worst state of the devices of each rack with one that is not well: by its open
-// issues, and critical for one recorded as failed, as everywhere else (see isCritical).
+// worstHealth is the worst state of the devices of each rack that has any: by their open issues,
+// critical for one recorded as failed, as everywhere else (see isCritical), and with nothing wrong
+// ok or unknown, by whether anything was read of any: a rack nobody collects from is not well.
 func worstHealth(ctx context.Context, q querier, only string, args ...any) (map[int64]string, error) {
 	rows, err := q.QueryContext(ctx, `SELECT DISTINCT d.rack_id, i.level FROM issues i JOIN (SELECT id, rack_id FROM devices WHERE rack_id IS NOT NULL`+only+`) d ON d.id = i.device_id
 		WHERE i.closed_at IS NULL AND i.acked_at IS NULL AND i.level IN ('critical', 'warning')
-		UNION SELECT rack_id, 'critical' FROM devices WHERE rack_id IS NOT NULL AND status = 'failed'`+only, append(slices.Clone(args), args...)...)
+		UNION SELECT rack_id, 'critical' FROM devices WHERE rack_id IS NOT NULL AND status = 'failed'`+only+`
+		UNION SELECT rack_id, CASE WHEN id IN (`+known+`) THEN 'ok' ELSE 'unknown' END FROM devices WHERE rack_id IS NOT NULL`+only,
+		slices.Concat(args, args, []any{seenSince()}, args)...)
 	if err != nil {
 		return nil, err
 	}
+	worse := []string{"", "unknown", "ok", "warning", "critical"}
 	out := map[int64]string{}
 	for rows.Next() {
 		var rack int64
@@ -311,7 +315,7 @@ func worstHealth(ctx context.Context, q querier, only string, args ...any) (map[
 			rows.Close()
 			return nil, err
 		}
-		if out[rack] != "critical" {
+		if slices.Index(worse, level) > slices.Index(worse, out[rack]) {
 			out[rack] = level
 		}
 	}

@@ -250,7 +250,7 @@ type Rack struct {
 	// WorstStatus is the worst status of its devices, the rack's own left out.
 	WorstStatus string `db:"-" json:"worst_status" doc:"The worst status of the devices in it; empty for a rack without any."`
 	// WorstHealth is the worst that is open on its devices and nobody has said they know of.
-	WorstHealth string `db:"-" json:"worst_health" doc:"The worst health of the devices in it, critical or warning; empty when nothing is wrong that is known of."`
+	WorstHealth string `db:"-" json:"worst_health" doc:"The worst health of the devices in it, critical or warning; ok when nothing is wrong that is known of, unknown when nothing is known of any, and empty for a rack without devices."`
 	// Stats are worked out from what collection saw, so they come only where they are asked for.
 	Stats *RackStats `db:"-" json:"stats,omitempty" doc:"What the rack's devices say together, when the list is asked for with stats."`
 }

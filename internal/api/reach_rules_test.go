@@ -271,6 +271,14 @@ func TestAdminChangeKeepsTheMarkOfOtherAddresses(t *testing.T) {
 func TestRackOfAFailedDeviceIsCritical(t *testing.T) {
 	r := newReachEnv(t)
 	p := r.places()
+	// Nothing is known of a device that was never read: its rack is not told to be well.
+	if k := r.a.do("GET", fmt.Sprintf("/racks/%v", p.rackA), nil).want(t, 200); k.body["worst_health"] != "" {
+		t.Errorf("an empty rack's worst_health = %q", k.body["worst_health"])
+	}
+	r.a.do("POST", "/devices", map[string]any{"name": "new", "kind": "server", "rack_id": p.rackA, "position_u": 2}).want(t, 201)
+	if k := r.a.do("GET", fmt.Sprintf("/racks/%v", p.rackA), nil).want(t, 200); k.body["worst_health"] != "unknown" {
+		t.Errorf("worst_health of a rack nothing was read of = %q", k.body["worst_health"])
+	}
 	r.a.do("POST", "/devices", map[string]any{"name": "dead", "kind": "server", "rack_id": p.rackA, "position_u": 1, "status": "failed"}).want(t, 201)
 	if k := r.a.do("GET", fmt.Sprintf("/racks/%v", p.rackA), nil).want(t, 200); k.body["worst_health"] != "critical" {
 		t.Errorf("worst_health = %q", k.body["worst_health"])

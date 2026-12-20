@@ -38,6 +38,7 @@ type DeviceFilter struct {
 	CollectOff bool
 	Power      string
 	Unplaced   bool
+	Mounted    bool
 	IDs        []int64
 	// Sort is a column name, with "-" in front for the other way.
 	Sort   string
@@ -188,6 +189,10 @@ func (f DeviceFilter) where() (string, []any) {
 	}
 	if f.Unplaced {
 		conds = append(conds, "d.rack_id IS NULL")
+	}
+	// As the wall draws them (wall.go): a number there leads to a list of as many.
+	if f.Mounted {
+		conds = append(conds, "d.position_u IS NOT NULL AND d.height_u > 0")
 	}
 	if len(f.IDs) == 1 {
 		// One device, as GetDevice reads it: the plain lookup.

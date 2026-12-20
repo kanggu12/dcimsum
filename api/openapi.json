@@ -2983,7 +2983,8 @@
               "differs",
               "unrecorded",
               "learned",
-              "unseen"
+              "unseen",
+              "free"
             ],
             "type": "string"
           }
@@ -8074,7 +8075,7 @@
             "type": "integer"
           },
           "worst_health": {
-            "description": "The worst health of the devices in it, critical or warning; empty when nothing is wrong that is known of.",
+            "description": "The worst health of the devices in it, critical or warning; ok when nothing is wrong that is known of, unknown when nothing is known of any, and empty for a rack without devices.",
             "type": "string"
           },
           "worst_status": {
@@ -13562,6 +13563,16 @@
             }
           },
           {
+            "description": "Only devices in units of a rack: not those outside any, nor those beside the units, as an upright PDU.",
+            "explode": false,
+            "in": "query",
+            "name": "mounted",
+            "schema": {
+              "description": "Only devices in units of a rack: not those outside any, nor those beside the units, as an upright PDU.",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Only these devices, at most 5000.",
             "explode": false,
             "in": "query",
@@ -14060,6 +14071,16 @@
             "name": "unplaced",
             "schema": {
               "description": "Only devices in no rack.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices in units of a rack: not those outside any, nor those beside the units, as an upright PDU.",
+            "explode": false,
+            "in": "query",
+            "name": "mounted",
+            "schema": {
+              "description": "Only devices in units of a rack: not those outside any, nor those beside the units, as an upright PDU.",
               "type": "boolean"
             }
           },
@@ -15055,6 +15076,16 @@
               "description": "Only this port, in any spelling of its name (Eth1/1 is Ethernet1/1).",
               "maxLength": 100,
               "type": "string"
+            }
+          },
+          {
+            "description": "Also the ports with nothing at them, as far as the device is known to have them: a switch's own list, a machine's network ports and power supplies, and the outlets of a PDU.",
+            "explode": false,
+            "in": "query",
+            "name": "free",
+            "schema": {
+              "description": "Also the ports with nothing at them, as far as the device is known to have them: a switch's own list, a machine's network ports and power supplies, and the outlets of a PDU.",
+              "type": "boolean"
             }
           }
         ],
@@ -16078,6 +16109,16 @@
             }
           },
           {
+            "description": "Only devices in units of a rack: not those outside any, nor those beside the units, as an upright PDU.",
+            "explode": false,
+            "in": "query",
+            "name": "mounted",
+            "schema": {
+              "description": "Only devices in units of a rack: not those outside any, nor those beside the units, as an upright PDU.",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Only these devices, at most 5000.",
             "explode": false,
             "in": "query",
@@ -16358,6 +16399,16 @@
             "name": "unplaced",
             "schema": {
               "description": "Only devices in no rack.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices in units of a rack: not those outside any, nor those beside the units, as an upright PDU.",
+            "explode": false,
+            "in": "query",
+            "name": "mounted",
+            "schema": {
+              "description": "Only devices in units of a rack: not those outside any, nor those beside the units, as an upright PDU.",
               "type": "boolean"
             }
           },
