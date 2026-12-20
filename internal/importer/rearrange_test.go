@@ -118,7 +118,9 @@ func TestFollowChangesPlaces(t *testing.T) {
 				f.nb.devices[i].Rack = &nbRef{ID: 8, Name: "A01"}
 			}
 		}, nil, whereRack, "cn01 2 A01\ncn02 2 A01\ncn03 2 A01"},
-		// The old one is renamed, a new one has its name, and the devices go into it.
+		// The old one is renamed, a new one has its name, and the devices go into it. The new one's
+		// number is not asked: a server does not give again one that a rolled back try took, and the
+		// first try is refused while the old one still has the name.
 		{"a rack replaced under its name", nil, func(f *followed) {
 			old := f.nb.racks[0]
 			f.nb.racks[0].Name, old.ID = "A01-old", 70
@@ -126,7 +128,8 @@ func TestFollowChangesPlaces(t *testing.T) {
 			for i := range f.nb.devices {
 				f.nb.devices[i].Rack = &nbRef{ID: 70, Name: "A01"}
 			}
-		}, nil, whereRack, "cn01 3 A01\ncn02 3 A01\ncn03 3 A01"},
+		}, nil, `SELECT d.name || ' ' || r.name FROM devices d JOIN racks r ON r.id = d.rack_id
+			UNION ALL SELECT 'first ' || name FROM racks WHERE id = 1 ORDER BY 1`, "cn01 A01\ncn02 A01\ncn03 A01\nfirst A01-old"},
 		{"a room replaced under its name", nil, func(f *followed) {
 			f.nb.locations[0].Name = "Hall (closed)"
 			f.nb.locations = append(f.nb.locations, nbLocation{ID: 66, Name: "Hall", Site: f.nb.locations[0].Site})
