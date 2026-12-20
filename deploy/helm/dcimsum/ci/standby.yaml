@@ -1,0 +1,7 @@
+# Three servers on one database, each with a volume for its backups.
+replicas: 3
+database:
+  value: postgres://dcimsum:password@db.example.com/dcimsum
+secretKey:
+  # A key of the checks: 32 bytes of nought.
+  value: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=

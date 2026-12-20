@@ -14,16 +14,29 @@ the link work from your machine as it is printed.
 [Installing dcimsum](https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#kubernetes) goes on from here: the
 Ingress, the key for the stored passwords, Prometheus, updates, backups and removal.
 
-## One copy
+## One server or several
 
-The chart runs one server, and has no value for more. dcimsum keeps its data in SQLite, a file on one volume that one
-server has open. When the pod ends, Kubernetes starts it again on the same volume, and dcimsum does not answer until
-it has. There is no mode with two servers that stand in for each other.
+By default the chart runs one server, with its data in SQLite, a file on one volume that one server has open. When the
+pod ends, Kubernetes starts it again on the same volume, and dcimsum does not answer until it has.
+
+With the data in PostgreSQL, MySQL or MariaDB there can be more. One server is at work and the others stand by, and one
+of them takes over within seconds when it is gone:
+
+```yaml
+replicas: 2
+database:
+  existingSecret: dcimsum-database
+secretKey:
+  existingSecret: dcimsum-key
+```
+
+[The guide](https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#one-server-or-several) makes the two Secrets.
 
 ## Values
 
 | Value | Default | What it sets |
 |:---|:---|:---|
+| `replicas` | `1` | How many servers. More than one takes a database below and a `secretKey`. |
 | `image.repository` | `ghcr.io/kanggu12/dcimsum` | The image. |
 | `image.tag` | | The release; empty is the one the chart came with. |
 | `image.digest` | | `sha256:...` of the image, which wins over the tag. |
@@ -37,6 +50,9 @@ it has. There is no mode with two servers that stand in for each other.
 | `secretKey.existingSecret` | | A Secret with the key that stored passwords are sealed with. |
 | `secretKey.key` | `secret-key` | The key in that Secret. |
 | `secretKey.value` | | The key itself, for which the chart makes a Secret. With neither, dcimsum makes a key and keeps it in the volume. |
+| `database.existingSecret` | | A Secret with the address of a PostgreSQL, MySQL or MariaDB database, such as `postgres://dcimsum:PASSWORD@db.example.com/dcimsum`. |
+| `database.key` | `database-url` | The key in that Secret. |
+| `database.value` | | The address itself, for which the chart makes a Secret. With neither, the data is in SQLite in the volume. |
 | `extraEnv` | `[]` | More variables, as in a pod: every [setting](https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#settings) has one. |
 | `extraArgs` | `[]` | More flags of `dcimsum serve`. |
 | `extraVolumes` | `[]` | More volumes of the pod. |
@@ -70,7 +86,7 @@ it has. There is no mode with two servers that stand in for each other.
 | `grafanaDashboard.enabled` | `false` | Make a ConfigMap with the Grafana dashboard. |
 | `grafanaDashboard.labels` | `grafana_dashboard: "1"` | The label that Grafana's sidecar looks for. |
 | `grafanaDashboard.annotations` | `{}` | Such as `grafana_folder`. |
-| `serviceAccount.create` | `true` | Make a service account. It gets no token. |
+| `serviceAccount.create` | `true` | Make a service account. It gets a token only with several replicas, whose pods say by a label which one is at work. |
 | `serviceAccount.name` | | Its name. |
 | `serviceAccount.annotations` | `{}` | Annotations of it. |
 | `resources` | 50m and 128Mi requested | The processor and memory of the pod. |
@@ -78,7 +94,7 @@ it has. There is no mode with two servers that stand in for each other.
 | `podLabels` | `{}` | Labels of the pod. |
 | `nodeSelector` | `{}` | The nodes it may run on, such as those that reach the management network. |
 | `tolerations` | `[]` | The taints it may run in spite of. |
-| `affinity` | `{}` | Where it runs rather than elsewhere. |
+| `affinity` | `{}` | Where it runs rather than elsewhere. Empty, several replicas go to nodes of their own where they can. |
 | `podSecurityContext` | user, group and volume group 65532, the runtime's seccomp profile | The rights of the pod. |
 | `securityContext` | no capabilities, a read-only file system | The rights of the container. |
 

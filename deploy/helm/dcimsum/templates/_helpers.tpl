@@ -59,6 +59,38 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 {{- end -}}
 
+{{/* The Secret with the address of the database; nothing when the data is in the volume. */}}
+{{- define "dcimsum.databaseName" -}}
+{{- if .Values.database.existingSecret -}}
+{{- .Values.database.existingSecret -}}
+{{- else if .Values.database.value -}}
+{{- include "dcimsum.fullname" . -}}
+{{- end -}}
+{{- end -}}
+
+{{/* Whether servers stand by. */}}
+{{- define "dcimsum.several" -}}
+{{- if gt (int .Values.replicas) 1 }}true{{ end -}}
+{{- end -}}
+
+{{/* What cannot work together is said before anything is changed. */}}
+{{- define "dcimsum.check" -}}
+{{- $database := include "dcimsum.databaseName" . -}}
+{{- $key := include "dcimsum.secretKeyName" . -}}
+{{- if and (include "dcimsum.several" .) (not $database) -}}
+{{- fail "replicas is more than 1, and the data is in the volume of one pod: name a database on a server in database.existingSecret or database.value" -}}
+{{- end -}}
+{{- if and (include "dcimsum.several" .) (not $key) -}}
+{{- fail "replicas is more than 1, and each would make a key of its own for the stored passwords: give them one in secretKey.existingSecret or secretKey.value" -}}
+{{- end -}}
+{{- if and (include "dcimsum.several" .) .Values.persistence.enabled .Values.persistence.existingClaim -}}
+{{- fail "replicas is more than 1, and persistence.existingClaim is the volume of one: leave it empty, and each gets its own" -}}
+{{- end -}}
+{{- if and $database (not .Values.persistence.enabled) (not $key) -}}
+{{- fail "persistence.enabled is false, so the key for the passwords in the database would go with the pod: give one in secretKey.existingSecret or secretKey.value" -}}
+{{- end -}}
+{{- end -}}
+
 {{/* What the values say to the server. */}}
 {{- define "dcimsum.env" -}}
 {{- with include "dcimsum.publicUrl" . }}
@@ -79,6 +111,26 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
     secretKeyRef:
       name: {{ . }}
       key: {{ $.Values.secretKey.key }}
+{{- end }}
+{{- with include "dcimsum.databaseName" . }}
+- name: DCIMSUM_DATABASE_URL
+  valueFrom:
+    secretKeyRef:
+      name: {{ . }}
+      key: {{ $.Values.database.key }}
+{{- end }}
+{{- if include "dcimsum.several" . }}
+- name: POD_NAMESPACE
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.namespace
+- name: POD_NAME
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.name
+# The server says on this pod whether it is the one at work, and the Service goes by that.
+- name: DCIMSUM_POD
+  value: $(POD_NAMESPACE)/$(POD_NAME)
 {{- end }}
 {{- with .Values.extraEnv }}
 {{ toYaml . }}

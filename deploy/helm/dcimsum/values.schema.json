@@ -21,6 +21,7 @@
       }
     },
     "imagePullSecrets": { "$ref": "#/definitions/objects" },
+    "replicas": { "type": "integer", "minimum": 1, "maximum": 9, "description": "One is at work and the others stand by. More than one needs a database on a server." },
     "nameOverride": { "type": "string" },
     "fullnameOverride": { "type": "string" },
     "publicUrl": { "type": "string", "pattern": "^(https?://[^/]+/?)?$", "description": "dcimsum is served at the root of its address, so there is no path." },
@@ -33,6 +34,15 @@
         "existingSecret": { "type": "string" },
         "key": { "type": "string", "minLength": 1 },
         "value": { "type": "string" }
+      }
+    },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": { "type": "string" },
+        "key": { "type": "string", "minLength": 1 },
+        "value": { "type": "string", "pattern": "^((postgres|postgresql|mysql|mariadb)://.+)?$" }
       }
     },
     "extraEnv": { "type": "array", "items": { "type": "object", "required": ["name"] } },

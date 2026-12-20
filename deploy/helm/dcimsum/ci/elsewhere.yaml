@@ -1,0 +1,8 @@
+# One server without a volume: the data is in a database and the key in a Secret.
+database:
+  existingSecret: dcimsum-database
+  key: url
+secretKey:
+  existingSecret: dcimsum-key
+persistence:
+  enabled: false

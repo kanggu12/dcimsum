@@ -1,8 +1,9 @@
 # The values of the chart, with what each is when nothing is set. Every setting of dcimsum itself is
 # in https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#settings.
-#
-# There is no number of replicas here. dcimsum keeps its data in SQLite, a file that one server has
-# open, so the chart runs exactly one.
+
+# One server is at work at a time. With a database of its own below there can be more, which stand by
+# and take over within seconds when the one at work is gone. All of them need the same secretKey.
+replicas: 1
 
 image:
   repository: ghcr.io/kanggu12/dcimsum
@@ -42,6 +43,18 @@ secretKey:
   # where others may read those.
   value: ""
 
+# Where the data is. With neither of these it is in an SQLite file in the volume. The address is one of
+# PostgreSQL 14, MySQL 8.0.21 or MariaDB 10.11 and newer, like
+# postgres://dcimsum:password@db.example.com/dcimsum.
+database:
+  # A Secret that is there already.
+  existingSecret: ""
+  # The key in that Secret, or in the one the chart makes of `value`.
+  key: database-url
+  # The address itself, with the password in it. A Secret of your own is better where others may read
+  # the values of the release.
+  value: ""
+
 # More settings, as DCIMSUM_ variables or any other.
 extraEnv: []
 #  - name: DCIMSUM_LOG_FORMAT
@@ -65,7 +78,8 @@ persistence:
   existingClaim: ""
   size: 10Gi
   # Empty is the cluster's default class, and "-" a volume without a class.
-  # A disk and not a file share: SQLite needs the locks of a local file system.
+  # A disk and not a file share: SQLite needs the locks of a local file system. With a database above,
+  # the volume has the backups, one for each replica.
   storageClass: ""
   accessModes: [ReadWriteOnce]
   annotations: {}
@@ -147,6 +161,7 @@ podLabels: {}
 # network, choose them here.
 nodeSelector: {}
 tolerations: []
+# Empty, several replicas go to nodes of their own where there are enough.
 affinity: {}
 
 # The user of the image, 65532. The group gets the volume, which a storage driver may hand over as

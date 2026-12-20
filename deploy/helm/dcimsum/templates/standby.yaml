@@ -1,0 +1,45 @@
+{{- if include "dcimsum.several" . }}
+# What several servers on one database take: the right to say on their own pods which one is at work,
+# and no more than one of them ended at a time when nodes are emptied.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "dcimsum.fullname" . }}
+  labels:
+    {{- include "dcimsum.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [patch]
+    resourceNames:
+      {{- range $i := until (int .Values.replicas) }}
+      - {{ include "dcimsum.fullname" $ }}-{{ $i }}
+      {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "dcimsum.fullname" . }}
+  labels:
+    {{- include "dcimsum.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "dcimsum.fullname" . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "dcimsum.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "dcimsum.fullname" . }}
+  labels:
+    {{- include "dcimsum.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "dcimsum.selectorLabels" . | nindent 6 }}
+{{- end }}

@@ -46,6 +46,15 @@ for helm in $helms; do
       refused "tokenSecret.name" --set serviceMonitor.enabled=true
       refused "needs serviceMonitor.enabled" --set prometheusRule.enabled=true
       refused "32 bytes of base64" --set secretKey.value=c2hvcnQ=
+      database="--set database.existingSecret=d"
+      refused "name a database" --set replicas=2
+      # shellcheck disable=SC2086
+      refused "a key of its own" --set replicas=2 $database
+      # shellcheck disable=SC2086
+      refused "the volume of one" --set replicas=2 $database --set secretKey.existingSecret=k,persistence.existingClaim=c
+      # shellcheck disable=SC2086
+      refused "would go with the pod" $database --set persistence.enabled=false
+      refused "database.value" --set database.value=db.example.com
       # The packed chart stands alone: the file and not a link to one, and nothing of the checks.
       quiet helm package "$chart" --version 9.8.7 --app-version 9.8.7 --destination /tmp >/dev/null
       mkdir /tmp/packed && tar -xzf /tmp/dcimsum-9.8.7.tgz -C /tmp/packed
@@ -59,10 +68,14 @@ done
 # All of them make the same of it, but for the empty lines between the parts.
 for helm in $helms; do diff -rB "$work/${helms%% *}" "$work/$helm"; done
 
-# The server is one, and its probes do not ask the address that fails on a nearly full volume.
+# The server is one unless more are asked for, and then the Service goes to the one at work. The
+# probes do not ask the address that fails on a nearly full volume.
 for f in "$work/${helms%% *}"/*.yaml; do
-  [ "$(grep -c '^  replicas: 1$' "$f")" = 1 ]
-  [ "$(grep -c 'path: /api/v1/info$' "$f")" = 3 ]
+  replicas=1 info='path: /api/v1/info$' labels=0
+  if [ "$(basename "$f")" = standby.yaml ]; then replicas=3 info='path: /api/v1/info?standby=ok$' labels=1; fi
+  [ "$(grep -c "^  replicas: $replicas\$" "$f")" = 1 ]
+  [ "$(grep -c "$info" "$f")" = 3 ]
+  [ "$(grep -c 'dcimsum-at-work: "true"' "$f")" = "$labels" ]
   if grep -q 'path: /api/v1/health' "$f"; then echo "chart: a probe asks /api/v1/health in $f" >&2; exit 1; fi
 done
 

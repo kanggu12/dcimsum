@@ -16,10 +16,13 @@ dcimsum {{ .Values.image.tag | default .Chart.AppVersion }} is installed as {{ $
    The first start prints a link that sets it up, at http://localhost:8740. Open it as it is:
 {{- end }}
 
-     kubectl logs -n {{ .Release.Namespace }} statefulset/{{ $name }}
+     kubectl logs -n {{ .Release.Namespace }} {{ if include "dcimsum.several" . }}-l dcimsum-at-work=true,app.kubernetes.io/instance={{ .Release.Name }} --tail=-1{{ else }}statefulset/{{ $name }}{{ end }}
 
    Once the first admin is made there is no link, and the page asks for a name and a password.
-{{- if not .Values.persistence.enabled }}
+{{- if include "dcimsum.databaseName" . }}
+
+The data is in the database of the Secret {{ include "dcimsum.databaseName" . }}.{{ if .Values.persistence.enabled }} The backups are in the volumes.{{ end }}
+{{- else if not .Values.persistence.enabled }}
 
 persistence.enabled is false: the data goes with the pod.
 {{- else if not .Values.persistence.existingClaim }}
