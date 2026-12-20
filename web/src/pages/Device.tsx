@@ -15,6 +15,7 @@ import { HealthDot } from "../components/Health";
 import { can } from "../components/Header";
 import { useJobEnd } from "../components/Job";
 import { useToast } from "../components/Layer";
+import { MoreMenu } from "../components/MoreMenu";
 import { PowerMenu } from "../components/Power";
 import { hasBMC } from "../components/PowerWords";
 import { QuietMark, QuietSheet } from "../components/Quiet";
@@ -247,7 +248,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
               <>
                 {/* On a phone the reason takes a line of its own over the buttons, so the
                     buttons stay together on the next. There each has its word or its sign, not
-                    both, which is what lets the five of them fit. */}
+                    both, and the two that are seldom pressed are in a list, which lets them fit. */}
                 {nowhere && <span className="w-full text-ink-3 sm:w-auto">{t("detail.collect.nowhere")}</span>}
                 {/* A device whose connection waits for an admin is refused by collection until one
                     confirms it, so the button is not offered, as in the panels under it. */}
@@ -257,18 +258,26 @@ function DeviceView({ me }: { me: S["Me"] }) {
                   </button>
                 )}
                 {/* No order goes to a BMC whose address waits for an admin, as no collection does. */}
-                {me.can_power && hasBMC(d) && !d.reach_unconfirmed && <PowerMenu devices={[d]} iconClass="max-sm:hidden" />}
-                <ConsoleMenu device={d} me={me} iconClass="max-sm:hidden" />
-                {/* On a phone its sign alone, so that the buttons stay on one line. */}
-                <button className="btn btn-icon-phone" onClick={() => setQuiet(true)} aria-label={t("quiet.title")} title={t("quiet.title")}>
-                  <BellOff size={14} /> <span className="hidden sm:inline">{t("quiet.title")}</span>
+                {me.can_power && hasBMC(d) && !d.reach_unconfirmed && <PowerMenu devices={[d]} bare="phone" />}
+                <ConsoleMenu device={d} me={me} bare="phone" />
+                <button className="btn max-sm:hidden" onClick={() => setQuiet(true)}>
+                  <BellOff size={14} /> {t("quiet.title")}
                 </button>
                 <button className="btn" onClick={() => setEditing(true)}>
                   {t("action.edit")}
                 </button>
-                <button className="btn btn-quiet btn-danger max-sm:px-2" onClick={() => setDeleting(true)} aria-label={t("action.delete")} title={t("action.delete")}>
-                  <Trash2 size={14} /> <span className="hidden sm:inline">{t("action.delete")}</span>
+                <button className="btn btn-quiet btn-danger max-sm:hidden" onClick={() => setDeleting(true)}>
+                  <Trash2 size={14} /> {t("action.delete")}
                 </button>
+                <MoreMenu
+                  label={t("action.more")}
+                  bare
+                  className="btn-icon-phone sm:!hidden"
+                  actions={[
+                    { label: t("quiet.title"), icon: BellOff, run: () => setQuiet(true) },
+                    { label: t("action.delete"), icon: Trash2, rule: true, run: () => setDeleting(true) },
+                  ]}
+                />
               </>
             )
           }

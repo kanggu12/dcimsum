@@ -10,8 +10,8 @@ import { useListPlace } from "./listPlace";
 // rule draws a line over an action, to set it and those under it apart; hint is a line under it.
 export type Action = { label: string; hint?: string; icon: LucideIcon; run: () => void; rule?: boolean };
 
-// With bare, the button is its icon alone and the label its name.
-export function MoreMenu({ label, actions, icon: Icon = Ellipsis, disabled, title, className = "", iconClass, bare, onOpen }: { label: string; actions: Action[]; icon?: LucideIcon; disabled?: boolean; title?: string; className?: string; iconClass?: string; bare?: boolean; onOpen?: () => void }) {
+// With bare, the button is its icon alone and the label its name; with "phone", only there.
+export function MoreMenu({ label, actions, icon: Icon = Ellipsis, disabled, title, className = "", iconClass, bare, onOpen }: { label: string; actions: Action[]; icon?: LucideIcon; disabled?: boolean; title?: string; className?: string; iconClass?: string; bare?: boolean | "phone"; onOpen?: () => void }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -37,8 +37,8 @@ export function MoreMenu({ label, actions, icon: Icon = Ellipsis, disabled, titl
   };
   return (
     <>
-      <button ref={button} type="button" className={`btn ${className}`} disabled={disabled} title={title ?? (bare ? label : undefined)} aria-label={bare ? label : undefined} aria-haspopup="menu" aria-expanded={open} onClick={() => (open || onOpen?.(), setOpen(!open))}>
-        <Icon size={15} className={iconClass} /> {!bare && label}
+      <button ref={button} type="button" className={`btn ${bare === "phone" ? "btn-icon-phone" : ""} ${className}`} disabled={disabled} title={title ?? (bare ? label : undefined)} aria-label={bare ? label : undefined} aria-haspopup="menu" aria-expanded={open} onClick={() => (open || onOpen?.(), setOpen(!open))}>
+        <Icon size={15} className={iconClass} /> {bare === "phone" ? <span className="hidden sm:inline">{label}</span> : !bare && label}
       </button>
       {open &&
         createPortal(

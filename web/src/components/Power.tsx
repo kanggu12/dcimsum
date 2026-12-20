@@ -114,8 +114,8 @@ export function useGive() {
 
 // PowerMenu is the button and its menu. For one device it says what is going on instead while an
 // order is; for several it leaves out those without a BMC. iconClass is for a row of buttons that
-// has no room for signs on a phone.
-export function PowerMenu({ devices, onDone, className, iconClass }: { devices: S["Device"][]; onDone?: () => void; className?: string; iconClass?: string }) {
+// has no room for signs on a phone, bare for one that has no room for words.
+export function PowerMenu({ devices, onDone, className, iconClass, bare }: { devices: S["Device"][]; onDone?: () => void; className?: string; iconClass?: string; bare?: "phone" }) {
   const { t } = useT();
   const [asking, setAsking] = useState<Action | null>(null);
   const { what } = useOrderWords();
@@ -131,6 +131,7 @@ export function PowerMenu({ devices, onDone, className, iconClass }: { devices: 
         icon={Power}
         className={className}
         iconClass={iconClass}
+        bare={bare}
         disabled={!!open || able.length === 0}
         title={open ? what(open) : able.length === 0 ? t("power.no_bmc") : undefined}
         actions={menu.map((m) => ({ label: t(`power.order.${m.action}`), icon: m.icon, rule: m.rule, run: () => setAsking(m.action) }))}

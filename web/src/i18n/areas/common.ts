@@ -77,6 +77,7 @@ export default {
     "action.copy_what": "Copy {what}",
     "action.keep_mine": "Keep my changes",
     "action.take_theirs": "Load the newer version",
+    "action.more": "More",
 
     "status.active": "Active",
     "status.planned": "Planned",
@@ -265,6 +266,7 @@ export default {
     "action.copy_what": "{what} 복사",
     "action.keep_mine": "내 변경 유지",
     "action.take_theirs": "새 내용 불러오기",
+    "action.more": "더 보기",
 
     "status.active": "정상",
     "status.planned": "계획",

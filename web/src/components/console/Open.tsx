@@ -17,7 +17,7 @@ import { loadTerm } from "./Screen";
 // BMC where it has one.
 export const kindsOf = (d: S["Device"]): Kind[] => [...(hasWay(d, "ssh") || d.host_ip ? (["ssh"] as const) : []), ...(hasWay(d, "bmc") ? (["serial", "bmc"] as const) : [])];
 
-export function ConsoleMenu({ device: d, me, className, iconClass }: { device: S["Device"]; me: S["Me"]; className?: string; iconClass?: string }) {
+export function ConsoleMenu({ device: d, me, bare }: { device: S["Device"]; me: S["Me"]; bare?: "phone" }) {
   const { t } = useT();
   const consoles = useConsoles();
   const [own, setOwn] = useState(false);
@@ -32,7 +32,7 @@ export function ConsoleMenu({ device: d, me, className, iconClass }: { device: S
   ];
   return (
     <>
-      <MoreMenu label={t("console.menu")} icon={kindIcon.ssh} className={className} iconClass={iconClass} disabled={kinds.length === 0} title={kinds.length === 0 ? t("console.nothing") : undefined} actions={actions} onOpen={() => void loadTerm().catch(() => {})} />
+      <MoreMenu label={t("console.menu")} icon={kindIcon.ssh} bare={bare} disabled={kinds.length === 0} title={kinds.length === 0 ? t("console.nothing") : undefined} actions={actions} onOpen={() => void loadTerm().catch(() => {})} />
       {own && <OwnAccount name={d.name} kind={kinds[0]!} kinds={kinds} onClose={() => setOwn(false)} onOpen={(k, account) => consoles.open(d, k, account)} />}
     </>
   );
