@@ -3,6 +3,9 @@ package health
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -164,6 +167,27 @@ func TestWorst(t *testing.T) {
 		{nil, true, true, "critical"}, {nil, false, true, "critical"}, {[]string{Warning}, true, true, "critical"}} {
 		if got := Worst(c.levels, c.known, c.failed); got != c.want {
 			t.Errorf("%v %v %v: %s", c.levels, c.known, c.failed, got)
+		}
+	}
+}
+
+// The store reads the facts in Facts and no others: a rule that reads one which is not there finds
+// nothing on a server, while its own test hands it the fact.
+func TestFactsAreTheOnesTheRulesRead(t *testing.T) {
+	src, err := os.ReadFile("health.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := map[string]bool{}
+	for _, m := range regexp.MustCompile(`c\.(?:rows|read)\("([a-z_.]+)"`).FindAllStringSubmatch(string(src), -1) {
+		read[m[1]] = true
+		if !slices.Contains(Facts, m[1]) {
+			t.Errorf("a rule reads %s, which is not in Facts", m[1])
+		}
+	}
+	for _, k := range Facts {
+		if !read[k] {
+			t.Errorf("%s is in Facts and no rule reads it", k)
 		}
 	}
 }

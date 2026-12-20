@@ -112,6 +112,24 @@ func TestIssueOpensAndCloses(t *testing.T) {
 	}
 }
 
+// The BMC names a disk by its bay and the system by its device: one disk that fails is one fault,
+// by the serial number both read.
+func TestOneDiskIsOneIssue(t *testing.T) {
+	s := open(t)
+	id, run := watched(t, s, "node-1")
+	run("redfish", "full", "ok", "", map[string]any{"bmc.drives": []any{map[string]any{"name": "Bay 1", "serial": "S-1", "health": "critical"}}})
+	if d := get(t, s, id); len(d.Issues) != 1 || d.Issues[0].Subject != "Bay 1" {
+		t.Fatalf("by the BMC alone: %+v", d.Issues)
+	}
+	run("ssh", "full", "ok", "", map[string]any{
+		"storage.disks": []any{map[string]any{"name": "nvme1n1", "serial": "S-1"}},
+		"storage.smart": []any{map[string]any{"name": "nvme1n1", "health": "critical"}},
+	})
+	if d := get(t, s, id); len(d.Issues) != 1 || d.Issues[0].Subject != "nvme1n1" {
+		t.Fatalf("by both: %+v", d.Issues)
+	}
+}
+
 // A number that was looked for and not found is not known any more, in the lists and for the
 // faults; one the run never came to keeps what it was.
 func TestReadingsThatWentAway(t *testing.T) {

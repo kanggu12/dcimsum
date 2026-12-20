@@ -131,7 +131,7 @@ func (i Issue) Key() string { return i.Code + "\x00" + i.Subject }
 
 // Facts are the facts the rules read, so that the store reads no others.
 var Facts = []string{"bmc.health", "bmc.power_state", "bmc.sensors", "snmp.sensors", "bmc.psus", "bmc.drives", "bmc.inlet_temp_c",
-	"storage.filesystems", "storage.smart", "storage.arrays", "memory.total_bytes", "memory.used_bytes", "gpu.state", "gpu.count",
+	"storage.filesystems", "storage.disks", "storage.smart", "storage.arrays", "memory.total_bytes", "memory.used_bytes", "gpu.state", "gpu.count", "gpu.devices",
 	"pci.devices", "services.failed", "tls.certificates", "net.interfaces", "switch.ports", "ib.ports", "time.synchronized", "time.offset_seconds"}
 
 // maxOfKind is the most faults of one kind kept for a device: a machine with sixty failed
