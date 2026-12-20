@@ -16,7 +16,7 @@ dcimsum is one Go binary, `cmd/dcimsum`: the server (`dcimsum serve`), the comma
 | Folder | What it is |
 |:---|:---|
 | `internal/app` | Puts the server together and runs it: the database, the key, the settings, the jobs, HTTP. |
-| `internal/config` | How the server is started: flags, `DCIMSUM_` variables, the default data folder of each system. |
+| `internal/config` | How the server is started: flags, `DCIMSUM_` variables, the default data folder. |
 | `internal/store` | The SQLite database. `migrations/` brings a database up to date, one numbered file at a time. |
 | `internal/model` | The things dcimsum keeps: sites, rooms, racks, devices, cables, credentials and the rest. |
 | `internal/api` | The HTTP API. The web pages use it and nothing else, so everything they do is in it. `api/openapi.json` describes it. |
