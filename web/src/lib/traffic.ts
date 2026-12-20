@@ -3,8 +3,13 @@
 type PortLine = { label: string; avg: (number | null)[]; last?: number | null };
 type Interface = { name?: unknown; kind?: unknown };
 
-// Ports made of others, by their usual names, for where nothing says what a port is.
-const madeOf = /^(bond|team|br|ovs|vlan)\d|^[^.]+\.\d+$/;
+// Ports made of others, by their usual names, for where nothing says what a port is. A number after
+// a dot is a VLAN on a port that has a name (eth0.100); the ports of some switches are only numbers
+// (1.1).
+const madeOf = /^(bond|team|br|ovs|vlan)\d|^[^.]*[a-z][^.]*\.\d+$/i;
+
+// Linux gives an InfiniBand port a kind, as it does the ones made on it (ib0.8001).
+const ownKind = (name: unknown, kind: unknown) => !kind || (kind === "ipoib" && !String(name).includes("."));
 
 // ownPorts are the lines of the ports that carry traffic themselves. A bond counts what its members
 // carry once more, and a VLAN on it a third time: a machine with both was told of as three times as
@@ -14,7 +19,7 @@ export function ownPorts<T extends PortLine>(lines: T[], interfaces: unknown): T
   const kinds = new Map(rows.map((r) => [r.name, r.kind]));
   // Only a system that names kinds at all can say by leaving one out that a port is a real one.
   const told = rows.some((r) => !!r.kind);
-  const own = lines.filter((l) => (told && kinds.has(l.label) ? !kinds.get(l.label) : !madeOf.test(l.label)));
+  const own = lines.filter((l) => (told && kinds.has(l.label) ? ownKind(l.label, kinds.get(l.label)) : !madeOf.test(l.label)));
   return own.length ? own : lines;
 }
 

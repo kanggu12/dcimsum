@@ -17,6 +17,13 @@ describe("what a machine carries in all", () => {
     expect(ownPorts(ports, [{ name: "1.1", kind: "" }, { name: "1.2", kind: "" }])).toHaveLength(2);
     expect(ownPorts([line("bond0", 5)], [{ name: "bond0", kind: "bond" }])).toHaveLength(1);
   });
+  it("counts an InfiniBand port, which Linux gives a kind, and not the ones made on it", () => {
+    const told = [{ name: "eth0", kind: "" }, { name: "ib0", kind: "ipoib" }, { name: "ib0.8001", kind: "ipoib" }];
+    expect(names(ownPorts([line("eth0", 1), line("ib0", 5), line("ib0.8001", 5)], told))).toEqual(["eth0", "ib0"]);
+  });
+  it("takes ports that are only numbers for ports, where nothing says what they are", () => {
+    expect(names(ownPorts([line("1.1", 5), line("1.2", 6), line("mgmt", 1), line("Ethernet1.100", 2)], undefined))).toEqual(["1.1", "1.2", "mgmt"]);
+  });
   it("leaves out of now a port that has stopped saying anything", () => {
     expect(carriedNow([line("eth0", 10, 20, 30), line("eth1", 500, null, null)])).toBe(30);
     expect(carriedNow([line("eth0", null)])).toBeNull();
