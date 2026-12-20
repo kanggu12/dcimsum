@@ -148,7 +148,7 @@ What that means when something fails:
 | What fails | What happens |
 |:---|:---|
 | The process | systemd, Docker or Kubernetes starts it again, in a second or two. Jobs that were cut off are marked as such; collection goes on where it was due. |
-| The machine, under Kubernetes | The pod starts on another node with the same volume, once the volume is free there. |
+| The machine, under Kubernetes | The pod starts on another node with the same volume once the lost node is back, drained or deleted. Kubernetes starts no second one while the first may still be running. |
 | The machine, elsewhere | The last backup and `secret.key` are [put back](install.md#backup-and-restore) on another one. What changed since the backup is missing. |
 | The disk is full | Nothing is lost that was confirmed. The health check fails, so a monitor sees it. |
 | A device or a whole network | Its devices are shown as not answering, with their last facts. The rest goes on. |

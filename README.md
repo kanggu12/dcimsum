@@ -61,7 +61,8 @@ In Kubernetes, with Helm:
 
 ```bash
 helm install dcimsum oci://ghcr.io/kanggu12/charts/dcimsum --version 0.1.0
-kubectl logs deploy/dcimsum
+kubectl logs statefulset/dcimsum
+kubectl port-forward service/dcimsum 8740:8740
 ```
 
 The first start prints a link. It opens a short setup in the browser: the admin account, then your first room, a list to
