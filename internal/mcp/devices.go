@@ -1,0 +1,822 @@
+package mcp
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"maps"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// deviceTools look at devices and change their records.
+func deviceTools() []*tool {
+	return []*tool{
+		define("list_devices", "List devices",
+			"Lists devices with their place, addresses, model, health, open issues and last readings, filtered and sorted. Fields that are empty are left out.",
+			reads, viewer, listDevices),
+		define("get_device", "Get a device",
+			"Shows one device whole: its record, health and open issues, the drift (where the record and what collection saw disagree), the last collection each way, and the facts asked for. Without facts, says which there are.",
+			reads, viewer, getDevice),
+		define("get_metrics", "Readings over time",
+			"Readings over time of a device (CPU, memory, disks, network, GPUs, power, temperatures, fans), or the power and the hottest inlet of a rack, a room or everything. Without metrics, a device's answer has the last, average, lowest and highest of each; with them, the points too.",
+			reads, viewer, getMetrics),
+		define("add_devices", "Add devices",
+			"Adds devices to the record, all of them or none. With a model that others are recorded with, the height, depth and kind left out are theirs.",
+			0, operator, addDevices),
+		define("update_devices", "Change devices",
+			"Changes the record of devices; what is left out stays. Status, role, access path, collection and tags can be changed on many at once, the rest on one device at a time. An empty text takes a value away.",
+			repeats, operator, updateDevices),
+		define("move_devices", "Move devices",
+			"Moves devices to other units, to another rack or out of their racks in the record, all of them or none.",
+			repeats, operator, moveDevices),
+		define("delete_devices", "Delete devices",
+			"Deletes devices from the record with their history, all of them or none.",
+			destroys, operator, deleteDevices),
+	}
+}
+
+type listDevicesInput struct {
+	Query       string   `json:"query,omitempty" maxLength:"200" doc:"Text in the name, addresses, serials, tags, description, hostname or a MAC address."`
+	Status      []string `json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed"`
+	Kind        []string `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,other"`
+	Role        string   `json:"role,omitempty" doc:"Role, by name or id."`
+	Room        string   `json:"room,omitempty" doc:"Room, by name, SITE/ROOM or id."`
+	Rack        string   `json:"rack,omitempty" doc:"Rack, by name, ROOM/RACK or id."`
+	Tag         string   `json:"tag,omitempty"`
+	Health      string   `json:"health,omitempty" enum:"ok,warning,critical,unknown"`
+	Issue       string   `json:"issue,omitempty" doc:"Only devices with an open issue of this code, as in list_issues."`
+	Power       string   `json:"power,omitempty" enum:"on,off,unknown"`
+	Drift       bool     `json:"drift,omitempty" doc:"Only devices whose record disagrees with what collection saw."`
+	Failing     bool     `json:"failing,omitempty" doc:"Only devices whose last collection failed."`
+	Never       bool     `json:"never_collected,omitempty" doc:"Only devices set to be collected that never were."`
+	Unconfirmed bool     `json:"unconfirmed,omitempty" doc:"Only devices that wait for an admin to confirm how they are reached."`
+	Unplaced    bool     `json:"unplaced,omitempty" doc:"Only devices in no rack."`
+	Sort        string   `json:"sort,omitempty" doc:"name, status, kind, rack, host_ip, updated_at, cpu, memory, disk, gpu, power, inlet, health or seen; with - in front for the other way, as -power."`
+	Pages
+}
+
+func listDevices(ctx context.Context, c *call, in *listDevicesInput) (any, error) {
+	q := query("q", in.Query, "status", strings.Join(in.Status, ","), "kind", strings.Join(in.Kind, ","), "tag", in.Tag, "health", in.Health,
+		"issue", in.Issue, "power", in.Power, "drift", yes(in.Drift), "failing", yes(in.Failing), "never", yes(in.Never),
+		"unconfirmed", yes(in.Unconfirmed), "unplaced", yes(in.Unplaced), "sort", in.Sort, "limit", num(in.size()), "offset", num(in.Offset))
+	if in.Role != "" {
+		r, err := c.role(ctx, "role", in.Role)
+		if err != nil {
+			return nil, err
+		}
+		q.Set("role", num(r.ID))
+	}
+	at := Scope{Rack: in.Rack, Room: in.Room}
+	_, rack, room, err := at.ids(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	for name, id := range map[string]int64{"rack": rack, "room": room} {
+		if id > 0 {
+			q.Set(name, num(id))
+		}
+	}
+	var page paged[device]
+	if err := c.get(ctx, "/devices", q, &page); err != nil {
+		return nil, err
+	}
+	return &list{total: page.Total, rows: rows(deviceRows(page.Items)), offset: in.Offset, narrow: "limit, query and the other filters"}, nil
+}
+
+type getDeviceInput struct {
+	Device string   `json:"device" doc:"The device, by name or id."`
+	Facts  []string `json:"facts,omitempty" doc:"What collection saw: kinds of facts (system, cpu, memory, storage, network, gpu, infiniband, software, bmc, power), keys such as storage.filesystems, or all."`
+}
+
+// fact is one thing collection saw.
+type fact struct {
+	Key        string          `json:"key"`
+	Source     string          `json:"source"`
+	ObservedAt string          `json:"observed_at"`
+	Value      json.RawMessage `json:"value"`
+}
+
+// factRoom is how much of one fact is shown, in bytes, when it was not asked for by its key: a
+// table of processes is as long as all else together.
+const factRoom = 4_000
+
+func getDevice(ctx context.Context, c *call, in *getDeviceInput) (any, error) {
+	d, err := c.device(ctx, "device", in.Device)
+	if err != nil {
+		return nil, err
+	}
+	var record json.RawMessage
+	if err := c.get(ctx, byID("/devices", d.ID), nil, &record); err != nil {
+		return nil, err
+	}
+	var seen struct {
+		Facts   []fact `json:"facts"`
+		Missing []struct {
+			Key    string `json:"key"`
+			Reason string `json:"reason"`
+		} `json:"missing"`
+		Neighbors []json.RawMessage `json:"neighbors"`
+		Drift     []drift           `json:"drift"`
+	}
+	if err := c.get(ctx, byID("/devices", d.ID, "/facts"), nil, &seen); err != nil {
+		return nil, err
+	}
+	var runs paged[run]
+	if err := c.get(ctx, byID("/devices", d.ID, "/runs"), query("last", "true"), &runs); err != nil {
+		return nil, err
+	}
+	var kinds paged[struct {
+		Key   string `json:"key"`
+		Group string `json:"group"`
+	}]
+	if err := c.get(ctx, "/facts", nil, &kinds); err != nil {
+		return nil, err
+	}
+	group := map[string]string{}
+	for _, k := range kinds.Items {
+		group[k.Key] = k.Group
+	}
+	out := struct {
+		Device    json.RawMessage   `json:"device"`
+		Drift     []driftRow        `json:"drift"`
+		Collected []runRow          `json:"last_collection"`
+		Facts     map[string]any    `json:"facts,omitempty"`
+		Missing   map[string]string `json:"facts_missing,omitempty"`
+		Neighbors []json.RawMessage `json:"lldp_neighbors,omitempty"`
+		FactKinds map[string]int    `json:"fact_kinds,omitempty"`
+		Note      string            `json:"note,omitempty"`
+	}{Device: record, Drift: driftRows(seen.Drift), Collected: runRows(runs.Items)}
+	if len(in.Facts) == 0 {
+		out.FactKinds = map[string]int{}
+		for _, f := range seen.Facts {
+			out.FactKinds[group[f.Key]]++
+		}
+		return out, nil
+	}
+	asked := func(key string) bool {
+		return slices.Contains(in.Facts, key) || slices.Contains(in.Facts, group[key]) || slices.Contains(in.Facts, "all")
+	}
+	out.Facts, out.Missing = map[string]any{}, map[string]string{}
+	var short []string
+	for _, f := range seen.Facts {
+		if !asked(f.Key) {
+			continue
+		}
+		out.Facts[f.Key] = f.Value
+		if len(f.Value) > factRoom && !slices.Contains(in.Facts, f.Key) {
+			if part := firstRows(f.Value, factRoom); part != nil {
+				out.Facts[f.Key] = part
+				short = append(short, f.Key)
+			}
+		}
+	}
+	for _, m := range seen.Missing {
+		if asked(m.Key) {
+			out.Missing[m.Key] = m.Reason
+		}
+	}
+	if slices.Contains(in.Facts, "network") || slices.Contains(in.Facts, "all") || slices.Contains(in.Facts, "lldp.neighbors") {
+		out.Neighbors = seen.Neighbors
+	}
+	if len(out.Facts) == 0 && len(out.Missing) == 0 {
+		out.Note = "Collection has none of these facts of this device. It has " + and(slices.Sorted(maps.Keys(countKinds(seen.Facts, group)))) + "."
+	}
+	if len(short) > 0 {
+		out.Note = "Only the first rows are shown of " + and(short) + ". Named by its key in facts, a fact is shown whole."
+	}
+	return out, nil
+}
+
+// countKinds counts facts by their kind.
+func countKinds(facts []fact, group map[string]string) map[string]int {
+	out := map[string]int{}
+	for _, f := range facts {
+		out[group[f.Key]]++
+	}
+	return out
+}
+
+// firstRows is as many of the first rows of a table as fit in size bytes; nil when it is no list.
+func firstRows(raw json.RawMessage, size int) []json.RawMessage {
+	var all []json.RawMessage
+	if json.Unmarshal(raw, &all) != nil {
+		return nil
+	}
+	n, used := 0, 0
+	for n < len(all) && used+len(all[n]) <= size {
+		used += len(all[n])
+		n++
+	}
+	return all[:max(n, min(1, len(all)))]
+}
+
+// run is one collection from a device.
+type run struct {
+	DeviceName  string  `json:"device_name"`
+	Source      string  `json:"source"`
+	Scope       string  `json:"scope"`
+	Outcome     *string `json:"outcome"`
+	StartedAt   string  `json:"started_at"`
+	FinishedAt  string  `json:"finished_at"`
+	ErrorClass  string  `json:"error_class"`
+	ErrorDetail string  `json:"error_detail"`
+}
+
+// runRow is a collection in an answer.
+type runRow struct {
+	Device     string  `json:"device"`
+	Source     string  `json:"source"`
+	Scope      string  `json:"scope"`
+	Outcome    *string `json:"outcome"`
+	StartedAt  string  `json:"started_at"`
+	Error      string  `json:"error"`
+	ErrorClass string  `json:"error_class"`
+}
+
+func runRows(runs []run) []runRow {
+	out := make([]runRow, len(runs))
+	for i, r := range runs {
+		out[i] = runRow{r.DeviceName, r.Source, r.Scope, r.Outcome, r.StartedAt, r.ErrorDetail, r.ErrorClass}
+	}
+	return out
+}
+
+type metricsInput struct {
+	Scope
+	Metrics []string `json:"metrics,omitempty" maxItems:"30" doc:"For a device: cpu.busy, cpu.iowait, load.1m, memory.used, memory.swap, filesystem.used, net.rx, net.tx, disk.read, disk.write, gpu.busy, gpu.memory, gpu.temp, gpu.power, power.draw, temp.inlet, temp.cpu, temp.sensor, fan.speed."`
+	Hours   float64  `json:"hours,omitempty" minimum:"0" maximum:"87600" default:"24" doc:"The last so many hours."`
+	From    string   `json:"from,omitempty" doc:"The start instead of hours, as 2026-12-01T18:00:00Z, 2026-12-01 or 7d."`
+	To      string   `json:"to,omitempty" doc:"The end; now when left out."`
+	Points  int      `json:"points,omitempty" minimum:"1" maximum:"500" default:"48" doc:"How many points a line has at most; the readings between are averaged."`
+}
+
+func getMetrics(ctx context.Context, c *call, in *metricsInput) (any, error) {
+	device, rack, room, err := in.ids(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	if device > 0 && rack+room > 0 {
+		return nil, wrong("device", "Give a device, a rack or a room, not two of them.")
+	}
+	if device == 0 && len(in.Metrics) > 0 {
+		return nil, wrong("metrics", "The metrics are a device's. A rack, a room or everything has its power and its hottest inlet.")
+	}
+	if in.Points == 0 {
+		in.Points = 48
+	}
+	q := url.Values{}
+	if in.Hours > 0 {
+		q.Set("hours", strconv.FormatFloat(in.Hours, 'f', -1, 64))
+	}
+	for name, text := range map[string]string{"from": in.From, "to": in.To} {
+		if text == "" {
+			continue
+		}
+		t, err := moment(name, text, time.Now(), false)
+		if err != nil {
+			return nil, err
+		}
+		q.Set(name, num(t.UnixMilli()))
+	}
+	// A line of the answer. The first point covers the step from "from" on.
+	type line struct {
+		Metric string     `json:"metric"`
+		Part   string     `json:"part"`
+		Unit   string     `json:"unit"`
+		Last   *float64   `json:"last"`
+		Avg    *float64   `json:"avg"`
+		Min    *float64   `json:"min"`
+		Max    *float64   `json:"max"`
+		Points []*float64 `json:"points"`
+	}
+	type span struct {
+		From  string `json:"from"`
+		To    string `json:"to"`
+		Step  int64  `json:"step"`
+		Count int    `json:"count"`
+	}
+	answer := func(s span, lines []line, joined int) any {
+		l := &list{total: int64(len(lines)), rows: rows(lines), narrow: "metrics, hours and points"}
+		l.head = []any{"from", s.From, "to", s.To}
+		if joined > 0 {
+			l.head = append(l.head, "step_seconds", s.Step/1000*int64(joined))
+		}
+		return l
+	}
+	if device == 0 {
+		for name, id := range map[string]int64{"rack": rack, "room": room} {
+			if id > 0 {
+				q.Set(name, num(id))
+			}
+		}
+		var g struct {
+			span
+			Watts  []*float64 `json:"watts"`
+			InletC []*float64 `json:"inlet_c"`
+		}
+		if err := c.get(ctx, "/graph", q, &g); err != nil {
+			return nil, err
+		}
+		power, inlet := summary(g.Watts, g.Watts, g.Watts), summary(g.InletC, g.InletC, g.InletC)
+		joined := (max(g.Count, 1) + in.Points - 1) / in.Points
+		return answer(g.span, []line{
+			{Metric: "power.draw", Unit: "watts", Last: last(g.Watts), Avg: power[0], Min: power[1], Max: power[2], Points: joinPoints(g.Watts, joined)},
+			{Metric: "temp.inlet", Unit: "celsius", Last: last(g.InletC), Avg: inlet[0], Min: inlet[1], Max: inlet[2], Points: joinPoints(g.InletC, joined)},
+		}, joined), nil
+	}
+	if len(in.Metrics) > 0 {
+		q.Set("metric", strings.Join(in.Metrics, ","))
+	}
+	var g struct {
+		span
+		Lines []struct {
+			Metric string     `json:"metric"`
+			Label  string     `json:"label"`
+			Last   *float64   `json:"last"`
+			Avg    []*float64 `json:"avg"`
+			Min    []*float64 `json:"min"`
+			Max    []*float64 `json:"max"`
+		} `json:"lines"`
+	}
+	if err := c.get(ctx, byID("/devices", device, "/graph"), q, &g); err != nil {
+		return nil, err
+	}
+	var known struct {
+		Items []struct {
+			Key  string `json:"key"`
+			Unit string `json:"unit"`
+		} `json:"items"`
+	}
+	if err := c.get(ctx, "/metrics", nil, &known); err != nil {
+		return nil, err
+	}
+	unit := map[string]string{}
+	for _, m := range known.Items {
+		unit[m.Key] = m.Unit
+	}
+	joined := 0
+	if len(in.Metrics) > 0 {
+		joined = (max(g.Count, 1) + in.Points - 1) / in.Points
+	}
+	lines := []line{}
+	for _, l := range g.Lines {
+		s := summary(l.Avg, l.Min, l.Max)
+		n := line{Metric: l.Metric, Part: l.Label, Unit: unit[l.Metric], Last: rounded(l.Last), Avg: s[0], Min: s[1], Max: s[2]}
+		if joined > 0 {
+			n.Points = joinPoints(l.Avg, joined)
+		}
+		lines = append(lines, n)
+	}
+	return answer(g.span, lines, joined), nil
+}
+
+// last is the newest reading there is.
+func last(v []*float64) *float64 {
+	for _, x := range slices.Backward(v) {
+		if x != nil {
+			return rounded(x)
+		}
+	}
+	return nil
+}
+
+// summary is the average, the lowest and the highest of a line; nil for one without a reading.
+func summary(avg, low, high []*float64) [3]*float64 {
+	var out [3]*float64
+	sum, n := 0.0, 0
+	for _, x := range avg {
+		if x != nil {
+			sum, n = sum+*x, n+1
+		}
+	}
+	if n > 0 {
+		mean := sum / float64(n)
+		out[0] = rounded(&mean)
+	}
+	for _, x := range low {
+		if x != nil && (out[1] == nil || *x < *out[1]) {
+			out[1] = x
+		}
+	}
+	for _, x := range high {
+		if x != nil && (out[2] == nil || *x > *out[2]) {
+			out[2] = x
+		}
+	}
+	out[1], out[2] = rounded(out[1]), rounded(out[2])
+	return out
+}
+
+// joinPoints averages every n points into one. A gap stays a gap.
+func joinPoints(v []*float64, n int) []*float64 {
+	out := []*float64{}
+	for part := range slices.Chunk(v, max(n, 1)) {
+		out = append(out, summary(part, nil, nil)[0])
+	}
+	return out
+}
+
+// DeviceFields are the fields of a device's record that a tool can give. The same are taken for a
+// new device and for a change; a pointer tells what was left out from what was emptied.
+type DeviceFields struct {
+	Status       *string `json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed" doc:"active when left out on a new device."`
+	Role         *string `json:"role,omitempty" doc:"Role, by name or id."`
+	HostIP       *string `json:"host_ip,omitempty" doc:"The address its operating system is reached at over SSH."`
+	SSHPort      *int64  `json:"ssh_port,omitempty" minimum:"1" maximum:"65535"`
+	AccessPath   *string `json:"access_path,omitempty" doc:"The hosts to go through to host_ip, by the path's name or id."`
+	BMCAddress   *string `json:"bmc_address,omitempty" doc:"The BMC's address: an IP or a name, with :port for an unusual one."`
+	BMCProtocol  *string `json:"bmc_protocol,omitempty" enum:"auto,redfish,ipmi,none"`
+	SNMPEnabled  *bool   `json:"snmp_enabled,omitempty" doc:"Read it over SNMP, as switches and PDUs are."`
+	SNMPAddress  *string `json:"snmp_address,omitempty" doc:"Where it answers SNMP when that is not host_ip."`
+	Hostname     *string `json:"hostname,omitempty"`
+	Manufacturer *string `json:"manufacturer,omitempty"`
+	Model        *string `json:"model,omitempty"`
+	Serial       *string `json:"serial,omitempty"`
+	AssetTag     *string `json:"asset_tag,omitempty"`
+	Description  *string `json:"description,omitempty"`
+	HeightU      *int64  `json:"height_u,omitempty" minimum:"0" maximum:"100" doc:"How many units it is high; 0 for a PDU along the side."`
+	FullDepth    *bool   `json:"full_depth,omitempty" doc:"Whether it takes its units on both faces of the rack."`
+	Collect      *bool   `json:"collect_enabled,omitempty" doc:"Whether it is collected from on the schedule."`
+	PDUVolts     *int64  `json:"pdu_volts,omitempty" minimum:"1" doc:"For a PDU."`
+	PDUAmps      *int64  `json:"pdu_amps,omitempty" minimum:"1" doc:"For a PDU."`
+	PDUPhases    *int64  `json:"pdu_phases,omitempty" enum:"1,3" doc:"For a PDU."`
+	PDUOutlets   *int64  `json:"pdu_outlets,omitempty" minimum:"1" doc:"For a PDU."`
+}
+
+// put writes the fields given into a record as the API has it. Finding the role and the access
+// path by name takes the API, so it can fail; where is what stands before a field's name there.
+func (f *DeviceFields) put(ctx context.Context, c *call, record map[string]any, where string) error {
+	for name, v := range map[string]*string{
+		"status": f.Status, "bmc_protocol": f.BMCProtocol, "recorded_hostname": f.Hostname, "recorded_manufacturer": f.Manufacturer,
+		"recorded_model": f.Model, "recorded_serial": f.Serial, "asset_tag": f.AssetTag, "description": f.Description,
+	} {
+		if v != nil {
+			record[name] = *v
+		}
+	}
+	// For these an empty text is none, which the API writes as null.
+	for name, v := range map[string]*string{"host_ip": f.HostIP, "bmc_address": f.BMCAddress, "snmp_address": f.SNMPAddress} {
+		if v != nil {
+			record[name] = *v
+			if strings.TrimSpace(*v) == "" {
+				record[name] = nil
+			}
+		}
+	}
+	for name, v := range map[string]*int64{
+		"ssh_port": f.SSHPort, "height_u": f.HeightU, "pdu_volts": f.PDUVolts, "pdu_amps": f.PDUAmps, "pdu_phases": f.PDUPhases, "pdu_outlets": f.PDUOutlets,
+	} {
+		if v != nil {
+			record[name] = *v
+		}
+	}
+	for name, v := range map[string]*bool{"snmp_enabled": f.SNMPEnabled, "full_depth": f.FullDepth, "collect_enabled": f.Collect} {
+		if v != nil {
+			record[name] = *v
+		}
+	}
+	for _, r := range []struct {
+		name, id string
+		v        *string
+		find     func(context.Context, string, string) (*named, error)
+	}{{"role", "role_id", f.Role, c.role}, {"access_path", "access_path_id", f.AccessPath, c.path}} {
+		if r.v == nil {
+			continue
+		}
+		record[r.id] = nil
+		if strings.TrimSpace(*r.v) != "" {
+			found, err := r.find(ctx, where+r.name, *r.v)
+			if err != nil {
+				return err
+			}
+			record[r.id] = found.ID
+		}
+	}
+	return nil
+}
+
+type newDevice struct {
+	Name      string   `json:"name" minLength:"1" maxLength:"100" doc:"What people call it; no two devices have one name."`
+	Kind      string   `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,other" doc:"server when left out and the model does not say."`
+	Rack      string   `json:"rack,omitempty" doc:"Rack, by name, ROOM/RACK or id."`
+	PositionU *int64   `json:"position_u,omitempty" minimum:"1" maximum:"100" doc:"The lowest unit it takes."`
+	Face      string   `json:"face,omitempty" enum:"front,rear"`
+	Bays      int64    `json:"bays,omitempty" minimum:"1" maximum:"24" doc:"Into how many bays side by side its units are split."`
+	Bay       int64    `json:"bay,omitempty" minimum:"1" maximum:"24" doc:"Which of those bays it is in, from the left."`
+	Tags      []string `json:"tags,omitempty"`
+	DeviceFields
+}
+
+// deviceModel is a model devices are recorded with, and how they are mounted.
+type deviceModel struct {
+	Manufacturer string `json:"manufacturer"`
+	Model        string `json:"model"`
+	Kind         string `json:"kind"`
+	HeightU      int64  `json:"height_u"`
+	FullDepth    bool   `json:"full_depth"`
+	Bays         int64  `json:"bays"`
+}
+
+type addDevicesInput struct {
+	Items []newDevice `json:"items" minItems:"1" maxItems:"500"`
+	Force bool        `json:"force,omitempty" doc:"Place them even where they overlap another device."`
+}
+
+func addDevices(ctx context.Context, c *call, in *addDevicesInput) (any, error) {
+	items := make([]map[string]any, len(in.Items))
+	var models []deviceModel
+	var racks []rack
+	for i, d := range in.Items {
+		where := "items[" + strconv.Itoa(i) + "]."
+		it := map[string]any{"name": d.Name, "kind": "server"}
+		if d.Model != nil && *d.Model != "" {
+			if models == nil {
+				var page paged[deviceModel]
+				if err := c.get(ctx, "/device-models", nil, &page); err != nil {
+					return nil, err
+				}
+				models = page.Items
+			}
+			for _, m := range models {
+				if same(m.Model, strings.TrimSpace(*d.Model)) && (d.Manufacturer == nil || *d.Manufacturer == "" || same(m.Manufacturer, strings.TrimSpace(*d.Manufacturer))) {
+					it["kind"], it["height_u"], it["full_depth"], it["recorded_manufacturer"] = m.Kind, m.HeightU, m.FullDepth, m.Manufacturer
+					if m.Bays > 1 && d.Bays == 0 {
+						it["bays"] = m.Bays
+					}
+					break
+				}
+			}
+		}
+		if d.Kind != "" {
+			it["kind"] = d.Kind
+		}
+		if err := d.put(ctx, c, it, where); err != nil {
+			return nil, err
+		}
+		if d.Rack != "" {
+			if racks == nil {
+				var err error
+				if racks, err = c.racks(ctx, nil); err != nil {
+					return nil, err
+				}
+			}
+			r, err := rackOf(where+"rack", d.Rack, racks)
+			if err != nil {
+				return nil, err
+			}
+			it["rack_id"] = r.ID
+		}
+		if d.PositionU != nil {
+			it["position_u"] = *d.PositionU
+		}
+		if d.Face != "" {
+			it["face"] = d.Face
+		}
+		if d.Bays > 0 {
+			it["bays"] = d.Bays
+		}
+		if d.Bay > 0 {
+			it["bay"] = d.Bay
+		}
+		if len(d.Tags) > 0 {
+			it["tags"] = d.Tags
+		}
+		items[i] = it
+	}
+	var page paged[device]
+	if err := c.post(ctx, "/devices/batch", map[string]any{"items": items, "force": in.Force}, &page); err != nil {
+		return nil, err
+	}
+	return &list{head: []any{"added", len(page.Items)}, total: -1, rows: rows(deviceRows(page.Items))}, nil
+}
+
+type updateDevicesInput struct {
+	Devices []string `json:"devices" minItems:"1" maxItems:"5000" doc:"The devices, by name or id."`
+	Name    *string  `json:"name,omitempty" minLength:"1" doc:"A new name, for one device."`
+	Kind    *string  `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,other"`
+	TagsAdd []string `json:"tags_add,omitempty"`
+	TagsOff []string `json:"tags_remove,omitempty"`
+	DeviceFields
+}
+
+// together are the fields the API changes on many devices at once, all of them or none.
+var together = []string{"status", "role_id", "access_path_id", "collect_enabled", "snmp_enabled"}
+
+func updateDevices(ctx context.Context, c *call, in *updateDevicesInput) (any, error) {
+	set := map[string]any{}
+	if in.Name != nil {
+		set["name"] = *in.Name
+	}
+	if in.Kind != nil {
+		set["kind"] = *in.Kind
+	}
+	if err := in.put(ctx, c, set, ""); err != nil {
+		return nil, err
+	}
+	if len(set) == 0 && len(in.TagsAdd) == 0 && len(in.TagsOff) == 0 {
+		return nil, wrong("", "Nothing to change was given.")
+	}
+	devs, err := c.devices(ctx, "devices", in.Devices)
+	if err != nil {
+		return nil, err
+	}
+	var alone []string
+	for name := range set {
+		if !slices.Contains(together, name) {
+			alone = append(alone, strings.TrimPrefix(name, "recorded_"))
+		}
+	}
+	slices.Sort(alone)
+	if len(alone) > 0 && len(devs) > 1 {
+		return nil, wrong("devices", and(alone)+" can be changed on one device at a time.")
+	}
+	if len(alone) == 0 {
+		// The bulk edit has 0 for none, where the record has null.
+		for _, name := range []string{"role_id", "access_path_id"} {
+			if v, ok := set[name]; ok && v == nil {
+				set[name] = 0
+			}
+		}
+		set["tags_add"], set["tags_remove"] = in.TagsAdd, in.TagsOff
+		var done struct {
+			Items []struct {
+				After device `json:"after"`
+			} `json:"items"`
+		}
+		if err := c.post(ctx, "/devices/bulk", map[string]any{"items": versions(devs), "set": set}, &done); err != nil {
+			return nil, err
+		}
+		changed := make([]device, len(done.Items))
+		for i, it := range done.Items {
+			changed[i] = it.After
+		}
+		return &list{head: []any{"changed", len(changed)}, total: -1, rows: rows(deviceRows(changed))}, nil
+	}
+	var after device
+	err = c.replace(ctx, byID("/devices", devs[0].ID), "DeviceInput", func(record map[string]any) {
+		maps.Copy(record, set)
+		record["tags"] = retagged(record["tags"], in.TagsAdd, in.TagsOff)
+	}, &after)
+	if err != nil {
+		return nil, err
+	}
+	return &list{head: []any{"changed", 1}, total: -1, rows: rows(deviceRows([]device{after}))}, nil
+}
+
+// retagged is a record's tags with some added and some taken away.
+func retagged(tags any, add, off []string) []string {
+	out := []string{}
+	old, _ := tags.([]any)
+	for _, t := range old {
+		if s, ok := t.(string); ok && !slices.Contains(off, s) {
+			out = append(out, s)
+		}
+	}
+	for _, t := range add {
+		if !slices.Contains(out, t) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// replace changes a thing by writing it back whole from the version it was read at. The API
+// replaces, so a field that is not sent goes back to its default: which fields a record has is
+// read from the server's own description, or one that a newer server has would be lost.
+func (c *call) replace(ctx context.Context, path, schema string, change func(record map[string]any), out any) error {
+	doc, err := c.catalog.load(ctx, c)
+	if err != nil {
+		return err
+	}
+	var fields struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	if err := json.Unmarshal(doc.named(schema), &fields); err != nil {
+		return err
+	}
+	resp, err := c.request(ctx, &Request{Method: http.MethodGet, Path: path})
+	if err != nil {
+		return err
+	}
+	var record map[string]any
+	dec := json.NewDecoder(bytes.NewReader(resp.Body))
+	// Numbers go back as they came.
+	dec.UseNumber()
+	if err := dec.Decode(&record); err != nil {
+		return err
+	}
+	version, _ := strconv.ParseInt(plainText(record["version"]), 10, 64)
+	for name := range record {
+		if _, ok := fields.Properties[name]; !ok {
+			delete(record, name)
+		}
+	}
+	change(record)
+	return c.send(ctx, http.MethodPut, path, nil, version, record, out)
+}
+
+// versions names devices with the version a change is made from, as the API's changes of many
+// take them.
+func versions(devs []device) []map[string]any {
+	out := make([]map[string]any, len(devs))
+	for i, d := range devs {
+		out[i] = map[string]any{"id": d.ID, "version": d.Version}
+	}
+	return out
+}
+
+type moveDevicesInput struct {
+	Items []struct {
+		Device    string `json:"device" doc:"The device, by name or id."`
+		Rack      string `json:"rack,omitempty" doc:"The rack it goes to, by name, ROOM/RACK or id; its own rack when left out."`
+		PositionU *int64 `json:"position_u,omitempty" minimum:"1" maximum:"100" doc:"The lowest unit it takes there; left out, it is in the rack and in no unit."`
+		Face      string `json:"face,omitempty" enum:"front,rear" doc:"As it is when left out."`
+		Bays      int64  `json:"bays,omitempty" minimum:"1" maximum:"24" doc:"As it is when left out."`
+		Bay       int64  `json:"bay,omitempty" minimum:"1" maximum:"24" doc:"As it is when left out."`
+		Out       bool   `json:"out,omitempty" doc:"Take it out of its rack."`
+	} `json:"items" minItems:"1" maxItems:"1000"`
+	Force bool `json:"force,omitempty" doc:"Move them even where they overlap another device."`
+}
+
+func moveDevices(ctx context.Context, c *call, in *moveDevicesInput) (any, error) {
+	names := make([]string, len(in.Items))
+	for i, it := range in.Items {
+		names[i] = it.Device
+	}
+	devs, err := c.devices(ctx, "items.device", names)
+	if err != nil {
+		return nil, err
+	}
+	if len(devs) != len(in.Items) {
+		return nil, wrong("items", "A device is in the list twice.")
+	}
+	racks, err := c.racks(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	items := versions(devs)
+	for i, it := range in.Items {
+		where := "items[" + strconv.Itoa(i) + "]."
+		to := items[i]
+		if it.Out {
+			if it.Rack != "" || it.PositionU != nil {
+				return nil, wrong(where+"out", "A device goes out of its rack or to a place in one, not both.")
+			}
+			continue
+		}
+		switch {
+		case it.Rack != "":
+			r, err := rackOf(where+"rack", it.Rack, racks)
+			if err != nil {
+				return nil, err
+			}
+			to["rack_id"] = r.ID
+		case devs[i].RackID != nil:
+			to["rack_id"] = *devs[i].RackID
+		default:
+			return nil, wrong(where+"rack", devs[i].Name+" is in no rack: say which it goes to.")
+		}
+		if it.PositionU != nil {
+			to["position_u"] = *it.PositionU
+		}
+		if it.Face != "" {
+			to["face"] = it.Face
+		}
+		if it.Bays > 0 {
+			to["bays"] = it.Bays
+		}
+		if it.Bay > 0 {
+			to["bay"] = it.Bay
+		}
+	}
+	var page paged[device]
+	if err := c.post(ctx, "/devices/move", map[string]any{"items": items, "force": in.Force}, &page); err != nil {
+		return nil, err
+	}
+	return &list{head: []any{"moved", len(page.Items)}, total: -1, rows: rows(deviceRows(page.Items))}, nil
+}
+
+type deleteDevicesInput struct {
+	Devices    []string `json:"devices" minItems:"1" maxItems:"5000" doc:"The devices, by name or id."`
+	WithCables bool     `json:"with_cables,omitempty" doc:"Delete their cables too; without it nothing is deleted when one has cables."`
+}
+
+func deleteDevices(ctx context.Context, c *call, in *deleteDevicesInput) (any, error) {
+	devs, err := c.devices(ctx, "devices", in.Devices)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.post(ctx, "/devices/delete", map[string]any{"items": versions(devs), "with_cables": in.WithCables}, nil); err != nil {
+		return nil, err
+	}
+	names := make([]string, len(devs))
+	for i, d := range devs {
+		names[i] = d.Name
+	}
+	return map[string]any{"deleted": names}, nil
+}
