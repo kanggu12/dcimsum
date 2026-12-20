@@ -113,9 +113,9 @@ Rooms and racks:
                                         copy a rack to the next free place in its room
   dcimsum add-racks NAME --room R [--count N] [--height H]
                                         add racks beside the last one of a room
-  dcimsum add NAME [--count N] [--rack R --u N] [--height H] [--bays N]
-                                        add devices; the names count on from the first, and --bays
-                                        puts that many side by side
+  dcimsum add NAME [--count N] [--rack R --u N] [--height H] [--bays N] [--host-ip IP] [--bmc IP]
+                                        add devices; the names and the addresses count on from the
+                                        first, and --bays puts that many side by side
   dcimsum move NAME... --rack R [--u N] [--bay 2/4] [--force] | --out
                                         move devices, all of them or none
   dcimsum delete NAME... [--with-cables] [--yes]
@@ -131,9 +131,10 @@ Cables and addresses:
                                         end on record
   dcimsum cable-map --room ROOM | --device NAME [--kind K] [--json]
                                         how many cables run between each switch and each rack
-  dcimsum ports NAME [PORT] [--json]    a device's ports: the cable on record beside what LLDP and
+  dcimsum ports NAME [PORT] [--free] [--json]
+                                        a device's ports: the cable on record beside what LLDP and
                                         the MAC tables of switches see, also for a switch nothing
-                                        is collected from
+                                        is collected from; with --free the empty ones too
   dcimsum macs NAME [TEXT] [--json]     the MAC addresses a switch has learned at its ports, and the
                                         devices that have them
   dcimsum links [TEXT] [--device NAME] [--by lldp|mac] [--record [--kind K]] [--json]

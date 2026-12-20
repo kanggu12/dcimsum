@@ -75,6 +75,13 @@ func TestRackCommands(t *testing.T) {
 	refused("another device takes these units", "add", "ny01", "--count", "2", "--rack", "A06", "--u", "21")
 	// Of a model there is, as that one is mounted: four nodes side by side in two units.
 	ok("add", "nz1", "--rack", "B03", "--u", "30", "--model", "ex-2200n4", "--count", "2")
+	// The addresses count on as the names do, over the end of a network of 256.
+	ok("add", "na1", "--count", "3", "--host-ip", "203.0.113.254", "--bmc", "2001:db8::9")
+	if out := ok("device", "na3", "--json"); !strings.Contains(out, `"203.0.114.0"`) || !strings.Contains(out, `"2001:db8::b"`) {
+		t.Errorf("the third device's addresses: %s", out)
+	}
+	refused("is not an IP address", "add", "nb1", "--host-ip", "here")
+	refused("no 2 addresses", "add", "nb1", "--count", "2", "--bmc", "255.255.255.255")
 	if out := ok("rack", "B03"); !strings.Contains(out, "30-31") || !strings.Contains(out, "2/4") {
 		t.Errorf("%s", out)
 	}

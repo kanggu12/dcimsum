@@ -54,3 +54,20 @@ export function inNetwork(cidr: string, address: string): boolean | null {
   const shift = BigInt(net.bits - Number(len));
   return net.bits === ip.bits && net.n >> shift === ip.n >> shift;
 }
+
+// textOf writes an address the short way: for IPv6 the longest run of zero groups as "::".
+export function textOf(ip: IP): string {
+  if (ip.bits === 32) return [24n, 16n, 8n, 0n].map((s) => (ip.n >> s) & 255n).join(".");
+  const g = Array.from({ length: 8 }, (_, i) => ((ip.n >> BigInt(112 - 16 * i)) & 0xffffn).toString(16)).join(":");
+  const zeros = [...g.matchAll(/(?:^|:)(0(?::0)+)(?=:|$)/g)].map((m) => m[1]!).sort((a, b) => b.length - a.length)[0];
+  if (!zeros) return g;
+  return g.replace(new RegExp(`(^|:)${zeros}(:|$)`), "::");
+}
+
+// addressesFrom is as many addresses as asked for, one after the other from the first; null when
+// the first is none, or they run past the last there is.
+export function addressesFrom(first: string, count: number): string[] | null {
+  const ip = parseIP(first);
+  if (!ip || ip.n + BigInt(Math.max(0, count - 1)) >> BigInt(ip.bits)) return null;
+  return Array.from({ length: count }, (_, i) => textOf({ bits: ip.bits, n: ip.n + BigInt(i) }));
+}

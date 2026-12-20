@@ -11,6 +11,7 @@ import (
 	"io"
 	"math/big"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"regexp"
@@ -533,6 +534,8 @@ func addCmd(args []string, stdout, stderr io.Writer) error {
 	maker := fs.String("manufacturer", "", "who makes them")
 	model := fs.String("model", "", "their model")
 	role := fs.String("role", "", "their role, by its name")
+	host := fs.String("host-ip", "", "the host address of the first; those after it have the ones that follow")
+	bmc := fs.String("bmc", "", "the BMC address of the first; those after it have the ones that follow")
 	force := fs.Bool("force", false, "mount them even where they overlap another device")
 	names, err := parseFlags(fs, args)
 	if err != nil {
@@ -546,6 +549,14 @@ func addCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	if *bays < 1 {
 		return errors.New("--bays is at least 1")
+	}
+	hosts, err := addressesFrom("--host-ip", *host, *n)
+	if err != nil {
+		return err
+	}
+	bmcs, err := addressesFrom("--bmc", *bmc, *n)
+	if err != nil {
+		return err
 	}
 	c, err := loadClient()
 	if err != nil {
@@ -600,6 +611,12 @@ func addCmd(args []string, stdout, stderr io.Writer) error {
 			d[k] = v
 		}
 		d["bay"] = int64(i)%*bays + 1
+		if hosts != nil {
+			d["host_ip"] = hosts[i]
+		}
+		if bmcs != nil {
+			d["bmc_address"] = bmcs[i]
+		}
 		if *unit > 0 {
 			d["position_u"] = *unit + int64(i) / *bays * stepOr(*step, *height)
 		}
@@ -614,6 +631,25 @@ func addCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	fmt.Fprintf(stdout, "Added %d devices, %s to %s.\n", *n, visible(items[0]["name"].(string)), visible(items[*n-1]["name"].(string)))
 	return nil
+}
+
+// addressesFrom is n addresses, one after the other from the first; none when there is no first.
+func addressesFrom(flag, first string, n int) ([]string, error) {
+	if first == "" {
+		return nil, nil
+	}
+	a, err := netip.ParseAddr(first)
+	if err != nil || a.Zone() != "" {
+		return nil, fmt.Errorf("%s: %q is not an IP address", flag, first)
+	}
+	out := make([]string, n)
+	for i := range out {
+		if !a.IsValid() {
+			return nil, fmt.Errorf("%s: there are no %d addresses from %s on", flag, n, first)
+		}
+		out[i], a = a.String(), a.Next()
+	}
+	return out, nil
 }
 
 // roleNamed is the id of a role by its name, in any case.

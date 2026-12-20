@@ -15,6 +15,7 @@ import { KindIcon } from "../../components/KindIcon";
 import { Sheet, useToast } from "../../components/Layer";
 import { ModelField } from "../../components/ModelField";
 import { useT } from "../../i18n";
+import { addressesFrom } from "../../lib/ip";
 import { blockers, fitRack, inWay, placeAll, roomFor, rowPlaces, type Face, type Mount } from "../../lib/rackfit";
 import { useUnsaved } from "../../components/Unsaved";
 import { rackKeys, type Move, type Place } from "./move";
@@ -316,7 +317,7 @@ export function MountSheet({ rack, inRack, spot, mode, move, onMode, onClose }: 
             <div>
               <div className="relative">
                 <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-                <input className="field pl-8" autoFocus placeholder={t("rack.mount.find")} aria-label={t("rack.mount.find")} value={text} onChange={(e) => setText(e.target.value)} />
+                <input data-find="" className="field pl-8" autoFocus placeholder={t("rack.mount.find")} aria-label={t("rack.mount.find")} value={text} onChange={(e) => setText(e.target.value)} />
               </div>
               {found.data && list.length === 0 && <p className="mt-3 text-ink-3">{q ? t("rack.mount.none_match") : t("rack.mount.none")}</p>}
               <ul className="mt-2 max-h-[280px] overflow-y-auto">
@@ -380,6 +381,9 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
   const [role, setRole] = useState<number | null>(null);
   const [maker, setMaker] = useState("");
   const [model, setModel] = useState("");
+  // The addresses of the first; those after it have the ones that follow.
+  const [host, setHost] = useState("");
+  const [bmc, setBmc] = useState("");
   const [height, setHeight] = useState<number | null>(spot?.height_u ?? 1);
   const [bays, setBays] = useState(spot?.bays ?? 1);
   const [bay, setBay] = useState(spot?.bay ?? 1);
@@ -411,7 +415,11 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
   const row = at ? from(at) : [];
   // Set closer than they are high they would lie over each other, which the server refuses.
   const tight = !standing && apart < h && n > bays - Math.min(bay, bays) + 1;
-  const typed = JSON.stringify([name.trim(), count, kind, status, role, maker.trim(), model.trim(), height, step]);
+  // A field that the kind of device does not have says nothing, also when something was typed in it.
+  const asks = { host: kind !== "patch_panel", bmc: ["server", "storage", "other"].includes(kind) };
+  const hosts = asks.host && host.trim() ? addressesFrom(host, n) : [];
+  const bmcs = asks.bmc && bmc.trim() ? addressesFrom(bmc, n) : [];
+  const typed = JSON.stringify([name.trim(), count, kind, status, role, maker.trim(), model.trim(), host.trim(), bmc.trim(), height, step]);
   const [blank] = useState(typed);
   const { hold, close, swap, question } = useUnsaved(typed !== blank, busy, onClose);
   const bad = blockers(inRack, row).map((d) => d.name);
@@ -420,7 +428,7 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
     setBusy(true);
     setErr(null);
     try {
-      const items = row.map((p) => ({
+      const items = row.map((p, i) => ({
         ...blankDevice(),
         ...like,
         name: p.name,
@@ -430,6 +438,8 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
         rack_id: rack.id,
         position_u: standing ? null : p.position_u,
         bay: p.bay,
+        host_ip: hosts?.[i] ?? null,
+        bmc_address: bmcs?.[i] ?? null,
         recorded_manufacturer: maker.trim(),
         recorded_model: model.trim(),
       }));
@@ -442,11 +452,19 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
       setBusy(false);
     }
   };
-  // The names that are taken, by the devices they were asked for.
-  const taken = (err?.problem.fields ?? [])
-    .filter((f) => f.code === "taken")
-    .map((f) => row[Number(/^items\[(\d+)\]/.exec(f.field)?.[1] ?? -1)]?.name)
-    .filter(Boolean);
+  // What is taken already, by the devices it was asked for: names, or addresses.
+  const refused = (what: string, of: (i: number) => string | undefined) =>
+    (err?.problem.fields ?? [])
+      .filter((f) => f.code === "taken" && f.field.endsWith(`.${what}`))
+      .map((f) => of(Number(/^items\[(\d+)\]/.exec(f.field)?.[1] ?? -1)))
+      .filter((x): x is string => !!x);
+  const taken = refused("name", (i) => row[i]?.name);
+  const used = [...refused("host_ip", (i) => hosts?.[i]), ...refused("bmc_address", (i) => bmcs?.[i])];
+  const address = (first: string, set: (v: string) => void, list: string[] | null, label: string) => (
+    <Field label={label} optional className={asks.host && asks.bmc ? "" : "col-span-2"} error={first.trim() && !list && n > 0 ? t("field.ip") : undefined} hint={list && n > 1 && list.length > 1 ? t("rack.many.names", { first: list[0]!, last: list[n - 1]! }) : undefined}>
+      {(id) => <input id={id} className="field mono" spellCheck={false} autoComplete="off" value={first} onChange={(e) => set(e.target.value)} aria-invalid={(!!first.trim() && !list) || undefined} />}
+    </Field>
+  );
   const number = (v: number | null, set: (v: number | null) => void, min: number, max: number, placeholder?: string) => (id: string) => (
     <input id={id} className="field mono" type="number" min={min} max={max} placeholder={placeholder} value={v ?? ""} onChange={(e) => set(e.target.value === "" ? null : Number(e.target.value))} />
   );
@@ -462,7 +480,7 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
           <button className="btn" onClick={close} disabled={busy}>
             {t("action.cancel")}
           </button>
-          <button className="btn btn-primary" onClick={add} disabled={busy || !name.trim() || n < 1 || at == null || above || tight || (bad.length > 0 && !force)}>
+          <button className="btn btn-primary" onClick={add} disabled={busy || !name.trim() || n < 1 || !hosts || !bmcs || at == null || above || tight || (bad.length > 0 && !force)}>
             {t("rack.many.go", { n })}
           </button>
         </>
@@ -472,7 +490,14 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
       <Sides
         fields={
           <>
-            {err && (taken.length > 0 ? <p className="text-bad">{t("rack.many.taken", { names: taken.join(", ") })}</p> : <ErrorNote error={err} />)}
+            {err &&
+              (taken.length > 0 ? (
+                <p className="text-bad">{t("rack.many.taken", { names: taken.join(", ") })}</p>
+              ) : used.length > 0 ? (
+                <p className="text-bad">{t("rack.many.address_taken", { names: used.join(", ") })}</p>
+              ) : (
+                <ErrorNote error={err} />
+              ))}
             <div className="grid grid-cols-2 gap-4">
               <Field label={t("rack.many.first")} hint={n > 1 && name.trim() ? t("rack.many.names", { first: row[0]?.name ?? name.trim(), last: row[n - 1]?.name ?? "" }) : undefined}>
                 {(id) => <input id={id} className="field mono" autoFocus spellCheck={false} placeholder="cn001" value={name} onChange={(e) => setName(e.target.value)} />}
@@ -501,9 +526,12 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
                   />
                 )}
               </Field>
-              <Field label={t("device.role")}>
+              <Field label={t("device.role")} className={standing ? "col-span-2" : ""}>
                 {(id) => <Combo id={id} value={role} onChange={setRole} options={[{ value: null, label: t("device.no_role") }, ...(roles.data?.items ?? []).map((r) => ({ value: r.id as number | null, label: r.name }))]} />}
               </Field>
+              {!standing && <Field label={t("device.height")}>{number(height, setHeight, 0, rack.height_u, "1")}</Field>}
+              {asks.host && address(host, setHost, hosts, t("rack.many.host"))}
+              {asks.bmc && address(bmc, setBmc, bmcs, t("rack.many.bmc"))}
               {(kind === "pdu" || standing) && (
                 <Field label={t("device.stands")} hint={standing ? t("device.stands.hint") : undefined} className="col-span-2">
                   {() => <Segmented value={standing ? "beside" : "units"} onChange={(v) => setHeight(v === "beside" ? 0 : 1)} options={(["units", "beside"] as const).map((v) => ({ value: v, label: t(`device.stands.${v}`) }))} />}
@@ -511,7 +539,6 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
               )}
               {!standing && (
                 <>
-                  <Field label={t("device.height")}>{number(height, setHeight, 0, rack.height_u, "1")}</Field>
                   <StartField value={at ?? null} onChange={setStart} max={rack.height_u} />
                   <Field label={t("rack.many.step")} error={tight ? t("rack.many.tight", { h }) : undefined}>
                     {(id) => (

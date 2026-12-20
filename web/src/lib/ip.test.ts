@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { inNetwork, parseIP } from "./ip";
+import { addressesFrom, inNetwork, parseIP, textOf } from "./ip";
 
 test("an address is read in every form it is written in, and nothing else is", () => {
   expect(parseIP("10.0.0.1")).toEqual({ bits: 32, n: 0x0a000001n });
@@ -22,4 +22,12 @@ test("a network holds its own addresses only", () => {
   expect(inNetwork("0.0.0.0/0", "203.0.113.9")).toBe(true);
   expect(inNetwork("10.0.0.0/24", "not one")).toBeNull();
   expect(inNetwork("10.0.0.0", "10.0.0.1")).toBeNull();
+});
+
+test("addresses count on from the first", () => {
+  expect(addressesFrom("198.51.100.254", 3)).toEqual(["198.51.100.254", "198.51.100.255", "198.51.101.0"]);
+  expect(addressesFrom("2001:db8::ffff", 2)).toEqual(["2001:db8::ffff", "2001:db8::1:0"]);
+  expect(addressesFrom("255.255.255.255", 2)).toBeNull();
+  expect(addressesFrom("cn01", 2)).toBeNull();
+  for (const a of ["::", "::1", "1::", "2001:db8::1:0:0:1", "fe80:1:2:3:4:5:6:7", "0:1:0:1:0:1:0:1", "10.0.0.1"]) expect(textOf(parseIP(a)!), a).toBe(a);
 });
