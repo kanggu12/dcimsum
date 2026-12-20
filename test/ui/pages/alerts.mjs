@@ -64,7 +64,7 @@ export async function seed() {
   say(mail, 690, `${some(5, 9).length} new issues`, some(5, 9), {});
   say(hook, 420, "1 new issue: " + some(4, 5)[0].device_name, some(4, 5), { state: "failed", tries: 1, status: 404, error: "status", detail: "no such hook" });
   say(slack, 300, `${some(1, 4).length} new issues`, some(1, 4), { status: 200, tries: 3 });
-  say(teams, 45, "Test message", [], { test: true, status: 202 });
+  say(teams, 45, "Test alert", [], { test: true, status: 202 });
   say(slack, 30, `${issues.length} new issues on ${new Set(issues.map((i) => i.device_id)).size} devices`, issues, { status: 200 });
   say(mail, 8, "2 new issues", some(0, 2), { state: "waiting", tries: 4, error: "unreachable", detail: "dial tcp: connection refused" });
   db.close();
@@ -115,7 +115,7 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
 
   await go("/issues");
   await take("alerts-issues");
-  await page.getByRole("button", { name: L("Quiet time", "점검 시간"), exact: true }).click();
+  await page.getByRole("button", { name: L("Maintenance window", "점검 시간"), exact: true }).click();
   await sheet.locator("li").first().waitFor();
   await take("alerts-quiet");
   if (wide) {

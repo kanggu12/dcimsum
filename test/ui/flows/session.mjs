@@ -106,7 +106,7 @@ export default async function (t) {
     const { text } = await api.post("/tokens", { name: "docs", scope: "viewer", expires_days: 30 });
     const { page } = await t.open("admin", "/account/tokens");
     await page.getByRole("link", { name: "API reference" }).click();
-    await page.getByLabel("Search path or what it does").fill("list racks");
+    await page.getByLabel("Search by path or description").fill("list racks");
     const row = page.locator("main table tbody tr", { hasText: "/racks" }).first();
     await row.click();
     const sheet = page.locator("aside[role=dialog]");
@@ -115,7 +115,7 @@ export default async function (t) {
     const r = await fetch(url, { headers: { Authorization: `Bearer ${text}` } });
     const list = r.ok ? await r.json() : {};
     const fields = await sheet.innerText();
-    await t.check("the API reference shows a call that works, with its answer's fields", r.status === 200 && Array.isArray(list.items) && fields.includes("items[].name") && fields.includes("Needs the role Viewer"), `${r.status} ${line.replace(/\s+/g, " ")}`);
+    await t.check("the API reference shows a call that works, with its answer's fields", r.status === 200 && Array.isArray(list.items) && fields.includes("items[].name") && /Requires the viewer role/i.test(fields), `${r.status} ${line.replace(/\s+/g, " ")}`);
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "detached" });
     await t.check("closing one operation goes back to the list", !page.url().includes("op="), page.url());
@@ -129,7 +129,7 @@ export default async function (t) {
     await page.getByRole("link", { name: "Profile" }).click();
     await page.getByLabel("Current password").fill(t.password);
     await page.getByLabel("New password").fill("a brand new password");
-    await page.getByLabel("Password again").fill("a brand new password");
+    await page.getByLabel("Confirm password").fill("a brand new password");
     await page.getByRole("button", { name: "Change password" }).click();
     await page.getByText("Password changed").waitFor();
     await page.getByRole("link", { name: "API tokens" }).click();

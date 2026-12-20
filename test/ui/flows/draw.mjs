@@ -41,7 +41,7 @@ export default async function (t) {
   };
   const save = async () => {
     await page.keyboard.press("Control+s");
-    await waitFor(async () => (await page.getByText(/not saved/).count()) === 0);
+    await waitFor(async () => (await page.getByText(/unsaved change/i).count()) === 0);
   };
 
   await t.step("an empty room", async () => {
@@ -72,7 +72,7 @@ export default async function (t) {
   });
 
   await t.step("the next row goes on from the last name", async () => {
-    const next = await panel.getByLabel("First name").inputValue();
+    const next = await panel.getByLabel("Start name").inputValue();
     await t.check("draw: the next row is offered the next letter", next === "C01", next);
   });
 
@@ -113,6 +113,20 @@ export default async function (t) {
     await save();
   });
 
+  await t.step("a door in a wall inside the room", async () => {
+    await page.keyboard.press("4");
+    await press(4500, 9050);
+    await page.keyboard.press("Escape");
+    const wall = (await objects()).find((x) => x.kind === "wall");
+    await save();
+    const door = (await objects()).find((x) => x.kind === "door" && x.y_mm + x.d_mm !== D);
+    // One side of the door's square is in the wall, and the door lies along it.
+    const there = door && [door.y_mm, door.y_mm + door.d_mm].some((y) => y >= wall.y_mm - 1 && y <= wall.y_mm + wall.d_mm + 1);
+    await t.check("draw: a press on a wall inside the room puts a door in it", there && Math.abs(door.x_mm + door.w_mm / 2 - 4500) <= 300, note(door && [door.x_mm, door.y_mm, door.w_mm, door.rotation, wall.y_mm, wall.d_mm]));
+    await page.keyboard.press("Control+z");
+    await save();
+  });
+
   await t.step("sizes by hand and by number", async () => {
     await press(3000, 9050);
     const end = await page.locator('[data-handle="e"]').boundingBox();
@@ -142,7 +156,7 @@ export default async function (t) {
     const c = r.filter((x) => x.name.startsWith("C"));
     const apart = r.every((p) => r.every((q) => p === q || p.x_mm + 600 <= q.x_mm || q.x_mm + 600 <= p.x_mm || p.y_mm + 1200 <= q.y_mm || q.y_mm + 1200 <= p.y_mm));
     await t.check("draw: a copied row is the next row, over no other rack", c.length === 8 && apart, c.map((x) => `${x.name} ${x.x_mm},${x.y_mm}`).join("; "));
-    const field = panel.getByLabel("Number from");
+    const field = panel.getByLabel("Start name");
     await field.fill("X11");
     await field.press("Enter");
     await save();
@@ -180,7 +194,7 @@ export default async function (t) {
     await page.keyboard.press("Delete");
     await sleep(200);
     const left = await drawnRacks.count();
-    await t.check("draw: a row deleted leaves the rack with a device in it, and says so", before - left === 7 && (await page.getByText(/A01 has a device/).count()) > 0, `${before} -> ${left}`);
+    await t.check("draw: a row deleted leaves the rack with a device in it, and says so", before - left === 7 && (await page.getByText(/A01 still has 1 device/).count()) > 0, `${before} -> ${left}`);
     await page.keyboard.press("Control+z");
     await sleep(150);
     await t.check("draw: undo brings them back", (await drawnRacks.count()) === before, `${await drawnRacks.count()}`);
@@ -210,10 +224,10 @@ export default async function (t) {
     const before = (await racks()).length;
     await page.keyboard.press("1");
     await sleep(100);
-    const n = panel.getByLabel("Racks in a row");
+    const n = panel.getByLabel("Racks per row");
     await n.fill("3");
     await n.press("Enter");
-    await panel.getByRole("button", { name: "Put down 3 racks" }).click();
+    await panel.getByRole("button", { name: "Place 3 racks" }).click();
     await page.keyboard.press("Escape");
     await save();
     const r = await racks();
@@ -231,22 +245,22 @@ export default async function (t) {
     await page.mouse.move(...(await at(b.x_mm + 4600, b.y_mm + 3600)), { steps: 3 });
     await page.mouse.up();
     await sleep(120);
-    await t.check("draw: Escape while moving a rack leaves it where it was", (await page.getByText(/not saved/).count()) === 0);
+    await t.check("draw: Escape while moving a rack leaves it where it was", (await page.getByText(/unsaved change/i).count()) === 0);
   });
 
   await t.step("left behind and gone on with", async () => {
     await page.keyboard.press("5");
     await press(12300, 9900);
     await page.keyboard.press("Escape");
-    await page.getByText("1 change not saved").first().waitFor();
+    await page.getByText("1 unsaved change").first().waitFor();
     // The session ends while the plan is being drawn, and the person signs in again.
     page.once("dialog", (d) => d.accept());
     await page.goto(t.base + "/devices");
     await page.goto(`${t.base}/plan/${room.id}`);
     const ask = page.getByRole("alertdialog");
-    await ask.getByText(/1 change you made here/).waitFor();
-    await ask.getByRole("button", { name: "Go on drawing" }).click();
-    await page.getByText("1 change not saved").first().waitFor();
+    await ask.getByText(/1 unsaved change of yours/).waitFor();
+    await ask.getByRole("button", { name: "Restore" }).click();
+    await page.getByText("1 unsaved change").first().waitFor();
     await page.keyboard.press("Control+s");
     const stored = await waitFor(async () => (await objects()).some((x) => x.kind === "column"));
     await t.check("draw: a drawing left unsaved is offered when the room is opened again, and saved", stored);
@@ -266,7 +280,7 @@ export default async function (t) {
     const in3d = await waitFor(async () => (await tools.count()) === 0 && (await tags.allTextContents()).some((x) => x.startsWith(letter)));
     await page.keyboard.press("v");
     await tools.waitFor();
-    await t.check("draw: 3D shows what is drawn before it is saved, and 2D comes back to it", in3d && (await page.getByText(/not saved/).count()) > 0);
+    await t.check("draw: 3D shows what is drawn before it is saved, and 2D comes back to it", in3d && (await page.getByText(/unsaved change/i).count()) > 0);
   });
 
   await t.step("leaving with something not saved", async () => {
@@ -288,11 +302,11 @@ export default async function (t) {
     await page.keyboard.press("Escape");
     await save();
     await page.goto(`${t.base}/audit`);
-    await page.getByText("Drew the plan").first().click();
+    await page.getByText("Edited the plan").first().click();
     const sheet = page.getByRole("dialog");
-    await sheet.getByText("What changed").waitFor();
+    await sheet.getByText("Changes").waitFor();
     const text = await sheet.textContent();
-    await t.check("draw: the log names each thing drawn", /new/.test(text ?? "") && (await sheet.locator("h3").count()) >= 2, (text ?? "").slice(0, 160));
+    await t.check("draw: the log names each thing drawn", /added/.test(text ?? "") && (await sheet.locator("h3").count()) >= 2, (text ?? "").slice(0, 160));
   });
   await t.check("draw: no error on the page", page.errors.length === 0, page.errors.join(" | "));
 }

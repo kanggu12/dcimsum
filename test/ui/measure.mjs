@@ -8,9 +8,13 @@
 //   page-x    the page scrolls sideways
 //   scroll-x  a box that scrolls sideways and is not a pane or in one (a table scrolls inside
 //             its pane, nowhere else)
+//   side      a button in a row of a table that is past the edge of the box the table scrolls in,
+//             where nobody looks for it
 //   spill     a box or words sticking out of the drawn box they are in
 //   clip      words cut by the edge of a box, with no "..." at the cut; a field's text wider
 //             than the field
+//   fold      the words of a button or of a page in a menu bar on two lines, or a short name in
+//             the window's bar cut with "..."
 //   read      words too faint for what is behind them (under 4.5:1, or 3:1 when large), at the
 //             worst of what can lie behind the glass they stand on
 //   word      the name of a text in place of the text ("overview.drift.tile"): a page asks for
@@ -371,10 +375,17 @@ export function measure() {
   for (const e of live) {
     const s = cs(e);
     if (!(s.overflowX === "auto" || s.overflowX === "scroll") || e.scrollWidth <= e.clientWidth + 1 || dimmed(e)) continue;
-    scrolls.push({ what: path(e), width: e.clientWidth, content: e.scrollWidth });
+    scrolls.push({ what: path(e), width: e.clientWidth, content: e.scrollWidth, of: [...e.querySelectorAll("th")].map(said).filter(Boolean).slice(0, 6).join(", ") });
     let p = e;
     while (p && p !== document.body && !pane(p) && !p.classList.contains("panel")) p = p.parentElement;
     if (!p || p === document.body) add("scroll-x", path(e), `scrolls sideways (${e.scrollWidth} px in ${e.clientWidth}) outside any pane`);
+    const table = e.querySelector("table");
+    if (!table) continue;
+    const at = e.getBoundingClientRect();
+    // The names of the columns go aside with their columns; what is done to a row must not.
+    const past = [...table.querySelectorAll("td :is(button, a.btn, input)")].find((b) => shown(b) && b.getBoundingClientRect().width > 0 && b.getBoundingClientRect().right > at.right + 0.5);
+    const heads = [...table.querySelectorAll("th")].map(said).filter(Boolean).slice(0, 6).join(", ");
+    if (past) add("side", path(e), `"${said(past) || past.getAttribute("aria-label")}" is past the edge of the table (${heads}), ${e.scrollWidth} px in ${e.clientWidth}`);
   }
 
   // ---- the words: every line of text, with the box it belongs to
@@ -395,6 +406,17 @@ export function measure() {
       if (r.width < 2 || r.height < 2) continue;
       lines.push({ node: n, host, r });
     }
+  }
+
+  // ---- fold
+  for (const e of live) {
+    if (!e.matches(".btn, nav a, nav button") || dimmed(e)) continue;
+    const tops = new Map();
+    for (const l of lines) if (e.contains(l.host)) tops.set(l.node, [...(tops.get(l.node) ?? []), l.r.top]);
+    if ([...tops.values()].some((t) => Math.max(...t) - Math.min(...t) > 6)) add("fold", path(e), `"${said(e)}" takes two lines`);
+  }
+  for (const e of document.querySelectorAll("header .truncate")) {
+    if (shown(e) && said(e).length <= 12 && e.scrollWidth > e.clientWidth + 1) add("fold", path(e), `"${said(e)}" is cut, ${e.scrollWidth} px in ${e.clientWidth}`);
   }
 
   // ---- read: the contrast of every word against what is behind it, 4.5:1 and 3:1 for large

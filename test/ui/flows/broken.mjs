@@ -12,7 +12,7 @@ export default async function (t) {
     // Not its script: an answer the page did not expect, a list where the items are missing.
     await ctx.route("**/api/v1/cables*", (r) => r.fulfill({ status: 200, contentType: "application/json", body: '{"items":[{"id":1}],"total":1}' }));
     await page.getByRole("link", { name: "Cables" }).first().click();
-    const said = await waitFor(async () => (await page.getByText("This page could not be drawn.").count()) > 0);
+    const said = await waitFor(async () => (await page.getByText("This page could not be displayed.").count()) > 0);
     const bar = await page.getByRole("link", { name: "Devices" }).first().isVisible();
     await t.check("a page that fails says so, and the menu stays", said && bar, `note ${said}, menu ${bar}`);
     await page.getByRole("link", { name: "Devices" }).first().click();
@@ -26,14 +26,14 @@ export default async function (t) {
     const script = "**/assets/Cables-*.js";
     await ctx.route(script, (r) => r.abort());
     await page.goto(t.base + "/cables");
-    const said = await waitFor(async () => (await page.getByText("This page could not be drawn.").count()) > 0);
+    const said = await waitFor(async () => (await page.getByText("This page could not be displayed.").count()) > 0);
     const bar = await page.getByRole("link", { name: "Devices" }).first().isVisible();
     await t.check("a page whose script does not come says so, and the menu stays", said && bar, `note ${said}, menu ${bar}`);
     await ctx.unroute(script);
     await page.getByRole("link", { name: "Devices" }).first().click();
     await page.getByText("web-01").first().waitFor();
     await page.getByRole("link", { name: "Cables" }).first().click();
-    const came = await waitFor(async () => (await page.locator("main h1", { hasText: "Cables" }).count()) > 0 && (await page.getByText("This page could not be drawn.").count()) === 0);
+    const came = await waitFor(async () => (await page.locator("main h1", { hasText: "Cables" }).count()) > 0 && (await page.getByText("This page could not be displayed.").count()) === 0);
     await t.check("and opens once the script can be had", came);
   });
 

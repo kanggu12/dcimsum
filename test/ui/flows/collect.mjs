@@ -75,7 +75,7 @@ export default async function (t) {
       await key.fill("this is not a key");
       await save();
       const bad = await under(key);
-      await t.check("first run: a key that is not one is said under the key", bad === "This is not a private key SSH reads. Paste the whole key, OpenSSH or PEM.", `"${bad}"`);
+      await t.check("first run: a key that is not one is said under the key", bad === "This is not a valid private key. Paste the whole key in OpenSSH or PEM format.", `"${bad}"`);
       const { privateKey } = generateKeyPairSync("rsa", {
         modulusLength: 2048,
         publicKeyEncoding: { type: "pkcs1", format: "pem" },
@@ -88,11 +88,11 @@ export default async function (t) {
       if (!hasField) return;
       await save();
       const locked = await under(pass);
-      await t.check("first run: a locked key with no passphrase is said under the passphrase", locked === "This key is locked. Give its passphrase.", `"${locked}"`);
+      await t.check("first run: a locked key with no passphrase is said under the passphrase", locked === "This key is protected. Enter its passphrase.", `"${locked}"`);
       await pass.fill("not it");
       await save();
       const wrong = await under(pass);
-      await t.check("first run: a wrong passphrase is said under the passphrase", wrong === "The key does not open with this passphrase.", `"${wrong}"`);
+      await t.check("first run: a wrong passphrase is said under the passphrase", wrong === "The passphrase is wrong.", `"${wrong}"`);
     });
 
     // The server's setup is done once the start is chosen; this step is the browser's own. A

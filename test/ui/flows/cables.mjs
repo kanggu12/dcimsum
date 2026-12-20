@@ -36,7 +36,7 @@ export default async function (t) {
     await sheet(page).getByLabel("Port").nth(1).fill("eth0");
     await sheet(page).getByRole("button", { name: "Save" }).click();
     await sheet(page).waitFor({ state: "detached" });
-    await page.getByText("No cable matches.").waitFor();
+    await page.getByText("No cables match.").waitFor();
     const c = (await api.get("/cables")).items[0];
     await t.check("cables: the other end is filled in later", c.b?.device_id === cn.id && c.b?.port === "eth0", JSON.stringify(c.b));
   });
@@ -58,6 +58,12 @@ export default async function (t) {
     // To the next server of the rack: the same port of another machine.
     await pick(page, "B end device", "cn02");
     await t.check("cables: another device is asked for the same port", (await port(1).inputValue()) === "eth1", await port(1).inputValue());
+    // With that end taken away again its port goes too, and the cable can be saved with one end.
+    await sheet(page).getByRole("button", { name: "Clear" }).click();
+    const open = await waitFor(async () => (await port(1).inputValue()) === "" && (await sheet(page).getByRole("button", { name: "Create" }).isEnabled()));
+    await t.check("cables: an end taken away leaves no port behind", !!open, await port(1).inputValue());
+    await pick(page, "B end device", "cn02");
+    await port(1).fill("eth1");
     await sheet(page).getByRole("button", { name: "Create" }).click();
     await sheet(page).waitFor({ state: "detached" });
     const all = (await api.get("/cables")).items.map((c) => `${c.a.device_name} ${c.a.port} ${c.b?.device_name} ${c.b?.port}`);

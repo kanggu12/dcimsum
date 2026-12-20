@@ -49,20 +49,20 @@ export default async function (t) {
     p = await waitFor(async () => ((await kept()).x_mm === 0 ? kept() : null));
     await t.check("picture: two steps back it lies where it was put", p?.y_mm === 1500, JSON.stringify(await kept()));
     // The drawing itself was not touched.
-    await t.check("picture: moving it changes nothing of the drawing", (await page.getByText(/not saved/).count()) === 0);
+    await t.check("picture: moving it changes nothing of the drawing", (await page.getByText(/unsaved change/i).count()) === 0);
   });
 
   await t.step("a picture made to size", async () => {
-    await panel.getByRole("button", { name: "Set its real size" }).click();
+    await panel.getByRole("button", { name: "Set real size" }).click();
     await drag([1500, 3000], [3000, 3000]);
-    const real = panel.getByLabel("Their real distance");
+    const real = panel.getByLabel("Real distance between them");
     await real.fill("3000");
     await real.press("Enter");
     const p = await waitFor(async () => ((await kept()).width_mm > 6000 ? kept() : null));
     // Twice the size about the point the measuring began at.
     await t.check("picture: two points and their distance give it its real size", near(p?.width_mm, 12000, 120) && near(p?.x_mm, -1500, 40) && near(p?.y_mm, 0, 40), JSON.stringify(p));
-    await t.check("picture: the measuring is over after it", (await panel.getByRole("button", { name: "Set its real size" }).getAttribute("aria-pressed")) === "false");
-    await panel.getByRole("button", { name: "Fit the room" }).click();
+    await t.check("picture: the measuring is over after it", (await panel.getByRole("button", { name: "Set real size" }).getAttribute("aria-pressed")) === "false");
+    await panel.getByRole("button", { name: "Fit to room" }).click();
     await t.check("picture: fitted to the room again", await waitFor(async () => (await kept()).width_mm === 6000));
   });
 
@@ -87,7 +87,7 @@ export default async function (t) {
 
   await t.step("the picture out of sight", async () => {
     await page.getByRole("button", { name: "Show", exact: true }).click();
-    await page.getByLabel("Background picture").click();
+    await page.getByLabel("Background image").click();
     await t.check("picture: out of sight by its switch", await waitFor(async () => (await page.locator("[data-picture]").count()) === 0));
     await t.check("picture: its tool is put away with it", await waitFor(async () => (await panel.getByLabel("Opacity").count()) === 0));
     await page.keyboard.press("Escape");
@@ -97,11 +97,11 @@ export default async function (t) {
 
   await t.step("the export with and without", async () => {
     const other = await t.open("admin", "/import");
-    const link = other.page.getByRole("link", { name: "Download the file" });
-    await other.page.getByLabel("With the pictures under the plans").waitFor();
+    const link = other.page.getByRole("link", { name: "Export a file" });
+    await other.page.getByLabel("Include plan background images").waitFor();
     const size = async () => JSON.stringify(await api.get((await link.getAttribute("href")).replace("/api/v1", ""))).length;
     const full = await size();
-    await other.page.getByLabel("With the pictures under the plans").click();
+    await other.page.getByLabel("Include plan background images").click();
     const less = await size();
     await t.check("picture: the export can leave it out", less < full, `${full} -> ${less}`);
     await other.ctx.close();

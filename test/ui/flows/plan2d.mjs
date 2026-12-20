@@ -58,7 +58,7 @@ export default async function (t) {
     await page.keyboard.press("e");
     await question.getByText(/Save 1 change/).waitFor();
     await question.getByRole("button", { name: "Keep editing" }).click();
-    await t.check("plan: keep editing leaves the move to be saved", await page.getByText("1 change not saved").first().isVisible());
+    await t.check("plan: keep editing leaves the move to be saved", await page.getByText("1 unsaved change").first().isVisible());
     await page.keyboard.press("e");
     await question.getByRole("button", { name: "Discard" }).click();
     const ended = await waitFor(async () => (await tools.count()) === 0);

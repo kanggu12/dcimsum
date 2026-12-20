@@ -82,11 +82,11 @@ export async function run({ page: other, theme, locale, shot }) {
   await take("snmp-no-port");
   // What only a MAC address tells of: all of a switch's, and one of them as a cable.
   await go(`${leaf}/network`, "#switch-ports table");
-  await page.getByRole("button", { name: ko ? /보이는 링크 \d+개 등록/ : /^Record .* links? seen/ }).click();
+  await page.getByRole("button", { name: ko ? /감지된 링크 \d+개 등록/ : /^Record \d+ detected links?$/ }).click();
   await sheet.locator("tbody tr").first().waitFor();
   await take("snmp-links");
   await page.keyboard.press("Escape");
-  await page.locator("main tr", { hasText: "Ethernet21" }).first().getByRole("button", { name: ko ? "케이블로 등록" : "Record a cable" }).click();
+  await page.locator("main tr", { hasText: "Ethernet21" }).first().getByRole("button", { name: ko ? "케이블로 등록" : "Record as cable" }).click();
   await sheet.waitFor();
   await take("snmp-mac-cable");
   await page.keyboard.press("Escape");

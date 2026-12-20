@@ -53,7 +53,7 @@ export default async function (t) {
 
   await t.step("diagram: one device, and a cable's form from it", async () => {
     const { page } = await t.open("admin", `/devices/${far.id}/network`);
-    await page.getByRole("link", { name: "See them drawn" }).click();
+    await page.getByRole("link", { name: "Show in diagram" }).click();
     await box(page, "far-01").waitFor();
     const drawn = await page.locator("main button[aria-pressed]").allInnerTexts();
     await t.check("diagram: a device alone with what it is cabled to", page.url().includes(`device=${far.id}`) && drawn.some((x) => x.includes("leaf-1")) && !drawn.some((x) => x.includes("spine")), drawn.join(" | "));

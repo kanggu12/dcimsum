@@ -22,7 +22,7 @@ export default async function (t) {
 
   await t.step("the same serial on two devices", async () => {
     const { page } = await t.open("admin", "/drift");
-    await page.getByRole("link", { name: "Same twice 1" }).click();
+    await page.getByRole("link", { name: "Duplicates 1" }).click();
     const table = page.locator("main table");
     await table.getByText("SN-002").waitFor();
     const text = (await table.innerText()).replace(/\s+/g, " ");
@@ -30,7 +30,7 @@ export default async function (t) {
     // Put right on one of them, the pair is gone, by the event of the save.
     const d = await api.get(`/devices/${made[4].id}`);
     await api.put(`/devices/${d.id}`, { ...device("cn05", { role_id: role.id, recorded_model: "EX-1", recorded_serial: "SN-005" }) }, d.version);
-    await page.getByText("No two devices have the same serial or hostname.").waitFor();
+    await page.getByText("No devices share a serial or hostname.").waitFor();
     await t.check("fleet: a serial put right leaves the page", true);
   });
 

@@ -4,7 +4,7 @@
 // collected; and the buttons that take what collection saw into the record. Six compute nodes
 // of the fourth rack: one whose board was swapped and host renamed, one on two networks, one
 // with no credential that fits, one that refuses the sign-in, one left off the schedule, and
-// one whose connection waits for an admin. Addresses are in the documentation ranges. The
+// one whose connection an admin has not confirmed. Addresses are in the documentation ranges. The
 // server here does not collect, so a collection started on a page is answered in the browser
 // with a job written below.
 import { DatabaseSync } from "node:sqlite";
@@ -53,7 +53,7 @@ export async function seed({ api }) {
   const runQ = q("INSERT INTO runs (device_id, source, job_id, started_at, finished_at, outcome, error_class, error_detail, sudo_used, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
   const fact = q("INSERT INTO facts (device_id, key, value, source, run_id, observed_at, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
   const address = q("INSERT INTO observed_addresses (device_id, interface, address, mac, source) VALUES (?, ?, ?, ?, ?)");
-  const job = (when, devices, failed) => Number(jobQ.run(me.id, me.username, when, when, when + 48_000, devices.length, devices.length, failed, JSON.stringify({ device_ids: devices.map((d) => d.id) })).lastInsertRowid);
+  const job = (when, devices, failed) => Number(jobQ.run(me.id, me.username, when, when, when + 48_000, devices.length, devices.length, failed, JSON.stringify({ devices: devices.map((d) => d.id) })).lastInsertRowid);
   const run = (d, source, job, when, outcome, cls = "", detail = "") => Number(runQ.run(d.id, source, job, when, when + 2600, outcome, cls, detail, source === "ssh" ? 1 : 0, 2600).lastInsertRowid);
 
   // What each way said, in the server's words.
@@ -96,7 +96,7 @@ export async function seed({ api }) {
   run(noCred, "redfish", at.allFailed, t1 + 100, "failed", "not_configured", why.bmc(noCred));
   run(refused, "ssh", at.allFailed, t1 + 4000, "failed", "auth", why.auth);
   run(refused, "redfish", at.allFailed, t1 + 4100, "ok");
-  // Two worked, one failed, one waits for an admin.
+  // Two worked, one failed, one an admin has not confirmed.
   const t2 = now - 15 * MIN;
   at.mixed = job(t2, [swapped, twoNets, refused, held], 2);
   run(swapped, "ssh", at.mixed, t2, "ok");
@@ -147,10 +147,10 @@ export async function run({ page, base, width, ko, shot }) {
   });
   await page.route(drift, (r) => r.fulfill({ json: { items: [], total: 0, all: { items: 0, devices: 0, kinds: {} } } }));
   await go("/");
-  await page.getByText(L("No device has been collected yet", "아직 수집한 장비가 없어")).waitFor();
+  await page.getByText(L("No device has been collected yet", "수집한 장비가 없어")).waitFor();
   await shot("overview-unseen");
   await go("/drift");
-  await page.getByText(L("No device has been collected yet", "아직 수집한 장비가 없어")).waitFor();
+  await page.getByText(L("No device has been collected yet", "수집한 장비가 없어")).waitFor();
   await shot("drift-unseen");
   await page.unroute(overview);
   await page.unroute(drift);
@@ -158,14 +158,14 @@ export async function run({ page, base, width, ko, shot }) {
   // The front page as it is: what failed is apart from what waits, and the devices left off
   // the schedule are a grey line at the foot. The whole page: README.md shows this one at 1280.
   await go("/");
-  await page.getByText(L("Not collected on the schedule", "정기 수집 꺼짐")).waitFor();
+  await page.getByText(L("Devices with scheduled collection off", "정기 수집이 꺼진 장비")).waitFor();
   await shot("overview-attention", true);
 
   // Drift with the buttons that take what was seen into the record, then two devices' lines
   // selected and the bar that takes them.
   await go("/drift", "main table");
   await shot("drift-take", true);
-  const boxes = page.getByRole("checkbox", { name: L("Select the lines of", "의 줄 선택") });
+  const boxes = page.getByRole("checkbox", { name: L("Select the values of", " 장비의 항목 선택") });
   await boxes.first().check();
   await shot("drift-selected");
   await boxes.first().uncheck();
@@ -180,7 +180,7 @@ export async function run({ page, base, width, ko, shot }) {
   });
   // cn044's serial line, by the serial collection saw: its own button, or on a phone (no button
   // on a line there) its box on the line above and the bar.
-  const take = L("Take into record", "기록으로 받기");
+  const take = L("Update the record", "수집값으로 갱신");
   const serialLine = page.locator("main tbody tr", { hasText: "7Q2K9X4" });
   if (width >= 640) {
     await serialLine.getByRole("button", { name: take }).click();
@@ -188,7 +188,7 @@ export async function run({ page, base, width, ko, shot }) {
     await serialLine.locator("xpath=preceding-sibling::tr[1]").getByRole("checkbox").check();
     await page.locator(".glass-strong").getByRole("button", { name: take }).click();
   }
-  await toast.filter({ hasText: L("Took 1 value into the record.", "값 1개를 기록으로 받았습니다.") }).waitFor();
+  await toast.filter({ hasText: L("Updated 1 value with the collected one.", "1개 항목을 수집값으로 갱신했습니다.") }).waitFor();
   const item = sent?.items?.[0];
   if (sent?.items?.length !== 1 || item.device_id !== at.swapped || !(item.version > 0) || JSON.stringify(item.seen) !== '{"serial":"7Q2K9X4"}') {
     throw new Error("taking the serial sent " + JSON.stringify(sent));
@@ -236,10 +236,10 @@ export async function run({ page, base, width, ko, shot }) {
     await r.fulfill({ json: { ...real, items: real.items.filter((c) => c.purpose !== "ssh" && c.purpose !== "bmc") } });
   });
   await go(`/devices/${at.noCred}`, "main table");
-  await page.getByText(L("No SSH credential applies", "이 장비에 쓸 SSH 자격증명이 없습니다")).first().waitFor();
+  await page.getByText(L("No SSH credential applies", "이 장비에 적용할 SSH 자격증명이 없습니다")).first().waitFor();
   await shot("device-why", true);
   await go(`/devices/${at.noCred}/hardware`);
-  await page.getByText(L("No SSH credential applies", "이 장비에 쓸 SSH 자격증명이 없습니다")).first().waitFor();
+  await page.getByText(L("No SSH credential applies", "이 장비에 적용할 SSH 자격증명이 없습니다")).first().waitFor();
   await shot("device-why-tab");
   await go(`/access/rules?new=1&device=${at.noCred}&purpose=ssh`);
   await page.locator("aside input.mono").first().waitFor();
@@ -253,8 +253,8 @@ export async function run({ page, base, width, ko, shot }) {
   // way failed beside one that worked. The start is answered with a job written in seed.
   const start = (url) => url.pathname === "/api/v1/collect";
   for (const [device, job, text, name] of [
-    [at.noCred, at.oneFailed, L("Collection failed", "수집이 실패했습니다"), "toast-failed"],
-    [at.refused, at.onePartial, L("but reading the OS failed", "OS 읽기는 실패했습니다"), "toast-partial"],
+    [at.noCred, at.oneFailed, L("Collection failed", "수집에 실패했습니다"), "toast-failed"],
+    [at.refused, at.onePartial, L("but the OS part failed", "OS 수집에는 실패했습니다"), "toast-partial"],
   ]) {
     await page.route(start, (r) => r.fulfill({ status: 202, json: { job_id: job } }));
     await go(`/devices/${device}`, "main table");
@@ -264,14 +264,14 @@ export async function run({ page, base, width, ko, shot }) {
     await shot(name);
     await page.unroute(start);
   }
-  // Four devices from the list, told on the list: one failed, one waits for an admin.
+  // Four devices from the list, told on the list: one failed, one an admin has not confirmed.
   if (width >= 1000) {
     await page.route(start, (r) => r.fulfill({ status: 202, json: { job_id: at.mixed } }));
     await go("/devices?q=cn04", "main table tbody tr");
     const rows = page.locator("main table tbody tr input[type=checkbox]");
     for (let i = 0; i < 4; i++) await rows.nth(i).check();
     await page.getByRole("button", { name: L("Collect now", "지금 수집") }).first().click();
-    await toast.filter({ hasText: L("waits for an admin", "연결 확인을 기다립니다") }).waitFor();
+    await toast.filter({ hasText: L("waiting for an admin to confirm", "연결 확인 대기 중입니다") }).waitFor();
     await page.mouse.move(1, 1);
     await shot("toast-mixed");
     await page.unroute(start);

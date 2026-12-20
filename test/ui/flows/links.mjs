@@ -35,14 +35,14 @@ export default async function (t) {
 
   await t.step("drift: a cable put right from the list", async () => {
     const { page } = await t.open("admin", "/drift");
-    await row(page, "Cable at eth0").getByRole("button", { name: "Fix the cable" }).click();
-    await sheet(page).getByText("LLDP sees").waitFor();
+    await row(page, "Cable, port eth0").getByRole("button", { name: "Edit cable" }).click();
+    await sheet(page).getByText("Detected by LLDP:").waitFor();
     const was = await sheet(page).getByLabel("Port").nth(1).inputValue();
-    await sheet(page).getByRole("button", { name: "Use this" }).click();
+    await sheet(page).getByRole("button", { name: "Use these values" }).click();
     const is = await sheet(page).getByLabel("Port").nth(1).inputValue();
     await sheet(page).getByRole("button", { name: "Save" }).click();
     await sheet(page).waitFor({ state: "detached" });
-    const gone = await waitFor(async () => (await row(page, "Cable at eth0").count()) === 0, 5000);
+    const gone = await waitFor(async () => (await row(page, "Cable, port eth0").count()) === 0, 5000);
     const c = (await api.get("/cables")).items[0];
     await t.check("drift: the cable's form takes what LLDP sees", was === "Ethernet2" && is === "Ethernet1" && c.b.port === "Ethernet1" && c.label === "L-2" && !!gone, `${was} to ${is}, saved ${c.b.port}`);
   });
@@ -50,8 +50,8 @@ export default async function (t) {
   await t.step("drift: a neighbor recorded as a cable", async () => {
     const { page } = await t.open("admin", "/drift");
     const line = row(page, "leaf-01.example.net Ethernet2");
-    await line.getByRole("button", { name: "Record a cable" }).click();
-    await sheet(page).getByText("LLDP sees").waitFor();
+    await line.getByRole("button", { name: "Record as cable" }).click();
+    await sheet(page).getByText("Detected by LLDP:").waitFor();
     const ports = [await sheet(page).getByLabel("Port").nth(0).inputValue(), await sheet(page).getByLabel("Port").nth(1).inputValue()];
     await sheet(page).getByRole("button", { name: "Create" }).click();
     await sheet(page).waitFor({ state: "detached" });
@@ -64,7 +64,7 @@ export default async function (t) {
     await row(page, "Ethernet3").waitFor();
     const text = await row(page, "Ethernet3").innerText();
     const matches = await row(page, "Ethernet1").innerText();
-    await t.check("device: a switch's ports come from the machines in them", text.includes("cn03") && text.includes("Not on record") && text.includes("seen from the other side") && matches.includes("Matches"), `${text} | ${matches}`);
+    await t.check("device: a switch's ports come from the machines in them", text.includes("cn03") && text.includes("Not recorded") && text.includes("detected from the other side") && matches.includes("Matches"), `${text} | ${matches}`);
     await row(page, "Ethernet3").getByRole("link", { name: "cn03" }).click();
     await page.waitForURL(new RegExp(`/devices/${cn[2].id}`));
     await page.goto(`${page.url().split("?")[0].replace(/\/$/, "")}/network`);
@@ -72,7 +72,7 @@ export default async function (t) {
     const there = await waitFor(async () => page.url().includes(`/devices/${sw.id}`));
     await t.check("device: a neighbor's name leads to the device on record", !!there, page.url());
     await page.goto(`${t.base}/devices/${cn[2].id}/network`);
-    await row(page, "eth0").getByRole("button", { name: "Record a cable" }).click();
+    await row(page, "eth0").getByRole("button", { name: "Record as cable" }).click();
     await sheet(page).getByRole("button", { name: "Create" }).click();
     await sheet(page).waitFor({ state: "detached" });
     const ok = await waitFor(async () => (await row(page, "eth0").innerText()).includes("Matches"));
@@ -81,14 +81,14 @@ export default async function (t) {
 
   await t.step("cables: many links at once", async () => {
     const { page } = await t.open("admin", "/cables");
-    await page.getByRole("button", { name: "Record 3 links seen" }).click();
+    await page.getByRole("button", { name: "Record 3 detected links" }).click();
     await sheet(page).getByRole("row", { name: /cn05/ }).waitFor();
     await sheet(page).getByRole("checkbox", { name: "cn05 eth0" }).uncheck();
     await sheet(page).getByRole("button", { name: "Record 2 cables" }).click();
     await sheet(page).waitFor({ state: "detached" });
     const left = await api.get("/cables/links");
     const n = (await api.get("/cables")).total;
-    const button = await waitFor(async () => (await page.getByRole("button", { name: "Record 1 link seen" }).count()) === 1);
+    const button = await waitFor(async () => (await page.getByRole("button", { name: "Record 1 detected link" }).count()) === 1);
     await t.check("cables: the links ticked are recorded in one go", left.total === 1 && left.items[0].a.device_name === "cn05" && n === 5 && !!button, `${left.total} left, ${n} cables`);
   });
 
@@ -96,7 +96,7 @@ export default async function (t) {
     await user(api, "vera", "viewer");
     const { page } = await t.open("vera", `/devices/${sw.id}/network`);
     await row(page, "Ethernet1").waitFor();
-    const n = (await page.locator("main table").first().getByRole("button").count()) + (await page.getByRole("button", { name: /cable|links seen/i }).count());
+    const n = (await page.locator("main table").first().getByRole("button").count()) + (await page.getByRole("button", { name: /cable|detected links/i }).count());
     await t.check("device: a viewer sees the ports without buttons", n === 0, `${n} buttons`);
   });
 }

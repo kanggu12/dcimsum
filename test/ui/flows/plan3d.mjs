@@ -17,7 +17,7 @@ export default async function (t) {
     const drawn = await page.locator("svg [data-key^='rack:']").count();
 
     await page.getByRole("button", { name: "3D", exact: true }).click();
-    const scene = page.getByRole("img", { name: "R1 in 3D" });
+    const scene = page.getByRole("img", { name: "3D view of R1" });
     await scene.waitFor();
     // The view is a picture on a canvas; the racks' names stand over it once it is still, each at
     // the middle of its rack's top, and say where the racks are.
@@ -126,7 +126,7 @@ export default async function (t) {
   // Not by so much that the racks come out too small for a name each.
   await t.step("the room changes size", async () => {
     const { page } = await t.open("admin", `/plan/${room.id}`);
-    const scene = page.getByRole("img", { name: "R1 in 3D" });
+    const scene = page.getByRole("img", { name: "3D view of R1" });
     // The choice of the view is kept by the browser; this one is new.
     if (!(await scene.isVisible().catch(() => false))) await page.getByRole("button", { name: "3D", exact: true }).click();
     const tag = scene.locator(`[data-key="rack:${rack.id}"]`);

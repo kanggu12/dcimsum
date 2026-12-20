@@ -37,6 +37,14 @@
         </div>
 
         <div class="sec">
+          <div class="panel" style="width: 300px; overflow: hidden">
+            <div id="d-side" style="overflow-x: auto">
+              <table class="table"><tbody><tr><td><span style="display: inline-block; width: 240px">A row whose button is past the edge</span></td><td><button class="btn btn-sm">Acknowledge</button></td></tr></tbody></table>
+            </div>
+          </div>
+        </div>
+
+        <div class="sec">
           <div class="panel" style="padding: 15px 20px 20px; width: 360px">
             <div>A pane with a button out of its edge.</div>
             <button id="d-spill" class="btn" style="margin-left: 300px; margin-top: 8px">Collect now</button>
@@ -45,6 +53,7 @@
 
         <div class="sec">
           <div id="d-clip" style="width: 160px; overflow: hidden; white-space: nowrap">Words cut at the side with no mark at the cut</div>
+          <button id="d-fold" class="btn" style="width: 90px; height: 44px; white-space: normal; margin-top: 12px; display: flex; text-align: center">Collect everything</button>
           <input id="d-clip-field" class="field" style="width: 140px; margin-top: 12px" placeholder="Name, address, serial or MAC" />
         </div>
 
@@ -157,7 +166,7 @@
                 <tbody>
                   <tr><td>gpu002</td><td class="mono">198.51.100.2</td><td><span class="tag">gpu</span></td><td class="num"><span class="tag tag-warn mono">3</span></td></tr>
                   <tr><td style="padding-top: 6px; padding-bottom: 6px">cn012<div style="font-size: 12px">두 줄의 칸</div></td><td class="mono">198.51.100.12</td><td></td><td></td></tr>
-                  <tr><td>cn013</td><td class="mono">198.51.100.13</td><td><span class="tag">cpu</span></td><td class="num"><button class="btn btn-sm">Open</button></td></tr>
+                  <tr><td>cn013 <button class="btn btn-sm">Open</button></td><td class="mono">198.51.100.13</td><td><span class="tag">cpu</span></td><td></td></tr>
                 </tbody>
               </table>
             </div>

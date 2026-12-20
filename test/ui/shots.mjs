@@ -80,7 +80,7 @@ async function selftest() {
     // ms): measured at once, they still had the other theme's.
     await page.waitForTimeout(400);
     const planted = await page.evaluate(() => [...document.querySelectorAll("[id^=d-]")].map((e) => e.id).filter((id) => id !== "d-scrim"));
-    const expect = { "d-pagex": "page-x", "d-scrollx": "scroll-x", "d-spill": "spill", "d-clip": "clip", "d-clip-field": "clip", "d-covered": "covered", "d-layer": "layer", "d-glass": "glass", "d-near-a": "near", "d-near-b": "near", "d-near-in": "near", "d-double": "near", "d-label": "label", "d-label-x": "label", "d-pad": "pad", "d-row": "row", "d-hole": "hole", "d-align": "align", "d-tight": "tight", "d-read": "read", "d-word": "word" };
+    const expect = { "d-pagex": "page-x", "d-scrollx": "scroll-x", "d-side": "side", "d-spill": "spill", "d-clip": "clip", "d-fold": "fold", "d-clip-field": "clip", "d-covered": "covered", "d-layer": "layer", "d-glass": "glass", "d-near-a": "near", "d-near-b": "near", "d-near-in": "near", "d-double": "near", "d-label": "label", "d-label-x": "label", "d-pad": "pad", "d-row": "row", "d-hole": "hole", "d-align": "align", "d-tight": "tight", "d-read": "read", "d-word": "word" };
     const named = (f, id) => (f.what + " " + f.detail).includes("#" + id);
     const one = await page.evaluate(measure);
     const problems = [];
@@ -125,10 +125,10 @@ await p.getByLabel("Setup code").waitFor();
 if ((await p.getByLabel("Setup code").inputValue()) !== code) throw new Error("the setup link did not fill in the code");
 if (p.url().includes(code)) throw new Error("the setup code stayed in the address bar: " + p.url());
 await shot(p, "setup-1-admin");
-await p.getByLabel("Your name").fill("Avery Admin");
+await p.getByLabel("Display name").fill("Avery Admin");
 await p.getByLabel("Password", { exact: true }).fill(password);
-await p.getByLabel("Password again").fill(password);
-await p.getByRole("button", { name: "Create the admin" }).click();
+await p.getByLabel("Confirm password").fill(password);
+await p.getByRole("button", { name: "Create admin" }).click();
 await p.getByLabel("Name of this installation").waitFor();
 await p.getByLabel("Name of this installation").fill("North campus");
 await shot(p, "setup-2-install");

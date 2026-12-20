@@ -28,7 +28,7 @@ export default async function (t) {
       await page.goto(t.base + path);
       await sleep(900);
       const text = (await page.locator("main").innerText()).replace(/\n/g, " | ");
-      await t.check(`${path} says it is not there`, text.includes("It is not there.") && page.url().endsWith(path), `${page.url().replace(t.base, "")}: "${text.slice(0, 80)}"`);
+      await t.check(`${path} says it is not there`, text.includes("Not found.") && page.url().endsWith(path), `${page.url().replace(t.base, "")}: "${text.slice(0, 80)}"`);
     }
   });
 

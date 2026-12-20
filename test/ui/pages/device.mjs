@@ -62,11 +62,11 @@ export async function seed({ api }) {
 
   // Jobs, oldest first: one that failed three days ago, one done six hours ago, and one running
   // now that the schedule started.
-  id(job.run("collect", "failed", me.user.id, me.user.username, now - 3 * DAY, now - 3 * DAY, now - 3 * DAY + 1200, 3, 0, 0, JSON.stringify({ device_ids: [failed.id, never.id, moved.id] }), JSON.stringify({ error: "the credential vault is locked" })));
+  id(job.run("collect", "failed", me.user.id, me.user.username, now - 3 * DAY, now - 3 * DAY, now - 3 * DAY + 1200, 3, 0, 0, JSON.stringify({ devices: [failed.id, never.id, moved.id] }), JSON.stringify({ error: "the credential vault is locked" })));
   const doneIDs = all.filter((d) => /^(gpu0(0[2-9]|1[01])|cn01[3-5])$/.test(d.name)).map((d) => d.id);
-  const doneJob = id(job.run("collect", "done", me.user.id, me.user.username, now - 6 * HOUR, now - 6 * HOUR, now - 6 * HOUR + 94_000, doneIDs.length, doneIDs.length, 2, JSON.stringify({ device_ids: doneIDs, sources: ["ssh", "bmc"] }), "{}"));
+  const doneJob = id(job.run("collect", "done", me.user.id, me.user.username, now - 6 * HOUR, now - 6 * HOUR, now - 6 * HOUR + 94_000, doneIDs.length, doneIDs.length, 2, JSON.stringify({ devices: doneIDs, sources: ["ssh", "bmc"] }), "{}"));
   const hallIDs = all.filter((d) => d.room_id && d.status === "active").map((d) => d.id);
-  const runningJob = id(job.run("collect", "running", null, "", now - 40_000, now - 40_000, null, hallIDs.length, 17, 1, JSON.stringify({ device_ids: hallIDs, sources: ["bmc"] }), "{}"));
+  const runningJob = id(job.run("collect", "running", null, "", now - 40_000, now - 40_000, null, hallIDs.length, 17, 1, JSON.stringify({ devices: hallIDs, sources: ["bmc"] }), "{}"));
   at.doneJob = doneJob;
   at.runningJob = runningJob;
 
@@ -324,12 +324,12 @@ export async function run({ page, base, width, ko, shot }) {
   await go("/drift", "main table");
   await shot("drift", true);
   // A cable recorded from a difference, filled in with what LLDP sees; then all the links at once.
-  await page.getByRole("button", { name: ko ? "케이블 고치기" : "Fix the cable" }).locator("visible=true").first().click();
+  await page.getByRole("button", { name: ko ? "케이블 편집" : "Edit cable" }).locator("visible=true").first().click();
   await page.locator("aside[role=dialog]").waitFor();
   await shot("drift-cable-form");
   await page.keyboard.press("Escape");
   await page.locator("aside[role=dialog]").waitFor({ state: "detached" });
-  await page.getByRole("button", { name: ko ? /보이는 링크 \d+개 등록/ : /^Record .* links? seen/ }).click();
+  await page.getByRole("button", { name: ko ? /감지된 링크 \d+개 등록/ : /^Record \d+ detected links?$/ }).click();
   await page.locator("aside[role=dialog] table").waitFor();
   await shot("links-sheet");
   await page.keyboard.press("Escape");

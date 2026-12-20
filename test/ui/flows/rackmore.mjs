@@ -77,10 +77,10 @@ export default async function (t) {
     const page = await openRack(adds);
     await page.getByRole("button", { name: "Add device" }).click();
     await sheet(page).getByLabel("Name", { exact: true }).fill("pdu-a");
-    await sheet(page).getByLabel("Kind").click();
+    await sheet(page).getByLabel("Type").click();
     await page.getByRole("option", { name: "PDU" }).click();
-    await sheet(page).getByRole("radio", { name: "Upright, beside the units" }).click();
-    await t.check("rackmore: a PDU that stands upright is asked for no unit", (await sheet(page).getByLabel("Lowest unit").count()) === 0 && (await sheet(page).getByLabel("Height").count()) === 0);
+    await sheet(page).getByRole("radio", { name: "Vertically, on the side of the rack (0U)" }).click();
+    await t.check("rackmore: a PDU that stands upright is asked for no unit", (await sheet(page).getByLabel("Position (lowest unit)").count()) === 0 && (await sheet(page).getByLabel("Height").count()) === 0);
     await sheet(page).getByRole("button", { name: "Create" }).click();
     const made = await waitFor(async () => (await rackOf(adds)).find((d) => d.name === "pdu-a"));
     await t.check("rackmore: and is saved in none", made?.position_u == null && made?.height_u === 0, JSON.stringify(made && [made.position_u, made.height_u]));
@@ -98,8 +98,8 @@ export default async function (t) {
     await sheet(page).getByLabel("Serial").fill("S-1");
     await sheet(page).getByRole("button", { name: "Save and add another" }).click();
     await t.check("rackmore: the form stays for the next one, under the next name", await waitFor(async () => (await name.inputValue()) === "srv-10"), await name.inputValue());
-    const unit = await waitFor(async () => (await sheet(page).getByLabel("Lowest unit").inputValue()) === "3");
-    await t.check("rackmore: over the last one, without its serial", unit && (await sheet(page).getByLabel("Serial").inputValue()) === "", await sheet(page).getByLabel("Lowest unit").inputValue());
+    const unit = await waitFor(async () => (await sheet(page).getByLabel("Position (lowest unit)").inputValue()) === "3");
+    await t.check("rackmore: over the last one, without its serial", unit && (await sheet(page).getByLabel("Serial").inputValue()) === "", await sheet(page).getByLabel("Position (lowest unit)").inputValue());
     await sheet(page).getByRole("button", { name: "Create" }).click();
     await waitFor(async () => (await sheet(page).count()) === 0);
     const list = (await rackOf(adds)).filter((d) => d.name.startsWith("srv")).map((d) => `${d.name} U${d.position_u} ${d.height_u}`);
@@ -109,18 +109,18 @@ export default async function (t) {
   await t.step("what a form asks", async () => {
     const page = await openRack(adds);
     await page.getByRole("button", { name: "Add device" }).click();
-    await sheet(page).getByRole("radio", { name: "Several at once" }).click();
-    await sheet(page).getByLabel("First name").fill("n1");
+    await sheet(page).getByRole("radio", { name: "Several devices" }).click();
+    await sheet(page).getByLabel("Start name").fill("n1");
     await page.keyboard.press("Escape");
     await t.check("rackmore: several half typed are not dropped without a question", await waitFor(() => dialog(page).getByText("Leave without saving?").isVisible()));
     await dialog(page).getByRole("button").first().click();
-    await t.check("rackmore: and stay as typed", (await sheet(page).getByLabel("First name").inputValue()) === "n1");
+    await t.check("rackmore: and stay as typed", (await sheet(page).getByLabel("Start name").inputValue()) === "n1");
     await sheet(page).getByRole("radio", { name: "New device" }).click();
     await t.check("rackmore: another way of adding asks the same", await waitFor(() => dialog(page).isVisible()));
     await dialog(page).getByRole("button").first().click();
     await sheet(page).getByLabel("Height").fill("2");
-    await sheet(page).getByLabel("Next one after").fill("1");
-    await t.check("rackmore: those that would lie over each other are said so", (await sheet(page).getByText("they would overlap each other").isVisible()) && (await sheet(page).getByRole("button", { name: /^Add 4/ }).isDisabled()));
+    await sheet(page).getByLabel("Spacing").fill("1");
+    await t.check("rackmore: those that would lie over each other are said so", (await sheet(page).getByText("the devices would overlap").isVisible()) && (await sheet(page).getByRole("button", { name: /^Add 4/ }).isDisabled()));
   });
 
   await t.step("deleting several", async () => {
@@ -151,7 +151,7 @@ export default async function (t) {
     const pdu = await mount("pdu-b", adds, null, { kind: "pdu", height_u: 0, pdu_outlets: 4 });
     await api.post("/cables", { kind: "power", a: { device_id: pdu.id, port: "9" }, b: { device_id: one.id, port: "PSU1" } });
     const { page } = await t.open("admin", `/devices/${pdu.id}`);
-    await t.check("rackmore: the outlet is drawn and the number said to be wrong", (await waitFor(() => page.getByText("Cables are recorded up to outlet 9").isVisible())) && (await page.getByRole("link", { name: "Outlet 9: one" }).isVisible()));
+    await t.check("rackmore: the outlet is drawn and the number said to be wrong", (await waitFor(() => page.getByText("cables go up to outlet 9").isVisible())) && (await page.getByRole("link", { name: "Outlet 9: one" }).isVisible()));
   });
 
   await t.step("racks from the list", async () => {
@@ -159,7 +159,7 @@ export default async function (t) {
     const { page } = await t.open("admin", "/racks");
     page.setDefaultTimeout(8000);
     await page.getByRole("button", { name: "Add racks" }).click();
-    const name = dialog(page).getByLabel("First name");
+    const name = dialog(page).getByLabel("Start name");
     await t.check("rackmore: racks are added from the list, under the next name", await waitFor(async () => (await name.inputValue()) === "RK4"), await name.inputValue());
     await dialog(page).getByLabel("How many").fill("2");
     await dialog(page).getByRole("button", { name: "Add 2 racks" }).click();
@@ -180,7 +180,7 @@ export default async function (t) {
     const loose = await api.post("/devices", device("loose"));
     const { page } = await t.open("admin", `/devices/${loose.id}`);
     page.setDefaultTimeout(8000);
-    await page.getByRole("button", { name: "Put in a rack" }).click();
+    await page.getByRole("button", { name: "Place in a rack" }).click();
     await sheet(page).getByLabel("To", { exact: true }).click();
     await page.getByRole("option", { name: /^RK3/ }).first().click();
     await sheet(page).getByRole("button", { name: "Move", exact: true }).click();
@@ -198,6 +198,6 @@ export default async function (t) {
     const page = await openRack(rack);
     await page.getByRole("button", { name: "Add device" }).click();
     await sheet(page).getByRole("radio", { name: "Device not in a rack" }).click();
-    await t.check("rackmore: the list says there are more than it shows", await waitFor(() => sheet(page).getByText("The first 200 of 205").isVisible()));
+    await t.check("rackmore: the list says there are more than it shows", await waitFor(() => sheet(page).getByText("Showing 200 of 205").isVisible()));
   });
 }

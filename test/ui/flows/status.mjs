@@ -19,7 +19,7 @@ export default async function (t) {
 
   await t.step("overview", async () => {
     const { page } = await t.open("admin", "/");
-    const tile = page.getByRole("link", { name: /Have a critical issue/ });
+    const tile = page.getByRole("link", { name: /Devices with a critical issue/ });
     await tile.waitFor();
     const critical = devices.filter((d) => d.health === "critical").length;
     const said = await tile.innerText();
@@ -50,7 +50,7 @@ export default async function (t) {
 
   await t.step("a device's issue", async () => {
     const { page } = await t.open("admin", `/devices/${id("gpu05")}`);
-    await page.getByRole("link", { name: /GPU too hot|GPU/ }).first().waitFor();
+    await page.getByRole("link", { name: /High GPU temperature/ }).first().waitFor();
     const heat = page.locator("main section a", { hasText: "GPU 6" }).first();
     await heat.click();
     await page.waitForURL(/\/trends/);
@@ -59,11 +59,21 @@ export default async function (t) {
     await t.check("device: an issue of a GPU leads to its graphs with that GPU picked", await waitFor(() => picked.isVisible(), 5000), page.url());
   });
 
+  await t.step("from an issue to its part", async () => {
+    const { page } = await t.open("admin", "/issues");
+    await page.locator("main tbody tr", { hasText: "nvme1n1" }).first().getByRole("link", { name: /nvme1n1/ }).click();
+    await page.waitForURL(/\/hardware#/);
+    const row = page.locator(".row-marked");
+    const marked = await waitFor(async () => (await row.count()) > 0 && (await row.first().innerText()).includes("nvme1n1"));
+    const seen = marked && (await row.first().evaluate((e) => e.getBoundingClientRect().top > 48 && e.getBoundingClientRect().bottom < innerHeight));
+    await t.check("issues: a disk's issue leads to the row of the disk, marked and in sight", marked && seen, `${page.url()} marked=${marked} seen=${seen}`);
+  });
+
   await t.step("connection", async () => {
     const { page } = await t.open("admin", `/devices/${id("cn001")}`);
     // This server collects from nothing, and says so; the answer of one that does is given here.
-    await page.getByRole("button", { name: "Try the connection" }).click();
-    const off = await waitFor(() => page.getByText("Collection is off on this dcimsum server.").first().isVisible(), 5000);
+    await page.getByRole("button", { name: "Test connection" }).click();
+    const off = await waitFor(() => page.getByText("Scheduled collection is off in the server settings.").first().isVisible(), 5000);
     await t.check("device: a server that does not collect says so when asked to try a connection", off);
     await page.route("**/api/v1/devices/*/check", (route) =>
       route.fulfill({
@@ -75,10 +85,10 @@ export default async function (t) {
         },
       }),
     );
-    await page.getByRole("button", { name: "Try the connection" }).click();
+    await page.getByRole("button", { name: "Test connection" }).click();
     const said = await waitFor(async () => {
       const text = await page.locator("main section", { hasText: "Collection" }).last().innerText();
-      return /SSH 22[\s\S]*Open[\s\S]*OpenSSH_9\.6[\s\S]*Redfish 443[\s\S]*No answer[\s\S]*firewall/.test(text);
+      return /SSH 22[\s\S]*Open[\s\S]*OpenSSH_9\.6[\s\S]*Redfish 443[\s\S]*No response[\s\S]*firewall/.test(text);
     }, 5000);
     await t.check("device: trying the connection says of each way in whether it opened", said);
   });
@@ -89,7 +99,7 @@ export default async function (t) {
     await graph.waitFor();
     await graph.focus();
     await page.keyboard.press("ArrowLeft");
-    const box = page.locator("main div.panel", { hasText: "Waiting for disks" }).last();
+    const box = page.locator("main div.panel", { hasText: "I/O wait" }).last();
     await t.check("trends: the arrow keys read a graph", await waitFor(async () => (await box.innerText()).includes("%"), 3000));
     await page.keyboard.press("Escape");
     await page.getByRole("radio", { name: "7 d" }).or(page.getByRole("button", { name: "7 d" })).or(page.getByRole("tab", { name: "7 d" })).first().click();
@@ -107,11 +117,11 @@ export default async function (t) {
     const { page } = await t.open("admin", `/devices/${id("st03")}/hardware`);
     const head = page.locator("main th", { hasText: "Size" }).first();
     await head.waitFor();
-    const table = page.locator("main table").filter({ has: page.locator("th", { hasText: "Mounted at" }) });
+    const table = page.locator("main table").filter({ has: page.locator("th", { hasText: "Mount point" }) });
     const first = () => table.locator("tbody tr").first().innerText();
-    await table.getByRole("button", { name: "In use" }).click();
+    await table.getByRole("button", { name: "Usage" }).click();
     const down = await first();
-    await table.getByRole("button", { name: "In use" }).click();
+    await table.getByRole("button", { name: "Usage" }).click();
     const up = await first();
     await t.check("hardware: a table is ordered by the column pressed, and turned round by the next press", down.startsWith("/srv/pool") && up.startsWith("/boot/efi"), `${down.split("\n")[0]} then ${up.split("\n")[0]}`);
   });

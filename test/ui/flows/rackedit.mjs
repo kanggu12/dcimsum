@@ -87,7 +87,7 @@ export default async function (t) {
     await alertOf(page).waitFor();
     const said = await alertOf(page).innerText();
     await t.check("rack: the refusal names what is there", said.includes("two") && said.includes("U5") && (await get(one)).position_u === 1, said);
-    await alertOf(page).getByRole("button", { name: "Put it there anyway" }).click();
+    await alertOf(page).getByRole("button", { name: "Allow overlap" }).click();
     await t.check("rack: anyway puts it there", await waitFor(async () => (await get(one)).position_u === 5));
     await t.check("rack: and the refusal goes", await waitFor(async () => (await alertOf(page).count()) === 0));
     // A device that overlaps is saved for something else without a word about its place.
@@ -145,13 +145,13 @@ export default async function (t) {
   const dialog = (page) => page.getByRole("alertdialog");
   await t.step("sweep", async () => {
     const page = await openRack("admin", adds);
-    const from = await faceOf(page).getByRole("button", { name: "Add a device at unit 3" }).boundingBox();
+    const from = await faceOf(page).getByRole("button", { name: "Add a device at U3" }).boundingBox();
     await page.mouse.move(from.x + 40, from.y + from.height / 2);
     await page.mouse.down();
     await page.mouse.move(from.x + 40, from.y + from.height / 2 - 44, { steps: 8 });
     await page.mouse.up();
     await sheet(page).waitFor();
-    const [u, h] = [await sheet(page).getByLabel("Lowest unit").inputValue(), await sheet(page).getByLabel("Height").inputValue()];
+    const [u, h] = [await sheet(page).getByLabel("Position (lowest unit)").inputValue(), await sheet(page).getByLabel("Height").inputValue()];
     await t.check("rack: free units swept give a device its place and height", u === "3" && h === "3", `U${u}, ${h} high`);
     await sheet(page).getByLabel("Name", { exact: true }).fill("box");
     await sheet(page).getByLabel("Model").fill("M-3000");
@@ -161,31 +161,38 @@ export default async function (t) {
 
   await t.step("several at once", async () => {
     const page = await openRack("admin", adds);
-    await faceOf(page).getByRole("button", { name: "Add a device at unit 7" }).click();
-    await sheet(page).getByRole("radio", { name: "Several at once" }).click();
-    await sheet(page).getByLabel("First name").fill("node-09");
+    await faceOf(page).getByRole("button", { name: "Add a device at U7" }).click();
+    await sheet(page).getByRole("radio", { name: "Several devices" }).click();
+    await sheet(page).getByLabel("Start name").fill("node-09");
     await sheet(page).getByLabel("How many").fill("3");
     await sheet(page).getByLabel("Width").click();
-    await page.getByRole("option", { name: "1 of 2 bays" }).click();
+    await page.getByRole("option", { name: "1/2 width" }).click();
+    // The addresses count on as the names do, and half an address adds nothing.
+    await sheet(page).getByLabel("Start host address").fill("192.0.2");
     const button = sheet(page).getByRole("button", { name: "Add 3 devices" });
+    const half = await button.isDisabled();
+    await sheet(page).getByLabel("Start host address").fill("192.0.2.254");
+    await sheet(page).getByLabel("Start BMC address").fill("198.51.100.9");
     await button.click();
     const made = await waitFor(async () => {
       const all = (await rackOf(adds)).filter((d) => d.name.startsWith("node-"));
       return all.length === 3 && all;
     });
     const at = (made || []).map((d) => `${d.name} U${d.position_u} ${d.bay}/${d.bays}`).join(", ");
+    const ips = (await Promise.all((made || []).map((d) => api.get(`/devices/${d.id}`)))).map((d) => `${d.host_ip} ${d.bmc_address}`).join(", ");
+    await t.check("rack: their addresses are counted on as well", half && ips === "192.0.2.254 198.51.100.9, 192.0.2.255 198.51.100.10, 192.0.3.0 198.51.100.11", `${half} ${ips}`);
     await t.check("rack: three nodes fill two units side by side, their names counted on", at === "node-09 U7 1/2, node-10 U7 2/2, node-11 U8 1/2", at);
     // The other half of the last one's unit is free, and can be pressed.
     await sleep(500);
-    await faceOf(page).getByRole("button", { name: "Add a device at unit 8, bay 2 of 2" }).click();
-    const whole = [await sheet(page).getByLabel("Lowest unit").inputValue(), await sheet(page).getByRole("radio", { name: "Bay 2 of 2" }).getAttribute("aria-checked")];
+    await faceOf(page).getByRole("button", { name: "Add a device at U8, bay 2 of 2" }).click();
+    const whole = [await sheet(page).getByLabel("Position (lowest unit)").inputValue(), await sheet(page).getByRole("radio", { name: "Bay 2 of 2" }).getAttribute("aria-checked")];
     await t.check("rack: the free half of a half filled unit takes a device", whole[0] === "8" && whole[1] === "true", whole.join(", "));
     // A name that is taken refuses them all.
-    await sheet(page).getByRole("radio", { name: "Several at once" }).click();
-    await sheet(page).getByLabel("First name").fill("node-11");
+    await sheet(page).getByRole("radio", { name: "Several devices" }).click();
+    await sheet(page).getByLabel("Start name").fill("node-11");
     await sheet(page).getByLabel("How many").fill("2");
     await sheet(page).getByRole("button", { name: "Add 2 devices" }).click();
-    await t.check("rack: a taken name refuses the whole row and is named", (await waitFor(() => sheet(page).getByText("These names are taken: node-11").isVisible())) && (await rackOf(adds)).length === 4);
+    await t.check("rack: a taken name refuses the whole row and is named", (await waitFor(() => sheet(page).getByText("These names are already in use: node-11").isVisible())) && (await rackOf(adds)).length === 4);
   });
 
   await t.step("a device that waits outside", async () => {
@@ -194,7 +201,12 @@ export default async function (t) {
     await page.locator("main").getByRole("button", { name: "Add device" }).first().click();
     await sheet(page).getByRole("radio", { name: "Device not in a rack" }).click();
     await sheet(page).getByLabel("spare").check();
-    await sheet(page).getByRole("button", { name: "Mount", exact: true }).click();
+    // Enter in the search looks for the next one to pick; it does not put in what is picked.
+    await sheet(page).getByLabel("Find a device").fill("spare");
+    await page.keyboard.press("Enter");
+    await sleep(300);
+    await t.check("rack: Enter in the search of the devices outside puts nothing in", (await sheet(page).isVisible()) && (await get(spare)).rack_id == null);
+    await sheet(page).getByRole("button", { name: "Place in the rack", exact: true }).click();
     const now = await waitFor(async () => {
       const d = await get(spare);
       return d.rack_id === adds.id && d;
@@ -213,10 +225,10 @@ export default async function (t) {
     // Into a rack that is full: no free unit is made up, and the form says so.
     await sheet(page).getByLabel("Rack", { exact: true }).click();
     await page.getByRole("option", { name: /RK4/ }).click();
-    await t.check("device form: a full rack is said to be full, and no unit is taken", (await waitFor(() => sheet(page).getByText("has no free place").isVisible())) && (await sheet(page).getByLabel("Lowest unit").inputValue()) === "");
+    await t.check("device form: a full rack is said to be full, and no unit is taken", (await waitFor(() => sheet(page).getByText("has no space").isVisible())) && (await sheet(page).getByLabel("Position (lowest unit)").inputValue()) === "");
     await sheet(page).getByLabel("Rack", { exact: true }).click();
     await page.getByRole("option", { name: /RK1/ }).click();
-    await t.check("device form: another rack gives its own first free unit", await waitFor(async () => (await sheet(page).getByLabel("Lowest unit").inputValue()) === "1"));
+    await t.check("device form: another rack gives its own first free unit", await waitFor(async () => (await sheet(page).getByLabel("Position (lowest unit)").inputValue()) === "1"));
   });
 
   await t.step("picked together", async () => {
@@ -224,7 +236,7 @@ export default async function (t) {
     const n2 = (await rackOf(moves)).find((d) => d.name === "n2");
     await api.post("/devices/move", { items: [{ id: n2.id, version: n2.version, rack_id: moves.id, position_u: 8, face: "rear", bays: 4, bay: 2 }] });
     const page = await openRack("admin", moves);
-    const list = page.locator('aside[aria-label="In this rack"]');
+    const list = page.locator('aside[aria-label="Devices in this rack"]');
     await list.getByLabel("Select n1").check();
     await list.getByLabel("Select n2").check();
     await page.getByText("2 selected").waitFor();
@@ -255,7 +267,7 @@ export default async function (t) {
   await t.step("find and views", async () => {
     const page = await openRack("admin", moves, "?view=role");
     await t.check("rack: the view is taken from the address", (await page.getByRole("radio", { name: "Role" }).getAttribute("aria-checked")) === "true");
-    await t.check("rack: a view with nothing to show says so", await page.getByText("No device here has a role.").isVisible());
+    await t.check("rack: a view with nothing to show says so", await page.getByText("No device has a role.").isVisible());
     await page.getByRole("radio", { name: "Power" }).click();
     await t.check("rack: and is put into it", await waitFor(() => page.url().includes("view=power")), page.url());
     await page.getByLabel("Find in this rack").fill("tw");
@@ -269,7 +281,7 @@ export default async function (t) {
     const page = await openRack("admin", moves);
     await page.getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("menuitem", { name: "Copy this rack" }).click();
-    const name = dialog(page).getByLabel("Name of the copy");
+    const name = dialog(page).getByLabel("New rack name");
     await t.check("rack: a copy is offered the next free name", await waitFor(async () => (await name.inputValue()) === "RK5"), await name.inputValue());
     await name.fill("RK9");
     await dialog(page).getByRole("switch").click();
@@ -277,7 +289,7 @@ export default async function (t) {
     const copy = await waitFor(async () => (await api.get("/racks")).items.find((r) => r.name === "RK9"));
     const inside = copy ? await rackOf(copy) : [];
     await t.check("rack: a copy has planned copies of the devices", inside.length === 4 && inside.every((d) => d.status === "planned"), inside.map((d) => d.name).join(", "));
-    await page.getByRole("button", { name: "Open it" }).click();
+    await page.getByRole("button", { name: "Open" }).click();
     await t.check("rack: its note opens it", await waitFor(() => page.url().endsWith(`/racks/${copy?.id}`)), page.url());
   });
 
@@ -288,7 +300,7 @@ export default async function (t) {
       await page.getByRole("menuitem", { name }).click();
     };
     for (const kind of ["SVG", "PNG"]) {
-      const [file] = await Promise.all([page.waitForEvent("download", { timeout: 8000 }), choose(`Save the drawing (${kind})`)]);
+      const [file] = await Promise.all([page.waitForEvent("download", { timeout: 8000 }), choose(`Save as image (${kind})`)]);
       await t.check(`rack: the drawing is saved as ${kind}`, file.suggestedFilename() === `R1-RK2.${kind.toLowerCase()}`, file.suggestedFilename());
     }
     await page.evaluate(() => (window.print = () => (window.printed = document.querySelector(".print-sheet tbody")?.rows.length)));
@@ -305,7 +317,7 @@ export default async function (t) {
     await page.locator("header").getByRole("link", { name: "Racks", exact: true }).click();
     const rows = page.locator("main tbody tr");
     await t.check("racks: reached from the menu", await waitFor(async () => (await rows.count()) === 5), `${await rows.count()} rows`);
-    await page.getByRole("button", { name: "Units", exact: true }).click();
+    await page.getByRole("button", { name: "Space", exact: true }).click();
     await t.check("racks: the fullest first", await waitFor(async () => (await rows.first().innerText()).startsWith("RK4")), await rows.first().innerText());
     await page.getByLabel("Find a rack by name, room or tag").fill("rk2");
     await t.check("racks: found by name", await waitFor(async () => (await rows.count()) === 1));

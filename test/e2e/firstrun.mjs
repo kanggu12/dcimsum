@@ -128,10 +128,10 @@ try {
 
   begin("make the admin");
   await page.getByLabel("User name").fill("admin");
-  await page.getByLabel("Your name").fill("Avery Admin");
+  await page.getByLabel("Display name").fill("Avery Admin");
   await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByLabel("Password again").fill(password);
-  await page.getByRole("button", { name: "Create the admin" }).click();
+  await page.getByLabel("Confirm password").fill(password);
+  await page.getByRole("button", { name: "Create admin" }).click();
   await page.getByLabel("Name of this installation").waitFor();
   await page.getByLabel("Name of this installation").fill("Lab");
   // A long list scrolls itself as the keys move down it, and stays open while it does.
@@ -174,7 +174,7 @@ try {
     await page.getByRole("button", { name: "Add credential" }).first().click();
     const s = sheet();
     await s.getByLabel("Name", { exact: true }).fill(c.name);
-    await pick(s, "Kind", c.kind);
+    await pick(s, "Type", c.kind);
     await s.getByLabel("User name").fill(c.user);
     await s.getByLabel("Password", { exact: true }).fill(c.secret);
     await s.getByRole("button", { name: "Create", exact: true }).click();
@@ -192,7 +192,7 @@ try {
     await page.getByRole("button", { name: "Add rule" }).first().click();
     const s = sheet();
     await s.getByRole("radio", { name: purpose, exact: true }).click();
-    await pick(s, "Applies to", "Every device");
+    await pick(s, "Applies to", "All devices");
     await pick(s, "Credential", cred);
     await s.getByRole("button", { name: "Create", exact: true }).click();
     await page.getByText("Rule added.").waitFor();
@@ -231,7 +231,7 @@ try {
     await s.getByLabel("Name", { exact: true }).fill(d.name);
     if (d.host) await s.getByLabel("Host address").fill(d.host);
     await s.getByLabel("BMC address").fill(d.bmc);
-    if (d.through) await pick(s, "BMC reached through", d.through);
+    if (d.through) await pick(s, "BMC access path", d.through);
     await shot(page, `add-${d.name}`);
     await s.getByRole("button", { name: "Create", exact: true }).click();
     await s.waitFor({ state: "detached" });
@@ -263,8 +263,8 @@ try {
   }
   // The jump host's one account has no root, so the operating system's read is partial.
   await collect("lab-jump", [
-    ["OS over SSH", /Partly read|Worked/],
-    ["BMC", "Worked"],
+    ["OS (SSH)", /Partial|Succeeded/],
+    ["BMC", "Succeeded"],
   ]);
   begin("hardware of lab-jump");
   await page.goto(`${base}/devices/${ids["lab-jump"]}/hardware`);
@@ -272,7 +272,7 @@ try {
   await page.getByText("437XR1138R2").first().waitFor();
   await shot(page, "hardware-lab-jump");
 
-  await collect("lab-catfish", [["BMC", "Worked"]]);
+  await collect("lab-catfish", [["BMC", "Succeeded"]]);
   begin("hardware of lab-catfish");
   await page.goto(`${base}/devices/${ids["lab-catfish"]}/hardware`);
   await page.getByText("2M220100SL").first().waitFor();
@@ -300,10 +300,10 @@ try {
   await stopServer();
   await startServer();
   if (/setup\?code=/.test(printed)) fail("a set-up server printed a setup link");
-  await collect("lab-catfish", [["BMC", "Worked"]]);
+  await collect("lab-catfish", [["BMC", "Succeeded"]]);
   await collect("lab-jump", [
-    ["OS over SSH", /Partly read|Worked/],
-    ["BMC", "Worked"],
+    ["OS (SSH)", /Partial|Succeeded/],
+    ["BMC", "Succeeded"],
   ]);
   begin("jobs");
   await page.goto(base + "/jobs");

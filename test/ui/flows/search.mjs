@@ -13,7 +13,7 @@ export default async function (t) {
   await t.step("search", async () => {
     await page.locator("body").click({ position: { x: 5, y: 300 } });
     await page.keyboard.press("/");
-    await page.getByRole("textbox", { name: "Search or go to" }).waitFor();
+    await page.getByRole("textbox", { name: "Search or jump to" }).waitFor();
     await page.keyboard.type("web-0");
     await page.getByRole("option").first().waitFor();
     await sleep(400);
@@ -30,7 +30,7 @@ export default async function (t) {
     const rack = await api.post("/racks", { room_id: room.id, name: "W77", x_mm: 1200, y_mm: 1200, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active" });
     const d = await api.post("/devices", { ...device("in-w77"), rack_id: rack.id, position_u: 1 });
     await page.keyboard.press("/");
-    await page.getByRole("textbox", { name: "Search or go to" }).waitFor();
+    await page.getByRole("textbox", { name: "Search or jump to" }).waitFor();
     await page.keyboard.type("w77");
     await page.locator("[data-found=rack]").first().waitFor();
     const first = await page.getByRole("option").first().getAttribute("data-found");
@@ -48,7 +48,7 @@ export default async function (t) {
   });
 
   await t.step("search: what was seen, what to add, where to go", async () => {
-    const field = page.getByRole("textbox", { name: "Search or go to" });
+    const field = page.getByRole("textbox", { name: "Search or jump to" });
     const row = (text) => page.getByRole("option").filter({ hasText: text }).first();
     // The rack and the devices opened above come first, without a letter typed; from a field too.
     await page.goto(`${t.base}/devices`);

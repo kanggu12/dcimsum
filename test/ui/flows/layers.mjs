@@ -24,7 +24,7 @@ export default async function (t) {
     for (const [path, button] of [
       ["/devices", "Add device"],
       ["/users", "Add user"],
-      ["/account/tokens", "Make token"],
+      ["/account/tokens", "Create token"],
     ]) {
       await page.goto(t.base + path);
       await page.getByRole("button", { name: button }).first().click();
@@ -89,9 +89,9 @@ export default async function (t) {
   // The token is shown once: a slipped Escape must not throw it away.
   await t.step("token shown once", async () => {
     await page.goto(t.base + "/account/tokens");
-    await page.getByRole("button", { name: "Make token" }).first().click();
+    await page.getByRole("button", { name: "Create token" }).first().click();
     await sheet.getByLabel("Name").fill("nightly");
-    await sheet.getByRole("button", { name: "Make", exact: true }).click();
+    await sheet.getByRole("button", { name: "Create", exact: true }).click();
     const dlg = page.getByRole("alertdialog");
     await dlg.waitFor();
     await page.mouse.click(5, 400);
@@ -106,7 +106,7 @@ export default async function (t) {
     await page.locator("tbody tr").filter({ hasText: "db-01" }).locator("td").nth(3).click();
     await sheet.waitFor();
     await page.keyboard.press("/");
-    const input = page.getByRole("textbox", { name: "Search or go to" });
+    const input = page.getByRole("textbox", { name: "Search or jump to" });
     await input.waitFor();
     await page.keyboard.press("Escape");
     await sleep(300);
@@ -116,7 +116,7 @@ export default async function (t) {
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "Add device" }).first().click();
-    await sheet.getByLabel("Kind").click();
+    await sheet.getByLabel("Type").click();
     await page.getByRole("listbox").waitFor();
     await page.keyboard.press("Escape");
     await sleep(200);
@@ -134,7 +134,7 @@ export default async function (t) {
     await sleep(300);
     await page.keyboard.press("Escape");
     await page.keyboard.press("/");
-    const field = page.getByRole("textbox", { name: "Search or go to" });
+    const field = page.getByRole("textbox", { name: "Search or jump to" });
     await t.check("the search opens", await field.waitFor({ timeout: 3000 }).then(() => true, () => false));
     await page.keyboard.type("db");
     // Past the end of the sheet's way out, which must not take the keyboard from the search.
@@ -191,7 +191,7 @@ export default async function (t) {
       const open = await list.count();
       await t.check(`${key} from a long combo's filter keeps the keyboard in the sheet and closes the list`, inFilter && f.inside && open === 0, `in filter=${inFilter}, focus ${f.desc} inside=${f.inside}, list open=${open > 0}`);
     }
-    await sheet.getByLabel("Kind", { exact: true }).click();
+    await sheet.getByLabel("Type", { exact: true }).click();
     await list.waitFor();
     await page.keyboard.press("Tab");
     await sleep(200);
@@ -210,7 +210,7 @@ export default async function (t) {
     const s = p.locator("aside[role=dialog]");
     await s.waitFor();
     const found = [];
-    for (const name of ["Status", "Kind", "Room", "Power", "Show"]) found.push(`${name}: ${await s.getByLabel(name, { exact: true }).count()}`);
+    for (const name of ["Status", "Type", "Room", "Power", "Other filters"]) found.push(`${name}: ${await s.getByLabel(name, { exact: true }).count()}`);
     await t.check("each of the phone's five filter labels names its combo", found.every((x) => x.endsWith(": 1")), found.join(", "));
   });
 
@@ -219,7 +219,7 @@ export default async function (t) {
     await page.goto(t.base + "/devices");
     await page.getByRole("heading", { name: "Devices" }).waitFor();
     await page.keyboard.press("/");
-    const input = page.getByRole("textbox", { name: "Search or go to" });
+    const input = page.getByRole("textbox", { name: "Search or jump to" });
     await input.waitFor();
     let out = 0;
     for (let i = 0; i < 3; i++) {

@@ -19,7 +19,7 @@ export default async function (t) {
   const placeOf = async (id) => (({ x_mm, y_mm, room_id }) => ({ x_mm, y_mm, room_id }))(await api.get(`/racks/${id}`));
   const save = async () => {
     await page.keyboard.press("Control+s");
-    await waitFor(async () => (await page.getByText(/not saved/).count()) === 0);
+    await waitFor(async () => (await page.getByText(/unsaved change/i).count()) === 0);
   };
 
   await t.step("a rack dragged past the wall", async () => {
@@ -43,7 +43,7 @@ export default async function (t) {
     for (let i = 0; i < 6; i++) await page.keyboard.down("ArrowRight");
     await page.keyboard.up("ArrowRight");
     await page.keyboard.up("Alt");
-    const x = () => panel.getByLabel("From the left").inputValue();
+    const x = () => panel.getByLabel("From the left wall").inputValue();
     const moved = await x();
     await page.keyboard.press("Control+z");
     const back = await x();
@@ -51,7 +51,7 @@ export default async function (t) {
     for (let i = 0; i < 30; i++) await page.keyboard.press("ArrowRight");
     const end = await x();
     await t.check("room: the arrows stop at the wall", end === "5400", end);
-    const field = panel.getByLabel("From the top");
+    const field = panel.getByLabel("From the top wall");
     await field.fill("99999");
     await field.press("Enter");
     const y = await field.inputValue();
@@ -71,14 +71,14 @@ export default async function (t) {
 
   await t.step("a smaller room", async () => {
     await page.keyboard.press("e");
-    await page.getByRole("button", { name: "Room", exact: true }).click();
+    await page.getByRole("button", { name: "Room settings", exact: true }).click();
     const sheet = page.getByRole("dialog");
     await sheet.getByLabel("Width").fill("4");
     await sheet.getByRole("button", { name: "Save" }).click();
-    await question.getByText(/1 thing would stand outside/).waitFor();
+    await question.getByText(/1 item would be outside/).waitFor();
     const said = await question.textContent();
     await t.check("room: what a smaller room leaves outside is named before it is saved", /RK2/.test(said ?? "") && (await api.get(`/rooms/${room.id}`)).width_mm === 6000, said ?? "");
-    await question.getByRole("button", { name: "Save this size" }).click();
+    await question.getByRole("button", { name: "Save with this size" }).click();
     await waitFor(async () => (await api.get(`/rooms/${room.id}`)).width_mm === 4000);
     await panel.getByText("Outside the room:").waitFor();
     await panel.getByRole("button", { name: "Move into the room" }).click();
@@ -129,7 +129,7 @@ export default async function (t) {
 
   await t.step("a deleted room", async () => {
     await page.goto(`${t.base}/plan/${other.id}?edit=1`);
-    await page.getByRole("button", { name: "Room", exact: true }).click();
+    await page.getByRole("button", { name: "Room settings", exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
     await question.getByRole("textbox").fill("R2");
     await question.getByRole("button", { name: "Delete" }).click();

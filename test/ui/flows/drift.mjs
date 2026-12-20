@@ -81,12 +81,12 @@ export default async function (t) {
     page.on("request", (r) => {
       if (r.url().endsWith("/api/v1/drift/accept")) sent = r.postDataJSON();
     });
-    await bar.getByRole("button", { name: "Take into record" }).click();
+    await bar.getByRole("button", { name: "Update the record" }).click();
     const note = await toastText(toast);
     const d3now = await api.get(`/devices/${d3.id}`);
     await t.check(
       "drift: the note counts the values taken",
-      d3now.recorded_serial === "SEEN-3" && note === "Took 1 value into the record.",
+      d3now.recorded_serial === "SEEN-3" && note === "Updated 1 value with the collected one.",
       `toast "${note}", sent ${JSON.stringify(sent)}, dr-03 serial "${d3now.recorded_serial}"`,
     );
   });
@@ -99,12 +99,12 @@ export default async function (t) {
     await waitFor(async () => (await row("dr-05-new").count()) === 0, 8000);
     await sleep(300);
     const after = await text(bar);
-    await bar.getByRole("button", { name: "Take into record" }).click();
+    await bar.getByRole("button", { name: "Update the record" }).click();
     const note = await toastText(toast);
     const d = await api.get(`/devices/${d5.id}`);
     await t.check(
       "drift: with one of a device's two selected lines settled elsewhere, the other is taken",
-      /\b2 selected/.test(before) && /\b1 selected/.test(after) && d.recorded_serial === "SEEN-5" && note === "Took 1 value into the record.",
+      /\b2 selected/.test(before) && /\b1 selected/.test(after) && d.recorded_serial === "SEEN-5" && note === "Updated 1 value with the collected one.",
       `bar "${before}" then "${after}", toast "${note}", serial "${d.recorded_serial}"`,
     );
   });
@@ -129,13 +129,13 @@ export default async function (t) {
     await row("dr-06").first().getByRole("checkbox").check();
     await put(d6, { recorded_hostname: "dr-06-new" });
     await sleep(600);
-    await bar.getByRole("button", { name: "Take into record" }).click();
+    await bar.getByRole("button", { name: "Update the record" }).click();
     const refused = await toastText(toast);
     await waitFor(async () => (await row("dr-06-new").count()) === 0, 5000);
     await sleep(300);
     const after = await text(bar);
     await t.check("drift: after a refused take, the line that is gone leaves the selection", /\b1 selected/.test(after), `toast "${refused}", bar "${after}"`);
-    if (await bar.count()) await bar.getByRole("button", { name: "Take into record" }).click();
+    if (await bar.count()) await bar.getByRole("button", { name: "Update the record" }).click();
     await waitFor(async () => (await api.get(`/devices/${d6.id}`)).recorded_serial === "SEEN-6", 5000);
     const d = await api.get(`/devices/${d6.id}`);
     await t.check("drift: the rest of the selection is taken on the next press", d.recorded_serial === "SEEN-6", `serial "${d.recorded_serial}"`);

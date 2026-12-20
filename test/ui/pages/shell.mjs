@@ -49,8 +49,8 @@ export async function run({ page, base, width, ko, shot, fault }) {
   await page.getByRole("dialog", { name: menu }).waitFor();
   await page.mouse.move(1, 1);
   await shot("menu-pages");
-  await hit(L("Audit log", "감사 기록"), "page menu");
-  await page.getByText(L("Audit log", "감사 기록"), { exact: true }).click();
+  await hit(L("Audit log", "감사 로그"), "page menu");
+  await page.getByText(L("Audit log", "감사 로그"), { exact: true }).click();
   await page.waitForURL(/\/audit$/);
 
   // The account menu, at the right end of the bar.
@@ -60,8 +60,8 @@ export async function run({ page, base, width, ko, shot, fault }) {
   await page.getByRole("dialog", { name: L("Your account", "내 계정") }).waitFor();
   await page.mouse.move(1, 1);
   await shot("menu-account");
-  await hit(L("Change password", "비밀번호 바꾸기"), "account menu");
-  await page.getByText(L("Change password", "비밀번호 바꾸기"), { exact: true }).click();
+  await hit(L("Change password", "비밀번호 변경"), "account menu");
+  await page.getByText(L("Change password", "비밀번호 변경"), { exact: true }).click();
   await page.waitForURL(/\/account$/);
 
   // The shortcuts, by their key, from a page that has none of its own.
@@ -74,7 +74,7 @@ export async function run({ page, base, width, ko, shot, fault }) {
   // Toasts. "Collect now" on a server that does not collect says so in a toast that stays for
   // eight seconds; the page is opened afresh for each, as the button then stays off.
   // The device's panels say the same words, so the toast is found by its place.
-  const toastText = page.locator("[role=status] .toast-text", { hasText: L("Collection is off on this dcimsum server.", "이 dcimsum 서버에서 수집이 꺼져 있습니다.") }).first();
+  const toastText = page.locator("[role=status] .toast-text", { hasText: L("Scheduled collection is off in the server settings.", "서버 설정에서 정기 수집이 꺼져 있습니다.") }).first();
   const collect = async () => {
     await page.goto(base + `/devices/${device}`);
     await page.locator("main table").first().waitFor();
@@ -118,7 +118,7 @@ export async function run({ page, base, width, ko, shot, fault }) {
   // job runs until the person has gone to another page, then is done.
   let ended = false;
   const now = new Date().toISOString();
-  const job = { id: 4242, kind: "collect", state: "running", created_by: null, actor: "admin", created_at: now, started_at: now, finished_at: null, total: 1, done: 0, failed: 0, params: { device_ids: [device] }, summary: {} };
+  const job = { id: 4242, kind: "collect", state: "running", created_by: null, actor: "admin", created_at: now, started_at: now, finished_at: null, total: 1, done: 0, failed: 0, params: { devices: [device] }, summary: {} };
   const start = (url) => url.pathname === "/api/v1/collect";
   const follow = (url) => url.pathname === "/api/v1/jobs/4242";
   await page.route(start, (r) => r.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ job_id: job.id }) }));

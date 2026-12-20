@@ -39,8 +39,8 @@ export default async function (t) {
     await sleep(150);
   };
   const walls = async (room) => (await api.get(`/room-objects?room_id=${room.id}&limit=100`)).items.length;
-  const offered = (page) => page.getByText("Go on with what you were drawing?").count();
-  const unsaved = async (page) => (await page.getByText(/not saved/).allTextContents()).join(" ");
+  const offered = (page) => page.getByText("Restore your unsaved plan?").count();
+  const unsaved = async (page) => (await page.getByText(/unsaved change/i).allTextContents()).join(" ");
   const begin = async (path = "?edit=1") => {
     const room = await hall();
     const { page, ctx } = await t.open("admin", `/plan/${room.id}${path}`);
@@ -92,7 +92,7 @@ export default async function (t) {
     await page.close({ runBeforeUnload: false });
     const c = await another(ctx, room.id);
     await t.check("left: once that tab is closed it is", (await offered(c)) === 1);
-    await c.getByRole("button", { name: "Go on drawing" }).click();
+    await c.getByRole("button", { name: "Restore" }).click();
     await sleep(300);
     // Nothing that another tab saves or leaves takes it away.
     await b.bringToFront();
@@ -103,7 +103,7 @@ export default async function (t) {
     await c.close({ runBeforeUnload: false });
     const d = await another(ctx, room.id);
     await t.check("left: taken up and left again, it is offered again", none && (await offered(d)) === 1, `${none}`);
-    await d.getByRole("button", { name: "Go on drawing" }).click();
+    await d.getByRole("button", { name: "Restore" }).click();
     await sleep(300);
     await d.keyboard.press("Control+s");
     await waitFor(async () => (await unsaved(d)) === "");
@@ -120,7 +120,7 @@ export default async function (t) {
     });
     const b = await another(ctx, room.id);
     const was = await offered(b);
-    await b.getByRole("button", { name: "Go on drawing" }).click();
+    await b.getByRole("button", { name: "Restore" }).click();
     await sleep(200);
     await b.keyboard.press("Control+s");
     await waitFor(async () => (await unsaved(b)) === "");

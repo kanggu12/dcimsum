@@ -39,21 +39,21 @@ export async function run({ page, base, width, ko, shot }) {
   await page.locator("aside table").waitFor();
   await shot("import-columns");
   await page.getByRole("button", { name: ko ? "다음" : "Next" }).click();
-  await page.getByRole("button", { name: ko ? "확인" : "Check" }).click();
+  await page.getByRole("button", { name: ko ? "검토" : "Review" }).click();
   await page.locator("aside .dot").first().waitFor();
   await shot("import-problems");
   // The racks are to be made, in Hall B.
   await page.getByRole("switch").click();
   await page.getByLabel(ko ? "랙이 있는 서버룸" : "Room of the racks").click();
   await page.getByRole("option", { name: /Hall B/ }).click();
-  await page.getByRole("button", { name: ko ? "확인" : "Check" }).click();
+  await page.getByRole("button", { name: ko ? "검토" : "Review" }).click();
   await page.waitForTimeout(400);
   await shot("import-ready");
   await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: ko ? "파일 가져오기" : "Import a file" }).click();
   await page.locator("aside input[type=file]").setInputFiles({ name: "edge.json", mimeType: "application/json", buffer: Buffer.from(doc) });
-  await page.getByRole("button", { name: ko ? "확인" : "Check" }).click();
+  await page.getByRole("button", { name: ko ? "검토" : "Review" }).click();
   // The outcome, or the note that says why there is none.
   await page.locator("aside .dot, aside [role=alert]").first().waitFor();
   await shot("import-file");
@@ -90,15 +90,15 @@ export async function run({ page, base, width, ko, shot }) {
       }),
     });
   });
-  await page.getByRole("button", { name: ko ? "NetBox 읽기" : "Read a NetBox" }).click();
-  await page.getByLabel(ko ? "주소" : "Address").fill("https://netbox.example.net");
+  await page.getByRole("button", { name: ko ? "NetBox에서 가져오기" : "Import from NetBox" }).click();
+  await page.getByLabel(ko ? "NetBox 주소" : "NetBox address").fill("https://netbox.example.net");
   await page.getByLabel(ko ? "API 토큰" : "API token").fill("nbt_example");
   await shot("import-netbox");
-  await page.getByRole("button", { name: ko ? "읽기" : "Read", exact: true }).click();
+  await page.getByRole("button", { name: ko ? "불러오기" : "Load", exact: true }).click();
   await page.locator("aside .dot").first().waitFor();
   await shot("import-netbox-problems");
   await page.getByRole("switch").nth(1).click();
-  await page.getByRole("button", { name: ko ? "확인" : "Check" }).click();
+  await page.getByRole("button", { name: ko ? "검토" : "Review" }).click();
   await page.waitForTimeout(300);
   await page.locator("aside summary").first().click();
   await shot("import-netbox-ready");

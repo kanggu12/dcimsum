@@ -89,9 +89,9 @@ export async function run({ page: other, width, theme, locale, shot }) {
   await page.keyboard.press("Escape");
 
   await go(`/devices/${at.cn003}/bmc`, "main section table");
-  await page.getByRole("button", { name: ko ? "바꾸기" : "Change" }).waitFor();
+  await page.getByRole("button", { name: ko ? "변경" : "Change" }).waitFor();
   await take("power-bmc", true);
-  await page.getByRole("button", { name: ko ? "바꾸기" : "Change" }).click();
+  await page.getByRole("button", { name: ko ? "변경" : "Change" }).click();
   await take("power-boot");
   await page.keyboard.press("Escape");
 

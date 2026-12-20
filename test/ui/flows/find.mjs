@@ -63,12 +63,12 @@ async function flow(t, api, server) {
 
   await t.step("the way in", async () => {
     const { page } = await t.open("admin", "/");
-    await page.getByRole("link", { name: "Find devices on the network" }).click();
+    await page.getByRole("link", { name: "Discover devices" }).click();
     await page.waitForURL("**/devices/find");
-    await page.getByText("What answers at these addresses is listed here.").waitFor();
+    await page.getByText("Devices that respond are listed here.").waitFor();
     await t.check("the overview of an empty installation leads to it", true);
     await page.goto(t.base + "/devices");
-    const link = page.getByRole("link", { name: "Find on the network" });
+    const link = page.getByRole("link", { name: "Discover devices" });
     await link.waitFor();
     await t.check("so does the empty list of devices, once", (await link.count()) === 1);
   });
@@ -82,12 +82,12 @@ async function flow(t, api, server) {
   await api.post("/credentials", { name: "bmc password", kind: "bmc", username: "operator", secret: "right for bmcs" });
 
   const { page } = await t.open("admin", "/devices/find");
-  const addresses = page.getByLabel("Addresses", { exact: true });
+  const addresses = page.getByLabel("Targets", { exact: true });
 
   await t.step("what is typed", async () => {
     await addresses.fill("127.0.1.1/99");
     await page.locator("form .error-text").waitFor();
-    await t.check("a word that is no address is said under the field, before a scan", /not a network/.test(await page.locator("form .error-text").innerText()));
+    await t.check("a word that is no address is said under the field, before a scan", /Enter a network/.test(await page.locator("form .error-text").innerText()));
     await addresses.fill(targets);
     await page.getByText("8 addresses", { exact: true }).waitFor();
     await t.check("the addresses are counted as they are typed", true);
@@ -102,7 +102,7 @@ async function flow(t, api, server) {
     // Left while it works, and come back to.
     await page.getByRole("link", { name: "Jobs", exact: true }).click();
     await page.locator("main h1", { hasText: "Jobs" }).waitFor();
-    const told = page.getByText("The network scan is done: 4 machines found.");
+    const told = page.getByText("Network scan finished: 4 devices found.");
     await told.waitFor({ timeout: 30000 });
     await t.check("its end is told on another page", true);
     await page.getByRole("button", { name: "Open", exact: true }).click();
@@ -112,7 +112,7 @@ async function flow(t, api, server) {
     const one = await row(page, "cn01").innerText();
     await t.check("a row has both addresses, the serial and that it is new", ["127.0.1.1", "127.0.1.101", serial(1), "New", "Signed in"].every((x) => one.includes(x)), one.replace(/\s+/g, " "));
     const four = await row(page, "old-cn04").innerText();
-    await t.check("one on record elsewhere is told by its serial", /was at 127\.0\.1\.44/.test(four), four.replace(/\s+/g, " "));
+    await t.check("one on record elsewhere is told by its serial", /recorded at 127\.0\.1\.44/.test(four), four.replace(/\s+/g, " "));
     await t.check("the form has what was asked", (await addresses.inputValue()) === targets && /node password/.test(await page.getByLabel("SSH servers").innerText()));
   });
 
@@ -127,24 +127,24 @@ async function flow(t, api, server) {
   });
 
   await t.step("move", async () => {
-    await page.getByRole("radio", { name: /^Moved/ }).click();
+    await page.getByRole("radio", { name: /^Address changed/ }).click();
     await t.check("the filter leaves the moved one", (await waitFor(async () => (await rows(page)) === 1)) === true);
     await page.getByRole("checkbox", { name: "Select cn04" }).check();
-    await page.getByRole("button", { name: "Fix 1 address" }).click();
+    await page.getByRole("button", { name: "Update 1 address" }).click();
     const box = page.getByRole("alertdialog");
     await box.waitFor();
     await t.check("the box names the device and both addresses", /old-cn04\s+127\.0\.1\.44 to 127\.0\.1\.4/.test(await box.innerText()), (await box.innerText()).replace(/\s+/g, " "));
-    await box.getByRole("button", { name: "Change", exact: true }).click();
+    await box.getByRole("button", { name: "Update", exact: true }).click();
     await box.waitFor({ state: "detached" });
     const now = await api.get(`/devices/${moved.id}`);
     await t.check("the record has the new address", now.host_ip === "127.0.1.4", `${now.host_ip}`);
     await page.getByRole("radio", { name: /^All/ }).click();
-    await waitFor(async () => !/was at/.test(await row(page, "old-cn04").innerText()));
-    await t.check("and the row no longer says it moved", !/was at/.test(await row(page, "old-cn04").innerText()));
+    await waitFor(async () => !/recorded at/.test(await row(page, "old-cn04").innerText()));
+    await t.check("and the row no longer says it moved", !/recorded at/.test(await row(page, "old-cn04").innerText()));
   });
 
   await t.step("add", async () => {
-    await page.getByRole("checkbox", { name: "Select all that can be added or fixed" }).check();
+    await page.getByRole("checkbox", { name: "Select all devices that can be added or updated" }).check();
     await page.getByRole("button", { name: "Add 3 devices" }).click();
     const sheet = page.getByRole("dialog");
     const names = sheet.getByRole("textbox", { name: "Name", exact: true });
@@ -157,18 +157,18 @@ async function flow(t, api, server) {
     await sheet.getByLabel("Prefix", { exact: true }).fill("web");
     await waitFor(async () => (await list()) === "web03,web04,web05");
     await t.check("numbers go on after the highest there is", (await list()) === "web03,web04,web05", await list());
-    await sheet.getByLabel("First number").fill("1");
+    await sheet.getByLabel("Start number").fill("1");
     await waitFor(async () => (await list()) === "web01,web03,web04");
     await t.check("from a first number, a name that is taken is passed over", (await list()) === "web01,web03,web04", await list());
     await names.nth(1).fill("web02");
-    await sheet.getByText("Another device has this name.").waitFor();
+    await sheet.getByText("Another device already has this name.").waitFor();
     await t.check("a name that is taken is said before anything is saved", await sheet.getByRole("button", { name: "Add 2 devices" }).isVisible());
     await sheet.getByLabel("Tags").fill("found");
     await page.keyboard.press("Enter");
     await waitFor(() => sheet.getByRole("button", { name: "Add 2 devices" }).isEnabled());
     await sheet.getByRole("button", { name: "Add 2 devices" }).click();
     await waitFor(async () => (await names.count()) === 1);
-    await t.check("the one that could not be added stays, with the reason", (await names.count()) === 1 && (await sheet.getByText("Another device has this name.").isVisible()));
+    await t.check("the one that could not be added stays, with the reason", (await names.count()) === 1 && (await sheet.getByText("Another device already has this name.").isVisible()));
     await names.first().fill("web05");
     await waitFor(() => sheet.getByRole("button", { name: "Add 1 device" }).isEnabled());
     await sheet.getByRole("button", { name: "Add 1 device" }).click();
@@ -188,7 +188,7 @@ async function flow(t, api, server) {
     await page.getByText("510 addresses", { exact: true }).waitFor();
     await t.check("a link can name the network", (await addresses.inputValue()) === "127.0.2.0/23");
     await page.getByLabel("BMCs").click();
-    await page.getByRole("option", { name: "Leave out" }).click();
+    await page.getByRole("option", { name: "Do not scan" }).click();
     await page.getByLabel("SSH port").fill("2222");
     await page.getByRole("button", { name: "Scan", exact: true }).click();
     await page.getByRole("progressbar").waitFor();
@@ -208,7 +208,7 @@ async function flow(t, api, server) {
     await gone;
     await server.start({ collect: true });
     await page.goto(t.base + "/devices/find");
-    await page.getByText(/^A restart of the server cut it off after \d+ of 510 addresses\./).waitFor({ timeout: 20000 });
+    await page.getByText(/^The server restarted after \d+ of 510 addresses\./).waitFor({ timeout: 20000 });
     await t.check("a restart in the middle is said on the page", true);
   });
 
@@ -218,10 +218,10 @@ async function flow(t, api, server) {
     const o = (await t.open("olive", "/devices/find")).page;
     await o.locator("main h1").waitFor();
     await sleep(500);
-    await t.check("an operator sees what was found and no form", (await o.locator("main form").count()) === 0 && (await o.getByText(/^A restart of the server/).isVisible()));
+    await t.check("an operator sees what was found and no form", (await o.locator("main form").count()) === 0 && (await o.getByText(/^The server restarted/).isVisible()));
     const v = (await t.open("vera", "/devices/find")).page;
     await v.waitForURL((u) => u.pathname === "/devices");
-    await t.check("a viewer is taken to the list, without the way in", (await v.getByRole("link", { name: "Find on the network" }).count()) === 0);
+    await t.check("a viewer is taken to the list, without the way in", (await v.getByRole("link", { name: "Discover devices" }).count()) === 0);
     await t.check("no page broke", o.errors.length + v.errors.length + page.errors.length === 0, [...o.errors, ...v.errors, ...page.errors].join("; "));
   });
 }

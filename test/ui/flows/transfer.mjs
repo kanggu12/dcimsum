@@ -13,8 +13,8 @@ export default async function (t) {
     await page.getByRole("button", { name: "Import a spreadsheet" }).click();
     await sheet.locator("input[type=file]").setInputFiles(csv("a.csv", "name\nalpha-1\n"));
     await sheet.getByRole("button", { name: "Next" }).click();
-    await sheet.getByRole("button", { name: "Check", exact: true }).click();
-    await sheet.getByText("No problems. Import to store this.").waitFor();
+    await sheet.getByRole("button", { name: "Review", exact: true }).click();
+    await sheet.getByText("No errors. Choose Import to save.").waitFor();
     await sheet.getByRole("button", { name: "Back" }).click();
     await sheet.getByRole("button", { name: "Back" }).click();
     await sheet.locator("input[type=file]").setInputFiles(csv("b.csv", "name\nbeta-1\nbeta-2\n"));
@@ -34,8 +34,8 @@ export default async function (t) {
     const json = (name, sites) => ({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ format: "dcimsum", version: 1, sites: sites.map((n) => ({ name: n })) })) });
     await page.getByRole("button", { name: "Import a file" }).click();
     await sheet.locator("input[type=file]").setInputFiles(json("a.json", ["F1"]));
-    await sheet.getByRole("button", { name: "Check", exact: true }).click();
-    await sheet.getByText("No problems. Import to store this.").waitFor();
+    await sheet.getByRole("button", { name: "Review", exact: true }).click();
+    await sheet.getByText("No errors. Choose Import to save.").waitFor();
     await sheet.getByRole("button", { name: "Back" }).click();
     await sheet.locator("input[type=file]").setInputFiles(json("b.json", ["F2", "F3"]));
     await sleep(300);
@@ -48,13 +48,13 @@ export default async function (t) {
   // A NetBox that cannot be read is said in the page's words first; the server's English, which
   // names what went wrong, follows.
   await t.step("netbox: an address that does not answer", async () => {
-    await page.getByRole("button", { name: "Read a NetBox" }).click();
-    await sheet.getByLabel("Address", { exact: true }).fill("http://127.0.0.1:9");
+    await page.getByRole("button", { name: "Import from NetBox" }).click();
+    await sheet.getByLabel("NetBox address", { exact: true }).fill("http://127.0.0.1:9");
     await sheet.getByLabel("API token", { exact: true }).fill("not-a-token");
-    await sheet.getByRole("button", { name: "Read", exact: true }).click();
+    await sheet.getByRole("button", { name: "Load", exact: true }).click();
     await sheet.locator(".error-text").first().waitFor({ timeout: 15000 });
     const said = await sheet.locator(".error-text").first().innerText();
-    await t.check("netbox: an address that does not answer is said in the page's words", said.startsWith("NetBox could not be read at this address."), `"${said.slice(0, 90)}"`);
+    await t.check("netbox: an address that does not answer is said in the page's words", said.startsWith("Could not connect to NetBox at this address."), `"${said.slice(0, 90)}"`);
     await page.keyboard.press("Escape");
     const leave = page.getByRole("alertdialog").getByRole("button", { name: "Leave" });
     if (await leave.isVisible().catch(() => false)) await leave.click();
@@ -72,8 +72,8 @@ export default async function (t) {
     await p.getByRole("button", { name: "파일 가져오기" }).click();
     const file = { format: "dcimsum", version: 1, sites: [{ name: "" }] };
     await s.locator("input[type=file]").setInputFiles({ name: "nameless.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
-    await s.getByRole("button", { name: "확인", exact: true }).click();
-    const found = s.locator("table").filter({ has: p.locator("th", { hasText: "어디" }) });
+    await s.getByRole("button", { name: "검토", exact: true }).click();
+    const found = s.locator("table").filter({ has: p.locator("th", { hasText: "위치" }) });
     await found.waitFor();
     const site = await found.locator("tbody").innerText();
     await t.check("file: a site with no name is said to have no name", site.includes("이름이 없습니다.") && !site.includes("별명"), `"${site.replace(/\n/g, " | ")}"`);
@@ -85,7 +85,7 @@ export default async function (t) {
     await p.getByRole("button", { name: "스프레드시트 가져오기" }).click();
     await s.locator("input[type=file]").setInputFiles(csv("c.csv", "name,rack,position_u\ngpu-1,C01,1\ngpu-2,C01,3\ngpu-3,,\ngpu-3,,\n"));
     await s.getByRole("button", { name: "다음" }).click();
-    await s.getByRole("button", { name: "확인", exact: true }).click();
+    await s.getByRole("button", { name: "검토", exact: true }).click();
     await found.waitFor();
     const sheetRows = await found.locator("tbody tr").allInnerTexts();
     const twice = sheetRows.find((r) => r.includes("gpu-3")) ?? "";
@@ -94,7 +94,7 @@ export default async function (t) {
     await s.getByRole("button", { name: "이전" }).click();
     await s.locator("input[type=file]").setInputFiles(csv("d.csv", "name,rack,position_u\ngpu-1,C01,1\ngpu-2,C01,3\n"));
     await s.getByRole("button", { name: "다음" }).click();
-    await s.getByRole("button", { name: "확인", exact: true }).click();
+    await s.getByRole("button", { name: "검토", exact: true }).click();
     await found.waitFor();
     const gone = await found.locator("tbody tr").allInnerTexts();
     await t.check("spreadsheet: a rack that is not there is named, once for its two rows", gone.length === 1 && gone[0].includes("C01") && gone[0].includes("gpu-1, gpu-2"), gone.join(" / ").replace(/\n/g, " | "));
@@ -119,12 +119,12 @@ export default async function (t) {
         }),
       }),
     );
-    await p.getByRole("button", { name: "NetBox 읽기" }).click();
-    await s.getByLabel("주소", { exact: true }).fill("https://netbox.example.net");
+    await p.getByRole("button", { name: "NetBox에서 가져오기" }).click();
+    await s.getByLabel("NetBox 주소", { exact: true }).fill("https://netbox.example.net");
     await s.getByLabel("API 토큰", { exact: true }).fill("nbt_example");
-    await s.getByRole("button", { name: "읽기", exact: true }).click();
+    await s.getByRole("button", { name: "불러오기", exact: true }).click();
     // The table of problems, under the counts.
-    const table = s.locator("table").filter({ has: p.locator("th", { hasText: "어디" }) });
+    const table = s.locator("table").filter({ has: p.locator("th", { hasText: "위치" }) });
     await table.waitFor();
     const nb = await table.locator("tbody").innerText();
     await t.check(
@@ -133,15 +133,15 @@ export default async function (t) {
         nb.includes("NetBox에서 별명이 비어 있습니다.") &&
         nb.includes("PowerEdge R650 in rack A03") &&
         nb.includes("케이블 (id 14)") &&
-        nb.includes("B쪽") &&
-        nb.includes("옮기지 않습니다") &&
+        nb.includes("B단") &&
+        nb.includes("이 항목도 제외됩니다") &&
         nb.includes("which is not carried over: it has no name") &&
         nb.includes("케이블 WAN-2 (id 12)") &&
         nb.includes("circuit termination CID-4410") &&
         !/device \(id|cable |_terminations|별명이 없습니다|찾을 수 없습니다|너무 길거나/.test(nb),
       `"${nb.replace(/\n/g, " | ")}"`,
     );
-    const changed = s.locator("details", { hasText: "바꿔서 옮기는 것" });
+    const changed = s.locator("details", { hasText: "변환해서 가져오는 항목" });
     await changed.locator("summary").click();
     const notes = await changed.innerText();
     await t.check("netbox: a thing carried over with a change is named in Korean", notes.includes("랙 A03 (id 3)") && !notes.includes("rack A03"), `"${notes.replace(/\n/g, " | ")}"`);

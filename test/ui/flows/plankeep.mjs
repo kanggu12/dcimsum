@@ -24,7 +24,7 @@ export default async function (t) {
   const said = async () => (await racks()).map((r) => `${r.name} ${r.x_mm} ${r.width_mm}`).join(", ");
   const save = async () => {
     await page.keyboard.press("Control+s");
-    await waitFor(async () => (await page.getByText(/not saved/).count()) === 0);
+    await waitFor(async () => (await page.getByText(/unsaved change/i).count()) === 0);
     await sleep(300);
   };
   const pick = async (x, y) => {
@@ -47,7 +47,7 @@ export default async function (t) {
     await t.check("plankeep: a move and a width are saved", (await said()) === "RK1 600 600, RK2 1500 1000", await said());
     await page.keyboard.press("Control+z");
     await page.keyboard.press("Control+z");
-    await t.check("plankeep: what was saved can still be taken back", await waitFor(() => page.getByText("1 change not saved").isVisible()));
+    await t.check("plankeep: what was saved can still be taken back", await waitFor(() => page.getByText("1 unsaved change").isVisible()));
     await save();
     await t.check("plankeep: and saved as it was", (await said()) === "RK1 600 600, RK2 1200 600", await said());
     await page.keyboard.press("Control+Shift+z");
@@ -70,12 +70,12 @@ export default async function (t) {
     const width = sheet.getByLabel("Width", { exact: true });
     await t.check("plankeep: the form has what is drawn", (await width.inputValue()) === "800", await width.inputValue());
     await width.fill("5000");
-    await t.check("plankeep: a value out of range is said at its field", (await sheet.getByText("Use a value from 100 to 3,000.").isVisible()) && (await sheet.getByRole("button", { name: "Save" }).isDisabled()));
+    await t.check("plankeep: a value out of range is said at its field", (await sheet.getByText("Enter a number from 100 to 3,000.").isVisible()) && (await sheet.getByRole("button", { name: "Save" }).isDisabled()));
     await width.fill("700");
     await sheet.getByRole("button", { name: "Save" }).click();
     await waitFor(async () => (await racks()).some((r) => r.width_mm === 700));
     await sleep(500);
-    await t.check("plankeep: the form's values are saved, and nothing waits", (await page.getByText(/not saved/).count()) === 0, await said());
+    await t.check("plankeep: the form's values are saved, and nothing waits", (await page.getByText(/unsaved change/i).count()) === 0, await said());
     await page.keyboard.press("Control+z");
     await sleep(200);
     await t.check("plankeep: undo goes back over the form", (await panel.getByLabel("Width", { exact: true }).inputValue()) === "800");
@@ -91,7 +91,7 @@ export default async function (t) {
     await pick(3300, 4200);
     await panel.getByRole("button", { name: /Height, status/ }).click();
     await sheet.getByLabel("Height", { exact: true }).fill("150");
-    await t.check("plankeep: so it is for one not saved yet", (await sheet.getByText("Use a value from 1 to 100.").isVisible()) && (await sheet.getByRole("button", { name: "Apply" }).isDisabled()));
+    await t.check("plankeep: so it is for one not saved yet", (await sheet.getByText("Enter a number from 1 to 100.").isVisible()) && (await sheet.getByRole("button", { name: "Apply" }).isDisabled()));
     await sheet.getByLabel("Height", { exact: true }).fill("24");
     await sheet.getByLabel("Power budget").fill("0");
     await sheet.getByRole("button", { name: "Apply" }).click();
@@ -124,7 +124,7 @@ export default async function (t) {
     await page.keyboard.press("ArrowDown");
     const it = (await racks()).find((r) => r.name === "RK2");
     await api.del(`/racks/${it.id}`, it.version);
-    await t.check("plankeep: a rack moved here and deleted elsewhere is named", await waitFor(() => page.getByText("Deleted by someone else, with what you changed of it: RK2").isVisible()));
+    await t.check("plankeep: a rack moved here and deleted elsewhere is named", await waitFor(() => page.getByText("Deleted by someone else, so your changes to them are gone: RK2").isVisible()));
   });
 
   await t.step("the session ends", async () => {
@@ -134,13 +134,13 @@ export default async function (t) {
     await page.keyboard.press("Control+s");
     // Anything else the page asks in that moment is refused too, and brings the sign-in page itself.
     const user = page.getByLabel("User name");
-    const told = await waitFor(async () => (await page.getByText(/your session has ended/i).first().isVisible()) || (await user.isVisible()));
+    const told = await waitFor(async () => (await page.getByText(/your session expired/i).first().isVisible()) || (await user.isVisible()));
     await t.check("plankeep: a save without a session says so", told);
     if (!(await user.isVisible())) await page.getByRole("button", { name: "Sign in" }).first().click();
     await page.getByLabel("User name").fill("admin");
     await page.getByLabel("Password", { exact: true }).fill(password);
     await page.locator("form").getByRole("button", { name: "Sign in" }).click();
-    await t.check("plankeep: signed in again, the drawing is offered", await waitFor(() => dialog.getByText("Go on with what you were drawing?").or(page.getByText("Go on with what you were drawing?")).first().isVisible()));
+    await t.check("plankeep: signed in again, the drawing is offered", await waitFor(() => dialog.getByText("Restore your unsaved plan?").or(page.getByText("Restore your unsaved plan?")).first().isVisible()));
     await t.check("plankeep: no page errors", page.errors.length === 0, page.errors.join("; "));
   });
 }

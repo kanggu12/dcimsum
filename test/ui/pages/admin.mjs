@@ -269,7 +269,7 @@ export async function run({ page, base, width, ko, shot }) {
   await page.route(/\/api\/v1\/credentials\/paused$/, json({ items: refused, total: refused.length }));
   await page.goto(base + "/access/credentials");
   await rows();
-  await page.getByRole("region", { name: L("Paused credentials", "멈춘 자격증명") }).waitFor();
+  await page.getByRole("region", { name: L("Paused credentials", "사용이 중단된 자격증명") }).waitFor();
   await shot("access-paused");
   await page.unroute(/\/api\/v1\/credentials\/paused$/);
   if (wide) {
@@ -294,9 +294,9 @@ export async function run({ page, base, width, ko, shot }) {
   await shot("access-rules");
   await page.locator("main table tbody tr", { hasText: "cn0[0-4]*" }).click();
   await sheet.waitFor();
-  await sheet.getByText(L("Would use this credential", "이 자격증명을 쓸 장비")).waitFor();
+  await sheet.getByText(L("Will use this credential", "이 자격증명을 사용할 장비")).waitFor();
   // The preview is under the fields: on a phone it is scrolled to.
-  await sheet.getByRole("heading", { name: L("Devices it matches", "맞는 장비") }).scrollIntoViewIfNeeded();
+  await sheet.getByRole("heading", { name: L("Matching devices", "적용 대상 장비") }).scrollIntoViewIfNeeded();
   await shot("access-rule-edit");
   if (wide) {
     await page.keyboard.press("Escape");
@@ -348,7 +348,7 @@ export async function run({ page, base, width, ko, shot }) {
     // link to the person, which goes to their page instead.
     await page.goto(base + "/audit?entity=user");
     await rows();
-    const changed = page.getByRole("cell", { name: L("Changed", "바꿈"), exact: true });
+    const changed = page.getByRole("cell", { name: L("Changed", "변경"), exact: true });
     await page.locator("main table tbody tr", { hasText: "casey" }).filter({ has: changed }).first().locator(changed).click();
     await sheet.waitFor();
     await shot("audit-entry");
@@ -386,7 +386,7 @@ export async function run({ page, base, width, ko, shot }) {
     await sheet.getByRole("button", { name: L("Save", "저장") }).click();
     await dialog.waitFor();
     await shot("users-conflict");
-    await dialog.getByRole("button", { name: L("Use theirs", "상대 변경 받기") }).click();
+    await dialog.getByRole("button", { name: L("Load the newer version", "새 내용 불러오기") }).click();
   }
 
   // Settings: the tiles, and the backups.
@@ -402,7 +402,7 @@ export async function run({ page, base, width, ko, shot }) {
   if (wide) {
     await page.goto(base + "/settings/collect");
     await sheet.waitFor();
-    await sheet.getByLabel(L("Everything over SSH, every", "SSH 전체 수집 주기")).fill("1");
+    await sheet.getByLabel(L("Full SSH collection interval", "SSH 전체 수집 주기")).fill("1");
     await sheet.getByRole("button", { name: L("Save", "저장") }).click();
     await sheet.locator('input[aria-invalid="true"]').waitFor();
     await shot("settings-range");
@@ -440,14 +440,14 @@ export async function run({ page, base, width, ko, shot }) {
       const token = { id: 900, user_id: 1, username: "admin", name: body.name, prefix: "q7hx2mfa0c", scope: body.scope, created_at: new Date().toISOString(), last_used_at: null, expires_at: null, revoked_at: null };
       return json({ token, text: "dcs_q7hx2mfa0c_" + createHash("sha256").update(body.name).digest("base64url").slice(0, 43) })(route);
     });
-    await page.getByRole("button", { name: L("Make token", "토큰 만들기") }).first().click();
+    await page.getByRole("button", { name: L("Create token", "토큰 만들기") }).first().click();
     await sheet.waitFor();
     await sheet.getByLabel(L("Name", "이름")).fill(L("Backup check", "백업 점검"));
     await shot("account-token-make");
-    await sheet.getByRole("button", { name: L("Make", "만들기"), exact: true }).click();
+    await sheet.getByRole("button", { name: L("Create", "만들기"), exact: true }).click();
     await dialog.waitFor();
     await shot("account-token-reveal");
-    await dialog.getByRole("button", { name: L("I have copied it", "복사했습니다") }).click();
+    await dialog.getByRole("button", { name: L("I have copied it", "복사 완료") }).click();
     await page.unroute(/\/api\/v1\/tokens$/);
   }
 }

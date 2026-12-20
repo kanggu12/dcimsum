@@ -25,7 +25,7 @@ export default async function (t) {
   };
   const save = async () => {
     await page.keyboard.press("Control+s");
-    await waitFor(async () => (await page.getByText(/not saved/).count()) === 0);
+    await waitFor(async () => (await page.getByText(/unsaved change/i).count()) === 0);
   };
   const items = async () => (await menu.getByRole("button").allInnerTexts()).map((s) => s.split("\n")[0]);
   const racks = async () => (await api.get(`/racks?room_id=${room.id}`)).items;
@@ -89,7 +89,7 @@ export default async function (t) {
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Delete");
     const is = (await racks()).find((r) => r.id === rack.id);
-    await t.check("plan: a locked rack is not dragged, pushed or deleted", is?.y_mm === 600 && (await page.getByText(/not saved/).count()) === 0, JSON.stringify(is?.y_mm));
+    await t.check("plan: a locked rack is not dragged, pushed or deleted", is?.y_mm === 600 && (await page.getByText(/unsaved change/i).count()) === 0, JSON.stringify(is?.y_mm));
     await page.keyboard.press("l");
     await save();
     await t.check("plan: L unlocks it", (await racks()).find((r) => r.id === rack.id).locked === false);
@@ -113,7 +113,7 @@ export default async function (t) {
     // A device at unit 40 holds its rack's height.
     await height.fill("20");
     await height.press("Enter");
-    const said = await waitFor(() => page.getByText(/keep their height/).first().textContent().catch(() => null));
+    const said = await waitFor(() => page.getByText(/Height not changed/).first().textContent().catch(() => null));
     await save();
     now = await racks();
     await t.check("plan: a rack with devices higher up keeps its height, and is named", /RK3/.test(said ?? "") && now.find((r) => r.name === "RK3").height_u === 47 && now.find((r) => r.name === "RK2").height_u === 20, `${said} ${JSON.stringify(now.map((r) => r.height_u))}`);
@@ -148,7 +148,7 @@ export default async function (t) {
     if (!(await page.getByRole("group", { name: "Drawing tools" }).count())) await page.keyboard.press("e");
     await page.keyboard.press("9");
     await page.mouse.click(...(await at(4500, 4500)));
-    const words = panel.getByLabel("Label");
+    const words = panel.getByLabel("Name");
     await words.fill("Cold side");
     await words.press("Enter");
     const el = page.locator("svg text", { hasText: "Cold side" }).first();
@@ -175,7 +175,7 @@ export default async function (t) {
   await t.step("far steps", async () => {
     await sleep(400);
     await drawn(more[0].id).click();
-    const top = panel.getByLabel("From the top");
+    const top = panel.getByLabel("From the top wall");
     const from = Number(await top.inputValue());
     await page.keyboard.press("Shift+ArrowDown");
     const far = Number(await top.inputValue());
@@ -192,8 +192,8 @@ export default async function (t) {
     await t.check("plan: who comes sees who edits it", /admin|Avery Admin/.test(await told.innerText()) && /editing/.test(await told.innerText()), await told.innerText());
     await here.waitFor();
     await page.locator("button:has([data-here])").click();
-    const list = page.getByRole("dialog", { name: "People on this plan" });
-    await t.check("plan: who edits sees who looks", /vic/.test(await list.innerText()) && /looking/.test(await list.innerText()), (await list.innerText()).replace(/\n/g, " | "));
+    const list = page.getByRole("dialog", { name: "People viewing this plan" });
+    await t.check("plan: who edits sees who looks", /vic/.test(await list.innerText()) && /viewing/.test(await list.innerText()), (await list.innerText()).replace(/\n/g, " | "));
     await page.keyboard.press("Escape");
     await other.page.goto(t.base + "/devices");
     await t.check("plan: who leaves is gone at once", await waitFor(async () => (await here.count()) === 0));

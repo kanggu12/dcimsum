@@ -81,7 +81,7 @@ export default async function (t) {
     if (await leave.isVisible().catch(() => false)) await leave.click();
     await sheet.waitFor({ state: "hidden" });
   }
-  await t.step("device form: interval", () => refused("an interval under 5 minutes", (s) => s.getByLabel("Every").fill("1")));
+  await t.step("device form: interval", () => refused("an interval under 5 minutes", (s) => s.getByLabel("Collection interval").fill("1")));
   await t.step("device form: notes", () => refused("notes over 4000 characters", (s) => s.getByLabel("Notes").fill("x".repeat(4001))));
   await t.step("device form: rack gone", () =>
     refused("a rack deleted while the form was open", async (s) => {
@@ -90,6 +90,20 @@ export default async function (t) {
       await api.del(`/racks/${gone.id}`, gone.version);
     }),
   );
+
+  // Enter in a field does what the main button does, and nothing while the button is off.
+  await t.step("device form: Enter", async () => {
+    await page.getByRole("button", { name: "Add device" }).first().click();
+    const sheet = sheetOf(page);
+    await sheet.getByLabel("Serial").press("Enter");
+    const stays = await sheet.isVisible();
+    await sheet.getByLabel("Name", { exact: true }).fill("by-enter");
+    await sheet.getByLabel("Name", { exact: true }).press("Enter");
+    await waitFor(() => page.url().match(/\/devices\/\d+$/));
+    await t.check("device form: Enter in a field creates it", stays && (await api.get("/devices?q=by-enter")).total === 1, page.url());
+    await page.goto(`${t.base}/devices`);
+    await page.getByRole("heading", { name: "Devices" }).waitFor();
+  });
 
   // An emptied number field is not sent as 0: the device takes the usual port.
   await t.step("device form: empty port", async () => {
@@ -146,7 +160,7 @@ export default async function (t) {
     await page.getByRole("heading", { name: "Cables" }).waitFor();
     await page.locator("body").click({ position: { x: 5, y: 300 } });
     await page.keyboard.press("/");
-    await page.getByRole("textbox", { name: "Search or go to" }).fill("slow-delete");
+    await page.getByRole("textbox", { name: "Search or jump to" }).fill("slow-delete");
     await page.getByRole("option", { name: /slow-delete/ }).click();
     await page.waitForURL(new RegExp(`/devices/${d.id}$`));
     await page.getByRole("button", { name: "Delete" }).click();
@@ -182,7 +196,7 @@ export default async function (t) {
     await sleep(500);
     const asked = await question(page).isVisible().catch(() => false);
     await t.check("device form: a header link asks first", asked && page.url().endsWith("/devices") && (await sheetOf(page).isVisible()), page.url());
-    if (asked) await question(page).getByRole("button", { name: "Stay" }).click();
+    if (asked) await question(page).getByRole("button", { name: "Keep editing" }).click();
     await sleep(200);
     await page.goBack();
     await sleep(500);
@@ -208,7 +222,7 @@ export default async function (t) {
     const signedIn = (await page.context().request.get(t.base + "/api/v1/auth/me")).ok();
     await t.check("device form: signing out with changes asks first", asked && signedIn, `asked=${asked}, still signed in=${signedIn}`);
     if (!asked) return;
-    await question(page).getByRole("button", { name: "Stay" }).click();
+    await question(page).getByRole("button", { name: "Keep editing" }).click();
     await sleep(300);
     const kept = await sheetOf(page).getByLabel("Name", { exact: true }).inputValue().catch(() => "");
     await t.check("device form: staying keeps the form and what was typed", kept === "typed-before-signing-out", `"${kept}"`);

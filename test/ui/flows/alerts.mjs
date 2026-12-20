@@ -35,14 +35,14 @@ export default async function (t) {
 
   const { page } = await t.open("admin", "/alerts");
   await t.step("add a channel", async () => {
-    await page.getByText("Issues are sent nowhere yet.").waitFor();
+    await page.getByText("No alert channels yet.").waitFor();
     await page.getByRole("button", { name: "Add channel" }).click();
     await sheet(page).waitFor();
     await sheet(page).getByLabel("Name").fill("Night shift");
     // The address that hands out a cloud machine's credentials is refused under its field.
     await sheet(page).getByLabel("Address").fill("http://169.254.169.254/latest");
     await sheet(page).getByRole("button", { name: "Create" }).click();
-    await t.check("channels: an address inside a cloud machine is refused, said under its field", await said(sheet(page), "Not an address this server sends to."));
+    await t.check("channels: an address inside a cloud machine is refused, said under its field", await said(sheet(page), "This address cannot be used."));
     await sheet(page).getByLabel("Address").fill(hook);
     await sheet(page).getByLabel("Signing secret").fill("made-up-signing-secret");
     await sheet(page).getByRole("button", { name: "Create" }).click();
@@ -56,15 +56,15 @@ export default async function (t) {
 
   await t.step("send a test", async () => {
     const row = page.locator("main tbody tr", { hasText: "Night shift" });
-    await row.getByRole("button", { name: "Send a test" }).click();
-    const ok = await said(page, "The test reached Night shift.");
+    await row.getByRole("button", { name: "Send test" }).click();
+    const ok = await said(page, "Test alert sent to Night shift.");
     const m = got.at(-1);
     const signed = m && "sha256=" + createHmac("sha256", "made-up-signing-secret").update(`${m.headers["x-dcimsum-timestamp"]}.${m.body}`).digest("hex");
     await t.check("test: it reaches the receiver, signed, and the page says so", ok && got.length === 1 && m.headers["x-dcimsum-signature"] === signed, `${got.length} came`);
     answer = 403;
-    await row.getByRole("button", { name: "Send a test" }).click();
-    const bad = await said(page, "The test did not reach Night shift: Not taken (403)");
-    const head = await said(page, "1 channel does not get through");
+    await row.getByRole("button", { name: "Send test" }).click();
+    const bad = await said(page, "The test alert to Night shift failed: Rejected by the server (403)");
+    const head = await said(page, "1 channel failing");
     await t.check("test: one that is refused says why, and the channel shows it", bad && head);
     answer = 200;
   });
@@ -82,35 +82,35 @@ export default async function (t) {
     await t.check("issue: the receiver is told which device and what", body.opened?.[0]?.device === "cn01" && body.opened?.[0]?.code === "psu", body.title);
     // Two more looks of the engine: it is told of once.
     await sleep(22_000);
-    await t.check("issue: it is told of once", got.length === 1, `${got.length} messages`);
-    await page.getByRole("link", { name: "Sent" }).click();
+    await t.check("issue: it is told of once", got.length === 1, `${got.length} alerts`);
+    await page.getByRole("link", { name: "History" }).click();
     const row = page.locator("main tbody tr", { hasText: body.title ?? "cn01" });
     await row.first().click();
     await sheet(page).locator("li", { hasText: "Power supply fault" }).waitFor();
-    await sheet(page).getByRole("button", { name: "Send again" }).click();
-    await said(page, "Being sent to Night shift again.");
+    await sheet(page).getByRole("button", { name: "Resend" }).click();
+    await said(page, "Resending to Night shift.");
     await waitFor(() => got.length > 1, 15_000);
-    await t.check("log: a message sent again goes with a key of its own", got.length === 2 && got[1].headers["idempotency-key"] !== first.headers["idempotency-key"], `${got.length} messages`);
+    await t.check("log: a message sent again goes with a key of its own", got.length === 2 && got[1].headers["idempotency-key"] !== first.headers["idempotency-key"], `${got.length} alerts`);
   });
 
   await t.step("quiet time of a device", async () => {
     const { page } = await t.open("olive", `/devices/${d.id}`);
-    await page.getByRole("button", { name: "Quiet time" }).click();
-    await sheet(page).getByText("No quiet time is set.").waitFor();
+    await page.getByRole("button", { name: "Maintenance window" }).click();
+    await sheet(page).getByText("No maintenance windows.").waitFor();
     await sheet(page).getByRole("radio", { name: "1 h" }).click();
     await sheet(page).getByLabel("Reason").fill("New power supply");
     await sheet(page).getByRole("button", { name: "Add" }).click();
-    const mark = page.getByRole("button", { name: /^Quiet until/ });
+    const mark = page.getByRole("button", { name: /^In maintenance until/ });
     await mark.waitFor();
     await page.goto(`${t.base}/issues`);
     const row = page.locator("main tbody tr", { hasText: "cn01" });
     await row.waitFor();
-    await t.check("quiet: the device says until when, and its issue stays in the list with the mark", /Quiet until/.test(await row.innerText()));
+    await t.check("quiet: the device says until when, and its issue stays in the list with the mark", /In maintenance until/.test(await row.innerText()));
     await page.goto(`${t.base}/devices/${d.id}`);
     await mark.click();
     await sheet(page).getByText("New power supply").waitFor();
     await sheet(page).getByRole("button", { name: "End now" }).click();
-    await said(page, "The quiet time has ended.");
+    await said(page, "The maintenance window has ended.");
     await mark.waitFor({ state: "detached" });
     const left = await api.get("/quiet-times");
     await t.check("quiet: ended, the mark goes and nothing is left", left.items.length === 0);
@@ -118,17 +118,17 @@ export default async function (t) {
 
   await t.step("quiet time of a rack, set by its clock", async () => {
     const { page } = await t.open("olive", "/issues");
-    await page.getByRole("button", { name: "Quiet time" }).click();
+    await page.getByRole("button", { name: "Maintenance window" }).click();
     await sheet(page).getByRole("radio", { name: "Rack" }).click();
     await sheet(page).getByRole("button", { name: "Rack", exact: true }).last().click();
     await page.getByRole("option", { name: /RK1/ }).click();
     await sheet(page).getByRole("radio", { name: "Set a time" }).first().click();
     const add = sheet(page).getByRole("button", { name: "Add" });
-    await sheet(page).getByLabel("From").last().fill("soon");
+    await sheet(page).getByLabel("Start").last().fill("soon");
     await sheet(page).getByLabel("Reason").click();
-    const wrong = await said(sheet(page), /^A time like 18:00 or/);
+    const wrong = await said(sheet(page), /^Enter a time such as 18:00 or/);
     const off = await add.isDisabled();
-    await sheet(page).getByLabel("From").last().fill("2090-01-02 10:00");
+    await sheet(page).getByLabel("Start").last().fill("2090-01-02 10:00");
     await add.click();
     await sheet(page).waitFor({ state: "detached" });
     const { items } = await api.get("/quiet-times");
@@ -137,9 +137,9 @@ export default async function (t) {
 
   await t.step("who may what", async () => {
     const { page } = await t.open("vera", "/issues");
-    await page.getByRole("button", { name: "Quiet time" }).click();
+    await page.getByRole("button", { name: "Maintenance window" }).click();
     await sheet(page).getByText("RK1").waitFor();
-    await t.check("viewer: sees the quiet times and can change none", (await sheet(page).getByRole("button", { name: /^(Add|Call off|End now)$/ }).count()) === 0);
+    await t.check("viewer: sees the quiet times and can change none", (await sheet(page).getByRole("button", { name: /^(Add|Cancel|End now)$/ }).count()) === 0);
     const { page: p2 } = await t.open("olive", "/alerts");
     await p2.locator("main h1").first().waitFor();
     await t.check("operator: the channels are not a page for them", (await p2.getByRole("button", { name: "Add channel" }).count()) === 0 && (await p2.getByText("Night shift").count()) === 0);

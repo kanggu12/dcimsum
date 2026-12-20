@@ -52,17 +52,17 @@ export async function run({ page, base, width, ko, shot }) {
   await page.goto(base + "/racks");
   await page.locator("table tbody tr").first().waitFor();
   await shot("racks");
-  await page.getByLabel(L("Find a rack by name, room or tag", "랙 이름, 서버룸, 태그로 찾기")).fill("no such rack");
-  await page.getByText(L("No rack matches.", "맞는 랙이 없습니다.")).waitFor();
+  await page.getByLabel(L("Find a rack by name, room or tag", "랙 이름, 서버룸, 태그 검색")).fill("no such rack");
+  await page.getByText(L("No racks match.", "조건에 맞는 랙이 없습니다.")).waitFor();
   await shot("racks-none");
   for (const view of ["power", "temp", "role", "drift"]) {
     await open(`?view=${view}`);
     await shot(`rack-view-${view}`, true);
   }
   await open();
-  await page.getByLabel(L("Find in this rack", "이 랙에서 찾기")).fill("node");
+  await page.getByLabel(L("Find in this rack", "이 랙에서 검색")).fill("node");
   await shot("rack-find");
-  await page.getByLabel(L("Find in this rack", "이 랙에서 찾기")).fill("");
+  await page.getByLabel(L("Find in this rack", "이 랙에서 검색")).fill("");
   await page.locator('[role=button][title="web-01"]').first().click();
   await page.getByRole("dialog").waitFor();
   await shot("rack-peek");
@@ -85,7 +85,7 @@ export async function run({ page, base, width, ko, shot }) {
   await page.getByRole("alertdialog").waitFor();
   await shot("rack-tags");
   await close();
-  await page.getByRole("button", { name: L("Move", "옮기기"), exact: true }).click();
+  await page.getByRole("button", { name: L("Move", "이동"), exact: true }).click();
   await page.getByRole("dialog").waitFor();
   await shot("rack-send");
   await close();
@@ -93,13 +93,13 @@ export async function run({ page, base, width, ko, shot }) {
 
   await page.locator("main").getByRole("button", { name: L("Add device", "장비 추가") }).first().click();
   await page.getByRole("dialog").waitFor();
-  await page.getByRole("radio", { name: L("Device not in a rack", "랙 밖 장비") }).click();
+  await page.getByRole("radio", { name: L("Device not in a rack", "미배치 장비") }).click();
   await page.getByRole("dialog").getByLabel("spare-z01").check();
   await shot("rack-mount");
   // What is picked would be lost with the change of way, which is asked about.
   await page.getByRole("dialog").getByLabel("spare-z01").uncheck();
-  await page.getByRole("radio", { name: L("Several at once", "여러 대") }).click();
-  await page.getByRole("dialog").getByLabel(L("First name", "첫 별명")).fill("cn-07");
+  await page.getByRole("radio", { name: L("Several devices", "여러 대") }).click();
+  await page.getByRole("dialog").getByLabel(L("Start name", "시작 별명")).fill("cn-07");
   await shot("rack-many");
   await close();
 

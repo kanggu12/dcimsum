@@ -19,7 +19,7 @@ export default async function (t) {
   await t.step("example note", async () => {
     const { page } = await t.open("admin", "/");
     await page.locator("main h1").first().waitFor();
-    const note = page.getByText("This dcimsum holds the example data.");
+    const note = page.getByText("You are viewing the example data.");
     const before = await waitFor(() => note.isVisible(), 5000);
     // Removed by another session: the page hears of it by its events only.
     await api.post("/example/remove");

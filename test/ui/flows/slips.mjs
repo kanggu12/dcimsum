@@ -42,7 +42,7 @@ export default async function (t) {
       },
       racks: async () => (await api.get(`/racks?room_id=${room.id}&limit=1000`)).items,
       objects: async () => (await api.get(`/room-objects?room_id=${room.id}&limit=1000`)).items,
-      unsaved: async () => (await page.getByText(/not saved/).allTextContents()).join(" "),
+      unsaved: async () => (await page.getByText(/unsaved change/i).allTextContents()).join(" "),
       // where is a rack's place on the screen, to tell whether the drawing shows it moved.
       where: async (key) => {
         const b = await page.locator(`svg [data-key="${key}"]`).first().boundingBox();
@@ -50,7 +50,7 @@ export default async function (t) {
       },
       save: async () => {
         await page.keyboard.press("Control+s");
-        await waitFor(async () => (await page.getByText(/not saved/).count()) === 0);
+        await waitFor(async () => (await page.getByText(/unsaved change/i).count()) === 0);
       },
     };
   };
@@ -92,7 +92,7 @@ export default async function (t) {
     const r = await h.racks();
     await t.check("slips: nothing is drawn while the save is under way that the answer would take away", drawn === 1 && after === 1 && r[0].y_mm === 2100, note([drawn, after, r.map((x) => x.y_mm)]));
     await h.page.keyboard.press("ArrowDown");
-    await t.check("slips: and drawing goes on once it is saved", /1 change/.test(await h.unsaved()), await h.unsaved());
+    await t.check("slips: and drawing goes on once it is saved", /1 unsaved change/.test(await h.unsaved()), await h.unsaved());
   });
 
   await t.step("keys in the middle of a drag", async () => {
@@ -116,7 +116,7 @@ export default async function (t) {
     await h.page.keyboard.press("1");
     await h.page.mouse.up();
     await sleep(120);
-    await t.check("slips: a tool's key in the middle of a drag does not stop it", /1 change/.test(await h.unsaved()), await h.unsaved());
+    await t.check("slips: a tool's key in the middle of a drag does not stop it", /1 unsaved change/.test(await h.unsaved()), await h.unsaved());
   });
 
   await t.step("words asked for once", async () => {
@@ -142,7 +142,7 @@ export default async function (t) {
   await t.step("arrows in a field of choices", async () => {
     const h = await hall(["A01"]);
     await h.press(...mid(0));
-    await h.page.getByRole("button", { name: "Paint by" }).focus();
+    await h.page.getByRole("button", { name: "Color by" }).focus();
     await h.page.keyboard.press("ArrowDown");
     await sleep(120);
     await t.check("slips: the arrows in the legend's choice leave the picked rack alone", (await h.unsaved()) === "", await h.unsaved());
@@ -181,7 +181,7 @@ export default async function (t) {
     const waits = await h.unsaved();
     await h.save();
     const now = await h.racks();
-    await t.check("slips: a rack deleted and drawn anew in its place is saved", /2 changes/.test(waits) && now.length === 1 && now[0].id !== old.id && now[0].name === old.name, note([waits, now.map((r) => [r.id, r.name])]));
+    await t.check("slips: a rack deleted and drawn anew in its place is saved", /2 unsaved changes/.test(waits) && now.length === 1 && now[0].id !== old.id && now[0].name === old.name, note([waits, now.map((r) => [r.id, r.name])]));
   });
 
   await t.step("numbers", async () => {
@@ -198,7 +198,7 @@ export default async function (t) {
     await h.panel.getByRole("button", { name: "Front at the bottom" }).click();
     await t.check("slips: what changes nothing is no step", await h.page.getByRole("button", { name: "Redo" }).isEnabled());
     // A number with digits too many goes as far as the wall, and the plan can be saved.
-    await h.panel.getByLabel("From the left").fill("30000000");
+    await h.panel.getByLabel("From the left wall").fill("30000000");
     await h.page.keyboard.press("Enter");
     await h.save();
     await t.check("slips: a place typed far off is at the wall, and saved", (await h.racks()).some((x) => x.x_mm === W - 600));
@@ -207,7 +207,7 @@ export default async function (t) {
   await t.step("one on another", async () => {
     const h = await hall(["A01", "A02", "A03"]);
     const shared = { count: async () => Number(await h.page.locator("[data-shared]").getAttribute("data-shared", { timeout: 200 }).catch(() => 0)) };
-    const says = h.panel.getByText("Stands on the same floor as");
+    const says = h.panel.getByText("Overlaps with:");
     await t.check("slips: nothing is hatched while each stands on its own floor", (await shared.count()) === 0);
     await h.hold(mid(0), mid(1));
     const during = await shared.count();
@@ -218,10 +218,10 @@ export default async function (t) {
     // The one in the way is picked by its name, and moved aside.
     await h.panel.getByRole("button", { name: "A02" }).click();
     await h.page.keyboard.press("Escape");
-    const all = (await h.panel.getByText("Standing on something else:").locator("..").innerText()).replace(/\s+/g, " ");
+    const all = (await h.panel.getByText("Overlapping other items:").locator("..").innerText()).replace(/\s+/g, " ");
     await h.page.keyboard.press("Control+z");
     await sleep(120);
-    await t.check("slips: with nothing picked all of them are named, until they stand apart", all.includes("A01") && all.includes("A02") && (await shared.count()) === 0 && (await h.page.getByText("Standing on something else:").count()) === 0, all);
+    await t.check("slips: with nothing picked all of them are named, until they stand apart", all.includes("A01") && all.includes("A02") && (await shared.count()) === 0 && (await h.page.getByText("Overlapping other items:").count()) === 0, all);
   });
 
   await t.step("touches", async () => {
@@ -252,7 +252,7 @@ export default async function (t) {
     const h = await hall([], [120000, 60000]);
     await h.hold([600, 600], [119400, 59400]);
     await h.page.mouse.up();
-    await h.page.getByText(/changes not saved/).waitFor();
+    await h.page.getByText(/unsaved changes/).waitFor();
     const drawn = parseInt((await h.unsaved()).replace(/\D/g, ""), 10);
     const began = Date.now();
     await h.page.keyboard.press("Control+s");

@@ -149,9 +149,9 @@ export async function run({ page, base, ids, width, ko, shot }) {
   if (wide) {
     // Painted by units used.
     await page.getByRole("button", { name: ko ? "진단" : "Health" }).click();
-    await page.getByRole("option", { name: ko ? "U 사용" : "Units used" }).click();
+    await page.getByRole("option", { name: ko ? "공간 사용률" : "Space used" }).click();
     await shot("plan-paint-fill");
-    await page.getByRole("button", { name: ko ? "U 사용" : "Units used" }).click();
+    await page.getByRole("button", { name: ko ? "공간 사용률" : "Space used" }).click();
     await page.getByRole("option", { name: ko ? "진단" : "Health" }).click();
   }
 
@@ -194,13 +194,13 @@ export async function run({ page, base, ids, width, ko, shot }) {
   await shot("plan-drawing");
   await page.mouse.up();
   await shot("plan-drawn");
-  await tool("Measure", "거리 재기");
+  await tool("Measure", "거리 측정");
   await page.mouse.move(...(await floor(6000, 5000)));
   await page.mouse.down();
   await page.mouse.move(...(await floor(10500, 5000)), { steps: 8 });
   await page.mouse.up();
   await shot("plan-measure");
-  await tool("Pick", "고르기");
+  await tool("Select", "선택");
   await page.mouse.click(...(await floor(10950, 5400)));
   await shot("plan-object");
   if (wide) {
@@ -219,7 +219,7 @@ export async function run({ page, base, ids, width, ko, shot }) {
 
   // What was drawn is taken off again without a question; what holds devices stays and says so.
   await page.keyboard.press("Delete");
-  if (wide) await page.getByText(ko ? /먼저 옮기세요/ : /out first/).first().waitFor();
+  if (wide) await page.getByText(ko ? /먼저 이동하세요/ : /out first/).first().waitFor();
   await shot("plan-delete");
   // Leaving editing with a drawing not saved asks whether to save it; it is dropped here.
   await page.getByRole("button", { name: ko ? "완료" : "Done" }).click();
@@ -244,12 +244,12 @@ export async function run({ page, base, ids, width, ko, shot }) {
     await page.goto(`${base}/racks/${extra.b01}`);
     await page.getByText("st-b1-13").first().waitFor();
     await shot("rack-folded", true);
-    await page.getByTitle(ko ? "이 U들 펼치기" : "Show these units").first().click();
+    await page.getByTitle(ko ? "빈 공간 펼치기" : "Show the empty units").first().click();
     await shot("rack-unfolded", true);
     return;
   }
 
-  await page.getByRole("button", { name: ko ? "장비 추가: U39" : "Add a device at unit 39" }).first().click();
+  await page.getByRole("button", { name: ko ? "U39에 장비 추가" : "Add a device at U39" }).first().click();
   await page.getByRole("dialog").waitFor();
   await shot("rack-add");
   await page.keyboard.press("Escape");
@@ -306,7 +306,7 @@ async function around({ page, base, ids, ko, shot }) {
   if (!put.ok()) throw new Error(`the picture: ${put.status()} ${await put.text()}`);
   await page.goto(`${base}/plan/${ids.hall}?edit=1`);
   await page.locator("image[data-picture]").waitFor();
-  await page.getByRole("group", { name: ko ? "그리기 도구" : "Drawing tools" }).getByRole("button", { name: ko ? "배경 그림" : "Background" }).click();
+  await page.getByRole("group", { name: ko ? "그리기 도구" : "Drawing tools" }).getByRole("button", { name: ko ? "배경 이미지" : "Background" }).click();
   await shot("plan-picture");
   const { version } = await put.json();
   await page.request.delete(at, { headers: { ...headers, "If-Match": `"${version}"` } });
@@ -336,10 +336,10 @@ async function conflict({ page, base, ids, ko, shot }) {
   // Someone else moves the same rack meanwhile.
   await moveTo(was.x_mm + 1200);
   await page.keyboard.press("Control+s");
-  await page.getByRole("alertdialog").getByText(ko ? "상대 것 받기" : "Take theirs").waitFor();
+  await page.getByRole("alertdialog").getByText(ko ? "상대방 변경 적용" : "Apply their changes", { exact: true }).first().waitFor();
   await page.getByRole("alertdialog").getByText(/\d\d:\d\d/).waitFor();
   await shot("plan-conflict");
-  await page.getByRole("alertdialog").getByRole("button", { name: ko ? "내 것으로 저장" : "Keep mine and save" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: ko ? "내 변경으로 덮어쓰기" : "Overwrite with mine" }).click();
   await page.getByText(ko ? "변경 1건을 저장했습니다." : "Saved 1 change.").waitFor();
   const after = await call("GET", `/racks/${id}`);
   if (after.x_mm !== was.x_mm + 600) throw new Error(`kept move not saved: x ${after.x_mm}, want ${was.x_mm + 600}`);

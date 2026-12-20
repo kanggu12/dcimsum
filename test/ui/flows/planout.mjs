@@ -21,7 +21,7 @@ export default async function (t) {
 
   await t.step("a picture that stays sharp", async () => {
     await page.locator("[data-paper]").waitFor();
-    const { name, data } = await menu("Picture (SVG)");
+    const { name, data } = await menu("Image (SVG)");
     const svg = data.toString();
     await t.check("export: the SVG has the racks, the words and the picture under them", name === "r1.svg" && />RK1</.test(svg) && />CRAC-1</.test(svg) && /Critical/.test(svg) && /data:image\/png/.test(svg), `${name}, ${svg.length} characters`);
     // Opened by itself in a browser it is drawn, as a mail or a wiki would show it.
@@ -32,7 +32,7 @@ export default async function (t) {
   });
 
   await t.step("a picture for every program", async () => {
-    const { name, data } = await menu("Picture (PNG)");
+    const { name, data } = await menu("Image (PNG)");
     // Its size is in the head of the file, and what is drawn is looked at in a canvas.
     const [w, h] = [data.readUInt32BE(16), data.readUInt32BE(20)];
     const dark = await page.evaluate(async (b64) => {
@@ -69,18 +69,18 @@ export default async function (t) {
 
   await t.step("what is out of sight stays out of it", async () => {
     await page.getByRole("button", { name: "Show", exact: true }).click();
-    await page.getByLabel("Background picture").click();
+    await page.getByLabel("Background image").click();
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Paint by" }).click();
-    await page.getByRole("option", { name: "Units used" }).click();
+    await page.getByRole("button", { name: "Color by" }).click();
+    await page.getByRole("option", { name: "Space used" }).click();
     await sleep(200);
-    const { data } = await menu("Picture (SVG)");
-    await t.check("export: painted as the page is, without the hidden sheets", !/data:image/.test(data.toString()) && /Units used/.test(data.toString()));
+    const { data } = await menu("Image (SVG)");
+    await t.check("export: painted as the page is, without the hidden sheets", !/data:image/.test(data.toString()) && /Space used/.test(data.toString()));
   });
 
   await t.step("the room as a file, and back from it", async () => {
     await page.getByRole("button", { name: "Export", exact: true }).click();
-    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Room file, with racks and devices" }).click()]);
+    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Room file (with racks and devices)" }).click()]);
     const name = file.suggestedFilename();
     const data = readFileSync(await file.path());
     await t.check("export: the file of the room has its name", /^dcimsum-r1-\d{4}-\d\d-\d\d\.json$/.test(name), name);
@@ -91,8 +91,8 @@ export default async function (t) {
     await page.getByRole("button", { name: "Import a file" }).click();
     const sheet = page.locator("aside[role=dialog]");
     await sheet.locator("input[type=file]").setInputFiles({ name, mimeType: "application/json", buffer: data });
-    await sheet.getByRole("button", { name: "Check", exact: true }).click();
-    await sheet.getByText("No problems. Import to store this.").waitFor();
+    await sheet.getByRole("button", { name: "Review", exact: true }).click();
+    await sheet.getByText("No errors. Choose Import to save.").waitFor();
     await sheet.getByRole("button", { name: "Import", exact: true }).click();
     await sheet.getByRole("button", { name: "Done" }).waitFor();
     const back = (await api.get("/rooms")).items.find((r) => r.name === "R1");

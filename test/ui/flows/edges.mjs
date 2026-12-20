@@ -81,7 +81,7 @@ export default async function (t) {
     await page.getByRole("button", { name: "Add device" }).click();
     const sheet = sheetOf(page);
     await sheet.getByLabel("Name", { exact: true }).fill("wants-20");
-    await sheet.getByLabel("Lowest unit", { exact: true }).fill("20");
+    await sheet.getByLabel("Position (lowest unit)", { exact: true }).fill("20");
     await sheet.getByRole("button", { name: "Create" }).click();
     await sleep(800);
     const named = await sheet.getByRole("link", { name: /in-the-way/ }).isVisible().catch(() => false);
@@ -107,7 +107,7 @@ export default async function (t) {
     const { page } = await t.open("admin", "/devices");
     await page.getByRole("button", { name: "Add device" }).first().click();
     await sheetOf(page).getByLabel("Rack", { exact: true }).click();
-    const filter = page.getByLabel("Type to narrow the list");
+    const filter = page.getByLabel("Type to filter");
     await filter.fill("F0");
     await api.post("/racks", { room_id: room.id, name: "NEW-ONE", x_mm: 5000, y_mm: 5000, width_mm: 600, depth_mm: 600, height_u: 42, status: "active" });
     await sleep(1500);
@@ -129,7 +129,7 @@ export default async function (t) {
     await t.check("addresses: a reserve form left alone closes without asking after a refetch", !asked && !(await sheetOf(page).isVisible()));
   });
 
-  // A session ended elsewhere shows the sign-in page, not "does not answer".
+  // A session ended elsewhere shows the sign-in page, not "is not responding".
   await t.step("session: ended elsewhere", async () => {
     await user(api, "vic", "viewer");
     const vic = (await api.get("/users")).items.find((u) => u.username === "vic");
@@ -139,7 +139,7 @@ export default async function (t) {
     const r = await api.req("PUT", `/users/${vic.id}/password`, { password: "another long password" });
     if (r.status !== 204) throw new Error(`set password: ${r.status}`);
     const signIn = !!(await waitFor(() => page.getByRole("heading", { name: "Sign in" }).isVisible(), 8000));
-    const offline = await page.getByText(/does not answer/).isVisible().catch(() => false);
+    const offline = await page.getByText(/is not responding/).isVisible().catch(() => false);
     await t.check("session: a session ended elsewhere shows the sign-in page", signIn && !offline, `sign-in ${signIn}, offline shown ${offline}`);
   });
 
@@ -147,7 +147,7 @@ export default async function (t) {
   await t.step("users: own password", async () => {
     const { page } = await t.open("admin", "/users");
     await page.locator("tbody tr").filter({ hasText: "Avery Admin" }).click();
-    await sheetOf(page).getByRole("link", { name: "Set password" }).or(sheetOf(page).getByRole("button", { name: "Set password" })).click();
+    await sheetOf(page).getByRole("link", { name: "Reset password" }).or(sheetOf(page).getByRole("button", { name: "Reset password" })).click();
     await sleep(500);
     await t.check("users: an admin's own password goes to their account page", page.url().endsWith("/account") && !(await question(page).isVisible().catch(() => false)), page.url());
   });

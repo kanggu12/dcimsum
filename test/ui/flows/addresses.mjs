@@ -17,8 +17,8 @@ export default async function (t) {
     await s.getByLabel("VLAN name").fill("hosts");
     await s.getByLabel("Gateway").fill("10.9.0.1");
     await s.getByLabel("DNS").fill("10.8.0.53, 10.8.0.54");
-    await s.getByLabel("DHCP from").fill("10.8.0.2");
-    await s.getByLabel("DHCP to").fill("10.8.0.99");
+    await s.getByLabel("DHCP start").fill("10.8.0.2");
+    await s.getByLabel("DHCP end").fill("10.8.0.99");
     await s.getByRole("button", { name: "Create" }).click();
     const refused = await waitFor(async () => (await s.innerText()).includes("This address is not in the network."));
     await t.check("addresses: a gateway outside the network is refused at its field", !!refused);
@@ -92,8 +92,8 @@ export default async function (t) {
     const row = page.locator("tr", { hasText: "203.0.113.9" });
     await row.waitFor();
     await t.check("addresses: a reservation in no network is listed under the networks", (await row.innerText()).includes("Lost one"));
-    await row.getByRole("button", { name: "Free 203.0.113.9" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Free" }).click();
+    await row.getByRole("button", { name: "Release 203.0.113.9" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Release" }).click();
     await row.waitFor({ state: "detached" });
     await t.check("addresses: and can be freed there", (await api.get("/reservations?outside=true")).total === 0);
   });

@@ -16,7 +16,7 @@ export default async function (t) {
 
   await t.step("devices: the filtered list as files", async () => {
     const { page } = await t.open("admin", "/devices?q=web");
-    await page.getByRole("button", { name: "Download" }).click();
+    await page.getByRole("button", { name: "Export" }).click();
     await page.getByText("2 devices").last().waitFor();
     const csv = await take(page, "CSV");
     await t.check("files: the CSV holds the filtered devices, formulas guarded", /^devices-.*\.csv$/.test(csv.name) && csv.text.includes("web01") && csv.text.includes("'=1+1") && !csv.text.includes("db01"), `${csv.name}: ${csv.text.slice(0, 80)}`);
@@ -31,7 +31,7 @@ export default async function (t) {
   await t.step("a viewer takes the list and not the hosts", async () => {
     await user(api, "vera", "viewer");
     const { page } = await t.open("vera", "/devices");
-    await page.getByRole("button", { name: "Download" }).click();
+    await page.getByRole("button", { name: "Export" }).click();
     await page.getByRole("link", { name: "Download: CSV" }).waitFor();
     const csv = await take(page, "CSV");
     const n = await page.getByRole("link", { name: /^Download:/ }).count();
@@ -40,7 +40,7 @@ export default async function (t) {
 
   await t.step("import and export: every device", async () => {
     const { page } = await t.open("admin", "/import");
-    await page.getByRole("button", { name: "Download" }).click();
+    await page.getByRole("button", { name: "Export" }).click();
     const csv = await take(page, "CSV");
     await t.check("files: the import and export page gives every device", ["web01", "web02", "db01"].every((n) => csv.text.includes(n)));
   });

@@ -73,7 +73,7 @@ export async function seed({ api, ids, base }) {
   const change = q("INSERT INTO fact_changes (device_id, key, old_value, new_value, run_id, at) VALUES (?, ?, NULL, ?, ?, ?)");
   const pressed = now + 3000;
   const ids4 = at.devices.map((d) => d.id);
-  const refused = Number(job.run(me.id, me.username, pressed, pressed, pressed + 40, ids4.length, ids4.length, ids4.length, JSON.stringify({ device_ids: ids4 })).lastInsertRowid);
+  const refused = Number(job.run(me.id, me.username, pressed, pressed, pressed + 40, ids4.length, ids4.length, ids4.length, JSON.stringify({ devices: ids4 })).lastInsertRowid);
   at.job = refused;
   for (const [i, d] of at.devices.entries()) {
     const gpu = d.recorded_manufacturer === "Supermicro";
@@ -128,8 +128,8 @@ export async function run({ page, base, theme, locale, ko, shot }) {
   await page.goto(base + "/devices?unconfirmed=1");
   await page.locator("table tbody tr").first().waitFor();
   await shot("reach-list");
-  await page.getByRole("checkbox", { name: L("Select all on this page", "이 페이지 모두 선택") }).check();
-  await page.getByRole("button", { name: L("Confirm connection", "연결 확인") }).click();
+  await page.getByRole("checkbox", { name: L("Select all on this page", "이 페이지의 장비 모두 선택") }).check();
+  await page.getByRole("button", { name: L("Confirm connection", "연결 확인"), exact: true }).click();
   await dialog.waitFor();
   await shot("reach-confirm");
   await dialog.getByRole("button", { name: L("Cancel", "취소") }).click();
@@ -137,7 +137,7 @@ export async function run({ page, base, theme, locale, ko, shot }) {
   // A device's page as the admin sees it: the note with the button.
   await page.goto(base + `/devices/${device.id}`);
   await page.locator("main table").first().waitFor();
-  await page.getByRole("button", { name: L("Confirm connection", "연결 확인") }).waitFor();
+  await page.getByRole("button", { name: L("Confirm connection", "연결 확인"), exact: true }).waitFor();
   await shot("reach-device", true);
 
   // The operator changed the address once more after the admin looked: the server refuses the
@@ -152,8 +152,8 @@ export async function run({ page, base, theme, locale, ko, shot }) {
       json: { status: 409, title: "Conflict", code: "version_conflict", detail: "Someone else changed some of these devices in the meantime. Nothing was confirmed.", current: [{ entity: "device", id: device.id, current }] },
     }),
   );
-  await page.getByRole("button", { name: L("Confirm connection", "연결 확인") }).click();
-  await dialog.getByRole("button", { name: L("Confirm connection", "연결 확인") }).click();
+  await page.getByRole("button", { name: L("Confirm connection", "연결 확인"), exact: true }).click();
+  await dialog.getByRole("button", { name: L("Confirm connection", "연결 확인"), exact: true }).click();
   await dialog.getByRole("alert").waitFor();
   await shot("reach-conflict");
   await dialog.getByRole("button", { name: L("Cancel", "취소") }).click();
@@ -178,8 +178,8 @@ export async function run({ page, base, theme, locale, ko, shot }) {
   const op = await ctx.newPage();
   await op.goto(base + `/devices/${device.id}`);
   await op.locator("main table").first().waitFor();
-  await op.getByText(L("changed how this device is reached", "님이 연결을 바꿨습니다")).waitFor();
-  if (await op.getByRole("button", { name: L("Confirm connection", "연결 확인") }).count()) throw new Error("the operator is offered the confirmation");
+  await op.getByText(L("changed the connection settings", "사용자가 연결 정보를 변경했습니다")).waitFor();
+  if (await op.getByRole("button", { name: L("Confirm connection", "연결 확인"), exact: true }).count()) throw new Error("the operator is offered the confirmation");
   // The picture is of the operator's page, not of the admin's.
   await shot("reach-device-operator", true, op);
   await ctx.close();

@@ -121,8 +121,8 @@ export async function run({ page, base, ko, width, shot }) {
   );
 
   await page.goto(base + "/devices/find");
-  await page.getByText(say("What answers at these addresses is listed here.", "이 주소에서 응답한 장비가 여기에 나옵니다.")).waitFor();
-  await page.getByLabel(say("Addresses", "주소"), { exact: true }).fill("203.0.113.0/24, nonsense/99");
+  await page.getByText(say("Devices that respond are listed here.", "응답한 장비가 여기에 표시됩니다.")).waitFor();
+  await page.getByLabel(say("Targets", "검색 대상"), { exact: true }).fill("203.0.113.0/24, nonsense/99");
   await page.locator("form .error-text").waitFor();
   await shot("find-first");
 
@@ -139,7 +139,7 @@ export async function run({ page, base, ko, width, shot }) {
   await shot("find-done");
   await page.locator("thead input[type=checkbox]").check();
   await shot("find-ticked");
-  await page.getByRole("button", { name: say("Fix 2 addresses", "주소 2개 고치기") }).click();
+  await page.getByRole("button", { name: say("Update 2 addresses", "주소 2개 변경") }).click();
   await page.getByRole("alertdialog").waitFor();
   await shot("find-fix");
   await page.keyboard.press("Escape");
@@ -147,7 +147,7 @@ export async function run({ page, base, ko, width, shot }) {
   await page.locator("aside table input").first().waitFor();
   await shot("find-add");
   if (width < 1000) await page.locator("aside table").scrollIntoViewIfNeeded();
-  await page.getByRole("radio", { name: say("Prefix and number", "앞머리와 번호") }).click();
+  await page.getByRole("radio", { name: say("Prefix and number", "접두어와 번호") }).click();
   await page.waitForTimeout(500);
   await shot("find-add-number");
   await page.keyboard.press("Escape");
@@ -159,7 +159,7 @@ export async function run({ page, base, ko, width, shot }) {
   // Nothing there, and one that was cut off.
   report = { scan: scanOf({ ssh_credential_name: "", bmc_credential_name: "" }), machines: [], waiting: 0 };
   await page.goto(base + "/devices/find");
-  await page.getByText(say("None of the 254 addresses answered.", "주소 254개 중 응답한 곳이 없습니다.")).waitFor();
+  await page.getByText(say("None of the 254 addresses responded.", "주소 254개에서 응답한 장비가 없습니다.")).waitFor();
   await shot("find-none");
   report = { scan: scanOf({ state: "interrupted", done: 64, ssh_credential_name: "", bmc_credential_name: "" }), machines: machines.slice(0, 3), waiting: 0 };
   await page.goto(base + "/devices/find");
@@ -171,14 +171,14 @@ export async function run({ page, base, ko, width, shot }) {
     route.fulfill({ json: { ...job, params: { targets: "203.0.113.0/24" }, summary: { machines: 24, new: 21, found: 45, ssh: 23, bmc: 22, signed_in: 44, refused: 1, held: 0 } } }),
   );
   await page.goto(base + "/jobs/812");
-  await page.getByRole("link", { name: say("What was found", "찾은 장비") }).waitFor();
+  await page.getByRole("link", { name: say("Devices found", "찾은 장비") }).waitFor();
   await shot("find-job");
   await page.unroute(/\/api\/v1\/jobs\/812$/);
 
   // The way there from a list with no device yet.
   await page.route(/\/api\/v1\/devices\?/, (route) => route.fulfill({ json: { items: [], total: 0 } }));
   await page.goto(base + "/devices");
-  await page.getByRole("link", { name: say("Find on the network", "네트워크에서 찾기") }).waitFor();
+  await page.getByRole("link", { name: say("Discover devices", "네트워크에서 장비 찾기") }).waitFor();
   await shot("find-empty-list");
   await page.unroute(/\/api\/v1\/devices\?/);
   await page.unroute(/\/api\/v1\/credentials$/);
