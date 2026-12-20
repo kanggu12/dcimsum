@@ -96,9 +96,12 @@ function useCameBack() {
   return text === `login.back.${code}` ? t("login.back.provider_failed") : text;
 }
 
-export function Login() {
+// Login is the sign-in page. midway is a first run whose admin account is made already: the
+// setup link opened in another browser came to a bare sign-in page, its code still in the address.
+export function Login({ midway }: { midway?: boolean }) {
   const { t } = useT();
   const ways = useInfo().data?.sign_in ?? [];
+  useEffect(() => void (midway && takeCodeFromURL()), [midway]);
   const signedIn = useSignedIn();
   const problem = useProblemText();
   const [username, setUsername] = useState("");
@@ -121,6 +124,7 @@ export function Login() {
   return (
     <Card title={t("login.title")} foot={t("login.reset", { cmd: `dcimsum admin reset-password ${/^[\w.@-]+$/.test(username) ? username : t("login.reset.user")}` })}>
       <form onSubmit={submit} className="flex flex-col gap-4">
+        {midway && <p className="text-ink-2">{t("login.midway")}</p>}
         <Field label={t("login.username")}>
           {(id) => <input id={id} className="field" autoComplete="username" autoFocus value={username} onChange={(e) => setUsername(e.target.value)} />}
         </Field>

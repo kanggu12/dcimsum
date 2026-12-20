@@ -107,7 +107,7 @@ export function App() {
   } else if (setupNeeded && setup.data && (setup.data.step === "admin" || me.data)) {
     body = <Setup state={setup.data} me={me.data} />;
   } else if (!me.data) {
-    body = <Login />;
+    body = <Login midway={setupNeeded} />;
   } else if (rest && can(me.data, "admin")) {
     // The first run's later steps, after the server's setup is done (pages/setup/rest.ts).
     body = <Setup state={setup.data ?? { step: "done", code_required: false, example_available: false }} me={me.data} />;
@@ -223,8 +223,20 @@ function Shell({ me }: { me: S["Me"] }) {
           or the back button takes it away (components/Leave.tsx). */}
       <LeaveBlocker />
       <Desk />
+      {/* The first stop of Tab: past the thirteen of the header to the page. Seen only when it
+          has the keyboard. */}
+      <a
+        href="#main"
+        className="btn btn-primary fixed top-2 left-3 z-[60] -translate-y-16 focus:translate-y-0"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById("main")?.focus();
+        }}
+      >
+        {t("nav.skip")}
+      </a>
       <Header me={me} online={online} onSearch={() => setSearch(true)} onKeys={() => setKeys(true)} />
-      <main className="mx-auto max-w-[1680px] px-4 pb-[calc(64px+var(--dock))] lg:px-6">
+      <main id="main" tabIndex={-1} className="mx-auto max-w-[1680px] px-4 pb-[calc(64px+var(--dock))] outline-none lg:px-6">
         <div key={section} className="page-in">
           <Broken at={pathname}>
             <Routes>

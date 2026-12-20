@@ -2,7 +2,8 @@
 export default {
   en: {
     "login.title": "Sign in",
-    "login.tagline": "Keep track of every device in your server room, and of whether the records still match.",
+    "login.midway": "Setup has begun. Sign in with the admin account made in it to go on.",
+    "login.tagline": "Every device in your server room in one place, checked against what the machines report.",
     "login.username": "User name",
     "login.password": "Password",
     "login.submit": "Sign in",
@@ -70,6 +71,9 @@ export default {
     "setup.collect.ssh_password": "Password",
     "setup.collect.ssh_key": "SSH key",
     "setup.collect.save": "Save and continue",
+    "setup.collect.needs_user": "Needed with the password.",
+    "setup.collect.needs_user_key": "Needed with the key.",
+    "setup.collect.needs_name": "Needed with the user name.",
     "setup.collect.name.ssh": "SSH for all devices",
     "setup.collect.name.bmc": "BMC for all devices",
     "setup.title.ready": "dcimsum is ready",
@@ -86,6 +90,7 @@ export default {
   },
   ko: {
     "login.title": "로그인",
+    "login.midway": "설정이 진행 중입니다. 설정에서 만든 관리자 계정으로 로그인하면 이어서 진행합니다.",
     "login.tagline": "서버룸의 장비를 한곳에서 관리하고, 실제 상태와 계속 맞춰 봅니다.",
     "login.username": "사용자 이름",
     "login.password": "비밀번호",
@@ -153,6 +158,9 @@ export default {
     "setup.collect.ssh_password": "비밀번호",
     "setup.collect.ssh_key": "SSH 키",
     "setup.collect.save": "저장 후 계속",
+    "setup.collect.needs_user": "비밀번호와 함께 입력하세요.",
+    "setup.collect.needs_user_key": "키와 함께 입력하세요.",
+    "setup.collect.needs_name": "사용자 이름과 함께 입력하세요.",
     "setup.collect.name.ssh": "모든 장비 SSH",
     "setup.collect.name.bmc": "모든 장비 BMC",
     "setup.title.ready": "dcimsum 준비 완료",

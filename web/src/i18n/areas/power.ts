@@ -133,7 +133,7 @@ export default {
     "settings.hint.power.role": "Applies to power on and off, restart, the next boot device and the identify LED.",
     "settings.option.power.role.admin": "Admins",
     "settings.option.power.role.operator": "Admins and operators",
-    "settings.key.power.stagger_sec": "Delay between devices when powering on several",
+    "settings.key.power.stagger_sec": "Gap between devices powered on together",
     "settings.key.power.wait_sec": "Time to wait for a shutdown",
   },
   ko: {

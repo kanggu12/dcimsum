@@ -63,6 +63,13 @@ function Accounts({ kept, next, back }: { kept: Record<Purpose, S["Credential"] 
   // Half an account is neither saved nor passed over: the button waits for the other half.
   const half = (["ssh", "bmc"] as const).some((p) => begun(p) && !given(p));
   const any = given("ssh") || given("bmc");
+  // missing says under the half not given yet what the button waits for: it was only greyed out.
+  const missing = (p: Purpose, part: "username" | "secret") => {
+    if (!begun(p) || given(p)) return undefined;
+    const a = p === "ssh" ? ssh : bmc;
+    if (part === "username") return a.username.trim() ? undefined : t(p === "ssh" && way === "ssh_key" ? "setup.collect.needs_user_key" : "setup.collect.needs_user");
+    return a.secret ? undefined : t("setup.collect.needs_name");
+  };
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -110,11 +117,11 @@ function Accounts({ kept, next, back }: { kept: Record<Purpose, S["Credential"] 
           options={(["ssh_password", "ssh_key"] as const).map((k) => ({ value: k, label: t(`setup.collect.${k}`) }))}
         />
         <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
-          <Field label={t("access.col.username")} error={ofSsh.fe("username")}>
+          <Field label={t("access.col.username")} hint={missing("ssh", "username")} error={ofSsh.fe("username")}>
             {(id) => <input id={id} className="field mono" autoFocus autoComplete="off" spellCheck={false} value={ssh.username} onChange={(e) => setSsh({ ...ssh, username: e.target.value })} aria-invalid={!!ofSsh.fe("username")} />}
           </Field>
           {way === "ssh_password" ? (
-            <Field label={t("access.field.password")} error={ofSsh.fe("secret")}>
+            <Field label={t("access.field.password")} hint={missing("ssh", "secret")} error={ofSsh.fe("secret")}>
               {/* new-password keeps the browser from filling in the admin's own dcimsum password. */}
               {(id) => <PasswordField id={id} autoComplete="new-password" value={ssh.secret} onChange={(e) => setSsh({ ...ssh, secret: e.target.value })} aria-invalid={!!ofSsh.fe("secret")} />}
             </Field>
@@ -124,7 +131,7 @@ function Accounts({ kept, next, back }: { kept: Record<Purpose, S["Credential"] 
             </Field>
           )}
           {way === "ssh_key" && (
-            <Field label={t("access.field.key")} error={ofSsh.fe("secret")} className="sm:col-span-2">
+            <Field label={t("access.field.key")} hint={missing("ssh", "secret")} error={ofSsh.fe("secret")} className="sm:col-span-2">
               {(id) => (
                 <textarea
                   id={id}
@@ -156,10 +163,10 @@ function Accounts({ kept, next, back }: { kept: Record<Purpose, S["Credential"] 
       </Account>
       <Account title={t("setup.collect.bmc")} kept={kept.bmc}>
         <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
-          <Field label={t("access.col.username")} error={ofBmc.fe("username")}>
+          <Field label={t("access.col.username")} hint={missing("bmc", "username")} error={ofBmc.fe("username")}>
             {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} value={bmc.username} onChange={(e) => setBmc({ ...bmc, username: e.target.value })} aria-invalid={!!ofBmc.fe("username")} />}
           </Field>
-          <Field label={t("access.field.password")} error={ofBmc.fe("secret")}>
+          <Field label={t("access.field.password")} hint={missing("bmc", "secret")} error={ofBmc.fe("secret")}>
             {(id) => <PasswordField id={id} autoComplete="new-password" value={bmc.secret} onChange={(e) => setBmc({ ...bmc, secret: e.target.value })} aria-invalid={!!ofBmc.fe("secret")} />}
           </Field>
         </div>
