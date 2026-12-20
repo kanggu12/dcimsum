@@ -19,7 +19,8 @@ it is in [What dcimsum does](features.md), and the folders of the code are in
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/how-it-works-dark.png">
-    <img alt="A browser, the command line and scripts, agents and editors, and Prometheus reach dcimsum over HTTP on one port. Inside are the pages and the API, sign-in, the scheduler, trust, the database and alerts. dcimsum reads servers over SSH, servers and BMCs in closed networks through jump hosts, BMCs over Redfish and IPMI, and switches and PDUs over SNMP." src="assets/how-it-works-light.png" width="100%">
+    <source media="(prefers-color-scheme: light)" srcset="assets/how-it-works-light.png">
+    <img alt="A browser, the command line and scripts, agents and editors, and Prometheus reach dcimsum over HTTP on one port. Inside are the pages and the API, sign-in, the scheduler, trust, the database and alerts. dcimsum reads servers over SSH, servers and BMCs in closed networks through jump hosts, BMCs over Redfish and IPMI, and switches and PDUs over SNMP." src="assets/how-it-works-dark.png" width="100%">
   </picture>
 </p>
 
@@ -44,7 +45,8 @@ of that folder, for those who run one or want a second server to stand by.
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/one-read-dark.png">
-    <img alt="Five steps. Due: every device has its own time. Credential: the first rule that fits, and only to an address an admin has set or confirmed; after three refusals it is not tried again until someone collects by hand. Identity: the host key or certificate is the one seen the first time; with another key no password is sent until an admin has looked. Read: one script over SSH, or Redfish, IPMI and SNMP, with limits of time and size; with no answer the last facts stay. Store: facts, changes and readings in one write, from which come drift, issues, pages, graphs and metrics." src="assets/one-read-light.png" width="100%">
+    <source media="(prefers-color-scheme: light)" srcset="assets/one-read-light.png">
+    <img alt="Five steps. Due: every device has its own time. Credential: the first rule that fits, and only to an address an admin has set or confirmed; after three refusals it is not tried again until someone collects by hand. Identity: the host key or certificate is the one seen the first time; with another key no password is sent until an admin has looked. Read: one script over SSH, or Redfish, IPMI and SNMP, with limits of time and size; with no answer the last facts stay. Store: facts, changes and readings in one write, from which come drift, issues, pages, graphs and metrics." src="assets/one-read-dark.png" width="100%">
   </picture>
 </p>
 

@@ -1,7 +1,8 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-    <img alt="dcimsum" src="docs/assets/logo-light.svg" width="380">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo-light.svg">
+    <img alt="dcimsum" src="docs/assets/logo.svg" width="380">
   </picture>
 </p>
 
@@ -106,7 +107,8 @@ Load, memory, GPUs, power and temperatures, now and over 180 days.<br><br>
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/how-it-works-dark.png">
-    <img alt="How dcimsum fits together. Browsers, the command line, agents over MCP and Prometheus reach one program on port 8740, which has the pages, the API, sign-in, the scheduler and the database in it and sends alerts. It reads servers over SSH, also behind jump hosts, BMCs over Redfish and IPMI, and switches and PDUs over SNMP, with nothing installed on them." src="docs/assets/how-it-works-light.png" width="100%">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/how-it-works-light.png">
+    <img alt="How dcimsum fits together. Browsers, the command line, agents over MCP and Prometheus reach one program on port 8740, which has the pages, the API, sign-in, the scheduler and the database in it and sends alerts. It reads servers over SSH, also behind jump hosts, BMCs over Redfish and IPMI, and switches and PDUs over SNMP, with nothing installed on them." src="docs/assets/how-it-works-dark.png" width="100%">
   </picture>
 </p>
 
