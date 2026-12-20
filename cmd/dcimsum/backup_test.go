@@ -172,6 +172,9 @@ func TestRestoreRefuses(t *testing.T) {
 	}
 	newer := file("newer.db", before)
 	sqlite("newer.db", "PRAGMA user_version = 999")
+	// One someone added a trigger to: it would make every new user an admin from then on.
+	planted := file("planted.db", before)
+	sqlite("planted.db", "CREATE TRIGGER extra AFTER INSERT ON users BEGIN UPDATE users SET role = 'admin'; END")
 	// Pages of nothing in the middle: the file opens, and is not whole.
 	torn := append([]byte{}, before...)
 	for i := len(torn) / 4; i < len(torn)*3/4; i++ {
@@ -183,6 +186,7 @@ func TestRestoreRefuses(t *testing.T) {
 		{file("empty.db", nil), "not a dcimsum backup"},
 		{sqlite("other.db", "CREATE TABLE things (id INTEGER); PRAGMA user_version = 1"), "not a dcimsum backup"},
 		{newer, "newer dcimsum"},
+		{planted, "a trigger or a view"},
 		{file("torn.db", torn), "damaged"},
 		{path, "the database in use"},
 		{other, "not a file"},

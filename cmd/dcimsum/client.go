@@ -86,7 +86,10 @@ func newAPIClient(server, token string) (*apiClient, error) {
 		return nil, fmt.Errorf("%q is not a server address like https://dcim.example.net", server)
 	}
 	jar, _ := cookiejar.New(nil)
-	return &apiClient{base: u.String() + "/api/v1", token: token, http: &http.Client{Jar: jar, Timeout: 5 * time.Minute}}, nil
+	return &apiClient{base: u.String() + "/api/v1", token: token, http: &http.Client{Jar: jar, Timeout: 5 * time.Minute,
+		// Not followed: the request carries a token or a password, and Go sends both along to
+		// another address of the same host, http after https as well.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 
 // apiError is a Problem the server answered with.
@@ -164,6 +167,9 @@ func (c *apiClient) ask(method, path string, version int64, in, out any) (http.H
 		return nil, err
 	}
 	defer res.Body.Close()
+	if to := res.Header.Get("Location"); res.StatusCode >= 300 && res.StatusCode < 400 {
+		return res.Header, fmt.Errorf("%s sends to another address, %s; give the address dcimsum itself is at", c.base, visible(to))
+	}
 	if res.StatusCode >= 400 {
 		p := &apiError{Status: res.StatusCode}
 		if err := json.NewDecoder(res.Body).Decode(p); err != nil || p.Detail == "" {
@@ -633,11 +639,13 @@ func saveTo(dst string, stderr io.Writer, write func(io.Writer) error) error {
 		dst = real
 	}
 	// Written next to the file and moved over it, so that a cut connection leaves no half file.
-	tmp := dst + ".part"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	// Under a name nobody can have put there before: a link of a known name in a shared folder
+	// would have had the file written to where it leads.
+	f, err := os.CreateTemp(filepath.Dir(dst), "."+filepath.Base(dst)+".*.part")
 	if err != nil {
 		return err
 	}
+	tmp := f.Name()
 	err = write(f)
 	if cerr := f.Close(); err == nil {
 		err = cerr

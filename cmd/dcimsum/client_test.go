@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -435,5 +436,56 @@ func TestClientEdges(t *testing.T) {
 	}
 	if fi, err := os.Stat(null); err != nil || fi.Mode()&os.ModeDevice == 0 {
 		t.Fatalf("the device was replaced: %v %v", fi, err)
+	}
+}
+
+// A server that sends elsewhere does not get the token there, nor the password of a sign-in.
+func TestClientFollowsNoRedirect(t *testing.T) {
+	ownConfig(t)
+	var got []string
+	there := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got = append(got, r.Header.Get("Authorization")+string(b))
+	}))
+	defer there.Close()
+	here := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, there.URL+r.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	defer here.Close()
+	t.Setenv("DCIMSUM_SERVER", here.URL)
+	t.Setenv("DCIMSUM_TOKEN", "dcs_secret")
+	if _, errs, code := cli(t, "", "devices"); code != 1 || !strings.Contains(errs, "sends to another address") {
+		t.Errorf("%d %s", code, errs)
+	}
+	if _, errs, code := cli(t, "hunter2\n", "login", "--user", "admin", here.URL); code != 1 {
+		t.Errorf("%d %s", code, errs)
+	}
+	if len(got) != 0 {
+		t.Errorf("sent on: %q", got)
+	}
+}
+
+// What is saved does not go through a link someone left under a name it could be known to use.
+func TestSaveToIgnoresAPlantedLink(t *testing.T) {
+	dir := t.TempDir()
+	other, dst := filepath.Join(dir, "other"), filepath.Join(dir, "list.csv")
+	if err := os.WriteFile(other, []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, dst+".part"); err != nil {
+		t.Fatal(err)
+	}
+	err := saveTo(dst, io.Discard, func(w io.Writer) error { _, err := io.WriteString(w, "list"); return err })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(other); string(b) != "mine" {
+		t.Errorf("the file the link leads to holds %q", b)
+	}
+	if b, _ := os.ReadFile(dst); string(b) != "list" {
+		t.Errorf("%q", b)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, ".list*")); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
 	}
 }

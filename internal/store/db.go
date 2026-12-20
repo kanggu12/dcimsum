@@ -299,6 +299,15 @@ func (s *Store) CheckBackup(ctx context.Context) (int64, error) {
 	if last := ms[len(ms)-1].n; have > last {
 		return 0, fmt.Errorf("it was made by a newer dcimsum (schema %d) than this one (schema %d)", have, last)
 	}
+	// dcimsum makes no trigger and no view. One in the file was put there by someone else, and
+	// would run with every write of the server from then on.
+	var foreign sql.NullString
+	if err := s.r.QueryRowContext(ctx, "SELECT min(name) FROM sqlite_master WHERE type IN ('trigger', 'view')").Scan(&foreign); err != nil {
+		return 0, err
+	}
+	if foreign.Valid {
+		return 0, fmt.Errorf("it has a trigger or a view that dcimsum does not make (%q); someone changed the file", foreign.String)
+	}
 	return n, s.r.QueryRowContext(ctx, "SELECT count(*) FROM devices").Scan(&n)
 }
 
