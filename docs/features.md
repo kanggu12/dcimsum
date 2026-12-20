@@ -95,10 +95,10 @@ once.
 
 ### Servers and BMCs
 
-Over SSH it runs one read-only script, every 5 minutes for load and health and every 6 hours for the rest: hardware,
-the operating system, disks with their partitions, LVM, RAID and file systems, RAID controllers with their arrays, GPUs
-and the CUDA version, InfiniBand ports, network addresses and neighbors, listening ports, services, and who is signed
-in. It reads what it can as the account it signs in with, and uses sudo for the rest when the credential says the account has
+Over SSH it runs one read-only script, every 5 minutes for load and health and every 6 hours for the rest: hardware, the
+operating system, disks with their partitions, LVM, RAID and file systems, RAID controllers with their arrays, GPUs and
+the CUDA version, InfiniBand ports, network addresses and neighbors, listening ports, services, and who is signed in. It
+reads what it can as the account it signs in with, and uses sudo for the rest when the credential says the account has
 it. BMCs are read over Redfish or IPMI: power, health, power supplies, drives, firmware and the event log. SSH and
 Redfish go through jump hosts, and the same private address can be two machines behind two of them. IPMI and SNMP are
 UDP, which SSH does not carry: those need a way from the dcimsum server itself.
@@ -132,15 +132,16 @@ shows every device of every rack by health, load, power or inlet temperature.
 
 Issues go to a webhook, Slack, Microsoft Teams or mail, each channel with its own level, kinds and rooms. A rack that
 loses its power is one message and not thirty, a message that does not get through is tried again for a day, and a
-maintenance window keeps a device, a rack or a room silent while someone works on it. The health and the last readings
-of every device and the units and the power limit of every rack are at `/metrics` for Prometheus.
+maintenance window keeps a device, a rack or a room silent while someone works on it. Everyone can have the windows in
+their own calendar program, which subscribes to an address with a key in it. The health and the last readings of every
+device and the units and the power limit of every rack are at `/metrics` for Prometheus.
 
 ### Power control
 
 Devices are turned on, shut down, restarted or forced, one, several or a rack at a time, from the pages, the command
-line or the API. What a machine starts from next and its identify light are set the same way. Each order ends with
-what the BMC then showed: done and seen, or sent and not seen. Before a restart it says who is signed in. Several machines start a few seconds apart. A setting
-says whether admins alone may do it or operators too.
+line or the API. What a machine starts from next and its identify light are set the same way. Each order ends with what
+the BMC then showed: done and seen, or sent and not seen. Before a restart it says who is signed in. Several machines
+start a few seconds apart. A setting says whether admins alone may do it or operators too.
 
 ### Consoles
 
@@ -179,8 +180,8 @@ NetBox is listed. The first look shows what would come in before anything is sto
 The data is in a file of dcimsum's own, or in [PostgreSQL, MySQL or MariaDB](install.md#the-database) for those who run
 one. Then a second server can [stand by](install.md#a-server-that-stands-by) and take over within seconds when the first
 is gone. A backup of one database goes into any other, so an installation can start with the file and move later. On
-[Kubernetes](install.md#kubernetes) the chart does all of it, with a PostgreSQL of the CloudNativePG operator if there is
-none yet.
+[Kubernetes](install.md#kubernetes) the chart does all of it, with a PostgreSQL of the CloudNativePG operator if there
+is none yet.
 
 ### History and audit log
 
