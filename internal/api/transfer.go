@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -22,9 +23,30 @@ import (
 // The largest files the server takes in. A dcimsum file of ten thousand devices is around
 // 10 MB; a spreadsheet goes in base64, a third larger than the file.
 const (
-	maxImportBytes = 64 << 20
-	maxTableBytes  = 32 << 20
+	maxImportBytes = 32 << 20
+	maxTableBytes  = 16 << 20
 )
+
+// importWait is how long an import waits for the one before it.
+const importWait = 20 * time.Second
+
+// oneImport has imports wait for each other before their body is read: JSON of 30 MB can take
+// thirty times that in memory until it is known to be wrong, and each holds the database's only
+// writer as long as it works.
+func (s *Server) oneImport(ctx huma.Context, next func(huma.Context)) {
+	t := time.NewTimer(importWait)
+	defer t.Stop()
+	select {
+	case s.importing <- struct{}{}:
+		defer func() { <-s.importing }()
+		next(ctx)
+	case <-ctx.Context().Done():
+	case <-t.C:
+		p := problem(http.StatusServiceUnavailable, "busy", "Another import is at work; try again when it is done.")
+		ctx.SetHeader("Retry-After", strconv.Itoa(int(importWait/time.Second)))
+		writeProblem(s.api, ctx, p)
+	}
+}
 
 // errNotApplied rolls an import back: it had problems, or it was a dry run.
 var errNotApplied = errors.New("not applied")
@@ -127,6 +149,7 @@ func (s *Server) registerTransfer(api huma.API) {
 	imp := op("importInventory", http.MethodPost, "/import", admin,
 		"Take in a dcimsum file: all of it or, on any problem, none of it", "Transfer")
 	imp.MaxBodyBytes = maxImportBytes
+	imp.Middlewares = huma.Middlewares{s.oneImport}
 	imp.Description += " Things are matched by name. Every problem is listed at once, and with any problem nothing is stored."
 	huma.Register(api, imp, func(ctx context.Context, in *ImportInput) (*struct{ Body *importer.Result }, error) {
 		if err := importer.CheckFormat(&in.Body); err != nil {
@@ -169,6 +192,7 @@ func (s *Server) registerTransfer(api huma.API) {
 	tbl := op("importTable", http.MethodPost, "/import/table", operator,
 		"Read a spreadsheet of devices (CSV or XLSX), and with a mapping take its rows in", "Transfer")
 	tbl.MaxBodyBytes = maxTableBytes
+	tbl.Middlewares = huma.Middlewares{s.oneImport}
 	huma.Register(api, tbl, func(ctx context.Context, in *TableInput) (*struct{ Body TableResult }, error) {
 		t, err := importer.ReadTable(ctx, in.Body.Filename, in.Body.File, in.Body.Sheet)
 		if err != nil {

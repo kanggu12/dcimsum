@@ -111,7 +111,9 @@ type Server struct {
 	guesses *auth.Limiter
 	// streamCheck is how often an open event stream checks that its sign-in still holds.
 	streamCheck time.Duration
-	api         huma.API
+	// importing is held by the import at work (oneImport).
+	importing chan struct{}
+	api       huma.API
 	// mu guards setupCode, which is cleared when the first admin is made.
 	mu        sync.Mutex
 	setupCode string
@@ -143,7 +145,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s := &Server{
 		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector, alerts: d.Alerts, scans: d.Scans, started: time.Now(),
 		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: auth.NewLimiter(), guesses: auth.NewLimiter(), setupCode: cfg.SetupCode,
-		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second,
+		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second, importing: make(chan struct{}, 1),
 		present: presence{tabs: map[tab]seen{}, now: time.Now},
 	}
 	mux := http.NewServeMux()

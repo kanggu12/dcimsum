@@ -152,10 +152,10 @@ var tableFiles = []tableFile{
 	}},
 	// A cell that names a shared string is a few bytes; a reader that copies the string for every
 	// such cell turns them into gigabytes.
-	{name: "a long shared string named by a million cells", refused: "MB of text", make: func(t *testing.T, z *zip.Writer) {
+	{name: "a long shared string named by 200,000 cells", refused: "MB of text", make: func(t *testing.T, z *zip.Writer) {
 		workbook(t, z, "<si><t>name</t></si><si><t>"+strings.Repeat("B", 30000)+"</t></si>")
 		repeated(t, z, "xl/worksheets/sheet1.xml", sheetHead+`<row><c t="s"><v>0</v></c></row>`,
-			[]byte("<row>"+strings.Repeat(`<c t="s"><v>1</v></c>`, 10)+"</row>"), 100000, sheetTail)
+			[]byte("<row>"+strings.Repeat(`<c t="s"><v>1</v></c>`, 10)+"</row>"), 20000, sheetTail)
 	}},
 	// Every part costs the zip reader its own record, whatever is in it.
 	{name: "200,000 empty parts", refused: "parts", make: func(t *testing.T, z *zip.Writer) {
@@ -228,8 +228,8 @@ var tableFiles = []tableFile{
 	}},
 	// As many rows as are read, in 10 columns: the most rows reach the limit of rows, not of
 	// the unpacked size or of the text.
-	{name: "100,000 devices in 10 columns, as a spreadsheet program writes them", rows: 100000, file: func(t *testing.T) []byte {
-		return deviceWorkbook(t, 100000, 10)
+	{name: "20,000 devices in 10 columns, as a spreadsheet program writes them", rows: MaxRows, file: func(t *testing.T) []byte {
+		return deviceWorkbook(t, MaxRows, 10)
 	}},
 	// CSV: the reader splits a line into all its cells before anything can look at them, and a
 	// row was made as long as the names.
@@ -243,13 +243,13 @@ var tableFiles = []tableFile{
 	{name: "a CSV row with a value in column 513", refused: "past column", file: func(t *testing.T) []byte {
 		return []byte("name\nn1" + strings.Repeat(",", MaxColumns) + "far\n")
 	}},
-	{name: "100,000 short CSV rows under 512 names", rows: 100000, file: func(t *testing.T) []byte {
+	{name: "20,000 short CSV rows under 512 names", rows: MaxRows, file: func(t *testing.T) []byte {
 		var b bytes.Buffer
 		for i := range 512 {
 			fmt.Fprintf(&b, "c%d,", i)
 		}
 		b.WriteString("\n")
-		for i := range 100000 {
+		for i := range MaxRows {
 			fmt.Fprintf(&b, "n%d\n", i)
 		}
 		return b.Bytes()

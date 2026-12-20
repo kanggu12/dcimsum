@@ -9,6 +9,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kanggu12/dcimsum/examples"
 )
@@ -305,4 +306,28 @@ func TestExampleDevicesNeedNoConfirmation(t *testing.T) {
 	if total < 100 || waiting != 0 {
 		t.Fatalf("%d devices, %d of them wait for an admin", total, waiting)
 	}
+}
+
+// Imports wait for each other before their body is read, and what is refused says when to come
+// back. An address with more in it than an address is refused at the door.
+func TestOneImportAtATime(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	body := map[string]any{"filename": "list.csv", "file": []byte("name\nweb1\n")}
+	e.srv.importing <- struct{}{}
+	done := make(chan reply, 1)
+	go func() { done <- a.do("POST", "/import/table", body) }()
+	select {
+	case r := <-done:
+		t.Fatalf("it did not wait: %d", r.status)
+	case <-time.After(300 * time.Millisecond):
+	}
+	<-e.srv.importing
+	(<-done).want(t, 200)
+
+	for field, v := range map[string]string{"host_ip": "fe80::1%eth0\nMatch exec x", "snmp_address": "fe80::1%a b"} {
+		a.do("POST", "/devices", map[string]any{"name": "web2", "kind": "server", field: v}).want(t, 422)
+	}
+	cred := a.do("POST", "/credentials", map[string]any{"name": "jump", "kind": "ssh_password", "username": "j", "secret": "hunter2-secret"}).want(t, 201)
+	a.do("POST", "/access-paths", map[string]any{"name": "dmz", "hops": []any{map[string]any{"host": "fe80::1%x -o ProxyCommand=id", "credential_id": cred.body["id"]}}}).want(t, 422)
 }

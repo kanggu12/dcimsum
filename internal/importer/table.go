@@ -36,8 +36,9 @@ type Table struct {
 // memory until it is imported; these bound that memory, whatever the file.
 const (
 	// MaxRows is the most rows a sheet may have: past it the file is more likely the wrong file
-	// than a device list.
-	MaxRows = 100000
+	// than a device list. An import holds the one writer of the database for about half a
+	// millisecond a row, so this is also the longest everything else waits for one: 10 seconds.
+	MaxRows = 20000
 	// MaxColumns is the most columns read. A device list has a few dozen; a value further right
 	// is refused with its place, not dropped.
 	MaxColumns = 512
@@ -591,14 +592,20 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 		}
 		said[nocase(v.Name)] = true
 		for _, n := range at {
+			// The first three are enough to find them by. All of them, 10,000 rows of one name
+			// made an answer of 600 MB.
 			var others []string
 			for _, m := range at {
-				if m != n {
+				if m != n && len(others) < 3 {
 					others = append(others, strconv.Itoa(m))
 				}
 			}
+			where := strings.Join(others, ", ")
+			if more := len(at) - 1 - len(others); more > 0 {
+				where += fmt.Sprintf(" and %d more", more)
+			}
 			problems = append(problems, Problem{Entity: "device", Key: fmt.Sprintf("row %d", n), Field: "name", Code: "duplicate",
-				Message: fmt.Sprintf("%s is also the name on row %s", short(v.Name), strings.Join(others, ", ")), Value: v.Name})
+				Message: fmt.Sprintf("%s is also the name on row %s", short(v.Name), where), Value: v.Name})
 		}
 	}
 	d.Devices = kept

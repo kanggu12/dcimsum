@@ -217,3 +217,18 @@ func TestReadRefusesOtherFiles(t *testing.T) {
 		t.Fatal("read bytes that are no text")
 	}
 }
+
+// Each row of a name given many times names the first few others, not all of them.
+func TestManyRowsOfOneName(t *testing.T) {
+	tab := &Table{Columns: []string{"name"}, FirstRow: 2}
+	for range 5000 {
+		tab.Rows = append(tab.Rows, []string{"db1"})
+	}
+	_, problems := FromTable(tab, Mapping{"name": 0}, Place{})
+	if len(problems) != 5000 {
+		t.Fatalf("%d problems", len(problems))
+	}
+	if m := problems[0].Message; !strings.HasSuffix(m, "on row 3, 4, 5 and 4996 more") {
+		t.Error(m)
+	}
+}
