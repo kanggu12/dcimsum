@@ -163,7 +163,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                   <th>{t("issues.col.what")}</th>
                   <th className="hidden md:table-cell">{t("issues.col.place")}</th>
                   <th className="hidden sm:table-cell">{t("issues.col.since")}</th>
-                  <th className="hidden w-[17%] lg:table-cell xl:w-[24%]">
+                  <th className="hidden w-[24%] xl:table-cell">
                     <span className="flex justify-between font-normal text-ink-3">
                       <span>{t("issues.axis.ago", { span: duration(locale, axis / 1000) })}</span>
                       <span>{t("issues.axis.now")}</span>
@@ -175,7 +175,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                 </tr>
               </thead>
               <tbody className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
-                {!list.data && <SkeletonRows rows={10} cols={[...(operator ? ["!pr-0"] : []), "", "", "hidden md:table-cell", "hidden sm:table-cell", "hidden lg:table-cell", "hidden lg:table-cell", ...(operator ? [""] : [])]} />}
+                {!list.data && <SkeletonRows rows={10} cols={[...(operator ? ["!pr-0"] : []), "", "", "hidden md:table-cell", "hidden sm:table-cell", "hidden xl:table-cell", "hidden lg:table-cell", ...(operator ? [""] : [])]} />}
                 {items.map((i) => {
                   const can = !i.closed_at && !i.acked_at;
                   return (
@@ -219,7 +219,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                       <td className="hidden text-ink-2 sm:table-cell" title={formatTime(ctx, i.opened_at, "long")}>
                         {ago(ctx, i.opened_at)}
                       </td>
-                      <td className="hidden lg:table-cell">
+                      <td className="hidden xl:table-cell">
                         <SpanBar issue={i} now={now} axis={axis} />
                       </td>
                       {ended && (
