@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"strconv"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -43,7 +42,7 @@ func (s *Server) oneImport(ctx huma.Context, next func(huma.Context)) {
 	case <-ctx.Context().Done():
 	case <-t.C:
 		p := problem(http.StatusServiceUnavailable, "busy", "Another import is at work; try again when it is done.")
-		ctx.SetHeader("Retry-After", strconv.Itoa(int(importWait/time.Second)))
+		p.retryAfter = int(importWait / time.Second)
 		writeProblem(s.api, ctx, p)
 	}
 }
