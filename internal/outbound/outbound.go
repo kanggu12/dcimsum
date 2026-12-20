@@ -1,7 +1,10 @@
-package alerts
+// Package outbound is how dcimsum connects to what an admin names by address: the services alerts
+// go to and the identity providers people sign in with.
+package outbound
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net"
@@ -14,10 +17,8 @@ import (
 	"time"
 )
 
-// Where alerts may go.
-//
 // An admin types the address, and this server connects to it from where it stands. A server room
-// has its own chat and mail servers, so private networks are open. Closed are the addresses that
+// has its own chat, mail and directory servers, so private networks are open. Closed are the addresses that
 // mean "this host": what listens only there (a database, a container engine, an admin page)
 // trusts whoever can reach it, and the admin of a web page is not the admin of the host it runs
 // on. Also closed are link-local addresses, where the clouds answer with the credentials of the
@@ -26,7 +27,7 @@ import (
 // The address is checked when the connection is made, on the number the name turned out to be,
 // so that a name that resolves differently the second time gains nothing. Redirects are not
 // followed for the same reason. The person who starts the server can open the host itself, for a
-// mail relay beside it (--alerts-to-this-host); link-local stays closed.
+// mail relay beside it (--allow-this-host); link-local stays closed.
 
 // closed are the addresses that are not link-local and still give away a cloud machine's
 // credentials or settings: AWS over IPv6, Alibaba, Oracle and Azure.
@@ -41,10 +42,10 @@ var nat64 = netip.MustParsePrefix("64:ff9b::/96")
 // thisNetwork is 0.0.0.0/8, which Linux takes for the host itself.
 var thisNetwork = netip.MustParsePrefix("0.0.0.0/8")
 
-// addressError is an address that alerts are not sent to.
-type addressError struct{ says string }
+// AddressError is an address that nothing is sent to.
+type AddressError struct{ says string }
 
-func (e *addressError) Error() string { return e.says }
+func (e *AddressError) Error() string { return e.says }
 
 // checkIP says why an address is closed, nil when it is open.
 func checkIP(ip netip.Addr, thisHost bool) error {
@@ -58,37 +59,37 @@ func checkIP(ip netip.Addr, thisHost bool) error {
 		if thisHost {
 			return nil
 		}
-		return &addressError{fmt.Sprintf("%s is this server itself, and alerts are not sent there", ip)}
+		return &AddressError{fmt.Sprintf("%s is this server itself, and nothing is sent there", ip)}
 	case ip.IsLinkLocalUnicast():
-		return &addressError{fmt.Sprintf("%s is a link-local address, and alerts are not sent there", ip)}
+		return &AddressError{fmt.Sprintf("%s is a link-local address, and nothing is sent there", ip)}
 	case ip.IsMulticast(), ip == netip.AddrFrom4([4]byte{255, 255, 255, 255}):
-		return &addressError{fmt.Sprintf("%s is not the address of one server", ip)}
+		return &AddressError{fmt.Sprintf("%s is not the address of one server", ip)}
 	}
 	for _, c := range closed {
 		if ip == c {
-			return &addressError{fmt.Sprintf("%s is where a cloud keeps a machine's credentials, and alerts are not sent there", ip)}
+			return &AddressError{fmt.Sprintf("%s is where a cloud keeps a machine's credentials, and nothing is sent there", ip)}
 		}
 	}
 	return nil
 }
 
-// CheckURL says what is wrong with a webhook's address as far as can be told without connecting:
+// CheckURL says what is wrong with an address as far as can be told without connecting:
 // its form, and a closed address written as a number. A name is checked when it is connected to.
 func CheckURL(address string, thisHost bool) (*url.URL, error) {
 	u, err := url.Parse(address)
 	if err != nil {
 		// The error repeats the address, which is a secret.
-		return nil, &addressError{"this is not an address"}
+		return nil, &AddressError{"this is not an address"}
 	}
 	if (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" {
-		return nil, &addressError{"the address has to start with https:// or http:// and name a server"}
+		return nil, &AddressError{"the address has to start with https:// or http:// and name a server"}
 	}
-	return u, checkHost(u.Hostname(), thisHost)
+	return u, CheckHost(u.Hostname(), thisHost)
 }
 
-// checkHost is checkIP for a host that is written as a number; a name is nil. "localhost" is
+// CheckHost is checkIP for a host that is written as a number; a name is nil. "localhost" is
 // refused at once, as it can only ever mean one thing.
-func checkHost(host string, thisHost bool) error {
+func CheckHost(host string, thisHost bool) error {
 	if h := strings.ToLower(strings.TrimSuffix(host, ".")); h == "localhost" || strings.HasSuffix(h, ".localhost") {
 		return checkIP(netip.AddrFrom4([4]byte{127, 0, 0, 1}), thisHost)
 	}
@@ -98,9 +99,9 @@ func checkHost(host string, thisHost bool) error {
 	return nil
 }
 
-// dialer connects to the open addresses.
-func dialer(thisHost bool) *net.Dialer {
-	return &net.Dialer{Timeout: connectWait, Control: func(_, address string, _ syscall.RawConn) error {
+// Dialer connects to the open addresses.
+func Dialer(thisHost bool) *net.Dialer {
+	return &net.Dialer{Timeout: ConnectWait, Control: func(_, address string, _ syscall.RawConn) error {
 		ap, err := netip.ParseAddrPort(address)
 		if err != nil {
 			return err
@@ -109,15 +110,15 @@ func dialer(thisHost bool) *net.Dialer {
 	}}
 }
 
-// connectWait is how long a connection may take to be made.
-const connectWait = 10 * time.Second
+// ConnectWait is how long a connection may take to be made.
+const ConnectWait = 10 * time.Second
 
-// transport is how webhooks are reached: by the dialer above, or through the proxy that the
+// Transport is how web services are reached: by the dialer above, or through the proxy that the
 // server was started with (HTTPS_PROXY), as a server room often has no other way out. The proxy
 // is the host's own setting and may be on the host itself.
-func (s *Sender) transport() *http.Transport {
+func Transport(tlsConfig *tls.Config, thisHost bool) *http.Transport {
 	var proxies sync.Map
-	guarded, open := dialer(s.ThisHost), &net.Dialer{Timeout: connectWait}
+	guarded, open := Dialer(thisHost), &net.Dialer{Timeout: ConnectWait}
 	return &http.Transport{
 		Proxy: func(r *http.Request) (*url.URL, error) {
 			p, err := http.ProxyFromEnvironment(r)
@@ -132,10 +133,10 @@ func (s *Sender) transport() *http.Transport {
 			}
 			return guarded.DialContext(ctx, network, addr)
 		},
-		TLSClientConfig:     s.tls(""),
-		TLSHandshakeTimeout: connectWait,
+		TLSClientConfig:     tlsConfig,
+		TLSHandshakeTimeout: ConnectWait,
 		ForceAttemptHTTP2:   true,
-		// A message now and then: no connection is kept for the next one.
+		// A request now and then: no connection is kept for the next one.
 		DisableKeepAlives: true,
 	}
 }
@@ -149,8 +150,8 @@ func hostPort(u *url.URL) string {
 	return net.JoinHostPort(u.Hostname(), port)
 }
 
-// refused tells whether err is an address that alerts are not sent to.
-func refused(err error) (*addressError, bool) {
-	var e *addressError
+// Refused tells whether err is an address that nothing is sent to.
+func Refused(err error) (*AddressError, bool) {
+	var e *AddressError
 	return e, errors.As(err, &e)
 }

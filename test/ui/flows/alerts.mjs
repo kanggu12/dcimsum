@@ -24,7 +24,7 @@ export default async function (t) {
   // This one sends, unlike the servers of the other files; its devices have no address, so it
   // still collects from nothing.
   await t.server.stop();
-  await t.server.start({ collect: true, env: { DCIMSUM_ALERTS_TO_THIS_HOST: "1" } });
+  await t.server.start({ collect: true, env: { DCIMSUM_ALLOW_THIS_HOST: "1" } });
 
   const { rack } = await place(api);
   const d = await api.post("/devices", device("cn01", { rack_id: rack.id, position_u: 10 }));

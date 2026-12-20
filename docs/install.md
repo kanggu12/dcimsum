@@ -176,7 +176,7 @@ variable. A variable or flag that dcimsum does not know stops the start with a m
 | `--log-format` | `DCIMSUM_LOG_FORMAT` | `text` | `text` or `json`. |
 | `--log-level` | `DCIMSUM_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `--no-collect` | `DCIMSUM_NO_COLLECT` | `false` | Collect from no device and send no alerts but tests, for a copy of a database. |
-| `--alerts-to-this-host` | `DCIMSUM_ALERTS_TO_THIS_HOST` | `false` | Let alerts go to services on this machine's own loopback addresses. |
+| `--allow-this-host` | `DCIMSUM_ALLOW_THIS_HOST` | `false` | Let alerts go to services on this machine's own loopback addresses, and identity providers be there. |
 | | `DCIMSUM_SECRET_KEY` | | The credentials' key in base64, instead of `secret.key` in the data folder. |
 
 What the server keeps, and for how long, is set on its Settings page or through `PUT /api/v1/settings`. By default it
@@ -198,7 +198,7 @@ command line, stops the alerts of a device, a rack, a room or everything while s
 - Webhook: a POST with JSON, which has the issues as fields and as `title` and `text`.
 
 Addresses on private networks are allowed. Loopback addresses, which are services on the server's own machine, are
-refused unless it was started with `--alerts-to-this-host`, since a service that listens there trusts whoever reaches
+refused unless it was started with `--allow-this-host`, since a service that listens there trusts whoever reaches
 it. Link-local addresses, where clouds hand out credentials, are always refused, and redirects are not followed. A
 proxy is taken from `HTTPS_PROXY`, and a private certificate authority from `SSL_CERT_FILE`.
 

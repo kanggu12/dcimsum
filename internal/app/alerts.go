@@ -19,7 +19,7 @@ import (
 func startAlerts(ctx context.Context, c *config.Config, st *store.Store, v *vault.Vault, ev *events.Broker, sc *settings.Cache, log *slog.Logger) (*alerts.Engine, func()) {
 	e := alerts.New(alerts.Options{
 		Store: st, Vault: v, Settings: sc, Log: log, URL: strings.TrimRight(c.PublicURL, "/"),
-		Sender:  &alerts.Sender{Version: version.String(), ThisHost: c.AlertsToThisHost},
+		Sender:  &alerts.Sender{Version: version.String(), ThisHost: c.AllowThisHost},
 		Changed: func(channel int64) { ev.Changed("alert_send", channel) },
 	})
 	// A copy of a database opened to look at has the channels of the server it was copied from,

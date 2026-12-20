@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/outbound"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
@@ -75,7 +76,7 @@ func (s *Sender) post(ctx context.Context, d *Delivery) outcome {
 	if d.Secret.Address == "" {
 		return outcome{Error: "address", Detail: "the channel has no address"}
 	}
-	if _, err := CheckURL(d.Secret.Address, s.ThisHost); err != nil {
+	if _, err := outbound.CheckURL(d.Secret.Address, s.ThisHost); err != nil {
 		return outcome{Error: "address", Detail: err.Error()}
 	}
 	body, err := json.Marshal(payload(d))
@@ -100,7 +101,7 @@ func (s *Sender) post(ctx context.Context, d *Delivery) outcome {
 			req.Header.Set("X-Dcimsum-Signature", "sha256="+Sign(d.Secret.Secret, at, body))
 		}
 	}
-	client := &http.Client{Transport: s.transport(), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{Transport: outbound.Transport(s.tls(""), s.ThisHost), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := client.Do(req)
 	if err != nil {
 		return failed(err, d.Secret)
@@ -164,7 +165,7 @@ func failed(err error, secret vault.ChannelSecret) outcome {
 	var verify *tls.CertificateVerificationError
 	var alert tls.AlertError
 	var ne net.Error
-	if closed, ok := refused(err); ok {
+	if closed, ok := outbound.Refused(err); ok {
 		// Nothing was sent, and nothing would be the next time.
 		return outcome{Error: "address", Detail: closed.Error()}
 	}

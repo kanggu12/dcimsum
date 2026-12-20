@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/bound"
+	"github.com/kanggu12/dcimsum/internal/outbound"
 )
 
 // MailPorts are the usual ports of each way of securing the connection.
@@ -23,7 +24,7 @@ var MailPorts = map[string]int64{"starttls": 587, "tls": 465, "none": 25}
 
 // CheckMail says which of a mail channel's addresses is not one, by the field it is in.
 func CheckMail(host, from string, to []string, thisHost bool) (field string, err error) {
-	if err := checkHost(strings.Trim(host, "[]"), thisHost); err != nil {
+	if err := outbound.CheckHost(strings.Trim(host, "[]"), thisHost); err != nil {
 		return "mail_host", err
 	}
 	if strings.ContainsAny(host, "/ \t\r\n@") {
@@ -54,7 +55,7 @@ func (s *Sender) mail(ctx context.Context, d *Delivery) outcome {
 	if port == 0 {
 		port = MailPorts[c.MailSecurity]
 	}
-	conn, err := dialer(s.ThisHost).DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.FormatInt(port, 10)))
+	conn, err := outbound.Dialer(s.ThisHost).DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.FormatInt(port, 10)))
 	if err != nil {
 		return failed(err, d.Secret)
 	}

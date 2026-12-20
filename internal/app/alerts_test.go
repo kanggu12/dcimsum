@@ -27,7 +27,7 @@ func TestNoAlertsFromACopy(t *testing.T) {
 	}
 	log := slog.New(slog.DiscardHandler)
 	for noCollect, running := range map[bool]bool{true: false, false: true} {
-		e, stop := startAlerts(ctx, &config.Config{NoCollect: noCollect, AlertsToThisHost: noCollect}, st, nil, events.New(), sc, log)
+		e, stop := startAlerts(ctx, &config.Config{NoCollect: noCollect, AllowThisHost: noCollect}, st, nil, events.New(), sc, log)
 		if e.Running() != running || e.ThisHost() != noCollect {
 			t.Errorf("--no-collect=%v: running %v, this host %v", noCollect, e.Running(), e.ThisHost())
 		}

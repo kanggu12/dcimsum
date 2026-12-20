@@ -10,6 +10,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/alerts"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/outbound"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
@@ -242,7 +243,7 @@ func (s *Server) sealChannel(ctx context.Context, tx *sql.Tx, id int64, in *mode
 		return fieldProblem("address", "required", "The webhook's address is missing.")
 	}
 	if in.Address != nil {
-		if _, err := alerts.CheckURL(next.Address, thisHost); err != nil {
+		if _, err := outbound.CheckURL(next.Address, thisHost); err != nil {
 			return fieldProblem("address", "invalid", upperFirst(err.Error())+".")
 		}
 	}
