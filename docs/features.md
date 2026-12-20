@@ -48,6 +48,21 @@ model, power, inlet temperature, role or drift. All racks are listed with their 
 PDU with the device in each outlet and its load against its rating. A rack is printed for its door, with a QR code of
 its page.
 
+The racks of a row stand side by side as they do on the plan, from the front or from the rear, and a device is dragged
+from one to a free unit of another.
+
+### Weight
+
+A device has a weight and a rack the weight it can carry. The rack's page, the racks list, the plan and the overview say
+how much of it is taken and which racks are over it, and how many devices have no weight yet; a weight is entered once
+for all devices of a model. Adding or moving a device says when its rack would be over the limit, and goes through all
+the same.
+
+### Photos
+
+Racks and devices have photos, added from a file, from the clipboard, or straight from the camera of a phone in front of
+the rack, with a caption. Where and with what a photo was taken is removed from it. One page has all of them, by room.
+
 ## Recorded and collected
 
 ### Drift
@@ -58,11 +73,16 @@ until one side is fixed; when the machine is right, the value seen is taken into
 device or many. The same page finds the serial that two devices have, and the node whose kernel, BIOS or memory is
 unlike the others of its model.
 
+### Comparing devices
+
+Two to eight devices stand beside each other, line by line, in what is recorded and in what was collected, down to each
+memory module, disk, GPU and port. What differs is marked, and what is the same can be left out.
+
 ### Cables
 
 Cables are recorded from what LLDP sees, one or many at once, and drawn by switch and rack. A switch that nothing is
 collected from still has its ports, as the machines plugged into it see them. A machine that does not speak LLDP is
-found by its MAC address, in the tables of the switches.
+found by its MAC address, in the tables of the switches. The ports of InfiniBand are read as those of Ethernet are.
 
 ### Network scan
 
@@ -76,8 +96,9 @@ once.
 ### Servers and BMCs
 
 Over SSH it runs one read-only script, every 5 minutes for load and health and every 6 hours for the rest: hardware,
-the operating system, disks, GPUs, InfiniBand ports, network addresses and neighbors, listening ports and services. It
-reads what it can as the account it signs in with, and uses sudo for the rest when the credential says the account has
+the operating system, disks with their partitions, LVM, RAID and file systems, RAID controllers with their arrays, GPUs
+and the CUDA version, InfiniBand ports, network addresses and neighbors, listening ports, services, and who is signed
+in. It reads what it can as the account it signs in with, and uses sudo for the rest when the credential says the account has
 it. BMCs are read over Redfish or IPMI: power, health, power supplies, drives, firmware and the event log. SSH and
 Redfish go through jump hosts, and the same private address can be two machines behind two of them. IPMI and SNMP are
 UDP, which SSH does not carry: those need a way from the dcimsum server itself.
@@ -87,6 +108,13 @@ UDP, which SSH does not carry: those need a way from the dcimsum server itself.
 Over SNMP, version 2c or 3, a switch gives its ports with their speed, traffic and errors, its VLANs, neighbors and
 PoE, and a PDU the watts and amps of the whole and of each outlet that measures them. Power supplies, fans and
 temperatures become issues like those of a server.
+
+### Clusters
+
+dcimsum asks a Kubernetes, a Slurm or a Prometheus every minute how its nodes are: ready, drained and by whom, or down,
+with the reason. Each node is put on its device by name, hostname or address, or by hand, and its state stands on the
+device, in the list, on the plan and in the overview. A node that is down and an alert that fires are issues like any
+other, and the nodes that no device was found for are listed.
 
 ## Monitoring and power
 
@@ -111,7 +139,7 @@ of every device and the units and the power limit of every rack are at `/metrics
 
 Devices are turned on, shut down, restarted or forced, one, several or a rack at a time, from the pages, the command
 line or the API. What a machine starts from next and its identify light are set the same way. Each order ends with
-what the BMC then showed: done and seen, or sent and not seen. Several machines start a few seconds apart. A setting
+what the BMC then showed: done and seen, or sent and not seen. Before a restart it says who is signed in. Several machines start a few seconds apart. A setting
 says whether admins alone may do it or operators too.
 
 ### Consoles
@@ -132,13 +160,19 @@ who opened which, who watched and who took over, and not what was typed.
 
 `/` or Ctrl+K opens a search from any page: racks and devices by name, serial or address, what was looked at last,
 every page, and what can be added. Serials, addresses and the SSH command of a machine, jump hosts included, are
-copied with a press.
+copied with a press. The filters of a list are saved under a name, for yourself or for everyone, and are found here too.
 
 ### Import and export
 
 Devices come in from a spreadsheet (CSV or XLSX, with the columns matched on the page), from a dcimsum file, or from a
-NetBox, read once. The whole record, or one room of it, goes out as one JSON file, and any filtered list of devices as
+NetBox. The whole record, or one room of it, goes out as one JSON file, and any filtered list of devices as
 a spreadsheet, an ssh_config or an Ansible inventory. The database is backed up every day.
+
+### Following a NetBox
+
+A NetBox is read once, or every hour, day or week from then on. A value that came from it follows it; one that someone
+changed here stays, and the report of each run names it with what NetBox has. Nothing is deleted: what is gone from
+NetBox is listed. The first look shows what would come in before anything is stored.
 
 ### The database and a second server
 
@@ -170,7 +204,7 @@ such as Keycloak, or a directory such as Active Directory and OpenLDAP. Groups t
 
 Everything the pages do is an operation of an HTTP API described in OpenAPI 3.1, which the page Account shows with an
 example for each. Scripts use a token with a role of its own, and the command line talks to the same API from any
-machine.
+machine. `dcimsum qr` prints the QR code of a rack's or a device's page, for a label or a phone in front of the screen.
 
 ### Running it
 

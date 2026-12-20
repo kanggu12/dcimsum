@@ -7,7 +7,7 @@
 // What is looked for is what a person reads as a fault and a picture seen at a glance hides:
 //   page-x    the page scrolls sideways
 //   scroll-x  a box that scrolls sideways and is not a pane or in one (a table scrolls inside
-//             its pane, nowhere else)
+//             its pane, nowhere else), or a table only a few pixels wider than its box
 //   side      a button in a row of a table that is past the edge of the box the table scrolls in,
 //             where nobody looks for it
 //   spill     a box or words sticking out of the drawn box they are in
@@ -385,6 +385,9 @@ export function measure() {
     if (!p || p === document.body) add("scroll-x", path(e), `scrolls sideways (${e.scrollWidth} px in ${e.clientWidth}) outside any pane`);
     const table = e.querySelector("table");
     if (!table) continue;
+    // A few pixels more than the box: nothing tells that there is more, and what is cut is the room
+    // beside the last column.
+    if (e.scrollWidth - e.clientWidth <= 24) add("scroll-x", path(e), `the table is ${e.scrollWidth - e.clientWidth} px wider than its box of ${e.clientWidth}`);
     const at = e.getBoundingClientRect();
     // The names of the columns go aside with their columns; what is done to a row must not.
     const past = [...table.querySelectorAll("td :is(button, a.btn, input)")].find((b) => shown(b) && b.getBoundingClientRect().width > 0 && b.getBoundingClientRect().right > at.right + 0.5);

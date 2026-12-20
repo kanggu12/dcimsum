@@ -177,7 +177,7 @@ export async function seed({ api }) {
   address.run(g, "eth1", "192.0.2.66", "3c:ec:ef:00:12:11", "ssh");
   neighbor.run(g, "eth0", "3c:ec:ef:aa:00:01", "sw-a1-tor", "Ethernet1", "gpu002 eth0", "192.0.2.200", "ssh");
   neighbor.run(g, "eth1", "3c:ec:ef:aa:00:01", "sw-a1-tor", "Ethernet5", "gpu002 eth1", "192.0.2.200", "ssh");
-  neighbor.run(g, "eth2", "3c:ec:ef:aa:00:02", "sw-a2-tor", "Ethernet9", "", "192.0.2.201", "ssh");
+  neighbor.run(g, "eth2", "3c:ec:ef:aa:00:02", "sw-a2-tor", "Ethernet39", "", "192.0.2.201", "ssh");
   const probe = [
     "@@dcimsum probe 0 q7f2@@", "version=1", "uid=1001", "user=dcimsum", "root=sudo",
     "@@dcimsum hostname 0 q7f2@@", "gpu002",
@@ -188,7 +188,7 @@ export async function seed({ api }) {
     "@@dcimsum meminfo 0 q7f2@@", "MemTotal:       2112278528 kB", "MemFree:        1840331264 kB",
     "@@dcimsum nvidia-smi absent q7f2@@",
     "@@dcimsum ip-addr 0 q7f2@@", "2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 9000", "    link/ether 3c:ec:ef:00:12:10", "    inet 198.51.100.2/24 scope global eth0",
-    "@@dcimsum lldp 0 q7f2@@", "lldp.eth0.chassis.name=sw-a1-tor", "lldp.eth0.port.ifname=Ethernet1", "lldp.eth1.chassis.name=sw-a1-tor", "lldp.eth1.port.ifname=Ethernet5", "lldp.eth2.chassis.name=sw-a2-tor", "lldp.eth2.port.ifname=Ethernet9",
+    "@@dcimsum lldp 0 q7f2@@", "lldp.eth0.chassis.name=sw-a1-tor", "lldp.eth0.port.ifname=Ethernet1", "lldp.eth1.chassis.name=sw-a1-tor", "lldp.eth1.port.ifname=Ethernet5", "lldp.eth2.chassis.name=sw-a2-tor", "lldp.eth2.port.ifname=Ethernet39",
     "@@dcimsum smartctl 2 q7f2@@", "smartctl: /dev/sda: Permission denied",
     "@@dcimsum end 0 q7f2@@", "",
   ].join("\n");
@@ -216,8 +216,9 @@ export async function seed({ api }) {
     fact.run(partial.id, k, JSON.stringify(v), "ssh", p1, now - 6 * HOUR, now - 6 * HOUR);
   missing.run(partial.id, "system.serial", "needs_root", "ssh", p1);
   const special = [g, drifted.id, moved.id, failed.id, never.id, partial.id];
-  // A few more machines of the first rack see its switch, with no cable on record.
-  for (const [i, n] of ["gpu004", "gpu005", "gpu006"].entries()) neighbor.run(by(n).id, "eth0", "3c:ec:ef:aa:00:01", "sw-a1-tor.hall-a.example.net", `Ethernet${21 + i}`, "", "192.0.2.200", "ssh");
+  // A few more machines of the first rack see its switch, at ports without a cable on record (admin.mjs
+  // has one at each eth0).
+  for (const [i, n] of ["gpu004", "gpu005", "gpu006"].entries()) neighbor.run(by(n).id, "eth1", "3c:ec:ef:aa:00:01", "sw-a1-tor.hall-a.example.net", `Ethernet${21 + i}`, "", "192.0.2.200", "ssh");
   // The rest of the done job, and the start of the running one.
   for (const d of doneIDs) if (!special.includes(d)) runAt(d, "ssh", now - 6 * HOUR + 20000 + (d % 7) * 1000, 3000 + (d % 5) * 400, "ok", doneJob);
   for (const [i, d] of hallIDs.filter((d) => !special.includes(d)).slice(0, 18).entries()) runAt(d, "redfish", now - 38_000 + i * 2000, 1500 + (d % 4) * 300, i === 5 ? "failed" : "ok", runningJob, i === 5 ? "timeout" : "", i === 5 ? "redfish: GET /redfish/v1/Systems: context deadline exceeded" : "");

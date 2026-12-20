@@ -7,15 +7,38 @@ date when the release is tagged.
 
 ## [Unreleased]
 
+Consoles in the browser, the state of the clusters the machines work in, photos, weights, and a NetBox that is followed.
+
 ### Added
 
 - Consoles: a device's shell over SSH, its serial port through the BMC, and the BMC's own command line, in the browser
   and with `dcimsum console`. They go on when the page is closed, others can watch and take over, and the text can be
   searched and saved. The setting `console.role` says who has them: admins, operators too, or nobody.
+- Clusters: what Kubernetes, Slurm and Prometheus say of each machine, on its page, in the list, on the plan, in the
+  overview and as issues, read every minute.
+- Following a NetBox: what is new there comes in every hour, every day or every week. A value that someone changed here
+  stays and is named, and nothing is deleted.
+- Photos of racks and devices, from a file or straight from the camera of a phone. Where they were taken is removed from
+  them.
+- The weight of devices and the weight limit of racks, on the plan, in the lists and in `/metrics`, with a word when a
+  device would put its rack over it.
+- A rack's whole row side by side, from the front or the rear, where a device is dragged from rack to rack.
+- Two to eight devices compared line by line, recorded and collected, with what differs marked.
+- The filters, search and order of a list saved under a name, for yourself or for everyone.
+- More read over SSH: who is signed in, the partitions, LVM, RAID and file systems of every disk, hardware RAID
+  controllers with storcli, perccli and ssacli, the CUDA version, and the switch port each InfiniBand port is plugged
+  into. A degraded array, a failed disk behind a controller and a failed cache battery are issues.
+- `dcimsum qr` prints the QR code of a device's or a rack's page in the terminal, or writes it as SVG or PNG.
+- Commands, operations of the API and MCP tools for all of it: `dcimsum clusters`, `netbox`, `photos`, `compare`, `views`
+  and more.
 - dcimsum can be served under a path of an address that others share, such as `https://example.com/dcim`.
 
 ### Changed
 
+- Lists and menus hang from the field or button that opened them, their words under each other, and stay in the window
+  of a phone. Rows are taller under a finger.
+- The power dialog says how many people are signed in before a machine is shut down or restarted.
+- Viewers can select devices in the list of a rack, to compare them.
 - nginx in front of dcimsum needs two more lines to pass consoles on: see [behind a reverse
   proxy](https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#behind-a-reverse-proxy).
 

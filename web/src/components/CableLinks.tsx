@@ -64,7 +64,7 @@ export function LinksButton({ device, small }: { device?: number; small?: boolea
   return (
     <>
       <button className={`btn ${small ? "btn-sm" : ""}`} onClick={() => setOpen(true)}>
-        <Cable size={small ? 13 : 15} /> {t("links.open", { n })}
+        <Cable size={14} /> {t("links.open", { n })}
       </button>
       {open && <LinksSheet device={device} onClose={() => setOpen(false)} />}
     </>

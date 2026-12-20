@@ -377,7 +377,7 @@ function Records({ me }: { me: S["Me"] }) {
                                   a button on each would leave the values no room. */}
                               <tr className="sm:hidden" aria-selected={selected.has(key) || undefined}>
                                 {operator && <td className="!h-auto !border-b-0 pt-2 !pr-0 align-top">{box}</td>}
-                                <td colSpan={2} className="!h-auto !border-b-0 pt-2 align-top">
+                                <td colSpan={2} className="!h-auto !border-b-0 pt-2 align-top !whitespace-normal">
                                   {/* A cable is not taken from the bar, so its button is here. */}
                                   <span className="flex min-h-[26px] items-center justify-between gap-3">
                                     {what}

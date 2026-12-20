@@ -333,7 +333,8 @@ export function FactTable({ fact, value, volumes, missing, first, bare }: { fact
       )}
       {given.length === 0 && !missing && <div className="text-ink-3">{t("detail.no_rows")}</div>}
       {given.length > 0 && (
-        <div className="-mx-2.5 overflow-x-auto">
+        // Closer columns on a phone, where four with a MAC address among them are as wide as the pane.
+        <div className="-mx-2.5 overflow-x-auto max-sm:-mx-2 max-sm:[&_td]:px-2 max-sm:[&_th]:px-2">
           <table className="table">
             <thead>
               <tr>
