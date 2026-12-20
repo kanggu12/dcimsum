@@ -113,6 +113,7 @@ export const affects: Record<string, string[]> = {
   settings: ["settings", "info", "backups", "me"],
   backup: ["backups"],
   alert_channel: ["alert-channels"],
+  identity_provider: ["identity-providers", "users"],
   // A message that went out, or did not, changes how its channel is doing.
   alert_send: ["alert-sends", "alert-send", "alert-channels"],
   quiet_time: ["quiet-times", "issues"],

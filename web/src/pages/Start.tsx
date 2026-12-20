@@ -2,7 +2,7 @@
 // it: nothing else is on the page until someone is signed in.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Boxes, Check, FileSpreadsheet, PencilRuler } from "lucide-react";
-import { useMemo, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ApiError, api, call, setCsrf, type S } from "../api/client";
 import { savePrefs, useInfo } from "../api/queries";
 import { useProblemText } from "../components/Bits";
@@ -82,13 +82,27 @@ function useSignedIn() {
   };
 }
 
+// Why a sign-in with a provider did not come about, as the server says in the address it sends the
+// browser back to. The address is put right, so that a reload does not say it again.
+function useCameBack() {
+  const { t } = useT();
+  const [code] = useState(() => new URLSearchParams(location.search).get("sign_in"));
+  useEffect(() => {
+    if (code) history.replaceState(history.state, "", location.pathname);
+  }, [code]);
+  if (!code) return "";
+  const text = t(`login.back.${code}`);
+  return text === `login.back.${code}` ? t("login.back.provider_failed") : text;
+}
+
 export function Login() {
   const { t } = useT();
+  const ways = useInfo().data?.sign_in ?? [];
   const signedIn = useSignedIn();
   const problem = useProblemText();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(useCameBack());
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -124,6 +138,16 @@ export function Login() {
           {t("login.submit")}
         </button>
       </form>
+      {ways.length > 0 && (
+        <div className="mt-5 flex flex-col gap-2 border-t border-line pt-5">
+          {ways.map((w) => (
+            // A way out of the app and back: a plain link, not one of the app's own.
+            <a key={w.id} className="btn justify-center" href={`/api/v1/auth/oidc/${w.id}/start?next=${encodeURIComponent(location.pathname + location.search)}`}>
+              {t("login.with", { name: w.name })}
+            </a>
+          ))}
+        </div>
+      )}
     </Card>
   );
 }

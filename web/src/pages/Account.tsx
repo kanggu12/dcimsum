@@ -44,7 +44,7 @@ function Profile({ me }: { me: S["Me"] }) {
     // Two panels side by side on a wide screen, the same height; one above the other below.
     <div className="grid items-stretch gap-4 lg:grid-cols-2">
       <Prefs me={me} />
-      <Password me={me} />
+      {me.user.provider_id ? <Elsewhere /> : <Password me={me} />}
     </div>
   );
 }
@@ -81,21 +81,25 @@ function Prefs({ me }: { me: S["Me"] }) {
     <section className="panel px-5 pt-4 pb-5">
       <h2 className="mb-4">{t("account.profile")}</h2>
       <div className="flex flex-col gap-5">
-        <Field label={t("users.display_name")} hint={t("account.name.hint")}>
-          {(id) => (
-            <form
-              className="flex items-center gap-2"
-              onSubmit={(e: FormEvent) => {
-                e.preventDefault();
-                save({ display_name: name.trim() });
-              }}
-            >
-              <input id={id} className="field" value={name} onChange={(e) => setName(e.target.value)} />
-              <button className="btn" disabled={busy || name.trim() === u.display_name}>
-                {t("action.save")}
-              </button>
-            </form>
-          )}
+        <Field label={t("users.display_name")} hint={t(u.provider_id ? "account.name.elsewhere" : "account.name.hint")}>
+          {(id) =>
+            u.provider_id ? (
+              <div className="flex h-[30px] items-center">{u.display_name || u.username}</div>
+            ) : (
+              <form
+                className="flex items-center gap-2"
+                onSubmit={(e: FormEvent) => {
+                  e.preventDefault();
+                  save({ display_name: name.trim() });
+                }}
+              >
+                <input id={id} className="field" value={name} onChange={(e) => setName(e.target.value)} />
+                <button className="btn" disabled={busy || name.trim() === u.display_name}>
+                  {t("action.save")}
+                </button>
+              </form>
+            )
+          }
         </Field>
         <Field label={t("menu.language")}>
           {() => (
@@ -111,16 +115,21 @@ function Prefs({ me }: { me: S["Me"] }) {
           )}
         </Field>
         <Field label={t("menu.theme")}>
-          {() => (
-            <Segmented
-              value={u.theme}
-              onChange={(v) => save({ theme: v })}
-              options={(["", "light", "dark"] as const).map((th) => ({ value: th, label: t(`menu.theme.${th || "system"}`) }))}
-            />
-          )}
+          {() => <Segmented value={u.theme} onChange={(v) => save({ theme: v })} options={(["", "light", "dark"] as const).map((th) => ({ value: th, label: t(`menu.theme.${th || "system"}`) }))} />}
         </Field>
         {err != null && <ProblemLine error={err} />}
       </div>
+    </section>
+  );
+}
+
+// Elsewhere stands where the password is, for someone who has none here.
+function Elsewhere() {
+  const { t } = useT();
+  return (
+    <section className="panel px-5 pt-4 pb-5">
+      <h2 className="mb-2">{t("account.password")}</h2>
+      <p className="text-ink-2">{t("account.password.elsewhere")}</p>
     </section>
   );
 }

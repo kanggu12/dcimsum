@@ -233,8 +233,8 @@ export function EditSheet({
 export function FormSection({ title, children }: { title?: ReactNode; children: ReactNode }) {
   return (
     <section className="border-b border-line pb-5 last:border-b-0 [&+&]:pt-5">
-      {title && <h2 className="mb-3">{title}</h2>}
-      <div className="grid grid-cols-2 gap-x-4 gap-y-4">{children}</div>
+      {title && <h2 className="mb-3 last:mb-0">{title}</h2>}
+      {children && <div className="grid grid-cols-2 gap-x-4 gap-y-4">{children}</div>}
     </section>
   );
 }

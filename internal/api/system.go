@@ -28,6 +28,8 @@ type Info struct {
 	SetupDone bool `json:"setup_done"`
 	// Timezone is the zone times are shown in.
 	Timezone string `json:"timezone"`
+	// PublicURL is the address people open this installation at, when the server was told it.
+	PublicURL string `json:"public_url,omitempty"`
 	// SignIn are the identity providers the sign-in page has a button for.
 	SignIn []SignInWay `json:"sign_in" nullable:"false"`
 }
@@ -51,7 +53,7 @@ func (s *Server) registerSystem(api huma.API) {
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
-			return &struct{ Body Info }{Body: Info{SignIn: ways, Name: s.settings.String("install.name"), Version: s.cfg.Version, SetupDone: st == "done",
+			return &struct{ Body Info }{Body: Info{SignIn: ways, PublicURL: s.cfg.PublicURL, Name: s.settings.String("install.name"), Version: s.cfg.Version, SetupDone: st == "done",
 				Timezone: s.settings.String("install.timezone")}}, nil
 		})
 

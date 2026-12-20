@@ -183,6 +183,8 @@ export function entityHref(entity: string, id: number | null | undefined): strin
       return "/access/keys";
     case "user":
       return "/users";
+    case "identity_provider":
+      return "/users/providers";
     case "settings":
       return "/settings";
     case "job":

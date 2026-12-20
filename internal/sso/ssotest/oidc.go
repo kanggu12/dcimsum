@@ -10,7 +10,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"sync"
-	"testing"
 	"time"
 
 	"github.com/go-jose/go-jose/v4"
@@ -31,7 +30,7 @@ type Provider struct {
 }
 
 // NewProvider starts a provider on this host, ended with the test.
-func NewProvider(t testing.TB) *Provider {
+func NewProvider(t TB) *Provider {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {

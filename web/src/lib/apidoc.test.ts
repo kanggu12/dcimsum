@@ -21,7 +21,7 @@ describe("operationsOf", () => {
     expect(op("listAudit").description).not.toContain("Needs the");
     expect(op("listDevices").description).toBe("");
     // The only ones without a role are those that work without signing in.
-    expect(ops.filter((o) => !o.role).map((o) => o.id).sort()).toEqual(["getHealth", "getInfo", "getSetup", "login", "setupAdmin"]);
+    expect(ops.filter((o) => !o.role).map((o) => o.id).sort()).toEqual(["finishOpenID", "getHealth", "getInfo", "getSetup", "login", "setupAdmin", "startOpenID"]);
   });
 });
 

@@ -1,7 +1,9 @@
 // Command pretend runs made-up machines for the tests of the pages: SSH servers and BMCs that
-// answer on the addresses they are given, as internal/pretend makes them. It reads a JSON list
-// of them from its input, says "ready" once all of them listen, and ends when its input does, so
-// that none outlives the test that started it. It is meant for a throwaway container.
+// answer on the addresses they are given, as internal/pretend makes them, and places to sign in
+// with, as internal/sso/ssotest makes them. It reads a JSON list of them from its input, says
+// "ready" once all of them listen, with the addresses of the places after it, and ends when its
+// input does, so that none outlives the test that started it. It is meant for a throwaway
+// container.
 package main
 
 import (
@@ -9,8 +11,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/kanggu12/dcimsum/internal/pretend"
+	"github.com/kanggu12/dcimsum/internal/sso/ssotest"
 )
 
 // machine is one of them. SSH and Redfish are an address with its port, IPMI too; what is left
@@ -31,6 +35,21 @@ type machine struct {
 	Serial       string `json:"serial"`
 	UUID         string `json:"uuid"`
 	MAC          string `json:"mac"`
+
+	// Directory are the entries of an LDAP directory, and Person are the claims of who signs in
+	// with an OpenID Connect provider, whose client is "dcimsum" with the secret "client-secret".
+	Directory []ssotest.Entry `json:"directory"`
+	Person    map[string]any  `json:"person"`
+}
+
+// place is what a made-up place to sign in with asks of its test, for this program.
+type place struct{}
+
+func (place) Helper()        {}
+func (place) Cleanup(func()) {}
+func (place) Fatal(args ...any) {
+	fmt.Fprintln(os.Stderr, append([]any{"pretend:"}, args...)...)
+	os.Exit(1)
 }
 
 func main() {
@@ -46,7 +65,18 @@ func run() error {
 	if err := in.Decode(&list); err != nil {
 		return fmt.Errorf("the list of machines: %w", err)
 	}
+	var places []string
 	for _, m := range list {
+		if m.Directory != nil {
+			places = append(places, ssotest.NewDirectory(place{}, m.Directory...).Address)
+			continue
+		}
+		if m.Person != nil {
+			p := ssotest.NewProvider(place{})
+			p.Person(m.Person, nil)
+			places = append(places, p.URL)
+			continue
+		}
 		who := pretend.Machine{
 			Hostname: m.Hostname, Manufacturer: m.Manufacturer, Model: m.Model, Serial: m.Serial, UUID: m.UUID, MAC: m.MAC,
 			User: m.User, Password: m.Password,
@@ -69,7 +99,7 @@ func run() error {
 			}
 		}
 	}
-	fmt.Println("ready")
+	fmt.Println(strings.Join(append([]string{"ready"}, places...), " "))
 	_, err := io.Copy(io.Discard, io.MultiReader(in.Buffered(), os.Stdin))
 	return err
 }

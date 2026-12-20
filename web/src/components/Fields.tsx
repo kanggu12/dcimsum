@@ -236,12 +236,12 @@ export function Toggle({ checked, onChange, label, id }: { checked: boolean; onC
 }
 
 // TagInput edits a list of short words: Enter or a comma adds one, Backspace on an empty field
-// takes the last one away.
-export function TagInput({ id, value, onChange, placeholder }: { id?: string; value: string[]; onChange: (v: string[]) => void; placeholder?: string }) {
+// takes the last one away. With whole, a comma is a part of what is typed, as in the names of a
+// directory.
+export function TagInput({ id, value, onChange, placeholder, whole }: { id?: string; value: string[]; onChange: (v: string[]) => void; placeholder?: string; whole?: boolean }) {
   const [text, setText] = useState("");
   const add = () => {
-    const tags = text
-      .split(",")
+    const tags = (whole ? [text] : text.split(","))
       .map((s) => s.trim())
       .filter(Boolean);
     if (tags.length) onChange([...value, ...tags.filter((x) => !value.includes(x))]);
@@ -255,8 +255,10 @@ export function TagInput({ id, value, onChange, placeholder }: { id?: string; va
       {value.map((tag) => (
         // 20 px tall in the field (22 elsewhere), so a field with a tag stays 30 px, as the fields
         // beside it: 4 px above and below and the frame.
-        <span key={tag} className="tag h-5 gap-1 border-transparent bg-[var(--hover)] leading-[18px]">
-          {tag}
+        <span key={tag} className="tag h-5 max-w-full gap-1 border-transparent bg-[var(--hover)] leading-[18px]">
+          <span className="truncate" title={whole ? tag : undefined}>
+            {tag}
+          </span>
           <button type="button" className="text-ink-3 hover:text-ink" onClick={() => onChange(value.filter((x) => x !== tag))} aria-label={`- ${tag}`}>
             <X size={12} />
           </button>
@@ -271,7 +273,7 @@ export function TagInput({ id, value, onChange, placeholder }: { id?: string; va
         onBlur={add}
         onKeyDown={(e) => {
           if (composing(e)) return;
-          if (e.key === "Enter" || e.key === ",") {
+          if (e.key === "Enter" || (e.key === "," && !whole)) {
             e.preventDefault();
             add();
           } else if (e.key === "Backspace" && !text && value.length) onChange(value.slice(0, -1));

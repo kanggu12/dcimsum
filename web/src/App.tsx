@@ -228,7 +228,7 @@ function Shell({ me }: { me: S["Me"] }) {
               {can(me, "operator") && <Route path="/audit" element={<Audit me={me} />} />}
               {can(me, "admin") && <Route path="/alerts/*" element={<Alerts me={me} />} />}
               {can(me, "operator") && <Route path="/import" element={<Transfer me={me} />} />}
-              {can(me, "admin") && <Route path="/users" element={<Users me={me} />} />}
+              {can(me, "admin") && <Route path="/users/*" element={<Users me={me} />} />}
               {can(me, "admin") && <Route path="/settings/*" element={<Settings me={me} />} />}
               <Route path="/account/*" element={<Account me={me} />} />
               <Route path="*" element={<Navigate to="/" replace />} />

@@ -36,6 +36,7 @@ const entities = [
   "token",
   "settings",
   "alert_channel",
+  "identity_provider",
   "quiet_time",
   "job",
   "backup",

@@ -1,17 +1,21 @@
-// Users: the people who sign in, with their role and when they last did. Admins add people,
-// change roles, set a password for someone who lost theirs, and turn accounts off. The server
-// keeps at least one admin who can sign in, and nobody can delete themselves.
+// Users: the people who sign in, with their role and when they last did, and the identity
+// providers some of them come from. Admins add people, change roles, set a password for someone who
+// lost theirs, and turn accounts off; what a provider says of its people is not changed here. The
+// server keeps at least one admin with a password here, and nobody can delete themselves.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, ProblemLine } from "../components/Bits";
-import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
+import { SkButton, SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
 import { Combo, Field, PasswordField, Segmented, Toggle } from "../components/Fields";
 import { Confirm, Dialog, useToast } from "../components/Layer";
+import { Tabs } from "../components/Tabs";
 import { ago, useT } from "../i18n";
+import { useProviders } from "./users/ProviderForm";
+import { Providers } from "./users/Providers";
 
 const roles = ["viewer", "operator", "admin"] as const;
 
@@ -19,11 +23,58 @@ export default function Users({ me }: { me: S["Me"] }) {
   const { t } = useT();
   const ctx = useT();
   const [editing, setEditing] = useState<S["User"] | "new" | null>(null);
+  const onProviders = useLocation().pathname.startsWith("/users/providers");
+  const [adding, setAdding] = useState(false);
+  const providers = useProviders();
+  const from = (id: number | null) => providers.data?.items.find((p) => p.id === id)?.name;
   const list = useQuery({ queryKey: ["users"], queryFn: () => call(api.GET("/users")) });
   const items = list.data?.items ?? [];
   const admins = items.filter((u) => u.role === "admin" && !u.disabled).length;
   // The people fade in where the skeleton stood, the first time they come.
   const arrive = useArrive(!!list.data);
+  const people =
+    list.error && !list.data ? (
+      <ErrorNote error={list.error} retry={() => list.refetch()} />
+    ) : (
+      <div className="panel overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>{t("users.col.name")}</th>
+                <th>{t("users.col.role")}</th>
+                <th className="hidden sm:table-cell">{t("users.col.last_login")}</th>
+                <th className="hidden md:table-cell">{t("users.col.language")}</th>
+              </tr>
+            </thead>
+            <tbody className={arrive}>
+              {!list.data && <SkeletonRows rows={4} cols={["", "", "hidden sm:table-cell", "hidden md:table-cell"]} />}
+              {items.map((u) => (
+                <tr key={u.id} className="cursor-default" onClick={() => setEditing(u)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setEditing(u)}>
+                  <td>
+                    <span className="flex items-center gap-2.5">
+                      <span className={`font-medium ${u.disabled ? "text-ink-3" : ""}`}>{u.display_name || u.username}</span>
+                      {u.display_name && <span className="mono hidden text-ink-3 sm:inline">{u.username}</span>}
+                      {u.id === me.user.id && <span className="tag">{t("users.you")}</span>}
+                      {u.provider_id && <span className="tag">{from(u.provider_id) ?? t("idp.one")}</span>}
+                      {u.disabled && <span className="tag">{t("users.disabled")}</span>}
+                    </span>
+                  </td>
+                  <td className={u.disabled ? "text-ink-3" : "text-ink-2"}>{t(`role.${u.role}`)}</td>
+                  <td className="hidden text-ink-2 sm:table-cell" title={u.last_login_at ?? undefined}>
+                    {u.last_login_at ? ago(ctx, u.last_login_at) : <span className="text-ink-3">{t("users.never")}</span>}
+                  </td>
+                  <td className="hidden text-ink-2 md:table-cell">
+                    {u.locale === "ko" ? "한국어" : u.locale === "en" ? "English" : <span className="text-ink-3">{t("users.browser_language")}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {list.data && items.length === 0 && <Empty title={t("users.none")} />}
+        </div>
+      </div>
+    );
   return (
     <>
       <PageHead
@@ -41,52 +92,36 @@ export default function Users({ me }: { me: S["Me"] }) {
           )
         }
         actions={
-          <button className="btn btn-primary" onClick={() => setEditing("new")}>
-            <Plus size={15} /> {t("users.add")}
-          </button>
+          !onProviders ? (
+            <button className="btn btn-primary" onClick={() => setEditing("new")}>
+              <Plus size={15} /> {t("users.add")}
+            </button>
+          ) : // The empty list has the button itself, and while the list is on its way a block holds its place.
+          !providers.data ? (
+            !providers.error && <SkButton w={110} />
+          ) : (
+            providers.data.items.length > 0 && (
+              <button className="btn btn-primary" onClick={() => setAdding(true)}>
+                <Plus size={15} /> {t("idp.add")}
+              </button>
+            )
+          )
         }
       />
-      {list.error && !list.data ? (
-        <ErrorNote error={list.error} retry={() => list.refetch()} />
-      ) : (
-        <div className="panel overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>{t("users.col.name")}</th>
-                  <th>{t("users.col.role")}</th>
-                  <th className="hidden sm:table-cell">{t("users.col.last_login")}</th>
-                  <th className="hidden md:table-cell">{t("users.col.language")}</th>
-                </tr>
-              </thead>
-              <tbody className={arrive}>
-                {!list.data && <SkeletonRows rows={4} cols={["", "", "hidden sm:table-cell", "hidden md:table-cell"]} />}
-                {items.map((u) => (
-                  <tr key={u.id} className="cursor-default" onClick={() => setEditing(u)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setEditing(u)}>
-                    <td>
-                      <span className="flex items-center gap-2.5">
-                        <span className={`font-medium ${u.disabled ? "text-ink-3" : ""}`}>{u.display_name || u.username}</span>
-                        {u.display_name && <span className="mono hidden text-ink-3 sm:inline">{u.username}</span>}
-                        {u.id === me.user.id && <span className="tag">{t("users.you")}</span>}
-                        {u.disabled && <span className="tag">{t("users.disabled")}</span>}
-                      </span>
-                    </td>
-                    <td className={u.disabled ? "text-ink-3" : "text-ink-2"}>{t(`role.${u.role}`)}</td>
-                    <td className="hidden text-ink-2 sm:table-cell" title={u.last_login_at ?? undefined}>
-                      {u.last_login_at ? ago(ctx, u.last_login_at) : <span className="text-ink-3">{t("users.never")}</span>}
-                    </td>
-                    <td className="hidden text-ink-2 md:table-cell">{u.locale === "ko" ? "한국어" : u.locale === "en" ? "English" : <span className="text-ink-3">{t("users.browser_language")}</span>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {list.data && items.length === 0 && <Empty title={t("users.none")} />}
-          </div>
-        </div>
-      )}
+      <Tabs
+        label={t("users.title")}
+        items={[
+          { to: "/users", end: true, label: t("users.title") },
+          { to: "/users/providers", label: t("idp.title"), badge: !!providers.data?.items.length && <span className="text-xs text-ink-3">{providers.data.items.length}</span> },
+        ]}
+      />
+      <Routes>
+        <Route path="providers" element={<Providers list={providers} adding={adding} onAdd={() => setAdding(true)} onAdded={() => setAdding(false)} />} />
+        <Route path="*" element={<Navigate to="/users" replace />} />
+        <Route index element={people} />
+      </Routes>
       {editing === "new" && <NewUser onClose={() => setEditing(null)} />}
-      {editing && editing !== "new" && <EditUser user={editing} me={me} onClose={() => setEditing(null)} />}
+      {editing && editing !== "new" && <EditUser user={editing} me={me} provider={editing.provider_id ? (from(editing.provider_id) ?? t("idp.one")) : undefined} onClose={() => setEditing(null)} />}
     </>
   );
 }
@@ -106,8 +141,7 @@ function NewUser({ onClose }: { onClose: () => void }) {
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   const mismatch = f.password2 !== "" && f.password !== f.password2;
   const state = useSave({
-    run: () =>
-      call(api.POST("/users", { body: { username: f.username.trim(), display_name: f.display_name.trim(), password: f.password, role: f.role, locale: f.locale } })),
+    run: () => call(api.POST("/users", { body: { username: f.username.trim(), display_name: f.display_name.trim(), password: f.password, role: f.role, locale: f.locale } })),
     done: (u) => {
       toast(t("users.created", { name: u.username }));
       qc.invalidateQueries({ queryKey: ["users"] });
@@ -126,7 +160,18 @@ function NewUser({ onClose }: { onClose: () => void }) {
     >
       <FormSection>
         <Field label={t("users.username")} hint={t("users.username.hint")} error={state.fe("username")}>
-          {(id) => <input id={id} className="field mono" autoFocus autoComplete="off" spellCheck={false} value={f.username} onChange={(e) => set("username", e.target.value)} aria-invalid={!!state.fe("username")} />}
+          {(id) => (
+            <input
+              id={id}
+              className="field mono"
+              autoFocus
+              autoComplete="off"
+              spellCheck={false}
+              value={f.username}
+              onChange={(e) => set("username", e.target.value)}
+              aria-invalid={!!state.fe("username")}
+            />
+          )}
         </Field>
         <Field label={t("users.display_name")} optional>
           {(id) => <input id={id} className="field" autoComplete="off" value={f.display_name} onChange={(e) => set("display_name", e.target.value)} />}
@@ -162,7 +207,9 @@ function NewUser({ onClose }: { onClose: () => void }) {
 // userShape is what the edit sheet holds of a user.
 const userShape = (u: S["User"]) => ({ display_name: u.display_name, role: u.role, disabled: u.disabled });
 
-function EditUser({ user, me, onClose }: { user: S["User"]; me: S["Me"]; onClose: () => void }) {
+// With a provider (its name), the name and the role are what it says, and only whether the account
+// works is changed here.
+function EditUser({ user, me, provider, onClose }: { user: S["User"]; me: S["Me"]; provider?: string; onClose: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
@@ -197,7 +244,7 @@ function EditUser({ user, me, onClose }: { user: S["User"]; me: S["Me"]; onClose
           {/* One's own password is changed on one's account page, with the current one, and the
               session stays. Set here, as for someone who forgot theirs, it ended every session,
               this one too, and signed the admin out. */}
-          {self ? (
+          {provider ? null : self ? (
             <Link className="btn" to="/account">
               <KeyRound size={14} /> {t("users.set_password")}
             </Link>
@@ -211,10 +258,14 @@ function EditUser({ user, me, onClose }: { user: S["User"]; me: S["Me"]; onClose
     >
       <FormSection>
         <Field label={t("users.display_name")} optional className="col-span-2">
-          {(id) => <input id={id} className="field" value={f.display_name} onChange={(e) => setF({ ...f, display_name: e.target.value })} />}
+          {(id) =>
+            provider ? <span>{f.display_name || user.username}</span> : <input id={id} className="field" value={f.display_name} onChange={(e) => setF({ ...f, display_name: e.target.value })} />
+          }
         </Field>
-        <Field label={t("users.col.role")} hint={t(`users.role.${f.role}.hint`)} className="col-span-2">
-          {() => <Segmented value={f.role} onChange={(v) => setF({ ...f, role: v })} options={roles.map((r) => ({ value: r, label: t(`role.${r}`) }))} />}
+        <Field label={t("users.col.role")} hint={provider ? t("idp.user.hint", { name: provider }) : t(`users.role.${f.role}.hint`)} className="col-span-2">
+          {() =>
+            provider ? <span>{t(`role.${f.role}`)}</span> : <Segmented value={f.role} onChange={(v) => setF({ ...f, role: v })} options={roles.map((r) => ({ value: r, label: t(`role.${r}`) }))} />
+          }
         </Field>
         <Field label={t("users.turn_off")} hint={t("users.turn_off.hint")} className="col-span-2">
           {(id) => <Toggle id={id} checked={f.disabled} onChange={(v) => setF({ ...f, disabled: v })} />}

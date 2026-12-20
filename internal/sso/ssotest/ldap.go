@@ -6,7 +6,6 @@ import (
 	"net"
 	"strings"
 	"sync"
-	"testing"
 
 	ber "github.com/go-asn1-ber/asn1-ber"
 	"github.com/go-ldap/ldap/v3"
@@ -36,8 +35,15 @@ func (d *Directory) Filters() []string {
 	return append([]string{}, d.filters...)
 }
 
+// TB is what the two ask of a test, so that a program for the tests of the pages can have them too.
+type TB interface {
+	Helper()
+	Cleanup(func())
+	Fatal(args ...any)
+}
+
 // NewDirectory starts a directory on this host, ended with the test.
-func NewDirectory(t testing.TB, entries ...Entry) *Directory {
+func NewDirectory(t TB, entries ...Entry) *Directory {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
