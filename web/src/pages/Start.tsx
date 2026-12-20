@@ -98,7 +98,7 @@ export function Login() {
     }
   };
   return (
-    <Card title={t("login.title")} foot={t("login.reset", { cmd: "dcimsum admin reset-password" })}>
+    <Card title={t("login.title")} foot={t("login.reset", { cmd: `dcimsum admin reset-password ${/^[\w.@-]+$/.test(username) ? username : t("login.reset.user")}` })}>
       <form onSubmit={submit} className="flex flex-col gap-4">
         <Field label={t("login.username")}>
           {(id) => <input id={id} className="field" autoComplete="username" autoFocus value={username} onChange={(e) => setUsername(e.target.value)} />}
