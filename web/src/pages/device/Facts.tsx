@@ -333,8 +333,9 @@ export function FactTable({ fact, value, volumes, missing, first, bare }: { fact
       )}
       {given.length === 0 && !missing && <div className="text-ink-3">{t("detail.no_rows")}</div>}
       {given.length > 0 && (
-        // Closer columns on a phone, where four with a MAC address among them are as wide as the pane.
-        <div className="-mx-2.5 overflow-x-auto max-sm:-mx-2 max-sm:[&_td]:px-2 max-sm:[&_th]:px-2">
+        // Smaller names on a phone, where four columns with a MAC address among them are as wide as
+        // the pane.
+        <div className="-mx-2.5 overflow-x-auto max-sm:[&_.mono]:text-[12px]">
           <table className="table">
             <thead>
               <tr>
@@ -400,7 +401,7 @@ export function FactTable({ fact, value, volumes, missing, first, bare }: { fact
         </div>
       )}
       {given.length > ROWS && !deep && (
-        <button className="btn btn-quiet btn-sm mt-1.5 -mb-1 -ml-2" onClick={() => setAll((a) => !a)}>
+        <button className="btn btn-quiet btn-sm mt-1.5 -mb-1 -ml-[9px]" onClick={() => setAll((a) => !a)}>
           {all ? t("detail.rows.fewer") : t("detail.rows.all", { n: given.length })}
         </button>
       )}

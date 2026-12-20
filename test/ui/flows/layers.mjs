@@ -66,8 +66,10 @@ export default async function (t) {
 
   await t.step("dialog focus", async () => {
     await page.goto(`${t.base}/devices/${d.id}`);
-    const opener = page.getByRole("button", { name: "Delete" });
+    // From a menu, which is gone by then: the keyboard goes back to what opened that.
+    const opener = page.getByRole("button", { name: "More", exact: true });
     await opener.click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
     const dlg = page.getByRole("alertdialog");
     await dlg.waitFor();
     let out = 0;

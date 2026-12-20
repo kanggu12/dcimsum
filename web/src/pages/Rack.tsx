@@ -5,7 +5,7 @@
 // moves them by dragging or with the arrow keys, and picks several to do one thing with them all.
 // The same page shows the racks of its row beside each other, between which devices are carried.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRightLeft, BellOff, ChevronLeft, ChevronRight, Copy, FileImage, Image as ImageIcon, Map as MapIcon, Pencil, Plus, Printer, QrCode, Redo2, RefreshCw, Search, Undo2, Weight } from "lucide-react";
+import { ArrowRightLeft, BellOff, ChevronLeft, ChevronRight, Copy, FileImage, Image as ImageIcon, ImagePlus, Map as MapIcon, Pencil, Plus, Printer, QrCode, Redo2, RefreshCw, Search, Undo2, Weight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
@@ -361,6 +361,7 @@ function RackView({ me }: { me: S["Me"] }) {
                 // A phone's row has room for two buttons beside this one.
                 ...(operator && phone ? [{ label: t("rack.edit"), icon: Pencil, run: () => setEditing(true) }] : []),
                 ...(operator ? [{ label: t("rack.copy"), icon: Copy, run: () => setOpen("copy") }] : []),
+                ...(operator ? [{ label: t("photos.add"), icon: ImagePlus, run: album.pick }] : []),
                 ...(operator && sum.unweighed > 0 ? [{ label: t("rack.weigh.title"), icon: Weight, run: () => setOpen("weigh") }] : []),
                 ...(operator ? [{ label: t("quiet.title"), icon: BellOff, run: () => setOpen("quiet") }] : []),
                 { label: t("rack.image.svg"), icon: FileImage, rule: true, run: () => void image("svg") },
@@ -636,7 +637,7 @@ function RackView({ me }: { me: S["Me"] }) {
                   setSending([byId.get(peek.id) ?? peek]);
                 }}
               >
-                <ArrowRightLeft size={14} /> {t("rack.act.move")}
+                <ArrowRightLeft size={14} className="max-sm:hidden" /> {t("rack.act.move")}
               </button>
             )
           }

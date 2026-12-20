@@ -202,7 +202,7 @@ function PortRow({ p, onCable }: { p: S["DevicePort"]; onCable?: () => void }) {
         )}
         {/* On a phone there is no room for two more columns: the button goes under what is seen,
             and the row's tint says the state. */}
-        {button && <span className="-ml-1.5 block sm:hidden">{button}</span>}
+        {button && <span className="-ml-[9px] block sm:hidden">{button}</span>}
       </td>
       <td className="align-top !h-auto hidden py-2 sm:table-cell">{state}</td>
       {/* As high as the words of the row's first line. */}

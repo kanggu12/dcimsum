@@ -30,15 +30,15 @@ export default async function (t) {
   const pane = (p) => p.getByRole("region", { name: "Photos", exact: true });
 
   await t.step("a device without photos", async () => {
-    await page.getByRole("button", { name: "Add photos" }).waitFor();
-    await t.check("photos: one line offers to add them, and no empty pane", (await page.getByRole("button", { name: "Add photos" }).count()) === 1 && (await pane(page).count()) === 0);
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await t.check("photos: the menu offers to add them, and there is no empty pane", (await page.getByRole("menuitem", { name: "Add photos" }).count()) === 1 && (await pane(page).count()) === 0);
     await desk.getByRole("link", { name: "RK1" }).first().waitFor();
     await t.check("photos: someone who only looks is offered nothing", (await desk.getByText("Add photos").count()) === 0);
   });
 
   await t.step("a photo from a phone", async () => {
     const chooser = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "Add photos" }).click();
+    await page.getByRole("menuitem", { name: "Add photos" }).click();
     await (await chooser).setFiles({ name: "IMG_0001.jpg", mimeType: "image/jpeg", buffer: phone });
     await tiles(page).first().waitFor();
     const [p] = await photos(`device_id=${one.id}`);

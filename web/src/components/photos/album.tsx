@@ -202,15 +202,16 @@ function DropZone({ name, onFiles }: { name: string; onFiles: (f: File[]) => voi
 
 const asLink = "inline-flex items-center gap-1.5 text-ink-2 underline decoration-line-2 underline-offset-2 hover:text-ink hover:decoration-[var(--ink)]";
 
-// PhotoFact is the photos in the head of a page: how many, which opens them, and for a thing that
-// has none the one line to add some. On a phone the camera is a press away in either case.
+// PhotoFact is the photos in the head of a page: how many, which opens them. On a phone the camera
+// is a press away, also for a thing that has none yet.
 export function PhotoFact({ album: a }: { album: Album }) {
   const { t } = useT();
   // Its place is kept while the photos are asked for: on a phone it is a line of the head, and what
   // is under the head would move.
-  if (!a.photos) return a.operator ? <SkText w={64} /> : null;
+  if (!a.photos) return a.operator && touch() ? <SkText w={64} /> : null;
   if (a.sending) return <span className="inline-flex items-center gap-1.5">{t("photos.sending", { done: Math.min(a.sending.done + 1, a.sending.total), total: a.sending.total })}</span>;
-  if (!a.total && !a.operator) return null;
+  // Elsewhere the menu of the page has what adds the first ones: alone it was a line of the head.
+  if (!a.total && !(a.operator && touch())) return null;
   return (
     <span className="inline-flex items-center gap-x-4">
       {a.total > 0 ? (

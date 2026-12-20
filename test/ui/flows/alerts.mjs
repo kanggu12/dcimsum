@@ -95,7 +95,8 @@ export default async function (t) {
 
   await t.step("quiet time of a device", async () => {
     const { page } = await t.open("olive", `/devices/${d.id}`);
-    await page.getByRole("button", { name: "Maintenance window" }).click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Maintenance window" }).click();
     await sheet(page).getByText("No maintenance windows.").waitFor();
     await sheet(page).getByRole("radio", { name: "1 h" }).click();
     await sheet(page).getByLabel("Reason").fill("New power supply");

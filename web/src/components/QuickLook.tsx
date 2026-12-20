@@ -109,7 +109,7 @@ export function QuickLook({ device, me, onClose, onOpen, more }: { device: S["De
       footer={
         <>
           {more}
-          <ConsoleMenu device={d} me={me} />
+          <ConsoleMenu device={d} me={me} bare="phone" />
           {can(me, "operator") && (
             <button className="btn" onClick={() => setEditing(true)}>
               {t("action.edit")}

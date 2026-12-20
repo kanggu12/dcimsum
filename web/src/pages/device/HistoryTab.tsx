@@ -330,7 +330,7 @@ function Runs() {
               {!runs.data && <SkeletonRows rows={3} cols={[{ w: 120 }, "", "hidden sm:table-cell", "", "num", "hidden md:table-cell", "hidden sm:table-cell", "hidden sm:table-cell"]} />}
               {items.map((r) => (
                 <tr key={r.id}>
-                  <td className="tabular-nums" title={formatTime(ctx, r.started_at, "long")}>
+                  <td className="tabular-nums max-sm:text-[12px]" title={formatTime(ctx, r.started_at, "long")}>
                     <span className="sm:hidden">{formatTime(ctx, r.started_at)}</span>
                     <span className="max-sm:hidden">{formatTime(ctx, r.started_at, "long")}</span>
                   </td>

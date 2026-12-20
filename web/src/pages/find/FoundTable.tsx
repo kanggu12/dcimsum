@@ -81,7 +81,13 @@ export function FoundTable({
                   {m.name}
                 </button>
                 {/* On a phone the addresses go under the name, where their columns are not shown. */}
-                <div className="mono text-[12px] text-ink-3 sm:hidden">{[m.ssh?.address, m.bmc?.address].filter((a) => a && a !== m.name).join(", ")}</div>
+                <div className="mono text-[12px] text-ink-3 sm:hidden">
+                  {[m.ssh?.address, m.bmc?.address]
+                    .filter((a) => a && a !== m.name)
+                    .map((a) => (
+                      <div key={a}>{a}</div>
+                    ))}
+                </div>
               </td>
               <td className="mono hidden sm:table-cell">{m.ssh ? `${m.ssh.address}${m.ssh.port === 22 ? "" : `:${m.ssh.port}`}` : <Dash />}</td>
               <td className="mono hidden md:table-cell">{m.bmc ? m.bmc.address : <Dash />}</td>

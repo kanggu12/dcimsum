@@ -529,6 +529,9 @@ export function Elevation({
             const wide = px >= 140;
             // One of six or eight in a single unit has room for small letters only.
             const slim = compact || (px < 70 && !tall);
+            // One of four in a rack among others of its row: its name has the first line to itself, and
+            // the light goes down to the second. Beside it the name was one letter and "...".
+            const slip = !compact && !behind && tall && px < 70;
             // A measure beside the name: on a node of a chassis it goes under the name, or on one
             // of a single unit takes the place of the unit's number, which the scale says too.
             const aside = !!value?.text && !!value.measure && (wide || !tall);
@@ -539,6 +542,10 @@ export function Elevation({
             const field = thin ? 0 : Math.round(Math.min(px * (compact ? 0.42 : 0.46), px - end - (compact ? 90 : p.w <= 0.9 ? 96 : behind ? NAME - 60 : NAME)));
             const front = field >= 48 && r.h >= 13 ? field : 0;
             const metered = !!value?.measure && value.share != null && !bad;
+            // The words beside the name of a device of one unit, where they are to be read whole: of a
+            // model's name a narrow plate had a letter and "...".
+            const left = px - 58 - (front ? front + end : 56) - d.name.length * 7.2 - 8;
+            const beside = !compact && !tall && wide && !!value?.text && !value.measure && left >= value.text.length * 6.2;
             const tone = bad || p.overlap || p.above ? "border-[var(--bad-dot)] border-[1.5px]" : behind ? "border-dashed border-[var(--behind)]" : "border-line-2";
             const marked = onMove || picked?.has(p.id) || hot === p.id || lifted === p.id;
             return (
@@ -604,7 +611,7 @@ export function Elevation({
                 {named && (
                   <div className={`relative flex min-w-0 flex-1 flex-col ${slim ? "px-1" : thin ? "px-1.5" : "px-2.5"} ${tall && !compact ? (low ? "" : "pt-[3px]") : "justify-center"}`}>
                     <div className={`flex min-w-0 items-center ${slim && thin ? "gap-1" : compact || !thin ? "gap-2" : "gap-1.5"}`}>
-                      {!behind && !slim && (
+                      {!behind && !slim && !slip && (
                         <span className="flex h-4 flex-none items-center gap-2">
                           <Light d={d} />
                           {wide && <KindIcon kind={d.kind} className="text-ink-3" />}
@@ -616,9 +623,9 @@ export function Elevation({
                       {slim && behind && <span className="w-[6px] flex-none" aria-hidden="true" />}
                       <div style={{ marginRight: front ? front + (compact ? 2 : behind ? end - 10 : 0) : undefined }} className={`flex min-w-0 flex-1 items-baseline gap-2 ${slim ? "text-[11px] leading-[14px]" : "leading-4 font-medium"} ${behind ? "text-ink-3" : ""}`}>
                         {/* Less the plate's edges, its light and the gap after it. */}
-                        <Name of={d.name} room={slim && thin ? px - 20 : undefined} />
+                        <Name of={d.name} room={slip ? px - 14 : slim && thin ? px - 20 : undefined} />
                         {/* A device of one unit has its words beside the name, a taller one under it. */}
-                        {!compact && !tall && wide && value?.text && !value.measure && <span className="min-w-0 flex-[0_100_auto] truncate text-xs font-normal text-ink-3">{value.text}</span>}
+                        {beside && <span className="min-w-0 flex-[0_100_auto] truncate text-xs font-normal text-ink-3">{value!.text}</span>}
                       </div>
                       {!behind && !compact && !thin && (
                         // With a front beside it, as wide on every plate, so that the fronts line up.
@@ -639,8 +646,14 @@ export function Elevation({
                         is: behind the light a model of nine letters was cut to three. */}
                     {tall && !compact && !behind && (thin || (value?.text && !aside)) && (
                       <div className={`flex min-w-0 items-center gap-2 ${wide ? "pl-[38px]" : ""}`} style={{ paddingRight: front ? front + end - 4 : undefined }}>
-                        <span className={`min-w-0 flex-1 truncate ${low ? "text-[11px] leading-[13px]" : "text-xs leading-4"} ${toneOf(value)}`}>{value?.text}</span>
-                        {thin && <PowerMark state={d.observed.power_state} stale={d.observed.power_stale} />}
+                        {slip && !value?.measure ? (
+                          <span className="flex h-4 flex-1 items-center">
+                            <Light d={d} />
+                          </span>
+                        ) : (
+                          <span className={`min-w-0 flex-1 truncate ${low ? "text-[11px] leading-[13px]" : "text-xs leading-4"} ${toneOf(value)}`}>{value?.text}</span>
+                        )}
+                        {thin && !(slip && value?.measure) && <PowerMark state={d.observed.power_state} stale={d.observed.power_stale} />}
                       </div>
                     )}
                   </div>

@@ -1467,10 +1467,10 @@
      first and the last keep their distance from the edges, which the headings line up with. */
   @media (max-width: 639px) {
     .table :is(th, td):not(:first-child) {
-      padding-left: 6px;
+      padding-left: 5px;
     }
     .table :is(th, td):not(:last-child) {
-      padding-right: 6px;
+      padding-right: 5px;
     }
   }
   /* The row an issue led to. */

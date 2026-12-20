@@ -124,7 +124,7 @@ export function SwitchPorts({ facts }: { facts: S["DeviceFacts"] }) {
         </div>
       )}
       {found.length > SHOWN && (
-        <button className="btn btn-quiet btn-sm mt-1.5 -mb-1 -ml-2" onClick={() => setAll((a) => !a)}>
+        <button className="btn btn-quiet btn-sm mt-1.5 -mb-1 -ml-[9px]" onClick={() => setAll((a) => !a)}>
           {all ? t("detail.rows.fewer") : t("detail.rows.all", { n: found.length })}
         </button>
       )}

@@ -49,7 +49,8 @@ export default async function (t) {
     const d = await api.post("/devices", device("ends-in-space "));
     await t.check("a name is stored without the spaces around it", d.name === "ends-in-space", `"${d.name}"`);
     await page.goto(`${t.base}/devices/${d.id}`);
-    await page.getByRole("button", { name: "Delete" }).click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
     const dlg = page.getByRole("alertdialog");
     await dlg.locator("input").fill("ends-in-space ");
     await t.check("confirm: the name with a space after it turns the delete button on", await dlg.getByRole("button", { name: "Delete" }).isEnabled());

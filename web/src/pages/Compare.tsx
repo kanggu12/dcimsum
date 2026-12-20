@@ -3,7 +3,7 @@
 // so that a comparison can be sent as it is looked at. What is not like the others is marked with a
 // sign and a shade; with many lines alike, only those that differ are shown to begin with.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ArrowLeftToLine, X } from "lucide-react";
+import { ArrowLeftToLine, ChevronRight, X } from "lucide-react";
 import { Fragment, type CSSProperties } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
@@ -166,8 +166,12 @@ function Sheet({ devices, lines, catalog, ids, set }: { devices: S["Device"][]; 
               <div className="mt-0.5 truncate text-ink-3">
                 {d.rack_id ? (
                   <>
-                    {d.room_name} <span className="mono">{d.rack_name}</span>
-                    {d.position_u != null && <span className="mono"> U{d.position_u}</span>}
+                    {d.room_name}
+                    <ChevronRight size={12} className="mx-1 inline align-[-1px]" />
+                    <span className="mono">
+                      {d.rack_name}
+                      {d.position_u != null && ` U${d.position_u}`}
+                    </span>
                   </>
                 ) : (
                   t("compare.unplaced")
@@ -205,7 +209,7 @@ function Sheet({ devices, lines, catalog, ids, set }: { devices: S["Device"][]; 
                   <tr role="row">
                     <th role="rowheader" scope="row">
                       <span className={part && isData(part) && !/^\d+$/.test(part) ? "mono" : ""}>
-                        {part ? partName(r.key, part) : label(r.key, t)}
+                        {part ? atSlashes(partName(r.key, part)) : label(r.key, t)}
                         {!part && <FromBMC fact={fact} />}
                       </span>
                     </th>
@@ -225,6 +229,10 @@ function Sheet({ devices, lines, catalog, ids, set }: { devices: S["Device"][]; 
 
 // partName is what a part is called by its place: a GPU has only a number there.
 const partName = (key: string, part: string) => (key === "gpu.devices" ? `GPU ${part}` : part);
+
+// atSlashes lets a path or the name of an image go on to the next line after a slash, and not in the
+// middle of a word.
+const atSlashes = (s: string) => s.split(/(?<=\/)/).flatMap((x, i) => (i ? [<wbr key={i} />, x] : [x]));
 
 // FromBMC marks what the BMC alone says, in a group the operating system also fills.
 function FromBMC({ fact }: { fact?: CatalogFact }) {

@@ -163,7 +163,8 @@ export default async function (t) {
     await page.getByRole("textbox", { name: "Search or jump to" }).fill("slow-delete");
     await page.getByRole("option", { name: /slow-delete/ }).click();
     await page.waitForURL(new RegExp(`/devices/${d.id}$`));
-    await page.getByRole("button", { name: "Delete" }).click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
     await page.route("**/api/v1/devices/delete", async (route) => {
       await sleep(1500);
       await route.continue();

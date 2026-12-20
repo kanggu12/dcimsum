@@ -119,7 +119,8 @@ export async function run({ page, base, width, ko, shot, fault }) {
   await page.keyboard.press("Escape");
   await viewer.waitFor({ state: "detached" }).catch(() => fault("layer", "the photo", "Escape did not close it"));
   await page.goto(`${base}/devices/${at.bare}`);
-  await page.getByRole("button", { name: L("Add photos", "사진 추가") }).waitFor();
+  await page.getByRole("button", { name: L("More", "더 보기"), exact: true }).click();
+  await page.getByRole("menuitem", { name: L("Add photos", "사진 추가") }).waitFor();
   await shot("photos-none");
   await page.goto(`${base}/racks/${at.rack}`);
   await page.locator("[data-photo]").first().waitFor();

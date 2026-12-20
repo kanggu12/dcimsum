@@ -95,7 +95,8 @@ export async function run({ page, base, width, ko, shot, fault }) {
   await page.keyboard.press("Escape");
 
   await collect();
-  await page.getByRole("button", { name: L("Delete", "삭제") }).first().click();
+  await page.getByRole("button", { name: L("More", "더 보기"), exact: true }).click();
+  await page.getByRole("menuitem", { name: L("Delete", "삭제") }).click();
   await page.getByRole("alertdialog").waitFor();
   await shot("toast-confirm");
   await hit(toastText, "toast over a confirmation");

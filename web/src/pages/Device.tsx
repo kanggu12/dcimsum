@@ -3,7 +3,7 @@
 // readings, its hardware, what runs on it, its network, BMC, history and the raw output
 // collection read.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellOff, ChevronDown, ChevronRight, ChevronUp, RefreshCw, Trash2 } from "lucide-react";
+import { BellOff, Columns2, ImagePlus, ChevronDown, ChevronRight, ChevronUp, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, useLocation, useParams } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
@@ -246,15 +246,29 @@ function DeviceView({ me }: { me: S["Me"] }) {
               <PowerWord glance={d.observed} />
               <span>{[...new Set([t(`kind.${d.kind}`), d.role_name])].filter(Boolean).join(", ")}</span>
               <PhotoFact album={album} />
-              <Link to={comparePath([d.id])} className="text-ink-2 underline decoration-line-2 underline-offset-2 hover:text-ink hover:decoration-[var(--ink)]">
-                {t("compare.action")}
-              </Link>
               <QuietMark place={place} onOpen={() => setQuiet(true)} />
             </>
           }
           actions={
-            operator && (
+            !operator ? (
+              <Link to={comparePath([d.id])} className="btn">
+                <Columns2 size={14} /> {t("compare.action")}
+              </Link>
+            ) : (
               <>
+                {/* What is seldom done, first as on a rack's page, and last on a phone, where it is a
+                    sign alone. */}
+                <MoreMenu
+                  label={t("action.more")}
+                  bare="phone"
+                  className="max-sm:order-last"
+                  actions={[
+                    { label: t("quiet.title"), icon: BellOff, run: () => setQuiet(true) },
+                    { label: t("compare.action"), icon: Columns2, run: () => nav(comparePath([d.id])) },
+                    { label: t("photos.add"), icon: ImagePlus, run: album.pick },
+                    { label: t("action.delete"), icon: Trash2, rule: true, danger: true, run: () => setDeleting(true) },
+                  ]}
+                />
                 {/* On a phone the reason takes a line of its own over the buttons, so the
                     buttons stay together on the next. There each has its word or its sign, not
                     both, and the two that are seldom pressed are in a list, which lets them fit. */}
@@ -269,24 +283,9 @@ function DeviceView({ me }: { me: S["Me"] }) {
                 {/* No order goes to a BMC whose address waits for an admin, as no collection does. */}
                 {me.can_power && hasBMC(d) && !d.reach_unconfirmed && <PowerMenu devices={[d]} bare="phone" />}
                 <ConsoleMenu device={d} me={me} bare="phone" />
-                <button className="btn max-sm:hidden" onClick={() => setQuiet(true)}>
-                  <BellOff size={14} /> {t("quiet.title")}
-                </button>
                 <button className="btn" onClick={() => setEditing(true)}>
                   {t("action.edit")}
                 </button>
-                <button className="btn btn-quiet btn-danger max-sm:hidden" onClick={() => setDeleting(true)}>
-                  <Trash2 size={14} /> {t("action.delete")}
-                </button>
-                <MoreMenu
-                  label={t("action.more")}
-                  bare
-                  className="btn-icon-phone sm:!hidden"
-                  actions={[
-                    { label: t("quiet.title"), icon: BellOff, run: () => setQuiet(true) },
-                    { label: t("action.delete"), icon: Trash2, rule: true, danger: true, run: () => setDeleting(true) },
-                  ]}
-                />
               </>
             )
           }
