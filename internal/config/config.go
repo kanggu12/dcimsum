@@ -102,7 +102,7 @@ func Parse(args []string, env []string, out io.Writer) (*Config, error) {
 	fs.StringVar(&c.LogFormat, "log-format", "text", "log as text or json")
 	fs.StringVar(&c.LogLevel, "log-level", "info", "debug, info, warn or error")
 	fs.BoolVar(&c.NoCollect, "no-collect", false, "do not collect from devices, and send no alerts but tests")
-	fs.BoolVar(&c.AllowThisHost, "allow-this-host", false, "let alerts go to this host's own addresses (127.0.0.1), as for a mail relay on it, and identity providers be there")
+	fs.BoolVar(&c.AllowThisHost, "allow-this-host", false, "let alerts go to this host's own addresses (127.0.0.1), as for a mail relay on it, and an identity provider or a NetBox be there")
 	// Environment variables first, so that a flag given on the command line wins over them.
 	known := map[string]bool{"SECRET_KEY": true}
 	fs.VisitAll(func(f *flag.Flag) { known[envName(f.Name)] = true })

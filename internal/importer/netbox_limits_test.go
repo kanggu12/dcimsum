@@ -22,9 +22,21 @@ func TestNetBoxPageOfNulls(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	_, err := ReadNetBox(t.Context(), NetBoxSource{URL: srv.URL, Token: "x"})
+	_, err := ReadNetBox(t.Context(), NetBoxSource{ThisHost: true, URL: srv.URL, Token: "x"})
 	var ne *NetBoxError
 	if !errors.As(err, &ne) || !strings.Contains(ne.Msg, "objects for one page") {
 		t.Errorf("%v", err)
+	}
+}
+
+// The server does not read itself, or the address where a cloud keeps a machine's credentials.
+func TestNetBoxOnThisHost(t *testing.T) {
+	for address, thisHost := range map[string]bool{
+		"http://127.0.0.1:8000": false, "http://localhost:8000": false, "http://[::1]": false, "http://169.254.169.254": true,
+	} {
+		var refused *NetBoxError
+		if _, err := ReadNetBox(t.Context(), NetBoxSource{URL: address, Token: "x", ThisHost: thisHost}); !errors.As(err, &refused) || refused.Field != "url" || !strings.Contains(refused.Msg, "nothing is sent there") {
+			t.Errorf("%s: %v", address, err)
+		}
 	}
 }

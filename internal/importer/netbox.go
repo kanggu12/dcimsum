@@ -74,6 +74,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/bound"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/outbound"
 )
 
 // NetBoxSource is where a NetBox is and how to read it.
@@ -85,6 +86,8 @@ type NetBoxSource struct {
 	Token string
 	// InsecureTLS reads a NetBox whose certificate cannot be verified, such as a self-signed one.
 	InsecureTLS bool
+	// ThisHost lets the NetBox be on the server itself.
+	ThisHost bool
 	// Timeout bounds each request; zero is a minute. The context bounds the whole read.
 	Timeout time.Duration
 	// PageSize is how many objects one request asks for; zero is 1000, NetBox's own most.
@@ -184,7 +187,16 @@ func newNetBoxClient(src NetBoxSource) (*netboxClient, error) {
 	if strings.HasPrefix(token, "nbt_") {
 		auth = "Bearer " + token
 	}
-	tr := http.DefaultTransport.(*http.Transport).Clone()
+	if err := outbound.CheckHost(u.Hostname(), src.ThisHost); err != nil {
+		msg := err.Error()
+		if outbound.CheckHost(u.Hostname(), true) == nil {
+			msg += " unless it is started with --allow-this-host"
+		}
+		return nil, &NetBoxError{Field: "url", Msg: msg}
+	}
+	tr := outbound.Transport(nil, src.ThisHost)
+	// One read is many requests to the same place.
+	tr.DisableKeepAlives, tr.IdleConnTimeout = false, 30*time.Second
 	if src.InsecureTLS {
 		// Only when the caller asked: a NetBox with a self-signed certificate is common inside a
 		// server room, and the token then goes to whoever answers at that address.

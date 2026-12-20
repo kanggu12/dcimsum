@@ -26,6 +26,12 @@ func TestImportNetBox(t *testing.T) {
 	op := e.user(a, "olga", "operator")
 	op.do("POST", "/import/netbox", body).want(t, 403)
 
+	// It stands on this host, which the server reads only when it was started to.
+	if r := a.do("POST", "/import/netbox", body).want(t, 422); !strings.Contains(string(r.raw), "--allow-this-host") {
+		t.Fatalf("%s", r.raw)
+	}
+	e.srv.cfg.AllowThisHost = true
+
 	// The demo NetBox has devices with no name and cables to circuits: nothing is stored, and
 	// every problem is listed, keyed by its NetBox object.
 	r := a.do("POST", "/import/netbox", body).want(t, 200)

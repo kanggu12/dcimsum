@@ -124,7 +124,7 @@ func TestNetBoxChassis(t *testing.T) {
 		w.Write(body)
 	}))
 	t.Cleanup(srv.Close)
-	read, err := ReadNetBox(context.Background(), NetBoxSource{URL: srv.URL, Token: netboxtest.Token, PageSize: netboxtest.PageSize})
+	read, err := ReadNetBox(context.Background(), NetBoxSource{ThisHost: true, URL: srv.URL, Token: netboxtest.Token, PageSize: netboxtest.PageSize})
 	if err != nil {
 		t.Fatal(err)
 	}

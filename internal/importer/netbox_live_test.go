@@ -25,7 +25,7 @@ func TestLiveNetBox(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	read, err := ReadNetBox(ctx, NetBoxSource{URL: base, Token: token})
+	read, err := ReadNetBox(ctx, NetBoxSource{ThisHost: true, URL: base, Token: token})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestLiveNetBox(t *testing.T) {
 	}
 
 	// Small pages make every list go through NetBox's own next links, and read the same.
-	small, err := ReadNetBox(ctx, NetBoxSource{URL: base + "/api/", Token: token, PageSize: 7})
+	small, err := ReadNetBox(ctx, NetBoxSource{ThisHost: true, URL: base + "/api/", Token: token, PageSize: 7})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,11 +47,11 @@ func TestLiveNetBox(t *testing.T) {
 	}
 
 	if v1 := os.Getenv("NETBOX_TOKEN_V1"); v1 != "" {
-		if _, err := ReadNetBox(ctx, NetBoxSource{URL: base, Token: v1}); err != nil {
+		if _, err := ReadNetBox(ctx, NetBoxSource{ThisHost: true, URL: base, Token: v1}); err != nil {
 			t.Fatalf("the older token: %v", err)
 		}
 	}
-	_, err = ReadNetBox(ctx, NetBoxSource{URL: base, Token: "nbt_wrongkey0001.0000000000000000000000000000000000000000"})
+	_, err = ReadNetBox(ctx, NetBoxSource{ThisHost: true, URL: base, Token: "nbt_wrongkey0001.0000000000000000000000000000000000000000"})
 	var ne *NetBoxError
 	if !errors.As(err, &ne) || ne.Field != "token" {
 		t.Fatalf("a wrong token: %v", err)
@@ -66,7 +66,7 @@ func TestLiveNetBox(t *testing.T) {
 		t.Fatalf("%s", asJSON(t, res))
 	}
 	t.Logf("stored: %s", asJSON(t, res.Counts))
-	again, err := ReadNetBox(ctx, NetBoxSource{URL: base, Token: token})
+	again, err := ReadNetBox(ctx, NetBoxSource{ThisHost: true, URL: base, Token: token})
 	if err != nil {
 		t.Fatal(err)
 	}

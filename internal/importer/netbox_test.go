@@ -21,7 +21,7 @@ import (
 func readFixture(t *testing.T) (*NetBoxRead, *netboxtest.NetBox) {
 	t.Helper()
 	nb := netboxtest.Serve(t)
-	read, err := ReadNetBox(context.Background(), NetBoxSource{URL: nb.URL + "/api/", Token: netboxtest.Token, PageSize: netboxtest.PageSize})
+	read, err := ReadNetBox(context.Background(), NetBoxSource{ThisHost: true, URL: nb.URL + "/api/", Token: netboxtest.Token, PageSize: netboxtest.PageSize})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,11 +282,11 @@ func TestNetBoxTokens(t *testing.T) {
 	nb := netboxtest.Serve(t)
 	old := "0123456789abcdef0123456789abcdef01234567"
 	nb.Auth = "Token " + old
-	if _, err := ReadNetBox(context.Background(), NetBoxSource{URL: nb.URL, Token: old, PageSize: netboxtest.PageSize}); err != nil {
+	if _, err := ReadNetBox(context.Background(), NetBoxSource{ThisHost: true, URL: nb.URL, Token: old, PageSize: netboxtest.PageSize}); err != nil {
 		t.Fatal(err)
 	}
 	nb.Auth = "Bearer " + netboxtest.Token
-	_, err := ReadNetBox(context.Background(), NetBoxSource{URL: nb.URL, Token: "nbt_wrong.secret", PageSize: netboxtest.PageSize})
+	_, err := ReadNetBox(context.Background(), NetBoxSource{ThisHost: true, URL: nb.URL, Token: "nbt_wrong.secret", PageSize: netboxtest.PageSize})
 	var ne *NetBoxError
 	if !errors.As(err, &ne) || ne.Field != "token" || !strings.Contains(ne.Msg, "Invalid v2 token") {
 		t.Fatalf("%v", err)
@@ -319,16 +319,16 @@ func TestNetBoxErrors(t *testing.T) {
 	}{
 		"no scheme": {NetBoxSource{URL: "netbox.example.net", Token: "t"}, "url", "not a NetBox address"},
 		"no token":  {NetBoxSource{URL: "https://netbox.example.net"}, "token", "no NetBox API token"},
-		"a web page": {NetBoxSource{URL: serve(func(w http.ResponseWriter, r *http.Request) {
+		"a web page": {NetBoxSource{ThisHost: true, URL: serve(func(w http.ResponseWriter, r *http.Request) {
 			w.Write([]byte("<html>sign in</html>"))
 		}), Token: "t"}, "url", "does not answer as NetBox's API does"},
-		"NetBox 3": {NetBoxSource{URL: serve(func(w http.ResponseWriter, r *http.Request) {
+		"NetBox 3": {NetBoxSource{ThisHost: true, URL: serve(func(w http.ResponseWriter, r *http.Request) {
 			w.Write([]byte(`{"netbox-version":"3.7.8"}`))
 		}), Token: "t"}, "url", "this is NetBox 3.7.8"},
-		"no NetBox": {NetBoxSource{URL: serve(func(w http.ResponseWriter, r *http.Request) {
+		"no NetBox": {NetBoxSource{ThisHost: true, URL: serve(func(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 		}), Token: "t"}, "url", "has no /api/status/"},
-		"links round": {NetBoxSource{URL: serve(func(w http.ResponseWriter, r *http.Request) {
+		"links round": {NetBoxSource{ThisHost: true, URL: serve(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/api/status/" {
 				w.Write([]byte(`{"netbox-version":"4.7.7"}`))
 				return
@@ -345,7 +345,7 @@ func TestNetBoxErrors(t *testing.T) {
 	// A NetBox that is not there.
 	gone := httptest.NewServer(http.NotFoundHandler())
 	gone.Close()
-	if _, err := ReadNetBox(ctx, NetBoxSource{URL: gone.URL, Token: "t"}); field(err) != "url" || !strings.Contains(err.Error(), "cannot be read") {
+	if _, err := ReadNetBox(ctx, NetBoxSource{ThisHost: true, URL: gone.URL, Token: "t"}); field(err) != "url" || !strings.Contains(err.Error(), "cannot be read") {
 		t.Fatalf("%v", err)
 	}
 
@@ -353,7 +353,7 @@ func TestNetBoxErrors(t *testing.T) {
 	nb := netboxtest.Serve(t)
 	tlsNB := httptest.NewTLSServer(nb.Config.Handler)
 	t.Cleanup(tlsNB.Close)
-	src := NetBoxSource{URL: tlsNB.URL, Token: netboxtest.Token, PageSize: netboxtest.PageSize}
+	src := NetBoxSource{ThisHost: true, URL: tlsNB.URL, Token: netboxtest.Token, PageSize: netboxtest.PageSize}
 	if _, err := ReadNetBox(ctx, src); field(err) != "url" || !strings.Contains(err.Error(), "certificate") {
 		t.Fatalf("%v", err)
 	}
@@ -366,12 +366,12 @@ func TestNetBoxErrors(t *testing.T) {
 	// context's end.
 	stuck := serve(func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
 	start := time.Now()
-	if _, err := ReadNetBox(ctx, NetBoxSource{URL: stuck, Token: "t", Timeout: 200 * time.Millisecond}); field(err) != "url" || time.Since(start) > 5*time.Second {
+	if _, err := ReadNetBox(ctx, NetBoxSource{ThisHost: true, URL: stuck, Token: "t", Timeout: 200 * time.Millisecond}); field(err) != "url" || time.Since(start) > 5*time.Second {
 		t.Fatalf("%v after %v", err, time.Since(start))
 	}
 	short, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
 	defer cancel()
-	if _, err := ReadNetBox(short, NetBoxSource{URL: stuck, Token: "t"}); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := ReadNetBox(short, NetBoxSource{ThisHost: true, URL: stuck, Token: "t"}); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("%v", err)
 	}
 }
@@ -547,7 +547,7 @@ func TestNetBoxRedirects(t *testing.T) {
 		"another host":     to(strings.Replace(other.URL, "127.0.0.1", "localhost", 1)),
 		"one then another": to(to(other.URL)),
 	} {
-		_, err := ReadNetBox(ctx, NetBoxSource{URL: url, Token: netboxtest.Token, PageSize: netboxtest.PageSize, InsecureTLS: true})
+		_, err := ReadNetBox(ctx, NetBoxSource{ThisHost: true, URL: url, Token: netboxtest.Token, PageSize: netboxtest.PageSize, InsecureTLS: true})
 		var ne *NetBoxError
 		if !errors.As(err, &ne) || ne.Field != "url" || !strings.Contains(err.Error(), "another address than the one given") {
 			t.Errorf("%s: %v", name, err)
@@ -567,7 +567,7 @@ func TestNetBoxRedirects(t *testing.T) {
 		nb.Config.Handler.ServeHTTP(w, r)
 	}))
 	t.Cleanup(moved.Close)
-	if read, err := ReadNetBox(ctx, NetBoxSource{URL: moved.URL + "/old", Token: netboxtest.Token, PageSize: netboxtest.PageSize}); err != nil || len(read.Document.Devices) != 52 {
+	if read, err := ReadNetBox(ctx, NetBoxSource{ThisHost: true, URL: moved.URL + "/old", Token: netboxtest.Token, PageSize: netboxtest.PageSize}); err != nil || len(read.Document.Devices) != 52 {
 		t.Fatalf("%v", err)
 	}
 }
@@ -648,7 +648,7 @@ func fromTheTop(t *testing.T, names ...string) (string, map[string]int64) {
 // numbered from the bottom: they were upside down.
 func TestNetBoxUnitsFromTheTop(t *testing.T) {
 	url, heights := fromTheTop(t, "Comms closet", "Bench rack")
-	read, err := ReadNetBox(context.Background(), NetBoxSource{URL: url, Token: netboxtest.Token, PageSize: netboxtest.PageSize})
+	read, err := ReadNetBox(context.Background(), NetBoxSource{ThisHost: true, URL: url, Token: netboxtest.Token, PageSize: netboxtest.PageSize})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -714,7 +714,7 @@ func TestNetBoxNextLinkStaysOnTheAddress(t *testing.T) {
 			}
 			nb.Config.Handler.ServeHTTP(w, r)
 		}))
-		_, err := ReadNetBox(context.Background(), NetBoxSource{URL: front.URL, Token: netboxtest.Token, PageSize: netboxtest.PageSize})
+		_, err := ReadNetBox(context.Background(), NetBoxSource{ThisHost: true, URL: front.URL, Token: netboxtest.Token, PageSize: netboxtest.PageSize})
 		front.Close()
 		mu.Lock()
 		got := len(sent)

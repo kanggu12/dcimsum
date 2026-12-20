@@ -128,7 +128,7 @@ func serverFor(t *testing.T, living bool, collector func(*store.Store, *vault.Va
 	// Alerts go to this machine, where a test's own receiver is. The queue stands still, as with
 	// --no-collect: only tests are sent.
 	alerter := alerts.New(alerts.Options{Store: st, Vault: v, Settings: sc, Log: log, Sender: &alerts.Sender{ThisHost: true}})
-	_, h := api.New(api.Config{Version: "test", SetupCode: setupCode, Example: examples.Example, Machines: world},
+	_, h := api.New(api.Config{AllowThisHost: true, Version: "test", SetupCode: setupCode, Example: examples.Example, Machines: world},
 		api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Collector: collector(st, v, jm, ev, world), Alerts: alerter,
 			Scans: discover.New(st, jm, ev, access, bmcs, log)})
 	mux := http.NewServeMux()

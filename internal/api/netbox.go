@@ -51,7 +51,7 @@ func (s *Server) registerNetBox(api huma.API) {
 		// The read has its own bound, under the request's: a person who gives up waiting ends it.
 		rctx, cancel := context.WithTimeout(ctx, netboxReadLimit)
 		defer cancel()
-		read, err := importer.ReadNetBox(rctx, importer.NetBoxSource{URL: in.Body.URL, Token: in.Body.Token, InsecureTLS: in.Body.InsecureTLS})
+		read, err := importer.ReadNetBox(rctx, importer.NetBoxSource{URL: in.Body.URL, Token: in.Body.Token, InsecureTLS: in.Body.InsecureTLS, ThisHost: s.cfg.AllowThisHost})
 		if err != nil {
 			var ne *importer.NetBoxError
 			switch {
