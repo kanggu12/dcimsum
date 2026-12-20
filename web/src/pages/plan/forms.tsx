@@ -569,7 +569,7 @@ export function RackForm({
   const set = <K extends keyof S["RackInput"]>(k: K, v: S["RackInput"][K]) => setF((x) => ({ ...x, [k]: v }));
   // What the server takes, said at the field: a rack that is only drawn is not sent until the plan
   // is saved, and was then refused without a word of which value it was.
-  const limit = (k: "width_mm" | "depth_mm" | "height_u", min: number, max: number) => fe(k) ?? (f[k] < min || f[k] > max ? t("settings.error.range", { min, max: max.toLocaleString("en") }) : undefined);
+  const limit = (k: "width_mm" | "depth_mm" | "height_u", min: number, max: number) => fe(k) ?? (f[k] < min || f[k] > max ? t("field.range", { min, max }) : undefined);
   const out = { width: limit("width_mm", 100, 3000), depth: limit("depth_mm", 100, 3000), height: limit("height_u", 1, 100) };
   const ok = !!f.name.trim() && [f.width_mm, f.depth_mm].every((v) => v >= 100 && v <= 3000) && f.height_u >= 1 && f.height_u <= 100;
   // The rooms a stored rack can be taken to, by their sites when there are several.

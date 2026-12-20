@@ -3,10 +3,11 @@
 // racks seen from above with their front edge thick. Everything is computed in screen pixels from
 // the view's scale, so lines stay one pixel thin at any zoom and the names stay upright and
 // readable; moving the view only shifts what is drawn.
-import { memo, type ReactNode } from "react";
+import { Fragment, memo, type ReactNode } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
 import { isLocked, type Item, type TextSize } from "../../lib/draft";
+import { gapsIn } from "../../lib/draw";
 import { bounds, clearAlong, footprint, gridLines, overlaps, tileName, type Box, type Pos, type View } from "../../lib/floor";
 import { textWidth } from "../../lib/text";
 import type { Look, Slat } from "./paint";
@@ -327,7 +328,9 @@ const Sheet = memo(function Sheet({
   // What is picked goes over the rest, so a rack being moved is not hidden under the one it
   // passes; a zone stays under all of it. Labels go above them all.
   const nearby = new Set(close.split(",").map(Number));
-  const order = (i: Item) => (i.obj?.kind === "zone" ? 0 : levelOf(i) + (selected.has(i.key) ? 5 : 0));
+  // A wall goes under the doors in it.
+  const order = (i: Item) => (i.obj?.kind === "zone" ? 0 : levelOf(i) + (selected.has(i.key) ? 5 : 0) - (i.obj?.kind === "wall" ? 0.5 : 0));
+  const doors = items.filter((i) => i.obj?.kind === "door").map((i) => ({ box: footprint(posOf(i), i.size), rotation: posOf(i).rotation }));
   const sorted = [...items].sort((a, b) => order(a) - order(b));
 
   // Zoomed out, the racks are too small for their names: each row of them is named at its end
@@ -506,7 +509,19 @@ const Sheet = memo(function Sheet({
         </g>
       );
     }
-    return <FloorObject key={i.key} item={i} cls={cls} rx={rx} ry={ry} rw={rw} rh={rh} turn={turn} sideways={p.rotation % 180 !== 0} editing={editing} />;
+    const thing = <FloorObject key={i.key} item={i} cls={cls} rx={rx} ry={ry} rw={rw} rh={rh} turn={turn} sideways={p.rotation % 180 !== 0} editing={editing} />;
+    const gaps = i.obj?.kind === "wall" ? gapsIn(footprint(p, i.size), doors) : [];
+    if (!gaps.length) return thing;
+    return (
+      <Fragment key={i.key}>
+        {thing}
+        {/* Open where a door is. A press there still takes the wall. */}
+        {gaps.map((g, k) => {
+          const level = g.w >= g.d || p.rotation % 180 === 0;
+          return <rect key={k} data-gap="" x={X(g.x) - (level ? 0 : 1)} y={Y(g.y) - (level ? 1 : 0)} width={g.w * s + (level ? 0 : 2)} height={g.d * s + (level ? 2 : 0)} style={{ fill: "var(--floor)", pointerEvents: "none" }} />;
+        })}
+      </Fragment>
+    );
   }
 
   // label is its name, upright whatever the turn, where it fits.

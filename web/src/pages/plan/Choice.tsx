@@ -5,6 +5,7 @@
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Field } from "../../components/Fields";
+import { composing } from "../../components/listKeys";
 import { useT } from "../../i18n";
 import type { Rotation } from "../../lib/draw";
 
@@ -148,6 +149,7 @@ export function WordField({
           onChange={(e) => setText(e.target.value)}
           onBlur={take}
           onKeyDown={(e) => {
+            if (composing(e)) return;
             if (e.key === "Escape") dropped.current = true;
             if (e.key === "Enter") entered.current = true;
             if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();

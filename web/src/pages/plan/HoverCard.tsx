@@ -112,7 +112,7 @@ export function About({ item, stats }: { item: Item; stats?: RackStats }) {
     <>
       <div className="flex items-baseline justify-between gap-3">
         <span className={`min-w-0 truncate font-semibold ${r ? "mono" : ""}`}>{nameOf(item, t)}</span>
-        <span className="flex-none text-ink-2">{r ? <Status status={r.status ?? "active"} /> : item.obj!.label ? t(`plan.obj.${item.obj!.kind}`) : null}</span>
+        <span className="flex-none text-ink-2">{r ? r.status && r.status !== "active" ? <Status status={r.status} /> : null : item.obj!.label ? t(`plan.obj.${item.obj!.kind}`) : null}</span>
       </div>
       <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
         {rows

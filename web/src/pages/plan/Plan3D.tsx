@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
+import { besideGaps, gapsIn } from "../../lib/draw";
 import { footprint, wheelZoom, type Pos } from "../../lib/floor";
 import { backToFront, inside, lens, type Block, type Lens, type Point3 } from "../../lib/scene";
 import { textWidth } from "../../lib/text";
@@ -289,6 +290,7 @@ export function Plan3D({
   // build gives the lit hall what stands in the room and what is on its floor.
   const build = (h: Hall) => {
     const [W, D] = [room.width_mm, room.depth_mm];
+    const doors = items.filter((i) => i.obj?.kind === "door").map((i) => ({ box: footprint(posOf(i), i.size), rotation: posOf(i).rotation }));
     const slat = (d: Slat): HallSlat => ({ lo: d.lo, hi: d.hi, x: d.x, w: d.w, behind: d.behind, colour: rgba(d.css, true) });
     h.build({
       W,
@@ -317,7 +319,14 @@ export function Plan3D({
             slats: { front: (on?.front ?? []).map(slat), rear: (on?.rear ?? []).map(slat) },
           };
         }),
-      things: solids.filter((s) => s.item.obj).map((s) => ({ kind: s.item.obj!.kind, x0: s.x0, y0: s.y0, z0: 0, x1: s.x1, y1: s.y1, z1: s.h, front: s.front, clear: seeThrough(s.item) })),
+      things: solids
+        .filter((s) => s.item.obj)
+        .flatMap((s) => {
+          const all = { x: s.x0, y: s.y0, w: s.x1 - s.x0, d: s.y1 - s.y0 };
+          // A wall inside the room is open where a door is in it, as the room's own are.
+          const parts = s.item.obj!.kind === "wall" ? besideGaps(all, gapsIn(all, doors)) : [all];
+          return parts.map((p) => ({ kind: s.item.obj!.kind, x0: p.x, y0: p.y, z0: 0, x1: p.x + p.w, y1: p.y + p.d, z1: s.h, front: s.front, clear: seeThrough(s.item) }));
+        }),
       trays: items
         .filter((i) => i.obj?.kind === "tray")
         .map((i) => {

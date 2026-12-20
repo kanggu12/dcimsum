@@ -81,6 +81,14 @@ describe("drawing the rest", () => {
     expect(g.thing!.box).toEqual({ x: 200, y: 2900, w: 4000, d: 200 });
   });
 
+  it("puts a door into a drawn wall that is pressed", () => {
+    const wall = { x: 2000, y: 4200, w: 6000, d: 150 };
+    const press = { x: 4510, y: 4260 };
+    const g = drawThing("door", c.door, press, press, false, floor([], [wall]), "").thing!;
+    expect(g.rotation % 180).toBe(0);
+    expect([wall.y, wall.y + wall.d]).toContain(g.rotation === 0 ? g.box.y + g.box.d : g.box.y);
+  });
+
   it("points an arrow the way it was drawn, and runs a tray over the racks", () => {
     const pulled = (to: { x: number; y: number }) => drawThing("arrow", c.arrow, { x: 6000, y: 4500 }, to, true, floor(), "").thing!;
     expect([{ x: 9000, y: 4600 }, { x: 5900, y: 7500 }, { x: 3000, y: 4500 }, { x: 6000, y: 1500 }].map((to) => pulled(to).rotation)).toEqual([0, 90, 180, 270]);

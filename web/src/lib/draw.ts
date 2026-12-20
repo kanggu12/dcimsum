@@ -258,9 +258,31 @@ export function keptIn(b: Box, room: Box): Box {
 // inWall is a door in the wall it is held at: turned so that its opening is in the wall, and up
 // against it, as far along it as it is held. It is null for one held out on the floor, farther than
 // a door's depth from every wall, where it stands as it is turned. In a corner, with two walls as
-// near, the way it is turned already counts.
-export function inWall(b: Box, s: Size, rotation: number, room: Box): { box: Box; rotation: Rotation } | null {
+// near, the way it is turned already counts. drawn are the walls drawn inside the room: one of them
+// takes the door as the room's own do, on the side it is held at.
+export function inWall(b: Box, s: Size, rotation: number, room: Box, drawn: Box[] = []): { box: Box; rotation: Rotation } | null {
   const c = { x: b.x + b.w / 2, y: b.y + b.d / 2 };
+  let inner: { box: Box; rotation: Rotation; far: number } | null = null;
+  for (const w of drawn) {
+    const level = w.w >= w.d;
+    const [along, from, long] = level ? [c.x, w.x, w.w] : [c.y, w.y, w.d];
+    // A wall shorter than the door holds none, and one the door is held past the end of is not meant.
+    if (long < s.w || along < from || along > from + long) continue;
+    const [at, lo, hi] = level ? [c.y, w.y, w.y + w.d] : [c.x, w.x, w.x + w.w];
+    const far = Math.max(lo - at, at - hi, 0);
+    if (far > s.d || (inner && inner.far <= far)) continue;
+    // The side before the wall and the one after it, each with the turn that opens into the wall.
+    // Held on the wall itself the door keeps the side it has, or else takes the nearer.
+    const turns: [Rotation, Rotation] = level ? [0, 180] : [270, 90];
+    let second = at > hi || (at >= lo && (turns.includes(rotation as Rotation) ? rotation === turns[1] : at > (lo + hi) / 2));
+    // Where the room ends right behind the wall, the door goes to the other side.
+    const [start, end] = level ? [room.y, room.y + room.d] : [room.x, room.x + room.w];
+    if (second ? hi + s.d > end : lo - s.d < start) second = !second;
+    if (second ? hi + s.d > end : lo - s.d < start) continue;
+    const place = Math.max(from, Math.min(along - s.w / 2, from + long - s.w));
+    const off = second ? hi : lo - s.d;
+    inner = { far, rotation: turns[second ? 1 : 0], box: level ? { x: place, y: off, w: s.w, d: s.d } : { x: off, y: place, w: s.d, d: s.w } };
+  }
   const walls: [Rotation, number][] = [
     [0, room.y + room.d - c.y],
     [90, c.x - room.x],
@@ -268,6 +290,7 @@ export function inWall(b: Box, s: Size, rotation: number, room: Box): { box: Box
     [270, room.x + room.w - c.x],
   ];
   const near = walls.reduce((a, w) => (w[1] < a[1] - 1 || (Math.abs(w[1] - a[1]) <= 1 && w[0] === rotation) ? w : a));
+  if (inner && inner.far <= near[1]) return { box: inner.box, rotation: inner.rotation };
   if (near[1] > s.d) return null;
   const turn = near[0];
   const cover = coverOf(s, turn);
@@ -277,6 +300,39 @@ export function inWall(b: Box, s: Size, rotation: number, room: Box): { box: Box
   if (turn === 180) box.y = room.y;
   if (turn === 270) box.x = room.x + room.w - cover.w;
   return { box, rotation: turn };
+}
+
+// gapsIn are the openings of doors in a wall that is drawn inside the room: as wide as each door
+// whose front edge lies on the wall, and as thick as the wall.
+export function gapsIn(wall: Box, doors: { box: Box; rotation: number }[]): Box[] {
+  const level = wall.w >= wall.d;
+  return doors.flatMap(({ box: b, rotation }) => {
+    if ((rotation % 180 === 0) !== level) return [];
+    const front = rotation === 0 ? b.y + b.d : rotation === 180 ? b.y : rotation === 90 ? b.x : b.x + b.w;
+    const [lo, hi] = level ? [wall.y, wall.y + wall.d] : [wall.x, wall.x + wall.w];
+    // As near as for the room's own walls.
+    if (front < lo - 60 || front > hi + 60) return [];
+    const from = level ? Math.max(b.x, wall.x) : Math.max(b.y, wall.y);
+    const to = level ? Math.min(b.x + b.w, wall.x + wall.w) : Math.min(b.y + b.d, wall.y + wall.d);
+    if (to - from < 1) return [];
+    return [level ? { x: from, y: wall.y, w: to - from, d: wall.d } : { x: wall.x, y: from, w: wall.w, d: to - from }];
+  });
+}
+
+// besideGaps is what is left of a wall between its openings.
+export function besideGaps(wall: Box, gaps: Box[]): Box[] {
+  const level = wall.w >= wall.d;
+  const [start, end] = level ? [wall.x, wall.x + wall.w] : [wall.y, wall.y + wall.d];
+  const out: Box[] = [];
+  let at = start;
+  const put = (to: number) => to - at > 0.5 && out.push(level ? { ...wall, x: at, w: to - at } : { ...wall, y: at, d: to - at });
+  for (const g of [...gaps].sort((a, b) => (level ? a.x - b.x : a.y - b.y))) {
+    const [from, to] = level ? [g.x, g.x + g.w] : [g.y, g.y + g.d];
+    put(from);
+    at = Math.max(at, to);
+  }
+  put(end);
+  return out;
 }
 
 // wallSpot is the free place in a wall for a door nearest a point: along each wall both ways from

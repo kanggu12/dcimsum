@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignBoxes, copyNames, follow, gapsOf, guidesOf, handleAt, keptIn, holdIn, inWall, layRows, lengthText, nameRun, nextRow, posOfBox, readingOrder, resizeBox, rowLabel, scaleBar, snapBox, spread, wallBox, wallSpot } from "./draw";
+import { alignBoxes, besideGaps, copyNames, follow, gapsIn, gapsOf, guidesOf, handleAt, keptIn, holdIn, inWall, layRows, lengthText, nameRun, nextRow, posOfBox, readingOrder, resizeBox, rowLabel, scaleBar, snapBox, spread, wallBox, wallSpot } from "./draw";
 import { footprint, type Box } from "./floor";
 
 const room: Box = { x: 0, y: 0, w: 12000, d: 9000 };
@@ -207,6 +207,29 @@ describe("a door", () => {
     expect(inWall(at(5000, 4000, 1200, 1200), door, 0, room)).toBeNull();
     expect(inWall(at(0, 0, 1200, 1200), door, 90, room)!.rotation).toBe(90);
     expect(inWall(at(0, 0, 1200, 1200), door, 180, room)!.rotation).toBe(180);
+  });
+  it("goes into a wall drawn inside the room, on the side it is held at", () => {
+    const wall = at(2000, 4000, 6000, 150);
+    const held = (x: number, y: number) => at(x - 600, y - 600, 1200, 1200);
+    expect(inWall(held(5000, 3800), door, 90, room, [wall])).toEqual({ box: at(4400, 2800, 1200, 1200), rotation: 0 });
+    expect(inWall(held(5000, 4400), door, 90, room, [wall])).toEqual({ box: at(4400, 4150, 1200, 1200), rotation: 180 });
+    // Pressed on the wall itself it keeps the side it has.
+    expect(inWall(held(5000, 4020), door, 180, room, [wall])!.rotation).toBe(180);
+    expect(inWall(held(5000, 4020), door, 90, room, [wall])!.rotation).toBe(0);
+    // It stays within the wall, and a wall it is longer than, or held past the end of, is left alone.
+    expect(inWall(held(2100, 4050), door, 0, room, [wall])!.box.x).toBe(2000);
+    expect(inWall(held(5000, 4050), door, 0, room, [at(4800, 4000, 600, 150)])).toBeNull();
+    expect(inWall(held(9000, 4050), door, 0, room, [wall])).toBeNull();
+    // An upright wall, and one with no floor on its left for the door.
+    expect(inWall(held(4100, 5000), door, 0, room, [at(4000, 2000, 150, 5000)])).toEqual({ box: at(4150, 4400, 1200, 1200), rotation: 90 });
+    expect(inWall(held(850, 5000), door, 270, room, [at(900, 2000, 150, 5000)])!.rotation).toBe(90);
+  });
+  it("opens the wall it is in", () => {
+    const wall = at(2000, 4000, 6000, 150);
+    const gaps = gapsIn(wall, [{ box: at(4400, 2800, 1200, 1200), rotation: 0 }, { box: at(7400, 4150, 1200, 1200), rotation: 180 }, { box: at(3000, 1000, 1200, 1200), rotation: 0 }, { box: at(2500, 2800, 1200, 1200), rotation: 90 }]);
+    expect(gaps).toEqual([at(4400, 4000, 1200, 150), at(7400, 4000, 600, 150)]);
+    expect(besideGaps(wall, gaps)).toEqual([at(2000, 4000, 2400, 150), at(5600, 4000, 1800, 150)]);
+    expect(besideGaps(wall, [])).toEqual([wall]);
   });
   it("is put in the nearest free place of a wall", () => {
     const near = { x: 6000, y: 8000 };

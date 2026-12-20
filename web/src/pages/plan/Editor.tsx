@@ -483,8 +483,27 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const [copy] = useState(() => nameCopy(me.user.id, roomId));
   const kept = useRef(false);
   const checkCopy = () => {
-    if (kept.current && !hasCopy(copy)) unsure.current = true;
+    if (kept.current && (!hasCopy(copy) || slept())) unsure.current = true;
   };
+  // A tab that wakes up may still see the copy that is gone: what the others did to the storage
+  // reaches it after the key that is pressed first, and saved then the drawing was there twice. It
+  // knows that it slept by a clock that had stopped.
+  const awake = useRef(0);
+  const slept = () => {
+    const was = awake.current;
+    awake.current = Date.now();
+    return was > 0 && awake.current - was > 2500;
+  };
+  useEffect(() => {
+    if (!dirty) return;
+    awake.current = Date.now();
+    const clock = setInterval(checkCopy, 1000);
+    return () => {
+      clearInterval(clock);
+      awake.current = 0;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- it runs while there is a drawing to lose
+  }, [dirty]);
   // So do changes to what someone else deleted meanwhile.
   useEffect(() => {
     if (!racksQ.data || !objsQ.data) return;
@@ -1106,7 +1125,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
         my = there.y - g.around.y;
         // A door carried to another wall turns into it.
         const door = g.keys.length === 1 && !e.altKey ? byKey.get(g.keys[0]!) : undefined;
-        const wall = door?.obj?.kind === "door" ? inWall(there, door.size, g.start[door.key]!.rotation, roomBox!) : null;
+        const wall = door?.obj?.kind === "door" ? inWall(there, door.size, g.start[door.key]!.rotation, roomBox!, floorOf(false, new Set(g.keys)).walls) : null;
         if (door && wall) {
           setGuides([]);
           return setPreview({ [door.key]: posOfBox(wall.box, door.size, wall.rotation) });
@@ -1150,7 +1169,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     } else if (g.kind === "draw") {
       const p = pen;
       setPen(null);
-      if (!g.moved && g.under && !["zone", "label", "tray", "tile", "sensor", "arrow"].includes(tool)) {
+      const on = g.under ? byKey.get(g.under) : undefined;
+      // A door is put into a wall by pressing the wall.
+      if (!g.moved && g.under && !["zone", "label", "tray", "tile", "sensor", "arrow"].includes(tool) && !(tool === "door" && on?.obj?.kind === "wall")) {
         // Pressed on something that stands there: that is what is meant, and nothing goes over it.
         take("select");
         pickOne(g.under);
@@ -2220,7 +2241,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
             waiting={!devsQ.data}
             failed={!devsQ.data && !!devsQ.error}
             notes={[
-              ...(levelSays ? [levelSays] : []),
+              // Seen from above only: in 3D a rack has no bar at its side.
+              ...(levelSays && !in3d ? [levelSays] : []),
               // What the bare number under a rack's name counts; the kW of a narrow rack stand
               // there without their unit.
               ...((paint === "health" || paint === "status" || paint === "drift" || paint === "power") && numbers ? [t(`plan.legend.note.${paint}`)] : []),

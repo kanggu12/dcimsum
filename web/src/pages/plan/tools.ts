@@ -197,7 +197,7 @@ export function drawThing(kind: ObjectKind, c: ThingChoice, from: Point, to: Poi
       // A leaf sweeps a quarter circle, so its box is square; it grows the way it is pulled.
       const side = Math.max(300, box.w, box.d);
       box = { x: to.x < from.x ? a.x - side : a.x, y: to.y < from.y ? a.y - side : a.y, w: side, d: side };
-      const wall = f.free ? null : inWall(box, box, turn, f.room);
+      const wall = f.free ? null : inWall(box, box, turn, f.room, f.walls);
       if (wall) ({ box, rotation: turn } = wall);
     }
     box = keptIn(box, f.room);
@@ -206,8 +206,16 @@ export function drawThing(kind: ObjectKind, c: ThingChoice, from: Point, to: Poi
     const b = { x: from.x - cover.w / 2, y: from.y - cover.d / 2, w: cover.w, d: cover.d };
     const s = f.free ? { dx: 0, dy: 0 } : snapBox(b, edges, f.room, f.grid, f.reach);
     box = keptIn({ ...b, x: b.x + s.dx, y: b.y + s.dy }, f.room);
-    const wall = kind === "door" && !f.free ? inWall(box, c.size, turn, f.room) : null;
-    if (wall) ({ box, rotation: turn } = wall);
+    if (kind === "door" && !f.free) {
+      // The pointer says which wall is meant and which side of it, and the snapped box how far
+      // along it: the box as a whole has been drawn to the wall's edge by then.
+      const held = keptIn(b, f.room);
+      const wall = inWall(held, c.size, turn, f.room, f.walls);
+      if (wall) {
+        const there = wall.rotation % 180 === 0 ? { ...held, x: box.x } : { ...held, y: box.y };
+        ({ box, rotation: turn } = inWall(there, c.size, wall.rotation, f.room, f.walls) ?? wall);
+      }
+    }
     guides = f.free ? [] : guidesOf(box, edges);
   }
   // A size that was dragged is as it lies on the plan; a turn is kept where it shows. An arrow
