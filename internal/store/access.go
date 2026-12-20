@@ -473,6 +473,9 @@ func writeHops(ctx context.Context, tx *sql.Tx, id int64, hops []model.Hop) erro
 		if host == "" {
 			return &FieldError{Code: "invalid", Field: fmt.Sprintf("hops[%d].host", i), Detail: "the host is empty"}
 		}
+		if !model.CleanHost(host) {
+			return &FieldError{Code: "invalid", Field: fmt.Sprintf("hops[%d].host", i), Detail: "not an IP address or a host name"}
+		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO access_path_hops (path_id, seq, host, port, credential_id) VALUES (?, ?, ?, ?, ?)",
 			id, i, host, port, h.CredentialID); err != nil {
 			return mapError(err)

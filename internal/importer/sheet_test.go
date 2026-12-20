@@ -94,7 +94,7 @@ func TestWriteDevicesGuardsFormulas(t *testing.T) {
 			t.Errorf("no %s in\n%s", want, out)
 		}
 	}
-	for _, s := range []string{"=1", "+1", "-1", "@x", "\tx", "\r=1", "plain", "'quoted", "", "'-1", "'=a", "''+x", "'", "''"} {
+	for _, s := range []string{"=1", "+1", "-1", "@x", "\tx", "\r=1", "plain", "'quoted", "", "'-1", "'=a", "''+x", "'", "''", "x;=1", "x; =1", "x;'=1", "a;b", "=1;=2"} {
 		if got := unguard(guard(s)); got != s {
 			t.Errorf("%q came back as %q", s, got)
 		}
@@ -192,13 +192,13 @@ all:
       ansible_host: "198.51.100.11"
       ansible_port: 2222
       ansible_ssh_common_args: "-o ProxyJump=jump.example.net,[2001:db8::1]:2200"
-      dcimsum_name: "gpu 01"
-      dcimsum_room: "서버룸 1"
-      dcimsum_rack: "A01"
+      dcimsum_name: !unsafe "gpu 01"
+      dcimsum_room: !unsafe "서버룸 1"
+      dcimsum_rack: !unsafe "A01"
       dcimsum_unit: 12
     "gpu-01-2":
       ansible_host: "2001:db8::7"
-      dcimsum_name: "gpu-01"
+      dcimsum_name: !unsafe "gpu-01"
   children:
     kind_server:
       hosts:
@@ -231,5 +231,50 @@ all:
 	// A jump host whose name could say something else to ssh is not written.
 	if j := jumps(&model.AccessPath{AccessPathInput: model.AccessPathInput{Hops: []model.Hop{{Host: "a b", Port: 22}}}}); j != "" {
 		t.Errorf("jumps %q", j)
+	}
+}
+
+// An address or a jump host that holds more than an address writes nothing into the files, also
+// when the database has one from before they were checked, and nothing in them is a template.
+func TestHostFilesOfUnsafeAddresses(t *testing.T) {
+	ip := func(s string) *string { return &s }
+	path := int64(4)
+	devs := []model.Device{
+		listed("zone", func(d *model.Device) { d.HostIP = ip("fe80::1%eth0\nMatch exec \"touch /tmp/x\"") }),
+		listed("hop", func(d *model.Device) { d.HostIP, d.AccessPathID = ip("198.51.100.11"), &path }),
+		listed("{{ lookup('pipe', 'id') }}", func(d *model.Device) { d.HostIP = ip("198.51.100.12") }),
+	}
+	paths := map[int64]*model.AccessPath{4: {AccessPathInput: model.AccessPathInput{Hops: []model.Hop{{Host: "fe80::1%x -o ProxyCommand=id"}}}}}
+	var ssh, ansible bytes.Buffer
+	if err := WriteSSHConfig(&ssh, devs, paths, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteAnsible(&ansible, devs, paths, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for name, s := range map[string]string{"ssh_config": ssh.String(), "inventory": ansible.String()} {
+		if strings.Contains(s, "Match") || strings.Contains(s, "Proxy") || !strings.Contains(s, "198.51.100.11") {
+			t.Errorf("%s:\n%s", name, s)
+		}
+	}
+	if !strings.Contains(ansible.String(), `dcimsum_name: !unsafe "{{ lookup`) {
+		t.Errorf("a name is a template:\n%s", &ansible)
+	}
+}
+
+// Many devices of one name are numbered in a time that grows with them, not with their square.
+func TestHostFilesOfOneName(t *testing.T) {
+	a := "198.51.100.11"
+	devs := make([]model.Device, 50000)
+	for i := range devs {
+		devs[i] = listed("node", func(d *model.Device) { d.HostIP = &a })
+	}
+	start := time.Now()
+	list := hosts(devs)
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("took %s", d)
+	}
+	if len(list) != len(devs) || list[2].alias != "node-3" || list[49999].alias != "node-50000" {
+		t.Errorf("%d names, the third %s", len(list), list[2].alias)
 	}
 }

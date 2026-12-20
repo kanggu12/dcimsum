@@ -5,6 +5,8 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // snmpPort is where agents listen.
@@ -25,7 +27,7 @@ func SNMPEndpoint(address string) (host string, port int, ok bool) {
 		host = strings.Trim(host, "[]")
 	}
 	if _, err := netip.ParseAddr(host); err == nil {
-		return host, port, true
+		return host, port, model.CleanIP(host)
 	}
 	// A name: the characters resolvers take, and no colon, as "switch:" is a port left out.
 	if host == "" || strings.ContainsFunc(host, func(r rune) bool {

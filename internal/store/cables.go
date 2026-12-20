@@ -640,7 +640,7 @@ func (s *Store) GetReservation(ctx context.Context, q querier, id int64) (*model
 // normAddress makes a reservation's address canonical or says why it cannot.
 func normAddress(in *model.IPReservationInput) error {
 	a, err := netip.ParseAddr(strings.TrimSpace(in.Address))
-	if err != nil {
+	if err != nil || !model.CleanIP(a.String()) {
 		return &FieldError{Code: "invalid", Field: "address", Detail: "not an IP address"}
 	}
 	in.Address = a.Unmap().String()

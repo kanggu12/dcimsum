@@ -44,9 +44,14 @@ type host struct {
 func hosts(devs []model.Device) []host {
 	var out []host
 	used := map[string]bool{}
+	// Where to go on counting for a name: from 2 each time, 5,000 devices of one name took
+	// 12 million looks.
+	next := map[string]int{}
 	for i := range devs {
 		d := &devs[i]
-		if d.HostIP == nil || *d.HostIP == "" {
+		// An address is checked when it is stored. Looked at here too, as a database may come from
+		// elsewhere, and a line end in one would write a line of its own into the file.
+		if d.HostIP == nil || !model.CleanIP(*d.HostIP) {
 			continue
 		}
 		base := hostAlias(d.Name)
@@ -54,8 +59,10 @@ func hosts(devs []model.Device) []host {
 			base = "device-" + strconv.FormatInt(d.ID, 10)
 		}
 		alias := base
-		for n := 2; used[strings.ToLower(alias)]; n++ {
+		key := strings.ToLower(base)
+		for n := max(next[key], 2); used[strings.ToLower(alias)]; n++ {
 			alias = base + "-" + strconv.Itoa(n)
+			next[key] = n + 1
 		}
 		used[strings.ToLower(alias)] = true
 		out = append(out, host{d, alias})
@@ -72,11 +79,14 @@ func jumps(p *model.AccessPath) string {
 	var out []string
 	for _, h := range p.Hops {
 		name := h.Host
+		if !model.CleanHost(name) {
+			return ""
+		}
 		if ip, err := netip.ParseAddr(name); err == nil {
 			if ip.Is6() {
 				name = "[" + name + "]"
 			}
-		} else if name == "" || hostAlias(name) != name {
+		} else if hostAlias(name) != name {
 			return ""
 		}
 		if h.Port != 0 && h.Port != 22 {
@@ -136,6 +146,10 @@ func yamlText(s string) string {
 	return string(b)
 }
 
+// plainText is text that Ansible leaves as it is. Without the tag it fills in every {{ }} of a
+// variable, on the machine that runs the playbook: a device's name could have it run a command.
+func plainText(s string) string { return "!unsafe " + yamlText(s) }
+
 // WriteAnsible writes an Ansible inventory in YAML: the devices with a host address, with where
 // they stand as variables, and a group for each kind, role, status, room, rack and tag.
 func WriteAnsible(w io.Writer, devs []model.Device, paths map[int64]*model.AccessPath, now time.Time) error {
@@ -160,7 +174,7 @@ func WriteAnsible(w io.Writer, devs []model.Device, paths map[int64]*model.Acces
 		for _, v := range [][2]string{{"dcimsum_name", h.Name}, {"dcimsum_room", h.RoomName}, {"dcimsum_rack", h.RackName}, {"dcimsum_serial", h.RecordedSerial}} {
 			// The name only when the host goes by another.
 			if v[1] != "" && (v[0] != "dcimsum_name" || v[1] != h.alias) {
-				fmt.Fprintf(b, "      %s: %s\n", v[0], yamlText(v[1]))
+				fmt.Fprintf(b, "      %s: %s\n", v[0], plainText(v[1]))
 			}
 		}
 		if h.PositionU != nil {

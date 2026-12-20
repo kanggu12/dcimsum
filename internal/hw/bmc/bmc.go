@@ -57,8 +57,8 @@ func ParseAddress(s string) (Address, error) {
 		}
 		a.Port = p
 	}
-	// A host with a space or a slash in it is a mistake, not a name.
-	if host == "" || strings.ContainsAny(host, " /\\") {
+	// A host with a space or a slash in it is a mistake, not a name; so is one with a line end.
+	if host == "" || strings.ContainsFunc(host, func(r rune) bool { return r <= ' ' || r == 0x7f || r == '/' || r == '\\' }) {
 		return Address{}, errors.New("BMC address has no host: " + s)
 	}
 	a.Host = host

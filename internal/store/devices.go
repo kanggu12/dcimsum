@@ -591,6 +591,9 @@ func checkDeviceRefs(ctx context.Context, tx *sql.Tx, in *model.DeviceInput) err
 	if in.PositionU != nil && in.RackID == nil {
 		return &FieldError{Code: "invalid", Field: "position_u", Detail: "a unit needs a rack"}
 	}
+	if a := in.HostIP; a != nil && *a != "" && !model.CleanIP(*a) {
+		return &FieldError{Code: "invalid", Field: "host_ip", Detail: "not an IP address"}
+	}
 	if a := in.SNMPAddress; a != nil && strings.TrimSpace(*a) != "" {
 		if _, _, ok := SNMPEndpoint(*a); !ok {
 			return &FieldError{Code: "invalid", Field: "snmp_address", Detail: "not an IP address or a name, with :port for another port than 161"}

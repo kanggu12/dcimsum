@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -162,17 +163,24 @@ func Guard(s string) string { return guard(s) }
 
 func guard(s string) string {
 	if risky(s) {
-		return "'" + s
+		s = "'" + s
 	}
-	return s
+	return inner.ReplaceAllString(s, "$1'$2")
 }
+
+// inner is the start of a formula after a semicolon. A spreadsheet set to a country that writes
+// 1,5 for one and a half parts the cells of a CSV file there, so that x;=1+1 is two of them.
+var (
+	inner   = regexp.MustCompile(`(;[ \t]*)('*[=+\-@])`)
+	innerUn = regexp.MustCompile(`(;[ \t]*)'('*[=+\-@])`)
+)
 
 // unguard is guard undone, for a file this server wrote and reads back.
 func unguard(s string) string {
 	if strings.HasPrefix(s, "'") && risky(s) {
-		return s[1:]
+		s = s[1:]
 	}
-	return s
+	return innerUn.ReplaceAllString(s, "$1$2")
 }
 
 // risky is whether text begins as a formula does, after any apostrophes of its own. A name that
