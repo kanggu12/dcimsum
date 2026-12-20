@@ -96,6 +96,84 @@ jobs:
       - name: third-party notices are current
         run: make notices && git diff --exit-code docs/THIRD_PARTY_NOTICES.md
 
+  chart:
+    name: Helm chart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The oldest Helm the chart is for and the newest ones lint it, render it and pack it, and
+      # what comes out is held against the schemas of Kubernetes and of the Prometheus Operator.
+      - name: scripts/chart.sh
+        run: sh scripts/chart.sh
+
+  image:
+    name: image from the source, with Compose and on Kubernetes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The Dockerfile at the top names the Go it builds with, which must not be older than the one
+      # go.mod asks for, and the image around the binary is written down twice.
+      - name: the two Dockerfiles agree, and with go.mod
+        run: |
+          want=$(sed -n 's/^toolchain go//p' go.mod)
+          got=$(sed -n 's/^FROM .*golang:\([0-9.]*\)-.*/\1/p' Dockerfile)
+          printf '%s\n%s\n' "$want" "$got" | sort -V -C || { echo "the Dockerfile's Go $got is older than go.mod's $want"; exit 1; }
+          same='^(FROM .*distroless|ENV|USER|EXPOSE|VOLUME|ENTRYPOINT|CMD)'
+          diff <(grep -E "$same" Dockerfile) <(grep -E "$same" .github/Dockerfile)
+      - name: docker build
+        run: docker build -t ghcr.io/kanggu12/dcimsum:ci --build-arg VERSION=v0.0.0-ci .
+      # A variable that is not set must not reach the server as an empty one.
+      - name: docker compose config
+        run: |
+          docker compose config --format json | jq -e '.services.dcimsum | .image == "ghcr.io/kanggu12/dcimsum:latest" and ([.environment[]] | all(. == null))'
+          DCIMSUM_VERSION=1.2.3 DCIMSUM_PUBLIC_URL=https://dcim.example.com docker compose config --format json |
+            jq -e '.services.dcimsum | .image == "ghcr.io/kanggu12/dcimsum:1.2.3" and .environment.DCIMSUM_PUBLIC_URL == "https://dcim.example.com"'
+      # As the guide has it: the link in the log, the API answering, a backup put back.
+      - name: docker compose up with the image just built
+        env:
+          DCIMSUM_VERSION: ci
+        run: |
+          docker compose up -d
+          for _ in $(seq 50); do curl -fsS http://127.0.0.1:8740/api/v1/health >/dev/null 2>&1 && break; sleep 0.2; done
+          docker compose logs dcimsum | tee log.txt
+          grep -q '/setup?code=' log.txt
+          curl -fsS http://127.0.0.1:8740/api/v1/info | jq -e '.version == "v0.0.0-ci"'
+          backup=$(docker compose exec -T dcimsum /usr/local/bin/dcimsum backup)
+          docker compose stop
+          test "$(docker inspect -f '{{.State.ExitCode}}' dcimsum-dcimsum-1)" = 0
+          docker compose run --rm dcimsum restore "${backup##*/}"
+          docker compose down --volumes
+      # On a volume that is nearly full the health address fails, so that a monitor sees it, and
+      # the one the chart's probes ask does not: the pages are where room is made.
+      - name: a nearly full volume
+        run: |
+          docker run -d --name full -p 127.0.0.1:8740:8740 --tmpfs /data:size=30m,uid=65532,gid=65532,mode=0700 ghcr.io/kanggu12/dcimsum:ci
+          for _ in $(seq 50); do curl -fsS http://127.0.0.1:8740/api/v1/info >/dev/null 2>&1 && break; sleep 0.2; done
+          status() { curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:8740$1"; }
+          test "$(status /api/v1/health)" = 503
+          test "$(status /api/v1/info)" = 200
+          test "$(status /)" = 200
+          docker rm -f full
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: v0.33.0
+          node_image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+          cluster_name: dcimsum
+          wait: 120s
+      - name: kind load
+        run: kind load docker-image ghcr.io/kanggu12/dcimsum:ci --name dcimsum
+      # Installed, set up, its pod deleted, upgraded, restored and removed, as docs/install.md says.
+      - name: test/helm.sh
+        run: sh test/helm.sh ghcr.io/kanggu12/dcimsum:ci
+
   build:
     name: release build
     needs: check
@@ -140,6 +218,9 @@ jobs:
           mkdir "$RUNNER_TEMP/small"
           sudo mount -t tmpfs -o "size=48m,uid=$(id -u)" tmpfs "$RUNNER_TEMP/small"
           SMALL="$RUNNER_TEMP/small" sh test/installer.sh dist build/installer
+      # The release signs the digests that goreleaser writes down here.
+      - name: the snapshot's images have their digests in artifacts.json
+        run: jq -e '[.[] | select(.type == "Docker Image") | .extra.Digest] | length > 0 and all(startswith("sha256:"))' dist/artifacts.json
       # The image as people start it: the setup link in its log, the API answering, the data in
       # the volume for the user it runs as.
       - name: the snapshot's image starts and prints its setup link

@@ -67,6 +67,7 @@ scripts/web.sh check                        # type-check and test the web app
 scripts/flows.sh out                        # what a person does on the pages, in a browser (after web.sh build)
 scripts/e2e.sh out                          # the first run to a collection, in a browser, against the lab
 scripts/chart.sh                            # the Helm chart, with several versions of Helm
+test/helm.sh dcimsum:ci                     # the chart on a kind cluster of yours that has this image loaded
 scripts/load.sh                             # bursts, a full disk and a crash, on a machine with 1 GiB
 ```
 
