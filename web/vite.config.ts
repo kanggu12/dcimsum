@@ -6,6 +6,9 @@ import tailwind from "@tailwindcss/vite";
 // dev server passes API calls to a dcimsum running on its usual port.
 export default defineConfig({
   plugins: [react(), tailwind()],
+  // Files are named from where they are and not from the top: the server may be under a path of
+  // its own, which it writes into index.html when it starts (internal/webui).
+  base: "./",
   build: {
     // A server room may only have an old browser on a jump host; the targets are what the
     // fonts and CSS need anyway.

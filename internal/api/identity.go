@@ -534,7 +534,7 @@ func (s *Server) registerOpenID(api huma.API) {
 			return s.notSignedIn(ctx, err), nil
 		}
 		t := onTheWay{Try: sso.Try{State: auth.Random(24), Nonce: auth.Random(24), Verifier: oauth2.GenerateVerifier(), Redirect: s.origin(ctx) + tryPath + "/callback"},
-			Provider: p.ID, Next: ownPage(in.Next)}
+			Provider: p.ID, Next: s.ownPage(in.Next)}
 		b, err := json.Marshal(t)
 		if err != nil {
 			return nil, err
@@ -584,7 +584,7 @@ func (s *Server) registerOpenID(api huma.API) {
 			s.refusals.add(who.Username, request(ctx).IP, codeIn(err))
 			return s.notSignedIn(ctx, err), nil
 		}
-		return &Away{Status: http.StatusSeeOther, Location: ownPage(t.Next), SetCookie: []http.Cookie{cookie, s.try(ctx, "", -1)}}, nil
+		return &Away{Status: http.StatusSeeOther, Location: s.ownPage(t.Next), SetCookie: []http.Cookie{cookie, s.try(ctx, "", -1)}}, nil
 	})
 }
 
@@ -621,7 +621,7 @@ func (s *Server) openID(ctx context.Context, id int64) (*sso.OpenID, *model.Iden
 
 // notSignedIn leads to the sign-in page, which has words for the reason's code.
 func (s *Server) notSignedIn(ctx context.Context, err error) *Away {
-	return &Away{Status: http.StatusSeeOther, Location: "/?sign_in=" + url.QueryEscape(codeIn(s.fail(ctx, err))), SetCookie: []http.Cookie{s.try(ctx, "", -1)}}
+	return &Away{Status: http.StatusSeeOther, Location: s.base + "/?sign_in=" + url.QueryEscape(codeIn(s.fail(ctx, err))), SetCookie: []http.Cookie{s.try(ctx, "", -1)}}
 }
 
 // codeIn is the code of a problem.
@@ -636,7 +636,7 @@ func codeIn(err error) string {
 // try makes the cookie of a sign-in on its way. Lax, as the browser comes back from another site.
 func (s *Server) try(ctx context.Context, value string, maxAge int) http.Cookie {
 	c := s.cookie(ctx, value, maxAge)
-	c.Name, c.Path = tryCookie, tryPath
+	c.Name, c.Path = tryCookie, s.base+tryPath
 	return c
 }
 
@@ -655,13 +655,16 @@ func (s *Server) origin(ctx context.Context) string {
 
 // ownPage is a page of this installation to go to after a sign-in; anything else is the front
 // page, so that a link to the sign-in cannot lead someone off to another site.
-func ownPage(next string) string {
-	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/api/") || strings.ContainsAny(next, "\\\r\n\t") {
-		return "/"
+func (s *Server) ownPage(next string) string {
+	front := s.base + "/"
+	// Under a path, what is beside it is another program's.
+	if !strings.HasPrefix(next, front) || strings.HasPrefix(next, "//") || strings.HasPrefix(next, front+"api/") || strings.ContainsAny(next, "\\\r\n\t") {
+		return front
 	}
 	u, err := url.Parse(next)
-	if err != nil || u.Host != "" || u.Scheme != "" {
-		return "/"
+	// Dots would lead out of the path again.
+	if err != nil || u.Host != "" || u.Scheme != "" || strings.Contains(u.Path, "/../") || strings.HasSuffix(u.Path, "/..") {
+		return front
 	}
 	return u.String()
 }

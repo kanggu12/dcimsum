@@ -3,6 +3,7 @@
 import { Download } from "lucide-react";
 import { useT } from "../i18n";
 import { Sheet } from "./Layer";
+import { base } from "../lib/base";
 
 type Query = Record<string, string | number | boolean | readonly (string | number)[] | undefined>;
 
@@ -15,7 +16,7 @@ export function fileHref(path: string, query: Query): string {
     p.set(k, Array.isArray(v) ? v.join(",") : String(v));
   }
   const q = p.toString();
-  return `/api/v1${path}${q ? `?${q}` : ""}`;
+  return `${base}/api/v1${path}${q ? `?${q}` : ""}`;
 }
 
 // n is how many devices the filter finds, when the page knows it. The host files name the jump

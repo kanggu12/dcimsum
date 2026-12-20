@@ -4,6 +4,7 @@ package api
 //lint:file-ignore ST1005 the error text is the API's answer to people
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -208,7 +209,7 @@ func (s *Server) cookie(ctx context.Context, value string, maxAge int) http.Cook
 	if u, err := url.Parse(s.cfg.PublicURL); err == nil && u.Scheme == "https" {
 		secure = true
 	}
-	return http.Cookie{Name: SessionCookie, Value: value, Path: "/", HttpOnly: true, Secure: secure,
+	return http.Cookie{Name: SessionCookie, Value: value, Path: cmp.Or(s.base, "/"), HttpOnly: true, Secure: secure,
 		SameSite: http.SameSiteLaxMode, MaxAge: maxAge}
 }
 

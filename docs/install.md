@@ -579,7 +579,7 @@ name. A flag wins over the variable. A variable or flag that dcimsum does not kn
 | `--secret-key-file` | `DCIMSUM_SECRET_KEY_FILE` | | A file with the credentials' key, 32 bytes in base64, instead of `secret.key` in the data folder. |
 | | `DCIMSUM_SECRET_KEY` | | That key itself. |
 | `--listen` | `DCIMSUM_LISTEN` | `:8740` | The address to serve on; `127.0.0.1:8740` for this machine only. |
-| `--public-url` | `DCIMSUM_PUBLIC_URL` | | The address people open, such as `https://dcim.example.com`, for links. When it is https, or dcimsum serves TLS itself, the sign-in cookie goes over https only. |
+| `--public-url` | `DCIMSUM_PUBLIC_URL` | | The address people open, such as `https://dcim.example.com` or, [under a path](#under-a-path), `https://example.com/dcim`, for links. When it is https, or dcimsum serves TLS itself, the sign-in cookie goes over https only. |
 | `--trusted-proxies` | `DCIMSUM_TRUSTED_PROXIES` | | Addresses or networks of reverse proxies, comma-separated, whose `X-Forwarded-For` names the client. |
 | `--tls-cert`, `--tls-key` | `DCIMSUM_TLS_CERT`, `DCIMSUM_TLS_KEY` | | A certificate and its key, to serve https itself. |
 | `--log-format` | `DCIMSUM_LOG_FORMAT` | `text` | `text` or `json`. |
@@ -799,8 +799,8 @@ Agents and editors that speak the Model Context Protocol find dcimsum's tools at
 
 ## Behind a reverse proxy
 
-dcimsum serves at the root of its address. The proxy passes everything to it, and the event stream at
-`/api/v1/events`, which stays open while a page is, goes through as it comes. With nginx:
+The proxy passes everything to dcimsum, and the event stream at `/api/v1/events`, which stays open while a page is,
+goes through as it comes. With nginx:
 
 ```nginx
 server {
@@ -840,6 +840,21 @@ dcimsum serve --listen 127.0.0.1:8740 --public-url https://dcim.example.com --tr
 
 The server sends a comment on the event stream every 25 seconds, so that a proxy that closes quiet connections keeps
 it open.
+
+### Under a path
+
+dcimsum can share a name with other programs, at an address such as `https://example.com/dcim`. The path is part of
+`--public-url`, and that is all there is to set in dcimsum:
+
+```sh
+dcimsum serve --listen 127.0.0.1:8740 --public-url https://example.com/dcim --trusted-proxies 127.0.0.1
+```
+
+The proxy may pass the path on or take it away: dcimsum answers with it and without it. In nginx that is
+`location /dcim/ { proxy_pass http://127.0.0.1:8740; … }` with the other lines as above, and in Caddy
+`reverse_proxy /dcim/* 127.0.0.1:8740` inside the site. The command line takes the whole address, as in
+`dcimsum login https://example.com/dcim`, an MCP client `https://example.com/dcim/mcp`, and Prometheus finds
+`/dcim/metrics`.
 
 ## HTTPS without a proxy
 

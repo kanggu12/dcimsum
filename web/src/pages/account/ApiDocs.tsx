@@ -13,8 +13,9 @@ import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { copyText } from "../../lib/copy";
 import { curl, fieldsOf, limits, operationsOf, search, typeText, type Doc, type FieldDoc, type Operation } from "../../lib/apidoc";
+import { at } from "../../lib/base";
 
-const ADDRESS = "/api/v1/openapi.json";
+const ADDRESS = at("/api/v1/openapi.json");
 
 export default function ApiDocs() {
   const { t } = useT();
@@ -41,7 +42,7 @@ export default function ApiDocs() {
     else next.delete(k);
     setParams(next, { replace: true });
   };
-  const server = `${window.location.origin}/api/v1`;
+  const server = window.location.origin + at("/api/v1");
   const arrive = useArrive(!!doc.data);
   if (doc.error && !doc.data) return <ErrorNote error={doc.error} retry={() => doc.refetch()} />;
   return (
@@ -56,7 +57,7 @@ export default function ApiDocs() {
         <section className="panel min-w-0 px-5 pt-4 pb-5">
           <h2 className="mb-1">{t("apidoc.mcp")}</h2>
           <p className="mb-3 text-ink-2">{t("apidoc.mcp.body")}</p>
-          <Command text={`${window.location.origin}/mcp\nAuthorization: Bearer $DCIMSUM_TOKEN`} />
+          <Command text={`${window.location.origin}${at("/mcp")}\nAuthorization: Bearer $DCIMSUM_TOKEN`} />
         </section>
       </div>
       <div className="mb-3 flex flex-wrap items-center gap-2">

@@ -27,7 +27,8 @@ type Config struct {
 	DatabaseURL, DatabaseURLFile string
 	// Listen is the address to serve on.
 	Listen string
-	// PublicURL is the address people open dcimsum at, for links and the cookie.
+	// PublicURL is the address people open dcimsum at, for links and the cookie. It may have a path,
+	// as behind a proxy that gives each program one of its own: BasePath.
 	PublicURL string
 	// TrustedProxies may set X-Forwarded-For.
 	TrustedProxies []netip.Prefix
@@ -111,7 +112,7 @@ func AddFlags(fs *flag.FlagSet, data string) *Flags {
 	fs.StringVar(&c.DatabaseURLFile, "database-url-file", "", "file with the address of a PostgreSQL, MySQL or MariaDB database, like postgres://user:password@db.example.com/dcimsum, to keep the data there (DCIMSUM_DATABASE_URL is the address itself)")
 	fs.StringVar(&c.SecretKeyFile, "secret-key-file", "", "file with the key that the stored passwords are sealed with, instead of secret.key in the data folder (DCIMSUM_SECRET_KEY is the key itself)")
 	fs.StringVar(&c.Listen, "listen", ":8740", "address to serve on, or a port alone")
-	fs.StringVar(&c.PublicURL, "public-url", "", "address people open dcimsum at, like https://dcim.example.com (for links and the cookie)")
+	fs.StringVar(&c.PublicURL, "public-url", "", "address people open dcimsum at, like https://dcim.example.com or https://example.com/dcim (for links and the cookie)")
 	fs.StringVar(&f.proxies, "trusted-proxies", "", "comma-separated addresses or networks of reverse proxies whose X-Forwarded-For is believed")
 	fs.StringVar(&c.TLSCert, "tls-cert", "", "certificate file, to serve https directly")
 	fs.StringVar(&c.TLSKey, "tls-key", "", "key file of the certificate")
@@ -241,9 +242,8 @@ func (c *Config) check(proxies string) error {
 		u, err := url.Parse(c.PublicURL)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			errs = append(errs, fmt.Errorf("--public-url %q is not an http or https address", c.PublicURL))
-		} else if u.Path != "" && u.Path != "/" {
-			// Serving under a path is not supported yet; saying so beats a page that half works.
-			errs = append(errs, fmt.Errorf("--public-url %q has a path; dcimsum is served at the root of its address", c.PublicURL))
+		} else if err := checkPath(u); err != nil {
+			errs = append(errs, fmt.Errorf("--public-url %q: %w", c.PublicURL, err))
 		}
 		c.PublicURL = strings.TrimRight(c.PublicURL, "/")
 	}
@@ -277,6 +277,46 @@ func (c *Config) check(proxies string) error {
 		errs = append(errs, fmt.Errorf("--log-level is debug, info, warn or error, not %q", c.LogLevel))
 	}
 	return errors.Join(errs...)
+}
+
+// ownPaths are the first parts of the paths that dcimsum answers at itself. Under a path of one of
+// these names, a request with the path in front could not be told from one without.
+var ownPaths = []string{"api", "assets", "mcp", "metrics"}
+
+// checkPath tells whether dcimsum can be served under the path of an address.
+func checkPath(u *url.URL) error {
+	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return errors.New("it is an address and a path, with nothing after them and no user before")
+	}
+	path := strings.Trim(u.EscapedPath(), "/")
+	if path == "" {
+		return nil
+	}
+	parts := strings.Split(path, "/")
+	for _, part := range parts {
+		// Plain letters only: the path goes into the pages, the cookie and the proxy's own rules, and
+		// each of these has other ways to write the rest.
+		if strings.Trim(part, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_~.") != "" || strings.Trim(part, ".") == "" {
+			return fmt.Errorf("the path takes letters, digits and - _ ~ . between its slashes, not %q", part)
+		}
+	}
+	if slices.Contains(ownPaths, parts[0]) {
+		return fmt.Errorf("dcimsum has /%s for itself, so the path has to begin with another name", parts[0])
+	}
+	return nil
+}
+
+// BasePath is the path that people open dcimsum under, such as /dcim, or empty when it has the whole
+// address.
+func (c *Config) BasePath() string { return BasePath(c.PublicURL) }
+
+// BasePath is the path of an address people open dcimsum at, without a slash at its end.
+func BasePath(publicURL string) string {
+	u, err := url.Parse(publicURL)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimRight(u.Path, "/")
 }
 
 // envName is the environment name of a flag: --public-url is DCIMSUM_PUBLIC_URL.

@@ -14,6 +14,7 @@ import { can } from "../components/Header";
 import { Confirm, Sheet, useToast } from "../components/Layer";
 import { useT } from "../i18n";
 import { base64 } from "../lib/file";
+import { base } from "../lib/base";
 
 type Result = S["ImportResult"];
 type Preview = S["TablePreview"];
@@ -123,7 +124,7 @@ function ExportTile() {
         </div>
       )}
       {/* A plain link: the browser saves the answer under the name the server gives it. */}
-      <a className="btn" href={`/api/v1/export${query && `?${query}`}`} download>
+      <a className="btn" href={`${base}/api/v1/export${query && `?${query}`}`} download>
         <Download size={15} />
         {t("transfer.export.open")}
       </a>

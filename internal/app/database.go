@@ -151,7 +151,7 @@ func answerStanding(c *config.Config, log *slog.Logger) (hangUp func(), err erro
 	}
 	srv := newServer(log, nil)
 	// Without a word in the log for each request: a load balancer asks every few seconds and is told no.
-	srv.Handler = http.HandlerFunc(standing)
+	srv.Handler = under(c.BasePath(), http.HandlerFunc(standing))
 	served := make(chan struct{})
 	go func() {
 		defer close(served)

@@ -13,6 +13,7 @@ import { lengthText, type Point } from "../../lib/draw";
 import { base64 } from "../../lib/file";
 import { fitIn, isDrawn, scaleAbout, type Place } from "../../lib/picture";
 import { NumField } from "./Choice";
+import { base } from "../../lib/base";
 
 // The largest file the server takes.
 const MAX_BYTES = 8 << 20;
@@ -146,7 +147,7 @@ export function usePicture(room: S["Room"] | undefined) {
     setHeld(place);
     void put(place);
   };
-  const url = stored ? `/api/v1/rooms/${id}/picture?v=${stored.hash}` : null;
+  const url = stored ? `${base}/api/v1/rooms/${id}/picture?v=${stored.hash}` : null;
   const drawn = useDrawn(url);
   return {
     place,

@@ -41,7 +41,12 @@ for helm in $helms; do
         grep -q "$words" /tmp/err || { echo "refused in other words: $*" >&2; cat /tmp/err >&2; exit 1; }
       }
       refused replicaCount --set replicaCount=2
-      refused publicUrl --set publicUrl=https://example.com/dcim
+      refused publicUrl --set "publicUrl=https://example.com/dcim?x=1"
+      # A path of the address is the only one that is led to dcimsum, and / when there is none.
+      for url in https://example.com/dcim/=/dcim https://dcim.example.com=/; do
+        helm template dcimsum "$chart" --set "publicUrl=${url%=*},ingress.enabled=true,ingress.hosts[0]=example.com,httpRoute.enabled=true,httpRoute.parentRefs[0].name=gateway" >/tmp/paths 2>/dev/null
+        [ "$(grep -cE "^ +(- path|value): ${url##*=}\$" /tmp/paths)" = 2 ] || { echo "not led by its path: $url" >&2; grep -nE "path|value" /tmp/paths >&2; exit 1; }
+      done
       refused "ingress.hosts" --set ingress.enabled=true
       refused "tokenSecret.name" --set serviceMonitor.enabled=true
       refused "needs serviceMonitor.enabled" --set prometheusRule.enabled=true

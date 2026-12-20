@@ -12,6 +12,7 @@ import { useT } from "../../i18n";
 import { nameOf, save } from "../../lib/file";
 import type { Layer } from "./layers";
 import type { Paint } from "./paint";
+import { base } from "../../lib/base";
 
 // The longest side of a PNG: past it some browsers give an empty picture.
 const PNG_SIDE = 8000;
@@ -125,7 +126,7 @@ export function ExportMenu({ roomId, picture, file, small }: { roomId: number; p
           {line(<Printer size={14} />, t("plan.export.print"), picture.print, close, "Ctrl+P")}
           {file && (
             // A plain link: the browser saves the answer under the name the server gives it.
-            <a className={`${LINE} mt-1.5 border-t border-line`} href={`/api/v1/export?room_id=${roomId}`} download onClick={close}>
+            <a className={`${LINE} mt-1.5 border-t border-line`} href={`${base}/api/v1/export?room_id=${roomId}`} download onClick={close}>
               <span className="flex w-4 flex-none justify-center">
                 <FileBraces size={14} />
               </span>

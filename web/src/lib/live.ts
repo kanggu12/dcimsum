@@ -15,6 +15,7 @@
 import { useEffect } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import { affects } from "../api/queries";
+import { at } from "./base";
 
 type Event = { type: "changed" | "job" | "resync"; entity?: string; id?: number; job?: unknown };
 
@@ -116,7 +117,7 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
     if (qc.getQueryCache().find({ queryKey: key, exact: false })) pending.set(JSON.stringify(key), key);
   };
   const connect = () => {
-    es = new EventSource("/api/v1/events");
+    es = new EventSource(at("/api/v1/events"));
     es.onopen = () => {
       // After a gap, anything may have changed: fetch everything once.
       if (wait > 1000 || asleep) {
@@ -219,7 +220,7 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
 
 // signedOut is whether the server is there and knows nobody by this browser's session. No answer
 // in a moment is a server that is not there.
-const signedOut = () => fetch("/api/v1/auth/me", { signal: AbortSignal.timeout(1500) }).then(
+const signedOut = () => fetch(at("/api/v1/auth/me"), { signal: AbortSignal.timeout(1500) }).then(
   (r) => r.status === 401,
   () => false,
 );

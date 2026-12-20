@@ -19,7 +19,8 @@ fullnameOverride: ""
 
 # The address people open, such as https://dcim.example.com, for the links dcimsum makes and the
 # sign-in cookie. Empty, it is that of the first host of the Ingress, when there is one. An HTTPRoute
-# takes its hostname from here.
+# takes its hostname from here. With a path, as in https://example.com/dcim, the Ingress and the
+# HTTPRoute lead only what is below it to dcimsum.
 publicUrl: ""
 
 # The addresses or networks of the proxies in front of dcimsum, whose X-Forwarded-For names the
@@ -112,7 +113,7 @@ ingress:
   # without the annotation below.
   annotations: {}
   #  nginx.ingress.kubernetes.io/proxy-body-size: 64m
-  # Names alone. There is no path: dcimsum is served at the root of its address.
+  # Names alone. A path is that of publicUrl, such as https://example.com/dcim.
   hosts: []
   #  - dcim.example.com
   tls: []

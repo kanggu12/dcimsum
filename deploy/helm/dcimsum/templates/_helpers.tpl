@@ -50,6 +50,13 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 {{- end -}}
 
+{{/* The path of that address, which is / for a name that dcimsum has for itself. */}}
+{{- define "dcimsum.basePath" -}}
+{{- $path := "" -}}
+{{- with .Values.publicUrl -}}{{- $path = (urlParse .).path | trimSuffix "/" -}}{{- end -}}
+{{- default "/" $path -}}
+{{- end -}}
+
 {{/* The Secret with the key for the stored passwords; nothing when dcimsum makes its own. */}}
 {{- define "dcimsum.secretKeyName" -}}
 {{- if .Values.secretKey.existingSecret -}}

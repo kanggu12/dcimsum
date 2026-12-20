@@ -54,7 +54,7 @@ secretKey:
 | `imagePullSecrets` | `[]` | For a registry that asks for a sign-in. |
 | `nameOverride` | | In place of `dcimsum` in the names and labels. |
 | `fullnameOverride` | | The whole name of everything the chart makes. |
-| `publicUrl` | | The address people open. Empty is the first host of the Ingress. An HTTPRoute takes its name from here. |
+| `publicUrl` | | The address people open. Empty is the first host of the Ingress. An HTTPRoute takes its name from here. A path, as in `https://example.com/dcim`, is that of the Ingress and the HTTPRoute too. |
 | `trustedProxies` | `[]` | Addresses or networks of the proxies in front, such as those of the Ingress controller's pods or the Gateway's. |
 | `timeZone` | | The time zone of the times in the log; UTC when empty. |
 | `secretKey.existingSecret` | | A Secret with the key that stored passwords are sealed with. |

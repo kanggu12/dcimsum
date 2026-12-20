@@ -212,8 +212,8 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	// A client refused at /mcp looks here for where to get a token. There is nothing, which the
 	// web app's page, answered with a 200, would not say.
 	mux.Handle("/.well-known/", http.NotFoundHandler())
-	mux.Handle("/", webui.Handler())
-	srv := newServer(log, mux)
+	mux.Handle("/", webui.Handler(c.BasePath()))
+	srv := newServer(log, under(c.BasePath(), mux))
 	log.Info("dcimsum started", "version", version.String(), "listen", ln.Addr().String(), "data", c.Data, "database", st.Shown())
 	if code != "" {
 		_, port, _ := net.SplitHostPort(ln.Addr().String())

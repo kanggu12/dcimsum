@@ -3,6 +3,7 @@
 // its server one field at a time.
 import createClient, { type Middleware } from "openapi-fetch";
 import type { components, paths } from "./schema";
+import { at } from "../lib/base";
 
 export type S = components["schemas"];
 
@@ -24,7 +25,7 @@ const withCsrf: Middleware = {
 // Lists in a query are one comma-separated value (?id=1,2,3), as the server's schema says of
 // every list it takes; the client's own default repeats the name, which the server reads as
 // only the first value.
-export const api = createClient<paths>({ baseUrl: "/api/v1", querySerializer: { array: { style: "form", explode: false } } });
+export const api = createClient<paths>({ baseUrl: at("/api/v1"), querySerializer: { array: { style: "form", explode: false } } });
 api.use(withCsrf);
 
 // A problem the server answered with (RFC 9457 and a code). Pages decide by status and code.

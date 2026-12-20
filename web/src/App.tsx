@@ -24,6 +24,7 @@ import { Overview } from "./pages/Overview";
 import { Devices } from "./pages/Devices";
 import { signedOut, type S } from "./api/client";
 import { LeaveBlocker } from "./components/Leave";
+import { base } from "./lib/base";
 
 // Pages that are not the first thing anyone opens load when first visited, or a moment after the
 // first page has been drawn (Shell), so that going to one for the first time is as quick as
@@ -128,7 +129,7 @@ function Splash() {
 // <Routes> pick the page; the shell reads who is signed in from the query.
 let router: ReturnType<typeof createBrowserRouter> | undefined;
 function routerOnce() {
-  router ??= createBrowserRouter([{ path: "*", element: <SignedIn /> }]);
+  router ??= createBrowserRouter([{ path: "*", element: <SignedIn /> }], { basename: base || "/" });
   return router;
 }
 

@@ -4,6 +4,7 @@ package webui
 
 import (
 	"embed"
+	"html"
 	"io/fs"
 	"net/http"
 	"path"
@@ -24,11 +25,13 @@ const notBuilt = `<!doctype html><html lang="en"><meta charset="utf-8"><title>dc
 Build the pages with <code>make web</code> and then the binary again, or use a release build.</p></body></html>`
 
 // Handler serves the web app. Paths that are not files are the app's own pages, so they get
-// index.html and the app shows the page; a missing asset is a real 404.
-func Handler() http.Handler {
+// index.html and the app shows the page; a missing asset is a real 404. base is the path people
+// open dcimsum under, such as /dcim, or empty.
+func Handler(base string) http.Handler {
 	sub, _ := fs.Sub(dist, "dist")
-	_, err := fs.Stat(sub, "index.html")
+	index, err := fs.ReadFile(sub, "index.html")
 	built := err == nil
+	page := under(index, base)
 	files := http.FileServerFS(sub)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -64,14 +67,19 @@ func Handler() http.Handler {
 		// index.html is asked for again every time, so that a new version reaches open
 		// browsers at their next load.
 		w.Header().Set("Cache-Control", "no-cache")
-		b, err := fs.ReadFile(sub, "index.html")
-		if err != nil {
-			http.Error(w, "the web interface is missing from this build", http.StatusInternalServerError)
-			return
-		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(b)
+		w.Write(page)
 	})
+}
+
+// under is index.html for a base path. The build names its files from where the page is (./assets/…),
+// which is right at the front page alone: at /racks/3 the same name is another place. So they are
+// written out from the top, and the app is told the path for what it asks for itself. The scripts
+// and styles find each other from where they are and need nothing.
+func under(index []byte, base string) []byte {
+	// The path is letters, digits and - _ ~ . by what the settings take; escaped all the same.
+	base = html.EscapeString(base)
+	return []byte(strings.NewReplacer(`="./`, `="`+base+`/`, `data-base=""`, `data-base="`+base+`"`).Replace(string(index)))
 }
 
 // secure sets the headers that keep the pages from being framed or fed foreign scripts.

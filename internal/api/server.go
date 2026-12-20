@@ -32,6 +32,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/auth"
 	"github.com/kanggu12/dcimsum/internal/backup"
 	"github.com/kanggu12/dcimsum/internal/collect"
+	"github.com/kanggu12/dcimsum/internal/config"
 	"github.com/kanggu12/dcimsum/internal/discover"
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/example"
@@ -116,6 +117,9 @@ type Server struct {
 	guesses *auth.Limiter
 	// providers are the OpenID Connect providers as they were read not long ago.
 	providers sso.Known
+	// base is the path people open dcimsum under, empty for none: what is sent to a browser to go to
+	// or to keep begins with it.
+	base string
 	// streamCheck is how often an open event stream checks that its sign-in still holds.
 	streamCheck time.Duration
 	// importing is held by the import at work (oneImport).
@@ -156,7 +160,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: auth.NewLimiter(), refusals: newRefusals(d.Log), guesses: auth.NewLimiter(), setupCode: cfg.SetupCode,
 		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second, importing: make(chan struct{}, 1),
 		streams: streams{each: maxStreamsEach, all: maxStreams, open: map[int64]int{}},
-		present: presence{tabs: map[tab]seen{}, now: time.Now},
+		present: presence{tabs: map[tab]seen{}, now: time.Now}, base: config.BasePath(cfg.PublicURL),
 	}
 	mux := http.NewServeMux()
 	// The description's version is the API's, which changes only when the API breaks; the
@@ -164,7 +168,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	hc := huma.DefaultConfig("dcimsum", "1")
 	hc.Info.Description = "The API of dcimsum, a console for server rooms. Everything the web interface does goes through it."
 	hc.Info.License = &huma.License{Name: "MIT", Identifier: "MIT"}
-	hc.Servers = []*huma.Server{{URL: "/api/v1"}}
+	hc.Servers = []*huma.Server{{URL: s.base + "/api/v1"}}
 	// The description is served by dcimsum itself and checked in; huma's own documentation page
 	// would load scripts from the internet, which a server room often cannot reach.
 	hc.DocsPath = ""

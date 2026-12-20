@@ -7,6 +7,7 @@ import { Dialog, useToast } from "../../components/Layer";
 import { formatTime, useT, type Locale } from "../../i18n";
 import { copyText } from "../../lib/copy";
 import { qr, qrPath } from "../../lib/qr";
+import { at } from "../../lib/base";
 
 // drawing is the rack's two faces as the server draws them, for paper: dark on white, whatever
 // the theme of the page.
@@ -61,7 +62,7 @@ export function useRackImage(rack: S["Rack"] | undefined) {
 }
 
 // here is the address of a rack's page, as this browser reached the server.
-const here = (id: number) => `${window.location.origin}/racks/${id}`;
+const here = (id: number) => window.location.origin + at(`/racks/${id}`);
 
 // Code is an address as a QR code, dark on white in either theme, as a reader wants it.
 function Code({ text, size }: { text: string; size: number }) {

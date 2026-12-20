@@ -14,6 +14,7 @@ import { useT } from "../../i18n";
 import { copyText } from "../../lib/copy";
 import { adGroups, adUser, bodyOf, ready, sameSecret, shape, variants, type Form, type Variant } from "./provider";
 import { useProviderTest } from "./Providers";
+import { base } from "../../lib/base";
 
 export function ProviderForm({ provider, onClose }: { provider?: S["IdentityProvider"]; onClose: () => void }) {
   const { t } = useT();
@@ -264,7 +265,7 @@ function BackAddress() {
   const { t } = useT();
   const info = useInfo().data;
   const [copied, setCopied] = useState(false);
-  const address = `${(info?.public_url || location.origin).replace(/\/+$/, "")}/api/v1/auth/oidc/callback`;
+  const address = `${(info?.public_url || location.origin + base).replace(/\/+$/, "")}/api/v1/auth/oidc/callback`;
   return (
     <Field label={t("idp.field.redirect")} hint={t("idp.hint.redirect")} className="col-span-2">
       {(id) => (

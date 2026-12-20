@@ -43,7 +43,15 @@ func TestOtherPartsNamesAreLeftAlone(t *testing.T) {
 func TestChecks(t *testing.T) {
 	for _, args := range [][]string{
 		{"--public-url", "dcim.example.com"},
-		{"--public-url", "https://x.example/sub"},
+		{"--public-url", "https://x.example/a b"},
+		{"--public-url", "https://x.example/../a"},
+		{"--public-url", "https://x.example/%2e%2e"},
+		{"--public-url", "https://x.example/dcim?x=1"},
+		{"--public-url", "https://x.example/dcim#x"},
+		{"--public-url", "https://kim@x.example/dcim"},
+		{"--public-url", "https://x.example/api"},
+		{"--public-url", "https://x.example/metrics/dcim"},
+		{"--public-url", "https://x.example/a//b"},
 		{"--trusted-proxies", "10.0.0.0/33"},
 		{"--tls-cert", "a.pem"},
 		{"--log-format", "xml"},
@@ -154,6 +162,20 @@ func TestSettingsKeptForAService(t *testing.T) {
 		}
 		if _, again := read(env); !slices.Equal(again, env) {
 			t.Errorf("%s: a second time: %q, want %q", c.name, again, env)
+		}
+	}
+}
+
+func TestBasePath(t *testing.T) {
+	for given, want := range map[string]string{
+		"": "", "https://dcim.example.com": "", "https://dcim.example.com/": "",
+		"https://example.com/dcim": "/dcim", "https://example.com/dcim/": "/dcim", "https://example.com:8443/rooms/dc-1": "/rooms/dc-1",
+		// It begins as a name of dcimsum's own and is another.
+		"https://example.com/apis": "/apis",
+	} {
+		c, err := Parse([]string{"--public-url", given}, nil, io.Discard)
+		if err != nil || c.BasePath() != want {
+			t.Errorf("%s: %v, %v", given, c, err)
 		}
 	}
 }

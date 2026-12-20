@@ -2,6 +2,7 @@
 // expect took everything away, the bar and the menu too, and left an empty window.
 import { Component, type ReactNode } from "react";
 import { useT } from "../i18n";
+import { at } from "../lib/base";
 
 // at is where the person is: going elsewhere is a new try, also within one part of the app, where
 // the same boundary stays (a device that could not be drawn, and then the list of devices).
@@ -61,7 +62,7 @@ export async function readAgain(here: () => boolean): Promise<boolean> {
 // reload reads the page again if the server answers, and if the person is still here by then:
 // one who went to another page while it was asked may be typing there.
 export async function reload(here: () => boolean): Promise<boolean> {
-  const up = await fetch("/api/v1/info").then(
+  const up = await fetch(at("/api/v1/info")).then(
     (r) => r.ok,
     () => false,
   );

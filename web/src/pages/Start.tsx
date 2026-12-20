@@ -15,6 +15,7 @@ import { Foot } from "./setup/Foot";
 import { ReadyStep } from "./setup/ReadyStep";
 import { setRest, useRest, type Begun } from "./setup/rest";
 import { RoomStep } from "./setup/RoomStep";
+import { base } from "../lib/base";
 
 // foot is a line under the card, outside it: a note about the form rather than part of it. The
 // card hangs from a fixed height, 12% of the window down: set in the middle, the mark and the
@@ -142,7 +143,7 @@ export function Login() {
         <div className="mt-5 flex flex-col gap-2 border-t border-line pt-5">
           {ways.map((w) => (
             // A way out of the app and back: a plain link, not one of the app's own.
-            <a key={w.id} className="btn justify-center" href={`/api/v1/auth/oidc/${w.id}/start?next=${encodeURIComponent(location.pathname + location.search)}`}>
+            <a key={w.id} className="btn justify-center" href={`${base}/api/v1/auth/oidc/${w.id}/start?next=${encodeURIComponent(location.pathname + location.search)}`}>
               {t("login.with", { name: w.name })}
             </a>
           ))}

@@ -24,7 +24,7 @@
     "replicas": { "type": "integer", "minimum": 1, "maximum": 9, "description": "One is at work and the others stand by. More than one needs a database on a server." },
     "nameOverride": { "type": "string" },
     "fullnameOverride": { "type": "string" },
-    "publicUrl": { "type": "string", "pattern": "^(https?://[^/]+/?)?$", "description": "dcimsum is served at the root of its address, so there is no path." },
+    "publicUrl": { "type": "string", "pattern": "^(https?://[^/?#]+(/[A-Za-z0-9_~.-]+)*/?)?$", "description": "An address, with a path when dcimsum shares the name with others." },
     "trustedProxies": { "type": "array", "items": { "type": "string", "pattern": "^[0-9a-fA-F:.]+(/[0-9]{1,3})?$" } },
     "timeZone": { "type": "string" },
     "secretKey": {

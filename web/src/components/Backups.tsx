@@ -10,6 +10,7 @@ import { bytes } from "../lib/format";
 import { ErrorNote, ProblemLine } from "./Bits";
 import { Confirm, useToast } from "./Layer";
 import { Sk, SkText, useArrive } from "./Skeleton";
+import { base } from "../lib/base";
 
 export const useBackups = () => useQuery({ queryKey: ["backups"], queryFn: () => call(api.GET("/backups")) });
 
@@ -100,7 +101,7 @@ export function Backups() {
                   <span className="mono ml-3">{bytes(f.bytes)}</span>
                 </span>
               </span>
-              <a className="btn btn-quiet btn-icon flex-none" href={`/api/v1/backups/${f.name}`} download aria-label={t("backup.get", { name: f.name })} title={t("backup.get", { name: f.name })}>
+              <a className="btn btn-quiet btn-icon flex-none" href={`${base}/api/v1/backups/${f.name}`} download aria-label={t("backup.get", { name: f.name })} title={t("backup.get", { name: f.name })}>
                 <Download size={15} />
               </a>
               <button className="btn btn-quiet btn-icon flex-none" onClick={() => setAsked(f)} aria-label={t("backup.delete", { name: f.name })} title={t("backup.delete", { name: f.name })}>
