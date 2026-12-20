@@ -25,6 +25,10 @@ import { inOrder } from "../lib/text";
 
 type RackRow = S["Rack"];
 
+// drawn is the power a rack draws as far as it is known: one with nothing in it draws none, and it
+// is the first to look for when there is something to put up.
+const drawn = (r: RackRow) => r.stats?.power_w ?? (r.devices === 0 ? 0 : undefined);
+
 // What each column sorts by. A rack that does not say (no BMC read in it) goes last in either
 // direction, so it is undefined here and not zero.
 const by = {
@@ -32,7 +36,7 @@ const by = {
   room: (r: RackRow) => r.room_name,
   units: (r: RackRow) => r.used_u / r.height_u,
   devices: (r: RackRow) => r.devices,
-  power: (r: RackRow) => r.stats?.power_w ?? undefined,
+  power: (r: RackRow) => drawn(r),
   inlet: (r: RackRow) => r.stats?.inlet_max_c ?? undefined,
   drift: (r: RackRow) => r.stats?.drift ?? 0,
   // One critical device comes before any number of those with a warning.
@@ -225,17 +229,22 @@ export default function Racks({ me }: { me: S["Me"] }) {
                 )}
                 {rows.map((r) => {
                   const s = r.stats;
-                  const over = s?.power_w != null && !!r.power_budget_w && s.power_w > r.power_budget_w;
+                  const watts = drawn(r);
+                  const over = watts != null && !!r.power_budget_w && watts > r.power_budget_w;
                   const tone = s?.inlet_max_c != null ? toneOf(s.inlet_max_c, heat) : undefined;
                   const trouble = rackTrouble(r);
                   return (
                     <tr key={r.id} className="cursor-pointer" onClick={() => nav(`/racks/${r.id}`)}>
-                      <td>
+                      <td className="max-sm:py-2">
                         <span className="flex items-center gap-2.5">
-                          <RackDot trouble={trouble} status={r.status} devices={r.devices} />
-                          <Link to={`/racks/${r.id}`} className="mono font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
-                            {r.name}
-                          </Link>
+                          <RackDot trouble={trouble} rack={r} />
+                          <span className="flex min-w-0 flex-col">
+                            <Link to={`/racks/${r.id}`} className="mono font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
+                              {r.name}
+                            </Link>
+                            {/* Without its column the room stands under the name: two rooms may each have an A01. */}
+                            {rooms.length > 1 && <span className="max-w-[110px] truncate text-xs leading-4 text-ink-3 sm:hidden">{r.room_name}</span>}
+                          </span>
                         </span>
                       </td>
                       <td className="hidden text-ink-2 sm:table-cell">{r.room_name}</td>
@@ -271,18 +280,16 @@ export default function Racks({ me }: { me: S["Me"] }) {
                       <td className={`num ${over ? "text-bad" : ""}`}>
                        <span className="flex items-center justify-end gap-2.5">
                         {/* What it draws of what it is allowed; with no limit there is no share to draw. */}
-                        {s?.power_w != null && !!r.power_budget_w && (
+                        {watts != null && !!r.power_budget_w && (
                           <span data-drawing className="track hidden h-2.5 w-28 flex-none text-left lg:block" aria-hidden="true">
-                            <span className="block h-full" style={{ width: `${Math.min(100, (100 * s.power_w) / r.power_budget_w)}%`, background: over ? "var(--bad-dot)" : "var(--watt)" }} />
+                            <span className="block h-full" style={{ width: `${Math.min(100, (100 * watts) / r.power_budget_w)}%`, background: over ? "var(--bad-dot)" : "var(--watt)" }} />
                           </span>
                         )}
                         <span className="lg:min-w-[92px]">
-                        {s?.power_w != null ? (
-                          r.power_budget_w ? (
-                            t("racks.power_of", { now: kw(s.power_w), budget: kw(r.power_budget_w) })
-                          ) : (
-                            t("racks.kw", { now: kw(s.power_w) })
-                          )
+                        {watts != null && r.power_budget_w ? (
+                          t("racks.power_of", { now: kw(watts), budget: kw(r.power_budget_w) })
+                        ) : s?.power_w != null ? (
+                          t("racks.kw", { now: kw(s.power_w) })
                         ) : (
                           <span className="text-ink-3">-</span>
                         )}

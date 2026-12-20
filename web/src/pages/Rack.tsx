@@ -23,6 +23,7 @@ import { QuickLook } from "../components/QuickLook";
 import { SkText, SkeletonElevation, SkeletonRack, SkeletonRackList, useArrive } from "../components/Skeleton";
 import { useWatchJob } from "../components/Watch";
 import { useT } from "../i18n";
+import { more } from "../lib/more";
 import { kwText, numberText } from "../lib/facts";
 import { inkOf, toneOf, useHeat } from "../lib/heat";
 import { keyOf } from "../lib/keys";
@@ -43,6 +44,9 @@ import { RackVitals } from "./rack/Vitals";
 import { useMover, useMoves } from "./rack/move";
 
 const none: S["Device"][] = [];
+
+// unitOf is where a device is mounted, as the list writes it: its unit, and the node's place in it.
+const unitOf = (d: S["Device"]) => (d.position_u == null ? "" : `U${d.position_u}${d.bays > 1 ? ` ${d.bay}/${d.bays}` : ""}`);
 
 // Along steps to the racks before and after this one in its room, keeping what the plates say: to
 // walk down a row without going back to a list for each rack.
@@ -236,8 +240,8 @@ function RackView({ me }: { me: S["Me"] }) {
   const pct = rack.height_u ? Math.round((100 * rack.used_u) / rack.height_u) : 0;
   const over = sum.watts != null && !!rack.power_budget_w && sum.watts > rack.power_budget_w;
   const shown = (list: S["Device"][]) => (hits ? list.filter((d) => hits.has(d.id)) : list);
-  // With nodes of a chassis in the list the units are written "U3 1/4", and need more room.
-  const split = devices.some((d) => d.position_u != null && d.bays > 1);
+  // With nodes of a chassis in the list the units are written "U3 1/4", and all stand in one column.
+  const split = Math.max(3, ...devices.map((d) => unitOf(d).length));
   const chosen = devices.filter((d) => picked.has(d.id));
   const row = (d: S["Device"]) => (
     <DeviceRow
@@ -261,7 +265,7 @@ function RackView({ me }: { me: S["Me"] }) {
       <PageHead
         title={
           <span className="flex items-center gap-3">
-            <RackDot trouble={trouble} status={rack.status} devices={rack.devices} />
+            <RackDot trouble={trouble} rack={rack} />
             <span className="min-w-0 [overflow-wrap:anywhere]">{rack.name}</span>
             <Along rack={rack} view={view} />
           </span>
@@ -455,7 +459,11 @@ function RackView({ me }: { me: S["Me"] }) {
                 aria-label={t("rack.select_all")}
               />
             )}
-            <h2 className="flex-1">{t("rack.list")}</h2>
+            <h2 className="flex-1">
+              {t("rack.list")}
+              {/* The list may go on under its foot. */}
+              {!devicesWaiting && devices.length > 0 && <span className="ml-2 font-normal text-ink-3 tabular-nums">{devices.length}</span>}
+            </h2>
             {hits && <span className="text-ink-3">{t("rack.found", { n: hits.size })}</span>}
           </div>
           {devicesWaiting ? (
@@ -463,7 +471,7 @@ function RackView({ me }: { me: S["Me"] }) {
           ) : devices.length === 0 ? (
             <p className={`px-4 pb-4 text-ink-3 sm:px-5 ${arrive}`}>{t("rack.empty")}</p>
           ) : (
-            <ul className={`min-h-0 flex-1 overflow-y-auto pb-3 ${arrive}`}>
+            <ul ref={more} className={`more min-h-0 flex-1 overflow-y-auto pb-3 ${arrive}`}>
               {shown(listed).map(row)}
               {shown(unitless).length > 0 && (
                 <>
@@ -591,7 +599,7 @@ function DeviceRow({
   warn: boolean;
   // picked is undefined for someone who may not change anything: there is no box then.
   picked?: boolean;
-  split: boolean;
+  split: number;
   onToggle: () => void;
   onHot: (on: boolean) => void;
   onPeek: () => void;
@@ -609,9 +617,8 @@ function DeviceRow({
       {warn && <span className="flex-none text-xs text-bad">{t("rack.legend.overlap")}</span>}
       <PowerMark state={d.observed.power_state} stale={d.observed.power_stale} />
       {/* One width for all, so that the power lights stand in a column. */}
-      <span className={`mono text-right whitespace-nowrap text-ink-3 ${split ? "w-12" : "w-6"}`}>
-        {d.position_u == null ? "" : `U${d.position_u}`}
-        {d.position_u != null && d.bays > 1 && ` ${d.bay}/${d.bays}`}
+      <span className="mono text-right whitespace-nowrap text-ink-3" style={{ width: `${split}ch` }}>
+        {unitOf(d)}
       </span>
     </li>
   );

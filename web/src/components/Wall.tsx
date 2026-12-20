@@ -192,7 +192,7 @@ export function WallKey({ by, devices, room }: { by: Measure; devices: WallDevic
       <ul className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
         {(["critical", "warning", "ok", "unknown"] as const).map((h) => (
           <li key={h}>
-            <Link to={`/devices?health=${h}${room ? `&room=${room}` : ""}`} className="flex items-center gap-2 text-ink-2 hover:text-ink">
+            <Link to={`/devices?health=${h}&mounted=1${room ? `&room=${room}` : ""}`} className="flex items-center gap-2 text-ink-2 hover:text-ink">
               {h === "ok" ? <span className="h-2.5 w-2.5 flex-none bg-[var(--fine)]" aria-hidden="true" /> : <HealthDot state={h} />}
               {t(`health.${h}`)}
               <span className="font-medium text-ink tabular-nums">{formatNumber(locale, devices.filter((d) => stateOf(d) === h).length)}</span>

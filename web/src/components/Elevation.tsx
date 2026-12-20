@@ -56,7 +56,7 @@ type Held = {
 // The plate's right end, which holds the power light and the unit's number, and the column a
 // measure is written in; and the least room the name has before the front is drawn beside it.
 const END = 68;
-const SAID = 62;
+const SAID = 70;
 const NAME = 180;
 const RAIL = 12;
 
@@ -467,6 +467,8 @@ export function Elevation({
             const px = p.w * across;
             const thin = px < 100;
             const wide = px >= 140;
+            // One of six or eight in a single unit has room for small letters only.
+            const slim = compact || (px < 70 && !tall);
             // A measure beside the name: on a node of a chassis it goes under the name, or on one
             // of a single unit takes the place of the unit's number, which the scale says too.
             const aside = !!value?.text && !!value.measure && (wide || !tall);
@@ -539,20 +541,21 @@ export function Elevation({
                 ))}
                 {colour && !behind && <span className={`absolute inset-y-0 left-0 ${compact ? "w-[2px]" : "w-[3px]"}`} style={{ background: colour }} aria-hidden="true" />}
                 {named && (
-                  <div className={`relative flex min-w-0 flex-1 flex-col ${compact ? "px-1" : thin ? "px-1.5" : "px-2.5"} ${tall && !compact ? (low ? "" : "pt-[3px]") : "justify-center"}`}>
-                    <div className={`flex min-w-0 items-center ${thin && !compact ? "gap-1.5" : "gap-2"}`}>
-                      {!behind && !compact && (
+                  <div className={`relative flex min-w-0 flex-1 flex-col ${slim ? "px-1" : thin ? "px-1.5" : "px-2.5"} ${tall && !compact ? (low ? "" : "pt-[3px]") : "justify-center"}`}>
+                    <div className={`flex min-w-0 items-center ${slim && thin ? "gap-1" : compact || !thin ? "gap-2" : "gap-1.5"}`}>
+                      {!behind && !slim && (
                         <span className="flex h-4 flex-none items-center gap-2">
                           <Light d={d} />
                           {wide && <KindIcon kind={d.kind} className="text-ink-3" />}
                         </span>
                       )}
-                      {compact && !behind && <span className={`dot ${condition(d).light} !h-[6px] !w-[6px]`} />}
+                      {slim && !behind && <span className={`dot ${condition(d).light} !h-[6px] !w-[6px]`} />}
                       {/* Seen from behind there is no light, but the name keeps the light's place: it
                           stood against the dashed edge, 14 px left of the names on the front. */}
-                      {compact && behind && <span className="w-[6px] flex-none" aria-hidden="true" />}
-                      <div style={{ marginRight: front ? front + (compact ? 2 : behind ? end - 10 : 0) : undefined }} className={`flex min-w-0 flex-1 items-baseline gap-2 ${compact ? "text-[11px] leading-[14px]" : "leading-4 font-medium"} ${behind ? "text-ink-3" : ""}`}>
-                        <Name of={d.name} />
+                      {slim && behind && <span className="w-[6px] flex-none" aria-hidden="true" />}
+                      <div style={{ marginRight: front ? front + (compact ? 2 : behind ? end - 10 : 0) : undefined }} className={`flex min-w-0 flex-1 items-baseline gap-2 ${slim ? "text-[11px] leading-[14px]" : "leading-4 font-medium"} ${behind ? "text-ink-3" : ""}`}>
+                        {/* Less the plate's edges, its light and the gap after it. */}
+                        <Name of={d.name} room={slim && thin ? px - 20 : undefined} />
                         {/* A device of one unit has its words beside the name, a taller one under it. */}
                         {!compact && !tall && wide && value?.text && !value.measure && <span className="min-w-0 flex-[0_100_auto] truncate text-xs font-normal text-ink-3">{value.text}</span>}
                       </div>
@@ -560,7 +563,7 @@ export function Elevation({
                         // With a front beside it, as wide on every plate, so that the fronts line up.
                         <span className="flex h-4 flex-none items-center justify-end gap-2" style={{ width: front ? end - 18 : undefined }}>
                           {/* A measure stands at the right, so that a rack reads as a column of them. */}
-                          {aside && <span className={`text-right text-xs whitespace-nowrap tabular-nums ${wide && p.w > 0.9 ? "w-[54px]" : ""} ${toneOf(value)}`}>{value!.text}</span>}
+                          {aside && <span className={`text-right text-xs whitespace-nowrap tabular-nums ${wide && p.w > 0.9 ? "w-[62px]" : ""} ${toneOf(value)}`}>{value!.text}</span>}
                           {(wide || !aside) && (
                             <>
                               <PowerMark state={d.observed.power_state} stale={d.observed.power_stale} />
@@ -633,12 +636,15 @@ export function Elevation({
 }
 
 // Name is a device's name cut in its middle where there is no room for it: the number at its end is
-// what tells the nodes of a chassis apart, and cut at the end four of them read alike.
-function Name({ of }: { of: string }) {
+// what tells the nodes of a chassis apart, and cut at the end four of them read alike. Where not
+// even a short name fits (room, in pixels, at eleven to a line) the number stands alone. It gives
+// no way to what is beside it: sharing the row, it lost a fifth of a pixel and with it its middle.
+function Name({ of, room }: { of: string; room?: number }) {
   const m = /^(.*?)([-_.]?\d{1,4}[a-z]?)$/i.exec(of);
-  if (!m || m[1]!.length < 4) return <span className="min-w-0 truncate">{of}</span>;
+  if (m?.[1] && room !== undefined && of.length * 6.6 > room && room < 40) return <span className="min-w-0 truncate">{m[2]!.replace(/^[-_.]/, "")}</span>;
+  if (!m || m[1]!.length < 4) return <span className="max-w-full flex-none truncate">{of}</span>;
   return (
-    <span className="flex min-w-0">
+    <span className="flex max-w-full flex-none">
       <span className="min-w-0 truncate whitespace-pre">{m[1]}</span>
       <span className="flex-none">{m[2]}</span>
     </span>
