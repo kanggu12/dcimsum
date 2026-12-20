@@ -46,11 +46,19 @@ export default function ApiDocs() {
   if (doc.error && !doc.data) return <ErrorNote error={doc.error} retry={() => doc.refetch()} />;
   return (
     <>
-      <section className="panel mb-4 px-5 pt-4 pb-5">
-        <h2 className="mb-1">{t("apidoc.call")}</h2>
-        <p className="mb-3 text-ink-2">{t("apidoc.call.body")}</p>
-        <Command text={`curl -H "Authorization: Bearer $DCIMSUM_TOKEN" \\\n  '${server}/devices'`} />
-      </section>
+      <div className="mb-4 grid items-stretch gap-4 lg:grid-cols-2">
+        <section className="panel min-w-0 px-5 pt-4 pb-5">
+          <h2 className="mb-1">{t("apidoc.call")}</h2>
+          <p className="mb-3 text-ink-2">{t("apidoc.call.body")}</p>
+          <Command text={`curl -H "Authorization: Bearer $DCIMSUM_TOKEN" \\\n  '${server}/devices'`} />
+        </section>
+        {/* The same for agents and editors, whose clients take an address and the token's header. */}
+        <section className="panel min-w-0 px-5 pt-4 pb-5">
+          <h2 className="mb-1">{t("apidoc.mcp")}</h2>
+          <p className="mb-3 text-ink-2">{t("apidoc.mcp.body")}</p>
+          <Command text={`${window.location.origin}/mcp\nAuthorization: Bearer $DCIMSUM_TOKEN`} />
+        </section>
+      </div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <SearchField label={t("apidoc.search")} text={text} setText={setText} className="w-full" />
         <div className="min-w-0 flex-1 sm:w-[180px] sm:flex-none">
