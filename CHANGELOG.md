@@ -5,7 +5,7 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-21
 
 Consoles in the browser, the state of the clusters the machines work in, photos, weights, and a NetBox that is followed.
 
@@ -17,7 +17,7 @@ Consoles in the browser, the state of the clusters the machines work in, photos,
 - Clusters: what Kubernetes, Slurm and Prometheus say of each machine, on its page, in the list, on the plan, in the
   overview and as issues, read every minute.
 - Following a NetBox: what is new there comes in every hour, every day or every week. A value that someone changed here
-  stays and is named, and nothing is deleted.
+  stays and is named, unless NetBox is set to win, and nothing is deleted.
 - The maintenance windows in everyone's own calendar program, which subscribes to an address that opens nothing else.
 - Photos of racks and devices, from a file or straight from the camera of a phone. Where they were taken is removed from
   them.
@@ -40,8 +40,20 @@ Consoles in the browser, the state of the clusters the machines work in, photos,
   of a phone. Rows are taller under a finger.
 - The power dialog says how many people are signed in before a machine is shut down or restarted.
 - Viewers can select devices in the list of a rack, to compare them.
-- nginx in front of dcimsum needs two more lines to pass consoles on: see [behind a reverse
+- nginx in front of dcimsum needs a `map` block and two more lines to pass consoles on: see [behind a reverse
   proxy](https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#behind-a-reverse-proxy).
+- What the server says of a problem stands folded under the page's own words, which are in the page's language.
+- Every secret field has a button that shows what was typed.
+- A link at the top of every page skips the menus for the keyboard.
+- A table, or a row of racks, that is wider than its place fades at the side where there is more.
+
+### Fixed
+
+- Fans that the BMC reports in percent were shown as RPM. They are `fan.duty` now.
+- A failed or refused SSH collection was called no answer.
+- The overview read the hottest inlet from racks only, and missed devices outside them.
+- Placing many racks with the keyboard filled the aisles, and a row begun near a wall was not drawn.
+- A user that already exists was said twice in its form.
 
 ## [0.1.0] - 2026-12-21
 
