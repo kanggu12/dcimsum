@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"iter"
+	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/metrics"
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -23,19 +25,20 @@ const hourMS = 3600_000
 // devices: "temp.inlet" is one series, and so is the port name eth0.
 func (s *Store) seriesIDs(ctx context.Context, tx *sql.Tx, list []metrics.Reading) (map[metrics.Series]uint64, error) {
 	out := make(map[metrics.Series]uint64, len(list))
+	today := dayOf(time.Now())
 	for _, r := range list {
 		if _, ok := out[r.Series]; ok {
 			continue
 		}
 		// Found in memory first: the series of a device are the same on every run.
-		if id, ok := s.series.Load(r.Series); ok {
-			out[r.Series] = id.(uint64)
+		// The first of each day writes the day down.
+		if k, ok := s.series.Load(r.Series); ok && k.(keptSeries).day == today {
+			out[r.Series] = k.(keptSeries).id
 			continue
 		}
 		var id int64
-		// The update that changes nothing is what makes the row come back when it is there.
-		err := tx.QueryRowContext(ctx, `INSERT INTO sample_series (metric, label) VALUES (?, ?)
-			ON CONFLICT (metric, label) DO UPDATE SET metric = excluded.metric RETURNING id`, r.Metric, r.Label).Scan(&id)
+		err := tx.QueryRowContext(ctx, `INSERT INTO sample_series (metric, label, used_day) VALUES (?, ?, ?)
+			ON CONFLICT (metric, label) DO UPDATE SET used_day = excluded.used_day RETURNING id`, r.Metric, r.Label, today).Scan(&id)
 		if err != nil {
 			return nil, err
 		}
@@ -45,11 +48,43 @@ func (s *Store) seriesIDs(ctx context.Context, tx *sql.Tx, list []metrics.Readin
 	return out, nil
 }
 
+// keptSeries is a series as memory has it: its id, and the last day written down for it.
+type keptSeries struct {
+	id  uint64
+	day int64
+}
+
+// dayOf is the day of a time, in days since 1970.
+func dayOf(t time.Time) int64 { return t.Unix() / (24 * 3600) }
+
+// What one run may keep. A device says itself which ports, disks and sensors it has, and one that
+// made up new names on every run filled the disk: a switch of 4,000 ports is the most there is.
+const (
+	maxReadings = 20000
+	maxLabel    = 200
+)
+
+// sane is the readings of a run that are kept: those past the limits above are left out.
+func sane(list []metrics.Reading) []metrics.Reading {
+	ok := func(r metrics.Reading) bool { return len(r.Label) <= maxLabel }
+	if len(list) <= maxReadings && !slices.ContainsFunc(list, func(r metrics.Reading) bool { return !ok(r) }) {
+		return list
+	}
+	var out []metrics.Reading
+	for _, r := range list {
+		if ok(r) && len(out) < maxReadings {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // sampleSources are the ways readings come by, each kept apart.
 var sampleSources = []string{"ssh", "bmc", "snmp"}
 
 // AddSamples keeps the readings of one run of a device: source is one of sampleSources.
 func (s *Store) AddSamples(ctx context.Context, tx *sql.Tx, deviceID int64, source string, at model.Millis, list []metrics.Reading) error {
+	list = sane(list)
 	if len(list) == 0 {
 		return nil
 	}
@@ -141,18 +176,18 @@ func (s *Store) FillSamples(ctx context.Context, tx *sql.Tx, deviceID int64, sou
 // keepSeries remembers the series the store has, at start and after a write that may have added
 // some: only what is committed is remembered, as a write that was undone took its ids back.
 func (s *Store) keepSeries(ctx context.Context) error {
-	rows, err := s.Read().QueryContext(ctx, "SELECT id, metric, label FROM sample_series")
+	rows, err := s.Read().QueryContext(ctx, "SELECT id, metric, label, used_day FROM sample_series")
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
-		var id int64
+		var id, day int64
 		var se metrics.Series
-		if err := rows.Scan(&id, &se.Metric, &se.Label); err != nil {
+		if err := rows.Scan(&id, &se.Metric, &se.Label, &day); err != nil {
 			rows.Close()
 			return err
 		}
-		s.series.Store(se, uint64(id))
+		s.series.Store(se, keptSeries{uint64(id), day})
 	}
 	return closeRows(rows)
 }
@@ -488,6 +523,23 @@ func (s *Store) PruneSamples(ctx context.Context, readings, hours model.Millis) 
 			return err
 		}
 	}
+	// The series no reading is left of. Two days more than the hours are kept: an id is given
+	// again once its row is gone, and must not be in any hour by then.
+	last := min(int64(hours), int64(readings))/(24*hourMS) - 2
+	err = s.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "DELETE FROM sample_series WHERE used_day < ?", last)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	// Out of memory too. One used again since has today's day there, and stays.
+	s.series.Range(func(k, v any) bool {
+		if v.(keptSeries).day < last {
+			s.series.CompareAndDelete(k, v)
+		}
+		return true
+	})
 	return nil
 }
 

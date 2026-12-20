@@ -825,6 +825,8 @@ CREATE TABLE sample_series (
   id     INTEGER PRIMARY KEY,
   metric TEXT    NOT NULL,
   label  TEXT    NOT NULL,
+  -- The last day (days since 1970) a reading came in on it, for PruneSamples.
+  used_day INTEGER NOT NULL,
   UNIQUE (metric, label)
 ) STRICT;
 CREATE TABLE samples (

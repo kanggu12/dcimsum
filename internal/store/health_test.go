@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 	"hash/fnv"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/kanggu12/dcimsum/internal/metrics"
@@ -356,6 +358,54 @@ func TestGraph(t *testing.T) {
 	s.Read().QueryRow("SELECT count(*) FROM sample_hours").Scan(&hours)
 	if samples != 12 || hours != 23 {
 		t.Fatalf("%d readings and %d hours are left", samples, hours)
+	}
+}
+
+// A series goes once no reading of it is left, and one that is read again comes back; what one
+// run says is held to a size.
+func TestSeriesEnd(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	id, _ := watched(t, s, "node-1")
+	series := func() (n int) {
+		s.Read().QueryRow("SELECT count(*) FROM sample_series").Scan(&n)
+		return n
+	}
+	add := func(list []metrics.Reading) {
+		write(t, s, func(tx *sql.Tx) error { return s.AddSamples(ctx, tx, id, "ssh", model.Now(), list) })
+	}
+	one := func(label string) metrics.Reading {
+		return metrics.Reading{Series: metrics.Series{Metric: "disk.used", Label: label}, Value: 1}
+	}
+	add([]metrics.Reading{one("/"), one("/old"), one(strings.Repeat("x", maxLabel+1))})
+	if n := series(); n != 2 {
+		t.Fatalf("%d series", n)
+	}
+	// As if the second had last been read 200 days ago, and the server started since.
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE sample_series SET used_day = used_day - 200 WHERE label = '/old'")
+		return err
+	})
+	if err := s.keepSeries(ctx); err != nil {
+		t.Fatal(err)
+	}
+	now := model.Now()
+	if err := s.PruneSamples(ctx, now-7*24*hourMS, now-180*24*hourMS); err != nil {
+		t.Fatal(err)
+	}
+	if n := series(); n != 1 {
+		t.Fatalf("%d series are left", n)
+	}
+	add([]metrics.Reading{one("/old")})
+	if n := series(); n != 2 {
+		t.Fatalf("%d series after it was read again", n)
+	}
+	many := make([]metrics.Reading, maxReadings+500)
+	for i := range many {
+		many[i] = one(strconv.Itoa(i))
+	}
+	if n := len(sane(many)); n != maxReadings {
+		t.Fatalf("%d readings of a run are kept", n)
 	}
 }
 
