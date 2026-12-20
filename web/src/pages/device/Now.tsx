@@ -10,9 +10,10 @@ import { Swatch } from "../../components/Chart";
 import { AckButton, AckedBy, FaultText, HealthDot } from "../../components/Health";
 import { Blocks, Cards, Day, Dial, Few, Figure, Fills, Warm } from "../../components/Mini";
 import { ago, useT } from "../../i18n";
-import { faultLine, tabOf } from "../../lib/health";
+import { faultLine, issuePath } from "../../lib/health";
 import { lastOf, type Values } from "../../lib/chart";
 import { withUnit } from "../../lib/facts";
+import { carriedNow, ownPorts } from "../../lib/traffic";
 import { bits, bytes } from "../../lib/format";
 import { inOrder } from "../../lib/text";
 import { systemWay, ways } from "../../lib/ways";
@@ -48,7 +49,7 @@ function Issues() {
           <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line-soft px-5 py-2 first:border-t-0 sm:min-h-12 sm:flex-nowrap">
             <HealthDot state={i.level} />
             {/* On a phone the fault has the line for itself, and who can do what stands under it. */}
-            <Link to={`/devices/${d.id}/${tabOf(i.code, d)}`} className={`group flex min-w-0 flex-1 items-center gap-1 max-sm:basis-[calc(100%-20px)] ${i.acked ? "text-ink-2" : ""}`}>
+            <Link to={issuePath(d.id, i, d)} className={`group flex min-w-0 flex-1 items-center gap-1 max-sm:basis-[calc(100%-20px)] ${i.acked ? "text-ink-2" : ""}`}>
               <FaultText fault={i} />
               <ChevronRight size={14} className="flex-none text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
             </Link>
@@ -107,8 +108,9 @@ export function Now() {
   const all = (metric: string) => graph.data?.lines.filter((l) => l.metric === metric) ?? [];
   const line = (metric: string): Values => all(metric)[0]?.avg ?? [];
   // What all the ports carry together.
+  const ports = (metric: string) => ownPorts(all(metric), fact("net.interfaces"));
   const sum = (metric: string): Values | undefined => {
-    const lines = all(metric);
+    const lines = ports(metric);
     if (!lines.length) return undefined;
     return lines[0]!.avg.map((_, i) => {
       const at = lines.map((l) => l.avg[i]).filter((v): v is number => v != null);
@@ -185,9 +187,8 @@ export function Now() {
   // The traffic is from the way the ports are read by, which for most switches is SNMP.
   const told = systemWay(d) === "snmp" ? !o.snmp_stale : live;
   // Now is the last reading of each port, as in the list of them, and not the average of the hour.
-  const now = (metric: string) => all(metric).reduce<number | null>((a, l) => (l.last == null ? a : (a ?? 0) + l.last), null);
-  const inNow = rx && (now("net.rx") ?? lastOf(rx));
-  const outNow = tx && (now("net.tx") ?? lastOf(tx));
+  const inNow = rx && carriedNow(ports("net.rx"));
+  const outNow = tx && carriedNow(ports("net.tx"));
   if (told && inNow != null && outNow != null)
     cells.push({
       key: "network", to: "io", label: t("now.network"), level: worst("link"),
@@ -224,7 +225,7 @@ export function Now() {
             <Few rows={cards.map((c) => ({ key: c.key, values: busy.find((l) => l.label === c.key)?.avg ?? [] }))} height={96} />
             <p className="mt-1.5 flex justify-between text-[11px] leading-4 text-ink-3">
               <span>{t("now.ago", { n: 24 })}</span>
-              <span>{t("now.title")}</span>
+              <span>{t("issues.axis.now")}</span>
             </p>
           </div>
         </div>

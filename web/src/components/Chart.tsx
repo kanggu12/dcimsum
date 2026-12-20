@@ -69,6 +69,30 @@ function useSame<T>(v: T, same: (a: T, b: T) => boolean): T {
   return kept.current;
 }
 
+// plotScale is from where to where a graph runs, and its marks.
+export function plotScale({ lines, limits = none, percent, from0, binary, form = "area" }: { lines: Line[]; limits?: Limit[]; percent?: boolean; from0?: boolean; binary?: boolean; form?: Form }): { min: number; max: number; ticks: number[] } {
+  const main = lines.find((l) => l.tone === "main") ?? lines[0];
+  const side = lines.find((l) => l.tone === "side");
+  const pile = form === "pile" ? piled(lines.map((l) => l.avg)) : null;
+  if (percent) return { min: 0, max: 100, ticks: [0, 25, 50, 75, 100] };
+  if (form === "mirror") {
+    // Each way has the room it needs, on one scale: a port that mostly sends is mostly under
+    // the zero.
+    const up = extent([main?.max ?? main?.avg ?? []])?.[1] ?? 0;
+    const down = extent([side?.max ?? side?.avg ?? []])?.[1] ?? 0;
+    const whole = scale([0, Math.max(up, down, 1e-9)], { from0: true, binary, steps: 2 });
+    const each = whole.ticks[1]! - whole.ticks[0]!;
+    const hi = Math.max(1, Math.ceil(up / each - 1e-9));
+    const lo = Math.max(1, Math.ceil(down / each - 1e-9));
+    return { min: -lo * each, max: hi * each, ticks: Array.from({ length: hi + lo + 1 }, (_, i) => (i - lo) * each) };
+  }
+  const range = extent(pile ? pile.map((p) => p.high) : lines.flatMap((l) => (l.tone !== "many" && l.max && l.min && form !== "columns" ? [l.avg, l.max, l.min] : [l.avg])));
+  if (!range) return { min: 0, max: 1, ticks: [] as number[] };
+  // A limit is drawn when the readings come near it; far above them it would flatten the line.
+  const near = limits.filter((l) => l.value <= range[1] + (range[1] - (from0 ? 0 : range[0])) * 0.6).map((l) => l.value);
+  return scale([Math.min(range[0], ...near), Math.max(range[1], ...near)], { from0: from0 || form !== "line", binary });
+}
+
 // SLIM is the narrowest a column can be and still be one: with more steps than that the columns
 // run into each other, and an amount is ruled under its line like any other.
 const SLIM = 4;
@@ -121,30 +145,11 @@ export function Chart({
   const { from, step, count } = frame;
   const to = from + step * count;
   const form: Form = asked === "columns" && width > 0 && width / count < SLIM ? "area" : asked;
-  const zero = form !== "line";
   const main = lines.find((l) => l.tone === "main") ?? lines[0];
   const side = lines.find((l) => l.tone === "side");
   const pile = useMemo(() => (form === "pile" ? piled(lines.map((l) => l.avg)) : null), [form, lines]);
 
-  const s = useMemo(() => {
-    if (percent) return { min: 0, max: 100, ticks: [0, 25, 50, 75, 100] };
-    if (form === "mirror") {
-      // Each way has the room it needs, on one scale: a port that mostly sends is mostly under
-      // the zero.
-      const up = extent([main?.max ?? main?.avg ?? []])?.[1] ?? 0;
-      const down = extent([side?.max ?? side?.avg ?? []])?.[1] ?? 0;
-      const whole = scale([0, Math.max(up, down, 1e-9)], { from0: true, binary, steps: 2 });
-      const each = whole.ticks[1]! - whole.ticks[0]!;
-      const hi = Math.max(1, Math.ceil(up / each - 1e-9));
-      const lo = Math.max(1, Math.ceil(down / each - 1e-9));
-      return { min: -lo * each, max: hi * each, ticks: Array.from({ length: hi + lo + 1 }, (_, i) => (i - lo) * each) };
-    }
-    const range = extent(pile ? pile.map((p) => p.high) : lines.flatMap((l) => (l.tone !== "many" && l.max && l.min && form !== "columns" ? [l.avg, l.max, l.min] : [l.avg])));
-    if (!range) return { min: 0, max: 1, ticks: [] as number[] };
-    // A limit is drawn when the readings come near it; far above them it would flatten the line.
-    const near = limits.filter((l) => l.value <= range[1] + (range[1] - (from0 ? 0 : range[0])) * 0.6).map((l) => l.value);
-    return scale([Math.min(range[0], ...near), Math.max(range[1], ...near)], { from0: from0 || zero, binary });
-  }, [lines, limits, percent, from0, binary, form, main, side, pile, zero]);
+  const s = useMemo(() => plotScale({ lines, limits, percent, from0, binary, form }), [lines, limits, percent, from0, binary, form]);
 
   // The numbers of the scale stand at the right in a column as wide as the longest of them, which
   // the tab of the newest value has to fit as well.
@@ -473,15 +478,18 @@ export function Swatch({ colour }: { colour: string }) {
 
 const dash = (l: Limit) => (l.level === "critical" ? "var(--bad-dot)" : l.level === "warning" ? "var(--warn-dot)" : "var(--ink-3)");
 
-// LimitNames are the names of a graph's limits with a piece of their dashes.
-export function LimitNames({ limits }: { limits: Limit[] }) {
+// LimitNames are the names of a graph's limits, each with a piece of its dashes where it is drawn:
+// one far from the readings is not, and keeps its name and its number.
+export function LimitNames({ limits, within }: { limits: Limit[]; within?: { min: number; max: number } }) {
   return (
     <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-ink-3">
       {limits.map((l) => (
         <li key={l.label} className="flex items-center gap-2">
-          <svg aria-hidden="true" width={14} height={2} className="flex-none">
-            <line x1={0} x2={14} y1={1} y2={1} stroke={dash(l)} strokeWidth={2} strokeDasharray="4 2" />
-          </svg>
+          {within && l.value >= within.min && l.value <= within.max && (
+            <svg aria-hidden="true" width={14} height={2} className="flex-none">
+              <line x1={0} x2={14} y1={1} y2={1} stroke={dash(l)} strokeWidth={2} strokeDasharray="4 2" />
+            </svg>
+          )}
           {l.label}
         </li>
       ))}

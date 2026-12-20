@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
-import { Chart, Legend, LimitNames, usePointer, type Form, type Frame, type Limit, type Line } from "../../components/Chart";
+import { Chart, Legend, LimitNames, plotScale, usePointer, type Form, type Frame, type Limit, type Line } from "../../components/Chart";
 import { Combo, Segmented } from "../../components/Fields";
 import { HealthDot } from "../../components/Health";
 import { useArrive } from "../../components/Skeleton";
@@ -16,13 +16,14 @@ import { useT } from "../../i18n";
 import { lastOf, summary } from "../../lib/chart";
 import { numberText, withUnit } from "../../lib/facts";
 import { bits, bytes } from "../../lib/format";
+import { heatOfMachine } from "../../lib/intake";
 import { heatOf, shadeOf, type Hue, type Shade, type Warmth } from "../../lib/hues";
 import { inOrder } from "../../lib/text";
 import { SkeletonSections } from "../../components/Skeleton";
 import { useGraph } from "./Now";
 import { useDevice, useFacts } from "./parts";
 
-const ranges = ["1", "6", "24", "168", "720", "2160"] as const;
+const ranges = ["1", "6", "24", "168", "720", "2160", "4320"] as const;
 type Range = (typeof ranges)[number];
 
 // Every metric with a graph here, for the one question that fetches them all.
@@ -68,19 +69,17 @@ export function TrendsTab() {
     for (const list of m.values()) list.sort((a, b) => inOrder(a.label, b.label));
     // The temperatures inside one machine are on one scale, and the air that goes in is on its own,
     // as a line with the limits a room answers for: on the scale of the others 25 degrees of air
-    // and 50 of a processor had one colour. The BMC's inlet is among its sensors as well and is
-    // drawn once.
-    const isInlet = (r: Raw) => /inlet/i.test(r.label);
-    const sensors = m.get("temp.sensor") ?? [];
-    m.set("heat.inside", [...sensors.filter((s) => !isInlet(s)), ...(m.get("temp.cpu") ?? [])]);
-    m.set("heat.air", m.get("temp.inlet") ?? sensors.filter(isInlet));
+    // and 50 of a processor had one colour.
+    const { air, inside } = heatOfMachine(m.get("temp.inlet"), m.get("temp.sensor") ?? []);
+    m.set("heat.inside", [...inside, ...(m.get("temp.cpu") ?? [])]);
+    m.set("heat.air", air);
     return m;
   }, [q.data]);
 
   if (q.error && !q.data) return <ErrorNote error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <SkeletonSections n={4} lines={6} />;
   const g = q.data;
-  if (g.lines.length === 0 && range === "2160")
+  if (g.lines.length === 0 && range === "4320")
     return (
       <div className="panel flex flex-col items-center gap-1 px-6 pt-14 pb-[59px] text-center">
         <div className="font-medium">{t("trends.empty")}</div>
@@ -280,7 +279,7 @@ function Graph({ title, lines, extra, names = true, asTable, ...p }: Common & { 
         <h3 className="flex h-7 items-center font-semibold">{title}</h3>
         {names && any && !asTable && <Legend lines={lines} at={p.at} format={(v) => p.format(v)} form={p.form} hue={p.hue} />}
         {extra}
-        {any && !asTable && p.limits && p.limits.length > 0 && <LimitNames limits={p.limits} />}
+        {any && !asTable && p.limits && p.limits.length > 0 && <LimitNames limits={p.limits} within={plotScale({ lines, ...p })} />}
       </div>
       {!any ? (
         <p className="text-ink-3">{t("trends.none")}</p>
