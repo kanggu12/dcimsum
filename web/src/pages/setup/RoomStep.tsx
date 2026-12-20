@@ -53,16 +53,18 @@ function Picture({ room, racks }: { room: { width_mm: number; depth_mm: number; 
   );
 }
 
-// count reads a whole number out of a field, between two ends; null while the field is empty.
-const whole = (v: string, most: number) => (v === "" ? null : Math.min(most, Math.max(0, Math.round(Number(v)) || 0)));
+// whole reads a whole number out of a field; null while the field is empty. One that is too many
+// stays as it was typed, and the line under the fields says how many go.
+const whole = (v: string) => (v === "" ? null : Math.min(999, Math.max(0, Math.round(Number(v)) || 0)));
 // metres is a size in millimetres as it is typed.
 const metres = (mm: number) => String(Math.round(mm / 100) / 10);
 
 function NewRoom({ next }: { next: () => void }) {
   const { t } = useT();
   const qc = useQueryClient();
-  const [site, setSite] = useState("");
-  const [name, setName] = useState("");
+  // Names that do for a first room, to be typed over by someone who has others.
+  const [site, setSite] = useState(() => t("plan.site.name.example"));
+  const [name, setName] = useState(() => t("plan.room.name.example"));
   const [rows, setRows] = useState<number | null>(2);
   const [each, setEach] = useState<number | null>(6);
   const [height, setHeight] = useState<number | null>(42);
@@ -73,7 +75,9 @@ function NewRoom({ next }: { next: () => void }) {
   // What was made before something failed is not made again on the next try.
   const [made, setMade] = useState<{ site?: number; room?: S["Room"] }>({});
 
-  const plan = { rows: rows ?? 0, each: each ?? 0, height: height ?? 42 };
+  const many = (rows ?? 0) > MOST_ROWS || (each ?? 0) > MOST_EACH;
+  const high = (height ?? 0) > 100;
+  const plan = { rows: Math.min(MOST_ROWS, rows ?? 0), each: Math.min(MOST_EACH, each ?? 0), height: Math.min(100, height ?? 42) };
   const offered = roomFor(plan);
   const w = own.w === undefined ? offered.w : Math.round(Number(own.w) * 1000);
   const d = own.d === undefined ? offered.d : Math.round(Number(own.d) * 1000);
@@ -84,7 +88,8 @@ function NewRoom({ next }: { next: () => void }) {
     [sized, plan.rows, plan.each, plan.height, w, d],
   );
   const drawn = { width_mm: sized ? w : offered.w, depth_mm: sized ? d : offered.d, tile_mm: TILE };
-  const ok = !!name.trim() && sized && fit && (height ?? 0) >= 1;
+  const ok = !!site.trim() && !!name.trim() && sized && fit && !many && !high && (height ?? 0) >= 1;
+  const wrong = many ? t("setup.room.most", { rows: MOST_ROWS, each: MOST_EACH }) : high ? t("setup.room.high") : !sized ? t("setup.room.size") : !fit ? t("setup.room.tight") : "";
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -93,7 +98,7 @@ function NewRoom({ next }: { next: () => void }) {
     setErr(null);
     const done = { ...made };
     try {
-      done.site ??= (await call(api.POST("/sites", { body: { name: site.trim() || t("plan.site.name.example") } }))).id;
+      done.site ??= (await call(api.POST("/sites", { body: { name: site.trim() } }))).id;
       done.room ??= await call(api.POST("/rooms", { body: { site_id: done.site, name: name.trim(), width_mm: w, depth_mm: d, tile_mm: TILE } }));
       const room_id = done.room.id;
       if (racks.length) await call(api.POST("/rooms/{id}/layout", { params: { path: { id: room_id } }, body: { add_racks: racks.map((r) => ({ ...r, room_id })) } }));
@@ -120,23 +125,23 @@ function NewRoom({ next }: { next: () => void }) {
       <Picture room={drawn} racks={racks.map((r, i) => ({ ...r, id: i + 1, used_u: 0, status: "active" }) as unknown as S["Rack"])} />
       <div className="grid grid-cols-2 gap-x-4 gap-y-3">
         <Field label={t("plan.site.name")}>
-          {(id) => <input id={id} className="field" maxLength={100} value={site} disabled={!!made.site} placeholder={t("plan.site.name.example")} onChange={(e) => setSite(e.target.value)} />}
+          {(id) => <input id={id} className="field" maxLength={100} value={site} disabled={!!made.site} onChange={(e) => setSite(e.target.value)} />}
         </Field>
         <Field label={t("plan.room.name")}>
-          {(id) => <input id={id} className="field" maxLength={100} autoFocus value={name} disabled={!!made.room} placeholder={t("plan.room.name.example")} onChange={(e) => setName(e.target.value)} />}
+          {(id) => <input id={id} className="field" maxLength={100} autoFocus value={name} disabled={!!made.room} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} />}
         </Field>
       </div>
       {/* On one foot: a label of two lines on a phone does not push its field down. */}
       <div className="grid grid-cols-3 items-end gap-x-4 gap-y-3 sm:grid-cols-5">
-        {number(t("setup.room.rows"), rows ?? "", (v) => setRows(whole(v, MOST_ROWS)), { min: 0, max: MOST_ROWS, invalid: !fit })}
-        {number(t("setup.room.each"), each ?? "", (v) => setEach(whole(v, MOST_EACH)), { min: 0, max: MOST_EACH, invalid: !fit })}
-        {number(t("plan.rack.height"), height ?? "", (v) => setHeight(whole(v, 100)), { min: 1, max: 100, unit: "U" })}
+        {number(t("setup.room.rows"), rows ?? "", (v) => setRows(whole(v)), { min: 0, max: MOST_ROWS, invalid: !fit || (rows ?? 0) > MOST_ROWS })}
+        {number(t("setup.room.each"), each ?? "", (v) => setEach(whole(v)), { min: 0, max: MOST_EACH, invalid: !fit || (each ?? 0) > MOST_EACH })}
+        {number(t("plan.rack.height"), height ?? "", (v) => setHeight(whole(v)), { min: 1, max: 100, unit: "U", invalid: high })}
         {number(t("plan.room.width"), own.w ?? metres(offered.w), (v) => setOwn({ ...own, w: v }), { min: 1, max: 1000, step: 0.1, unit: "m", disabled: !!made.room, invalid: !fit })}
         {number(t("plan.room.depth"), own.d ?? metres(offered.d), (v) => setOwn({ ...own, d: v }), { min: 1, max: 1000, step: 0.1, unit: "m", disabled: !!made.room, invalid: !fit })}
       </div>
-      {/* One line under the numbers, always there: how many racks, or that they do not go in. */}
-      <p className={fit ? "text-ink-3" : "text-bad"} role={fit ? undefined : "alert"}>
-        {fit ? t("setup.room.sum", { n: racks.length }) : t("setup.room.tight")}
+      {/* One line under the numbers, always there: how many racks, or what does not go. */}
+      <p className={wrong ? "text-bad" : "text-ink-3"} role={wrong ? "alert" : undefined}>
+        {wrong || (racks.length ? t("setup.room.sum", { n: racks.length }) : t("setup.room.none"))}
       </p>
       {err != null && <ErrorNote error={err} />}
       <Foot>
