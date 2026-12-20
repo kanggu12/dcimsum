@@ -14,6 +14,7 @@ import { useDebounced } from "./Fields";
 import { can, main, more } from "./Header";
 import { HealthDot } from "./Health";
 import { useEscape } from "./Layer";
+import { composing, usePointed } from "./listKeys";
 
 type Found = { rack: S["Rack"]; device?: undefined } | { device: S["Device"]; rack?: undefined };
 
@@ -95,9 +96,7 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const manyRooms = useManyRooms();
-  // Where the pointer last was: the rows that come up under a pointer at rest are not pointed at,
-  // and Enter opened the one it happened to lie on instead of the first.
-  const pointer = useRef("");
+  const pointed = usePointed(setActive);
   const dq = useDebounced(q.trim(), 150);
   const res = useQuery({
     queryKey: ["devices", "search", dq],
@@ -161,6 +160,7 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
   // listener of its own closed the sheet under it too.
   useEscape(onClose);
   const onKey = (e: React.KeyboardEvent) => {
+    if (composing(e)) return;
     if (e.key === "ArrowDown") go(active + 1);
     else if (e.key === "ArrowUp") go(active - 1);
     else if (e.key === "Enter" && !settled) setWaiting(true);
@@ -207,11 +207,7 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
                   // One line on a wide window; on a phone the name has a line of its own, over the
                   // address and the rack: beside them it was cut to its first letter.
                   className={`flex min-h-9 cursor-pointer flex-wrap items-center gap-x-3 px-4 py-1.5 sm:flex-nowrap sm:py-0 ${i === active ? "bg-[var(--hover)]" : ""}`}
-                  onMouseMove={(ev) => {
-                    const at = `${ev.clientX},${ev.clientY}`;
-                    if (pointer.current && pointer.current !== at) setActive(i);
-                    pointer.current = at;
-                  }}
+                  onMouseMove={pointed(i)}
                   onClick={() => onPick(e.to)}
                 >
                   {"found" in e ? <FoundRow found={e.found} rooms={manyRooms} q={dq} /> : "seen" in e ? <SeenRow seen={e.seen} /> : <PageRow name={e.page} icon={e.icon} />}

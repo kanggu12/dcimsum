@@ -138,7 +138,7 @@ function LinksSheet({ device, onClose }: { device?: number; onClose: () => void 
           {(id) => (
             <div className="relative">
               <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-              <input id={id} className="field pl-8" value={text} placeholder={t("links.search.placeholder")} onChange={(e) => setText(e.target.value)} />
+              <input id={id} data-find="" className="field pl-8" value={text} placeholder={t("links.search.placeholder")} onChange={(e) => setText(e.target.value)} />
             </div>
           )}
         </Field>

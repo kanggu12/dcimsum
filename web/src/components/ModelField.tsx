@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, call, type S } from "../api/client";
 import { useT } from "../i18n";
+import { composing, usePointed } from "./listKeys";
 import { useListPlace } from "./listPlace";
 
 // How many are offered at once: the most used that match.
@@ -28,6 +29,7 @@ export function ModelField({
   const [open, setOpen] = useState(false);
   // -1 is no line: Enter then is the form's, and what was typed stays.
   const [active, setActive] = useState(-1);
+  const pointed = usePointed(setActive);
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const pos = useListPlace(open, setOpen, field, list, 260);
@@ -67,7 +69,7 @@ export function ModelField({
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={(e) => {
-          if (!open || !shown.length) return;
+          if (!open || !shown.length || composing(e)) return;
           if (e.key === "ArrowDown") setActive((a) => Math.min(shown.length - 1, a + 1));
           else if (e.key === "ArrowUp") setActive((a) => Math.max(-1, a - 1));
           else if (e.key === "Enter" && active >= 0) take(shown[active]!);
@@ -94,7 +96,7 @@ export function ModelField({
                 role="option"
                 aria-selected={i === active}
                 className={`flex h-8 cursor-default items-center gap-3 px-3 whitespace-nowrap ${i === active ? "bg-[var(--hover)]" : ""}`}
-                onMouseEnter={() => setActive(i)}
+                onMouseMove={pointed(i)}
                 onClick={() => take(m)}
               >
                 <span className="min-w-0 flex-1 truncate">{[m.manufacturer, m.model].filter(Boolean).join(" ")}</span>

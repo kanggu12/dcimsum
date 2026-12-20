@@ -194,7 +194,8 @@ export function DeviceForm({
   const seek = found && !standing && !!rack && !!there.data;
   // Until the rack is known the place is still to be found: saved before that, the device was in
   // the rack and in none of its units, and nothing said so.
-  const seeking = found && !standing && !!f.rack_id && (racks.isPending || there.isPending);
+  const seeking = found && !standing && !!f.rack_id && (!racks.data || !there.data);
+  const unread = seeking && (racks.error ?? there.error);
   useEffect(() => {
     if (!seek) return;
     setF((x) => (x.position_u === (next?.position_u ?? null) && (!next || x.bay === next.bay) ? x : { ...x, position_u: next?.position_u ?? null, bay: next?.bay ?? x.bay }));
@@ -395,6 +396,11 @@ export function DeviceForm({
                 </div>
               )}
             </Field>
+            {unread && (
+              <div className="col-span-2">
+                <ErrorNote error={unread} retry={() => (racks.error ? racks : there).refetch()} />
+              </div>
+            )}
             {/* What is in the way there, and the way to a place where nothing is. */}
             {rack && there.data && (moved ? way.length > 0 || tooHigh || (found && !next) : false) && (
               <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-2" role="status">
@@ -413,7 +419,12 @@ export function DeviceForm({
               {() => <Segmented value={f.face} onChange={(v) => set("face", v)} options={(["front", "rear"] as const).map((v) => ({ value: v, label: t(`device.face.${v}`) }))} />}
             </Field>
             <Field label={t("device.bays")} hint={t("device.bays.hint")} error={fe("bay") ?? fe("bays")} className="col-span-2">
-              {(id) => <BayField id={id} bays={f.bays} bay={f.bay} onChange={(bays, bay) => setF((x) => ({ ...x, bays, bay }))} />}
+              {(id) => <BayField id={id} bays={f.bays} bay={f.bay} onChange={(bays, bay) => {
+                // A bay picked by hand is the person's own, as a unit typed is: looked for again, it
+                // went back to the first free one, and the device was stored there.
+                if (bays === f.bays) setFound(false);
+                setF((x) => ({ ...x, bays, bay }));
+              }} />}
             </Field>
             <Field label={t("device.full_depth")} hint={t("device.full_depth.hint")} className="col-span-2">
               {(id) => <Toggle id={id} checked={f.full_depth ?? true} onChange={(v) => set("full_depth", v)} />}

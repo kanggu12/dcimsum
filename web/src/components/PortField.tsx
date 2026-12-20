@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { api, call, type S } from "../api/client";
 import { useT } from "../i18n";
 import { farSeen } from "../lib/ports";
+import { composing, usePointed } from "./listKeys";
 import { useListPlace } from "./listPlace";
 
 type Port = S["DevicePort"];
@@ -40,8 +41,8 @@ export function PortField({ id, device, cable, value, onChange, onPick, placehol
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const ports = useQuery({
-    queryKey: ["device", device, "ports"],
-    queryFn: () => call(api.GET("/devices/{id}/ports", { params: { path: { id: device } } })),
+    queryKey: ["device", device, "ports", { free: true }],
+    queryFn: () => call(api.GET("/devices/{id}/ports", { params: { path: { id: device }, query: { free: true } } })),
     enabled: device > 0,
   });
   // The free ports first: a cable goes into one of those, and on a switch in use they stood at the
@@ -62,7 +63,9 @@ export function PortField({ id, device, cable, value, onChange, onPick, placehol
     onPick?.(p);
     setOpen(false);
   };
+  const pointed = usePointed(setActive);
   const onKey = (e: React.KeyboardEvent) => {
+    if (composing(e)) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       if (!shown.length) return;
       if (!open) setOpen(true);
@@ -123,7 +126,7 @@ export function PortField({ id, device, cable, value, onChange, onPick, placehol
                   role="option"
                   aria-selected={p.port.toLowerCase() === typed}
                   className={`flex h-8 cursor-default items-center gap-4 px-3 ${i === active ? "bg-[var(--hover)]" : ""}`}
-                  onMouseEnter={() => setActive(i)}
+                  onMouseMove={pointed(i)}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => pick(p)}
                 >

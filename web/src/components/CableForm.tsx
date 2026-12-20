@@ -96,7 +96,7 @@ export function CableForm({ cable, from, sees: first, onClose }: { cable?: S["Ca
   const [sees, setSees] = useState(first);
   // another keeps the form open for the next cable of the bundle: between the same two devices, each
   // at its next port. was is the ports of the one before: with another device picked, as from one
-  // server of a rack to the next, its port is the same one again.
+  // server of a rack to the next, its port is the same one again, if nobody has typed another.
   const another = useRef(false);
   const was = useRef<{ a: string; b: string } | null>(null);
   const firstEnd = useRef<HTMLDivElement>(null);
@@ -160,7 +160,10 @@ export function CableForm({ cable, from, sees: first, onClose }: { cable?: S["Ca
             value={f[side].device_id || null}
             name={names[side]}
             onChange={(v, name) => {
-              setEnd(side, { device_id: v ?? 0, ...(was.current && v !== f[side].device_id ? { port: was.current[side] } : {}) });
+              const untyped = was.current && v !== f[side].device_id && f[side].port === start[side].port;
+              // With the device taken away its port goes too: a port of no device kept the form
+              // from being saved.
+              setEnd(side, v ? { device_id: v, ...(untyped && was.current ? { port: was.current[side] } : {}) } : { device_id: 0, port: "" });
               setNames((n) => ({ ...n, [side]: name }));
             }}
             placeholder={t(side === "a" ? "cables.pick_device" : "cables.open_end")}

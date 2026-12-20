@@ -9,6 +9,7 @@ import { Status, useProblemText } from "../../components/Bits";
 import { useFieldText } from "../../components/EditSheet";
 import { Combo, Field, Segmented, TagInput, Toggle, useDebounced } from "../../components/Fields";
 import { Sheet, useToast } from "../../components/Layer";
+import { composing } from "../../components/listKeys";
 import { SkeletonRows } from "../../components/Skeleton";
 import { useWatchJob } from "../../components/Watch";
 import { useT } from "../../i18n";
@@ -198,6 +199,15 @@ export function AddFound({ machines, scan, admin, onClose }: { machines: Machine
                         placeholder={r.name}
                         value={typed[id] ?? r.name ?? ""}
                         onChange={(e) => setTyped((x) => ({ ...x, [id]: e.target.value }))}
+                        // Enter goes on to the next name. In a sheet it presses the main button,
+                        // which added all of them after the first name was typed.
+                        data-find=""
+                        onKeyDown={(e) => {
+                          if (e.key !== "Enter" || composing(e)) return;
+                          const next = e.currentTarget.closest("tr")?.nextElementSibling?.querySelector("input");
+                          next?.focus();
+                          next?.select();
+                        }}
                       />
                       {bad && <div className="error-text">{r.problems.map(why).join(" ")}</div>}
                     </td>

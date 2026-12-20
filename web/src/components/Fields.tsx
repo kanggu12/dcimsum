@@ -3,6 +3,7 @@ import { Check, ChevronDown, Eye, EyeOff, Search, X } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../i18n";
+import { composing, usePointed } from "./listKeys";
 import { useListPlace } from "./listPlace";
 
 // Field is a label, the control, and a hint or an error under it.
@@ -110,7 +111,9 @@ export function Combo<V extends string | number | null>({
     setOpen(false);
     button.current?.focus();
   };
+  const pointed = usePointed(setActive);
   const onKey = (e: React.KeyboardEvent) => {
+    if (composing(e)) return;
     if (!open && (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
       setOpen(true);
@@ -205,7 +208,7 @@ export function Combo<V extends string | number | null>({
                 role="option"
                 aria-selected={o.value === value}
                 className={`flex h-8 cursor-default items-center gap-2 px-3 ${i === active ? "bg-[var(--hover)]" : ""}`}
-                onMouseEnter={() => setActive(i)}
+                onMouseMove={pointed(i)}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(i)}
               >
@@ -267,6 +270,7 @@ export function TagInput({ id, value, onChange, placeholder }: { id?: string; va
         onChange={(e) => setText(e.target.value)}
         onBlur={add}
         onKeyDown={(e) => {
+          if (composing(e)) return;
           if (e.key === "Enter" || e.key === ",") {
             e.preventDefault();
             add();

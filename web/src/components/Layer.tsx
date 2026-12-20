@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { ApiError } from "../api/client";
 import { useT } from "../i18n";
 import { ProblemLine } from "./Bits";
+import { composing } from "./listKeys";
 
 // useEscape calls fn when Escape is pressed, for the top-most layer only.
 const escapeStack: (() => void)[] = [];
@@ -114,11 +115,12 @@ const focusable = 'a[href], button:not([disabled]), input:not([disabled]):not([t
 // enterGoes lets Enter in a field of a layer do what its main button does, as in any form, and in
 // a field of several lines Ctrl or Cmd with it. A field that has its own use for the key (a list
 // that is open, a tag being typed) says so by preventing it; a form in the layer has its own way;
-// and the Enter that ends a syllable of Korean is no Enter yet.
+// and one that only filters a list (data-find) sends nothing: looking for a second device to put
+// in a rack, Enter put in the first and closed the sheet.
 function enterGoes(e: React.KeyboardEvent, panel: HTMLElement | null) {
   const el = e.target;
-  if (e.key !== "Enter" || e.defaultPrevented || e.nativeEvent.isComposing || !(el instanceof HTMLElement) || !panel?.contains(el)) return;
-  const line = el instanceof HTMLInputElement && !["button", "checkbox", "file", "radio"].includes(el.type) && !el.form;
+  if (e.key !== "Enter" || e.defaultPrevented || composing(e) || !(el instanceof HTMLElement) || !panel?.contains(el)) return;
+  const line = el instanceof HTMLInputElement && !["button", "checkbox", "file", "radio"].includes(el.type) && !el.form && !("find" in el.dataset);
   if (!line && !(el instanceof HTMLTextAreaElement && (e.ctrlKey || e.metaKey))) return;
   e.preventDefault();
   panel.querySelector<HTMLButtonElement>("[data-foot] .btn-primary:not(:disabled)")?.click();

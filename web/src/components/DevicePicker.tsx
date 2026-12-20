@@ -9,6 +9,7 @@ import { api, call } from "../api/client";
 import { useT } from "../i18n";
 import { StatusDot } from "./Bits";
 import { useDebounced } from "./Fields";
+import { composing, usePointed } from "./listKeys";
 import { useListPlace } from "./listPlace";
 
 export function DevicePicker({
@@ -80,7 +81,9 @@ export function DevicePicker({
   useEffect(() => {
     if (!open) setWaiting(false);
   }, [open]);
+  const pointed = usePointed(setActive);
   const onKey = (e: React.KeyboardEvent) => {
+    if (composing(e)) return;
     if (e.key === "ArrowDown") setActive((a) => Math.min(items.length - 1, a + 1));
     else if (e.key === "ArrowUp") setActive((a) => Math.max(0, a - 1));
     else if (e.key === "Enter" && !settled) setWaiting(true);
@@ -160,7 +163,7 @@ export function DevicePicker({
                   role="option"
                   aria-selected={d.id === value}
                   className={`flex h-8 cursor-default items-center gap-2 px-3 ${i === active ? "bg-[var(--hover)]" : ""}`}
-                  onMouseEnter={() => setActive(i)}
+                  onMouseMove={pointed(i)}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => pick(i)}
                 >
