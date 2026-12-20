@@ -94,7 +94,7 @@ func TestWriteDevicesGuardsFormulas(t *testing.T) {
 			t.Errorf("no %s in\n%s", want, out)
 		}
 	}
-	for _, s := range []string{"=1", "+1", "-1", "@x", "\tx", "\r=1", "plain", "'quoted", ""} {
+	for _, s := range []string{"=1", "+1", "-1", "@x", "\tx", "\r=1", "plain", "'quoted", "", "'-1", "'=a", "''+x", "'", "''"} {
 		if got := unguard(guard(s)); got != s {
 			t.Errorf("%q came back as %q", s, got)
 		}

@@ -161,7 +161,7 @@ const formulaStart = "=+-@\t\r\n"
 func Guard(s string) string { return guard(s) }
 
 func guard(s string) string {
-	if s != "" && strings.IndexByte(formulaStart, s[0]) >= 0 {
+	if risky(s) {
 		return "'" + s
 	}
 	return s
@@ -169,10 +169,17 @@ func guard(s string) string {
 
 // unguard is guard undone, for a file this server wrote and reads back.
 func unguard(s string) string {
-	if len(s) > 1 && s[0] == '\'' && strings.IndexByte(formulaStart, s[1]) >= 0 {
+	if strings.HasPrefix(s, "'") && risky(s) {
 		return s[1:]
 	}
 	return s
+}
+
+// risky is whether text begins as a formula does, after any apostrophes of its own. A name that
+// is '-1 is guarded too: written as it is, it was taken for a guarded -1 and lost its apostrophe.
+func risky(s string) bool {
+	s = strings.TrimLeft(s, "'")
+	return s != "" && strings.IndexByte(formulaStart, s[0]) >= 0
 }
 
 // writeCSV writes a sheet as UTF-8 text with the mark that has Excel read it as such; without it
