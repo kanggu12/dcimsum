@@ -458,10 +458,10 @@ function OpenIssues({ wide, failed }: { wide: boolean; failed: number }) {
                     </span>
                   )}
                 </span>
-                {/* Beside the other pane a row has one line, so that the lines of both run on: what does
-                    not fit in it is in the hint and on the device's page. */}
-                <span title={faultLine(t, ctx.locale, i)} className="min-w-0 max-sm:order-last max-sm:col-span-2 max-sm:col-start-2 lg:max-h-5 lg:overflow-hidden">
-                  <FaultText fault={i} />
+                {/* Beside the other pane a row has one line, so that the lines of both run on: what is
+                    cut there is in the hint and on the device's page. */}
+                <span title={faultLine(t, ctx.locale, i)} className="min-w-0 max-sm:order-last max-sm:col-span-2 max-sm:col-start-2">
+                  <FaultText fault={i} line />
                 </span>
                 <span className="text-ink-3">{ago(ctx, i.opened_at)}</span>
               </Link>

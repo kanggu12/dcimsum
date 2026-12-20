@@ -41,16 +41,17 @@ export function HealthWord({ state }: { state: Health | string }) {
   );
 }
 
-// FaultText is a fault: what kind, the part it is of, and how bad.
-export function FaultText({ fault }: { fault: Fault }) {
+// FaultText is a fault: what kind, the part it is of, and how bad. line keeps it to one line on a
+// wide page, where the end of a long one is cut.
+export function FaultText({ fault, line }: { fault: Fault; line?: boolean }) {
   const { t, locale } = useT();
   const d = faultDetail(t, locale, fault);
   return (
     // Where one line is too short the parts go to the next one whole: "88" and "°C" stay together.
-    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-      <span className="font-medium">{faultName(t, fault.code)}</span>
-      {d.subject && <span className="mono [overflow-wrap:anywhere]">{d.subject}</span>}
-      {d.text && <span className="text-ink-2">{d.text}</span>}
+    <span className={`flex min-w-0 items-baseline gap-x-2 ${line ? "max-lg:flex-wrap" : "flex-wrap"}`}>
+      <span className={`font-medium ${line ? "lg:flex-none" : ""}`}>{faultName(t, fault.code)}</span>
+      {d.subject && <span className={`mono [overflow-wrap:anywhere] ${line ? "min-w-0 lg:truncate" : ""}`}>{d.subject}</span>}
+      {d.text && <span className={`text-ink-2 ${line ? "min-w-0 lg:shrink-[99] lg:truncate" : ""}`}>{d.text}</span>}
     </span>
   );
 }
