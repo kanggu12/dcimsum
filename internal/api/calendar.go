@@ -261,7 +261,9 @@ func (s *Server) calendarOf(ctx context.Context, u *model.User) (*ical.Calendar,
 	origin := s.origin(ctx)
 	for _, v := range list {
 		e := ical.Event{
-			UID: "maintenance-" + strconv.FormatInt(v.ID, 10) + "@" + here, Sequence: v.Version - 1,
+			// With when it was made: a restore gives the numbers of the windows made since the backup
+			// to new ones, which calendar programs would take for those.
+			UID: "maintenance-" + strconv.FormatInt(v.ID, 10) + "-" + strconv.FormatInt(int64(v.CreatedAt), 10) + "@" + here, Sequence: v.Version - 1,
 			Created: v.CreatedAt.Time(), Changed: v.UpdatedAt.Time(), Start: v.StartsAt.Time(), End: v.EndsAt.Time(),
 			Description: v.Reason, Location: v.Place,
 		}

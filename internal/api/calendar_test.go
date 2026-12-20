@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/auth"
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -96,7 +97,11 @@ func TestCalendar(t *testing.T) {
 	}
 	a.do("PUT", fmt.Sprintf("/quiet-times/%v", all["id"]), map[string]any{"starts_at": start, "ends_at": "2099-03-01T12:00:00+09:00"}, "If-Match", `"1"`).want(t, 200)
 	next := strings.ReplaceAll(string(p.do("GET", path, nil).want(t, 200).raw), "\r\n ", "")
-	if u := uid(text); u == "" || uid(next) != u || !strings.Contains(next, "SEQUENCE:1\r\n") || !strings.Contains(next, "DTEND:20990301T030000Z\r\n") {
+	// With when it was made: after a restore, a window made later can have the number of one made
+	// since the backup.
+	born, _ := time.Parse(time.RFC3339, all["created_at"].(string))
+	uidOf := fmt.Sprintf("maintenance-%v-%v@", all["id"], born.UnixMilli())
+	if u := uid(text); !strings.HasPrefix(u, uidOf) || uid(next) != u || !strings.Contains(next, "SEQUENCE:1\r\n") || !strings.Contains(next, "DTEND:20990301T030000Z\r\n") {
 		t.Errorf("UID %q, then %q in\n%s", uid(text), uid(next), next)
 	}
 
