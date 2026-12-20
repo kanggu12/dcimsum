@@ -53,6 +53,8 @@ func parseFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 // synopsis is the words each command takes besides its flags, as the usage writes them; flag
 // prints only the flags, and "Usage of dcimsum import:" did not say that it takes a file.
 var synopsis = map[string]string{
+	"dcimsum service install":      "",
+	"dcimsum service remove":       "",
 	"dcimsum login":                "URL",
 	"dcimsum logout":               "",
 	"dcimsum devices":              "[TEXT]",
@@ -102,6 +104,17 @@ var synopsis = map[string]string{
 	"dcimsum admin forget-secrets": "",
 }
 
+// about is what a command's help says between its first line and its flags, for those whose flags
+// do not say all there is to it.
+var about = map[string]string{
+	"dcimsum service install": `Copies this program to /usr/local/bin, makes the system user dcimsum and a systemd service
+that runs it with its data in /var/lib/dcimsum, and starts it. The flags are the settings of
+the service. Run again, it takes over what is new: this program after an update, and the
+flags given now. The settings not named stay as they are, and one given empty, as in
+--public-url "", goes back to its default.`,
+	"dcimsum service remove": `Stops the service and takes it out of systemd. The data, the user and the program stay.`,
+}
+
 // printUsage writes "Usage: dcimsum import FILE [flags]" and the flags under it, where flag
 // writes its help: standard error.
 func printUsage(fs *flag.FlagSet) {
@@ -110,7 +123,11 @@ func printUsage(fs *flag.FlagSet) {
 	if words := synopsis[fs.Name()]; words != "" {
 		line += " " + words
 	}
-	fmt.Fprintf(fs.Output(), "Usage: %s [flags]\n\nFlags:\n", line)
+	fmt.Fprintf(fs.Output(), "Usage: %s [flags]\n\n", line)
+	if text := about[fs.Name()]; text != "" {
+		fmt.Fprintln(fs.Output(), text+"\n")
+	}
+	fmt.Fprintln(fs.Output(), "Flags:")
 	fs.PrintDefaults()
 }
 

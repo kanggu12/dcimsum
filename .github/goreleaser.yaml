@@ -65,7 +65,7 @@ archives:
         dst: THIRD_PARTY_NOTICES.md
         info: *info
       # The unit docs/install.md shows how to use.
-      - src: docs/dcimsum.service
+      - src: internal/service/dcimsum.service
         dst: dcimsum.service
         info: *info
 

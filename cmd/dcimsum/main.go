@@ -39,6 +39,9 @@ const usage = `dcimsum is a console for server rooms.
 
 Usage:
   dcimsum serve [flags]                 run the server (dcimsum serve -h for its flags)
+  dcimsum service install [flags] | remove
+                                        run it as a systemd service, started with the machine, or
+                                        bring that one up to date; or take it off again
   dcimsum backup [--data DIR] [--out FILE]
                                         write a copy of the database, also while the server runs
   dcimsum restore FILE [--data DIR]     put such a copy in the place of the database, with the
@@ -197,6 +200,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "serve":
 		err = serve(args[1:], stdout, stderr)
+	case "service":
+		err = serviceCmd(args[1:], stdout, stderr)
 	case "backup":
 		err = backupCmd(args[1:], stdout, stderr)
 	case "restore":
