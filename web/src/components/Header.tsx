@@ -239,7 +239,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
   // of ink (NavBlock). The weight is the same for both, so that no word moves when another page
   // is opened.
   const link = ({ isActive }: { isActive: boolean }) =>
-    `relative flex h-7 items-center rounded-xs px-3 text-[14px] font-medium transition-colors duration-200 ${isActive ? "text-[var(--on-primary)]" : "hover:bg-[var(--hover)]"}`;
+    `relative flex h-7 items-center rounded-xs px-3 text-[14px] font-medium whitespace-nowrap transition-colors duration-200 ${isActive ? "text-[var(--on-primary)]" : "hover:bg-[var(--hover)]"}`;
   const barButton = (open: boolean) => `flex h-7 flex-none items-center rounded-xs transition-colors duration-150 hover:bg-[var(--hover)] pointer-coarse:h-10 ${open ? "bg-[var(--hover)]" : ""}`;
   const fetching = useIsFetching() > 0;
   const pages = (list: Item[], close: () => void) =>
@@ -254,14 +254,13 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
       <div className="fetching" data-on={fetching} aria-hidden="true" />
       {/* 12 px between the parts below a wide screen: at 20 a phone cut the installation's
           name to a few letters with room to spare at the right. */}
-      <div className="mx-auto flex h-full max-w-[1680px] items-center gap-3 px-4 lg:px-6 xl:gap-5">
+      <div className="mx-auto flex h-full max-w-[1680px] items-center gap-3 px-4 lg:px-6 min-[1440px]:gap-5">
         <NavLink ref={first} to="/" className="flex min-w-0 items-center gap-2 text-ink" title={info?.name} data-toast-hide="full">
           <Logo size={24} busy={busy} />
           {/* Capped only beside the full menu: below it the name takes what the bar has. */}
           <span className="truncate font-semibold tracking-tight xl:max-w-[180px]">{info?.name || "dcimsum"}</span>
-          <span className="mono text-xs whitespace-nowrap text-ink-3">{info?.version}</span>
         </NavLink>
-        <nav className="relative hidden h-12 items-center gap-0.5 xl:flex" data-toast-hide="full">
+        <nav className="relative hidden h-12 flex-none items-center gap-0.5 xl:flex" data-toast-hide="full">
           <NavBlock pathname={pathname} />
           {main.map((i) => (
             <NavLink key={i.to} to={i.to} end={i.to === "/"} className={link({ isActive: isCurrent(i) })} data-current={isCurrent(i) || undefined}>
@@ -320,13 +319,14 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
 
         {/* Search looks as the field it opens: cut into the glass. */}
         <button
-          className="field !hidden !h-7 !w-[200px] flex-none items-center gap-2 !px-2.5 text-left text-ink-3 md:!flex"
+          className="field !hidden !h-7 !w-[200px] flex-none xl:max-[1440px]:!w-[130px] items-center gap-2 !px-2.5 text-left text-ink-3 md:!flex"
           onClick={onSearch}
           aria-label={t("nav.search")}
           data-toast-hide="beside"
         >
           <Search size={14} />
-          <span className="flex-1">{t("nav.search")}</span>
+          <span className="flex-1 truncate xl:max-[1440px]:hidden">{t("nav.search")}</span>
+          <span className="hidden flex-1 truncate xl:max-[1440px]:inline">{t("nav.search.short")}</span>
           {/* The key in plain type: a keycap here was a box 3 px inside the field's own. */}
           <span className="mono" aria-hidden="true">
             /
@@ -412,6 +412,14 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
                     <LogOut size={14} /> {t("menu.signout")}
                   </span>
                 </MenuRow>
+                {/* The version stands here and not beside the name: there it took the room of the
+                    menu's words on a 1280 px screen, and of the name on a phone. */}
+                {info?.version && (
+                  <>
+                    <MenuLine />
+                    <div className="mono px-3 pb-1 text-xs text-ink-3">dcimsum {info.version}</div>
+                  </>
+                )}
               </div>
             )}
           </MenuSheet>
