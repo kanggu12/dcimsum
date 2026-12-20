@@ -34,6 +34,7 @@ type Mine = { me: S["Me"] };
 const Plan = later<Mine>(() => import("./pages/Plan"));
 const Racks = later<Mine>(() => import("./pages/Racks"));
 const RackPage = later<Mine>(() => import("./pages/Rack"));
+const Photos = later<Mine>(() => import("./pages/Photos"));
 const DevicePage = later<Mine>(() => import("./pages/Device"));
 const Find = later<Mine>(() => import("./pages/Find"));
 const Cables = later<Mine>(() => import("./pages/Cables"));
@@ -56,6 +57,7 @@ const pages: Record<string, LaterPage<Mine>> = {
   plan: Plan,
   racks: RackPage,
   devices: DevicePage,
+  photos: Photos,
   cables: Cables,
   ip: Addresses,
   drift: Drift,
@@ -235,6 +237,7 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/devices/find" element={can(me, "operator") ? <Find me={me} /> : <Navigate to="/devices" replace />} />
               <Route path="/devices/:id" element={<DevicePage me={me} />} />
               <Route path="/devices/:id/:tab" element={<DevicePage me={me} />} />
+              <Route path="/photos" element={<Photos me={me} />} />
               <Route path="/cables" element={<Cables me={me} />} />
               <Route path="/cables/:view" element={<Cables me={me} />} />
               <Route path="/ip" element={<Addresses me={me} />} />

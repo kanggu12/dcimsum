@@ -389,7 +389,7 @@ export default {
     "plan.rack.moved": "Moved rack {name} to {room}.",
     "plan.rack.deleted": "Deleted rack {name}.",
     "plan.rack.delete": "Delete rack {name}?",
-    "plan.rack.delete.body": "The rack is removed from the plan. The audit log keeps its history.",
+    "plan.rack.delete.body": "The rack is removed from the plan, and its photos are deleted with it. The audit log keeps its history.",
     "plan.rack.delete.full": "{n} devices are still in this rack. Move or delete them first.",
     "plan.rack.delete.full_one": "1 device is still in this rack. Move or delete it first.",
 
@@ -793,7 +793,7 @@ export default {
     "plan.rack.moved": "{name} 랙을 이동했습니다: {room}",
     "plan.rack.deleted": "랙을 삭제했습니다: {name}",
     "plan.rack.delete": "랙 삭제: {name}",
-    "plan.rack.delete.body": "도면에서 랙이 삭제됩니다. 삭제 이력은 감사 로그에 남습니다.",
+    "plan.rack.delete.body": "도면에서 랙이 삭제되고 랙의 사진도 함께 삭제됩니다. 삭제 이력은 감사 로그에 남습니다.",
     "plan.rack.delete.full": "랙에 장비 {n}대가 있습니다. 먼저 이동하거나 삭제하세요.",
 
     "rack.title": "랙",

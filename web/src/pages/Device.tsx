@@ -16,6 +16,7 @@ import { can } from "../components/Header";
 import { useJobEnd } from "../components/Job";
 import { useToast } from "../components/Layer";
 import { MoreMenu } from "../components/MoreMenu";
+import { PhotoFact, useAlbum } from "../components/photos/album";
 import { PowerMenu } from "../components/Power";
 import { hasBMC } from "../components/PowerWords";
 import { QuietMark, QuietSheet } from "../components/Quiet";
@@ -135,6 +136,8 @@ function DeviceView({ me }: { me: S["Me"] }) {
   useSeen(seen ? { kind: "device", id: seen.id, name: seen.name, where: [seen.rack_name, seen.rack_name && seen.position_u ? `U${seen.position_u}` : ""].filter(Boolean).join(" ") } : null);
   useGone("device", id, lost(device));
 
+  const { album, layers } = useAlbum({ device_id: id }, seen?.name ?? "", operator);
+
   // The page fades in where its skeleton stood, when it had to wait for the device.
   const arrive = useArrive(!!device.data);
 
@@ -182,6 +185,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
         collectOff,
         edit: () => setEditing(true),
         enableCollect: () => enable.mutate(d),
+        album,
       }}
     >
       {/* The head and the note under it fade in where the skeleton's stood; the tabs do not,
@@ -240,6 +244,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
               )}
               <PowerWord glance={d.observed} />
               <span>{[...new Set([t(`kind.${d.kind}`), d.role_name])].filter(Boolean).join(", ")}</span>
+              <PhotoFact album={album} />
               <QuietMark place={place} onOpen={() => setQuiet(true)} />
             </>
           }
@@ -325,6 +330,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
         {tab === "raw" && <RawTab />}
       </div>
 
+      {layers}
       {moving && <SendSheet devices={[d]} from={d.rack_id ? { id: d.rack_id } : undefined} move={moves.move} onClose={() => setMoving(false)} onDone={() => {}} />}
       {editing && <DeviceForm device={d} onClose={() => setEditing(false)} />}
       {quiet && <QuietSheet about={{ scope: "device", id: d.id, name: d.name, place }} operator={operator} onClose={() => setQuiet(false)} />}

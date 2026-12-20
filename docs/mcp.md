@@ -132,6 +132,9 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `find_free_space` | viewer | racks with room, power and weight left for a device of a given height |
 | `add_racks` | operator | adds racks to a room |
 | `update_racks` | operator | changes racks |
+| **Photos** | | |
+| `list_photos` | viewer | the photos of racks and devices, the last one added first |
+| `show_photo` | viewer | one of them as a picture, with a long side of 480 pixels |
 | **Network** | | |
 | `list_cables` | viewer | the cables on record |
 | `trace_cables` | viewer | what is at a device's ports, or the way to another device |

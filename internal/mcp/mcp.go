@@ -256,14 +256,18 @@ func (s *Server) run(ctx context.Context, c *caller, t *tool, args json.RawMessa
 	if t.reads || !c.readOnly {
 		out, err = t.call(ctx, &call{api: c.api, readOnly: c.readOnly, catalog: s.catalog}, args)
 	}
-	text := ""
-	if err == nil {
+	var parts []map[string]any
+	if pic, ok := out.(*seen); ok && err == nil {
+		parts, err = pic.content()
+	} else if err == nil {
+		var text string
 		text, err = render(out)
+		parts = content(text)
 	}
 	if err != nil {
 		return map[string]any{"content": content(s.told(t, err)), "isError": true}
 	}
-	return map[string]any{"content": content(text)}
+	return map[string]any{"content": parts}
 }
 
 // content is a result of one text.

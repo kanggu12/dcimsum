@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -34,34 +35,62 @@ func (b *pictureBody) on(in model.RoomPictureInput) model.RoomPictureInput {
 	return in
 }
 
+// pictureFile is a file of someone's as an answer, to be looked at and nothing else.
+type pictureFile struct {
+	Status       int
+	ETag         string `header:"ETag"`
+	ContentType  string `header:"Content-Type"`
+	CacheControl string `header:"Cache-Control"`
+	Policy       string `header:"Content-Security-Policy"`
+	Disposition  string `header:"Content-Disposition"`
+	Body         []byte
+}
+
+// PictureAsked is how a file is asked for: by the hash it is known to have, or with the tag of the
+// one that is kept.
+type PictureAsked struct {
+	Hash  string `query:"v" maxLength:"64" doc:"The picture's hash: with it the answer may be kept for good, as another picture has another."`
+	Known string `header:"If-None-Match" doc:"The ETag of the file that is there already: if it is still the one, the answer is 304 without it."`
+}
+
+// answer is the file as it goes out. Opened by itself, it may run and load nothing. The tag is the
+// hash, with part for a second file of the same hash.
+func (in *PictureAsked) answer(data []byte, kind, hash, part, name string) *pictureFile {
+	out := &pictureFile{Status: http.StatusOK, ETag: `"` + hash + part + `"`, ContentType: kind, CacheControl: "private, no-cache",
+		Policy: "default-src 'none'; sandbox", Disposition: `inline; filename="` + name + "." + strings.TrimPrefix(kind, "image/") + `"`, Body: data}
+	if in.Hash == hash {
+		out.CacheControl = "private, max-age=31536000, immutable"
+	}
+	if in.Known == out.ETag {
+		out.Status, out.Body = http.StatusNotModified, nil
+	}
+	return out
+}
+
+// pictureAnswers describes the answers of an operation that gives a file.
+func pictureAnswers(what string) map[string]*huma.Response {
+	bytes := &huma.MediaType{Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"}}
+	return map[string]*huma.Response{
+		"200": {Description: what, Content: map[string]*huma.MediaType{"image/png": bytes, "image/jpeg": bytes, "image/webp": bytes}},
+		"304": {Description: "The file of the tag in If-None-Match is still the one."},
+	}
+}
+
 // registerPictures declares the picture under a room's plan: the file itself to look at, and
 // putting, moving and taking it.
 func (s *Server) registerPictures(api huma.API) {
-	type FileOutput struct {
-		ContentType  string `header:"Content-Type"`
-		CacheControl string `header:"Cache-Control"`
-		Policy       string `header:"Content-Security-Policy"`
-		Body         []byte
-	}
 	get := op("getRoomPicture", http.MethodGet, "/rooms/{id}/picture", viewer, "The picture under a room's plan, the file itself", "Places")
-	bytes := &huma.MediaType{Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"}}
-	get.Responses = map[string]*huma.Response{"200": {Description: "The picture, as it was put in.",
-		Content: map[string]*huma.MediaType{"image/png": bytes, "image/jpeg": bytes, "image/webp": bytes}}}
+	get.Responses = pictureAnswers("The picture, as it was put in.")
 	type FileInput struct {
-		ID   int64  `path:"id" minimum:"1"`
-		Hash string `query:"v" maxLength:"64" doc:"The picture's hash, as the room has it: with it the answer may be kept, as another picture has another."`
+		IDInput
+		PictureAsked
 	}
-	huma.Register(api, get, func(ctx context.Context, in *FileInput) (*FileOutput, error) {
+	huma.Register(api, get, func(ctx context.Context, in *FileInput) (*pictureFile, error) {
 		data, kind, err := s.store.RoomPictureFile(ctx, s.store.Read(), in.ID)
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
-		// A file of someone's: opened by itself, it may run and load nothing.
-		out := &FileOutput{ContentType: kind, CacheControl: "private, no-cache", Policy: "default-src 'none'; sandbox", Body: data}
-		if in.Hash == store.PictureHash(data) {
-			out.CacheControl = "private, max-age=31536000, immutable"
-		}
-		return out, nil
+		return in.answer(data, kind, store.PictureHash(data), "", "plan-"+itoa(int(in.ID))), nil
 	})
 
 	type PutInput struct {

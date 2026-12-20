@@ -23,6 +23,7 @@ const entities = [
   "room",
   "room_object",
   "room_picture",
+  "photo",
   "site",
   "role",
   "cable",

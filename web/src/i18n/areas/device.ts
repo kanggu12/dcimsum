@@ -257,7 +257,7 @@ export default {
     "detail.raw.cut": "First 1 MiB only",
 
     "detail.delete.title": "Delete {name}?",
-    "detail.delete.body": "The device, its history and its collected values are deleted. This cannot be undone.",
+    "detail.delete.body": "The device, its history, its collected values and its photos are deleted. This cannot be undone.",
     "detail.delete.cables": "Also delete its {n} cables",
     "detail.delete.cables_one": "Also delete its cable",
     "detail.delete.done": "Deleted {name}.",
@@ -515,7 +515,7 @@ export default {
     "detail.raw.cut": "1 MiB까지만 표시",
 
     "detail.delete.title": "장비 삭제: {name}",
-    "detail.delete.body": "장비 정보, 이력, 수집값이 모두 삭제되며 복구할 수 없습니다.",
+    "detail.delete.body": "장비 정보, 이력, 수집값, 사진이 모두 삭제되며 복구할 수 없습니다.",
     "detail.delete.cables": "케이블 {n}개도 삭제",
     "detail.delete.done": "{name} 장비를 삭제했습니다.",
     "detail.delete.blocked": "연결된 케이블이 있습니다. 케이블도 함께 삭제하거나 먼저 삭제하세요:",

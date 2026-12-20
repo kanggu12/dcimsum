@@ -57,6 +57,7 @@ func TestServerTextIsShownNotActedOn(t *testing.T) {
 	items("racks", map[string]any{"id": 1, "room_id": 1, "name": hostile, "room_name": hostile, "row_label": hostile, "status": hostile})
 	end := map[string]any{"device_name": hostile, "port": hostile, "rack_name": hostile}
 	items("cables", map[string]any{"a": end, "b": end, "kind": hostile, "status": hostile, "label": hostile})
+	items("photos", map[string]any{"id": 1, "caption": hostile, "type": hostile, "device_name": hostile, "rack_name": hostile, "room_name": hostile, "created_by": hostile, "created_at": hostile})
 	mux.HandleFunc("GET /api/v1/rooms/1/plan.svg", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("<svg><text>\u009b31m\x7f\u202eevil</text></svg>"))
 	})
@@ -75,7 +76,7 @@ func TestServerTextIsShownNotActedOn(t *testing.T) {
 	if code != 0 || rawControl(out) || json.Unmarshal([]byte(out), &list) != nil || len(list) != 1 || list[0].Name != hostile {
 		t.Errorf("devices --json: %d %q %q", code, out, errs)
 	}
-	for _, args := range [][]string{{"rooms"}, {"rooms", "--json"}, {"racks"}, {"racks", "--json"}, {"cables"}, {"cables", "--json"}, {"plan", hostile}} {
+	for _, args := range [][]string{{"rooms"}, {"rooms", "--json"}, {"racks"}, {"racks", "--json"}, {"cables"}, {"cables", "--json"}, {"photos"}, {"photos", "--json"}, {"plan", hostile}} {
 		if out, errs, code = cli(t, "", args...); code != 0 || rawControl(out+errs) || !strings.Contains(out, "evil") {
 			t.Errorf("%q: %d %q %q", args[0], code, out, errs)
 		}

@@ -108,8 +108,9 @@ export function SkeletonRows({ cols, rows = 8 }: { cols: number | Col[]; rows?: 
 // in it, so it is as tall and spaced as the head that follows, whatever PageHead becomes: the
 // title's line, the line of facts under it, and the buttons on the right, which go under the
 // title on a phone as the real ones do. title is a width for a block, or the title
-// itself when the page knows it before its data.
-export function SkeletonHead({ title = 220, facts = 300, actions = [] }: { title?: number | ReactNode; facts?: number | false; actions?: (number | string)[] }) {
+// itself when the page knows it before its data. narrow is what a phone has of the facts on a
+// second line, where they always take two.
+export function SkeletonHead({ title = 220, facts = 300, narrow, actions = [] }: { title?: number | ReactNode; facts?: number | false; narrow?: number; actions?: (number | string)[] }) {
   return (
     <PageHead
       title={
@@ -121,7 +122,14 @@ export function SkeletonHead({ title = 220, facts = 300, actions = [] }: { title
         )
       }
       // The facts' line keeps the height of its words.
-      facts={facts !== false && <SkText w={facts} />}
+      facts={
+        facts !== false && (
+          <>
+            <SkText w={facts} />
+            {narrow && <SkText w={narrow} className="sm:hidden" />}
+          </>
+        )
+      }
       // The buttons' places, as wide as the buttons that come.
       actions={actions.length > 0 && actions.map((w, i) => <SkButton key={i} w={w} />)}
     />
@@ -309,8 +317,9 @@ export function SkeletonRack({ operator = false, height = 42 }: { operator?: boo
   const { t } = useT();
   return (
     <>
-      {/* The buttons: more, and for an operator Collect, Edit and Add device. */}
-      <SkeletonHead title={150} facts={380} actions={operator ? [80, 118, 84, 118] : [80]} />
+      {/* The buttons: more, and for an operator Collect, Edit and Add device. An operator has the way
+          to add photos among the facts. */}
+      <SkeletonHead title={150} facts={380} narrow={operator ? 64 : undefined} actions={operator ? [80, 118, 84, 118] : [80]} />
       {/* The row that chooses what the plates say, and the search of the devices. The choices are
           known before the rack, so they stand there at once, in rows of four on a phone as the row
           itself (Segmented in Fields.tsx) has them. */}

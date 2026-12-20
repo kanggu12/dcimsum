@@ -6,6 +6,7 @@ import { createContext, useContext, useLayoutEffect, useRef, useState, type Reac
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { can } from "../../components/Header";
+import type { Album } from "../../components/photos/album";
 import { ago, formatTime, useT } from "../../i18n";
 import { hasWay, lastTry, systemWay, wayOf, ways, type Way } from "../../lib/ways";
 import { kindsFor } from "../access/Credentials";
@@ -23,6 +24,8 @@ export type DeviceCtx = {
   edit: () => void;
   // enableCollect turns collection of this device on, for a device that has it off.
   enableCollect: () => void;
+  // Its photos, which the head of the page counts and its first tab shows.
+  album: Album;
 };
 const Ctx = createContext<DeviceCtx | null>(null);
 export const DeviceProvider = Ctx.Provider;

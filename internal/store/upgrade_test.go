@@ -133,6 +133,11 @@ func TestUpgradeKeepsEverything(t *testing.T) {
 	if err != nil || rack.Devices != 2 || rack.MaxWeightKG != nil || rack.WeightKG != nil || rack.Unweighed != 2 {
 		t.Errorf("%+v, %v", rack, err)
 	}
+	// What came with the new one works for what was there before.
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := s.CreatePhoto(ctx, tx, &NewPhoto{RackID: &rack.ID, Data: onePNG})
+		return err
+	})
 }
 
 // MySQL keeps each statement of a migration as it comes. One that was cut off after the last of them,

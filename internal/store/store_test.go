@@ -90,6 +90,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"cable_ends":          "read by fillCables, written by writeEnds",
 		"raw_outputs":         "gzip'ed blobs, read by RawOutput",
 		"room_pictures":       "the file is read by RoomPictureFile alone, the rest of it through model.RoomPicture",
+		"photos":              "the files are read by PhotoFile alone, the rest of it through model.Photo",
 		"settings":            "key and JSON value only",
 		"example_items":       "kind and id only, read by ExampleItems",
 		"auth_strikes":        "counts only, read by AuthPaused",

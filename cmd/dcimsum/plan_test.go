@@ -113,6 +113,40 @@ func TestPlanCommands(t *testing.T) {
 	}
 	bad("stand alone", "room-picture", "Hall A", file, "--remove")
 
+	// Photos: files added to a rack and to a device, listed, saved into a folder, said something
+	// else of and deleted.
+	if out := good("add-photos", file, file, "--rack", first, "--room", "Hall A", "--caption", "the front"); strings.Count(out, "40 x 20 pixels") != 2 {
+		t.Errorf("photos added: %s", out)
+	}
+	good("add-photos", file, "--device", "cn001")
+	bad("there is no rack", "add-photos", file, "--rack", "Z99")
+	bad("give PNG, JPEG or WebP files", "add-photos", file)
+	bad("give PNG, JPEG or WebP files", "add-photos", file, "--rack", first, "--device", "cn001")
+	words := filepath.Join(dir, "words.txt")
+	if err := os.WriteFile(words, []byte("no picture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bad("words.txt", "add-photos", file, words, "--rack", first, "--room", "Hall A")
+	var list []map[string]any
+	if err := json.Unmarshal([]byte(good("photos", "--json")), &list); err != nil || len(list) != 3 {
+		t.Fatalf("%d photos: %v", len(list), err)
+	}
+	if out := good("photos", "--rack", first, "--room", "Hall A", "the", "front"); strings.Count(out, "the front") != 2 || !strings.Contains(out, "40 x 20") {
+		t.Errorf("the photos of a rack: %s", out)
+	}
+	folder := filepath.Join(dir, "photos")
+	good("photos", "--device", "cn001", "--out", folder)
+	if b, err := os.ReadFile(filepath.Join(folder, "cn001-3.png")); err != nil || !bytes.Equal(b, img.Bytes()) {
+		t.Errorf("a saved photo has %d bytes: %v", len(b), err)
+	}
+	good("set-photo", "1", "--caption", "the rear")
+	bad("one change", "set-photo", "1")
+	bad("one change", "set-photo", "1", "--caption", "x", "--delete")
+	good("set-photo", "2", "--delete")
+	if out := good("photos", "--room", "Hall A"); !strings.Contains(out, "the rear") || strings.Contains(out, "the front") {
+		t.Errorf("after the changes: %s", out)
+	}
+
 	// The plan as a picture, with and without what is under it.
 	svg := filepath.Join(dir, "hall.svg")
 	good("plan", "Hall A", "--out", svg, "--paint", "fill", "--lang", "ko")
@@ -159,6 +193,23 @@ func TestPickRacks(t *testing.T) {
 		got, err := pickRacks(c.in, c.names)
 		if len(got) != c.want || (err == nil) != (c.says == "") || (err != nil && !strings.Contains(err.Error(), c.says)) {
 			t.Errorf("%q: %d racks, %v", c.names, len(got), err)
+		}
+	}
+}
+
+// A photo is saved inside the folder that was asked for, whatever the server calls its device.
+func TestPhotoFileNames(t *testing.T) {
+	for _, c := range []struct {
+		p    photo
+		want string
+	}{
+		{photo{ID: 7, Device: "cn001", Rack: "A01", Type: "image/jpeg"}, "cn001-7.jpg"},
+		{photo{ID: 8, Rack: "랙 A/01", Type: "image/webp"}, "랙_A_01-8.webp"},
+		{photo{ID: 9, Device: "../../etc/x\x00", Type: "image/png"}, "_.._etc_x_-9.png"},
+		{photo{ID: 10, Device: "..", Type: "text/html"}, "-10.jpg"},
+	} {
+		if got := c.p.file(); got != c.want {
+			t.Errorf("%q: %q and not %q", c.p.Device, got, c.want)
 		}
 	}
 }

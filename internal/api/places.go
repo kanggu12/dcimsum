@@ -101,6 +101,7 @@ func (s *Server) registerPlaces(api huma.API) {
 
 	s.registerLayout(api)
 	s.registerPictures(api)
+	s.registerPhotos(api)
 	s.registerPresence(api)
 	s.registerPlanDraw(api)
 }

@@ -211,6 +211,7 @@ func filled(t *testing.T) *store.Store {
 			{"INSERT INTO alert_channels (name, kind, created_at, updated_at) VALUES ('team', 'slack', 1, 1)", nil},
 			{"INSERT INTO alert_sends (channel_id, kind, key, title, content, state, created_at) VALUES (1, 'test', 'k', 'line\nand line', '', 'sent', 1)", nil},
 			{"INSERT INTO quiet_times (device_id, starts_at, ends_at, reason, created_at, updated_at) VALUES (1, 1, 2, 'trailing  ', 1, 1)", nil},
+			{"INSERT INTO photos (device_id, caption, type, w_px, h_px, bytes, hash, created_at, updated_at, thumb, data) VALUES (1, '앞면', 'image/jpeg', 4, 3, 256, 'h', 1, 1, ?, ?)", []any{[]byte{}, every}},
 			{"INSERT INTO audit (at, actor, action, entity, summary, before, after) VALUES (1, 'Kim', 'device.update', 'device', 'x', '{\"a\":null}', '{\"a\":[1,2.50]}')", nil},
 		} {
 			if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {

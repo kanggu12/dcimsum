@@ -5,7 +5,7 @@ import "slices"
 // allTools are the tools in the order they are listed in: by what they are about, and in each
 // part looking before changing. Fields have the API's names, or longer ones where those are short.
 func allTools() []*tool {
-	return slices.Concat(lookTools(), deviceTools(), placeTools(), networkTools(), faultTools(), clusterTools(), collectTools(), powerTools(), serverTools(), generalTools())
+	return slices.Concat(lookTools(), deviceTools(), placeTools(), photoTools(), networkTools(), faultTools(), clusterTools(), collectTools(), powerTools(), serverTools(), generalTools())
 }
 
 // Pages are the arguments of a list that is read a page at a time. The tools embed them, and the

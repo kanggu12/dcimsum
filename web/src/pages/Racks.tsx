@@ -3,7 +3,7 @@
 // one more device, or the one that runs hot, is found without opening each. The search, the
 // room and the order are in the address bar, as the device list's are.
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Plus, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Images, Plus, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
@@ -175,13 +175,17 @@ export default function Racks({ me }: { me: S["Me"] }) {
           )
         }
         actions={
-          // Without a room there is nowhere to add them to: the way to the plan stands in the list.
-          operator &&
-          (!all || !roomList || roomList.length > 0) && (
-            <button className="btn btn-primary" onClick={() => setAdding(true)} disabled={!all || !roomList}>
-              <Plus size={15} /> {t("racks.add")}
-            </button>
-          )
+          <>
+            <Link to={room ? `/photos?room=${room}` : "/photos"} className="btn">
+              <Images size={14} /> {t("photos.title")}
+            </Link>
+            {/* Without a room there is nowhere to add them to: the way to the plan stands in the list. */}
+            {operator && (!all || !roomList || roomList.length > 0) && (
+              <button className="btn btn-primary" onClick={() => setAdding(true)} disabled={!all || !roomList}>
+                <Plus size={15} /> {t("racks.add")}
+              </button>
+            )}
+          </>
         }
       />
       <ViewRow page="racks" me={me} />

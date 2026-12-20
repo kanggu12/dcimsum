@@ -23,6 +23,8 @@ trap 'rm -rf "$work"' EXIT
 ALSO=internal/webui/dist scripts/throwaway.sh sh -c \
   'mkdir /tmp/out && CGO_ENABLED=0 go build -trimpath -o /tmp/out/ ./cmd/dcimsum ./test/pretend >&2 && tar -c -C /tmp/out .' | tar -x -C "$work"
 cp -R test/ui/flows "$work/flows"
+# A photo as a phone writes it, with where and by whom it was taken, which the server's tests have.
+cp internal/picture/testdata/photo.jpg "$work/flows/"
 
 status=0
 tar -c -C "$work" dcimsum pretend flows | docker run --rm -i \

@@ -978,6 +978,10 @@ dcimsum backup --data /var/lib/dcimsum --out /mnt/backup/dcimsum.db
 curl -fsS -H "Authorization: Bearer $DCIMSUM_TOKEN" -X POST https://dcim.example.com/api/v1/backups
 ```
 
+The photos of racks and devices are in the database, so every backup has them all. One added in the browser takes about
+1 MB, whatever the phone made of it; one sent by a script up to 8 MB. 200 photos make the database, and each of the 7
+copies kept, about 200 MB larger. The file of the export (`dcimsum export`) has no photos.
+
 A backup holds the credentials encrypted with `secret.key`, which is not in it: keep the key apart from the backups,
 since a restore on another machine needs it too, the one in the data folder or the one in `DCIMSUM_SECRET_KEY`.
 

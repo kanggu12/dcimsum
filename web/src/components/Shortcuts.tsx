@@ -38,6 +38,13 @@ export function Shortcuts({ me, onClose }: { me: S["Me"]; onClose: () => void })
         [["?"], t("keys.plan.all")],
       ],
     ],
+    [
+      t("photos.title"),
+      [
+        [["←", "→"], t("keys.photo.step")],
+        [["+", "-", "0"], t("keys.photo.zoom")],
+      ],
+    ],
     // Devices are moved by those who may change them.
     ...(can(me, "operator")
       ? ([

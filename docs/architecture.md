@@ -108,7 +108,7 @@ Everything is in the data folder:
 
 | File | What it is |
 |:---|:---|
-| `dcimsum.db` | The database: the record, facts, readings, history, users, sealed credentials, pictures of the floor. Not there when the data is on a [database server](install.md#the-database). |
+| `dcimsum.db` | The database: the record, facts, readings, history, users, sealed credentials, pictures of the floor, photos. Not there when the data is on a [database server](install.md#the-database). |
 | `secret.key` | The key the credentials are sealed with. It can come from another file or from `DCIMSUM_SECRET_KEY` instead. |
 | `backups/` | A whole copy of the database every day, 7 of them by default. |
 

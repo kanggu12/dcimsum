@@ -170,6 +170,8 @@ export function entityHref(entity: string, id: number | null | undefined): strin
       return `/clusters?cluster=${id}`;
     case "room":
       return `/plan/${id}`;
+    case "photo":
+      return `/photos?photo=${id}`;
     case "prefix":
       return `/ip/${id}`;
     case "cable":

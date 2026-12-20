@@ -2,7 +2,7 @@
 // offers what was looked at last, what can be added, and every page. Typed into, it finds devices by
 // name, address, serial or MAC, racks by name, and pages by their names; Enter opens the first.
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeftRight, Bell, Bookmark, Boxes, Cable, Columns3, GitCompare, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Plus, ScrollText, Search, Server, Settings, TriangleAlert, Users, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Bell, Bookmark, Boxes, Cable, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Plus, ScrollText, Search, Server, Settings, TriangleAlert, Users, X, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
@@ -32,6 +32,7 @@ const icons: Record<string, LucideIcon> = {
   "/": LayoutDashboard,
   "/plan": MapIcon,
   "/racks": Columns3,
+  "/photos": Images,
   "/devices": Server,
   "/issues": TriangleAlert,
   "/cables": Cable,
@@ -120,7 +121,10 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
   const places = useMemo(() => {
     const go = (list: typeof main) => list.filter((i) => !i.role || can(me, i.role)).map((i) => ({ to: i.to, page: t(i.key), icon: icons[i.to]! }));
     const add = can(me, "operator") ? adds.map((a) => ({ to: a.to, page: t(a.key), icon: Plus })) : [];
-    return { add, go: go([...main, ...more]) };
+    // The photos have no place in the menu: they are found here and on the list of racks.
+    const all = [...main, ...more];
+    all.splice(all.findIndex((i) => i.to === "/devices") + 1, 0, { to: "/photos", key: "photos.title" });
+    return { add, go: go(all) };
   }, [me, t]);
   // The saved views, each with the list it is of.
   const saved = useViews();

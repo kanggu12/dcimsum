@@ -8257,6 +8257,26 @@
         ],
         "type": "object"
       },
+      "PagePhoto": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Photo"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PagePowerAction": {
         "additionalProperties": false,
         "properties": {
@@ -8617,6 +8637,160 @@
           "name",
           "failures",
           "last_at"
+        ],
+        "type": "object"
+      },
+      "Photo": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "description": "The size of the file.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "caption": {
+            "description": "What is to be seen on it.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "Who added it.",
+            "type": "string"
+          },
+          "device_id": {
+            "description": "The device it is of; null for a photo of a rack.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "h_px": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hash": {
+            "description": "What the file is known by. A photo's file never changes.",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rack_id": {
+            "description": "The rack it is of, or the one its device is in; null for a device in no rack.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rack_name": {
+            "type": "string"
+          },
+          "room_id": {
+            "description": "The room of that rack.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "room_name": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ],
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "w_px": {
+            "description": "Its width in pixels, as it is seen.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "device_id",
+          "rack_id",
+          "type",
+          "w_px",
+          "h_px",
+          "bytes",
+          "hash",
+          "created_by",
+          "device_name",
+          "rack_name",
+          "room_id",
+          "room_name",
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "caption"
+        ],
+        "type": "object"
+      },
+      "PhotoBody": {
+        "additionalProperties": false,
+        "properties": {
+          "caption": {
+            "description": "What is to be seen on it.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "device_id": {
+            "description": "The device it is of. Either this or rack_id.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "file": {
+            "contentEncoding": "base64",
+            "description": "The photo: PNG, JPEG or WebP, at most 8 MB and 64 megapixels. Only the picture in it is stored: where, when and with what it was taken is left out, and so is its color profile.",
+            "type": "string"
+          },
+          "rack_id": {
+            "description": "The rack it is of.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "type": "object"
+      },
+      "PhotoInput": {
+        "additionalProperties": false,
+        "properties": {
+          "caption": {
+            "description": "What is to be seen on it.",
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "caption"
         ],
         "type": "object"
       },
@@ -9210,6 +9384,7 @@
               "limits_crossed",
               "not_a_picture",
               "picture_too_large",
+              "too_many_photos",
               "no_place",
               "last_admin",
               "self",
@@ -20807,6 +20982,575 @@
         ]
       }
     },
+    "/photos": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listPhotos",
+        "parameters": [
+          {
+            "description": "Only the photos of this device.",
+            "explode": false,
+            "in": "query",
+            "name": "device_id",
+            "schema": {
+              "description": "Only the photos of this device.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the photos of this rack and of the devices in it.",
+            "explode": false,
+            "in": "query",
+            "name": "rack_id",
+            "schema": {
+              "description": "Only the photos of this rack and of the devices in it.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the photos of the racks in this room and of the devices in them.",
+            "explode": false,
+            "in": "query",
+            "name": "room_id",
+            "schema": {
+              "description": "Only the photos of the racks in this room and of the devices in them.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Words that are each in the caption or in the name of the device, the rack, the room or the person who added it.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words that are each in the caption or in the name of the device, the rack, the room or the person who added it.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagePhoto"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List photos of racks and devices, the last one added first",
+        "tags": [
+          "Photos"
+        ]
+      },
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "createPhoto",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Photo"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Add a photo to a rack or a device",
+        "tags": [
+          "Photos"
+        ]
+      }
+    },
+    "/photos/{id}": {
+      "delete": {
+        "description": "Needs the operator role.",
+        "operationId": "deletePhoto",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted: the ETag the thing was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted: the ETag the thing was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete a photo",
+        "tags": [
+          "Photos"
+        ]
+      },
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getPhoto",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Photo"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Get a photo, without its file",
+        "tags": [
+          "Photos"
+        ]
+      },
+      "put": {
+        "description": "Needs the operator role.",
+        "operationId": "updatePhoto",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Photo"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Change the caption of a photo",
+        "tags": [
+          "Photos"
+        ]
+      }
+    },
+    "/photos/{id}/file": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getPhotoFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The picture's hash: with it the answer may be kept for good, as another picture has another.",
+            "explode": false,
+            "in": "query",
+            "name": "v",
+            "schema": {
+              "description": "The picture's hash: with it the answer may be kept for good, as another picture has another.",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ETag of the file that is there already: if it is still the one, the answer is 304 without it.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "description": "The ETag of the file that is there already: if it is still the one, the answer is 304 without it.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The photo.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Security-Policy": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The file of the tag in If-None-Match is still the one."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The file of a photo",
+        "tags": [
+          "Photos"
+        ]
+      }
+    },
+    "/photos/{id}/thumbnail": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getPhotoThumbnail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The picture's hash: with it the answer may be kept for good, as another picture has another.",
+            "explode": false,
+            "in": "query",
+            "name": "v",
+            "schema": {
+              "description": "The picture's hash: with it the answer may be kept for good, as another picture has another.",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ETag of the file that is there already: if it is still the one, the answer is 304 without it.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "description": "The ETag of the file that is there already: if it is still the one, the answer is 304 without it.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A JPEG with a long side of 480 pixels, or the photo itself when the server does not read its kind (WebP) or it has more than 16 megapixels.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Security-Policy": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The file of the tag in If-None-Match is still the one."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "A small picture of a photo, for lists",
+        "tags": [
+          "Photos"
+        ]
+      }
+    },
     "/power": {
       "post": {
         "description": "Needs the operator role. Needs the role that the power.role setting names (admin unless it was changed). The work is a job; GET /power/actions lists what became of each device. Nothing is sent to a device that is already as asked. A device that has an order going on refuses the whole request (power_busy).",
@@ -23649,13 +24393,22 @@
             }
           },
           {
-            "description": "The picture's hash, as the room has it: with it the answer may be kept, as another picture has another.",
+            "description": "The picture's hash: with it the answer may be kept for good, as another picture has another.",
             "explode": false,
             "in": "query",
             "name": "v",
             "schema": {
-              "description": "The picture's hash, as the room has it: with it the answer may be kept, as another picture has another.",
+              "description": "The picture's hash: with it the answer may be kept for good, as another picture has another.",
               "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ETag of the file that is there already: if it is still the one, the answer is 304 without it.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "description": "The ETag of the file that is there already: if it is still the one, the answer is 304 without it.",
               "type": "string"
             }
           }
@@ -23692,6 +24445,11 @@
                   "type": "string"
                 }
               },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
               "Content-Security-Policy": {
                 "schema": {
                   "type": "string"
@@ -23701,18 +24459,16 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
+          "304": {
+            "description": "The file of the tag in If-None-Match is still the one."
           }
         },
         "security": [

@@ -8,6 +8,7 @@ import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
 import { Copyable } from "../../components/Copyable";
+import { PhotoPane } from "../../components/photos/album";
 import { ShellCopy } from "../../components/ShellCopy";
 import { formatTime, useT } from "../../i18n";
 import { bytes } from "../../lib/format";
@@ -45,7 +46,7 @@ const emptyWhy = (d: S["Device"]) => ["never", "failed", "no_address"].includes(
 export function OverviewTab() {
   const ctx = useT();
   const { t } = ctx;
-  const { device: d, operator } = useDevice();
+  const { device: d, operator, album } = useDevice();
   const facts = useFacts(d.id);
   const runs = useRuns(d.id);
   const o = d.observed;
@@ -207,6 +208,7 @@ export function OverviewTab() {
         {(d.rack_id == null || d.kind === "pdu") && <About />}
       </div>
     </div>
+    <PhotoPane album={album} className="mt-4" />
     </>
   );
 }

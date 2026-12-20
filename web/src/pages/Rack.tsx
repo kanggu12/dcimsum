@@ -18,6 +18,7 @@ import { can } from "../components/Header";
 import { useToast } from "../components/Layer";
 import { useNavigateHere } from "../components/Leave";
 import { MoreMenu } from "../components/MoreMenu";
+import { PhotoFact, PhotoPane, useAlbum } from "../components/photos/album";
 import { QuietMark, QuietSheet } from "../components/Quiet";
 import { TrendPanel } from "../components/PlaceTrend";
 import { QuickLook } from "../components/QuickLook";
@@ -134,6 +135,7 @@ function RackView({ me }: { me: S["Me"] }) {
   const narrow = useMatch("(max-width: 1023.98px)");
   const phone = useMatch("(max-width: 639.98px)");
   const image = useRackImage(rack);
+  const { album, layers } = useAlbum({ rack_id: id }, rack?.name ?? "", operator);
 
   const devices = devsQ.data?.items ?? none;
   const height = rack?.height_u ?? 42;
@@ -345,6 +347,7 @@ function RackView({ me }: { me: S["Me"] }) {
                 {t("rack.drift", { n: sum.drift })}
               </button>
             )}
+            <PhotoFact album={album} />
             <QuietMark place={{ rack: rack.id, room: rack.room_id }} onOpen={() => setOpen("quiet")} />
           </>
         }
@@ -575,6 +578,7 @@ function RackView({ me }: { me: S["Me"] }) {
       )}
 
       {/* Of this rack alone, so not under its row. */}
+      {!row && <PhotoPane album={album} className="mt-8" />}
       {!row && <TrendPanel place={{ rack: id }} className="mt-8" />}
       {!row && <Uplinks rack={id} />}
       {/* The bar over the foot of the window must not hide the page's last rows. */}
@@ -610,6 +614,7 @@ function RackView({ me }: { me: S["Me"] }) {
           </div>
         </div>
       )}
+      {layers}
       {addForm}
       {adding?.mode === "outside" && <MountSheet rack={into?.rack ?? rack} inRack={inInto} spot={adding.spot} mode="outside" move={moves.move} onMode={onMode} onClose={() => setAdding(null)} />}
       {adding?.mode === "many" && <ManySheet rack={into?.rack ?? rack} inRack={inInto} spot={adding.spot} mode="many" onMode={onMode} onClose={() => setAdding(null)} />}

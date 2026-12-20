@@ -201,6 +201,32 @@ type RoomPicture struct {
 	Hash string `db:"hash" json:"hash" doc:"What the file is known by; another file has another."`
 }
 
+// PhotoInput is what a person says of a photo.
+type PhotoInput struct {
+	Caption string `db:"caption" json:"caption" maxLength:"500" doc:"What is to be seen on it."`
+}
+
+// Photo is what is stored of a photo of a rack or a device, without its files.
+type Photo struct {
+	Meta
+	PhotoInput
+	// DeviceID is the device it is of; nil for a photo of a rack.
+	DeviceID *int64 `db:"device_id" json:"device_id" doc:"The device it is of; null for a photo of a rack."`
+	// RackID is the rack it is of, or the one its device is in: filled in from the device then.
+	RackID *int64 `db:"rack_id" json:"rack_id" doc:"The rack it is of, or the one its device is in; null for a device in no rack."`
+	Type   string `db:"type" json:"type" enum:"image/png,image/jpeg,image/webp"`
+	WPx    int64  `db:"w_px" json:"w_px" doc:"Its width in pixels, as it is seen."`
+	HPx    int64  `db:"h_px" json:"h_px"`
+	Bytes  int64  `db:"bytes" json:"bytes" doc:"The size of the file."`
+	Hash   string `db:"hash" json:"hash" doc:"What the file is known by. A photo's file never changes."`
+	By     string `db:"created_by" json:"created_by" doc:"Who added it."`
+	// The names of where it is, for lists.
+	DeviceName string `db:"-" json:"device_name"`
+	RackName   string `db:"-" json:"rack_name"`
+	RoomID     *int64 `db:"-" json:"room_id" doc:"The room of that rack."`
+	RoomName   string `db:"-" json:"room_name"`
+}
+
 // TextSizes is how big the words of a label or of an area are drawn on the plan.
 var TextSizes = []string{"small", "normal", "large", "huge"}
 

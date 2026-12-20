@@ -91,6 +91,24 @@ func (r *remover) carriedAlong() error {
 			}
 		}
 	}
+	// Photos go with their rack or device, and the example has none.
+	for from := 0; ; {
+		photos, total, err := st.ListPhotos(ctx, tx, store.PhotoFilter{Offset: from})
+		if err != nil {
+			return err
+		}
+		for _, p := range photos {
+			switch {
+			case p.DeviceID != nil && ours("device", *p.DeviceID):
+				r.problem("photo", p.DeviceName, "in_use", "it is of the example's device "+p.DeviceName+" and is not part of the example")
+			case p.DeviceID == nil && p.RackID != nil && ours("rack", *p.RackID):
+				r.problem("photo", p.RackName, "in_use", "it is of the example's rack "+p.RackName+" and is not part of the example")
+			}
+		}
+		if from += len(photos); len(photos) == 0 || int64(from) >= total {
+			break
+		}
+	}
 	// An address set aside for a device loses its device.
 	reservations, err := st.ListReservations(ctx, tx)
 	if err != nil {

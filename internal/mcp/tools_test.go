@@ -1,6 +1,8 @@
 package mcp
 
 import (
+	"bytes"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -72,6 +74,24 @@ func TestTools(t *testing.T) {
 	do("update_racks", obj{"racks": []string{"N91"}, "name": "N92"}, `"N92"`)
 	do("get_rack", obj{"rack": "Hall B/N92"}, `"N92"`, `9000`, `750`)
 	do("list_racks", obj{"room": "Hall A", "sort": "weight", "limit": 1}, `"rack":"B01"`, `"max_weight_kg":300`)
+
+	// Photos, and one of them as a picture.
+	p := l.api("POST", "/photos", obj{"device_id": l.api("GET", "/devices?q=gpu-new", nil)["items"].([]any)[0].(obj)["id"], "caption": "label on the back",
+		"file": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg=="})
+	do("list_photos", obj{"device": "gpu-new"}, `"total":1`, `"caption":"label on the back"`, `"file":"GET /api/v1/photos/1/file"`)
+	do("list_photos", obj{"query": "no such words"}, `"total":0`)
+	a := l.post(viewer, request(1, "tools/call", obj{"name": "show_photo", "arguments": obj{"photo": p["id"]}}))
+	parts, _ := a.Result["content"].([]any)
+	if len(parts) != 2 || !strings.Contains(a.raw, "label on the back") {
+		t.Fatalf("a photo as a picture: %s", a.raw)
+	}
+	pic := parts[1].(obj)
+	data, _ := pic["data"].(string)
+	if small, err := base64.StdEncoding.DecodeString(data); err != nil || pic["type"] != "image" || pic["mimeType"] != "image/jpeg" || !bytes.HasPrefix(small, []byte{0xff, 0xd8}) {
+		t.Errorf("a photo as a picture: %s", a.raw)
+	}
+	used["show_photo"] = viewer
+	l.fails(viewer, "show_photo", obj{"photo": 99}, "404")
 
 	// The network.
 	do("list_cables", obj{"device": "cn001"}, `"leaf-a01 Ethernet1"`)

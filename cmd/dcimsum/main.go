@@ -151,6 +151,13 @@ Rooms and racks:
                                         change many devices at once
   dcimsum pdu NAME [--json]             what is plugged into a PDU, against its rating and what it
                                         measures itself
+  dcimsum photos [TEXT] [--device NAME] [--rack NAME] [--room ROOM] [--out FOLDER] [--json]
+                                        list the photos of racks and devices, the last one added
+                                        first; --out saves them into a folder
+  dcimsum add-photos FILE... --rack NAME [--room ROOM] | --device NAME [--caption TEXT]
+                                        add PNG, JPEG or WebP files as photos of a rack or a device
+  dcimsum set-photo ID --caption TEXT | --delete
+                                        change the caption of a photo, or delete it
 
 Cables and addresses:
   dcimsum cables [TEXT] [--device NAME] [--rack NAME] [--room ROOM] [--open] [--json]
@@ -288,6 +295,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = setRacksCmd(args[1:], stdout, stderr)
 	case "cables":
 		err = cablesCmd(args[1:], stdout, stderr)
+	case "photos":
+		err = photosCmd(args[1:], stdout, stderr)
+	case "add-photos":
+		err = addPhotosCmd(args[1:], stdout, stderr)
+	case "set-photo":
+		err = setPhotoCmd(args[1:], stdout, stderr)
 	case "wall":
 		err = wallCmd(args[1:], stdout, stderr)
 	case "rack-metrics":

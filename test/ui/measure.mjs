@@ -930,7 +930,10 @@ export function measure() {
       const hs = cs(l.host);
       const hr = l.host.getBoundingClientRect();
       const end = hr.right - px(hs.borderRightWidth) - px(hs.paddingRight);
-      if ((hs.textAlign === "right" || hs.textAlign === "end" || l.r.right >= end - 1.5) && setRight(l.host)) grow("right", l.r.right, l.host, true);
+      if ((hs.textAlign === "right" || hs.textAlign === "end" || l.r.right >= end - 1.5) && setRight(l.host)) {
+        // Words cut short with an ellipsis end where their box does, not where they would without it.
+        grow("right", hs.textOverflow === "ellipsis" ? Math.min(l.r.right, hr.right) : l.r.right, l.host, true);
+      }
     }
     // A table run to an edge of the pane is flush there, as a box is: its rows' own padding is
     // not the pane's.
