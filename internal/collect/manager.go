@@ -327,7 +327,8 @@ func (m *Manager) schedule(ctx context.Context) {
 
 // needsPerson tells whether a failure stays until someone does something about it: a credential
 // to set, a key to accept, a change to confirm. Asking the device again every few minutes would
-// only write the same failure again; the full runs go on asking every hour.
+// only write the same failure again; the full runs go on asking every
+// half hour.
 func needsPerson(class string) bool {
 	switch class {
 	case NotConfigured, ReachUnconfirmed, HostKeyChanged, TLSPinChanged, Unsupported, NoUDP:
