@@ -20,6 +20,7 @@ func (s *Server) registerLinks(api huma.API) {
 	type PortsInput struct {
 		ID   int64  `path:"id" minimum:"1"`
 		Port string `query:"port" maxLength:"100" doc:"Only this port, in any spelling of its name (Eth1/1 is Ethernet1/1)."`
+		Free bool   `query:"free" doc:"Also the ports with nothing at them, as far as the device is known to have them: a switch's own list, a machine's network ports and power supplies, and the outlets of a PDU."`
 	}
 	huma.Register(api, op("listDevicePorts", http.MethodGet, "/devices/{id}/ports", viewer, "The ports of a device with the cable on record and what LLDP sees at each", "Network"),
 		func(ctx context.Context, in *PortsInput) (*List[store.DevicePort], error) {
@@ -28,7 +29,7 @@ func (s *Server) registerLinks(api huma.API) {
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
-			ports, err := s.store.DevicePorts(ctx, q, d, in.Port)
+			ports, err := s.store.DevicePorts(ctx, q, d, in.Port, in.Free)
 			return listOf(s, ctx, ports, err)
 		})
 

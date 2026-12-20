@@ -175,7 +175,7 @@ func TestLearnedPorts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		list, err := s.DevicePorts(ctx, s.Read(), d, "")
+		list, err := s.DevicePorts(ctx, s.Read(), d, "", false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -238,7 +238,7 @@ func TestCableByItsAddress(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		list, err := s.DevicePorts(ctx, s.Read(), d, "")
+		list, err := s.DevicePorts(ctx, s.Read(), d, "", false)
 		if err != nil || len(list) != 1 || list[0].State != "matches" {
 			t.Errorf("ports of %s: %+v, %v", d.Name, list, err)
 		}

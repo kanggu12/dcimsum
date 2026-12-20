@@ -3,8 +3,10 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/kanggu12/dcimsum/internal/drift"
@@ -202,7 +204,8 @@ type DevicePort struct {
 	// State compares the two: matches, differs, unrecorded (LLDP sees a neighbor, and no cable or
 	// only its near end is on record), learned (the same, by a MAC table alone) or unseen (a
 	// cable, and nothing to hold against it). A MAC table can match a cable, and never differs.
-	State string `json:"state" enum:"matches,differs,unrecorded,learned,unseen"`
+	// free is a port with nothing at it, given only when asked for.
+	State string `json:"state" enum:"matches,differs,unrecorded,learned,unseen,free"`
 }
 
 // seenAt is one neighbor with the device that saw it and whether its last collection worked.
@@ -312,8 +315,9 @@ func (f *peerFinder) seesDevice(d *model.Device) ([]seenAt, error) {
 }
 
 // DevicePorts is every port of a device something is known about, in the order of their names.
-// port narrows it to one, in any spelling of its name.
-func (s *Store) DevicePorts(ctx context.Context, q querier, d *model.Device, port string) ([]DevicePort, error) {
+// port narrows it to one, in any spelling of its name. free adds the ports with nothing at them, as
+// far as the device is known to have them: those are the ones the next cable goes into.
+func (s *Store) DevicePorts(ctx context.Context, q querier, d *model.Device, port string, free bool) ([]DevicePort, error) {
 	cables, _, err := s.ListCables(ctx, q, CableFilter{DeviceID: d.ID})
 	if err != nil {
 		return nil, err
@@ -411,17 +415,79 @@ func (s *Store) DevicePorts(ctx context.Context, q querier, d *model.Device, por
 		}
 	}
 
+	if free {
+		has, err := portsOf(ctx, q, d)
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range has {
+			at(name)
+		}
+	}
+
 	list := make([]DevicePort, 0, len(named))
 	want := drift.PortKey(port)
 	for k, p := range named {
 		if port != "" && k != want {
 			continue
 		}
-		p.State = p.compare(f, peers[p], by[p])
+		if p.State = "free"; p.Cable != nil || len(p.Seen) > 0 {
+			p.State = p.compare(f, peers[p], by[p])
+		}
 		list = append(list, *p)
 	}
 	slices.SortFunc(list, func(a, b DevicePort) int { return naturalCompare(a.Port, b.Port) })
 	return list, nil
+}
+
+// portsOf is the ports a device is known to have: a switch's own list, or the network ports a
+// machine has that are real ones; the outlets of a PDU, by its own names or as many as are on
+// record; and the power supplies.
+func portsOf(ctx context.Context, q querier, d *model.Device) ([]string, error) {
+	rows, err := q.QueryContext(ctx, "SELECT key, value FROM facts WHERE device_id = ? AND key IN ('switch.ports', 'net.interfaces', 'pdu.outlets', 'bmc.psus')", d.ID)
+	if err != nil {
+		return nil, err
+	}
+	said := map[string][]map[string]any{}
+	for rows.Next() {
+		var key, value string
+		if err := rows.Scan(&key, &value); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		var list []map[string]any
+		// What is not a table, from an older server, names no ports.
+		if json.Unmarshal([]byte(value), &list) == nil {
+			said[key] = list
+		}
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	var out []string
+	add := func(key, column string) {
+		for _, r := range said[key] {
+			if name, _ := r[column].(string); name != "" {
+				out = append(out, name)
+			}
+		}
+	}
+	if add("switch.ports", "port"); len(out) == 0 {
+		said["net.interfaces"] = slices.DeleteFunc(said["net.interfaces"], func(r map[string]any) bool {
+			// A bond, a VLAN or a bridge has no socket.
+			kind, _ := r["kind"].(string)
+			return kind != ""
+		})
+		add("net.interfaces", "name")
+	}
+	n := len(out)
+	if add("pdu.outlets", "outlet"); len(out) == n && d.PDUOutlets != nil {
+		for i := range *d.PDUOutlets {
+			out = append(out, strconv.FormatInt(i+1, 10))
+		}
+	}
+	add("bmc.psus", "name")
+	return out, nil
 }
 
 // compare holds the cable on record against what LLDP says from either side, by the rules the

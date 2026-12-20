@@ -192,7 +192,7 @@ func TestDevicePorts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		l, err := s.DevicePorts(ctx, s.Read(), d, port)
+		l, err := s.DevicePorts(ctx, s.Read(), d, port, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -230,6 +230,54 @@ func TestDevicePorts(t *testing.T) {
 	sees(t, s, ids["leaf-01"], "ok", model.ObservedNeighbor{LocalPort: "Eth1/2", SystemName: "x"}, model.ObservedNeighbor{LocalPort: "Eth10", SystemName: "cn02.example.net", PortID: "02:00:00:00:00:02", PortDescr: "eth0"})
 	if got := ports("leaf-01", "Ethernet10"); got != "Ethernet10 differs cable cn03 both cn02 eth0; " {
 		t.Fatalf("seen from both: %q", got)
+	}
+}
+
+// Asked for, the ports with nothing at them are told of too: the next cable goes into one of those.
+func TestFreePorts(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	ids := lldpSite(t, s)
+	sees(t, s, ids["cn01"], "ok", model.ObservedNeighbor{LocalPort: "eth0", SystemName: "leaf-01", PortID: "Eth2"})
+	var pdu int64
+	write(t, s, func(tx *sql.Tx) error {
+		for id, f := range map[int64][2]string{
+			ids["leaf-01"]: {"switch.ports", `[{"port":"Ethernet1"},{"port":"Ethernet2"}]`},
+			ids["cn01"]:    {"net.interfaces", `[{"name":"eth0","kind":""},{"name":"eth1","kind":""},{"name":"bond0","kind":"bond"}]`},
+		} {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO facts (device_id, key, value, source, run_id, observed_at, changed_at) VALUES (?, ?, ?, 'ssh', 1, 1, 1)", id, f[0], f[1]); err != nil {
+				return err
+			}
+		}
+		in := device("pdu-a")
+		in.Kind, in.PDUOutlets = "pdu", ptr(int64(3))
+		var err error
+		if pdu, err = s.CreateDevice(ctx, tx, &in, false); err != nil {
+			return err
+		}
+		_, err = s.CreateCable(ctx, tx, &model.CableInput{Kind: "power", Status: "connected", A: model.CableEnd{DeviceID: pdu, Port: "2"}, B: &model.CableEnd{DeviceID: ids["cn01"], Port: "PSU 1"}})
+		return err
+	})
+	for id, want := range map[int64]string{
+		ids["leaf-01"]: "Eth2 unrecorded, Ethernet1 free",
+		ids["cn01"]:    "eth0 unrecorded, eth1 free, PSU 1 unseen",
+		pdu:            "1 free, 2 unseen, 3 free",
+	} {
+		d, err := s.GetDevice(ctx, s.Read(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		l, err := s.DevicePorts(ctx, s.Read(), d, "", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, p := range l {
+			got = append(got, p.Port+" "+p.State)
+		}
+		if strings.Join(got, ", ") != want {
+			t.Errorf("%s: %q, want %q", d.Name, got, want)
+		}
 	}
 }
 

@@ -183,8 +183,13 @@ func writeEnds(ctx context.Context, tx *sql.Tx, id int64, a model.CableEnd, b *m
 		var other int64
 		err := tx.QueryRowContext(ctx, "SELECT cable_id FROM cable_ends WHERE device_id = ? AND port = ?", e.end.DeviceID, port).Scan(&other)
 		if err == nil {
+			// The cable by its two ends: the port alone was the one just typed.
+			var ends string
+			if err := tx.QueryRowContext(ctx, "SELECT group_concat(x, ' - ') FROM (SELECT d.name || ' ' || e.port AS x FROM cable_ends e JOIN devices d ON d.id = e.device_id WHERE e.cable_id = ? ORDER BY e.side)", other).Scan(&ends); err != nil {
+				return err
+			}
 			return &FieldError{Code: "taken", Field: e.side + ".port", Detail: "another cable is plugged into this port",
-				Blockers: []Ref{{Entity: "cable", ID: other, Name: port}}}
+				Blockers: []Ref{{Entity: "cable", ID: other, Name: ends}}}
 		}
 		if err != sql.ErrNoRows {
 			return err

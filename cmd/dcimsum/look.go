@@ -311,6 +311,7 @@ func (e *cableEnd) String() string {
 // device and from the ones plugged into it.
 func portsCmd(args []string, stdout, stderr io.Writer) error {
 	l := newLook("ports", stdout, stderr)
+	free := l.Bool("free", false, "also the ports with nothing at them")
 	words, err := parseFlags(l.FlagSet, args)
 	if err != nil {
 		return err
@@ -329,6 +330,9 @@ func portsCmd(args []string, stdout, stderr io.Writer) error {
 	q := url.Values{}
 	if len(words) == 2 {
 		q.Set("port", words[1])
+	}
+	if *free {
+		q.Set("free", "true")
 	}
 	var p page
 	if _, err := c.do(http.MethodGet, "/devices/"+strconv.FormatInt(id, 10)+"/ports?"+q.Encode(), nil, &p); err != nil {
