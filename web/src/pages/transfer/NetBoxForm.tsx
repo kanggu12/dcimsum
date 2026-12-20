@@ -92,7 +92,12 @@ export function NetBoxForm({ box, onClose }: { box?: S["NetBox"]; onClose: () =>
   const fe = (field: string) => {
     const p = refused?.field(field);
     if (!p) return state.fe(field);
-    return words(field, p.code) ?? (p.code === "invalid" && (field === "url" || field === "token") ? `${t(`transfer.netbox.error.${field}`)} ${p.message}` : t("admin.field.invalid"));
+    return words(field, p.code) ?? (p.code === "invalid" && (field === "url" || field === "token") ? t(`transfer.netbox.error.${field}`) : t("admin.field.invalid"));
+  };
+  // What NetBox answered is in the server's words, kept under the page's.
+  const said = (field: string) => {
+    const p = refused?.field(field);
+    return p && p.code === "invalid" && (field === "url" || field === "token") && !words(field, p.code) ? p.message : undefined;
   };
   // The stored token goes with its address: for another one it is asked for again.
   const sameDoor = !!box?.has_secret && box.url === f.url.trim().replace(/\/+$/, "");
@@ -155,12 +160,12 @@ export function NetBoxForm({ box, onClose }: { box?: S["NetBox"]; onClose: () =>
             <Field label={t("netbox.form.name")} error={fe("name")} className="col-span-2">
               {(id) => <input id={id} className="field" autoComplete="off" maxLength={100} value={f.name} onChange={(e) => set({ name: e.target.value })} aria-invalid={!!fe("name")} />}
             </Field>
-            <Field label={t("transfer.netbox.url")} hint={t("transfer.netbox.url.hint")} error={fe("url")} className="col-span-2">
+            <Field label={t("transfer.netbox.url")} hint={t("transfer.netbox.url.hint")} error={fe("url")} said={said("url")} className="col-span-2">
               {(id) => (
                 <input id={id} className="field mono" type="url" autoFocus={!box} autoComplete="off" spellCheck={false} placeholder="https://netbox.example.net" value={f.url} onChange={(e) => set({ url: e.target.value })} aria-invalid={!!fe("url")} />
               )}
             </Field>
-            <Field label={t("transfer.netbox.token")} hint={t("netbox.form.token.hint")} error={fe("token")} className="col-span-2">
+            <Field label={t("transfer.netbox.token")} hint={t("netbox.form.token.hint")} error={fe("token")} said={said("token")} className="col-span-2">
               {(id) => <PasswordField id={id} autoComplete="new-password" placeholder={sameDoor ? t("netbox.form.unchanged") : ""} value={f.token} onChange={(e) => set({ token: e.target.value })} aria-invalid={!!fe("token")} />}
             </Field>
             <Field label={t("netbox.form.ca")} hint={t("netbox.form.ca.hint")} error={fe("ca")} optional className="col-span-2">

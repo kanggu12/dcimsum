@@ -5,7 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ApiError, api, call, type S } from "../../api/client";
-import { ErrorNote, entityHref } from "../../components/Bits";
+import { ErrorNote, ServerWords, entityHref } from "../../components/Bits";
 import { Combo, Field } from "../../components/Fields";
 import { Sheet } from "../../components/Layer";
 import { Sk, SkText } from "../../components/Skeleton";
@@ -273,7 +273,7 @@ export function RunSheet({ box, run: asked = 0, onClose }: { box: S["NetBox"]; r
               <span className="dot dot-bad mt-1.5" />
               <div className="min-w-0">
                 <p>{run.outcome === "failed" ? why(run.error) : t("netbox.report.refused")}</p>
-                {run.outcome === "failed" && run.detail && <p className="mono mt-1 text-[12px] break-words text-ink-3">{run.detail}</p>}
+                {run.outcome === "failed" && run.detail && <ServerWords text={run.detail} />}
               </div>
             </div>
           )}
@@ -338,7 +338,7 @@ function PreviewError({ error, retry }: { error: unknown; retry: () => void }) {
       <span className="dot dot-bad mt-1.5" />
       <div className="min-w-0">
         <p>{t(`transfer.netbox.error.${field.field}`)}</p>
-        <p className="mono mt-1 text-[12px] break-words text-ink-3">{field.message}</p>
+        <ServerWords text={field.message} />
         <button className="btn btn-sm mt-3" onClick={retry}>
           {t("action.retry")}
         </button>

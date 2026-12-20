@@ -45,8 +45,8 @@ export default async function (t) {
     await sheet.waitFor({ state: "hidden" });
   });
 
-  // A NetBox that cannot be read is said in the page's words first; the server's English, which
-  // names what went wrong, follows.
+  // A NetBox that cannot be read is said in the page's words; the server's English, which names
+  // what went wrong, opens under them on demand.
   await t.step("netbox: an address that does not answer", async () => {
     await page.getByRole("button", { name: "Import from NetBox" }).click();
     await sheet.getByLabel("NetBox address", { exact: true }).fill("http://127.0.0.1:9");
@@ -54,7 +54,13 @@ export default async function (t) {
     await sheet.getByRole("button", { name: "Load", exact: true }).click();
     await sheet.locator(".error-text").first().waitFor({ timeout: 15000 });
     const said = await sheet.locator(".error-text").first().innerText();
-    await t.check("netbox: an address that does not answer is said in the page's words", said.startsWith("Could not connect to NetBox at this address."), `"${said.slice(0, 90)}"`);
+    await t.check("netbox: an address that does not answer is said in the page's words", said === "NetBox could not be read at this address.", `"${said.slice(0, 90)}"`);
+    const why = sheet.locator("details", { hasText: "Server message" }).first();
+    const shut = !(await why.locator("p").isVisible());
+    await why.locator("summary").click();
+    const told = await why.locator("p").innerText();
+    await t.check("netbox: and why opens under them, in the server's words", shut && told.includes("127.0.0.1"), `"${told.slice(0, 90)}"`);
+    await t.check("netbox: the token can be shown, and the sheet has a Cancel", (await sheet.getByRole("button", { name: "Show the password" }).count()) === 1 && (await sheet.getByRole("button", { name: "Cancel" }).count()) === 1);
     await page.keyboard.press("Escape");
     const leave = page.getByRole("alertdialog").getByRole("button", { name: "Leave" });
     if (await leave.isVisible().catch(() => false)) await leave.click();
@@ -126,7 +132,11 @@ export default async function (t) {
     // The table of problems, under the counts.
     const table = s.locator("table").filter({ has: p.locator("th", { hasText: "위치" }) });
     await table.waitFor();
+    // The server's sentences are closed at first, and open one by one.
+    const closed = await table.locator("tbody details p").first().isVisible();
+    for (const d of await table.locator("tbody details summary").all()) await d.click();
     const nb = await table.locator("tbody").innerText();
+    await t.check("netbox: the server's English is closed until asked for", !closed && nb.includes("서버 메시지"));
     await t.check(
       "netbox: what NetBox could not give is named in Korean, with where it is in NetBox",
       nb.includes("장비 (id 51)") &&

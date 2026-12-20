@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Copy, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
+import { ServerWords } from "../../components/Bits";
 import { DevicePicker } from "../../components/DevicePicker";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field, PasswordField, TagInput, Toggle } from "../../components/Fields";
@@ -210,7 +211,7 @@ export function ClusterForm({ cluster, onClose }: { cluster?: S["Cluster"]; onCl
               <span className="dot dot-bad mt-1.5" />
               <div className="min-w-0">
                 <p>{why(r.error ?? "")}</p>
-                {r.detail && <p className="mono mt-1 text-[12px] break-words text-ink-3">{r.detail}</p>}
+                {r.detail && <ServerWords text={r.detail} />}
               </div>
             </div>
           )}

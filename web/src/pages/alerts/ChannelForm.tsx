@@ -6,7 +6,7 @@ import { Trash2 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { api, call, ifMatch, type S } from "../../api/client";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
-import { Combo, Field, Segmented, TagInput, Toggle } from "../../components/Fields";
+import { Combo, Field, PasswordField, Segmented, TagInput, Toggle } from "../../components/Fields";
 import { Confirm, useToast } from "../../components/Layer";
 import { useT, type Locale } from "../../i18n";
 import { codes, faultName } from "../../lib/health";
@@ -136,7 +136,7 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
           <Field label={t("alerts.field.secret")} hint={t("alerts.hint.secret")} error={fe("secret")} optional className="col-span-2">
             {(id) => (
               <>
-                <input id={id} className="field mono" type="password" autoComplete="new-password" disabled={f.unsigned} placeholder={channel?.has_secret ? t("alerts.unchanged") : ""} value={f.secret} onChange={(e) => set({ secret: e.target.value })} aria-invalid={!!fe("secret")} />
+                <PasswordField id={id} autoComplete="new-password" disabled={f.unsigned} placeholder={channel?.has_secret ? t("alerts.unchanged") : ""} value={f.secret} onChange={(e) => set({ secret: e.target.value })} aria-invalid={!!fe("secret")} />
                 {channel?.has_secret && (
                   <div className="mt-2">
                     <Toggle checked={f.unsigned} onChange={(v) => set({ unsigned: v, secret: "" })} label={t("alerts.secret.drop")} />
@@ -170,7 +170,7 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
             </Field>
             <Field label={t("alerts.field.mail_password")} error={fe("secret")}>
               {(id) => (
-                <input id={id} className="field mono" type="password" autoComplete="new-password" disabled={!f.mail_user.trim()} placeholder={f.mail_user.trim() && samePassword ? t("alerts.unchanged") : ""} value={f.secret} onChange={(e) => set({ secret: e.target.value })} aria-invalid={!!fe("secret")} />
+                <PasswordField id={id} autoComplete="new-password" disabled={!f.mail_user.trim()} placeholder={f.mail_user.trim() && samePassword ? t("alerts.unchanged") : ""} value={f.secret} onChange={(e) => set({ secret: e.target.value })} aria-invalid={!!fe("secret")} />
               )}
             </Field>
             <Field label={t("alerts.field.mail_from")} error={fe("mail_from")} className="col-span-2">

@@ -7,7 +7,7 @@ import { api, call, ifMatch, type S } from "../../api/client";
 import { Empty, ErrorNote } from "../../components/Bits";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
-import { Combo, Field } from "../../components/Fields";
+import { Combo, Field, PasswordField } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { ago, useT } from "../../i18n";
@@ -238,10 +238,8 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
           (!v3 || signed) && (
           <Field label={secretLabel} hint={keepHint} error={fe("secret")} className={v3 ? "" : "col-span-2"}>
             {(id) => (
-              <input
+              <PasswordField
                 id={id}
-                className="field mono"
-                type="password"
                 // new-password keeps the browser from filling in the person's own dcimsum password.
                 autoComplete="new-password"
                 placeholder={keep ? t("access.unchanged") : ""}
@@ -261,10 +259,8 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
         {sealed && (
           <Field label={t("access.field.priv_password")} hint={cred && !needPriv ? t("access.keep.password") : undefined} error={fe("passphrase")}>
             {(id) => (
-              <input
+              <PasswordField
                 id={id}
-                className="field mono"
-                type="password"
                 autoComplete="new-password"
                 placeholder={cred && !needPriv ? t("access.unchanged") : ""}
                 value={f.passphrase ?? ""}
@@ -277,7 +273,7 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
         {f.kind === "ssh_key" && (
           <Field label={t("access.field.passphrase")} hint={t("access.passphrase.hint")} error={fe("passphrase")} optional className="col-span-2">
             {(id) => (
-              <input id={id} className="field mono" type="password" autoComplete="new-password" value={f.passphrase ?? ""} onChange={(e) => set("passphrase", e.target.value)} aria-invalid={!!fe("passphrase")} />
+              <PasswordField id={id} autoComplete="new-password" value={f.passphrase ?? ""} onChange={(e) => set("passphrase", e.target.value)} aria-invalid={!!fe("passphrase")} />
             )}
           </Field>
         )}

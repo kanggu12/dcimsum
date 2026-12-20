@@ -9,7 +9,7 @@ import { useNavigate } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
 import { PageHead, useProblemText } from "../components/Bits";
 import { DevicesFile } from "../components/DevicesFile";
-import { Combo, Field, Segmented, Toggle } from "../components/Fields";
+import { Combo, Field, PasswordField, Segmented, Toggle } from "../components/Fields";
 import { can } from "../components/Header";
 import { Confirm, Sheet, useToast } from "../components/Layer";
 import { useT } from "../i18n";
@@ -153,7 +153,8 @@ function ExampleTile() {
   const example = useQuery({ queryKey: ["example"], queryFn: () => call(api.GET("/example")), retry: false });
   const counts = example.data?.counts ?? {};
   if (!example.data || Object.keys(counts).length === 0) return null;
-  const n = (k: string) => counts[k]?.deleted ?? 0;
+  // What a removal would take out, and what of the example would stay for being changed or in use.
+  const n = (k: string) => (counts[k]?.deleted ?? 0) + (counts[k]?.skipped ?? 0);
   const remove = async () => {
     try {
       const res = await call(api.POST("/example/remove"));
@@ -677,6 +678,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
   const toast = useToast();
   const [error, setError] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
+  const [said, setSaid] = useState<Record<string, string>>({});
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
   const [ca, setCA] = useState("");
@@ -696,6 +698,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
     setStoring(!dry);
     setError("");
     setFields({});
+    setSaid({});
     try {
       const res = await call(
         api.POST("/import/netbox", {
@@ -711,12 +714,15 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
       }
     } catch (e) {
       // A wrong address or token is said under its field, on the first step: the page's own
-      // words first, then the server's, which name what NetBox answered (in English only).
+      // words, and under them on demand the server's, which name what NetBox answered (in
+      // English only).
       const f = e instanceof ApiError ? (e.problem.fields ?? []) : [];
-      const at = Object.fromEntries(f.filter((x) => x.field === "url" || x.field === "token").map((x) => [x.field, `${t(`transfer.netbox.error.${x.field}`)} ${x.message}`]));
+      const door = f.filter((x) => x.field === "url" || x.field === "token");
+      const at = Object.fromEntries(door.map((x) => [x.field, t(`transfer.netbox.error.${x.field}`)]));
       if (f.some((x) => x.field === "ca")) at.ca = t("netbox.error.ca");
       if (Object.keys(at).length) {
         setFields(at);
+        setSaid(Object.fromEntries(door.map((x) => [x.field, x.message])));
         setStep(0);
       } else setError(problem(e));
     } finally {
@@ -727,9 +733,14 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
   const again = () => setCheckedAt(null);
   const footer =
     step === 0 ? (
-      <button className="btn btn-primary" disabled={busy || !url.trim() || !token.trim()} onClick={() => run(true)}>
-        {t("transfer.netbox.read")}
-      </button>
+      <>
+        <button className="btn" onClick={onClose}>
+          {t("action.cancel")}
+        </button>
+        <button className="btn btn-primary" disabled={busy || !url.trim() || !token.trim()} onClick={() => run(true)}>
+          {t("transfer.netbox.read")}
+        </button>
+      </>
     ) : step === 1 ? (
       <>
         <button className="btn" disabled={busy} onClick={() => setStep(0)}>
@@ -752,7 +763,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
       <Steps names={[t("transfer.step.connect"), t("transfer.step.check")]} at={step} />
       {step === 0 && (
         <div className="flex flex-col gap-5">
-          <Field label={t("transfer.netbox.url")} hint={t("transfer.netbox.url.hint")} error={fields.url}>
+          <Field label={t("transfer.netbox.url")} hint={t("transfer.netbox.url.hint")} error={fields.url} said={said.url}>
             {(id) => (
               <input
                 id={id}
@@ -767,8 +778,8 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
               />
             )}
           </Field>
-          <Field label={t("transfer.netbox.token")} hint={t("transfer.netbox.token.hint")} error={fields.token}>
-            {(id) => <input id={id} className="field mono" type="password" autoComplete="off" aria-invalid={!!fields.token} value={token} onChange={(e) => setToken(e.target.value)} />}
+          <Field label={t("transfer.netbox.token")} hint={t("transfer.netbox.token.hint")} error={fields.token} said={said.token}>
+            {(id) => <PasswordField id={id} autoComplete="off" aria-invalid={!!fields.token} value={token} onChange={(e) => setToken(e.target.value)} />}
           </Field>
           <Field label={t("netbox.form.ca")} hint={t("netbox.form.ca.hint")} error={fields.ca} optional>
             {(id) => <textarea id={id} className="field mono text-[12px]" rows={2} spellCheck={false} aria-invalid={!!fields.ca} value={ca} onChange={(e) => setCA(e.target.value)} />}

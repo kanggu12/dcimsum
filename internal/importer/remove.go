@@ -166,22 +166,26 @@ func (r *remover) remove(it Item) error {
 	if err != nil {
 		return err
 	}
+	c := r.res.Counts[entity]
+	if c == nil {
+		c = &Count{}
+		r.res.Counts[entity] = c
+	}
+	// What stays is still counted, as skipped: a page that says how much of the example is
+	// there counted a changed rack as gone.
 	if it.Version > 0 && t.version != it.Version {
 		r.problem(entity, t.name, "changed", "it was changed after the example was loaded")
+		c.Skipped++
 		return nil
 	}
 	if err := del(t.version); err != nil {
 		var iu *store.InUseError
 		if errors.As(err, &iu) {
 			r.problem(entity, t.name, "in_use", inUse(iu))
+			c.Skipped++
 			return nil
 		}
 		return err
-	}
-	c := r.res.Counts[entity]
-	if c == nil {
-		c = &Count{}
-		r.res.Counts[entity] = c
 	}
 	c.Deleted++
 	return r.env.Audit(r.tx, entity, "delete", id, t.name, t.before, nil)

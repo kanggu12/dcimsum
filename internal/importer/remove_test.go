@@ -178,6 +178,21 @@ func TestRemoveExampleKeepsWhatIsNotItsOwn(t *testing.T) {
 			t.Errorf("no problem like %+v in %+v", want, res.Problems)
 		}
 	}
+	// The renamed device is still the example's, and is counted with what stays: a page that
+	// says how much of the example is there counted it as gone.
+	items, err := s.ExampleItems(ctx, s.Read())
+	if err != nil {
+		t.Fatal(err)
+	}
+	made := 0
+	for _, it := range items {
+		if it.Entity == "device" {
+			made++
+		}
+	}
+	if c := res.Counts["device"]; c == nil || c.Deleted+c.Skipped != made || c.Skipped == 0 {
+		t.Errorf("devices counted %+v, the example made %d", c, made)
+	}
 	// Nothing went.
 	if _, err := s.GetDevice(ctx, s.Read(), renamed); err != nil {
 		t.Fatal(err)

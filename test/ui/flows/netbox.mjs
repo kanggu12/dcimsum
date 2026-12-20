@@ -27,7 +27,7 @@ export default async function (t) {
     await sheet.getByLabel("NetBox address", { exact: true }).fill(nb.url);
     await sheet.getByLabel("API token", { exact: true }).fill("nbt_somebody.else");
     await sheet.getByRole("button", { name: "Next" }).click();
-    await t.check("add: a token that NetBox refuses is said under its field", await said(sheet, /^NetBox refused this token\./));
+    await t.check("add: a token that NetBox refuses is said under its field", await said(sheet, /^NetBox refused this token\.$/));
     await sheet.getByLabel("API token", { exact: true }).fill(netboxToken);
     await sheet.getByRole("button", { name: "Next" }).click();
     const table = sheet.locator("table").first();

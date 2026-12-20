@@ -206,6 +206,20 @@ export function entityHref(entity: string, id: number | null | undefined): strin
 
 // ProblemLine is an error said in one line, for inside something that already has a frame (a
 // dialog, a sheet), where a framed note would be a box in a box.
+// ServerWords is the server's own sentence under the page's words for it, closed until asked for.
+// It is English whatever the page's language, and says the same again with what only it has (what
+// NetBox answered, where in NetBox a thing is): shown open, every error was said twice, half of it
+// in another language.
+export function ServerWords({ text }: { text: string }) {
+  const { t } = useT();
+  return (
+    <details className="mt-1 text-xs">
+      <summary className="w-fit cursor-pointer text-ink-3 hover:text-ink-2">{t("problem.server_words")}</summary>
+      <p className="mono mt-1 break-words text-ink-3">{text}</p>
+    </details>
+  );
+}
+
 export function ProblemLine({ error }: { error: unknown }) {
   const text = useProblemText()(error);
   const blockers = error instanceof ApiError ? error.problem.blockers : undefined;

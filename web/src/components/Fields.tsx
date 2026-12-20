@@ -2,15 +2,18 @@
 import { Check, ChevronDown, Eye, EyeOff, Search, X } from "lucide-react";
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { useT } from "../i18n";
+import { ServerWords } from "./Bits";
 import { DropPane } from "./DropPane";
 import { composing, usePointed } from "./listKeys";
 import { useListPlace } from "./listPlace";
 
-// Field is a label, the control, and a hint or an error under it.
+// Field is a label, the control, and a hint or an error under it. said is the server's own
+// sentence for the error, which the page has words of its own for: it opens under them on demand.
 export function Field({
   label,
   hint,
   error,
+  said,
   optional,
   children,
   className = "",
@@ -18,6 +21,7 @@ export function Field({
   label: ReactNode;
   hint?: ReactNode;
   error?: string;
+  said?: string;
   optional?: boolean;
   children: (id: string) => ReactNode;
   className?: string;
@@ -32,6 +36,7 @@ export function Field({
       </label>
       {children(id)}
       {error ? <div className="error-text">{error}</div> : hint ? <div className="hint">{hint}</div> : null}
+      {error && said && <ServerWords text={said} />}
     </div>
   );
 }
@@ -325,7 +330,9 @@ export function PasswordField(props: Omit<InputHTMLAttributes<HTMLInputElement>,
       {/* As tall as the field inside its line. The keyboard stays in the field when it is pressed. */}
       <button
         type="button"
-        className="absolute inset-y-px right-px grid w-8 place-items-center text-ink-3 transition-colors duration-150 hover:text-ink"
+        className="absolute inset-y-px right-px grid w-8 place-items-center text-ink-3 transition-colors duration-150 hover:text-ink disabled:pointer-events-none disabled:opacity-40"
+        // A field that takes nothing now has nothing to show either.
+        disabled={props.disabled}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setShown(!shown)}
         aria-label={say}

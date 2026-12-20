@@ -35,7 +35,8 @@ type Count struct {
 	Created   int `json:"created"`
 	Updated   int `json:"updated"`
 	Unchanged int `json:"unchanged"`
-	// Skipped are things that exist, left alone because the mode is create.
+	// Skipped are things that exist, left alone because the mode is create; in a removal, the
+	// things of the example that it could not take out (changed since, or in use).
 	Skipped int `json:"skipped"`
 	// Deleted are things a removal took out.
 	Deleted int `json:"deleted,omitempty"`
