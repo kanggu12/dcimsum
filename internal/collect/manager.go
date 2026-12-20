@@ -542,7 +542,7 @@ func (m *Manager) collectOne(ctx context.Context, id int64, source string, scope
 		return OutcomeSkipped
 	}
 	defer lim.release()
-	d, err := m.store.GetDevice(ctx, m.store.Read(), id)
+	w, err := m.wayTo(ctx, id, source)
 	if err != nil {
 		// Deleted since it was asked for: nothing to run, nowhere to store a run.
 		if !errors.Is(err, store.ErrNotFound) && ctx.Err() == nil {
@@ -550,6 +550,7 @@ func (m *Manager) collectOne(ctx context.Context, id int64, source string, scope
 		}
 		return OutcomeFailed
 	}
+	d := w.d
 	if onlyIfSet && !hasWay(d, source) {
 		return OutcomeSkipped
 	}
@@ -558,24 +559,24 @@ func (m *Manager) collectOne(ctx context.Context, id int64, source string, scope
 	}
 	switch source {
 	case SourceSSH:
-		if onlyIfSet && m.onlySNMP(ctx, d) {
+		if onlyIfSet && w.onlySNMP {
 			return OutcomeSkipped
 		}
-		return m.runSSH(ctx, d, scope, jobID, manual)
+		return m.runSSH(ctx, w, scope, jobID, manual)
 	case SourceSNMP:
-		return m.runSNMP(ctx, d, scope, jobID, manual)
+		return m.runSNMP(ctx, w, scope, jobID, manual)
 	}
-	return m.runBMC(ctx, d, scope, jobID, manual)
+	return m.runBMC(ctx, w, scope, jobID, manual)
 }
 
 // onlySNMP tells whether a device with a host address is read over SNMP and has no SSH credential.
 // The address is where SNMP goes, and SSH is none of the device's ways: a failed run every few
 // minutes would say that something is wrong with a switch that is read as it should be.
-func (m *Manager) onlySNMP(ctx context.Context, d *model.Device) bool {
+func (m *Manager) onlySNMP(ctx context.Context, q store.Querier, d *model.Device) bool {
 	if !hasWay(d, SourceSNMP) {
 		return false
 	}
-	creds, err := m.store.ResolveCredentials(ctx, m.store.Read(), d.ID)
+	creds, err := m.store.ResolveCredentials(ctx, q, d.ID)
 	if err != nil {
 		return false
 	}
@@ -789,12 +790,12 @@ func unconfirmed(d *model.Device) error {
 }
 
 // runSSH collects from a device over SSH.
-func (m *Manager) runSSH(ctx context.Context, d *model.Device, scope Scope, jobID *int64, manual bool) string {
+func (m *Manager) runSSH(ctx context.Context, w *way, scope Scope, jobID *int64, manual bool) string {
+	d, t, rerr := w.d, w.ssh, w.err
 	start := time.Now()
 	if d.ReachUnconfirmed {
 		return m.refuse(ctx, d, SourceSSH, scope, jobID, start)
 	}
-	t, rerr := m.resolveSSH(ctx, d)
 	if rerr == nil && !manual && m.isPaused(d.ID, t.credential, t.hopCredentials) {
 		return OutcomeSkipped
 	}
@@ -829,12 +830,12 @@ func (m *Manager) runSSH(ctx context.Context, d *model.Device, scope Scope, jobI
 }
 
 // runSNMP reads a device over SNMP.
-func (m *Manager) runSNMP(ctx context.Context, d *model.Device, scope Scope, jobID *int64, manual bool) string {
+func (m *Manager) runSNMP(ctx context.Context, w *way, scope Scope, jobID *int64, manual bool) string {
+	d, t, cred, rerr := w.d, w.snmp, w.snmpCredential, w.err
 	start := time.Now()
 	if d.ReachUnconfirmed {
 		return m.refuse(ctx, d, SourceSNMP, scope, jobID, start)
 	}
-	t, cred, rerr := m.resolveSNMP(ctx, d)
 	if rerr == nil && !manual && m.isPaused(d.ID, cred, nil) {
 		return OutcomeSkipped
 	}
@@ -895,7 +896,8 @@ func (m *Manager) rates(device runKey, res *Result) {
 
 // runBMC reads a device's BMC. With bmc_protocol auto the reader says which protocol answered,
 // and the run is opened under it once it is known.
-func (m *Manager) runBMC(ctx context.Context, d *model.Device, scope Scope, jobID *int64, manual bool) string {
+func (m *Manager) runBMC(ctx context.Context, w *way, scope Scope, jobID *int64, manual bool) string {
+	d, t, rerr := w.d, w.bmc, w.err
 	if d.BMCProtocol == "none" {
 		return OutcomeSkipped
 	}
@@ -908,7 +910,6 @@ func (m *Manager) runBMC(ctx context.Context, d *model.Device, scope Scope, jobI
 		}
 		return m.refuse(ctx, d, source, scope, jobID, start)
 	}
-	t, rerr := m.resolveBMC(ctx, d)
 	if rerr == nil && !manual && m.isPaused(d.ID, t.credential, t.hopCredentials) {
 		return OutcomeSkipped
 	}

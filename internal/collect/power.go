@@ -127,7 +127,7 @@ func (m *Manager) Power(ctx context.Context, deviceIDs []int64, o Order, userID 
 
 // BMCNow signs in to a device's BMC and reads what orders act on, as it is now.
 func (m *Manager) BMCNow(ctx context.Context, d *model.Device) (string, *BMCState, error) {
-	h, err := m.hand(ctx, d, Order{})
+	h, err := m.hand(ctx, d.ID, Order{})
 	if err != nil {
 		return "", nil, err
 	}
@@ -160,9 +160,17 @@ type hand struct {
 	source string
 }
 
-// hand prepares an order for a device: where its BMC is and with what to sign in, under the same
-// rules as collection.
-func (m *Manager) hand(ctx context.Context, d *model.Device, o Order) (*hand, error) {
+// hand prepares an order for a device: where its BMC is and with what to sign in, read at one
+// moment and under the same rules as collection.
+func (m *Manager) hand(ctx context.Context, id int64, o Order) (*hand, error) {
+	w, err := m.wayTo(ctx, id, SourceBMC)
+	if err != nil {
+		if !errors.Is(err, store.ErrNotFound) {
+			err = &Error{Class: Internal, Detail: "reading the device", Err: err}
+		}
+		return nil, err
+	}
+	d, t := w.d, w.bmc
 	h := &hand{m: m, d: d, order: o}
 	if m.standin != nil && m.standin.Covers(ctx, d) {
 		sc, ok := m.standin.(StandinController)
@@ -182,9 +190,8 @@ func (m *Manager) hand(ctx context.Context, d *model.Device, o Order) (*hand, er
 	if !ok {
 		return nil, Errorf(Unsupported, "this server cannot give orders to BMCs")
 	}
-	t, err := m.resolveBMC(ctx, d)
-	if err != nil {
-		return nil, err
+	if w.err != nil {
+		return nil, w.err
 	}
 	if m.isPaused(d.ID, t.credential, t.hopCredentials) {
 		// Collecting by hand forgives the refusals, as someone has looked at them then. An
@@ -266,15 +273,8 @@ func (m *Manager) carryOut(ctx context.Context, a *model.PowerAction) {
 	o := Order{Action: a.Action, Device: a.BootDevice, Always: a.BootAlways}
 	var out outcome
 	var h *hand
-	err := m.guard(a.DeviceID, func() error {
-		d, err := m.store.GetDevice(ctx, m.store.Read(), a.DeviceID)
-		if err != nil {
-			if !errors.Is(err, store.ErrNotFound) {
-				err = &Error{Class: Internal, Detail: "reading the device", Err: err}
-			}
-			return err
-		}
-		if h, err = m.hand(ctx, d, o); err != nil {
+	err := m.guard(a.DeviceID, func() (err error) {
+		if h, err = m.hand(ctx, a.DeviceID, o); err != nil {
 			return err
 		}
 		defer h.rest(ctx)

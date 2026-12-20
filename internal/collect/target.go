@@ -2,6 +2,7 @@ package collect
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 
@@ -25,10 +26,68 @@ type bmcTarget struct {
 	hopCredentials []int64
 }
 
+// way is a device and how one of its sources reaches it, all as it was at one moment.
+type way struct {
+	d *model.Device
+	// ssh, bmc, or snmp with its credential is set, whichever the source is, unless err says why
+	// the device cannot be reached that way.
+	ssh            *sshTarget
+	bmc            *bmcTarget
+	snmp           SNMPTarget
+	snmpCredential int64
+	err            error
+	// onlySNMP is said of the source SSH: see the function of that name.
+	onlySNMP bool
+}
+
+// atOnce runs read with a reader all of whose answers are of the same moment, whatever is written
+// meanwhile. All that read asks of the store goes through q: a second reader taken while holding
+// this one could wait for good when every reader is taken by someone doing the same. Nothing slow
+// belongs in it, such as the network.
+func (m *Manager) atOnce(ctx context.Context, read func(q store.Querier) error) error {
+	tx, err := m.store.Read().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	// It wrote nothing, so there is nothing to keep.
+	defer tx.Rollback()
+	return read(tx)
+}
+
+// wayTo reads a device, whether its reach is confirmed, and the target and credential of a source,
+// at one moment. Read one after the other, a device that was given another address and another
+// credential in between had the new credential sent to the old address.
+func (m *Manager) wayTo(ctx context.Context, id int64, source string) (*way, error) {
+	w := &way{}
+	err := m.atOnce(ctx, func(q store.Querier) (err error) {
+		if w.d, err = m.store.GetDevice(ctx, q, id); err != nil {
+			return err
+		}
+		w.onlySNMP = source == SourceSSH && m.onlySNMP(ctx, q, w.d)
+		if w.d.ReachUnconfirmed {
+			// No credential is opened for an address that no admin has confirmed.
+			w.err = unconfirmed(w.d)
+			return nil
+		}
+		switch source {
+		case SourceSSH:
+			w.ssh, w.err = m.resolveSSH(ctx, q, w.d)
+		case SourceSNMP:
+			w.snmp, w.snmpCredential, w.err = m.resolveSNMP(ctx, q, w.d)
+		default:
+			w.bmc, w.err = m.resolveBMC(ctx, q, w.d)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
 // open reads a credential and its secret for a purpose. A credential of the wrong kind, without
 // a username or without a secret is a gap in the configuration, said in words a page can show.
-func (m *Manager) open(ctx context.Context, id int64, kinds ...string) (*model.Credential, Auth, error) {
-	q := m.store.Read()
+func (m *Manager) open(ctx context.Context, q store.Querier, id int64, kinds ...string) (*model.Credential, Auth, error) {
 	c, err := m.store.GetCredential(ctx, q, id)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, Auth{}, Errorf(NotConfigured, "credential %d does not exist", id)
@@ -80,8 +139,8 @@ func (m *Manager) open(ctx context.Context, id int64, kinds ...string) (*model.C
 }
 
 // hops reads an access path's hosts with their credentials.
-func (m *Manager) hops(ctx context.Context, pathID int64) ([]Hop, []int64, error) {
-	p, err := m.store.GetAccessPath(ctx, m.store.Read(), pathID)
+func (m *Manager) hops(ctx context.Context, q store.Querier, pathID int64) ([]Hop, []int64, error) {
+	p, err := m.store.GetAccessPath(ctx, q, pathID)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, nil, Errorf(NotConfigured, "access path %d does not exist", pathID)
 	}
@@ -94,7 +153,7 @@ func (m *Manager) hops(ctx context.Context, pathID int64) ([]Hop, []int64, error
 	var hops []Hop
 	var creds []int64
 	for i, h := range p.Hops {
-		_, a, err := m.open(ctx, h.CredentialID, "ssh_password", "ssh_key")
+		_, a, err := m.open(ctx, q, h.CredentialID, "ssh_password", "ssh_key")
 		if err != nil {
 			// Say which host of the path lacks what.
 			var e *Error
@@ -115,11 +174,11 @@ func (m *Manager) hops(ctx context.Context, pathID int64) ([]Hop, []int64, error
 
 // resolveSSH works out how to reach a device over SSH: its address and port, the hosts to go
 // through, and the credential with its sudo mode.
-func (m *Manager) resolveSSH(ctx context.Context, d *model.Device) (*sshTarget, error) {
+func (m *Manager) resolveSSH(ctx context.Context, q store.Querier, d *model.Device) (*sshTarget, error) {
 	if d.HostIP == nil || strings.TrimSpace(*d.HostIP) == "" {
 		return nil, Errorf(NotConfigured, "%s has no host_ip to connect to", d.Name)
 	}
-	creds, err := m.store.ResolveCredentials(ctx, m.store.Read(), d.ID)
+	creds, err := m.store.ResolveCredentials(ctx, q, d.ID)
 	if err != nil {
 		return nil, &Error{Class: Internal, Detail: "resolving credentials", Err: err}
 	}
@@ -127,7 +186,7 @@ func (m *Manager) resolveSSH(ctx context.Context, d *model.Device) (*sshTarget, 
 	if !ok {
 		return nil, Errorf(NotConfigured, "%s has no SSH credential: give it one, or add a rule that matches it", d.Name)
 	}
-	c, a, err := m.open(ctx, rc.CredentialID, "ssh_password", "ssh_key")
+	c, a, err := m.open(ctx, q, rc.CredentialID, "ssh_password", "ssh_key")
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +200,7 @@ func (m *Manager) resolveSSH(ctx context.Context, d *model.Device) (*sshTarget, 
 		t.target.Sudo = "none"
 	}
 	if d.AccessPathID != nil {
-		t.target.Hops, t.hopCredentials, err = m.hops(ctx, *d.AccessPathID)
+		t.target.Hops, t.hopCredentials, err = m.hops(ctx, q, *d.AccessPathID)
 		if err != nil {
 			return nil, err
 		}
@@ -161,7 +220,7 @@ func snmpAddress(d *model.Device) string {
 }
 
 // resolveSNMP works out how to read a device over SNMP, and the credential it uses.
-func (m *Manager) resolveSNMP(ctx context.Context, d *model.Device) (SNMPTarget, int64, error) {
+func (m *Manager) resolveSNMP(ctx context.Context, q store.Querier, d *model.Device) (SNMPTarget, int64, error) {
 	t := SNMPTarget{DeviceID: d.ID, Name: d.Name, Kind: d.Kind}
 	address := snmpAddress(d)
 	if !d.SNMPEnabled || address == "" {
@@ -176,7 +235,7 @@ func (m *Manager) resolveSNMP(ctx context.Context, d *model.Device) (SNMPTarget,
 	if t.Address, t.Port, ok = store.SNMPEndpoint(address); !ok {
 		return t, 0, Errorf(NotConfigured, "the SNMP address of %s is not an address", d.Name)
 	}
-	creds, err := m.store.ResolveCredentials(ctx, m.store.Read(), d.ID)
+	creds, err := m.store.ResolveCredentials(ctx, q, d.ID)
 	if err != nil {
 		return t, 0, &Error{Class: Internal, Detail: "resolving credentials", Err: err}
 	}
@@ -184,7 +243,7 @@ func (m *Manager) resolveSNMP(ctx context.Context, d *model.Device) (SNMPTarget,
 	if !ok {
 		return t, 0, Errorf(NotConfigured, "%s has no SNMP credential: give it one, or add a rule that matches it", d.Name)
 	}
-	c, a, err := m.open(ctx, rc.CredentialID, "snmp_v2c", "snmp_v3")
+	c, a, err := m.open(ctx, q, rc.CredentialID, "snmp_v2c", "snmp_v3")
 	if err != nil {
 		return t, 0, err
 	}
@@ -197,11 +256,11 @@ func (m *Manager) resolveSNMP(ctx context.Context, d *model.Device) (SNMPTarget,
 }
 
 // resolveBMC works out how to reach a device's BMC.
-func (m *Manager) resolveBMC(ctx context.Context, d *model.Device) (*bmcTarget, error) {
+func (m *Manager) resolveBMC(ctx context.Context, q store.Querier, d *model.Device) (*bmcTarget, error) {
 	if d.BMCAddress == nil || strings.TrimSpace(*d.BMCAddress) == "" {
 		return nil, Errorf(NotConfigured, "%s has no bmc_address", d.Name)
 	}
-	creds, err := m.store.ResolveCredentials(ctx, m.store.Read(), d.ID)
+	creds, err := m.store.ResolveCredentials(ctx, q, d.ID)
 	if err != nil {
 		return nil, &Error{Class: Internal, Detail: "resolving credentials", Err: err}
 	}
@@ -209,7 +268,7 @@ func (m *Manager) resolveBMC(ctx context.Context, d *model.Device) (*bmcTarget, 
 	if !ok {
 		return nil, Errorf(NotConfigured, "%s has no BMC credential: give it one, or add a rule that matches it", d.Name)
 	}
-	_, a, err := m.open(ctx, rc.CredentialID, "bmc")
+	_, a, err := m.open(ctx, q, rc.CredentialID, "bmc")
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +284,7 @@ func (m *Manager) resolveBMC(ctx context.Context, d *model.Device) (*bmcTarget, 
 	t.target = BMCTarget{DeviceID: d.ID, Name: d.Name, Address: strings.TrimSpace(*d.BMCAddress), Protocol: protocol, TLS: tls,
 		Username: a.Username, Password: a.Password, Pins: m.pins}
 	if d.BMCAccessPathID != nil {
-		hops, creds, err := m.hops(ctx, *d.BMCAccessPathID)
+		hops, creds, err := m.hops(ctx, q, *d.BMCAccessPathID)
 		if err != nil {
 			return nil, err
 		}

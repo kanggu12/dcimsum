@@ -23,6 +23,8 @@ type plant struct {
 	boxes map[string]*box
 	// when are the times orders went out, over all of them.
 	when []time.Time
+	// signIns are the targets sessions were opened to.
+	signIns []BMCTarget
 }
 
 // box is one BMC and its machine.
@@ -61,6 +63,7 @@ func (b *box) now() string {
 func (p *plant) Open(_ context.Context, t BMCTarget, _ Order) (BMCSession, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.signIns = append(p.signIns, t)
 	b := p.boxes[t.Address]
 	if b == nil {
 		return nil, Errorf(Unreachable, "nothing at %s", t.Address)

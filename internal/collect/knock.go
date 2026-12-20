@@ -72,10 +72,31 @@ type ConnCheck struct {
 // jump hosts are the ones collection uses, so they are signed in to; a refusal there counts
 // like any other, so that asking again and again cannot lock an account.
 func (m *Manager) Knock(ctx context.Context, id int64) ([]ConnCheck, error) {
-	d, err := m.store.GetDevice(ctx, m.store.Read(), id)
+	// The device, the jump hosts it is behind and its SNMP credential are read at one moment, as
+	// those of a run are.
+	var d *model.Device
+	paths := map[int64]*route{}
+	var snmp way
+	err := m.atOnce(ctx, func(q store.Querier) (err error) {
+		if d, err = m.store.GetDevice(ctx, q, id); err != nil || d.ReachUnconfirmed {
+			return err
+		}
+		for _, p := range []*int64{d.AccessPathID, d.BMCAccessPathID} {
+			if p != nil && paths[*p] == nil {
+				r := &route{}
+				r.hops, r.credentials, r.err = m.hops(ctx, q, *p)
+				paths[*p] = r
+			}
+		}
+		if hasWay(d, SourceSNMP) {
+			snmp.snmp, snmp.snmpCredential, snmp.err = m.resolveSNMP(ctx, q, d)
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
+	snmp.d = d
 	if m.standin != nil && m.standin.Covers(ctx, d) {
 		return m.knockStandin(d), nil
 	}
@@ -127,25 +148,36 @@ func (m *Manager) Knock(ctx context.Context, id int64) ([]ConnCheck, error) {
 		go func() {
 			defer wg.Done()
 			if w.Source == SourceSNMP && w.path == nil {
-				out[i] = m.knockSNMP(ctx, d, w.Way)
+				out[i] = m.knockSNMP(ctx, &snmp, w.Way)
 				return
 			}
-			out[i] = m.knock(ctx, d.ID, w.Way, w.path)
+			var r *route
+			if w.path != nil {
+				r = paths[*w.path]
+			}
+			out[i] = m.knock(ctx, d.ID, w.Way, r)
 		}()
 	}
 	wg.Wait()
 	return out, nil
 }
 
+// route is an access path as it was read: its hosts with their credentials, or why it has none.
+type route struct {
+	hops        []Hop
+	credentials []int64
+	err         error
+}
+
 // knock tries one way, through the access path's hosts when there is one.
-func (m *Manager) knock(ctx context.Context, device int64, w Way, path *int64) ConnCheck {
+func (m *Manager) knock(ctx context.Context, device int64, w Way, path *route) ConnCheck {
 	c := ConnCheck{Source: w.Source, Address: net.JoinHostPort(w.Host, strconv.Itoa(w.Port)), Via: []string{}}
 	start := time.Now()
 	defer func() { c.TookMS = time.Since(start).Milliseconds() }()
 	limit := knockTime
 	dial := (&net.Dialer{}).DialContext
 	if path != nil {
-		hops, creds, err := m.hops(ctx, *path)
+		hops, creds, err := path.hops, path.credentials, path.err
 		for _, h := range hops {
 			c.Via = append(c.Via, h.Address)
 		}
@@ -203,11 +235,11 @@ func (m *Manager) knock(ctx context.Context, device int64, w Way, path *int64) C
 // knockSNMP asks a device one thing over SNMP. An agent does not answer a community it does not
 // know, so the question is asked with the device's own credential; without one it is what version 3
 // tells anybody.
-func (m *Manager) knockSNMP(ctx context.Context, d *model.Device, w Way) ConnCheck {
+func (m *Manager) knockSNMP(ctx context.Context, snmp *way, w Way) ConnCheck {
+	d, t, cred, err := snmp.d, snmp.snmp, snmp.snmpCredential, snmp.err
 	c := ConnCheck{Source: w.Source, Address: net.JoinHostPort(w.Host, strconv.Itoa(w.Port)), Via: []string{}, State: KnockOpen}
 	start := time.Now()
 	defer func() { c.TookMS = time.Since(start).Milliseconds() }()
-	t, cred, err := m.resolveSNMP(ctx, d)
 	if err != nil || m.isPaused(d.ID, cred, nil) {
 		t = SNMPTarget{DeviceID: d.ID, Name: d.Name, Address: w.Host, Port: w.Port}
 	}
