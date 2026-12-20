@@ -35,6 +35,8 @@ does](https://github.com/kanggu12/dcimsum/blob/v0.1.0/docs/features.md) goes thr
   dcimsum file.
 - Users with the roles viewer, operator and admin, API tokens, an audit log, the history of every collected value, and a
   backup of the database every day.
+- The data in SQLite with nothing to set up, or in PostgreSQL, MySQL or MariaDB, where further servers can stand by and
+  take over when the one at work is gone. A backup of one database goes into any other.
 - Sign-in with an OpenID Connect provider such as Keycloak, or with a directory such as Active Directory or OpenLDAP,
   with the role decided by the groups there.
 - An HTTP API described by OpenAPI 3.1, and a command line that works with it.
@@ -43,5 +45,7 @@ does](https://github.com/kanggu12/dcimsum/blob/v0.1.0/docs/features.md) goes thr
 - A setup in the browser or the terminal, pages in English and Korean that need no internet access, and an example data
   center to try.
 - Archives for Linux on x64 and arm64, an install script that can be followed by `dcimsum service install` for systemd, a
-  container image, a Docker Compose file, a Helm chart and a Grafana dashboard. Archives, image and chart have signed
-  build records, which `gh attestation verify` checks.
+  container image, Docker Compose files and a Grafana dashboard. Archives, image and chart have signed build records,
+  which `gh attestation verify` checks.
+- A Helm chart with several servers on one database, an Ingress or an HTTPRoute of the Gateway API, a PostgreSQL made by
+  the CloudNativePG operator, and a ServiceMonitor, alert rules and the dashboard for Prometheus and Grafana.

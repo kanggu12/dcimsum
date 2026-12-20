@@ -137,6 +137,14 @@ Devices come in from a spreadsheet (CSV or XLSX, with the columns matched on the
 NetBox, read once. The whole record, or one room of it, goes out as one JSON file, and any filtered list of devices as
 a spreadsheet, an ssh_config or an Ansible inventory. The database is backed up every day.
 
+### The database and a second server
+
+The data is in a file of dcimsum's own, or in [PostgreSQL, MySQL or MariaDB](install.md#the-database) for those who run
+one. Then a second server can [stand by](install.md#a-server-that-stands-by) and take over within seconds when the first
+is gone. A backup of one database goes into any other, so an installation can start with the file and move later. On
+[Kubernetes](install.md#kubernetes) the chart does all of it, with a PostgreSQL of the CloudNativePG operator if there is
+none yet.
+
 ### History and audit log
 
 Every change of a collected value is kept with its time for a year, and every edit by a person stays in the audit log

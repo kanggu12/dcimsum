@@ -2,7 +2,8 @@
 
 dcimsum is one binary with its database and web pages built in. It runs on Linux, on x64 and arm64, and as a container
 image. Each release on GitHub carries an archive for each processor, an install script and a checksums file; the image
-is `ghcr.io/kanggu12/dcimsum`.
+is `ghcr.io/kanggu12/dcimsum`. The data can also be in PostgreSQL, MySQL or MariaDB, and then a second server can
+stand by.
 
 - [With the install script](#with-the-install-script)
 - [From an archive](#from-an-archive)
@@ -14,6 +15,8 @@ is `ghcr.io/kanggu12/dcimsum`.
 - [The first start](#the-first-start)
 - [Setting it up](#setting-it-up)
 - [Settings](#settings)
+- [The database](#the-database)
+- [A server that stands by](#a-server-that-stands-by)
 - [Alerts](#alerts)
 - [Prometheus](#prometheus)
 - [MCP clients](#mcp-clients)
@@ -112,9 +115,10 @@ DCIMSUM_PUBLIC_URL=https://dcim.example.com
 DCIMSUM_TRUSTED_PROXIES=192.0.2.10
 ```
 
-`DCIMSUM_VERSION` is the release, `latest` when it is not set, and `DCIMSUM_SECRET_KEY` the key for the stored
-passwords. Any other [setting](#settings) goes under `environment` in the file. For a new release, change
-`DCIMSUM_VERSION` and run `docker compose pull` and `docker compose up -d`. To put a backup back:
+`DCIMSUM_VERSION` is the release, `latest` when it is not set, `DCIMSUM_SECRET_KEY` the key for the stored passwords
+and `DCIMSUM_DATABASE_URL` a [database](#the-database) of your own. Any other [setting](#settings) goes under
+`environment` in the file. For a new release, change `DCIMSUM_VERSION` and run `docker compose pull` and
+`docker compose up -d`. To put a backup back:
 
 ```sh
 docker compose stop
@@ -123,6 +127,17 @@ docker compose start
 ```
 
 `docker compose down` removes the container and leaves the volume; with `--volumes` the data goes too.
+
+[deploy/compose/postgres.yaml](../deploy/compose/postgres.yaml) runs dcimsum with a PostgreSQL beside it. It takes two
+passwords from `.env`, and the key is one of them, so keep a copy of that file:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/kanggu12/dcimsum/vX.Y.Z/deploy/compose/postgres.yaml
+echo "DATABASE_PASSWORD=$(openssl rand -hex 24)" >> .env
+echo "DCIMSUM_SECRET_KEY=$(openssl rand -base64 32)" >> .env
+docker compose -f postgres.yaml up -d
+docker compose -f postgres.yaml logs dcimsum
+```
 
 ## The image from the source
 
@@ -155,13 +170,54 @@ kubectl logs statefulset/dcimsum
 The log has the link that sets dcimsum up. `kubectl port-forward service/dcimsum 8740:8740` makes it work from your
 machine as it is printed, when there is no Ingress.
 
-It runs as one copy. The database is a file on one volume that one server has open, so there is no mode with two
-servers that stand in for each other, and the chart has no value for it. When the pod ends or its node fails,
-Kubernetes starts it again, on another node if need be and on the same volume, and dcimsum does not answer until it
-has. Two things decide how long that takes. The volume has to be one that other nodes can attach. And a node that has
-only stopped answering may still run the pod, so Kubernetes starts no other until the node is back, or until someone
-says that it is off, with `kubectl delete node NODE` or
+### One server or several
+
+Without a database of its own, dcimsum runs as one copy: the data is a file on one volume that one server has open.
+When the pod ends or its node fails, Kubernetes starts it again, on another node if need be and on the same volume, and
+dcimsum does not answer until it has. Two things decide how long that takes. The volume has to be one that other nodes
+can attach. And a node that has only stopped answering may still run the pod, so Kubernetes starts no other until the
+node is back, or until someone says that it is off, with `kubectl delete node NODE` or
 `kubectl taint node NODE node.kubernetes.io/out-of-service=nodeshutdown:NoExecute`.
+
+With the data in [PostgreSQL, MySQL or MariaDB](#the-database) there can be more than one server. One is at work and the
+others [stand by](#a-server-that-stands-by), on nodes of their own where there are enough:
+
+```yaml
+# values.yaml
+replicas: 2
+database:
+  existingSecret: dcimsum-database
+secretKey:
+  existingSecret: dcimsum-key
+```
+
+```sh
+kubectl create secret generic dcimsum-database --from-literal=database-url='postgres://dcimsum:PASSWORD@db.example.com/dcimsum'
+kubectl create secret generic dcimsum-key --from-literal=secret-key="$(openssl rand -base64 32)"
+```
+
+With the [CloudNativePG](https://cloudnative-pg.io) operator in the cluster, the chart has the database made as well, as
+a PostgreSQL of two instances, of which one takes over when the first is gone:
+
+```yaml
+# values.yaml
+replicas: 2
+database:
+  cloudnativepg:
+    enabled: true
+    storage:
+      size: 20Gi
+secretKey:
+  existingSecret: dcimsum-key
+```
+
+`database.cloudnativepg.spec` takes the rest of the operator's `Cluster`, such as `backup`, `resources` or `imageName`.
+For a cluster of the operator that you have already, name its Secret instead: `existingSecret: CLUSTER-app` and
+`key: uri`.
+
+The server at work gives its own pod the label `dcimsum-at-work=true`, which the Service selects by, so the chart makes
+a role that lets the pods change their own labels. All pods count as ready. `kubectl get pods -L dcimsum-at-work` shows
+which one is at work, and `kubectl logs -l dcimsum-at-work=true --tail=-1` has the link of the first start.
 
 ### The values that matter
 
@@ -195,11 +251,18 @@ helm install dcimsum oci://ghcr.io/kanggu12/charts/dcimsum --version X.Y.Z -f va
   with ingress-nginx, `nginx.ingress.kubernetes.io/proxy-body-size: 64m` goes in `ingress.annotations`.
 - **The way to the devices.** dcimsum reaches them from its pod. `nodeSelector` keeps it on the nodes that have a way
   to the management network, and the devices see the node's address.
+- **The Gateway API**, in place of an Ingress: `httpRoute.enabled` makes a route of the Gateway named in
+  `httpRoute.parentRefs`, for the name in `publicUrl`. The certificate is in the Gateway. It is made for Gateway API 1.2
+  and newer; an older one does not know the timeout in the route, which `httpRoute.requestTimeout: ""` leaves out.
+- **The database.** `database.existingSecret` names a Secret with the address under the key `database-url`, and
+  `database.cloudnativepg` has one made. The volume then has the backups.
 - **Any other setting** goes in `extraEnv`, as `DCIMSUM_LOG_FORMAT`, `HTTPS_PROXY` or `SSL_CERT_FILE`.
 
-[The chart's README](../deploy/helm/dcimsum/README.md) lists every value. The probes ask `/api/v1/info`, which answers
-as long as the server works. A monitor outside the cluster asks `/api/v1/health` instead: it also answers 503 when the
-volume is nearly full, with less than 32 MiB left, which no restart would mend.
+[The chart's README](../deploy/helm/dcimsum/README.md) lists every value. The probes ask `/api/v1/info`, which answers as
+long as the server works or stands by. While a database elsewhere is away the pod is not ready, and it is not started
+again: the server goes on when the database is back. A monitor outside the cluster asks `/api/v1/health` instead. With
+the data in the volume, that also answers 503 when the volume is nearly full, with less than 32 MiB left, which no
+restart would mend.
 
 ### Metrics
 
@@ -288,6 +351,13 @@ spec:
               name: dcimsum-key
               key: secret-key
               optional: true
+        # And the Secret with the database's address: of CloudNativePG, dcimsum-db-app and its key uri.
+        - name: DCIMSUM_DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: dcimsum-database
+              key: database-url
+              optional: true
       securityContext:
         allowPrivilegeEscalation: false
         capabilities:
@@ -303,7 +373,7 @@ spec:
 
 ```sh
 kubectl scale statefulset/dcimsum --replicas=0
-kubectl wait --for=delete pod/dcimsum-0 --timeout=2m
+kubectl wait --for=delete pod -l app.kubernetes.io/instance=dcimsum --timeout=2m
 kubectl apply -f restore.yaml
 kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/dcimsum-restore --timeout=5m
 kubectl logs dcimsum-restore
@@ -311,20 +381,39 @@ kubectl delete pod dcimsum-restore
 kubectl scale statefulset/dcimsum --replicas=1
 ```
 
+With several replicas, each volume has the backups that its own server made, and `--replicas` at the end is their number.
 A copy that is not in the volume is put there first, with the server stopped. dcimsum's own image has no `tar`, which
 `kubectl cp` needs, so the same pod does it with `image: busybox` and `command: [sleep, "3600"]` in place of `args`:
 `kubectl cp dcimsum-auto-20261218-180000.db dcimsum-restore:/data/backups/`, and then the pod is deleted.
 [Backup and restore](#backup-and-restore) says what `restore` does and what it leaves alone.
 
+### From the volume to a database in a cluster
+
+An installation that has its data in the volume moves to a database with a backup. Make one, and keep the name it
+prints:
+
+```sh
+kubectl exec dcimsum-0 -- /usr/local/bin/dcimsum backup
+```
+
+Several replicas need the key that is in use in a Secret. When your values name none, it is in the volume: with the
+server stopped, the pod above with `busybox` shows it with `kubectl exec dcimsum-restore -- cat /data/secret.key`, and
+`kubectl create secret generic dcimsum-key --from-literal=secret-key=KEY` takes it.
+
+Then upgrade with the database in your values. The server starts on the empty database and asks to be set up, which is
+left alone: put the backup back as above, and everything is there again. The file in the volume is not used any more.
+
 ### Removal
 
 ```sh
 helm uninstall dcimsum
-kubectl delete pvc data-dcimsum-0
+kubectl delete pvc -l app.kubernetes.io/instance=dcimsum
 ```
 
-The first command leaves the volume and the Secrets you made, and an install of the same name finds the data again.
-The second deletes the data.
+The first command leaves the volumes and the Secrets you made, and an install of the same name finds the data again.
+The second deletes the data, or the backups when the data is in a database. One that CloudNativePG made stays as well,
+until `kubectl delete cluster dcimsum-db`. Helm 3 installs beside it without a change to it, so other values for
+`database.cloudnativepg` go in with `kubectl edit cluster dcimsum-db` then.
 
 ### Without the chart
 
@@ -360,6 +449,8 @@ systemd is written with it:
   that has something in it keeps its owner.
 - The files of `--tls-cert` and `--tls-key` are read by the user `dcimsum`, which the first install makes:
   `sudo install -D -m 0640 -g dcimsum key.pem /etc/dcimsum/key.pem` puts a key where that user can.
+- The files of `--database-url-file` and `--secret-key-file` may be readable by root alone: the install lets that user's
+  group read them.
 
 A unit of that name that someone else wrote, or changed, is kept beside the new one as `dcimsum.service.old`. Anything
 else for systemd, such as `MemoryMax=1G` or `Environment=HTTPS_PROXY=http://proxy.example.com:3128`, goes in a drop-in
@@ -393,21 +484,11 @@ The settings then go in the drop-in of `sudo systemctl edit dcimsum` as variable
 ### The key apart from the data
 
 The key that the stored credentials are encrypted with is `secret.key` in the data folder. To keep it apart from the
-data, give it to the service from a file that only root reads. The second line writes the key there is to it:
+data, put it in a file of its own and name that:
 
 ```sh
-sudo install -d /etc/dcimsum
-sudo sh -c 'umask 077; printf "DCIMSUM_SECRET_KEY=%s\n" "$(cat /var/lib/dcimsum/secret.key)" >/etc/dcimsum/key.env'
-sudo systemctl edit dcimsum
-sudo systemctl restart dcimsum
-```
-
-The drop-in that `systemctl edit` opens gets these two lines. The key is in a file and not in the drop-in itself, since
-`systemctl show` gives the variables of a unit to every user of the machine:
-
-```ini
-[Service]
-EnvironmentFile=/etc/dcimsum/key.env
+sudo install -D -m 0600 /var/lib/dcimsum/secret.key /etc/dcimsum/secret-key
+sudo /usr/local/bin/dcimsum service install --secret-key-file /etc/dcimsum/secret-key
 ```
 
 Once the server runs with it, `secret.key` can leave the data folder. A new key for a new installation is
@@ -449,16 +530,21 @@ The folder holds the database `dcimsum.db`, the key `secret.key` that the stored
 permissions it has. A forgotten password is set again with `dcimsum admin reset-password USER --data FOLDER`, with the
 server running or not.
 
-One server uses a data folder at a time. A second one started on the same folder waits half a minute for the first to
-stop, so that a restart works, and then ends with a message.
+One server uses a data folder at a time, and one that [stands by](#a-server-that-stands-by) has a folder of its own. A
+second one started on the same folder waits half a minute for the first to stop, so that a restart works, and then ends
+with a message.
 
 ## Setting it up
 
-Setup makes the first admin, gives the installation a name and a time zone, and starts it empty or with the example
-installation, which `dcimsum remove-example` takes away again. Only someone with the setup code can do it.
+Setup makes the first admin and gives the installation a name and a time zone. Only someone with the setup code can do
+it.
 
 **In a browser**, the link opens the setup with the code filled in. The code can also be typed by hand, from a console
-with no clipboard: it has no letters that look alike, and case, dashes and spaces do not count.
+with no clipboard: it has no letters that look alike, and case, dashes and spaces do not count. After the admin, the name
+and the time zone, it asks how to begin: with a new server room, for which it takes the size and the number of racks and
+draws them; with a list or another tool's record to import; or with the example data center, which can be deleted at any
+time. Then it takes the accounts with which dcimsum reads the servers and the BMCs. The room and the accounts can be
+skipped and made later.
 
 **In a terminal** on the server's machine, `dcimsum setup` asks the same questions, and shows no password. It finds the
 code in the data folder; that of the service takes root:
@@ -488,6 +574,10 @@ name. A flag wins over the variable. A variable or flag that dcimsum does not kn
 | Flag | Variable | Default | What it sets |
 |:---|:---|:---|:---|
 | `--data` | `DCIMSUM_DATA` | see [above](#the-first-start) | The folder for the database, the key and backups. |
+| `--database-url-file` | `DCIMSUM_DATABASE_URL_FILE` | | A file with the address of a [database](#the-database) to use instead of the one in the data folder. |
+| | `DCIMSUM_DATABASE_URL` | | That address itself. |
+| `--secret-key-file` | `DCIMSUM_SECRET_KEY_FILE` | | A file with the credentials' key, 32 bytes in base64, instead of `secret.key` in the data folder. |
+| | `DCIMSUM_SECRET_KEY` | | That key itself. |
 | `--listen` | `DCIMSUM_LISTEN` | `:8740` | The address to serve on; `127.0.0.1:8740` for this machine only. |
 | `--public-url` | `DCIMSUM_PUBLIC_URL` | | The address people open, such as `https://dcim.example.com`, for links. When it is https, or dcimsum serves TLS itself, the sign-in cookie goes over https only. |
 | `--trusted-proxies` | `DCIMSUM_TRUSTED_PROXIES` | | Addresses or networks of reverse proxies, comma-separated, whose `X-Forwarded-For` names the client. |
@@ -496,12 +586,143 @@ name. A flag wins over the variable. A variable or flag that dcimsum does not kn
 | `--log-level` | `DCIMSUM_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `--no-collect` | `DCIMSUM_NO_COLLECT` | `false` | Collect from no device and send no alerts but tests, for a copy of a database. |
 | `--allow-this-host` | `DCIMSUM_ALLOW_THIS_HOST` | `false` | Let alerts go to services on this machine's own loopback addresses, and an identity provider or a NetBox be there. |
-| | `DCIMSUM_SECRET_KEY` | | The credentials' key in base64, instead of `secret.key` in the data folder. |
 
 What the server keeps, and for how long, is set on its Settings page or through `PUT /api/v1/settings`. By default it
 deletes the history of collected values after 365 days, the record of collection runs after 90 (but for the last run
 of each device over SSH, its BMC and SNMP), the log of alerts after 90 and the audit log after 730. Of the daily
 backups it keeps the last 7; a backup made by hand stays in `backups/` until someone deletes it.
+
+## The database
+
+By default the data is in `dcimsum.db`, an SQLite file in the data folder: there is nothing to install beside dcimsum.
+It can be on a database server instead, for one that you run and back up already, or for
+[a server that stands by](#a-server-that-stands-by):
+
+| Database | From | Address |
+|:---|:---|:---|
+| PostgreSQL | 14 | `postgres://dcimsum:PASSWORD@db.example.com/dcimsum` |
+| MySQL | 8.0.21 | `mysql://dcimsum:PASSWORD@db.example.com/dcimsum` |
+| MariaDB | 10.11 | `mariadb://dcimsum:PASSWORD@db.example.com/dcimsum` |
+
+dcimsum takes an empty database and a user that owns it, and makes its tables at the first start. In PostgreSQL:
+
+```sql
+CREATE ROLE dcimsum LOGIN PASSWORD 'PASSWORD';
+CREATE DATABASE dcimsum OWNER dcimsum ENCODING 'UTF8' TEMPLATE template0;
+```
+
+In MySQL and MariaDB:
+
+```sql
+CREATE DATABASE dcimsum;
+CREATE USER dcimsum IDENTIFIED BY 'PASSWORD';
+GRANT ALL ON dcimsum.* TO dcimsum;
+```
+
+The address has the password in it, so it goes in a file that others cannot read. The first line takes it from the
+terminal: paste the address, then press Enter and Ctrl+D.
+
+```sh
+sudo install -D -m 0600 /dev/stdin /etc/dcimsum/database-url
+sudo /usr/local/bin/dcimsum service install --database-url-file /etc/dcimsum/database-url
+```
+
+A container takes the address as `DCIMSUM_DATABASE_URL`. In a password, every character but letters, digits and `-._~`
+is written with its number: `%40` for `@`, `%2F` for `/`, `%3A` for `:`, `%3F` for `?`, `%23` for `#` and `%25` for `%`.
+
+The connection to PostgreSQL is encrypted when the server offers it. `?sslmode=verify-full` at the end of the address
+asks for a certificate that fits the name, and `&sslrootcert=/etc/dcimsum/db-ca.pem` after that for one of your own
+authority. With MySQL and MariaDB it is encrypted with `?tls=true`, or `?tls-ca=/etc/dcimsum/db-ca.pem` for your own
+authority, and not otherwise. `?socket=/run/mysqld/mysqld.sock` is a server on the same machine.
+
+dcimsum holds a lock on one connection for as long as it runs. A pooler between the two, such as PgBouncer, has to give
+each client a connection of its own, as in its mode `session`.
+
+The data folder stays: it has the key, unless that is elsewhere, and the [backups](#backup-and-restore). The commands that
+work on the data, `backup`, `restore` and `admin`, take `--database-url-file` and `--secret-key-file` as the server does.
+
+### Moving to another database
+
+A backup is an SQLite file whichever database it is made of, and goes back into any of them. A server that is given the
+address of an empty database starts with nothing in it, so the backup comes first. From the file in the data folder to
+a server, with the address taken from the terminal as above:
+
+```sh
+sudo install -D -m 0640 -g dcimsum /dev/stdin /etc/dcimsum/database-url
+sudo systemctl stop dcimsum
+sudo -u dcimsum /usr/local/bin/dcimsum backup --data /var/lib/dcimsum
+sudo -u dcimsum /usr/local/bin/dcimsum restore dcimsum-20261218-091500.db --data /var/lib/dcimsum --database-url-file /etc/dcimsum/database-url
+sudo /usr/local/bin/dcimsum service install --database-url-file /etc/dcimsum/database-url
+```
+
+`backup` prints the name of the file that `restore` takes. A record of 20,000 devices takes about two minutes. The way
+back is `backup` with `--database-url-file`, `restore` with `--to-file`, and `service install --database-url-file ""`.
+
+With Docker Compose, from [`compose.yaml`](#docker-compose) to `postgres.yaml` in the same folder, the key that is in
+use goes into `.env` as well:
+
+```sh
+docker compose exec dcimsum /usr/local/bin/dcimsum backup
+docker compose cp dcimsum:/data/secret.key .
+docker compose down
+echo "DATABASE_PASSWORD=$(openssl rand -hex 24)" >> .env
+echo "DCIMSUM_SECRET_KEY=$(cat secret.key)" >> .env
+docker compose -f postgres.yaml run --rm dcimsum restore dcimsum-20261218-091500.db
+docker compose -f postgres.yaml up -d
+```
+
+For Kubernetes the steps are in [From the volume to a database in a cluster](#from-the-volume-to-a-database-in-a-cluster).
+
+## A server that stands by
+
+Two servers or more can have the same database. One is at work: it answers people and programs, reads the devices and
+sends the alerts. The others stand by. When the one at work ends, another takes over within a few seconds, and within
+about a minute when its machine or its network is gone without a word. Everyone stays signed in. This takes:
+
+- a [database on a server](#the-database) that all of them reach. Keeping that one available is up to the database, with
+  a replica or as a managed service.
+- the same key for the stored passwords on each of them.
+- a load balancer or a proxy in front, which leads to the one at work.
+
+Once the first server runs with the database, copy its key and the address to the other machine, and install dcimsum
+there with both:
+
+```sh
+sudo install -D -m 0600 secret.key /etc/dcimsum/secret-key
+sudo install -D -m 0600 database-url /etc/dcimsum/database-url
+sudo ~/.local/bin/dcimsum service install --database-url-file /etc/dcimsum/database-url --secret-key-file /etc/dcimsum/secret-key --public-url https://dcim.example.com
+```
+
+It says that it stands by. A key that does not open the stored passwords is refused then, and not on the day the server
+is needed. The load balancer asks each server for `/api/v1/health`, which answers 200 at the one at work and 503 at the
+others. With HAProxy, whose address goes in [`--trusted-proxies`](#behind-a-reverse-proxy):
+
+```haproxy
+defaults
+    mode http
+    timeout connect 5s
+    timeout client 1m
+    timeout server 1m
+
+frontend people
+    bind :443 ssl crt /etc/ssl/dcim.example.com.pem
+    option forwardfor
+    default_backend servers
+
+backend servers
+    option httpchk GET /api/v1/health
+    default-server check inter 2s fall 2 rise 1
+    server one 192.0.2.11:8740
+    server two 192.0.2.12:8740
+```
+
+`/api/v1/info?standby=ok` answers 200 at a server that stands by as well, for a monitor that wants to know that it is
+alive. A server whose database was taken over by another ends, and the service starts it again to stand by.
+
+For an [upgrade](#upgrade), bring the server that stands by up to date first, and then the one at work: the other takes
+over while it starts again. Backups are in the data folder of the server that made them.
+
+[Kubernetes](#one-server-or-several) does all of this with `replicas: 2`.
 
 ## Alerts
 
@@ -661,10 +882,13 @@ docker run --rm -v dcimsum-data:/data --entrypoint /usr/local/bin/dcimsum ghcr.i
 docker start dcimsum
 ```
 
+With the data on a [database server](#the-database), both commands take its address with `--database-url-file`, and every
+server on that database is stopped first. The Settings page shows the command with all it takes.
+
 `restore` takes the name of a file in `backups/` or the path of any other, and without one lists what is in
 `backups/`. It reads the whole file before it changes anything and refuses a damaged one, one that is not dcimsum's,
-and one that a newer version made. The database that was there stays beside the new one as `dcimsum.db.before-<time>`;
-delete it when all is well. Everyone signs in again. Users, passwords and API tokens are as they were when the copy
+and one that a newer version made. The database that was there stays beside the new one as `dcimsum.db.before-<time>`, or
+as one more backup when it is on a server; delete it when all is well. Everyone signs in again. Users, passwords and API tokens are as they were when the copy
 was made, so a token revoked since works again until it is revoked again. On a new machine it makes the data folder,
 and says so when the `secret.key` there is not the one the credentials were sealed with: put the old one there before
 you start the server.
@@ -736,6 +960,9 @@ sudo journalctl -u dcimsum
 Without it, the folder is `~/.local/share/dcimsum`. In a container, remove the container and its volume and run it
 again.
 
+With the data in a database, the folder stays, as it has the key and the backups. Stop the server, remove the database
+and make it again as in [The database](#the-database), and start the server.
+
 ## Uninstall
 
 With the service:
@@ -753,7 +980,7 @@ sudo userdel dcimsum
 sudo rm /usr/local/bin/dcimsum
 ```
 
-Files you put in `/etc/dcimsum` yourself are yours to remove.
+Files you put in `/etc/dcimsum` yourself are yours to remove, and so is a [database](#the-database) elsewhere.
 
 Without it, remove the binary (`~/.local/bin/dcimsum` or `/usr/local/bin/dcimsum`), the lines under `# dcimsum` in
 the shells' start-up files named in [With the install script](#with-the-install-script), and the data folder. The

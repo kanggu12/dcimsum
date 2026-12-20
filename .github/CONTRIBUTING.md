@@ -22,7 +22,7 @@ keeps everything in one SQLite file and serves the web pages from inside the bin
 | `internal/config` | How the server is started: flags, `DCIMSUM_` variables, the default data folder. |
 | `internal/service` | The systemd service: the unit, and the steps of `dcimsum service install` and `service remove`. `servicetest` is a machine to try them on that is a folder. |
 | `internal/shell` | Commands written so that they can be pasted into a shell. |
-| `internal/store` | The SQLite database. `migrations/` brings a database up to date, one numbered file at a time. |
+| `internal/store` | The database. `migrations/` brings one up to date, a numbered file at a time for each kind. The SQL is written once, for SQLite, and `dialect` puts it into the words of PostgreSQL and MySQL. `storetest` has the tests run on any of them. |
 | `internal/model` | The things dcimsum keeps: sites, rooms, racks, devices, cables, credentials and the rest. |
 | `internal/api` | The HTTP API. The web pages use it and nothing else, so everything they do is in it. `api/openapi.json` describes it. |
 | `internal/mcp` | The same operations as tools for agents and editors, over the Model Context Protocol. Every tool is made of requests to the API. |
@@ -46,7 +46,7 @@ keeps everything in one SQLite file and serves the web pages from inside the bin
 | `internal/webui` | Serves the built pages, which `web/` makes. |
 | `web` | The web app: React and TypeScript, built with Vite. Its API types are generated from `api/openapi.json`. |
 | `examples` | The example installation a first run can start with. |
-| `deploy` | The Helm chart and the Grafana dashboard, one file that the chart has in it too. |
+| `deploy` | The Helm chart, a Compose file with PostgreSQL, and the Grafana dashboard, one file that the chart has in it too. |
 | `lab` | Pretend equipment in Docker (SSH hosts, Redfish and IPMI BMCs) for tests and for trying dcimsum out. |
 | `test` | Tests of the whole: the first run through the API, the installer, the systemd service, screenshots of the pages. |
 
@@ -62,6 +62,7 @@ git clone https://github.com/kanggu12/dcimsum && cd dcimsum
 scripts/web.sh build                        # the web pages, into internal/webui/dist
 scripts/throwaway.sh                        # every Go test, with the race detector
 scripts/throwaway.sh go test ./internal/store/...
+scripts/dbtest.sh postgres:18-alpine        # the Go tests with the data in PostgreSQL, MySQL or MariaDB
 scripts/throwaway.sh sh test/smoke.sh       # a new server's first run, through the API
 scripts/sshtest.sh                          # collection against real OpenSSH servers, through a jump host
 scripts/ssotest.sh                          # sign-in against a real Keycloak, OpenLDAP and Samba domain
@@ -70,6 +71,7 @@ scripts/flows.sh out                        # what a person does on the pages, i
 scripts/e2e.sh out                          # the first run to a collection, in a browser, against the lab
 scripts/chart.sh                            # the Helm chart, with several versions of Helm
 test/helm.sh dcimsum:ci                     # the chart on a kind cluster of yours that has this image loaded
+test/operators.sh dcimsum:ci                # the same with CloudNativePG and the Gateway API
 scripts/load.sh                             # bursts, a full disk and a crash, on a machine with 1 GiB
 ```
 

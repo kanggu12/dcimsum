@@ -25,7 +25,8 @@ it is in [What dcimsum does](features.md), and the folders of the code are in
 
 dcimsum is one program, written in Go, that is the whole server: the pages, the API, collection, alerts and the
 database. It listens on one port and keeps everything in one folder. There is no second service to run, no agent to
-install on the devices, and nothing is loaded from the internet.
+install on the devices, and nothing is loaded from the internet. The data can be in PostgreSQL, MySQL or MariaDB instead
+of that folder, for those who run one or want a second server to stand by.
 
 | Part | What it does |
 |:---|:---|
@@ -35,7 +36,7 @@ install on the devices, and nothing is loaded from the internet.
 | Health and alerts | Turn what was read into issues, and tell the channels that want to know. |
 | Jobs | Long work that outlives the request that asked for it: collecting from many devices, a scan, power orders. |
 | Events | Tell open pages what changed, over one stream per page, so that they fetch that and nothing else. |
-| Store | One SQLite file, with one writer and many readers. |
+| Store | The database, with one writer and many readers: an SQLite file, or one on a PostgreSQL, MySQL or MariaDB server. |
 | Vault | Seals passwords and keys with a key that is not in the database. |
 
 ## One read of a device
@@ -99,9 +100,17 @@ Everything is in the data folder:
 
 | File | What it is |
 |:---|:---|
-| `dcimsum.db` | The database: the record, facts, readings, history, users, sealed credentials, pictures of the floor. |
-| `secret.key` | The key the credentials are sealed with. It can come from `DCIMSUM_SECRET_KEY` instead. |
+| `dcimsum.db` | The database: the record, facts, readings, history, users, sealed credentials, pictures of the floor. Not there when the data is on a [database server](install.md#the-database). |
+| `secret.key` | The key the credentials are sealed with. It can come from another file or from `DCIMSUM_SECRET_KEY` instead. |
 | `backups/` | A whole copy of the database every day, 7 of them by default. |
+
+A backup is an SQLite file whichever database it is a copy of, and can be put into any other. That is how an
+installation moves from one to another.
+
+The store's SQL is written once, as SQLite reads it. For the servers a thin layer under it puts the few things they say
+in another way into their words: the marks of parameters, the functions on JSON, what to do with a row that is there
+already. The tests run on the oldest and the newest release of each that dcimsum supports, all of them and not only those
+about the database.
 
 The graphs keep every reading for 7 days and the lowest, average and highest of each hour for 180. One read of a server
 has about fifty readings, which are packed into one row. Changes of facts stay for a year and the audit log for two.
@@ -128,7 +137,7 @@ The figures are from one machine with the numbers of CPUs and memory given, and 
 
 | What | Measured |
 |:---|:---|
-| A record with 20,200 devices in 800 racks, 4 CPUs | Front page data 163 ms, a page of 50 devices 7 ms, a search 131 ms |
+| A record with 20,200 devices in 800 racks, 4 CPUs | Front page data 80 ms, a page of 50 devices 10 ms, a search 55 ms |
 | A hall with 320 racks and 3,200 devices in 3D, on a discrete GPU | Opens in 0.34 s and turns at 240 frames a second |
 | 1,000 open pages while 20,000 changes go out, 2 CPUs and 1 GiB | Every page gets all of them; the server takes 151 MiB |
 | 300 sign-ins in the same moment, 2 CPUs and 1 GiB | 68 are checked, 232 are asked to try again; 134 MiB |
@@ -138,31 +147,52 @@ The figures are from one machine with the numbers of CPUs and memory given, and 
 
 `scripts/load.sh` repeats the last five of them in a container.
 
+These are with SQLite. A database server answers the pages about as fast and stores more slowly: to store one read of a
+device takes some forty trips to it, so the network between the two counts. The same 20,200 devices with each of them, on
+32 CPUs and with the database servers in containers beside dcimsum, their data in memory:
+
+| What | SQLite | PostgreSQL 18 | MariaDB 11.8 |
+|:---|:---|:---|:---|
+| Front page data | 64 ms | 91 ms | 65 ms |
+| A page of 50 devices | 8 ms | 8 ms | 12 ms |
+| A search | 46 ms | 118 ms | 170 ms |
+| Reads of a device stored | 470 a second | 76 a second | 108 a second |
+| A backup, 180 MiB | 0.6 s | 12 s | 10 s |
+| The same put back | 4 s | 83 s | 36 s |
+
+A thousand servers read at the default times, over SSH and through their BMCs, come to about seven reads a second.
+
 ## Availability
 
-One process has the data folder to itself. A second one on the same folder waits half a minute for it and then ends
-with a message, because two of them would collect from every device twice.
+One server is at work at a time, because two of them would collect from every device twice. With SQLite it has the data
+folder to itself, and a second process on the same folder waits half a minute for it and then ends with a message.
 
-What that means when something fails:
+With the data on a database server, others can [stand by](install.md#a-server-that-stands-by). Which one is at work is
+decided by a lock in the database that goes with its connection. A lock alone does not stop a server that was cut off and
+does not know it yet, so the one that takes over also writes its own mark in a row that every write begins with, and from
+then on no write of the other goes through. That one ends as soon as it sees this, and is started again to stand by.
+
+What happens when something fails:
 
 | What fails | What happens |
 |:---|:---|
 | The process | systemd, Docker or Kubernetes starts it again, in a second or two. Jobs that were cut off are marked as such; collection goes on where it was due. |
+| The process or the machine, with a server that stands by | It takes over, within a few seconds when the process ended and within about a minute when the machine or its network is gone without a word. |
+| The database server | Pages and the API say that the database does not answer, and go on by themselves when it does, or when another has its name. A write under way when its machine or the network goes is given up after half a minute. |
 | The machine, under Kubernetes | The pod starts on another node with the same volume once the lost node is back, drained or deleted. Kubernetes starts no second one while the first may still be running. |
 | The machine, elsewhere | The last backup and `secret.key` are [put back](install.md#backup-and-restore) on another one. What changed since the backup is missing. |
 | The disk is full | Nothing is lost that was confirmed. The health check fails, so a monitor sees it. |
 | A device or a whole network | Its devices are shown as not answering, with their last facts. The rest goes on. |
 
-The servers in the racks do not depend on dcimsum: while it is down, they lose nothing but its readings. There is no
-second, standby server with the same data. That needs a database that several servers can share, and PostgreSQL for it
-is planned for the next release.
+The servers in the racks do not depend on dcimsum: while it is down, they lose nothing but its readings.
 
 ## Design decisions
 
 | Decision | Why | What it costs |
 |:---|:---|:---|
 | One program with everything inside | A server room's record is often kept by one or two people. One file to copy, one folder to back up, and it runs in a network without internet access. | The parts cannot be scaled one by one. |
-| SQLite | No database server to install, secure and back up. The whole state is one file, and a backup is a copy of it. | One server at a time; see [Availability](#availability). |
+| SQLite unless told otherwise | No database server to install, secure and back up. The whole state is one file, and a backup is a copy of it. | A server that stands by needs one of the others. |
+| One at work, others standing by | Every schedule, limit and pinned key has one place, and there is no state to bring together after a split. | Servers add no speed to each other, and a takeover takes seconds. |
 | No agent on the devices | Nothing to roll out to a thousand servers, nothing that breaks with an update of theirs, and a BMC cannot have one. | An account on each server, and readings every few minutes and not every second. |
 | The script only reads | It can run on a production server without a change window. | dcimsum configures nothing on a server. Through the BMC it turns power on and off, sets the next boot device and switches the identify light. |
 | Seen and recorded kept apart | A record that follows the device silently hides the very mistakes it is there to find. | Someone has to accept a difference, or many at once. |

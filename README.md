@@ -141,12 +141,14 @@ down or restarted through their BMC, one or a rack at a time, and each order end
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/how-it-works-dark.png">
-    <img alt="How dcimsum fits together. On the left, people and programs: a browser; the command line and scripts over the API; agents and editors over MCP; Prometheus. They reach one program over HTTP on port 8740. In it: the pages and API, sign-in with its own accounts, OpenID Connect, LDAP and Active Directory, a scheduler that reads load and health every 5 minutes and all the rest every 6 hours or daily, trust in host keys and certificates pinned on first sight, the SQLite database in the data folder, and alerts to Slack, Teams, mail and webhooks. On the right, what it reads without installing anything: servers over SSH with one read-only script, servers and BMCs behind jump hosts, BMCs over Redfish and IPMI, and switches and PDUs over SNMP." src="docs/assets/how-it-works-light.png" width="100%">
+    <img alt="How dcimsum fits together. On the left, people and programs: a browser; the command line and scripts over the API; agents and editors over MCP; Prometheus. They reach one program over HTTP on port 8740. In it: the pages and API, sign-in with its own accounts, OpenID Connect, LDAP and Active Directory, a scheduler that reads load and health every 5 minutes and all the rest every 6 hours or daily, trust in host keys and certificates pinned on first sight, the database, which is SQLite in the data folder or PostgreSQL, MySQL or MariaDB, and alerts to Slack, Teams, mail and webhooks. On the right, what it reads without installing anything: servers over SSH with one read-only script, servers and BMCs behind jump hosts, BMCs over Redfish and IPMI, and switches and PDUs over SNMP." src="docs/assets/how-it-works-light.png" width="100%">
   </picture>
 </p>
 
 - **One process, one folder.** A Go program with SQLite inside. The folder has the database, the key of the credentials
   and the daily backups.
+- **Or a database you run already.** The data can be in PostgreSQL, MySQL or MariaDB instead, and a second server then
+  stands by and takes over within seconds. The Helm chart runs both, with the database if there is none yet.
 - **Nothing on the machines.** One read-only script over SSH, also through jump hosts, and the protocols that BMCs,
   switches and PDUs speak already.
 - **Passwords go where an admin said.** A credential is sent only to an address an admin set or confirmed, and not at
