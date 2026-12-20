@@ -7,12 +7,10 @@ import { ErrorNote } from "../../components/Bits";
 import { KindIcon } from "../../components/KindIcon";
 import { SkText } from "../../components/Skeleton";
 import { useT } from "../../i18n";
-
-// speed writes megabits as the port is called: 100G, 2.5G, 100M.
-const speed = (mbps: number) => (mbps >= 1000 ? `${Number((mbps / 1000).toFixed(1))}G` : `${mbps}M`);
+import { withUnit } from "../../lib/facts";
 
 export function Uplinks({ rack }: { rack: number }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const q = useQuery({ queryKey: ["uplinks", rack], queryFn: () => call(api.GET("/racks/{id}/uplinks", { params: { path: { id: rack } } })) });
   const items = q.data?.items ?? [];
   // How it is known; a cable LLDP contradicts says what is really there.
@@ -72,7 +70,8 @@ export function Uplinks({ rack }: { rack: number }) {
                   </td>
                   <td className="mono hidden sm:table-cell">{l.peer_port}</td>
                   <td className="mono hidden md:table-cell">{l.peer_rack}</td>
-                  <td className="num hidden sm:table-cell">{l.speed_mbps ? speed(l.speed_mbps) : ""}</td>
+                  {/* In Gb/s as everywhere else: "100G" stood here against "25 Gb/s" on the device. */}
+                  <td className="num hidden sm:table-cell">{l.speed_mbps ? withUnit(locale, l.speed_mbps, "mbps") : ""}</td>
                   <td className="hidden md:table-cell">{from(l)}</td>
                 </tr>
               ))}

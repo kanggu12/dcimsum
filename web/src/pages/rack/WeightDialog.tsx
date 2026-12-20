@@ -49,6 +49,10 @@ export function WeightDialog({ devices, onClose }: { devices: Device[]; onClose:
   const [err, setErr] = useState<unknown>(null);
   const valueOf = (g: Group) => typed[g.key] ?? (g.known != null ? String(g.known) : "");
   const given = groups.flatMap((g) => (Number(valueOf(g)) > 0 ? [{ devices: g.devices, kg: Number(valueOf(g)) }] : []));
+  // A weight typed that is none (0, or less) is marked, and why Save waits is said under the list:
+  // it was passed over without a word.
+  const wrong = (g: Group) => valueOf(g).trim() !== "" && !(Number(valueOf(g)) > 0);
+  const anyWrong = groups.some(wrong);
   const save = async () => {
     setBusy(true);
     setErr(null);
@@ -80,7 +84,7 @@ export function WeightDialog({ devices, onClose }: { devices: Device[]; onClose:
           <button className="btn" onClick={onClose} disabled={busy}>
             {t("action.cancel")}
           </button>
-          <button className="btn btn-primary" onClick={save} disabled={busy || !given.length}>
+          <button className="btn btn-primary" onClick={save} disabled={busy || !given.length || anyWrong}>
             {t("action.save")}
           </button>
         </>
@@ -94,17 +98,24 @@ export function WeightDialog({ devices, onClose }: { devices: Device[]; onClose:
       <ul className="-mx-1 max-h-[420px] overflow-y-auto px-1">
         {groups.map((g, i) => (
           <li key={g.key} className="flex min-h-12 items-center gap-3 border-b border-line-soft py-1.5">
-            <label htmlFor={`weigh-${i}`} className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-              {g.name}
+            <label htmlFor={`weigh-${i}`} className="min-w-0 flex-1 break-words">
+              {/* Word by word, so that a model's name breaks between its words, not at its hyphen. */}
+              {g.name.split(" ").map((w, j) => (
+                <span key={j}>
+                  {j > 0 && " "}
+                  <span className="whitespace-nowrap">{w}</span>
+                </span>
+              ))}
               <span className="ml-2 text-ink-3">{t("rack.weigh.count", { n: g.devices.length })}</span>
             </label>
             <div className="with-unit w-[120px] flex-none">
-              <input id={`weigh-${i}`} className="field mono" type="number" min={0} max={10_000} step="any" autoFocus={i === 0} value={valueOf(g)} onChange={(e) => setTyped((x) => ({ ...x, [g.key]: e.target.value }))} />
+              <input id={`weigh-${i}`} className="field mono" type="number" min={0} max={10_000} step="any" autoFocus={i === 0} value={valueOf(g)} aria-invalid={wrong(g)} onChange={(e) => setTyped((x) => ({ ...x, [g.key]: e.target.value }))} />
               <span className="unit">kg</span>
             </div>
           </li>
         ))}
       </ul>
+      {anyWrong && <p className="error-text mt-2">{t("rack.weigh.more_than_none")}</p>}
     </Dialog>
   );
 }
