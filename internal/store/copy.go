@@ -30,7 +30,7 @@ type copied struct {
 }
 
 // tables reads what tables an SQLite database of this schema has, those that others refer to
-// first. The schemas of the other databases have the same (TestSchemasAgree).
+// first. The schemas of the other databases have the same (TestMovesBetweenDatabases).
 func (s *Store) tables(ctx context.Context) ([]copied, error) {
 	rows, err := s.r.QueryContext(ctx, `SELECT m.name, m.sql LIKE '%AUTOINCREMENT%' OR m.name = 'sample_series', c.name, c.type, c.pk
 		FROM sqlite_master m JOIN pragma_table_xinfo(m.name) c ON c.hidden = 0
@@ -95,12 +95,6 @@ func (s *Store) tables(ctx context.Context) ([]copied, error) {
 	return out, nil
 }
 
-// copyRows and copyBytes are how much goes to the other database in one statement.
-const (
-	copyRows  = 200
-	copyBytes = 4 << 20
-)
-
 // copyTable writes every row of a table that from sees into to, and says how many there were.
 func copyTable(ctx context.Context, from querier, to *sql.Tx, t copied) (int64, error) {
 	where := ""
@@ -116,18 +110,9 @@ func copyTable(ctx context.Context, from querier, to *sql.Tx, t copied) (int64, 
 		return 0, err
 	}
 	defer rows.Close()
-	marks := "(?" + strings.Repeat(", ?", len(t.columns)-1) + ")"
 	var n int64
-	var args []any
-	var held, size int
-	write := func() error {
-		if held == 0 {
-			return nil
-		}
-		_, err := to.ExecContext(ctx, "INSERT INTO "+t.name+" ("+strings.Join(t.columns, ", ")+") VALUES "+marks+strings.Repeat(", "+marks, held-1), args...)
-		args, held, size = args[:0], 0, 0
-		return err
-	}
+	out := batch{tx: to, into: "INSERT INTO " + t.name + " (" + strings.Join(t.columns, ", ") + ")"}
+	vals := make([]any, len(t.columns))
 	for rows.Next() {
 		row := make([]any, len(t.columns))
 		for i, typ := range t.types {
@@ -145,36 +130,30 @@ func copyTable(ctx context.Context, from querier, to *sql.Tx, t copied) (int64, 
 		if err := rows.Scan(row...); err != nil {
 			return n, err
 		}
-		for _, v := range row {
+		for i, v := range row {
 			switch v := v.(type) {
 			case *[]byte:
-				size += len(*v)
 				// A nil slice goes as a null only as a plain nil.
-				if *v == nil {
-					args = append(args, nil)
-				} else {
-					args = append(args, *v)
+				if vals[i] = nil; *v != nil {
+					vals[i] = *v
 				}
 			case *sql.NullString:
-				size += len(v.String)
-				args = append(args, *v)
+				vals[i] = *v
 			case *sql.NullInt64:
-				args = append(args, *v)
+				vals[i] = *v
 			case *sql.NullFloat64:
-				args = append(args, *v)
+				vals[i] = *v
 			}
 		}
 		n++
-		if held++; held == copyRows || size >= copyBytes {
-			if err := write(); err != nil {
-				return n, err
-			}
+		if err := out.add(ctx, vals...); err != nil {
+			return n, err
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return n, err
 	}
-	return n, write()
+	return n, out.write(ctx)
 }
 
 // lastID is the highest id a table ever gave, which a row that is gone may have had.
@@ -183,7 +162,8 @@ func (s *Store) lastID(ctx context.Context, q querier, table string) (int64, err
 	var err error
 	switch s.kind {
 	case SQLite:
-		err = q.QueryRowContext(ctx, "SELECT max(seq) FROM sqlite_sequence WHERE name = ?", table).Scan(&id)
+		// A table whose ids are only those that are there is not in sqlite_sequence.
+		err = q.QueryRowContext(ctx, "SELECT max(n) FROM (SELECT max(seq) AS n FROM sqlite_sequence WHERE name = ? UNION ALL SELECT max(id) FROM "+table+")", table).Scan(&id)
 	case Postgres:
 		err = q.QueryRowContext(ctx, "SELECT max(last_value) FROM pg_sequences WHERE schemaname = current_schema() AND sequencename = ?", table+"_id_seq").Scan(&id)
 	default:
@@ -197,6 +177,9 @@ func copyAll(ctx context.Context, from *Store, rtx, wtx *sql.Tx, to *Store, all 
 	last := map[string]int64{}
 	for _, t := range all {
 		n, err := copyTable(ctx, rtx, wtx, t)
+		if value := twice(err); value != "" {
+			return nil, fmt.Errorf("copying %s: %q is there twice for this database, to which É and é are one letter: rename one of the two where the backup was made and make another", t.name, value)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("copying %s: %w", t.name, err)
 		}

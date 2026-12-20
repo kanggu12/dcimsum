@@ -21,21 +21,13 @@ func saveMACs(ctx context.Context, tx *sql.Tx, deviceID int64, list []model.Obse
 	if _, err := tx.ExecContext(ctx, "DELETE FROM observed_macs WHERE device_id = ?", deviceID); err != nil {
 		return err
 	}
-	if len(list) == 0 {
-		return nil
-	}
-	// Prepared, as a large switch has thousands.
-	st, err := tx.PrepareContext(ctx, "INSERT INTO observed_macs (device_id, port, mac, vlan) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
-	if err != nil {
-		return err
-	}
-	defer st.Close()
+	b := batch{tx: tx, into: "INSERT INTO observed_macs (device_id, port, mac, vlan)", after: " ON CONFLICT DO NOTHING"}
 	for _, m := range list {
-		if _, err := st.ExecContext(ctx, deviceID, m.Port, strings.ToLower(m.MAC), m.VLAN); err != nil {
+		if err := b.add(ctx, deviceID, m.Port, strings.ToLower(m.MAC), m.VLAN); err != nil {
 			return err
 		}
 	}
-	return nil
+	return b.write(ctx)
 }
 
 // ListMACs lists the addresses a switch has learned, port by port as people number them. q keeps

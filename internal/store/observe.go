@@ -270,6 +270,15 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
+	// What is written of the facts, by what is known of them: same are those seen again as they
+	// were, of which only the time they were seen moves; moved are new readings of something that
+	// moves all the time, of which neither the history nor the time they last changed hears.
+	const into = "INSERT INTO facts (device_id, key, value, source, run_id, observed_at, changed_at)"
+	const seen = " ON CONFLICT (device_id, key) DO UPDATE SET value = excluded.value, source = excluded.source, run_id = excluded.run_id, observed_at = excluded.observed_at"
+	same := []any{source, runID, now, deviceID}
+	moved := batch{tx: tx, into: into, after: seen}
+	changed := batch{tx: tx, into: into, after: seen + ", changed_at = excluded.changed_at"}
+	history := batch{tx: tx, into: "INSERT INTO fact_changes (device_id, key, old_value, new_value, run_id, at)"}
 	for _, k := range keys {
 		b, err := json.Marshal(sanitize(obs.Facts[k]))
 		if err != nil {
@@ -286,16 +295,11 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 		v := string(b)
 		prev, had := old[k]
 		if had && sameJSON(prev, v) {
-			// Seen again unchanged: only the time it was seen moves.
-			if _, err := tx.ExecContext(ctx, "UPDATE facts SET source = ?, run_id = ?, observed_at = ? WHERE device_id = ? AND key = ?", source, runID, now, deviceID, k); err != nil {
-				return err
-			}
+			same = append(same, k)
 			continue
 		}
 		if had && sameJSON(facts.Steady(k, prev), facts.Steady(k, v)) {
-			// A new reading of something that moves all the time: the value is kept up to date,
-			// and neither the history nor the time it last changed hears of it.
-			if _, err := tx.ExecContext(ctx, "UPDATE facts SET value = ?, source = ?, run_id = ?, observed_at = ? WHERE device_id = ? AND key = ?", v, source, runID, now, deviceID, k); err != nil {
+			if err := moved.add(ctx, deviceID, k, v, source, runID, now, now); err != nil {
 				return err
 			}
 			continue
@@ -307,17 +311,33 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 		// The history keeps both sides of a change, for a year. A large table that is another at
 		// every run would fill the disk with them.
 		if len(prev)+len(v) <= maxChange {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO fact_changes (device_id, key, old_value, new_value, run_id, at) VALUES (?, ?, ?, ?, ?, ?)",
-				deviceID, k, oldV, v, runID, now); err != nil {
+			if err := history.add(ctx, deviceID, k, oldV, v, runID, now); err != nil {
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO facts (device_id, key, value, source, run_id, observed_at, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (device_id, key) DO UPDATE SET value = excluded.value, source = excluded.source, run_id = excluded.run_id,
-			observed_at = excluded.observed_at, changed_at = excluded.changed_at`, deviceID, k, v, source, runID, now, now); err != nil {
+		if err := changed.add(ctx, deviceID, k, v, source, runID, now, now); err != nil {
 			return err
 		}
 	}
+	if n := len(same) - 4; n > 0 {
+		if _, err := tx.ExecContext(ctx, "UPDATE facts SET source = ?, run_id = ?, observed_at = ? WHERE device_id = ? AND key IN ("+marks(n)+")", same...); err != nil {
+			return err
+		}
+	}
+	for _, b := range []*batch{&moved, &history, &changed} {
+		if err := b.write(ctx); err != nil {
+			return err
+		}
+	}
+	// drop takes keys of this device out of a table.
+	drop := func(table string, keys []any) error {
+		if len(keys) == 0 {
+			return nil
+		}
+		_, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE device_id = ? AND key IN ("+marks(len(keys))+")", append([]any{deviceID}, keys...)...)
+		return err
+	}
+	var gone []any
 	// Keys this source owns that it did not report are gone (a disk was taken out), but only
 	// after a full run, and not when the key is missing for a reason (a fact needing root on a
 	// run without sudo is not gone, it was not looked at).
@@ -329,37 +349,38 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 			if _, missing := obs.Missing[k]; missing {
 				continue
 			}
-			if _, err := tx.ExecContext(ctx, "INSERT INTO fact_changes (device_id, key, old_value, new_value, run_id, at) VALUES (?, ?, ?, NULL, ?, ?)",
-				deviceID, k, prev, runID, now); err != nil {
+			if err := history.add(ctx, deviceID, k, prev, nil, runID, now); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, "DELETE FROM facts WHERE device_id = ? AND key = ?", deviceID, k); err != nil {
-				return err
-			}
+			gone = append(gone, k)
+		}
+		if err := history.write(ctx); err != nil {
+			return err
 		}
 	}
 	// A reading of the moment that was looked for and not found is not known any more. Kept, the
 	// watts of a machine that was turned off since stood there as what it draws.
 	for k := range obs.Missing {
 		if _, had := old[k]; had && facts.Momentary(k) {
-			if _, err := tx.ExecContext(ctx, "DELETE FROM facts WHERE device_id = ? AND key = ?", deviceID, k); err != nil {
-				return err
-			}
+			gone = append(gone, k)
 		}
+	}
+	if err := drop("facts", gone); err != nil {
+		return err
 	}
 	// The missing list of this source: a complete run's replaces it. A partial run (a BMC status
 	// read, or a run cut short) changes only the keys it reported, so that why the full read
 	// could not read the others stays.
 	if obs.Partial {
-		for k := range obs.Facts {
-			if _, err := tx.ExecContext(ctx, "DELETE FROM fact_missing WHERE device_id = ? AND key = ?", deviceID, k); err != nil {
-				return err
-			}
+		var told []any
+		for _, k := range keys {
+			told = append(told, k)
 		}
 		for k := range obs.Missing {
-			if _, err := tx.ExecContext(ctx, "DELETE FROM fact_missing WHERE device_id = ? AND key = ?", deviceID, k); err != nil {
-				return err
-			}
+			told = append(told, k)
+		}
+		if err := drop("fact_missing", told); err != nil {
+			return err
 		}
 	} else if _, err := tx.ExecContext(ctx, "DELETE FROM fact_missing WHERE device_id = ? AND source = ?", deviceID, source); err != nil {
 		return err
@@ -369,11 +390,14 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 		AND key IN (SELECT key FROM facts WHERE device_id = ? AND source = ?)`, deviceID, deviceID, source); err != nil {
 		return err
 	}
+	missing := batch{tx: tx, into: "INSERT INTO fact_missing (device_id, key, reason, source, run_id)", after: " ON CONFLICT DO NOTHING"}
 	for k, why := range obs.Missing {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO fact_missing (device_id, key, reason, source, run_id) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
-			deviceID, k, why, source, runID); err != nil {
+		if err := missing.add(ctx, deviceID, k, why, source, runID); err != nil {
 			return err
 		}
+	}
+	if err := missing.write(ctx); err != nil {
+		return err
 	}
 	// The indexes: this source's rows are replaced when it reported any (a partial run that did
 	// not get to the network keeps the old ones).
@@ -381,22 +405,28 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 		if _, err := tx.ExecContext(ctx, "DELETE FROM observed_addresses WHERE device_id = ? AND source = ?", deviceID, source); err != nil {
 			return err
 		}
+		b := batch{tx: tx, into: "INSERT INTO observed_addresses (device_id, interface, address, mac, source)"}
 		for _, a := range obs.Addresses {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO observed_addresses (device_id, interface, address, mac, source) VALUES (?, ?, ?, ?, ?)",
-				deviceID, a.Interface, a.Address, strings.ToLower(a.MAC), source); err != nil {
+			if err := b.add(ctx, deviceID, a.Interface, a.Address, strings.ToLower(a.MAC), source); err != nil {
 				return err
 			}
+		}
+		if err := b.write(ctx); err != nil {
+			return err
 		}
 	}
 	if obs.Neighbors != nil {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM observed_neighbors WHERE device_id = ? AND source = ?", deviceID, source); err != nil {
 			return err
 		}
+		b := batch{tx: tx, into: "INSERT INTO observed_neighbors (device_id, local_port, chassis_id, system_name, port_id, port_descr, mgmt_address, source)"}
 		for _, n := range obs.Neighbors {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO observed_neighbors (device_id, local_port, chassis_id, system_name, port_id, port_descr, mgmt_address, source)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, deviceID, n.LocalPort, n.ChassisID, n.SystemName, n.PortID, n.PortDescr, n.MgmtAddress, source); err != nil {
+			if err := b.add(ctx, deviceID, n.LocalPort, n.ChassisID, n.SystemName, n.PortID, n.PortDescr, n.MgmtAddress, source); err != nil {
 				return err
 			}
+		}
+		if err := b.write(ctx); err != nil {
+			return err
 		}
 	}
 	if obs.MACs != nil {
@@ -471,14 +501,15 @@ func sameJSON(a, b string) bool {
 
 // sanitize replaces bytes that are not UTF-8 in every string of a value: devices print what
 // they like, and a value that is not valid text would be refused by the JSON column (the earlier
-// tool lost whole runs to one bad byte from a device).
+// tool lost whole runs to one bad byte from a device). A zero byte goes, also where JSON writes it
+// as an escape: PostgreSQL reads no JSON with one in it.
 func sanitize(v any) any {
 	switch t := v.(type) {
 	case string:
-		if utf8.ValidString(t) {
+		if utf8.ValidString(t) && strings.IndexByte(t, 0) < 0 {
 			return t
 		}
-		return strings.ToValidUTF8(t, "\uFFFD")
+		return strings.ReplaceAll(strings.ToValidUTF8(t, "\uFFFD"), "\x00", "")
 	case float64:
 		// No JSON can hold these, and one of them would cost everything else the run read.
 		if math.IsNaN(t) || math.IsInf(t, 0) {
@@ -862,17 +893,17 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		return err
 	}
 	now := model.Now()
+	b := batch{tx: tx, into: "INSERT INTO drift_items (device_id, kind, field, recorded, observed, since)", after: " ON CONFLICT DO NOTHING"}
 	for _, it := range items {
 		at, ok := since[[2]string{it.Kind, it.Field}]
 		if !ok {
 			at = now
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO drift_items (device_id, kind, field, recorded, observed, since) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
-			deviceID, it.Kind, it.Field, it.Recorded, it.Observed, at); err != nil {
+		if err := b.add(ctx, deviceID, it.Kind, it.Field, it.Recorded, it.Observed, at); err != nil {
 			return err
 		}
 	}
-	return nil
+	return b.write(ctx)
 }
 
 // Retention

@@ -1,0 +1,323 @@
+package backup
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kanggu12/dcimsum/examples"
+	"github.com/kanggu12/dcimsum/internal/example"
+	"github.com/kanggu12/dcimsum/internal/importer"
+	"github.com/kanggu12/dcimsum/internal/metrics"
+	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/store/dialect"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
+)
+
+// A backup of one database put into another brings every row over as it was: from SQLite's file to a
+// server, which is how an installation moves there, and back.
+func TestMovesBetweenDatabases(t *testing.T) {
+	if !storetest.Server() {
+		t.Skip("takes a database server")
+	}
+	ctx := context.Background()
+	was := filled(t)
+	dir := t.TempDir()
+	copied := filepath.Join(dir, "from-file.db")
+	if err := was.Backup(ctx, copied); err != nil {
+		t.Fatal(err)
+	}
+	address := storetest.Where(t, filepath.Join(dir, "dcimsum.db"))
+	done, err := Restore(ctx, copied, dir, address, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done.Devices < 20 || done.Before != "" {
+		t.Fatalf("%+v", done)
+	}
+	st, err := store.Open(ctx, address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	sameRows(t, was, st)
+	// An id is not given twice, also not that of the last row, which was gone before the copy.
+	var site int64
+	if err := st.Write(ctx, func(tx *sql.Tx) (err error) {
+		site, err = st.CreateSite(ctx, tx, &model.SiteInput{Name: "Later"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if site != goneSite+1 {
+		t.Errorf("the next site has id %d, want %d", site, goneSite+1)
+	}
+	// Nor one that is there, in the table whose ids SQLite keeps no count of.
+	if err := st.Write(ctx, func(tx *sql.Tx) error {
+		return st.AddSamples(ctx, tx, 1, "ssh", model.Now(), []metrics.Reading{{Series: metrics.Series{Metric: "filesystem.used", Label: "/new"}, Value: 1}})
+	}); err != nil {
+		t.Errorf("a new series of readings: %v", err)
+	}
+
+	// Back into a file, in a folder of its own.
+	path, err := Make(ctx, st, dir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	file := filepath.Join(home, "dcimsum.db")
+	if _, err := Restore(ctx, path, home, file, "test"); err != nil {
+		t.Fatal(err)
+	}
+	back, err := store.Open(ctx, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer back.Close()
+	sameRows(t, st, back)
+	if v, err := back.SchemaVersion(ctx); err != nil || v == 0 {
+		t.Fatalf("schema %d, %v", v, err)
+	}
+
+	// Over what is there, of which a backup is made first. Not while a server has it.
+	held, err := st.Hold(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Restore(ctx, copied, dir, address, "test"); !errors.Is(err, store.ErrHeld) {
+		t.Fatalf("a restore into a database in use: %v", err)
+	}
+	held.Release()
+	if done, err = Restore(ctx, copied, dir, address, "test"); err != nil || done.Before == "" {
+		t.Fatalf("%+v, %v", done, err)
+	}
+	if info, err := os.Stat(done.Before); err != nil || info.Size() == 0 {
+		t.Fatalf("the backup of what was there: %v", err)
+	}
+	sameRows(t, was, st)
+	if left, _ := filepath.Glob(filepath.Join(dir, "dcimsum.db*")); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+}
+
+// Names that SQLite tells apart and a server does not are told with the name, and what the server had
+// stays.
+func TestNamesThatAreOne(t *testing.T) {
+	if !storetest.Server() {
+		t.Skip("takes a database server")
+	}
+	ctx := context.Background()
+	dir := t.TempDir()
+	was, err := store.Open(ctx, filepath.Join(dir, "from.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer was.Close()
+	address := storetest.Where(t, filepath.Join(dir, "dcimsum.db"))
+	st, err := store.Open(ctx, address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	for _, add := range []struct {
+		to   *store.Store
+		name string
+	}{{was, "École"}, {was, "école"}, {st, "Before"}} {
+		if err := add.to.Write(ctx, func(tx *sql.Tx) error {
+			_, err := add.to.CreateSite(ctx, tx, &model.SiteInput{Name: add.name})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	copied := filepath.Join(dir, "copy.db")
+	if err := was.Backup(ctx, copied); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Restore(ctx, copied, dir, address, "test"); err == nil || !strings.Contains(strings.ToLower(err.Error()), `copying sites: "école" is there twice for this database`) {
+		t.Errorf("the message is %v", err)
+	}
+	if sites, err := st.ListSites(ctx, st.Read()); err != nil || len(sites) != 1 || sites[0].Name != "Before" {
+		t.Errorf("the sites are %v, %v", sites, err)
+	}
+}
+
+// goneSite is the id of the last site in filled, which is deleted again.
+const goneSite = 2
+
+// filled is a database in a file with something in nearly every table.
+func filled(t *testing.T) *store.Store {
+	t.Helper()
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "dcimsum.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	var doc importer.Document
+	if err := json.Unmarshal(examples.Example, &doc); err != nil {
+		t.Fatal(err)
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(st.Write(ctx, func(tx *sql.Tx) error {
+		res, err := importer.Apply(ctx, importer.Env{
+			Store:       st,
+			CheckSecret: func(kind, secret, passphrase string) error { return nil },
+			Seal:        func(id int64, secret, passphrase string) ([]byte, error) { return []byte(secret), nil },
+			Audit:       func(tx *sql.Tx, entity, action string, id int64, summary string, before, after any) error { return nil },
+		}, tx, &doc, importer.Options{})
+		if err == nil && len(res.Problems) > 0 {
+			err = fmt.Errorf("%+v", res.Problems)
+		}
+		return err
+	}))
+	world, err := example.New(examples.Example, func(context.Context, int64) bool { return true })
+	must(err)
+	devices, _, err := st.ListDevices(ctx, st.Read(), store.DeviceFilter{})
+	must(err)
+	must(world.Load(ctx, st, devices, time.Now()))
+	// The rest by hand, with what a database could take for something else: text in another script,
+	// spaces at its end, bytes of every value, numbers at the end of their range.
+	every := make([]byte, 256)
+	for i := range every {
+		every[i] = byte(i)
+	}
+	must(st.Write(ctx, func(tx *sql.Tx) error {
+		for _, q := range []struct {
+			sql  string
+			args []any
+		}{
+			{"INSERT INTO sites (id, name, created_at, updated_at) VALUES (?, 'Gone', 1, 1)", []any{goneSite}},
+			{"DELETE FROM sites WHERE id = ?", []any{goneSite}},
+			{"INSERT INTO users (username, display_name, role, password_hash, created_at, updated_at) VALUES ('Kim', '김 \U0001F95F ''quoted'' \\back', 'admin', 'x', 1, 9007199254740993)", nil},
+			{"INSERT INTO sessions (token_hash, user_id, csrf, created_at, last_seen_at, expires_at) VALUES ('h', 1, 'c', 1, 1, 9999999999999)", nil},
+			{"INSERT INTO tokens (user_id, name, prefix, secret_hash, scope, created_at) VALUES (1, 'script', 'p', 's', 'viewer', 1)", nil},
+			{"INSERT INTO credentials (name, kind, username, secret, created_at, updated_at) VALUES ('bytes', 'ssh_password', 'ops', ?, 1, 1)", []any{every}},
+			{"INSERT INTO settings (key, value, updated_at) VALUES ('install.name', '\"a  \"', 1)", nil},
+			{"INSERT INTO alert_channels (name, kind, created_at, updated_at) VALUES ('team', 'slack', 1, 1)", nil},
+			{"INSERT INTO alert_sends (channel_id, kind, key, title, content, state, created_at) VALUES (1, 'test', 'k', 'line\nand line', '', 'sent', 1)", nil},
+			{"INSERT INTO quiet_times (device_id, starts_at, ends_at, reason, created_at, updated_at) VALUES (1, 1, 2, 'trailing  ', 1, 1)", nil},
+			{"INSERT INTO audit (at, actor, action, entity, summary, before, after) VALUES (1, 'Kim', 'device.update', 'device', 'x', '{\"a\":null}', '{\"a\":[1,2.50]}')", nil},
+		} {
+			if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
+				return fmt.Errorf("%s: %w", q.sql, err)
+			}
+		}
+		return nil
+	}))
+	return st
+}
+
+// sameRows compares every table of two databases, but for what a restore changes: nobody is signed
+// in, and the audit log says that it was done.
+func sameRows(t *testing.T, a, b *store.Store) {
+	t.Helper()
+	one, other := rowsOf(t, a), rowsOf(t, b)
+	if len(one) < 40 || len(one) != len(other) {
+		t.Fatalf("%d tables and %d", len(one), len(other))
+	}
+	empty := 0
+	for table, want := range one {
+		got := other[table]
+		if len(want) == 0 {
+			empty++
+		}
+		for _, r := range want {
+			if !slices.Contains(got, r) {
+				t.Errorf("%s: a row is not there: %.300s", table, r)
+				break
+			}
+		}
+		if len(got) != len(want) {
+			t.Errorf("%s: %d rows and %d", table, len(want), len(got))
+		}
+	}
+	if empty > 16 {
+		t.Errorf("%d tables have nothing in them to compare", empty)
+	}
+}
+
+// rowsOf is every row of every table, as text.
+func rowsOf(t *testing.T, st *store.Store) map[string][]string {
+	t.Helper()
+	ctx := context.Background()
+	query := "SELECT m.name, c.name FROM sqlite_master m JOIN pragma_table_xinfo(m.name) c ON c.hidden = 0 WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite%' ORDER BY 1, 2"
+	switch st.Kind() {
+	case store.Postgres:
+		query = "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = current_schema() AND is_generated = 'NEVER' ORDER BY 1, 2"
+	case store.MySQL, store.MariaDB:
+		query = "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = database() AND coalesce(generation_expression, '') = '' ORDER BY table_name, column_name"
+	}
+	rows, err := st.Read().QueryContext(ctx, dialect.Own+query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	columns := map[string][]string{}
+	for rows.Next() {
+		var table, column string
+		if err := rows.Scan(&table, &column); err != nil {
+			t.Fatal(err)
+		}
+		columns[table] = append(columns[table], column)
+	}
+	rows.Close()
+	out := map[string][]string{}
+	for table, cols := range columns {
+		// Each database has its own order of names.
+		slices.Sort(cols)
+		where := ""
+		switch table {
+		case "sessions":
+			// Ended by the restore.
+			continue
+		case "meta":
+			where = " WHERE key NOT IN ('writer', 'schema', 'health_probe')"
+		case "audit":
+			where = " WHERE action <> 'backup.restore'"
+		case "sites":
+			// Made in between, by the test.
+			where = " WHERE name <> 'Later'"
+		}
+		rows, err := st.Read().QueryContext(ctx, "SELECT "+strings.Join(cols, ", ")+" FROM "+table+where)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[table] = []string{}
+		for rows.Next() {
+			values, to := make([]any, len(cols)), make([]any, len(cols))
+			for i := range values {
+				to[i] = &values[i]
+			}
+			if err := rows.Scan(to...); err != nil {
+				t.Fatal(err)
+			}
+			var b strings.Builder
+			for i, v := range values {
+				if text, ok := v.([]byte); ok {
+					v = string(text)
+				}
+				fmt.Fprintf(&b, "%s=%#v ", cols[i], v)
+			}
+			out[table] = append(out[table], b.String())
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		rows.Close()
+	}
+	return out
+}
