@@ -168,7 +168,8 @@ func newBenchEnv(b *testing.B) *Server {
 			`INSERT INTO rooms (site_id, name, width_mm, depth_mm, created_at, updated_at) VALUES (1, 'Hall A', 90000, 90000, 1, 1)`,
 			`WITH RECURSIVE i(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM i WHERE n < 800) INSERT INTO racks (room_id, name, x_mm, y_mm, created_at, updated_at) SELECT 1, 'R' || n, 0, 0, 1, 1 FROM i`,
 			`WITH RECURSIVE i(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM i WHERE n < 20000) INSERT INTO devices (name, kind, rack_id, created_at, updated_at) SELECT 'node-' || n, 'server', 1 + n % 800, 1, 1 FROM i`,
-			fmt.Sprintf(`INSERT INTO device_now SELECT id, %d, %d, 1, 1, 31.5, 2.25, 48.5, 71.25, '/', 61, 88.5, 70.25, 71, 412.5, 24.5 FROM devices`, now, now),
+			fmt.Sprintf(`INSERT INTO device_now (device_id, ssh_seen_at, bmc_seen_at, ssh_ok, bmc_ok, cpu_busy, load_1m, memory_used, disk_used, disk_mount, cpu_temp, gpu_busy, gpu_memory, gpu_temp, power_watts, inlet_temp)
+				SELECT id, %d, %d, 1, 1, 31.5, 2.25, 48.5, 71.25, '/', 61, 88.5, 70.25, 71, 412.5, 24.5 FROM devices`, now, now),
 			fmt.Sprintf(`INSERT INTO issues (device_id, code, level, opened_at) SELECT id, 'ssh', 'warning', %d FROM devices WHERE id %% 20 = 0`, now),
 		} {
 			if _, err := tx.Exec(q); err != nil {
