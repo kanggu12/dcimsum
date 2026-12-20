@@ -2,6 +2,7 @@ package redfish
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -35,6 +36,9 @@ const (
 	// maxBody is the most one reply may hold. A sensors collection of a large server is a
 	// few hundred KiB; anything near this is not a BMC answering.
 	maxBody = 8 << 20
+	// maxLook is the same for what nobody signed in to: the service root is a few kilobytes, and a
+	// scan asks many addresses at once that may be anything.
+	maxLook = 256 << 10
 	// maxObjects is the most JSON objects and values in lists one reply may hold (bound.Items),
 	// and maxAllObjects all the replies of one read. Read into gofish's types an object can take kilobytes whatever it holds, so
 	// 8 MiB of "{}" took all the memory of the machine. A page of a long log is a few thousand.
@@ -63,6 +67,8 @@ type conn struct {
 	hc   *http.Client
 	tr   *http.Transport
 	raw  *rawLog
+	// most is the most one reply may hold, maxBody when it is zero.
+	most int64
 	// token and session are the open session's token and URI; empty when using basic auth.
 	token   string
 	session string
@@ -337,12 +343,13 @@ func (c *conn) request(ctx context.Context, method, path string, body []byte, au
 		return 0, nil, nil, err
 	}
 	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	most := cmp.Or(c.most, maxBody)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, most+1))
 	if err != nil {
 		return 0, nil, nil, err
 	}
-	if len(data) > maxBody {
-		return 0, nil, nil, collect.Errorf(collect.Protocol, "the BMC sent a reply over %d MiB for %s", maxBody>>20, path)
+	if int64(len(data)) > most {
+		return 0, nil, nil, collect.Errorf(collect.Protocol, "the BMC sent a reply over %d KiB for %s", most>>10, path)
 	}
 	return resp.StatusCode, resp.Header, data, nil
 }
@@ -514,7 +521,9 @@ type rawLog struct {
 	next http.RoundTripper
 	// off keeps nothing and counts nothing: a session for orders asks the same small resource
 	// again and again while it waits for a change, and what it heard is of no use later.
-	off   bool
+	off bool
+	// most is the most one reply may hold, maxBody when it is zero.
+	most  int64
 	mu    sync.Mutex
 	items []rawItem
 	size  int
@@ -537,7 +546,7 @@ func (r *rawLog) RoundTrip(req *http.Request) (*http.Response, error) {
 		// Logins and logouts are not kept: their bodies hold names and tokens.
 		return resp, err
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, cmp.Or(r.most, maxBody)+1))
 	resp.Body.Close()
 	if err != nil {
 		return nil, err

@@ -95,3 +95,34 @@ func TestRoundHuge(t *testing.T) {
 		t.Fatal(v)
 	}
 }
+
+// A scan asks many addresses at once, and whatever answers has not been signed in to: an answer far
+// larger than a service root is not read to its end.
+func TestLookReadsLittle(t *testing.T) {
+	f := newFixture(t, "rackmount1.json")
+	if s, err := New(nil).Look(t.Context(), f.target().Address, nil); err != nil || s == nil {
+		t.Fatalf("a BMC was not seen: %v, %v", s, err)
+	}
+	sent := 0
+	f.hook = func(w http.ResponseWriter, r *http.Request) bool {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"RedfishVersion":"1.9.0","Vendor":"`))
+		block := []byte(strings.Repeat("x", 64<<10))
+		for range 1024 {
+			n, err := w.Write(block)
+			if sent += n; err != nil {
+				break
+			}
+		}
+		w.Write([]byte(`"}`))
+		return true
+	}
+	s, err := New(nil).Look(t.Context(), f.target().Address, nil)
+	if s != nil || err != nil {
+		t.Errorf("64 MB of an answer gave %v, %v", s, err)
+	}
+	// What was written beyond the limit is what the sockets held.
+	if sent > 32<<20 {
+		t.Errorf("%d bytes were taken", sent)
+	}
+}

@@ -39,6 +39,10 @@ func (r *Reader) Look(ctx context.Context, address string, dial collect.Dialer) 
 		return nil, err
 	}
 	defer c.close()
+	c.most = maxLook
+	if c.raw != nil {
+		c.raw.most = maxLook
+	}
 	if err := c.probe(ctx); err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
