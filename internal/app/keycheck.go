@@ -7,13 +7,37 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"github.com/kanggu12/dcimsum/internal/config"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
 // keyCheckMeta is where the database keeps the key check (see vault.MakeCheck).
 const keyCheckMeta = "vault.key_check"
+
+// GivenKey is the secret key that these settings give, in base64, and what gave it. It is empty when
+// the key is the one in the data folder.
+func GivenKey(c *config.Config) (key, from string, err error) {
+	if c.SecretKeyFile == "" {
+		if c.SecretKey == "" {
+			return "", "", nil
+		}
+		return c.SecretKey, "DCIMSUM_SECRET_KEY", nil
+	}
+	if c.SecretKey != "" {
+		return "", "", config.ErrTwoKeys
+	}
+	b, err := os.ReadFile(c.SecretKeyFile)
+	if err != nil {
+		return "", "", fmt.Errorf("reading the secret key: %w", err)
+	}
+	if key = strings.TrimSpace(string(b)); key == "" {
+		return "", "", fmt.Errorf("%s is empty; it should hold the secret key", c.SecretKeyFile)
+	}
+	return key, c.SecretKeyFile, nil
+}
 
 // CheckKey makes sure the secret key is the one the database's secrets were sealed with. A
 // database moved to another server without its secret.key, or a backup put back on a new one,
@@ -52,11 +76,11 @@ func keyFits(ctx context.Context, st *store.Store, v *vault.Vault) (fits, checke
 }
 
 // SecretsOpen tells whether the secrets in the database of a data folder open with the key a
-// server on it would start with: the one given (DCIMSUM_SECRET_KEY) or the folder's secret.key.
+// server on it would start with: the one given (see GivenKey) or the folder's secret.key.
 // It makes no key, so a folder without one is a no when there is anything to open.
-func SecretsOpen(ctx context.Context, st *store.Store, data, env string) (bool, error) {
+func SecretsOpen(ctx context.Context, st *store.Store, data, given string) (bool, error) {
 	path := filepath.Join(data, keyFile)
-	if info, err := os.Stat(path); env == "" && (err != nil || info.Size() == 0) {
+	if info, err := os.Stat(path); given == "" && (err != nil || info.Size() == 0) {
 		// The server would make a new key here, and refuse it for a database that knows its own.
 		stored, err := st.GetMeta(ctx, st.Read(), keyCheckMeta)
 		if err != nil || stored != "" {
@@ -65,7 +89,7 @@ func SecretsOpen(ctx context.Context, st *store.Store, data, env string) (bool, 
 		_, _, found, err := st.AnySealedSecret(ctx, st.Read())
 		return !found, err
 	}
-	v, err := vault.Load(path, env)
+	v, err := vault.Load(path, given)
 	if err != nil {
 		return false, err
 	}
@@ -90,7 +114,7 @@ func SaveKeyCheck(ctx context.Context, st *store.Store, v *vault.Vault, tx *sql.
 // wrongKey says what to do when the key does not open the database's secrets.
 func wrongKey(where string) error {
 	return fmt.Errorf("the secret key in %s is not the one this database's credentials were sealed with. "+
-		"Put back the secret.key that was next to this database (or set DCIMSUM_SECRET_KEY to it). "+
+		"Put the secret.key that was used with this database there (or give it with --secret-key-file or DCIMSUM_SECRET_KEY). "+
 		"If that key is lost, \"dcimsum admin forget-secrets\" empties the stored secrets so that dcimsum starts; "+
 		"each credential then needs its secret typed in again", where)
 }

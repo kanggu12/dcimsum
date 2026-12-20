@@ -42,11 +42,13 @@ func TestSignInWithADirectory(t *testing.T) {
 		}
 	}
 	r := a.do("POST", "/identity-providers", body(nil)).want(t, 201)
+	// A database on a server does not give the number of a refused one again.
+	office, at := r.body["id"], fmt.Sprintf("/identity-providers/%v", r.body["id"])
 	if strings.Contains(string(r.raw), "reader-pw") || r.body["has_secret"] != true {
 		t.Errorf("%s", r.raw)
 	}
 	test := func(name string) map[string]any {
-		return a.do("POST", "/identity-providers/1/test", map[string]any{"username": name}).want(t, 200).body
+		return a.do("POST", at+"/test", map[string]any{"username": name}).want(t, 200).body
 	}
 	if v := test("kim"); v["ok"] != true || v["found"].(map[string]any)["role"] != "operator" {
 		t.Errorf("%v", v)
@@ -62,7 +64,7 @@ func TestSignInWithADirectory(t *testing.T) {
 		return e.client().do("POST", "/auth/login", map[string]any{"username": name, "password": pw})
 	}
 	r = login("kim", "kim-pw").want(t, 200)
-	if u := r.body["user"].(map[string]any); r.body["role"] != "operator" || u["display_name"] != "KIM" || u["provider_id"] != 1.0 {
+	if u := r.body["user"].(map[string]any); r.body["role"] != "operator" || u["display_name"] != "KIM" || u["provider_id"] != office {
 		t.Errorf("%s", r.raw)
 	}
 	login("kim", "wrong").want(t, 401, "bad_login")
@@ -88,7 +90,7 @@ func TestSignInWithADirectory(t *testing.T) {
 		t.Helper()
 		b := body(change)
 		delete(b, "secret")
-		a.do("PUT", "/identity-providers/1", b, "If-Match", a.do("GET", "/identity-providers/1", nil).header.Get("ETag")).want(t, 200)
+		a.do("PUT", at, b, "If-Match", a.do("GET", at, nil).header.Get("ETag")).want(t, 200)
 	}
 	up(map[string]any{"viewer_groups": []string{"ops"}, "operator_groups": []string{}})
 	kim.do("GET", "/auth/me", nil).want(t, 401)
@@ -111,13 +113,13 @@ func TestSignInWithADirectory(t *testing.T) {
 	// The password goes nowhere else: another server has to be given it again.
 	b := body(map[string]any{"servers": []string{"198.51.100.9"}})
 	delete(b, "secret")
-	a.do("PUT", "/identity-providers/1", b, "If-Match", a.do("GET", "/identity-providers/1", nil).header.Get("ETag")).want(t, 422, "required")
+	a.do("PUT", at, b, "If-Match", a.do("GET", at, nil).header.Get("ETag")).want(t, 422, "required")
 	// One that does not answer is not a wrong password, and the others sign in.
-	a.do("PUT", "/identity-providers/1", body(map[string]any{"servers": []string{"127.0.0.1:1"}}), "If-Match", a.do("GET", "/identity-providers/1", nil).header.Get("ETag")).want(t, 200)
+	a.do("PUT", at, body(map[string]any{"servers": []string{"127.0.0.1:1"}}), "If-Match", a.do("GET", at, nil).header.Get("ETag")).want(t, 200)
 	login("somebody", "x").want(t, 502, "provider_failed")
 	login("admin", "correct horse battery").want(t, 200)
 	// Deleted, its users are gone.
-	a.do("DELETE", "/identity-providers/1", nil, "If-Match", a.do("GET", "/identity-providers/1", nil).header.Get("ETag")).want(t, 204)
+	a.do("DELETE", at, nil, "If-Match", a.do("GET", at, nil).header.Get("ETag")).want(t, 204)
 	a.do("GET", "/users/"+id, nil).want(t, 404)
 	login("kim", "kim-pw").want(t, 401, "bad_login")
 }

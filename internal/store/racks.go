@@ -222,8 +222,8 @@ func (s *Store) PDULoad(ctx context.Context, q querier, id int64) (*model.PDULoa
 // the last time: a reading it left out then is not what it is now.
 func measuredLoad(ctx context.Context, q querier, id int64, out *model.PDULoad) error {
 	rows, err := q.QueryContext(ctx, `SELECT f.key, f.value, f.observed_at FROM facts f JOIN device_now n ON n.device_id = f.device_id
-		WHERE f.device_id = ?1 AND f.key IN ('pdu.power_watts', 'pdu.current_amps', 'pdu.outlets')
-		AND n.snmp_ok = 1 AND n.snmp_seen_at >= ?2 AND f.observed_at >= n.snmp_seen_at`, id, seenSince())
+		WHERE f.device_id = ? AND f.key IN ('pdu.power_watts', 'pdu.current_amps', 'pdu.outlets')
+		AND n.snmp_ok = 1 AND n.snmp_seen_at >= ? AND f.observed_at >= n.snmp_seen_at`, id, seenSince())
 	if err != nil {
 		return err
 	}

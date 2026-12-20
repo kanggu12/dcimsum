@@ -46,7 +46,8 @@ func setupCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum setup", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	server := fs.String("server", config.LocalServer, "the server's address")
-	data := dataFlag(fs)
+	var data string
+	dataFlag(fs, &data)
 	code := fs.String("code", "", "the setup code the server printed (default: the one it keeps in its data folder)")
 	name := fs.String("name", "dcimsum", "the name of the installation, shown at the top of every page")
 	zone := fs.String("timezone", machineZone(os.Getenv("TZ"), "/etc/localtime", "/etc/timezone"), "the time zone of the installation, like Asia/Seoul")
@@ -89,11 +90,11 @@ func setupCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	// The code comes first: without it the answers would be for nothing.
 	codeFile := ""
 	if state.Step == "admin" && *code == "" {
-		if *code, codeFile, err = findCode(*data, given["data"], args); err != nil {
+		if *code, codeFile, err = findCode(data, given["data"], args); err != nil {
 			return err
 		}
 		if *code == "" && ask == nil {
-			return fmt.Errorf("there is no setup code in %s: give the server's data folder with --data, or the code it printed when it started with --code", *data)
+			return fmt.Errorf("there is no setup code in %s: give the server's data folder with --data, or the code it printed when it started with --code", data)
 		}
 	}
 	var password string
@@ -279,6 +280,9 @@ func notAnswering(address string, err error) error {
 	// What Go's server says to a request without TLS at a port with it.
 	case errors.As(err, &p) && p.Status == http.StatusBadRequest && strings.HasPrefix(address, "http://"):
 		return fmt.Errorf("the server at %s takes https only: give its https address, with the name its certificate is for, with --server", address)
+	}
+	if errors.As(err, &p) && p.Code == "standby" {
+		return fmt.Errorf("the dcimsum at %s stands by: give the address of the one at work with --server", address)
 	}
 	var syntax *json.SyntaxError
 	if errors.As(err, &p) || errors.As(err, &syntax) {

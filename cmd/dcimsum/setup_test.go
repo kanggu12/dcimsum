@@ -25,6 +25,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/api"
 	"github.com/kanggu12/dcimsum/internal/app"
 	"github.com/kanggu12/dcimsum/internal/config"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
 
 // newServer is a dcimsum on this machine that nobody has set up, as "dcimsum serve" runs it, with
@@ -42,7 +43,7 @@ func newServer(t *testing.T, publicURL string) (address, data string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- app.Run(ctx, &config.Config{Data: data, Listen: listen, PublicURL: publicURL, NoCollect: true}, slog.New(slog.DiscardHandler), io.Discard)
+		done <- app.Run(ctx, &config.Config{Data: data, DatabaseURL: storetest.URL(t, filepath.Join(data, "dcimsum.db")), Listen: listen, PublicURL: publicURL, NoCollect: true}, slog.New(slog.DiscardHandler), io.Discard)
 	}()
 	t.Cleanup(func() {
 		cancel()

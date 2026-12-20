@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -29,6 +28,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
@@ -97,7 +97,7 @@ func serverFor(t *testing.T, living bool, collector func(*store.Store, *vault.Va
 	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
-	st, err := store.Open(ctx, filepath.Join(dir, "dcimsum.db"))
+	st, err := store.Open(ctx, storetest.Where(t, filepath.Join(dir, "dcimsum.db")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func serverFor(t *testing.T, living bool, collector func(*store.Store, *vault.Va
 	if err != nil {
 		t.Fatal(err)
 	}
-	log := slog.New(slog.DiscardHandler)
+	log := storetest.Log(t)
 	ev := events.New()
 	jm, err := jobs.New(ctx, st, ev, log)
 	if err != nil {

@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
 
 // The audit log stays small to read after the largest bulk edit. The entry of a bulk edit of
@@ -21,9 +23,8 @@ func TestAuditStaysSmallAfterALargeBulkEdit(t *testing.T) {
 	ctx := context.Background()
 	const n = 5000
 	err := e.st.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `WITH RECURSIVE i(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM i WHERE n < ?)
-			INSERT INTO devices (name, kind, description, tags, created_at, updated_at)
-			SELECT printf('node-%05d', n), 'server', 'a compute node in the main hall', '["prod","gpu"]', 1, 1 FROM i`, n)
+		_, err := tx.ExecContext(ctx, `INSERT INTO devices (name, kind, description, tags, created_at, updated_at)
+			SELECT 'node-' || substr('' || (100000 + n), 2), 'server', 'a compute node in the main hall', '["prod","gpu"]', 1, 1`+storetest.Numbers(n))
 		return err
 	})
 	if err != nil {

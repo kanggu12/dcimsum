@@ -79,18 +79,17 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 		return nil, err
 	}
 	var seen int64
-	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM ("+known+")", seenSince()).Scan(&seen); err != nil {
+	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM ("+known+") k", seenSince()).Scan(&seen); err != nil {
 		return nil, err
 	}
 	if err := q.QueryRowContext(ctx, "SELECT count(power_watts), ifnull(sum(power_watts), 0.0) FROM device_now WHERE bmc_ok = 1 AND bmc_seen_at >= ?", seenSince()).Scan(&o.PowerRead, &o.Watts); err != nil {
 		return nil, err
 	}
 	var critical, warning, seenUnwell int64
-	if err := q.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE level = 1), count(*) FILTER (WHERE level = 0),
-		count(*) FILTER (WHERE device_id IN (`+known+`))
+	if err := q.QueryRowContext(ctx, `SELECT count(iif(level = 1, 1, NULL)), count(iif(level = 0, 1, NULL)), count(iif(device_id IN (`+known+`), 1, NULL))
 		FROM (SELECT device_id, max(level) AS level FROM (
-			SELECT device_id, level = 'critical' AS level FROM issues WHERE closed_at IS NULL AND acked_at IS NULL
-			UNION ALL SELECT id, 1 FROM devices WHERE status = 'failed') GROUP BY device_id)`, seenSince()).
+			SELECT device_id, iif(level = 'critical', 1, 0) AS level FROM issues WHERE closed_at IS NULL AND acked_at IS NULL
+			UNION ALL SELECT id, 1 FROM devices WHERE status = 'failed') found GROUP BY device_id) worst`, seenSince()).
 		Scan(&critical, &warning, &seenUnwell); err != nil {
 		return nil, err
 	}
@@ -101,7 +100,7 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 	}{
 		{&o.Devices, "SELECT count(*) FROM devices"},
 		{&o.Drift, "SELECT count(DISTINCT device_id) FROM drift_items"},
-		{&o.Failing, "SELECT count(*) FROM (" + failing + ")"},
+		{&o.Failing, "SELECT count(*) FROM (" + failing + ") f"},
 		{&o.NeverCollected, "SELECT count(*) FROM devices d WHERE collect_enabled = 1 AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.device_id = d.id)"},
 		// Nearly every device collected holds one of the facts the search looks in, so those come
 		// from the search's small index, and only the rest are looked up among all the facts: a
@@ -117,7 +116,7 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 		{&o.UnitsUsed, `WITH RECURSIVE u(rack_id, n, top) AS (
 			SELECT rack_id, position_u, position_u + height_u - 1 FROM devices WHERE rack_id IS NOT NULL AND position_u IS NOT NULL AND height_u > 0
 			UNION ALL SELECT rack_id, n + 1, top FROM u WHERE n < top)
-			SELECT count(*) FROM (SELECT DISTINCT rack_id, n FROM u)`},
+			SELECT count(*) FROM (SELECT DISTINCT rack_id, n FROM u) taken`},
 		{&o.Rooms, "SELECT count(*) FROM rooms"},
 		{&o.KeysChanged, "SELECT (SELECT count(*) FROM host_keys WHERE state = 'changed') + (SELECT count(*) FROM tls_pins WHERE state = 'changed')"},
 		{&o.ReachUnconfirmed, "SELECT count(*) FROM devices WHERE reach_unconfirmed = 1"},

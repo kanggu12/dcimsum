@@ -9,11 +9,11 @@
 # The container gets no folder of this machine, not even to read, and no more rights than Docker
 # gives by itself. Files that git ignores stay behind, but for the folders named in ALSO. NET is a
 # Docker network to join (the lab's, for the tests that collect from it). IMAGE is another image
-# with Go in it.
+# with Go in it. DCIMSUM_TEST_DATABASE_URL is the database server to test on (scripts/dbtest.sh).
 # What Go fetched stays in the volumes dcimsum-go-mod and dcimsum-go-cache.
 set -eu
 cd "$(dirname "$0")/.."
-[ $# -gt 0 ] || set -- go test -race -count=1 ./...
+[ $# -gt 0 ] || set -- go test -race -gcflags=modernc.org/sqlite/lib=-race=false -timeout 20m -count=1 ./...
 version=$(sed -n 's/^toolchain go//p' go.mod)
 files=$(mktemp)
 trap 'rm -f "$files"' EXIT
@@ -27,5 +27,6 @@ tar -c -T "$files" | docker run --rm -i \
   --security-opt no-new-privileges --memory 8g --pids-limit 4096 \
   ${NET:+--network "$NET"} \
   -v dcimsum-go-mod:/go/pkg/mod -v dcimsum-go-cache:/root/.cache -e DCIMSUM_THROWAWAY=1 \
+  ${DCIMSUM_TEST_DATABASE_URL:+-e "DCIMSUM_TEST_DATABASE_URL=$DCIMSUM_TEST_DATABASE_URL"} \
   "${IMAGE:-golang:$version-bookworm}" \
   sh -c 'mkdir /src && cd /src && tar -x && git init -q . && exec "$@"' sh "$@"

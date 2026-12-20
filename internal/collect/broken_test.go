@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
@@ -50,10 +51,13 @@ func TestANumberThatIsNone(t *testing.T) {
 func TestARunThatCannotBeStored(t *testing.T) {
 	e := newEnv(t)
 	d := e.sshDevice(nil)
-	trigger := func(sqlText string) {
-		e.write(func(tx *sql.Tx) error { _, err := tx.Exec(sqlText); return err })
+	trigger := func(statements ...string) {
+		for _, q := range statements {
+			e.write(func(tx *sql.Tx) error { _, err := tx.Exec(q); return err })
+		}
 	}
-	trigger("CREATE TRIGGER no_facts BEFORE INSERT ON facts BEGIN SELECT RAISE(ABORT, 'no room'); END")
+	kind := string(e.s.Kind())
+	trigger(storetest.Refuse(kind, "no_facts", "INSERT", "facts", "1 = 1")...)
 	j := e.collect([]int64{d}, "ssh")
 	if j.Failed != 1 {
 		t.Fatalf("the job counts it as read: %+v", j)
@@ -63,7 +67,7 @@ func TestARunThatCannotBeStored(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	// Now not even the end can be written.
-	trigger("CREATE TRIGGER no_end BEFORE UPDATE ON runs BEGIN SELECT RAISE(ABORT, 'no room'); END")
+	trigger(storetest.Refuse(kind, "no_end", "UPDATE", "runs", "1 = 1")...)
 	e.collect([]int64{d}, "ssh")
 	open := func() (n int) {
 		e.s.Read().QueryRow("SELECT count(*) FROM runs WHERE finished_at IS NULL").Scan(&n)
@@ -76,7 +80,7 @@ func TestARunThatCannotBeStored(t *testing.T) {
 	if open() != 1 || len(e.m.left) != 1 {
 		t.Fatalf("%d open, %d kept for later", open(), len(e.m.left))
 	}
-	trigger("DROP TRIGGER no_end")
+	trigger(storetest.Allow(kind, "no_end", "runs"))
 	e.m.closeLeft(e.ctx)
 	if open() != 0 || len(e.m.left) != 0 {
 		t.Fatalf("%d open, %d kept for later after there was room", open(), len(e.m.left))
@@ -113,7 +117,7 @@ func TestClockSetBack(t *testing.T) {
 		}
 		tick()
 		e.write(func(tx *sql.Tx) error {
-			_, err := tx.Exec("UPDATE runs SET started_at = ?1, finished_at = ?1", now.UnixMilli())
+			_, err := tx.Exec("UPDATE runs SET started_at = ?, finished_at = ?", now.UnixMilli(), now.UnixMilli())
 			return err
 		})
 		if restart {

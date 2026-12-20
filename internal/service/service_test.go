@@ -517,3 +517,47 @@ func TestRemoveKeepsWhatIsSomeones(t *testing.T) {
 		t.Errorf("%v\n%s", err, m.Said.String())
 	}
 }
+
+// A database and a key elsewhere come as files that only root reads; the service's user gets to read
+// them through its group, and one that someone else arranged is left as it is.
+func TestFilesLent(t *testing.T) {
+	m := servicetest.New(t)
+	m.Write("/etc/dcimsum/database-url", "postgres://dcimsum:pw@db.example.com/dcim\n")
+	m.Write("/etc/dcimsum/key", "a key\n")
+	must(t, m, "--database-url-file", "/etc/dcimsum/database-url", "--secret-key-file", "/etc/dcimsum/key")
+	if strings.Contains(strings.Join(m.Ran, "\n"), "chgrp") {
+		t.Errorf("files that others may read were changed: %q", m.Ran)
+	}
+	if text := m.Read("/etc/systemd/system/dcimsum.service.d/settings.conf"); !strings.Contains(text, `"DCIMSUM_DATABASE_URL_FILE=/etc/dcimsum/database-url"`) || !strings.Contains(text, `"DCIMSUM_SECRET_KEY_FILE=/etc/dcimsum/key"`) || strings.Contains(text, "pw") {
+		t.Errorf("the settings: %s", text)
+	}
+	if os.Getuid() != 0 || os.Getgid() != 0 {
+		t.Skip("a file of root's takes root")
+	}
+	// Closed to all but root, and to all but root and its group, in which the service's user is not.
+	for f, mode := range map[string]os.FileMode{"/etc/dcimsum/database-url": 0o600, "/etc/dcimsum/key": 0o640} {
+		if err := os.Chmod(m.Path(f), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.Fresh()
+	must(t, m)
+	for _, want := range []string{"chgrp dcimsum -- /etc/dcimsum/database-url", "chmod g+r -- /etc/dcimsum/database-url", "chgrp dcimsum -- /etc/dcimsum/key", "chmod g+r -- /etc/dcimsum/key"} {
+		if !slices.Contains(m.Ran, want) {
+			t.Errorf("%q was not run: %q", want, m.Ran)
+		}
+	}
+	if !strings.Contains(m.Said.String(), "Let the group dcimsum read /etc/dcimsum/key.") {
+		t.Errorf("it said %s", m.Said.String())
+	}
+}
+
+// A second server on the database of another is in place once it stands by.
+func TestStandbyIsInPlace(t *testing.T) {
+	m := servicetest.New(t)
+	m.Standby = true
+	must(t, m)
+	if !strings.Contains(m.Said.String(), "It stands by") {
+		t.Errorf("it said %s", m.Said.String())
+	}
+}

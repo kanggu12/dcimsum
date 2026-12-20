@@ -33,7 +33,7 @@ type DeviceMetrics struct {
 func (s *Store) AllDeviceMetrics(ctx context.Context, q querier) ([]DeviceMetrics, error) {
 	type faults struct{ open, critical, warning int64 }
 	found := map[int64]faults{}
-	rows, err := q.QueryContext(ctx, `SELECT device_id, count(*), sum(acked_at IS NULL AND level = 'critical'), sum(acked_at IS NULL AND level = 'warning')
+	rows, err := q.QueryContext(ctx, `SELECT device_id, count(*), count(iif(acked_at IS NULL AND level = 'critical', 1, NULL)), count(iif(acked_at IS NULL AND level = 'warning', 1, NULL))
 		FROM issues WHERE closed_at IS NULL GROUP BY device_id`)
 	if err != nil {
 		return nil, err

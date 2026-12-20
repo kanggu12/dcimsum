@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
 
 // odd are names with characters that mean something in a URI, or that are not ASCII.
@@ -157,10 +159,11 @@ func TestOpenAtOnce(t *testing.T) {
 // A migration that rebuilds a table keeps what refers to its rows, and one that leaves a
 // reference to a row that is not there is not applied.
 func TestMigrationsKeepReferences(t *testing.T) {
+	storetest.OnlySQLite(t)
 	s := open(t)
 	ctx := context.Background()
 	site, room, _ := fixture(t, s)
-	ms, err := loadMigrations()
+	ms, err := loadMigrations("sqlite")
 	if err != nil {
 		t.Fatal(err)
 	}

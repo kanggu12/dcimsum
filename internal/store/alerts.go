@@ -58,8 +58,8 @@ func fillAlertChannels(ctx context.Context, q querier, list []model.AlertChannel
 		if err := closeRows(rows); err != nil {
 			return err
 		}
-		if err := q.QueryRowContext(ctx, `SELECT (SELECT max(done_at) FROM alert_sends WHERE channel_id = ?1 AND state = 'sent'),
-			(SELECT count(*) FROM alert_sends WHERE channel_id = ?1 AND state = 'waiting')`, c.ID).Scan(&c.LastSentAt, &c.Waiting); err != nil {
+		if err := q.QueryRowContext(ctx, `SELECT (SELECT max(done_at) FROM alert_sends WHERE channel_id = ? AND state = 'sent'),
+			(SELECT count(*) FROM alert_sends WHERE channel_id = ? AND state = 'waiting')`, c.ID, c.ID).Scan(&c.LastSentAt, &c.Waiting); err != nil {
 			return err
 		}
 		// The last one tried, whatever became of it: one that is waiting for its next try failed
@@ -250,7 +250,7 @@ func (s *Store) SettleAlerts(ctx context.Context, tx *sql.Tx, channels []model.A
 	// quiet time began stays, and its end is told.
 	if _, err := tx.ExecContext(ctx, `DELETE FROM alert_told WHERE issue_id IN (
 		SELECT i.id FROM issues i JOIN devices d ON d.id = i.device_id LEFT JOIN racks r ON r.id = d.rack_id
-		WHERE i.id IN (SELECT issue_id FROM alert_told) AND EXISTS (SELECT 1 `+quietNow+` AND ifnull(i.closed_at, q.starts_at) >= q.starts_at))`, now, now); err != nil {
+		WHERE i.id IN (SELECT issue_id FROM (SELECT DISTINCT issue_id FROM alert_told) told) AND EXISTS (SELECT 1 `+quietNow+` AND ifnull(i.closed_at, q.starts_at) >= q.starts_at))`, now, now); err != nil {
 		return err
 	}
 	// A channel that is off, or does not tell of ends, drops those that are over.
@@ -311,11 +311,7 @@ type AlertMessage struct {
 func insertAlert(ctx context.Context, tx *sql.Tx, v *AlertMessage) (int64, error) {
 	cols, args := values(v)
 	// The id, which is the first column, is the database's to give.
-	res, err := tx.ExecContext(ctx, "INSERT INTO alert_sends ("+names(cols[1:])+") VALUES (?"+strings.Repeat(", ?", len(cols)-2)+")", args[1:]...)
-	if err != nil {
-		return 0, mapError(err)
-	}
-	return res.LastInsertId()
+	return insertID(ctx, tx, "INSERT INTO alert_sends ("+names(cols[1:])+") VALUES (?"+strings.Repeat(", ?", len(cols)-2)+")", args[1:]...)
 }
 
 // LogAlert adds a message that was sent, or failed, outside the queue: a test.
@@ -388,8 +384,8 @@ func (s *Store) EndAlert(ctx context.Context, tx *sql.Tx, id int64, r AlertResul
 	}
 	// A message whose channel was turned off while it was on its way has ended as "off"; what
 	// became of it is still worth keeping when it did arrive.
-	_, err := tx.ExecContext(ctx, `UPDATE alert_sends SET state = ?1, next_at = ?2, done_at = ?3, status = ?4, error = ?5, detail = ?6
-		WHERE id = ?7 AND (state = 'waiting' OR error = 'off' AND ?1 = 'sent')`, state, next, done, status, r.Error, r.Detail, id)
+	_, err := tx.ExecContext(ctx, `UPDATE alert_sends SET state = ?, next_at = ?, done_at = ?, status = ?, error = ?, detail = ?
+		WHERE id = ? AND (state = 'waiting' OR error = 'off' AND ? = 'sent')`, state, next, done, status, r.Error, r.Detail, id, state)
 	return err
 }
 
@@ -404,7 +400,7 @@ type AlertFilter struct {
 
 // ListAlertSends lists the messages, the newest first.
 func (s *Store) ListAlertSends(ctx context.Context, q querier, f AlertFilter) ([]model.AlertSend, error) {
-	where, args := " WHERE 1", []any{}
+	where, args := " WHERE 1 = 1", []any{}
 	if f.ChannelID != 0 {
 		where, args = where+" AND channel_id = ?", append(args, f.ChannelID)
 	}

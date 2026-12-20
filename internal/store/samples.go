@@ -37,8 +37,11 @@ func (s *Store) seriesIDs(ctx context.Context, tx *sql.Tx, list []metrics.Readin
 			continue
 		}
 		var id int64
-		err := tx.QueryRowContext(ctx, `INSERT INTO sample_series (metric, label, used_day) VALUES (?, ?, ?)
-			ON CONFLICT (metric, label) DO UPDATE SET used_day = excluded.used_day RETURNING id`, r.Metric, r.Label, today).Scan(&id)
+		_, err := tx.ExecContext(ctx, `INSERT INTO sample_series (metric, label, used_day) VALUES (?, ?, ?)
+			ON CONFLICT (metric, label) DO UPDATE SET used_day = excluded.used_day`, r.Metric, r.Label, today)
+		if err == nil {
+			err = tx.QueryRowContext(ctx, "SELECT id FROM sample_series WHERE metric = ? AND label = ?", r.Metric, r.Label).Scan(&id)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -122,7 +125,7 @@ func (s *Store) AddSamples(ctx context.Context, tx *sql.Tx, deviceID int64, sour
 // up: those from since on one by one as well, and all of them in their hours. Nothing else may have
 // kept readings of the device at those times.
 func (s *Store) FillSamples(ctx context.Context, tx *sql.Tx, deviceID int64, source string, since model.Millis, readings iter.Seq2[model.Millis, []metrics.Reading]) error {
-	one, err := tx.PrepareContext(ctx, "INSERT OR IGNORE INTO samples (device_id, source, at, data) VALUES (?, ?, ?, ?)")
+	one, err := tx.PrepareContext(ctx, "INSERT INTO samples (device_id, source, at, data) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
 	if err != nil {
 		return err
 	}
@@ -160,7 +163,7 @@ func (s *Store) FillSamples(ctx context.Context, tx *sql.Tx, deviceID int64, sou
 			}
 		}
 	}
-	hourly, err := tx.PrepareContext(ctx, "INSERT OR IGNORE INTO sample_hours (device_id, source, hour, data) VALUES (?, ?, ?, ?)")
+	hourly, err := tx.PrepareContext(ctx, "INSERT INTO sample_hours (device_id, source, hour, data) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
 	if err != nil {
 		return err
 	}

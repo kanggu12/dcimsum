@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
 
 // /metrics takes a token and nothing else, and says how the devices are.
@@ -107,6 +108,7 @@ func TestMetricsForPrometheus(t *testing.T) {
 		`dcimsum_device_power_watts{device="node-1"} 412.5`, `dcimsum_device_inlet_temperature_celsius{device="node-1"} 34`,
 		`dcimsum_device_cpu_usage_ratio{device="node-1"} 0.31`, `dcimsum_device_load1{device="node-1"} 2.5`,
 		`dcimsum_issues{code="inlet",level="warning"} 1`, `dcimsum_jobs{state="queued"} 0`, `dcimsum_alerts_waiting 0`, `dcimsum_build_info{version="test"} 1`,
+		`dcimsum_database_info{kind="` + string(e.st.Kind()) + `",version="` + e.st.ServerVersion() + `"} 1`,
 	} {
 		if !strings.Contains(body, "\n"+l+"\n") {
 			t.Errorf("no line %s", l)
@@ -208,7 +210,7 @@ func BenchmarkMetrics(b *testing.B) {
 
 func newBenchEnv(b *testing.B) *Server {
 	b.Helper()
-	st, err := store.Open(context.Background(), b.TempDir()+"/dcimsum.db")
+	st, err := store.Open(context.Background(), storetest.Where(b, b.TempDir()+"/dcimsum.db"))
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -218,8 +220,8 @@ func newBenchEnv(b *testing.B) *Server {
 		for _, q := range []string{
 			`INSERT INTO sites (name, created_at, updated_at) VALUES ('Main', 1, 1)`,
 			`INSERT INTO rooms (site_id, name, width_mm, depth_mm, created_at, updated_at) VALUES (1, 'Hall A', 90000, 90000, 1, 1)`,
-			`WITH RECURSIVE i(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM i WHERE n < 800) INSERT INTO racks (room_id, name, x_mm, y_mm, created_at, updated_at) SELECT 1, 'R' || n, 0, 0, 1, 1 FROM i`,
-			`WITH RECURSIVE i(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM i WHERE n < 20000) INSERT INTO devices (name, kind, rack_id, created_at, updated_at) SELECT 'node-' || n, 'server', 1 + n % 800, 1, 1 FROM i`,
+			"INSERT INTO racks (room_id, name, x_mm, y_mm, created_at, updated_at) SELECT 1, 'R' || n, 0, 0, 1, 1" + storetest.Numbers(800),
+			"INSERT INTO devices (name, kind, rack_id, created_at, updated_at) SELECT 'node-' || n, 'server', 1 + n % 800, 1, 1" + storetest.Numbers(20000),
 			fmt.Sprintf(`INSERT INTO device_now (device_id, ssh_seen_at, bmc_seen_at, ssh_ok, bmc_ok, cpu_busy, load_1m, memory_used, disk_used, disk_mount, cpu_temp, gpu_busy, gpu_memory, gpu_temp, power_watts, inlet_temp)
 				SELECT id, %d, %d, 1, 1, 31.5, 2.25, 48.5, 71.25, '/', 61, 88.5, 70.25, 71, 412.5, 24.5 FROM devices`, now, now),
 			fmt.Sprintf(`INSERT INTO issues (device_id, code, level, opened_at) SELECT id, 'ssh', 'warning', %d FROM devices WHERE id %% 20 = 0`, now),

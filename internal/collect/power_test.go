@@ -416,7 +416,10 @@ func TestPowerInterrupted(t *testing.T) {
 	}
 	// A server that was killed leaves the order open; the next one closes it.
 	e.write(func(tx *sql.Tx) error {
-		_, err := tx.Exec("UPDATE power_actions SET state = 'running', finished_at = NULL; UPDATE jobs SET state = 'running', finished_at = NULL")
+		_, err := tx.Exec("UPDATE power_actions SET state = 'running', finished_at = NULL")
+		if err == nil {
+			_, err = tx.Exec("UPDATE jobs SET state = 'running', finished_at = NULL")
+		}
 		return err
 	})
 	if _, err := jobs.New(e.ctx, e.s, e.ev, e.m.log); err != nil {

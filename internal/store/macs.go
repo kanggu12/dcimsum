@@ -25,7 +25,7 @@ func saveMACs(ctx context.Context, tx *sql.Tx, deviceID int64, list []model.Obse
 		return nil
 	}
 	// Prepared, as a large switch has thousands.
-	st, err := tx.PrepareContext(ctx, "INSERT OR IGNORE INTO observed_macs (device_id, port, mac, vlan) VALUES (?, ?, ?, ?)")
+	st, err := tx.PrepareContext(ctx, "INSERT INTO observed_macs (device_id, port, mac, vlan) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
 	if err != nil {
 		return err
 	}
@@ -67,7 +67,7 @@ func (s *Store) ListMACs(ctx context.Context, q querier, deviceID int64, words s
 		}
 	}
 	ids, _ := json.Marshal(slices.Collect(maps.Keys(names)))
-	devs, err := q.QueryContext(ctx, "SELECT id, name FROM devices WHERE id IN (SELECT value FROM json_each(?))", string(ids))
+	devs, err := q.QueryContext(ctx, "SELECT id, name FROM devices WHERE id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))", string(ids))
 	if err != nil {
 		return nil, err
 	}

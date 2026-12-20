@@ -96,6 +96,7 @@ func TestPositionInRange(t *testing.T) {
 		}
 	}
 	// The schema says so too, for a write that does not come through here.
+	var top int64
 	write(t, s, func(tx *sql.Tx) error {
 		_, err := tx.Exec("UPDATE racks SET height_u = 100 WHERE id = ?", rack)
 		if err != nil {
@@ -103,15 +104,15 @@ func TestPositionInRange(t *testing.T) {
 		}
 		in := device("top")
 		in.RackID, in.PositionU, in.HeightU = &rack, ptr(int64(100)), 1
-		id, err := s.CreateDevice(ctx, tx, &in, false)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec("UPDATE devices SET position_u = 101 WHERE id = ?", id); err == nil {
-			t.Fatal("the schema took unit 101")
-		}
-		return nil
+		top, err = s.CreateDevice(ctx, tx, &in, false)
+		return err
 	})
+	if err := s.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE devices SET position_u = 101 WHERE id = ?", top)
+		return err
+	}); err == nil {
+		t.Fatal("the schema took unit 101")
+	}
 	if _, err := s.GetRack(ctx, s.Read(), rack); err != nil {
 		t.Fatal(err)
 	}

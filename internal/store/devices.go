@@ -60,15 +60,15 @@ var sortColumns = map[string][]string{
 	// How a device is doing. One that was never read comes last either way.
 	// A reading of a device that does not answer is not shown, and so stands with those that have
 	// none: at the end either way.
-	"cpu":    {"iif(n.ssh_ok, n.cpu_busy, NULL)"},
-	"memory": {"iif(n.ssh_ok, n.memory_used, NULL)"},
-	"disk":   {"iif(n.ssh_ok, n.disk_used, NULL)"},
-	"gpu":    {"iif(n.ssh_ok, n.gpu_busy, NULL)"},
-	"power":  {"iif(n.bmc_ok, n.power_watts, NULL)"},
-	"inlet":  {"iif(n.bmc_ok, n.inlet_temp, NULL)"},
+	"cpu":    {"iif(n.ssh_ok = 1, n.cpu_busy, NULL)"},
+	"memory": {"iif(n.ssh_ok = 1, n.memory_used, NULL)"},
+	"disk":   {"iif(n.ssh_ok = 1, n.disk_used, NULL)"},
+	"gpu":    {"iif(n.ssh_ok = 1, n.gpu_busy, NULL)"},
+	"power":  {"iif(n.bmc_ok = 1, n.power_watts, NULL)"},
+	"inlet":  {"iif(n.bmc_ok = 1, n.inlet_temp, NULL)"},
 	// What is wrong with it, the worst first with "-". One that has nothing wrong, or nothing that
 	// is not acknowledged, comes last either way.
-	"health": {"(SELECT max(v) FROM (SELECT max(iif(i.level = 'critical', 2, 1)) AS v FROM issues i WHERE i.device_id = d.id AND i.closed_at IS NULL AND i.acked_at IS NULL UNION ALL SELECT 2 WHERE d.status = 'failed'))"},
+	"health": {"iif(d.status = 'failed', 2, (SELECT max(iif(i.level = 'critical', 2, 1)) FROM issues i WHERE i.device_id = d.id AND i.closed_at IS NULL AND i.acked_at IS NULL))"},
 	"seen":   {"max(ifnull(n.ssh_seen_at, 0), ifnull(n.bmc_seen_at, 0), ifnull(n.snmp_seen_at, 0))"},
 }
 
@@ -81,17 +81,18 @@ func orderBy(sort string) string {
 		cols = sortColumns["name"]
 	}
 	desc := strings.HasPrefix(sort, "-")
-	out := make([]string, len(cols))
-	for i, c := range cols {
+	out := make([]string, 0, len(cols)+1)
+	for _, c := range cols {
 		col, down := strings.CutSuffix(c, " DESC")
 		// The column ends up DESC when exactly one of its own way and the request says so.
 		if down != desc {
 			col += " DESC"
 		}
-		if strings.HasPrefix(col, "iif(n.") || strings.HasPrefix(col, "(SELECT ") {
-			col += " NULLS LAST"
+		if strings.HasPrefix(col, "iif(") {
+			// Said this way and not with NULLS LAST, which MySQL does not know.
+			out = append(out, "("+strings.TrimSuffix(col, " DESC")+") IS NULL")
 		}
-		out[i] = col
+		out = append(out, col)
 	}
 	return strings.Join(out, ", ")
 }
@@ -146,7 +147,7 @@ func (f DeviceFilter) where() (string, []any) {
 		conds, args = append(conds, "d.rack_id = ?"), append(args, f.RackID)
 	}
 	if f.Tag != "" {
-		conds, args = append(conds, "EXISTS (SELECT 1 FROM json_each(d.tags) WHERE value = ?)"), append(args, f.Tag)
+		conds, args = append(conds, "(SELECT count(*) FROM json_each(d.tags) WHERE value = ?) > 0"), append(args, f.Tag)
 	}
 	if f.Drift {
 		conds = append(conds, "EXISTS (SELECT 1 FROM drift_items x WHERE x.device_id = d.id)")
@@ -208,7 +209,7 @@ func (f DeviceFilter) where() (string, []any) {
 			ids.WriteString(strconv.FormatInt(id, 10))
 		}
 		ids.WriteByte(']')
-		conds, args = append(conds, "d.id IN (SELECT value FROM json_each(?))"), append(args, ids.String())
+		conds, args = append(conds, "d.id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))"), append(args, ids.String())
 	}
 	if len(conds) == 0 {
 		return "", nil
@@ -683,8 +684,8 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 
 // DeviceCables lists the cables with an end at the device.
 func (s *Store) DeviceCables(ctx context.Context, q querier, id int64) ([]Ref, error) {
-	return refs(ctx, q, "cable", `SELECT c.id, CASE c.label WHEN '' THEN e.port ELSE c.label END FROM cables c
-		JOIN cable_ends e ON e.cable_id = c.id WHERE e.device_id = ? GROUP BY c.id ORDER BY e.port`, id)
+	return refs(ctx, q, "cable", `SELECT c.id, CASE c.label WHEN '' THEN min(e.port) ELSE c.label END FROM cables c
+		JOIN cable_ends e ON e.cable_id = c.id WHERE e.device_id = ? GROUP BY c.id, c.label ORDER BY min(e.port)`, id)
 }
 
 // DeleteDevice deletes a device if it is still at version. Its cables go with it when withCables
@@ -745,10 +746,11 @@ func cablePeers(ctx context.Context, q querier, id int64) ([]int64, error) {
 
 // small helpers
 
-// marks is "?, ?, ?" for n values.
+// marks is "?, ?, ?" for n values. For none it is NULL, which no value is IN: only SQLite reads an
+// empty list.
 func marks(n int) string {
 	if n <= 0 {
-		return ""
+		return "NULL"
 	}
 	return strings.TrimSuffix(strings.Repeat("?, ", n), ", ")
 }

@@ -95,12 +95,25 @@ func serviceInstall(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	// From the root: the service is started in another folder than this one.
-	for _, p := range []*string{&in.Config.Data, &in.Config.TLSCert, &in.Config.TLSKey} {
+	for _, p := range []*string{&in.Config.Data, &in.Config.DatabaseURLFile, &in.Config.SecretKeyFile, &in.Config.TLSCert, &in.Config.TLSKey} {
 		if *p != "" {
 			if *p, err = filepath.Abs(*p); err != nil {
 				return err
 			}
 		}
+	}
+	// Both files are looked into before anything is changed.
+	seen := *in.Config
+	for _, p := range []*string{&seen.DatabaseURLFile, &seen.SecretKeyFile} {
+		if *p != "" {
+			*p = filepath.Join(s.Root, *p)
+		}
+	}
+	if _, err = app.Database(&seen); err == nil {
+		_, _, err = app.GivenKey(&seen)
+	}
+	if err != nil {
+		return fmt.Errorf("%w; nothing was changed", err)
 	}
 	// A variable that is not dcimsum's, such as HTTPS_PROXY, was put there by someone.
 	for _, kv := range kept {

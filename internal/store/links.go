@@ -162,8 +162,8 @@ func deviceByMAC(ctx context.Context, q querier, mac string) (int64, error) {
 // deviceByAddress is the device reached at an address, or that collection saw have it. Addresses
 // seen are stored with their prefix length ("10.0.0.5/24"), and '0' follows '/'.
 func deviceByAddress(ctx context.Context, q querier, addr string) (int64, error) {
-	return sole(ctx, q, `SELECT id FROM devices WHERE host_ip = ?1 OR bmc_address = ?1 OR snmp_address = ?1
-		UNION SELECT device_id FROM observed_addresses WHERE address = ?1 OR (address > ?1 || '/' AND address < ?1 || '0')`, addr)
+	return sole(ctx, q, `SELECT id FROM devices WHERE host_ip = ? OR bmc_address = ? OR snmp_address = ?
+		UNION SELECT device_id FROM observed_addresses WHERE address = ? OR (address > ? || '/' AND address < ? || '0')`, addr, addr, addr, addr, addr, addr)
 }
 
 // peerOf is what drift asks for one neighbor: its device by hardware alone, as the names are
@@ -259,9 +259,6 @@ func lldp(n *model.ObservedNeighbor, peer int64) drift.Neighbor {
 	return drift.Neighbor{LocalPort: n.LocalPort, SystemName: n.SystemName, PortID: n.PortID, PortDescr: n.PortDescr, PeerID: peer}
 }
 
-// shortName is a system name up to its first dot, in lower case, as the index of them is made.
-const shortName = "lower(substr(system_name, 1, instr(system_name || '.', '.') - 1))"
-
 // seesDevice reads the neighbors other devices saw that may be this one, by a name it goes by, its
 // chassis or an address; find says which of them are.
 func (f *peerFinder) seesDevice(d *model.Device) ([]seenAt, error) {
@@ -293,10 +290,10 @@ func (f *peerFinder) seesDevice(d *model.Device) ([]seenAt, error) {
 		return nil, err
 	}
 	// Three lookups by index instead of one reading of every neighbor of the installation.
-	where := ` WHERE n.rowid IN (
-		SELECT rowid FROM observed_neighbors WHERE ` + shortName + ` IN (` + marks(len(names)) + `)
-		UNION SELECT rowid FROM observed_neighbors WHERE lower(chassis_id) IN (` + marks(len(macs)) + `)
-		UNION SELECT rowid FROM observed_neighbors WHERE mgmt_address IN (` + marks(len(addrs)) + `))`
+	where := ` WHERE n.id IN (
+		SELECT id FROM observed_neighbors WHERE short_name IN (` + marks(len(names)) + `)
+		UNION SELECT id FROM observed_neighbors WHERE chassis_key IN (` + marks(len(macs)) + `)
+		UNION SELECT id FROM observed_neighbors WHERE mgmt_address IN (` + marks(len(addrs)) + `))`
 	found, err := neighbors(f.ctx, f.q, where, slices.Concat(names, macs, addrs)...)
 	if err != nil {
 		return nil, err

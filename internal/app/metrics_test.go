@@ -6,11 +6,13 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/config"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
 
 // /metrics and /mcp are the server's own paths and ask for a token, where an unknown path is the
@@ -22,10 +24,11 @@ func TestOwnPathsAreServed(t *testing.T) {
 	}
 	addr := ln.Addr().String()
 	ln.Close()
+	dir := t.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- Run(ctx, &config.Config{Data: t.TempDir(), Listen: addr, NoCollect: true}, slog.New(slog.DiscardHandler), io.Discard)
+		done <- Run(ctx, &config.Config{Data: dir, DatabaseURL: storetest.URL(t, filepath.Join(dir, dbFile)), Listen: addr, NoCollect: true}, slog.New(slog.DiscardHandler), io.Discard)
 	}()
 	defer func() {
 		cancel()

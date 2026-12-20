@@ -62,7 +62,7 @@ type System struct {
 	Run func(name string, args ...string) (string, error)
 	// Free is nil when a server could listen on an address now.
 	Free func(addr string) error
-	// Answers is nil when the server at a URL says it is well.
+	// Answers is nil when the server at a URL says it is well, and ErrStandby when it stands by.
 	Answers func(url string) error
 	// Wait is how long a started server has to answer, and Every how often it is looked at.
 	Wait, Every time.Duration
@@ -109,6 +109,9 @@ func free(addr string) error {
 	return ln.Close()
 }
 
+// ErrStandby is the answer of a server that waits for another one on the same database to be gone.
+var ErrStandby = errors.New("the server stands by: another one is at work on its database")
+
 // answers asks a server for its health.
 func answers(url string) error {
 	client := http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{
@@ -128,7 +131,11 @@ func answers(url string) error {
 	var health struct {
 		Status string `json:"status"`
 	}
-	if err := json.NewDecoder(res.Body).Decode(&health); err != nil || health.Status != "ok" {
+	err = json.NewDecoder(res.Body).Decode(&health)
+	if err == nil && health.Status == "standby" {
+		return ErrStandby
+	}
+	if err != nil || health.Status != "ok" {
 		return fmt.Errorf("%s answers %s", url, res.Status)
 	}
 	return nil
@@ -186,6 +193,7 @@ func (s *System) Install(in *Install) (*config.Config, error) {
 		s.putUnit,
 		func() error { return s.putSettings(in) },
 		func() error { return s.makeData(in.Config.Data) },
+		func() error { return s.lend(in.Config.DatabaseURLFile, in.Config.SecretKeyFile) },
 	} {
 		if err := step(); err != nil {
 			return nil, unfinished(err)
@@ -226,7 +234,7 @@ func (s *System) check(in *Install, before map[string]string) error {
 			return fmt.Errorf("%s is %q, which has a character that systemd does not take in a setting", k, v)
 		}
 	}
-	for _, p := range []string{c.Data, c.TLSCert, c.TLSKey} {
+	for _, p := range []string{c.Data, c.DatabaseURLFile, c.SecretKeyFile, c.TLSCert, c.TLSKey} {
 		if within(p, "/tmp", "/var/tmp") {
 			return fmt.Errorf("the service has a /tmp and a /var/tmp of its own and does not see %s: name a place elsewhere", p)
 		}
@@ -457,6 +465,31 @@ func (s *System) makeData(data string) error {
 	return nil
 }
 
+// lend lets the service's user read the files with the database's address and the secret key, which
+// are closed to others: through the group, when a file is root's and its group's.
+func (s *System) lend(files ...string) error {
+	for _, file := range files {
+		if file == "" {
+			continue
+		}
+		info, err := os.Stat(s.path(file))
+		if err != nil {
+			return err
+		}
+		st, ok := info.Sys().(*syscall.Stat_t)
+		if !ok || st.Uid != 0 || st.Gid != 0 || info.Mode().Perm()&0o004 != 0 {
+			continue
+		}
+		for _, args := range [][]string{{"chgrp", User, "--", file}, {"chmod", "g+r", "--", file}} {
+			if _, err := s.Run(args[0], args[1:]...); err != nil {
+				return err
+			}
+		}
+		s.say("Let the group %s read %s.", User, file)
+	}
+	return nil
+}
+
 // systemd is the version of systemd that runs, 0 when it does not say.
 func (s *System) systemd() int {
 	out, _ := s.Run("systemctl", "--version")
@@ -535,7 +568,13 @@ func (s *System) wait(started time.Time, asked *config.Config) (*config.Config, 
 		if errors.Is(err, fs.ErrPermission) {
 			c, err = asked, nil
 		}
-		if err == nil && s.Answers(url(c)) == nil {
+		if err == nil {
+			if err = s.Answers(url(c)); errors.Is(err, ErrStandby) {
+				s.say("It stands by: another dcimsum is at work on the database, and this one takes over when that one is gone.")
+				return c, nil
+			}
+		}
+		if err == nil {
 			return c, nil
 		}
 		if st["ActiveState"] == "failed" || strings.HasPrefix(st["SubState"], "auto-restart") || time.Now().After(deadline) {

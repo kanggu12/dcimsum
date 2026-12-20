@@ -3,6 +3,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"database/sql"
@@ -29,6 +30,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/mcp"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/settings"
+	"github.com/kanggu12/dcimsum/internal/shell"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/vault"
 	"github.com/kanggu12/dcimsum/internal/version"
@@ -86,41 +88,76 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 		return err
 	}
 	defer release()
-	st, err := store.Open(ctx, filepath.Join(c.Data, dbFile))
-	if err != nil {
-		return err
-	}
-	defer st.Close()
-	keyPath := filepath.Join(c.Data, keyFile)
-	// An empty file holds no key, and vault.Load writes one in its place as when there is none.
-	had, statErr := os.Stat(keyPath)
-	newKey := c.SecretKey == "" && (statErr != nil || had.Size() == 0)
-	v, err := vault.Load(keyPath, c.SecretKey)
-	if err != nil {
-		return err
-	}
-	where := keyPath
-	if c.SecretKey != "" {
-		where = "DCIMSUM_SECRET_KEY"
-	}
-	if err := CheckKey(ctx, st, v, where); err != nil {
-		if newKey {
-			// The key was made just now and is not the database's: it goes again, so that nobody
-			// takes it for the old one, which can be put back in its place.
-			os.Remove(keyPath)
-		}
-		return err
-	}
-	sc, err := settings.NewCache(ctx, st)
-	if err != nil {
-		return err
-	}
 	// Read here to be told apart: served with a certificate that is not there, the server said it
 	// had started and ended without a word about the file.
 	if c.TLSCert != "" {
 		if _, err := tls.LoadX509KeyPair(c.TLSCert, c.TLSKey); err != nil {
 			return fmt.Errorf("reading the certificate: %w", err)
 		}
+	}
+	database, err := Database(c)
+	if err != nil {
+		return err
+	}
+	if err := noteDatabase(c.Data, database); err != nil {
+		return fmt.Errorf("writing in the data folder: %w", err)
+	}
+	if file := filepath.Join(c.Data, dbFile); store.KindOf(database) != store.SQLite {
+		if _, err := os.Stat(file); err == nil {
+			log.Info("the data folder has an SQLite file too, which this server does not use", "file", file)
+		}
+	}
+	keyPath := filepath.Join(c.Data, keyFile)
+	// An empty file holds no key, and vault.Load writes one in its place as when there is none.
+	had, statErr := os.Stat(keyPath)
+	key, where, err := GivenKey(c)
+	if err != nil {
+		return err
+	}
+	newKey := key == "" && (statErr != nil || had.Size() == 0)
+	v, err := vault.Load(keyPath, key)
+	if err != nil {
+		return err
+	}
+	where = cmp.Or(where, keyPath)
+	// All that runs beside the server ends with it, also when it is not ctx that ends it.
+	stopped := ctx
+	ctx, end := context.WithCancel(ctx)
+	defer end()
+	label, err := newPodLabel(ctx, c.Pod, log)
+	if err != nil {
+		return err
+	}
+	// The pod may still say what the server before this one in it was.
+	label.set(false)
+	st, held, err := openDatabase(ctx, c, database, func(st *store.Store) error {
+		if fits, checked, err := keyFits(ctx, st, v); err != nil || fits || !checked {
+			return err
+		}
+		return wrongKey(where)
+	}, log)
+	if err == nil {
+		defer st.Close()
+		if held != nil {
+			defer held.Release()
+		}
+		err = CheckKey(ctx, st, v, where)
+	}
+	if err != nil {
+		if newKey {
+			// The key was made just now and is not known to be the database's: it goes again, so that
+			// nobody takes it for the old one, which can be put back in its place.
+			os.Remove(keyPath)
+		}
+		if ctx.Err() != nil {
+			// Told to stop while it waited for the database or stood by.
+			return nil
+		}
+		return err
+	}
+	sc, err := settings.NewCache(ctx, st)
+	if err != nil {
+		return err
 	}
 	// The port comes before anything that writes: a server that cannot have it ends without
 	// having changed what is stored.
@@ -155,7 +192,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 		SetupCodeUsed: func() { os.Remove(filepath.Join(c.Data, setupCodeFile)) },
 		Example:       examples.Example, Machines: world, AllowThisHost: c.AllowThisHost,
 	}
-	keeper := backup.NewKeeper(st, c.Data, sc, log, func() { ev.Changed("backup", 0) })
+	keeper := backup.NewKeeper(st, c.Data, commandFlags(c), sc, log, func() { ev.Changed("backup", 0) })
 	deps := api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Backups: keeper}
 	collector, scans, stopCollect := startCollection(ctx, c, st, v, jm, ev, sc, world, log)
 	if collector != nil {
@@ -177,7 +214,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	mux.Handle("/.well-known/", http.NotFoundHandler())
 	mux.Handle("/", webui.Handler())
 	srv := newServer(log, mux)
-	log.Info("dcimsum started", "version", version.String(), "listen", ln.Addr().String(), "data", c.Data)
+	log.Info("dcimsum started", "version", version.String(), "listen", ln.Addr().String(), "data", c.Data, "database", st.Shown())
 	if code != "" {
 		_, port, _ := net.SplitHostPort(ln.Addr().String())
 		WriteSetupLinks(out, c, port, code, "dcimsum")
@@ -197,14 +234,25 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 			errc <- srv.Serve(ln)
 		}
 	}()
+	label.set(true)
+	var lost <-chan struct{}
+	if held != nil {
+		lost = held.Lost()
+	}
+	var ended error
 	select {
 	case err := <-errc:
 		stopCollect()
 		stopAlerts()
 		jm.Shutdown(context.Background())
 		return err
-	case <-ctx.Done():
+	case <-lost:
+		// What starts this server again makes it one that stands by.
+		ended = store.ErrLost
+	case <-stopped.Done():
 	}
+	end()
+	label.wait()
 	log.Info("stopping")
 	stopCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -220,7 +268,19 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	}
 	jm.Shutdown(stopCtx)
 	log.Info("stopped")
-	return nil
+	return ended
+}
+
+// commandFlags are what a command on the server takes to work on the same data as the server: the
+// account that runs it is seldom the server's, and its own defaults would be others.
+func commandFlags(c *config.Config) string {
+	flags := []string{"--data", c.Data}
+	for _, f := range [][2]string{{"--database-url-file", c.DatabaseURLFile}, {"--secret-key-file", c.SecretKeyFile}} {
+		if f[1] != "" {
+			flags = append(flags, f[0], f[1])
+		}
+	}
+	return shell.Line(flags...)
 }
 
 // newServer is the HTTP server for a handler, with the limits that keep slow clients from holding

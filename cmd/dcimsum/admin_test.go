@@ -15,8 +15,20 @@ import (
 	"github.com/kanggu12/dcimsum/internal/config"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
+
+// databaseOf is where the database of a data folder is, for store.Open and, when it is on a server,
+// for the commands.
+func databaseOf(t *testing.T, dir string) string {
+	t.Helper()
+	where := storetest.Where(t, filepath.Join(dir, "dcimsum.db"))
+	if storetest.Server() {
+		t.Setenv("DCIMSUM_DATABASE_URL", where)
+	}
+	return where
+}
 
 // A server whose secret key is lost starts again after forget-secrets: the credential stays,
 // without its secret, and the key there is now is the one the database checks.
@@ -24,7 +36,7 @@ func TestForgetSecrets(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	key := filepath.Join(dir, "secret.key")
-	st, err := store.Open(ctx, filepath.Join(dir, "dcimsum.db"))
+	st, err := store.Open(ctx, databaseOf(t, dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +76,7 @@ func TestForgetSecrets(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "1 credentials") {
 		t.Fatalf("forget-secrets: %d %q %q", code, out, errOut)
 	}
-	st, err = store.Open(ctx, filepath.Join(dir, "dcimsum.db"))
+	st, err = store.Open(ctx, databaseOf(t, dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +101,7 @@ func TestForgetSecrets(t *testing.T) {
 func TestResetPasswordRevokesTokens(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
-	st, err := store.Open(ctx, filepath.Join(dir, "dcimsum.db"))
+	st, err := store.Open(ctx, databaseOf(t, dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +121,7 @@ func TestResetPasswordRevokesTokens(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "tokens are revoked") {
 		t.Fatalf("reset-password: %d %q %q", code, out, errOut)
 	}
-	st, err = store.Open(ctx, filepath.Join(dir, "dcimsum.db"))
+	st, err = store.Open(ctx, databaseOf(t, dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,11 +137,12 @@ func TestResetPasswordRevokesTokens(t *testing.T) {
 // next start with the key forget-secrets wrote.
 func TestForgetSecretsNotBesideAServer(t *testing.T) {
 	dir := t.TempDir()
+	databaseOf(t, dir)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		done <- app.Run(ctx, &config.Config{Data: dir, Listen: "127.0.0.1:0", NoCollect: true}, slog.New(slog.DiscardHandler), io.Discard)
+		done <- app.Run(ctx, &config.Config{Data: dir, DatabaseURL: os.Getenv("DCIMSUM_DATABASE_URL"), Listen: "127.0.0.1:0", NoCollect: true}, slog.New(slog.DiscardHandler), io.Discard)
 	}()
 	// The setup code is written after the server holds the folder.
 	deadline := time.Now().Add(10 * time.Second)

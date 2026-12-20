@@ -12,6 +12,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/config"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
 
 // A server started with its clock years ahead (a dead battery, a wrong date set by hand) keeps
@@ -22,7 +23,7 @@ func TestClockAheadKeepsHistory(t *testing.T) {
 		dir := t.TempDir()
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		st, err := store.Open(ctx, filepath.Join(dir, dbFile))
+		st, err := store.Open(ctx, storetest.Where(t, filepath.Join(dir, dbFile)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -51,7 +52,7 @@ func TestClockAheadKeepsHistory(t *testing.T) {
 		}
 		ended := make(chan error, 1)
 		go func() {
-			ended <- Run(ctx, &config.Config{Data: dir, Listen: "127.0.0.1:0", NoCollect: true}, slog.New(slog.DiscardHandler), io.Discard)
+			ended <- Run(ctx, &config.Config{Data: dir, DatabaseURL: storetest.URL(t, filepath.Join(dir, dbFile)), Listen: "127.0.0.1:0", NoCollect: true}, slog.New(slog.DiscardHandler), io.Discard)
 		}()
 		count := func() (n int) {
 			st.Read().QueryRow("SELECT count(*) FROM audit WHERE actor = 'a'").Scan(&n)

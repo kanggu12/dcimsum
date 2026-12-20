@@ -43,7 +43,7 @@ func (s *Server) Metrics() http.Handler {
 		}
 		p, err := s.tokenPrincipal(r.Context(), strings.TrimSpace(text))
 		switch {
-		case errors.Is(err, errUnread):
+		case errors.As(err, new(*unreadError)):
 			http.Error(w, err.Error(), http.StatusServiceUnavailable)
 			return
 		case err != nil || !p.Can(viewer):
@@ -233,6 +233,8 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 	}
 	e.family("dcimsum_build_info", "gauge", "The version of dcimsum. Always 1.")
 	e.sample("dcimsum_build_info", 1, "version", s.cfg.Version)
+	e.family("dcimsum_database_info", "gauge", "The database the data is in, and the version of its server. Always 1.")
+	e.sample("dcimsum_database_info", 1, "kind", string(s.store.Kind()), "version", s.store.ServerVersion())
 	e.family("process_start_time_seconds", "gauge", "When the server started.")
 	e.sample("process_start_time_seconds", float64(s.started.UnixMilli())/1000)
 	return e.b, nil

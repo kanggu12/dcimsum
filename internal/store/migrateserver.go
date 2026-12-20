@@ -1,0 +1,177 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/kanggu12/dcimsum/internal/store/dialect"
+)
+
+// serverSchema is the number of the last migration the database of a server has had, and whether it
+// has dcimsum's table of facts about itself, where that is kept.
+func (s *Store) serverSchema(ctx context.Context, q querier) (n int, begun bool, err error) {
+	if err := q.QueryRowContext(ctx, "SELECT count(*) > 0 FROM information_schema.tables WHERE table_name = 'meta' AND table_schema = "+s.here()).Scan(&begun); err != nil || !begun {
+		return 0, false, err
+	}
+	var v string
+	err = q.QueryRowContext(ctx, "SELECT value FROM meta WHERE key = 'schema'").Scan(&v)
+	if err == sql.ErrNoRows {
+		return 0, false, nil
+	}
+	if err == nil {
+		_, err = fmt.Sscan(v, &n)
+	}
+	return n, true, err
+}
+
+// here is what the database or the schema in use is called in SQL.
+func (s *Store) here() string {
+	if s.kind == Postgres {
+		return "current_schema()"
+	}
+	return "database()"
+}
+
+// migrateServer runs the migrations that the database of a server has not had. PostgreSQL does each
+// in a transaction. MySQL keeps every statement as it comes, so there a migration that was cut off
+// is run again from its first statement, and each of them passes over what is done.
+func (s *Store) migrateServer(ctx context.Context, ms []migration) error {
+	// Two servers that start on a new database at once: the second waits here and finds it made.
+	conn, err := s.w.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if err := s.lock(ctx, conn, "migrate", 60); err != nil {
+		return err
+	}
+	defer s.unlock(context.WithoutCancel(ctx), conn, "migrate")
+
+	have, begun, err := s.serverSchema(ctx, conn)
+	if err != nil {
+		return err
+	}
+	last := ms[len(ms)-1].n
+	if have > last {
+		return fmt.Errorf("the database is at schema %d, made by a newer dcimsum than this one (schema %d)", have, last)
+	}
+	if !begun {
+		if err := s.begin(ctx, conn, ms[0]); err != nil {
+			return err
+		}
+	}
+	for _, m := range ms {
+		if m.n <= have {
+			continue
+		}
+		if err := s.migrateOne(ctx, conn, m); err != nil {
+			return fmt.Errorf("%s: %w", m.name, err)
+		}
+	}
+	return nil
+}
+
+// begin makes the table meta in a database that has none, so that a first migration that is cut
+// off is known for one. A database with a table of another program that has the name of one of
+// dcimsum's is refused: its rows would be taken for dcimsum's.
+func (s *Store) begin(ctx context.Context, conn *sql.Conn, first migration) error {
+	var meta string
+	for _, st := range s.statements(first) {
+		name := made(st)
+		if name == "" {
+			continue
+		}
+		if name == "meta" {
+			meta = st
+		}
+		var there bool
+		if err := conn.QueryRowContext(ctx, "SELECT count(*) > 0 FROM information_schema.tables WHERE table_name = ? AND table_schema = "+s.here(), name).Scan(&there); err != nil {
+			return err
+		}
+		if there && name == "meta" && s.kind != Postgres {
+			// One with nothing in it is what a first start leaves that was cut off right here.
+			if err := conn.QueryRowContext(ctx, "SELECT count(*) > 0 FROM meta").Scan(&there); err != nil {
+				return err
+			}
+		}
+		if there {
+			return fmt.Errorf("it has a table %s that is not dcimsum's: give dcimsum a database of its own", name)
+		}
+	}
+	if s.kind == Postgres {
+		// The names that are one in any case are of a type of its own there.
+		if _, err := conn.ExecContext(ctx, "CREATE EXTENSION IF NOT EXISTS citext"); err != nil {
+			var pg *pgconn.PgError
+			if errors.As(err, &pg) && pg.Code == "42501" {
+				return errors.New("the database needs the extension citext, and this user may not add it: run CREATE EXTENSION citext in it as its owner or a superuser")
+			}
+			return err
+		}
+		return nil
+	}
+	if _, err := conn.ExecContext(ctx, dialect.Own+meta); err != nil {
+		return err
+	}
+	_, err := conn.ExecContext(ctx, "INSERT INTO meta (key, value) VALUES ('schema', '0') ON CONFLICT DO NOTHING")
+	return err
+}
+
+// made is the table a statement makes, or empty.
+func made(statement string) string {
+	rest, ok := strings.CutPrefix(statement, "CREATE TABLE ")
+	if !ok {
+		return ""
+	}
+	rest = strings.TrimPrefix(rest, "IF NOT EXISTS ")
+	name, _, _ := strings.Cut(rest, " ")
+	return name
+}
+
+// statements are those of a migration, without the comments before them.
+func (s *Store) statements(m migration) []string {
+	var out []string
+	for _, st := range strings.Split(m.sql, ";\n") {
+		lines := strings.Split(st, "\n")
+		for len(lines) > 0 && (strings.HasPrefix(lines[0], "--") || strings.TrimSpace(lines[0]) == "") {
+			lines = lines[1:]
+		}
+		st = strings.TrimSpace(strings.Join(lines, "\n"))
+		if st == "" {
+			continue
+		}
+		if s.kind != Postgres {
+			for mark, name := range s.collations() {
+				st = strings.ReplaceAll(st, mark, name)
+			}
+		}
+		out = append(out, st)
+	}
+	return out
+}
+
+// migrateOne runs a migration and notes its number.
+func (s *Store) migrateOne(ctx context.Context, conn *sql.Conn, m migration) error {
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, st := range s.statements(m) {
+		if _, err := tx.ExecContext(ctx, dialect.Own+st); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO meta (key, value) VALUES ('schema', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", fmt.Sprint(m.n)); err != nil {
+		return err
+	}
+	// The row that every write takes first. The mark of who is at work stays, when there is one.
+	if _, err := tx.ExecContext(ctx, "INSERT INTO meta (key, value) VALUES ('writer', 'nobody yet') ON CONFLICT DO NOTHING"); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

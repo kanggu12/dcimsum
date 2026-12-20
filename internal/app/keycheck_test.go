@@ -14,6 +14,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/config"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
@@ -22,7 +23,7 @@ import (
 func withSecret(t *testing.T, dir, keyPath string) {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(dir, dbFile))
+	st, err := store.Open(ctx, storetest.Where(t, filepath.Join(dir, dbFile)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +51,7 @@ func withSecret(t *testing.T, dir, keyPath string) {
 // open is the store and a vault with the key at keyPath.
 func open(t *testing.T, dir, keyPath string) (*store.Store, *vault.Vault) {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(dir, dbFile))
+	st, err := store.Open(context.Background(), storetest.Where(t, filepath.Join(dir, dbFile)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +109,7 @@ func TestRunRefusesAnotherKey(t *testing.T) {
 	if err := os.Remove(key); err != nil {
 		t.Fatal(err)
 	}
-	c := &config.Config{Data: dir, Listen: "127.0.0.1:0", NoCollect: true}
+	c := &config.Config{Data: dir, DatabaseURL: storetest.URL(t, filepath.Join(dir, dbFile)), Listen: "127.0.0.1:0", NoCollect: true}
 	// A server that starts anyway stops at the deadline, and its nil error fails the test.
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -132,7 +133,7 @@ func TestEmptyKeyFileIsNotFilled(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	err := Run(ctx, &config.Config{Data: dir, Listen: "127.0.0.1:0", NoCollect: true}, slog.New(slog.DiscardHandler), io.Discard)
+	err := Run(ctx, &config.Config{Data: dir, DatabaseURL: storetest.URL(t, filepath.Join(dir, dbFile)), Listen: "127.0.0.1:0", NoCollect: true}, slog.New(slog.DiscardHandler), io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "secret.key") {
 		t.Fatalf("started with a new key: %v", err)
 	}

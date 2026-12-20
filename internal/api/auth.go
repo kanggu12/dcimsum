@@ -47,21 +47,27 @@ func (s *Server) identify(hctx huma.Context) (*auth.Principal, error) {
 	return p, err
 }
 
-// errUnread is for a request whose sender could not be looked up. It is the server's fault and
+// unreadError is for a request whose sender could not be looked up. It is the server's fault and
 // not a wrong sign-in: told 401, the web app signed the person out because a disk was slow.
-var errUnread = errors.New("Who is asking could not be looked up: the database did not answer.")
+type unreadError struct{ cause error }
 
-// unread is errUnread for an error of reading, and nil for "not there" or no error.
+func (e *unreadError) Error() string {
+	return "Who is asking could not be looked up: the database did not answer."
+}
+
+func (e *unreadError) Unwrap() error { return e.cause }
+
+// unread is an unreadError for an error of reading, and nil for "not there" or no error.
 func (s *Server) unread(err error) error {
 	if err == nil || errors.Is(err, store.ErrNotFound) {
 		return nil
 	}
 	// The browser went on to another page before its answer: nobody waits for one, and nothing is
-	// wrong with the server.
-	if !errors.Is(err, context.Canceled) {
+	// wrong with the server. A database that is away is logged with the answer (see fail).
+	if !errors.Is(err, context.Canceled) && !store.Gone(err) {
 		s.log.Error("looking up who a request is from", "error", err)
 	}
-	return errUnread
+	return &unreadError{err}
 }
 
 // tokenPrincipal checks a token. The answer for an unknown token and a wrong secret is the
@@ -73,8 +79,8 @@ func (s *Server) tokenPrincipal(ctx context.Context, text string) (*auth.Princip
 		return nil, unknown
 	}
 	t, err := s.store.TokenByPrefix(ctx, s.store.Read(), prefix)
-	if s.unread(err) != nil {
-		return nil, errUnread
+	if err := s.unread(err); err != nil {
+		return nil, err
 	}
 	if err != nil || !auth.SameHash(t.SecretHash, auth.HashToken(secret)) {
 		return nil, unknown
@@ -87,8 +93,8 @@ func (s *Server) tokenPrincipal(ctx context.Context, text string) (*auth.Princip
 		return nil, errors.New("The token has expired.")
 	}
 	u, err := s.store.GetUser(ctx, s.store.Read(), t.UserID)
-	if s.unread(err) != nil {
-		return nil, errUnread
+	if err := s.unread(err); err != nil {
+		return nil, err
 	}
 	if err != nil || u.Disabled {
 		return nil, errors.New("The token's user is disabled.")

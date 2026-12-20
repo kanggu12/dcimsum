@@ -10,13 +10,14 @@ import (
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
 
 // A copy of a database opened with --no-collect has the channels of the server it was copied
 // from, and does not tell everyone a second time.
 func TestNoAlertsFromACopy(t *testing.T) {
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "dcimsum.db"))
+	st, err := store.Open(ctx, storetest.Where(t, filepath.Join(t.TempDir(), "dcimsum.db")))
 	if err != nil {
 		t.Fatal(err)
 	}

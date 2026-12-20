@@ -18,6 +18,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
@@ -139,7 +140,7 @@ func newEnv(t *testing.T) *env {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	dir := t.TempDir()
-	s, err := store.Open(ctx, filepath.Join(dir, "dcimsum.db"))
+	s, err := store.Open(ctx, storetest.Where(t, filepath.Join(dir, "dcimsum.db")))
 	if err != nil {
 		t.Fatal(err)
 	}

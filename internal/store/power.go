@@ -154,22 +154,23 @@ func notePower(ctx context.Context, tx *sql.Tx, runID, deviceID int64, obs *Obse
 	if obs.Facts["bmc.power_state"] != "on" {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE device_now SET turned_off_at = NULL, turned_off_by = '' WHERE device_id = ?1
-		AND turned_off_at < (SELECT started_at FROM runs WHERE id = ?2)
-		AND NOT EXISTS (SELECT 1 FROM power_actions WHERE device_id = ?1 AND action IN ('shutdown', 'force_off')
-			AND (finished_at IS NULL OR state IN ('sent', 'interrupted') AND finished_at > ?3))`, deviceID, runID, now-lateOff)
+	_, err := tx.ExecContext(ctx, `UPDATE device_now SET turned_off_at = NULL, turned_off_by = '' WHERE device_id = ?
+		AND turned_off_at < (SELECT started_at FROM runs WHERE id = ?)
+		AND NOT EXISTS (SELECT 1 FROM power_actions WHERE device_id = ? AND action IN ('shutdown', 'force_off')
+			AND (finished_at IS NULL OR state IN ('sent', 'interrupted') AND finished_at > ?))`, deviceID, runID, deviceID, now-lateOff)
 	return err
 }
 
 // powerOrders is what orders from here mean for a device's faults: whether it is off on purpose,
 // whether it is starting because of one, and whether its BMC is.
 func powerOrders(ctx context.Context, q querier, deviceID int64) (off, starting, bmc bool, err error) {
-	err = q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM device_now WHERE device_id = ?1 AND turned_off_at IS NOT NULL),
-		EXISTS (SELECT 1 FROM power_actions WHERE device_id = ?1 AND action IN ('on', 'restart', 'force_restart')
-			AND (finished_at IS NULL AND sent_at IS NOT NULL OR state IN ('confirmed', 'sent') AND finished_at > ?2)),
-		EXISTS (SELECT 1 FROM power_actions WHERE device_id = ?1 AND action = 'bmc_restart'
-			AND (finished_at IS NULL AND sent_at IS NOT NULL OR state IN ('confirmed', 'sent') AND finished_at > ?2))`,
-		deviceID, model.Now()-startGrace).Scan(&off, &starting, &bmc)
+	since := model.Now() - startGrace
+	err = q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM device_now WHERE device_id = ? AND turned_off_at IS NOT NULL),
+		EXISTS (SELECT 1 FROM power_actions WHERE device_id = ? AND action IN ('on', 'restart', 'force_restart')
+			AND (finished_at IS NULL AND sent_at IS NOT NULL OR state IN ('confirmed', 'sent') AND finished_at > ?)),
+		EXISTS (SELECT 1 FROM power_actions WHERE device_id = ? AND action = 'bmc_restart'
+			AND (finished_at IS NULL AND sent_at IS NOT NULL OR state IN ('confirmed', 'sent') AND finished_at > ?))`,
+		deviceID, deviceID, since, deviceID, since).Scan(&off, &starting, &bmc)
 	return off, starting, bmc, err
 }
 

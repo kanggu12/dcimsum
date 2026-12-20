@@ -34,7 +34,7 @@ type QuietFilter struct {
 // first, and with Past those that are over after them, the last one first.
 func (s *Store) ListQuietTimes(ctx context.Context, q querier, f QuietFilter) ([]model.QuietTime, error) {
 	now := model.Now()
-	where, args := " WHERE 1", []any{}
+	where, args := " WHERE 1 = 1", []any{}
 	if !f.Past {
 		where += " AND ends_at > ?"
 		args = append(args, now)

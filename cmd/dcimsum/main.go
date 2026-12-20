@@ -8,13 +8,13 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
-	iofs "io/fs"
 	"os"
 	"os/signal"
 	"os/user"
@@ -46,15 +46,19 @@ Usage:
                                         the first run in a terminal, for a server that nobody opened
                                         in a browser yet (dcimsum setup -h says how in a script)
   dcimsum backup [--data DIR] [--out FILE]
-                                        write a copy of the database, also while the server runs
+                                        write a copy of the database, also while the server runs;
+                                        it is an SQLite file, whatever the database is
   dcimsum restore FILE [--data DIR]     put such a copy in the place of the database, with the
-                                        server stopped; the one that was there is kept beside it
+                                        server stopped; what was there is kept. It is also the way
+                                        from one kind of database to another
   dcimsum admin reset-password USER [--data DIR]
                                         set a user's password; it is read from the terminal or stdin
   dcimsum admin forget-secrets [--data DIR]
                                         empty every stored secret (of the credentials, the alert
                                         channels and the identity providers), when the secret key
                                         they were sealed with is lost; with the server stopped
+                                        These four take --database-url-file and --secret-key-file
+                                        when the server does
   dcimsum openapi                       print the API description (OpenAPI 3.1)
   dcimsum version                       print the version
 
@@ -344,20 +348,37 @@ func serve(args []string, stdout, stderr io.Writer) error {
 	return app.Run(ctx, c, app.Logger(c, stderr), stdout)
 }
 
-// dataFlag reads --data for the commands other than serve, from the environment too.
-func dataFlag(fs *flag.FlagSet) *string {
-	def := config.DefaultData()
-	if d := os.Getenv("DCIMSUM_DATA"); d != "" {
-		def = d
-	}
-	return fs.String("data", def, "the data folder")
+// home is where the server keeps what is its own, for the commands that work on it directly.
+type home struct {
+	c config.Config
 }
 
-// openStore opens the database of a data folder that exists, for a command that writes to it:
-// these commands must not make a new empty one in the wrong place, and do not bring its schema
-// up to date (the server does, when it starts), so they refuse a database of another schema.
-func openStore(ctx context.Context, data string) (*store.Store, error) {
-	st, err := openAsIs(ctx, data)
+// dataFlag reads --data for the commands other than serve, from the environment too.
+func dataFlag(fs *flag.FlagSet, to *string) {
+	data := config.DefaultData()
+	if d := os.Getenv("DCIMSUM_DATA"); d != "" {
+		data = d
+	}
+	fs.StringVar(to, "data", data, "the data folder")
+}
+
+// homeFlags reads --data, --database-url-file and --secret-key-file, as the server does.
+func homeFlags(fs *flag.FlagSet) *home {
+	h := &home{c: config.Config{DatabaseURL: os.Getenv("DCIMSUM_DATABASE_URL"), SecretKey: os.Getenv("DCIMSUM_SECRET_KEY")}}
+	dataFlag(fs, &h.c.Data)
+	fs.StringVar(&h.c.DatabaseURLFile, "database-url-file", os.Getenv("DCIMSUM_DATABASE_URL_FILE"), "file with the database's address, when the server has one")
+	fs.StringVar(&h.c.SecretKeyFile, "secret-key-file", os.Getenv("DCIMSUM_SECRET_KEY_FILE"), "file with the secret key, when the server has it elsewhere than in the data folder")
+	return h
+}
+
+// key is where the secret key is when nothing gives another one.
+func (h *home) key() string { return filepath.Join(h.c.Data, "secret.key") }
+
+// openStore opens the database, for a command that writes to it: these commands must not make a
+// new empty one in the wrong place, and do not bring its schema up to date (the server does, when it
+// starts), so they refuse a database of another schema.
+func openStore(ctx context.Context, h *home) (*store.Store, error) {
+	st, err := openAsIs(ctx, h)
 	if err != nil {
 		return nil, err
 	}
@@ -368,27 +389,62 @@ func openStore(ctx context.Context, data string) (*store.Store, error) {
 	return st, nil
 }
 
-// openAsIs opens the database of a data folder that exists, as it is: a backup copies a
-// database of any schema and changes nothing in it.
-func openAsIs(ctx context.Context, data string) (*store.Store, error) {
-	path := filepath.Join(data, "dcimsum.db")
-	if _, err := os.Stat(path); err != nil {
-		return nil, fmt.Errorf("there is no dcimsum database in %s (give the data folder with --data)", data)
+// openAsIs opens the database as it is: a backup copies a database of any schema and changes
+// nothing in it.
+func openAsIs(ctx context.Context, h *home) (*store.Store, error) {
+	where, err := app.Database(&h.c)
+	if err == nil {
+		err = app.CheckDatabase(h.c.Data, where)
 	}
-	return store.OpenAsIs(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	if store.KindOf(where) == store.SQLite && !exists(where) {
+		return nil, fmt.Errorf("there is no dcimsum database in %s (give the data folder with --data, or the address of a database on a server with --database-url-file)", h.c.Data)
+	}
+	st, err := store.OpenAsIs(ctx, where)
+	if err != nil {
+		return nil, fmt.Errorf("the database at %s: %w", store.Shown(where), err)
+	}
+	if st.Kind() == store.SQLite {
+		return st, nil
+	}
+	if v, err := st.SchemaVersion(ctx); err != nil || v == 0 {
+		st.Close()
+		return nil, cmp.Or(err, fmt.Errorf("the database at %s has nothing of dcimsum's in it; a server makes its tables when it starts", store.Shown(where)))
+	}
+	return st, nil
+}
+
+// alone takes the data folder, and a database on a server, for a command that must not run beside a
+// server that uses them. The function it returns lets go; st is nil for the folder alone.
+func alone(ctx context.Context, h *home, st *store.Store) (func(), error) {
+	release, err := app.LockDataFolder(h.c.Data)
+	if err != nil || st == nil || st.Kind() == store.SQLite {
+		return release, err
+	}
+	held, err := st.Hold(ctx)
+	if err != nil {
+		release()
+		if errors.Is(err, store.ErrHeld) {
+			err = app.ErrServerRunning
+		}
+		return nil, err
+	}
+	return func() { held.Release(); release() }, nil
 }
 
 // backupCmd writes a copy of the database.
 func backupCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum backup", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	data := dataFlag(fs)
+	h := homeFlags(fs)
 	out := fs.String("out", "", "the file to write (default: backups/dcimsum-<time>.db in the data folder)")
 	if err := parseOnlyFlags(fs, args); err != nil {
 		return err
 	}
 	ctx := context.Background()
-	st, err := openAsIs(ctx, *data)
+	st, err := openAsIs(ctx, h)
 	if err != nil {
 		return err
 	}
@@ -397,7 +453,7 @@ func backupCmd(args []string, stdout, stderr io.Writer) error {
 	if dest != "" {
 		err = st.Backup(ctx, dest)
 	} else {
-		dest, err = backup.Make(ctx, st, *data, false)
+		dest, err = backup.Make(ctx, st, h.c.Data, false)
 	}
 	if err != nil {
 		return err
@@ -405,7 +461,8 @@ func backupCmd(args []string, stdout, stderr io.Writer) error {
 	fmt.Fprintln(stdout, dest)
 	// The stored secrets open only with the key, which is a file of its own: said here, where the
 	// copy is made, and not on the day it is put back on a new server.
-	fmt.Fprintf(stderr, "The credentials' secrets in it open with %s, which is not in the copy.\n", filepath.Join(*data, "secret.key"))
+	_, where, _ := app.GivenKey(&h.c)
+	fmt.Fprintf(stderr, "The credentials' secrets in it open with %s, which is not in the copy.\n", cmp.Or(where, h.key()))
 	return nil
 }
 
@@ -413,21 +470,23 @@ func backupCmd(args []string, stdout, stderr io.Writer) error {
 func restoreCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum restore", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	data := dataFlag(fs)
+	h := homeFlags(fs)
+	toFile := fs.Bool("to-file", false, "into an SQLite file in the data folder, for a server that kept its data on a database server until now")
 	names, err := parseFlags(fs, args)
 	if err != nil {
 		return err
 	}
 	switch {
 	case len(names) == 0:
-		return noFileToRestore(*data)
+		return noFileToRestore(h.c.Data)
 	case len(names) > 1:
 		return fmt.Errorf("restore takes one file; %q is one more", names[1])
 	}
 	src := names[0]
-	// The name alone does for one in the folder backups are kept in, as the page lists them.
-	if _, err := os.Stat(src); errors.Is(err, iofs.ErrNotExist) && filepath.Base(src) == src {
-		if in := filepath.Join(*data, backup.Folder, src); exists(in) {
+	// The name alone does for one in the folder backups are kept in, as the page lists them: also in
+	// a folder that this user cannot look into, as the home of who runs it as the service's user.
+	if !exists(src) && filepath.Base(src) == src {
+		if in := filepath.Join(h.c.Data, backup.Folder, src); exists(in) {
 			src = in
 		}
 	}
@@ -435,16 +494,31 @@ func restoreCmd(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("there is no file %s", src)
 	}
 	// A new server's folder may not be there yet.
-	if err := app.MakeDataFolder(*data); err != nil {
+	if err := app.MakeDataFolder(h.c.Data); err != nil {
 		return fmt.Errorf("making the data folder: %w", err)
 	}
-	release, err := app.LockDataFolder(*data)
+	ctx := context.Background()
+	release, err := alone(ctx, h, nil)
 	if err != nil {
 		return err
 	}
 	defer release()
-	ctx := context.Background()
-	done, err := backup.Restore(ctx, src, *data, "command line ("+currentUser()+")")
+	where, err := app.Database(&h.c)
+	if err == nil && !*toFile {
+		err = app.CheckDatabase(h.c.Data, where)
+	}
+	if err != nil {
+		return err
+	}
+	if *toFile {
+		if where = filepath.Join(h.c.Data, "dcimsum.db"); h.c.DatabaseURL != "" || h.c.DatabaseURLFile != "" {
+			return errors.New("--to-file and the address of a database on a server both say where to: give one of them")
+		}
+	}
+	done, err := backup.Restore(ctx, src, h.c.Data, where, "command line ("+currentUser()+")")
+	if errors.Is(err, store.ErrHeld) {
+		err = app.ErrServerRunning
+	}
 	if err != nil {
 		return fmt.Errorf("nothing was changed: %w", err)
 	}
@@ -454,16 +528,21 @@ func restoreCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	fmt.Fprintln(stdout, "Everyone signs in again once the server is started. Users, passwords and API tokens are as they were when the copy was made: what was revoked since has to be revoked again.")
 	// Said now and not by the server at its start: the old key is where the old server is.
-	st, err := openAsIs(ctx, *data)
+	st, err := store.OpenAsIs(ctx, where)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
-	if opens, err := app.SecretsOpen(ctx, st, *data, os.Getenv("DCIMSUM_SECRET_KEY")); err != nil {
+	key, _, err := app.GivenKey(&h.c)
+	opens := false
+	if err == nil {
+		opens, err = app.SecretsOpen(ctx, st, h.c.Data, key)
+	}
+	if err != nil {
 		fmt.Fprintf(stderr, "Whether the secret key opens its credentials could not be told: %v\n", err)
 	} else if !opens {
 		fmt.Fprintf(stderr, "Its credentials were sealed with another secret key. Before you start the server, put the secret.key that was beside the\n"+
-			"database at %s (or set DCIMSUM_SECRET_KEY). If that key is lost, run dcimsum admin forget-secrets.\n", filepath.Join(*data, "secret.key"))
+			"database at %s (or give it with --secret-key-file or DCIMSUM_SECRET_KEY). If that key is lost, run dcimsum admin forget-secrets.\n", h.key())
 	}
 	return nil
 }
@@ -505,12 +584,12 @@ func count(n int64, one string) string {
 func forgetSecrets(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum admin forget-secrets", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	data := dataFlag(fs)
+	h := homeFlags(fs)
 	if err := parseOnlyFlags(fs, args); err != nil {
 		return err
 	}
 	ctx := context.Background()
-	st, err := openStore(ctx, *data)
+	st, err := openStore(ctx, h)
 	if err != nil {
 		return err
 	}
@@ -518,14 +597,18 @@ func forgetSecrets(args []string, stdout, stderr io.Writer) error {
 	// Not beside a running server: it keeps the key it started with, would seal the secrets
 	// given again with that key and not the one written here, and they would be lost at its
 	// next start.
-	release, err := app.LockDataFolder(*data)
+	release, err := alone(ctx, h, st)
 	if err != nil {
 		return err
 	}
 	defer release()
 	// The key the server will start with: the one in the environment, or the file, made new
 	// when it is gone.
-	v, err := vault.Load(filepath.Join(*data, "secret.key"), os.Getenv("DCIMSUM_SECRET_KEY"))
+	key, _, err := app.GivenKey(&h.c)
+	if err != nil {
+		return err
+	}
+	v, err := vault.Load(h.key(), key)
 	if err != nil {
 		return err
 	}
@@ -593,7 +676,7 @@ func adminCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	}
 	fs := flag.NewFlagSet("dcimsum admin reset-password", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	data := dataFlag(fs)
+	h := homeFlags(fs)
 	// The user's name may come before or after the flags.
 	names, err := parseFlags(fs, args[1:])
 	if err != nil {
@@ -618,7 +701,7 @@ func adminCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return err
 	}
 	ctx := context.Background()
-	st, err := openStore(ctx, *data)
+	st, err := openStore(ctx, h)
 	if err != nil {
 		return err
 	}

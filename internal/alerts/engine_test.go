@@ -16,6 +16,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
@@ -32,7 +33,7 @@ type bench struct {
 func newBench(t *testing.T) *bench {
 	t.Helper()
 	dir := t.TempDir()
-	st, err := store.Open(context.Background(), filepath.Join(dir, "dcimsum.db"))
+	st, err := store.Open(context.Background(), storetest.Where(t, filepath.Join(dir, "dcimsum.db")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -413,7 +414,7 @@ func TestTestMessage(t *testing.T) {
 // channels that were told: what the engine does every ten seconds of a long outage. How long the
 // messages of the outage itself took to make is logged.
 func BenchmarkLook(b *testing.B) {
-	st, err := store.Open(context.Background(), b.TempDir()+"/dcimsum.db")
+	st, err := store.Open(context.Background(), storetest.Where(b, b.TempDir()+"/dcimsum.db"))
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -424,7 +425,7 @@ func BenchmarkLook(b *testing.B) {
 	}
 	if err := st.Write(context.Background(), func(tx *sql.Tx) error {
 		for _, q := range []string{
-			`WITH RECURSIVE i(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM i WHERE n < 20000) INSERT INTO devices (name, kind, created_at, updated_at) SELECT 'node-' || n, 'server', 1, 1 FROM i`,
+			"INSERT INTO devices (name, kind, created_at, updated_at) SELECT 'node-' || n, 'server', 1, 1" + storetest.Numbers(20000),
 			`INSERT INTO issues (device_id, code, level, opened_at) SELECT id, 'ssh', 'warning', 1 FROM devices`,
 			`INSERT INTO alert_channels (name, kind, created_at, updated_at) VALUES ('a', 'slack', 1, 1), ('b', 'teams', 1, 1), ('c', 'webhook', 1, 1)`,
 			`INSERT INTO quiet_times (device_id, starts_at, ends_at, created_at, updated_at) SELECT id, 1, 4102444800000, 1, 1 FROM devices WHERE id <= 20`,

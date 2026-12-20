@@ -387,6 +387,7 @@ func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
 	op := ctx.Operation()
 	need, _ := op.Metadata["role"].(string)
 	p, perr := s.identify(ctx)
+	var unread *unreadError
 	if need == public && publicOperations[op.OperationID] {
 		// A signed-in caller of a public operation is still known, for the audit log.
 		if p != nil {
@@ -400,7 +401,11 @@ func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
 		s.log.Error("operation has no access rule", "operation", op.OperationID)
 		huma.WriteErr(s.api, ctx, http.StatusInternalServerError, "This operation has no access rule.")
 		return
-	case errors.Is(perr, errUnread):
+	case errors.As(perr, &unread):
+		if p := new(Problem); store.Gone(unread.cause) && errors.As(s.fail(ctx.Context(), unread.cause), &p) {
+			writeProblem(s.api, ctx, p)
+			return
+		}
 		huma.WriteErr(s.api, ctx, http.StatusInternalServerError, perr.Error())
 		return
 	case perr != nil:

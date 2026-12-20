@@ -12,13 +12,14 @@ import (
 	"github.com/kanggu12/dcimsum/internal/app"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
 // Two backups in one second are two files, and neither overwrites the other.
 func TestBackupTwiceInASecond(t *testing.T) {
 	dir := t.TempDir()
-	st, err := store.Open(context.Background(), filepath.Join(dir, "dcimsum.db"))
+	st, err := store.Open(context.Background(), databaseOf(t, dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,6 +42,7 @@ func TestBackupTwiceInASecond(t *testing.T) {
 // later database is kept beside it, the sessions are gone, and the command says when the secret key
 // is another one.
 func TestRestore(t *testing.T) {
+	storetest.OnlySQLite(t)
 	ctx := context.Background()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "dcimsum.db")
@@ -137,6 +139,7 @@ func TestRestore(t *testing.T) {
 
 // What is not a whole dcimsum backup is refused, and the database stays as it was.
 func TestRestoreRefuses(t *testing.T) {
+	storetest.OnlySQLite(t)
 	ctx := context.Background()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "dcimsum.db")
@@ -207,6 +210,7 @@ func TestRestoreRefuses(t *testing.T) {
 // The commands that work on the data folder leave its schema to the server: a backup copies a
 // database of another schema as it is, and a command that writes refuses it.
 func TestCommandsLeaveTheSchema(t *testing.T) {
+	storetest.OnlySQLite(t)
 	ctx := context.Background()
 	for _, tc := range []struct {
 		version int
@@ -250,6 +254,68 @@ func TestCommandsLeaveTheSchema(t *testing.T) {
 		}
 		if after, err := os.ReadFile(path); err != nil || string(after) != string(before) {
 			t.Fatalf("schema %d: the database changed (%v)", tc.version, err)
+		}
+	}
+}
+
+// With the data on a server, a backup is a file as ever and goes back into that database. A file that
+// lies in the data folder from before is not taken for the one in use.
+func TestRestoreIntoAServer(t *testing.T) {
+	if !storetest.Server() {
+		t.Skip("takes a database server")
+	}
+	ctx := context.Background()
+	dir := t.TempDir()
+	where := databaseOf(t, dir)
+	st, err := store.Open(ctx, where)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	addSite := func(name string) {
+		t.Helper()
+		if err := st.Write(ctx, func(tx *sql.Tx) error {
+			_, err := st.CreateSite(ctx, tx, &model.SiteInput{Name: name})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	addSite("first")
+	out, errOut, code := cli(t, "", "backup", "--data", dir)
+	if code != 0 {
+		t.Fatalf("backup: %d %q", code, errOut)
+	}
+	copied := filepath.Base(strings.TrimSpace(out))
+	addSite("second")
+
+	// Not beside a server on that database, wherever it runs.
+	held, err := st.Hold(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, errOut, code := cli(t, "", "restore", copied, "--data", dir); code != 1 || !strings.Contains(errOut, "stop it first") {
+		t.Fatalf("beside a server: %d %q", code, errOut)
+	}
+	held.Release()
+	if out, errOut, code = cli(t, "", "restore", copied, "--data", dir); code != 0 {
+		t.Fatalf("restore: %d %q %q", code, out, errOut)
+	}
+	if sites, err := st.ListSites(ctx, st.Read()); err != nil || len(sites) != 1 || sites[0].Name != "first" {
+		t.Fatalf("%v, %v", sites, err)
+	}
+
+	// The same backup as a file in the folder, for who goes back to that.
+	t.Setenv("DCIMSUM_DATABASE_URL", "")
+	if out, errOut, code = cli(t, "", "restore", copied, "--data", dir, "--to-file"); code != 0 {
+		t.Fatalf("restore to a file: %d %q %q", code, out, errOut)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "dcimsum.lock"), []byte("postgres://db.example.com/dcim\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"backup"}, {"restore", copied}, {"admin", "forget-secrets"}} {
+		if _, errOut, code := cli(t, "", append(args, "--data", dir)...); code != 1 || !strings.Contains(errOut, "keeps its data in postgres://db.example.com/dcim") {
+			t.Errorf("%v on the file of before: %d %q", args, code, errOut)
 		}
 	}
 }

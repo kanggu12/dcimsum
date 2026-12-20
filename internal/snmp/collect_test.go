@@ -18,6 +18,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/snmp"
 	"github.com/kanggu12/dcimsum/internal/snmp/agent"
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 	"github.com/kanggu12/dcimsum/internal/udptest"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
@@ -27,7 +28,7 @@ import (
 func TestCollected(t *testing.T) {
 	ctx := store.AsSystem(t.Context(), "test")
 	dir := t.TempDir()
-	s, err := store.Open(ctx, filepath.Join(dir, "dcimsum.db"))
+	s, err := store.Open(ctx, storetest.Where(t, filepath.Join(dir, "dcimsum.db")))
 	if err != nil {
 		t.Fatal(err)
 	}

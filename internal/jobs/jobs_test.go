@@ -13,13 +13,14 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
 
 // Jobs asked for while the server shuts down are refused or finished before Shutdown returns:
 // none runs after it, when the database it writes to is being closed.
 func TestStartWhileShuttingDown(t *testing.T) {
 	ctx := context.Background()
-	s, err := store.Open(ctx, filepath.Join(t.TempDir(), "dcimsum.db"))
+	s, err := store.Open(ctx, storetest.Where(t, filepath.Join(t.TempDir(), "dcimsum.db")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +63,7 @@ func TestStartWhileShuttingDown(t *testing.T) {
 // running for good.
 func TestEndIsWrittenLater(t *testing.T) {
 	ctx := context.Background()
-	s, err := store.Open(ctx, filepath.Join(t.TempDir(), "dcimsum.db"))
+	s, err := store.Open(ctx, storetest.Where(t, filepath.Join(t.TempDir(), "dcimsum.db")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +79,9 @@ func TestEndIsWrittenLater(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	do("CREATE TRIGGER no_end BEFORE UPDATE ON jobs WHEN NEW.state = 'done' BEGIN SELECT RAISE(ABORT, 'no room'); END")
+	for _, q := range storetest.Refuse(string(s.Kind()), "no_end", "UPDATE", "jobs", "NEW.state = 'done'") {
+		do(q)
+	}
 	id, err := m.Start(ctx, Spec{Kind: "test"}, func(context.Context, *Job) (any, error) { return nil, nil })
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +90,7 @@ func TestEndIsWrittenLater(t *testing.T) {
 	if j, err := s.GetJob(ctx, s.Read(), id); err != nil || j.State != "running" {
 		t.Fatalf("%+v %v", j, err)
 	}
-	do("DROP TRIGGER no_end")
+	do(storetest.Allow(string(s.Kind()), "no_end", "jobs"))
 	for range 50 {
 		if j, err := s.GetJob(ctx, s.Read(), id); err == nil && j.State == "done" {
 			return

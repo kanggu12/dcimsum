@@ -159,11 +159,14 @@ func insertRow(ctx context.Context, tx *sql.Tx, table string, in any) (int64, er
 	list := names(cols) + ", version, created_at, updated_at"
 	marks := strings.Repeat("?, ", len(cols)) + "1, ?, ?"
 	args = append(args, now, now)
-	res, err := tx.ExecContext(ctx, "INSERT INTO "+table+" ("+list+") VALUES ("+marks+")", args...)
-	if err != nil {
-		return 0, mapError(err)
-	}
-	return res.LastInsertId()
+	return insertID(ctx, tx, "INSERT INTO "+table+" ("+list+") VALUES ("+marks+")", args...)
+}
+
+// insertID runs an INSERT of one row and gives back the id the database gave it.
+func insertID(ctx context.Context, tx *sql.Tx, query string, args ...any) (int64, error) {
+	var id int64
+	err := tx.QueryRowContext(ctx, query+returning, args...).Scan(&id)
+	return id, mapError(err)
 }
 
 // updateRow replaces the stored fields of the row id with those of in, if the row is still at

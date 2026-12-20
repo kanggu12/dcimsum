@@ -13,8 +13,22 @@ import (
 
 // The schema changes, one numbered file each, run in order once.
 //
-//go:embed migrations/*.sql
+// The files of one number say the same for each kind of database. SQLite's are where the tables are
+// described.
+//
+//go:embed migrations/*/*.sql
 var migrations embed.FS
+
+// folder is where the migrations for the database are.
+func (s *Store) folder() string {
+	switch s.kind {
+	case Postgres:
+		return "postgres"
+	case MySQL, MariaDB:
+		return "mysql"
+	}
+	return "sqlite"
+}
 
 // migration is one numbered file of the schema.
 type migration struct {
@@ -25,8 +39,8 @@ type migration struct {
 
 // loadMigrations reads the numbered files in order, and refuses two files with one number or a
 // file without one: a gap in numbering is fine, a doubt about the order is not.
-func loadMigrations() ([]migration, error) {
-	entries, err := fs.ReadDir(migrations, "migrations")
+func loadMigrations(folder string) ([]migration, error) {
+	entries, err := fs.ReadDir(migrations, "migrations/"+folder)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +56,7 @@ func loadMigrations() ([]migration, error) {
 			return nil, fmt.Errorf("migrations %s and %s have the same number", other, e.Name())
 		}
 		seen[n] = e.Name()
-		b, err := migrations.ReadFile("migrations/" + e.Name())
+		b, err := migrations.ReadFile("migrations/" + folder + "/" + e.Name())
 		if err != nil {
 			return nil, err
 		}
@@ -53,11 +67,14 @@ func loadMigrations() ([]migration, error) {
 }
 
 // migrate runs the migrations the database has not had, each in its own transaction, and notes
-// the number of the last one in SQLite's user_version.
+// the number of the last one in SQLite's user_version. On a server it is a row of the table meta.
 func (s *Store) migrate(ctx context.Context) error {
-	ms, err := loadMigrations()
+	ms, err := loadMigrations(s.folder())
 	if err != nil {
 		return err
+	}
+	if s.d != nil {
+		return s.migrateServer(ctx, ms)
 	}
 	return s.migrateWith(ctx, ms)
 }
@@ -164,7 +181,7 @@ func foreignKeyCheck(ctx context.Context, tx *sql.Tx) error {
 // writes to it without bringing it up to date: that is the server's work when it starts, and a
 // command that ran it could change a database the running server of another version uses.
 func (s *Store) CheckSchema(ctx context.Context) error {
-	ms, err := loadMigrations()
+	ms, err := loadMigrations(s.folder())
 	if err != nil {
 		return err
 	}
@@ -184,6 +201,10 @@ func (s *Store) CheckSchema(ctx context.Context) error {
 // SchemaVersion is the number of the last migration the database has had.
 func (s *Store) SchemaVersion(ctx context.Context) (int, error) {
 	var n int
+	if s.d != nil {
+		n, _, err := s.serverSchema(ctx, s.r)
+		return n, err
+	}
 	err := s.r.QueryRowContext(ctx, "PRAGMA user_version").Scan(&n)
 	return n, err
 }

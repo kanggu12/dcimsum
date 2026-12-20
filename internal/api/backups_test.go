@@ -3,6 +3,8 @@ package api
 import (
 	"strings"
 	"testing"
+
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // An admin makes a copy, downloads it whole and deletes it; each leaves an entry in the audit log,
@@ -18,6 +20,9 @@ func TestBackups(t *testing.T) {
 	f := l.body["items"].([]any)[0].(map[string]any)
 	if f["name"] != name || f["automatic"] != false || f["bytes"].(float64) < 4096 || !strings.HasSuffix(l.body["folder"].(string), "backups") {
 		t.Fatalf("listed: %v", l.body)
+	}
+	if d := l.body["database"].(map[string]any); !strings.HasPrefix(l.body["flags"].(string), "--data ") || d["name"] != e.st.Kind().Name() || (d["version"] == "") != (e.st.Kind() == store.SQLite) || d["at"] == "" {
+		t.Errorf("what it is a copy of: %v", l.body)
 	}
 
 	r := a.do("GET", "/backups/"+name, nil).want(t, 200)

@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -77,7 +79,7 @@ func (s *Store) RecheckIssues(ctx context.Context) ([]int64, error) {
 	for part := range slices.Chunk(devs, 200) {
 		err := s.Write(ctx, func(tx *sql.Tx) error {
 			for _, id := range part {
-				const state = "SELECT ifnull(group_concat(id || level), '') FROM (SELECT id, level FROM issues WHERE device_id = ? AND closed_at IS NULL ORDER BY id)"
+				const state = "SELECT ifnull(group_concat(id || level, ',' ORDER BY id), '') FROM issues WHERE device_id = ? AND closed_at IS NULL"
 				var before, after string
 				if err := tx.QueryRowContext(ctx, state, id).Scan(&before); err != nil {
 					return err
@@ -248,6 +250,7 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	}
 	now := model.Now()
 	for _, i := range health.Check(in) {
+		i.Subject = shortSubject(i.Subject)
 		o, was := open[i.Key()]
 		delete(open, i.Key())
 		if was {
@@ -276,6 +279,18 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		}
 	}
 	return nil
+}
+
+// shortSubject is what a fault is about in as much text as an index of every database takes. A file
+// system can have a path of 4,096 bytes; a long one keeps its beginning and gets a sum of the whole,
+// so that two that begin alike stay two.
+func shortSubject(s string) string {
+	const most = 300
+	if len(s) <= most {
+		return s
+	}
+	sum := sha256.Sum256([]byte(s))
+	return truncate(s, most-20) + "... " + hex.EncodeToString(sum[:8])
 }
 
 // DateIssues gives every open fault another time to have begun, by the name of its device and its
@@ -528,7 +543,7 @@ func (s *Store) noteSeen(ctx context.Context, tx *sql.Tx, deviceID int64, runSou
 				inlet = &v
 			}
 		}
-		_, err := tx.ExecContext(ctx, "UPDATE device_now SET power_watts = CASE WHEN ? THEN NULL ELSE ifnull(?, power_watts) END, inlet_temp = CASE WHEN ? THEN NULL ELSE ifnull(?, inlet_temp) END WHERE device_id = ?",
+		_, err := tx.ExecContext(ctx, "UPDATE device_now SET power_watts = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, power_watts) END, inlet_temp = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, inlet_temp) END WHERE device_id = ?",
 			gone("bmc.power_watts"), watts, gone("bmc.inlet_temp_c"), inlet, deviceID)
 		return err
 	}
@@ -576,9 +591,9 @@ func (s *Store) noteSeen(ctx context.Context, tx *sql.Tx, deviceID int64, runSou
 			return err
 		}
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE device_now SET cpu_busy = CASE WHEN ? THEN NULL ELSE ifnull(?, cpu_busy) END, load_1m = CASE WHEN ? THEN NULL ELSE ifnull(?, load_1m) END,
-		memory_used = CASE WHEN ? THEN NULL ELSE ifnull(?, memory_used) END, disk_used = ifnull(?, disk_used), cpu_temp = CASE WHEN ? THEN NULL ELSE ifnull(?, cpu_temp) END,
-		gpu_busy = CASE WHEN ? THEN NULL ELSE ifnull(?, gpu_busy) END, gpu_memory = CASE WHEN ? THEN NULL ELSE ifnull(?, gpu_memory) END, gpu_temp = CASE WHEN ? THEN NULL ELSE ifnull(?, gpu_temp) END
+	_, err := tx.ExecContext(ctx, `UPDATE device_now SET cpu_busy = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, cpu_busy) END, load_1m = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, load_1m) END,
+		memory_used = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, memory_used) END, disk_used = ifnull(?, disk_used), cpu_temp = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, cpu_temp) END,
+		gpu_busy = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, gpu_busy) END, gpu_memory = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, gpu_memory) END, gpu_temp = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, gpu_temp) END
 		WHERE device_id = ?`,
 		gone("cpu.busy_percent"), n.CPUBusy, gone("load.avg_1m"), n.Load, gone("memory.used_bytes"), n.MemoryUsed, n.DiskUsed, gone("cpu.temperature_c"), n.CPUTemp,
 		gone("gpu.state"), n.GPUBusy, gone("gpu.state"), n.GPUMemory, gone("gpu.state"), n.GPUTemp, deviceID)

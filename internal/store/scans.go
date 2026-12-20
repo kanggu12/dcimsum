@@ -30,11 +30,7 @@ func insertPlain(ctx context.Context, tx *sql.Tx, table string, v any) (int64, e
 		}
 	}
 	marks := strings.TrimSuffix(strings.Repeat("?, ", len(cols)), ", ")
-	res, err := tx.ExecContext(ctx, "INSERT INTO "+table+" ("+names(cols)+") VALUES ("+marks+")", kept...)
-	if err != nil {
-		return 0, mapError(err)
-	}
-	return res.LastInsertId()
+	return insertID(ctx, tx, "INSERT INTO "+table+" ("+names(cols)+") VALUES ("+marks+")", kept...)
 }
 
 // SetScanUnresolved keeps the names of a scan's targets that turned out to have no address.

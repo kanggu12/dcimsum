@@ -294,8 +294,8 @@ func TestFreePorts(t *testing.T) {
 // Who sees a device is found by index, not by reading every neighbor of the installation.
 func TestSeenByUsesTheIndexes(t *testing.T) {
 	s := open(t)
-	for _, where := range []string{shortName + " IN ('leaf-01')", "lower(chassis_id) IN ('aa')", "mgmt_address IN ('192.0.2.1')"} {
-		p := plan(t, s, []recorded{{sql: "SELECT rowid FROM observed_neighbors WHERE " + where}})
+	for _, where := range []string{"short_name IN ('leaf-01')", "chassis_key IN ('aa')", "mgmt_address IN ('192.0.2.1')"} {
+		p := plan(t, s, []recorded{{sql: "SELECT id FROM observed_neighbors WHERE " + where}})
 		if !strings.Contains(p, "SEARCH observed_neighbors") {
 			t.Errorf("%s: %s", where, p)
 		}

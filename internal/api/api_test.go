@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -26,6 +25,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
@@ -85,9 +85,15 @@ func TestRoomObjectsOfEveryRoom(t *testing.T) {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	ctx := context.Background()
 	dir := t.TempDir()
-	st, err := store.Open(ctx, filepath.Join(dir, "dcimsum.db"))
+	return newEnvOn(t, dir, storetest.Where(t, filepath.Join(dir, "dcimsum.db")))
+}
+
+// newEnvOn is one whose database is at the address given.
+func newEnvOn(t *testing.T, dir, where string) *env {
+	t.Helper()
+	ctx := context.Background()
+	st, err := store.Open(ctx, where)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +102,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	log := storetest.Log(t)
 	ev := events.New()
 	jm, err := jobs.New(ctx, st, ev, log)
 	if err != nil {
@@ -107,7 +113,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	srv, h := New(Config{Version: "test", SetupCode: testCode}, Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log,
-		Backups: backup.NewKeeper(st, dir, sc, log, func() {})})
+		Backups: backup.NewKeeper(st, dir, "--data "+dir, sc, log, func() {})})
 	ts := httptest.NewServer(h)
 	t.Cleanup(ts.Close)
 	return &env{t: t, srv: srv, ts: ts, st: st}

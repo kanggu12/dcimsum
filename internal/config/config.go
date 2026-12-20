@@ -22,6 +22,9 @@ import (
 type Config struct {
 	// Data is the folder for the database, the secret key and backups.
 	Data string
+	// DatabaseURL is the address of a database on a server, from the environment only, and
+	// DatabaseURLFile a file that has it in it; with neither the database is a file in Data.
+	DatabaseURL, DatabaseURLFile string
 	// Listen is the address to serve on.
 	Listen string
 	// PublicURL is the address people open dcimsum at, for links and the cookie.
@@ -33,6 +36,11 @@ type Config struct {
 	// SecretKey is the key for credentials in base64, from the environment only; empty to use
 	// the key file in the data folder.
 	SecretKey string
+	// SecretKeyFile is a file with that key elsewhere than in the data folder.
+	SecretKeyFile string
+	// Pod is the Kubernetes pod the server runs in, as namespace/name, when it is to say on it
+	// whether it is the one at work. The chart sets it, from the environment only.
+	Pod string
 	// LogFormat is text or json; LogLevel debug, info, warn or error.
 	LogFormat, LogLevel string
 	// NoCollect turns collection off, for a read-only copy of a database.
@@ -49,12 +57,12 @@ const LocalServer = "http://127.0.0.1:8740"
 const envPrefix = "DCIMSUM_"
 
 // elsewhere are the DCIMSUM_ names that other parts of dcimsum read, not the server: the
-// command line's sign-in, the install scripts' settings, and the mark of the test containers.
+// command line's sign-in, the install scripts' settings, and what the tests run on.
 // A shell that has one of them set still starts the server.
 var elsewhere = map[string]bool{
 	"SERVER": true, "TOKEN": true,
 	"VERSION": true, "BIN_DIR": true, "BASE_URL": true, "NO_PATH": true,
-	"THROWAWAY": true,
+	"THROWAWAY": true, "TEST_DATABASE_URL": true,
 }
 
 // DefaultData is where data is kept when nothing says: the system's place for a service run
@@ -100,6 +108,8 @@ func AddFlags(fs *flag.FlagSet, data string) *Flags {
 	c := &Config{}
 	f := &Flags{fs: fs, c: c}
 	fs.StringVar(&c.Data, "data", data, "folder for the database, the secret key and backups")
+	fs.StringVar(&c.DatabaseURLFile, "database-url-file", "", "file with the address of a PostgreSQL, MySQL or MariaDB database, like postgres://user:password@db.example.com/dcimsum, to keep the data there (DCIMSUM_DATABASE_URL is the address itself)")
+	fs.StringVar(&c.SecretKeyFile, "secret-key-file", "", "file with the key that the stored passwords are sealed with, instead of secret.key in the data folder (DCIMSUM_SECRET_KEY is the key itself)")
 	fs.StringVar(&c.Listen, "listen", ":8740", "address to serve on, or a port alone")
 	fs.StringVar(&c.PublicURL, "public-url", "", "address people open dcimsum at, like https://dcim.example.com (for links and the cookie)")
 	fs.StringVar(&f.proxies, "trusted-proxies", "", "comma-separated addresses or networks of reverse proxies whose X-Forwarded-For is believed")
@@ -117,9 +127,10 @@ func AddFlags(fs *flag.FlagSet, data string) *Flags {
 func (f *Flags) SetEnv(env []string) error {
 	given := map[string]bool{}
 	f.fs.Visit(func(fl *flag.Flag) { given[fl.Name] = true })
-	// The secret key has no flag: the list of a machine's processes shows what programs were
-	// started with.
-	known := map[string]bool{"SECRET_KEY": true}
+	// What is secret has no flag: the list of a machine's processes shows what programs were
+	// started with. Nor has what only the chart sets.
+	flagless := map[string]*string{"SECRET_KEY": &f.c.SecretKey, "DATABASE_URL": &f.c.DatabaseURL, "POD": &f.c.Pod}
+	known := map[string]bool{"SECRET_KEY": true, "DATABASE_URL": true, "POD": true}
 	f.fs.VisitAll(func(fl *flag.Flag) { known[envName(fl.Name)] = true })
 	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")
@@ -133,8 +144,8 @@ func (f *Flags) SetEnv(env []string) error {
 			}
 			return fmt.Errorf("%s is not a setting dcimsum knows (known: %s)", k, strings.Join(envNames(f.fs), ", "))
 		}
-		if name == "SECRET_KEY" {
-			f.c.SecretKey = v
+		if to := flagless[name]; to != nil {
+			*to = v
 			continue
 		}
 		if given[flagName(name)] {
@@ -173,6 +184,9 @@ func (f *Flags) Env() []string {
 	if f.c.SecretKey != "" {
 		out = append(out, envPrefix+"SECRET_KEY="+f.c.SecretKey)
 	}
+	if f.c.DatabaseURL != "" {
+		out = append(out, envPrefix+"DATABASE_URL="+f.c.DatabaseURL)
+	}
 	slices.Sort(out)
 	return out
 }
@@ -201,6 +215,12 @@ func Parse(args []string, env []string, out io.Writer) (*Config, error) {
 	return f.Config()
 }
 
+// What can be given in a variable and in a file, and is given in both.
+var (
+	ErrTwoDatabases = errors.New("DCIMSUM_DATABASE_URL and --database-url-file both say where the database is: give one of them")
+	ErrTwoKeys      = errors.New("DCIMSUM_SECRET_KEY and --secret-key-file both give the key: use one of them")
+)
+
 // check checks the values together.
 func (c *Config) check(proxies string) error {
 	var errs []error
@@ -210,6 +230,12 @@ func (c *Config) check(proxies string) error {
 	}
 	if c.Data == "" {
 		errs = append(errs, errors.New("--data cannot be empty"))
+	}
+	if c.DatabaseURL != "" && c.DatabaseURLFile != "" {
+		errs = append(errs, ErrTwoDatabases)
+	}
+	if c.SecretKey != "" && c.SecretKeyFile != "" {
+		errs = append(errs, ErrTwoKeys)
 	}
 	if c.PublicURL != "" {
 		u, err := url.Parse(c.PublicURL)
@@ -265,7 +291,7 @@ func flagName(env string) string {
 
 // envNames lists the environment variables, for the message about an unknown one.
 func envNames(fs *flag.FlagSet) []string {
-	out := []string{envPrefix + "SECRET_KEY"}
+	out := []string{envPrefix + "SECRET_KEY", envPrefix + "DATABASE_URL"}
 	fs.VisitAll(func(f *flag.Flag) { out = append(out, envPrefix+envName(f.Name)) })
 	return out
 }

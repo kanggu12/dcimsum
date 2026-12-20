@@ -13,11 +13,21 @@ import (
 	"github.com/kanggu12/dcimsum/internal/model"
 )
 
+// Database is the database that the server keeps its data in.
+type Database struct {
+	Name    string `json:"name" doc:"SQLite, PostgreSQL, MySQL or MariaDB."`
+	Version string `json:"version" doc:"The version of its server; empty for SQLite."`
+	// At is the file or the address, without who signs in to it.
+	At string `json:"at" doc:"The file on the server, or the address of the database, without the user and the password."`
+}
+
 // Backups is the copies of the database there are, and how the daily one goes.
 type Backups struct {
-	Items []backup.Backup `json:"items" nullable:"false"`
+	Database Database        `json:"database"`
+	Items    []backup.Backup `json:"items" nullable:"false"`
 	// Folder is where they are, for the restore, which is done on the server itself.
 	Folder string `json:"folder" doc:"The folder on the server that they are in."`
+	Flags  string `json:"flags" doc:"The flags with which a command on the server, such as dcimsum restore, works on the server's own data."`
 	// NextAt is null when the daily backup is off.
 	NextAt *model.Millis `json:"next_at" doc:"When the next daily backup is due; null when it is off."`
 	// Failed is empty unless the last daily backup could not be made.
@@ -36,7 +46,8 @@ func (s *Server) registerBackups(api huma.API) {
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
-			out := Backups{Items: files, Folder: s.backups.Folder()}
+			out := Backups{Items: files, Folder: s.backups.Folder(), Flags: s.backups.Flags()}
+			out.Database = Database{Name: s.store.Kind().Name(), Version: s.store.ServerVersion(), At: s.store.Shown()}
 			next, failed, at := s.backups.Status()
 			out.NextAt, out.Failed, out.FailedAt = millisOrNil(next), failed, millisOrNil(at)
 			return &struct{ Body Backups }{Body: out}, nil

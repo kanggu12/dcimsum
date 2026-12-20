@@ -170,8 +170,11 @@ func (w *layoutWrite) run(ctx context.Context, tx *sql.Tx, b *layoutBody) (*edit
 	}
 	for i := range b.AddRacks {
 		b.AddRacks[i].RoomID = w.room
-		id, err := w.s.store.CreateRack(ctx, tx, &b.AddRacks[i])
-		if err != nil {
+		var id int64
+		if err := w.s.store.Try(ctx, tx, func() (err error) {
+			id, err = w.s.store.CreateRack(ctx, tx, &b.AddRacks[i])
+			return err
+		}); err != nil {
 			return nil, w.taken(ctx, tx, err, b.AddRacks[i].Name)
 		}
 		w.racks = append(w.racks, id)
@@ -328,7 +331,7 @@ func (w *layoutWrite) move(ctx context.Context, tx *sql.Tx, was any, m LayoutMov
 		if m.Locked != nil {
 			in.Locked = *m.Locked
 		}
-		if err := w.s.store.UpdateRack(ctx, tx, m.ID, m.Version, &in); err != nil {
+		if err := w.s.store.Try(ctx, tx, func() error { return w.s.store.UpdateRack(ctx, tx, m.ID, m.Version, &in) }); err != nil {
 			var fe *store.FieldError
 			if errors.As(err, &fe) && fe.Code == "too_short" {
 				// Which of the racks it is, of all those in the request.

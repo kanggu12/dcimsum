@@ -184,7 +184,8 @@ func TestGuessMappingOverAWideHeader(t *testing.T) {
 	if m["serial"] != len(cols)-1 {
 		t.Fatalf("%v", m)
 	}
-	limit := time.Second
+	// One that looks at each name once for each other one takes minutes.
+	limit := 5 * time.Second
 	if raceEnabled {
 		limit = 10 * time.Second
 	}

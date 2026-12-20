@@ -28,8 +28,9 @@ type Machine struct {
 	Systemd, Journal string
 	// Fails makes the command whose line starts with it fail, with the words it maps to.
 	Fails map[string]string
-	// Dies is whether a started server ends at once, and Mute whether it runs and does not answer.
-	Dies, Mute bool
+	// Dies is whether a started server ends at once, Mute whether it runs and does not answer, and
+	// Standby whether it stands by.
+	Dies, Mute, Standby bool
 	// Taken are the addresses another program listens on.
 	Taken map[string]error
 	// Asked is the URL whose health was asked for last.
@@ -53,6 +54,9 @@ func New(t testing.TB) *Machine {
 			m.Asked = url
 			if m.Mute {
 				return errors.New("no answer")
+			}
+			if m.Standby {
+				return service.ErrStandby
 			}
 			return nil
 		}}
@@ -143,6 +147,7 @@ func (m *Machine) run(name string, args ...string) (string, error) {
 		m.Users[last] = true
 	case "install":
 		return "", os.MkdirAll(m.Path(last), 0o700)
+	case "chgrp", "chmod":
 	case "journalctl":
 		return m.Journal, nil
 	case "systemctl":

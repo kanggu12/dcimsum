@@ -230,7 +230,10 @@ func (s *Server) tryAdding(ctx context.Context, rows []discover.AddRow) error {
 			if len(r.Problems) > 0 {
 				continue
 			}
-			if _, err := r.Add(ctx, s.store, tx); err != nil {
+			if err := s.store.Try(ctx, tx, func() error {
+				_, err := r.Add(ctx, s.store, tx)
+				return err
+			}); err != nil {
 				var fe *store.FieldError
 				if !errors.As(err, &fe) || ofAll(err) {
 					return err

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 	"testing"
+
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
 
 // The disagreements of a room are found whatever the names of its devices. The page read a list
@@ -22,10 +24,9 @@ func TestDriftOfARoomPastTheFirstDevices(t *testing.T) {
 			`INSERT INTO rooms (site_id, name, width_mm, depth_mm, created_at, updated_at) VALUES (1, 'Hall 1', 20000, 20000, 1, 1), (1, 'Hall 4', 20000, 20000, 1, 1)`,
 			`INSERT INTO racks (room_id, name, x_mm, y_mm, created_at, updated_at) VALUES (1, 'A01', 0, 0, 1, 1), (2, 'D01', 0, 0, 1, 1)`,
 			// Hall 1 holds the devices whose names come first, Hall 4 the rest.
-			fmt.Sprintf(`WITH RECURSIVE i(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM i WHERE n < %d)
-				INSERT INTO devices (name, kind, rack_id, created_at, updated_at)
-				SELECT CASE WHEN n <= %d THEN printf('a-node-%%d', n) ELSE printf('d-node-%%d', n) END, 'server', CASE WHEN n <= %d THEN 1 ELSE 2 END, 1, 1 FROM i`,
-				first+second, first, first),
+			fmt.Sprintf(`INSERT INTO devices (name, kind, rack_id, created_at, updated_at)
+				SELECT CASE WHEN n <= %d THEN 'a' ELSE 'd' END || '-node-' || n, 'server', CASE WHEN n <= %d THEN 1 ELSE 2 END, 1, 1`,
+				first, first) + storetest.Numbers(first+second),
 			`INSERT INTO drift_items (device_id, kind, field, recorded, observed, since) SELECT id, 'identity', 'serial', 'S' || id, 'X' || id, 1 FROM devices`,
 			`INSERT INTO drift_items (device_id, kind, field, recorded, observed, since) SELECT id, 'hostname', 'hostname', name, 'other', 1 FROM devices WHERE id % 2 = 0`,
 		} {

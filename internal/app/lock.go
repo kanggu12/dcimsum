@@ -8,9 +8,11 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/backup"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // lockFile is the file in the data folder that a running server holds a lock on, so that a second
@@ -20,7 +22,7 @@ import (
 const lockFile = "dcimsum.lock"
 
 // ErrServerRunning is for a command that must not run while a server uses the data folder.
-var ErrServerRunning = errors.New("a dcimsum server is using this data folder; stop it first")
+var ErrServerRunning = errors.New("a dcimsum server is using this data folder or its database; stop it first")
 
 // errLocked is what tryLock returns when another holder keeps the lock from being taken.
 var errLocked = errors.New("the lock is held")
@@ -81,7 +83,28 @@ func LockDataFolder(dir string) (func(), error) {
 	return func() { f.Close() }, nil
 }
 
-// openLock opens the lock file, made when it is not there. It stays empty: the lock is all.
+// noteDatabase writes into the lock file where the server of a data folder keeps its data, when that
+// is not in the folder. The file of an installation that moved to a database server may still lie
+// there, and a command that was not told the address would take it for the one in use.
+func noteDatabase(dir, where string) error {
+	note := ""
+	if store.KindOf(where) != store.SQLite {
+		note = store.Shown(where) + "\n"
+	}
+	return os.WriteFile(filepath.Join(dir, lockFile), []byte(note), 0o600)
+}
+
+// CheckDatabase says whether a command may take where, as Database gave it, for the database of the
+// server of a data folder.
+func CheckDatabase(dir, where string) error {
+	b, _ := os.ReadFile(filepath.Join(dir, lockFile))
+	if is := strings.TrimSpace(string(b)); is != "" && store.KindOf(where) == store.SQLite {
+		return fmt.Errorf("the server of %s keeps its data in %s: give that address with --database-url-file or DCIMSUM_DATABASE_URL. For what is in the file it had before, start the server without the address first", dir, is)
+	}
+	return nil
+}
+
+// openLock opens the lock file, made when it is not there.
 func openLock(dir string) (*os.File, error) {
 	path := filepath.Join(dir, lockFile)
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)

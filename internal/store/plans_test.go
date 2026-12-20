@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
 
 // recorder keeps every statement a store function sends, to read their query plans after.
@@ -35,6 +36,7 @@ func (r *recorder) QueryRowContext(ctx context.Context, q string, args ...any) *
 // plan is the query plan of each statement, one step a line.
 func plan(t *testing.T, s *Store, seen []recorded) string {
 	t.Helper()
+	storetest.OnlySQLite(t)
 	var b strings.Builder
 	for _, st := range seen {
 		rows, err := s.Read().Query("EXPLAIN QUERY PLAN "+st.sql, st.args...)
@@ -268,6 +270,7 @@ func TestOneRackReadsOnlyItsDevices(t *testing.T) {
 // The WAL file goes back to its limit after a large write, once a checkpoint copied it: it kept
 // the size of the largest write, 80 MB after the daily clean-up of a large site.
 func TestWALShrinksAfterALargeWrite(t *testing.T) {
+	storetest.OnlySQLite(t)
 	s := open(t)
 	ctx := context.Background()
 	write(t, s, func(tx *sql.Tx) error {
@@ -280,7 +283,7 @@ func TestWALShrinksAfterALargeWrite(t *testing.T) {
 		return err
 	})
 	size := func() int64 {
-		fi, err := os.Stat(s.Path() + "-wal")
+		fi, err := os.Stat(s.path + "-wal")
 		if err != nil {
 			t.Fatal(err)
 		}

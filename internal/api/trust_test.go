@@ -14,22 +14,20 @@ func TestAcceptWhatWasSeen(t *testing.T) {
 	a := e.setup()
 	var keyID, pinID int64
 	err := e.st.Write(context.Background(), func(tx *sql.Tx) error {
-		r, err := tx.Exec(`INSERT INTO host_keys (address, port, key_type, fingerprint, public_key, first_seen_at, last_seen_at, state, offered_key, offered_fingerprint, offered_at)
-			VALUES ('192.0.2.10', 22, 'ssh-ed25519', 'SHA256:first', x'01', 1, 1, 'changed', x'02', 'SHA256:second', 2)`)
+		_, err := tx.Exec(`INSERT INTO host_keys (address, port, key_type, fingerprint, public_key, first_seen_at, last_seen_at, state, offered_key, offered_fingerprint, offered_at)
+			VALUES ('192.0.2.10', 22, 'ssh-ed25519', 'SHA256:first', ?, 1, 1, 'changed', ?, 'SHA256:second', 2)`, []byte{1}, []byte{2})
 		if err != nil {
 			return err
 		}
-		keyID, _ = r.LastInsertId()
-		r, err = tx.Exec(`INSERT INTO tls_pins (address, port, fingerprint, subject, first_seen_at, last_seen_at, state, offered_fingerprint, offered_subject, offered_at)
+		_, err = tx.Exec(`INSERT INTO tls_pins (address, port, fingerprint, subject, first_seen_at, last_seen_at, state, offered_fingerprint, offered_subject, offered_at)
 			VALUES ('192.0.2.11', 443, 'aa:aa', 'CN=bmc', 1, 1, 'changed', 'bb:bb', 'CN=bmc', 2)`)
-		if err != nil {
-			return err
-		}
-		pinID, _ = r.LastInsertId()
-		return nil
+		return err
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	for path, id := range map[string]*int64{"/host-keys": &keyID, "/tls-pins": &pinID} {
+		*id = int64(a.do("GET", path, nil).want(t, 200).body["items"].([]any)[0].(map[string]any)["id"].(float64))
 	}
 	// The admin saw an offer that is not the one waiting now.
 	a.do("POST", fmt.Sprintf("/host-keys/%d/accept", keyID), map[string]any{"fingerprint": "SHA256:seen-earlier"}).want(t, 409, "offer_changed")

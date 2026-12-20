@@ -54,7 +54,7 @@ func dropIn(env []string, c *config.Config, systemd int) string {
 		fmt.Fprintf(&unit, "RequiresMountsFor=%s\n", word(c.Data))
 		fmt.Fprintf(&service, "# The data is here and not in %s; the service may write nowhere else.\nStateDirectory=\nReadWritePaths=%s\n", DataDir, word(c.Data))
 	}
-	if within(c.Data, homes...) || within(c.TLSCert, homes...) || within(c.TLSKey, homes...) {
+	if within(c.Data, homes...) || within(c.DatabaseURLFile, homes...) || within(c.SecretKeyFile, homes...) || within(c.TLSCert, homes...) || within(c.TLSKey, homes...) {
 		service.WriteString("# A file above is in a home, which the unit hides.\nProtectHome=read-only\n")
 	}
 	if systemd > 0 && systemd < 239 {

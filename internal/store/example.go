@@ -27,7 +27,7 @@ var exampleTables = map[string]string{
 
 // AddExampleItem records one thing the example created, in the write that created it.
 func (s *Store) AddExampleItem(ctx context.Context, tx *sql.Tx, entity string, id int64) error {
-	_, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO example_items (entity, id) VALUES (?, ?)", entity, id)
+	_, err := tx.ExecContext(ctx, "INSERT INTO example_items (entity, id) VALUES (?, ?) ON CONFLICT DO NOTHING", entity, id)
 	return err
 }
 

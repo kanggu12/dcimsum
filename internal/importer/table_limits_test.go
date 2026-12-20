@@ -17,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
 
 // Files that are small to send and large to read: each is read in a process of its own, so that
@@ -273,6 +275,9 @@ func zipped(t *testing.T, make func(t *testing.T, z *zip.Writer)) []byte {
 func TestTableFilesStayWithinBounds(t *testing.T) {
 	if os.Getenv("DCIMSUM_TABLE_FILE") != "" {
 		t.Skip("in the process that reads one file")
+	}
+	if storetest.Server() {
+		t.Skip("reads files and asks no database, and is timed, which a database beside it would change")
 	}
 	dir := t.TempDir()
 	for i, f := range tableFiles {

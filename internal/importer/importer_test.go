@@ -13,11 +13,12 @@ import (
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
 
 func openStore(t *testing.T) *store.Store {
 	t.Helper()
-	s, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "dcimsum.db"))
+	s, err := store.Open(context.Background(), storetest.Where(t, filepath.Join(t.TempDir(), "dcimsum.db")))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -49,7 +49,7 @@ func (s *Store) GetWall(ctx context.Context, q querier, roomID int64) ([]WallDev
 		iif(n.bmc_ok = 1 AND n.bmc_seen_at >= ?, n.power_watts, NULL), iif(n.bmc_ok = 1 AND n.bmc_seen_at >= ?, n.inlet_temp, NULL),
 		iif(n.ssh_ok = 1 AND n.ssh_seen_at >= ?, ifnull(n.gpu_busy, n.cpu_busy), NULL)
 		FROM devices d JOIN racks r ON r.id = d.rack_id LEFT JOIN device_now n ON n.device_id = d.id
-		LEFT JOIN (SELECT device_id, max(level = 'critical') AS level FROM issues WHERE closed_at IS NULL AND acked_at IS NULL GROUP BY device_id) i ON i.device_id = d.id
+		LEFT JOIN (SELECT device_id, max(iif(level = 'critical', 1, 0)) AS level FROM issues WHERE closed_at IS NULL AND acked_at IS NULL GROUP BY device_id) i ON i.device_id = d.id
 		WHERE d.position_u IS NOT NULL AND d.height_u > 0`+where+" ORDER BY d.rack_id, d.position_u, d.bay", args...)
 	if err != nil {
 		return nil, err

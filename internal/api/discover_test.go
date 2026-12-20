@@ -157,7 +157,8 @@ func TestScanAndAdd(t *testing.T) {
 		t.Fatalf("%s", r.raw)
 	}
 	// Collected from with the credential the scan got in with, at the key that was seen then.
-	if !eventually(func() bool { return e.runsOK(1) }) {
+	first := int64(a.machines()["cn01"]["device"].(map[string]any)["id"].(float64))
+	if !eventually(func() bool { return e.runsOK(first) }) {
 		t.Error("the new device was not collected from")
 	}
 	if keys, _ := e.st.HostKeysFor(t.Context(), e.st.Read(), "", "127.0.3.1", port); len(keys) != 1 {

@@ -40,7 +40,7 @@ func Load(path, env string) (*Vault, error) {
 	if v := strings.TrimSpace(env); v != "" {
 		k, err := base64.StdEncoding.DecodeString(v)
 		if err != nil || len(k) != 32 {
-			return nil, errors.New("the secret key from the environment is not 32 bytes of base64")
+			return nil, errors.New("the secret key that was given is not 32 bytes of base64")
 		}
 		key = k
 	} else {

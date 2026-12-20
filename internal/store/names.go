@@ -48,19 +48,19 @@ func (s *Store) SiteIDByName(ctx context.Context, q querier, name string) (int64
 // name has to be the only one of that name.
 func (s *Store) RoomIDByName(ctx context.Context, q querier, site, room string) (int64, error) {
 	if site == "" {
-		return idBy(ctx, q, "SELECT id FROM rooms WHERE name = ? COLLATE NOCASE", room)
+		return idBy(ctx, q, "SELECT id FROM rooms WHERE name = ?", room)
 	}
 	return idBy(ctx, q, `SELECT r.id FROM rooms r JOIN sites s ON s.id = r.site_id
-		WHERE s.name = ? AND r.name = ? COLLATE NOCASE`, site, room)
+		WHERE s.name = ? AND r.name = ?`, site, room)
 }
 
 // RackIDByName finds a rack by its name and whatever of its room and site is given; what is
 // left out has to be needed by no other rack of that name.
 func (s *Store) RackIDByName(ctx context.Context, q querier, site, room, rack string) (int64, error) {
-	query := []string{"SELECT k.id FROM racks k JOIN rooms r ON r.id = k.room_id JOIN sites s ON s.id = r.site_id WHERE k.name = ? COLLATE NOCASE"}
+	query := []string{"SELECT k.id FROM racks k JOIN rooms r ON r.id = k.room_id JOIN sites s ON s.id = r.site_id WHERE k.name = ?"}
 	args := []any{rack}
 	if room != "" {
-		query, args = append(query, "r.name = ? COLLATE NOCASE"), append(args, room)
+		query, args = append(query, "r.name = ?"), append(args, room)
 	}
 	if site != "" {
 		query, args = append(query, "s.name = ?"), append(args, site)

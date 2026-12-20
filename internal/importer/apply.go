@@ -167,6 +167,10 @@ func (a *applier) fail(entity, key string, err error) error {
 	return nil
 }
 
+// try is a store call that makes or changes a thing: refused, it becomes a problem of that thing,
+// and the import goes on to find the others'.
+func (a *applier) try(call func() error) error { return a.st.Try(a.ctx, a.tx, call) }
+
 // valid checks a model input with the API's rules and notes what is wrong.
 func (a *applier) valid(entity, key string, in any) bool {
 	errs := check(in)
@@ -227,7 +231,10 @@ func (a *applier) put(entity, key string, find func() (int64, error), create fun
 		if !a.valid(entity, key, input) {
 			return 0, "", nil
 		}
-		id, err := create()
+		err := a.try(func() (err error) {
+			id, err = create()
+			return err
+		})
 		if err != nil {
 			return 0, "", a.fail(entity, key, err)
 		}
@@ -251,7 +258,7 @@ func (a *applier) put(entity, key string, find func() (int64, error), create fun
 	if !a.valid(entity, key, input) {
 		return 0, "", nil
 	}
-	if err := update(id, version); err != nil {
+	if err := a.try(func() error { return update(id, version) }); err != nil {
 		return 0, "", a.fail(entity, key, err)
 	}
 	a.count(entity).Updated++
@@ -300,7 +307,10 @@ func (a *applier) siteID(entity, key, name string) (int64, error) {
 		if !a.valid("site", name, &in) {
 			return 0, nil
 		}
-		if id, err = a.st.CreateSite(a.ctx, a.tx, &in); err != nil {
+		if err = a.try(func() (err error) {
+			id, err = a.st.CreateSite(a.ctx, a.tx, &in)
+			return err
+		}); err != nil {
 			return 0, a.fail("site", name, err)
 		}
 		a.count("site").Created++
@@ -441,7 +451,10 @@ func (a *applier) roomID(entity, key, site, room string) (int64, error) {
 		if !a.valid("room", room, &in) {
 			return 0, nil
 		}
-		if id, err = a.st.CreateRoom(a.ctx, a.tx, &in); err != nil {
+		if err = a.try(func() (err error) {
+			id, err = a.st.CreateRoom(a.ctx, a.tx, &in)
+			return err
+		}); err != nil {
 			return 0, a.fail("room", room, err)
 		}
 		a.madeRooms[id] = true
@@ -484,7 +497,10 @@ func (a *applier) roleID(entity, key, name string) (int64, error) {
 		if !a.valid("role", name, &in) {
 			return 0, nil
 		}
-		if id, err = a.st.CreateRole(a.ctx, a.tx, &in); err != nil {
+		if err = a.try(func() (err error) {
+			id, err = a.st.CreateRole(a.ctx, a.tx, &in)
+			return err
+		}); err != nil {
 			return 0, a.fail("role", name, err)
 		}
 		a.count("role").Created++
@@ -612,7 +628,10 @@ func (a *applier) rackID(entity, key, site, room, rack string) (int64, error) {
 		if !a.valid("rack", rack, &in) {
 			return 0, nil
 		}
-		if id, err = a.st.CreateRack(a.ctx, a.tx, &in); err != nil {
+		if err = a.try(func() (err error) {
+			id, err = a.st.CreateRack(a.ctx, a.tx, &in)
+			return err
+		}); err != nil {
 			return 0, a.fail("rack", rack, err)
 		}
 		a.count("rack").Created++
@@ -680,8 +699,11 @@ func (a *applier) roomObjects(d *Document) error {
 		if !a.valid("room_object", key, &in) {
 			continue
 		}
-		id, err := a.st.CreateRoomObject(a.ctx, a.tx, &in)
-		if err != nil {
+		var id int64
+		if err := a.try(func() (err error) {
+			id, err = a.st.CreateRoomObject(a.ctx, a.tx, &in)
+			return err
+		}); err != nil {
 			if err := a.fail("room_object", key, err); err != nil {
 				return err
 			}
@@ -1052,7 +1074,10 @@ func (a *applier) device(v Device) error {
 	switch {
 	case !exists:
 		// A device mounted over another on purpose, as the API allows, says so in the file.
-		if id, err = a.st.CreateDevice(a.ctx, a.tx, &in, v.Force); err != nil {
+		if err = a.try(func() (err error) {
+			id, err = a.st.CreateDevice(a.ctx, a.tx, &in, v.Force)
+			return err
+		}); err != nil {
 			return a.fail("device", key, err)
 		}
 		a.count("device").Created++
@@ -1068,7 +1093,7 @@ func (a *applier) device(v Device) error {
 			return err
 		}
 	default:
-		if err := a.st.UpdateDevice(a.ctx, a.tx, id, before.Version, &in, v.Force); err != nil {
+		if err := a.try(func() error { return a.st.UpdateDevice(a.ctx, a.tx, id, before.Version, &in, v.Force) }); err != nil {
 			return a.fail("device", key, err)
 		}
 		a.count("device").Updated++
@@ -1091,7 +1116,7 @@ func (a *applier) device(v Device) error {
 		}
 	}
 	for purpose, cid := range creds {
-		if err := a.st.SetDeviceCredential(a.ctx, a.tx, id, purpose, cid); err != nil {
+		if err := a.try(func() error { return a.st.SetDeviceCredential(a.ctx, a.tx, id, purpose, cid) }); err != nil {
 			if err := a.fail("device", key, err); err != nil {
 				return err
 			}

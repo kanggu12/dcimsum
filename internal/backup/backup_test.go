@@ -53,7 +53,7 @@ func keeper(t *testing.T, installed time.Time) (*Keeper, func(key string, v any)
 			t.Fatal(err)
 		}
 	}
-	return NewKeeper(st, data, sc, slog.New(slog.DiscardHandler), func() {}), set
+	return NewKeeper(st, data, "", sc, slog.New(slog.DiscardHandler), func() {}), set
 }
 
 // touch makes a file of a name in the backups folder.

@@ -12,12 +12,14 @@ import (
 	"testing"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store/dialect"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
 
 // open makes a new database in a folder of the test's own.
 func open(t *testing.T) *Store {
 	t.Helper()
-	s, err := Open(context.Background(), filepath.Join(t.TempDir(), "dcimsum.db"))
+	s, err := Open(context.Background(), storetest.Where(t, filepath.Join(t.TempDir(), "dcimsum.db")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,18 +105,9 @@ func TestEveryColumnHasAField(t *testing.T) {
 	computed := map[string]string{
 		"audit.items": "a saved plan's moves, counted by ListAudit and GetAudit",
 	}
-	rows, err := s.Read().QueryContext(ctx, "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var all []string
-	for rows.Next() {
-		var n string
-		rows.Scan(&n)
-		all = append(all, n)
-	}
-	rows.Close()
-	for _, table := range all {
+	// Columns that only statements use.
+	keys := []string{"observed_neighbors.id"}
+	for table, columns := range schemaOf(t, s) {
 		typ, ok := tables[table]
 		if !ok {
 			if _, ok := handMade[table]; !ok {
@@ -122,23 +115,15 @@ func TestEveryColumnHasAField(t *testing.T) {
 			}
 			continue
 		}
-		var cols []string
-		rows, err := s.Read().QueryContext(ctx, "SELECT name FROM pragma_table_info(?)", table)
-		if err != nil {
-			t.Fatal(err)
+		var cols, fields []string
+		for _, c := range columns {
+			cols = append(cols, c.name)
 		}
-		for rows.Next() {
-			var c string
-			rows.Scan(&c)
-			cols = append(cols, c)
-		}
-		rows.Close()
-		var fields []string
 		for _, c := range columnsOf(typ) {
 			fields = append(fields, c.name)
 		}
 		for _, c := range cols {
-			if !slices.Contains(fields, c) {
+			if !slices.Contains(fields, c) && !slices.Contains(keys, table+"."+c) {
 				t.Errorf("%s.%s has no field in %s", table, c, typ)
 			}
 		}
@@ -157,23 +142,57 @@ func TestEveryColumnHasAField(t *testing.T) {
 	}
 }
 
-// TestNoDefaultOnTimes: a time column with a default fills in "now" where the truth is "not
-// yet"; the earlier tool revoked every new token that way.
-func TestNoDefaultOnTimes(t *testing.T) {
-	s := open(t)
-	rows, err := s.Read().Query(`SELECT m.name, p.name, ifnull(p.dflt_value, '') FROM sqlite_schema m, pragma_table_info(m.name) p
-		WHERE m.type = 'table' AND (p.name LIKE '%\_at' ESCAPE '\' OR p.name IN ('at', 'since'))`)
+// schemaColumn is a column that a table stores, with the value it has by itself.
+type schemaColumn struct{ name, value string }
+
+// schemaOf is the tables of a database and their columns, without those worked out from others.
+func schemaOf(t *testing.T, s *Store) map[string][]schemaColumn {
+	t.Helper()
+	q := `SELECT m.name, p.name, ifnull(p.dflt_value, '') FROM sqlite_schema m, pragma_table_info(m.name) p
+		WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' ORDER BY m.name, p.cid`
+	switch s.Kind() {
+	case Postgres:
+		// What gives a new row its id is no value that a column has by itself.
+		q = dialect.Own + `SELECT table_name, column_name, coalesce(column_default, '') FROM information_schema.columns
+			WHERE table_schema = current_schema() AND is_generated = 'NEVER' ORDER BY table_name, ordinal_position`
+	case MySQL, MariaDB:
+		q = dialect.Own + `SELECT table_name, column_name, coalesce(nullif(column_default, 'NULL'), '') FROM information_schema.columns
+			WHERE table_schema = database() AND coalesce(generation_expression, '') = '' ORDER BY table_name, ordinal_position`
+	}
+	rows, err := s.Read().Query(q)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	n := 0
+	out := map[string][]schemaColumn{}
 	for rows.Next() {
-		var table, col, def string
-		rows.Scan(&table, &col, &def)
-		n++
-		if def != "" {
-			t.Errorf("%s.%s has default %s", table, col, def)
+		var table string
+		var c schemaColumn
+		if err := rows.Scan(&table, &c.name, &c.value); err != nil {
+			t.Fatal(err)
+		}
+		out[table] = append(out[table], c)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// TestNoDefaultOnTimes: a time column with a default fills in "now" where the truth is "not
+// yet"; the earlier tool revoked every new token that way.
+func TestNoDefaultOnTimes(t *testing.T) {
+	s := open(t)
+	n := 0
+	for table, columns := range schemaOf(t, s) {
+		for _, c := range columns {
+			if !strings.HasSuffix(c.name, "_at") && c.name != "at" && c.name != "since" {
+				continue
+			}
+			n++
+			if c.value != "" {
+				t.Errorf("%s.%s has default %s", table, c.name, c.value)
+			}
 		}
 	}
 	if n < 20 {
@@ -973,5 +992,33 @@ func TestPrefixUseCountsByRange(t *testing.T) {
 		if got[c] != n {
 			t.Errorf("%s uses %d, want %d", c, got[c], n)
 		}
+	}
+}
+
+// A write goes on after a part of it was refused, and keeps the rest.
+func TestTry(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	write(t, s, func(tx *sql.Tx) error {
+		refused := 0
+		for _, name := range []string{"North", "north", "South", "SOUTH", "West"} {
+			err := s.Try(ctx, tx, func() error {
+				_, err := s.CreateSite(ctx, tx, &model.SiteInput{Name: name})
+				return err
+			})
+			var fe *FieldError
+			if errors.As(err, &fe) && fe.Code == "taken" && fe.Field == "name" {
+				refused++
+			} else if err != nil {
+				return err
+			}
+		}
+		if refused != 2 {
+			t.Errorf("%d refused", refused)
+		}
+		return nil
+	})
+	if sites, err := s.ListSites(ctx, s.Read()); err != nil || len(sites) != 3 {
+		t.Fatalf("%d sites, %v", len(sites), err)
 	}
 }

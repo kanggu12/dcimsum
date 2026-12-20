@@ -11,6 +11,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -58,7 +59,12 @@ func (t Tags) Value() (driver.Value, error) {
 	if t == nil {
 		return "[]", nil
 	}
-	b, err := json.Marshal([]string(t))
+	plain := make([]string, len(t))
+	for i, tag := range t {
+		// PostgreSQL reads no JSON with a zero byte in it.
+		plain[i] = strings.ReplaceAll(tag, "\x00", "")
+	}
+	b, err := json.Marshal(plain)
 	return string(b), err
 }
 

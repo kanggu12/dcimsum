@@ -24,7 +24,7 @@ func (s *Store) AnySealedSecret(ctx context.Context, q querier) (id int64, seale
 // rest, and each needs its secret again. It returns how many of each had one.
 func (s *Store) ForgetSecrets(ctx context.Context, tx *sql.Tx) (credentials, channels, providers int64, err error) {
 	now := model.Now()
-	r, err := tx.ExecContext(ctx, "UPDATE credentials SET secret = x'', version = version + 1, updated_at = ? WHERE length(secret) > 0", now)
+	r, err := tx.ExecContext(ctx, "UPDATE credentials SET secret = ?, version = version + 1, updated_at = ? WHERE length(secret) > 0", []byte{}, now)
 	if err != nil {
 		return 0, 0, 0, err
 	}

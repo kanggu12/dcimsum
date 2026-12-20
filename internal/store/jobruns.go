@@ -40,7 +40,7 @@ func (s *Store) ListJobRuns(ctx context.Context, q querier, jobID int64, f JobRu
 	}
 	// The names of the devices of this page only; a deleted device takes its runs with it, so
 	// every run has a name.
-	names, err := namesBy(ctx, q, "SELECT id, name FROM devices WHERE id IN (SELECT device_id FROM runs"+where+" ORDER BY id DESC LIMIT "+itoa(f.Limit)+" OFFSET "+itoa(f.Offset)+")", args...)
+	names, err := namesBy(ctx, q, "SELECT id, name FROM devices WHERE id IN (SELECT device_id FROM (SELECT device_id FROM runs"+where+" ORDER BY id DESC LIMIT "+itoa(f.Limit)+" OFFSET "+itoa(f.Offset)+") page)", args...)
 	if err != nil {
 		return nil, 0, err
 	}

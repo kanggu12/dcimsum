@@ -1,9 +1,14 @@
-// Package store keeps dcimsum's data in one SQLite file.
+// Package store keeps dcimsum's data in one SQLite file, or in a database on a PostgreSQL, MySQL or
+// MariaDB server.
 //
 // There is one connection that writes and a pool that reads. SQLite lets one writer in at a time
 // anyway; with one writing connection a write waits its turn in Go instead of failing with "the
 // database is locked", and reads go on beside it (WAL). Every write is a transaction that starts
-// with BEGIN IMMEDIATE, so two of them can never both read a version and then both write.
+// with BEGIN IMMEDIATE, so two of them can never both read a version and then both write. On a
+// server each begins by taking the same row, which comes to the same (see Write).
+//
+// The SQL is written once, as SQLite reads it; the package dialect puts it into the other
+// databases' on its way to them (server.go).
 package store
 
 import (
@@ -22,6 +27,7 @@ import (
 	"sync/atomic"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store/dialect"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver: SQLite in Go, no C compiler needed
 )
@@ -41,9 +47,18 @@ type Querier = querier
 
 // Store is the database.
 type Store struct {
+	// path is the file of an SQLite database.
 	path string
 	w    *sql.DB
 	r    *sql.DB
+	// kind is which database it is; of one on a server, d is its SQL, shown its address without
+	// the password, and version what the server says it is.
+	kind    Kind
+	d       *dialect.Dialect
+	shown   string
+	version string
+	// held is the hold of this program on a database that others may work on too (see Hold).
+	held atomic.Pointer[Held]
 	// writing is how many writes of this server hold the writer now: while one does, the
 	// database is taking writes.
 	writing atomic.Int32
@@ -94,20 +109,35 @@ func fileURI(path string) string {
 	return "file:" + strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23").Replace(filepath.ToSlash(path))
 }
 
-// Open opens the database at path, makes it if it is not there, and brings its schema up to
-// date.
-func Open(ctx context.Context, path string) (*Store, error) {
-	return openDB(ctx, path, true)
+// Open opens a database and brings its schema up to date. where is the path of an SQLite file, which
+// is made if it is not there, or the address of a database on a server (see KindOf).
+func Open(ctx context.Context, where string) (*Store, error) {
+	if KindOf(where) != SQLite {
+		return openServer(ctx, where, true)
+	}
+	return openDB(ctx, where, true)
 }
 
-// OpenAsIs opens the database at path as it is, without bringing its schema up to date: for a
-// command that copies or checks it, which must leave a database of another version as it was.
-// The file must be there.
-func OpenAsIs(ctx context.Context, path string) (*Store, error) {
-	if _, err := os.Stat(path); err != nil {
+// OpenAsIs opens a database as it is, without bringing its schema up to date: for a command that
+// copies or checks it, which must leave a database of another version as it was. A file must be
+// there.
+func OpenAsIs(ctx context.Context, where string) (*Store, error) {
+	if KindOf(where) != SQLite {
+		return openServer(ctx, where, false)
+	}
+	if _, err := os.Stat(where); err != nil {
 		return nil, err
 	}
-	return openDB(ctx, path, false)
+	return openDB(ctx, where, false)
+}
+
+// Migrate brings the schema of a server's database that was opened as it is up to date, and makes the
+// tables of a new one.
+func (s *Store) Migrate(ctx context.Context) error {
+	if err := s.migrate(ctx); err != nil {
+		return fmt.Errorf("bringing the database up to date: %w", err)
+	}
+	return s.keepSeries(ctx)
 }
 
 func openDB(ctx context.Context, path string, migrate bool) (*Store, error) {
@@ -130,7 +160,7 @@ func openDB(ctx context.Context, path string, migrate bool) (*Store, error) {
 	// Keep it open: a new connection would have to set every pragma again.
 	w.SetMaxIdleConns(1)
 	w.SetConnMaxLifetime(0)
-	s := &Store{path: path, w: w}
+	s := &Store{path: path, kind: SQLite, shown: path, w: w}
 	if migrate {
 		if err := s.migrate(ctx); err != nil {
 			w.Close()
@@ -161,14 +191,38 @@ func (s *Store) Close() error {
 	return errors.Join(s.r.Close(), s.w.Close())
 }
 
-// Path is the database file.
-func (s *Store) Path() string { return s.path }
+// Kind is which database it is, and Shown where, without a password.
+func (s *Store) Kind() Kind { return s.kind }
+
+// Shown is where the database is: the path of its file, or the address of its server without who
+// signs in to it.
+func (s *Store) Shown() string { return s.shown }
+
+// ServerVersion is the version of the database's server, and empty for a file.
+func (s *Store) ServerVersion() string { return s.version }
 
 // Write runs fn in one transaction. It commits when fn returns nil and rolls back otherwise.
+//
+// Writes go one after the other, whichever program of dcimsum makes them, and each reads what the
+// one before it left: code checks something and then writes on the strength of it. SQLite's BEGIN
+// IMMEDIATE sees to that. On a server the first thing is to lock one row that is there for this
+// alone, at the isolation at which what is read afterwards is what is there by then.
 func (s *Store) Write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
 		return err
+	}
+	if s.d != nil {
+		var mark string
+		err := tx.QueryRowContext(ctx, "SELECT value FROM meta WHERE key = 'writer' FOR UPDATE").Scan(&mark)
+		if h := s.held.Load(); err == nil && h != nil && h.mark != mark {
+			h.lose()
+			err = ErrLost
+		}
+		if err != nil {
+			tx.Rollback()
+			return err
+		}
 	}
 	// The write holds the writer from here to its end, the deferred Rollback included.
 	s.writing.Add(1)
@@ -188,6 +242,29 @@ func (s *Store) Write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	return nil
 }
 
+// Try runs a part of a write that may be refused without the whole write being so, as a row of many
+// whose name is taken. PostgreSQL takes nothing more in a transaction after a refused statement,
+// unless it has a point to go back to; the others undo that statement alone.
+func (s *Store) Try(ctx context.Context, tx *sql.Tx, part func() error) error {
+	if s.kind != Postgres {
+		return part()
+	}
+	if _, err := tx.ExecContext(ctx, "SAVEPOINT part"); err != nil {
+		return err
+	}
+	refused := part()
+	if refused != nil {
+		if _, err := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT part"); err != nil {
+			// The connection is gone, and what was refused may have been so for that.
+			return errors.Join(refused, err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT part"); err != nil {
+		return errors.Join(refused, err)
+	}
+	return refused
+}
+
 // Read is the pool for reads outside a write.
 func (s *Store) Read() *sql.DB { return s.r }
 
@@ -204,8 +281,11 @@ var ErrLowSpace = errors.New("the disk the database is on is almost full")
 // disk must have room, and a test write that changes nothing must go through: the write alone
 // passes on a full disk as long as the journal has room it reuses.
 func (s *Store) Writable(ctx context.Context) error {
-	if free, err := s.freeBytes(); err == nil && free < LowSpace {
-		return fmt.Errorf("%w: %d bytes free", ErrLowSpace, free)
+	// How much room a server has is the server's to say, with the write below.
+	if s.d == nil {
+		if free, err := s.freeBytes(); err == nil && free < LowSpace {
+			return fmt.Errorf("%w: %d bytes free", ErrLowSpace, free)
+		}
 	}
 	// A write of this server holds the writer, so the database took it. A test write would wait
 	// behind it, and a long import or clean-up would show as a database that takes no writes.
@@ -213,17 +293,16 @@ func (s *Store) Writable(ctx context.Context) error {
 		return nil
 	}
 	return s.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO meta (key, value) VALUES ('health_probe', strftime('%s','now'))
-			ON CONFLICT (key) DO UPDATE SET value = excluded.value`)
-		return err
+		return s.SetMeta(ctx, tx, "health_probe", strconv.FormatInt(int64(model.Now()), 10))
 	})
 }
 
 // Backup writes a consistent copy of the database to dest, while the server goes on working: a
 // copy of the file itself, taken while it is written, can be torn. VACUUM INTO reads in one
 // transaction, which in WAL mode does not hold writers back. It runs on a connection of its own
-// so that the one writer is not held for the time of the copy. A dest that is there already is
-// left alone, with an error that is fs.ErrExist.
+// so that the one writer is not held for the time of the copy. The database of a server is copied
+// row by row into a file of the same kind (copy.go). A dest that is there already is left alone,
+// with an error that is fs.ErrExist.
 func (s *Store) Backup(ctx context.Context, dest string) error {
 	// The file is made first, empty, only by this call and only readable by its owner: the copy
 	// holds credentials (sealed) and the inventory. SQLite writes into an empty file and keeps
@@ -240,8 +319,12 @@ func (s *Store) Backup(ctx context.Context, dest string) error {
 		return err
 	}
 	// From here, a failure removes the file this call made, and only that one.
-	err = s.roomFor(dest)
-	if err == nil {
+	if s.d != nil {
+		if err = s.fileOf(ctx, dest); DiskFull(err) {
+			// Of this machine's, where the copy goes, and not of the database's.
+			err = fmt.Errorf("%w: the copy does not fit", ErrLowSpace)
+		}
+	} else if err = s.roomFor(dest); err == nil {
 		err = s.vacuumInto(ctx, dest)
 	}
 	if err != nil {
@@ -292,7 +375,7 @@ func (s *Store) CheckBackup(ctx context.Context) (int64, error) {
 	if n != 4 || have == 0 {
 		return 0, errors.New("this is not a dcimsum backup")
 	}
-	ms, err := loadMigrations()
+	ms, err := loadMigrations(s.folder())
 	if err != nil {
 		return 0, err
 	}
@@ -328,6 +411,9 @@ func (s *Store) SignOutRestored(ctx context.Context, e *model.AuditEntry) error 
 
 // Settle brings the changes SQLite keeps beside the database into its file.
 func (s *Store) Settle(ctx context.Context) error {
+	if s.d != nil {
+		return nil
+	}
 	_, err := s.w.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)")
 	return err
 }

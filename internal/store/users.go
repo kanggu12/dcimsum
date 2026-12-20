@@ -22,7 +22,15 @@ func (s *Store) GetUser(ctx context.Context, q querier, id int64) (*model.User, 
 
 // UserByName is the user with a username, in any case.
 func (s *Store) UserByName(ctx context.Context, q querier, username string) (*model.User, error) {
-	return queryOne[model.User](ctx, q, selectFrom[model.User]("users")+" WHERE username = ?", username)
+	u, err := queryOne[model.User](ctx, q, selectFrom[model.User]("users")+" WHERE username = ?", username)
+	// A database server finds a name also by one with characters in it that do not show. The limit
+	// on wrong passwords counts each way to write a name for itself, but for capitals, which it
+	// takes as ToLower does and EqualFold does not: so there is one way only.
+	asked := strings.ToLower(username)
+	if err == nil && strings.ToLower(u.Username) != asked {
+		return nil, ErrNotFound
+	}
+	return u, err
 }
 
 // CountUsers counts the users; none means the installation is not set up yet.
@@ -217,12 +225,8 @@ func (s *Store) GetToken(ctx context.Context, q querier, id int64) (*model.Token
 
 // CreateToken stores a token.
 func (s *Store) CreateToken(ctx context.Context, tx *sql.Tx, t *model.Token) (int64, error) {
-	res, err := tx.ExecContext(ctx, `INSERT INTO tokens (user_id, name, prefix, secret_hash, scope, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+	return insertID(ctx, tx, `INSERT INTO tokens (user_id, name, prefix, secret_hash, scope, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		t.UserID, t.Name, t.Prefix, t.SecretHash, t.Scope, model.Now(), t.ExpiresAt)
-	if err != nil {
-		return 0, mapError(err)
-	}
-	return res.LastInsertId()
 }
 
 // RevokeToken stops a token from working; it stays listed for the audit log.
@@ -368,7 +372,7 @@ func (s *Store) ListAudit(ctx context.Context, q querier, f AuditFilter) ([]mode
 		} else {
 			verb = f.Action
 		}
-		query, args = query+" AND substr(action, instr(action, '.') + 1) = ?", append(args, verb)
+		query, args = query+" AND verb = ?", append(args, verb)
 	}
 	for _, w := range strings.Fields(f.Q) {
 		like := "%" + likeEscape(w) + "%"
@@ -406,4 +410,4 @@ func (s *Store) GetAudit(ctx context.Context, q querier, id int64) (*model.Audit
 // auditItems counts the moves of a saved plan, the one kind of entry whose after is a list. Only
 // those rows are read for it (CASE stops at the action): the after of a large bulk edit is
 // megabytes, which the list does not read.
-const auditItems = "CASE WHEN action = 'room.layout' AND json_valid(after) THEN json_array_length(after) END AS items"
+const auditItems = "CASE WHEN action = 'room.layout' AND after IS NOT NULL THEN json_array_length(after) END AS items"

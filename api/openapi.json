@@ -1039,12 +1039,19 @@
       "Backups": {
         "additionalProperties": false,
         "properties": {
+          "database": {
+            "$ref": "#/components/schemas/Database"
+          },
           "failed": {
             "description": "Why the last daily backup was not made; empty when it was.",
             "type": "string"
           },
           "failed_at": {
             "format": "date-time",
+            "type": "string"
+          },
+          "flags": {
+            "description": "The flags with which a command on the server, such as dcimsum restore, works on the server's own data.",
             "type": "string"
           },
           "folder": {
@@ -1064,8 +1071,10 @@
           }
         },
         "required": [
+          "database",
           "items",
           "folder",
+          "flags",
           "next_at",
           "failed",
           "failed_at"
@@ -2147,6 +2156,29 @@
           "credential_id",
           "purpose",
           "match"
+        ],
+        "type": "object"
+      },
+      "Database": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "The file on the server, or the address of the database, without the user and the password.",
+            "type": "string"
+          },
+          "name": {
+            "description": "SQLite, PostgreSQL, MySQL or MariaDB.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version of its server; empty for SQLite.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "at"
         ],
         "type": "object"
       },
@@ -3816,9 +3848,11 @@
             "type": "string"
           },
           "status": {
+            "description": "standby is a server that waits for the one at work on the same database to be gone.",
             "enum": [
               "ok",
-              "failing"
+              "failing",
+              "standby"
             ],
             "type": "string"
           }
@@ -8158,6 +8192,8 @@
               "locked",
               "power_busy",
               "disk_full",
+              "database_gone",
+              "standby",
               "not_running",
               "no_address",
               "reach_unconfirmed",
@@ -18052,6 +18088,7 @@
     },
     "/info": {
       "get": {
+        "description": "Of several servers on one database, only the one at work answers it. With ?standby=ok one that stands by also says that it is alive, with {\"standby\":true}.",
         "operationId": "getInfo",
         "responses": {
           "200": {

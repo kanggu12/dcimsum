@@ -15,6 +15,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
 
 // userID is the id of a user, by name.
@@ -152,6 +153,17 @@ func setSessions(t *testing.T, e *env, column string, at time.Time) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// The name of an account with characters in it that do not show is no name of it: a database server
+// may find the account by one, and the limit would count each for itself.
+func TestGuessesUnderOtherSpellings(t *testing.T) {
+	e := newEnv(t)
+	e.setup()
+	for _, mark := range []string{"\x00", "\x01", "\u200b"} {
+		e.client().do("POST", "/auth/login", map[string]any{"username": "admin" + mark, "password": "correct horse battery"}).want(t, 401)
+	}
+	e.client().do("POST", "/auth/login", map[string]any{"username": "Admin", "password": "correct horse battery"}).want(t, 200)
 }
 
 // Guessing the current password from a stolen session waits like guessing at the sign-in.
@@ -295,6 +307,8 @@ func TestCancelJobIsAudited(t *testing.T) {
 // A cancel whose audit entry is not committed stops nothing: the job is stopped after the
 // commit, not before it. The commit fails here on a foreign key that SQLite checks only then.
 func TestCancelStopsNothingWithoutItsEntry(t *testing.T) {
+	// The commit that fails is made with a trigger of SQLite's.
+	storetest.OnlySQLite(t)
 	e := newEnv(t)
 	a := e.setup()
 	release := make(chan struct{})

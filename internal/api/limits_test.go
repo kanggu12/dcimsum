@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
 
 // historyLists are the lists of history, by operation id, with the path a test asks.
@@ -30,17 +31,16 @@ func TestHistoryListsGiveTheLimitAsked(t *testing.T) {
 	const n = 1200
 	ctx := context.Background()
 	err := e.st.Write(ctx, func(tx *sql.Tx) error {
-		count := "WITH RECURSIVE i(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM i WHERE n < ?) "
 		for _, q := range []struct {
 			sql  string
 			args []any
 		}{
-			{"INSERT INTO audit (at, actor, action, entity, entity_id) SELECT n, 'x', 'device.update', 'device', ? FROM i", []any{n, dev}},
-			{"INSERT INTO jobs (kind, state, created_at) SELECT 'collect', 'done', n FROM i", []any{n}},
-			{"INSERT INTO runs (device_id, source, job_id, started_at, finished_at, outcome) SELECT ?, 'ssh', 1, n, n, 'ok' FROM i", []any{n, dev}},
-			{"INSERT INTO fact_changes (device_id, key, new_value, run_id, at) SELECT ?, 'os.name', '\"x\"', 1, n FROM i", []any{n, dev}},
+			{"INSERT INTO audit (at, actor, action, entity, entity_id) SELECT n, 'x', 'device.update', 'device', ?", []any{dev}},
+			{"INSERT INTO jobs (kind, state, created_at) SELECT 'collect', 'done', n", nil},
+			{"INSERT INTO runs (device_id, source, job_id, started_at, finished_at, outcome) SELECT ?, 'ssh', 1, n, n, 'ok'", []any{dev}},
+			{"INSERT INTO fact_changes (device_id, key, new_value, run_id, at) SELECT ?, 'os.name', '\"x\"', 1, n", []any{dev}},
 		} {
-			if _, err := tx.ExecContext(ctx, count+q.sql, q.args...); err != nil {
+			if _, err := tx.ExecContext(ctx, q.sql+storetest.Numbers(n), q.args...); err != nil {
 				return fmt.Errorf("%s: %w", q.sql, err)
 			}
 		}
@@ -104,7 +104,7 @@ func TestJobsPageOn(t *testing.T) {
 	e := newEnv(t)
 	c := e.setup()
 	err := e.st.Write(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec("WITH RECURSIVE i(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM i WHERE n < 250) INSERT INTO jobs (kind, state, created_at) SELECT 'collect', 'done', n FROM i")
+		_, err := tx.Exec("INSERT INTO jobs (kind, state, created_at) SELECT 'collect', 'done', n" + storetest.Numbers(250))
 		return err
 	})
 	if err != nil {

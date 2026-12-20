@@ -25,11 +25,11 @@ func fillCredentials(ctx context.Context, q querier, creds []model.Credential) e
 	used, err := countBy(ctx, q, `SELECT credential_id, count(*) FROM (
 		SELECT credential_id FROM device_credentials UNION ALL
 		SELECT credential_id FROM credential_rules UNION ALL
-		SELECT credential_id FROM access_path_hops) GROUP BY credential_id`)
+		SELECT credential_id FROM access_path_hops) used GROUP BY credential_id`)
 	if err != nil {
 		return err
 	}
-	secret, err := countBy(ctx, q, "SELECT id, length(secret) > 0 FROM credentials")
+	secret, err := countBy(ctx, q, "SELECT id, length(secret) FROM credentials")
 	if err != nil {
 		return err
 	}
@@ -98,12 +98,8 @@ func (s *Store) CreateCredential(ctx context.Context, tx *sql.Tx, in *model.Cred
 		return 0, err
 	}
 	now := model.Now()
-	res, err := tx.ExecContext(ctx, "INSERT INTO credentials ("+names(cols)+", secret, version, created_at, updated_at) VALUES ("+
-		strings.Repeat("?, ", len(cols))+"x'', 1, ?, ?)", append(args, now, now)...)
-	if err != nil {
-		return 0, mapError(err)
-	}
-	return res.LastInsertId()
+	return insertID(ctx, tx, "INSERT INTO credentials ("+names(cols)+", secret, version, created_at, updated_at) VALUES ("+
+		strings.Repeat("?, ", len(cols))+"?, 1, ?, ?)", append(args, []byte{}, now, now)...)
 }
 
 // UpdateCredential replaces a credential's fields (not its secret) if it is still at version.
@@ -112,7 +108,7 @@ func (s *Store) UpdateCredential(ctx context.Context, tx *sql.Tx, id, version in
 	// A community goes over the network as it is written: a password stored for the kind the
 	// credential was before does not become one.
 	if in.Kind == "snmp_v2c" {
-		if _, err := tx.ExecContext(ctx, "UPDATE credentials SET secret = x'' WHERE id = ? AND kind <> 'snmp_v2c'", id); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE credentials SET secret = ? WHERE id = ? AND kind <> 'snmp_v2c'", []byte{}, id); err != nil {
 			return err
 		}
 	}
@@ -438,8 +434,8 @@ func fillAccessPaths(ctx context.Context, q querier, paths []model.AccessPath) e
 	if err := closeRows(rows); err != nil {
 		return err
 	}
-	counts, err := countBy(ctx, q, `SELECT p, count(*) FROM (SELECT access_path_id p FROM devices WHERE access_path_id IS NOT NULL
-		UNION ALL SELECT bmc_access_path_id FROM devices WHERE bmc_access_path_id IS NOT NULL) GROUP BY p`)
+	counts, err := countBy(ctx, q, `SELECT p, count(*) FROM (SELECT access_path_id AS p FROM devices WHERE access_path_id IS NOT NULL
+		UNION ALL SELECT bmc_access_path_id FROM devices WHERE bmc_access_path_id IS NOT NULL) used GROUP BY p`)
 	if err != nil {
 		return err
 	}

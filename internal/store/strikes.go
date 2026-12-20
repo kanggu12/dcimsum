@@ -15,10 +15,13 @@ import (
 
 // AddAuthStrike counts one more failure of a credential on a device and returns the count.
 func (s *Store) AddAuthStrike(ctx context.Context, tx *sql.Tx, device, credential int64) (int, error) {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO auth_strikes (device_id, credential_id, failures, last_at) VALUES (?, ?, 1, ?)
+		ON CONFLICT (device_id, credential_id) DO UPDATE SET failures = auth_strikes.failures + 1, last_at = excluded.last_at`,
+		device, credential, model.Now()); err != nil {
+		return 0, err
+	}
 	var n int
-	err := tx.QueryRowContext(ctx, `INSERT INTO auth_strikes (device_id, credential_id, failures, last_at) VALUES (?, ?, 1, ?)
-		ON CONFLICT (device_id, credential_id) DO UPDATE SET failures = failures + 1, last_at = excluded.last_at
-		RETURNING failures`, device, credential, model.Now()).Scan(&n)
+	err := tx.QueryRowContext(ctx, "SELECT failures FROM auth_strikes WHERE device_id = ? AND credential_id = ?", device, credential).Scan(&n)
 	return n, err
 }
 

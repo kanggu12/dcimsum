@@ -214,7 +214,7 @@ func writeEnds(ctx context.Context, tx *sql.Tx, id int64, a model.CableEnd, b *m
 		if other != 0 {
 			// The cable by its two ends: the port alone was the one just typed.
 			var ends string
-			if err := tx.QueryRowContext(ctx, "SELECT group_concat(x, ' - ') FROM (SELECT d.name || ' ' || e.port AS x FROM cable_ends e JOIN devices d ON d.id = e.device_id WHERE e.cable_id = ? ORDER BY e.side)", other).Scan(&ends); err != nil {
+			if err := tx.QueryRowContext(ctx, "SELECT group_concat(d.name || ' ' || e.port, ' - ' ORDER BY e.side) FROM cable_ends e JOIN devices d ON d.id = e.device_id WHERE e.cable_id = ?", other).Scan(&ends); err != nil {
 				return err
 			}
 			return &FieldError{Code: "taken", Field: e.side + ".port", Detail: "another cable is plugged into this port",

@@ -21,7 +21,7 @@ func TestIntervalIsCountedFromTheStart(t *testing.T) {
 		e.m.wg.Wait()
 		// Each read ends a little after it was started.
 		e.write(func(tx *sql.Tx) error {
-			_, err := tx.Exec("UPDATE runs SET finished_at = ?1 + 20000 WHERE id = (SELECT max(id) FROM runs) AND finished_at < ?1", now.UnixMilli())
+			_, err := tx.Exec("UPDATE runs SET finished_at = ? WHERE id = (SELECT id FROM (SELECT max(id) AS id FROM runs) newest) AND finished_at < ?", now.UnixMilli()+20000, now.UnixMilli())
 			return err
 		})
 	}

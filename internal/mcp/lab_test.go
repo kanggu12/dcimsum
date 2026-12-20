@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -29,6 +28,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
@@ -65,7 +65,7 @@ func labOf(t *testing.T, living bool) *lab {
 	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
-	st, err := store.Open(ctx, filepath.Join(dir, "dcimsum.db"))
+	st, err := store.Open(ctx, storetest.Where(t, filepath.Join(dir, "dcimsum.db")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func labOf(t *testing.T, living bool) *lab {
 	if err != nil {
 		t.Fatal(err)
 	}
-	log := slog.New(slog.DiscardHandler)
+	log := storetest.Log(t)
 	ev := events.New()
 	jm, err := jobs.New(ctx, st, ev, log)
 	if err != nil {
@@ -102,7 +102,7 @@ func labOf(t *testing.T, living bool) *lab {
 	_, h := api.New(api.Config{Version: "test", SetupCode: labCode, Example: examples.Example, Machines: world,
 		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}},
 		api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Collector: m, Alerts: alerter,
-			Scans: discover.New(st, jm, ev, m, bmcs, log), Backups: backup.NewKeeper(st, dir, sc, log, func() {})})
+			Scans: discover.New(st, jm, ev, m, bmcs, log), Backups: backup.NewKeeper(st, dir, "", sc, log, func() {})})
 
 	l := &lab{t: t, tokens: map[string]string{}, mcp: New("test", log)}
 	mux := http.NewServeMux()

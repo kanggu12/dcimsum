@@ -187,8 +187,10 @@ func find(data, name string) (Backup, string, error) {
 
 // Keeper is a server's backups: one at a time is made, and the daily one when it is due.
 type Keeper struct {
-	st       *store.Store
-	data     string
+	st   *store.Store
+	data string
+	// flags are what a command on the server takes to work on this data, for the one that restores.
+	flags    string
 	settings *settings.Cache
 	log      *slog.Logger
 	// made is told of each backup made or deleted, for open pages.
@@ -200,10 +202,14 @@ type Keeper struct {
 	failedAt time.Time
 }
 
-// NewKeeper keeps the backups of a data folder. made is called after each change of them.
-func NewKeeper(st *store.Store, data string, sc *settings.Cache, log *slog.Logger, made func()) *Keeper {
-	return &Keeper{st: st, data: data, settings: sc, log: log, made: made}
+// NewKeeper keeps the backups of a data folder. flags are those of a command on the server that works on
+// the same data, and made is called after each change of them.
+func NewKeeper(st *store.Store, data, flags string, sc *settings.Cache, log *slog.Logger, made func()) *Keeper {
+	return &Keeper{st: st, data: data, flags: flags, settings: sc, log: log, made: made}
 }
+
+// Flags are the flags of a command on the server that works on the same data.
+func (k *Keeper) Flags() string { return k.flags }
 
 // Make makes a backup now, behind one that is being made.
 func (k *Keeper) Make(ctx context.Context, auto bool) (Backup, error) {
@@ -399,7 +405,8 @@ func (k *Keeper) prune() error {
 
 // Restored is what a restore did.
 type Restored struct {
-	// Before is where the database that was there went, empty when there was none.
+	// Before is where the database that was there went, or a backup of it when it is on a server;
+	// empty when there was none.
 	Before string
 	// Devices is how many devices the database put back has.
 	Devices int64
@@ -410,8 +417,11 @@ type Restored struct {
 // that was there is kept beside the new one under another name. At every moment there is a whole
 // dcimsum.db, the old one or the new: a server started after a restore that was cut off never
 // finds an empty place and starts an installation over.
-func Restore(ctx context.Context, src, data, actor string) (*Restored, error) {
-	dst := filepath.Join(data, "dcimsum.db")
+//
+// dst is where the database is (app.Database). That of a server gets the backup's rows in the place
+// of its own in one transaction, so it too is the old one or the new, and a backup is made of what
+// it had.
+func Restore(ctx context.Context, src, data, dst, actor string) (*Restored, error) {
 	in, err := os.Open(src)
 	if err != nil {
 		return nil, err
@@ -425,7 +435,7 @@ func Restore(ctx context.Context, src, data, actor string) (*Restored, error) {
 		return nil, errors.New("that is the database in use, not a copy of it")
 	}
 	// Only a whole copy takes the database's place: a disk that fills here leaves the old one.
-	fresh := dst + ".restoring"
+	fresh := filepath.Join(data, "dcimsum.db.restoring")
 	if err := os.Remove(fresh); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
@@ -439,8 +449,14 @@ func Restore(ctx context.Context, src, data, actor string) (*Restored, error) {
 	}
 	defer drop()
 	out := &Restored{}
-	if err := ready(ctx, fresh, src, actor, out); err != nil {
+	if err := ready(ctx, fresh, src, dst, actor, out); err != nil {
 		return nil, err
+	}
+	if store.KindOf(dst) != store.SQLite {
+		if err := intoServer(ctx, fresh, src, data, dst, actor, out); err != nil {
+			return nil, err
+		}
+		return out, nil
 	}
 	// Closed, the copy is one file again: anything still beside it would be lost with the rename.
 	if info, err := os.Stat(fresh + "-wal"); err == nil && info.Size() > 0 {
@@ -484,10 +500,51 @@ func Restore(ctx context.Context, src, data, actor string) (*Restored, error) {
 	return out, nil
 }
 
+// intoServer puts the copy of a backup at path into the database of a server.
+func intoServer(ctx context.Context, path, src, data, address, actor string, out *Restored) error {
+	// The copy is this function's alone: one of an older version is brought up to date in it, which
+	// the server would do with the file itself.
+	from, err := store.Open(ctx, path)
+	if err != nil {
+		return err
+	}
+	defer from.Close()
+	st, err := store.OpenAsIs(ctx, address)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	// No server of dcimsum works on it from here to the end.
+	held, err := st.Hold(ctx)
+	if err != nil {
+		return err
+	}
+	defer held.Release()
+	if err := st.Migrate(ctx); err != nil {
+		return err
+	}
+	if err := held.Mark(ctx); err != nil {
+		return err
+	}
+	if n, err := st.CountUsers(ctx, st.Read()); err != nil {
+		return err
+	} else if n > 0 {
+		if out.Before, err = Make(ctx, st, data, false); err != nil {
+			return fmt.Errorf("making a backup of what is there: %w", err)
+		}
+	}
+	return st.Replace(ctx, from, restoredEntry(src, actor))
+}
+
+// restoredEntry is what the audit log says of a restore.
+func restoredEntry(src, actor string) *model.AuditEntry {
+	return &model.AuditEntry{Action: "backup.restore", Entity: "backup", Summary: filepath.Base(src), Actor: actor}
+}
+
 // ready checks that the copy at path is a whole dcimsum database that this version can open, and
 // signs everyone out in it: a session someone has ended since the backup was made would count
 // again.
-func ready(ctx context.Context, path, src, actor string, out *Restored) error {
+func ready(ctx context.Context, path, src, dst, actor string, out *Restored) error {
 	head := make([]byte, 16)
 	f, err := os.Open(path)
 	if err != nil {
@@ -516,7 +573,11 @@ func ready(ctx context.Context, path, src, actor string, out *Restored) error {
 	if st.CheckSchema(ctx) != nil {
 		return nil
 	}
-	return st.SignOutRestored(ctx, &model.AuditEntry{Action: "backup.restore", Entity: "backup", Summary: filepath.Base(src), Actor: actor})
+	if store.KindOf(dst) != store.SQLite {
+		// Said in the database it goes into (see Replace).
+		return nil
+	}
+	return st.SignOutRestored(ctx, restoredEntry(src, actor))
 }
 
 // settle brings the changes SQLite keeps beside a database into it, so that the one file is the

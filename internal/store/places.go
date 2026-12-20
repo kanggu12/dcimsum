@@ -2,10 +2,12 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -459,13 +461,14 @@ func (s *Store) DeleteRack(ctx context.Context, tx *sql.Tx, id, version int64) e
 	return deleteRow(ctx, tx, "racks", id, version, func() (any, error) { return s.GetRack(ctx, tx, id) })
 }
 
-// FreeRackNames gives the racks names nobody can type, until each is renamed in the same write: a
+// FreeRackNames gives the racks names nobody has, until each is renamed in the same write: a
 // row numbered from its other end passes every name on, and each is taken until its rack lets
 // go of it. The version stays, as the rename that follows counts it up.
 func (s *Store) FreeRackNames(ctx context.Context, tx *sql.Tx, ids []int64) error {
+	// Random, and not told apart by a character that does not show: MySQL passes over those.
+	free := rand.Text()
 	for _, id := range ids {
-		// A control character in front: tidyName takes none from a person.
-		if _, err := tx.ExecContext(ctx, "UPDATE racks SET name = char(1) || id WHERE id = ?", id); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE racks SET name = ? WHERE id = ?", free+strconv.FormatInt(id, 10), id); err != nil {
 			return mapError(err)
 		}
 	}

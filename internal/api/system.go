@@ -36,14 +36,16 @@ type Info struct {
 
 // Health says whether the server can do its work, for monitoring and for load balancers.
 type Health struct {
-	Status string `json:"status" enum:"ok,failing"`
+	Status string `json:"status" enum:"ok,failing,standby" doc:"standby is a server that waits for the one at work on the same database to be gone."`
 	// Database says whether the database takes writes: "ok", "disk almost full" (under 32 MiB
-	// free on its disk) or "does not take writes". A full disk shows here first.
+	// free on its disk), "does not answer" or "does not take writes". A full disk shows here first.
 	Database string `json:"database"`
 }
 
 func (s *Server) registerSystem(api huma.API) {
-	huma.Register(api, op("getInfo", http.MethodGet, "/info", public, "About this installation", "System"),
+	info := op("getInfo", http.MethodGet, "/info", public, "About this installation", "System")
+	info.Description = "Of several servers on one database, only the one at work answers it. With ?standby=ok one that stands by also says that it is alive, with {\"standby\":true}."
+	huma.Register(api, info,
 		func(ctx context.Context, _ *struct{}) (*struct{ Body Info }, error) {
 			st, err := s.step(ctx, s.store.Read())
 			if err != nil {
@@ -78,6 +80,9 @@ func (s *Server) registerSystem(api huma.API) {
 			if err := s.writable(ctx); errors.Is(err, store.ErrLowSpace) {
 				s.log.Warn("health check: the disk of the data folder is almost full", "error", err)
 				out.Status, out.Body = http.StatusServiceUnavailable, Health{Status: "failing", Database: "disk almost full"}
+			} else if store.Gone(err) {
+				s.log.Warn("health check: the database does not answer", "error", err)
+				out.Status, out.Body = http.StatusServiceUnavailable, Health{Status: "failing", Database: "does not answer"}
 			} else if err != nil {
 				s.log.Warn("health check: the database does not take writes", "error", err)
 				out.Status, out.Body = http.StatusServiceUnavailable, Health{Status: "failing", Database: "does not take writes"}

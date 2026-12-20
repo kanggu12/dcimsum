@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/cookiejar"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/config"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
 
 // syncBuffer is what Run prints, read while it runs.
@@ -48,11 +50,12 @@ func TestAnswersAreCompressed(t *testing.T) {
 	}
 	addr := ln.Addr().String()
 	ln.Close()
+	dir := t.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())
 	out := &syncBuffer{}
 	done := make(chan error, 1)
 	go func() {
-		done <- Run(ctx, &config.Config{Data: t.TempDir(), Listen: addr, NoCollect: true}, slog.New(slog.DiscardHandler), out)
+		done <- Run(ctx, &config.Config{Data: dir, DatabaseURL: storetest.URL(t, filepath.Join(dir, dbFile)), Listen: addr, NoCollect: true}, slog.New(slog.DiscardHandler), out)
 	}()
 	defer func() {
 		cancel()

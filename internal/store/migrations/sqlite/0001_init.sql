@@ -1,6 +1,10 @@
 -- The first schema. Later changes come as new numbered files; this one is never edited once
 -- released, so that a database made by any release can be brought up to date step by step.
 --
+-- This is SQLite's, and where the tables and their columns are described. PostgreSQL and MySQL have
+-- the same ones in files of the same number (../postgres, ../mysql), and a test holds the three
+-- against each other.
+--
 -- Times are whole milliseconds since 1970 in UTC, as INTEGER: they sort and compare as numbers
 -- in every query, and there is no text format to get wrong. No time column has a default: a
 -- default fills in "now" where the truth is "not yet" (a token that was never used, a run that
@@ -654,6 +658,7 @@ CREATE INDEX observed_addresses_address ON observed_addresses (address);
 CREATE INDEX observed_addresses_mac ON observed_addresses (mac);
 
 CREATE TABLE observed_neighbors (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
   device_id    INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
   local_port   TEXT    NOT NULL,
   chassis_id   TEXT    NOT NULL DEFAULT '',
@@ -661,13 +666,16 @@ CREATE TABLE observed_neighbors (
   port_id      TEXT    NOT NULL DEFAULT '',
   port_descr   TEXT    NOT NULL DEFAULT '',
   mgmt_address TEXT    NOT NULL DEFAULT '',
-  source       TEXT    NOT NULL
+  source       TEXT    NOT NULL,
+  -- What the neighbor is looked up by: the name up to its first dot, and the chassis in one case.
+  short_name   TEXT    AS (lower(substr(system_name, 1, instr(system_name || '.', '.') - 1))) VIRTUAL,
+  chassis_key  TEXT    AS (lower(chassis_id)) VIRTUAL
 ) STRICT;
 CREATE INDEX observed_neighbors_device ON observed_neighbors (device_id);
 -- Who sees this device: by the short name a neighbor gives itself, its chassis and its address. A
 -- switch's ports are worked out from what the devices plugged into it saw.
-CREATE INDEX observed_neighbors_name ON observed_neighbors (lower(substr(system_name, 1, instr(system_name || '.', '.') - 1)));
-CREATE INDEX observed_neighbors_chassis ON observed_neighbors (lower(chassis_id));
+CREATE INDEX observed_neighbors_name ON observed_neighbors (short_name);
+CREATE INDEX observed_neighbors_chassis ON observed_neighbors (chassis_key);
 CREATE INDEX observed_neighbors_mgmt ON observed_neighbors (mgmt_address);
 
 -- The MAC addresses a switch has learned at its ports, as its last full SNMP read saw them: what
@@ -905,7 +913,9 @@ CREATE TABLE audit (
   request_id TEXT    NOT NULL DEFAULT '',
   ip         TEXT    NOT NULL DEFAULT '',
   before     TEXT    CHECK (before IS NULL OR json_valid(before)),
-  after      TEXT    CHECK (after IS NULL OR json_valid(after))
+  after      TEXT    CHECK (after IS NULL OR json_valid(after)),
+  -- What was done, without what it was done to: update of device.update.
+  verb       TEXT    AS (substr(action, instr(action, '.') + 1)) VIRTUAL
 ) STRICT;
 CREATE INDEX audit_at ON audit (at DESC);
 -- The history of one thing, newest first: equal (entity, entity_id) keys are in id order.
@@ -921,7 +931,7 @@ CREATE INDEX audit_kind ON audit (entity);
 CREATE INDEX audit_user ON audit (user_id);
 -- The log narrowed to one kind of change, newest first: what was done is the second half of the
 -- action. A kind that is rare read the whole log, 700 ms.
-CREATE INDEX audit_verb ON audit (substr(action, instr(action, '.') + 1));
+CREATE INDEX audit_verb ON audit (verb);
 -- Everyone in the log with their count and last time, for its filter of people, read from this
 -- index alone: 422 ms over 360,000 entries, 43 ms.
 CREATE INDEX audit_actors ON audit (user_id, entity, at, actor);

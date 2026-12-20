@@ -28,12 +28,8 @@ func (s *Store) CreateJob(ctx context.Context, tx *sql.Tx, kind string, userID *
 	if err != nil {
 		return 0, err
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO jobs (kind, state, created_by, actor, created_at, total, params) VALUES (?, 'queued', ?, ?, ?, ?, ?)`,
+	return insertID(ctx, tx, `INSERT INTO jobs (kind, state, created_by, actor, created_at, total, params) VALUES (?, 'queued', ?, ?, ?, ?, ?)`,
 		kind, userID, actor, model.Now(), total, string(p))
-	if err != nil {
-		return 0, err
-	}
-	return res.LastInsertId()
 }
 
 // StartJob marks a job running.
@@ -112,11 +108,7 @@ func (s *Store) GetJob(ctx context.Context, q querier, id int64) (*model.Job, er
 // StartRun opens a run of one source on one device.
 // scope is full, or status for a short read of how the device is doing.
 func (s *Store) StartRun(ctx context.Context, tx *sql.Tx, deviceID int64, source, scope string, jobID *int64) (int64, error) {
-	res, err := tx.ExecContext(ctx, "INSERT INTO runs (device_id, source, scope, job_id, started_at) VALUES (?, ?, ?, ?, ?)", deviceID, source, scope, jobID, model.Now())
-	if err != nil {
-		return 0, err
-	}
-	return res.LastInsertId()
+	return insertID(ctx, tx, "INSERT INTO runs (device_id, source, scope, job_id, started_at) VALUES (?, ?, ?, ?, ?)", deviceID, source, scope, jobID, model.Now())
 }
 
 // wayOf is the SQL for the way a run was made by: ssh, snmp, or bmc for Redfish and IPMI both.
@@ -373,8 +365,8 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 		return err
 	}
 	// And what this way told is no longer missing for another.
-	if _, err := tx.ExecContext(ctx, `DELETE FROM fact_missing WHERE device_id = ?1 AND key IN (`+sharedKeys()+`)
-		AND key IN (SELECT key FROM facts WHERE device_id = ?1 AND source = ?2)`, deviceID, source); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM fact_missing WHERE device_id = ? AND key IN (`+sharedKeys()+`)
+		AND key IN (SELECT key FROM facts WHERE device_id = ? AND source = ?)`, deviceID, deviceID, source); err != nil {
 		return err
 	}
 	for k, why := range obs.Missing {
@@ -796,7 +788,7 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	if o.SSHOK || o.SNMPOK {
 		// Those of the way whose last run failed are of before it.
 		rows, err := tx.QueryContext(ctx, `SELECT local_port, system_name, port_id, port_descr, chassis_id, mgmt_address FROM observed_neighbors
-			WHERE device_id = ? AND CASE source WHEN 'ssh' THEN ? ELSE ? END`, deviceID, o.SSHOK, o.SNMPOK)
+			WHERE device_id = ? AND (source = 'ssh' AND ? = 1 OR source <> 'ssh' AND ? = 1)`, deviceID, o.SSHOK, o.SNMPOK)
 		if err != nil {
 			return err
 		}
@@ -926,7 +918,7 @@ var prunes = []string{
 	// The last finished run is kept by source, not by SSH and BMC: the failing count looks at
 	// the last run of each source.
 	`DELETE FROM runs WHERE finished_at IS NOT NULL AND finished_at < ?
-		AND id NOT IN (SELECT max(id) FROM runs WHERE finished_at IS NOT NULL GROUP BY device_id, source)`,
+		AND id NOT IN (SELECT id FROM (SELECT max(id) AS id FROM runs WHERE finished_at IS NOT NULL GROUP BY device_id, source) newest)`,
 	"DELETE FROM jobs WHERE finished_at IS NOT NULL AND finished_at < ?",
 	"DELETE FROM audit WHERE at < ?",
 	"DELETE FROM issues WHERE closed_at IS NOT NULL AND closed_at < ?",
@@ -938,6 +930,6 @@ var prunes = []string{
 // as the full runs they were nine rows in ten of the database.
 func (s *Store) PruneStatusRuns(ctx context.Context, tx *sql.Tx, before model.Millis) error {
 	_, err := tx.ExecContext(ctx, `DELETE FROM runs WHERE scope = 'status' AND outcome = 'ok' AND finished_at < ?
-		AND id NOT IN (SELECT max(id) FROM runs WHERE finished_at IS NOT NULL GROUP BY device_id, source)`, before)
+		AND id NOT IN (SELECT id FROM (SELECT max(id) AS id FROM runs WHERE finished_at IS NOT NULL GROUP BY device_id, source) newest)`, before)
 	return err
 }
