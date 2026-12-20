@@ -52,6 +52,7 @@ func (f *followed) rows(query string) string {
 
 const (
 	wherePlaced = "SELECT d.id || ' ' || d.name || ' ' || ifnull(r.name, '-') || ' ' || ifnull(d.position_u, 0) || ' ' || d.bay || '/' || d.bays FROM devices d LEFT JOIN racks r ON r.id = d.rack_id ORDER BY d.id"
+	whereRack   = "SELECT d.name || ' ' || r.id || ' ' || r.name FROM devices d JOIN racks r ON r.id = d.rack_id ORDER BY d.id"
 	wherePlug   = "SELECT e.cable_id || ' ' || e.side || ' ' || d.name || ' ' || e.port FROM cable_ends e JOIN devices d ON d.id = e.device_id ORDER BY e.cable_id, e.side"
 )
 
@@ -111,6 +112,49 @@ func TestFollowChangesPlaces(t *testing.T) {
 				f.nb.devices[i].Rack.Name = "A02"
 			}
 		}, nil, wherePlaced, "1 cn01 A02 10 1/1\n2 cn02 A02 12 1/1\n3 cn03 A02 20 1/1"},
+		{"racks that swap names, the devices going with the names", nil, func(f *followed) {
+			f.nb.racks[0].Name, f.nb.racks[1].Name = "A02", "A01"
+			for i := range f.nb.devices {
+				f.nb.devices[i].Rack = &nbRef{ID: 8, Name: "A01"}
+			}
+		}, nil, whereRack, "cn01 2 A01\ncn02 2 A01\ncn03 2 A01"},
+		// The old one is renamed, a new one has its name, and the devices go into it.
+		{"a rack replaced under its name", nil, func(f *followed) {
+			old := f.nb.racks[0]
+			f.nb.racks[0].Name, old.ID = "A01-old", 70
+			f.nb.racks = append(f.nb.racks, old)
+			for i := range f.nb.devices {
+				f.nb.devices[i].Rack = &nbRef{ID: 70, Name: "A01"}
+			}
+		}, nil, whereRack, "cn01 3 A01\ncn02 3 A01\ncn03 3 A01"},
+		{"a room replaced under its name", nil, func(f *followed) {
+			f.nb.locations[0].Name = "Hall (closed)"
+			f.nb.locations = append(f.nb.locations, nbLocation{ID: 66, Name: "Hall", Site: f.nb.locations[0].Site})
+			for i := range f.nb.racks {
+				f.nb.racks[i].Location = &nbRef{ID: 66, Name: "Hall"}
+			}
+		}, nil, "SELECT k.name || ' ' || m.id || ' ' || m.name FROM racks k JOIN rooms m ON m.id = k.room_id ORDER BY k.id", "A01 2 Hall\nA02 2 Hall"},
+		// The old machine leaves its rack, and the cable and the address go to the new one.
+		{"a device replaced under its name", func(f *followed) {
+			f.nb.addresses[0].AssignedObjectType = ptr("dcim.interface")
+			f.nb.addresses[0].AssignedObject = &struct {
+				Device *nbRef `json:"device"`
+			}{&nbRef{ID: 21, Name: "cn01"}}
+		}, func(f *followed) {
+			f.add(99, "cn01", 10)
+			f.nb.devices[0].Name, f.nb.devices[0].Rack, f.nb.devices[0].Position, f.nb.devices[0].Face = ptr("cn01-old"), nil, nil, nil
+			f.nb.cables[0].A = end(99, "cn01", "eth0")
+			f.nb.addresses[0].AssignedObject.Device = &nbRef{ID: 99, Name: "cn01"}
+		}, nil, `SELECT 'plug ' || e.side || ' ' || d.id || ' ' || d.name FROM cable_ends e JOIN devices d ON d.id = e.device_id
+			UNION ALL SELECT 'reserved ' || d.id || ' ' || d.name FROM ip_reservations r JOIN devices d ON d.id = r.device_id ORDER BY 1`,
+			"plug a 4 cn01\nplug b 2 cn02\nreserved 4 cn01"},
+		// Racks are taken in before devices.
+		{"a rack made lower as a device in it moves down", func(f *followed) {
+			f.nb.devices[2].Position = ptr(41.0)
+		}, func(f *followed) {
+			f.nb.racks[0].UHeight, f.nb.devices[2].Position = 24, ptr(22.0)
+		}, nil, "SELECT name || ' ' || height_u FROM racks UNION ALL SELECT name || ' ' || position_u FROM devices ORDER BY 1",
+			"A01 24\nA02 42\ncn01 10\ncn02 12\ncn03 22"},
 		{"sites, rooms, roles, networks and reserved addresses", func(f *followed) {
 			s2 := nbRef{ID: 2, Name: "S2"}
 			f.nb.sites = append(f.nb.sites, nbSite{ID: 2, Name: "S2"})
@@ -248,6 +292,55 @@ func TestFollowLongRow(t *testing.T) {
 	}
 	if f.good(); f.rep.ChangesTotal+f.rep.KeptTotal != 0 {
 		t.Errorf("%d changes, %d kept", f.rep.ChangesTotal, f.rep.KeptTotal)
+	}
+}
+
+// A row that pushes itself along with its last one stuck is refused at once, and not one in each
+// turn, which for long rows used up the turns: what had nothing to do with it was refused too.
+func TestFollowLongStuckRow(t *testing.T) {
+	f := follow(t, small())
+	f.nb.cables = nil
+	const n = 400
+	for i := range n {
+		f.add(int64(1000+i), fmt.Sprintf("node%04d", i+1), 0)
+		d := &f.nb.devices[len(f.nb.devices)-1]
+		d.Rack, d.Position, d.Face = nil, nil, nil
+	}
+	f.good()
+	run(t, f.st, &Document{Format: Format, Version: Version, Devices: []Device{{Name: fmt.Sprintf("node%04d", n+1)}}}, Options{})
+	for i := range n {
+		f.nb.devices[3+i].Name = ptr(fmt.Sprintf("node%04d", i+2))
+	}
+	f.nb.devices[0].Position, f.nb.devices[1].Position = ptr(12.0), ptr(10.0)
+	res := f.run()
+	if len(res.Problems) != n || *f.device("cn01").PositionU != 12 || *f.device("cn02").PositionU != 10 {
+		t.Errorf("%d refused, cn01 at %d and cn02 at %d; want %d, 12 and 10", len(res.Problems), *f.device("cn01").PositionU, *f.device("cn02").PositionU, n)
+	}
+}
+
+// A cable that loses an end in NetBox keeps the other one, also when that was its second, and the
+// port that is free takes another cable.
+func TestFollowCableLosesAnEnd(t *testing.T) {
+	for _, first := range []bool{true, false} {
+		f := follow(t, small())
+		f.good()
+		want := "1 a cn01 eth0"
+		if first {
+			f.nb.cables[0].A, want = nil, "1 a cn02 eth0"
+		} else {
+			f.nb.cables[0].B = nil
+		}
+		f.good()
+		if got := f.rows(wherePlug); got != want {
+			t.Errorf("one end taken off, the first %v: %q, want %q", first, got, want)
+		}
+		f.nb.cables = append(f.nb.cables, nbCable{ID: 32, Type: "cat6", Status: nbChoice{"connected"}, A: end(23, "cn03", "eth0"), B: end(21, "cn01", "eth0")})
+		if first {
+			f.good()
+			if got := f.rows(wherePlug); got != "1 a cn02 eth0\n2 a cn03 eth0\n2 b cn01 eth0" {
+				t.Errorf("the free port: %q", got)
+			}
+		}
 	}
 }
 

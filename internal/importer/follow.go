@@ -19,9 +19,11 @@ package importer
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -159,6 +161,12 @@ type follower struct {
 	// are those that were, by ref, as they were before.
 	moving bool
 	aside  map[string]aside
+	// gives and wants are what each thing that is set aside gives up and takes, by ref, as claims
+	// has them.
+	gives, wants map[string][]string
+	// later are things to take in again once the rest is in: a rack made lower than the devices in
+	// it are now, which the run may move down.
+	later []func() error
 }
 
 // aside is a thing that gave up its name, its place or its ports for the time, as it was before.
@@ -272,7 +280,7 @@ func (a *applier) settled(entity, key, ref string, doc any) (bool, error) {
 	}
 	a.f.at = ref
 	it := a.item(entity, key, ref)
-	if it == nil || it.Differs || it.Source != sourceOf(doc) {
+	if it == nil || it.Differs || it.Source != a.sourceOf(doc) {
 		return false, nil
 	}
 	v, err := a.version(entity, it.ItemID)
@@ -293,9 +301,33 @@ func (w *follower) back(it *store.SourceItem) {
 	}
 }
 
-// sourceOf is a thing as the source has it, as text to compare.
-func sourceOf(doc any) string {
+// sourceOf is a thing as the source has it, as text to compare, with what the names in it stand for
+// here. Replaced under its name in NetBox, a rack is another one for what stands in it, though the
+// text of each device is the same.
+func (a *applier) sourceOf(doc any) string {
 	b, _ := json.Marshal(doc)
+	to := func(entity, key string) {
+		id, _ := a.named(entity, key)
+		b = strconv.AppendInt(append(b, ' '), id, 10)
+	}
+	switch v := doc.(type) {
+	case Room:
+		to("site", v.Site)
+	case Rack:
+		to("room", v.Site+"/"+v.Room)
+	case Device:
+		to("rack", strings.Trim(v.Site+"/"+v.Room+"/"+v.Rack, "/"))
+		to("role", v.Role)
+	case Cable:
+		to("device", v.A.Device)
+		if v.B != nil {
+			to("device", v.B.Device)
+		}
+	case Prefix:
+		to("site", v.Site)
+	case Reservation:
+		to("device", v.Device)
+	}
 	return string(b)
 }
 
@@ -402,9 +434,23 @@ func each[T any](a *applier, list []T, settled func(T) (bool, error), take func(
 		if err := a.whole(func() error { return take(v) }); err != nil {
 			return err
 		}
-		if a.f != nil && slices.ContainsFunc(a.res.Problems[n:], func(p Problem) bool { return p.Code == "taken" || p.Code == "overlap" }) {
+		is := func(codes ...string) bool {
+			return slices.ContainsFunc(a.res.Problems[n:], func(p Problem) bool { return slices.Contains(codes, p.Code) })
+		}
+		switch {
+		case a.f == nil:
+		case is("taken", "overlap"):
 			waiting = append(waiting, held{i, slices.Clone(a.res.Problems[n:])})
 			a.res.Problems = a.res.Problems[:n]
+		case is("too_short"):
+			// A rack that is lower now than the devices in it: they may come down in this run.
+			a.res.Problems = a.res.Problems[:n]
+			a.f.later = append(a.f.later, func() error {
+				if done, err := settled(v); err != nil || done {
+					return err
+				}
+				return a.whole(func() error { return take(v) })
+			})
 		}
 	}
 	refused, err := rearrange(a, list, waiting, settled, take)
@@ -455,9 +501,9 @@ func tryTogether[T any](a *applier, list []T, waiting []held, settled func(T) (b
 	for k, m := range f.owner {
 		owner[k] = maps.Clone(m)
 	}
-	stuck := map[int]bool{}
-	defer func() { a.ctx, f.moving, f.aside = ctx, false, nil }()
-	f.aside = map[string]aside{}
+	stuck, refs := map[int]bool{}, map[int]string{}
+	defer func() { a.ctx, f.moving, f.aside, f.gives, f.wants = ctx, false, nil, nil, nil }()
+	f.aside, f.gives, f.wants = map[string]aside{}, map[string][]string{}, map[string][]string{}
 	err := a.st.Rearrange(ctx, a.tx, func(ctx context.Context) (bool, error) {
 		a.ctx = ctx
 		for _, f.moving = range []bool{true, false} {
@@ -466,9 +512,11 @@ func tryTogether[T any](a *applier, list []T, waiting []held, settled func(T) (b
 					continue
 				}
 				// What is taken in is known by its ref, which settled notes.
+				f.at = ""
 				if _, err := settled(list[h.at]); err != nil {
 					return false, err
 				}
+				refs[h.at] = f.at
 				n := len(a.res.Problems)
 				if err := a.whole(func() error { return take(list[h.at]) }); err != nil {
 					return false, err
@@ -482,6 +530,22 @@ func tryTogether[T any](a *applier, list []T, waiting []held, settled func(T) (b
 	})
 	if err != nil {
 		return nil, err
+	}
+	// One that stays as it is keeps what it was to give up, and those that want it cannot have it
+	// either: found now, and not one in each turn, which for a long row took seconds of a write.
+	for more := len(stuck) > 0; more; {
+		more = false
+		held := map[string]bool{}
+		for at := range stuck {
+			for _, k := range f.gives[refs[at]] {
+				held[k] = true
+			}
+		}
+		for _, h := range waiting {
+			if !stuck[h.at] && slices.ContainsFunc(f.wants[refs[h.at]], func(k string) bool { return held[k] }) {
+				stuck[h.at], more = true, true
+			}
+		}
 	}
 	if len(stuck) > 0 {
 		a.backTo(before)
@@ -502,6 +566,68 @@ var alone = map[string]map[string]string{
 	"cable":       {"a": "port", "b": "port"},
 	"prefix":      {"cidr": "cidr"},
 	"reservation": {"address": "address"},
+}
+
+// claims are what a thing has of what no two things of a kind can have at once, as far as the changes
+// touch it: its name where it is, an address, the ports of a cable, the units of a device. Two
+// things with one claim in common cannot both have what they say.
+func claims(entity string, fields map[string]json.RawMessage, changes []NetBoxFieldChange) []string {
+	text := func(f string) string {
+		var s string
+		if json.Unmarshal(fields[f], &s) != nil {
+			return string(fields[f])
+		}
+		return nocase(s)
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, c := range changes {
+		column := alone[entity][c.Field]
+		if column == "" || seen[column] {
+			continue
+		}
+		seen[column] = true
+		switch column {
+		case "name":
+			// A room's name is the site's own, and a rack's the room's.
+			out = append(out, strings.Join([]string{entity, column, text("site_id"), text("room_id"), text("name")}, "\x00"))
+		case "port":
+			for _, side := range []string{"a", "b"} {
+				var e model.CableEnd
+				if json.Unmarshal(fields[side], &e) == nil && e.DeviceID != 0 {
+					out = append(out, fmt.Sprintf("port\x00%d\x00%s", e.DeviceID, nocase(e.Port)))
+				}
+			}
+		case "rack_id":
+			var p struct {
+				Rack   *int64 `json:"rack_id"`
+				At     *int64 `json:"position_u"`
+				Height int64  `json:"height_u"`
+				Face   string `json:"face"`
+				Full   bool   `json:"full_depth"`
+				Bays   int64  `json:"bays"`
+			}
+			b, _ := json.Marshal(fields)
+			// The nodes of a chassis share their units, which is more than a unit says.
+			if json.Unmarshal(b, &p) != nil || p.Rack == nil || p.At == nil || p.Bays > 1 {
+				continue
+			}
+			faces := []string{cmp.Or(p.Face, "front")}
+			if p.Full {
+				faces = []string{"front", "rear"}
+			}
+			for u := *p.At; u < *p.At+p.Height; u++ {
+				for _, face := range faces {
+					out = append(out, fmt.Sprintf("unit\x00%d\x00%d\x00%s", *p.Rack, u, face))
+				}
+			}
+		default:
+			if v := text(column); !bare(fields[column]) {
+				out = append(out, column+"\x00"+v)
+			}
+		}
+	}
+	return out
 }
 
 // setAside has a thing give up what the changes to come take from it, and keeps how it was.
@@ -655,7 +781,7 @@ func (a *applier) remember(entity, key, ref string, id int64, doc any, version i
 	if fields == nil {
 		fields = map[string]store.SourceField{}
 	}
-	next := &store.SourceItem{Ref: ref, Entity: entity, ItemID: id, Key: key, Source: sourceOf(doc), Version: version, Fields: fields, Differs: differs}
+	next := &store.SourceItem{Ref: ref, Entity: entity, ItemID: id, Key: key, Source: a.sourceOf(doc), Version: version, Fields: fields, Differs: differs}
 	if was := a.f.Items[ref]; was != nil && reflect.DeepEqual(was, next) {
 		return
 	}
@@ -700,6 +826,7 @@ func (a *applier) follow(entity, key string, src source, id int64, current func(
 		return 0, "", err
 	}
 	if a.f.moving {
+		a.f.gives[src.ref], a.f.wants[src.ref] = claims(entity, fieldsOf(before), changes), claims(entity, fieldsOf(in), changes)
 		return id, "", a.setAside(entity, src.ref, id, version, before, changes)
 	}
 	did := unchanged

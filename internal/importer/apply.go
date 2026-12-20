@@ -108,6 +108,13 @@ func Apply(ctx context.Context, env Env, tx *sql.Tx, d *Document, opts Options) 
 			return nil, err
 		}
 	}
+	if a.f != nil {
+		for _, again := range a.f.later {
+			if err := again(); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if err := a.growRooms(); err != nil {
 		return nil, err
 	}
@@ -1344,6 +1351,14 @@ func (a *applier) cables(d *Document) error {
 			was := stored.(model.CableInput)
 			if !otherWay(&was, &in) {
 				return
+			}
+			// One end left of a cable whose first end came from NetBox: that end was taken off, and
+			// what is left is no longer the first. Turned, the first end here counted as one NetBox
+			// says nothing of, and stayed in its port for good.
+			if it := a.f.Items[c.Ref]; in.B == nil && it != nil {
+				if _, theirs := it.Fields["a"]; theirs {
+					return
+				}
 			}
 			near := in.A
 			if in.A = was.A; in.B != nil {
