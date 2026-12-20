@@ -21,8 +21,8 @@
 //             words nobody wrote, or that were taken out
 //   covered   words with another box over them
 //   layer     a floating layer (toast, menu, band) lying across the edge of a box under it;
-//             a box wholly under the layer, one that holds the layer, and what passes under a
-//             bar at the window's edge are left out
+//             a box wholly under the layer, one that holds the layer, what passes under a bar
+//             at the window's edge, and what an open list or menu lies on are left out
 //   glass     a floating layer over the page whose glass is too thin to read on (blur under
 //             12 px or a face under .5)
 //   scrim     the shade behind a dialog or sheet too light (under .6 black when dark)
@@ -542,6 +542,8 @@ export function measure() {
       const lay = layers.find((L) => L.root.contains(hit));
       if (lay && !lay.root.contains(l.host) && (inBar(lay) || inside(l.host.getBoundingClientRect(), lay.rect))) continue;
       if (lay && lay.kind === "sticky" && !lay.root.contains(l.host)) continue;
+      // Nor is a list or a menu that a person has just opened over it.
+      if (hit.closest(".drop") && !l.host.closest(".drop")) continue;
       // The same goes for the rows of a table that scrolls under its own head or first column.
       const head = hit.closest("th");
       const table = head && cs(head.closest("thead") && cs(head.closest("thead")).position === "sticky" ? head.closest("thead") : head).position === "sticky" && head.closest("table");
@@ -600,7 +602,9 @@ export function measure() {
   // ---- layer, glass, scrim
   const boxes = live.filter((e) => !control(e.parentElement || e) && isDrawn(drawnSides(e)));
   for (const L of layers) {
-    if (L.bar || L.scrim) continue;
+    // What drops down from a field or a button lies over what is under that, for as long as it is
+    // open.
+    if (L.bar || L.scrim || L.el.matches(".drop")) continue;
     for (const B of boxes) {
       if (L.root.contains(B) || B.contains(L.root)) continue;
       // The plan's key floats over the drawing as the layer does: a menu of the toolbar over a

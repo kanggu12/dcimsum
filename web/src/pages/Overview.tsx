@@ -473,7 +473,7 @@ function OpenIssues({ wide, failed }: { wide: boolean; failed: number }) {
       ) : (
         // The names take the width of the longest, so that the fault has what is left of the row. The
         // rows reach out to the pane's edges: a padding of their own would be taken off the columns.
-        <ul className="grid grid-cols-[8px_minmax(0,1fr)_auto] gap-x-3 border-t border-line-soft px-5 pb-1 sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto]">
+        <ul className="grid grid-cols-[8px_minmax(0,1fr)_auto] gap-x-3 border-t border-line-soft px-5 pb-1 max-sm:pb-2 sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto]">
           {items.map((i) => (
             <li key={i.id} className="col-span-full -mx-5 grid grid-cols-subgrid border-b border-line-soft px-5 last:border-b-0">
               <Link to={issuePath(i.device_id, i)} className="col-span-full -mx-5 grid min-h-9 grid-cols-subgrid items-center px-5 py-1.5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">

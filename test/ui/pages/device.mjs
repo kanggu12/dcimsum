@@ -287,6 +287,8 @@ export async function run({ page, base, width, ko, shot }) {
   if (width < 640) {
     await page.getByRole("button", { name: ko ? "더 보기" : "More", exact: true }).click();
     await shot("device-more");
+    // The picture is measured further down the page too, which closes the menu.
+    if (!(await page.getByRole("menuitem").first().isVisible().catch(() => false))) await page.getByRole("button", { name: ko ? "더 보기" : "More", exact: true }).click();
     await page.getByRole("menuitem", { name: ko ? "삭제" : "Delete" }).click();
   } else await page.getByRole("button", { name: ko ? "삭제" : "Delete" }).first().click();
   await page.getByRole("alertdialog").waitFor();
