@@ -161,6 +161,8 @@ export function Day({ values, other, form, hue = "load", warmth, min, max, heigh
   const id = useId().replaceAll(":", "");
   const d = useMemo(() => {
     if (!width || !values.length) return null;
+    // A line needs two readings: the first one alone would be a dot in a corner.
+    if (form !== "columns" && values.filter((v) => v != null).length < 2) return null;
     if (form === "mirror") {
       const up = extent([values])?.[1] ?? 0;
       const down = extent([other ?? []])?.[1] ?? 0;
