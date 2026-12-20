@@ -102,10 +102,6 @@ export function Combo<V extends string | number | null>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  useEffect(() => {
-    list.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [active, open]);
-
   const pick = (i: number) => {
     const o = shown[i];
     if (o) onChange(o.value);
@@ -121,18 +117,20 @@ export function Combo<V extends string | number | null>({
       return;
     }
     if (!open) return;
-    // Tab leaves the combo as it would leave a closed one, and the list closes. From the filter
-    // of a long list, which is at the end of <body>, the keyboard first goes back to the button,
-    // so that Tab goes on from there: it went on from the end of the page instead, out of a sheet
-    // the combo was in, and left the list open.
+    // Tab leaves the combo as it would leave a closed one, and the list closes. The list is at the
+    // end of <body>, so the keyboard first goes back to the button and Tab goes on from there: it
+    // went on from the end of the page instead, out of a sheet the combo was in, and left the list
+    // open.
     if (e.key === "Tab") {
       setOpen(false);
-      if (document.activeElement !== button.current) button.current?.focus();
+      button.current?.focus();
       return;
     }
-    if (e.key === "ArrowDown") setActive((a) => Math.min(shown.length - 1, a + 1));
+    if (e.key === "ArrowDown") setActive((a) => Math.max(0, Math.min(shown.length - 1, a + 1)));
     else if (e.key === "ArrowUp") setActive((a) => Math.max(0, a - 1));
-    else if (e.key === "Enter") pick(active);
+    else if (e.key === "Home" && !searchable) setActive(0);
+    else if (e.key === "End" && !searchable) setActive(shown.length - 1);
+    else if (e.key === "Enter" || (e.key === " " && !searchable)) pick(active);
     else if (e.key === "Escape") {
       setOpen(false);
       button.current?.focus();
@@ -169,41 +167,48 @@ export function Combo<V extends string | number | null>({
         <ChevronDown size={14} className="drop-sign" />
       </button>
       {open && (
-        <DropPane ref={list} at={pos} role="listbox" aria-label={label}>
-          {searchable && (
-            <DropFilter
-              label={t("combo.filter")}
-              value={filter}
-              onChange={(v) => {
-                setFilter(v);
-                setActive(0);
-              }}
-              onKeyDown={onKey}
-            />
-          )}
-          <div className="drop-rows">
-            {shown.map((o, i) => (
-              <Fragment key={String(o.value)}>
-                {i > 0 && (o.rule || (i === 1 && shown.length > 2 && isAny(shown[0]!.value))) && !filter && <div role="presentation" className="drop-line" />}
-                <div
-                  data-i={i}
-                  role="option"
-                  aria-selected={o.value === value}
-                  data-active={i === active || undefined}
-                  className="drop-row"
-                  onMouseMove={pointed(i)}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => pick(i)}
-                >
-                  {o.icon}
-                  <span className="min-w-0 flex-1 truncate">{o.label}</span>
-                  {o.hint !== undefined && <span className="drop-hint">{o.hint}</span>}
-                  <Check size={14} className="drop-check" />
-                </div>
-              </Fragment>
-            ))}
-            {shown.length === 0 && <div className="drop-none">{t("combo.none")}</div>}
-          </div>
+        <DropPane
+          ref={list}
+          at={pos}
+          by={button}
+          role="listbox"
+          lit={active}
+          aria-label={label}
+          onKeyDown={searchable ? undefined : onKey}
+          filter={
+            searchable && (
+              <DropFilter
+                label={t("combo.filter")}
+                value={filter}
+                onChange={(v) => {
+                  setFilter(v);
+                  setActive(0);
+                }}
+                onKeyDown={onKey}
+              />
+            )
+          }
+        >
+          {shown.map((o, i) => (
+            <Fragment key={String(o.value)}>
+              {i > 0 && (o.rule || (i === 1 && shown.length > 2 && isAny(shown[0]!.value))) && !filter && <div role="presentation" className="drop-line" />}
+              <div
+                role="option"
+                aria-selected={o.value === value}
+                data-active={i === active || undefined}
+                className="drop-row"
+                onMouseMove={pointed(i)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick(i)}
+              >
+                {o.icon}
+                <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                {o.hint !== undefined && <span className="drop-hint">{o.hint}</span>}
+                <Check size={14} className="drop-check" />
+              </div>
+            </Fragment>
+          ))}
+          {shown.length === 0 && <div className="drop-none">{t("combo.none")}</div>}
         </DropPane>
       )}
     </>

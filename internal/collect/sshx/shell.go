@@ -24,7 +24,7 @@ var errLost = errors.New("the connection was lost")
 // run does: through the same jump hosts, with the host keys checked against the same store. old
 // also takes the key exchange that SSH servers of BMCs stopped at.
 func (c *Collector) Shell(ctx context.Context, t collect.SSHTarget, keys collect.HostKeys, size collect.Size, old bool) (collect.Terminal, error) {
-	client, err := c.signIn(ctx, t, keys, old)
+	client, err := signIn(ctx, c.shells, t, keys, old)
 	if err != nil {
 		return nil, err
 	}
@@ -103,8 +103,9 @@ func openShell(client *ssh.Client, size collect.Size) (*shell, error) {
 	return s, nil
 }
 
-// signIn connects to a device and signs in, straight or through its jump hosts.
-func (c *Collector) signIn(ctx context.Context, t collect.SSHTarget, keys collect.HostKeys, old bool) (*ssh.Client, error) {
+// signIn connects to a device and signs in, straight or through its jump hosts, whose connections are
+// those of the pool.
+func signIn(ctx context.Context, p *pool, t collect.SSHTarget, keys collect.HostKeys, old bool) (*ssh.Client, error) {
 	if t.Address == "" {
 		return nil, collect.Errorf(collect.NotConfigured, "%s has no address to connect to", t.Name)
 	}
@@ -114,11 +115,11 @@ func (c *Collector) signIn(ctx context.Context, t collect.SSHTarget, keys collec
 	target := hostPort(t.Address, t.Port)
 	dial := func(ctx context.Context) (net.Conn, error) {
 		if len(t.Hops) == 0 {
-			return dialWithin(ctx, func(ctx context.Context) (net.Conn, error) { return c.pool.dial(ctx, "tcp", target) })
+			return dialWithin(ctx, func(ctx context.Context) (net.Conn, error) { return p.dial(ctx, "tcp", target) })
 		}
 		// Through jump hosts, the sign-ins to the hosts and the wait for a free slot of the
 		// chain have the run's time; the chain bounds each of its own steps.
-		return c.pool.dialThrough(ctx, t.Hops, keys, target)
+		return p.dialThrough(ctx, t.Hops, keys, target)
 	}
 	// The device's key is checked as reached through its jump hosts.
 	return connectHost(ctx, dial, t.Address, t.Port, t.Auth, collect.KeysVia(keys, t.Hops), old)

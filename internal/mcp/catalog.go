@@ -97,7 +97,7 @@ var leftOut = map[string]string{
 }
 
 // secretsApart is why these are left out.
-const secretsApart = "api_call leaves out signing in and out, the first run, passwords, making tokens and setting up identity providers, as secrets do not belong in a conversation, the stream of events and the consoles of devices"
+const secretsApart = "api_call leaves out signing in and out, the first run, passwords, making tokens and setting up identity providers, as secrets do not belong in a conversation, the stream of events, and opening a console and looking at one"
 
 // needsRole finds the role in an operation's description, where the API writes it.
 var needsRole = regexp.MustCompile(`Needs the (viewer|operator|admin) role`)

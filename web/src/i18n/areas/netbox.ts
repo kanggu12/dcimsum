@@ -30,7 +30,7 @@ export default {
     "netbox.why.permission": "The token's user may not read it",
     "netbox.why.certificate": "The certificate is not trusted",
     "netbox.why.protocol": "The answer is not one of NetBox",
-    "netbox.why.not_configured": "The token is missing",
+    "netbox.why.not_configured": "The token is missing, or dcimsum does not connect to this address",
     "netbox.why.stopped": "Stopped",
 
     "netbox.form.section.where": "Connection",
@@ -148,7 +148,7 @@ export default {
     "netbox.why.permission": "토큰 사용자에게 조회 권한이 없음",
     "netbox.why.certificate": "신뢰할 수 없는 인증서",
     "netbox.why.protocol": "NetBox의 응답이 아님",
-    "netbox.why.not_configured": "토큰 없음",
+    "netbox.why.not_configured": "토큰이 없거나 dcimsum이 연결하지 않는 주소임",
     "netbox.why.stopped": "중지됨",
 
     "netbox.form.section.where": "연결",

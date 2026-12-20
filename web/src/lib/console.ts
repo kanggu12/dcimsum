@@ -16,6 +16,8 @@ export type Hooks = {
   said: (b: Uint8Array, done: () => void) => void;
   // anew comes before the first of what was printed, sent once more after a loss.
   anew: () => void;
+  // live comes after the last of what was printed before this stream, also when that was nothing.
+  live: () => void;
   seen: (s: Seen) => void;
   end: (e: End) => void;
   // lost says that the stream is away, or back.
@@ -106,6 +108,7 @@ export class Wire {
       return;
     }
     if (m.type === "state") this.hooks.seen({ typing: m.typing ?? "", mine: !!m.mine, watching: m.watching ?? 1, cols: m.cols ?? 80, rows: m.rows ?? 24 });
+    else if (m.type === "live") this.hooks.live();
     else if (m.type === "end") this.finish({ why: m.why ?? "device", detail: m.detail ?? "" });
     else if (m.type === "missed" || m.type === "error") this.hooks.told(m.type, m.detail ?? "");
   }

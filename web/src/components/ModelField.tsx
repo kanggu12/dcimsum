@@ -73,23 +73,21 @@ export function ModelField({
       />
       {open && shown.length > 0 && (
         // The field keeps the keyboard.
-        <DropPane ref={list} at={pos} role="listbox" onMouseDown={(e) => e.preventDefault()}>
-          <div className="drop-rows">
-            {shown.map((m, i) => (
-              <div
-                key={`${m.manufacturer}/${m.model}`}
-                role="option"
-                aria-selected={i === active}
-                data-active={i === active || undefined}
-                className="drop-row"
-                onMouseMove={pointed(i)}
-                onClick={() => take(m)}
-              >
-                <span className="min-w-0 flex-1 truncate">{[m.manufacturer, m.model].filter(Boolean).join(" ")}</span>
-                <span className="drop-hint">{t("model.known", { n: m.devices, u: m.height_u })}</span>
-              </div>
-            ))}
-          </div>
+        <DropPane ref={list} at={pos} by={field} role="listbox" lit={active} onMouseDown={(e) => e.preventDefault()}>
+          {shown.map((m, i) => (
+            <div
+              key={`${m.manufacturer}/${m.model}`}
+              role="option"
+              aria-selected={i === active}
+              data-active={i === active || undefined}
+              className="drop-row"
+              onMouseMove={pointed(i)}
+              onClick={() => take(m)}
+            >
+              <span className="min-w-0 flex-1 truncate">{[m.manufacturer, m.model].filter(Boolean).join(" ")}</span>
+              <span className="drop-hint">{t("model.known", { n: m.devices, u: m.height_u })}</span>
+            </div>
+          ))}
         </DropPane>
       )}
     </>

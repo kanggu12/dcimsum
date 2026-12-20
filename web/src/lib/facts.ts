@@ -141,6 +141,8 @@ export function withUnit(locale: Locale, n: number, unit: string | undefined): s
       return `${numberText(locale, n, 1)} °C`;
     case "watts":
       return `${numberText(locale, n, 1)} W`;
+    case "kg":
+      return `${numberText(locale, n, 1)} kg`;
     case "rpm":
       return `${numberText(locale, n, 0)} RPM`;
     case "volts":

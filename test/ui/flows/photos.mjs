@@ -59,6 +59,38 @@ export default async function (t) {
     await t.check("photos: the page shows the caption", await waitFor(async () => (await tiles(page).first().innerText()).includes("Front, before the move")));
   });
 
+  await t.step("a caption by two people", async () => {
+    const one_ = async () => (await photos(`device_id=${one.id}`))[0];
+    const other = async (caption) => {
+      const p = await one_();
+      await api.put(`/photos/${p.id}`, { caption }, p.version);
+    };
+    const field = stage.getByLabel("Caption");
+    await tiles(page).first().click();
+    await stage.waitFor();
+    // Entered and left again, with nothing typed, while somebody else writes.
+    await field.click();
+    await other("Front of one");
+    await t.check("photos: a caption somebody else writes shows in the field", await waitFor(async () => (await field.inputValue()) === "Front of one"), await field.inputValue());
+    await page.keyboard.press("Enter");
+    await sleep(300);
+    await t.check("photos: a field that was only entered writes nothing", (await one_()).caption === "Front of one", (await one_()).caption);
+    // Both write: the one who comes second is told, and sees what the other wrote.
+    await field.click();
+    await field.fill("Mine");
+    await other("Theirs");
+    await sleep(500);
+    await t.check("photos: what is being typed stays in the field", (await field.inputValue()) === "Mine", await field.inputValue());
+    await page.keyboard.press("Enter");
+    await t.check("photos: the second one is told and sees the first one's", (await waitFor(() => page.getByText(/changed this/).first().isVisible())) && (await waitFor(async () => (await field.inputValue()) === "Theirs")) && (await one_()).caption === "Theirs", `${await field.inputValue()} ${(await one_()).caption}`);
+    // Back with the field still in use.
+    await field.click();
+    await field.fill("Front, before the move");
+    await page.goBack();
+    await stage.waitFor({ state: "detached" });
+    await t.check("photos: Back keeps the caption that was being typed", await waitFor(async () => (await one_()).caption === "Front, before the move"), (await one_()).caption);
+  });
+
   await t.step("the file of an API client", async () => {
     const p = await api.post("/photos", { rack_id: far.id, caption: "From a script", file: phone.toString("base64") });
     const back = await file(p.id);

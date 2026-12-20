@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // in is a device in use that is collected, with facts given as JSON.
@@ -95,6 +97,8 @@ func TestCheck(t *testing.T) {
 			// What the controller says of itself is of the array that is named already, but for its battery.
 			"storage.raid_controllers", `[{"name":"c0","health":"critical","battery":"ok"},{"name":"c1","health":"warning","battery":"failed"},{"name":"c2","health":"critical","battery":""},{"name":"c3","health":"ok","battery":"charging"}]`),
 			"critical array c0/v0 (degraded); critical array c0/v1 (failed); critical raid_controller c2 (health); warning array c1/v0 12 (rebuilding); warning raid_controller c1 (battery_failed)"},
+		{"an array in a state nobody knows", in("bmc.health", `"critical"`, "storage.raid_arrays", `[{"name":"c0/v0","state":"offline copy"}]`, "storage.raid_controllers", `[{"name":"c0","health":"critical","battery":""}]`),
+			"critical raid_controller c0 (health)"},
 		{"arrays", in("storage.arrays", `[{"name":"md0","state":"degraded"},{"name":"md1","state":"rebuilding","rebuild_percent":40},{"name":"md2","state":"ok"}]`),
 			"critical array md0 (degraded); warning array md1 40 (rebuilding)"},
 		// 91 of 100 that users can have, though df's own size holds 5 more for root.
@@ -161,6 +165,22 @@ func TestTheWorstOfManyIsKept(t *testing.T) {
 	got := Check(in("bmc.sensors", "["+strings.Join(s, ",")+"]"))
 	if len(got) != maxOfKind || got[0].Subject != "Fan 9" || got[0].Level != Critical {
 		t.Fatalf("%d faults, the first %+v", len(got), got[0])
+	}
+}
+
+// Two alert servers tell of one device: it is as bad as the worse of them says, in either order.
+func TestTheWorseOfTwoAlertsIsKept(t *testing.T) {
+	node := func(level, summary string) model.DeviceNode {
+		n := model.DeviceNode{}
+		n.State = model.NodeFiring
+		n.About.Alerts = []model.ClusterAlert{{Name: "Hot", Level: level, Summary: summary}}
+		return n
+	}
+	for _, nodes := range [][]model.DeviceNode{{node(Warning, "82"), node(Critical, "95")}, {node(Critical, "95"), node(Warning, "82")}} {
+		got := Check(Input{Status: "active", Nodes: nodes})
+		if len(got) != 1 || got[0].Level != Critical || got[0].Detail != "95" {
+			t.Errorf("%+v", got)
+		}
 	}
 }
 

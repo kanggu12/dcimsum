@@ -25,6 +25,7 @@ export async function run({ page, base, ids, width, ko, shot }) {
     await page.locator("aside li").first().waitFor();
   };
   await open(at.over);
+  await page.mouse.move(1, 1);
   await shot("weight-over");
   await page.getByRole("button", { name: L("Add device", "장비 추가"), exact: true }).first().click();
   const sheet = page.getByRole("dialog");

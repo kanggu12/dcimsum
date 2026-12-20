@@ -41,6 +41,10 @@ const (
 	MaxOutput = 8 << 20
 	// ChannelsPerChain is how many connections go through one chain of jump hosts at once.
 	ChannelsPerChain = 8
+	// ShellsPerChain is the same for the shells that people have open, which have connections to the
+	// jump hosts of their own. It is above what internal/console lets be open at all: a shell stays
+	// for hours, and no run and no other person may wait for that.
+	ShellsPerChain = 1024
 	// IdleClose is how long a chain of jump hosts stays connected without use.
 	IdleClose = time.Minute
 )
@@ -59,13 +63,17 @@ const maxStderr = 64 << 10
 // connections to jump hosts.
 type Collector struct {
 	pool *pool
+	// shells is the pool of open shells.
+	shells *pool
 	// ask is how often an open shell is asked whether it is there; tests shorten it.
 	ask time.Duration
 }
 
 // New makes a Collector.
 func New() *Collector {
-	return &Collector{pool: newPool(), ask: aliveEvery}
+	c := &Collector{pool: newPool(), shells: newPool(), ask: aliveEvery}
+	c.shells.slots = ShellsPerChain
+	return c
 }
 
 // NewFor is New with jump hosts of its own, which carry slots connections at once and give each
@@ -80,6 +88,7 @@ func NewFor(slots int, wait time.Duration) *Collector {
 // Close closes the connections to jump hosts.
 func (c *Collector) Close() error {
 	c.pool.closeAll()
+	c.shells.closeAll()
 	return nil
 }
 
@@ -87,6 +96,7 @@ func (c *Collector) Close() error {
 // again at once.
 func (c *Collector) ForgetFailures() {
 	c.pool.forget()
+	c.shells.forget()
 }
 
 // Dialer opens TCP connections through hosts, sharing the chain with the collection runs. Each
@@ -109,7 +119,7 @@ func (c *Collector) Dialer(hops []collect.Hop, keys collect.HostKeys) collect.Di
 
 // Collect runs the probe on a device and parses its output.
 func (c *Collector) Collect(ctx context.Context, t collect.SSHTarget, keys collect.HostKeys) (*collect.Result, error) {
-	client, err := c.signIn(ctx, t, keys, false)
+	client, err := signIn(ctx, c.pool, t, keys, false)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +130,7 @@ func (c *Collector) Collect(ctx context.Context, t collect.SSHTarget, keys colle
 // Run runs a script of dcimsum's own on a device with sh and gives what it printed, at most most
 // bytes: more is an error. It is for what reads, and is given no secret.
 func (c *Collector) Run(ctx context.Context, t collect.SSHTarget, keys collect.HostKeys, script string, most int) ([]byte, error) {
-	client, err := c.signIn(ctx, t, keys, false)
+	client, err := signIn(ctx, c.pool, t, keys, false)
 	if err != nil {
 		return nil, err
 	}

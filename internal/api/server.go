@@ -137,8 +137,9 @@ type Server struct {
 	// importing is held by the import at work (oneImport).
 	importing chan struct{}
 	// streams counts the open event streams, which have a most for each person and in all.
-	streams streams
-	api     huma.API
+	// streams are the open streams of events, and looks those that show a console.
+	streams, looks streams
+	api            huma.API
 	// mu guards setupCode, which is cleared when the first admin is made.
 	mu        sync.Mutex
 	setupCode string
@@ -171,7 +172,8 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector, alerts: d.Alerts, clusters: d.Clusters, netboxes: d.NetBoxes, scans: d.Scans, started: time.Now(),
 		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: auth.NewLimiter(), refusals: newRefusals(d.Log), guesses: auth.NewLimiter(), accounts: auth.NewLimiter(), setupCode: cfg.SetupCode,
 		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second, importing: make(chan struct{}, 1),
-		streams: streams{each: maxStreamsEach, all: maxStreams, open: map[int64]int{}},
+		streams: streams{of: "event streams", each: maxStreamsEach, all: maxStreams, open: map[int64]int{}},
+		looks:   streams{of: "streams of consoles", each: maxStreamsEach, all: maxStreams, open: map[int64]int{}},
 		present: presence{tabs: map[tab]seen{}, now: time.Now}, base: config.BasePath(cfg.PublicURL),
 	}
 	mux := http.NewServeMux()

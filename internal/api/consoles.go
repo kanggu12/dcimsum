@@ -65,6 +65,7 @@ func (s *Server) newConsoles() *console.Manager {
 		return console.Limits{
 			Left: time.Duration(s.settings.Int("console.keep_min", 10)) * time.Minute,
 			Idle: time.Duration(s.settings.Int("console.idle_min", 60)) * time.Minute,
+			Off:  s.settings.String("console.role") == "off",
 		}
 	}, func() { s.events.Changed("console", 0) }, func(i console.Info, why string) {
 		if why == console.ByPerson {
@@ -253,7 +254,7 @@ func (s *Server) registerConsoles(api huma.API) {
 	stream := op("streamConsole", http.MethodGet, "/consoles/{id}/stream", operator, "Look at a console and type into it, over a WebSocket", "Consoles")
 	stream.Description += needs
 	stream.Description += " Binary messages are what the console prints, from the last of what it has printed on, and what is typed into it." +
-		" Text messages are JSON. The server sends {\"type\":\"state\"} with typing (who has the keyboard), mine, watching, cols and rows; {\"type\":\"missed\"} when a part was left out because it was read too slowly;" +
+		" Text messages are JSON. The server sends {\"type\":\"state\"} with typing (who has the keyboard), mine, watching, cols and rows; {\"type\":\"live\"} once, between the last of what was printed before and what is printed now, whose questions to the terminal are to be answered; {\"type\":\"missed\"} when a part was left out because it was read too slowly;" +
 		" {\"type\":\"error\",\"detail\"} and {\"type\":\"end\",\"why\",\"detail\"}. It takes {\"type\":\"resize\",\"cols\",\"rows\"}, {\"type\":\"take\"}, which takes the keyboard from the one who has it, {\"type\":\"break\"}, a serial break," +
 		" and {\"type\":\"pause\"} and {\"type\":\"resume\"}, for a page that is behind with showing what it was sent." +
 		" Only the one who has the keyboard types and sets the size. The stream ends when the sign-in or token it was opened with does."
@@ -357,6 +358,11 @@ func (s *Server) serveConsole(hctx huma.Context, p *auth.Principal, sess *consol
 		writeProblem(s.api, hctx, problem(http.StatusForbidden, "other_origin", "The page that asks is not from this server's address. Start the server with the address people open it at (--public-url)."))
 		return
 	}
+	if p := s.looks.enter(p.UserID); p != nil {
+		writeProblem(s.api, hctx, p)
+		return
+	}
+	defer s.looks.leave(p.UserID)
 	// The origin was looked at above. Compression would hold every key back for nothing.
 	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
@@ -384,12 +390,18 @@ func (s *Server) serveConsole(hctx huma.Context, p *auth.Principal, sess *consol
 			s.log.Error("writing who looks at a console to the audit log", "device", info.Device, "error", err)
 		}
 	}
-	hold := &gate{}
+	hold, keys := &gate{}, newTypist(func(b []byte) {
+		// What one who has not the keyboard types goes nowhere; their page knows and says so.
+		if _, err := view.Type(b); err != nil {
+			s.log.Debug("typing into a console", "device", sess.Info().Device, "error", err)
+		}
+	})
 	go func() {
 		defer cancel()
-		s.hearConsole(ctx, c, p, sess, view, hold)
+		s.hearConsole(ctx, c, p, sess, view, hold, keys)
 	}()
-	go s.watchConsole(ctx, cancel, c, p, view)
+	go keys.run(ctx)
+	go s.watchConsole(ctx, cancel, c, p, view, hold, keys)
 	for {
 		n, err := view.Next(ctx)
 		// Asked after there is something: while a console is quiet, a stream waits in Next.
@@ -399,10 +411,14 @@ func (s *Server) serveConsole(hctx huma.Context, p *auth.Principal, sess *consol
 		switch {
 		case n.State != nil:
 			err = tell(ctx, c, told{Type: "state", State: n.State})
+		case n.Live:
+			err = tell(ctx, c, told{Type: "live"})
 		case n.Why != "":
 			tell(ctx, c, told{Type: "end", Why: n.Why, Detail: n.Detail})
 			c.Close(websocket.StatusNormalClosure, "")
 			return
+		case view.Ended():
+			// Dismissed while this waited at the gate: why comes next.
 		default:
 			if n.Missed {
 				err = tell(ctx, c, told{Type: "missed"})
@@ -431,17 +447,14 @@ func tell(ctx context.Context, c *websocket.Conn, m told) error {
 }
 
 // hearConsole takes what one person types and asks for, until their end of the stream is gone.
-func (s *Server) hearConsole(ctx context.Context, c *websocket.Conn, p *auth.Principal, sess *console.Session, view *console.View, hold *gate) {
-	for {
+func (s *Server) hearConsole(ctx context.Context, c *websocket.Conn, p *auth.Principal, sess *console.Session, view *console.View, hold *gate, keys *typist) {
+	for goesOn := true; goesOn; {
 		kind, b, err := c.Read(ctx)
 		if err != nil {
 			return
 		}
 		if kind == websocket.MessageBinary {
-			// What one who has not the keyboard types goes nowhere; their page knows and says so.
-			if _, err := view.Type(b); err != nil {
-				s.log.Debug("typing into a console", "device", sess.Info().Device, "error", err)
-			}
+			goesOn = keys.put(ctx, b)
 			continue
 		}
 		var m struct {
@@ -462,22 +475,28 @@ func (s *Server) hearConsole(ctx context.Context, c *websocket.Conn, p *auth.Pri
 				s.log.Debug("resizing a console", "device", sess.Info().Device, "error", err)
 			}
 		case "take":
-			if from := view.Take(); from != "" && from != p.Username {
-				info := sess.Info()
-				after := noted(info)
-				after["from"] = from
-				if err := s.auditConsole(ctx, "console_take", info, after); err != nil {
-					s.log.Error("writing who took a console to the audit log", "device", info.Device, "error", err)
+			goesOn = keys.then(ctx, func() {
+				if from := view.Take(); from != "" && from != p.Username {
+					info := sess.Info()
+					after := noted(info)
+					after["from"] = from
+					if err := s.auditConsole(ctx, "console_take", info, after); err != nil {
+						s.log.Error("writing who took a console to the audit log", "device", info.Device, "error", err)
+					}
 				}
-			}
+			})
 		case "pause":
 			hold.shut()
 		case "resume":
 			hold.open()
 		case "break":
-			if err := view.Break(ctx); err != nil {
-				tell(ctx, c, told{Type: "error", Detail: "No break was sent: " + err.Error() + "."})
-			}
+			goesOn = keys.then(ctx, func() {
+				bctx, done := context.WithTimeout(ctx, tellTime)
+				defer done()
+				if err := view.Break(bctx); err != nil {
+					tell(ctx, c, told{Type: "error", Detail: "No break was sent: " + err.Error() + "."})
+				}
+			})
 		default:
 			tell(ctx, c, told{Type: "error", Detail: "The message is of no known type: resize, take, break, pause or resume."})
 		}
@@ -490,12 +509,14 @@ func (s *Server) hearConsole(ctx context.Context, c *websocket.Conn, p *auth.Pri
 type gate struct {
 	mu   sync.Mutex
 	held chan struct{}
+	// off is a gate that holds nothing back any more.
+	off bool
 }
 
 func (g *gate) shut() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.held == nil {
+	if g.held == nil && !g.off {
 		g.held = make(chan struct{})
 	}
 }
@@ -507,6 +528,14 @@ func (g *gate) open() {
 		close(g.held)
 		g.held = nil
 	}
+}
+
+// end opens the gate for good.
+func (g *gate) end() {
+	g.mu.Lock()
+	g.off = true
+	g.mu.Unlock()
+	g.open()
 }
 
 // wait returns once the gate is open.
@@ -526,7 +555,7 @@ func (g *gate) wait(ctx context.Context) error {
 }
 
 // watchConsole asks now and then whether the other end is there, and whether who looks still may.
-func (s *Server) watchConsole(ctx context.Context, gone context.CancelFunc, c *websocket.Conn, p *auth.Principal, view *console.View) {
+func (s *Server) watchConsole(ctx context.Context, gone context.CancelFunc, c *websocket.Conn, p *auth.Principal, view *console.View, hold *gate, keys *typist) {
 	ask, recheck := time.NewTicker(askEvery), time.NewTicker(s.streamCheck)
 	defer ask.Stop()
 	defer recheck.Stop()
@@ -536,8 +565,13 @@ func (s *Server) watchConsole(ctx context.Context, gone context.CancelFunc, c *w
 			return
 		case <-ask.C:
 			actx, done := context.WithTimeout(ctx, tellTime)
+			waits := keys.waits.Load()
 			err := c.Ping(actx)
 			done()
+			if n := keys.waits.Load(); err != nil && (n != waits || n%2 == 1) {
+				// The answer stands behind what was typed and could not be read yet.
+				continue
+			}
 			if err != nil {
 				gone()
 				return
@@ -550,6 +584,8 @@ func (s *Server) watchConsole(ctx context.Context, gone context.CancelFunc, c *w
 			}
 			if !s.roleCanConsole(role) {
 				view.Dismiss(console.SignedOut)
+				// Also for one who had asked to be told nothing for a while.
+				hold.end()
 				return
 			}
 		}

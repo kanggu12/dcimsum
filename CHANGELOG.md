@@ -29,8 +29,8 @@ Consoles in the browser, the state of the clusters the machines work in, photos,
   controllers with storcli, perccli and ssacli, the CUDA version, and the switch port each InfiniBand port is plugged
   into. A degraded array, a failed disk behind a controller and a failed cache battery are issues.
 - `dcimsum qr` prints the QR code of a device's or a rack's page in the terminal, or writes it as SVG or PNG.
-- Commands, operations of the API and MCP tools for all of it: `dcimsum clusters`, `netbox`, `photos`, `compare`, `views`
-  and more.
+- Commands and operations of the API for all of it, and MCP tools for most: `dcimsum clusters`, `netbox`, `photos`,
+  `compare`, `views` and more.
 - dcimsum can be served under a path of an address that others share, such as `https://example.com/dcim`.
 
 ### Changed

@@ -191,6 +191,10 @@ type checker struct {
 
 func (c *checker) add(i Issue) {
 	if c.seen[i.Key()] {
+		// Told twice, as by two alert servers, it is as bad as the worse of them says.
+		if at := slices.IndexFunc(c.out, func(x Issue) bool { return x.Key() == i.Key() }); i.Level == Critical && c.out[at].Level != Critical {
+			c.out[at] = i
+		}
 		return
 	}
 	c.seen[i.Key()] = true
@@ -400,16 +404,22 @@ func (c *checker) hardware() {
 		c.add(d.issue)
 	}
 	for _, a := range append(c.rows("storage.arrays"), c.rows("storage.raid_arrays")...) {
-		if text(a, "state") != "ok" && strings.Contains(text(a, "name"), "/") {
-			of(text(a, "name"))
-		}
-		switch text(a, "state") {
+		i := Issue{Code: Array, Subject: text(a, "name"), Detail: text(a, "state")}
+		switch i.Detail {
 		case "degraded", "inactive", "failed":
-			c.add(Issue{Code: Array, Subject: text(a, "name"), Level: Critical, Detail: text(a, "state")})
+			i.Level = Critical
 		case "rebuilding":
 			v := num(a, "rebuild_percent")
-			c.add(Issue{Code: Array, Subject: text(a, "name"), Level: Warning, Value: &v, Unit: "percent", Detail: "rebuilding"})
+			i.Level, i.Value, i.Unit = Warning, &v, "percent"
+		default:
+			// In a state that is not known here nothing is said of it, and what its controller or the
+			// BMC says stands.
+			continue
 		}
+		if strings.Contains(i.Subject, "/") {
+			of(i.Subject)
+		}
+		c.add(i)
 	}
 	for _, r := range c.rows("storage.raid_controllers") {
 		i := Issue{Code: RAIDController, Subject: text(r, "name"), Level: Warning}

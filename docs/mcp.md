@@ -194,9 +194,9 @@ is made from a version of it, and refused when someone else changed the record s
 is given, or reads the present one.
 
 `api_call` leaves out signing in and out, the first run, passwords, adding users, making API tokens and setting up
-identity providers, as the secrets in them do not belong in a conversation, and the stream of events, which does not
-end. The answer of an operation that
-gives a file, such as a backup or a spreadsheet, says how to fetch it.
+identity providers, as the secrets in them do not belong in a conversation, the stream of events, which does not end,
+and opening a console and looking at one, which takes a person. The answer of an operation that gives a file, such as a
+backup or a spreadsheet, says how to fetch it.
 
 ## Answers
 

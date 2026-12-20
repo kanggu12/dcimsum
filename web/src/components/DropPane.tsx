@@ -1,7 +1,7 @@
 // DropPane is the open part of everything that drops down: a field's list, a button's menu, the
 // small panel of a bar. It hangs from what opened it and slides out from under it, is as wide as
 // that or clearly wider, and stays in the window. Its rows are of the class "drop-row".
-import { useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { Place } from "./listPlace";
 
@@ -21,9 +21,48 @@ type Props = Omit<HTMLAttributes<HTMLDivElement>, "role"> & {
   fixed?: boolean;
   // side is the field's side the pane keeps to when it is wider.
   side?: "left" | "right";
+  // by is the field or the button it hangs from, which gets the keyboard back when a pane that held
+  // it is gone.
+  by: RefObject<HTMLElement | null>;
+  // filter is the field over a long list. lit is the number of the row the arrows are on, -1 for
+  // none; a list that has one is given its rows alone.
+  filter?: ReactNode;
+  lit?: number;
 };
 
-export function DropPane({ ref, at, min = 0, fixed, side = "left", className = "", style, children, ...rest }: Props) {
+export function DropPane({ ref, at, min = 0, fixed, side = "left", by, filter, lit, role, className = "", style, children, ...rest }: Props) {
+  const id = useId();
+  const listing = role === "listbox";
+  // The keyboard is in the filter, or in the field the list is of, or else in the list itself: there
+  // the row the arrows are on is named, as a screen reader tells a row by that alone.
+  useLayoutEffect(() => {
+    if (!listing) return;
+    const pane = ref.current;
+    const field = by.current instanceof HTMLInputElement ? by.current : pane?.querySelector("input");
+    const opener = by.current;
+    opener?.setAttribute("aria-controls", id);
+    field?.setAttribute("aria-controls", id);
+    if (!field) pane?.focus({ preventScroll: true });
+    return () => {
+      opener?.removeAttribute("aria-controls");
+      if (opener !== field && pane?.contains(document.activeElement)) opener?.focus({ preventScroll: true });
+    };
+  }, [listing, by, ref, id]);
+  // At every render, as the rows may be others under the same number.
+  useLayoutEffect(() => {
+    const row = listing ? ref.current?.querySelector("[data-active]") : null;
+    const holds = by.current instanceof HTMLInputElement ? by.current : (ref.current?.querySelector("input") ?? ref.current);
+    if (!row || !holds) return;
+    row.id = `${id}${lit}`;
+    holds.setAttribute("aria-activedescendant", row.id);
+    return () => {
+      holds.removeAttribute("aria-activedescendant");
+      row.removeAttribute("id");
+    };
+  });
+  useEffect(() => {
+    if (listing) ref.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest" });
+  }, [listing, lit, ref]);
   // The width its words ask for, measured once as it opens: a list that is searched keeps the
   // width it opened with.
   const natural = useRef(0);
@@ -52,10 +91,25 @@ export function DropPane({ ref, at, min = 0, fixed, side = "left", className = "
     // Not before: what is known of the room is of the last time until the place is found again.
     maxHeight: box ? at.room : undefined,
   };
+  // The list is the rows, and without a field over them the whole pane.
+  const own = { role, id, "aria-label": rest["aria-label"] ?? (listing ? nameOf(by.current) : undefined) };
+  const about = { ref, "data-up": at.up || undefined, "data-apart": at.apart || undefined, className: `drop ${className}`, style: { ...place, ...style } };
   return createPortal(
-    <div ref={ref} data-up={at.up || undefined} data-apart={at.apart || undefined} className={`drop ${className}`} style={{ ...place, ...style }} {...rest}>
-      {children}
-    </div>,
+    filter ? (
+      <div {...rest} {...about} aria-label={undefined}>
+        {filter}
+        <div {...own} className="drop-rows">
+          {children}
+        </div>
+      </div>
+    ) : (
+      <div {...rest} {...about} {...own} tabIndex={listing ? -1 : rest.tabIndex}>
+        {listing ? <div className="drop-rows">{children}</div> : children}
+      </div>
+    ),
     document.body,
   );
 }
+
+// nameOf is what a field is called by the label it has in its form.
+const nameOf = (field: HTMLElement | null): string | undefined => (field instanceof HTMLInputElement || field instanceof HTMLButtonElement ? field.labels?.[0]?.textContent?.trim() : undefined) || undefined;

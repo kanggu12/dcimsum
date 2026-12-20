@@ -11,8 +11,6 @@ import { arrow, control, looks, Wire, type End, type Seen } from "../../lib/cons
 export type TermOptions = {
   url: string;
   there: () => Promise<boolean | undefined>;
-  // fresh is a console nobody has looked at: what its programs ask the terminal has no answer yet.
-  fresh: boolean;
   font: number;
   onSeen: (s: Seen) => void;
   onEnd: (e: End) => void;
@@ -78,8 +76,9 @@ export function openTerm(host: HTMLElement, o: TermOptions): TermHandle {
   // What was last sent as the window's size.
   let sent = "";
   // The last of what a console printed is sent to whoever comes. What its programs asked the
-  // terminal then has been answered, and an answer now would be typed into the shell.
-  let replay = !o.fresh;
+  // terminal then has been answered, and an answer now would be typed into the shell. The server
+  // says when it is over; for the first who looks that is before anything was printed.
+  let replay = true;
   let pressed = 0;
   // The keyboard was asked for and the answer has not come. What is typed until then goes after the
   // question, and the server takes them in that order.
@@ -102,11 +101,9 @@ export function openTerm(host: HTMLElement, o: TermOptions): TermHandle {
   };
 
   const wire = new Wire(o.url, o.there, {
-    said: (b, done) =>
-      term.write(b, () => {
-        replay = false;
-        done();
-      }),
+    said: (b, done) => term.write(b, done),
+    // Once what came before it has been drawn, as that is when the terminal answers.
+    live: () => term.write("", () => (replay = false)),
     anew: () => {
       // Written and not called, so that it comes after what still waits to be drawn.
       term.write("\x1bc");

@@ -33,7 +33,6 @@ export function Screen({ id, label, shown, onTerm, ...on }: { id: string; label:
       const t = m.openTerm(host.current, {
         url: url(id),
         there: () => stillThere(id),
-        fresh: now.current.fresh,
         font: now.current.font,
         onSeen: (s) => now.current.onSeen(s),
         onEnd: (e) => now.current.onEnd(e),

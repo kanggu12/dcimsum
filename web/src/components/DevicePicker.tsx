@@ -87,7 +87,14 @@ export function DevicePicker({
   const pointed = usePointed(setActive);
   const onKey = (e: React.KeyboardEvent) => {
     if (composing(e)) return;
-    if (e.key === "ArrowDown") setActive((a) => Math.min(items.length - 1, a + 1));
+    // As from any list: closed, with the keyboard at the button, which Tab goes on from.
+    if (e.key === "Tab") {
+      setOpen(false);
+      button.current?.focus();
+      return;
+    }
+    // Before the rows are there the first of them stays the one.
+    if (e.key === "ArrowDown") setActive((a) => Math.max(0, Math.min(items.length - 1, a + 1)));
     else if (e.key === "ArrowUp") setActive((a) => Math.max(0, a - 1));
     else if (e.key === "Enter" && !settled) setWaiting(true);
     else if (e.key === "Enter") pick(active);
@@ -134,28 +141,25 @@ export function DevicePicker({
       ) : null}
       {open && (
         // As wide as it will be from the start: its rows come from the server.
-        <DropPane ref={list} at={pos} role="listbox" min={280} fixed>
-          <DropFilter label={t("admin.device.find")} value={text} onChange={setText} onKeyDown={onKey} />
-          <div className="drop-rows">
-            {items.map((d, i) => (
-              <div
-                key={d.id}
-                role="option"
-                aria-selected={d.id === value}
-                data-active={i === active || undefined}
-                className="drop-row"
-                onMouseMove={pointed(i)}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(i)}
-              >
-                <StatusDot status={d.status} />
-                <span className="min-w-0 flex-1 truncate">{d.name}</span>
-                <span className="drop-hint mono">{d.rack_name ? `${d.rack_name}${d.position_u ? ` U${d.position_u}` : ""}` : d.host_ip}</span>
-                <Check size={14} className="drop-check" />
-              </div>
-            ))}
-            {found.data && items.length === 0 && <div className="drop-none">{t("devices.none_match")}</div>}
-          </div>
+        <DropPane ref={list} at={pos} by={button} role="listbox" lit={active} min={280} fixed filter={<DropFilter label={t("admin.device.find")} value={text} onChange={setText} onKeyDown={onKey} />}>
+          {items.map((d, i) => (
+            <div
+              key={d.id}
+              role="option"
+              aria-selected={d.id === value}
+              data-active={i === active || undefined}
+              className="drop-row"
+              onMouseMove={pointed(i)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pick(i)}
+            >
+              <StatusDot status={d.status} />
+              <span className="min-w-0 flex-1 truncate">{d.name}</span>
+              <span className="drop-hint mono">{d.rack_name ? `${d.rack_name}${d.position_u ? ` U${d.position_u}` : ""}` : d.host_ip}</span>
+              <Check size={14} className="drop-check" />
+            </div>
+          ))}
+          {found.data && items.length === 0 && <div className="drop-none">{t("devices.none_match")}</div>}
         </DropPane>
       )}
     </div>

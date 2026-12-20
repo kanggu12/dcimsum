@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -329,7 +330,7 @@ func (a *attached) show(ctx context.Context, stream *websocket.Conn, typed <-cha
 			return err
 		}
 	}
-	first := true
+	first, live := true, false
 	for {
 		select {
 		case n := <-got:
@@ -337,13 +338,18 @@ func (a *attached) show(ctx context.Context, stream *websocket.Conn, typed <-cha
 				return n.err
 			}
 			if n.kind == websocket.MessageBinary {
+				if !live {
+					// Printed before this terminal came, and answered by the one that showed it then.
+					n.bytes = termAsks.ReplaceAll(n.bytes, nil)
+				}
 				if _, err := a.out.Write(n.bytes); err != nil {
 					return errLeft
 				}
 				continue
 			}
 			had := a.mine
-			over, err := a.hear(n.bytes)
+			over, isLive, err := a.hear(n.bytes)
+			live = live || isLive
 			if over || err != nil {
 				return err
 			}
@@ -410,14 +416,22 @@ func (a *attached) who() {
 	}
 }
 
-// hear takes a message about the console. It says whether the console is over.
-func (a *attached) hear(b []byte) (over bool, err error) {
+// termAsks is what a program asks a terminal: what it is, where its cursor stands, how large it is,
+// which colours it has. A terminal answers as if somebody typed, so once more would be in the shell.
+var termAsks = regexp.MustCompile(`\x05|\x1bZ|` +
+	`\x1b\[(?:[>=]?[0-9;]*c|\??[0-9;]*n|\??[0-9;]*\$p|[0-9;]*x|\?u|>[0-9]*q|(?:1[134589]|2[01])(?:;[0-9]*)*t)|` +
+	`\x1bP[+$]q[^\x1b\x07]*(?:\x1b\\|\x07)|` +
+	`\x1b\](?:4|5|1[0-9]|52);[0-9a-z;?]*\?(?:\x1b\\|\x07)`)
+
+// hear takes a message about the console. It says whether the console is over, and whether what comes
+// from now on is being printed and no longer a replay.
+func (a *attached) hear(b []byte) (over, live bool, err error) {
 	var m struct {
 		Type, Typing, Why, Detail string
 		Mine                      bool
 	}
 	if err := json.Unmarshal(b, &m); err != nil {
-		return false, fmt.Errorf("the server sent something else than a console: %w", err)
+		return false, false, fmt.Errorf("the server sent something else than a console: %w", err)
 	}
 	switch m.Type {
 	case "state":
@@ -432,15 +446,17 @@ func (a *attached) hear(b []byte) (over bool, err error) {
 			a.who()
 		}
 		a.told = true
+	case "live":
+		return false, true, nil
 	case "missed":
 		a.note("some of the output was left out: it came faster than it could be shown")
 	case "error":
 		a.note("%s", visible(m.Detail))
 	case "end":
 		a.note("%s", ending(m.Why, visible(m.Detail)))
-		return true, nil
+		return true, false, nil
 	}
-	return false, nil
+	return false, false, nil
 }
 
 // ending says why a console is over.
@@ -457,7 +473,9 @@ func ending(why, detail string) string {
 	case "left":
 		return "the console was ended: nobody looked at it any more"
 	case "idle":
-		return "the console was ended: nothing was typed for a long time"
+		return "the console was ended: nothing was typed or printed for a long time"
+	case "off":
+		return "the console was ended: consoles were turned off in the settings"
 	case "stopping":
 		return "the server is stopping"
 	case "signed_out":

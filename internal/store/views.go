@@ -120,3 +120,53 @@ func (s *Store) UpdateView(ctx context.Context, tx *sql.Tx, userID, id, version 
 func (s *Store) DeleteView(ctx context.Context, tx *sql.Tx, userID, id, version int64) error {
 	return deleteRow(ctx, tx, "saved_views", id, version, func() (any, error) { return s.GetView(ctx, tx, userID, id) })
 }
+
+// KeepSharedViews gives the views that these users share with everybody to another person, before the
+// users are deleted and what is theirs with them: they are in the lists of all. where is a condition
+// on the users.
+func (s *Store) KeepSharedViews(ctx context.Context, tx *sql.Tx, to int64, where string, args ...any) error {
+	type shared struct {
+		ID   int64  `db:"id"`
+		Page string `db:"page"`
+		Name string `db:"name"`
+		Of   string `db:"username"`
+	}
+	list, err := queryAll[shared](ctx, tx, `SELECT v.id, v.page, v.name, u.username FROM saved_views v JOIN (SELECT id, username FROM users WHERE `+where+`) u ON u.id = v.user_id
+		WHERE v.shared = 1 ORDER BY v.id`, args...)
+	if err != nil {
+		return err
+	}
+	for _, v := range list {
+		// A person has each name once on a page. The second one says whose it was.
+		name := v.Name
+		for n := 1; ; n++ {
+			var taken int
+			if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM saved_views WHERE user_id = ? AND page = ? AND name = ?", to, v.Page, name).Scan(&taken); err != nil {
+				return err
+			}
+			if taken == 0 {
+				break
+			}
+			tail := " (" + v.Of + ")"
+			if n > 1 {
+				tail = " (" + v.Of + " " + itoa(n) + ")"
+			}
+			name = firstLetters(v.Name, maxViewName-len([]rune(tail))) + tail
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE saved_views SET user_id = ?, name = ?, version = version + 1, updated_at = ? WHERE id = ?", to, name, model.Now(), v.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// maxViewName is how many letters the name of a view has at most, as its input says.
+const maxViewName = 80
+
+// firstLetters is the first n letters of a text, and one at least.
+func firstLetters(s string, n int) string {
+	if r := []rune(s); len(r) > max(1, n) {
+		return string(r[:max(1, n)])
+	}
+	return s
+}

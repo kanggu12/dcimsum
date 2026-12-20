@@ -14,6 +14,7 @@ import { formatTime, useT } from "../../i18n";
 import { bytes } from "../../lib/format";
 import { driftWhat } from "../../lib/drift";
 import { duration, isData, rowsOf } from "../../lib/facts";
+import { useMatch } from "../../lib/match";
 import { kgText } from "../../lib/weight";
 import { hasWay, lastTry, sourceNames, systemWay, ways, type Way } from "../../lib/ways";
 import { webPage } from "./BmcControl";
@@ -129,6 +130,10 @@ export function OverviewTab() {
   const bare = d.kind === "patch_panel" || noWay(d);
   const seenOnly = d.kind === "pdu" || bare ? all.filter(([, v]) => v) : all;
 
+  // A few differences go into the column on the right, which is the shorter one by about as much.
+  const two = useMatch("(min-width: 1024px)");
+  const beside = two && d.rack_id != null && d.kind !== "pdu" && drift.length > 0 && drift.length <= 3;
+
   return (
     <>
     <Now />
@@ -196,13 +201,14 @@ export function OverviewTab() {
             </tbody>
           </table>
         </section>
-        {drift.length > 0 && <Differences items={drift} />}
+        {drift.length > 0 && !beside && <Differences items={drift} />}
         {d.rack_id != null && d.kind !== "pdu" && <About wide />}
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         {/* In a rack: where it stands first, and the notes under the record, so that the two
             columns come out about as long as each other. */}
         <Seat />
+        {beside && <Differences items={drift} />}
         <Collection />
         {/* A PDU's outlets already make the left column the long one. */}
         {(d.rack_id == null || d.kind === "pdu") && <About />}
@@ -231,14 +237,16 @@ function Differences({ items }: { items: S["DriftItem"][] }) {
               <Link to={`/devices/${d.id}/${tab}`} className="grid gap-x-4 gap-y-0.5 px-4 py-2.5 hover:bg-[var(--hover)] sm:grid-cols-[minmax(0,1fr)_auto] sm:px-5">
                 <span className="min-w-0">
                   <span className="font-medium">{driftWhat(t, x)}</span>
-                  <span className="mt-0.5 block break-words text-ink-2">
+                  {/* Each with its word, also where the two do not fit on one line. */}
+                  <span className="mt-0.5 flex flex-wrap gap-x-4 text-ink-2">
                     {x.recorded && (
-                      <>
+                      <span className="min-w-0 break-words">
                         {t("detail.recorded")} <span className="mono text-ink">{x.recorded}</span>
-                        <span className="mx-2 text-ink-3">/</span>
-                      </>
+                      </span>
                     )}
-                    {t("detail.seen")} <span className="mono text-warn">{x.observed}</span>
+                    <span className="min-w-0 break-words">
+                      {t("detail.seen")} <span className="mono text-warn">{x.observed}</span>
+                    </span>
                   </span>
                 </span>
                 <Since at={x.since} className="text-ink-3" />

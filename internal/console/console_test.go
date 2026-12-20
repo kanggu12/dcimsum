@@ -381,6 +381,131 @@ func TestDismissed(t *testing.T) {
 	}
 }
 
+// Who is dismissed reads nothing more, however much waits for them.
+func TestDismissedReadsNoMore(t *testing.T) {
+	w := newWorld(t)
+	s, tm, _ := w.open(ann, "ssh", 1, true)
+	a, _ := s.Look(ann)
+	b, _ := s.Look(bob)
+	tm.say.Write([]byte("secret"))
+	read(t, a, "secret")
+	b.Dismiss(SignedOut)
+	if n := next(t, b); n.Why != SignedOut || !b.Ended() || a.Ended() {
+		t.Errorf("told %+v", n)
+	}
+}
+
+// What was printed before somebody came is a replay, whose end they are told, also when nothing was.
+// The first who looks gets no replay: what the programs asked their terminal has no answer yet.
+func TestLive(t *testing.T) {
+	w := newWorld(t)
+	s, tm, _ := w.open(ann, "ssh", 1, true)
+	kinds := func(v *View, n int) (out []string) {
+		for range n {
+			switch m := next(t, v); {
+			case m.State != nil:
+				out = append(out, "state")
+			case m.Live:
+				out = append(out, "live")
+			default:
+				out = append(out, string(m.Said))
+			}
+		}
+		return out
+	}
+	check := func(what string, got []string, want string) {
+		t.Helper()
+		if g := strings.Join(got, " "); g != want {
+			t.Errorf("%s: told %s, want %s", what, g, want)
+		}
+	}
+	tm.say.Write([]byte("\x1b[c"))
+	tm.say.Write(nil)
+	for len(s.Said()) == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	a, _ := s.Look(ann)
+	check("the first", kinds(a, 3), "state live \x1b[c")
+	b, _ := s.Look(bob)
+	check("the second", kinds(b, 3), "state \x1b[c live")
+	// A port that is quiet until somebody presses Enter.
+	s, _, _ = w.open(ann, "serial", 2, true)
+	for _, who := range []string{"the first at a quiet port", "the second"} {
+		v, _ := s.Look(ann)
+		check(who, kinds(v, 2), "state live")
+	}
+}
+
+// One who has the keyboard and does not read loses it, and goes on looking: the page of a tab that is
+// not drawn for a while is there again when somebody looks at it.
+func TestStuck(t *testing.T) {
+	w := newWorld(t)
+	w.stuck = 40 * time.Millisecond
+	s, tm, _ := w.open(ann, "ssh", 1, true)
+	a, _ := s.Look(ann)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		line := []byte(strings.Repeat("0123456789abcde\n", 64))
+		for range 4 * kept / len(line) {
+			tm.say.Write(line)
+		}
+		tm.say.Write([]byte("END"))
+	}()
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the console waits for one who does not read")
+	}
+	missed, typing := false, "?"
+	for at := ""; !strings.HasSuffix(at, "END"); {
+		m := next(t, a)
+		if m.Why != "" {
+			t.Fatal("told that it ended:", m.Why)
+		}
+		if m.State != nil {
+			typing = m.State.Typing
+		}
+		missed = missed || m.Missed
+		at = string(m.Said)
+	}
+	if !missed || typing != "" || s.Info().Watching != 1 {
+		t.Errorf("missed %v, typing %q, watching %d", missed, typing, s.Info().Watching)
+	}
+	if in, err := a.Type([]byte("x")); !in || err != nil {
+		t.Error("typing does not take the keyboard back:", in, err)
+	}
+}
+
+// Once nobody may have a console, those that are open end.
+func TestOff(t *testing.T) {
+	w := newWorld(t)
+	s, _, _ := w.open(ann, "ssh", 1, true)
+	w.open(bob, "serial", 2, false)
+	a, _ := s.Look(ann)
+	w.mu.Lock()
+	w.limits.Off = true
+	w.mu.Unlock()
+	w.Recheck()
+	for {
+		if n := next(t, a); n.Why != "" {
+			if n.Why != Off {
+				t.Errorf("told %+v", n)
+			}
+			break
+		}
+	}
+	for range 1000 {
+		if len(w.ended()) == 2 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if e := w.ended(); len(e) != 2 || e[0] != Off || e[1] != Off || w.Count() != 0 {
+		t.Errorf("ended: %v, with %d open", e, w.Count())
+	}
+}
+
 func TestClose(t *testing.T) {
 	w := newWorld(t)
 	_, tm, _ := w.open(ann, "ssh", 1, true)

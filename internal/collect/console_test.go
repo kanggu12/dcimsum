@@ -110,6 +110,24 @@ func TestConsoleTargets(t *testing.T) {
 	}
 }
 
+// Many BMCs take no SSH from the account that Redfish uses. It is refused for a person who tries, and
+// collection goes on with it.
+func TestConsoleOfBMCDoesNotPauseCollection(t *testing.T) {
+	e, sh, _ := newConsoleEnv(t)
+	dev := e.device("n1", func(d *model.DeviceInput) { d.BMCAddress, d.BMCProtocol = ptr("192.0.2.20"), "auto" })
+	cred := e.cred("bmc", "bmc", "ops", "none", vault.Secret{Secret: "b4"})
+	e.give(dev, "bmc", cred)
+	sh.err = Errorf(AuthFailed, "refused")
+	for range AuthStrikes + 1 {
+		if _, _, err := e.m.Console(e.ctx, ConsoleAsk{Device: dev, Kind: ConsoleBMC}); ClassOf(err) != AuthFailed {
+			t.Fatal(err)
+		}
+	}
+	if e.m.isPaused(dev, cred, nil) {
+		t.Error("the credential of the BMC is paused")
+	}
+}
+
 // Nothing is sent to a device that has no address, or one no admin has confirmed, and a credential
 // that is refused rests as it does when collecting.
 func TestConsoleRefusedBeforeSending(t *testing.T) {

@@ -378,6 +378,8 @@ func (s *Server) saveSettings(ctx context.Context, values map[string]json.RawMes
 	if err := s.settings.Reload(ctx); err != nil {
 		return err
 	}
+	// An open console may be over with the new ones: all are, once nobody may have any.
+	s.consoles.Recheck()
 	for k := range checked {
 		if strings.HasPrefix(k, "health.") {
 			// Against the new limits at once.

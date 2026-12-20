@@ -92,7 +92,7 @@ export function ConsolesProvider({ me, children }: { me: S["Me"]; children: Reac
           show(there.key);
           return;
         }
-        patch(key, { id: c.id, opener: c.opened_by_id, account: c.account, fresh: c.watching === 0 && c.opened_by_id === me.user.id && Math.abs(Date.now() - Date.parse(c.opened_at)) < 60_000 });
+        patch(key, { id: c.id, opener: c.opened_by_id, account: c.account });
       } catch (e) {
         patch(key, { problem: e });
       }

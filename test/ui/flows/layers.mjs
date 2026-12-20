@@ -188,7 +188,7 @@ export default async function (t) {
         await field.click();
         await page.getByRole("listbox").waitFor();
         await sleep(400);
-        const [f, l, n] = [await field.boundingBox(), await page.getByRole("listbox").boundingBox(), await page.locator("[role=option] > span").first().evaluate((e) => e.getBoundingClientRect().left)];
+        const [f, l, n] = [await field.boundingBox(), await page.locator(".drop").boundingBox(), await page.locator("[role=option] > span").first().evaluate((e) => e.getBoundingClientRect().left)];
         const say = `field ${Math.round(f.x)}+${Math.round(f.width)}, list ${Math.round(l.x)}+${Math.round(l.width)}, words at ${Math.round(n)}`;
         await t.check(`${w} px: the list of "${label}" is in the window`, l.x >= 8 && l.x + l.width <= w - 8 && l.y + l.height <= ctx.viewport.height, say);
         await t.check(`${w} px: the list of "${label}" hangs on its field`, Math.abs(l.y - (f.y + f.height - 1)) < 1, `field ends at ${f.y + f.height}, list begins at ${l.y}`);
@@ -211,7 +211,7 @@ export default async function (t) {
     for (const key of ["Tab", "Shift+Tab"]) {
       await sheet.getByLabel("Rack", { exact: true }).click();
       await list.waitFor();
-      const inFilter = await page.evaluate(() => !!document.activeElement?.closest("[role=listbox]"));
+      const inFilter = await page.evaluate(() => !!document.activeElement?.closest(".drop"));
       await page.keyboard.press(key);
       await sleep(200);
       const f = await focusInfo(page, "aside[role=dialog]");
@@ -227,6 +227,70 @@ export default async function (t) {
     await t.check("Tab off a short combo closes its list", open === 0 && f.inside, `list open=${open > 0}, focus ${f.desc}`);
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
+  });
+
+  // What a screen reader is told of a list: the row the arrows are on, by the one thing it listens
+  // to, the element that holds the keyboard.
+  await t.step("lists by the keyboard alone", async () => {
+    const told = () =>
+      page.evaluate(() => {
+        const row = document.getElementById(document.activeElement?.getAttribute("aria-activedescendant") ?? "");
+        return row?.matches("[role=option][data-active]") ? row.textContent : `nothing (${document.activeElement?.tagName} ${document.activeElement?.getAttribute("role") ?? ""})`;
+      });
+    await page.goto(t.base + "/devices");
+    await page.getByRole("button", { name: "Add device" }).first().click();
+    await sheet.waitFor();
+    await sleep(300);
+    const type = sheet.getByLabel("Type", { exact: true });
+    await type.focus();
+    await page.keyboard.press("ArrowDown");
+    const list = page.getByRole("listbox", { name: "Type" });
+    await list.waitFor();
+    const first = await told();
+    await page.keyboard.press("ArrowDown");
+    const second = await told();
+    await page.keyboard.press("End");
+    const last = await told();
+    await t.check("the row the arrows are on is told, in a short list", first.startsWith("Server") && second !== first && last !== second && !last.startsWith("nothing"), [first, second, last].join(", "));
+    // The one it had, so that the form can be closed without a question.
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Space");
+    await list.waitFor({ state: "hidden" });
+    await t.check("Space picks it, and the keyboard is back at the field", (await type.textContent()) === first && (await type.evaluate((e) => e === document.activeElement)), `${await type.textContent()}, ${(await focusInfo(page)).desc}`);
+    await sheet.getByLabel("Rack", { exact: true }).click();
+    await page.getByRole("listbox", { name: "Rack" }).waitFor();
+    await page.keyboard.press("ArrowDown");
+    const rack = await told();
+    await t.check("and in a long one, from its filter", !rack.startsWith("nothing"), rack);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
+
+    // The list of devices is asked for as it opens: the arrow comes before it, and Tab leaves it.
+    await page.goto(t.base + "/cables");
+    await page.getByRole("button", { name: "Add cable" }).first().click();
+    await sheet.waitFor();
+    await sleep(300);
+    const pick = sheet.locator("button[aria-haspopup=listbox]").first();
+    await pick.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("ArrowDown");
+    await page.getByRole("option").first().waitFor();
+    const device = await told();
+    await page.keyboard.press("Tab");
+    await sleep(200);
+    const f = await focusInfo(page, "aside[role=dialog]");
+    await t.check("the list of devices tells its row, and Tab leaves it for the next field", !device.startsWith("nothing") && f.inside && (await page.getByRole("listbox").count()) === 0, `${device}; then ${f.desc}`);
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
+
+    // A search names what Enter would open.
+    await page.keyboard.press("/");
+    await page.keyboard.type("db-0");
+    await page.getByRole("option", { name: /db-01/ }).waitFor();
+    const found = await page.evaluate(() => document.getElementById(document.activeElement?.getAttribute("aria-activedescendant") ?? "")?.textContent ?? "");
+    await t.check("the search tells its row too", found.includes("db-01"), found);
+    await page.keyboard.press("Escape");
   });
 
   // The filters of a phone are labelled fields; each label names its combo.

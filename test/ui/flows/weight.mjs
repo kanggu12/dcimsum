@@ -81,6 +81,25 @@ export default async function (t) {
     await t.check("weight: and nothing is said to be missing any more", await waitFor(async () => (await page.locator("[data-unweighed]").count()) === 0));
   });
 
+  // Each model is saved by itself: one that is refused leaves the others saved, and can be sent again.
+  await t.step("one of several is refused", async () => {
+    const third = await api.post("/racks", { room_id: room.id, name: "RK3", x_mm: 1800, y_mm: 600, width_mm: 600, depth_mm: 1200, height_u: 12, status: "active" });
+    for (const [name, u, model] of [["ann", 1, "EX-A"], ["abe", 5, "EX-A"], ["bea", 9, "EX-B"]]) await mount(name, third, u, { recorded_model: model });
+    const { page } = await t.open("admin", `/racks/${third.id}`);
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Enter weights" }).click();
+    const ask = page.getByRole("alertdialog");
+    await ask.getByLabel(/EX-A/).fill("10");
+    await ask.getByLabel(/EX-B/).fill("20");
+    let n = 0;
+    await page.route("**/api/v1/devices/bulk", (route) => (++n === 2 ? route.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ status: 503, title: "Service Unavailable" }) }) : route.continue()));
+    await ask.getByRole("button", { name: "Save" }).click();
+    await t.check("weight: what was saved is no longer asked for, and the refused one is", await waitFor(async () => (await ask.getByLabel(/EX-A/).count()) === 0 && (await ask.getByLabel(/EX-B/).inputValue()) === "20"));
+    await ask.getByRole("button", { name: "Save" }).click();
+    await t.check("weight: sent again it is saved", await waitFor(async () => (await rackNow(third)).weight_kg === 40), JSON.stringify(await rackNow(third)));
+    await t.check("weight: the word for it counts all three", await waitFor(() => page.getByText("Saved the weight of 3 devices.").isVisible()));
+  });
+
   await t.step("a device sent to a rack that is full by weight", async () => {
     const { page } = await t.open("admin", `/racks/${other.id}`);
     await page.locator("aside").getByLabel("Select twin").check();

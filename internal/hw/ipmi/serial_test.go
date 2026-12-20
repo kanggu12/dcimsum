@@ -125,6 +125,36 @@ func TestSerial(t *testing.T) {
 	third.Close()
 }
 
+// A break that is asked for while the port is opened again, as after a break before it, is sent all the
+// same. One that was given up is not sent at some later time.
+func TestSerialBreaksInARow(t *testing.T) {
+	s, machine := port(t)
+	term, err := New(nil).Serial(t.Context(), s.target(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	listen(term)
+	for i := range 40 {
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		err := term.Break(ctx)
+		cancel()
+		if err != nil {
+			t.Fatalf("break %d: %v", i+1, err)
+		}
+	}
+	if n := machine.breaks.Load(); n != 40 {
+		t.Errorf("the machine got %d breaks of 40", n)
+	}
+	// A port whose stream does not end.
+	sr := &serial{stop: func() {}, done: make(chan struct{})}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+	defer cancel()
+	if err := sr.Break(ctx); err == nil || sr.broke != nil {
+		t.Errorf("a break that was given up: %v, still to be sent: %v", err, sr.broke != nil)
+	}
+}
+
 func TestSerialOutlivesItsRequest(t *testing.T) {
 	s, machine := port(t)
 	ctx, cancel := context.WithCancel(t.Context())

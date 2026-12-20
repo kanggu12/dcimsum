@@ -29,7 +29,6 @@ export type Tab = {
   kind: Kind;
   // id is the console on the server, once it is open.
   id?: string;
-  fresh?: boolean;
   // opener is who opened it, and account what it signed in to the device with.
   opener?: number;
   account?: string;
@@ -118,7 +117,6 @@ export function Pane({ tab, me, shown, font, patch, again, as, onClose }: PanePr
           id={tab.id}
           label={`${tab.name}, ${t(`console.kind.${tab.kind}`)}`}
           shown={shown}
-          fresh={!!tab.fresh}
           font={font}
           onTerm={(term) => patch({ term })}
           onSeen={(s) => patch({ seen: s })}

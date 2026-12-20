@@ -165,6 +165,29 @@ func TestShellThroughHops(t *testing.T) {
 	}
 }
 
+// Shells stay open for hours, and the runs that collect through the same jump host go on beside them.
+func TestShellsTakeNoPlaceOfARun(t *testing.T) {
+	s, hop := newShellServer(t), newServer(t, "jump", "j")
+	c := New()
+	defer c.Close()
+	c.pool.slots = 1
+	tg := s.target()
+	tg.Hops = []collect.Hop{hop.hop()}
+	for range 3 {
+		term, err := c.Shell(ctx(t), tg, newTrust(), collect.Size{Cols: 80, Rows: 24}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer term.Close()
+		readTo(t, term, "$ ")
+	}
+	conn, err := c.Dialer(tg.Hops, newTrust())(ctx(t), "tcp", hostPort(tg.Address, tg.Port))
+	if err != nil {
+		t.Fatal("a run beside three shells:", err)
+	}
+	conn.Close()
+}
+
 func TestShellRefused(t *testing.T) {
 	s := newShellServer(t)
 	c := New()

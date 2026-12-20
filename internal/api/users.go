@@ -189,6 +189,10 @@ func (s *Server) registerUsers(api huma.API) {
 					return nil, err
 				}
 			}
+			// What they shared with everybody stays, as the views of who deletes them.
+			if err := s.store.KeepSharedViews(ctx, tx, principal(ctx).UserID, "id = ?", in.ID); err != nil {
+				return nil, err
+			}
 			// Their tokens and sessions go with them; the audit log keeps their name.
 			if err := s.store.DeleteUser(ctx, tx, in.ID, version); err != nil {
 				return nil, err

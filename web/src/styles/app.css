@@ -973,6 +973,10 @@
     box-shadow: var(--drop-shadow);
     animation: drop-in 220ms var(--glide);
   }
+  /* A list that holds the keyboard shows it by the row it is on. */
+  .drop:focus-visible {
+    outline: none;
+  }
   .drop[data-up] {
     animation-name: drop-up;
   }

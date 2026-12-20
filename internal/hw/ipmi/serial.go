@@ -98,6 +98,10 @@ func (s *serial) run(life context.Context, open func(context.Context, uint8) err
 		ctx, stop := context.WithCancel(life)
 		s.mu.Lock()
 		s.stop = stop
+		if s.broke != nil {
+			// Asked for while the port was being opened, when there was no stream to end for it.
+			stop()
+		}
 		s.mu.Unlock()
 		err := s.c.SOLStream(ctx, in, screen{s})
 		stop()
@@ -320,12 +324,14 @@ func (s *serial) Resize(int, int) error { return nil }
 func (s *serial) Break(ctx context.Context) error {
 	sent := make(chan error, 1)
 	s.mu.Lock()
-	if s.broke != nil || s.stop == nil {
+	if s.broke != nil {
 		s.mu.Unlock()
 		return collect.Errorf(collect.Busy, "a break is being sent")
 	}
 	s.broke = sent
-	s.stop()
+	if s.stop != nil {
+		s.stop()
+	}
 	s.mu.Unlock()
 	select {
 	case err := <-sent:
@@ -333,6 +339,12 @@ func (s *serial) Break(ctx context.Context) error {
 	case <-s.done:
 		return io.ErrClosedPipe
 	case <-ctx.Done():
+		// Not taken yet, it is not sent: at some later time nobody would expect it.
+		s.mu.Lock()
+		if s.broke == sent {
+			s.broke = nil
+		}
+		s.mu.Unlock()
 		return ctx.Err()
 	}
 }

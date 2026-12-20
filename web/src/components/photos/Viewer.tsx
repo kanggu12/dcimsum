@@ -289,22 +289,41 @@ function Caption({ photo: p, writing, onDone }: { photo: S["Photo"]; writing: bo
   const qc = useQueryClient();
   const [text, setText] = useState(p.caption);
   const field = useRef<HTMLInputElement>(null);
+  // What the field began with: the words as they were when it was entered, and their version. What
+  // someone else writes meanwhile is not written over: with the version of now, the old words in the
+  // field went over the new ones as soon as it was left.
+  const began = useRef({ caption: p.caption, version: p.version });
+  const typed = useRef(p.caption);
+  typed.current = text;
+  const now = useRef(p);
+  now.current = p;
   // What someone else wrote meanwhile is shown, though not over words that are being typed.
   useEffect(() => {
-    if (document.activeElement !== field.current) setText(p.caption);
-  }, [p.caption]);
+    if (document.activeElement === field.current && typed.current !== began.current.caption) return;
+    began.current = { caption: p.caption, version: p.version };
+    setText(p.caption);
+  }, [p.caption, p.version]);
   const save = async () => {
-    const caption = text.trim();
-    if (caption === p.caption) return;
+    const caption = typed.current.trim();
+    const { caption: was, version } = began.current;
+    if (caption === was) return;
+    // Sent once, also when the field is left as the photo closes.
+    began.current = { caption, version };
     try {
-      await call(api.PUT("/photos/{id}", { params: { path: { id: p.id } }, body: { caption }, headers: ifMatch(p.version) }));
+      await call(api.PUT("/photos/{id}", { params: { path: { id: p.id } }, body: { caption }, headers: ifMatch(version) }));
       toast(t("photos.caption.saved"));
     } catch (e) {
       toast(problem(e), "bad");
+      // After a refusal someone else's words are shown.
+      began.current = now.current;
+      setText(now.current.caption);
     }
-    // Also after a refusal: someone else's words are shown then.
     await Promise.all([qc.invalidateQueries({ queryKey: ["photos"] }), qc.invalidateQueries({ queryKey: ["photo", p.id] })]);
   };
+  // Back closes the photo with the field still in use, and a field that is taken away is not left.
+  const last = useRef(save);
+  last.current = save;
+  useEffect(() => () => void last.current(), []);
   return (
     <input
       ref={field}
@@ -322,6 +341,7 @@ function Caption({ photo: p, writing, onDone }: { photo: S["Photo"]; writing: bo
         // The first Escape is the field's; the next one closes the photo.
         if (e.key === "Escape") {
           e.stopPropagation();
+          began.current = { caption: p.caption, version: p.version };
           setText(p.caption);
           // Once the field has the old words again, so that leaving it saves nothing.
           window.setTimeout(onDone);

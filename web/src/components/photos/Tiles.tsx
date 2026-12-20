@@ -3,12 +3,13 @@
 import type { ReactNode } from "react";
 import type { S } from "../../api/client";
 import { ago, formatTime, useT } from "../../i18n";
+import { at } from "../../lib/base";
 import { Sk } from "../Skeleton";
 
 // fileOf and thumbOf are the addresses of a photo's two files. With its hash a browser keeps them for
 // good.
-export const fileOf = (p: S["Photo"]) => `/api/v1/photos/${p.id}/file?v=${p.hash}`;
-export const thumbOf = (p: S["Photo"]) => `/api/v1/photos/${p.id}/thumbnail?v=${p.hash}`;
+export const fileOf = (p: S["Photo"]) => at(`/api/v1/photos/${p.id}/file?v=${p.hash}`);
+export const thumbOf = (p: S["Photo"]) => at(`/api/v1/photos/${p.id}/thumbnail?v=${p.hash}`);
 
 // titleOf is what a photo is called: its caption, or else what it is of.
 export const titleOf = (p: S["Photo"]) => p.caption || p.device_name || p.rack_name;

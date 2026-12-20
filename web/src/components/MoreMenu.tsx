@@ -42,7 +42,7 @@ export function MoreMenu({ label, actions, icon: Icon = Ellipsis, disabled, titl
         <Icon size={14} className={iconClass} /> {bare === "phone" ? <span className="hidden sm:inline">{label}</span> : !bare && label}
       </button>
       {open && (
-        <DropPane ref={list} at={pos} role="menu" aria-label={label} min={180} onKeyDown={keys}>
+        <DropPane ref={list} at={pos} by={button} role="menu" aria-label={label} min={180} onKeyDown={keys}>
           <div className="drop-rows">
             {actions.map((a) => (
               <Fragment key={a.label}>

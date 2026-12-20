@@ -22,6 +22,9 @@ const farOf = (p: Port, device: number) => {
   return far ? `${far.device_name} ${far.port}` : "";
 };
 
+// More than these are found by typing.
+const MOST = 400;
+
 export function PortField({ id, device, cable, value, onChange, onPick, placeholder, invalid }: {
   id: string;
   // device is whose port it is; without one there is nothing to pick from.
@@ -52,13 +55,11 @@ export function PortField({ id, device, cable, value, onChange, onPick, placehol
   const all = ((device > 0 && ports.data?.items) || []).toSorted((a, b) => Number(taken(a)) - Number(taken(b)));
   const typed = value.trim().toLowerCase();
   // A whole name in the field is the one picked, not a search: the others are there to change to.
-  const shown = all.some((p) => p.port.toLowerCase() === typed) || !typed ? all : all.filter((p) => p.port.toLowerCase().includes(typed));
+  const found = all.some((p) => p.port.toLowerCase() === typed) || !typed ? all : all.filter((p) => p.port.toLowerCase().includes(typed));
+  const shown = found.slice(0, MOST);
   const up = open && shown.length > 0;
   const pos = useListPlace(up, () => setOpen(false), field, list);
   useEffect(() => setActive(-1), [value, open]);
-  useEffect(() => {
-    list.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [active]);
   const pick = (p: Port) => {
     onChange(p.port);
     onPick?.(p);
@@ -103,33 +104,31 @@ export function PortField({ id, device, cable, value, onChange, onPick, placehol
       />
       {up && (
         // From the field's right side: a longer list grows over the form, not out of it.
-        <DropPane ref={list} at={pos} role="listbox" min={200} side="right">
-          <div className="drop-rows">
-            {shown.slice(0, 400).map((p, i) => {
-              const far = taken(p) ? farOf(p, device) : undefined;
-              const seen = far === undefined ? farSeen(p) : undefined;
-              return (
-                <div
-                  key={p.port}
-                  data-i={i}
-                  role="option"
-                  aria-selected={p.port.toLowerCase() === typed}
-                  data-active={i === active || undefined}
-                  className="drop-row"
-                  onMouseMove={pointed(i)}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => pick(p)}
-                >
-                  <span className={`mono flex-1 ${far !== undefined ? "text-ink-3" : ""}`}>{p.port}</span>
-                  {/* Taken, and by what; or else what is seen at it. */}
-                  <span className="drop-hint max-w-[240px]">
-                    {far !== undefined ? (far ? t("cables.port.taken", { far }) : t("cables.port.taken.open")) : seen ? t("cables.port.seen", { far: [seen.device_name || seen.system_name || seen.chassis_id, seen.port].filter(Boolean).join(" ") }) : ""}
-                  </span>
-                  <Check size={14} className="drop-check" />
-                </div>
-              );
-            })}
-          </div>
+        <DropPane ref={list} at={pos} by={field} role="listbox" lit={active} min={200} side="right">
+          {shown.map((p, i) => {
+            const far = taken(p) ? farOf(p, device) : undefined;
+            const seen = far === undefined ? farSeen(p) : undefined;
+            return (
+              <div
+                key={p.port}
+                role="option"
+                aria-selected={p.port.toLowerCase() === typed}
+                data-active={i === active || undefined}
+                className="drop-row"
+                onMouseMove={pointed(i)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick(p)}
+              >
+                <span className={`mono flex-1 ${far !== undefined ? "text-ink-3" : ""}`}>{p.port}</span>
+                {/* Taken, and by what; or else what is seen at it. */}
+                <span className="drop-hint max-w-[240px]">
+                  {far !== undefined ? (far ? t("cables.port.taken", { far }) : t("cables.port.taken.open")) : seen ? t("cables.port.seen", { far: [seen.device_name || seen.system_name || seen.chassis_id, seen.port].filter(Boolean).join(" ") }) : ""}
+                </span>
+                <Check size={14} className="drop-check" />
+              </div>
+            );
+          })}
+          {found.length > MOST && <div className="drop-none">{t("cables.port.more", { n: found.length - MOST })}</div>}
         </DropPane>
       )}
     </>

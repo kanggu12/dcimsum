@@ -25,6 +25,7 @@ import { QuickLook } from "../components/QuickLook";
 import { SkText, SkeletonElevation, SkeletonRack, SkeletonRackList, useArrive } from "../components/Skeleton";
 import { useWatchJob } from "../components/Watch";
 import { useT } from "../i18n";
+import { useMatch } from "../lib/match";
 import { more } from "../lib/more";
 import { kwText, numberText } from "../lib/facts";
 import { inkOf, toneOf, useHeat } from "../lib/heat";
@@ -651,18 +652,6 @@ function RackView({ me }: { me: S["Me"] }) {
       {open === "print" && <PrintRack rack={rack} devices={devices} onClose={() => setOpen(null)} />}
     </>
   );
-}
-
-// useMatch is whether the window answers a media query now.
-function useMatch(query: string) {
-  const [yes, setYes] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const m = window.matchMedia(query);
-    const on = () => setYes(m.matches);
-    m.addEventListener("change", on);
-    return () => m.removeEventListener("change", on);
-  }, [query]);
-  return yes;
 }
 
 // DeviceRow is a device in the list beside the drawing, at the unit the drawing shows on its

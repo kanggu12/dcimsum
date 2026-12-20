@@ -313,7 +313,21 @@ func TestConsoleRole(t *testing.T) {
 	if _, status := tc.at(t, id); status != 403 {
 		t.Errorf("a viewer's token of an admin: %d", status)
 	}
+	w, _ := a.at(t, id)
+	w.prints("$ ")
 	a.consoles(t, "off")
+	if m := w.told("end"); m["why"] != "off" {
+		t.Errorf("a console that is open when they are turned off: %v", m)
+	}
+	for range 1000 {
+		if e.srv.consoles.Count() == 0 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if n := e.srv.consoles.Count(); n != 0 {
+		t.Errorf("%d consoles go on while they are turned off", n)
+	}
 	a.do("POST", "/devices/1/consoles", map[string]any{"kind": "ssh"}).want(t, 403, "consoles_off")
 	if a.do("GET", "/auth/me", nil).body["can_console"] != false {
 		t.Error("can_console while consoles are off")
@@ -461,6 +475,59 @@ func TestConsoleEndsWithTheSignIn(t *testing.T) {
 	}
 	if m := w2.told("end"); m["why"] != "signed_out" {
 		t.Errorf("after the role was taken away: %v", m)
+	}
+}
+
+// A page says itself that it is behind, and is sent nothing for a while. It has to be told all the same
+// when it may no longer look.
+func TestConsoleHeldBackEndsToo(t *testing.T) {
+	e, _, a := consoleServer(t)
+	e.srv.streamCheck = 50 * time.Millisecond
+	a.consoles(t, "operator")
+	o := e.user(a, "olga", "operator")
+	id := a.do("POST", "/devices/1/consoles", map[string]any{"kind": "ssh"}).want(t, 201).body["id"].(string)
+	w, _ := a.at(t, id)
+	w.prints("$ ")
+	w2, _ := o.at(t, id)
+	w2.prints("$ ")
+	w2.send(websocket.MessageText, `{"type":"pause"}`)
+	time.Sleep(50 * time.Millisecond)
+	o.do("POST", "/auth/logout", nil).want(t, 204)
+	time.Sleep(150 * time.Millisecond)
+	w.send(websocket.MessageBinary, "secret")
+	w.prints("secret")
+	for {
+		s, m := w2.next()
+		if strings.Contains(s, "secret") {
+			t.Error("one who has signed out was shown what was printed after it")
+		}
+		if m != nil && m["type"] == "end" {
+			if m["why"] != "signed_out" {
+				t.Errorf("told %v", m)
+			}
+			break
+		}
+	}
+}
+
+// Without a most to them, one script that opens streams takes the memory of the server.
+func TestConsoleStreamsHaveAMost(t *testing.T) {
+	e, _, a := consoleServer(t)
+	e.srv.looks.each = 2
+	id := a.do("POST", "/devices/1/consoles", map[string]any{"kind": "ssh"}).want(t, 201).body["id"].(string)
+	one, _ := a.at(t, id)
+	a.at(t, id)
+	if _, status := a.at(t, id); status != 429 {
+		t.Errorf("a third stream of one person: %d", status)
+	}
+	one.c.CloseNow()
+	for i := 0; ; i++ {
+		if _, status := a.at(t, id); status == 0 {
+			break
+		} else if i > 200 {
+			t.Fatalf("after one was closed: %d", status)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 

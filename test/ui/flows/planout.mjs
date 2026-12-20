@@ -19,6 +19,29 @@ export default async function (t) {
     return { name: file.suggestedFilename(), data: readFileSync(await file.path()) };
   };
 
+  // The panel stands at the end of the page, so the keyboard is taken to it and brought back.
+  await t.step("the panel by the keyboard", async () => {
+    await page.locator("[data-paper]").waitFor();
+    const at = () => page.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
+    const button = page.getByRole("button", { name: "Export", exact: true });
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("dialog", { name: "Export" }).waitFor();
+    const went = [await at()];
+    await page.keyboard.press("ArrowDown");
+    went.push(await at());
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    went.push(await at());
+    await t.check("export: the arrows go through the panel, and round", went[0].startsWith("Image (PNG)") && went[1].startsWith("Image (SVG)") && !went[2].startsWith("Image"), went.join(", "));
+    await page.keyboard.press("Tab");
+    await t.check("export: Tab past its end closes it and goes on from its button", (await page.getByRole("dialog", { name: "Export" }).count()) === 0 && (await page.evaluate(() => document.activeElement !== document.body)), await at());
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    await t.check("export: Escape brings the keyboard back to the button", await button.evaluate((e) => e === document.activeElement), await at());
+  });
+
   await t.step("a picture that stays sharp", async () => {
     await page.locator("[data-paper]").waitFor();
     const { name, data } = await menu("Image (SVG)");

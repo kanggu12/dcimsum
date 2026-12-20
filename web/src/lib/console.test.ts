@@ -38,6 +38,7 @@ function wire(there: () => Promise<boolean | undefined> = async () => true) {
     {
       said: (b, shown) => (log.push(`said ${b.length}`), done.push(shown)),
       anew: () => log.push("anew"),
+      live: () => log.push("live"),
       seen: (s) => seen.push(s),
       end: (e) => ends.push(e),
       lost: (away) => log.push(away ? "away" : "back"),
@@ -92,7 +93,8 @@ describe("a console's stream", () => {
     ws().onopen!();
     done[0]!();
     ws().prints(5);
-    expect(log).toEqual(["said 10", "away", "anew", "back", "said 5"]);
+    ws().tells({ type: "live" });
+    expect(log).toEqual(["said 10", "away", "anew", "back", "said 5", "live"]);
     w.size(90, 20);
     expect(ws().sent).toEqual([{ type: "resize", cols: 90, rows: 20 }]);
   });

@@ -3,7 +3,7 @@
 // name, address, serial or MAC, racks by name, and pages by their names; Enter opens the first.
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftRight, Bell, Bookmark, Boxes, Cable, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Plus, ScrollText, Search, Server, Settings, TriangleAlert, Users, X, type LucideIcon } from "lucide-react";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
 import { api, call, type S } from "../api/client";
@@ -164,6 +164,7 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
   }, [waiting, settled, items, onPick]);
   // The row the arrows went to is brought into sight; the pointer's is already.
   const box = useRef<HTMLUListElement>(null);
+  const id = useId();
   const go = (n: number) => {
     const at = Math.max(0, Math.min(items.length - 1, n));
     setActive(at);
@@ -198,6 +199,8 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={onKey}
             aria-label={t("nav.search")}
+            aria-controls={items.length ? id : undefined}
+            aria-activedescendant={items[active] ? `${id}${active}` : undefined}
           />
           <kbd className="max-sm:hidden!">Esc</kbd>
           {/* A phone has no Escape key. */}
@@ -207,7 +210,7 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
         </div>
         {items.length > 0 && (
           // The first row begins at the rule: lit 4 px under it, it drew two lines close together.
-          <ul ref={box} className="max-h-[min(70vh,560px)] scroll-py-2 overflow-y-auto border-t border-line pb-1.5" role="listbox" aria-label={t("nav.search")}>
+          <ul ref={box} id={id} className="max-h-[min(70vh,560px)] scroll-py-2 overflow-y-auto border-t border-line pb-1.5" role="listbox" aria-label={t("nav.search")}>
             {items.map((e, i) => (
               <Fragment key={e.to}>
                 {e.group && e.group !== items[i - 1]?.group && (
@@ -216,6 +219,7 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
                   </li>
                 )}
                 <li
+                  id={`${id}${i}`}
                   data-found={"found" in e ? (e.found.rack ? "rack" : "device") : "seen" in e ? "seen" : "page"}
                   role="option"
                   aria-selected={i === active}

@@ -312,8 +312,8 @@ export default function Racks({ me }: { me: S["Me"] }) {
                         </span>
                        </span>
                       </td>
-                      <td className={`num hidden lg:table-cell ${tooHeavy(r.weight_kg, r.max_weight_kg) ? "text-bad" : ""}`} title={r.weight_kg != null && r.unweighed > 0 ? t("rack.unweighed", { n: r.unweighed }) : undefined}>
-                        {r.weight_kg != null || r.max_weight_kg ? weightText(locale, { kg: weighs(r) ?? null, unweighed: r.unweighed }, r.max_weight_kg) : <span className="text-ink-3">-</span>}
+                      <td className={`num hidden lg:table-cell ${tooHeavy(r.weight_kg, r.max_weight_kg) ? "text-bad" : ""}`} title={r.unweighed > 0 ? t("rack.unweighed", { n: r.unweighed }) : undefined}>
+                        {r.weight_kg != null || r.max_weight_kg ? weightText(locale, { kg: weighs(r) ?? 0, unweighed: r.unweighed }, r.max_weight_kg) : <span className="text-ink-3">-</span>}
                       </td>
                       <td className={`num hidden sm:table-cell ${tone === "bad" ? "text-bad" : tone === "warn" ? "text-warn" : ""}`}>
                         {s?.inlet_max_c != null ? (

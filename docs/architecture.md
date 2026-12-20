@@ -101,8 +101,9 @@ A token has its own role, never above the one of its user.
 
 A console is a WebSocket on the same address. The server holds the connection to the device and the last of what it
 printed, so a page that comes back, a second window and a colleague see the same console, and one of them at a time has
-the keyboard. It ends when nobody has looked at it for 10 minutes or nothing was typed for an hour, when the person who
-opened it signs out or loses the role, and when the server stops.
+the keyboard. It ends when nobody has looked at it for 10 minutes, when nothing was typed or printed for an hour, when
+consoles are turned off in the settings, and when the server stops. Who signs out or loses the role sees nothing more of
+it from then on.
 
 ## What is kept, and where
 

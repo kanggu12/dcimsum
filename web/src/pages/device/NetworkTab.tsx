@@ -151,8 +151,8 @@ function PortRow({ p, onCable }: { p: S["DevicePort"]; onCable?: () => void }) {
     </span>
   ) : null;
   const action = t(c ? "detail.net.edit_cable" : "detail.net.record_cable");
-  const button = onCable && (
-    <button className={`btn btn-sm btn-quiet ${p.state === "matches" || p.state === "unseen" ? "" : "text-[var(--accent)]"}`} onClick={onCable} aria-label={action}>
+  const button = (className = "") => onCable && (
+    <button className={`btn btn-sm btn-quiet ${className} ${p.state === "matches" || p.state === "unseen" ? "" : "text-[var(--accent)]"}`} onClick={onCable} aria-label={action}>
       {/* In full it ran past the edge of the table on a phone and on a narrow tablet. */}
       {c ? (
         action
@@ -202,11 +202,11 @@ function PortRow({ p, onCable }: { p: S["DevicePort"]; onCable?: () => void }) {
         )}
         {/* On a phone there is no room for two more columns: the button goes under what is seen,
             and the row's tint says the state. */}
-        {button && <span className="-ml-[9px] block sm:hidden">{button}</span>}
+        {onCable && <span className="-ml-px block sm:hidden">{button("!px-0")}</span>}
       </td>
       <td className="align-top !h-auto hidden py-2 sm:table-cell">{state}</td>
       {/* As high as the words of the row's first line. */}
-      {button && <td className="align-top !h-auto hidden py-1 text-right sm:table-cell">{button}</td>}
+      {onCable && <td className="align-top !h-auto hidden py-1 text-right sm:table-cell">{button()}</td>}
     </tr>
   );
 }

@@ -81,7 +81,10 @@ func TestViews(t *testing.T) {
 		t.Errorf("an operator sees %d entries about views", n)
 	}
 
-	// The views go with the account.
+	// With the account go the views of its own, and the shared ones become those of the admin who deletes
+	// it: everybody has them in their list. The admin has one of that name already.
+	a.do("POST", "/views", map[string]any{"page": "devices", "name": "gpu", "query": "q=a"}).want(t, 201)
+	o.do("POST", "/views", map[string]any{"page": "devices", "name": "mine", "query": "q=a"}).want(t, 201)
 	o.do("PUT", path, map[string]any{"page": "devices", "name": "GPU", "query": "q=gpu", "shared": true}, "If-Match", o.do("GET", path, nil).header.Get("ETag")).want(t, 200)
 	var id, version any
 	for _, it := range a.do("GET", "/users", nil).want(t, 200).body["items"].([]any) {
@@ -90,7 +93,7 @@ func TestViews(t *testing.T) {
 		}
 	}
 	a.do("DELETE", fmt.Sprintf("/users/%v", id), nil, "If-Match", fmt.Sprintf(`"%v"`, version)).want(t, 204)
-	if got := names(v, "devices"); got != "GPU servers by vera" {
+	if got := names(v, "devices"); got != "GPU servers by vera, GPU (otto) by admin" {
 		t.Errorf("after the account vera has %q", got)
 	}
 }

@@ -28,9 +28,9 @@ const (
 	maxAll  = 128
 	// lookEvery is how often consoles are looked at for having been left or forgotten.
 	lookEvery = 15 * time.Second
-	// stuck is how long the one who types may take to read what is there before the console goes on
+	// stuckAfter is how long the one who types may take to read what is there before the console goes on
 	// without waiting: their line is gone, and nobody has noticed yet.
-	stuck = 20 * time.Second
+	stuckAfter = 20 * time.Second
 )
 
 // Why a console ended.
@@ -43,6 +43,8 @@ const (
 	Left = "left"
 	// Idle: nothing was typed or printed for a while.
 	Idle = "idle"
+	// Off: the settings let nobody have one any more.
+	Off = "off"
 	// Stopping: the server is.
 	Stopping = "stopping"
 	// SignedOut: the sign-in of the one who looks has ended; the console itself may go on.
@@ -84,8 +86,11 @@ type Info struct {
 }
 
 // Limits are how long a console stays without anybody looking, and without anything happening.
-// Zero for the second is for ever.
-type Limits struct{ Left, Idle time.Duration }
+// Zero for the second is for ever. Off ends every one.
+type Limits struct {
+	Left, Idle time.Duration
+	Off        bool
+}
 
 // Manager holds the open consoles.
 type Manager struct {
@@ -97,6 +102,8 @@ type Manager struct {
 	// ended is called once for each console, after it has ended.
 	ended func(Info, string)
 	now   func() time.Time
+	// stuck is stuckAfter; tests shorten it.
+	stuck time.Duration
 
 	mu       sync.Mutex
 	sessions map[string]*Session
@@ -105,14 +112,24 @@ type Manager struct {
 	opening map[int64]int
 	stopped bool
 	stop    chan struct{}
-	first   sync.Once
-	wg      sync.WaitGroup
+	// soon has the consoles looked at now and not at the next round.
+	soon  chan struct{}
+	first sync.Once
+	wg    sync.WaitGroup
 }
 
 // New makes a manager. Close ends what it holds.
 func New(log *slog.Logger, limits func() Limits, changed func(), ended func(Info, string)) *Manager {
-	return &Manager{log: log, limits: limits, changed: changed, ended: ended, now: time.Now,
-		sessions: map[string]*Session{}, opening: map[int64]int{}, stop: make(chan struct{})}
+	return &Manager{log: log, limits: limits, changed: changed, ended: ended, now: time.Now, stuck: stuckAfter,
+		sessions: map[string]*Session{}, opening: map[int64]int{}, stop: make(chan struct{}), soon: make(chan struct{}, 1)}
+}
+
+// Recheck holds the open consoles against the limits at once, after one of them was changed.
+func (m *Manager) Recheck() {
+	select {
+	case m.soon <- struct{}{}:
+	default:
+	}
 }
 
 // rounds looks at the consoles now and then, from the first one on.
@@ -124,6 +141,8 @@ func (m *Manager) rounds() {
 		case <-m.stop:
 			return
 		case <-tick.C:
+			m.look()
+		case <-m.soon:
 			m.look()
 		}
 	}
@@ -256,18 +275,23 @@ func (m *Manager) look() {
 		all = append(all, s)
 	}
 	m.mu.Unlock()
+	// Beside one another: a BMC may take seconds to answer that the port is free.
+	var closing sync.WaitGroup
 	for _, s := range all {
 		s.mu.Lock()
 		left := len(s.views) == 0 && now.Sub(s.left) >= l.Left
 		idle := l.Idle > 0 && now.Sub(s.info.ActiveAt.Time()) >= l.Idle
 		s.mu.Unlock()
 		switch {
+		case l.Off:
+			closing.Go(func() { s.End(Off, "") })
 		case left:
-			s.End(Left, "")
+			closing.Go(func() { s.End(Left, "") })
 		case idle:
-			s.End(Idle, "")
+			closing.Go(func() { s.End(Idle, "") })
 		}
 	}
+	closing.Wait()
 }
 
 // Close ends every console and waits for them.
@@ -312,8 +336,9 @@ type Session struct {
 	hand  *View
 	// left is since when nobody looks.
 	left time.Time
-	// met are the people who have looked at it.
-	met map[int64]bool
+	// met are the people who have looked at it, and seen says that somebody has.
+	met  map[int64]bool
+	seen bool
 	// why is set when it has ended, with words for a person when there are any.
 	why, detail string
 }
@@ -396,9 +421,11 @@ func (s *Session) wait() {
 		select {
 		case <-s.room:
 			since = time.Time{}
-		case <-time.After(time.Second):
-			if time.Since(since) > stuck {
-				hand.Leave()
+		case <-time.After(s.m.stuck / 20):
+			if time.Since(since) > s.m.stuck {
+				// Only the keyboard: the page may be one that its browser does not draw for a while,
+				// and it misses a part then, like those who only look.
+				hand.drop()
 				return
 			}
 		}
@@ -476,6 +503,8 @@ type View struct {
 	ended string
 	// fresh says that this person looks for the first time, and did not open the console.
 	fresh bool
+	// live is set once it was told that what comes now is being printed, and no longer a replay.
+	live bool
 }
 
 // First tells whether somebody who did not open the console looks at it for the first time.
@@ -499,6 +528,10 @@ func (s *Session) Look(who Person) (*View, error) {
 		return nil, ErrGone
 	}
 	v := &View{s: s, who: who, at: s.end(), first: s.tail(), news: make(chan struct{}, 1), told: State{Watching: -1}, fresh: !s.met[who.ID]}
+	// What nobody has seen yet is no replay: what the programs asked the terminal has no answer.
+	if !s.seen {
+		s.seen, v.at, v.first = true, s.end()-int64(len(v.first)), nil
+	}
 	s.views[v], s.met[who.ID] = struct{}{}, true
 	if s.hand == nil || s.hand.who.ID == who.ID {
 		s.hand = v
@@ -509,10 +542,13 @@ func (s *Session) Look(who Person) (*View, error) {
 	return v, nil
 }
 
-// News is what a view is told next. One of State, Said and Why is set.
+// News is what a view is told next. One of State, Live, Said and Why is set.
 type News struct {
 	State *State
-	Said  []byte
+	// Live says that the replay is over, also when there was none. What the console printed before was
+	// answered by the terminals that showed it then, and is not to be answered again.
+	Live bool
+	Said []byte
 	// Missed says that something printed before Said was not shown: the view read too slowly.
 	Missed      bool
 	Why, Detail string
@@ -537,6 +573,10 @@ func (v *View) take() (News, bool) {
 	s := v.s
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Before anything that still waits to be read: who may no longer look reads nothing more.
+	if v.ended != "" {
+		return News{Why: v.ended}, true
+	}
 	if st := v.state(); st != v.told {
 		v.told = st
 		return News{State: &st}, true
@@ -545,6 +585,10 @@ func (v *View) take() (News, bool) {
 		n := News{Said: v.first}
 		v.first = nil
 		return n, true
+	}
+	if !v.live {
+		v.live = true
+		return News{Live: true}, true
 	}
 	if v.at < s.end() {
 		n := News{}
@@ -565,8 +609,6 @@ func (v *View) take() (News, bool) {
 		return n, true
 	}
 	switch {
-	case v.ended != "":
-		return News{Why: v.ended}, true
 	case s.why != "":
 		return News{Why: s.why, Detail: s.detail}, true
 	case v.out:
@@ -654,6 +696,27 @@ func (v *View) Break(ctx context.Context) error {
 		return nil
 	}
 	return s.term.Break(ctx)
+}
+
+// drop takes the keyboard from the view, which goes on looking.
+func (v *View) drop() {
+	s := v.s
+	s.mu.Lock()
+	if s.hand != v {
+		s.mu.Unlock()
+		return
+	}
+	s.hand = nil
+	s.wake()
+	s.mu.Unlock()
+	s.m.changed()
+}
+
+// Ended tells whether this view was dismissed.
+func (v *View) Ended() bool {
+	v.s.mu.Lock()
+	defer v.s.mu.Unlock()
+	return v.ended != ""
 }
 
 // Dismiss ends this view and not the console.

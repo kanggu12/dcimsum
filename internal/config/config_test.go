@@ -178,4 +178,10 @@ func TestBasePath(t *testing.T) {
 			t.Errorf("%s: %v, %v", given, c, err)
 		}
 	}
+	// A browser would look for the pages' files at a server of the name dcim.
+	for _, given := range []string{"https://example.com//dcim", "https://example.com///", "https://example.com/a//b"} {
+		if _, err := Parse([]string{"--public-url", given}, nil, io.Discard); err == nil {
+			t.Errorf("%s is taken", given)
+		}
+	}
 }

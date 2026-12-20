@@ -85,6 +85,9 @@ func recordOf(d *model.Device) map[string]any {
 			r[key] = *v
 		}
 	}
+	if d.WeightKG != nil {
+		r["weight_kg"] = *d.WeightKG
+	}
 	numbers := map[string]*int64{"collect_interval_min": d.CollectIntervalMin}
 	// What a PDU gives has a value on every device, and means something on a PDU alone.
 	if d.Kind == "pdu" {

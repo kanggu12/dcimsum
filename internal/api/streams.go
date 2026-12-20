@@ -17,9 +17,12 @@ const (
 	maxStreams     = 2000
 )
 
-// streams counts the open event streams. Without an end to them, one script that opens them and
+// streams counts the open streams of a kind: those of events, and those that show a console. Without
+// an end to them, one script that opens them and
 // never closes any takes the memory and the files of the whole server.
 type streams struct {
+	// of is what they are, for the words of a refusal.
+	of string
 	// each and all are the most of one person and of everyone; tests make them smaller.
 	each, all int
 	mu        sync.Mutex
@@ -35,9 +38,9 @@ func (s *streams) enter(user int64) *Problem {
 	var p *Problem
 	switch {
 	case s.open[user] >= s.each:
-		p = problem(http.StatusTooManyRequests, "too_many_streams", "You have "+itoa(s.each)+" event streams open, which is the most for one person. Close a page that listens, and try again.")
+		p = problem(http.StatusTooManyRequests, "too_many_streams", "You have "+itoa(s.each)+" "+s.of+" open, which is the most for one person. Close a page or a program that has one, and try again.")
 	case s.total >= s.all:
-		p = problem(http.StatusServiceUnavailable, "too_many_streams", "The server has "+itoa(s.all)+" event streams open, which is the most it takes. Try again in a moment.")
+		p = problem(http.StatusServiceUnavailable, "too_many_streams", "The server has "+itoa(s.all)+" "+s.of+" open, which is the most it takes. Try again in a moment.")
 	default:
 		s.open[user]++
 		s.total++

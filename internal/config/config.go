@@ -288,6 +288,10 @@ func checkPath(u *url.URL) error {
 	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return errors.New("it is an address and a path, with nothing after them and no user before")
 	}
+	if strings.HasPrefix(u.Path, "//") {
+		// A browser takes what follows two slashes for the name of another server.
+		return errors.New("the path begins with one slash, not two")
+	}
 	path := strings.Trim(u.EscapedPath(), "/")
 	if path == "" {
 		return nil

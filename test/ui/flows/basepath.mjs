@@ -1,8 +1,9 @@
 // Under a path of a name that other programs share (https://example.com/dcim), behind a proxy that
 // passes the path on and behind one that takes it away. Everything a page asks for has to be below
 // the path: what is not goes to the other program, which is here to notice.
+import { readFileSync } from "node:fs";
 import http from "node:http";
-import { device, place, sleep } from "./lib.mjs";
+import { device, place, sleep, waitFor } from "./lib.mjs";
 
 // proxy leads what is under /dcim to the server, as nginx does with and without a path in
 // proxy_pass, and answers everything else itself. strays are the paths that came to it.
@@ -30,7 +31,8 @@ function proxy(port, to, { strip }) {
 
 export default async function (t) {
   const { rack } = await place(t.api);
-  await t.api.post("/devices", device("web-01", { rack_id: rack.id, position_u: 10, face: "front" }));
+  const web = await t.api.post("/devices", device("web-01", { rack_id: rack.id, position_u: 10, face: "front" }));
+  await t.api.post("/photos", { device_id: web.id, caption: "Front", file: readFileSync(new URL("./photo.jpg", import.meta.url)).toString("base64") });
   await t.server.stop();
   await t.server.start({ env: { DCIMSUM_PUBLIC_URL: "http://127.0.0.1:9311/dcim" } });
 
@@ -66,6 +68,16 @@ export default async function (t) {
       await t.api.post("/devices", device(`new-${port}`));
       await page.getByText(`new-${port}`).first().waitFor({ timeout: 5000 });
       await t.check(`${how}: a change reaches the open page`, true);
+
+      // Pictures are asked for by the browser itself, and not by the app's own client.
+      await page.goto(`${at}/devices/${web.id}`);
+      const img = page.locator("[data-photo] img");
+      await img.waitFor();
+      await t.check(`${how}: a photo shows`, await waitFor(() => img.evaluate((i) => i.naturalWidth > 0)), await img.getAttribute("src"));
+      await page.locator("[data-photo]").click();
+      const large = page.locator(".stage img").last();
+      await large.waitFor();
+      await t.check(`${how}: and its file`, await waitFor(() => large.evaluate((i) => i.naturalWidth === 32)), await large.getAttribute("src"));
 
       // A file to keep, which is a link past the router.
       await page.goto(`${at}/import`);

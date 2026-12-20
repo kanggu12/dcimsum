@@ -160,6 +160,38 @@ export default async function (t) {
     await t.check("bmc: its command line answers", await says(page, /Power is on/), await shown(page));
   });
 
+  await t.step("a console that has printed nothing", async () => {
+    // A serial port at rest is quiet until somebody presses Enter. The server's part is played here,
+    // as no machine of the example is as quiet.
+    const { page } = await t.open("admin", `/devices/${id("cn003")}`);
+    const got = [];
+    let end;
+    await page.routeWebSocket(/\/consoles\/[^/]+\/stream$/, (ws) => {
+      end = ws;
+      ws.onMessage((m) => typeof m === "string" || got.push(Buffer.from(m).toString()));
+      ws.send(JSON.stringify({ type: "state", typing: "admin", mine: true, watching: 1, cols: 80, rows: 24 }));
+    });
+    // Only what a page opens after it was read is led here.
+    await page.reload();
+    await open(page, "SSH");
+    await waitFor(() => !!end);
+    await page.locator(".dock-pane:not(.hidden) .xterm").click();
+    // What was printed before: the terminal's answer to it was typed into the shell.
+    end.send(Buffer.from("\x1b[c"));
+    await sleep(300);
+    await t.check("quiet: the terminal does not answer what was asked before it came", got.length === 0, JSON.stringify(got));
+    end.send(JSON.stringify({ type: "live" }));
+    await sleep(100);
+    await page.keyboard.press("Enter");
+    await t.check("quiet: Enter reaches a console that has printed nothing", await waitFor(() => got.join("") === "\r"), JSON.stringify(got));
+    end.send(Buffer.from("\x1b[c"));
+    await t.check("quiet: and what is asked now is answered", await waitFor(() => /^\r\x1b\[\?[\d;]+c$/.test(got.join(""))), JSON.stringify(got));
+    end.send(JSON.stringify({ type: "end", why: "off" }));
+    await t.check("quiet: consoles that are turned off are said to be", await waitFor(() => page.getByText("The console ended because consoles were turned off in the settings.").isVisible()));
+    for (const c of await list()) await api.del(`/consoles/${c.id}`);
+    await page.context().close();
+  });
+
   await t.step("an account of one's own", async () => {
     const { page } = await t.open("admin", `/devices/${id("cn007")}`);
     await open(page, "SSH");

@@ -53,6 +53,10 @@ func TestQR(t *testing.T) {
 
 	dir := t.TempDir()
 	svg, pic := filepath.Join(dir, "a03.svg"), filepath.Join(dir, "a03.PNG")
+	want(t, []string{"qr", "--rack", "A03", "--out", svg, "--json"}, `"file": "`+svg+`"`)
+	if _, err := os.Stat(svg); err != nil {
+		t.Error("with --json the file was not written: ", err)
+	}
 	want(t, []string{"qr", "--rack", "A03", "--out", svg}, "The QR code of A03 is in "+svg)
 	b, err := os.ReadFile(svg)
 	if err != nil {

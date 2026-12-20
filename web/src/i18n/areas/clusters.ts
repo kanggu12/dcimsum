@@ -130,7 +130,7 @@ export default {
     "clusters.why.permission": "The token or user may not read this.",
     "clusters.why.certificate": "The certificate of the address is not signed by a trusted authority.",
     "clusters.why.protocol": "The answer could not be read. Check that the address is the right one.",
-    "clusters.why.not_configured": "Slurm or a credential is not set up on the device.",
+    "clusters.why.not_configured": "The token or Slurm on the device is missing, or the address is one that dcimsum does not connect to.",
     "clusters.why.unsupported": "This version is not supported.",
     "clusters.why.internal": "An internal error occurred. See the server log for details.",
 
@@ -277,7 +277,7 @@ export default {
     "clusters.why.permission": "토큰이나 사용자에게 조회 권한이 없습니다.",
     "clusters.why.certificate": "주소의 인증서를 신뢰할 수 없습니다. CA 인증서를 확인하세요.",
     "clusters.why.protocol": "응답을 해석하지 못했습니다. 주소가 맞는지 확인하세요.",
-    "clusters.why.not_configured": "장비에 Slurm이나 자격증명이 설정되어 있지 않습니다.",
+    "clusters.why.not_configured": "토큰이나 장비의 Slurm 설정이 없거나, 주소가 dcimsum이 연결하지 않는 주소입니다.",
     "clusters.why.unsupported": "지원하지 않는 버전입니다.",
     "clusters.why.internal": "dcimsum 내부 오류가 발생했습니다. 자세한 내용은 서버 로그를 확인하세요.",
 

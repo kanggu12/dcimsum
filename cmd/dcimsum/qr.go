@@ -69,14 +69,20 @@ func qrCmd(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("the address %s: %w", visible(page), err)
 	}
-	if *l.asJSON {
-		return l.json(map[string]string{"name": name, "url": page})
-	}
-	switch {
-	case *out != "":
+	if *out != "" {
 		if err := writeCode(code, *out, kind, name+" "+page); err != nil {
 			return err
 		}
+	}
+	if *l.asJSON {
+		said := map[string]string{"name": name, "url": page}
+		if *out != "" {
+			said["file"] = *out
+		}
+		return l.json(said)
+	}
+	switch {
+	case *out != "":
 		fmt.Fprintf(stdout, "The QR code of %s is in %s.\n", visible(name), *out)
 	default:
 		if err := printCode(code, stdout); err != nil {

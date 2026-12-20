@@ -46,7 +46,9 @@ export default function Compare() {
   const said = params.get("lines");
   const only = said ? said !== "all" : !!data && onlyDiffering(data.same, data.different);
   const lines = data?.rows.filter((r) => !only || r.differs) ?? [];
-  const add = (width: string) => ids.length < MOST && <DevicePicker className={width} value={null} placeholder={t("compare.add")} onChange={(id) => id && !ids.includes(id) && set([...ids, id])} />;
+  // Those that are still there: the next one takes the place of one that was deleted.
+  const there = data ? ids.filter((id) => !data.gone.includes(id)) : ids;
+  const add = (width: string) => there.length < MOST && <DevicePicker className={width} value={null} placeholder={t("compare.add")} onChange={(id) => id && !there.includes(id) && set([...there, id])} />;
   return (
     <>
       <PageHead
@@ -73,7 +75,7 @@ export default function Compare() {
             title={t("compare.pick")}
             action={
               <div className="flex w-full max-w-[280px] flex-col gap-3">
-                {ids.length > 0 && <One id={ids[0]!} onRemove={() => set([])} />}
+                {there.length > 0 && <One key={there[0]} id={there[0]!} onRemove={() => set([])} />}
                 {add("w-full")}
                 <Link to="/devices" className="btn justify-center">
                   {t("compare.list")}
@@ -285,7 +287,7 @@ type T = (key: string, vars?: Vars) => string;
 function label(key: string, t: T): string {
   const field = key.startsWith("record.") ? key.slice("record.".length) : "";
   if (!field) return factLabel(t, key);
-  const named = { height_u: "height", collect_interval_min: "interval" }[field] ?? field;
+  const named = { height_u: "height", weight_kg: "weight", collect_interval_min: "interval" }[field] ?? field;
   return t(`device.${named}`);
 }
 
@@ -298,6 +300,8 @@ function recorded(key: string, v: unknown, t: T, unit: (n: number, unit: string)
       return t(`status.${String(v)}`);
     case "record.height_u":
       return `${String(v)}U`;
+    case "record.weight_kg":
+      return unit(Number(v), "kg");
     case "record.collect_interval_min":
       return t("compare.minutes", { n: Number(v) });
     case "record.bmc_protocol":

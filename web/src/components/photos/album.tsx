@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router";
 import { ApiError, api, call, type S } from "../../api/client";
 import { useT } from "../../i18n";
+import { inside } from "../../lib/base";
 import { base64 } from "../../lib/file";
 import { shrink } from "../../lib/shrink";
 import { useProblemText } from "../Bits";
@@ -54,7 +55,7 @@ export function useAlbum(of: Of, name: string, operator: boolean): { album: Albu
   // The note that photos were added stays when the person goes on to another page: from there its
   // button comes back to this one.
   const write = useRef<(photo: number) => void>(() => {});
-  write.current = (photo) => (`${window.location.pathname}/`.startsWith(`${home}/`) ? show(photo, true) : void nav(`${home}?photo=${photo}`, { state: { opened: true, writing: true } }));
+  write.current = (photo) => (`${inside(window.location.pathname)}/`.startsWith(`${home}/`) ? show(photo, true) : void nav(`${home}?photo=${photo}`, { state: { opened: true, writing: true } }));
   const list = useQuery({ queryKey: ["photos", of], queryFn: () => call(api.GET("/photos", { params: { query: { ...of, limit: 200 } } })), enabled: id > 0 });
   const [sending, setSending] = useState<Album["sending"]>(null);
   // One after another, also when more are dropped while some are on their way: a phone has the memory

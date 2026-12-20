@@ -84,6 +84,15 @@ export default async function (t) {
     const { page } = await t.open("admin", `/devices/compare?ids=${d.id},${at.gpu02.id},${at.gpu03.id}`);
     await sheet(page).locator("tbody").first().waitFor();
     await t.check("compare: an address with a deleted device shows the others", (await names(page)) === "gpu02 gpu03" && (await page.getByText("One of the devices was deleted.").count()) === 1);
+    // Of two, the one that is left is named, and the next one picked stands beside it.
+    await page.goto(`${t.base}/devices/compare?ids=${d.id},${at.gpu02.id}`);
+    await page.getByText("Choose two to eight devices").waitFor();
+    const left = page.locator("main").getByRole("button", { name: "gpu02" });
+    await t.check("compare: of two, one of them deleted, the other is named", await left.waitFor({ timeout: 3000 }).then(() => true, () => false));
+    await page.getByRole("button", { name: "Add a device" }).click();
+    await page.keyboard.type("gpu03");
+    await page.keyboard.press("Enter");
+    await t.check("compare: and the next one is set beside it, without the deleted one", await waitFor(async () => (await names(page)) === "gpu02 gpu03" && decodeURIComponent(page.url()).endsWith(`ids=${at.gpu02.id},${at.gpu03.id}`)), page.url());
     await page.goto(`${t.base}/devices/compare`);
     await page.getByText("Choose two to eight devices").waitFor();
     await t.check("compare: with nothing to compare the page says how to begin", (await page.getByRole("button", { name: "Add a device" }).count()) === 1);

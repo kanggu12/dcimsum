@@ -159,6 +159,9 @@ func (s *Server) registerIdentity(api huma.API) {
 			if me.ProviderID != nil && *me.ProviderID == in.ID {
 				return nil, problem(http.StatusConflict, "self", "You sign in with this provider; an admin with a password here can delete it.")
 			}
+			if err := s.store.KeepSharedViews(ctx, tx, me.ID, "provider_id = ?", in.ID); err != nil {
+				return nil, err
+			}
 			return &edit{Action: "delete", Entity: "identity_provider", ID: in.ID, Summary: before.Name + " (" + itoa(int(before.Users)) + " users)", Before: before},
 				s.store.DeleteIdentityProvider(ctx, tx, in.ID, version)
 		})

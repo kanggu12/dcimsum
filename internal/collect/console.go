@@ -150,7 +150,9 @@ func (m *Manager) Console(ctx context.Context, ask ConsoleAsk) (t Terminal, acco
 		}
 		return err
 	})
-	if ask.Account == nil {
+	// The BMC's command line is asked over SSH for the account that Redfish or IPMI uses. Many BMCs have
+	// no SSH for it, and that says nothing about the credential, which collection would stop using.
+	if ask.Account == nil && ask.Kind != ConsoleBMC {
 		m.countAuth(d.ID, err, err == nil, credential, hops)
 	} else if len(hops) > 0 {
 		// A refusal may be a jump host's, which has a credential of dcimsum's.

@@ -2,7 +2,7 @@
 // devices of one model weigh the same, and by its name for a device without one. A model that has
 // a weight elsewhere comes with it.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
 import { Dialog, useToast } from "../../components/Layer";
@@ -39,10 +39,13 @@ export function WeightDialog({ devices, onClose }: { devices: Device[]; onClose:
   const models = useQuery({ queryKey: ["device-models"], queryFn: () => call(api.GET("/device-models")) });
   // As they were when this was opened: a list that is read again meanwhile does not move a field
   // away from under the one who types in it.
-  const [those] = useState(devices);
+  const [those, setThose] = useState(devices);
+  const now = useRef(devices);
+  now.current = devices;
   const groups = useMemo(() => groupsOf(those, models.data?.items ?? []), [those, models.data]);
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const done = useRef(0);
   const [err, setErr] = useState<unknown>(null);
   const valueOf = (g: Group) => typed[g.key] ?? (g.known != null ? String(g.known) : "");
   const given = groups.flatMap((g) => (Number(valueOf(g)) > 0 ? [{ devices: g.devices, kg: Number(valueOf(g)) }] : []));
@@ -50,12 +53,15 @@ export function WeightDialog({ devices, onClose }: { devices: Device[]; onClose:
     setBusy(true);
     setErr(null);
     try {
-      let n = 0;
       for (const g of given) {
-        const r = await call(api.POST("/devices/bulk", { body: { items: g.devices.map((d) => ({ id: d.id, version: d.version })), set: { weight_kg: g.kg } } }));
-        n += r.items.length;
+        // As they are now, for after one was refused because someone else had changed it; what got
+        // its weight from them meanwhile keeps that.
+        const items = g.devices.flatMap(({ id }) => now.current.filter((d) => d.id === id && d.weight_kg == null)).map((d) => ({ id: d.id, version: d.version }));
+        if (items.length) done.current += (await call(api.POST("/devices/bulk", { body: { items, set: { weight_kg: g.kg } } }))).items.length;
+        // Saved, it is not asked for again when the next one is refused.
+        setThose((all) => all.filter((d) => !g.devices.some((x) => x.id === d.id)));
       }
-      toast(t("rack.weigh.done", { n }));
+      toast(t("rack.weigh.done", { n: done.current }));
       onClose();
     } catch (e) {
       setErr(e);

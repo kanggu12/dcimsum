@@ -60,7 +60,7 @@ var CompareRecord = []struct {
 	Own bool
 }{
 	{"kind", false}, {"status", false}, {"role", false}, {"manufacturer", false}, {"model", false}, {"serial", true}, {"asset_tag", true},
-	{"hostname", true}, {"height_u", false}, {"tags", false}, {"host_ip", true}, {"access_path", false}, {"bmc_address", true},
+	{"hostname", true}, {"height_u", false}, {"weight_kg", false}, {"tags", false}, {"host_ip", true}, {"access_path", false}, {"bmc_address", true},
 	{"bmc_protocol", false}, {"bmc_access_path", false}, {"snmp_enabled", false}, {"collect_enabled", false}, {"collect_interval_min", false},
 	{"pdu_volts", false}, {"pdu_amps", false}, {"pdu_phases", false}, {"pdu_outlets", false}, {"description", true},
 }
