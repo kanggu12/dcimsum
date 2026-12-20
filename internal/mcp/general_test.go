@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -235,6 +237,27 @@ func TestToolList(t *testing.T) {
 		}
 	}
 	t.Log(strconv.Itoa(len(s.tools)) + " tools in " + strconv.Itoa(total) + " bytes")
+}
+
+// The guide lists every tool with the role it needs, in the order the tools are offered in.
+func TestGuide(t *testing.T) {
+	b, err := os.ReadFile("../../docs/mcp.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, want []string
+	for _, m := range regexp.MustCompile("(?m)^\\| `([a-z_]+)` \\| ([^|]+) \\|").FindAllStringSubmatch(string(b), -1) {
+		got = append(got, m[1])
+		if tool := New("test", discard()).byName[m[1]]; tool != nil && m[2] != tool.role && !strings.Contains(m[2], "power.role") && m[2] != "the same" {
+			t.Errorf("the guide says %s needs %s, not %s", m[1], m[2], tool.role)
+		}
+	}
+	for _, tool := range allTools() {
+		want = append(want, tool.Name)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the guide has %v\nand the tools are %v", got, want)
+	}
 }
 
 // Arguments are checked before anything is asked of the API, and taken as they are meant.

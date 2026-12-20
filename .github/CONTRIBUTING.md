@@ -21,6 +21,7 @@ inside the binary.
 | `internal/store` | The SQLite database. `migrations/` brings a database up to date, one numbered file at a time. |
 | `internal/model` | The things dcimsum keeps: sites, rooms, racks, devices, cables, credentials and the rest. |
 | `internal/api` | The HTTP API. The web pages use it and nothing else, so everything they do is in it. `api/openapi.json` describes it. |
+| `internal/mcp` | The same operations as tools for agents and editors, over the Model Context Protocol. Every tool is made of requests to the API. |
 | `internal/auth` | Sign-in, sessions, API tokens and roles. |
 | `internal/vault` | Seals credentials with `secret.key`, which lives beside the database and not in it. |
 | `internal/collect` | Collection over SSH: `sshx` connects, through jump hosts too; `probe` is the script that runs on a device; `parse` turns its output into facts. Host keys and BMC certificates are trusted on first use. |

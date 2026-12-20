@@ -125,3 +125,9 @@ for two years. The Settings page changes both.
 
 Admins, operators and viewers; API tokens for scripts; an HTTP API described in OpenAPI 3.1, and a command line that
 talks to it from any machine.
+
+### Tools for agents
+
+An MCP client, such as an agent or an editor, gets what dcimsum can do as tools: it finds devices, reads their health,
+records changes and gives power orders, as far as the role of its token goes. [dcimsum as an MCP server](mcp.md) has
+how to connect one, and the tools.

@@ -1,0 +1,196 @@
+# dcimsum as an MCP server
+
+The [Model Context Protocol](https://modelcontextprotocol.io) lets a program hand its functions to agents, editors and
+chat clients as tools. dcimsum speaks it, so such a client can look up what is in the rooms and how it is doing, and
+change what the person at it may change: "which racks have room for four 2U servers and 3 kW", "what is wrong in Hall
+A", "record a cable from cn001 to the new switch", "restart the BMC of cn042".
+
+Each tool is a request to dcimsum's API with the client's own token. What the token may not do, the tool may not do
+either, and what it changes is in the audit log with the token's name.
+
+- [Two ways to connect](#two-ways-to-connect)
+- [Over standard input and output](#over-standard-input-and-output)
+- [Over HTTP](#over-http)
+- [Roles and reading only](#roles-and-reading-only)
+- [Tools](#tools)
+- [The rest of the API](#the-rest-of-the-api)
+- [Answers](#answers)
+
+## Two ways to connect
+
+| | Over standard input and output | Over HTTP |
+|---|---|---|
+| What the client does | starts `dcimsum mcp` on its own machine | calls `https://dcim.example.net/mcp` |
+| What it needs | the `dcimsum` program and a sign-in | the address and an API token |
+| Where the token is | in the saved sign-in of the command line | in the client's configuration |
+
+The tools are the same. Both ways speak the protocol's revision 2026-07-28 and the ones before it, back to 2024-11-05,
+and the client picks.
+
+## Over standard input and output
+
+Sign in once, as for the rest of the command line:
+
+```sh
+dcimsum login https://dcim.example.net
+```
+
+Then have the client start `dcimsum mcp`. Most clients take this form, in a file of their own:
+
+```json
+{
+  "mcpServers": {
+    "dcimsum": {
+      "command": "dcimsum",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+| Client | Where |
+|---|---|
+| Claude Code | `claude mcp add dcimsum -- dcimsum mcp`, or the form above in `.mcp.json` of a project |
+| Codex CLI | `codex mcp add dcimsum -- dcimsum mcp`, which writes `~/.codex/config.toml` |
+| VS Code | the form above in `.mcp.json` of the workspace, or in `~/.copilot/mcp-config.json` for all of them |
+
+A client that does not find the program takes its whole path, which `command -v dcimsum` prints.
+
+`dcimsum mcp --server URL` connects to another server than the one signed in to. `DCIMSUM_SERVER` and `DCIMSUM_TOKEN`
+in the client's environment settings stand in for a saved sign-in. The token of a saved one is sent only to the server
+it was made on.
+
+## Over HTTP
+
+The server has the tools at `/mcp` under its own address. It takes an API token there, made on the Account page with
+the role the client is to have, and no other sign-in. With the token in `DCIMSUM_TOKEN`:
+
+```json
+{
+  "mcpServers": {
+    "dcimsum": {
+      "type": "http",
+      "url": "https://dcim.example.net/mcp",
+      "headers": { "Authorization": "Bearer ${DCIMSUM_TOKEN}" }
+    }
+  }
+}
+```
+
+Claude Code and VS Code read this form from `.mcp.json` and fill in the variable. The command for Claude Code is:
+
+```sh
+claude mcp add --transport http dcimsum https://dcim.example.net/mcp --header "Authorization: Bearer $DCIMSUM_TOKEN"
+```
+
+Codex CLI has it in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.dcimsum]
+url = "https://dcim.example.net/mcp"
+bearer_token_env_var = "DCIMSUM_TOKEN"
+```
+
+Any other client needs the address and the header `Authorization: Bearer` with the token. The transport is Streamable
+HTTP with a JSON answer to every message, without sessions, so it passes through a reverse proxy as the API does. A
+page in a browser is answered when it comes from the address in `--public-url`, or from the IP address or `localhost`
+that the request went to.
+
+## Roles and reading only
+
+A token has a role: viewer, operator or admin, at most that of its user.
+
+- Over HTTP, a client with a viewer's token is offered only the tools that read.
+- `dcimsum mcp --read-only` offers only those as well, whatever the sign-in may do.
+- Any other client is offered all tools, and the API refuses what its role does not cover.
+
+With only the tools that read, `api_call` takes operations that read and no others. Each tool also tells the client
+whether it only reads, whether it takes something away or stops something, and whether it reaches machines, which
+clients use to decide when to ask the person at them.
+
+## Tools
+
+Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack's name that two rooms have is written
+`ROOM/RACK`.
+
+| Tool | Role | What it does |
+|---|---|---|
+| **Looking** | | |
+| `get_overview` | viewer | counts of the whole installation, its sites and rooms |
+| `search` | viewer | a text in devices, racks, rooms, networks and reserved addresses |
+| **Devices** | | |
+| `list_devices` | viewer | devices by place, kind, status, role, tag, health, issue or power, sorted |
+| `get_device` | viewer | one device: record, health, issues, drift, last collection, and the facts seen |
+| `get_metrics` | viewer | readings over time of a device, a rack, a room or everything |
+| `add_devices` | operator | adds devices |
+| `update_devices` | operator | changes their record |
+| `move_devices` | operator | moves them to other units or racks, or out of their racks |
+| `delete_devices` | operator | deletes them |
+| **Racks** | | |
+| `list_racks` | viewer | racks with their space, power, warmest inlet and health |
+| `get_rack` | viewer | what is in a rack, its free units and the links out of it |
+| `find_free_space` | viewer | racks with room, and power left, for a device of a given height |
+| `add_racks` | operator | adds racks to a room |
+| `update_racks` | operator | changes racks |
+| **Network** | | |
+| `list_cables` | viewer | the cables on record |
+| `trace_cables` | viewer | what is at a device's ports, or the way to another device |
+| `add_cables` | operator | records cables |
+| `delete_cables` | operator | deletes them |
+| `list_addresses` | viewer | networks with how full they are, or who has the addresses of one |
+| `reserve_address` | operator | reserves an address, or the first free one |
+| `release_address` | operator | gives a reserved one back |
+| **Faults and alerts** | | |
+| `list_issues` | viewer | what is wrong, worst first |
+| `acknowledge_issues` | operator | marks issues as known, with a note |
+| `list_drift` | viewer | where the record and the machines disagree |
+| `accept_drift` | operator | takes what was seen into the record |
+| `list_maintenance` | viewer | the maintenance windows |
+| `add_maintenance` | operator | adds one, in which nothing is told of faults |
+| `end_maintenance` | operator | ends one |
+| `list_alerts` | admin | the alert channels and the messages sent |
+| `test_alert_channel` | admin | sends a test message |
+| **Collection and discovery** | | |
+| `collect_now` | operator | reads devices now |
+| `get_job` | viewer | how a collection, a scan or a power order goes |
+| `check_connection` | operator | whether a device's SSH and BMC ports answer |
+| `start_scan` | admin | looks for machines on networks |
+| `get_scan` | operator | what the last scan found |
+| `add_found` | operator | records the machines it found |
+| **Power** | | |
+| `get_power` | operator | the power state, boot device and light, as the BMC says now |
+| `set_power` | admin, or operator by the setting `power.role` | on, shutdown, restart, forced off, forced restart, restart of the BMC |
+| `set_boot_device` | the same | what a machine starts from next |
+| `set_identify_light` | the same | the light that tells a device from its neighbors |
+| **The installation** | | |
+| `list_audit` | operator | who changed what, and when |
+| `list_users` | admin | the users and their roles |
+| `get_settings` | viewer | the settings and what each is for |
+| `update_settings` | admin | changes them |
+| `list_backups` | admin | the copies of the database |
+| `make_backup` | admin | makes one |
+| **The API** | | |
+| `api_search` | viewer | finds operations of the API by words |
+| `api_describe` | viewer | one operation with its parameters and schemas |
+| `api_call` | viewer | calls one; the operation has a role of its own |
+
+## The rest of the API
+
+The last three tools reach everything else dcimsum can do: drawing rooms, sites and roles, credentials and their rules,
+imports, exports and more. A client searches for an operation, reads what it takes and calls it. A change of a record
+is made from a version of it, and refused when someone else changed the record since; `api_call` takes the version it
+is given, or reads the present one.
+
+`api_call` leaves out signing in and out, the first run, passwords, adding users and making API tokens, as the secrets
+in them do not belong in a conversation, and the stream of events, which does not end. The answer of an operation that
+gives a file, such as a backup or a spreadsheet, says how to fetch it.
+
+## Answers
+
+Answers are compact JSON without the fields that are empty. A list has `total`, where the API counts it, and `next`
+when there is more. One answer has at most 60 KB, and a list that is longer ends after a whole row, with a note on what
+makes it shorter. What the API refuses comes back as an error of the tool, with the API's own words and the fields that
+were wrong.
+
+Tools that start work (`collect_now`, `start_scan` and those for power) wait up to 20 seconds for its end, or as long
+as `wait_seconds` says, at most 50. Work that takes longer goes on, and `get_job` says how it went.

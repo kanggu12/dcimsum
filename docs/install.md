@@ -12,6 +12,7 @@ is `ghcr.io/kanggu12/dcimsum`.
 - [Settings](#settings)
 - [Alerts](#alerts)
 - [Prometheus](#prometheus)
+- [MCP clients](#mcp-clients)
 - [Behind a reverse proxy](#behind-a-reverse-proxy)
 - [HTTPS without a proxy](#https-without-a-proxy)
 - [Backup and restore](#backup-and-restore)
@@ -239,6 +240,11 @@ the machine stopped answering. `dcimsum_device_info` names the room, the rack an
 # The power of each rack, in kilowatts.
 sum by (room, rack) (dcimsum_device_power_watts * on (device) group_left (room, rack) dcimsum_device_info) / 1000
 ```
+
+## MCP clients
+
+Agents and editors that speak the Model Context Protocol find dcimsum's tools at `/mcp`, or start `dcimsum mcp`.
+[dcimsum as an MCP server](mcp.md) has both, with the form several clients take them in.
 
 ## Behind a reverse proxy
 
