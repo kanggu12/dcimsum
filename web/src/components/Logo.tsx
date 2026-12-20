@@ -1,8 +1,7 @@
 // The mark: a steamer as a composition of plain shapes, as on a modern art poster: an ice-blue half
 // disc for the lid, set off to the left, a dot for its knob thrown up to the right, and two bars
 // for the baskets, each with a server's light, so the steamer is also a rack of two units. The
-// shapes are drawn once, by
-// one script, for these pages and the README alike (logoArt.ts).
+// shapes are the same here and in the README's pictures (logoArt.ts).
 import type { CSSProperties } from "react";
 import { markFull, markSmall, nameBox, nameLetters, type Shape } from "./logoArt";
 

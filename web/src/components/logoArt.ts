@@ -1,4 +1,4 @@
-// Made from the same drawing as docs/assets/logo-*.svg: do not edit.
+// Generated from the same drawing as docs/assets/logo-*.svg, so a change here goes there as well.
 // paint names a theme variable (see Logo.tsx); part "lid" is the lid and its knob.
 export type Shape = { tag: "path" | "rect"; attrs: Record<string, string | number>; paint: string; part?: string };
 // For 40 px and up, in a 64-unit box.
