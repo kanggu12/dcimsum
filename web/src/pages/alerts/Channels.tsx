@@ -46,14 +46,14 @@ export function Channels({ list, adding, onAdd, onAdded }: { list: ListQ<S["Aler
               <tr>
                 <th>{t("alerts.col.name")}</th>
                 <th className="hidden sm:table-cell">{t("alerts.col.kind")}</th>
-                <th className="hidden lg:table-cell">{t("alerts.col.to")}</th>
+                <th className="hidden xl:table-cell">{t("alerts.col.to")}</th>
                 <th className="hidden md:table-cell">{t("alerts.col.tells")}</th>
                 <th className="hidden sm:table-cell">{t("alerts.col.last")}</th>
                 <th />
               </tr>
             </thead>
             <tbody className={arrive}>
-              {!list.data && <SkeletonRows rows={3} cols={["", "hidden sm:table-cell", "hidden lg:table-cell", "hidden md:table-cell", "hidden sm:table-cell", ""]} />}
+              {!list.data && <SkeletonRows rows={3} cols={["", "hidden sm:table-cell", "hidden xl:table-cell", "hidden md:table-cell", "hidden sm:table-cell", ""]} />}
               {items.map((c) => (
                 <tr key={c.id} className="cursor-default" onClick={() => setEditing(c)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(c)}>
                   <td>
@@ -66,7 +66,7 @@ export function Channels({ list, adding, onAdd, onAdded }: { list: ListQ<S["Aler
                     </span>
                   </td>
                   <td className="hidden text-ink-2 sm:table-cell">{t(`alerts.kind.${c.kind}`)}</td>
-                  <td className="mono hidden max-w-[280px] truncate lg:table-cell" title={c.kind === "email" ? c.mail_to?.join(", ") : undefined}>
+                  <td className="mono hidden max-w-[280px] truncate xl:table-cell" title={c.kind === "email" ? c.mail_to?.join(", ") : undefined}>
                     {c.kind === "email" ? c.mail_to?.join(", ") : c.address_hint}
                   </td>
                   <td className="hidden text-ink-2 md:table-cell">{tellsText(t, c)}</td>
@@ -86,14 +86,16 @@ export function Channels({ list, adding, onAdd, onAdded }: { list: ListQ<S["Aler
                   </td>
                   <td className="text-right">
                     <button
-                      className="btn btn-sm"
+                      className="btn btn-sm btn-icon-phone"
+                      aria-label={t("alerts.test")}
                       disabled={test.isPending}
                       onClick={(e) => {
                         e.stopPropagation();
                         test.mutate(c);
                       }}
                     >
-                      <Send size={13} /> {t("alerts.test")}
+                      {/* On a phone the mark alone: with the words the button was past the edge. */}
+                      <Send size={13} /> <span className="max-sm:hidden">{t("alerts.test")}</span>
                     </button>
                   </td>
                 </tr>

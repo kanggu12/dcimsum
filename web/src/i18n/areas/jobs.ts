@@ -89,7 +89,7 @@ export default {
     "job.failed_n": "{n}개 실패",
     "job.held_n": "{n}대 확인 대기",
     "job.progress.title": "진행",
-    "job.by": "실행한 사용자: {who}",
+    "job.by": "실행: {who}",
     "job.stop": "중지",
     "job.stop.title": "{job} 작업을 중지할까요?",
     "job.stop.body": "이미 수집한 장비의 값은 유지됩니다. 나머지 장비는 수집하지 않습니다.",

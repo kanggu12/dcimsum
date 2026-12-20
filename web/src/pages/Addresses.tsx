@@ -393,19 +393,19 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
           operator && (
             <>
               {/* On a phone the two buttons keep only their icons, so the facts beside them have room. */}
-              <button className="btn max-sm:w-[30px] max-sm:px-0" onClick={() => setEditing(true)} aria-label={t("ip.edit")} title={t("ip.edit")}>
+              <button className="btn btn-icon-phone" onClick={() => setEditing(true)} aria-label={t("ip.edit")} title={t("ip.edit")}>
                 <Pencil size={14} className="sm:hidden" />
                 <span className="max-sm:hidden">{t("ip.edit")}</span>
               </button>
               {/* What answers in this network, for one small enough to be looked at whole. */}
               {can(me, "admin") && p.size <= 4096 && (
-                <Link to={`/devices/find?targets=${encodeURIComponent(p.cidr)}`} className="btn max-sm:w-[30px] max-sm:px-0" aria-label={t("find.title")} title={t("find.title")}>
+                <Link to={`/devices/find?targets=${encodeURIComponent(p.cidr)}`} className="btn btn-icon-phone" aria-label={t("find.title")} title={t("find.title")}>
                   <Radar size={15} /> <span className="max-sm:hidden">{t("find.title")}</span>
                 </Link>
               )}
               {/* With no address in use yet, the empty list's own button is the one. */}
               {!empty && (
-                <button className="btn btn-primary max-sm:w-[30px] max-sm:px-0" onClick={() => setReserving("")} aria-label={t("ip.reserve")} title={t("ip.reserve")}>
+                <button className="btn btn-primary btn-icon-phone" onClick={() => setReserving("")} aria-label={t("ip.reserve")} title={t("ip.reserve")}>
                   <Plus size={15} /> <span className="max-sm:hidden">{t("ip.reserve")}</span>
                 </button>
               )}

@@ -1,6 +1,7 @@
 // The history tab: what collection saw change, each run of collection, and the edits people
 // made, newest first.
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { ArrowRight } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../../api/client";
@@ -86,7 +87,7 @@ function Changes() {
       ) : (
         <div className="-mx-2.5 overflow-x-auto">
           <table className="table">
-            <thead>
+            <thead className="max-sm:hidden">
               <tr>
                 <th className="w-[150px]">{t("detail.history.when")}</th>
                 <th>{t("detail.history.what")}</th>
@@ -189,7 +190,18 @@ function ChangeRow({ c, fact }: { c: S["FactChange"]; fact?: CatalogFact }) {
   }
   return (
     <>
-      <tr>
+      {/* On a phone the two values stand under the name: in columns the new one was out of sight. */}
+      <tr className="sm:hidden">
+        <td colSpan={4} className="!h-auto !whitespace-normal py-2">
+          <span className="block">{factLabel(t, c.key)}</span>
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 [overflow-wrap:anywhere]">
+            {was}
+            <ArrowRight size={12} className="flex-none text-ink-3" aria-hidden="true" />
+            {now}
+          </span>
+        </td>
+      </tr>
+      <tr className="max-sm:hidden">
         <td />
         <td>{factLabel(t, c.key)}</td>
         <td className="max-w-[360px] truncate">{was}</td>
@@ -197,7 +209,7 @@ function ChangeRow({ c, fact }: { c: S["FactChange"]; fact?: CatalogFact }) {
       </tr>
       {detail && (
         <tr>
-          <td />
+          <td className="max-sm:hidden" />
           <td colSpan={3} className="!h-auto !whitespace-normal pt-1 pb-3">
             {detail}
           </td>
@@ -310,23 +322,28 @@ function Runs() {
                 <th>{t("detail.history.result")}</th>
                 <th className="num">{t("detail.history.took")}</th>
                 <th className="hidden md:table-cell">{t("detail.history.root")}</th>
-                <th>{t("detail.history.error")}</th>
+                <th className="hidden sm:table-cell">{t("detail.history.error")}</th>
                 <th className="hidden sm:table-cell">{t("detail.history.job")}</th>
               </tr>
             </thead>
             <tbody className={`${arrive} ${runs.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
-              {!runs.data && <SkeletonRows rows={3} cols={[{ w: 120 }, "", "hidden sm:table-cell", "", "num", "hidden md:table-cell", "", "hidden sm:table-cell"]} />}
+              {!runs.data && <SkeletonRows rows={3} cols={[{ w: 120 }, "", "hidden sm:table-cell", "", "num", "hidden md:table-cell", "hidden sm:table-cell", "hidden sm:table-cell"]} />}
               {items.map((r) => (
                 <tr key={r.id}>
-                  <td className="tabular-nums">{formatTime(ctx, r.started_at, "long")}</td>
+                  <td className="tabular-nums" title={formatTime(ctx, r.started_at, "long")}>
+                    <span className="sm:hidden">{formatTime(ctx, r.started_at)}</span>
+                    <span className="max-sm:hidden">{formatTime(ctx, r.started_at, "long")}</span>
+                  </td>
                   <td>{sourceNames[r.source]}</td>
                   <td className="hidden text-ink-2 sm:table-cell">{t(`runs.scope.${r.scope || "full"}`)}</td>
-                  <td>
+                  <td className="max-sm:!h-auto max-sm:!whitespace-normal max-sm:py-2">
                     <Outcome outcome={r.outcome} cls={r.error_class} />
+                    {/* A phone has no room for a column of why. */}
+                    {r.error_class && r.error_class !== "reach_unconfirmed" && <span className={`block sm:hidden ${r.outcome === "failed" ? "text-bad" : "text-ink-2"}`}>{errorText(r.error_class)}</span>}
                   </td>
                   <td className="num tabular-nums">{r.duration_ms != null ? duration(locale, r.duration_ms / 1000) : ""}</td>
                   <td className="hidden text-ink-2 md:table-cell">{r.source === "ssh" ? (r.sudo_used ? t("yes") : t("no")) : ""}</td>
-                  <td className="max-w-[420px] truncate" title={r.error_detail || undefined}>
+                  <td className="hidden max-w-[420px] truncate sm:table-cell" title={r.error_detail || undefined}>
                     {r.error_class && (
                       <span className={r.error_class === "reach_unconfirmed" ? "text-warn" : r.outcome === "failed" ? "text-bad" : "text-ink-2"}>{errorText(r.error_class)}</span>
                     )}

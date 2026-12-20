@@ -4,8 +4,8 @@
 // catalog. A cable is recorded and put right from its port.
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useState } from "react";
-import { Link } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
 import { CableForm } from "../../components/CableForm";
@@ -13,6 +13,7 @@ import { LinksButton } from "../../components/CableLinks";
 import { SkeletonSections, useArrive } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { useCatalog } from "../../lib/facts";
+import { portAt } from "../../lib/health";
 import { cableStart, type CableStart } from "../../lib/ports";
 import { systemWay } from "../../lib/ways";
 import { FactSections } from "./Facts";
@@ -128,6 +129,12 @@ export function NetworkTab() {
 
 function PortRow({ p, onCable }: { p: S["DevicePort"]; onCable?: () => void }) {
   const { t } = useT();
+  // The port an issue led to.
+  const marked = portAt(useLocation().hash) === p.port;
+  const row = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    if (marked) row.current?.scrollIntoView({ block: "center" });
+  }, [marked]);
   const c = p.cable;
   const differs = p.state === "differs";
   const state = differs ? (
@@ -143,16 +150,25 @@ function PortRow({ p, onCable }: { p: S["DevicePort"]; onCable?: () => void }) {
       {t("detail.net.matches")}
     </span>
   ) : null;
+  const action = t(c ? "detail.net.edit_cable" : "detail.net.record_cable");
   const button = onCable && (
-    <button className={`btn btn-sm btn-quiet ${p.state === "matches" || p.state === "unseen" ? "" : "text-[var(--accent)]"}`} onClick={onCable}>
-      {t(c ? "detail.net.edit_cable" : "detail.net.record_cable")}
+    <button className={`btn btn-sm btn-quiet ${p.state === "matches" || p.state === "unseen" ? "" : "text-[var(--accent)]"}`} onClick={onCable} aria-label={action}>
+      {/* In full it ran past the edge of the table on a phone and on a narrow tablet. */}
+      {c ? (
+        action
+      ) : (
+        <>
+          <span className="max-md:hidden">{action}</span>
+          <span className="md:hidden">{t("detail.net.record_cable.short")}</span>
+        </>
+      )}
     </button>
   );
   const cableMeta = c && [c.label, t(`detail.cable.kind.${c.kind}`), c.length_m ? `${c.length_m} m` : ""].filter(Boolean).join(", ");
   return (
-    <tr className={differs || p.state === "unrecorded" ? "bg-[color-mix(in_oklab,var(--warn-dot),transparent_91%)]" : ""}>
+    <tr ref={row} className={marked ? "row-marked" : differs || p.state === "unrecorded" ? "bg-[color-mix(in_oklab,var(--warn-dot),transparent_91%)]" : ""}>
       <td className="mono align-top !h-auto py-2">{p.port}</td>
-      <td className="align-top !h-auto py-2">
+      <td className="align-top !h-auto py-2 max-sm:!whitespace-normal">
         {c ? (
           <span className="flex flex-col">
             <span className="flex items-center gap-x-1.5 max-sm:flex-wrap">
@@ -174,7 +190,7 @@ function PortRow({ p, onCable }: { p: S["DevicePort"]; onCable?: () => void }) {
           <span className="text-ink-3">{t("detail.net.no_cable")}</span>
         )}
       </td>
-      <td className="align-top !h-auto py-2">
+      <td className="align-top !h-auto py-2 max-sm:!whitespace-normal">
         {p.seen.length > 0 ? (
           <span className="flex flex-col gap-1">
             {p.seen.map((n, i) => (
@@ -186,7 +202,7 @@ function PortRow({ p, onCable }: { p: S["DevicePort"]; onCable?: () => void }) {
         )}
         {/* On a phone there is no room for two more columns: the button goes under what is seen,
             and the row's tint says the state. */}
-        {button && <span className="-ml-2.5 block sm:hidden">{button}</span>}
+        {button && <span className="-ml-1.5 block sm:hidden">{button}</span>}
       </td>
       <td className="align-top !h-auto hidden py-2 sm:table-cell">{state}</td>
       {/* As high as the words of the row's first line. */}

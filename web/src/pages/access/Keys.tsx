@@ -135,23 +135,37 @@ function KeyTable({
                 <tr>
                   <th>{t("access.col.address")}</th>
                   <th>{t("access.col.state")}</th>
-                  <th className="hidden md:table-cell">{whatLabel}</th>
-                  <th>{t("access.col.fingerprint")}</th>
-                  <th className="hidden lg:table-cell">{t("access.col.first_seen")}</th>
+                  <th className="hidden xl:table-cell">{whatLabel}</th>
+                  <th className="hidden lg:table-cell">{t("access.col.fingerprint")}</th>
+                  <th className="hidden xl:table-cell">{t("access.col.first_seen")}</th>
                   <th className="hidden sm:table-cell">{t("access.col.last_seen")}</th>
                   {admin && <th className="w-[1%]" />}
                 </tr>
               </thead>
               <tbody className={arrive}>
-                {!list.data && <SkeletonRows rows={3} cols={["", "", "hidden md:table-cell", "", "hidden lg:table-cell", "hidden sm:table-cell", ...(admin ? [{ w: 0 }] : [])]} />}
+                {!list.data && <SkeletonRows rows={3} cols={["", "", "hidden xl:table-cell", "hidden lg:table-cell", "hidden xl:table-cell", "hidden sm:table-cell", ...(admin ? [{ w: 0 }] : [])]} />}
                 {items.map((k) => {
                   const changed = k.state === "changed";
                   return (
                     <tr key={k.id}>
-                      <td className={`mono ${k.via ? "py-1.5" : ""} ${changed ? "text-bad" : ""}`}>
+                      <td className={`mono max-lg:py-2 ${k.via ? "py-1.5" : ""} ${changed ? "text-bad" : ""}`}>
                         {k.address}
                         <span className="text-ink-3">:{k.port}</span>
                         {k.via && <div className="text-xs text-ink-3">{t("access.keys.via", { via: k.via })}</div>}
+                        {/* A phone or a tablet has no room for a column of it, and trusting a new key shows
+                            both whole before it asks. */}
+                        {!changed && (
+                          <div className="text-ink-3 lg:hidden">
+                            <Halves value={k.fingerprint} />
+                          </div>
+                        )}
+                        {changed && admin && (
+                          <div className="mt-1.5 font-sans lg:hidden">
+                            <button className="btn btn-sm" onClick={() => onAct(k, "accept")}>
+                              {t("access.keys.accept")}
+                            </button>
+                          </div>
+                        )}
                       </td>
                       <td>
                         {changed ? (
@@ -166,8 +180,8 @@ function KeyTable({
                           </span>
                         )}
                       </td>
-                      <td className="hidden md:table-cell">{what(k)}</td>
-                      <td>
+                      <td className="hidden xl:table-cell">{what(k)}</td>
+                      <td className="hidden lg:table-cell">
                         {/* A changed key shows the trusted one and, under it, the one offered now; the
                             labels share one column so the two fingerprints start together. */}
                         {changed && k.offered_fingerprint ? (
@@ -176,13 +190,13 @@ function KeyTable({
                           <Fingerprint value={k.fingerprint} />
                         )}
                       </td>
-                      <td className="hidden text-ink-2 lg:table-cell">{formatTime(ctx, k.first_seen_at)}</td>
+                      <td className="hidden text-ink-2 xl:table-cell">{formatTime(ctx, k.first_seen_at)}</td>
                       <td className="hidden text-ink-2 sm:table-cell">{ago(ctx, k.last_seen_at)}</td>
                       {admin && (
                         <td>
                           <span className="flex items-center justify-end gap-1">
                             {changed && (
-                              <button className="btn btn-sm" onClick={() => onAct(k, "accept")}>
+                              <button className="btn btn-sm max-lg:hidden" onClick={() => onAct(k, "accept")}>
                                 {t("access.keys.accept")}
                               </button>
                             )}
@@ -237,10 +251,11 @@ function Halves({ value, className = "" }: { value: string; className?: string }
   );
 }
 
-// Fingerprint is a key's fingerprint in mono, cut to the width with the whole of it on hover.
+// Fingerprint is a key's fingerprint in mono: whole where there is room for its 50 characters, so
+// it can be compared with the one a server tells, and whole on hover where there is not.
 function Fingerprint({ value }: { value: string }) {
   return (
-    <span className="mono block max-w-[360px] truncate" title={value}>
+    <span className="mono block w-[34vw] max-w-[51ch] truncate text-xs" title={value}>
       {value}
     </span>
   );

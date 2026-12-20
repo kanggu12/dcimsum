@@ -40,7 +40,7 @@ export function QuietMark({ place, onOpen }: { place: Place; onOpen: () => void 
 export function QuietTag({ until }: { until: string | null | undefined }) {
   const { t, tz } = useT();
   if (!until || Date.parse(until) <= Date.now()) return null;
-  return <span className="tag">{t("quiet.until", { at: shortTime(until, tz) })}</span>;
+  return <span className="tag max-sm:h-auto max-sm:py-0.5 max-sm:whitespace-normal">{t("quiet.until", { at: shortTime(until, tz) })}</span>;
 }
 
 type Scope = "all" | "room" | "rack" | "device";

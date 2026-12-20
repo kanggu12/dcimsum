@@ -193,20 +193,27 @@ export default function Audit(_: { me: S["Me"] }) {
                   <th className="w-[1%]">{t("audit.col.when")}</th>
                   <th className="hidden sm:table-cell">{t("audit.col.who")}</th>
                   <th>{t("audit.col.action")}</th>
-                  <th>{t("audit.col.what")}</th>
+                  <th className="hidden sm:table-cell">{t("audit.col.what")}</th>
                 </tr>
               </thead>
               <tbody className={`${arrive} ${log.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
                 {/* The first time only: another filter keeps the last entries, dimmed, meanwhile. */}
-                {!log.data && <SkeletonRows rows={12} cols={[{ w: 110 }, "hidden sm:table-cell", "", ""]} />}
+                {!log.data && <SkeletonRows rows={12} cols={[{ w: 110 }, "hidden sm:table-cell", "", "hidden sm:table-cell"]} />}
                 {items.map((e) => (
                   <tr key={e.id} className="cursor-default" onClick={() => setOpen(e)} tabIndex={0} onKeyDown={(k) => k.key === "Enter" && setOpen(e)}>
                     <td className="text-ink-2" title={formatTime(ctx, e.at, "long")}>
                       {formatTime(ctx, e.at)}
                     </td>
                     <td className="hidden max-w-[220px] truncate sm:table-cell">{e.actor || <span className="text-ink-3">{t("audit.system")}</span>}</td>
-                    <td>{actionWord(word, e.action)}</td>
-                    <td className="max-w-[420px] truncate">
+                    <td className="max-sm:py-1.5">
+                      {actionWord(word, e.action)}
+                      {/* On a phone what it was done to stands under what was done: beside it the
+                          names ran past the edge. */}
+                      <span className="block max-w-[58vw] truncate sm:hidden">
+                        <Thing entry={e} />
+                      </span>
+                    </td>
+                    <td className="hidden max-w-[420px] truncate sm:table-cell">
                       <Thing entry={e} />
                     </td>
                   </tr>

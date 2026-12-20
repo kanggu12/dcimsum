@@ -163,7 +163,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                   <th>{t("issues.col.what")}</th>
                   <th className="hidden md:table-cell">{t("issues.col.place")}</th>
                   <th className="hidden sm:table-cell">{t("issues.col.since")}</th>
-                  <th className="hidden w-[24%] lg:table-cell">
+                  <th className="hidden w-[17%] lg:table-cell xl:w-[24%]">
                     <span className="flex justify-between font-normal text-ink-3">
                       <span>{t("issues.axis.ago", { span: duration(locale, axis / 1000) })}</span>
                       <span>{t("issues.axis.now")}</span>

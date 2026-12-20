@@ -5,7 +5,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellOff, ChevronDown, ChevronRight, ChevronUp, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, Navigate, NavLink, useParams } from "react-router";
+import { Link, Navigate, NavLink, useLocation, useParams } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { ErrorNote, PageHead, lost, PowerMark, StatusDot, useProblemText } from "../components/Bits";
 import { DeleteDevices } from "../components/DeleteDevices";
@@ -20,6 +20,7 @@ import { QuietMark, QuietSheet } from "../components/Quiet";
 import { ReachNote } from "../components/Reach";
 import { useWatchJob } from "../components/Watch";
 import { ago, formatTime, useT } from "../i18n";
+import { tabOf } from "../lib/health";
 import { idOf, notThere } from "../lib/route";
 import { hasWay, lastTry, ways } from "../lib/ways";
 import { useGone, useSeen } from "../lib/recent";
@@ -54,6 +55,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
   // /devices/abc is a device that is not there, as /devices/9999 is: it went to the list before.
   const id = idOf(params.id);
   const tab = (params.tab ?? "overview") as Tab;
+  const { hash } = useLocation();
   const operator = can(me, "operator");
   const qc = useQueryClient();
   const toast = useToast();
@@ -154,6 +156,8 @@ function DeviceView({ me }: { me: S["Me"] }) {
   // words, and the open tab's panes.
   if (!d) return <SkeletonDevice tab={tab} operator={operator} />;
   if (!tabs.includes(tab) || (tab === "raw" && !operator)) return <Navigate to={`/devices/${id}`} replace />;
+  // A list of issues does not know that a switch, whose sensors SNMP reads, has no BMC.
+  if (tab === "bmc" && hash && tabOf("sensor", d) !== "bmc") return <Navigate to={`/devices/${id}/${tabOf("sensor", d)}${hash}`} replace />;
 
   const room = rooms.data?.items.find((r) => r.id === d.room_id);
   // With no way to reach it, collection has nowhere to go: the server skips such a device, so the
@@ -224,11 +228,14 @@ function DeviceView({ me }: { me: S["Me"] }) {
                   </button>
                 )}
               </nav>
-              {/* The light by the name is how it is doing; here is the status people gave it. */}
-              <span className="inline-flex items-center gap-2">
-                <StatusDot status={d.status} />
-                {t(`status.${d.status}`)}
-              </span>
+              {/* The light by the name is how it is doing; here is the status people gave it, where
+                  it says something: a green word beside a red light read as two opposite answers. */}
+              {d.status !== "active" && (
+                <span className="inline-flex items-center gap-2">
+                  <StatusDot status={d.status} />
+                  {t(`status.${d.status}`)}
+                </span>
+              )}
               <PowerWord glance={d.observed} />
               <span>{[...new Set([t(`kind.${d.kind}`), d.role_name])].filter(Boolean).join(", ")}</span>
               <QuietMark place={place} onOpen={() => setQuiet(true)} />
@@ -251,7 +258,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
                 {/* No order goes to a BMC whose address waits for an admin, as no collection does. */}
                 {me.can_power && hasBMC(d) && !d.reach_unconfirmed && <PowerMenu devices={[d]} iconClass="max-sm:hidden" />}
                 {/* On a phone its sign alone, so that the buttons stay on one line. */}
-                <button className="btn max-sm:w-[30px] max-sm:px-0 max-sm:pointer-coarse:w-10" onClick={() => setQuiet(true)} aria-label={t("quiet.title")} title={t("quiet.title")}>
+                <button className="btn btn-icon-phone" onClick={() => setQuiet(true)} aria-label={t("quiet.title")} title={t("quiet.title")}>
                   <BellOff size={14} /> <span className="hidden sm:inline">{t("quiet.title")}</span>
                 </button>
                 <button className="btn" onClick={() => setEditing(true)}>

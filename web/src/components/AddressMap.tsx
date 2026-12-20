@@ -30,11 +30,12 @@ export function AddressStrip({ prefix: p }: { prefix: S["Prefix"] }) {
 }
 
 // How each kind of cell is drawn. The kinds differ in form as well as in colour: solid is a
-// machine, hatched is set aside, a dot is the DHCP server's to give.
+// machine, hatched is set aside, and a line along the foot is the DHCP server's to give, as under
+// the strip in the list of networks.
 const hatch = (c: string) => `repeating-linear-gradient(135deg, ${c} 0 2px, transparent 2px 5px)`;
 const looks: Record<CellKind, CSSProperties> = {
   free: { background: "var(--track)" },
-  dhcp: { background: "radial-gradient(circle at 50% 50%, var(--ink-3) 0 1.5px, transparent 2px), var(--track)" },
+  dhcp: { background: "linear-gradient(var(--ink-3), var(--ink-3)) bottom / 100% 2px no-repeat, var(--track)" },
   // A step darker than the measure of work, whose blue is too light for a number on it.
   host: { background: "color-mix(in oklab, var(--load) 88%, black)", color: "var(--on-mark)" },
   bmc: { background: "var(--room)", color: "var(--on-mark)" },
@@ -132,9 +133,10 @@ const MapCell = memo(function MapCell({ cell: c, big, tab, dim, can, onOver, onP
       onBlur={() => onOver(null)}
       onClick={() => can && onPress?.(c)}
     >
-      {/* The dot of the DHCP range stands where the number would; a phone's cells are too narrow
-          for three digits, and pressing one says which it is. */}
-      {!big && c.kind !== "dhcp" && c.kind !== "edge" ? <span className="max-sm:hidden">{c.last}</span> : null}
+      {/* A phone's cells are too narrow for three digits, and pressing one says which it is. The
+          number of a reserved address stands on a plate: straight on the hatching its strokes and
+          the lines ran into each other. */}
+      {!big && c.kind !== "edge" ? <span className={`max-sm:hidden ${c.kind === "reserved" ? "rounded-xs bg-[var(--panel)] px-1 py-[3px]" : ""}`}>{c.last}</span> : null}
     </button>
   );
 });

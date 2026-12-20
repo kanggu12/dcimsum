@@ -711,6 +711,17 @@
   .btn-sm.btn-icon {
     width: 26px;
   }
+  /* A button that shows only its icon on a phone: square there, as one that always does. */
+  @media (max-width: 639px) {
+    .btn-icon-phone {
+      width: 30px;
+      padding: 0;
+    }
+    .btn-sm.btn-icon-phone {
+      width: 26px;
+      padding: 0;
+    }
+  }
   /* A button that is on (2D or 3D, a choice of several): a soft fill, no edge. */
   .btn[aria-pressed="true"]:not(.btn-primary) {
     background: var(--accent-soft);
@@ -890,6 +901,14 @@
     .btn-sm.btn-icon {
       width: 36px;
     }
+    @media (max-width: 639px) {
+      .btn-icon-phone {
+        width: 40px;
+      }
+      .btn-sm.btn-icon-phone {
+        width: 36px;
+      }
+    }
     .field {
       height: 40px;
       font-size: 16px;
@@ -955,6 +974,10 @@
   }
   /* A track a measure runs in: a row of slats, filled up to what is taken. The slats are cut out
      of the track and of what fills it together, so the fill always ends between two of them. */
+  /* A list with more of it under its foot (lib/more.ts). */
+  .more[data-more] {
+    mask-image: linear-gradient(to top, transparent, #000 32px);
+  }
   .track {
     --slat: 5px;
     background: var(--track);
@@ -969,6 +992,15 @@
   /* The racks of the wall rise one after the other, once; and take a new measure in a wave. */
   .wall-rack {
     animation: stand 620ms var(--glide) backwards;
+  }
+  /* Without motion they stand there at once: shortened to a millisecond as the rest is, one was
+     caught by a busy machine in the middle of it, with most of its cells not drawn. */
+  @media (prefers-reduced-motion: reduce) {
+    .wipe,
+    .reveal,
+    .wall-rack {
+      animation: none;
+    }
   }
   .wall-slat {
     transition: fill 420ms ease;
@@ -1107,6 +1139,21 @@
   }
   .table tbody tr[aria-selected="true"] {
     background: var(--accent-soft);
+  }
+  /* On a phone the columns stand closer, so that a row's button is in sight without a swipe. The
+     first and the last keep their distance from the edges, which the headings line up with. */
+  @media (max-width: 639px) {
+    .table :is(th, td):not(:first-child) {
+      padding-left: 6px;
+    }
+    .table :is(th, td):not(:last-child) {
+      padding-right: 6px;
+    }
+  }
+  /* The row an issue led to. */
+  .table tbody tr.row-marked {
+    background: var(--accent-soft);
+    box-shadow: inset 2px 0 0 var(--accent);
   }
   .table td.num,
   .table th.num {
@@ -1443,7 +1490,16 @@ a:hover > .logo .logo-lid {
 [data-print] {
   display: none;
 }
+/* With the pictures of a background printed too, the desk behind the page was a black sheet. */
 @media print {
+  body::before,
+  .desk {
+    display: none !important;
+  }
+  html:has([data-print]),
+  html:has([data-print]) body {
+    background: #fff !important;
+  }
   body:has(> [data-print]) {
     background: none;
   }

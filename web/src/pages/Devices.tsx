@@ -68,13 +68,14 @@ export function Devices({ me }: { me: S["Me"] }) {
   const health = get("health") as "" | (typeof healths)[number];
   const issue = get("issue");
   // "Show" narrows to one kind of trouble; it is one of these at a time.
-  const show = (["drift", "failing", "never", "unconfirmed", "unplaced", "collect_off"] as const).find((k) => get(k) === "1") ?? "";
+  const show = (["drift", "failing", "never", "unconfirmed", "unplaced", "mounted", "collect_off"] as const).find((k) => get(k) === "1") ?? "";
   const flags = {
     drift: show === "drift",
     failing: show === "failing",
     never: show === "never",
     unconfirmed: show === "unconfirmed",
     unplaced: show === "unplaced",
+    mounted: show === "mounted",
     collect_off: show === "collect_off",
   };
   const sort = get("sort") || "name";
@@ -115,6 +116,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     never: flags.never || undefined,
     unconfirmed: flags.unconfirmed || undefined,
     unplaced: flags.unplaced || undefined,
+    mounted: flags.mounted || undefined,
     collect_off: flags.collect_off || undefined,
     sort,
     limit: PAGE,
@@ -277,10 +279,10 @@ export function Devices({ me }: { me: S["Me"] }) {
         <Combo
           id={id}
           value={show}
-          onChange={(v) => update({ drift: null, failing: null, never: null, unconfirmed: null, unplaced: null, collect_off: null, ...(v ? { [v]: "1" } : {}) })}
+          onChange={(v) => update({ drift: null, failing: null, never: null, unconfirmed: null, unplaced: null, mounted: null, collect_off: null, ...(v ? { [v]: "1" } : {}) })}
           options={[
             { value: "" as typeof show, label: t("devices.show_all") },
-            ...(["failing", "drift", "unconfirmed", "never", "collect_off", "unplaced"] as const).map((k) => ({ value: k as typeof show, label: t(`devices.only_${k}`) })),
+            ...(["failing", "drift", "unconfirmed", "never", "collect_off", "unplaced", "mounted"] as const).map((k) => ({ value: k as typeof show, label: t(`devices.only_${k}`) })),
           ]}
         />
       ),
@@ -310,7 +312,7 @@ export function Devices({ me }: { me: S["Me"] }) {
             )}
             {operator && !(list.data && total === 0 && !filtered) && (
               // On a phone it keeps only its icon, so that the three stand in one line.
-              <Link to="/devices/find" className="btn max-sm:w-[30px] max-sm:px-0" aria-label={t("find.title")} title={t("find.title")}>
+              <Link to="/devices/find" className="btn btn-icon-phone" aria-label={t("find.title")} title={t("find.title")}>
                 <Radar size={15} /> <span className="max-sm:hidden">{t("find.title")}</span>
               </Link>
             )}

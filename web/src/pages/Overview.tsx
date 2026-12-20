@@ -17,7 +17,7 @@ import { Sk, SkText, useArrive } from "../components/Skeleton";
 import { useWall, Wall, WallKey } from "../components/Wall";
 import { ago, formatNumber, useT } from "../i18n";
 import { kwText } from "../lib/facts";
-import { codes, faultLine, faultName, tabOf } from "../lib/health";
+import { codes, faultLine, faultName, issuePath } from "../lib/health";
 import { useHeat } from "../lib/heat";
 import { recall, keep } from "../lib/keep";
 import { inOrder } from "../lib/text";
@@ -178,11 +178,14 @@ export function Overview({ me }: { me: S["Me"] }) {
           )}
           {attention.length > 0 && (
             // A line each: the count, big, and what it counts beside it.
-            <ul className={`border-t border-line-soft ${kindsOfFault.length ? "" : nothingSeen && admin ? "pb-1" : "pb-2"}`}>
-              {attention.map(([n, key, to]) => (
+            <ul className="border-t border-line-soft">
+              {attention.map(([n, key, to], i) => (
                 <li key={key} className="border-b border-line-soft last:border-b-0">
-                  {/* The focus ring is drawn inside the line: the pane clips what is outside it. */}
-                  <Link to={to} className="group grid min-h-9 grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-x-3 px-5 py-1 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
+                  {/* The focus ring is drawn inside the line: the pane clips what is outside it. The
+                      last line of the pane has the pane's foot in it, so that its tone under the
+                      pointer runs to the edge: as far as the head's words, or its button, are
+                      from the top. */}
+                  <Link to={to} className={`group grid min-h-9 grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-x-3 px-5 pt-1 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] ${i < attention.length - 1 || kindsOfFault.length ? "pb-1" : nothingSeen && admin ? "pb-2.5" : "pb-[15px]"}`}>
                     <span className="flex items-center gap-2.5">
                       {key === "overview.critical" || key === "overview.warning" ? <HealthDot state={key.slice(9)} /> : <span className={`dot ${tone(key)}`} />}
                       <Figure value={n} className="text-[17px] leading-6" />
@@ -308,7 +311,7 @@ function Vitals({ o, racks }: { o: S["Overview"]; racks: Rack[] }) {
             ]}
           />
         </Vital>
-        <Vital to="/racks?sort=-power" label={t("place.power")} more={top > 0 ? t("place.top", { kw: kwText(locale, top) }) : undefined} figure={o.power_read > 0 ? <Figure value={o.watts / 1000} unit="kW" digits={1} className={HERO} /> : <None />}>
+        <Vital to="/racks?sort=-power" label={t("place.power")} more={top > 0 ? t("place.top", { kw: kwText(locale, top) }) : undefined} figure={o.power_read > 0 ? <Figure value={o.watts / 1000} unit="kW" digits={o.watts < 1000 ? 2 : 1} className={HERO} /> : <None />}>
           {o.power_read === 0 && !top && <span className="text-ink-3">{t("overview.unread")}</span>}
           {day && (o.power_read > 0 || top > 0) && <Day values={day.watts} form="columns" hue="watt" height={28} />}
         </Vital>
@@ -370,7 +373,7 @@ function Halls({ rooms, racks, small }: { rooms: S["Room"][]; racks: Rack[]; sma
   const devices = wall.data?.items ?? [];
   return (
     <section className={`panel min-w-0 max-lg:order-1 ${small ? "" : "lg:col-span-2"}`}>
-      <div className="pane-head flex-wrap gap-x-6 gap-y-1 py-3">
+      <div className="pane-head flex-wrap gap-x-6 gap-y-2 max-sm:pt-[13px] sm:gap-y-1 sm:py-3">
         <h2>{t("overview.rooms")}</h2>
         {racks.length > 0 && (
           <>
@@ -387,7 +390,7 @@ function Halls({ rooms, racks, small }: { rooms: S["Room"][]; racks: Rack[]; sma
           </>
         )}
       </div>
-      <div className="px-5 pt-1 pb-4">
+      <div className="px-5 pt-1 pb-4 max-sm:pb-[18px]">
         {wall.error && !wall.data ? (
           <ErrorNote error={wall.error} retry={() => wall.refetch()} />
         ) : rooms.length === 0 ? (
@@ -443,7 +446,7 @@ function OpenIssues({ wide, failed }: { wide: boolean; failed: number }) {
         <ul className="grid grid-cols-[8px_minmax(0,1fr)_auto] gap-x-3 border-t border-line-soft px-5 pb-1 sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto]">
           {items.map((i) => (
             <li key={i.id} className="col-span-full -mx-5 grid grid-cols-subgrid border-b border-line-soft px-5 last:border-b-0">
-              <Link to={`/devices/${i.device_id}/${tabOf(i.code)}`} className="col-span-full -mx-5 grid min-h-9 grid-cols-subgrid items-center px-5 py-1.5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
+              <Link to={issuePath(i.device_id, i)} className="col-span-full -mx-5 grid min-h-9 grid-cols-subgrid items-center px-5 py-1.5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
                 <HealthDot state={i.level} />
                 <span className="min-w-0 truncate sm:pr-4">
                   <span className="font-medium">{i.device_name}</span>
