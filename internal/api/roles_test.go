@@ -38,6 +38,8 @@ var rolesNeeded = map[string]string{
 	"GET /audit/actors":                       operator,
 	"GET /audit/{id}":                         operator,
 	"POST /auth/login":                        public,
+	"GET /auth/oidc/callback":                 public,
+	"GET /auth/oidc/{id}/start":               public,
 	"POST /auth/logout":                       viewer,
 	"GET /auth/me":                            viewer,
 	"PUT /auth/password":                      viewer + sessionOnly,
@@ -115,6 +117,12 @@ var rolesNeeded = map[string]string{
 	"GET /info":                               public,
 	"GET /issues":                             viewer,
 	"POST /issues/{id}/ack":                   operator,
+	"GET /identity-providers":                 admin,
+	"POST /identity-providers":                admin + sessionOnly,
+	"GET /identity-providers/{id}":            admin,
+	"PUT /identity-providers/{id}":            admin + sessionOnly,
+	"DELETE /identity-providers/{id}":         admin + sessionOnly,
+	"POST /identity-providers/{id}/test":      admin + sessionOnly,
 	"GET /jobs":                               viewer,
 	"GET /jobs/{id}":                          viewer,
 	"POST /jobs/{id}/cancel":                  operator,
@@ -205,11 +213,14 @@ var rolesNeeded = map[string]string{
 // sessionOnlyBodies are what the operations that refuse a token are asked with: a body is checked
 // before the operation sees who asks, and one left out would be refused for that instead.
 var sessionOnlyBodies = map[string]any{
-	"PUT /auth/password":       map[string]any{"current": "correct horse battery", "new": "another long password"},
-	"POST /tokens":             map[string]any{"name": "more", "scope": "viewer"},
-	"POST /users":              map[string]any{"username": "more", "password": "a long password", "role": "admin"},
-	"PUT /users/{id}":          map[string]any{"display_name": "", "role": "admin", "disabled": false},
-	"PUT /users/{id}/password": map[string]any{"password": "another long password"},
+	"PUT /auth/password":                 map[string]any{"current": "correct horse battery", "new": "another long password"},
+	"POST /tokens":                       map[string]any{"name": "more", "scope": "viewer"},
+	"POST /identity-providers":           map[string]any{"name": "more", "kind": "ldap", "enabled": true},
+	"PUT /identity-providers/{id}":       map[string]any{"name": "more", "kind": "ldap", "enabled": true},
+	"POST /identity-providers/{id}/test": map[string]any{},
+	"POST /users":                        map[string]any{"username": "more", "password": "a long password", "role": "admin"},
+	"PUT /users/{id}":                    map[string]any{"display_name": "", "role": "admin", "disabled": false},
+	"PUT /users/{id}/password":           map[string]any{"password": "another long password"},
 }
 
 // pathParam is a parameter in an operation's path.

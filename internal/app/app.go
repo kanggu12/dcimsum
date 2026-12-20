@@ -154,7 +154,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	apiCfg := api.Config{
 		Version: version.String(), PublicURL: c.PublicURL, TrustedProxies: c.TrustedProxies, SetupCode: code,
 		SetupCodeUsed: func() { os.Remove(filepath.Join(c.Data, setupCodeFile)) },
-		Example:       examples.Example, Machines: world,
+		Example:       examples.Example, Machines: world, AllowThisHost: c.AllowThisHost,
 	}
 	keeper := backup.NewKeeper(st, c.Data, sc, log, func() { ev.Changed("backup", 0) })
 	deps := api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Backups: keeper}

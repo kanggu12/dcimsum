@@ -96,9 +96,13 @@ func (s *Server) registerUsers(api huma.API) {
 				if err != nil {
 					return nil, err
 				}
+				// The name and the role of a provider's user are what it says at the next sign-in.
+				if before.ProviderID != nil && (in.Body.Role != before.Role || in.Body.DisplayName != before.DisplayName) {
+					return nil, knownElsewhere()
+				}
 				// The last admin who can sign in cannot stop being one: nobody could then manage
 				// users, and the only way back would be the command line.
-				losesAdmin := before.Role == admin && !before.Disabled && (in.Body.Role != admin || in.Body.Disabled)
+				losesAdmin := before.Role == admin && !before.Disabled && before.ProviderID == nil && (in.Body.Role != admin || in.Body.Disabled)
 				if losesAdmin {
 					if err := s.notLastAdmin(ctx, tx); err != nil {
 						return nil, err
@@ -151,6 +155,9 @@ func (s *Server) registerUsers(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
+			if u.ProviderID != nil {
+				return nil, knownElsewhere()
+			}
 			// Every session of the user ends, the admin's own included when it is their own, and
 			// every token of theirs is revoked.
 			return &edit{Action: "password", Entity: "user", ID: u.ID, Summary: u.Username}, s.store.SetPassword(ctx, tx, u.ID, hash, "")
@@ -177,7 +184,7 @@ func (s *Server) registerUsers(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			if before.Role == admin && !before.Disabled {
+			if before.Role == admin && !before.Disabled && before.ProviderID == nil {
 				if err := s.notLastAdmin(ctx, tx); err != nil {
 					return nil, err
 				}
@@ -190,6 +197,11 @@ func (s *Server) registerUsers(api huma.API) {
 		})
 		return nil, err
 	})
+}
+
+// knownElsewhere refuses to change here what an identity provider says of a user.
+func knownElsewhere() *Problem {
+	return problem(http.StatusConflict, "from_provider", "This user signs in with an identity provider, which has their name, role and password.")
 }
 
 // notWithToken is what the description of a change to the users says about tokens.

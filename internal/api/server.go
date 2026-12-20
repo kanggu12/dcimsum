@@ -38,6 +38,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/settings"
+	"github.com/kanggu12/dcimsum/internal/sso"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
@@ -63,6 +64,8 @@ type Config struct {
 	// TrustedProxies are the reverse proxies whose X-Forwarded-For is believed; from any other
 	// address the header is ignored, so that nobody can choose the address the log shows.
 	TrustedProxies []netip.Prefix
+	// AllowThisHost lets identity providers be on the host itself.
+	AllowThisHost bool
 	// SetupCode is the code that the first admin must give; empty when the installation is set
 	// up. The server prints a link with it at start.
 	SetupCode string
@@ -111,6 +114,8 @@ type Server struct {
 	// guesses slows down guessing the current password when changing it, by user: a stolen
 	// session must not be a way to find out the password itself at the speed of the hash.
 	guesses *auth.Limiter
+	// providers are the OpenID Connect providers as they were read not long ago.
+	providers sso.Known
 	// streamCheck is how often an open event stream checks that its sign-in still holds.
 	streamCheck time.Duration
 	// importing is held by the import at work (oneImport).
@@ -196,6 +201,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerHealth(api)
 	s.registerPower(api)
 	s.registerAlerts(api)
+	s.registerIdentity(api)
 	return s, mux
 }
 
@@ -218,8 +224,9 @@ type requestInfo struct {
 	ID        string
 	IP        string
 	UserAgent string
-	// TLS says the request came over TLS to dcimsum itself.
-	TLS bool
+	// TLS says the request came over TLS to dcimsum itself, and Host is what it was sent to.
+	TLS  bool
+	Host string
 }
 
 // requestMeta gives every request an id, sent back in X-Request-ID and written in the audit
@@ -227,7 +234,7 @@ type requestInfo struct {
 func (s *Server) requestMeta(ctx huma.Context, next func(huma.Context)) {
 	b := make([]byte, 8)
 	rand.Read(b)
-	ri := &requestInfo{ID: hex.EncodeToString(b), IP: s.clientIP(ctx), UserAgent: ctx.Header("User-Agent"), TLS: ctx.TLS() != nil}
+	ri := &requestInfo{ID: hex.EncodeToString(b), IP: s.clientIP(ctx), UserAgent: ctx.Header("User-Agent"), TLS: ctx.TLS() != nil, Host: ctx.Host()}
 	ctx.SetHeader("X-Request-ID", ri.ID)
 	// Answers depend on who asks; a shared cache must not hand one person's page to another.
 	ctx.SetHeader("Cache-Control", "no-store")
@@ -312,11 +319,12 @@ const (
 // publicOperations are the only operations that need no sign-in. The earlier tool exempted
 // every path under a prefix, and an endpoint that made admin tokens fell under it.
 var publicOperations = map[string]bool{
-	"getInfo":    true,
-	"getHealth":  true,
-	"login":      true,
-	"getSetup":   true,
-	"setupAdmin": true,
+	"getInfo":     true,
+	"getHealth":   true,
+	"login":       true,
+	"getSetup":    true,
+	"setupAdmin":  true,
+	"startOpenID": true, "finishOpenID": true,
 }
 
 // jsonBody refuses a request with a body that does not say it is JSON. The API reads a body

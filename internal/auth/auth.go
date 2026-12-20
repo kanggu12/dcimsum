@@ -116,16 +116,16 @@ var ErrBusy = errors.New("too many password checks at once; try again in a momen
 // most 8); up to 64 more wait their turn, and the rest are turned away at once. Of those running
 // and waiting, 8 at most are of one address: more than people behind one address sign in with at
 // the same moment, and few enough that a script at one address leaves the queue to the others.
-var gate = newGate(min(max(2, runtime.GOMAXPROCS(0)), 8), 64, 8)
+var gate = NewGate(min(max(2, runtime.GOMAXPROCS(0)), 8), 64, 8)
 
 // Address is where the request came from that a password is hashed for, which the places at the
 // gate are shared out by; empty for dcimsum's own commands, which have no share to keep to. It is
 // a type of its own so that a password is not passed in its place.
 type Address string
 
-// passGate lets a bounded number of callers through at once and a bounded number wait, of which a
+// Gate lets a bounded number of callers through at once and a bounded number wait, of which a
 // smaller number may come from one place.
-type passGate struct {
+type Gate struct {
 	slots chan struct{}
 	// queue is how many may wait, and share how many of one place may run or wait.
 	queue, share int
@@ -135,13 +135,14 @@ type passGate struct {
 	from map[string]int
 }
 
-func newGate(slots, queue, share int) *passGate {
-	return &passGate{slots: make(chan struct{}, slots), queue: queue, share: share, from: map[string]int{}}
+// NewGate makes a gate with slots at once and queue waiting, of which share may be of one address.
+func NewGate(slots, queue, share int) *Gate {
+	return &Gate{slots: make(chan struct{}, slots), queue: queue, share: share, from: map[string]int{}}
 }
 
-// enter waits for a free place, or answers ErrBusy at once when the queue is full or a has its
+// Enter waits for a free place, or answers ErrBusy at once when the queue is full or a has its
 // share of it.
-func (g *passGate) enter(a Address) error {
+func (g *Gate) Enter(a Address) error {
 	k := Place(string(a))
 	g.mu.Lock()
 	if g.waiting >= g.queue || k != "" && g.from[k] >= g.share {
@@ -158,8 +159,8 @@ func (g *passGate) enter(a Address) error {
 	return nil
 }
 
-// leave gives the place back.
-func (g *passGate) leave(a Address) {
+// Leave gives the place back.
+func (g *Gate) Leave(a Address) {
 	<-g.slots
 	k := Place(string(a))
 	g.mu.Lock()
@@ -171,10 +172,10 @@ func (g *passGate) leave(a Address) {
 
 // derive is argon2id through the gate.
 func derive(from Address, pw string, salt []byte, t, m uint32, p uint8, n uint32) ([]byte, error) {
-	if err := gate.enter(from); err != nil {
+	if err := gate.Enter(from); err != nil {
 		return nil, err
 	}
-	defer gate.leave(from)
+	defer gate.Leave(from)
 	return argon2.IDKey([]byte(pw), salt, t, m, p, n), nil
 }
 

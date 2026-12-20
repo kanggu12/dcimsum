@@ -3516,6 +3516,34 @@
         ],
         "type": "object"
       },
+      "FoundPerson": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "role": {
+            "description": "viewer, operator or admin; empty for someone who is not let in.",
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "display_name",
+          "groups",
+          "role"
+        ],
+        "type": "object"
+      },
       "Glance": {
         "additionalProperties": false,
         "properties": {
@@ -3976,6 +4004,318 @@
         },
         "required": [
           "address"
+        ],
+        "type": "object"
+      },
+      "IdentityProvider": {
+        "additionalProperties": false,
+        "properties": {
+          "admin_groups": {
+            "description": "The groups whose members are admins; the highest role of a person's groups counts.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "base_dn": {
+            "description": "ldap: where the people are, as dc=example,dc=com.",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "bind_dn": {
+            "description": "ldap: the account that looks people up; empty looks them up as nobody.",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "ca": {
+            "description": "Certificates in PEM to trust for the provider beside the system's, for a certificate authority of one's own.",
+            "maxLength": 65536,
+            "type": "string"
+          },
+          "client_id": {
+            "description": "oidc: what dcimsum is registered as.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "default_role": {
+            "default": "none",
+            "description": "The role of people in none of the groups; none does not let them in.",
+            "enum": [
+              "none",
+              "viewer",
+              "operator"
+            ],
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "group_base_dn": {
+            "description": "ldap: where the groups are, for a directory whose people have no memberOf, or for groups in groups.",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "group_filter": {
+            "description": "ldap: finds the groups of a person, with {dn} and {username}; empty is (member={dn}).",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "groups_claim": {
+            "description": "oidc: the claim with the groups; empty is groups. Dots lead into it, as realm_access.roles.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "has_secret": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "issuer": {
+            "description": "oidc: the issuer's address, as https://sso.example.com/realms/main; what is under /.well-known/openid-configuration there says the rest.",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "kind": {
+            "description": "oidc is OpenID Connect, as Keycloak, Entra ID, Okta and Google speak it; ldap a directory, as Active Directory, OpenLDAP and FreeIPA. It cannot be changed later.",
+            "enum": [
+              "oidc",
+              "ldap"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "On the button of the sign-in page, for oidc.",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "operator_groups": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "scopes": {
+            "description": "oidc: the scopes asked for, with spaces between; empty is openid profile email.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "security": {
+            "default": "tls",
+            "description": "ldap: tls starts with it (636), starttls turns to it after connecting (389), none sends passwords as they are.",
+            "enum": [
+              "tls",
+              "starttls",
+              "none"
+            ],
+            "type": "string"
+          },
+          "servers": {
+            "description": "ldap: the servers as host or host:port, asked in this order until one answers.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "type": "array"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "user_filter": {
+            "description": "ldap: finds a person, with {username} for what was typed; empty finds people by username_attr.",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "username_attr": {
+            "description": "ldap: the attribute with the user name; empty is uid. Active Directory has sAMAccountName.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "username_claim": {
+            "description": "oidc: the claim with the user name; empty is preferred_username.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "users": {
+            "description": "How many users sign in with it. They are deleted with it.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "viewer_groups": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          }
+        },
+        "required": [
+          "has_secret",
+          "users",
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "name",
+          "kind",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "IdentityProviderInput": {
+        "additionalProperties": false,
+        "properties": {
+          "admin_groups": {
+            "description": "The groups whose members are admins; the highest role of a person's groups counts.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "base_dn": {
+            "description": "ldap: where the people are, as dc=example,dc=com.",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "bind_dn": {
+            "description": "ldap: the account that looks people up; empty looks them up as nobody.",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "ca": {
+            "description": "Certificates in PEM to trust for the provider beside the system's, for a certificate authority of one's own.",
+            "maxLength": 65536,
+            "type": "string"
+          },
+          "client_id": {
+            "description": "oidc: what dcimsum is registered as.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "default_role": {
+            "default": "none",
+            "description": "The role of people in none of the groups; none does not let them in.",
+            "enum": [
+              "none",
+              "viewer",
+              "operator"
+            ],
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "group_base_dn": {
+            "description": "ldap: where the groups are, for a directory whose people have no memberOf, or for groups in groups.",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "group_filter": {
+            "description": "ldap: finds the groups of a person, with {dn} and {username}; empty is (member={dn}).",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "groups_claim": {
+            "description": "oidc: the claim with the groups; empty is groups. Dots lead into it, as realm_access.roles.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "issuer": {
+            "description": "oidc: the issuer's address, as https://sso.example.com/realms/main; what is under /.well-known/openid-configuration there says the rest.",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "kind": {
+            "description": "oidc is OpenID Connect, as Keycloak, Entra ID, Okta and Google speak it; ldap a directory, as Active Directory, OpenLDAP and FreeIPA. It cannot be changed later.",
+            "enum": [
+              "oidc",
+              "ldap"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "On the button of the sign-in page, for oidc.",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "operator_groups": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "scopes": {
+            "description": "oidc: the scopes asked for, with spaces between; empty is openid profile email.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "secret": {
+            "description": "The client secret, or the password of bind_dn. Left out of a change, the stored one stays; empty takes it away.",
+            "maxLength": 4096,
+            "type": "string",
+            "writeOnly": true
+          },
+          "security": {
+            "default": "tls",
+            "description": "ldap: tls starts with it (636), starttls turns to it after connecting (389), none sends passwords as they are.",
+            "enum": [
+              "tls",
+              "starttls",
+              "none"
+            ],
+            "type": "string"
+          },
+          "servers": {
+            "description": "ldap: the servers as host or host:port, asked in this order until one answers.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "type": "array"
+          },
+          "user_filter": {
+            "description": "ldap: finds a person, with {username} for what was typed; empty finds people by username_attr.",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "username_attr": {
+            "description": "ldap: the attribute with the user name; empty is uid. Active Directory has sAMAccountName.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "username_claim": {
+            "description": "oidc: the claim with the user name; empty is preferred_username.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "viewer_groups": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "enabled"
         ],
         "type": "object"
       },
@@ -4781,6 +5121,12 @@
           "setup_done": {
             "type": "boolean"
           },
+          "sign_in": {
+            "items": {
+              "$ref": "#/components/schemas/SignInWay"
+            },
+            "type": "array"
+          },
           "timezone": {
             "type": "string"
           },
@@ -4792,7 +5138,8 @@
           "name",
           "version",
           "setup_done",
-          "timezone"
+          "timezone",
+          "sign_in"
         ],
         "type": "object"
       },
@@ -6753,6 +7100,26 @@
         ],
         "type": "object"
       },
+      "PageIdentityProvider": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/IdentityProvider"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PageIssue": {
         "additionalProperties": false,
         "properties": {
@@ -7802,7 +8169,15 @@
               "unusable",
               "scan_running",
               "not_moved",
-              "other_key"
+              "other_key",
+              "from_provider",
+              "provider_failed",
+              "provider_refused",
+              "no_role",
+              "disabled",
+              "name_taken",
+              "no_name",
+              "sign_in_expired"
             ],
             "type": "string"
           },
@@ -7835,6 +8210,24 @@
           "title",
           "detail",
           "code"
+        ],
+        "type": "object"
+      },
+      "ProviderTest": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "found": {
+            "$ref": "#/components/schemas/FoundPerson"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
         ],
         "type": "object"
       },
@@ -9911,6 +10304,23 @@
         ],
         "type": "object"
       },
+      "SignInWay": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "Site": {
         "additionalProperties": false,
         "properties": {
@@ -10178,6 +10588,17 @@
         ],
         "type": "object"
       },
+      "TestInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "description": "Someone to look up, for ldap: the answer says what they could do here.",
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Token": {
         "additionalProperties": false,
         "properties": {
@@ -10277,6 +10698,14 @@
           "locale": {
             "type": "string"
           },
+          "provider_id": {
+            "description": "The identity provider the user signs in with; null for one with a password here.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "role": {
             "enum": [
               "viewer",
@@ -10312,6 +10741,7 @@
           "locale",
           "theme",
           "disabled",
+          "provider_id",
           "last_login_at",
           "id",
           "version",
@@ -11636,6 +12066,157 @@
           }
         ],
         "summary": "Who is signed in",
+        "tags": [
+          "Sign-in"
+        ]
+      }
+    },
+    "/auth/oidc/callback": {
+      "get": {
+        "description": "The address to register at the provider. It answers with a session cookie and leads to the page the sign-in was begun on, or to the sign-in page with the reason.",
+        "operationId": "finishOpenID",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "code",
+            "schema": {
+              "maxLength": 8192,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "maxLength": 1024,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "iss",
+            "schema": {
+              "maxLength": 1024,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "error",
+            "schema": {
+              "maxLength": 1024,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "error_description",
+            "schema": {
+              "maxLength": 4096,
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "dcimsum_try",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "See Other",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Come back from an OpenID Connect provider signed in",
+        "tags": [
+          "Sign-in"
+        ]
+      }
+    },
+    "/auth/oidc/{id}/start": {
+      "get": {
+        "description": "For a browser: the answer leads to the provider, and that one back here. Scripts use a token.",
+        "operationId": "startOpenID",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The page to come back to.",
+            "explode": false,
+            "in": "query",
+            "name": "next",
+            "schema": {
+              "description": "The page to come back to.",
+              "maxLength": 2000,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "See Other",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Go to an OpenID Connect provider to sign in",
         "tags": [
           "Sign-in"
         ]
@@ -16932,6 +17513,350 @@
         "summary": "Trust the new key or certificate offered at an address",
         "tags": [
           "Access"
+        ]
+      }
+    },
+    "/identity-providers": {
+      "get": {
+        "description": "Needs the admin role.",
+        "operationId": "listIdentityProviders",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageIdentityProvider"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the identity providers (never their secrets)",
+        "tags": [
+          "Users"
+        ]
+      },
+      "post": {
+        "description": "Needs the admin role. People then sign in with it, and are users here from their first sign-in on, with the role of their groups. Only from a signed-in page: a token is refused.",
+        "operationId": "createIdentityProvider",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityProviderInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityProvider"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Add an identity provider",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/identity-providers/{id}": {
+      "delete": {
+        "description": "Needs the admin role. Only from a signed-in page: a token is refused.",
+        "operationId": "deleteIdentityProvider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted: the ETag the thing was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted: the ETag the thing was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete an identity provider and the users who sign in with it",
+        "tags": [
+          "Users"
+        ]
+      },
+      "get": {
+        "description": "Needs the admin role.",
+        "operationId": "getIdentityProvider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityProvider"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Get an identity provider",
+        "tags": [
+          "Users"
+        ]
+      },
+      "put": {
+        "description": "Needs the admin role. Its users are signed out, and have the role of their groups when they sign in again. Turned off, nobody signs in with it; the tokens of its users work on. Only from a signed-in page: a token is refused.",
+        "operationId": "updateIdentityProvider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityProviderInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityProvider"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Change an identity provider; its secret changes only when it is sent",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/identity-providers/{id}/test": {
+      "post": {
+        "description": "Needs the admin role. Nobody is signed in. The answer is 200 whether it works or not; ok says which. Only from a signed-in page: a token is refused.",
+        "operationId": "testIdentityProvider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderTest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Try whether a provider answers with its stored settings",
+        "tags": [
+          "Users"
         ]
       }
     },

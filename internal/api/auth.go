@@ -110,7 +110,11 @@ func (s *Server) stillSignedIn(ctx context.Context, p *auth.Principal) bool {
 	switch p.Via {
 	case "session":
 		sess, err := s.store.GetSession(ctx, q, p.SessionHash)
-		if err != nil || !time.Now().Before(sess.CreatedAt.Time().Add(s.maxSessionAge())) {
+		if err != nil {
+			return false
+		}
+		u, err := s.store.GetUser(ctx, q, p.UserID)
+		if err != nil || !time.Now().Before(sess.CreatedAt.Time().Add(s.maxSessionAge(u))) {
 			return false
 		}
 	case "token":
@@ -148,16 +152,13 @@ func (s *Server) sessionPrincipal(ctx context.Context, cookie string) (p *auth.P
 		return nil, 0, s.unread(err)
 	}
 	now := time.Now()
-	// However often it is used, a session ends a while after its sign-in.
-	end := sess.CreatedAt.Time().Add(s.maxSessionAge())
-	if !now.Before(end) {
-		return nil, 0, nil
-	}
 	u, err := s.store.GetUser(ctx, s.store.Read(), sess.UserID)
 	if err != nil {
 		return nil, 0, s.unread(err)
 	}
-	if u.Disabled {
+	// However often it is used, a session ends a while after its sign-in.
+	end := sess.CreatedAt.Time().Add(s.maxSessionAge(u))
+	if u.Disabled || !now.Before(end) {
 		return nil, 0, nil
 	}
 	// A session used again is kept alive; writing that at most every five minutes keeps a busy
@@ -184,8 +185,11 @@ func (s *Server) sessionLife() time.Duration {
 
 // maxSessionAge is the longest a session lives from its sign-in, however often it is used: a
 // stolen cookie used once within each session life would otherwise live for ever. 30 days, or
-// the session life when that is set longer.
-func (s *Server) maxSessionAge() time.Duration {
+// the session life when that is set longer; for a user of an identity provider a day.
+func (s *Server) maxSessionAge(u *model.User) time.Duration {
+	if u.ProviderID != nil {
+		return knownLife
+	}
 	return max(30*24*time.Hour, s.sessionLife())
 }
 
@@ -206,7 +210,7 @@ func (s *Server) cookie(ctx context.Context, value string, maxAge int) http.Cook
 func (s *Server) startSession(ctx context.Context, tx *sql.Tx, u *model.User) (http.Cookie, string, error) {
 	value, csrf := auth.Random(32), auth.Random(32)
 	ri, now := request(ctx), model.Now()
-	life := s.sessionLife()
+	life := min(s.sessionLife(), s.maxSessionAge(u))
 	err := s.store.CreateSession(ctx, tx, &store.Session{
 		TokenHash: auth.HashToken(value), UserID: u.ID, CSRF: csrf, CreatedAt: now, LastSeenAt: now,
 		ExpiresAt: model.Millis(time.Now().Add(life).UnixMilli()), IP: ri.IP, UserAgent: truncate(ri.UserAgent, 300),
@@ -282,13 +286,27 @@ func (s *Server) registerAuth(api huma.API) {
 			}
 			u, err := s.store.UserByName(ctx, s.store.Read(), name)
 			right := false
-			if err != nil {
-				// An unknown name costs as much time as a wrong password, so that timing does
-				// not tell which names exist.
-				if berr := auth.VerifyNobody(from(ctx), in.Body.Password); berr != nil {
-					// Not looked at, so not a wrong one.
+			if err != nil || u.ProviderID != nil {
+				// A name with a password here is that user's, whoever has the same one elsewhere.
+				// Any other may be in a directory.
+				out, asked, derr := s.signInElsewhere(ctx, name, in.Body.Password)
+				if derr != nil {
+					// Not looked at, or known there and not let in here: not a wrong password.
 					undo()
-					return nil, busy()
+					return nil, derr
+				}
+				if out != nil {
+					s.limiter.Succeed(name, ip)
+					return out, nil
+				}
+				// With nobody to ask, an unknown name costs as much time as a wrong password, so
+				// that timing does not tell which names exist.
+				if !asked {
+					if berr := auth.VerifyNobody(from(ctx), in.Body.Password); berr != nil {
+						// Not looked at, so not a wrong one.
+						undo()
+						return nil, busy()
+					}
 				}
 			} else {
 				var berr error
@@ -297,7 +315,7 @@ func (s *Server) registerAuth(api huma.API) {
 					return nil, busy()
 				}
 			}
-			if err != nil || !right || u.Disabled {
+			if !right || u.Disabled {
 				if wait := s.limiter.Fail(name, ip); wait > 0 {
 					return nil, tooMany(wait)
 				}
@@ -391,6 +409,9 @@ func (s *Server) registerAuth(api huma.API) {
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
+		if u.ProviderID != nil {
+			return nil, knownElsewhere()
+		}
 		// Wrong current passwords wait as wrong sign-ins do, counted by user whatever the
 		// session or address they come from.
 		wait, undo := s.guesses.Try(u.Username, "")
@@ -444,6 +465,10 @@ func (s *Server) registerAuth(api huma.API) {
 					return nil, err
 				}
 				prefs := &store.UserPrefs{DisplayName: in.Body.DisplayName, Locale: in.Body.Locale, Theme: in.Body.Theme}
+				// The name of a provider's user is the provider's.
+				if before.ProviderID != nil {
+					prefs.DisplayName = before.DisplayName
+				}
 				if err := s.store.UpdatePrefs(ctx, tx, p.UserID, version, prefs); err != nil {
 					return nil, err
 				}

@@ -44,17 +44,17 @@ func TestPasswordHash(t *testing.T) {
 
 // The gate lets its places through, keeps its queue waiting, and turns the rest away at once.
 func TestPassGate(t *testing.T) {
-	g := newGate(1, 1, 8)
-	if err := g.enter(""); err != nil {
+	g := NewGate(1, 1, 8)
+	if err := g.Enter(""); err != nil {
 		t.Fatal(err)
 	}
 	// The second waits for the place.
 	entered := make(chan error, 1)
-	go func() { entered <- g.enter("") }()
+	go func() { entered <- g.Enter("") }()
 	g.waits(1)
 	// The third finds the queue full.
 	start := time.Now()
-	if err := g.enter(""); err != ErrBusy {
+	if err := g.Enter(""); err != ErrBusy {
 		t.Fatalf("a third with the queue full: %v", err)
 	}
 	if time.Since(start) > 100*time.Millisecond {
@@ -65,15 +65,15 @@ func TestPassGate(t *testing.T) {
 		t.Fatal("the second got in while the place was taken")
 	case <-time.After(50 * time.Millisecond):
 	}
-	g.leave("")
+	g.Leave("")
 	if err := <-entered; err != nil {
 		t.Fatal(err)
 	}
-	g.leave("")
+	g.Leave("")
 }
 
 // waits returns once n callers wait at the gate.
-func (g *passGate) waits(n int) {
+func (g *Gate) waits(n int) {
 	for {
 		g.mu.Lock()
 		now := g.waiting
@@ -88,42 +88,42 @@ func (g *passGate) waits(n int) {
 // One address has only its share of the queue, and the rest of it stays free for the others. The
 // addresses of one IPv6 network share, as one host has them all.
 func TestPassGateSharesOut(t *testing.T) {
-	g := newGate(1, 10, 3)
-	if err := g.enter("2001:db8:1:2::1"); err != nil {
+	g := NewGate(1, 10, 3)
+	if err := g.Enter("2001:db8:1:2::1"); err != nil {
 		t.Fatal(err)
 	}
 	// Two more of it wait, and a fourth is turned away with room in the queue.
 	in := make(chan Address, 10)
 	for _, a := range []Address{"2001:db8:1:2::2", "2001:db8:1:2::3"} {
 		go func() {
-			if g.enter(a) == nil {
+			if g.Enter(a) == nil {
 				in <- a
 			}
 		}()
 	}
 	g.waits(2)
-	if err := g.enter("2001:db8:1:2::4"); err != ErrBusy {
+	if err := g.Enter("2001:db8:1:2::4"); err != ErrBusy {
 		t.Fatalf("a fourth of one network: %v, want ErrBusy", err)
 	}
 	// Another address waits its turn behind those two.
 	go func() {
-		if g.enter("198.51.100.9") == nil {
+		if g.Enter("198.51.100.9") == nil {
 			in <- "198.51.100.9"
 		}
 	}()
 	g.waits(3)
-	g.leave("2001:db8:1:2::1")
+	g.Leave("2001:db8:1:2::1")
 	for range 3 {
-		g.leave(<-in)
+		g.Leave(<-in)
 	}
 	// All gone: nothing is kept of them, and the network has its share again.
 	if len(g.from) != 0 || g.waiting != 0 {
 		t.Fatalf("left at the gate: %v, %d waiting", g.from, g.waiting)
 	}
-	if err := g.enter("2001:db8:1:2::4"); err != nil {
+	if err := g.Enter("2001:db8:1:2::4"); err != nil {
 		t.Fatal(err)
 	}
-	g.leave("2001:db8:1:2::4")
+	g.Leave("2001:db8:1:2::4")
 }
 
 func TestCheckPassword(t *testing.T) {
