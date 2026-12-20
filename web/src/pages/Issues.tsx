@@ -164,7 +164,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                       <input type="checkbox" className="check" disabled={open.length === 0} checked={all} onChange={() => setPicked(all ? new Set() : new Set(open.map((i) => i.id)))} aria-label={t("issues.select_all")} />
                     </th>
                   )}
-                  <th>{t("issues.col.device")}</th>
+                  <th className="hidden sm:table-cell">{t("issues.col.device")}</th>
                   <th>{t("issues.col.what")}</th>
                   <th className="hidden md:table-cell">{t("issues.col.place")}</th>
                   <th className="hidden sm:table-cell">{t("issues.col.since")}</th>
@@ -175,12 +175,14 @@ export default function Issues({ me }: { me: S["Me"] }) {
                     </span>
                   </th>
                   {ended && <th className="hidden sm:table-cell">{t("issues.col.ended")}</th>}
-                  <th className="hidden lg:table-cell">{t("issues.col.ack")}</th>
-                  {operator && <th />}
+                  {/* Both as wide as their longest words: an issue acknowledged changed the words in
+                      them, and every column moved. */}
+                  <th className="hidden w-[240px] lg:table-cell">{t("issues.col.ack")}</th>
+                  {operator && <th className="sm:w-[136px]" />}
                 </tr>
               </thead>
               <tbody className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
-                {!list.data && <SkeletonRows rows={10} cols={[...(operator ? ["!pr-0"] : []), "", "", "hidden md:table-cell", "hidden sm:table-cell", "hidden xl:table-cell", "hidden lg:table-cell", ...(operator ? [""] : [])]} />}
+                {!list.data && <SkeletonRows rows={10} cols={[...(operator ? ["!pr-0"] : []), "hidden sm:table-cell", "", "hidden md:table-cell", "hidden sm:table-cell", "hidden xl:table-cell", "hidden lg:table-cell", ...(operator ? [""] : [])]} />}
                 {items.map((i) => {
                   const can = !i.closed_at && !i.acked_at;
                   return (
@@ -188,7 +190,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                       {operator && (
                         <td className="!pr-0">{can && <input type="checkbox" className="check" checked={picked.has(i.id)} onChange={() => toggle(i.id)} aria-label={`${i.device_name}, ${faultLine(t, locale, i)}`} />}</td>
                       )}
-                      <td>
+                      <td className="hidden sm:table-cell">
                         <Link to={`/devices/${i.device_id}`} className="font-medium hover:underline">
                           {i.device_name}
                         </Link>
@@ -197,6 +199,9 @@ export default function Issues({ me }: { me: S["Me"] }) {
                         <Link to={issuePath(i.device_id, i)} className={`flex min-w-[150px] items-center gap-2.5 py-1 hover:underline ${i.closed_at || i.acked_at ? "text-ink-2" : ""}`}>
                           <HealthDot state={i.closed_at ? "unknown" : i.level} title={i.closed_at ? t("issues.ended") : undefined} />
                           <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+                            {/* On a phone the device heads its fault: as a column of its own, it
+                                pushed the button to acknowledge out of the screen. */}
+                            <span className="basis-full font-medium sm:hidden">{i.device_name}</span>
                             <FaultText fault={i} />
                             {!i.closed_at && <QuietTag until={i.quiet_until} />}
                             {/* Where the columns for them have no room, the place and the time are
@@ -232,7 +237,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                           {i.closed_at ? ago(ctx, i.closed_at) : "-"}
                         </td>
                       )}
-                      <td className="hidden max-w-[320px] truncate lg:table-cell">
+                      <td className="hidden max-w-[240px] truncate lg:table-cell">
                         <AckedBy issue={i} />
                       </td>
                       {operator && <td className="text-right">{!i.closed_at && <AckButton small id={i.id} acked={!!i.acked_at} what={`${i.device_name}, ${faultLine(t, locale, i)}`} />}</td>}

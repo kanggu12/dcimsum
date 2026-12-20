@@ -81,14 +81,14 @@ export default async function (t) {
 
   await t.step("cables: many links at once", async () => {
     const { page } = await t.open("admin", "/cables");
-    await page.getByRole("button", { name: "Record 3 detected links" }).click();
+    await page.getByRole("button", { name: "Record 3 links found between devices" }).click();
     await sheet(page).getByRole("row", { name: /cn05/ }).waitFor();
     await sheet(page).getByRole("checkbox", { name: "cn05 eth0" }).uncheck();
     await sheet(page).getByRole("button", { name: "Record 2 cables" }).click();
     await sheet(page).waitFor({ state: "detached" });
     const left = await api.get("/cables/links");
     const n = (await api.get("/cables")).total;
-    const button = await waitFor(async () => (await page.getByRole("button", { name: "Record 1 detected link" }).count()) === 1);
+    const button = await waitFor(async () => (await page.getByRole("button", { name: "Record 1 link found between devices" }).count()) === 1);
     await t.check("cables: the links ticked are recorded in one go", left.total === 1 && left.items[0].a.device_name === "cn05" && n === 5 && !!button, `${left.total} left, ${n} cables`);
   });
 
@@ -96,7 +96,7 @@ export default async function (t) {
     await user(api, "vera", "viewer");
     const { page } = await t.open("vera", `/devices/${sw.id}/network`);
     await row(page, "Ethernet1").waitFor();
-    const n = (await page.locator("main table").first().getByRole("button").count()) + (await page.getByRole("button", { name: /cable|detected links/i }).count());
+    const n = (await page.locator("main table").first().getByRole("button").count()) + (await page.getByRole("button", { name: /cable|links found/i }).count());
     await t.check("device: a viewer sees the ports without buttons", n === 0, `${n} buttons`);
   });
 }

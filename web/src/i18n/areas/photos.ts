@@ -39,8 +39,8 @@ export default {
     "photos.delete.body": "This cannot be undone.",
     "photos.deleted": "Deleted the photo.",
     "photos.gone": "The photo was deleted.",
-    "keys.photo.step": "previous or next photo",
-    "keys.photo.zoom": "zoom in, zoom out, fit to window",
+    "keys.photo.step": "Previous or next photo",
+    "keys.photo.zoom": "Zoom in, zoom out, or fit to the window",
   },
   ko: {
     "photos.title": "사진",

@@ -59,34 +59,42 @@ export function Shortcuts({ me, onClose }: { me: S["Me"]; onClose: () => void })
         ] as [string, [string[], ReactNode][]][])
       : []),
   ];
+  // Two columns in a wide window: in one, the last group was below the bottom of the window.
+  const columns = [groups.filter((_, i) => i !== 2 && i !== 4), groups.filter((_, i) => i === 2 || i === 4)];
   return (
     <Dialog
       title={t("keys.title")}
       onClose={onClose}
+      width={820}
       actions={
         <button className="btn" onClick={onClose}>
           {t("action.close")}
         </button>
       }
     >
-      <div className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-5 gap-y-2.5 text-ink">
-        {groups.map(([title, rows], g) => (
-          <Fragment key={title}>
-            <h3 className={`col-span-2 text-ink-2 ${g ? "mt-3 border-t border-line pt-4" : ""}`}>{title}</h3>
-            {rows.map(([keys, what], n) => (
-              <Fragment key={n}>
-                <span className="flex items-center gap-1.5">
-                  {keys.map((k, i) => (
-                    <Fragment key={k}>
-                      {i > 0 && <span className="text-ink-3">{t("keys.or")}</span>}
-                      <kbd>{k}</kbd>
-                    </Fragment>
-                  ))}
-                </span>
-                <span>{what}</span>
+      <div className="mt-3 grid gap-x-12 md:grid-cols-2">
+        {columns.map((column, c) => (
+          <div key={c} className="grid grid-cols-[auto_minmax(0,1fr)] content-start items-center gap-x-5 gap-y-2.5 text-ink">
+            {column.map(([title, rows], g) => (
+              <Fragment key={title}>
+                {/* A line between groups; between the columns on a phone, too, where they stand one under the other. */}
+                <h3 className={`col-span-2 text-ink-2 ${g ? "mt-3 border-t border-line pt-4" : c ? "mt-3 border-t border-line pt-4 md:mt-0 md:border-t-0 md:pt-0" : ""}`}>{title}</h3>
+                {rows.map(([keys, what], n) => (
+                  <Fragment key={n}>
+                    <span className="flex items-center gap-1.5">
+                      {keys.map((k, i) => (
+                        <Fragment key={k}>
+                          {i > 0 && <span className="text-ink-3">{t("keys.or")}</span>}
+                          <kbd>{k}</kbd>
+                        </Fragment>
+                      ))}
+                    </span>
+                    <span>{what}</span>
+                  </Fragment>
+                ))}
               </Fragment>
             ))}
-          </Fragment>
+          </div>
         ))}
       </div>
     </Dialog>

@@ -172,7 +172,8 @@ export default async function (t) {
     await t.check("calendar: Escape leaves the address in sight", (await shown()) === one);
     await ask.getByRole("button", { name: "I have copied it" }).click();
     await ask.waitFor({ state: "detached" });
-    await t.check("calendar: after that the page says when it was made and shows no address", (await said(sheet(page), /^Created .*not read yet$/)) && !(await page.content()).includes(one.split("/")[6]));
+    // The program above has read it already, which the page may know by now.
+    await t.check("calendar: after that the page says when it was made and shows no address", (await said(sheet(page), /^Created .*(not read yet|last read .*)$/)) && !(await page.content()).includes(one.split("/")[6]));
     // The sheet opened again says that a program has read it.
     await page.keyboard.press("Escape");
     await sheet(page).waitFor({ state: "detached" });

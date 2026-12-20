@@ -207,7 +207,9 @@ export function Sheet({
             <X size={16} />
           </button>
         </header>
-        <div ref={body} className="min-h-0 flex-1 overflow-y-auto border-t border-line px-5 py-4">
+        {/* What is brought into sight keeps the padding under it: a test's result came to lie on
+            the foot of the sheet. */}
+        <div ref={body} className="min-h-0 flex-1 scroll-py-4 overflow-y-auto border-t border-line px-5 py-4">
           {children}
         </div>
         {footer && <footer data-foot="" className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</footer>}

@@ -58,8 +58,9 @@ function Line({ c }: { c: S["ConnCheck"] }) {
           {t(`knock.state.${c.state}`)}
           {open && <span className="num text-ink-3">{c.took_ms} ms</span>}
         </span>
-        {/* An SSH server's own name, without the protocol's number in front of it. */}
-        {c.says && <span className="ml-2 break-words text-ink-3">{c.says.replace(/^SSH-[\d.]+-/, "")}</span>}
+        {/* An SSH server's own name, without the protocol's number in front of it, on a line of its
+            own: beside the time, a long one went on under it with its first line pushed in. */}
+        {c.says && <span className="block break-words text-ink-3">{c.says.replace(/^SSH-[\d.]+-/, "")}</span>}
         {!open && (
           <span className="block text-ink-2">
             {t(`knock.why.${c.state as Exclude<S["ConnCheck"]["state"], "open">}${c.source === "snmp" && snmpOwn.has(c.state) ? ".snmp" : ""}`, { hosts: c.via.join(", ") })}

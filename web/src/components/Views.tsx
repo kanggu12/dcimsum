@@ -155,7 +155,7 @@ export function ViewActions({ page, me }: { page: ViewPage; me: S["Me"] }) {
 }
 
 // A press among the facts of the head looks like the link it stands beside.
-const pressed = "underline decoration-line-2 underline-offset-2 hover:text-ink hover:decoration-[var(--ink)]";
+export const pressed = "underline decoration-line-2 underline-offset-2 hover:text-ink hover:decoration-[var(--ink)]";
 function Press({ onClick, disabled, children }: { onClick: () => void; disabled?: boolean; children: ReactNode }) {
   return (
     <button type="button" className={pressed} onClick={onClick} disabled={disabled}>

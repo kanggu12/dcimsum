@@ -22,7 +22,7 @@ import { Sheet, useToast } from "../components/Layer";
 import { DeviceNodes, NodeWord } from "../components/NodeState";
 import { PowerMenu } from "../components/Power";
 import { ConfirmReach, ReachMark } from "../components/Reach";
-import { ViewActions, ViewRow } from "../components/Views";
+import { pressed, ViewActions, ViewRow } from "../components/Views";
 import { useWatchJob } from "../components/Watch";
 import { ago, useT } from "../i18n";
 import { useAdding } from "../lib/adding";
@@ -275,7 +275,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     {
       key: "power",
       label: t("devices.col.power"),
-      width: "xl:flex-[1_1_118px]",
+      width: "xl:flex-[1_1_136px]",
       combo: (id) => (
         <Combo
           id={id}
@@ -351,6 +351,13 @@ export function Devices({ me }: { me: S["Me"] }) {
             <>
               <span>{t("devices.count", { n: total })}</span>
               <ViewActions page="devices" me={me} />
+              {/* Up here in a wide window, where the filters fill their row: beside them it went to
+                  a row of its own once the first letter was typed, and the list jumped down. */}
+              {filtered && (
+                <button type="button" className={`hidden xl:inline ${pressed}`} onClick={clearFilters}>
+                  {t("devices.clear_filters")}
+                </button>
+              )}
             </>
           ) : (
             !list.error && <SkText w={120} />
@@ -399,7 +406,7 @@ export function Devices({ me }: { me: S["Me"] }) {
           {chosen > 0 && <span className="text-ink-2">{chosen}</span>}
         </button>
         {filtered && (
-          <button className="btn btn-quiet hidden sm:inline-flex xl:order-last" onClick={clearFilters}>
+          <button className="btn btn-quiet hidden sm:inline-flex xl:hidden" onClick={clearFilters}>
             <X size={14} /> {t("devices.clear_filters")}
           </button>
         )}

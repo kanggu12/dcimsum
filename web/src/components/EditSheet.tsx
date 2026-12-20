@@ -2,7 +2,7 @@
 // questions that come with that (someone else saved first; leave without saving), and the
 // server's words for a field under that field. The device form does the same by hand; the
 // smaller forms share this.
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, type S } from "../api/client";
 import { useT } from "../i18n";
 import { mergeMine } from "../lib/merge";
@@ -183,9 +183,19 @@ export function EditSheet({
   const { t } = useT();
   // The question before leaving with changes.
   const { hold, close, question } = useUnsaved(dirty, state.busy, onClose, () => state.ended.current);
-  // A conflict has its own question; every other problem is said once at the top, with the
-  // fields' own words under the fields.
+  // A conflict has its own question; every other problem is said once. One of fields the form
+  // shows is said under them only, and the first of them is brought into sight: said at the top
+  // as well, "Already in use." stood over "This user name is already in use.".
   const general = state.err && state.err.code !== "version_conflict" ? state.err : null;
+  const stray = general ? state.stray() : [];
+  const atFields = !!general && (general.problem.fields?.length ?? 0) > 0 && stray.length === 0;
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!atFields) return;
+    const first = body.current?.parentElement?.querySelector<HTMLElement>("[aria-invalid=true]");
+    first?.scrollIntoView({ block: "nearest" });
+    first?.focus({ preventScroll: true });
+  }, [general, atFields]);
   return (
     <Sheet
       title={title}
@@ -215,7 +225,8 @@ export function EditSheet({
         </>
       }
     >
-      {general && <FieldsNote error={general} stray={state.stray()} />}
+      <div ref={body} hidden />
+      {general && !atFields && <FieldsNote error={general} stray={stray} />}
       {children}
       {question}
       {state.conflict && (
