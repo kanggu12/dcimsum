@@ -752,6 +752,10 @@
     background: var(--hover);
     border-color: transparent;
   }
+  /* On that lighter ground in the dark the red alone is under the contrast of text. */
+  .btn-quiet.btn-danger:hover:not(:disabled) {
+    color: color-mix(in oklab, var(--bad), var(--ink) 30%);
+  }
   .btn-sm {
     height: 26px;
     padding: 0 8px;
@@ -1481,10 +1485,10 @@
 
   /* Devices beside each other: their names stay at the top, what a line is about at the left, and
      the devices share the rest of the width. The frame is of one tone with the heads of tables, as
-     the rows pass under it both ways. */
+     the rows pass under it both ways. Eight devices fit in the widest page. */
   .compare {
     width: 100%;
-    min-width: calc(220px + var(--n) * 190px);
+    min-width: calc(220px + var(--n) * 174px);
     table-layout: fixed;
     border-collapse: separate;
     border-spacing: 0;

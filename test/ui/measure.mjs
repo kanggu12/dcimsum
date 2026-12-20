@@ -394,7 +394,7 @@ export function measure() {
 
   // ---- the words: every line of text, with the box it belongs to
   // The names of the texts begin with one of these (web/src/i18n/areas).
-  const KEY = /^(access|account|action|admin|alerts|audit|backup|bmcctl|cables|changes|collect|common|confirm|detail|devices?|drift|error|fact|factcol|field|find|health|ip|issues?|jobs?|kind|login|look|menu|nav|now|overview|pdu|place|plan|power|quiet|racks?|reach|role|runs|session|settings|setup|status|toast|transfer|trends|unsaved|users|wall|watch)(\.[a-z0-9_]+)+$/;
+  const KEY = /^(access|account|action|admin|alerts|apidoc|audit|backup|bmcctl|broken|cables|changes|clusters|collect|combo|common|compare|confirm|conflict|console|detail|devices?|drift|error|fact|factcol|factgroup|factval|field|find|guide|health|idp|ip|issues?|jobs?|kind|knock|links|login|look|menu|model|netbox|nav|node|now|overview|pager|pdu|photos|place|plan|power|quiet|racks?|reach|role|runs|session|settings|setup|status|toast|transfer|trends|unsaved|users|views|volume|wall|watch)(\.[a-z0-9_]+)+$/;
   const lines = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {

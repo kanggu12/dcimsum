@@ -125,7 +125,7 @@ function Strip({ load, count }: { load: S["PDULoad"]; count: number }) {
       {Array.from({ length: most }, (_, i) => {
         const o = at.get(i + 1);
         return (
-          <li key={i} className={`border-r border-b border-line-2 ${o ? "bg-[color-mix(in_oklab,var(--data),transparent_65%)] has-[a:hover]:bg-[color-mix(in_oklab,var(--data),transparent_45%)]" : ""}`}>
+          <li key={i} className={`border-r border-b border-line-2 ${o ? "bg-[color-mix(in_oklab,var(--data),transparent_65%)] has-[a:hover]:bg-[color-mix(in_oklab,var(--data),transparent_56%)]" : ""}`}>
             {o ? (
               <Link
                 to={`/devices/${o.device_id}`}

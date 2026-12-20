@@ -99,7 +99,15 @@ function Viewer({ photos, at, writing, operator, onShow, onClose }: { photos: S[
     const Icon = way < 0 ? ChevronLeft : ChevronRight;
     const words = t(way < 0 ? "photos.prev" : "photos.next");
     return (
-      <button type="button" className={`btn btn-icon absolute top-1/2 z-10 size-10! -translate-y-1/2 ${way < 0 ? "left-3" : "right-3"}`} disabled={!photos[at + way]} onClick={() => to(way)} aria-label={words} title={words}>
+      // Larger than the buttons of a bar: it is pressed again and again, by a thumb too.
+      <button
+        type="button"
+        className={`absolute top-1/2 z-10 grid size-10 -translate-y-1/2 place-items-center rounded-xs border border-line-2 bg-[var(--button)] transition-colors hover:bg-[#323233] disabled:opacity-50 disabled:hover:bg-[var(--button)] ${way < 0 ? "left-3" : "right-3"}`}
+        disabled={!photos[at + way]}
+        onClick={() => to(way)}
+        aria-label={words}
+        title={words}
+      >
         <Icon size={18} />
       </button>
     );
