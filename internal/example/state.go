@@ -195,8 +195,12 @@ func (m machine) mounts(at time.Time) []mount {
 			used = 0.925 + 0.02*wander(m.seed, ofDisk, at, 9*time.Hour)
 		}
 		source, size := "/dev/nvme1n1", int64(3_838_000_000_000)
-		if m.raided() {
+		switch {
+		case m.raided():
 			source, size = "/dev/sda", 5_756_000_000_000
+		case m.kind == "gpu":
+			// As big as the disk under it: a GPU machine's data disks are 7.68 TB.
+			size = 7_675_000_000_000
 		}
 		out = append(out, mount{"/scratch", source, "xfs", size, used})
 	}
@@ -304,11 +308,12 @@ func (w *World) sshState(m machine, at time.Time) map[string]any {
 		if !d.flash {
 			read, write = 1e5+2.1e8*share, 1e5+1.4e8*share
 		}
+		pct := clamp(130*share, 0.1, 100)
 		if i == 0 {
-			// The disk with the system on it: logs, and little else.
-			read, write = 4e3, 3e5+2e5*share
+			// The disk with the system on it: logs, and little else, and as little of its time.
+			read, write, pct = 4e3, 3e5+2e5*share, clamp(0.4+3*share, 0.1, 100)
 		}
-		io = append(io, row{"name": d.name, "read_bytes_per_sec": math.Round(read), "write_bytes_per_sec": math.Round(write), "busy_percent": round(clamp(130*share, 0.1, 100), 1)})
+		io = append(io, row{"name": d.name, "read_bytes_per_sec": math.Round(read), "write_bytes_per_sec": math.Round(write), "busy_percent": round(pct, 1)})
 	}
 	f["storage.io"] = io
 	if m.gpus > 0 {

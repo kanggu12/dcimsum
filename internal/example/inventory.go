@@ -379,6 +379,8 @@ func (w *World) ports(m machine, d *model.Device, f map[string]any, res *collect
 		at := func(i int, s int) {
 			name := "Ethernet" + strconv.Itoa(i)
 			to, wired := w.peers[m.name][name]
+			// A machine that is off keeps the link of its ports on standby power, as servers do
+			// for waking over the network; nothing of it is learned on them (switchInventory).
 			if !wired && (m.name != managementSwitch || w.behind[name] == nil) || w.down(m, name) {
 				port(i, name, "down", "physical", nil, []any{})
 				return
