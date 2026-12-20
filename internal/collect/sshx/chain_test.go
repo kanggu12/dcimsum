@@ -84,7 +84,7 @@ func TestChainSlotWaitIsTheRunsTime(t *testing.T) {
 	for busy.sessions.Load() < ChannelsPerChain && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
-	_, err, _ := collectWithin(t, c, tg, 500*time.Millisecond)
+	_, _, err := collectWithin(t, c, tg, 500*time.Millisecond)
 	close(release)
 	hold.Wait()
 	wantClass(t, err, collect.Busy)

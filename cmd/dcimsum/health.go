@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -170,7 +171,7 @@ func checkCmd(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if len(names) == 0 {
-		return fmt.Errorf("name the devices: dcimsum check NAME...")
+		return errors.New("name the devices to check")
 	}
 	c, err := loadClient()
 	if err != nil {

@@ -26,9 +26,6 @@ type DeviceMove struct {
 	Bay       int64  `json:"bay,omitempty" minimum:"1" maximum:"24" doc:"Left out, it stays."`
 }
 
-// maxBatch is the most devices moved or added in one request: more than any rack holds.
-const maxBatch = 500
-
 // maxBatchBytes is the largest list of new devices taken in one request: 500 with their notes
 // and tags can be past the 1 MiB other requests are held to.
 const maxBatchBytes = 8 << 20

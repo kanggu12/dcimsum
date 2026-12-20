@@ -132,11 +132,10 @@ func (a *Agent) Serve(c net.PacketConn) {
 
 // question is a message taken apart.
 type question struct {
-	kind      byte
-	id        int64
-	a, b      int64
-	names     []oid
-	community []byte
+	kind  byte
+	id    int64
+	a, b  int64
+	names []oid
 }
 
 // pdu reads the question itself.

@@ -83,7 +83,7 @@ func (o *odd) hop() collect.Hop {
 
 // collectWithin runs Collect under a context of budget and fails the test when it has not
 // returned some time after the budget ran out.
-func collectWithin(t *testing.T, c *Collector, tg collect.SSHTarget, budget time.Duration) (*collect.Result, error, time.Duration) {
+func collectWithin(t *testing.T, c *Collector, tg collect.SSHTarget, budget time.Duration) (*collect.Result, time.Duration, error) {
 	t.Helper()
 	rctx, cancel := context.WithTimeout(context.Background(), budget)
 	defer cancel()
@@ -99,10 +99,10 @@ func collectWithin(t *testing.T, c *Collector, tg collect.SSHTarget, budget time
 	}()
 	select {
 	case o := <-done:
-		return o.res, o.err, time.Since(start)
+		return o.res, time.Since(start), o.err
 	case <-time.After(budget + 5*time.Second):
 		t.Fatalf("Collect is still running %s after it started; its context ended at %s", time.Since(start).Round(time.Millisecond), budget)
-		return nil, nil, 0
+		return nil, 0, nil
 	}
 }
 
@@ -119,7 +119,7 @@ func TestSessionOpenNeverAnswered(t *testing.T) {
 	})
 	c := New()
 	defer c.Close()
-	_, err, took := collectWithin(t, c, o.target(), 1500*time.Millisecond)
+	_, took, err := collectWithin(t, c, o.target(), 1500*time.Millisecond)
 	wantClass(t, err, collect.Timeout)
 	t.Logf("session open never answered: ended after %s: %v", took.Round(time.Millisecond), err)
 
@@ -133,7 +133,7 @@ func TestSessionOpenNeverAnswered(t *testing.T) {
 			// Never a reply.
 		}
 	})
-	_, err, took = collectWithin(t, c, e.target(), 1500*time.Millisecond)
+	_, took, err = collectWithin(t, c, e.target(), 1500*time.Millisecond)
 	wantClass(t, err, collect.Timeout)
 	t.Logf("exec never answered: ended after %s: %v", took.Round(time.Millisecond), err)
 }

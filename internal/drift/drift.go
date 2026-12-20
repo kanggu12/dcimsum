@@ -209,11 +209,8 @@ func vendorWordsOf(s string) []string {
 	return keep
 }
 
-// vendorKey is a company name without those words: "Dell Inc." is "dell", "Hewlett Packard
-// Enterprise" is "hewlettpackard".
-func vendorKey(s string) string { return strings.Join(vendorWordsOf(s), "") }
-
-// vendorAliases are names one company goes by, keyed as vendorKey makes them.
+// vendorAliases are names one company goes by, each written as its vendorWordsOf in one word:
+// "Dell Inc." is "dell", "Hewlett Packard Enterprise" is "hewlettpackard".
 var vendorAliases = map[string]string{
 	"hp": "hpe", "hewlettpackard": "hpe", "hpe": "hpe",
 	"lenovo": "lenovo", "ibm": "lenovo",

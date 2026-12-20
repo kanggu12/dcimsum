@@ -31,10 +31,6 @@ type sim struct {
 	deaf map[string]bool
 }
 
-// watched are the commands the tests count.
-var watched = []types.Command{types.CommandGetChassisStatus, types.CommandChassisControl, types.CommandChassisIdentify,
-	types.CommandSetSystemBootOptions, types.CommandGetSystemBootOptions, types.CommandColdReset}
-
 // newSim starts one whose account has a privilege.
 func newSim(t *testing.T, priv uint8) *sim {
 	t.Helper()

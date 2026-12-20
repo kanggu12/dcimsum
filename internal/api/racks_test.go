@@ -52,6 +52,22 @@ func TestMoveAndBack(t *testing.T) {
 	}
 }
 
+// One request takes 500 devices, and refuses one more before anything is made or moved.
+func TestMostInOneRequest(t *testing.T) {
+	a := rackOfTwo(t)
+	made, moved := []map[string]any{}, []map[string]any{}
+	for n := range 501 {
+		made = append(made, map[string]any{"name": fmt.Sprintf("n%03d", n), "kind": "server"})
+		moved = append(moved, map[string]any{"id": n + 1, "version": 1})
+	}
+	a.do("POST", "/devices/batch", map[string]any{"items": made}).want(t, 422, "invalid")
+	a.do("POST", "/devices/move", map[string]any{"items": moved}).want(t, 422, "invalid")
+	if n := a.do("GET", "/devices", nil).want(t, 200).body["total"]; n != float64(3) {
+		t.Errorf("%v devices after a refused list", n)
+	}
+	a.do("POST", "/devices/batch", map[string]any{"items": made[:500]}).want(t, 201)
+}
+
 // Many devices are created in one request, each with the defaults a device added alone has, and
 // none when one of them cannot be.
 func TestCreateMany(t *testing.T) {
