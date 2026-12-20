@@ -59,6 +59,25 @@ jobs:
       - name: scripts/sshtest.sh
         run: sh scripts/sshtest.sh
 
+  service:
+    name: systemd service on a real machine
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.26.x"
+          check-latest: true
+      # The runner is the one place here with a systemd: "dcimsum service install" and "remove" as
+      # root, and the first run in a terminal between them. No page is opened, so none are built.
+      - name: test/service.sh
+        run: |
+          CGO_ENABLED=0 go build -o "$RUNNER_TEMP/dcimsum" ./cmd/dcimsum
+          sh test/service.sh "$RUNNER_TEMP/dcimsum"
+
   flows:
     name: flows in a real browser
     runs-on: ubuntu-latest
