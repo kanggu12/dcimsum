@@ -1,0 +1,150 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+)
+
+// powerTools look at and change the power of devices through their BMCs.
+func powerTools() []*tool {
+	return []*tool{
+		define("get_power", "Get a device's power",
+			"Asks a device's BMC for its power state, its boot device and its identify light, and for the orders it takes.",
+			reads|outside, operator, getPower),
+		define("set_power", "Turn devices on or off",
+			"Turns devices on or off or restarts them through their BMCs, and waits for the end. shutdown and restart ask the operating system; force_off and force_restart cut the power without asking it. bmc_restart restarts the BMC alone.",
+			destroys|outside, orders, setPower),
+		define("set_boot_device", "Set the boot device",
+			"Sets what devices start from the next time, or every time.",
+			repeats|outside, orders, setBootDevice),
+		define("set_identify_light", "Switch the identify light",
+			"Switches the light on or off that tells a device from its neighbors in the rack.",
+			repeats|outside, orders, setIdentifyLight),
+	}
+}
+
+type getPowerInput struct {
+	Device string `json:"device" doc:"The device, by name or id."`
+}
+
+func getPower(ctx context.Context, c *call, in *getPowerInput) (any, error) {
+	d, err := c.device(ctx, "device", in.Device)
+	if err != nil {
+		return nil, err
+	}
+	var now json.RawMessage
+	if err := c.get(ctx, byID("/devices", d.ID, "/power"), nil, &now); err != nil {
+		return nil, err
+	}
+	var last paged[actionRow]
+	if err := c.get(ctx, "/power/actions", query("device_id", num(d.ID), "limit", "5"), &last); err != nil {
+		return nil, err
+	}
+	return struct {
+		Device string          `json:"device"`
+		Now    json.RawMessage `json:"now"`
+		Last   []actionRow     `json:"last_orders"`
+	}{d.Name, now, last.Items}, nil
+}
+
+// actionRow is an order given to one device.
+type actionRow struct {
+	DeviceName  string `json:"device_name"`
+	Action      string `json:"action"`
+	State       string `json:"state"`
+	BootDevice  string `json:"boot_device"`
+	PowerBefore string `json:"power_before"`
+	PowerAfter  string `json:"power_after"`
+	ErrorClass  string `json:"error_class"`
+	ErrorDetail string `json:"error_detail"`
+	Actor       string `json:"actor"`
+	CreatedAt   string `json:"created_at"`
+}
+
+type setPowerInput struct {
+	Devices []string `json:"devices,omitempty" maxItems:"1000" doc:"The devices, by name or id."`
+	Rack    string   `json:"rack,omitempty" doc:"Instead: every device with a BMC in a rack but planned ones, by the rack's name, ROOM/RACK or id."`
+	Action  string   `json:"action" enum:"on,shutdown,restart,force_off,force_restart,bmc_restart"`
+	Wait
+}
+
+func setPower(ctx context.Context, c *call, in *setPowerInput) (any, error) {
+	if (len(in.Devices) > 0) == (in.Rack != "") {
+		return nil, wrong("devices", "Give devices, or a rack.")
+	}
+	if in.Rack == "" {
+		devs, err := c.devices(ctx, "devices", in.Devices)
+		if err != nil {
+			return nil, err
+		}
+		return c.order(ctx, devs, map[string]any{"action": in.Action}, in.Wait)
+	}
+	r, err := c.rack(ctx, "rack", in.Rack)
+	if err != nil {
+		return nil, err
+	}
+	devs, err := every[device](ctx, c, "/devices", query("rack", num(r.ID)), 5000)
+	if err != nil {
+		return nil, err
+	}
+	// A planned device is not there yet, and one without a BMC has nothing to ask.
+	devs = slices.DeleteFunc(devs, func(d device) bool { return d.Status == "planned" || d.BMCAddress == nil || *d.BMCAddress == "" })
+	if len(devs) == 0 {
+		return nil, wrong("rack", "No device in "+r.Name+" has a BMC.")
+	}
+	return c.order(ctx, devs, map[string]any{"action": in.Action}, in.Wait)
+}
+
+// order gives an order to devices and waits for how it went.
+func (c *call) order(ctx context.Context, devs []device, body map[string]any, w Wait) (any, error) {
+	ids := make([]int64, len(devs))
+	for i, d := range devs {
+		ids[i] = d.ID
+	}
+	body["device_ids"] = ids
+	var started struct {
+		JobID int64 `json:"job_id"`
+	}
+	if err := c.post(ctx, "/power", body, &started); err != nil {
+		return nil, err
+	}
+	j, err := c.wait(ctx, started.JobID, w)
+	if err != nil {
+		return nil, err
+	}
+	return c.jobAnswer(ctx, j)
+}
+
+type setBootInput struct {
+	Devices []string `json:"devices" minItems:"1" maxItems:"1000" doc:"The devices, by name or id."`
+	Boot    string   `json:"boot_device" enum:"none,network,disk,cd,bios" doc:"What to start from; none takes an earlier choice away, and cd is an optical drive or the BMC's virtual media."`
+	Always  bool     `json:"always,omitempty" doc:"At every start from now on, not only the next."`
+	Wait
+}
+
+func setBootDevice(ctx context.Context, c *call, in *setBootInput) (any, error) {
+	devs, err := c.devices(ctx, "devices", in.Devices)
+	if err != nil {
+		return nil, err
+	}
+	return c.order(ctx, devs, map[string]any{"action": "boot", "boot_device": in.Boot, "boot_always": in.Always}, in.Wait)
+}
+
+type setIdentifyInput struct {
+	Devices []string `json:"devices" minItems:"1" maxItems:"1000" doc:"The devices, by name or id."`
+	On      bool     `json:"on" doc:"true switches the light on, false off."`
+	Wait
+}
+
+func setIdentifyLight(ctx context.Context, c *call, in *setIdentifyInput) (any, error) {
+	devs, err := c.devices(ctx, "devices", in.Devices)
+	if err != nil {
+		return nil, err
+	}
+	action := "identify_off"
+	if in.On {
+		action = "identify_on"
+	}
+	return c.order(ctx, devs, map[string]any{"action": action}, in.Wait)
+}
