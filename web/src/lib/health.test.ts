@@ -30,6 +30,8 @@ describe("faults in words", () => {
     const gone = rowAt(at(issuePath(7, fault({ code: "gpu_lost", detail: "0000:43:00.0, 0000:91:00.0" }))), "pci.devices", "slot");
     expect(["0000:1b:00.0", "0000:43:00.0", "0000:91:00.0"].map((slot) => gone?.({ slot }))).toEqual([false, true, true]);
     expect(portAt(at(issuePath(7, fault({ code: "link", subject: "eth0" }))))).toBe("eth0");
+    // The power supplies stand with the hardware, though the BMC reads them.
+    expect(issuePath(7, fault({ code: "psu", subject: "PSU 2" }))).toBe("/devices/7/hardware#psu/PSU%202");
     expect(issuePath(7, fault({ code: "filesystem", subject: "/scratch" }))).toBe("/devices/7/trends#memory");
     expect(issuePath(7, fault({ code: "gpu_lost", value: 2 }))).toBe("/devices/7/hardware");
     expect(rowAt("#drive/%E0%A4%A", "storage.smart", "name")).toBeNull();

@@ -69,6 +69,28 @@ export default async function (t) {
     await t.check("issues: a disk's issue leads to the row of the disk, marked and in sight", marked && seen, `${page.url()} marked=${marked} seen=${seen}`);
   });
 
+  await t.step("from an issue of every kind", async () => {
+    // One issue of each kind that names a part: its link ends at a row that is marked, or at a graph.
+    const open = (await api.get("/issues?limit=500")).items;
+    const kinds = [...new Map(open.filter((i) => i.subject || i.detail).map((i) => [i.code, i])).values()];
+    const { page } = await t.open("admin", "/issues");
+    const lost = [];
+    let marked = 0;
+    for (const i of kinds) {
+      await page.goto(`${t.base}/issues?q=${i.device_name}`);
+      const link = page.locator("main tbody tr", { hasText: i.subject || undefined }).locator(`a[href*="/devices/${i.device_id}/"]`).filter({ hasText: i.subject }).first();
+      const to = await link.getAttribute("href");
+      await link.click();
+      await page.waitForURL((u) => u.href.endsWith(to));
+      const [, part] = to.split("#");
+      // Without a part it is the history, and with a word alone one of the graphs.
+      const there = !part || (part.includes("/") ? page.locator(".row-marked").first() : page.locator(`#trend-${part}`));
+      if (there !== true && !(await waitFor(() => there.isVisible(), 5000))) lost.push(`${i.code} ${to}`);
+      if (part?.includes("/")) marked++;
+    }
+    await t.check("issues: an issue of every kind leads to the row of its part or to its graph", lost.length === 0 && marked >= 5, `${kinds.map((i) => i.code).join(", ")}: ${marked} rows; lost ${lost.join(", ") || "none"}`);
+  });
+
   await t.step("connection", async () => {
     const { page } = await t.open("admin", `/devices/${id("cn001")}`);
     // This server collects from nothing, and says so; the answer of one that does is given here.
