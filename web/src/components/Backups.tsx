@@ -38,13 +38,6 @@ export function BackupState() {
   );
 }
 
-// restoreCommand puts a backup back. It names the data folder, as the account that runs it is
-// seldom the server's, and its own default would be another one.
-function restoreCommand(name: string, folder: string): string {
-  const data = folder.replace(/[\\/]backups$/, "");
-  return `dcimsum restore ${name} --data ${/\s/.test(data) ? `"${data}"` : data}`;
-}
-
 export function Backups() {
   const ctx = useT();
   const { t } = ctx;
@@ -69,6 +62,15 @@ export function Backups() {
           {make.isPending ? t("backup.making") : t("backup.now")}
         </button>
       </div>
+      {d && (
+        <p className="mb-3 text-ink-2">
+          {t("backup.database")}{" "}
+          <span className="text-ink">
+            {d.database.name} {d.database.version}
+          </span>{" "}
+          <span className="mono [overflow-wrap:anywhere]">{d.database.at}</span>
+        </p>
+      )}
       {make.error && (
         <div className="mb-3">
           <ProblemLine error={make.error} />
@@ -111,7 +113,7 @@ export function Backups() {
       {d && d.items.length > 0 && (
         <div className="mt-3 text-ink-2">
           <p>{t("backup.restore")}</p>
-          <p className="mono mt-1 [overflow-wrap:anywhere]">{restoreCommand(d.items[0]!.name, d.folder)}</p>
+          <p className="mono mt-1 [overflow-wrap:anywhere]">dcimsum restore {d.items[0]!.name} {d.flags}</p>
         </div>
       )}
       {asked && (
