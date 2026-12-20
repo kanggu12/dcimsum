@@ -79,7 +79,7 @@ Two things are kept apart that other tools mix:
   which way. Only a collection changes them.
 
 Drift is where the two disagree. Collection never overwrites the record, so a wrong cable, a swapped node or a typing
-mistake shows up instead of being papered over, and a person decides which of the two is right.
+mistake shows up, and a person decides which of the two is right.
 
 A device that stops answering keeps its last facts, with their time. "Not seen since Tuesday" is a fact too, and
 different from "has no disks".

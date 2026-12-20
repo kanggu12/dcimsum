@@ -843,8 +843,8 @@ dcimsum clusters add hpc --kind slurm --device login01
 The address is that of a Prometheus, or of an Alertmanager, which leaves out what is silenced there. An alert that
 fires is put on the device that its label `instance` names, with or without a port; other labels, such as `node`, can be
 given instead. Basic auth, a bearer token and the certificate of a private authority are optional. An alert with the
-severity `critical`, `page`, `error` or the like is a critical issue, `info` and `none` are no issue, and the rest are
-warnings.
+severity `critical`, `page`, `fatal` or the like is a critical issue, `info` and `none` are no issue, and the rest,
+`error` among them, are warnings.
 
 ```sh
 dcimsum clusters add alerts --kind prometheus --address https://prometheus.example.com
@@ -890,8 +890,9 @@ is tried again after an hour and counted on the overview.
 
 ## Prometheus
 
-`/metrics` has the health, the open issues and the last readings of every device, the height, the units in use and the
-power limit of every rack, and the state of the server itself, in Prometheus' text format. It takes an API token with
+`/metrics` has the health, the open issues and the last readings of every device, the height, the units in use, the
+power limit, the weight and the weight limit of every rack, the state of the clusters and their nodes, and the state of
+the server itself, in Prometheus' text format. It takes an API token with
 the role viewer, made on the Account page:
 
 ```yaml

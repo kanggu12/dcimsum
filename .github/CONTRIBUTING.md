@@ -51,7 +51,8 @@ so. This is where they are.
 | `internal/health`, `internal/alerts` | What is wrong with a device, and telling people of it: webhooks, Slack, Teams and mail. |
 | `internal/ical` | Writes the maintenance windows as a calendar (RFC 5545). |
 | `internal/metrics` | The readings kept over time, for the graphs and the CSV. |
-| `internal/plandraw`, `internal/elevation`, `internal/picture` | The floor plan and the racks drawn as pictures, and the background picture of a room. |
+| `internal/plandraw`, `internal/elevation`, `internal/picture` | The floor plan and the racks drawn as pictures, the background picture of a room, and the photos, with what is not the picture taken out. |
+| `internal/console` | The consoles open on devices: who looks, who types, what was printed last, and when one ends. |
 | `internal/qr` | The QR code of a page, for a terminal and as a file. `web/src/lib/qr.ts` makes the same ones in the browser. |
 | `internal/backup` | Copies of the database, daily and by hand, and putting one back. |
 | `internal/facts` | The list of everything collection finds, with each fact's kind and meaning. |
@@ -59,12 +60,13 @@ so. This is where they are.
 | `internal/importer` | dcimsum's own JSON file in and out, tables, and NetBox. |
 | `internal/netboxes` | The NetBoxes that are followed: when each is read, and the job that takes in what changed. |
 | `internal/jobs`, `internal/events` | Long work outside the request that asks for it, and telling open pages what changed. |
+| `internal/example` | What the machines of the example say of themselves, made up from their names and the time. |
 | `internal/settings` | What an admin can set for the whole installation. |
 | `internal/webui` | Serves the built pages, which `web/` makes. |
 | `web` | The web app: React and TypeScript, built with Vite. Its API types are generated from `api/openapi.json`. |
 | `examples` | The example installation a first run can start with. |
 | `deploy` | The Helm chart, a Compose file with PostgreSQL, and the Grafana dashboard, one file that the chart has in it too. |
-| `lab` | Pretend equipment in Docker (SSH hosts, Redfish and IPMI BMCs) for tests and for trying dcimsum out. |
+| `lab` | Pretend equipment in Docker (a jump host, Redfish and IPMI BMCs, a switch, a PDU and a Slurm cluster) for tests and for trying dcimsum out. |
 | `test` | Tests of the whole: the first run through the API, the installer, the systemd service, screenshots of the pages. |
 
 ## Build and try it
@@ -94,6 +96,7 @@ scripts/dbtest.sh postgres:18-alpine        # the Go tests with the data in Post
 scripts/throwaway.sh sh test/smoke.sh       # a new server's first run, through the API
 scripts/sshtest.sh                          # collection against real OpenSSH servers, through a jump host
 scripts/ssotest.sh                          # sign-in against a real Keycloak, OpenLDAP and Samba domain
+scripts/clustertest.sh                      # the cluster readers against a real Slurm, Prometheus and Kubernetes (kind)
 scripts/web.sh check                        # type-check and test the web app
 scripts/flows.sh out                        # what a person does on the pages, in a browser
 scripts/e2e.sh out                          # the first run to a collection, in a browser, against the lab
@@ -136,6 +139,7 @@ IMAGE=your-image-with-go-node-and-shellcheck scripts/throwaway.sh make check
 ## Release
 
 A release is a `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md` that opens with a sentence on what the release is,
+`make badges`, which puts the release into the README's badge and install commands, the lab's guide and the chart,
 a commit, and an annotated `vX.Y.Z` tag on it once CI is green. The section is the release's notes:
 `.github/workflows/release.yml` refuses a tag without one. The workflow builds the archives for x64 and arm64, the
 install script and the container image, signs a record of where each file was built, and then installs the release on

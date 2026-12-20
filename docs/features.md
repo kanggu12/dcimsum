@@ -1,7 +1,7 @@
 # What dcimsum does
 
 Every part of dcimsum, from the floor plan to the API. [Quick start](../README.md#quick-start) starts a server, and
-the example data center it offers has all of this to try.
+the example data center it offers fills every page.
 
 - [Rooms and racks](#rooms-and-racks)
 - [Recorded and collected](#recorded-and-collected)
@@ -52,7 +52,7 @@ The racks of a row stand side by side as they do on the plan, from the front or 
 from one to a free unit of another.
 
 <p>
-  <img alt="Five racks of one row side by side from the front: in each its devices with name, model, power light and unit, and above it the units and the weight taken." src="assets/screen-row-dark.png" width="100%">
+  <img alt="Racks A03 to A07 of row A side by side from the front: in each its devices with name, model, power light and unit, and above it the units and the weight taken." src="assets/screen-row-dark.png" width="100%">
 </p>
 
 ### Weight
@@ -137,22 +137,23 @@ fits it: a GPU server has a strip of time for each card. A rack adds up what its
 shows every device of every rack by health, load, power or inlet temperature.
 
 <p>
-  <img alt="The last 24 hours of the same server: processors, load, memory with its warning line, and filesystems." src="assets/screen-trends-dark.png" width="100%">
+  <img alt="The last 24 hours of the GPU server gpu01: processors, load, memory with its warning line at 95%, and filesystems with theirs at 90 and 97%." src="assets/screen-trends-dark.png" width="100%">
 </p>
 
 ### Issues and alerts
 
-Issues go to a webhook, Slack, Microsoft Teams or mail, each channel with its own level, kinds and rooms. A rack that
-loses its power is one message and not thirty, a message that does not get through is tried again for a day, and a
+Issues go to a webhook, Slack, Microsoft Teams or mail, each channel with its own level, kinds and rooms. Devices that fail
+together, as when a rack loses its power, come as one message, a message that does not get through is tried again for a day, and a
 maintenance window keeps a device, a rack or a room silent while someone works on it. Everyone can have the windows in
 their own calendar program, which subscribes to an address with a key in it. The health and the last readings of every
-device and the units and the power limit of every rack are at `/metrics` for Prometheus.
+device, the units and the power and weight limits of every rack and the clusters' nodes are at `/metrics` for
+Prometheus.
 
 ### Power control
 
 Devices are turned on, shut down, restarted or forced, one, several or a rack at a time, from the pages, the command
 line or the API. What a machine starts from next and its identify light are set the same way. Each order ends with what
-the BMC then showed: done and seen, or sent and not seen. Before a restart it says who is signed in. Several machines
+the BMC then showed: done and seen, or sent and not seen. Before a machine is shut down or restarted it says who was signed in to it at the last collection. Several machines
 start a few seconds apart. A setting says whether admins alone may do it or operators too.
 
 ### Consoles
@@ -164,7 +165,8 @@ was. Others can watch one and take over the keyboard, its text can be searched a
 `dcimsum console DEVICE` opens the same ones in a terminal.
 
 They sign in with the credential and over the jump hosts that collection uses, or with an account typed in for that one
-time, which is not kept. Admins have them; a setting gives them to operators too or turns them off. The audit log has
+time, which is not kept. A console opened that way is its opener's alone. The serial port goes over IPMI, as UDP, so it
+needs a way from the dcimsum server to the BMC, also for a BMC that is read over Redfish, and no jump host between them. Admins have them; a setting gives them to operators too or turns them off. The audit log has
 who opened which, who watched and who took over, and not what was typed.
 
 <p>
@@ -188,7 +190,8 @@ a spreadsheet, an ssh_config or an Ansible inventory. The database is backed up 
 ### Following a NetBox
 
 A NetBox is read once, or every hour, day or week from then on. A value that came from it follows it; one that someone
-changed here stays, and the report of each run names it with what NetBox has. Nothing is deleted: what is gone from
+changed here stays, and the report of each run names it with what NetBox has. A setting has NetBox's values win
+instead, or only adds what is new. Nothing is deleted: what is gone from
 NetBox is listed. The first look shows what would come in before anything is stored.
 
 ### The database and a second server
