@@ -39,7 +39,8 @@ const looks: Record<CellKind, CSSProperties> = {
   // A step darker than the measure of work, whose blue is too light for a number on it.
   host: { background: "color-mix(in oklab, var(--load) 88%, black)", color: "var(--on-mark)" },
   bmc: { background: "var(--room)", color: "var(--on-mark)" },
-  seen: { background: "color-mix(in oklab, var(--load) 40%, var(--track))", color: "var(--ink)" },
+  // Under half of it: at 40 a number on it read at 4.2:1 in the dark.
+  seen: { background: "color-mix(in oklab, var(--load) 30%, var(--track))", color: "var(--ink)" },
   reserved: { background: `${hatch("color-mix(in oklab, var(--load) 55%, transparent)")}, var(--track)`, boxShadow: "inset 0 0 0 1px var(--load)" },
   gateway: { background: "var(--primary)", color: "var(--on-primary)" },
   conflict: { background: "color-mix(in oklab, var(--bad-dot) 93%, black)", color: "var(--on-mark)" },

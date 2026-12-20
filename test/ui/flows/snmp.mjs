@@ -74,7 +74,7 @@ export default async function (t) {
   await t.step("a cable from an address", async () => {
     const { page } = await t.open("olga", `/devices/${leaf}/network`);
     const before = (await api.get(`/cables/links?device_id=${leaf}`)).items;
-    await page.getByRole("button", { name: `Record ${before.length} links found between devices` }).click();
+    await page.getByRole("button", { name: `Record ${before.length} device links` }).click();
     const list = sheet(page).locator("tbody tr");
     await waitFor(async () => (await list.count()) === before.length);
     const ticked = await sheet(page).locator("tbody input:checked").count();

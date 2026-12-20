@@ -260,13 +260,21 @@ export function Learned() {
                   <td className="mono">{m.port}</td>
                   <td className="mono">{m.mac}</td>
                   <td className="hidden tabular-nums sm:table-cell">{m.vlan || <Dash />}</td>
-                  <td>
+                  {/* On a phone the port of the device goes under its name when the row is full: the
+                      three columns were a few pixels wider than the pane, and the port was cut. */}
+                  <td className="max-sm:py-2 max-sm:whitespace-normal">
                     {m.owner_id ? (
                       <>
                         <Link to={`/devices/${m.owner_id}`} className="font-medium hover:underline">
                           {m.owner_name}
                         </Link>
-                        {m.interface && <span className="mono ml-1.5 text-ink-2">{m.interface}</span>}
+                        {/* A space, where the line may break: a margin alone kept the two as one word. */}
+                        {m.interface && (
+                          <>
+                            {" "}
+                            <span className="mono ml-0.5 text-ink-2">{m.interface}</span>
+                          </>
+                        )}
                       </>
                     ) : (
                       <span className="text-ink-3">{t("detail.net.macs.unknown")}</span>

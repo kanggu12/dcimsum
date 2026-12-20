@@ -466,7 +466,9 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
                               </Link>
                             </td>
                             <td>{sourceNames[r.source]}</td>
-                            <td>
+                            {/* Two lines on a phone if it must: "Waiting for confirmation" on one
+                                pushed the duration a few pixels past the pane. */}
+                            <td className="max-sm:py-2 max-sm:whitespace-normal">
                               <Outcome outcome={r.outcome} cls={r.error_class} />
                             </td>
                             <td className="num tabular-nums">{r.duration_ms != null ? duration(locale, r.duration_ms / 1000) : ""}</td>

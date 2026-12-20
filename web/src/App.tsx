@@ -227,7 +227,9 @@ function Shell({ me }: { me: S["Me"] }) {
           has the keyboard. */}
       <a
         href="#main"
-        className="btn btn-primary fixed top-2 left-3 z-[60] -translate-y-16 focus:translate-y-0"
+        // Out of sight it is out of every picture too: moved above the window alone, a picture of
+        // the whole page had it where the window had been.
+        className="btn btn-primary fixed top-2 left-3 z-[60] -translate-y-16 opacity-0 focus:translate-y-0 focus:opacity-100"
         onClick={(e) => {
           e.preventDefault();
           document.getElementById("main")?.focus();

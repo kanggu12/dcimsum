@@ -238,8 +238,8 @@ function RoomCard({ room, racks, objects, floor, told, onEdit }: { room: S["Room
       </Link>
       {onEdit && (
         <button // Seen when the card is pointed at; always where nothing points (a phone): unseen there,
-          // it still took the touches of the card's corner.
-          className="btn btn-sm absolute top-2 right-2 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100" onClick={onEdit}>
+          // it still took the touches of the card's corner. As far in as the card's words below.
+          className="btn btn-sm absolute top-4 right-4 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100" onClick={onEdit}>
           {t("action.edit")}
         </button>
       )}

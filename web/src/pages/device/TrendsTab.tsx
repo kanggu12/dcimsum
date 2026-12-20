@@ -385,7 +385,8 @@ function Stats({ lines, format }: { lines: Line[]; format: (v: number) => string
             const last = l.last ?? lastOf(l.avg);
             return (
               <tr key={l.key}>
-                <td>{l.label}</td>
+                {/* The name takes two lines on a phone if it must: the numbers then stay in the pane. */}
+                <td className="max-sm:py-1.5 max-sm:whitespace-normal">{l.label}</td>
                 {[last, s?.avg, s?.min, s?.max].map((v, i) => (
                   <td key={i} className="num tabular-nums">
                     {v == null ? "-" : format(v)}

@@ -10,7 +10,8 @@ export function Tabs({ items, label }: { items: Tab[]; label: string }) {
   return (
     // A narrow window scrolls the row sideways rather than wrapping it into two lines of tabs.
     // The nav reaches 4px past the page edges so a focus ring is not cut; the line under the
-    // tabs is on the inner row, so it ends where the panels below end.
+    // tabs is on the inner row, so it ends where the panels below end. On a phone a count stands
+    // 4 px from its name: at 6 the three tabs of Drift were 3 px wider than the page.
     <nav aria-label={label} className="-mx-1 mb-4 overflow-x-auto px-1">
       <div className="flex w-full min-w-max items-center gap-2 border-b border-line sm:gap-5">
         {items.map((i) => (
@@ -19,7 +20,7 @@ export function Tabs({ items, label }: { items: Tab[]; label: string }) {
             to={i.to}
             end={i.end}
             className={({ isActive }) =>
-              `relative flex h-9 items-center gap-1.5 px-0.5 whitespace-nowrap transition-colors duration-150 ${
+              `relative flex h-9 items-center gap-1 px-0.5 whitespace-nowrap sm:gap-1.5 transition-colors duration-150 ${
                 isActive ? "text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:bg-[var(--ink)]" : "text-ink-2 hover:text-ink"
               }`
             }

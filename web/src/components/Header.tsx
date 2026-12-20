@@ -241,7 +241,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
   // of ink (NavBlock). The weight is the same for both, so that no word moves when another page
   // is opened.
   const link = ({ isActive }: { isActive: boolean }) =>
-    `relative flex h-7 items-center rounded-xs px-3 text-[14px] font-medium whitespace-nowrap transition-colors duration-200 ${isActive ? "text-[var(--on-primary)]" : "hover:bg-[var(--hover)]"}`;
+    `relative flex h-7 items-center rounded-xs px-2 text-[14px] font-medium whitespace-nowrap transition-colors duration-200 ${isActive ? "text-[var(--on-primary)]" : "hover:bg-[var(--hover)]"}`;
   const barButton = (open: boolean) => `flex h-7 flex-none items-center rounded-xs transition-colors duration-150 hover:bg-[var(--hover)] pointer-coarse:h-10 ${open ? "bg-[var(--hover)]" : ""}`;
   const fetching = useIsFetching() > 0;
   const pages = (list: Item[], close: () => void) =>
@@ -262,7 +262,9 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
           {/* Capped only beside the full menu: below it the name takes what the bar has. */}
           <span className="truncate font-semibold tracking-tight xl:max-w-[180px]">{info?.name || "dcimsum"}</span>
         </NavLink>
-        <nav className="relative hidden h-12 flex-none items-center gap-0.5 xl:flex" data-toast-hide="full">
+        {/* 10 px between the pages: a page under the pointer beside the current one were two
+            blocks 2 px apart. */}
+        <nav className="relative hidden h-12 flex-none items-center gap-2.5 xl:flex" data-toast-hide="full">
           <NavBlock pathname={pathname} />
           {main.map((i) => (
             <NavLink key={i.to} to={i.to} end={i.to === "/"} className={link({ isActive: isCurrent(i) })} data-current={isCurrent(i) || undefined}>

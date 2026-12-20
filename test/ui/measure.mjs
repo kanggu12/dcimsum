@@ -386,8 +386,9 @@ export function measure() {
     const table = e.querySelector("table");
     if (!table) continue;
     // A few pixels more than the box: nothing tells that there is more, and what is cut is the room
-    // beside the last column.
-    if (e.scrollWidth - e.clientWidth <= 24) add("scroll-x", path(e), `the table is ${e.scrollWidth - e.clientWidth} px wider than its box of ${e.clientWidth}`);
+    // beside the last column. A box that fades at the side there is more of (app.css) tells it.
+    const fades = ["--fade-l", "--fade-r"].some((v) => parseFloat(getComputedStyle(e).getPropertyValue(v)) > 0);
+    if (!fades && e.scrollWidth - e.clientWidth <= 24) add("scroll-x", path(e), `the table is ${e.scrollWidth - e.clientWidth} px wider than its box of ${e.clientWidth}`);
     const at = e.getBoundingClientRect();
     // The names of the columns go aside with their columns; what is done to a row must not.
     const past = [...table.querySelectorAll("td :is(button, a.btn, input)")].find((b) => shown(b) && b.getBoundingClientRect().width > 0 && b.getBoundingClientRect().right > at.right + 0.5);

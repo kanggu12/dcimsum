@@ -767,6 +767,10 @@
   .btn-sm.btn-icon {
     width: 26px;
   }
+  /* A quiet button whose word lines up with the words of the column it stands under. */
+  .btn-flush {
+    padding-inline: 0;
+  }
   /* A button that shows only its icon on a phone: square there, as one that always does. */
   @media (max-width: 639px) {
     .btn-icon-phone {
@@ -1477,6 +1481,16 @@
       padding-right: 5px;
     }
   }
+  /* A table that scrolls sideways fades at the side where there is more, and stops fading at the
+     side scrolled to: cut at the edge of a phone, its last column looked whole. The fade follows
+     the scroll (scroll-fade below); a table that fits has a scroll that does not run, and none. */
+  @supports (animation-timeline: scroll()) {
+    :is(.overflow-x-auto, .overflow-auto):has(> table) {
+      mask-image: linear-gradient(to right, rgb(0 0 0 / 0.2), #000 var(--fade-l), #000 calc(100% - var(--fade-r)), rgb(0 0 0 / 0.2));
+      animation: scroll-fade linear both;
+      animation-timeline: scroll(self inline);
+    }
+  }
   /* The row an issue led to. */
   .table tbody tr.row-marked {
     background: var(--accent-soft);
@@ -1712,6 +1726,35 @@
 }
 
 /* Motion: what changed shows it once. */
+/* How far in from each side a table that scrolls fades (above): 28 px on the side there is more
+   of, and nothing once it is scrolled to its end. */
+@property --fade-l {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-r {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes scroll-fade {
+  from {
+    --fade-l: 0px;
+    --fade-r: 28px;
+  }
+  10% {
+    --fade-l: 28px;
+  }
+  90% {
+    --fade-r: 28px;
+  }
+  to {
+    --fade-l: 28px;
+    --fade-r: 0px;
+  }
+}
+
 @keyframes wait {
   50% {
     opacity: 0.35;

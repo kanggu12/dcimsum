@@ -86,7 +86,7 @@ export default async function (t) {
     await row(page, "gpu04").first().waitFor();
     const ports = await page.locator("main table").first().locator("tbody tr").count();
     await t.check("device: an InfiniBand switch has its ports from its hosts", ports === 8, `${ports} ports`);
-    await page.getByRole("button", { name: "Record 7 links found between devices" }).click();
+    await page.getByRole("button", { name: "Record 7 device links" }).click();
     await sheet(page).getByRole("row", { name: /gpu02/ }).first().waitFor();
     // All of them are InfiniBand, so there is no kind to pick.
     const picks = await sheet(page).getByText("Type of the new cables").count();

@@ -51,7 +51,8 @@ async function measureAll(page) {
   const seen = new Set(first.findings.map((f) => f.check + "|" + f.what + "|" + f.detail));
   for (const y of steps) {
     await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), y);
-    await page.waitForTimeout(60);
+    // What the pointer is over now has faded in: a button half there is no state a person reads.
+    await page.waitForTimeout(250);
     const m = await page.evaluate(measure);
     for (const f of m.findings) {
       const k = f.check + "|" + f.what + "|" + f.detail;
