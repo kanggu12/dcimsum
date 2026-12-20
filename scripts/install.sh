@@ -4,8 +4,8 @@
 #
 #   curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-linux-installer.sh | sh
 #
-# It installs the binary only: it starts nothing and registers no service. docs/install.md
-# shows how to run it as one.
+# It installs the binary only: it starts nothing and registers no service. Its last lines name the
+# commands that do: "dcimsum serve" in a terminal, and "dcimsum service install" for systemd.
 #
 # Settings, all optional:
 #   DCIMSUM_VERSION   release to install (default: the release this script came with; this
@@ -35,8 +35,29 @@ fail() {
 }
 
 # quote writes a path so that a shell reads it back as one word, spaces and quotes included,
-# for a command printed to be pasted.
-quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+# for a command printed to be pasted. A plain path stays as it is.
+quote() {
+  case $1 in
+    *[!A-Za-z0-9/._+-]*) printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+# keep_running says how dcimsum goes on when the terminal closes and starts with the machine: on
+# one that systemd runs, "dcimsum service install" does it. With the service there already, the
+# same command gives it the new binary.
+keep_running() {
+  [ -d /run/systemd/system ] || return 0
+  # The whole path: sudo does not look in ~/.local/bin, nor on Red Hat's systems in
+  # /usr/local/bin. Someone who is root has no need of sudo, unless only the script was.
+  cmd="$(quote "$bin_dir/dcimsum") service install"
+  [ "$(id -u)" = 0 ] && [ -z "${SUDO_USER:-}" ] || cmd="sudo $cmd"
+  if [ -e /etc/systemd/system/dcimsum.service ]; then
+    say "bring the service up to date with: $cmd"
+  else
+    say "keep it running with: $cmd"
+  fi
+}
 
 # add_to_path puts a folder, written as the shell reads it, on the PATH of the terminals opened
 # from now on: a line in the start-up file of each shell that may open one. The PATH of the
@@ -194,6 +215,7 @@ install_dcimsum() {
   case ":$PATH:" in
     *":$bin_dir:"*)
       say "start it with: dcimsum serve"
+      keep_running
       return 0
       ;;
   esac
@@ -220,6 +242,7 @@ install_dcimsum() {
     # Quoted, so that a folder with a space in it can be pasted as it is printed.
     say "start it with: $(quote "$bin_dir/dcimsum") serve"
   fi
+  keep_running
 }
 
 install_dcimsum

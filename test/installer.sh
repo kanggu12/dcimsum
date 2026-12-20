@@ -150,8 +150,43 @@ echo "ok   prints a start command that pastes as it is"
 mkdir "$work/from"
 (cd "$work/from" && DCIMSUM_BASE_URL=$base DCIMSUM_BIN_DIR=./here DCIMSUM_NO_PATH=1 sh "$inst/linux-installer.sh") >"$work/out" 2>&1 ||
   { cat "$work/out"; fail "the install into a folder named from here"; }
-grep -qF "start it with: '$work/from/here/dcimsum' serve" "$work/out" || fail "not named from the root: $(cat "$work/out")"
+grep -qF "start it with: $work/from/here/dcimsum serve" "$work/out" || fail "not named from the root: $(cat "$work/out")"
 echo "ok   a folder named from here is named from the root"
+
+# The last line names the command that makes it a service, where systemd runs the machine and only
+# there, and it pastes as it is too. A container has no systemd: its folder is made for this and
+# goes again, as root there, so that both answers are seen.
+last_line() {
+  DCIMSUM_BASE_URL=$base DCIMSUM_BIN_DIR="$work/my bin" DCIMSUM_NO_PATH=1 SUDO_USER=$1 sh "$inst/linux-installer.sh" >"$work/out" 2>&1 ||
+    { cat "$work/out"; fail "the install"; }
+  tail -n 1 "$work/out"
+}
+for_service="'$work/my bin/dcimsum' service install"
+if [ ! -d /run/systemd/system ]; then
+  got=$(last_line "")
+  [ "$got" = "start it with: '$work/my bin/dcimsum' serve" ] || fail "without systemd the last line is: $got"
+  [ "$(id -u)" != 0 ] || { mkdir -p /run/systemd/system; made=1; }
+fi
+if [ -d /run/systemd/system ]; then
+  # Only the script ran as root, or nothing did: the person at the terminal needs sudo.
+  got=$(last_line someone)
+  [ "$got" = "keep it running with: sudo $for_service" ] || fail "with systemd the last line is: $got"
+  if [ "$(id -u)" = 0 ]; then
+    got=$(last_line "")
+    [ "$got" = "keep it running with: $for_service" ] || fail "for root the last line is: $got"
+  fi
+  if [ "${made:-}" = 1 ]; then
+    mkdir -p /etc/systemd/system
+    : >/etc/systemd/system/dcimsum.service
+    got=$(last_line "")
+    [ "$got" = "bring the service up to date with: $for_service" ] || fail "with a service the last line is: $got"
+    rm /etc/systemd/system/dcimsum.service
+    rmdir /run/systemd/system
+  fi
+  echo "ok   names the command that makes it a service"
+else
+  echo "skip the command that makes it a service (no systemd, and not root)"
+fi
 
 # 9. The README's quick start, as a new user pastes it into the shell they log in with: the
 # lines of its first block, with the release's address pointed at the files here. Debian puts
