@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"runtime/debug"
 	"slices"
 	"sort"
 	"strconv"
@@ -374,6 +375,18 @@ func (r *round) resolve(ctx context.Context) ([]target, error) {
 	return out, nil
 }
 
+// safely runs one step of a scan and turns a panic in it into an error. What answers at an
+// address may be anything, and a reader that stumbles over it must not end the server.
+func safely(step func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("a scan stopped on an internal fault", "panic", r, "stack", string(debug.Stack()))
+			err = errors.New("an internal fault; the server's log has it")
+		}
+	}()
+	return step()
+}
+
 // each runs fn for 0 to n-1, some at once, and stops at the first error.
 func each(ctx context.Context, some, n int, fn func(ctx context.Context, i int) error) error {
 	ctx, stop := context.WithCancelCause(ctx)
@@ -387,7 +400,7 @@ func each(ctx context.Context, some, n int, fn func(ctx context.Context, i int) 
 				if i >= n {
 					return
 				}
-				if err := fn(ctx, i); err != nil {
+				if err := safely(func() error { return fn(ctx, i) }); err != nil {
 					stop(err)
 					return
 				}
@@ -452,7 +465,7 @@ func (r *round) look(ctx context.Context, t target) (*model.ScanFind, error) {
 		wg.Go(func() {
 			// The type of key that is trusted there, so that the server shows that one.
 			types, _ := r.hostKeys().(collect.HostKeyTypes).KnownTypes(ctx, address, int(r.p.in.SSHPort))
-			srv, sshErr = sshx.Look(ctx, r.dial, address, int(r.p.in.SSHPort), types, wait)
+			r.door(address, func() { srv, sshErr = sshx.Look(ctx, r.dial, address, int(r.p.in.SSHPort), types, wait) })
 		})
 	}
 	if r.p.in.BMC {
@@ -461,10 +474,10 @@ func (r *round) look(ctx context.Context, t target) (*model.ScanFind, error) {
 			if dial == nil {
 				dial = (&net.Dialer{Timeout: wait}).DialContext
 			}
-			svc, bmcErr = r.bmcs.Look(ctx, r.bmcAddress(address), dial)
+			r.door(address, func() { svc, bmcErr = r.bmcs.Look(ctx, r.bmcAddress(address), dial) })
 		})
 		if r.dial == nil {
-			wg.Go(func() { ipmi = r.askIPMI(ctx, address) })
+			wg.Go(func() { r.door(address, func() { ipmi = r.askIPMI(ctx, address) }) })
 		}
 	}
 	wg.Wait()
@@ -502,6 +515,14 @@ func (r *round) look(ctx context.Context, t target) (*model.ScanFind, error) {
 		f.Name = r.called(ctx, address)
 	}
 	return f, nil
+}
+
+// door knocks on one door of an address. A fault in reading the answer counts as no answer there,
+// and the rest of the scan goes on.
+func (r *round) door(address string, knock func()) {
+	if err := safely(func() error { knock(); return nil }); err != nil {
+		r.log.Warn("the answer of an address could not be read", "address", address)
+	}
 }
 
 // cmpErr is the first error there is.
@@ -691,12 +712,15 @@ func (r *round) signIn(ctx context.Context, f *model.ScanFind) error {
 		return r.keep(ctx, f)
 	}
 	var res *collect.Result
-	var err error
-	if f.Side == model.SideBMC {
-		res, err = r.askBMC(ctx, f, cred)
-	} else {
-		res, err = r.askSSH(ctx, f, cred)
-	}
+	// A fault in reading one machine is that machine's failed sign-in, not the scan's end.
+	err := safely(func() (err error) {
+		if f.Side == model.SideBMC {
+			res, err = r.askBMC(ctx, f, cred)
+		} else {
+			res, err = r.askSSH(ctx, f, cred)
+		}
+		return err
+	})
 	class := ""
 	if err != nil {
 		class = collect.ClassOf(err)

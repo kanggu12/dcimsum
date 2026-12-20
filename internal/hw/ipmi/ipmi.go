@@ -40,8 +40,18 @@ const (
 
 // suites are the RMCP+ cipher suites tried, in order: 17 (SHA-256) where the BMC has it, then
 // 3 (SHA-1, the one every IPMI 2.0 BMC has), then 1 for the oldest. Nothing is remembered
-// between reads: a firmware update can change what a BMC accepts.
+// between reads: a firmware update can change what a BMC accepts. Suite 1 has no encryption and
+// nothing that tells a changed message: it is only for a device that is set to IPMI. Where IPMI
+// is tried because Redfish did not answer, someone on the way could have seen to both.
 var suites = []types.CipherSuiteID{17, 3, 1}
+
+// suitesFor are the suites tried for a target.
+func suitesFor(t collect.BMCTarget) []types.CipherSuiteID {
+	if t.Protocol == "ipmi" {
+		return suites
+	}
+	return suites[:2]
+}
 
 // Reader reads BMCs over IPMI. It holds no state between reads and is safe to share.
 type Reader struct {
@@ -121,7 +131,7 @@ func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Sc
 // one before.
 func (r *Reader) connect(ctx context.Context, t collect.BMCTarget, host string, port int, levels ...types.PrivilegeLevel) (*client.Client, types.CipherSuiteID, error) {
 	var refused []string
-	for _, suite := range suites {
+	for _, suite := range suitesFor(t) {
 		for i, priv := range levels {
 			c, err := client.NewClient(host, port, t.Username, t.Password)
 			if err != nil {
@@ -158,7 +168,11 @@ func (r *Reader) connect(ctx context.Context, t collect.BMCTarget, host string, 
 			break
 		}
 	}
-	return nil, 0, collect.Errorf(collect.Unsupported, "the BMC refused IPMI cipher suites %s", strings.Join(refused, ", "))
+	detail := "the BMC refused IPMI cipher suites " + strings.Join(refused, ", ")
+	if t.Protocol != "ipmi" {
+		detail += "; suite 1, without encryption, is tried when the device is set to IPMI"
+	}
+	return nil, 0, collect.Errorf(collect.Unsupported, "%s", detail)
 }
 
 // What to do after a failed connect.
@@ -379,12 +393,24 @@ func (s *session) who(ctx context.Context) error {
 		g := guid.GUID
 		s.snap.GUID = &g
 	}
-	fru, err := s.c.GetFRU(ctx, 0, "")
+	fru, err := safely(func() (*types.FRU, error) { return s.c.GetFRU(ctx, 0, "") })
 	if err := s.soft(ctx, err, "reading the FRU", "bmc.system.manufacturer", "bmc.system.model", "bmc.system.serial"); err != nil {
 		return err
 	}
 	s.snap.FRU = fru
 	return s.lan(ctx)
+}
+
+// safely calls one of go-ipmi's readers and turns a panic in it into that reader's error: an
+// inventory area without its end mark, which firmware may leave out and the machine itself can
+// write, ends in one.
+func safely[T any](read func() (T, error)) (got T, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("the BMC's answer is not in a form that can be read (%v)", r)
+		}
+	}()
+	return read()
 }
 
 // lan reads the BMC's own address and MAC from the first LAN channel.
