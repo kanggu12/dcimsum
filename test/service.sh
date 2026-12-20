@@ -156,23 +156,50 @@ root rm -rf /srv/dcimsum-not-its-own
 echo "ok   shows why a server does not start"
 
 # 10. The key of the stored secrets out of a file of root's, as docs/install.md has it, beside a
-# setting made with "systemctl edit": both are drop-ins that an install leaves alone.
-root install -d /etc/dcimsum
-root sh -c 'umask 077; printf "DCIMSUM_SECRET_KEY=%s\n" "$(cat /var/lib/dcimsum/secret.key)" >/etc/dcimsum/key.env'
+# setting made with "systemctl edit", a drop-in that an install leaves alone.
+root install -D -m 0600 "$data/secret.key" /etc/dcimsum/secret-key
 root mkdir -p "$unit.d"
-printf '[Service]\nEnvironmentFile=/etc/dcimsum/key.env\nEnvironment=DCIMSUM_PUBLIC_URL=https://dcim.example.com\n' >"$work/override.conf"
+printf '[Service]\nEnvironment=DCIMSUM_PUBLIC_URL=https://dcim.example.com\n' >"$work/override.conf"
 root install -m 0644 "$work/override.conf" "$unit.d/override.conf"
-# With the key in the environment the file beside the database is not needed.
+# With the key elsewhere the file beside the database is not needed.
 root mv "$data/secret.key" "$work/secret.key"
-service "$installed" service install || fail "the install with a drop-in of one's own"
+service "$installed" service install --secret-key-file /etc/dcimsum/secret-key || fail "the install with the key in a file"
+[ "$(root stat -c '%a %U %G' /etc/dcimsum/secret-key)" = "640 root dcimsum" ] || fail "the key's file is $(root stat -c '%a %U %G' /etc/dcimsum/secret-key)"
 says "https://dcim.example.com" || fail "the install does not name the address the drop-in gives"
 [ -z "$(root find "$data" -name secret.key)" ] || fail "the server made a key beside the one it was given"
-if systemctl show dcimsum | grep -F DCIMSUM_SECRET_KEY; then fail "systemd shows the key to everyone"; fi
 root mv "$work/secret.key" "$data/secret.key"
-root rm -rf "$unit.d/override.conf" /etc/dcimsum
+root rm "$unit.d/override.conf"
+service "$installed" service install --secret-key-file "" || fail "the install with the key back in its place"
 echo "ok   takes the key from a file of root's"
 
-# 11. Removed, the service is gone, and the data, the user and the program are not.
+# 11. The data into a PostgreSQL and back into the file, as docs/install.md has it, each time with
+# the place it came from out of the way.
+if command -v docker >/dev/null 2>&1; then
+  root docker run -d --rm --name dcimsum-service-db -p 127.0.0.1:55432:5432 -e POSTGRES_USER=dcimsum -e POSTGRES_PASSWORD=pw postgres:18-alpine >/dev/null
+  for _ in $(seq 100); do root docker exec dcimsum-service-db pg_isready -q -h 127.0.0.1 -U dcimsum && break; sleep 0.5; done
+  echo 'postgres://dcimsum:pw@127.0.0.1:55432/dcimsum' | root install -D -m 0640 -g dcimsum /dev/stdin /etc/dcimsum/database-url
+  own() { root runuser -u dcimsum -- "$installed" "$@" --data "$data"; }
+  root systemctl stop dcimsum
+  # As it is typed, by the name alone and from a folder that the service's user cannot look into.
+  backup=$(own backup) || fail "the backup of the file"
+  (cd "$work" && own restore "$(basename "$backup")" --database-url-file /etc/dcimsum/database-url) || fail "the restore into PostgreSQL"
+  root mv "$data/dcimsum.db" "$work/dcimsum.db"
+  service "$installed" service install --database-url-file /etc/dcimsum/database-url || fail "the install with a database"
+  info 8740 | grep -qF '"name":"Server room"' || fail "the data did not come along: $(info 8740)"
+  [ -z "$(root find "$data" -name dcimsum.db)" ] || fail "the server made a file beside its database"
+  root systemctl stop dcimsum
+  backup=$(own backup --database-url-file /etc/dcimsum/database-url) || fail "the backup of PostgreSQL"
+  own restore "$backup" --to-file || fail "the restore into the file"
+  root docker rm -f dcimsum-service-db >/dev/null
+  service "$installed" service install --database-url-file "" || fail "the install with the file again"
+  info 8740 | grep -qF '"name":"Server room"' || fail "the data did not come back: $(info 8740)"
+  echo "ok   moves to a database on a server and back"
+else
+  echo "skip the move to a database on a server: there is no docker here"
+fi
+root rm -rf /etc/dcimsum
+
+# 12. Removed, the service is gone, and the data, the user and the program are not.
 service "$installed" service remove || fail "the removal"
 if systemctl is-active --quiet dcimsum; then fail "the service still runs"; fi
 if systemctl cat dcimsum >/dev/null 2>&1; then fail "systemd still knows the service"; fi
@@ -188,7 +215,7 @@ service "$installed" service install || fail "the install after a removal"
 info 8740 | grep -qF '"name":"Server room"' || fail "the data was not taken up again: $(info 8740)"
 echo "ok   removes the service and keeps the data"
 
-# 12. What the removal printed for the rest works as it is pasted, and leaves nothing.
+# 13. What the removal printed for the rest works as it is pasted, and leaves nothing.
 service "$installed" service remove || fail "the last removal"
 sed -n 's/^  the [a-z]*  *\(sudo .*\)$/\1/p' "$work/removed" >"$work/rest"
 [ "$(wc -l <"$work/rest")" = 3 ] || fail "the removal names no three commands: $(cat "$work/removed")"
