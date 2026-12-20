@@ -7,7 +7,7 @@ date when the release is tagged.
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-20
+## [0.1.0] - 2026-12-21
 
 The first release of dcimsum: a console for server rooms in one binary, which keeps where every device stands and
 reads from the devices themselves what each one is. [What dcimsum
