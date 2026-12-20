@@ -52,10 +52,11 @@ docker logs dcimsum
 
 The first start prints a link with a setup code. Open it, make the admin account, and start empty or with an example
 data centre to look around in. To collect, add a credential and a rule on the Access page, have the servers of a
-network found (Devices, then Find on the network) or give devices their addresses by hand, and press Collect now. The
-script puts the binary in `/usr/local/bin` as root and in `~/.local/bin`
-otherwise, and puts that folder on the PATH of new terminals; the `export` line does it for the one you have open.
-[Installing dcimsum](docs/install.md) has the archives, a systemd service, a reverse proxy, backups and upgrades.
+network found (Devices, then Find on the network) or give devices their addresses by hand, and press Collect now.
+
+The script puts the binary in `/usr/local/bin` as root and in `~/.local/bin` otherwise, and puts that folder on the
+PATH of new terminals; the `export` line does it for the one you have open. [Installing dcimsum](docs/install.md) has
+the archives, a systemd service, a reverse proxy, backups and upgrades.
 
 ## What it does
 
@@ -88,66 +89,29 @@ otherwise, and puts that folder on the PATH of new terminals; the `export` line 
   </picture>
 </p>
 
-- **The room as it stands.** Sites, rooms drawn to scale on a tile grid, racks in rows, and devices in their units,
-  front or rear, as wide as the rack or side by side in bays, as the nodes of a chassis are. The plan is seen from
-  above, with the devices drawn in each rack, or in 3D, and coloured by health, power, inlet temperature or space.
-- **A plan that is drawn.** One drag lays a row of racks, named and numbered, or several rows that face each other
-  over their aisles. Walls, zones, doors, columns, cooling units and UPS cabinets are drawn to size, and edges snap to
-  what stands near them. Rows are copied, lined up, spaced and numbered at once, distances are read off the drawing,
-  and all of it can be undone until it is saved in one step. A rack put where something stands is marked on the floor
-  and named beside it. A drawing left unsaved is offered again the next time, the names of who else has the room open
-  stand beside its name, and two people changing the same rack get asked whose version to keep.
-- **A plan to start from and to take along.** A picture of the building goes under the plan, brought to scale by
-  dragging along a distance that is known. The plan is saved as SVG or PNG, or printed, painted by health, power or
-  whatever is on the screen.
-- **Racks that are rearranged.** A device is dragged to other units or to another bay, or moved with the arrow keys;
-  what is in its way turns red, and a move can be undone. A new device, one that waits outside or a numbered row of
-  them goes into the units pressed, several go to another rack together, and a rack is copied with what is in it. The
-  front shows each device's model, power, inlet temperature, role or drift. All racks are listed with their units,
-  power and warmest inlet, and a PDU with the device in each outlet and its load against its rating. A rack is printed
-  for its door, with a QR code of its page.
-- **The record against the machines.** Each device's page puts what is on record beside what was seen: maker, model,
-  serial, hostname, addresses, and for every port the cable on record beside the neighbour LLDP sees. Where they
-  disagree, the device is listed under Drift until one side is fixed; when the machine is right, the value seen is
-  taken into the record from that list, for one device or many. The same page finds the serial that two devices have,
-  and the node whose kernel, BIOS or memory is unlike the others of its model.
-- **The cabling.** Cables are recorded from what LLDP sees, one or many at once, and drawn by switch and rack. A switch
-  that nothing is collected from still has its ports, as the machines plugged into it see them. A machine that does
-  not speak LLDP is found by its MAC address, in the tables of the switches.
-- **Collection without agents.** Over SSH it runs one read-only script: hardware, the operating system, disks, GPUs,
-  InfiniBand ports, network addresses and neighbours, listening ports and services. It reads what it can as the
-  account it signs in with, and uses sudo for the rest when the credential says the account has it. BMCs are read
-  over Redfish or IPMI: power, health, power supplies, drives, firmware and the event log. SSH and Redfish go through
-  jump hosts, and the same private address can be two machines behind two of them. IPMI and SNMP are UDP, which SSH
-  does not carry: those need a way from the dcimsum server itself.
-- **Switches and PDUs.** Over SNMP, version 2c or 3, a switch gives its ports with their speed, traffic and errors, its
-  VLANs, neighbours and PoE, and a PDU the watts and amps of the whole and of each outlet that measures them. Power
-  supplies, fans and temperatures become issues like those of a server.
-- **Machines found, not typed in.** Give a network and dcimsum lists the SSH servers and BMCs that answer there, also
-  behind jump hosts. With a credential picked for it, it signs in once to each and knows the model and the serial, puts
-  a server and its BMC together, and says which are recorded already and which moved to another address. The rest are
-  named, given a role and added at once.
-- **Power through the BMC.** Devices are turned on, shut down, restarted or forced, one, several or a rack at a time,
-  from the pages, the command line or the API. What a machine starts from next and its identify light are set the same
-  way. Each order ends with what the BMC then showed: done and seen, or sent and not seen. Several machines start a
-  few seconds apart. A setting says whether admins alone may do it or operators too.
-- **How each machine is doing.** Load, memory, disks, GPUs, network, power and temperatures, now and over up to 180
-  days, each drawn in the form that fits it: a GPU server has a strip of time for each card. A rack adds up what its
-  devices draw, and the front page shows every device of every rack by health, load, power or inlet temperature.
-- **A short way to everything.** `/` or Ctrl+K opens a search from any page: racks and devices by name, serial or
-  address, what was looked at last, every page, and what can be added. Serials, addresses and the SSH command of a
-  machine, jump hosts included, are copied with a press.
-- **History.** Every change of a value seen is kept with its time, for a year, and every edit by a person goes into the
-  audit log, for two; the Settings page changes both.
-- **Alerts where people are.** Issues go to a webhook, Slack, Microsoft Teams or mail, each channel with its own level,
-  kinds and rooms. A rack that loses its power is one message and not thirty, a message that does not get through is
-  tried again for a day, and a quiet time keeps a device, a rack or a room silent while someone works on it. The
-  health and the last readings of every device are at `/metrics` for Prometheus.
-- **In and out.** Devices come in from a spreadsheet (CSV or XLSX, with the columns matched on the page), from a
-  dcimsum file, or from a NetBox, read once. The whole record, or one room of it, goes out as one JSON file, and any
-  filtered list of devices as a spreadsheet, an ssh_config or an Ansible inventory. The database is backed up every day.
-- **People and programs.** Admins, operators and viewers; API tokens for scripts; an HTTP API described in OpenAPI
-  3.1, and a command line that talks to it from any machine.
+- **Floor plans and racks.** Rooms are drawn to scale, with tools for rows of racks, walls, doors and cooling, and
+  seen from above or in 3D, coloured by health, power, inlet temperature or space. Devices are dragged to other units
+  and bays or sent to another rack, and a move can be undone.
+- **The record against the machines.** Each device shows what is recorded beside what was seen: model, serial,
+  hostname, addresses and cables. What disagrees is listed under Drift, and the value seen is taken into the record
+  from there.
+- **Collection without agents.** One read-only script over SSH, Redfish or IPMI for BMCs, and SNMP for switches and
+  PDUs. SSH and Redfish go through jump hosts. A scan of a network lists the servers and BMCs that are not recorded
+  yet.
+- **Health, trends and alerts.** Load, memory, disks, GPUs, network, power and temperatures, now and over up to 180
+  days. A failing disk, a lost GPU or a certificate about to run out is an issue, sent to Slack, Microsoft Teams, a
+  webhook or mail. Prometheus reads `/metrics`.
+- **Cabling.** Cables are recorded from what LLDP and the switches' MAC tables show, or by hand, and drawn by switch
+  and rack.
+- **Power through the BMC.** Devices are turned on, shut down or restarted, one or a rack at a time, and each order
+  ends with what the BMC showed afterwards.
+- **In and out.** Devices come in from CSV, XLSX, NetBox or a dcimsum file, and go out as a spreadsheet, an ssh_config
+  or an Ansible inventory. Everything the pages do is in an HTTP API described in OpenAPI 3.1, and a command line
+  talks to it.
+- **A record of changes.** Roles for people, tokens for scripts, an audit log of every edit, the history of every
+  value seen, and a backup of the database every day.
+
+[What dcimsum does](docs/features.md) goes through all of it, part by part.
 
 ## How it works
 
@@ -189,16 +153,19 @@ a switch and a PDU.
 
 ## Documentation
 
+- [What dcimsum does](docs/features.md): every part of it, from the floor plan to the alerts
 - [Installing dcimsum](docs/install.md): every way to install, run, back up and upgrade it
 - [The lab](lab/README.md): pretend equipment to collect from
-- [Changes](CHANGELOG.md), [security](.github/SECURITY.md), [third-party notices](docs/THIRD_PARTY_NOTICES.md)
 - The API: `dcimsum openapi` prints its description, which the server also serves at `/api/v1/openapi.json`
 
 ## Contributing
 
-Bug reports and pull requests are welcome. [CONTRIBUTING.md](.github/CONTRIBUTING.md) says how to build it, run the
-tests and the lab, and where things are in the code.
+[CONTRIBUTING.md](.github/CONTRIBUTING.md) has how the code fits together, how to build and test it, and what a change
+needs. Report a problem in [Issues](https://github.com/kanggu12/dcimsum/issues/new/choose), which asks for what helps
+to find it. [CHANGELOG.md](CHANGELOG.md) lists what changed, and security problems are reported as
+[SECURITY.md](.github/SECURITY.md) says.
 
 ## License
 
-MIT. The fonts in the pages, Pretendard, JetBrains Mono and Unbounded, are under the SIL Open Font License 1.1.
+MIT ([LICENSE](LICENSE)). The libraries dcimsum is built from and the fonts in its pages are listed with their licenses
+in [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md).

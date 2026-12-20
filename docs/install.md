@@ -61,7 +61,9 @@ sudo install -m 0755 dcimsum-X.Y.Z-linux-x64/dcimsum /usr/local/bin/dcimsum
 dcimsum version
 ```
 
-The archive also holds the license, the third-party notices, the changelog and `dcimsum.service` for systemd.
+The archive also holds the license, the third-party notices, the changelog and `dcimsum.service` for systemd. Every
+file of a release is signed with where it was built from, which the GitHub CLI checks:
+`gh attestation verify dcimsum-X.Y.Z-linux-x64.tar.gz --repo kanggu12/dcimsum`.
 
 ## Container
 

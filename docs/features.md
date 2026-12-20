@@ -1,0 +1,127 @@
+# What dcimsum does
+
+Every part of dcimsum, from the floor plan to the API. [Quick start](../README.md#quick-start) starts a server, and
+the example data centre it offers has all of this to try.
+
+- [Rooms and racks](#rooms-and-racks)
+- [Recorded and collected](#recorded-and-collected)
+- [Collection](#collection)
+- [Monitoring and power](#monitoring-and-power)
+- [Data and access](#data-and-access)
+
+## Rooms and racks
+
+### Floor plan
+
+Sites, rooms drawn to scale on a tile grid, racks in rows, and devices in their units, front or rear, as wide as the
+rack or side by side in bays, as the nodes of a chassis are. The plan is seen from above, with the devices drawn in
+each rack, or in 3D, and coloured by health, power, inlet temperature or space.
+
+### Drawing the plan
+
+One drag lays a row of racks, named and numbered, or several rows that face each other over their aisles. Walls,
+zones, doors, columns, cooling units and UPS cabinets are drawn to size, and edges snap to what stands near them. Rows
+are copied, lined up, spaced and numbered at once, distances are read off the drawing, and all of it can be undone
+until it is saved in one step. A rack put where something stands is marked on the floor and named beside it. A drawing
+left unsaved is offered again the next time, the names of who else has the room open stand beside its name, and two
+people changing the same rack get asked whose version to keep.
+
+### Background picture, export and print
+
+A picture of the building goes under the plan and is brought to scale by marking a distance that is known on it. The
+plan is saved as SVG or PNG, or printed, in the colours it has on the screen.
+
+### Racks
+
+A device is dragged to other units or to another bay, or moved with the arrow keys; what is in its way turns red, and
+a move can be undone. A new device, one that waits outside or a numbered row of them goes into the units pressed,
+several go to another rack together, and a rack is copied with what is in it. The front shows each device's model,
+power, inlet temperature, role or drift. All racks are listed with their units, power and warmest inlet, and a PDU
+with the device in each outlet and its load against its rating. A rack is printed for its door, with a QR code of its
+page.
+
+## Recorded and collected
+
+### Drift
+
+Each device's page puts what is on record beside what was seen: maker, model, serial, hostname, addresses, and for
+every port the cable on record beside the neighbour LLDP sees. Where they disagree, the device is listed under Drift
+until one side is fixed; when the machine is right, the value seen is taken into the record from that list, for one
+device or many. The same page finds the serial that two devices have, and the node whose kernel, BIOS or memory is
+unlike the others of its model.
+
+### Cables
+
+Cables are recorded from what LLDP sees, one or many at once, and drawn by switch and rack. A switch that nothing is
+collected from still has its ports, as the machines plugged into it see them. A machine that does not speak LLDP is
+found by its MAC address, in the tables of the switches.
+
+### Network scan
+
+Give a network and dcimsum lists the SSH servers and BMCs that answer there, also behind jump hosts. With a credential
+picked for it, it signs in once to each and knows the model and the serial, puts a server and its BMC together, and
+says which are recorded already and which moved to another address. The rest are named, given a role and added at
+once.
+
+## Collection
+
+### Servers and BMCs
+
+Over SSH it runs one read-only script: hardware, the operating system, disks, GPUs, InfiniBand ports, network
+addresses and neighbours, listening ports and services. It reads what it can as the account it signs in with, and uses
+sudo for the rest when the credential says the account has it. BMCs are read over Redfish or IPMI: power, health,
+power supplies, drives, firmware and the event log. SSH and Redfish go through jump hosts, and the same private
+address can be two machines behind two of them. IPMI and SNMP are UDP, which SSH does not carry: those need a way from
+the dcimsum server itself.
+
+### Switches and PDUs
+
+Over SNMP, version 2c or 3, a switch gives its ports with their speed, traffic and errors, its VLANs, neighbours and
+PoE, and a PDU the watts and amps of the whole and of each outlet that measures them. Power supplies, fans and
+temperatures become issues like those of a server.
+
+## Monitoring and power
+
+### Metrics
+
+Load, memory, disks, GPUs, network, power and temperatures, now and over up to 180 days, each drawn in the form that
+fits it: a GPU server has a strip of time for each card. A rack adds up what its devices draw, and the front page
+shows every device of every rack by health, load, power or inlet temperature.
+
+### Issues and alerts
+
+Issues go to a webhook, Slack, Microsoft Teams or mail, each channel with its own level, kinds and rooms. A rack that
+loses its power is one message and not thirty, a message that does not get through is tried again for a day, and a
+maintenance window keeps a device, a rack or a room silent while someone works on it. The health and the last readings
+of every device are at `/metrics` for Prometheus.
+
+### Power control
+
+Devices are turned on, shut down, restarted or forced, one, several or a rack at a time, from the pages, the command
+line or the API. What a machine starts from next and its identify light are set the same way. Each order ends with
+what the BMC then showed: done and seen, or sent and not seen. Several machines start a few seconds apart. A setting
+says whether admins alone may do it or operators too.
+
+## Data and access
+
+### Search
+
+`/` or Ctrl+K opens a search from any page: racks and devices by name, serial or address, what was looked at last,
+every page, and what can be added. Serials, addresses and the SSH command of a machine, jump hosts included, are
+copied with a press.
+
+### Import and export
+
+Devices come in from a spreadsheet (CSV or XLSX, with the columns matched on the page), from a dcimsum file, or from a
+NetBox, read once. The whole record, or one room of it, goes out as one JSON file, and any filtered list of devices as
+a spreadsheet, an ssh_config or an Ansible inventory. The database is backed up every day.
+
+### History and audit log
+
+Every change of a value seen is kept with its time, for a year, and every edit by a person goes into the audit log,
+for two; the Settings page changes both.
+
+### Users, tokens and the API
+
+Admins, operators and viewers; API tokens for scripts; an HTTP API described in OpenAPI 3.1, and a command line that
+talks to it from any machine.
