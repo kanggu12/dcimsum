@@ -117,6 +117,8 @@ export const affects: Record<string, string[]> = {
   // A message that went out, or did not, changes how its channel is doing.
   alert_send: ["alert-sends", "alert-send", "alert-channels"],
   quiet_time: ["quiet-times", "issues"],
+  // A console that was opened or has ended, or whose keyboard somebody else has now.
+  console: ["consoles"],
   job: ["jobs"],
   // The look around the network: what it found so far, and how far it is.
   scan: ["scan"],

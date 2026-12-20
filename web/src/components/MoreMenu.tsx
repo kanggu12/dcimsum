@@ -1,19 +1,20 @@
 // A button that opens a short list of actions under it: what a page can also do, for the actions
-// that do not need a button of their own in its head.
+// that do not need a button of their own in its head. bare shows the sign alone; onOpen is called
+// as the list opens.
 import { Ellipsis, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useEscape } from "./Layer";
 import { useListPlace } from "./listPlace";
 
-// rule draws a line over an action, to set it and those under it apart.
-export type Action = { label: string; icon: LucideIcon; run: () => void; rule?: boolean };
+// rule draws a line over an action, to set it and those under it apart; hint is a line under it.
+export type Action = { label: string; hint?: string; icon: LucideIcon; run: () => void; rule?: boolean };
 
-export function MoreMenu({ label, actions, icon: Icon = Ellipsis, disabled, title, className = "", iconClass }: { label: string; actions: Action[]; icon?: LucideIcon; disabled?: boolean; title?: string; className?: string; iconClass?: string }) {
+export function MoreMenu({ label, actions, icon: Icon = Ellipsis, disabled, title, className = "", iconClass, bare, onOpen }: { label: string; actions: Action[]; icon?: LucideIcon; disabled?: boolean; title?: string; className?: string; iconClass?: string; bare?: boolean; onOpen?: () => void }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const pos = useListPlace(open, setOpen, button, list, actions.length * 32 + 20 + 9 * actions.filter((a) => a.rule).length);
+  const pos = useListPlace(open, setOpen, button, list, actions.length * 32 + 20 * (1 + actions.filter((a) => a.hint).length) + 9 * actions.filter((a) => a.rule).length);
   const close = () => {
     setOpen(false);
     button.current?.focus();
@@ -35,8 +36,8 @@ export function MoreMenu({ label, actions, icon: Icon = Ellipsis, disabled, titl
   };
   return (
     <>
-      <button ref={button} type="button" className={`btn ${className}`} disabled={disabled} title={title} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <Icon size={15} className={iconClass} /> {label}
+      <button ref={button} type="button" className={`btn ${className}`} disabled={disabled} title={title ?? (bare ? label : undefined)} aria-label={bare ? label : undefined} aria-haspopup="menu" aria-expanded={open} onClick={() => (open || onOpen?.(), setOpen(!open))}>
+        <Icon size={15} className={iconClass} /> {!bare && label}
       </button>
       {open &&
         createPortal(
@@ -66,14 +67,21 @@ export function MoreMenu({ label, actions, icon: Icon = Ellipsis, disabled, titl
                   <button
                     type="button"
                     role="menuitem"
-                    className="flex h-8 w-full items-center gap-2.5 px-3 text-left whitespace-nowrap outline-none hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)]"
+                    className="flex min-h-8 w-full items-center gap-2.5 px-3 py-1 text-left whitespace-nowrap outline-none hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)]"
                     onClick={() => {
                       close();
                       a.run();
                     }}
                   >
                     <a.icon size={14} className="flex-none text-ink-3" />
-                    {a.label}
+                    {a.hint ? (
+                      <span>
+                        {a.label}
+                        <span className="block max-w-[260px] whitespace-normal text-ink-3">{a.hint}</span>
+                      </span>
+                    ) : (
+                      a.label
+                    )}
                   </button>
                 </Fragment>
               ))}

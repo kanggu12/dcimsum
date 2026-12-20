@@ -261,7 +261,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
 
       {/* The bar across the foot of the window, as the list of devices has it. */}
       {chosen.length > 0 && (
-        <div className="glass-strong fixed inset-x-0 bottom-0 z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
+        <div className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
           <div className="mx-auto flex h-14 max-w-[1680px] items-center gap-3 px-4 lg:px-6">
             <span className="font-medium">{t("issues.selected", { n: chosen.length })}</span>
             <button className="btn" onClick={() => setAsking(true)}>

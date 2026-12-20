@@ -13,6 +13,7 @@ import { heatOf } from "../lib/hues";
 import { hasWay } from "../lib/ways";
 import { useErrorText } from "../pages/device/parts";
 import { Status } from "./Bits";
+import { ConsoleMenu } from "./console/Open";
 import { Copyable } from "./Copyable";
 import { DeviceForm } from "./DeviceForm";
 import { Meter } from "./Front";
@@ -90,6 +91,7 @@ export function QuickLook({ device, me, onClose, onOpen, more }: { device: S["De
       footer={
         <>
           {more}
+          <ConsoleMenu device={d} me={me} />
           {can(me, "operator") && (
             <button className="btn" onClick={() => setEditing(true)}>
               {t("action.edit")}

@@ -187,7 +187,7 @@ export default function Find({ me }: { me: S["Me"] }) {
       {/* What can be done with the machines ticked, across the foot of the window as on the list of
           devices. */}
       {chosen.length > 0 && (
-        <div className="glass-strong fixed inset-x-0 bottom-0 z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
+        <div className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
           <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2 px-4 py-3 sm:h-14 sm:flex-nowrap sm:py-0 lg:px-6">
             <span className="mr-2 font-medium">{t("devices.selected", { n: chosen.length })}</span>
             <div className="order-2 grid w-full grid-cols-2 gap-2 sm:order-1 sm:flex sm:w-auto [&>:last-child:nth-child(odd)]:col-span-2">

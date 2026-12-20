@@ -553,7 +553,7 @@ function SkeletonPlan({ operator }: { operator: boolean }) {
   // A short vertical rule between groups of the toolbar, as the plan's own.
   const sep = <span className="mx-1 h-5 w-px flex-none bg-[var(--glass-line)]" aria-hidden="true" />;
   return (
-    <div className="fixed inset-x-0 top-12 bottom-0">
+    <div className="fixed inset-x-0 top-12 bottom-[var(--dock)]">
       {/* A column: the toolbar, then the paper under it, so the paper starts where the toolbar
           ends, however tall its buttons make it. */}
       <div className="pointer-events-none absolute inset-0 flex flex-col">

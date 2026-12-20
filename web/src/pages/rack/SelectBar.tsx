@@ -36,7 +36,7 @@ export function SelectBar({ devices, power, onMove, onCollect, collecting, onCle
   });
   return (
     <>
-      <div className="glass-strong fixed inset-x-0 bottom-0 z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
+      <div className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
         <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2 px-4 py-3 lg:h-14 lg:flex-nowrap lg:px-6 lg:py-0">
           <span className="mr-2 font-medium">{t("rack.selected", { n: devices.length })}</span>
           {/* On a phone the buttons share a row, without their signs, and the two lists the one

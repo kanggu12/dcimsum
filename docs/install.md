@@ -800,9 +800,13 @@ Agents and editors that speak the Model Context Protocol find dcimsum's tools at
 ## Behind a reverse proxy
 
 The proxy passes everything to dcimsum, and the event stream at `/api/v1/events`, which stays open while a page is,
-goes through as it comes. With nginx:
+goes through as it comes. A console is a WebSocket, which nginx passes on only when it is told to. With nginx:
 
 ```nginx
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ""      "";
+}
 server {
     listen 443 ssl;
     server_name dcim.example.com;
@@ -816,6 +820,9 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        # Consoles.
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
         # The event stream stays open and each event goes on as it comes.
         proxy_buffering off;
     }
@@ -838,8 +845,8 @@ the same moment are counted by address too; without the proxy's address, everyon
 dcimsum serve --listen 127.0.0.1:8740 --public-url https://dcim.example.com --trusted-proxies 127.0.0.1
 ```
 
-The server sends a comment on the event stream every 25 seconds, so that a proxy that closes quiet connections keeps
-it open.
+The server sends something on the event stream and on every console at least every 25 seconds, so that a proxy that
+closes quiet connections keeps them open.
 
 ### Under a path
 

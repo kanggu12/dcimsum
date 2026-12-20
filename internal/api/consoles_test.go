@@ -205,6 +205,28 @@ func TestConsole(t *testing.T) {
 		}
 	}
 
+	// A page that is behind is sent nothing until it says so.
+	w.send(websocket.MessageText, `{"type":"pause"}`)
+	w.send(websocket.MessageText, `{"type":"what"}`)
+	w.told("error")
+	w.send(websocket.MessageBinary, "held\r")
+	quiet := make(chan string, 1)
+	go func() {
+		// Closed also when there is no message, so that the test does not wait for one.
+		defer close(quiet)
+		p, _ := w.next()
+		quiet <- p
+	}()
+	select {
+	case p := <-quiet:
+		t.Errorf("%q was sent to a page that asked for nothing", p)
+	case <-time.After(200 * time.Millisecond):
+	}
+	w.send(websocket.MessageText, `{"type":"resume"}`)
+	if p := <-quiet; !strings.Contains(p, "held") {
+		t.Errorf("after it went on: %q", p)
+	}
+
 	// Another one looks, and takes over.
 	w2, _ := o.at(t, id)
 	if m := w2.told("state"); m["mine"] != false || m["watching"] != 2.0 {

@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, useLocation, useParams } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { ErrorNote, PageHead, lost, PowerMark, StatusDot, useProblemText } from "../components/Bits";
+import { ConsoleMenu } from "../components/console/Open";
 import { DeleteDevices } from "../components/DeleteDevices";
 import { DeviceForm, inputOf } from "../components/DeviceForm";
 import { HealthDot } from "../components/Health";
@@ -257,6 +258,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
                 )}
                 {/* No order goes to a BMC whose address waits for an admin, as no collection does. */}
                 {me.can_power && hasBMC(d) && !d.reach_unconfirmed && <PowerMenu devices={[d]} iconClass="max-sm:hidden" />}
+                <ConsoleMenu device={d} me={me} iconClass="max-sm:hidden" />
                 {/* On a phone its sign alone, so that the buttons stay on one line. */}
                 <button className="btn btn-icon-phone" onClick={() => setQuiet(true)} aria-label={t("quiet.title")} title={t("quiet.title")}>
                   <BellOff size={14} /> <span className="hidden sm:inline">{t("quiet.title")}</span>

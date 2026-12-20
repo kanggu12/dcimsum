@@ -7,6 +7,7 @@ import { Logo } from "./components/Logo";
 import { later, type LaterPage } from "./components/Later";
 import { Broken } from "./components/Broken";
 import { ErrorNote } from "./components/Bits";
+import { ConsolesProvider } from "./components/console/Dock";
 import { Desk } from "./components/Desk";
 import { Header, can } from "./components/Header";
 import { useToast } from "./components/Layer";
@@ -47,6 +48,7 @@ const Users = later<Mine>(() => import("./pages/Users"));
 const Settings = later<Mine>(() => import("./pages/Settings"));
 const Account = later<Mine>(() => import("./pages/Account"));
 const Transfer = later<Mine>(() => import("./pages/Transfer"));
+const ConsoleWindow = later<Mine>(() => import("./pages/ConsoleWindow"));
 
 // By the first part of the address.
 const pages: Record<string, LaterPage<Mine>> = {
@@ -135,7 +137,19 @@ function routerOnce() {
 
 function SignedIn() {
   const me = useMe().data;
-  return me ? <Shell me={me} /> : null;
+  const alone = useLocation().pathname.startsWith("/console/");
+  if (!me) return null;
+  if (!alone) return <Shell me={me} />;
+  // A console in a window of its own has nothing of the app around it.
+  return (
+    <Broken whole>
+      <JobWatch>
+        <Routes>
+          <Route path="/console/:id" element={<ConsoleWindow me={me} />} />
+        </Routes>
+      </JobWatch>
+    </Broken>
+  );
 }
 
 function Shell({ me }: { me: S["Me"] }) {
@@ -178,6 +192,8 @@ function Shell({ me }: { me: S["Me"] }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
+      // A console has every key: Ctrl-K there cuts the rest of a line.
+      if (el.closest(".term")) return;
       const k = keyOf(e);
       if (k === "k" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
         e.preventDefault();
@@ -197,12 +213,13 @@ function Shell({ me }: { me: S["Me"] }) {
 
   return (
     <JobWatch>
+     <ConsolesProvider me={me}>
       {/* The one blocker of the router: a page or form with work not saved asks before a link
           or the back button takes it away (components/Leave.tsx). */}
       <LeaveBlocker />
       <Desk />
       <Header me={me} online={online} onSearch={() => setSearch(true)} onKeys={() => setKeys(true)} />
-      <main className="mx-auto max-w-[1680px] px-4 pb-16 lg:px-6">
+      <main className="mx-auto max-w-[1680px] px-4 pb-[calc(64px+var(--dock))] lg:px-6">
         <div key={section} className="page-in">
           <Broken at={pathname}>
             <Routes>
@@ -239,6 +256,7 @@ function Shell({ me }: { me: S["Me"] }) {
       </main>
       {keys && <Shortcuts me={me} onClose={() => setKeys(false)} />}
       {search && <SearchPalette me={me} onClose={() => setSearch(false)} onPick={(path) => (setSearch(false), nav(path))} />}
+     </ConsolesProvider>
     </JobWatch>
   );
 }

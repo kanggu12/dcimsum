@@ -114,6 +114,18 @@ line or the API. What a machine starts from next and its identify light are set 
 what the BMC then showed: done and seen, or sent and not seen. Several machines start a few seconds apart. A setting
 says whether admins alone may do it or operators too.
 
+### Consoles
+
+A device's shell over SSH, its serial port through the BMC, and the BMC's own command line open at the foot of the page,
+and stay open while other pages are looked at. A serial console shows a machine start, from its firmware on, with the
+power button beside it. A console goes on when the page is closed or the connection drops, and is found again where it
+was. Others can watch one and take over the keyboard, its text can be searched and saved as a file, and
+`dcimsum console DEVICE` opens the same ones in a terminal.
+
+They sign in with the credential and over the jump hosts that collection uses, or with an account typed in for that one
+time, which is not kept. Admins have them; a setting gives them to operators too or turns them off. The audit log has
+who opened which, who watched and who took over, and not what was typed.
+
 ## Data and access
 
 ### Search

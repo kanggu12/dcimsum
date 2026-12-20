@@ -1957,7 +1957,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const ghostBox = ghost ? bounds([...ghost.racks.map((x) => x.box), ...(ghost.thing ? [ghost.thing.box] : [])]) : null;
 
   return (
-    <div ref={frame} className="fixed inset-x-0 top-12 bottom-0 flex">
+    <div ref={frame} className="fixed inset-x-0 top-12 bottom-[var(--dock)] flex">
       <div
         ref={area}
         className={`relative min-w-0 flex-1 overflow-hidden ${saving ? "cursor-progress" : ""}`}

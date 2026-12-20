@@ -396,7 +396,7 @@ function Cabling({ drawing, cables, devices, picked, operator, alone, onOnly, on
       <span className="text-ink-3">{t("cables.open_end")}</span>
     );
   return (
-    <div ref={bar} role="region" aria-label={t("cables.title")} className="glass-strong fixed inset-x-0 bottom-0 z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
+    <div ref={bar} role="region" aria-label={t("cables.title")} className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
       <div className="mx-auto max-w-[1680px] px-4 lg:px-6">
         <div className="flex h-14 items-center gap-2">
           <span className="min-w-0 truncate font-medium">{line ? `${title(line.a)} - ${title(line.b)}` : title(picked)}</span>

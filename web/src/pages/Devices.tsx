@@ -588,7 +588,7 @@ export function Devices({ me }: { me: S["Me"] }) {
           and the actions a grid of two columns under it, a last one alone taking both: in one
           row they ran off the window. */}
       {selected.size > 0 && (
-        <div className="glass-strong fixed inset-x-0 bottom-0 z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
+        <div className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
           <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2 px-4 py-3 sm:h-14 sm:flex-nowrap sm:py-0 lg:px-6">
             <span className="mr-2 font-medium">{t("devices.selected", { n: selected.size })}</span>
             {(operator || (admin && waiting.length > 0)) && (

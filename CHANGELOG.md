@@ -7,6 +7,18 @@ date when the release is tagged.
 
 ## [Unreleased]
 
+### Added
+
+- Consoles: a device's shell over SSH, its serial port through the BMC, and the BMC's own command line, in the browser
+  and with `dcimsum console`. They go on when the page is closed, others can watch and take over, and the text can be
+  searched and saved. The setting `console.role` says who has them: admins, operators too, or nobody.
+- dcimsum can be served under a path of an address that others share, such as `https://example.com/dcim`.
+
+### Changed
+
+- nginx in front of dcimsum needs two more lines to pass consoles on: see [behind a reverse
+  proxy](https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#behind-a-reverse-proxy).
+
 ## [0.1.0] - 2026-12-21
 
 The first release of dcimsum: a console for server rooms in one binary, which keeps where every device stands and

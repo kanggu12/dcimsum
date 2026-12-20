@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coder/websocket"
@@ -253,7 +254,8 @@ func (s *Server) registerConsoles(api huma.API) {
 	stream.Description += needs
 	stream.Description += " Binary messages are what the console prints, from the last of what it has printed on, and what is typed into it." +
 		" Text messages are JSON. The server sends {\"type\":\"state\"} with typing (who has the keyboard), mine, watching, cols and rows; {\"type\":\"missed\"} when a part was left out because it was read too slowly;" +
-		" {\"type\":\"error\",\"detail\"} and {\"type\":\"end\",\"why\",\"detail\"}. It takes {\"type\":\"resize\",\"cols\",\"rows\"}, {\"type\":\"take\"}, which takes the keyboard from the one who has it, and {\"type\":\"break\"}, a serial break." +
+		" {\"type\":\"error\",\"detail\"} and {\"type\":\"end\",\"why\",\"detail\"}. It takes {\"type\":\"resize\",\"cols\",\"rows\"}, {\"type\":\"take\"}, which takes the keyboard from the one who has it, {\"type\":\"break\"}, a serial break," +
+		" and {\"type\":\"pause\"} and {\"type\":\"resume\"}, for a page that is behind with showing what it was sent." +
 		" Only the one who has the keyboard types and sets the size. The stream ends when the sign-in or token it was opened with does."
 	stream.Responses = map[string]*huma.Response{"101": {Description: "The WebSocket"}}
 	huma.Register(api, stream, func(ctx context.Context, in *OneInput) (*huma.StreamResponse, error) {
@@ -378,14 +380,16 @@ func (s *Server) serveConsole(hctx huma.Context, p *auth.Principal, sess *consol
 			s.log.Error("writing who looks at a console to the audit log", "device", info.Device, "error", err)
 		}
 	}
+	hold := &gate{}
 	go func() {
 		defer cancel()
-		s.hearConsole(ctx, c, p, sess, view)
+		s.hearConsole(ctx, c, p, sess, view, hold)
 	}()
 	go s.watchConsole(ctx, cancel, c, p, view)
 	for {
 		n, err := view.Next(ctx)
-		if err != nil {
+		// Asked after there is something: while a console is quiet, a stream waits in Next.
+		if err != nil || hold.wait(ctx) != nil {
 			return
 		}
 		switch {
@@ -423,7 +427,7 @@ func tell(ctx context.Context, c *websocket.Conn, m told) error {
 }
 
 // hearConsole takes what one person types and asks for, until their end of the stream is gone.
-func (s *Server) hearConsole(ctx context.Context, c *websocket.Conn, p *auth.Principal, sess *console.Session, view *console.View) {
+func (s *Server) hearConsole(ctx context.Context, c *websocket.Conn, p *auth.Principal, sess *console.Session, view *console.View, hold *gate) {
 	for {
 		kind, b, err := c.Read(ctx)
 		if err != nil {
@@ -462,13 +466,58 @@ func (s *Server) hearConsole(ctx context.Context, c *websocket.Conn, p *auth.Pri
 					s.log.Error("writing who took a console to the audit log", "device", info.Device, "error", err)
 				}
 			}
+		case "pause":
+			hold.shut()
+		case "resume":
+			hold.open()
 		case "break":
 			if err := view.Break(ctx); err != nil {
 				tell(ctx, c, told{Type: "error", Detail: "No break was sent: " + err.Error() + "."})
 			}
 		default:
-			tell(ctx, c, told{Type: "error", Detail: "The message is of no known type: resize, take or break."})
+			tell(ctx, c, told{Type: "error", Detail: "The message is of no known type: resize, take, break, pause or resume."})
 		}
+	}
+}
+
+// gate holds a stream back while its page is behind. A browser reads a WebSocket as fast as it
+// comes, whatever the page does with it, so the page has to say so itself: what a console prints
+// without end would fill its memory, and Ctrl-C would show long after it was pressed.
+type gate struct {
+	mu   sync.Mutex
+	held chan struct{}
+}
+
+func (g *gate) shut() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.held == nil {
+		g.held = make(chan struct{})
+	}
+}
+
+func (g *gate) open() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.held != nil {
+		close(g.held)
+		g.held = nil
+	}
+}
+
+// wait returns once the gate is open.
+func (g *gate) wait(ctx context.Context) error {
+	g.mu.Lock()
+	held := g.held
+	g.mu.Unlock()
+	if held == nil {
+		return nil
+	}
+	select {
+	case <-held:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 

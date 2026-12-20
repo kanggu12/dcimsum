@@ -18,6 +18,7 @@ import racks from "./racks";
 import find from "./find";
 import power from "./power";
 import users from "./users";
+import consoles from "./console";
 
 export const areas: { en: Record<string, string>; ko: Record<string, string> }[] = [
   common,
@@ -39,4 +40,5 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   find,
   power,
   users,
+  consoles,
 ];

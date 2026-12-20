@@ -16,7 +16,7 @@ import { formatTime, useT, type Vars } from "../i18n";
 
 type Item = S["SettingValue"];
 // The groups in the order a person thinks of them; a group the server adds later comes after.
-const order = ["install", "collect", "power", "health", "retention", "backup", "auth"];
+const order = ["install", "collect", "power", "console", "health", "retention", "backup", "auth"];
 const groupOf = (key: string) => key.split(".")[0] ?? key;
 
 export default function Settings(_: { me: S["Me"] }) {

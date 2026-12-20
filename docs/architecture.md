@@ -93,8 +93,14 @@ different from "has no disks".
 | `/api/v1/health` | Monitors and load balancers | Open; it says only whether the server works |
 
 There are three roles. A viewer reads, an operator also changes the record and collects, and an admin also manages
-users, credentials, connections and settings. Power control is for admins, or for operators too when a setting says so.
+users, credentials, connections and settings. Power control and consoles are for admins, or for operators too when a
+setting says so.
 A token has its own role, never above the one of its user.
+
+A console is a WebSocket on the same address. The server holds the connection to the device and the last of what it
+printed, so a page that comes back, a second window and a colleague see the same console, and one of them at a time has
+the keyboard. It ends when nobody has looked at it for 10 minutes or nothing was typed for an hour, when the person who
+opened it signs out or loses the role, and when the server stops.
 
 ## What is kept, and where
 
