@@ -2,7 +2,7 @@
 
 How dcimsum is built and why: for whoever decides whether it fits their network, runs it, or changes it. How to use
 it is in [What dcimsum does](features.md), and the folders of the code are in
-[Contributing](../.github/CONTRIBUTING.md#how-it-fits-together).
+[Contributing](../.github/CONTRIBUTING.md#how-the-pieces-fit).
 
 - [The parts](#the-parts)
 - [One read of a device](#one-read-of-a-device)

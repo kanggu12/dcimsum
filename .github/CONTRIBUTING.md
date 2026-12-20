@@ -1,20 +1,33 @@
 # Contributing to dcimsum
 
-- [How it fits together](#how-it-fits-together)
-- [Build and test](#build-and-test)
+dcimsum signs in to servers and BMCs with other people's passwords and can turn machines off, so a change comes with a
+test showing what it does and what it still refuses. None of it needs a server room: the tests run on recorded answers,
+made-up BMCs, switches and PDUs, and real OpenSSH servers in throwaway containers.
+
+- [Ways to help](#ways-to-help)
+- [How the pieces fit](#how-the-pieces-fit)
+- [Build and try it](#build-and-try-it)
+- [Run the tests](#run-the-tests)
 - [Make a change](#make-a-change)
 - [Release](#release)
 - [Style](#style)
 - [Report a problem](#report-a-problem)
 
-## How it fits together
+## Ways to help
 
-[Architecture](../docs/architecture.md) says what the parts do and why they are so. This is where they are.
+- **Try it on your equipment.** A server, BMC, switch or PDU that is read wrong or not at all is the most useful report
+  there is, with what the device answered.
+- **A fact it should know.** What a command or a BMC tells that dcimsum does not read yet
+  ([a new fact](#make-a-change)).
+- **Another sign-in.** An OpenID Connect provider or a directory that needs a setting the [guide](../docs/sign-in.md)
+  does not have.
+- **Docs.** If something made you stop and search, add what you were looking for.
 
-dcimsum is one Go binary, `cmd/dcimsum`: the server (`dcimsum serve`), the commands that work on its data folder
-(`backup`, `admin reset-password`, `admin forget-secrets`), the ones that put it on a machine (`service install`,
-`setup`), and a command line client of its API (`login`, `devices`, `import`, `remove-example` and the rest). The server
-keeps everything in one SQLite file and serves the web pages from inside the binary.
+## How the pieces fit
+
+dcimsum is one Go binary, `cmd/dcimsum`: the server, the commands that work on its data folder or put it on a machine,
+and a command line client of its API. [Architecture](../docs/architecture.md) says what the parts do and why they are
+so. This is where they are.
 
 | Folder | What it is |
 |:---|:---|
@@ -50,16 +63,27 @@ keeps everything in one SQLite file and serves the web pages from inside the bin
 | `lab` | Pretend equipment in Docker (SSH hosts, Redfish and IPMI BMCs) for tests and for trying dcimsum out. |
 | `test` | Tests of the whole: the first run through the API, the installer, the systemd service, screenshots of the pages. |
 
-## Build and test
+## Build and try it
 
-You need Docker; the scripts bring Go and Node.js in their containers. Every Go test and every run of the server goes
-through `scripts/throwaway.sh`, which runs a command on a copy of the repository in a container that is gone after: the
-server writes in its data folder and the tests delete what they make, and a fault in either then reaches nothing but
-the copy.
+You need Docker, which brings Go and Node.js in its containers.
 
 ```sh
 git clone https://github.com/kanggu12/dcimsum && cd dcimsum
-scripts/web.sh build                        # the web pages, into internal/webui/dist
+docker build -t dcimsum:dev .                         # the web pages, the binary and the image
+docker run --rm -p 127.0.0.1:8740:8740 dcimsum:dev    # a server that is gone with its data when it stops
+```
+
+The example data center of the first run fills every page. [The lab](../lab/README.md) has pretend equipment to collect
+from.
+
+## Run the tests
+
+Every Go test and every run of the server goes through `scripts/throwaway.sh`, which runs a command on a copy of the
+repository in a container that is gone after: the server writes in its data folder and the tests delete what they make,
+and a fault in either then reaches nothing but the copy.
+
+```sh
+scripts/web.sh build                        # the web pages, which the tests in a browser need in the binary
 scripts/throwaway.sh                        # every Go test, with the race detector
 scripts/throwaway.sh go test ./internal/store/...
 scripts/dbtest.sh postgres:18-alpine        # the Go tests with the data in PostgreSQL, MySQL or MariaDB
@@ -67,7 +91,7 @@ scripts/throwaway.sh sh test/smoke.sh       # a new server's first run, through 
 scripts/sshtest.sh                          # collection against real OpenSSH servers, through a jump host
 scripts/ssotest.sh                          # sign-in against a real Keycloak, OpenLDAP and Samba domain
 scripts/web.sh check                        # type-check and test the web app
-scripts/flows.sh out                        # what a person does on the pages, in a browser (after web.sh build)
+scripts/flows.sh out                        # what a person does on the pages, in a browser
 scripts/e2e.sh out                          # the first run to a collection, in a browser, against the lab
 scripts/chart.sh                            # the Helm chart, with several versions of Helm
 test/helm.sh dcimsum:ci                     # the chart on a kind cluster of yours that has this image loaded
@@ -121,10 +145,12 @@ versioning](https://semver.org/).
 - Commits: a short subject in the imperative ("Keep a jump host's key per address"), then what was wrong, what changed
   and how it was checked.
 
-By contributing you agree that your contribution is licensed under the [MIT License](../LICENSE).
+By contributing you agree that your contribution is licensed under the [MIT License](../LICENSE), and to follow the
+[code of conduct](CODE_OF_CONDUCT.md).
 
 ## Report a problem
 
-- **Something that does not work, or a device that is read wrong:** open an
+- **A device that is read wrong, or something that does not work:** open an
   [issue](https://github.com/kanggu12/dcimsum/issues/new/choose); the forms ask for what helps to find it.
+- **A larger change** (a new page, a new setting): open an issue first, so the behavior is agreed before the code.
 - **A security problem:** report it privately, as [SECURITY.md](SECURITY.md) says.
