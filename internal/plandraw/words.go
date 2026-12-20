@@ -57,7 +57,7 @@ var langs = map[string]words{
 		"plan.legend.level.budget": "측면 막대: 예산 대비 전력", "plan.legend.level.most": "측면 막대: 최댓값 {kw} kW 대비 전력",
 		"plan.legend.level.temp": "색상: {from}~{to} °C", "plan.legend.note.health": "숫자: 문제 있는 장비 수", "plan.legend.note.status": "숫자: 상태가 실패인 장비 수", "plan.legend.note.drift": "숫자: 정보가 불일치하는 장비 수", "plan.legend.note.cluster": "숫자: 해당 상태의 노드 수",
 		"status.failed": "실패", "status.decommissioning": "해체", "status.offline": "오프라인",
-		"status.staged": "준비", "status.planned": "계획", "status.active": "정상",
+		"status.staged": "준비", "status.planned": "계획", "status.active": "운영 중",
 		"plan.room.size_tiles": "{w} × {d} m, 타일 {tile} mm",
 		"plan.obj.cooling":     "냉방기", "plan.obj.ups": "UPS", "plan.obj.zone": "구역", "plan.obj.other": "기타",
 		"plan.obj.panel": "분전반", "plan.obj.fan": "서큘레이터",
