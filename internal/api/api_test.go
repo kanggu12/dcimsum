@@ -23,6 +23,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/backup"
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/jobs"
+	"github.com/kanggu12/dcimsum/internal/netboxes"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/store/storetest"
@@ -113,7 +114,8 @@ func newEnvOn(t *testing.T, dir, where string) *env {
 		t.Fatal(err)
 	}
 	srv, h := New(Config{Version: "test", SetupCode: testCode}, Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log,
-		Backups: backup.NewKeeper(st, dir, "--data "+dir, sc, log, func() {})})
+		NetBoxes: netboxes.New(netboxes.Options{Store: st, Vault: v, Jobs: jm, Events: ev, Log: log, ThisHost: true}),
+		Backups:  backup.NewKeeper(st, dir, "--data "+dir, sc, log, func() {})})
 	ts := httptest.NewServer(h)
 	t.Cleanup(ts.Close)
 	return &env{t: t, srv: srv, ts: ts, st: st}

@@ -170,6 +170,10 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `set_power` | admin, or operator by the setting `power.role` | on, shutdown, restart, forced off, forced restart, restart of the BMC |
 | `set_boot_device` | the same | what a machine starts from next |
 | `set_identify_light` | the same | the light that tells a device from its neighbors |
+| **NetBox** | | |
+| `list_netboxes` | admin | the NetBoxes that are followed, and how their last runs went |
+| `preview_netbox` | admin | what the next run would create, change, keep and refuse |
+| `run_netbox` | admin | reads one now and says what that did |
 | **The installation** | | |
 | `list_audit` | operator | who changed what, and when |
 | `list_users` | admin | the users and their roles |
@@ -201,5 +205,5 @@ when there is more. One answer has at most 60 KB, and a list that is longer ends
 makes it shorter. What the API refuses comes back as an error of the tool, with the API's own words and the fields that
 were wrong.
 
-Tools that start work (`collect_now`, `start_scan` and those for power) wait up to 20 seconds for its end, or as long
-as `wait_seconds` says, at most 50. Work that takes longer goes on, and `get_job` says how it went.
+Tools that start work (`collect_now`, `start_scan`, `run_netbox` and those for power) wait up to 20 seconds for its
+end, or as long as `wait_seconds` says, at most 50. Work that takes longer goes on, and `get_job` says how it went.

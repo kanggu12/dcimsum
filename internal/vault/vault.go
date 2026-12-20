@@ -243,6 +243,23 @@ func (v *Vault) OpenCluster(id int64, sealed []byte) (string, error) {
 	return string(b), err
 }
 
+// netboxAAD binds a sealed token to its NetBox.
+func netboxAAD(id int64) []byte { return append([]byte("netbox "), aad(id)...) }
+
+// SealNetBox seals a NetBox's token for storing.
+func (v *Vault) SealNetBox(id int64, token string) ([]byte, error) {
+	return v.seal(netboxAAD(id), []byte(token))
+}
+
+// OpenNetBox opens what SealNetBox sealed. An empty stored value is a NetBox without one.
+func (v *Vault) OpenNetBox(id int64, sealed []byte) (string, error) {
+	if len(sealed) == 0 {
+		return "", nil
+	}
+	b, err := v.open(netboxAAD(id), sealed)
+	return string(b), err
+}
+
 // checkText is what the key check seals. Credential ids start at 1, so the check, sealed for id
 // 0, can never be taken for a credential's secret or the other way round.
 var checkText = []byte("dcimsum secret key check")

@@ -29,6 +29,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/mcp"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/netboxes"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/shell"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -204,6 +205,13 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	reader, stopClusters := startClusters(ctx, c, st, v, ev, world, deps.Collector, log)
 	defer stopClusters()
 	deps.Clusters = reader
+	// Following a NetBox works by hand also where nothing is collected, as for a copy of a database.
+	boxes := netboxes.New(netboxes.Options{Store: st, Vault: v, Jobs: jm, Events: ev, Log: log, ThisHost: c.AllowThisHost})
+	if !c.NoCollect {
+		boxes.Start(ctx)
+	}
+	defer boxes.Stop()
+	deps.NetBoxes = boxes
 	apiServer, apiHandler := api.New(apiCfg, deps)
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", http.StripPrefix("/api/v1", apiHandler))
@@ -245,6 +253,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	var ended error
 	select {
 	case err := <-errc:
+		boxes.Stop()
 		stopClusters()
 		stopCollect()
 		stopAlerts()
@@ -267,6 +276,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	// and the audit log.
 	apiServer.CloseConsoles()
 	srv.Shutdown(stopCtx)
+	boxes.Stop()
 	stopClusters()
 	stopCollect()
 	stopAlerts()

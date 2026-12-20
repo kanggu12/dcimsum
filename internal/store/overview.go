@@ -62,6 +62,9 @@ type Overview struct {
 	ClustersFailing int64            `json:"clusters_failing"`
 	Nodes           map[string]int64 `json:"nodes"`
 	NodesUnmatched  int64            `json:"nodes_unmatched"`
+	// NetBoxesFailing counts the NetBoxes whose last run stored nothing: it could not read them, or
+	// something was refused.
+	NetBoxesFailing int64 `json:"netboxes_failing"`
 }
 
 // GetOverview counts.
@@ -138,6 +141,7 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 		{&o.KeysChanged, "SELECT (SELECT count(*) FROM host_keys WHERE state = 'changed') + (SELECT count(*) FROM tls_pins WHERE state = 'changed')"},
 		{&o.ReachUnconfirmed, "SELECT count(*) FROM devices WHERE reach_unconfirmed = 1"},
 		{&o.Clusters, "SELECT count(*) FROM clusters WHERE enabled = 1"},
+		{&o.NetBoxesFailing, "SELECT count(*) FROM netboxes WHERE outcome IN ('failed', 'refused')"},
 		{&o.ClustersFailing, "SELECT count(*) FROM clusters WHERE enabled = 1 AND error <> ''"},
 		{&o.NodesUnmatched, "SELECT count(*) FROM " + readNodes + " AND n.matched IN ('', 'many')"},
 	} {

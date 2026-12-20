@@ -27,6 +27,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/hw"
 	"github.com/kanggu12/dcimsum/internal/jobs"
+	"github.com/kanggu12/dcimsum/internal/netboxes"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/store/storetest"
@@ -106,10 +107,11 @@ func labOf(t *testing.T, living bool) *lab {
 		world.Know(st)
 		reader.Standin = world
 	}
-	_, h := api.New(api.Config{Version: "test", SetupCode: labCode, Example: examples.Example, Machines: world,
+	_, h := api.New(api.Config{AllowThisHost: true, Version: "test", SetupCode: labCode, Example: examples.Example, Machines: world,
 		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}},
 		api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Collector: m, Alerts: alerter, Clusters: clusters.New(reader),
-			Scans: discover.New(st, jm, ev, m, bmcs, log), Backups: backup.NewKeeper(st, dir, "", sc, log, func() {})})
+			NetBoxes: netboxes.New(netboxes.Options{Store: st, Vault: v, Jobs: jm, Events: ev, Log: log, ThisHost: true}),
+			Scans:    discover.New(st, jm, ev, m, bmcs, log), Backups: backup.NewKeeper(st, dir, "", sc, log, func() {})})
 
 	l := &lab{t: t, tokens: map[string]string{}, mcp: New("test", log)}
 	mux := http.NewServeMux()

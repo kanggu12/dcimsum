@@ -27,6 +27,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/hw"
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/netboxes"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/store/storetest"
@@ -137,7 +138,8 @@ func serverFor(t *testing.T, living bool, collector func(*store.Store, *vault.Va
 	}
 	_, h := api.New(api.Config{AllowThisHost: true, Version: "test", SetupCode: setupCode, Example: examples.Example, Machines: world},
 		api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Collector: collector(st, v, jm, ev, world), Alerts: alerter, Clusters: clusters.New(reader),
-			Scans: discover.New(st, jm, ev, access, bmcs, log)})
+			NetBoxes: netboxes.New(netboxes.Options{Store: st, Vault: v, Jobs: jm, Events: ev, Log: log, ThisHost: true}),
+			Scans:    discover.New(st, jm, ev, access, bmcs, log)})
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", http.StripPrefix("/api/v1", h))
 	ts := httptest.NewServer(mux)

@@ -39,6 +39,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/netboxes"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/sso"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -91,6 +92,8 @@ type Deps struct {
 	Alerts    Alerter
 	// Clusters reads the clusters; nil on a server that reads nothing.
 	Clusters ClusterReader
+	// NetBoxes runs the NetBoxes that are followed.
+	NetBoxes *netboxes.Engine
 	// Scans looks for machines on the network; nil when nothing may be sent to any.
 	Scans    *discover.Manager
 	Settings *settings.Cache
@@ -110,6 +113,7 @@ type Server struct {
 	scans    *discover.Manager
 	alerts   Alerter
 	clusters ClusterReader
+	netboxes *netboxes.Engine
 	settings *settings.Cache
 	backups  *backup.Keeper
 	log      *slog.Logger
@@ -164,7 +168,7 @@ type Server struct {
 // New makes the API and returns its handler, to be served under /api/v1.
 func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s := &Server{
-		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector, alerts: d.Alerts, clusters: d.Clusters, scans: d.Scans, started: time.Now(),
+		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector, alerts: d.Alerts, clusters: d.Clusters, netboxes: d.NetBoxes, scans: d.Scans, started: time.Now(),
 		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: auth.NewLimiter(), refusals: newRefusals(d.Log), guesses: auth.NewLimiter(), accounts: auth.NewLimiter(), setupCode: cfg.SetupCode,
 		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second, importing: make(chan struct{}, 1),
 		streams: streams{each: maxStreamsEach, all: maxStreams, open: map[int64]int{}},
@@ -208,6 +212,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerTransfer(api)
 	s.registerAdmin(api)
 	s.registerNetBox(api)
+	s.registerNetBoxes(api)
 	s.registerJobRuns(api)
 	s.registerDrift(api)
 	s.registerHealth(api)

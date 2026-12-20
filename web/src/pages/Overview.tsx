@@ -105,6 +105,7 @@ export function Overview({ me }: { me: S["Me"] }) {
       [d.drift, "overview.drift", "/drift"],
       [d.keys_changed, "overview.keys", "/access/keys"],
       [d.clusters_failing, "overview.clusters_failing", "/clusters"],
+      [admin ? d.netboxes_failing : 0, "overview.netboxes_failing", "/import"],
       // Collection sends these devices nothing until an admin confirms how they are reached.
       [d.reach_unconfirmed, "overview.reach", "/devices?unconfirmed=1"],
       [d.never_collected, "overview.never", "/devices?never=1"],

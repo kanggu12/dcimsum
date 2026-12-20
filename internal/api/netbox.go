@@ -23,6 +23,7 @@ type NetBoxInput struct {
 		// The token is used for this one read: it is not stored, and never written to the log or
 		// the audit log.
 		Token         string `json:"token" minLength:"1" maxLength:"1000" writeOnly:"true" doc:"A NetBox API token of a user who can read DCIM and IPAM. A v2 token (nbt_...) is sent as Bearer, an older one as Token. It is used for this read only and not stored."`
+		CA            string `json:"ca,omitempty" maxLength:"200000" doc:"The certificate of the authority that signed the address's certificate, or that certificate itself, in PEM. Empty trusts the authorities this server's system trusts."`
 		InsecureTLS   bool   `json:"insecure_tls,omitempty" doc:"Read a NetBox whose TLS certificate cannot be verified, such as a self-signed one."`
 		Mode          string `json:"mode,omitempty" enum:"create,update" default:"create" doc:"create adds what is new and leaves what exists alone; update also changes what exists to what NetBox has."`
 		DryRun        bool   `json:"dry_run,omitempty" doc:"Read NetBox and work it all out, and store nothing: the answer says what would happen."`
@@ -45,13 +46,13 @@ type NetBoxResult struct {
 func (s *Server) registerNetBox(api huma.API) {
 	o := op("importNetBox", http.MethodPost, "/import/netbox", admin,
 		"Read a NetBox once and take in its sites, racks, devices, cables and address plan", "Transfer")
-	o.Description += " One read, not a sync: collection then shows where NetBox's record and the devices disagree." +
+	o.Description += " One read: a NetBox that is to be read again and again is followed, which is createNetBox. Collection then shows where NetBox's record and the devices disagree." +
 		" Things are matched by name. Every problem is listed at once, and with any problem nothing is stored."
 	huma.Register(api, o, func(ctx context.Context, in *NetBoxInput) (*struct{ Body NetBoxResult }, error) {
 		// The read has its own bound, under the request's: a person who gives up waiting ends it.
 		rctx, cancel := context.WithTimeout(ctx, netboxReadLimit)
 		defer cancel()
-		read, err := importer.ReadNetBox(rctx, importer.NetBoxSource{URL: in.Body.URL, Token: in.Body.Token, InsecureTLS: in.Body.InsecureTLS, ThisHost: s.cfg.AllowThisHost})
+		read, err := importer.ReadNetBox(rctx, importer.NetBoxSource{URL: in.Body.URL, Token: in.Body.Token, CA: in.Body.CA, InsecureTLS: in.Body.InsecureTLS, ThisHost: s.cfg.AllowThisHost})
 		if err != nil {
 			var ne *importer.NetBoxError
 			switch {

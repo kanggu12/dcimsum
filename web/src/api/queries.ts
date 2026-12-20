@@ -126,6 +126,8 @@ export const affects: Record<string, string[]> = {
   // A cluster that was read, and a node that was said to be a device.
   cluster: ["clusters", "cluster-nodes", "overview"],
   cluster_node: ["cluster-nodes", "clusters"],
+  // A run of a followed NetBox that began or ended.
+  netbox: ["netboxes", "netbox-runs", "overview"],
   // The look around the network: what it found so far, and how far it is.
   scan: ["scan"],
   // Sent once for each entry written to the audit log.

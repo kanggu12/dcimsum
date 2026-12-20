@@ -24,6 +24,10 @@ type Options struct {
 	// CreateMissing makes the sites, rooms, racks and roles that things in the file name but
 	// that neither the file nor the installation has, instead of refusing those things.
 	CreateMissing bool `json:"create_missing,omitempty"`
+	// Partly keeps what could be taken in when other things could not.
+	Partly bool `json:"-"`
+	// Follow is set for a source that is taken in again and again.
+	Follow *Follow `json:"-"`
 }
 
 // Count is what happened to the things of one kind.
@@ -93,6 +97,9 @@ func Apply(ctx context.Context, env Env, tx *sql.Tx, d *Document, opts Options) 
 	}
 	a := &applier{ctx: ctx, env: env, st: env.Store, tx: tx, opts: opts,
 		res: &Result{Counts: map[string]*Count{}, Problems: []Problem{}}, placed: map[int64]*slots{}, madeRooms: map[int64]bool{}}
+	if opts.Follow != nil {
+		a.f = newFollower(opts.Follow)
+	}
 	d.tidyNames()
 	steps := []func(*Document) error{a.sites, a.rooms, a.roles, a.racks, a.roomObjects, a.credentials, a.accessPaths,
 		a.credentialRules, a.devices, a.cables, a.prefixes, a.reservations}
@@ -104,7 +111,12 @@ func Apply(ctx context.Context, env Env, tx *sql.Tx, d *Document, opts Options) 
 	if err := a.growRooms(); err != nil {
 		return nil, err
 	}
-	a.res.Applied = len(a.res.Problems) == 0 && !opts.DryRun
+	if a.f != nil {
+		if err := a.missing(); err != nil {
+			return nil, err
+		}
+	}
+	a.res.Applied = (len(a.res.Problems) == 0 || opts.Partly) && !opts.DryRun
 	if a.res.Applied && env.Finish != nil {
 		if err := env.Finish(tx); err != nil {
 			return nil, err
@@ -125,6 +137,8 @@ type applier struct {
 	// madeRooms are the rooms that grow to hold their racks: those this import made without a
 	// size (true), and rooms there already that it placed racks in by itself (false).
 	madeRooms map[int64]bool
+	// f is set when a source is followed.
+	f *follower
 }
 
 func (a *applier) count(entity string) *Count {
@@ -222,12 +236,21 @@ const (
 
 // put is the common path of a thing with a key: found, it is skipped (create mode), left as it
 // is (no change), or updated; not found, it is created. It returns the thing's id and what it
-// did; an id of 0 means the thing has a problem, noted in the result.
-func (a *applier) put(entity, key string, find func() (int64, error), create func() (int64, error),
+// did; an id of 0 means the thing has a problem, noted in the result. input points at what create
+// and update store: of a followed source, what people changed here goes into it first.
+func (a *applier) put(entity, key string, src source, find func() (int64, error), create func() (int64, error),
 	current func(id int64) (version int64, input any, err error), update func(id, version int64) error, input any) (int64, string, error) {
 	id, err := find()
+	if errors.Is(err, errDeletedHere) {
+		a.delete(entity, key)
+		return 0, "", nil
+	}
 	switch {
 	case errors.Is(err, store.ErrNotFound):
+		if a.f != nil {
+			// Until it is there, what is part of it hears that it could not be taken in.
+			a.f.know(entity, key, 0)
+		}
 		if !a.valid(entity, key, input) {
 			return 0, "", nil
 		}
@@ -239,9 +262,17 @@ func (a *applier) put(entity, key string, find func() (int64, error), create fun
 			return 0, "", a.fail(entity, key, err)
 		}
 		a.count(entity).Created++
+		if a.f != nil {
+			if err := a.born(entity, key, src, id, current, input); err != nil {
+				return 0, "", err
+			}
+		}
 		return id, created, a.env.Audit(a.tx, entity, "create", id, key, nil, input)
 	case err != nil:
 		return 0, "", a.fail(entity, key, err)
+	}
+	if a.f != nil {
+		return a.follow(entity, key, src, id, current, update, input)
 	}
 	if a.opts.Mode != "update" {
 		a.count(entity).Skipped++
@@ -266,10 +297,13 @@ func (a *applier) put(entity, key string, find func() (int64, error), create fun
 }
 
 func (a *applier) sites(d *Document) error {
-	for _, s := range d.Sites {
+	return each(a, d.Sites, func(s Site) (bool, error) { return a.settled("site", s.Name, s.Ref, s) }, func(s Site) error {
 		in := model.SiteInput{Name: s.Name, Description: s.Description}
-		_, _, err := a.put("site", s.Name,
-			func() (int64, error) { return a.st.SiteIDByName(a.ctx, a.tx, s.Name) },
+		src := source{ref: s.Ref, doc: s, said: says("name", s.Name, "description", s.Description)}
+		_, _, err := a.put("site", s.Name, src,
+			func() (int64, error) {
+				return a.lookup("site", s.Name, s.Ref, func() (int64, error) { return a.st.SiteIDByName(a.ctx, a.tx, s.Name) })
+			},
 			func() (int64, error) { return a.st.CreateSite(a.ctx, a.tx, &in) },
 			func(id int64) (int64, any, error) {
 				v, err := a.st.GetSite(a.ctx, a.tx, id)
@@ -278,12 +312,22 @@ func (a *applier) sites(d *Document) error {
 				}
 				return v.Version, v.SiteInput, nil
 			},
-			func(id, version int64) error { return a.st.UpdateSite(a.ctx, a.tx, id, version, &in) }, in)
-		if err != nil {
-			return err
-		}
+			func(id, version int64) error { return a.st.UpdateSite(a.ctx, a.tx, id, version, &in) }, &in)
+		return err
+	})
+}
+
+// key is a room's name in the file, and in problems.
+func (r *Room) key() string { return r.Site + "/" + r.Name }
+
+func (k *Rack) key() string { return strings.Trim(k.Site+"/"+k.Room+"/"+k.Name, "/") }
+
+func (c *Cable) key() string {
+	in := model.CableInput{A: model.CableEnd{DeviceName: c.A.Device, Port: c.A.Port}}
+	if c.B != nil {
+		in.B = &model.CableEnd{DeviceName: c.B.Device, Port: c.B.Port}
 	}
-	return nil
+	return in.EndNames(" ")
 }
 
 // siteID finds a site, or makes it when missing names may be made. An empty name stands for the
@@ -298,6 +342,12 @@ func (a *applier) siteID(entity, key, name string) (int64, error) {
 			a.problem(entity, key, "site", "ambiguous", "there is more than one site: name one")
 		case err != nil:
 			return 0, err
+		}
+		return id, nil
+	}
+	if id, known := a.named("site", name); known {
+		if id == 0 {
+			return 0, a.lost(entity, key, "site", "site", name)
 		}
 		return id, nil
 	}
@@ -324,15 +374,24 @@ func (a *applier) siteID(entity, key, name string) (int64, error) {
 }
 
 func (a *applier) rooms(d *Document) error {
-	for _, r := range d.Rooms {
-		key := r.Site + "/" + r.Name
+	return each(a, d.Rooms, func(r Room) (bool, error) { return a.settled("room", r.key(), r.Ref, r) }, func(r Room) error {
+		key := r.key()
 		siteID, err := a.siteID("room", key, r.Site)
 		if err != nil {
 			return err
 		}
 		// A room of a site that is not there is a problem noted; the other rooms go on.
 		if siteID == 0 {
-			continue
+			return nil
+		}
+		find := func() (int64, error) { return a.st.RoomIDByName(a.ctx, a.tx, r.Site, r.Name) }
+		if a.f != nil {
+			// The site may have another name here.
+			find = func() (int64, error) {
+				return a.lookup("room", key, r.Ref, func() (int64, error) {
+					return idBy(a.ctx, a.tx, "SELECT id FROM rooms WHERE site_id = ? AND name = ?", siteID, r.Name)
+				})
+			}
 		}
 		in := model.RoomInput{SiteID: siteID, Name: r.Name, WidthMM: r.WidthMM, DepthMM: r.DepthMM, TileMM: orInt(r.TileMM, 600), Description: r.Description}
 		sized := r.WidthMM > 0 && r.DepthMM > 0
@@ -340,7 +399,7 @@ func (a *applier) rooms(d *Document) error {
 			// No size given: a new room starts at the common size and grows to hold its racks.
 			in.WidthMM, in.DepthMM = orInt(r.WidthMM, 12000), orInt(r.DepthMM, 9000)
 		}
-		if id, err := a.st.RoomIDByName(a.ctx, a.tx, r.Site, r.Name); err == nil {
+		if id, err := find(); err == nil {
 			// A room there already keeps the size and tiles the file leaves out: they are what
 			// people drew, and a file from a source that does not know them must not undo it.
 			v, err := a.st.GetRoom(a.ctx, a.tx, id)
@@ -352,8 +411,8 @@ func (a *applier) rooms(d *Document) error {
 			}
 			in.TileMM = orInt(r.TileMM, v.TileMM)
 		}
-		id, did, err := a.put("room", key,
-			func() (int64, error) { return a.st.RoomIDByName(a.ctx, a.tx, r.Site, r.Name) },
+		src := source{ref: r.Ref, doc: r, said: says("name", r.Name, "site", siteID, "description", r.Description)}
+		id, did, err := a.put("room", key, src, find,
 			func() (int64, error) { return a.st.CreateRoom(a.ctx, a.tx, &in) },
 			func(id int64) (int64, any, error) {
 				v, err := a.st.GetRoom(a.ctx, a.tx, id)
@@ -362,7 +421,7 @@ func (a *applier) rooms(d *Document) error {
 				}
 				return v.Version, v.RoomInput, nil
 			},
-			func(id, version int64) error { return a.st.UpdateRoom(a.ctx, a.tx, id, version, &in) }, in)
+			func(id, version int64) error { return a.st.UpdateRoom(a.ctx, a.tx, id, version, &in) }, &in)
 		if err != nil {
 			return err
 		}
@@ -370,12 +429,10 @@ func (a *applier) rooms(d *Document) error {
 			a.madeRooms[id] = true
 		}
 		if id != 0 && r.Picture != nil {
-			if err := a.picture(id, key, r.Picture); err != nil {
-				return err
-			}
+			return a.picture(id, key, r.Picture)
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 // laid is a picture as put compares it and the audit log keeps it: where it lies, and its file by
@@ -402,7 +459,7 @@ func (a *applier) picture(roomID int64, key string, p *Picture) error {
 			*to = *v
 		}
 	}
-	_, _, err = a.put("room_picture", key,
+	_, _, err = a.put("room_picture", key, source{},
 		func() (int64, error) {
 			if room.Picture == nil {
 				return 0, store.ErrNotFound
@@ -417,7 +474,7 @@ func (a *applier) picture(roomID int64, key string, p *Picture) error {
 		},
 		func(id, version int64) error {
 			return a.st.UpdateRoomPicture(a.ctx, a.tx, id, version, p.File, &in.RoomPictureInput)
-		}, in)
+		}, &in)
 	return err
 }
 
@@ -437,6 +494,12 @@ func (a *applier) roomID(entity, key, site, room string) (int64, error) {
 			a.problem(entity, key, "room", "ambiguous", "there is more than one room: name one")
 		case err != nil:
 			return 0, err
+		}
+		return id, nil
+	}
+	if id, known := a.named("room", site+"/"+room); known {
+		if id == 0 {
+			return 0, a.lost(entity, key, "room", "room", site+"/"+room)
 		}
 		return id, nil
 	}
@@ -469,10 +532,13 @@ func (a *applier) roomID(entity, key, site, room string) (int64, error) {
 }
 
 func (a *applier) roles(d *Document) error {
-	for _, r := range d.Roles {
+	return each(a, d.Roles, func(r Role) (bool, error) { return a.settled("role", r.Name, r.Ref, r) }, func(r Role) error {
 		in := model.DeviceRoleInput{Name: r.Name, Color: r.Color, Description: r.Description}
-		_, _, err := a.put("role", r.Name,
-			func() (int64, error) { return a.st.RoleIDByName(a.ctx, a.tx, r.Name) },
+		src := source{ref: r.Ref, doc: r, said: says("name", r.Name, "color", r.Color, "description", r.Description)}
+		_, _, err := a.put("role", r.Name, src,
+			func() (int64, error) {
+				return a.lookup("role", r.Name, r.Ref, func() (int64, error) { return a.st.RoleIDByName(a.ctx, a.tx, r.Name) })
+			},
 			func() (int64, error) { return a.st.CreateRole(a.ctx, a.tx, &in) },
 			func(id int64) (int64, any, error) {
 				v, err := a.st.GetRole(a.ctx, a.tx, id)
@@ -481,16 +547,19 @@ func (a *applier) roles(d *Document) error {
 				}
 				return v.Version, v.DeviceRoleInput, nil
 			},
-			func(id, version int64) error { return a.st.UpdateRole(a.ctx, a.tx, id, version, &in) }, in)
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+			func(id, version int64) error { return a.st.UpdateRole(a.ctx, a.tx, id, version, &in) }, &in)
+		return err
+	})
 }
 
 // roleID finds a role, or makes it when missing names may be made.
 func (a *applier) roleID(entity, key, name string) (int64, error) {
+	if id, known := a.named("role", name); known {
+		if id == 0 {
+			return 0, a.lost(entity, key, "role", "role", name)
+		}
+		return id, nil
+	}
 	id, err := a.st.RoleIDByName(a.ctx, a.tx, name)
 	if errors.Is(err, store.ErrNotFound) && a.opts.CreateMissing {
 		in := model.DeviceRoleInput{Name: name}
@@ -514,15 +583,24 @@ func (a *applier) roleID(entity, key, name string) (int64, error) {
 }
 
 func (a *applier) racks(d *Document) error {
-	for _, k := range d.Racks {
-		key := strings.Trim(k.Site+"/"+k.Room+"/"+k.Name, "/")
+	return each(a, d.Racks, func(k Rack) (bool, error) { return a.settled("rack", k.key(), k.Ref, k) }, func(k Rack) error {
+		key := k.key()
 		roomID, err := a.roomID("rack", key, k.Site, k.Room)
 		if err != nil {
 			return err
 		}
 		// A rack of a room that is not there is a problem noted; the other racks go on.
 		if roomID == 0 {
-			continue
+			return nil
+		}
+		find := func() (int64, error) { return a.st.RackIDByName(a.ctx, a.tx, k.Site, k.Room, k.Name) }
+		if a.f != nil {
+			// The room and its site may have other names here.
+			find = func() (int64, error) {
+				return a.lookup("rack", key, k.Ref, func() (int64, error) {
+					return idBy(a.ctx, a.tx, "SELECT id FROM racks WHERE room_id = ? AND name = ?", roomID, k.Name)
+				})
+			}
 		}
 		// What the file leaves out takes the common values for a new rack. A rack there already
 		// keeps its own: they are what people drew, and a file from a source that does not know
@@ -530,7 +608,7 @@ func (a *applier) racks(d *Document) error {
 		in := model.RackInput{RoomID: roomID, Name: k.Name, RowLabel: deref(k.RowLabel), Rotation: deref(k.Rotation),
 			WidthMM: orInt(k.WidthMM, 600), DepthMM: orInt(k.DepthMM, 1200), HeightU: orInt(k.HeightU, 42),
 			Status: orStr(k.Status, "active"), PowerBudgetW: limit(k.PowerBudgetW), MaxWeightKG: limit(k.MaxWeightKG), Description: k.Description, Tags: orTags(k.Tags), Locked: deref(k.Locked)}
-		stored, err := a.st.RackIDByName(a.ctx, a.tx, k.Site, k.Room, k.Name)
+		stored, err := find()
 		switch {
 		case err == nil:
 			v, err := a.st.GetRack(a.ctx, a.tx, stored)
@@ -555,7 +633,7 @@ func (a *applier) racks(d *Document) error {
 			if k.Locked == nil {
 				in.Locked = v.Locked
 			}
-		case !errors.Is(err, store.ErrNotFound):
+		case !errors.Is(err, store.ErrNotFound) && !errors.Is(err, errDeletedHere):
 			return err
 		}
 		if k.XMM != nil && k.YMM != nil {
@@ -565,8 +643,9 @@ func (a *applier) racks(d *Document) error {
 				return err
 			}
 		}
-		_, _, err = a.put("rack", key,
-			func() (int64, error) { return a.st.RackIDByName(a.ctx, a.tx, k.Site, k.Room, k.Name) },
+		src := source{ref: k.Ref, doc: k, said: says("name", k.Name, "room", roomID, "height_u", k.HeightU, "status", k.Status,
+			"description", k.Description, "tags", k.Tags)}
+		_, _, err = a.put("rack", key, src, find,
 			func() (int64, error) { return a.st.CreateRack(a.ctx, a.tx, &in) },
 			func(id int64) (int64, any, error) {
 				v, err := a.st.GetRack(a.ctx, a.tx, id)
@@ -575,12 +654,9 @@ func (a *applier) racks(d *Document) error {
 				}
 				return v.Version, v.RackInput, nil
 			},
-			func(id, version int64) error { return a.st.UpdateRack(a.ctx, a.tx, id, version, &in) }, in)
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+			func(id, version int64) error { return a.st.UpdateRack(a.ctx, a.tx, id, version, &in) }, &in)
+		return err
+	})
 }
 
 // slots is where racks made for missing names go in a room: rows of ten, left to right, in a new
@@ -616,6 +692,12 @@ func (a *applier) slot(roomID int64) (x, y int64, err error) {
 // rackID finds a rack by whatever of its place is given, or makes it in the room when missing
 // names may be made.
 func (a *applier) rackID(entity, key, site, room, rack string) (int64, error) {
+	if id, known := a.named("rack", strings.Trim(site+"/"+room+"/"+rack, "/")); known {
+		if id == 0 {
+			return 0, a.lost(entity, key, "rack", "rack", strings.Trim(site+"/"+room+"/"+rack, "/"))
+		}
+		return id, nil
+	}
 	id, err := a.st.RackIDByName(a.ctx, a.tx, site, room, rack)
 	if errors.Is(err, store.ErrNotFound) && a.opts.CreateMissing {
 		roomID, err := a.roomID(entity, key, site, room)
@@ -651,6 +733,10 @@ func (a *applier) rackID(entity, key, site, room, rack string) (int64, error) {
 func (a *applier) growRooms() error {
 	for id, made := range a.madeRooms {
 		r, err := a.st.GetRoom(a.ctx, a.tx, id)
+		if errors.Is(err, store.ErrNotFound) && a.f != nil {
+			// Made for a thing that was then refused, and taken back with it.
+			continue
+		}
 		if err != nil {
 			return err
 		}
@@ -733,7 +819,7 @@ func (a *applier) credentials(d *Document) error {
 		// The audit log never sees the secret.
 		logged := in
 		logged.Secret, logged.Passphrase = "", ""
-		id, did, err := a.put("credential", c.Name,
+		id, did, err := a.put("credential", c.Name, source{},
 			func() (int64, error) { return a.st.CredentialIDByName(a.ctx, a.tx, c.Name) },
 			func() (int64, error) { return a.st.CreateCredential(a.ctx, a.tx, &in) },
 			func(id int64) (int64, any, error) {
@@ -748,7 +834,7 @@ func (a *applier) credentials(d *Document) error {
 				}
 				return v.Version, cur, nil
 			},
-			func(id, version int64) error { return a.st.UpdateCredential(a.ctx, a.tx, id, version, &in) }, logged)
+			func(id, version int64) error { return a.st.UpdateCredential(a.ctx, a.tx, id, version, &in) }, &logged)
 		if err != nil {
 			return err
 		}
@@ -788,7 +874,7 @@ func (a *applier) accessPaths(d *Document) error {
 		if !ok {
 			continue
 		}
-		_, _, err := a.put("access_path", p.Name,
+		_, _, err := a.put("access_path", p.Name, source{},
 			func() (int64, error) { return a.st.AccessPathIDByName(a.ctx, a.tx, p.Name) },
 			func() (int64, error) { return a.st.CreateAccessPath(a.ctx, a.tx, &in) },
 			func(id int64) (int64, any, error) {
@@ -802,7 +888,7 @@ func (a *applier) accessPaths(d *Document) error {
 				}
 				return v.Version, cur, nil
 			},
-			func(id, version int64) error { return a.st.UpdateAccessPath(a.ctx, a.tx, id, version, &in) }, in)
+			func(id, version int64) error { return a.st.UpdateAccessPath(a.ctx, a.tx, id, version, &in) }, &in)
 		if err != nil {
 			return err
 		}
@@ -844,7 +930,7 @@ func (a *applier) credentialRules(d *Document) error {
 			value = strconv.FormatInt(id, 10)
 		}
 		in := model.CredentialRuleInput{CredentialID: credID, Purpose: r.Purpose, Match: r.Match, Value: value, Priority: r.Priority}
-		_, _, err := a.put("credential_rule", key,
+		_, _, err := a.put("credential_rule", key, source{},
 			func() (int64, error) {
 				return idBy(a.ctx, a.tx, "SELECT id FROM credential_rules WHERE credential_id = ? AND purpose = ? AND match = ? AND value = ?",
 					credID, r.Purpose, r.Match, value)
@@ -857,7 +943,7 @@ func (a *applier) credentialRules(d *Document) error {
 				}
 				return v.Version, v.CredentialRuleInput, nil
 			},
-			func(id, version int64) error { return a.st.UpdateCredentialRule(a.ctx, a.tx, id, version, &in) }, in)
+			func(id, version int64) error { return a.st.UpdateCredentialRule(a.ctx, a.tx, id, version, &in) }, &in)
 		if err != nil {
 			return err
 		}
@@ -887,32 +973,54 @@ func (a *applier) devices(d *Document) error {
 		names[nocase(v.Name)]++
 	}
 	said := map[string]bool{}
-	for _, v := range d.Devices {
+	settled := func(v Device) (bool, error) {
+		if names[nocase(v.Name)] > 1 {
+			return false, nil
+		}
+		return a.settled("device", v.Name, v.Ref, v)
+	}
+	return each(a, d.Devices, settled, func(v Device) error {
 		if n := names[nocase(v.Name)]; n > 1 {
 			// Said once for the name, and none of them goes in.
 			if !said[nocase(v.Name)] {
 				a.problem("device", v.Name, "name", "duplicate", fmt.Sprintf("the file has %d devices of this name", n))
 			}
 			said[nocase(v.Name)] = true
-			continue
+			return nil
 		}
-		if err := a.device(v); err != nil {
-			return err
-		}
-	}
-	return nil
+		return a.device(v)
+	})
+}
+
+// saysOf are the fields that a source fills of a device, as groups calls them.
+func (v *Device) saysOf() map[string]bool {
+	has := func(field string) bool { return v.Has == nil || v.Has[field] }
+	return map[string]bool{"name": true, "role": has("role") && v.Role != "", "status": has("status") && v.Status != "",
+		"place": has("rack") && v.Rack != "", "height_u": has("height_u") && v.HeightU != nil, "full_depth": has("full_depth") && v.FullDepth != nil,
+		"host_ip": has("host_ip") && v.HostIP != "", "bmc_address": has("bmc_address") && v.BMCAddress != "",
+		"manufacturer": has("manufacturer") && v.Manufacturer != "", "model": has("model") && v.Model != "", "serial": has("serial") && v.Serial != "",
+		"asset_tag": has("asset_tag") && v.AssetTag != "", "description": has("description") && v.Description != "", "tags": has("tags") && len(v.Tags) > 0}
 }
 
 func (a *applier) device(v Device) error {
 	key := v.Name
-	id, err := a.st.DeviceIDByName(a.ctx, a.tx, v.Name)
+	id, err := a.lookup("device", key, v.Ref, func() (int64, error) { return a.st.DeviceIDByName(a.ctx, a.tx, v.Name) })
+	if errors.Is(err, errDeletedHere) {
+		a.delete("device", key)
+		return nil
+	}
 	exists := err == nil
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return err
 	}
-	if exists && a.opts.Mode != "update" {
+	if exists && a.opts.Mode != "update" && a.f == nil {
 		a.count("device").Skipped++
 		return nil
+	}
+	var src source
+	if a.f != nil {
+		src = source{ref: v.Ref, doc: v, said: v.saysOf()}
+		a.f.know("device", key, id)
 	}
 	// A new device starts from the API's defaults; an update from what is stored, and only the
 	// fields the file has are changed.
@@ -937,7 +1045,7 @@ func (a *applier) device(v Device) error {
 	ok := true
 	if has("role") {
 		in.RoleID = nil
-		if v.Role != "" {
+		if v.Role != "" && !a.without(&src, "role", "role", v.Role, v.Role) {
 			rid, err := a.roleID("device", key, v.Role)
 			if err != nil {
 				return err
@@ -949,7 +1057,7 @@ func (a *applier) device(v Device) error {
 	// The place changes only when the file names a rack, or names none at all.
 	if has("rack") {
 		in.RackID = nil
-		if v.Rack != "" {
+		if v.Rack != "" && !a.without(&src, "place", "rack", strings.Trim(v.Site+"/"+v.Room+"/"+v.Rack, "/"), v.place()) {
 			rid, err := a.rackID("device", key, v.Site, v.Room, v.Rack)
 			if err != nil {
 				return err
@@ -1061,6 +1169,12 @@ func (a *applier) device(v Device) error {
 			creds[purpose] = cid
 		}
 	}
+	if ok && exists && a.f != nil {
+		_, _, err := a.follow("device", key, src, id, a.storedDevice, func(id, version int64) error {
+			return a.st.UpdateDevice(a.ctx, a.tx, id, version, &in, v.Force)
+		}, &in)
+		return err
+	}
 	if !ok || !a.valid("device", key, &in) {
 		return nil
 	}
@@ -1087,6 +1201,11 @@ func (a *applier) device(v Device) error {
 			return a.fail("device", key, err)
 		}
 		a.count("device").Created++
+		if a.f != nil {
+			if err := a.born("device", key, src, id, a.storedDevice, &in); err != nil {
+				return err
+			}
+		}
 		if err := a.env.Audit(a.tx, "device", "create", id, key, nil, in); err != nil {
 			return err
 		}
@@ -1131,38 +1250,66 @@ func (a *applier) device(v Device) error {
 	return nil
 }
 
+// storedDevice is a device with its version, as follow compares it.
+func (a *applier) storedDevice(id int64) (int64, any, error) {
+	v, err := a.st.GetStoredDevice(a.ctx, a.tx, id)
+	if err != nil {
+		return 0, nil, err
+	}
+	return v.Version, v.DeviceInput, nil
+}
+
+// place is where a device is in the source's words.
+func (v *Device) place() string {
+	if v.PositionU == nil {
+		return v.Rack
+	}
+	return v.Rack + " U" + strconv.FormatInt(*v.PositionU, 10)
+}
+
 // deviceID finds a device by name.
-func (a *applier) deviceID(entity, key, field, name string) int64 {
+func (a *applier) deviceID(entity, key, field, name string) (int64, error) {
+	if id, known := a.named("device", name); known {
+		if id == 0 {
+			return 0, a.lost(entity, key, field, "device", name)
+		}
+		return id, nil
+	}
 	id, err := a.st.DeviceIDByName(a.ctx, a.tx, name)
 	if err != nil {
 		a.unknown(entity, key, field, "device", name, err)
-		return 0
+		return 0, nil
 	}
-	return id
+	return id, nil
 }
 
 func (a *applier) cables(d *Document) error {
-	for _, c := range d.Cables {
+	return each(a, d.Cables, func(c Cable) (bool, error) { return a.settled("cable", c.key(), c.Ref, c) }, func(c Cable) error {
 		in := model.CableInput{Kind: orStr(c.Kind, "copper"), Status: orStr(c.Status, "connected"), LengthM: c.LengthM, Color: c.Color,
-			Label: c.Label, Description: c.Description, A: model.CableEnd{DeviceName: c.A.Device, Port: c.A.Port}}
-		if c.B != nil {
-			in.B = &model.CableEnd{DeviceName: c.B.Device, Port: c.B.Port}
+			Label: c.Label, Description: c.Description}
+		key := c.key()
+		da, err := a.deviceID("cable", key, "a.device", c.A.Device)
+		if err != nil {
+			return err
 		}
-		key := in.EndNames(" ")
-		da := a.deviceID("cable", key, "a.device", c.A.Device)
 		in.A = model.CableEnd{DeviceID: da, Port: c.A.Port}
-		if c.B != nil {
-			db := a.deviceID("cable", key, "b.device", c.B.Device)
-			if db == 0 {
-				continue
+		// Followed, a cable that went with the device at its first end is named once.
+		if c.B != nil && (da != 0 || a.f == nil) {
+			db, err := a.deviceID("cable", key, "b.device", c.B.Device)
+			if err != nil || db == 0 {
+				return err
 			}
 			in.B = &model.CableEnd{DeviceID: db, Port: c.B.Port}
 		}
 		if da == 0 {
-			continue
+			return nil
 		}
-		_, _, err := a.put("cable", key,
-			func() (int64, error) { return a.st.CableIDByEnd(a.ctx, a.tx, da, c.A.Port) },
+		src := source{ref: c.Ref, doc: c, said: says("a", true, "b", c.B != nil, "kind", c.Kind, "status", c.Status, "length_m", c.LengthM,
+			"color", c.Color, "label", c.Label, "description", c.Description)}
+		_, _, err = a.put("cable", key, src,
+			func() (int64, error) {
+				return a.lookup("cable", key, c.Ref, func() (int64, error) { return a.st.CableIDByEnd(a.ctx, a.tx, da, c.A.Port) })
+			},
 			func() (int64, error) { return a.st.CreateCable(a.ctx, a.tx, &in) },
 			func(id int64) (int64, any, error) {
 				v, err := a.st.GetCable(a.ctx, a.tx, id)
@@ -1177,36 +1324,33 @@ func (a *applier) cables(d *Document) error {
 				}
 				return v.Version, cur, nil
 			},
-			func(id, version int64) error { return a.st.UpdateCable(a.ctx, a.tx, id, version, &in) }, in)
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+			func(id, version int64) error { return a.st.UpdateCable(a.ctx, a.tx, id, version, &in) }, &in)
+		return err
+	})
 }
 
 func (a *applier) prefixes(d *Document) error {
-	for _, p := range d.Prefixes {
+	return each(a, d.Prefixes, func(p Prefix) (bool, error) { return a.settled("prefix", store.CanonicalCIDR(p.CIDR), p.Ref, p) }, func(p Prefix) error {
 		// Found and compared as it is stored: 10.0.0.1/24 is 10.0.0.0/24, and 2001:DB8::/64 is
 		// 2001:db8::/64.
+		src := source{ref: p.Ref, doc: p, said: says("cidr", p.CIDR, "vlan", p.VLAN, "site", p.Site, "description", p.Description)}
 		p.CIDR = store.CanonicalCIDR(p.CIDR)
 		in := model.PrefixInput{CIDR: p.CIDR, Name: p.Name, VLAN: p.VLAN, VLANName: p.VLANName, Gateway: store.CanonicalAddress(p.Gateway),
 			DHCPStart: store.CanonicalAddress(p.DHCPStart), DHCPEnd: store.CanonicalAddress(p.DHCPEnd), DNS: model.Tags{}, Description: p.Description}
 		for _, v := range p.DNS {
 			in.DNS = append(in.DNS, store.CanonicalAddress(v))
 		}
-		if p.Site != "" {
+		if p.Site != "" && !a.without(&src, "site", "site", p.Site, p.Site) {
 			sid, err := a.siteID("prefix", p.CIDR, p.Site)
-			if err != nil {
+			if err != nil || sid == 0 {
 				return err
-			}
-			if sid == 0 {
-				continue
 			}
 			in.SiteID = &sid
 		}
-		_, _, err := a.put("prefix", p.CIDR,
-			func() (int64, error) { return a.st.PrefixIDByCIDR(a.ctx, a.tx, p.CIDR) },
+		_, _, err := a.put("prefix", p.CIDR, src,
+			func() (int64, error) {
+				return a.lookup("prefix", p.CIDR, p.Ref, func() (int64, error) { return a.st.PrefixIDByCIDR(a.ctx, a.tx, p.CIDR) })
+			},
 			func() (int64, error) { return a.st.CreatePrefix(a.ctx, a.tx, &in) },
 			func(id int64) (int64, any, error) {
 				v, err := a.st.GetStoredPrefix(a.ctx, a.tx, id)
@@ -1215,28 +1359,30 @@ func (a *applier) prefixes(d *Document) error {
 				}
 				return v.Version, v.PrefixInput, nil
 			},
-			func(id, version int64) error { return a.st.UpdatePrefix(a.ctx, a.tx, id, version, &in) }, in)
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+			func(id, version int64) error { return a.st.UpdatePrefix(a.ctx, a.tx, id, version, &in) }, &in)
+		return err
+	})
 }
 
 func (a *applier) reservations(d *Document) error {
-	for _, r := range d.Reservations {
+	return each(a, d.Reservations, func(r Reservation) (bool, error) {
+		return a.settled("reservation", store.CanonicalAddress(r.Address), r.Ref, r)
+	}, func(r Reservation) error {
 		// Found and compared as it is stored: 2001:DB8::1 is 2001:db8::1.
+		src := source{ref: r.Ref, doc: r, said: says("address", r.Address, "name", r.Name, "device", r.Device, "description", r.Description)}
 		r.Address = store.CanonicalAddress(r.Address)
 		in := model.IPReservationInput{Address: r.Address, Name: r.Name, Description: r.Description}
-		if r.Device != "" {
-			id := a.deviceID("reservation", r.Address, "device", r.Device)
-			if id == 0 {
-				continue
+		if r.Device != "" && !a.without(&src, "device", "device", r.Device, r.Device) {
+			id, err := a.deviceID("reservation", r.Address, "device", r.Device)
+			if err != nil || id == 0 {
+				return err
 			}
 			in.DeviceID = &id
 		}
-		_, _, err := a.put("reservation", r.Address,
-			func() (int64, error) { return a.st.ReservationIDByAddress(a.ctx, a.tx, r.Address) },
+		_, _, err := a.put("reservation", r.Address, src,
+			func() (int64, error) {
+				return a.lookup("reservation", r.Address, r.Ref, func() (int64, error) { return a.st.ReservationIDByAddress(a.ctx, a.tx, r.Address) })
+			},
 			func() (int64, error) { return a.st.CreateReservation(a.ctx, a.tx, &in) },
 			func(id int64) (int64, any, error) {
 				v, err := a.st.GetReservation(a.ctx, a.tx, id)
@@ -1245,12 +1391,9 @@ func (a *applier) reservations(d *Document) error {
 				}
 				return v.Version, v.IPReservationInput, nil
 			},
-			func(id, version int64) error { return a.st.UpdateReservation(a.ctx, a.tx, id, version, &in) }, in)
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+			func(id, version int64) error { return a.st.UpdateReservation(a.ctx, a.tx, id, version, &in) }, &in)
+		return err
+	})
 }
 
 // idBy runs a query that finds at most one id.

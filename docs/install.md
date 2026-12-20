@@ -585,7 +585,7 @@ name. A flag wins over the variable. A variable or flag that dcimsum does not kn
 | `--tls-cert`, `--tls-key` | `DCIMSUM_TLS_CERT`, `DCIMSUM_TLS_KEY` | | A certificate and its key, to serve https itself. |
 | `--log-format` | `DCIMSUM_LOG_FORMAT` | `text` | `text` or `json`. |
 | `--log-level` | `DCIMSUM_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
-| `--no-collect` | `DCIMSUM_NO_COLLECT` | `false` | Collect from no device, read no cluster and send no alerts but tests, for a copy of a database. |
+| `--no-collect` | `DCIMSUM_NO_COLLECT` | `false` | Collect from no device, read no cluster, read no NetBox by itself and send no alerts but tests, for a copy of a database. |
 | `--allow-this-host` | `DCIMSUM_ALLOW_THIS_HOST` | `false` | Let alerts go to services on this machine's own loopback addresses, and an identity provider, a NetBox or a cluster be there. |
 
 What the server keeps, and for how long, is set on its Settings page or through `PUT /api/v1/settings`. By default it
@@ -845,6 +845,41 @@ dcimsum clusters add alerts --kind prometheus --address https://prometheus.examp
 Addresses on private networks are allowed, and loopback addresses with `--allow-this-host`. A redirect is not followed,
 so the address is the one that answers.
 
+## Following a NetBox
+
+A NetBox can be imported once, or followed: read every hour, every day or every week, or only when someone asks. An
+admin adds one on the Import and export page, or here:
+
+```sh
+dcimsum netbox add main --address https://netbox.example.net --token-file token --every 24h --dry-run
+dcimsum netbox add main --address https://netbox.example.net --token-file token --every 24h
+```
+
+`--dry-run` reads the NetBox and says what would come in, and stores nothing. The token is of a NetBox user who can read
+DCIM and IPAM; nothing is changed in the NetBox. Versions 4 of NetBox are read. Sites, locations, racks, roles, devices,
+cables, networks and reserved addresses come in, and each is known by its number in NetBox from then on, so that one
+renamed there is renamed here.
+
+What a run does with a value that is different on the two sides is a setting:
+
+| Values changed in dcimsum | `--differences` | What a run does |
+|:---|:---|:---|
+| Keep | `keep` | A value that came from NetBox follows it. One that someone changed here since stays, and the run names it. |
+| Replace with the value of NetBox | `netbox` | Everything becomes what NetBox has, and what was deleted here comes back. |
+| Change nothing, only add new items | `add` | What is new comes in, and nothing that is there changes. |
+
+A run never deletes anything. What is in NetBox no more is named with the day it was missed first, and someone here
+decides. What cannot come in, such as a device without a name, is named with the reason and left out; with `--partly no`
+a run with any such thing stores nothing.
+
+Collection sends passwords to the addresses of devices, and whoever may write to the NetBox chooses them. A device whose
+address came from there therefore waits until an admin confirms it, on its page or for many at once in the list of
+devices. `--trust-addresses yes` confirms the addresses of that NetBox once and for all.
+
+Each run is a job, and an entry in the audit log when it changed something. `dcimsum netbox report main` says what the
+last one did, thing by thing, and `dcimsum netbox preview main` what the next one would do. A NetBox that cannot be read
+is tried again after an hour and counted on the overview.
+
 ## Prometheus
 
 `/metrics` has the health, the open issues and the last readings of every device, the height, the units in use and the
@@ -1023,8 +1058,9 @@ sudo systemctl start dcimsum
 ```
 
 It empties the stored secrets, keeping the credentials' names and users, and the server starts with a new key; the
-secrets are then typed again on the Access page. Neither command runs while a server uses the folder, which holds a lock
-on `dcimsum.lock` there as long as it runs.
+secrets are then typed again: those of credentials on the Access page, the others where the alert channel, identity
+provider, cluster or NetBox is edited. Neither command runs while a server uses the folder, which holds a lock on
+`dcimsum.lock` there as long as it runs.
 
 ## Upgrade
 

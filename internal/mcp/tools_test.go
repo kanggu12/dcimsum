@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kanggu12/dcimsum/internal/importer/netboxtest"
 	"github.com/kanggu12/dcimsum/internal/pretend"
 )
 
@@ -171,6 +172,16 @@ func TestTools(t *testing.T) {
 	do("match_cluster_node", obj{"cluster": "k8s-gpu", "node": "k8s-cp01"}, `"k8s-cp01"`)
 	l.fails(operator, "match_cluster_node", obj{"cluster": "k8s-gpu", "node": "nobody"}, "There is no node")
 	l.fails(viewer, "match_cluster_node", obj{"cluster": "k8s-gpu", "node": "k8s-cp01", "none": true}, "only reads")
+
+	// A NetBox that is followed.
+	nb := netboxtest.Serve(t)
+	do("list_netboxes", nil, `"total":0`)
+	l.api("POST", "/netboxes", obj{"name": "Lab", "url": nb.URL, "token": netboxtest.Token, "partly": true})
+	do("preview_netbox", nil, `"netbox":"Lab"`, `"applied":false`, `"did":"created"`, `"problems_total":93`)
+	do("run_netbox", obj{"netbox": "lab"}, `"state":"done"`, `"applied":true`, `"DM-Akron"`, `"changes_total":464`)
+	do("list_netboxes", nil, `"outcome":"partly"`, `"software":"4.7.7"`, `"created":`)
+	l.fails(admin, "run_netbox", obj{"netbox": "other"}, "There is no followed NetBox")
+	l.fails(operator, "list_netboxes", nil, `"status":403`)
 
 	// Power. Who may give orders is a setting, which holds at once: admins, until they say otherwise.
 	l.fails(operator, "set_power", obj{"devices": []string{"cn001"}, "action": "on"}, `"status":403`, `admin role`)

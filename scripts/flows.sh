@@ -25,9 +25,10 @@ ALSO=internal/webui/dist scripts/throwaway.sh sh -c \
 cp -R test/ui/flows "$work/flows"
 # A photo as a phone writes it, with where and by whom it was taken, which the server's tests have.
 cp internal/picture/testdata/photo.jpg "$work/flows/"
+cp test/ui/netbox.mjs "$work/"
 
 status=0
-tar -c -C "$work" dcimsum pretend flows | docker run --rm -i \
+tar -c -C "$work" dcimsum pretend flows netbox.mjs | docker run --rm -i \
   --security-opt no-new-privileges --memory 4g --pids-limit 4096 --ipc=host \
   -v dcimsum-npm-cache:/root/.npm -e DCIMSUM_THROWAWAY=1 -e FLOWS="${2-}" \
   mcr.microsoft.com/playwright:v1.60.0-noble sh -c '

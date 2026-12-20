@@ -63,3 +63,73 @@ CREATE TABLE IF NOT EXISTS cluster_picks (
   FOREIGN KEY (cluster_id) REFERENCES clusters (id) ON DELETE CASCADE,
   FOREIGN KEY (device_id) REFERENCES devices (id) ON DELETE CASCADE
 ) CHARACTER SET utf8mb4 COLLATE {text};
+
+CREATE TABLE IF NOT EXISTS netboxes (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(255) COLLATE {names} NOT NULL,
+  url LONGTEXT NOT NULL,
+  ca LONGTEXT NOT NULL DEFAULT (''),
+  insecure_tls BIGINT NOT NULL DEFAULT 0 CHECK (insecure_tls IN (0, 1)),
+  every_hours BIGINT NOT NULL DEFAULT 0 CHECK (every_hours BETWEEN 0 AND 168),
+  differences VARCHAR(32) NOT NULL DEFAULT 'keep' CHECK (differences IN ('add', 'keep', 'netbox')),
+  create_missing BIGINT NOT NULL DEFAULT 0 CHECK (create_missing IN (0, 1)),
+  partly BIGINT NOT NULL DEFAULT 1 CHECK (partly IN (0, 1)),
+  trust_addresses BIGINT NOT NULL DEFAULT 0 CHECK (trust_addresses IN (0, 1)),
+  description LONGTEXT NOT NULL DEFAULT (''),
+  moved BIGINT NOT NULL DEFAULT 0 CHECK (moved IN (0, 1)),
+  has_secret BIGINT NOT NULL DEFAULT 0 CHECK (has_secret IN (0, 1)),
+  run_at BIGINT,
+  outcome VARCHAR(32) NOT NULL DEFAULT '' CHECK (outcome IN ('', 'done', 'partly', 'refused', 'failed')),
+  error LONGTEXT NOT NULL DEFAULT (''),
+  detail LONGTEXT NOT NULL DEFAULT (''),
+  software LONGTEXT NOT NULL DEFAULT (''),
+  version BIGINT NOT NULL DEFAULT 1,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  CONSTRAINT netboxes__name UNIQUE (name)
+) CHARACTER SET utf8mb4 COLLATE {text};
+
+CREATE TABLE IF NOT EXISTS netbox_secrets (
+  netbox_id BIGINT PRIMARY KEY,
+  sealed LONGBLOB NOT NULL,
+  FOREIGN KEY (netbox_id) REFERENCES netboxes (id) ON DELETE CASCADE
+) CHARACTER SET utf8mb4 COLLATE {text};
+
+CREATE TABLE IF NOT EXISTS netbox_items (
+  netbox_id BIGINT NOT NULL,
+  ref VARCHAR(64) NOT NULL,
+  entity VARCHAR(32) NOT NULL,
+  item_id BIGINT NOT NULL,
+  name LONGTEXT NOT NULL,
+  source LONGTEXT NOT NULL,
+  version BIGINT NOT NULL,
+  fields LONGTEXT NOT NULL DEFAULT ('{}') CHECK (json_type(fields) = 'OBJECT'),
+  differs BIGINT NOT NULL DEFAULT 0 CHECK (differs IN (0, 1)),
+  gone_at BIGINT,
+  PRIMARY KEY (netbox_id, ref),
+  FOREIGN KEY (netbox_id) REFERENCES netboxes (id) ON DELETE CASCADE
+) CHARACTER SET utf8mb4 COLLATE {text};
+
+CREATE TABLE IF NOT EXISTS netbox_runs (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  netbox_id BIGINT NOT NULL,
+  job_id BIGINT,
+  actor LONGTEXT NOT NULL DEFAULT (''),
+  started_at BIGINT NOT NULL,
+  finished_at BIGINT NOT NULL,
+  outcome VARCHAR(32) NOT NULL CHECK (outcome IN ('done', 'partly', 'refused', 'failed')),
+  error LONGTEXT NOT NULL DEFAULT (''),
+  detail LONGTEXT NOT NULL DEFAULT (''),
+  created BIGINT NOT NULL DEFAULT 0,
+  updated BIGINT NOT NULL DEFAULT 0,
+  untouched BIGINT NOT NULL DEFAULT 0,
+  kept BIGINT NOT NULL DEFAULT 0,
+  problems BIGINT NOT NULL DEFAULT 0,
+  gone BIGINT NOT NULL DEFAULT 0,
+  removed BIGINT NOT NULL DEFAULT 0,
+  report LONGTEXT NOT NULL DEFAULT ('{}') CHECK (json_type(report) = 'OBJECT'),
+  INDEX netbox_runs_netbox (netbox_id, id),
+  INDEX netbox_runs_job (job_id),
+  FOREIGN KEY (netbox_id) REFERENCES netboxes (id) ON DELETE CASCADE,
+  FOREIGN KEY (job_id) REFERENCES jobs (id) ON DELETE SET NULL
+) CHARACTER SET utf8mb4 COLLATE {text};

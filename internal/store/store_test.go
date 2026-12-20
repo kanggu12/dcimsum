@@ -78,6 +78,8 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"saved_views":        typeFor[model.SavedView](),
 		"clusters":           typeFor[model.Cluster](),
 		"cluster_nodes":      typeFor[nodeRow](),
+		"netboxes":           typeFor[model.NetBox](),
+		"netbox_runs":        typeFor[model.NetBoxRun](),
 	}
 	// Tables whose columns are written by hand-made queries, each listed with why.
 	handMade := map[string]string{
@@ -99,6 +101,8 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"alert_secrets":       "the address and secret never go into a type that the API could send",
 		"identity_secrets":    "the secret never goes into a type that the API could send",
 		"cluster_secrets":     "the secret never goes into a type that the API could send",
+		"netbox_secrets":      "the secret never goes into a type that the API could send",
+		"netbox_items":        "read by NetBoxItems, written by SaveNetBoxItems",
 		"cluster_picks":       "names and ids only, read by matchNodes, written by PickNode",
 		"alert_channel_rooms": "ids only, read by fillAlertChannels, written by writeChannelRooms",
 		"alert_told":          "ids only, read by AlertsDue, written by SettleAlerts and QueueAlert",
@@ -112,7 +116,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"audit.items": "a saved plan's moves, counted by ListAudit and GetAudit",
 	}
 	// Columns that only statements use.
-	keys := []string{"observed_neighbors.id"}
+	keys := []string{"observed_neighbors.id", "netbox_runs.report"}
 	for table, columns := range schemaOf(t, s) {
 		typ, ok := tables[table]
 		if !ok {

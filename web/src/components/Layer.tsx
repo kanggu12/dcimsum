@@ -132,6 +132,7 @@ export function Sheet({
   onClose,
   hold,
   problem,
+  step,
   footer,
   children,
   width = 520,
@@ -146,6 +147,9 @@ export function Sheet({
   // problem is what the last save was refused for. The sheet then goes to the first field that
   // says so: below the fold, a refused form looked as if its button had done nothing.
   problem?: unknown;
+  // step is which of its steps the sheet is at. Another one is read from its top, however far down
+  // the one before it was left.
+  step?: number;
   footer?: ReactNode;
   children: ReactNode;
   width?: number;
@@ -170,6 +174,7 @@ export function Sheet({
     field.scrollIntoView({ block: "center" });
     field.querySelector<HTMLElement>("input, textarea, select, button")?.focus({ preventScroll: true });
   }, [problem]);
+  useEffect(() => body.current?.scrollTo({ top: 0 }), [step]);
   // The title names the sheet for a screen reader, as it does for the eye.
   const titleId = useId();
   return createPortal(

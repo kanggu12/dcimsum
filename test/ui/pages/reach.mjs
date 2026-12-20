@@ -178,7 +178,7 @@ export async function run({ page, base, theme, locale, ko, shot }) {
   const op = await ctx.newPage();
   await op.goto(base + `/devices/${device.id}`);
   await op.locator("main table").first().waitFor();
-  await op.getByText(L("changed the connection settings", "사용자가 연결 정보를 변경했습니다")).waitFor();
+  await op.getByText(L("changed the connection settings", "연결 정보가 변경되었습니다")).waitFor();
   if (await op.getByRole("button", { name: L("Confirm connection", "연결 확인"), exact: true }).count()) throw new Error("the operator is offered the confirmation");
   // The picture is of the operator's page, not of the admin's.
   await shot("reach-device-operator", true, op);

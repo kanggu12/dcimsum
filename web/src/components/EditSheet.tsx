@@ -152,6 +152,9 @@ export function EditSheet({
   canSave = true,
   creating,
   saveLabel,
+  primary,
+  problem,
+  step,
   footerStart,
   onAnother,
   width = 520,
@@ -165,6 +168,12 @@ export function EditSheet({
   canSave?: boolean;
   creating?: boolean;
   saveLabel?: string;
+  // primary stands where the button that saves is, while there is a step before saving.
+  primary?: ReactNode;
+  // problem is what something other than the save was refused for, such as a look ahead with the form as
+  // it stands; step is which of its steps the form is at.
+  problem?: unknown;
+  step?: number;
   footerStart?: ReactNode;
   // onAnother saves and leaves the form open for the next one.
   onAnother?: () => void;
@@ -183,7 +192,8 @@ export function EditSheet({
       subtitle={subtitle}
       onClose={onClose}
       hold={hold}
-      problem={state.err}
+      problem={state.err ?? problem}
+      step={step}
       width={width}
       footer={
         <>
@@ -197,9 +207,11 @@ export function EditSheet({
               {t("device.save_another")}
             </button>
           )}
-          <button className="btn btn-primary" disabled={state.busy || !canSave} onClick={() => state.save()}>
-            {state.busy ? t("action.saving") : saveLabel || (creating ? t("action.create") : t("action.save"))}
-          </button>
+          {primary ?? (
+            <button className="btn btn-primary" disabled={state.busy || !canSave} onClick={() => state.save()}>
+              {state.busy ? t("action.saving") : saveLabel || (creating ? t("action.create") : t("action.save"))}
+            </button>
+          )}
         </>
       }
     >

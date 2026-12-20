@@ -40,7 +40,7 @@ function took(locale: "en" | "ko", j: { started_at: string | null; finished_at: 
 const mayStop = (me: S["Me"], j: S["Job"]) => (j.kind === "power" ? me.can_power : can(me, "operator"));
 
 // stopBody is what becomes of a job's work when it is stopped, by what it does.
-const stopBody = (kind: string) => (kind === "power" ? "job.power.stop" : kind === "scan" ? "find.stop.body" : "job.stop.body");
+const stopBody = (kind: string) => (kind === "power" ? "job.power.stop" : kind === "scan" ? "find.stop.body" : kind === "netbox" ? "netbox.job.stop" : "job.stop.body");
 
 // useCancel stops a job, after asking.
 function useCancel() {
@@ -235,8 +235,8 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
     queryKey: ["jobs", "runs", id, runQuery],
     queryFn: () => call(api.GET("/jobs/{id}/runs", { params: { path: { id }, query: runQuery } })),
     placeholderData: keepPreviousData,
-    // Orders to devices are no runs: their rows come from a list of their own.
-    enabled: id > 0 && !!job.data && job.data.kind !== "power",
+    // Orders to devices are no runs: their rows come from a list of their own. A NetBox has none.
+    enabled: id > 0 && !!job.data && job.data.kind !== "power" && job.data.kind !== "netbox",
   });
   const j = job.data;
   const params = (j?.params && typeof j.params === "object" ? j.params : {}) as Record<string, unknown>;
@@ -280,14 +280,20 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
       </>
     );
   }
-  const summary = j.summary && typeof j.summary === "object" && Object.keys(j.summary as object).length > 0 ? (j.summary as Record<string, unknown>) : null;
+  const ended = j.summary && typeof j.summary === "object" && Object.keys(j.summary as object).length > 0 ? (j.summary as Record<string, unknown>) : null;
+  // A NetBox is named above and its run is a link: their ids say nothing beside them.
+  const known = (o: Record<string, unknown>, ...keys: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
+  const summary =
+    ended && j.kind === "netbox"
+      ? { ...Object.fromEntries(["created", "updated", "untouched", "problems", "kept", "gone", "removed"].filter((k) => k in ended).map((k) => [k, ended[k]])), ...known(ended, "netbox_id", "run_id", "name", "outcome") }
+      : ended;
   const sources = Array.isArray(params.sources) ? (params.sources as string[]) : [];
   const order = j.kind === "power" ? (params as unknown as Parameters<typeof orderWords.what>[0]) : null;
-  const rest = order ? [] : Object.entries(params).filter(([k]) => k !== "devices" && k !== "sources");
+  const rest = order ? [] : Object.entries(params).filter(([k]) => k !== "devices" && k !== "sources" && !(j.kind === "netbox" && k === "netbox_id"));
   const runItems = runs.data?.items ?? [];
   // A scan's input and counts have words of their own, and so has how a collection's runs ended; the
   // others' are read from their names.
-  const named = (k: string) => (j.kind === "scan" ? t(`find.job.${k}`) : lookup(t, `job.count.${k}`, humanize(k)));
+  const named = (k: string) => (j.kind === "scan" ? t(`find.job.${k}`) : j.kind === "netbox" ? lookup(t, `netbox.job.${k}`, humanize(k)) : lookup(t, `job.count.${k}`, humanize(k)));
 
   return (
     <>
@@ -312,6 +318,11 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
             {j.kind === "scan" && can(me, "operator") && (
               <Link to="/devices/find" className="btn">
                 {t("find.results")}
+              </Link>
+            )}
+            {j.kind === "netbox" && jobEnded(j.state) && can(me, "admin") && (
+              <Link to={`/import?netbox=${String(params.netbox_id)}${ended?.run_id ? `&run=${String(ended.run_id)}` : ""}`} className="btn">
+                {t("netbox.report")}
               </Link>
             )}
             {mayStop(me, j) && !jobEnded(j.state) && (
@@ -384,8 +395,9 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
           </Section>
         )}
 
-        {/* A look around the network leaves no runs: what it found is on its own page. */}
-        {j.kind === "scan" ? null : j.kind === "power" ? (
+        {/* A look around the network leaves no runs: what it found is on its own page. Nor does a
+            NetBox, whose results are with it. */}
+        {j.kind === "scan" || j.kind === "netbox" ? null : j.kind === "power" ? (
           <PowerResults job={j.id} />
         ) : (
           <Section

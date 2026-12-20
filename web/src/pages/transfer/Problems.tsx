@@ -1,0 +1,171 @@
+// What an import could not take in, in the page's words: one line for each thing that is wrong, with
+// every place it is wrong at.
+import type { S } from "../../api/client";
+import { useT } from "../../i18n";
+
+// The kinds of field a refused value can be in, by the field's name (the last part of a path
+// such as interfaces[2].address): each has a sentence of its own on the page.
+const addressFields = new Set(["host_ip", "bmc_address", "snmp_address", "address", "mgmt_address", "network"]);
+const choiceFields = new Set(["kind", "status", "face", "bay", "bmc_protocol", "pdu_phases", "bmc_tls", "purpose", "match", "side", "snmp_enabled", "auth_protocol", "priv_protocol"]);
+const numberFields = new Set(["position_u", "height_u", "bays", "pdu_volts", "pdu_amps", "pdu_outlets", "u_height", "ssh_port", "length_m", "priority", "collect_interval_min", "x", "y", "width", "depth"]);
+function fieldKind(field: string): "address" | "choice" | "number" | "text" {
+  const last = field.split(".").pop()!.replace(/\[\d+\]$/, "");
+  return addressFields.has(last) ? "address" : choiceFields.has(last) ? "choice" : numberFields.has(last) ? "number" : "text";
+}
+
+// The page's own words for a problem, by its code; the server's English is kept under it where
+// it carries what the words cannot (what is in the way). A refused value is said by the kind
+// of its field, with the value itself beside it.
+function useProblemWords() {
+  const { t } = useT();
+  return (p: S["ImportProblem"]): { text: string; detail?: string; value?: string } => {
+    const own = (key: string) => (t(key) === key ? "" : t(key));
+    // What NetBox could not give is said in the page's words for its code, and always with the
+    // server's words under it: they name what to put right in NetBox (where a device with no name
+    // is, the other end of a cable, the id of the one with the same name), which the page's words
+    // cannot. Said as a sheet's rows are, a device with no name was a row with no name, and a
+    // cable to a circuit had a value too long.
+    if (p.entity === "netbox") {
+      const text =
+        p.code === "invalid" && p.field === "name"
+          ? t("transfer.problem.no_name_netbox")
+          : p.code === "not_found"
+            ? t("transfer.problem.netbox_gone")
+            : own(`error.${p.code}`) || t("admin.field.invalid");
+      return { text, detail: p.message };
+    }
+    switch (p.code) {
+      case "required":
+        // No name given and none there: the row needs one.
+        if (p.field === "room" || p.field === "site") return { text: t(`transfer.problem.no_${p.field}`) };
+        return { text: t("error.required"), detail: p.message };
+      case "not_found":
+        return { text: p.field ? t("transfer.problem.no_such") : t("error.not_found"), value: p.value || undefined };
+      case "duplicate": {
+        // A sheet's rows with one name: which the others are.
+        const rows = p.message.match(/ on row ([\d, ]+)$/)?.[1];
+        return { text: rows ? t("transfer.problem.same_name", { rows }) : t("transfer.problem.ambiguous"), value: p.value || undefined, detail: p.value ? undefined : p.message };
+      }
+      case "ambiguous":
+        return { text: p.field === "room" || p.field === "site" ? t(`transfer.problem.which_${p.field}`) : t("transfer.problem.ambiguous"), value: p.value || undefined };
+      case "in_use": {
+        // "...: device cn02, device my-box" names what is in the way.
+        const names = p.message.includes(": ") ? p.message.slice(p.message.indexOf(": ") + 2) : "";
+        return { text: t("error.in_use"), detail: names || undefined };
+      }
+      case "invalid":
+        // A name that is not there: a device's name has a word of its own, and a site or a rack
+        // of a file was said to be a row with no device name.
+        if (p.field === "name" && !p.value) return { text: t(p.entity === "device" ? "transfer.problem.no_name" : "transfer.problem.no_name_other") };
+        if (!p.field) return { text: t("error.invalid"), detail: p.message };
+        // A text refused without its value (too long, say) keeps the server's words.
+        return { text: t(`transfer.problem.invalid.${fieldKind(p.field)}`), value: p.value || undefined, detail: p.value ? undefined : p.message };
+      default: {
+        // A code with no words of its own is still said in the page's language; the server's
+        // English goes under it, as for a value that is not right.
+        const words = own(`error.${p.code}`);
+        if (!words) return { text: t("admin.field.invalid"), detail: p.message };
+        return { text: words };
+      }
+    }
+  };
+}
+
+// NetBox things are named by the server kind first, as NetBox names them ("device cn01 (id 5)"):
+// the kind is said in the page's language, the names and ids as they are. Shown as sent, the
+// column of where was in English on a Korean page.
+const netboxKinds = ["IP address", "device", "rack", "cable", "prefix", "site"] as const;
+export function useNetboxKey() {
+  const { t } = useT();
+  return (key: string) => {
+    const k = netboxKinds.find((x) => key === x || key.startsWith(x + " "));
+    return k ? t(`transfer.netbox.kind.${k === "IP address" ? "ip" : k}`) + key.slice(k.length) : key;
+  };
+}
+
+// useNetBoxHas says what a NetBox has, by kind, from how many objects of each were read.
+export function useNetBoxHas() {
+  const { t } = useT();
+  const kinds = [
+    ["sites", "sites"],
+    ["locations", "rooms"],
+    ["racks", "racks"],
+    ["devices", "devices"],
+    ["cables", "cables"],
+    ["prefixes", "prefixes"],
+    ["ip_addresses", "addresses"],
+  ] as const;
+  return (version: string, read: Record<string, number>) => {
+    const what = kinds
+      .filter(([k]) => (read[k] ?? 0) > 0)
+      .map(([k, w]) => t(`transfer.holds.${w}`, { n: read[k] ?? 0 }))
+      .join(", ");
+    return t("transfer.netbox.has", { version, what: what || t("transfer.netbox.empty") });
+  };
+}
+
+// How many places of one problem are named before "and n more".
+const PLACES = 8;
+
+export function Problems({ problems }: { problems: S["ImportProblem"][] }) {
+  const { t } = useT();
+  const words = useProblemWords();
+  const netboxKey = useNetboxKey();
+  const fieldWords = (p: S["ImportProblem"]) => {
+    const device = p.entity === "device" || (p.entity === "netbox" && p.key.startsWith("device"));
+    const key = p.field === "name" && !device ? "transfer.field.name_other" : `transfer.field.${p.field}`;
+    return t(key) === key ? p.field : t(key);
+  };
+  // Where: a sheet's row by its number, the rest by their names.
+  const where = (p: S["ImportProblem"]) => {
+    const row = p.key.match(/^row (\d+)$/)?.[1];
+    return row ? t("transfer.problem.row", { row }) : p.entity === "netbox" ? netboxKey(p.key) : p.key || t(`transfer.entity.${p.entity}`);
+  };
+  // One thing wrong in many places is said once, with the places: a rack that is not there was
+  // the same sentence for every device of a sheet.
+  const groups = new Map<string, S["ImportProblem"][]>();
+  for (const p of problems) {
+    const id = JSON.stringify([p.entity, p.field, p.code, p.value || p.message]);
+    groups.set(id, [...(groups.get(id) ?? []), p]);
+  }
+  return (
+    <table className="table">
+      <thead>
+        <tr>
+          <th className="w-[34%]">{t("transfer.problem.where")}</th>
+          <th>{t("transfer.problem.what")}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {[...groups.values()].map((same, i) => {
+          const p = same[0]!;
+          return (
+            <tr key={i} className="[&>td]:py-1.5 [&>td]:break-words [&>td]:whitespace-normal">
+              <td className="align-top">
+                <div>
+                  {same.slice(0, PLACES).map(where).join(", ")}
+                  {same.length > PLACES && <span className="text-ink-3"> {t("detail.more", { n: same.length - PLACES })}</span>}
+                </div>
+                {/* The field, in the page's words when it is one of a sheet's. A device's name has
+                    a word of its own; the name of anything else is a name. */}
+                {p.field && <div className="text-xs text-ink-3">{fieldWords(p)}</div>}
+              </td>
+              <td className="align-top">
+                {(() => {
+                  const w = words(p);
+                  return (
+                    <>
+                      <div>{w.text}</div>
+                      {w.value && <div className="mono break-all text-ink-2">{w.value}</div>}
+                      {w.detail && <div className="mono text-xs text-ink-3">{w.detail}</div>}
+                    </>
+                  );
+                })()}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}

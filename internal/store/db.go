@@ -265,6 +265,25 @@ func (s *Store) Try(ctx context.Context, tx *sql.Tx, part func() error) error {
 	return refused
 }
 
+// AllOrNone runs a part of a write that is kept as a whole or taken back as a whole, in every database.
+func (s *Store) AllOrNone(ctx context.Context, tx *sql.Tx, part func() (keep bool, err error)) error {
+	if _, err := tx.ExecContext(ctx, "SAVEPOINT whole"); err != nil {
+		return err
+	}
+	keep, err := part()
+	if err != nil {
+		// The caller takes the whole write back.
+		return err
+	}
+	if !keep {
+		if _, err := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT whole"); err != nil {
+			return err
+		}
+	}
+	_, err = tx.ExecContext(ctx, "RELEASE SAVEPOINT whole")
+	return err
+}
+
 // Read is the pool for reads outside a write.
 func (s *Store) Read() *sql.DB { return s.r }
 

@@ -4,6 +4,7 @@ package netboxtest
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 	"runtime"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -33,6 +35,43 @@ type NetBox struct {
 	Requests []string
 	// Headers are the Authorization headers it was sent, in order.
 	Headers []string
+	answers map[string]json.RawMessage
+	joined  map[string]*list
+}
+
+// Change has the NetBox answer something else from then on: do gets the objects of a list, such as
+// dcim/devices, as the recorded answers have them, and gives them back changed.
+func (nb *NetBox) Change(t testing.TB, name string, do func([]map[string]any) []map[string]any) {
+	t.Helper()
+	nb.mu.Lock()
+	defer nb.mu.Unlock()
+	path := "/api/" + name + "/"
+	found := false
+	for key, l := range nb.joined {
+		if !strings.HasPrefix(key, path+"?") {
+			continue
+		}
+		found = true
+		objects := make([]map[string]any, len(l.results))
+		for i, b := range l.results {
+			if err := json.Unmarshal(b, &objects[i]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		l.results = nil
+		for _, o := range do(objects) {
+			b, err := json.Marshal(o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			l.results = append(l.results, b)
+		}
+	}
+	if !found {
+		t.Fatalf("no list %s was recorded", name)
+	}
+	// The pages as they were recorded are not true any more.
+	maps.DeleteFunc(nb.answers, func(key string, _ json.RawMessage) bool { return strings.HasPrefix(key, path+"?") })
 }
 
 // Answers reads the recorded answers: path and query (the query sorted) to the body.
@@ -131,13 +170,16 @@ func (l *list) page(u *url.URL) []byte {
 func Serve(t testing.TB) *NetBox {
 	t.Helper()
 	answers := Answers(t)
-	joined := lists(t, answers)
-	nb := &NetBox{Auth: "Bearer " + Token}
+	nb := &NetBox{Auth: "Bearer " + Token, answers: answers, joined: lists(t, answers)}
 	nb.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		nb.mu.Lock()
 		nb.Requests = append(nb.Requests, Key(r.URL))
 		nb.Headers = append(nb.Headers, r.Header.Get("Authorization"))
 		want := nb.Auth
+		body, ok := nb.answers[Key(r.URL)]
+		if l := nb.joined[r.URL.Path+"?"+r.URL.Query().Get("fields")]; !ok && l != nil {
+			body, ok = l.page(r.URL), true
+		}
 		nb.mu.Unlock()
 		if r.Header.Get("Authorization") != want {
 			// NetBox 4.7.7's answer to a wrong v2 token.
@@ -145,10 +187,6 @@ func Serve(t testing.TB) *NetBox {
 			w.WriteHeader(http.StatusForbidden)
 			w.Write([]byte(`{"detail":"Invalid v2 token"}`))
 			return
-		}
-		body, ok := answers[Key(r.URL)]
-		if l := joined[r.URL.Path+"?"+r.URL.Query().Get("fields")]; !ok && l != nil {
-			body, ok = l.page(r.URL), true
 		}
 		if !ok {
 			// NetBox answers an API path it does not have with its HTML 404 page.

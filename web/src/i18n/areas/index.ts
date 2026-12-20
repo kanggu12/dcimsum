@@ -23,6 +23,7 @@ import compare from "./compare";
 import views from "./views";
 import clusters from "./clusters";
 import photos from "./photos";
+import netbox from "./netbox";
 
 export const areas: { en: Record<string, string>; ko: Record<string, string> }[] = [
   common,
@@ -49,4 +50,5 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   views,
   clusters,
   photos,
+  netbox,
 ];

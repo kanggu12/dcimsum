@@ -1,0 +1,765 @@
+package importer
+
+// Following a source: a NetBox that is read again and again. What sets it apart from a file taken in
+// once is that a person works on the same things here in between.
+//
+//   - A thing is known by what the source calls it inside (its ref, as device/74), so that one with
+//     another name there is renamed here and not made a second time, and the other way round.
+//   - Of every field the source fills, it is kept what the source said and what was stored then. A
+//     field that is still as it was stored is the source's to change, or to empty once it says
+//     nothing there any more. One that is not was changed by a person: it stays and is named, unless
+//     the source is to win.
+//   - A field that the source never filled is filled while it is empty here. A value that is there
+//     already is a person's.
+//   - Fields that make sense only together are one: the rack, unit, face and bay of a device.
+//   - What the source has no more is named and stays. What a person deleted here is named and does
+//     not come back, unless the source is to win.
+//   - Each thing goes in whole or not at all, and one that is refused holds up no other, unless the
+//     caller takes back everything when there is a problem.
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
+)
+
+// Follow is what is known of a source from its runs before, and what comes out of this one.
+type Follow struct {
+	// Wins has the source's word stored also where a person changed it, and brings back what was
+	// deleted here.
+	Wins bool
+	// Moved is a source whose address was changed since the last run. It is most often the same one
+	// under another name, but it can be another, whose numbers mean other things: one that has not
+	// the name it had is found by its name again.
+	Moved bool
+	// Items are the things the source had, by ref. Apply changes them; Changed and Dropped say which.
+	Items map[string]*store.SourceItem
+	// Has are the refs of everything the source has now, with what cannot be taken in.
+	Has map[string]bool
+	// Now is the time of the run.
+	Now model.Millis
+
+	// Changed are the items to store after the run, and Dropped the refs to forget.
+	Changed map[string]bool
+	Dropped []string
+	// Report is what a person is told beside the counts and the problems.
+	Report FollowReport
+}
+
+// mostNamed is how many things of one kind a report names; how many there are is said beside them.
+const mostNamed = 1000
+
+// FollowReport names what a run did and left, the first thousand of each.
+type FollowReport struct {
+	Changes      []NetBoxChange     `json:"changes" nullable:"false" doc:"What was created and changed, the first 1000."`
+	ChangesTotal int                `json:"changes_total"`
+	Kept         []NetBoxDifference `json:"kept" nullable:"false" doc:"Fields that were changed here and that NetBox has otherwise, the first 1000. They stay as they are here."`
+	KeptTotal    int                `json:"kept_total"`
+	Gone         []NetBoxLeft       `json:"gone" nullable:"false" doc:"What came from this NetBox and is not in it any more, the first 1000. Nothing is deleted here for it."`
+	GoneTotal    int                `json:"gone_total"`
+	Removed      []NetBoxLeft       `json:"removed" nullable:"false" doc:"What was deleted here and NetBox still has, the first 1000."`
+	RemovedTotal int                `json:"removed_total"`
+}
+
+// NetBoxChange is one thing that a run created or changed.
+type NetBoxChange struct {
+	Entity string              `json:"entity" doc:"The kind of thing: site, room, role, rack, device, cable, prefix or reservation."`
+	Key    string              `json:"key"`
+	ID     int64               `json:"id" doc:"0 in a preview, for what would be created."`
+	Did    string              `json:"did" enum:"created,updated"`
+	Fields []NetBoxFieldChange `json:"fields,omitempty" doc:"What changed in it; left out for one that was created."`
+}
+
+// NetBoxFieldChange is one field before and after, as a person reads it.
+type NetBoxFieldChange struct {
+	Field string `json:"field"`
+	From  string `json:"from"`
+	To    string `json:"to"`
+}
+
+// NetBoxDifference is a field that a person changed here and the source has otherwise.
+type NetBoxDifference struct {
+	Entity string `json:"entity"`
+	Key    string `json:"key"`
+	ID     int64  `json:"id"`
+	Field  string `json:"field"`
+	Here   string `json:"here"`
+	There  string `json:"there" doc:"What NetBox has."`
+}
+
+// NetBoxLeft is a thing that is on one side only.
+type NetBoxLeft struct {
+	Entity string       `json:"entity"`
+	Key    string       `json:"key"`
+	ID     int64        `json:"id,omitempty"`
+	Since  model.Millis `json:"since,omitempty" doc:"When a run first missed it."`
+}
+
+// group is one field of a report, with the fields of the stored thing that it is made of. The first
+// of them says whether there is anything there: a device without a rack has no place, whatever its face.
+type group struct {
+	name   string
+	fields []string
+	// empty is what the fields are once the source says nothing there any more. Without it they
+	// stay: a device cannot be without a status.
+	empty []string
+}
+
+// single is a field by itself.
+func single(name, field string, empty ...string) group { return group{name, []string{field}, empty} }
+
+// The fields a source can fill, by kind of thing.
+var groups = map[string][]group{
+	"site": {single("name", "name"), single("description", "description", `""`)},
+	"room": {single("name", "name"), single("site", "site_id"), single("description", "description", `""`)},
+	"role": {single("name", "name"), single("color", "color", `""`), single("description", "description", `""`)},
+	"rack": {single("name", "name"), single("room", "room_id"), single("height_u", "height_u"), single("status", "status"),
+		single("description", "description", `""`), single("tags", "tags", `[]`)},
+	"device": {single("name", "name"), single("role", "role_id", "null"), single("status", "status"),
+		{"place", []string{"rack_id", "position_u", "face", "bays", "bay"}, []string{"null", "null", `"front"`, "1", "1"}},
+		single("height_u", "height_u"), single("full_depth", "full_depth"),
+		single("host_ip", "host_ip", "null"), single("bmc_address", "bmc_address", "null"),
+		single("manufacturer", "recorded_manufacturer", `""`), single("model", "recorded_model", `""`), single("serial", "recorded_serial", `""`),
+		single("asset_tag", "asset_tag", `""`), single("description", "description", `""`), single("tags", "tags", `[]`)},
+	"cable": {single("a", "a"), single("b", "b", "null"), single("kind", "kind"), single("status", "status"), single("length_m", "length_m", "null"),
+		single("color", "color", `""`), single("label", "label", `""`), single("description", "description", `""`)},
+	"prefix": {single("cidr", "cidr"), {"vlan", []string{"vlan", "vlan_name"}, []string{"null", `""`}}, single("site", "site_id", "null"),
+		single("description", "description", `""`)},
+	"reservation": {single("address", "address"), single("name", "name", `""`), single("device", "device_id", "null"), single("description", "description", `""`)},
+}
+
+// tables are where the things of a source are, to see at once which of them are there and unchanged.
+var tables = map[string]string{"site": "sites", "room": "rooms", "role": "device_roles", "rack": "racks", "device": "devices",
+	"cable": "cables", "prefix": "prefixes", "reservation": "ip_reservations"}
+
+// follower is the applier's side of following a source.
+type follower struct {
+	*Follow
+	// versions are the versions of everything there of a kind, by id, as the run began.
+	versions map[string]map[int64]int64
+	// owner finds the item of a thing by its id.
+	owner map[string]map[int64]*store.SourceItem
+	// ids are the things of this run by the name the source has for them: here they may have another.
+	// 0 is one that was deleted here or refused.
+	ids map[string]int64
+	// deleted are those of them that were deleted here.
+	deleted map[string]bool
+	// at is the ref of the thing that is being taken in.
+	at string
+}
+
+func newFollower(f *Follow) *follower {
+	w := &follower{Follow: f, versions: map[string]map[int64]int64{}, owner: map[string]map[int64]*store.SourceItem{}, ids: map[string]int64{}, deleted: map[string]bool{}}
+	f.Changed = map[string]bool{}
+	f.Report = FollowReport{Changes: []NetBoxChange{}, Kept: []NetBoxDifference{}, Gone: []NetBoxLeft{}, Removed: []NetBoxLeft{}}
+	for _, it := range f.Items {
+		if w.owner[it.Entity] == nil {
+			w.owner[it.Entity] = map[int64]*store.SourceItem{}
+		}
+		w.owner[it.Entity][it.ItemID] = it
+	}
+	return w
+}
+
+// version is the version a thing had when the run began, 0 for one that is not there.
+func (a *applier) version(entity string, id int64) (int64, error) {
+	m := a.f.versions[entity]
+	if m == nil {
+		m = map[int64]int64{}
+		rows, err := a.tx.QueryContext(a.ctx, "SELECT id, version FROM "+tables[entity])
+		if err != nil {
+			return 0, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, v int64
+			if err := rows.Scan(&id, &v); err != nil {
+				return 0, err
+			}
+			m[id] = v
+		}
+		if err := rows.Err(); err != nil {
+			return 0, err
+		}
+		a.f.versions[entity] = m
+	}
+	return m[id], nil
+}
+
+func nameKey(entity, key string) string { return entity + "\x00" + nocase(key) }
+
+// know keeps which thing a name of the source is.
+func (w *follower) know(entity, key string, id int64) { w.ids[nameKey(entity, key)] = id }
+
+// named finds a thing by the name the source has for it. known is false for a name that is none of
+// its things. An id of 0 is one that was deleted here, or that was refused.
+func (a *applier) named(entity, key string) (id int64, known bool) {
+	if a.f == nil {
+		return 0, false
+	}
+	id, known = a.f.ids[nameKey(entity, key)]
+	return id, known
+}
+
+// lost notes a thing that is part of one which is not here. When it was here itself, it went with
+// the other as a person deleted that, and is no problem.
+func (a *applier) lost(entity, key, field, what, name string) error {
+	why := "it could not be taken in itself"
+	if a.f.deleted[nameKey(what, name)] {
+		why = errDeletedHere.Error()
+		if it := a.f.Items[a.f.at]; it != nil {
+			v, err := a.version(entity, it.ItemID)
+			if err != nil {
+				return err
+			}
+			if v == 0 {
+				a.delete(entity, key)
+				return nil
+			}
+		}
+	}
+	a.res.Problems = append(a.res.Problems, Problem{Entity: entity, Key: key, Field: field, Code: "not_found", Message: what + " " + strconv.Quote(name) + ": " + why, Value: name})
+	return nil
+}
+
+// without is whether a thing points at one that was deleted here. It then goes in without it, and
+// that is named as any other field that is otherwise here. there is what the source has.
+func (a *applier) without(src *source, field, what, name, there string) bool {
+	if a.f == nil || !a.f.deleted[nameKey(what, name)] {
+		return false
+	}
+	src.said[field] = false
+	src.lacks = append(src.lacks, NetBoxDifference{Field: field, There: there})
+	return true
+}
+
+// item is what is known of a thing of the source, nil for one that is new.
+func (a *applier) item(entity, key, ref string) *store.SourceItem {
+	it := a.f.Items[ref]
+	if it != nil && a.f.Moved && nocase(it.Key) != nocase(key) {
+		delete(a.f.Items, ref)
+		delete(a.f.owner[entity], it.ItemID)
+		a.f.Dropped = append(a.f.Dropped, ref)
+		return nil
+	}
+	return it
+}
+
+// settled is whether a thing is as the last run left it on both sides, so that there is nothing to
+// do: an hourly run over ten thousand devices reads their versions at once, and not each device.
+func (a *applier) settled(entity, key, ref string, doc any) (bool, error) {
+	if a.f == nil {
+		return false, nil
+	}
+	a.f.at = ref
+	it := a.item(entity, key, ref)
+	if it == nil || it.Differs || it.Source != sourceOf(doc) {
+		return false, nil
+	}
+	v, err := a.version(entity, it.ItemID)
+	if err != nil || v == 0 || v != it.Version {
+		return false, err
+	}
+	a.f.know(entity, key, it.ItemID)
+	a.f.back(it)
+	a.count(entity).Unchanged++
+	return true, nil
+}
+
+// back notes that a thing is in the source, also one that was not for a while.
+func (w *follower) back(it *store.SourceItem) {
+	if it.GoneAt != nil {
+		it.GoneAt = nil
+		w.Changed[it.Ref] = true
+	}
+}
+
+// sourceOf is a thing as the source has it, as text to compare.
+func sourceOf(doc any) string {
+	b, _ := json.Marshal(doc)
+	return string(b)
+}
+
+// errDeletedHere is a thing that came from the source and that a person deleted.
+var errDeletedHere = errors.New("it was deleted here")
+
+// lookup finds the thing that one of the source's is: the one it was the last time, else by its name.
+func (a *applier) lookup(entity, key, ref string, byName func() (int64, error)) (int64, error) {
+	if a.f == nil {
+		return byName()
+	}
+	it := a.item(entity, key, ref)
+	if it != nil {
+		v, err := a.version(entity, it.ItemID)
+		if err != nil {
+			return 0, err
+		}
+		if v != 0 {
+			return it.ItemID, nil
+		}
+	}
+	id, err := byName()
+	switch {
+	case err == nil:
+		// One that is another thing of the same source is not this one: it would be given two names
+		// in turn. When the source has that other one no more, this is what came in its place, as
+		// for a device that was deleted there and made again.
+		if other := a.f.owner[entity][id]; other != nil && other.Ref != ref && a.f.Has[other.Ref] {
+			return 0, store.ErrNotFound
+		}
+		return id, nil
+	case errors.Is(err, store.ErrNotFound) && it != nil && !a.f.Wins:
+		return 0, errDeletedHere
+	}
+	return 0, err
+}
+
+// whole takes one thing in whole or not at all, with what was made for it on the way. Without a
+// source that is followed it is do alone: there any problem takes everything back.
+func (a *applier) whole(do func() error) error {
+	if a.f == nil {
+		return do()
+	}
+	counts := map[string]Count{}
+	for k, c := range a.res.Counts {
+		counts[k] = *c
+	}
+	problems, r := len(a.res.Problems), a.f.Report
+	if err := a.st.AllOrNone(a.ctx, a.tx, func() (bool, error) {
+		err := do()
+		return len(a.res.Problems) == problems, err
+	}); err != nil {
+		return err
+	}
+	if len(a.res.Problems) > problems {
+		a.f.Report = r
+		for k, c := range a.res.Counts {
+			*c = counts[k]
+		}
+	}
+	return nil
+}
+
+// each takes in the things of a list, but for those that settled says are as they were. One of a
+// followed source that is refused because something is in its way is tried again once the others are
+// in: when a rack is put in order again in NetBox, the place of one device is free only after the
+// next one has moved.
+func each[T any](a *applier, list []T, settled func(T) (bool, error), take func(T) error) error {
+	for {
+		var again []T
+		var held []Problem
+		for _, v := range list {
+			if done, err := settled(v); err != nil {
+				return err
+			} else if done {
+				continue
+			}
+			n := len(a.res.Problems)
+			if err := a.whole(func() error { return take(v) }); err != nil {
+				return err
+			}
+			if a.f == nil || !slices.ContainsFunc(a.res.Problems[n:], func(p Problem) bool { return p.Code == "taken" || p.Code == "overlap" }) {
+				continue
+			}
+			again, held = append(again, v), append(held, a.res.Problems[n:]...)
+			a.res.Problems = a.res.Problems[:n]
+		}
+		if len(again) == 0 || len(again) == len(list) {
+			// As many as before: nothing will come of another turn.
+			a.res.Problems = append(a.res.Problems, held...)
+			return nil
+		}
+		list = again
+	}
+}
+
+// fieldsOf is an input as its JSON fields.
+func fieldsOf(in any) map[string]json.RawMessage {
+	out := map[string]json.RawMessage{}
+	b, _ := json.Marshal(in)
+	_ = json.Unmarshal(b, &out)
+	return out
+}
+
+// pick is the value of a group as one text. Nothing, null and an empty text or list are the same: a
+// field that is left out when it is empty is not another value.
+func (g group) pick(fields map[string]json.RawMessage) string {
+	var b strings.Builder
+	for i, f := range g.fields {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		if v := fields[f]; !bare(v) {
+			b.Write(v)
+		}
+	}
+	return b.String()
+}
+
+func bare(v json.RawMessage) bool {
+	switch string(v) {
+	case "", "null", `""`, "[]":
+		return true
+	}
+	return false
+}
+
+// none is whether a group's value has nothing in its first field.
+func (g group) none(v string) bool {
+	first, _, _ := strings.Cut(v, "\n")
+	return first == ""
+}
+
+// merge puts what the source says over what is stored, field by field, and writes the outcome into
+// in, a pointer to the input that has the source's word already. said has the fields the source
+// fills. It gives the changes and what is kept against the source, and the fields to remember.
+func (a *applier) merge(entity string, it *store.SourceItem, current, in any, said map[string]bool) ([]NetBoxFieldChange, []NetBoxDifference, map[string]store.SourceField, error) {
+	now, want := fieldsOf(current), fieldsOf(in)
+	merged := fieldsOf(current)
+	var changes []NetBoxFieldChange
+	var kept []NetBoxDifference
+	fields := map[string]store.SourceField{}
+	for _, g := range groups[entity] {
+		was, known := it.Fields[g.name]
+		has, wants := g.pick(now), g.pick(want)
+		set := func(to map[string]json.RawMessage) error {
+			for i, f := range g.fields {
+				merged[f] = to[f]
+				if to[f] == nil {
+					merged[f] = json.RawMessage("null")
+					if g.empty != nil {
+						merged[f] = json.RawMessage(g.empty[i])
+					}
+				}
+			}
+			from, err := a.text(g, now)
+			if err != nil {
+				return err
+			}
+			next, err := a.text(g, to)
+			changes = append(changes, NetBoxFieldChange{Field: g.name, From: from, To: next})
+			return err
+		}
+		switch {
+		case !said[g.name] && !known:
+			// Never the source's.
+		case !said[g.name]:
+			// It said something here once and says nothing now. What it wrote goes; what a person
+			// wrote since is theirs from here on.
+			if g.empty != nil && has == was.Stored && !g.none(has) {
+				if err := set(map[string]json.RawMessage{}); err != nil {
+					return nil, nil, nil, err
+				}
+			}
+		case has == wants:
+			fields[g.name] = store.SourceField{Said: wants, Stored: has}
+		case known && wants == was.Said && has == was.Stored:
+			// The store writes it in a form of its own; neither side changed.
+			fields[g.name] = was
+		case !known && g.name == "name" && strings.EqualFold(has, wants):
+			// The name it was found by, in other letters.
+			fields[g.name] = store.SourceField{Said: wants, Stored: has}
+		case a.f.Wins, !known && g.none(has), known && has == was.Stored:
+			if err := set(want); err != nil {
+				return nil, nil, nil, err
+			}
+			fields[g.name] = store.SourceField{Said: wants}
+		default:
+			here, err := a.text(g, now)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			there, err := a.text(g, want)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			kept = append(kept, NetBoxDifference{Field: g.name, Here: here, There: there})
+			if known {
+				fields[g.name] = was
+			}
+		}
+	}
+	b, err := json.Marshal(merged)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	// Into an empty one: what is read into a value that is there keeps what the text leaves out, and
+	// writes through its pointers.
+	v := reflect.ValueOf(in).Elem()
+	v.Set(reflect.Zero(v.Type()))
+	return changes, kept, fields, json.Unmarshal(b, in)
+}
+
+// remember keeps what the source said of a thing and how it was stored, after it was created or
+// changed, or found as it should be.
+func (a *applier) remember(entity, key, ref string, id int64, doc any, version int64, stored any, fields map[string]store.SourceField, differs bool) {
+	now := fieldsOf(stored)
+	for _, g := range groups[entity] {
+		if f, ok := fields[g.name]; ok && f.Stored == "" {
+			f.Stored = g.pick(now)
+			fields[g.name] = f
+		}
+	}
+	if fields == nil {
+		fields = map[string]store.SourceField{}
+	}
+	next := &store.SourceItem{Ref: ref, Entity: entity, ItemID: id, Key: key, Source: sourceOf(doc), Version: version, Fields: fields, Differs: differs}
+	if was := a.f.Items[ref]; was != nil && reflect.DeepEqual(was, next) {
+		return
+	}
+	// What it takes the place of is not the source's any more.
+	if other := a.f.owner[entity][id]; other != nil && other.Ref != ref {
+		delete(a.f.Items, other.Ref)
+		a.f.Dropped = append(a.f.Dropped, other.Ref)
+	}
+	if a.f.owner[entity] == nil {
+		a.f.owner[entity] = map[int64]*store.SourceItem{}
+	}
+	a.f.Items[ref], a.f.owner[entity][id] = next, next
+	a.f.Changed[ref] = true
+}
+
+// follow is put for a thing of a followed source that is there: id is the thing, in what the source
+// has, with everything it does not say as it is stored.
+func (a *applier) follow(entity, key string, src source, id int64, current func(id int64) (int64, any, error), update func(id, version int64) error, in any) (int64, string, error) {
+	a.f.know(entity, key, id)
+	version, before, err := current(id)
+	if err != nil {
+		return 0, "", a.fail(entity, key, err)
+	}
+	it := a.f.Items[src.ref]
+	if it == nil {
+		it = &store.SourceItem{}
+		// The one it takes the place of says what the source wrote.
+		if other := a.f.owner[entity][id]; other != nil {
+			it.Fields = other.Fields
+		}
+	}
+	if a.opts.Mode != "update" {
+		a.count(entity).Skipped++
+		a.remember(entity, key, src.ref, id, src.doc, version, before, it.Fields, false)
+		return id, skipped, nil
+	}
+	changes, kept, fields, err := a.merge(entity, it, before, in, src.said)
+	if err != nil {
+		return 0, "", err
+	}
+	did := unchanged
+	stored := before
+	if len(changes) > 0 {
+		if !a.valid(entity, key, in) {
+			return 0, "", nil
+		}
+		if err := a.try(func() error { return update(id, version) }); err != nil {
+			return 0, "", a.fail(entity, key, err)
+		}
+		if version, stored, err = current(id); err != nil {
+			return 0, "", a.fail(entity, key, err)
+		}
+		did = updated
+		a.count(entity).Updated++
+		a.change(NetBoxChange{Entity: entity, Key: key, ID: id, Did: updated, Fields: changes})
+		if err := a.env.Audit(a.tx, entity, "update", id, key, before, stored); err != nil {
+			return 0, "", err
+		}
+	} else {
+		a.count(entity).Unchanged++
+	}
+	for _, l := range src.lacks {
+		i := slices.IndexFunc(groups[entity], func(g group) bool { return g.name == l.Field })
+		if l.Here, err = a.text(groups[entity][i], fieldsOf(stored)); err != nil {
+			return 0, "", err
+		}
+		kept = append(kept, l)
+	}
+	a.keep(entity, key, id, kept)
+	a.remember(entity, key, src.ref, id, src.doc, version, stored, fields, len(kept) > 0)
+	return id, did, nil
+}
+
+// keep names the fields that are not as the source has them.
+func (a *applier) keep(entity, key string, id int64, kept []NetBoxDifference) {
+	for _, d := range kept {
+		d.Entity, d.Key, d.ID = entity, key, id
+		if a.f.Report.KeptTotal++; len(a.f.Report.Kept) < mostNamed {
+			a.f.Report.Kept = append(a.f.Report.Kept, d)
+		}
+	}
+}
+
+// born is what follows the making of a thing of a followed source.
+func (a *applier) born(entity, key string, src source, id int64, current func(id int64) (int64, any, error), in any) error {
+	version, stored, err := current(id)
+	if err != nil {
+		return err
+	}
+	want := fieldsOf(in)
+	fields := map[string]store.SourceField{}
+	for _, g := range groups[entity] {
+		if src.said[g.name] {
+			fields[g.name] = store.SourceField{Said: g.pick(want)}
+		}
+	}
+	a.f.know(entity, key, id)
+	a.change(NetBoxChange{Entity: entity, Key: key, ID: id, Did: created})
+	a.keep(entity, key, id, src.lacks)
+	a.remember(entity, key, src.ref, id, src.doc, version, stored, fields, len(src.lacks) > 0)
+	return nil
+}
+
+func (a *applier) change(c NetBoxChange) {
+	if a.f.Report.ChangesTotal++; len(a.f.Report.Changes) < mostNamed {
+		a.f.Report.Changes = append(a.f.Report.Changes, c)
+	}
+}
+
+// delete notes a thing that the source has and that was deleted here.
+func (a *applier) delete(entity, key string) {
+	a.f.know(entity, key, 0)
+	a.f.deleted[nameKey(entity, key)] = true
+	a.f.Report.RemovedTotal++
+	if len(a.f.Report.Removed) < mostNamed {
+		a.f.Report.Removed = append(a.f.Report.Removed, NetBoxLeft{Entity: entity, Key: key})
+	}
+}
+
+// missing names what came from the source and is not in it any more.
+func (a *applier) missing() error {
+	var gone []*store.SourceItem
+	for ref, it := range a.f.Items {
+		if a.f.Has[ref] {
+			// Also what is there and could not be taken in this time.
+			a.f.back(it)
+			continue
+		}
+		v, err := a.version(it.Entity, it.ItemID)
+		if err != nil {
+			return err
+		}
+		// Deleted on both sides, or the room made here for racks that now have one of their own.
+		if v == 0 || strings.HasSuffix(ref, mainRef) {
+			a.f.Dropped = append(a.f.Dropped, ref)
+			delete(a.f.Items, ref)
+			continue
+		}
+		if it.GoneAt == nil {
+			now := a.f.Now
+			it.GoneAt = &now
+			a.f.Changed[ref] = true
+		}
+		gone = append(gone, it)
+	}
+	// The latest first, and then by kind and name, so that two runs say the same.
+	slices.SortFunc(gone, func(x, y *store.SourceItem) int {
+		if *x.GoneAt != *y.GoneAt {
+			return int(min(max(int64(*y.GoneAt)-int64(*x.GoneAt), -1), 1))
+		}
+		if x.Entity != y.Entity {
+			return strings.Compare(x.Entity, y.Entity)
+		}
+		if model.NaturalLess(x.Key, y.Key) {
+			return -1
+		}
+		return 1
+	})
+	for _, it := range gone {
+		if a.f.Report.GoneTotal++; len(a.f.Report.Gone) < mostNamed {
+			a.f.Report.Gone = append(a.f.Report.Gone, NetBoxLeft{Entity: it.Entity, Key: it.Key, ID: it.ItemID, Since: *it.GoneAt})
+		}
+	}
+	return nil
+}
+
+// text is the value of a group for a person: names where the fields have ids.
+func (a *applier) text(g group, fields map[string]json.RawMessage) (string, error) {
+	name := func(query string, id json.RawMessage) (string, error) {
+		n, err := strconv.ParseInt(string(id), 10, 64)
+		if err != nil {
+			return "", nil
+		}
+		var s string
+		err = a.tx.QueryRowContext(a.ctx, query, n).Scan(&s)
+		return s, err
+	}
+	v := fields[g.fields[0]]
+	if bare(v) {
+		return "", nil
+	}
+	switch g.name {
+	case "site":
+		return name("SELECT name FROM sites WHERE id = ?", v)
+	case "room":
+		return name("SELECT name FROM rooms WHERE id = ?", v)
+	case "role":
+		return name("SELECT name FROM device_roles WHERE id = ?", v)
+	case "device":
+		return name("SELECT name FROM devices WHERE id = ?", v)
+	case "place":
+		s, err := name("SELECT name FROM racks WHERE id = ?", v)
+		if err != nil {
+			return "", err
+		}
+		if u := fields["position_u"]; !bare(u) {
+			s += " U" + string(u)
+		}
+		if n := fields["bays"]; !bare(n) && string(n) != "1" {
+			s += " " + string(fields["bay"]) + "/" + string(n)
+		}
+		if string(fields["face"]) == `"rear"` {
+			s += " rear"
+		}
+		return s, nil
+	case "vlan":
+		var n string
+		_ = json.Unmarshal(fields["vlan_name"], &n)
+		return strings.TrimSpace(string(v) + " " + n), nil
+	case "a", "b":
+		var e struct {
+			DeviceID json.RawMessage `json:"device_id"`
+			Port     string          `json:"port"`
+		}
+		if err := json.Unmarshal(v, &e); err != nil {
+			return "", err
+		}
+		s, err := name("SELECT name FROM devices WHERE id = ?", e.DeviceID)
+		return strings.TrimSpace(s + " " + e.Port), err
+	case "tags":
+		var tags []string
+		if err := json.Unmarshal(v, &tags); err != nil {
+			return "", err
+		}
+		return strings.Join(tags, ", "), nil
+	}
+	var s string
+	if bytes.HasPrefix(v, []byte(`"`)) && json.Unmarshal(v, &s) == nil {
+		return s, nil
+	}
+	return string(v), nil
+}
+
+// source is where a thing comes from: its ref, the thing as the source has it, and the fields that
+// the source fills. It is empty for what comes from a file.
+type source struct {
+	ref  string
+	doc  any
+	said map[string]bool
+	// lacks are the fields that point at something deleted here.
+	lacks []NetBoxDifference
+}
+
+// says lists the fields that have something, from pairs of a name and a value.
+func says(pairs ...any) map[string]bool {
+	out := map[string]bool{}
+	for i := 0; i < len(pairs); i += 2 {
+		v := reflect.ValueOf(pairs[i+1])
+		out[pairs[i].(string)] = v.IsValid() && !v.IsZero() && (v.Kind() != reflect.Slice || v.Len() > 0)
+	}
+	return out
+}

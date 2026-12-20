@@ -44,12 +44,16 @@ type Document struct {
 
 // Site is a site.
 type Site struct {
+	// Ref is what the source calls the thing inside, such as site/3, for a source that is followed. The
+	// others have one too.
+	Ref         string `json:"-"`
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 }
 
 // Room is a server room of a site.
 type Room struct {
+	Ref string `json:"-"`
 	// Site may be left out when there is only one.
 	Site        string `json:"site,omitempty"`
 	Name        string `json:"name"`
@@ -88,6 +92,7 @@ type RoomObject struct {
 
 // Role is a device role.
 type Role struct {
+	Ref         string `json:"-"`
 	Name        string `json:"name"`
 	Color       string `json:"color,omitempty"`
 	Description string `json:"description,omitempty"`
@@ -95,6 +100,7 @@ type Role struct {
 
 // Rack is a rack in a room.
 type Rack struct {
+	Ref string `json:"-"`
 	// Site and Room may be left out when there is only one.
 	Site         string     `json:"site,omitempty"`
 	Room         string     `json:"room,omitempty"`
@@ -155,6 +161,7 @@ type CredentialRule struct {
 // Device is a device. On an update, only the fields the file has are changed: a spreadsheet of
 // serial numbers does not wipe the addresses of the devices it names.
 type Device struct {
+	Ref    string `json:"-"`
 	Name   string `json:"name"`
 	Kind   string `json:"kind,omitempty"`
 	Role   string `json:"role,omitempty"`
@@ -238,6 +245,7 @@ func (d *Device) UnmarshalJSON(b []byte) error {
 
 // Cable is a cable between two ports.
 type Cable struct {
+	Ref         string   `json:"-"`
 	Kind        string   `json:"kind,omitempty"`
 	Status      string   `json:"status,omitempty"`
 	LengthM     *float64 `json:"length_m,omitempty"`
@@ -257,6 +265,7 @@ type End struct {
 
 // Prefix is a network of the address plan.
 type Prefix struct {
+	Ref         string   `json:"-"`
 	CIDR        string   `json:"cidr"`
 	Name        string   `json:"name,omitempty"`
 	VLAN        *int64   `json:"vlan,omitempty"`
@@ -271,6 +280,7 @@ type Prefix struct {
 
 // Reservation is an address set aside by hand.
 type Reservation struct {
+	Ref         string `json:"-"`
 	Address     string `json:"address"`
 	Name        string `json:"name,omitempty"`
 	Description string `json:"description,omitempty"`

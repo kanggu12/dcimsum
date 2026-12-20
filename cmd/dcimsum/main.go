@@ -55,9 +55,9 @@ Usage:
                                         set a user's password; it is read from the terminal or stdin
   dcimsum admin forget-secrets [--data DIR]
                                         empty every stored secret (of the credentials, the alert
-                                        channels, the identity providers and the clusters), when
-                                        the secret key they were sealed with is lost; with the
-                                        server stopped
+                                        channels, the identity providers, the clusters and the
+                                        NetBoxes), when the secret key they were sealed with is
+                                        lost; with the server stopped
                                         These four take --database-url-file and --secret-key-file
                                         when the server does
   dcimsum openapi                       print the API description (OpenAPI 3.1)
@@ -208,6 +208,9 @@ Files in and out:
                                         read a NetBox once and take in its sites, racks, devices,
                                         cables and addresses (NETBOX_TOKEN for the token;
                                         --skip-problems takes the rest when some cannot come over)
+  dcimsum netbox list | add | set | preview | run | runs | report | remove
+                                        follow a NetBox: read it again and again and take in what is
+                                        new there (dcimsum netbox -h for the flags)
   dcimsum remove-example [--dry-run]    delete the example installation a first run started with
 
 For other programs:
@@ -345,6 +348,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = exportCmd(args[1:], stdout, stderr)
 	case "import":
 		err = importCmd(args[1:], stdout, stderr)
+	case "netbox":
+		err = netboxCmd(args[1:], stdin, stdout, stderr)
 	case "import-netbox":
 		err = importNetBoxCmd(args[1:], stdout, stderr)
 	case "remove-example":
@@ -678,6 +683,9 @@ func forgetSecrets(args []string, stdout, stderr io.Writer) error {
 	if n.Clusters > 0 {
 		fmt.Fprintf(stdout, "%d clusters have no token or password now; give each its own again on the clusters page.\n", n.Clusters)
 	}
+	if n.NetBoxes > 0 {
+		fmt.Fprintf(stdout, "%d NetBoxes have no token now; give each its own again on the import and export page.\n", n.NetBoxes)
+	}
 	return nil
 }
 
@@ -701,9 +709,9 @@ const adminUsage = `Usage:
                                         set a user's password; it is read from the terminal or stdin
   dcimsum admin forget-secrets [--data DIR]
                                         empty every stored secret (of the credentials, the alert
-                                        channels, the identity providers and the clusters), when
-                                        the secret key they were sealed with is lost; with the
-                                        server stopped
+                                        channels, the identity providers, the clusters and the
+                                        NetBoxes), when the secret key they were sealed with is
+                                        lost; with the server stopped
 `
 
 // adminCmd is the admin commands that work on the data folder directly, for when nobody can

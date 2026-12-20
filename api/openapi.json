@@ -5651,6 +5651,126 @@
         ],
         "type": "object"
       },
+      "ImportNetBoxChange": {
+        "additionalProperties": false,
+        "properties": {
+          "did": {
+            "enum": [
+              "created",
+              "updated"
+            ],
+            "type": "string"
+          },
+          "entity": {
+            "description": "The kind of thing: site, room, role, rack, device, cable, prefix or reservation.",
+            "type": "string"
+          },
+          "fields": {
+            "description": "What changed in it; left out for one that was created.",
+            "items": {
+              "$ref": "#/components/schemas/ImportNetBoxFieldChange"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "0 in a preview, for what would be created.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity",
+          "key",
+          "id",
+          "did"
+        ],
+        "type": "object"
+      },
+      "ImportNetBoxDifference": {
+        "additionalProperties": false,
+        "properties": {
+          "entity": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "here": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "type": "string"
+          },
+          "there": {
+            "description": "What NetBox has.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity",
+          "key",
+          "id",
+          "field",
+          "here",
+          "there"
+        ],
+        "type": "object"
+      },
+      "ImportNetBoxFieldChange": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "ImportNetBoxLeft": {
+        "additionalProperties": false,
+        "properties": {
+          "entity": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "type": "string"
+          },
+          "since": {
+            "description": "When a run first missed it.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity",
+          "key"
+        ],
+        "type": "object"
+      },
       "ImportNote": {
         "additionalProperties": false,
         "properties": {
@@ -7118,9 +7238,243 @@
         },
         "type": "object"
       },
+      "NetBox": {
+        "additionalProperties": false,
+        "properties": {
+          "ca": {
+            "description": "The certificate of the authority that signed the address's certificate, or that certificate itself, in PEM. Empty trusts the authorities this server's system trusts.",
+            "maxLength": 200000,
+            "type": "string"
+          },
+          "create_missing": {
+            "description": "Make the sites, rooms, racks and roles that things name but that neither NetBox nor this installation has.",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "differences": {
+            "default": "keep",
+            "description": "add takes in what is new and changes nothing that is there. keep also changes what NetBox wrote itself, and leaves and names a field that was changed here since. netbox changes everything to what NetBox has, and brings back what was deleted here.",
+            "enum": [
+              "add",
+              "keep",
+              "netbox"
+            ],
+            "type": "string"
+          },
+          "error": {
+            "description": "Why the last run failed, as collection names it: unreachable, timeout, auth, certificate, protocol, not_configured and so on.",
+            "type": "string"
+          },
+          "every_hours": {
+            "description": "How often it is read, in hours, a week at most; 0 only when someone asks.",
+            "format": "int64",
+            "maximum": 168,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "has_secret": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "insecure_tls": {
+            "description": "Read a NetBox whose TLS certificate cannot be verified, such as a self-signed one.",
+            "type": "boolean"
+          },
+          "last_run": {
+            "$ref": "#/components/schemas/NetBoxRun",
+            "description": "Its last run; null before the first."
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "next_at": {
+            "description": "When it is read next by itself; null when only someone asks.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "outcome": {
+            "description": "How its last run went: done took in everything, partly left something out, refused stored nothing because something was refused, failed could not read the NetBox. Empty before the first.",
+            "enum": [
+              "",
+              "done",
+              "partly",
+              "refused",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "partly": {
+            "description": "Leave out what cannot be taken in and take in the rest. Without it a run with any such thing stores nothing.",
+            "type": "boolean"
+          },
+          "run_at": {
+            "description": "When its last run began.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "running": {
+            "description": "Whether a run is under way.",
+            "type": "boolean"
+          },
+          "software": {
+            "description": "The version the NetBox says it is.",
+            "type": "string"
+          },
+          "trust_addresses": {
+            "description": "Count the addresses that a run takes in as confirmed. Without it a device whose address came from this NetBox waits for an admin before collection sends it a credential, as one that an operator changed does.",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "description": "The NetBox's address, as its pages open: https://netbox.example.net.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "has_secret",
+          "run_at",
+          "outcome",
+          "error",
+          "detail",
+          "software",
+          "running",
+          "next_at",
+          "last_run",
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "name",
+          "url",
+          "partly"
+        ],
+        "type": "object"
+      },
+      "NetBoxCounted": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "untouched": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created",
+          "updated",
+          "untouched"
+        ],
+        "type": "object"
+      },
+      "NetBoxInput": {
+        "additionalProperties": false,
+        "properties": {
+          "ca": {
+            "description": "The certificate of the authority that signed the address's certificate, or that certificate itself, in PEM. Empty trusts the authorities this server's system trusts.",
+            "maxLength": 200000,
+            "type": "string"
+          },
+          "create_missing": {
+            "description": "Make the sites, rooms, racks and roles that things name but that neither NetBox nor this installation has.",
+            "type": "boolean"
+          },
+          "description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "differences": {
+            "default": "keep",
+            "description": "add takes in what is new and changes nothing that is there. keep also changes what NetBox wrote itself, and leaves and names a field that was changed here since. netbox changes everything to what NetBox has, and brings back what was deleted here.",
+            "enum": [
+              "add",
+              "keep",
+              "netbox"
+            ],
+            "type": "string"
+          },
+          "every_hours": {
+            "description": "How often it is read, in hours, a week at most; 0 only when someone asks.",
+            "format": "int64",
+            "maximum": 168,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "insecure_tls": {
+            "description": "Read a NetBox whose TLS certificate cannot be verified, such as a self-signed one.",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "partly": {
+            "description": "Leave out what cannot be taken in and take in the rest. Without it a run with any such thing stores nothing.",
+            "type": "boolean"
+          },
+          "token": {
+            "description": "A NetBox API token of a user who can read DCIM and IPAM. Left out of a change, the stored one stays.",
+            "maxLength": 1000,
+            "type": "string",
+            "writeOnly": true
+          },
+          "trust_addresses": {
+            "description": "Count the addresses that a run takes in as confirmed. Without it a device whose address came from this NetBox waits for an admin before collection sends it a credential, as one that an operator changed does.",
+            "type": "boolean"
+          },
+          "url": {
+            "description": "The NetBox's address, as its pages open: https://netbox.example.net.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "partly"
+        ],
+        "type": "object"
+      },
       "NetBoxInputBody": {
         "additionalProperties": false,
         "properties": {
+          "ca": {
+            "description": "The certificate of the authority that signed the address's certificate, or that certificate itself, in PEM. Empty trusts the authorities this server's system trusts.",
+            "maxLength": 200000,
+            "type": "string"
+          },
           "create_missing": {
             "description": "Make the sites, rooms, racks and roles that things name but that neither NetBox nor this installation has.",
             "type": "boolean"
@@ -7166,6 +7520,132 @@
         ],
         "type": "object"
       },
+      "NetBoxJobBody": {
+        "additionalProperties": false,
+        "properties": {
+          "job_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "type": "object"
+      },
+      "NetBoxReport": {
+        "additionalProperties": false,
+        "properties": {
+          "applied": {
+            "description": "Whether anything was stored; never in a preview.",
+            "type": "boolean"
+          },
+          "changes": {
+            "description": "What was created and changed, the first 1000.",
+            "items": {
+              "$ref": "#/components/schemas/ImportNetBoxChange"
+            },
+            "type": "array"
+          },
+          "changes_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "counts": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/NetBoxCounted"
+            },
+            "description": "What happened to the things of each kind.",
+            "type": "object"
+          },
+          "gone": {
+            "description": "What came from this NetBox and is not in it any more, the first 1000. Nothing is deleted here for it.",
+            "items": {
+              "$ref": "#/components/schemas/ImportNetBoxLeft"
+            },
+            "type": "array"
+          },
+          "gone_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kept": {
+            "description": "Fields that were changed here and that NetBox has otherwise, the first 1000. They stay as they are here.",
+            "items": {
+              "$ref": "#/components/schemas/ImportNetBoxDifference"
+            },
+            "type": "array"
+          },
+          "kept_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "netbox_version": {
+            "description": "The version NetBox reported.",
+            "type": "string"
+          },
+          "notes": {
+            "description": "What was carried over with a change, such as a half unit counted as a whole one, the first 1000.",
+            "items": {
+              "$ref": "#/components/schemas/ImportNote"
+            },
+            "type": "array"
+          },
+          "notes_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "problems": {
+            "description": "What was refused and why, the first 1000. The entity netbox is an object that cannot be carried over, keyed as NetBox has it.",
+            "items": {
+              "$ref": "#/components/schemas/ImportProblem"
+            },
+            "type": "array"
+          },
+          "problems_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "read": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "How many objects of each kind NetBox has: sites, locations, racks, device_roles, device_types, devices, cables, prefixes, ip_addresses.",
+            "type": "object"
+          },
+          "removed": {
+            "description": "What was deleted here and NetBox still has, the first 1000.",
+            "items": {
+              "$ref": "#/components/schemas/ImportNetBoxLeft"
+            },
+            "type": "array"
+          },
+          "removed_total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "netbox_version",
+          "read",
+          "applied",
+          "counts",
+          "problems",
+          "problems_total",
+          "notes",
+          "notes_total",
+          "changes",
+          "changes_total",
+          "kept",
+          "kept_total",
+          "gone",
+          "gone_total",
+          "removed",
+          "removed_total"
+        ],
+        "type": "object"
+      },
       "NetBoxResult": {
         "additionalProperties": false,
         "properties": {
@@ -7205,6 +7685,289 @@
           "left_out",
           "notes",
           "result"
+        ],
+        "type": "object"
+      },
+      "NetBoxRun": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "description": "Who asked for it; empty for one on the schedule.",
+            "type": "string"
+          },
+          "created": {
+            "description": "Things it made here.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "gone": {
+            "description": "Things that came from this NetBox and are not in it any more.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "job_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kept": {
+            "description": "Fields that were changed here, stay, and are otherwise in NetBox.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "netbox_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "outcome": {
+            "enum": [
+              "done",
+              "partly",
+              "refused",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "problems": {
+            "description": "Things of NetBox that were not taken in.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "removed": {
+            "description": "Things that were deleted here and are in NetBox still.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "untouched": {
+            "description": "Things that were left as they are.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated": {
+            "description": "Things it changed here.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "netbox_id",
+          "job_id",
+          "actor",
+          "started_at",
+          "finished_at",
+          "outcome",
+          "error",
+          "detail",
+          "created",
+          "updated",
+          "untouched",
+          "kept",
+          "problems",
+          "gone",
+          "removed"
+        ],
+        "type": "object"
+      },
+      "NetBoxRunReport": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "description": "Who asked for it; empty for one on the schedule.",
+            "type": "string"
+          },
+          "created": {
+            "description": "Things it made here.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "gone": {
+            "description": "Things that came from this NetBox and are not in it any more.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "job_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kept": {
+            "description": "Fields that were changed here, stay, and are otherwise in NetBox.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "netbox_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "outcome": {
+            "enum": [
+              "done",
+              "partly",
+              "refused",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "problems": {
+            "description": "Things of NetBox that were not taken in.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "removed": {
+            "description": "Things that were deleted here and are in NetBox still.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "report": {
+            "$ref": "#/components/schemas/NetBoxReport",
+            "description": "null for a run that could not read the NetBox."
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "untouched": {
+            "description": "Things that were left as they are.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated": {
+            "description": "Things it changed here.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "report",
+          "id",
+          "netbox_id",
+          "job_id",
+          "actor",
+          "started_at",
+          "finished_at",
+          "outcome",
+          "error",
+          "detail",
+          "created",
+          "updated",
+          "untouched",
+          "kept",
+          "problems",
+          "gone",
+          "removed"
+        ],
+        "type": "object"
+      },
+      "NetBoxTryInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "ca": {
+            "description": "The certificate of the authority that signed the address's certificate, or that certificate itself, in PEM. Empty trusts the authorities this server's system trusts.",
+            "maxLength": 200000,
+            "type": "string"
+          },
+          "create_missing": {
+            "description": "Make the sites, rooms, racks and roles that things name but that neither NetBox nor this installation has.",
+            "type": "boolean"
+          },
+          "description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "differences": {
+            "default": "keep",
+            "description": "add takes in what is new and changes nothing that is there. keep also changes what NetBox wrote itself, and leaves and names a field that was changed here since. netbox changes everything to what NetBox has, and brings back what was deleted here.",
+            "enum": [
+              "add",
+              "keep",
+              "netbox"
+            ],
+            "type": "string"
+          },
+          "every_hours": {
+            "description": "How often it is read, in hours, a week at most; 0 only when someone asks.",
+            "format": "int64",
+            "maximum": 168,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "description": "The NetBox these are the settings of: what came from it counts, and its stored token is used when none is sent, for the address it was given for.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "insecure_tls": {
+            "description": "Read a NetBox whose TLS certificate cannot be verified, such as a self-signed one.",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "partly": {
+            "description": "Leave out what cannot be taken in and take in the rest. Without it a run with any such thing stores nothing.",
+            "type": "boolean"
+          },
+          "token": {
+            "description": "A NetBox API token of a user who can read DCIM and IPAM. Left out of a change, the stored one stays.",
+            "maxLength": 1000,
+            "type": "string",
+            "writeOnly": true
+          },
+          "trust_addresses": {
+            "description": "Count the addresses that a run takes in as confirmed. Without it a device whose address came from this NetBox waits for an admin before collection sends it a credential, as one that an operator changed does.",
+            "type": "boolean"
+          },
+          "url": {
+            "description": "The NetBox's address, as its pages open: https://netbox.example.net.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "partly"
         ],
         "type": "object"
       },
@@ -7621,6 +8384,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "netboxes_failing": {
+            "format": "int64",
+            "type": "integer"
+          },
           "never_collected": {
             "format": "int64",
             "type": "integer"
@@ -7710,7 +8477,8 @@
           "clusters",
           "clusters_failing",
           "nodes",
-          "nodes_unmatched"
+          "nodes_unmatched",
+          "netboxes_failing"
         ],
         "type": "object"
       },
@@ -8338,6 +9106,46 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/LearnedMAC"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageNetBox": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NetBox"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageNetBoxRun": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NetBoxRun"
             },
             "type": "array"
           },
@@ -9555,6 +10363,7 @@
               "too_many",
               "unusable",
               "scan_running",
+              "running",
               "not_moved",
               "other_key",
               "from_provider",
@@ -20504,7 +21313,7 @@
     },
     "/import/netbox": {
       "post": {
-        "description": "Needs the admin role. One read, not a sync: collection then shows where NetBox's record and the devices disagree. Things are matched by name. Every problem is listed at once, and with any problem nothing is stored.",
+        "description": "Needs the admin role. One read: a NetBox that is to be read again and again is followed, which is createNetBox. Collection then shows where NetBox's record and the devices disagree. Things are matched by name. Every problem is listed at once, and with any problem nothing is stored.",
         "operationId": "importNetBox",
         "requestBody": {
           "content": {
@@ -21147,6 +21956,568 @@
         "summary": "The readings kept over time: their units, and the graph each belongs on",
         "tags": [
           "Health"
+        ]
+      }
+    },
+    "/netbox-runs/{id}": {
+      "get": {
+        "description": "Needs the admin role.",
+        "operationId": "getNetBoxRun",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetBoxRunReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "What one run of a NetBox did, thing by thing",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/netboxes": {
+      "get": {
+        "description": "Needs the admin role.",
+        "operationId": "listNetBoxes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageNetBox"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the NetBoxes that are followed with how the last run of each went",
+        "tags": [
+          "Transfer"
+        ]
+      },
+      "post": {
+        "description": "Needs the admin role. With every_hours its first run begins within a few seconds.",
+        "operationId": "createNetBox",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetBoxInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetBox"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Follow a NetBox: read it again and again and take in what is new there",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/netboxes/preview": {
+      "post": {
+        "description": "Needs the admin role.",
+        "operationId": "tryNetBox",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetBoxTryInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetBoxReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Read a NetBox with the settings sent and say what a run would do; nothing is stored",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/netboxes/{id}": {
+      "delete": {
+        "description": "Needs the admin role.",
+        "operationId": "deleteNetBox",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted: the ETag the thing was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted: the ETag the thing was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Stop following a NetBox; what came from it stays",
+        "tags": [
+          "Transfer"
+        ]
+      },
+      "get": {
+        "description": "Needs the admin role.",
+        "operationId": "getNetBox",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetBox"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Get a netbox",
+        "tags": [
+          "Transfer"
+        ]
+      },
+      "put": {
+        "description": "Needs the admin role. The stored token goes only to the address it was given for: with another one it has to be sent again.",
+        "operationId": "updateNetBox",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetBoxInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetBox"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Change how a NetBox is followed; its token changes only when it is sent",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/netboxes/{id}/preview": {
+      "post": {
+        "description": "Needs the admin role.",
+        "operationId": "previewNetBox",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetBoxReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Read a NetBox and say what its next run would do; nothing is stored",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/netboxes/{id}/run": {
+      "post": {
+        "description": "Needs the admin role. The work is a job; what it did is in the NetBox's runs once it has ended.",
+        "operationId": "runNetBox",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetBoxJobBody"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Read a NetBox now and take in what is new there",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/netboxes/{id}/runs": {
+      "get": {
+        "description": "Needs the admin role. The latest 200 are kept.",
+        "operationId": "listNetBoxRuns",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageNetBoxRun"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the runs of a NetBox, the newest first",
+        "tags": [
+          "Transfer"
         ]
       }
     },

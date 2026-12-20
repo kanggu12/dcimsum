@@ -1,8 +1,8 @@
 package importer
 
-// Reading a NetBox: one read of its REST API (NetBox 4.x), turned into a dcimsum file. It is not a
-// sync. What NetBox records is taken in once; collection then shows where the record and the
-// devices disagree.
+// Reading a NetBox: one read of its REST API (NetBox 4.x), turned into a dcimsum file. What NetBox
+// records is taken in once, or again and again as follow.go says; collection then shows where the
+// record and the devices disagree.
 //
 // How NetBox's objects become dcimsum's:
 //
@@ -57,6 +57,7 @@ package importer
 // side. A change made on the way is a Note.
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -75,6 +76,7 @@ import (
 	"unicode"
 
 	"github.com/kanggu12/dcimsum/internal/bound"
+	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/outbound"
 )
@@ -88,6 +90,9 @@ type NetBoxSource struct {
 	Token string
 	// InsecureTLS reads a NetBox whose certificate cannot be verified, such as a self-signed one.
 	InsecureTLS bool
+	// CA is the authority that signed its certificate, or that certificate itself, in PEM. Empty
+	// trusts those that the system does.
+	CA string
 	// ThisHost lets the NetBox be on the server itself.
 	ThisHost bool
 	// Timeout bounds each request; zero is a minute. The context bounds the whole read.
@@ -114,12 +119,28 @@ type NetBoxRead struct {
 	Notes []Note
 	// Counts are how many objects of each kind NetBox has.
 	Counts map[string]int
+	// Has are the refs of everything that could be carried over or was left out with a problem.
+	Has map[string]bool
 }
 
-// NetBoxError is a NetBox that cannot be read. Field is the input to fix: url or token.
+// NetBoxError is a NetBox that cannot be read. Field is the input to fix: url, token or ca. Class is
+// why, as collection names it, protocol when it is empty.
 type NetBoxError struct {
 	Field string
 	Msg   string
+	Class string
+}
+
+// ClassOf is why a NetBox could not be read.
+func ClassOf(err error) string {
+	var ne *NetBoxError
+	switch {
+	case errors.As(err, &ne):
+		return cmp.Or(ne.Class, collect.Protocol)
+	case errors.Is(err, context.DeadlineExceeded):
+		return collect.Timeout
+	}
+	return collect.Internal
 }
 
 func (e *NetBoxError) Error() string { return e.Msg }
@@ -169,19 +190,13 @@ type netboxClient struct {
 }
 
 func newNetBoxClient(src NetBoxSource) (*netboxClient, error) {
-	u, err := url.Parse(strings.TrimSpace(src.URL))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, &NetBoxError{Field: "url", Msg: fmt.Sprintf("%q is not a NetBox address like https://netbox.example.net", src.URL)}
-	}
-	// What people paste is often a page they had open: keep the path NetBox is served under and
-	// drop /api and what follows it.
-	prefix := strings.TrimRight(u.Path, "/")
-	if i := strings.Index(prefix+"/", "/api/"); i >= 0 {
-		prefix = prefix[:i]
+	u, prefix, err := netboxAddress(src.URL, src.ThisHost)
+	if err != nil {
+		return nil, err
 	}
 	token := strings.TrimSpace(src.Token)
 	if token == "" {
-		return nil, &NetBoxError{Field: "token", Msg: "no NetBox API token given; make one in NetBox under the user menu, API Tokens"}
+		return nil, &NetBoxError{Field: "token", Class: collect.NotConfigured, Msg: "no NetBox API token given; make one in NetBox under the user menu, API Tokens"}
 	}
 	// NetBox 4.5 brought v2 tokens, nbt_<key>.<secret>, which go as Bearer; the older 40-character
 	// tokens go as Token.
@@ -189,14 +204,16 @@ func newNetBoxClient(src NetBoxSource) (*netboxClient, error) {
 	if strings.HasPrefix(token, "nbt_") {
 		auth = "Bearer " + token
 	}
-	if err := outbound.CheckHost(u.Hostname(), src.ThisHost); err != nil {
-		msg := err.Error()
-		if outbound.CheckHost(u.Hostname(), true) == nil {
-			msg += " unless it is started with --allow-this-host"
-		}
-		return nil, &NetBoxError{Field: "url", Msg: msg}
+	ca := outbound.PEM(src.CA)
+	conf, err := outbound.Trust(ca, u.Hostname())
+	if err != nil {
+		return nil, &NetBoxError{Field: "ca", Class: collect.NotConfigured, Msg: err.Error()}
 	}
-	tr := outbound.Transport(nil, src.ThisHost)
+	if ca != "" {
+		// What is trusted may be the server's own certificate, made by itself.
+		conf = outbound.Pinned(conf, ca, u.Hostname())
+	}
+	tr := outbound.Transport(conf, src.ThisHost)
 	// One read is many requests to the same place.
 	tr.DisableKeepAlives, tr.IdleConnTimeout = false, 30*time.Second
 	if src.InsecureTLS {
@@ -215,6 +232,41 @@ func newNetBoxClient(src NetBoxSource) (*netboxClient, error) {
 	origin := u.Scheme + "://" + u.Host
 	return &netboxClient{origin: origin, base: url.URL{Scheme: u.Scheme, Host: u.Host}, prefix: prefix, auth: auth, page: page,
 		http: &http.Client{Transport: tr, Timeout: timeout, CheckRedirect: sameOrigin}}, nil
+}
+
+// netboxAddress reads the address of a NetBox: its scheme and host, and the path it is served under.
+func netboxAddress(address string, thisHost bool) (*url.URL, string, error) {
+	u, err := url.Parse(strings.TrimSpace(address))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, "", &NetBoxError{Field: "url", Class: collect.NotConfigured, Msg: fmt.Sprintf("%q is not a NetBox address like https://netbox.example.net", address)}
+	}
+	// What people paste is often a page they had open: keep the path NetBox is served under and
+	// drop /api and what follows it.
+	prefix := strings.TrimRight(u.Path, "/")
+	if i := strings.Index(prefix+"/", "/api/"); i >= 0 {
+		prefix = prefix[:i]
+	}
+	if err := outbound.CheckHost(u.Hostname(), thisHost); err != nil {
+		msg := err.Error()
+		if outbound.CheckHost(u.Hostname(), true) == nil {
+			msg += " unless it is started with --allow-this-host"
+		}
+		return nil, "", &NetBoxError{Field: "url", Class: collect.NotConfigured, Msg: msg}
+	}
+	return u, prefix, nil
+}
+
+// CheckNetBoxURL is the address of a NetBox as it is kept, or why it cannot be one. A user name and a
+// password in it are refused: they would be shown with it.
+func CheckNetBoxURL(address string, thisHost bool) (string, error) {
+	u, prefix, err := netboxAddress(address, thisHost)
+	if err != nil {
+		return "", err
+	}
+	if u.User != nil {
+		return "", &NetBoxError{Field: "url", Class: collect.NotConfigured, Msg: "the address has a user name in it, and NetBox is read with a token"}
+	}
+	return strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host) + prefix, nil
 }
 
 // sameOrigin follows a redirect only to the scheme, host and port the request went to. The token
@@ -268,7 +320,8 @@ func (c *netboxClient) get(ctx context.Context, uri string, out any) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("NetBox at %s cannot be read: %v", c.where(), unwrapURLError(err))}
+		class, why := collect.OfWeb(err)
+		return &NetBoxError{Field: "url", Class: class, Msg: fmt.Sprintf("NetBox at %s cannot be read: %s", c.where(), why)}
 	}
 	defer res.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxNetBoxAnswer+1))
@@ -284,7 +337,7 @@ func (c *netboxClient) get(ctx context.Context, uri string, out any) error {
 	switch {
 	case res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden:
 		// NetBox says why in "detail": a token that is wrong, expired, or not allowed from here.
-		return &NetBoxError{Field: "token", Msg: fmt.Sprintf("NetBox at %s refused the token (%s)%s; give a token of a user who can read DCIM and IPAM",
+		return &NetBoxError{Field: "token", Class: collect.AuthFailed, Msg: fmt.Sprintf("NetBox at %s refused the token (%s)%s; give a token of a user who can read DCIM and IPAM",
 			c.where(), res.Status, detailOf(body))}
 	case res.StatusCode == http.StatusNotFound:
 		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("%s has no %s; give the address NetBox's pages open at", c.where(), strings.SplitN(uri, "?", 2)[0])}
@@ -300,16 +353,6 @@ func (c *netboxClient) get(ctx context.Context, uri string, out any) error {
 			c.where(), strings.SplitN(uri, "?", 2)[0])}
 	}
 	return nil
-}
-
-// unwrapURLError drops the method and address Go puts in front of a failed request: the message
-// says the address once already.
-func unwrapURLError(err error) error {
-	var ue *url.Error
-	if errors.As(err, &ue) {
-		return ue.Err
-	}
-	return err
 }
 
 // detailOf is NetBox's own reason in an error answer, as ": reason", or nothing.
@@ -599,8 +642,15 @@ func (c *netboxClient) fetch(ctx context.Context) (*netboxData, error) {
 	return d, nil
 }
 
-// mainRoom holds a site's racks that have no location, when the site has not exactly one.
-const mainRoom = "Main room"
+// mainRoom holds a site's racks that have no location, when the site has not exactly one. Its ref is
+// the site's with mainRef after it.
+const (
+	mainRoom = "Main room"
+	mainRef  = "/main"
+)
+
+// ref is what an object of a NetBox is known by from one read to the next.
+func ref(kind string, id int64) string { return kind + "/" + strconv.FormatInt(id, 10) }
 
 // Words NetBox uses that dcimsum names otherwise.
 var (
@@ -758,7 +808,7 @@ func (d *netboxData) convert() *NetBoxRead {
 		siteName: map[int64]string{}, locRoom: map[int64]string{}, locSite: map[int64]int64{}, rackAt: map[int64]rackPlace{},
 		roleName: map[int64]string{}, types: map[int64]nbDeviceType{}, rackGone: map[int64]string{},
 		devName: map[int64]string{}, devGone: map[int64]string{}, siteRooms: map[int64][]int64{}}
-	c.out = &NetBoxRead{Version: d.version, Document: c.doc, Problems: []Problem{}, Notes: []Note{}, Counts: map[string]int{
+	c.out = &NetBoxRead{Version: d.version, Document: c.doc, Problems: []Problem{}, Notes: []Note{}, Has: map[string]bool{}, Counts: map[string]int{
 		"sites": len(d.sites), "locations": len(d.locations), "racks": len(d.racks), "device_roles": len(d.roles),
 		"device_types": len(d.types), "devices": len(d.devices), "cables": len(d.cables), "prefixes": len(d.prefixes),
 		"ip_addresses": len(d.addresses)}}
@@ -772,14 +822,37 @@ func (d *netboxData) convert() *NetBoxRead {
 	c.cables()
 	c.prefixes()
 	c.reservations()
+	for _, v := range d.sites {
+		c.has("site", v.ID)
+	}
+	for _, v := range d.locations {
+		c.has("location", v.ID)
+	}
+	for _, v := range d.racks {
+		c.has("rack", v.ID)
+	}
+	for _, v := range d.roles {
+		c.has("role", v.ID)
+	}
+	for _, v := range d.devices {
+		c.has("device", v.ID)
+	}
+	for _, v := range d.cables {
+		c.has("cable", v.ID)
+	}
+	for _, v := range d.prefixes {
+		c.has("prefix", v.ID)
+	}
 	return c.out
 }
+
+func (c *converter) has(kind string, id int64) { c.out.Has[ref(kind, id)] = true }
 
 // sites carries every site over as it is: NetBox's site names are unique.
 func (c *converter) sites() {
 	for _, s := range c.in.sites {
 		c.siteName[s.ID] = s.Name
-		c.doc.Sites = append(c.doc.Sites, Site{Name: s.Name, Description: s.Description})
+		c.doc.Sites = append(c.doc.Sites, Site{Ref: ref("site", s.ID), Name: s.Name, Description: s.Description})
 	}
 }
 
@@ -835,6 +908,7 @@ func (c *converter) racks() {
 	var order []roomKey
 	racksOf := map[roomKey][]nbRack{}
 	nameOf := map[roomKey]string{}
+	refOf := map[roomKey]string{}
 	descOf := map[roomKey]string{}
 	// Every location is a room, also one with no racks: devices may be put there later.
 	for _, l := range c.in.locations {
@@ -842,7 +916,7 @@ func (c *converter) racks() {
 		k := roomKey{l.Site.ID, strings.ToLower(c.locRoom[l.ID])}
 		if _, ok := nameOf[k]; !ok {
 			order = append(order, k)
-			nameOf[k], descOf[k] = c.locRoom[l.ID], l.Description
+			nameOf[k], descOf[k], refOf[k] = c.locRoom[l.ID], l.Description, ref("location", l.ID)
 		}
 	}
 	// unplaced counts, by site, the racks that went to a main room, for the note.
@@ -853,7 +927,8 @@ func (c *converter) racks() {
 		if _, ok := nameOf[rk]; !ok {
 			// A main room, the first time one of its site's racks goes there.
 			order = append(order, rk)
-			nameOf[rk] = name
+			nameOf[rk], refOf[rk] = name, ref("site", k.Site.ID)+mainRef
+			c.out.Has[refOf[rk]] = true
 		}
 		racksOf[rk] = append(racksOf[rk], k)
 		if made {
@@ -876,7 +951,7 @@ func (c *converter) racks() {
 		sort.SliceStable(racks, func(i, j int) bool { return naturalLess(racks[i].Name, racks[j].Name) })
 		// No size: a new room starts at the import's common size and grows to hold its racks, and
 		// a room there already keeps its own.
-		room := Room{Site: c.siteName[rk.site], Name: nameOf[rk], Description: descOf[rk]}
+		room := Room{Ref: refOf[rk], Site: c.siteName[rk.site], Name: nameOf[rk], Description: descOf[rk]}
 		// seen is the racks of the room so far, by name without case.
 		seen := map[string]int64{}
 		for _, k := range racks {
@@ -896,7 +971,7 @@ func (c *converter) racks() {
 			}
 			// No place and no size: NetBox knows neither, so a new rack goes in a row behind the
 			// room's racks at dcimsum's common size, and a rack there already stays where it is.
-			c.doc.Racks = append(c.doc.Racks, Rack{Site: room.Site, Room: room.Name, Name: k.Name, HeightU: k.UHeight, Status: status,
+			c.doc.Racks = append(c.doc.Racks, Rack{Ref: ref("rack", k.ID), Site: room.Site, Room: room.Name, Name: k.Name, HeightU: k.UHeight, Status: status,
 				MaxWeightKG: c.carries(key, k), Description: k.Description, Tags: tagNames(k.Tags)})
 			// A NetBox before starting_unit existed sends none: its racks start at 1.
 			start := max(k.StartingUnit, 1)
@@ -955,7 +1030,7 @@ func (c *converter) roles() {
 		if hexColor.MatchString(r.Color) {
 			color = "#" + strings.ToLower(r.Color)
 		}
-		c.doc.Roles = append(c.doc.Roles, Role{Name: r.Name, Color: color, Description: r.Description})
+		c.doc.Roles = append(c.doc.Roles, Role{Ref: ref("role", r.ID), Name: r.Name, Color: color, Description: r.Description})
 	}
 	for _, t := range c.in.types {
 		c.types[t.ID] = t
@@ -1078,7 +1153,7 @@ func (c *converter) devices() {
 			c.devGone[v.ID] = "its name is taken"
 			continue
 		}
-		out := Device{Name: name, Has: map[string]bool{"name": true, "kind": true, "height_u": true, "full_depth": true}}
+		out := Device{Ref: ref("device", v.ID), Name: name, Has: map[string]bool{"name": true, "kind": true, "height_u": true, "full_depth": true}}
 		roleSlug := ""
 		if v.Role != nil {
 			out.Role, roleSlug = v.Role.Name, v.Role.Slug
@@ -1239,7 +1314,7 @@ func (c *converter) cables() {
 			c.problem(key, "a_terminations", code, why)
 			continue
 		}
-		out := Cable{Kind: cableKind(k.Type), Status: netboxCableStatus[k.Status.Value], Label: k.Label, Description: k.Description, A: a}
+		out := Cable{Ref: ref("cable", k.ID), Kind: cableKind(k.Type), Status: netboxCableStatus[k.Status.Value], Label: k.Label, Description: k.Description, A: a}
 		if len(k.B) == 1 {
 			b, code, why := c.cableEnd("B", k.B[0])
 			if code != "" {
@@ -1298,7 +1373,7 @@ func (c *converter) prefixes() {
 			c.problem(key, "prefix", "taken", fmt.Sprintf("NetBox has the same network as prefix id %d%s, and dcimsum has one address plan; only that one is carried over", k.ID, inVRF(k.VRF)))
 			continue
 		}
-		out := Prefix{CIDR: p.Prefix, Description: p.Description}
+		out := Prefix{Ref: ref("prefix", p.ID), CIDR: p.Prefix, Description: p.Description}
 		if p.VLAN != nil {
 			vid := p.VLAN.VID
 			out.VLAN, out.VLANName = &vid, p.VLAN.Name
@@ -1339,13 +1414,15 @@ func (c *converter) reservations() {
 		}
 	}
 	for _, a := range wanted {
+		// One that is on an interface since is no reservation any more.
+		c.has("address", a.ID)
 		ip, _, _ := strings.Cut(a.Address, "/")
 		key := fmt.Sprintf("IP address %s%s (id %d)", a.Address, inVRF(a.VRF), a.ID)
 		if k := kept[ip]; k.ID != a.ID {
 			c.problem(key, "address", "taken", fmt.Sprintf("NetBox has the same address as IP address id %d%s, and dcimsum has one address plan; only that one is carried over", k.ID, inVRF(k.VRF)))
 			continue
 		}
-		out := Reservation{Address: ip, Name: a.DNSName}
+		out := Reservation{Ref: ref("address", a.ID), Address: ip, Name: a.DNSName}
 		// The DNS name names it; without one the description does, and is then not said twice.
 		if out.Name == "" {
 			out.Name = a.Description

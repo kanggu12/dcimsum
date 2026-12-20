@@ -19,13 +19,15 @@ func (s *Store) AnySealedSecret(ctx context.Context, q querier) (id int64, seale
 }
 
 // Forgotten is how many of each kind of thing had a secret that ForgetSecrets emptied.
-type Forgotten struct{ Credentials, Channels, Providers, Clusters int64 }
+type Forgotten struct{ Credentials, Channels, Providers, Clusters, NetBoxes int64 }
 
 // All is how many there were together.
-func (f Forgotten) All() int64 { return f.Credentials + f.Channels + f.Providers + f.Clusters }
+func (f Forgotten) All() int64 {
+	return f.Credentials + f.Channels + f.Providers + f.Clusters + f.NetBoxes
+}
 
 // ForgetSecrets empties every credential's secret, every alert channel's address and secret and the
-// secret of every identity provider and cluster, for when the key they were sealed with is lost: the
+// secret of every identity provider, cluster and NetBox, for when the key they were sealed with is lost: the
 // credentials keep their names, kinds and users, the channels their rules and the others the rest,
 // and each needs its secret again.
 func (s *Store) ForgetSecrets(ctx context.Context, tx *sql.Tx) (Forgotten, error) {
@@ -45,6 +47,8 @@ func (s *Store) ForgetSecrets(ctx context.Context, tx *sql.Tx) (Forgotten, error
 			"DELETE FROM identity_secrets", []any{now}},
 		{&out.Clusters, "UPDATE clusters SET has_secret = 0, version = version + 1, updated_at = ? WHERE id IN (SELECT cluster_id FROM cluster_secrets)",
 			"DELETE FROM cluster_secrets", []any{now}},
+		{&out.NetBoxes, "UPDATE netboxes SET has_secret = 0, version = version + 1, updated_at = ? WHERE id IN (SELECT netbox_id FROM netbox_secrets)",
+			"DELETE FROM netbox_secrets", []any{now}},
 	} {
 		r, err := tx.ExecContext(ctx, c.update, c.args...)
 		if err != nil {

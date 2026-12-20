@@ -3,7 +3,7 @@
 // file, check; a NetBox goes connect, check. Every import is checked first (a dry run on the server) and stores all or nothing,
 // so the last step shows exactly what was or would be done, row by row where something is wrong.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Download, FileUp, Network } from "lucide-react";
+import { Download, FileUp, Network } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
@@ -15,6 +15,9 @@ import { Confirm, Sheet, useToast } from "../components/Layer";
 import { useT } from "../i18n";
 import { base64 } from "../lib/file";
 import { base } from "../lib/base";
+import { NetBoxes } from "./transfer/NetBoxes";
+import { Problems, useNetBoxHas, useNetboxKey } from "./transfer/Problems";
+import { Steps } from "./transfer/Steps";
 
 type Result = S["ImportResult"];
 type Preview = S["TablePreview"];
@@ -68,6 +71,7 @@ export default function Transfer({ me }: { me: S["Me"] }) {
           </Tile>
         </Group>
       </div>
+      {admin && <NetBoxes />}
       {open === "sheet" && <SheetImport onClose={() => setOpen("")} />}
       {open === "file" && <FileImport onClose={() => setOpen("")} />}
       {open === "netbox" && <NetBoxImport onClose={() => setOpen("")} />}
@@ -183,27 +187,6 @@ function ExampleTile() {
         />
       )}
     </Tile>
-  );
-}
-
-// Steps is where a wizard is: the names of its steps, the done ones ticked.
-function Steps({ names, at }: { names: string[]; at: number }) {
-  return (
-    <ol className="mb-5 flex items-center gap-3">
-      {names.map((name, i) => (
-        <li key={name} className="flex items-center gap-2">
-          {i > 0 && <span className="h-px w-6 bg-[var(--line-2)]" />}
-          <span
-            className={`grid h-5 w-5 place-items-center rounded-xs border text-xs ${
-              i < at ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]" : i === at ? "border-[var(--accent)]" : "border-line-2 text-ink-3"
-            }`}
-          >
-            {i < at ? <Check size={12} /> : i + 1}
-          </span>
-          <span className={i === at ? "font-semibold" : "text-ink-2"}>{name}</span>
-        </li>
-      ))}
-    </ol>
   );
 }
 
@@ -384,7 +367,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
     ) : undefined;
 
   return (
-    <Sheet title={t("transfer.sheet.title")} subtitle={file?.name} onClose={onClose} hold={() => storing} footer={footer} width={640}>
+    <Sheet title={t("transfer.sheet.title")} subtitle={file?.name} onClose={onClose} hold={() => storing} step={step} footer={footer} width={640}>
       <Steps names={names} at={Math.min(step, 2) + (step === 3 ? 1 : 0)} />
       {step === 0 && <Pick accept=".csv,.tsv,.txt,.xlsx" busy={busy} error={error} onFile={async (f) => read(f.name, await base64(f))} />}
       {step === 1 && preview && (
@@ -563,152 +546,6 @@ function Outcome({ result, canMake }: { result: Result; canMake?: boolean }) {
   );
 }
 
-// The kinds of field a refused value can be in, by the field's name (the last part of a path
-// such as interfaces[2].address): each has a sentence of its own on the page.
-const addressFields = new Set(["host_ip", "bmc_address", "snmp_address", "address", "mgmt_address", "network"]);
-const choiceFields = new Set(["kind", "status", "face", "bay", "bmc_protocol", "pdu_phases", "bmc_tls", "purpose", "match", "side", "snmp_enabled", "auth_protocol", "priv_protocol"]);
-const numberFields = new Set(["position_u", "height_u", "bays", "pdu_volts", "pdu_amps", "pdu_outlets", "u_height", "ssh_port", "length_m", "priority", "collect_interval_min", "x", "y", "width", "depth"]);
-function fieldKind(field: string): "address" | "choice" | "number" | "text" {
-  const last = field.split(".").pop()!.replace(/\[\d+\]$/, "");
-  return addressFields.has(last) ? "address" : choiceFields.has(last) ? "choice" : numberFields.has(last) ? "number" : "text";
-}
-
-// The page's own words for a problem, by its code; the server's English is kept under it where
-// it carries what the words cannot (what is in the way). A refused value is said by the kind
-// of its field, with the value itself beside it.
-function useProblemWords() {
-  const { t } = useT();
-  return (p: S["ImportProblem"]): { text: string; detail?: string; value?: string } => {
-    const own = (key: string) => (t(key) === key ? "" : t(key));
-    // What NetBox could not give is said in the page's words for its code, and always with the
-    // server's words under it: they name what to put right in NetBox (where a device with no name
-    // is, the other end of a cable, the id of the one with the same name), which the page's words
-    // cannot. Said as a sheet's rows are, a device with no name was a row with no name, and a
-    // cable to a circuit had a value too long.
-    if (p.entity === "netbox") {
-      const text =
-        p.code === "invalid" && p.field === "name"
-          ? t("transfer.problem.no_name_netbox")
-          : p.code === "not_found"
-            ? t("transfer.problem.netbox_gone")
-            : own(`error.${p.code}`) || t("admin.field.invalid");
-      return { text, detail: p.message };
-    }
-    switch (p.code) {
-      case "required":
-        // No name given and none there: the row needs one.
-        if (p.field === "room" || p.field === "site") return { text: t(`transfer.problem.no_${p.field}`) };
-        return { text: t("error.required"), detail: p.message };
-      case "not_found":
-        return { text: p.field ? t("transfer.problem.no_such") : t("error.not_found"), value: p.value || undefined };
-      case "duplicate": {
-        // A sheet's rows with one name: which the others are.
-        const rows = p.message.match(/ on row ([\d, ]+)$/)?.[1];
-        return { text: rows ? t("transfer.problem.same_name", { rows }) : t("transfer.problem.ambiguous"), value: p.value || undefined, detail: p.value ? undefined : p.message };
-      }
-      case "ambiguous":
-        return { text: p.field === "room" || p.field === "site" ? t(`transfer.problem.which_${p.field}`) : t("transfer.problem.ambiguous"), value: p.value || undefined };
-      case "in_use": {
-        // "...: device cn02, device my-box" names what is in the way.
-        const names = p.message.includes(": ") ? p.message.slice(p.message.indexOf(": ") + 2) : "";
-        return { text: t("error.in_use"), detail: names || undefined };
-      }
-      case "invalid":
-        // A name that is not there: a device's name has a word of its own, and a site or a rack
-        // of a file was said to be a row with no device name.
-        if (p.field === "name" && !p.value) return { text: t(p.entity === "device" ? "transfer.problem.no_name" : "transfer.problem.no_name_other") };
-        if (!p.field) return { text: t("error.invalid"), detail: p.message };
-        // A text refused without its value (too long, say) keeps the server's words.
-        return { text: t(`transfer.problem.invalid.${fieldKind(p.field)}`), value: p.value || undefined, detail: p.value ? undefined : p.message };
-      default: {
-        // A code with no words of its own is still said in the page's language; the server's
-        // English goes under it, as for a value that is not right.
-        const words = own(`error.${p.code}`);
-        if (!words) return { text: t("admin.field.invalid"), detail: p.message };
-        return { text: words };
-      }
-    }
-  };
-}
-
-// NetBox things are named by the server kind first, as NetBox names them ("device cn01 (id 5)"):
-// the kind is said in the page's language, the names and ids as they are. Shown as sent, the
-// column of where was in English on a Korean page.
-const netboxKinds = ["IP address", "device", "rack", "cable", "prefix", "site"] as const;
-function useNetboxKey() {
-  const { t } = useT();
-  return (key: string) => {
-    const k = netboxKinds.find((x) => key === x || key.startsWith(x + " "));
-    return k ? t(`transfer.netbox.kind.${k === "IP address" ? "ip" : k}`) + key.slice(k.length) : key;
-  };
-}
-
-// How many places of one problem are named before "and n more".
-const PLACES = 8;
-
-function Problems({ problems }: { problems: S["ImportProblem"][] }) {
-  const { t } = useT();
-  const words = useProblemWords();
-  const netboxKey = useNetboxKey();
-  const fieldWords = (p: S["ImportProblem"]) => {
-    const device = p.entity === "device" || (p.entity === "netbox" && p.key.startsWith("device"));
-    const key = p.field === "name" && !device ? "transfer.field.name_other" : `transfer.field.${p.field}`;
-    return t(key) === key ? p.field : t(key);
-  };
-  // Where: a sheet's row by its number, the rest by their names.
-  const where = (p: S["ImportProblem"]) => {
-    const row = p.key.match(/^row (\d+)$/)?.[1];
-    return row ? t("transfer.problem.row", { row }) : p.entity === "netbox" ? netboxKey(p.key) : p.key || t(`transfer.entity.${p.entity}`);
-  };
-  // One thing wrong in many places is said once, with the places: a rack that is not there was
-  // the same sentence for every device of a sheet.
-  const groups = new Map<string, S["ImportProblem"][]>();
-  for (const p of problems) {
-    const id = JSON.stringify([p.entity, p.field, p.code, p.value || p.message]);
-    groups.set(id, [...(groups.get(id) ?? []), p]);
-  }
-  return (
-    <table className="table">
-      <thead>
-        <tr>
-          <th className="w-[34%]">{t("transfer.problem.where")}</th>
-          <th>{t("transfer.problem.what")}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {[...groups.values()].map((same, i) => {
-          const p = same[0]!;
-          return (
-            <tr key={i} className="[&>td]:py-1.5 [&>td]:break-words [&>td]:whitespace-normal">
-              <td className="align-top">
-                <div>
-                  {same.slice(0, PLACES).map(where).join(", ")}
-                  {same.length > PLACES && <span className="text-ink-3"> {t("detail.more", { n: same.length - PLACES })}</span>}
-                </div>
-                {/* The field, in the page's words when it is one of a sheet's. A device's name has
-                    a word of its own; the name of anything else is a name. */}
-                {p.field && <div className="text-xs text-ink-3">{fieldWords(p)}</div>}
-              </td>
-              <td className="align-top">
-                {(() => {
-                  const w = words(p);
-                  return (
-                    <>
-                      <div>{w.text}</div>
-                      {w.value && <div className="mono break-all text-ink-2">{w.value}</div>}
-                      {w.detail && <div className="mono text-xs text-ink-3">{w.detail}</div>}
-                    </>
-                  );
-                })()}
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  );
-}
-
 // A dcimsum file: read in the browser first, to say what is in it before anything is sent.
 function FileImport({ onClose }: { onClose: () => void }) {
   const { t } = useT();
@@ -802,7 +639,7 @@ function FileImport({ onClose }: { onClose: () => void }) {
       </button>
     ) : undefined;
   return (
-    <Sheet title={t("transfer.file.title")} subtitle={doc?.name} onClose={onClose} hold={() => storing} footer={footer} width={640}>
+    <Sheet title={t("transfer.file.title")} subtitle={doc?.name} onClose={onClose} hold={() => storing} step={step} footer={footer} width={640}>
       <Steps names={[t("transfer.step.file"), t("transfer.step.check")]} at={step} />
       {step === 0 && <Pick accept=".json,application/json" busy={busy} error={error} onFile={read} />}
       {step >= 1 && doc && (
@@ -831,6 +668,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const problem = useProblemText();
   const netboxKey = useNetboxKey();
+  const has = useNetBoxHas();
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   // While an import is being stored the sheet stays: closed by a slipped key, nobody was told
@@ -841,13 +679,14 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
   const [fields, setFields] = useState<Record<string, string>>({});
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
+  const [ca, setCA] = useState("");
   const [insecure, setInsecure] = useState(false);
   const [mode, setMode] = useState<Mode>("create");
   const [missing, setMissing] = useState(false);
   const [skip, setSkip] = useState(false);
   const [out, setOut] = useState<S["NetBoxResult"] | null>(null);
   // As for a file: Import is on only while the address, token and options are those checked.
-  const now = JSON.stringify([url.trim(), token.trim(), insecure, mode, missing, skip]);
+  const now = JSON.stringify([url.trim(), token.trim(), ca.trim(), insecure, mode, missing, skip]);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const checked = checkedAt === now;
 
@@ -860,7 +699,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
     try {
       const res = await call(
         api.POST("/import/netbox", {
-          body: { url: url.trim(), token: token.trim(), insecure_tls: insecure, mode, dry_run: dry, create_missing: missing, skip_problems: skip },
+          body: { url: url.trim(), token: token.trim(), ca: ca.trim() || undefined, insecure_tls: insecure, mode, dry_run: dry, create_missing: missing, skip_problems: skip },
         }),
       );
       setOut(res);
@@ -875,6 +714,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
       // words first, then the server's, which name what NetBox answered (in English only).
       const f = e instanceof ApiError ? (e.problem.fields ?? []) : [];
       const at = Object.fromEntries(f.filter((x) => x.field === "url" || x.field === "token").map((x) => [x.field, `${t(`transfer.netbox.error.${x.field}`)} ${x.message}`]));
+      if (f.some((x) => x.field === "ca")) at.ca = t("netbox.error.ca");
       if (Object.keys(at).length) {
         setFields(at);
         setStep(0);
@@ -885,23 +725,6 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
     }
   };
   const again = () => setCheckedAt(null);
-  // What NetBox has, by kind, for the line under the steps.
-  const has = out
-    ? (
-        [
-          ["sites", "sites"],
-          ["locations", "rooms"],
-          ["racks", "racks"],
-          ["devices", "devices"],
-          ["cables", "cables"],
-          ["prefixes", "prefixes"],
-          ["ip_addresses", "addresses"],
-        ] as const
-      )
-        .filter(([k]) => (out.read[k] ?? 0) > 0)
-        .map(([k, w]) => t(`transfer.holds.${w}`, { n: out.read[k] ?? 0 }))
-        .join(", ")
-    : "";
   const footer =
     step === 0 ? (
       <button className="btn btn-primary" disabled={busy || !url.trim() || !token.trim()} onClick={() => run(true)}>
@@ -925,7 +748,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
       </button>
     );
   return (
-    <Sheet title={t("transfer.netbox.title")} subtitle={step > 0 ? url : undefined} onClose={onClose} hold={() => storing} footer={footer} width={640}>
+    <Sheet title={t("transfer.netbox.title")} subtitle={step > 0 ? url : undefined} onClose={onClose} hold={() => storing} step={step} footer={footer} width={640}>
       <Steps names={[t("transfer.step.connect"), t("transfer.step.check")]} at={step} />
       {step === 0 && (
         <div className="flex flex-col gap-5">
@@ -947,12 +770,15 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
           <Field label={t("transfer.netbox.token")} hint={t("transfer.netbox.token.hint")} error={fields.token}>
             {(id) => <input id={id} className="field mono" type="password" autoComplete="off" aria-invalid={!!fields.token} value={token} onChange={(e) => setToken(e.target.value)} />}
           </Field>
+          <Field label={t("netbox.form.ca")} hint={t("netbox.form.ca.hint")} error={fields.ca} optional>
+            {(id) => <textarea id={id} className="field mono text-[12px]" rows={2} spellCheck={false} aria-invalid={!!fields.ca} value={ca} onChange={(e) => setCA(e.target.value)} />}
+          </Field>
           <Toggle checked={insecure} onChange={setInsecure} label={t("transfer.netbox.insecure")} />
         </div>
       )}
       {step >= 1 && out && (
         <div className="flex flex-col gap-5">
-          <p className="text-ink-2">{t("transfer.netbox.has", { version: out.netbox_version, what: has || t("transfer.netbox.empty") })}</p>
+          <p className="text-ink-2">{has(out.netbox_version, out.read)}</p>
           {step === 1 && (
             <>
               <Options mode={mode} setMode={(m) => (setMode(m), again())} missing={missing} setMissing={(v) => (setMissing(v), again())} />

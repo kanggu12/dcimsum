@@ -7,14 +7,11 @@ package clusters
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"slices"
@@ -326,28 +323,6 @@ func (c *client) hide(s string) string {
 
 // classify is the class of a request that got no answer.
 func (c *client) classify(err error) error {
-	// The address comes before the reason, and is on the page already.
-	var ue *url.Error
-	if errors.As(err, &ue) {
-		err = ue.Err
-	}
-	var unknown x509.UnknownAuthorityError
-	var host x509.HostnameError
-	var invalid x509.CertificateInvalidError
-	var verify *tls.CertificateVerificationError
-	var record tls.RecordHeaderError
-	var ne net.Error
-	class := collect.Unreachable
-	if closed, ok := outbound.Refused(err); ok {
-		return collect.Errorf(collect.NotConfigured, "%s", closed.Error())
-	}
-	switch {
-	case errors.As(err, &unknown), errors.As(err, &host), errors.As(err, &invalid), errors.As(err, &verify):
-		class = collect.Certificate
-	case errors.As(err, &record), errors.Is(err, http.ErrSchemeMismatch), errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
-		class = collect.Protocol
-	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &ne) && ne.Timeout():
-		class = collect.Timeout
-	}
-	return collect.Errorf(class, "%s", c.hide(short(err.Error(), maxText)))
+	class, why := collect.OfWeb(err)
+	return collect.Errorf(class, "%s", c.hide(short(why, maxText)))
 }
