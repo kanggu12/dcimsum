@@ -12,8 +12,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
-	"path"
-	"runtime"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -56,58 +55,30 @@ var elsewhere = map[string]bool{
 }
 
 // DefaultData is where data is kept when nothing says: the system's place for a service run
-// as root, the user's own otherwise, in the folder each system keeps programs' data in.
+// as root, the user's own otherwise.
 func DefaultData() string {
 	// No home is not an error here: the rules below fall back without one.
 	home, _ := os.UserHomeDir()
-	return defaultData(runtime.GOOS, os.Geteuid() == 0, os.Getenv, home)
+	return defaultData(os.Geteuid() == 0, os.Getenv, home)
 }
 
-// defaultData is DefaultData for the system goos, so that the rules of every system can be
-// tested on any of them. It joins with the separator of goos, not of the system it runs on.
-func defaultData(goos string, root bool, getenv func(string) string, home string) string {
+// defaultData is DefaultData for any user: the Filesystem Hierarchy Standard for a service run as
+// root, the XDG base directories for a person.
+func defaultData(root bool, getenv func(string) string, home string) string {
+	if root {
+		return "/var/lib/dcimsum"
+	}
+	// XDG says a relative XDG_DATA_HOME is to be ignored: it would depend on the folder the
+	// server happens to be started from.
+	if d := getenv("XDG_DATA_HOME"); filepath.IsAbs(d) {
+		return filepath.Join(d, "dcimsum")
+	}
+	if home != "" {
+		return filepath.Join(home, ".local", "share", "dcimsum")
+	}
 	// The last resort, in the folder the server is started from: better than refusing to start
 	// on a machine with no home, such as a bare container.
-	const fallback = "dcimsum-data"
-	switch goos {
-	case "windows":
-		// LocalAppData, also for a program that a service manager runs as the SYSTEM account:
-		// that account's own folder is readable by it and administrators only, while
-		// ProgramData lets every user of the machine read what is made in it, the secret key
-		// included, because Windows has no 0700.
-		if d := getenv("LOCALAPPDATA"); d != "" {
-			return strings.TrimRight(d, `\/`) + `\dcimsum`
-		}
-		if home != "" {
-			return strings.TrimRight(home, `\/`) + `\AppData\Local\dcimsum`
-		}
-		return fallback
-	case "darwin":
-		// launchd runs a daemon as root with /var/root as its home; the folder for a daemon's
-		// data is the one under /Library, as /var/lib is on Linux.
-		if root {
-			return "/Library/Application Support/dcimsum"
-		}
-		if home != "" {
-			return path.Join(home, "Library", "Application Support", "dcimsum")
-		}
-		return fallback
-	default:
-		// Linux and the other Unix systems: the Filesystem Hierarchy Standard for a service run
-		// as root, the XDG base directories for a person.
-		if root {
-			return "/var/lib/dcimsum"
-		}
-		// XDG says a relative XDG_DATA_HOME is to be ignored: it would depend on the folder
-		// the server happens to be started from.
-		if d := getenv("XDG_DATA_HOME"); path.IsAbs(d) {
-			return path.Join(d, "dcimsum")
-		}
-		if home != "" {
-			return path.Join(home, ".local", "share", "dcimsum")
-		}
-		return fallback
-	}
+	return "dcimsum-data"
 }
 
 // Parse reads the flags of the serve command and the environment.

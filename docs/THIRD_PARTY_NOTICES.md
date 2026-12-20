@@ -15,13 +15,10 @@ The recorded answers some tests read are under licenses of their own, kept besid
 | `github.com/bougou/go-ipmi` | v0.9.3 | Apache-2.0 | https://pkg.go.dev/github.com/bougou/go-ipmi |
 | `github.com/danielgtaylor/huma/v2` | v2.41.0 | MIT | https://pkg.go.dev/github.com/danielgtaylor/huma/v2 |
 | `github.com/dustin/go-humanize` | v1.1.0 | MIT | https://pkg.go.dev/github.com/dustin/go-humanize |
-| `github.com/go-ole/go-ole` | v1.3.0 | MIT | https://pkg.go.dev/github.com/go-ole/go-ole |
 | `github.com/google/uuid` | v1.6.0 | BSD-3-Clause | https://pkg.go.dev/github.com/google/uuid |
 | `github.com/gosnmp/gosnmp` | v1.47.0 | BSD-3-Clause | https://pkg.go.dev/github.com/gosnmp/gosnmp |
 | `github.com/kr/pretty` | v0.3.0 | MIT | https://pkg.go.dev/github.com/kr/pretty |
 | `github.com/kr/text` | v0.2.0 | MIT | https://pkg.go.dev/github.com/kr/text |
-| `github.com/mattn/go-isatty` | v0.0.24 | MIT | https://pkg.go.dev/github.com/mattn/go-isatty |
-| `github.com/ncruces/go-strftime` | v1.1.0 | MIT | https://pkg.go.dev/github.com/ncruces/go-strftime |
 | `github.com/remyoudompheng/bigfft` | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause | https://pkg.go.dev/github.com/remyoudompheng/bigfft |
 | `github.com/rogpeppe/go-internal` | v1.6.1 | BSD-3-Clause | https://pkg.go.dev/github.com/rogpeppe/go-internal |
 | `github.com/stmcginnis/gofish` | v0.28.0 | BSD-3-Clause | https://pkg.go.dev/github.com/stmcginnis/gofish |
@@ -309,32 +306,6 @@ SOFTWARE.
 <http://www.opensource.org/licenses/mit-license.php>
 ```
 
-### github.com/go-ole/go-ole v1.3.0
-
-```text
-The MIT License (MIT)
-
-Copyright © 2013-2017 Yasuhiro Matsumoto, <mattn.jp@gmail.com>
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of
-this software and associated documentation files (the “Software”), to deal in
-the Software without restriction, including without limitation the rights to
-use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
-of the Software, and to permit persons to whom the Software is furnished to do
-so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
 ### github.com/google/uuid v1.6.0
 
 ```text
@@ -475,46 +446,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
-```
-
-### github.com/mattn/go-isatty v0.0.24
-
-```text
-Copyright (c) Yasuhiro MATSUMOTO <mattn.jp@gmail.com>
-
-MIT License (Expat)
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
-### github.com/ncruces/go-strftime v1.1.0
-
-```text
-MIT License
-
-Copyright (c) 2022 Nuno Cruces
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 ```
 
 ### github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec

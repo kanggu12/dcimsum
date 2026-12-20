@@ -1,11 +1,10 @@
 # Installing dcimsum
 
-dcimsum is one binary with its database and web pages built in. It runs on Linux, macOS and Windows, on x64 and
-arm64, and as a container image for Linux. Each release on GitHub carries an archive for each system, install scripts
-and a checksums file; the image is `ghcr.io/kanggu12/dcimsum`.
+dcimsum is one binary with its database and web pages built in. It runs on Linux, on x64 and arm64, and as a container
+image. Each release on GitHub carries an archive for each processor, an install script and a checksums file; the image
+is `ghcr.io/kanggu12/dcimsum`.
 
-- [Linux and macOS](#linux-and-macos)
-- [Windows](#windows)
+- [With the install script](#with-the-install-script)
 - [From an archive](#from-an-archive)
 - [Container](#container)
 - [As a systemd service](#as-a-systemd-service)
@@ -22,14 +21,13 @@ and a checksums file; the image is `ghcr.io/kanggu12/dcimsum`.
 
 In the commands below, `X.Y.Z` is the release, such as `0.1.0`.
 
-## Linux and macOS
+## With the install script
 
 ```sh
 curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-linux-installer.sh | sh
-curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-macos-installer.sh | sh
 ```
 
-The script downloads the archive for the system and the processor, checks it against the release's checksums, and puts
+The script downloads the archive for the processor, checks it against the release's checksums, and puts
 the binary in `~/.local/bin`, or in `/usr/local/bin` when run as root. It replaces a dcimsum that is there only once
 the new one is downloaded and checked, and leaves it as it was when the disk is full. It starts nothing. When the
 folder is not on the PATH, the script adds it for terminals opened from now on, in the start-up files of the user's
@@ -51,30 +49,6 @@ curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-
 
 Then start it with `dcimsum serve`, and open the link it prints ([the first start](#the-first-start)).
 
-## Windows
-
-In PowerShell:
-
-```powershell
-[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-irm https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-windows-installer.ps1 | iex
-```
-
-The first line turns on TLS 1.2, which GitHub needs and Windows PowerShell 5.1 leaves off on an older Windows; in a new
-window, run it before the command below too.
-
-The script downloads the zip for the processor, checks it against the release's checksums, puts `dcimsum.exe` in
-`%LOCALAPPDATA%\Programs\dcimsum` and adds that folder to the user's PATH, and to the PATH of the terminal it ran in. A
-dcimsum.exe that a running server uses is moved aside and removed by the next install. It takes `DCIMSUM_VERSION`,
-`DCIMSUM_BIN_DIR` and `DCIMSUM_BASE_URL` as the script for Linux does, and `DCIMSUM_NO_PATH=1` to leave the PATH as it
-is:
-
-```powershell
-$env:DCIMSUM_NO_PATH = '1'; irm https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-windows-installer.ps1 | iex
-```
-
-Then start it with `dcimsum serve`. Its data is in `%LOCALAPPDATA%\dcimsum`.
-
 ## From an archive
 
 Download the archive and the checksums file from the release, check one against the other, and put the binary where
@@ -87,11 +61,7 @@ sudo install -m 0755 dcimsum-X.Y.Z-linux-x64/dcimsum /usr/local/bin/dcimsum
 dcimsum version
 ```
 
-On macOS, `shasum -a 256 --check --ignore-missing dcimsum-X.Y.Z-checksums.txt` checks it. A browser marks what it
-downloads, and macOS then refuses to run the binary, which is not signed;
-`xattr -dr com.apple.quarantine dcimsum-X.Y.Z-macos-arm64` takes the mark off the unpacked folder (curl leaves none).
-The archive also holds the license, the third-party notices, the changelog and, for Linux, `dcimsum.service` for
-systemd. The Windows zips hold `dcimsum.exe`.
+The archive also holds the license, the third-party notices, the changelog and `dcimsum.service` for systemd.
 
 ## Container
 
@@ -126,7 +96,7 @@ docker run --rm -v dcimsum-data:/data --entrypoint /usr/local/bin/dcimsum ghcr.i
 
 ## As a systemd service
 
-The Linux archives hold `dcimsum.service`, which runs `/usr/local/bin/dcimsum serve --data /var/lib/dcimsum` as a
+The archives hold `dcimsum.service`, which runs `/usr/local/bin/dcimsum serve --data /var/lib/dcimsum` as a
 system user of its own. systemd makes `/var/lib/dcimsum` for that user, closed to others.
 
 ```sh
@@ -175,19 +145,16 @@ admin is made, the code file is gone and a restart prints no link.
 
 Where the data is kept when `--data` is not given:
 
-| System | Folder |
+| Run | Folder |
 |:---|:---|
-| Linux, as root | `/var/lib/dcimsum` |
-| Linux, as a user | `$XDG_DATA_HOME/dcimsum`, by default `~/.local/share/dcimsum` |
-| macOS, as root | `/Library/Application Support/dcimsum` |
-| macOS, as a user | `~/Library/Application Support/dcimsum` |
-| Windows | `%LOCALAPPDATA%\dcimsum` |
-| The container image | `/data` |
+| As root | `/var/lib/dcimsum` |
+| As a user | `$XDG_DATA_HOME/dcimsum`, by default `~/.local/share/dcimsum` |
+| In the container image | `/data` |
 
 The folder holds the database `dcimsum.db`, the key `secret.key` that the stored credentials are encrypted with, and
-`backups/`. A folder the server makes is for the account it runs as: mode 0700, or on Windows full control for that
-account, SYSTEM and the administrators and nobody else. A folder that is already there keeps the permissions it has. A
-forgotten password is set again with `dcimsum admin reset-password USER --data FOLDER`, with the server running or not.
+`backups/`. A folder the server makes is for the account it runs as, mode 0700; a folder that is already there keeps the
+permissions it has. A forgotten password is set again with `dcimsum admin reset-password USER --data FOLDER`, with the
+server running or not.
 
 One server uses a data folder at a time. A second one started on the same folder waits half a minute for the first to
 stop, as one that takes its place may need, and then ends with a message.
@@ -417,12 +384,12 @@ sudo systemctl start dcimsum
 sudo journalctl -u dcimsum
 ```
 
-Without it, the folder is `~/.local/share/dcimsum` (on macOS `~/Library/Application Support/dcimsum`, on Windows
-`%LOCALAPPDATA%\dcimsum`). In a container, remove the container and its volume and run it again.
+Without it, the folder is `~/.local/share/dcimsum`. In a container, remove the container and its volume and run it
+again.
 
 ## Uninstall
 
-Linux, with the service:
+With the service:
 
 ```sh
 sudo systemctl disable --now dcimsum
@@ -432,12 +399,8 @@ sudo userdel dcimsum
 ```
 
 Without it, remove the binary (`~/.local/bin/dcimsum` or `/usr/local/bin/dcimsum`), the lines under `# dcimsum` in
-the shells' start-up files named in [Linux and macOS](#linux-and-macos), and the data folder. The command line keeps
-its sign-in in `dcimsum/client.json` in the user's configuration folder (`~/.config` on Linux,
-`~/Library/Application Support` on macOS, `%APPDATA%` on Windows); `dcimsum logout` revokes the token and removes it.
-
-Windows: remove `%LOCALAPPDATA%\Programs\dcimsum` and `%LOCALAPPDATA%\dcimsum`, and the first folder from the user's
-PATH in the system settings (Environment Variables).
+the shells' start-up files named in [With the install script](#with-the-install-script), and the data folder. The
+command line keeps its sign-in in `~/.config/dcimsum/client.json`; `dcimsum logout` revokes the token and removes it.
 
 The container:
 

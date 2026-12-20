@@ -28,9 +28,9 @@ import (
 // out is the file written, relative to the repository.
 const out = "docs/THIRD_PARTY_NOTICES.md"
 
-// targets are the systems a release is built for: a module linked on one of them only, such as
-// go-ole on Windows, is in that release's binary.
-var targets = []string{"linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64", "windows/amd64", "windows/arm64"}
+// targets are the processors a release is built for, all on Linux: a module linked on one of them
+// only is in that release's binary.
+var targets = []string{"amd64", "arm64"}
 
 // bundledTools are npm packages of the build whose own code ends up in the pages, with what of
 // theirs: the rest of the build tools only shape the code and leave nothing of theirs in it.
@@ -132,14 +132,13 @@ func testDataStaysOut() error {
 func goModules() ([]component, error) {
 	dirs := map[string]string{}
 	for _, t := range targets {
-		goos, goarch, _ := strings.Cut(t, "/")
 		cmd := exec.Command("go", "list", "-deps", "-f", "{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}", "./cmd/dcimsum")
 		// The list of a target, as a release build there links it.
-		cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0")
+		cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+t, "CGO_ENABLED=0")
 		cmd.Stderr = os.Stderr
 		b, err := cmd.Output()
 		if err != nil {
-			return nil, fmt.Errorf("go list for %s: %w", t, err)
+			return nil, fmt.Errorf("go list for linux/%s: %w", t, err)
 		}
 		sc := bufio.NewScanner(bytes.NewReader(b))
 		for sc.Scan() {

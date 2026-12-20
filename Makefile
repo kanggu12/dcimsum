@@ -9,14 +9,11 @@ GORELEASER := github.com/goreleaser/goreleaser/v2@v2.19.0
 # Vetted and linted with the rest, so that they still build; run by their own scripts.
 TAGS := lab,ssh,netbox
 
-# The binary's name on this system: dcimsum.exe on Windows.
-EXE := $(shell go env GOEXE)
-
-.PHONY: build web check fmt tidy vet lint test webcheck throwaway wintest vuln notices badges snapshot clean
+.PHONY: build web check fmt tidy vet lint test webcheck throwaway vuln notices badges snapshot clean
 
 ## build: the web pages, then the binary with them in it, in dist/
 build: web
-	CGO_ENABLED=0 go build -trimpath -o dist/dcimsum$(EXE) ./cmd/dcimsum
+	CGO_ENABLED=0 go build -trimpath -o dist/dcimsum ./cmd/dcimsum
 
 ## web: the web pages, built into internal/webui/dist for the binary to embed
 # The API types are generated from api/openapi.json first: the pages are type-checked against
@@ -36,22 +33,16 @@ fmt:
 tidy:
 	go mod tidy -diff
 
-# Every system a release is for, so that code for one of them has to say so in its file name
-# or a build tag; and a 32-bit machine, which has no release but where go install builds too.
+# A 32-bit machine too, which has no release but where go install builds.
 vet:
 	go vet ./...
 	go vet -tags $(TAGS) ./...
-	GOOS=darwin go vet ./...
-	GOOS=windows go vet ./...
 	GOARCH=386 go vet ./...
 
-# staticcheck is installed for this machine first: go run with GOOS=windows would build it for
-# Windows, and then try to run that. Installed, it reads GOOS as the system to check for.
 lint:
 	GOBIN=$(CURDIR)/build/tools go install $(STATICCHECK)
-	build/tools/staticcheck$(EXE) ./...
-	build/tools/staticcheck$(EXE) -tags $(TAGS) ./...
-	GOOS=windows build/tools/staticcheck$(EXE) ./...
+	build/tools/staticcheck ./...
+	build/tools/staticcheck -tags $(TAGS) ./...
 	shellcheck scripts/*.sh test/*.sh lab/bmc/ipmi/*.sh
 
 test:
@@ -64,10 +55,6 @@ webcheck:
 ## throwaway: the Go tests on a copy of the repository, in a container that is gone after
 throwaway:
 	sh scripts/throwaway.sh
-
-## wintest: the Go tests built for Windows, run under Wine in a throwaway container
-wintest:
-	sh scripts/wintest.sh
 
 ## vuln: known vulnerabilities in the code paths the program reaches
 vuln:

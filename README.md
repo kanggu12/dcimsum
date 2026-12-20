@@ -14,7 +14,7 @@
   <a href="https://github.com/kanggu12/dcimsum/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/kanggu12/dcimsum/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/kanggu12/dcimsum/releases"><img alt="Release v0.1.0" src="docs/assets/badges/release.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="docs/assets/badges/license.svg"></a>
-  <img alt="Runs on Linux, macOS and Windows" src="docs/assets/badges/runs-on.svg">
+  <img alt="Runs on Linux" src="docs/assets/badges/runs-on.svg">
 </p>
 
 <p align="center">
@@ -35,9 +35,7 @@ and its pages inside, and it installs nothing on the machines it reads.
 
 ## Quick start
 
-Paste the lines for your system: they install dcimsum and start it.
-
-Linux, x64 or arm64:
+On Linux, x64 or arm64, these lines install dcimsum and start it:
 
 ```bash
 curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v0.1.0/dcimsum-0.1.0-linux-installer.sh | sh
@@ -45,23 +43,7 @@ export PATH="$HOME/.local/bin:$PATH"
 dcimsum serve
 ```
 
-macOS, Apple silicon or Intel:
-
-```bash
-curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v0.1.0/dcimsum-0.1.0-macos-installer.sh | sh
-export PATH="$HOME/.local/bin:$PATH"
-dcimsum serve
-```
-
-Windows, in PowerShell:
-
-```powershell
-[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-irm https://github.com/kanggu12/dcimsum/releases/download/v0.1.0/dcimsum-0.1.0-windows-installer.ps1 | iex
-dcimsum serve
-```
-
-Docker, with the data in a volume:
+Or with Docker, with the data in a volume:
 
 ```bash
 docker run -d --name dcimsum -p 8740:8740 -v dcimsum-data:/data ghcr.io/kanggu12/dcimsum:0.1.0
@@ -198,7 +180,7 @@ already written down there.
 
 ## What it runs on
 
-The server runs on Linux, macOS and Windows, on x64 and arm64, and as a container image for Linux. It collects from
+The server and its command line run on Linux, on x64 and arm64, as one binary or as a container image. It collects from
 Linux machines over SSH, any distribution with `/bin/sh`, from BMCs that speak Redfish or IPMI 2.0, and from switches
 and PDUs that speak SNMP version 2c or 3: the standard tables, and the own ones of APC and Raritan PDUs. The pages need
 a current Chrome, Edge, Firefox or Safari. To try collection without a data centre, [the lab](lab/README.md) starts

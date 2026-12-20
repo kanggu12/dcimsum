@@ -4,27 +4,22 @@
 # this machine's own folders, so it runs only in a throwaway container or on a CI runner:
 #
 #   make snapshot
-#   ALSO="dist build/installers" scripts/throwaway.sh sh test/installers.sh dist build/installers
+#   ALSO="dist build/installer" scripts/throwaway.sh sh test/installer.sh dist build/installer
 #
 # SMALL names a folder on a small filesystem of its own (48 MB), for the check that a full disk
 # leaves the binary that is there as it was; without it that check is left out.
 set -eu
 [ "${DCIMSUM_THROWAWAY:-}" = 1 ] || [ "${GITHUB_ACTIONS:-}" = true ] ||
-  { echo "installers.sh installs into this machine's folders: run it in a throwaway container" >&2; exit 2; }
+  { echo "installer.sh installs into this machine's folders: run it in a throwaway container" >&2; exit 2; }
 dist=$(cd "${1:-dist}" && pwd)
-inst=$(cd "${2:-build/installers}" && pwd)
+inst=$(cd "${2:-build/installer}" && pwd)
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-# The release the installer came with, written in by scripts/installers.sh.
+# The release the installer came with, written in by scripts/installer.sh.
 v=$(sed -n 's/^release="\(.*\)"$/\1/p' "$inst/linux-installer.sh")
 [ -n "$v" ] || fail "the installer names no release"
 plain=${v#v}
-# The words of the archives' names for this machine: the installer picks the same.
-case "$(uname -s)" in
-  Linux) os=linux ;;
-  Darwin) os=macos ;;
-  *) fail "no release for $(uname -s)" ;;
-esac
+# The word of the archives' names for this machine: the installer picks the same.
 case "$(uname -m)" in
   x86_64) arch=x64 ;;
   aarch64 | arm64) arch=arm64 ;;
@@ -36,14 +31,13 @@ trap 'kill "${pid:-}" 2>/dev/null || true; rm -rf "$work"' EXIT
 # The release as GitHub serves it: the files' names have the version without its v, the address
 # with it.
 mkdir -p "$work/rel/$v"
-cp "$dist"/dcimsum-"$plain"-*.tar.gz "$dist"/dcimsum-"$plain"-*.zip "$dist/dcimsum-$plain-checksums.txt" "$work/rel/$v/"
+cp "$dist"/dcimsum-"$plain"-*.tar.gz "$dist/dcimsum-$plain-checksums.txt" "$work/rel/$v/"
 base="file://$work/rel"
-# The checksums list the installers under the names they are published as, and the macOS one
-# is the Linux one.
-for s in linux-installer.sh macos-installer.sh windows-installer.ps1; do
-  grep -q " dcimsum-$plain-$s\$" "$dist/dcimsum-$plain-checksums.txt" || fail "the checksums have no $s"
-done
-cmp -s "$inst/linux-installer.sh" "$inst/macos-installer.sh" || fail "the macOS installer is not the Linux one"
+# The checksums list the installer under the name it is published as.
+grep -q " dcimsum-$plain-linux-installer.sh\$" "$dist/dcimsum-$plain-checksums.txt" || fail "the checksums have no installer"
+# A release holds the two archives and nothing for another system.
+archives=$(cd "$work/rel/$v" && for f in *.tar.gz; do printf '%s ' "$f"; done)
+[ "$archives" = "dcimsum-$plain-linux-arm64.tar.gz dcimsum-$plain-linux-x64.tar.gz " ] || fail "the release holds: $archives"
 
 # 1. With nothing set it installs the release it came with, into root's or the user's folder.
 DCIMSUM_BASE_URL=$base sh "$inst/linux-installer.sh" >"$work/out" 2>&1 || { cat "$work/out"; fail "the install"; }
@@ -71,12 +65,12 @@ echo "ok   replaces a binary that runs"
 
 # 3. A download that does not match the checksums is refused, and the binary there stays.
 cp -R "$work/rel" "$work/bad"
-printf 'x' >>"$work/bad/$v/dcimsum-$plain-$os-$arch.tar.gz"
+printf 'x' >>"$work/bad/$v/dcimsum-$plain-linux-$arch.tar.gz"
 cp "$bin/dcimsum" "$work/before"
 if DCIMSUM_BASE_URL="file://$work/bad" DCIMSUM_BIN_DIR=$bin sh "$inst/linux-installer.sh" >"$work/out" 2>&1; then
   fail "a download with a wrong checksum was installed"
 fi
-grep -q "checksum mismatch for dcimsum-$plain-$os-$arch.tar.gz" "$work/out" || fail "the refusal did not say why: $(cat "$work/out")"
+grep -q "checksum mismatch for dcimsum-$plain-linux-$arch.tar.gz" "$work/out" || fail "the refusal did not say why: $(cat "$work/out")"
 cmp -s "$bin/dcimsum" "$work/before" || fail "the refused install changed the binary"
 echo "ok   refuses a wrong checksum"
 
@@ -84,7 +78,7 @@ echo "ok   refuses a wrong checksum"
 if DCIMSUM_BASE_URL=$base DCIMSUM_BIN_DIR=$bin DCIMSUM_VERSION=0.0.1 sh "$inst/linux-installer.sh" >"$work/out" 2>&1; then
   fail "a release that is not there was installed"
 fi
-grep -q "could not download dcimsum-0.0.1-$os-$arch.tar.gz" "$work/out" || fail "the failure did not name the file: $(cat "$work/out")"
+grep -q "could not download dcimsum-0.0.1-linux-$arch.tar.gz" "$work/out" || fail "the failure did not name the file: $(cat "$work/out")"
 echo "ok   names a release that is not there"
 
 # 5. On a full disk the install fails, and the binary there stays whole, with nothing beside it.
@@ -104,31 +98,29 @@ else
   echo "skip a full disk (SMALL is not set)"
 fi
 
-# 6. Each system and machine gets its own archive. uname, sysctl and curl are stand-ins here:
-# curl fails at the first download, whose name the message gives.
+# 6. Each processor gets its own archive, and a system other than Linux is refused before
+# anything is downloaded. uname and curl are stand-ins here: curl fails at the first download,
+# whose name the message gives.
 mkdir "$work/fake"
 cat >"$work/fake/uname" <<'EOF'
 #!/bin/sh
 case "$1" in -s) echo "$FAKE_OS" ;; -m) echo "$FAKE_MACHINE" ;; esac
 EOF
-cat >"$work/fake/sysctl" <<'EOF'
-#!/bin/sh
-echo "$FAKE_ARM64"
-EOF
 printf '#!/bin/sh\nexit 22\n' >"$work/fake/curl"
-chmod +x "$work/fake/uname" "$work/fake/sysctl" "$work/fake/curl"
-for c in "Linux x86_64 0 linux-x64" "Linux aarch64 0 linux-arm64" "Darwin x86_64 0 macos-x64" "Darwin arm64 1 macos-arm64" \
-  "Darwin x86_64 1 macos-arm64"; do
-  # shellcheck disable=SC2086 # the words of a case
-  set -- $c
-  PATH="$work/fake:$PATH" FAKE_OS=$1 FAKE_MACHINE=$2 FAKE_ARM64=$3 DCIMSUM_BASE_URL=$base DCIMSUM_BIN_DIR="$work/none" \
+chmod +x "$work/fake/uname" "$work/fake/curl"
+for c in "x86_64 x64" "amd64 x64" "aarch64 arm64" "arm64 arm64"; do
+  PATH="$work/fake:$PATH" FAKE_OS=Linux FAKE_MACHINE=${c% *} DCIMSUM_BASE_URL=$base DCIMSUM_BIN_DIR="$work/none" \
     sh "$inst/linux-installer.sh" >"$work/out" 2>&1 || true
-  grep -q "could not download dcimsum-$plain-$4.tar.gz" "$work/out" || fail "$1 $2 (arm64 $3) did not ask for $4: $(cat "$work/out")"
+  grep -q "could not download dcimsum-$plain-linux-${c#* }.tar.gz" "$work/out" || fail "${c% *} did not ask for ${c#* }: $(cat "$work/out")"
 done
 [ ! -e "$work/none" ] || fail "a failed download made the folder to install into"
-PATH="$work/fake:$PATH" FAKE_OS=FreeBSD FAKE_MACHINE=amd64 sh "$inst/linux-installer.sh" >"$work/out" 2>&1 && fail "FreeBSD was taken"
-grep -q "no release for FreeBSD" "$work/out" || fail "FreeBSD: $(cat "$work/out")"
-echo "ok   picks the archive of each system and machine, arm64 under Rosetta too"
+for os in Darwin FreeBSD; do
+  PATH="$work/fake:$PATH" FAKE_OS=$os FAKE_MACHINE=amd64 sh "$inst/linux-installer.sh" >"$work/out" 2>&1 && fail "$os was taken"
+  grep -q "dcimsum runs on Linux, and this is $os" "$work/out" || fail "$os: $(cat "$work/out")"
+done
+PATH="$work/fake:$PATH" FAKE_OS=Linux FAKE_MACHINE=riscv64 sh "$inst/linux-installer.sh" >"$work/out" 2>&1 && fail "riscv64 was taken"
+grep -q "no release for riscv64" "$work/out" || fail "riscv64: $(cat "$work/out")"
+echo "ok   picks the archive of each processor, and refuses other systems"
 
 # 7. A download cut short runs nothing: cut anywhere before its last line, the script starts no
 # download and makes no folder. Before, a cut after the first steps ran those steps.
@@ -162,7 +154,7 @@ grep -qF "start it with: '$work/from/here/dcimsum' serve" "$work/out" || fail "n
 echo "ok   a folder named from here is named from the root"
 
 # 9. The README's quick start, as a new user pastes it into the shell they log in with: the
-# lines of its Linux block, with the release's address pointed at the files here. Debian puts
+# lines of its first block, with the release's address pointed at the files here. Debian puts
 # ~/.local/bin on the PATH only when it is there at login, Alpine never, and "dcimsum serve"
 # was not found. Then a new terminal, logged in or opened on a desktop, finds dcimsum too. It
 # needs a user of its own: as root in a container, or with sudo on a CI runner.
@@ -181,13 +173,16 @@ quick_start() {
   cp "$inst/linux-installer.sh" "$q/"
   {
     echo "export DCIMSUM_BASE_URL=$base DCIMSUM_LISTEN=127.0.0.1:0"
-    # The code block under the line that names Linux.
-    awk '/^Linux, x64 or arm64:$/ { l = 1; next } l && /^```/ { if (b) exit; b = 1; next } b' "$readme" |
+    # The first code block of the quick start.
+    awk '/^## Quick start$/ { l = 1; next } l && /^```/ { if (b) exit; b = 1; next } b' "$readme" |
       sed "s|https://github.com/kanggu12/dcimsum/releases/download/[^ ]*-linux-installer.sh|file://$q/linux-installer.sh|"
   } >"$q/lines"
-  grep -q "^curl -fsSL file://$q/linux-installer.sh | sh\$" "$q/lines" || fail "the README has no Linux install line: $(cat "$q/lines")"
-  grep -qx 'dcimsum serve' "$q/lines" || fail "the README's Linux block does not start the server: $(cat "$q/lines")"
+  grep -q "^curl -fsSL file://$q/linux-installer.sh | sh\$" "$q/lines" || fail "the README has no install line: $(cat "$q/lines")"
+  grep -qx 'dcimsum serve' "$q/lines" || fail "the README's first block does not start the server: $(cat "$q/lines")"
   chmod -R a+rX "$work"
+  # Red Hat's systems put ~/.local/bin on every user's PATH: the script then has nothing to add.
+  # shellcheck disable=SC2016 # expanded by the user's shell
+  had=$(as_root su -l "$user" -c 'case ":$PATH:" in *":$HOME/.local/bin:"*) echo yes ;; esac') || true
   as_root su -l "$user" <"$q/lines" >"$q/out" 2>&1 &
   qpid=$!
   for _ in $(seq 150); do
@@ -207,7 +202,9 @@ quick_start() {
   # the PATH the desktop started with, reads ~/.bashrc or ~/.zshenv.
   found=$(as_root su -l "$user" -c 'command -v dcimsum' 2>&1) || true
   case $found in */.local/bin/dcimsum) ;; *) fail "a new login of $user ($shell) does not find dcimsum: $found" ;; esac
-  case $shell in
+  case $had$shell in
+    # Where logging in gives every user the folder, the desktop's own PATH has it.
+    yes*) ;;
     */bash | */zsh)
       # shellcheck disable=SC2016 # expanded by the user's shell
       found=$(as_root su -l "$user" -c 'env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin "$SHELL" -i -c "command -v dcimsum" </dev/null 2>/dev/null') || true
@@ -219,6 +216,7 @@ quick_start() {
   # shellcheck disable=SC2016 # expanded by the user's shell
   lines=$(as_root su -l "$user" -c 'cat ~/.profile ~/.bash_profile ~/.bashrc ~/.zshenv ~/.zprofile 2>/dev/null | grep -c "^# dcimsum\$"') || true
   case $shell in */bash) want=2 ;; */zsh) want=3 ;; *) want=1 ;; esac
+  [ "$had" != yes ] || want=0
   [ "$lines" = "$want" ] || fail "after a second install $user ($shell) has $lines PATH lines, not $want"
   echo "ok   the README's quick start as a new user with $shell, and a new terminal after"
 }
@@ -255,11 +253,11 @@ readme=$(cd "$(dirname "$0")/.." && pwd)/README.md
 # The dcimsum the first install put in /usr/local/bin, when it ran as root, goes: the user's
 # shell would find it there, and only the one the quick start installs counts.
 [ "$def" != /usr/local/bin ] || rm -f /usr/local/bin/dcimsum
-if [ "$(uname -s)" != Linux ] || ! { [ "$(id -u)" = 0 ] || sudo -n true 2>/dev/null; }; then
-  echo "skip the README's quick start as a new user (Linux, as root or with sudo)"
+if ! { [ "$(id -u)" = 0 ] || sudo -n true 2>/dev/null; }; then
+  echo "skip the README's quick start as a new user (as root or with sudo)"
 else
   # The shell a new user gets: bash where useradd is (Debian, Ubuntu), BusyBox sh on Alpine;
-  # and zsh, the shell of macOS, where it is installed.
+  # and zsh where it is installed.
   if command -v useradd >/dev/null 2>&1; then quick_start dcimsum-qs-bash /bin/bash; else quick_start dcimsum-qs-sh /bin/sh; fi
   zsh=$(command -v zsh || true)
   if [ -n "$zsh" ]; then quick_start dcimsum-qs-zsh "$zsh"; else echo "skip the quick start with zsh (not installed)"; fi
@@ -268,4 +266,4 @@ else
     if [ -n "$p" ]; then other_shell "dcimsum-qs-$s" "$p"; else echo "skip a new terminal with $s (not installed)"; fi
   done
 fi
-echo "installers: all passed for $v"
+echo "installer: all passed for $v"

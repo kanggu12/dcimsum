@@ -26,8 +26,7 @@ import (
 // The bounds the files are held to. A server reading one of them takes at most this much more
 // memory from the system, takes at most this long, and writes nothing to disk.
 const (
-	// Measured: the heaviest takes about 110 MB on Linux and up to 196 MB under Wine, whose
-	// runtime takes memory from the system in larger steps.
+	// Measured: the heaviest takes about 110 MB.
 	boundMemory = 256 << 20
 	boundTime   = 20 * time.Second
 	// The race detector makes the same work several times slower.

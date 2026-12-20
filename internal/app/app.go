@@ -46,8 +46,7 @@ const (
 // listenError says what to do about an address that cannot be served on.
 func listenError(addr string, err error) error {
 	var no syscall.Errno
-	// 10048 is what Windows calls a port in use; no other system has that number.
-	if errors.As(err, &no) && (no == syscall.EADDRINUSE || no == 10048) {
+	if errors.As(err, &no) && no == syscall.EADDRINUSE {
 		return fmt.Errorf("another program is serving on %s already: stop it, or start this one elsewhere, as with --listen :8741", addr)
 	}
 	if errors.As(err, &no) && no == syscall.EACCES {

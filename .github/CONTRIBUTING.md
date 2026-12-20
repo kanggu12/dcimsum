@@ -39,7 +39,7 @@ dcimsum is one Go binary, `cmd/dcimsum`: the server (`dcimsum serve`), the comma
 | `web` | The web app: React and TypeScript, built with Vite. Its API types are generated from `api/openapi.json`. |
 | `examples` | The example installation a first run can start with. |
 | `lab` | Pretend equipment in Docker (SSH hosts, Redfish and IPMI BMCs) for tests and for trying dcimsum out. |
-| `test` | Tests of the whole: the first run through the API, the installers, screenshots of the pages. |
+| `test` | Tests of the whole: the first run through the API, the installer, screenshots of the pages. |
 
 ## Build and test
 
@@ -55,7 +55,6 @@ scripts/throwaway.sh                        # every Go test, with the race detec
 scripts/throwaway.sh go test ./internal/store/...
 scripts/throwaway.sh sh test/smoke.sh       # a new server's first run, through the API
 scripts/sshtest.sh                          # collection against real OpenSSH servers, through a jump host
-scripts/wintest.sh                          # the Windows build of the tests, under Wine
 scripts/web.sh check                        # type-check and test the web app
 scripts/flows.sh out                        # what a person does on the pages, in a browser (after web.sh build)
 scripts/e2e.sh out                          # the first run to a collection, in a browser, against the lab
@@ -65,7 +64,7 @@ scripts/load.sh                             # bursts, a full disk and a crash, o
 The tests that need the lab, real SSH servers or a NetBox are built with the tags `lab`, `ssh` and `netbox`; the first
 lines of each such test file say how to run it, and [lab/README.md](../lab/README.md) how to start the lab.
 
-`make check` runs everything CI checks: gofmt, `go mod tidy`, `go vet` and staticcheck for every system, shellcheck,
+`make check` runs everything CI checks: gofmt, `go mod tidy`, `go vet`, staticcheck, shellcheck,
 the Go tests and the web app's. CI runs it on fresh machines. With Go, Node.js and shellcheck in a container of your
 own, `scripts/throwaway.sh` runs it there:
 
@@ -89,15 +88,14 @@ IMAGE=your-image-with-go-node-and-shellcheck scripts/throwaway.sh make check
 - **A new setting of the server** goes into `internal/config`, and into the table of [docs/install.md](../docs/install.md).
 - **A new dependency** has a license of the MIT, BSD, Apache-2.0, ISC or MPL-2.0 kind. `make notices` writes
   [docs/THIRD_PARTY_NOTICES.md](../docs/THIRD_PARTY_NOTICES.md) again, and CI fails while the file is out of date.
-- **Code that runs on Windows too** passes `scripts/wintest.sh`. CI runs the tests on Windows and macOS as well.
 
 ## Release
 
 A release is a `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md` that opens with a sentence on what the release is, a
 commit, and an annotated `vX.Y.Z` tag on it once CI is green. The section is the release's notes:
-`.github/workflows/release.yml` refuses a tag without one. The workflow builds the archives for Linux, macOS and Windows
-on x64 and arm64, the install scripts and the container image, signs where each file was built, and then installs the
-release on each system as people would. `make snapshot` builds the same files in `dist/`. Versions follow
+`.github/workflows/release.yml` refuses a tag without one. The workflow builds the archives for x64 and arm64, the
+install script and the container image, signs where each file was built, and then installs the release on both as
+people would. `make snapshot` builds the same files in `dist/`. Versions follow
 [semantic versioning](https://semver.org/).
 
 ## Style

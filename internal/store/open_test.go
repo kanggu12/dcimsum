@@ -7,20 +7,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
 )
 
-// odd are names with characters that mean something in a URI, or that are not ASCII. Windows
-// takes no ? or : in a name.
+// odd are names with characters that mean something in a URI, or that are not ASCII.
 func odd() []string {
-	names := []string{"dcim #2", "100%41", "sp ace", "데이터", "it's"}
-	if runtime.GOOS != "windows" {
-		names = append(names, "what?now", "a?mode=memory", "file:x")
-	}
-	return names
+	return []string{"dcim #2", "100%41", "sp ace", "데이터", "it's", "what?now", "a?mode=memory", "file:x"}
 }
 
 // The database opens with its settings in a data folder of any name, and is the file in it:
@@ -97,7 +91,7 @@ func TestBackupFile(t *testing.T) {
 	if err := s.Backup(ctx, dest); err != nil {
 		t.Fatal(err)
 	}
-	if fi, err := os.Stat(dest); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
+	if fi, err := os.Stat(dest); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("%v, %v", fi.Mode(), err)
 	}
 	// A file that is there stays as it was.

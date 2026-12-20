@@ -1,11 +1,8 @@
 #!/bin/sh
-# Install dcimsum on Linux or macOS from a GitHub release. Windows takes the release's
-# windows-installer.ps1. Each release carries this script under the name of each system, the
-# same script in both, with the release written in here and below, and installs that release
-# for the system it runs on:
+# Install dcimsum on Linux from a GitHub release. Each release carries this script, with the
+# release written in here and below, and it installs that release:
 #
 #   curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-linux-installer.sh | sh
-#   curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-macos-installer.sh | sh
 #
 # It installs the binary only: it starts nothing and registers no service. docs/install.md
 # shows how to run it as one.
@@ -19,7 +16,7 @@
 #   DCIMSUM_BASE_URL  where releases are downloaded from (mirrors, tests)
 set -eu
 
-# The release this script installs. scripts/installers.sh writes it into the copy each release
+# The release this script installs. scripts/installer.sh writes it into the copy each release
 # carries; empty here, so a run from the repository installs the latest.
 release=""
 
@@ -42,8 +39,8 @@ fail() {
 quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 
 # add_to_path puts a folder, written as the shell reads it, on the PATH of the terminals opened
-# from now on, as the Windows installer does: a line in the start-up file of each shell that may
-# open one. The PATH of the terminal the script runs in is not the script's to change. The line
+# from now on: a line in the start-up file of each shell that may open one. The PATH of the
+# terminal the script runs in is not the script's to change. The line
 # adds the folder only when it is missing, since one file may read another (Debian's ~/.profile
 # reads ~/.bashrc), and goes in once, however often the script runs. It prints the files it
 # wrote to.
@@ -51,9 +48,9 @@ add_to_path() {
   line="case \":\$PATH:\" in *\":$1:\"*) ;; *) export PATH=\"$1:\$PATH\" ;; esac"
   # ~/.profile is read by every sh-like shell that logs in, and by the desktops of Debian and
   # Ubuntu when they start. bash reads ~/.bash_profile instead when there is one, and only
-  # ~/.bashrc in a terminal opened on a desktop. zsh, the shell of macOS, reads none of them;
-  # it reads ~/.zshenv every time it starts, and ~/.zprofile last when it logs in, after
-  # /etc/zprofile, which on Alpine sets PATH anew and on macOS moves this folder to the end.
+  # ~/.bashrc in a terminal opened on a desktop. zsh reads none of them; it reads ~/.zshenv every
+  # time it starts, and ~/.zprofile last when it logs in, after /etc/zprofile, which on Alpine
+  # sets PATH anew.
   files=.profile
   [ ! -e "$HOME/.bash_profile" ] || files="$files .bash_profile"
   case ${SHELL:-} in
@@ -104,6 +101,7 @@ install_dcimsum() {
     bin_dir=$DCIMSUM_BIN_DIR
     # From the root: it goes on the PATH, where a folder named from here would be another one in
     # every folder a terminal is in. A ~ in quotes is still a ~ when it comes here.
+    # shellcheck disable=SC2088 # the ~ as it was typed is what is looked for
     case $bin_dir in
       /*) ;;
       "~/"*) bin_dir=$HOME/${bin_dir#"~/"} ;;
@@ -117,24 +115,14 @@ install_dcimsum() {
     fail "set DCIMSUM_BIN_DIR or HOME"
   fi
 
-  # Linux and macOS take this script; Windows takes windows-installer.ps1. The words are those of
-  # the release's file names: macos, and x64 for what uname -m calls x86_64, arm64 for arm64 and
-  # for Linux's aarch64.
-  case "$(uname -s)" in
-    Linux) os=linux ;;
-    Darwin) os=macos ;;
-    *) fail "no release for $(uname -s): on Windows, use the release's windows-installer.ps1" ;;
-  esac
+  [ "$(uname -s)" = Linux ] || fail "dcimsum runs on Linux, and this is $(uname -s)"
+  # The words are those of the release's file names: x64 for what uname -m calls x86_64, arm64
+  # for aarch64.
   case "$(uname -m)" in
     x86_64 | amd64) arch=x64 ;;
     aarch64 | arm64) arch=arm64 ;;
     *) fail "no release for $(uname -m); with Go and Node.js, build from source as CONTRIBUTING.md says" ;;
   esac
-  # A terminal that runs translated by Rosetta on an Apple silicon Mac says x86_64; the Mac can run
-  # the arm64 build, which needs no translation.
-  if [ "$os" = macos ] && [ "$arch" = x64 ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" = 1 ]; then
-    arch=arm64
-  fi
   command -v curl >/dev/null 2>&1 || fail "curl is needed"
   command -v tar >/dev/null 2>&1 || fail "tar is needed"
 
@@ -163,7 +151,7 @@ install_dcimsum() {
 
   # Every file of a release starts with the name and the version, without its v, and the archive
   # holds a folder of the same name: dcimsum-0.1.0-linux-x64.
-  name="dcimsum-${version#v}-$os-$arch"
+  name="dcimsum-${version#v}-linux-$arch"
   archive="$name.tar.gz"
   sums="dcimsum-${version#v}-checksums.txt"
   tmp=$(mktemp -d)

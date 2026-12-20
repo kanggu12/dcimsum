@@ -7,9 +7,8 @@
 package settings
 
 import (
-	// The time zones go into the binary: Windows has no zone files that Go reads, and a release
-	// binary does not know where Go was installed when it was built, so without them a Windows
-	// server knew no zone but UTC.
+	// The time zones go into the binary: a small container or a minimal install has no zone files,
+	// and there the server knew no zone but UTC.
 	"context"
 	"encoding/json"
 	"fmt"

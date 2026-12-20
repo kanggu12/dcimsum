@@ -30,7 +30,7 @@ func TestDataFolderOfSomeoneElse(t *testing.T) {
 	if err := os.Chmod(dir, 0o500); err != nil {
 		t.Fatal(err)
 	}
-	// root, and Windows, write there all the same.
+	// root writes there all the same.
 	if f, err := os.Create(filepath.Join(dir, "x")); err == nil {
 		f.Close()
 		t.Skip("this user may write everywhere")

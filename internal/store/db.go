@@ -249,7 +249,7 @@ func (s *Store) Backup(ctx context.Context, dest string) error {
 		return err
 	}
 	// The mode was set when the file was made, less the umask; this is for a umask that took
-	// nothing away from others, and does nothing on Windows.
+	// nothing away from others.
 	return os.Chmod(dest, 0o600)
 }
 

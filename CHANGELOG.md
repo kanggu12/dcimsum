@@ -93,4 +93,4 @@ reads from the devices themselves what each one is.
   `links`, `networks`, `addresses`, `credentials`, `rules`, `audit`, `export`, `import`, `import-netbox`,
   `remove-example`.
 - The web pages in English and Korean, with fonts built in, for a server room without internet access.
-- Release archives for Linux, macOS and Windows on x64 and arm64, install scripts, and a container image for Linux.
+- Release archives for Linux on x64 and arm64, an install script, and a container image.

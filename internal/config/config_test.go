@@ -58,7 +58,7 @@ func TestChecks(t *testing.T) {
 	}
 }
 
-func TestDefaultDataOnEverySystem(t *testing.T) {
+func TestDefaultDataOfEveryUser(t *testing.T) {
 	env := func(kv ...string) func(string) string {
 		return func(k string) string {
 			for i := 0; i+1 < len(kv); i += 2 {
@@ -70,27 +70,19 @@ func TestDefaultDataOnEverySystem(t *testing.T) {
 		}
 	}
 	for _, c := range []struct {
-		name, goos string
+		name       string
 		root       bool
 		env        func(string) string
 		home, want string
 	}{
-		{"linux root", "linux", true, env("XDG_DATA_HOME", "/x"), "/root", "/var/lib/dcimsum"},
-		{"linux person", "linux", false, env(), "/home/ann", "/home/ann/.local/share/dcimsum"},
-		{"linux XDG", "linux", false, env("XDG_DATA_HOME", "/srv/xdg"), "/home/ann", "/srv/xdg/dcimsum"},
+		{"root", true, env("XDG_DATA_HOME", "/x"), "/root", "/var/lib/dcimsum"},
+		{"person", false, env(), "/home/ann", "/home/ann/.local/share/dcimsum"},
+		{"XDG", false, env("XDG_DATA_HOME", "/srv/xdg"), "/home/ann", "/srv/xdg/dcimsum"},
 		// XDG says to ignore a relative XDG_DATA_HOME.
-		{"linux relative XDG", "linux", false, env("XDG_DATA_HOME", "xdg"), "/home/ann", "/home/ann/.local/share/dcimsum"},
-		{"linux no home", "linux", false, env(), "", "dcimsum-data"},
-		{"freebsd person", "freebsd", false, env(), "/home/ann", "/home/ann/.local/share/dcimsum"},
-		{"macos person", "darwin", false, env("XDG_DATA_HOME", "/x"), "/Users/ann", "/Users/ann/Library/Application Support/dcimsum"},
-		{"macos root", "darwin", true, env(), "/var/root", "/Library/Application Support/dcimsum"},
-		{"windows", "windows", false, env("LOCALAPPDATA", `C:\Users\ann\AppData\Local`), `C:\Users\ann`, `C:\Users\ann\AppData\Local\dcimsum`},
-		// The SYSTEM account of a service manager has a LocalAppData of its own.
-		{"windows system", "windows", false, env("LOCALAPPDATA", `C:\Windows\system32\config\systemprofile\AppData\Local\`), "", `C:\Windows\system32\config\systemprofile\AppData\Local\dcimsum`},
-		{"windows no LOCALAPPDATA", "windows", false, env(), `C:\Users\ann`, `C:\Users\ann\AppData\Local\dcimsum`},
-		{"windows nothing", "windows", false, env(), "", "dcimsum-data"},
+		{"relative XDG", false, env("XDG_DATA_HOME", "xdg"), "/home/ann", "/home/ann/.local/share/dcimsum"},
+		{"no home", false, env(), "", "dcimsum-data"},
 	} {
-		if got := defaultData(c.goos, c.root, c.env, c.home); got != c.want {
+		if got := defaultData(c.root, c.env, c.home); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}

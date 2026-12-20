@@ -165,7 +165,7 @@ type xlsx struct {
 // sharedBlock is how many shared strings one block holds. The table is kept in blocks so that
 // it is never copied as it grows: one slice grown by append held its old and new arrays at
 // once, and 3 million empty strings, refused at the 64 MB of text they count as, took 217 MiB
-// on the way there, 252 MiB under Wine. In blocks of this size they take 71 MiB and 79 MiB.
+// on the way there. In blocks of this size they take 71 MiB.
 const sharedBlock = 1 << 14
 
 // addShared keeps the next shared string.

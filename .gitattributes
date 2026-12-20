@@ -1,4 +1,4 @@
-# Fixtures and scripts are compared byte by byte, so they keep LF on a Windows checkout too.
+# Fixtures and scripts are compared byte by byte, so they keep LF in any checkout.
 * text=auto eol=lf
 *.png binary
 *.webp binary

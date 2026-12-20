@@ -25,7 +25,7 @@ func TestTimeZoneSetting(t *testing.T) {
 
 // The zones are known on a machine where Go is not installed, as on any server a release runs
 // on: run again with GOROOT naming no folder, so that the zone files Go comes with are not
-// found, and on Windows, which has none of its own, only the zones in the binary are left.
+// found, and where the system has none of its own only the zones in the binary are left.
 func TestTimeZonesWithoutGo(t *testing.T) {
 	if os.Getenv("DCIMSUM_ZONE_CHILD") == "1" {
 		TestTimeZoneSetting(t)

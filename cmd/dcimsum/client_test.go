@@ -11,7 +11,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -156,16 +155,14 @@ func serverFor(t *testing.T, living bool, collector func(*store.Store, *vault.Va
 	return ts.URL
 }
 
-// ownConfig points the saved sign-in at a folder of the test, not the user's: HOME for macOS,
-// XDG_CONFIG_HOME for Linux and APPDATA for Windows, each where os.UserConfigDir looks. A run
-// on a person's own machine then leaves their sign-in as it was.
+// ownConfig points the saved sign-in at a folder of the test, not the user's, where
+// os.UserConfigDir looks. A run on a person's own machine then leaves their sign-in as it was.
 func ownConfig(t *testing.T) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
-	// A system whose folder is found some other way fails here, before anything is written.
+	// A folder that is found some other way fails here, before anything is written.
 	if p, err := clientConfigPath(); err != nil || !strings.HasPrefix(p, home+string(filepath.Separator)) {
 		t.Fatalf("the saved sign-in would go to %q (%v), outside %s", p, err, home)
 	}
@@ -195,10 +192,9 @@ func TestClientCommands(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "Signed in as admin (admin)") {
 		t.Fatalf("%d %s %s", code, out, errs)
 	}
-	// The token is for this user only. Windows has no mode bits (Go reports 0666 for a file that
-	// is not read-only); there the user's own AppData keeps it from others.
+	// The token is for this user only.
 	p, _ := clientConfigPath()
-	if fi, err := os.Stat(p); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
+	if fi, err := os.Stat(p); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("the saved sign-in: %v %v", fi, err)
 	}
 
@@ -334,9 +330,6 @@ func TestCollectAllTakesWhatTheScheduleTakes(t *testing.T) {
 // A saved sign-in that is already there, readable by others, is not where the new token goes:
 // os.WriteFile keeps the mode of a file that exists, and the token was left 0644.
 func TestLoginSavesTheTokenForTheUserOnly(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows has no mode bits; the user's own AppData keeps the file from others")
-	}
 	ownConfig(t)
 	t.Setenv("DCIMSUM_SERVER", "")
 	t.Setenv("DCIMSUM_TOKEN", "")
@@ -418,9 +411,6 @@ func TestClientEdges(t *testing.T) {
 		t.Fatalf("%d %s", code, errs)
 	}
 
-	if runtime.GOOS == "windows" {
-		return
-	}
 	// A link stays a link, and what it leads to is written.
 	link := filepath.Join(dir, "latest.json")
 	if err := os.Symlink(whole, link); err != nil {

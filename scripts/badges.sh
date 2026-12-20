@@ -31,11 +31,10 @@ badge() {
 # The release in the blue of the logo's lid, the rest grey.
 badge release "release-v$version-2a7aa4"
 badge license "license-MIT-555"
-badge runs-on "runs%20on-Linux%2C%20macOS%20and%20Windows-555"
+badge runs-on "runs%20on-Linux-555"
 
-# edit_readme runs sed on the README and puts the result in its place. Not sed -i: the sed of
-# macOS takes the word after -i as the ending of a backup file, so "-i -E" made a README.md-E
-# and read the expressions without -E, and nothing was replaced.
+# edit_readme runs sed on the README and puts the result in its place. Not sed -i, whose options
+# differ between the seds of GNU and of others.
 edit_readme() {
   edit_file README.md "$@"
 }

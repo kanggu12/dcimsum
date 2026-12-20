@@ -268,13 +268,10 @@ func knockFailure(err error) (string, string) {
 	case errors.As(err, &class) && (class.Class == Busy || class.Class == AuthFailed || class.Class == HostKeyChanged):
 		return KnockJumpHost, detail
 	}
-	// Windows has its own numbers for these, and a dial that ran out of time its own error.
+	// A read that ran out of time has an error of its own.
 	var timeout net.Error
 	if errors.As(err, &timeout) && timeout.Timeout() {
 		return KnockNoAnswer, ""
-	}
-	if strings.Contains(strings.ToLower(detail), "refused") {
-		return KnockRefused, ""
 	}
 	return KnockNoRoute, detail
 }
