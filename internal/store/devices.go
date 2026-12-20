@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -72,6 +73,9 @@ var sortColumns = map[string][]string{
 	"seen":   {"max(ifnull(n.ssh_seen_at, 0), ifnull(n.bmc_seen_at, 0), ifnull(n.snmp_seen_at, 0))"},
 }
 
+// sometimes are the columns of these that a device can be without, which puts it last either way.
+var sometimes = []string{"r.name", "d.position_u", "d.host_ip"}
+
 // orderBy is the ORDER BY of a sort: "-" in front turns every column of the order the other
 // way, each from its own way. Adding DESC to the end of each did not: a column that was already
 // DESC became "DESC DESC", which SQLite refuses.
@@ -88,9 +92,9 @@ func orderBy(sort string) string {
 		if down != desc {
 			col += " DESC"
 		}
-		if strings.HasPrefix(col, "iif(") {
+		if bare := strings.TrimSuffix(col, " DESC"); strings.HasPrefix(bare, "iif(") || slices.Contains(sometimes, bare) {
 			// Said this way and not with NULLS LAST, which MySQL does not know.
-			out = append(out, "("+strings.TrimSuffix(col, " DESC")+") IS NULL")
+			out = append(out, "("+bare+") IS NULL")
 		}
 		out = append(out, col)
 	}
@@ -113,13 +117,14 @@ func (f DeviceFilter) where() (string, []any) {
 	var args []any
 	if q := strings.TrimSpace(f.Q); q != "" {
 		// Every word has to be found somewhere; LIKE with escapes so % and _ are only letters.
+		// What was seen is gone through once, with IN, and not for every device, as EXISTS would in an OR.
 		for _, w := range strings.Fields(q) {
 			like := "%" + likeEscape(w) + "%"
 			conds = append(conds, `(d.name LIKE ? ESCAPE '\' OR ifnull(d.host_ip,'') LIKE ? ESCAPE '\' OR ifnull(d.bmc_address,'') LIKE ? ESCAPE '\' OR ifnull(d.snmp_address,'') LIKE ? ESCAPE '\'
 				OR d.recorded_serial LIKE ? ESCAPE '\' OR d.recorded_hostname LIKE ? ESCAPE '\' OR d.recorded_model LIKE ? ESCAPE '\'
 				OR d.asset_tag LIKE ? ESCAPE '\' OR d.description LIKE ? ESCAPE '\' OR d.tags LIKE ? ESCAPE '\'
-				OR EXISTS (SELECT 1 FROM facts f WHERE f.device_id = d.id AND f.key IN ('os.hostname','os.fqdn','system.serial','bmc.system.serial','system.product') AND f.value LIKE ? ESCAPE '\')
-				OR EXISTS (SELECT 1 FROM observed_addresses o WHERE o.device_id = d.id AND (o.address LIKE ? ESCAPE '\' OR o.mac LIKE ? ESCAPE '\')))`)
+				OR d.id IN (SELECT f.device_id FROM facts f WHERE f.key IN ('os.hostname','os.fqdn','system.serial','bmc.system.serial','system.product') AND f.value LIKE ? ESCAPE '\')
+				OR d.id IN (SELECT o.device_id FROM observed_addresses o WHERE o.address LIKE ? ESCAPE '\' OR o.mac LIKE ? ESCAPE '\'))`)
 			for range 13 {
 				args = append(args, like)
 			}
