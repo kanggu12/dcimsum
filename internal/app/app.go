@@ -259,6 +259,9 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	// Open event streams would keep Shutdown waiting for its whole time; closing the broker
 	// ends them first.
 	ev.Close()
+	// Shutdown does not know of the consoles' streams. Ended here, their devices and BMCs are told,
+	// and the audit log.
+	apiServer.CloseConsoles()
 	srv.Shutdown(stopCtx)
 	stopCollect()
 	stopAlerts()

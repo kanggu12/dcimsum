@@ -63,6 +63,10 @@ var rolesNeeded = map[string]string{
 	"GET /credential-rules/{id}":              operator,
 	"PUT /credential-rules/{id}":              admin,
 	"DELETE /credential-rules/{id}":           admin,
+	"GET /consoles":                           operator,
+	"DELETE /consoles/{id}":                   operator,
+	"GET /consoles/{id}/stream":               operator,
+	"POST /devices/{id}/consoles":             operator,
 	"GET /credentials":                        operator,
 	"POST /credentials":                       admin,
 	"GET /credentials/paused":                 operator,
@@ -231,6 +235,8 @@ var pathParam = regexp.MustCompile(`\{[^}]+\}`)
 func TestEveryOperationNeedsItsRole(t *testing.T) {
 	e := newEnv(t)
 	a := e.setup()
+	// The setting that says who may open consoles is looked at apart (TestConsoleRole).
+	a.consoles(t, operator)
 	// Tokens stand for the roles: they need no CSRF value, whose own refusal is a 403 as well.
 	who := map[string]*client{public: e.client(), viewer: e.tokenOf(a, viewer), operator: e.tokenOf(a, operator), admin: e.tokenOf(a, admin)}
 	// The role below each: the highest one that must be refused.

@@ -155,6 +155,11 @@ func (r *Reader) Open(ctx context.Context, t collect.BMCTarget, o collect.Order)
 	return nil, err
 }
 
+// Serial opens the machine's serial port, which BMCs pass on over IPMI whatever else they speak.
+func (r *Reader) Serial(ctx context.Context, t collect.BMCTarget, force bool) (collect.Terminal, error) {
+	return r.ipmi.Serial(ctx, t, force)
+}
+
 // Answers tells whether a BMC answers the protocol it was last talked to with, without signing
 // in to it.
 func (r *Reader) Answers(ctx context.Context, t collect.BMCTarget, source string) bool {

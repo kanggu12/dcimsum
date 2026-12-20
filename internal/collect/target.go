@@ -24,6 +24,8 @@ type bmcTarget struct {
 	target         BMCTarget
 	credential     int64
 	hopCredentials []int64
+	// hops are the hosts to go through, for the BMC's SSH side; the target itself has a Dialer.
+	hops []Hop
 }
 
 // way is a device and how one of its sources reaches it, all as it was at one moment.
@@ -190,12 +192,17 @@ func (m *Manager) resolveSSH(ctx context.Context, q store.Querier, d *model.Devi
 	if err != nil {
 		return nil, err
 	}
+	return m.sshWith(ctx, q, d, rc.CredentialID, a, c.Sudo)
+}
+
+// sshWith is the target of a device that has a host address, with an account to sign in to it.
+func (m *Manager) sshWith(ctx context.Context, q store.Querier, d *model.Device, credential int64, a Auth, sudo string) (t *sshTarget, err error) {
 	port := int(d.SSHPort)
 	if port == 0 {
 		port = 22
 	}
-	t := &sshTarget{credential: rc.CredentialID}
-	t.target = SSHTarget{DeviceID: d.ID, Name: d.Name, Address: strings.TrimSpace(*d.HostIP), Port: port, Auth: a, Sudo: c.Sudo}
+	t = &sshTarget{credential: credential}
+	t.target = SSHTarget{DeviceID: d.ID, Name: d.Name, Address: strings.TrimSpace(*d.HostIP), Port: port, Auth: a, Sudo: sudo}
 	if t.target.Sudo == "" {
 		t.target.Sudo = "none"
 	}
@@ -272,6 +279,11 @@ func (m *Manager) resolveBMC(ctx context.Context, q store.Querier, d *model.Devi
 	if err != nil {
 		return nil, err
 	}
+	return m.bmcWith(ctx, q, d, rc.CredentialID, a)
+}
+
+// bmcWith is the target of a device that has a BMC address, with an account to sign in to it.
+func (m *Manager) bmcWith(ctx context.Context, q store.Querier, d *model.Device, credential int64, a Auth) (*bmcTarget, error) {
 	protocol := d.BMCProtocol
 	if protocol == "" {
 		protocol = "auto"
@@ -280,7 +292,7 @@ func (m *Manager) resolveBMC(ctx context.Context, q store.Querier, d *model.Devi
 	if tls == "" {
 		tls = "pin"
 	}
-	t := &bmcTarget{credential: rc.CredentialID}
+	t := &bmcTarget{credential: credential}
 	t.target = BMCTarget{DeviceID: d.ID, Name: d.Name, Address: strings.TrimSpace(*d.BMCAddress), Protocol: protocol, TLS: tls,
 		Username: a.Username, Password: a.Password, Pins: m.pins}
 	if d.BMCAccessPathID != nil {
@@ -295,7 +307,7 @@ func (m *Manager) resolveBMC(ctx context.Context, q store.Querier, d *model.Devi
 		t.target.Dial = tun.Dialer(hops, m.keys)
 		// The BMC's certificate is pinned for the BMC as reached through these hosts.
 		t.target.Pins = m.pins.Via(Chain(hops))
-		t.hopCredentials = creds
+		t.hopCredentials, t.hops = creds, hops
 	}
 	return t, nil
 }

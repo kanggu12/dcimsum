@@ -1813,6 +1813,89 @@
         ],
         "type": "object"
       },
+      "Console": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "description": "The account it is signed in with.",
+            "type": "string"
+          },
+          "active_at": {
+            "description": "When something was last typed or printed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "cols": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "device": {
+            "description": "The device's name when the console was opened.",
+            "type": "string"
+          },
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "ssh is a shell on the device, serial its serial port through the BMC (IPMI Serial over LAN), bmc the BMC's own command line.",
+            "enum": [
+              "ssh",
+              "serial",
+              "bmc"
+            ],
+            "type": "string"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "opened_by": {
+            "type": "string"
+          },
+          "opened_by_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shared": {
+            "description": "Others may look at it and type. One that was opened with an account of a person's own is that person's alone.",
+            "type": "boolean"
+          },
+          "typing": {
+            "description": "Who has the keyboard; empty when nobody does.",
+            "type": "string"
+          },
+          "watching": {
+            "description": "How many pages and terminals show it now.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "device_id",
+          "device",
+          "kind",
+          "account",
+          "shared",
+          "opened_by_id",
+          "opened_by",
+          "opened_at",
+          "active_at",
+          "watching",
+          "typing",
+          "cols",
+          "rows"
+        ],
+        "type": "object"
+      },
       "CopyInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -5828,6 +5911,21 @@
         ],
         "type": "object"
       },
+      "ListOutputBody1": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Console"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "LoginInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -6072,6 +6170,9 @@
       "Me": {
         "additionalProperties": false,
         "properties": {
+          "can_console": {
+            "type": "boolean"
+          },
           "can_power": {
             "type": "boolean"
           },
@@ -6104,7 +6205,8 @@
           "user",
           "role",
           "via",
-          "can_power"
+          "can_power",
+          "can_console"
         ],
         "type": "object"
       },
@@ -6416,6 +6518,51 @@
           "port_descr",
           "mgmt_address",
           "source"
+        ],
+        "type": "object"
+      },
+      "OpenInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "cols": {
+            "description": "The width of the terminal in characters; 80 when left out.",
+            "format": "int64",
+            "maximum": 500,
+            "minimum": 10,
+            "type": "integer"
+          },
+          "force": {
+            "description": "For serial: end the session that another program has on the serial port.",
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "ssh is a shell on the device, serial its serial port through the BMC (IPMI Serial over LAN), bmc the BMC's own command line over SSH.",
+            "enum": [
+              "ssh",
+              "serial",
+              "bmc"
+            ],
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "rows": {
+            "description": "Its height; 24 when left out.",
+            "format": "int64",
+            "maximum": 300,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "username": {
+            "description": "Sign in with this account in the place of the device's credential. It is used once and not kept, and the console is for the person who opened it alone.",
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
         ],
         "type": "object"
       },
@@ -8152,6 +8299,10 @@
               "null"
             ]
           },
+          "class": {
+            "description": "With console_failed: why, as the error_class of a collection run.",
+            "type": "string"
+          },
           "code": {
             "description": "What went wrong, for programs. A problem about one field has the same code as that field's entry in fields.",
             "enum": [
@@ -8216,7 +8367,12 @@
               "disabled",
               "name_taken",
               "no_name",
-              "sign_in_expired"
+              "sign_in_expired",
+              "consoles_off",
+              "console_busy",
+              "console_failed",
+              "too_many_consoles",
+              "other_origin"
             ],
             "type": "string"
           },
@@ -13215,6 +13371,139 @@
         ]
       }
     },
+    "/consoles": {
+      "get": {
+        "description": "Needs the operator role. Needs the role that the console.role setting names (admin unless it was changed). One that somebody else opened with an account of their own is listed to admins only.",
+        "operationId": "listConsoles",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "device_id",
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOutputBody1"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the open consoles",
+        "tags": [
+          "Consoles"
+        ]
+      }
+    },
+    "/consoles/{id}": {
+      "delete": {
+        "description": "Needs the operator role. Needs the role that the console.role setting names (admin unless it was changed). Whoever may look at it may end it, and admins every one.",
+        "operationId": "closeConsole",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "End a console",
+        "tags": [
+          "Consoles"
+        ]
+      }
+    },
+    "/consoles/{id}/stream": {
+      "get": {
+        "description": "Needs the operator role. Needs the role that the console.role setting names (admin unless it was changed). Binary messages are what the console prints, from the last of what it has printed on, and what is typed into it. Text messages are JSON. The server sends {\"type\":\"state\"} with typing (who has the keyboard), mine, watching, cols and rows; {\"type\":\"missed\"} when a part was left out because it was read too slowly; {\"type\":\"error\",\"detail\"} and {\"type\":\"end\",\"why\",\"detail\"}. It takes {\"type\":\"resize\",\"cols\",\"rows\"}, {\"type\":\"take\"}, which takes the keyboard from the one who has it, and {\"type\":\"break\"}, a serial break. Only the one who has the keyboard types and sets the size. The stream ends when the sign-in or token it was opened with does.",
+        "operationId": "streamConsole",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "The WebSocket"
+          },
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Look at a console and type into it, over a WebSocket",
+        "tags": [
+          "Consoles"
+        ]
+      }
+    },
     "/credential-rules": {
       "get": {
         "description": "Needs the operator role.",
@@ -15257,6 +15546,68 @@
         "summary": "Try the connections to a device without signing in to it",
         "tags": [
           "Devices"
+        ]
+      }
+    },
+    "/devices/{id}/consoles": {
+      "post": {
+        "description": "Needs the operator role. Needs the role that the console.role setting names (admin unless it was changed). The console stays open on the server: GET /consoles/{id}/stream shows it and types into it. A serial port that has a console open gives that one. A device that cannot be reached or refuses the sign-in is a console_failed problem, whose class is that of a collection run. A serial port that another program holds is console_busy; force takes it.",
+        "operationId": "openConsole",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Console"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Open a console on a device",
+        "tags": [
+          "Consoles"
         ]
       }
     },

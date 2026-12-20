@@ -33,6 +33,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/backup"
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/config"
+	"github.com/kanggu12/dcimsum/internal/console"
 	"github.com/kanggu12/dcimsum/internal/discover"
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/example"
@@ -115,6 +116,10 @@ type Server struct {
 	// guesses slows down guessing the current password when changing it, by user: a stolen
 	// session must not be a way to find out the password itself at the speed of the hash.
 	guesses *auth.Limiter
+	// accounts does the same for the accounts people sign in to consoles with, by device.
+	accounts *auth.Limiter
+	// consoles are the consoles people have open on devices.
+	consoles *console.Manager
 	// providers are the OpenID Connect providers as they were read not long ago.
 	providers sso.Known
 	// base is the path people open dcimsum under, empty for none: what is sent to a browser to go to
@@ -157,7 +162,7 @@ type Server struct {
 func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s := &Server{
 		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector, alerts: d.Alerts, scans: d.Scans, started: time.Now(),
-		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: auth.NewLimiter(), refusals: newRefusals(d.Log), guesses: auth.NewLimiter(), setupCode: cfg.SetupCode,
+		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: auth.NewLimiter(), refusals: newRefusals(d.Log), guesses: auth.NewLimiter(), accounts: auth.NewLimiter(), setupCode: cfg.SetupCode,
 		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second, importing: make(chan struct{}, 1),
 		streams: streams{each: maxStreamsEach, all: maxStreams, open: map[int64]int{}},
 		present: presence{tabs: map[tab]seen{}, now: time.Now}, base: config.BasePath(cfg.PublicURL),
@@ -204,6 +209,8 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerDrift(api)
 	s.registerHealth(api)
 	s.registerPower(api)
+	s.consoles = s.newConsoles()
+	s.registerConsoles(api)
 	s.registerAlerts(api)
 	s.registerIdentity(api)
 	return s, asDeclared(mux)
@@ -496,10 +503,10 @@ func op(id, method, path, role, summary string, tags ...string) huma.Operation {
 	return o
 }
 
-// schemaName names the API description's schemas as huma does, except for two packages whose
+// schemaName names the API description's schemas as huma does, except for packages whose
 // types share short names with the stored ones: the fact catalog's are called CatalogFact and
 // CatalogColumn, and the dcimsum file's ImportDevice, ImportRack and so on (a rack of the file
-// names its room; a stored rack has the room's id).
+// names its room; a stored rack has the room's id). What an open console is, is a Console.
 func schemaName(t reflect.Type, hint string) string {
 	name := huma.DefaultSchemaNamer(t, hint)
 	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Map {
@@ -510,6 +517,8 @@ func schemaName(t reflect.Type, hint string) string {
 		return "Catalog" + name
 	case strings.HasSuffix(t.PkgPath(), "/internal/importer"):
 		return "Import" + name
+	case t == reflect.TypeFor[console.Info]():
+		return "Console"
 	}
 	return name
 }

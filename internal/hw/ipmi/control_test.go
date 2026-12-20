@@ -29,14 +29,22 @@ type sim struct {
 	say map[string]types.CompletionCode
 	// deaf has it do a command and lose the answer.
 	deaf map[string]bool
+	// stop takes it away.
+	stop func()
 }
 
 // newSim starts one whose account has a privilege.
 func newSim(t *testing.T, priv uint8) *sim {
 	t.Helper()
+	return newSimOn(t, priv, mock.New())
+}
+
+// newSimOn is the same on a chassis of the test's.
+func newSimOn(t *testing.T, priv uint8, chassis *mock.HAL) *sim {
+	t.Helper()
 	var guid [16]byte
 	copy(guid[:], "dcimsum-test-bmc")
-	b := simbmc.New(simbmc.DeviceInfo{DeviceID: 32, IPMIVersion: 0x20}, guid, mock.New())
+	b := simbmc.New(simbmc.DeviceInfo{DeviceID: 32, IPMIVersion: 0x20}, guid, chassis)
 	u, err := b.Users.Add(2, "labadmin")
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +89,8 @@ func newSim(t *testing.T, priv uint8) *sim {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); _ = srv.Serve(ctx) }()
-	t.Cleanup(func() { cancel(); _ = srv.Close(); <-done })
+	s.stop = sync.OnceFunc(func() { cancel(); _ = srv.Close(); <-done })
+	t.Cleanup(s.stop)
 	s.addr = pc.LocalAddr().String()
 	return s
 }

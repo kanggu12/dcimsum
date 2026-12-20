@@ -1,0 +1,403 @@
+package console
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/kanggu12/dcimsum/internal/collect"
+)
+
+// term is a device made up for the tests: it says what the test writes to say, and keeps what is
+// typed.
+type term struct {
+	out  *io.PipeReader
+	say  *io.PipeWriter
+	mu   sync.Mutex
+	got  bytes.Buffer
+	size [2]int
+	brk  int
+	shut int
+}
+
+func newTerm() *term {
+	t := &term{}
+	t.out, t.say = io.Pipe()
+	return t
+}
+func (t *term) Read(b []byte) (int, error) { return t.out.Read(b) }
+func (t *term) Write(b []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.got.Write(b)
+}
+func (t *term) Resize(c, r int) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.size = [2]int{c, r}
+	return nil
+}
+func (t *term) Break(context.Context) error { t.mu.Lock(); defer t.mu.Unlock(); t.brk++; return nil }
+func (t *term) Close() error {
+	t.mu.Lock()
+	t.shut++
+	t.mu.Unlock()
+	return t.out.CloseWithError(io.ErrClosedPipe)
+}
+func (t *term) typed() string { t.mu.Lock(); defer t.mu.Unlock(); return t.got.String() }
+
+var (
+	ann = Person{1, "ann"}
+	bob = Person{2, "bob"}
+)
+
+// world is a manager with a clock the test turns.
+type world struct {
+	*Manager
+	t      *testing.T
+	mu     sync.Mutex
+	at     time.Time
+	limits Limits
+	ends   []string
+}
+
+func newWorld(t *testing.T) *world {
+	w := &world{t: t, at: time.UnixMilli(1e12), limits: Limits{Left: 10 * time.Minute, Idle: time.Hour}}
+	w.Manager = New(slog.New(slog.DiscardHandler), func() Limits { w.mu.Lock(); defer w.mu.Unlock(); return w.limits }, func() {},
+		func(i Info, why string) { w.mu.Lock(); w.ends = append(w.ends, why); w.mu.Unlock() })
+	w.now = func() time.Time { w.mu.Lock(); defer w.mu.Unlock(); return w.at }
+	t.Cleanup(w.Close)
+	return w
+}
+
+func (w *world) pass(d time.Duration) { w.mu.Lock(); w.at = w.at.Add(d); w.mu.Unlock(); w.look() }
+func (w *world) ended() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]string{}, w.ends...)
+}
+
+func (w *world) open(by Person, kind string, device int64, shared bool) (*Session, *term, bool) {
+	w.t.Helper()
+	tm := newTerm()
+	s, found, err := w.Open(context.Background(), Open{Info: Info{DeviceID: device, Device: "n1", Kind: kind, Shared: shared, Cols: 80, Rows: 24}, By: by,
+		Dial: func(context.Context) (collect.Terminal, string, error) { return tm, "root", nil }})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return s, tm, found
+}
+
+// next is the next thing a view is told, at once.
+func next(t *testing.T, v *View) News {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	n, err := v.Next(ctx)
+	if err != nil {
+		t.Fatal("nothing was told:", err)
+	}
+	return n
+}
+
+// read reads what is printed until it has want in it.
+func read(t *testing.T, v *View, want string) string {
+	t.Helper()
+	var b strings.Builder
+	for !strings.Contains(b.String(), want) {
+		n := next(t, v)
+		if n.Why != "" {
+			t.Fatalf("it ended (%s) after %q, before %q", n.Why, b.String(), want)
+		}
+		b.Write(n.Said)
+	}
+	return b.String()
+}
+
+func TestOneTypesAndAllSee(t *testing.T) {
+	w := newWorld(t)
+	s, tm, _ := w.open(ann, "ssh", 1, true)
+	tm.say.Write([]byte("login: "))
+	a, err := s.Look(ann)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := next(t, a); n.State == nil || !n.State.Mine || n.State.Typing != "ann" || n.State.Watching != 1 || n.State.Cols != 80 {
+		t.Fatalf("the first to look is told %+v", n.State)
+	}
+	read(t, a, "login: ")
+	b, _ := s.Look(bob)
+	if n := next(t, b); n.State == nil || n.State.Mine || n.State.Typing != "ann" || n.State.Watching != 2 {
+		t.Fatalf("the second is told %+v", n.State)
+	}
+	if a.First() || !b.First() {
+		t.Error("only bob looks for the first time without having opened it")
+	}
+	// What was printed before is there for the one who joins.
+	read(t, b, "login: ")
+	if in, err := b.Type([]byte("x")); in || err != nil {
+		t.Error("bob typed while ann has the keyboard:", in, err)
+	}
+	if in, err := a.Type([]byte("root\r")); !in || err != nil {
+		t.Error("ann could not type:", in, err)
+	}
+	b.Resize(100, 40)
+	a.Resize(120, 50)
+	if tm.typed() != "root\r" || tm.size != [2]int{120, 50} {
+		t.Errorf("the device got %q and the size %v", tm.typed(), tm.size)
+	}
+	if from := b.Take(); from != "ann" {
+		t.Errorf("the keyboard was taken from %q", from)
+	}
+	if n := next(t, a); n.State == nil || n.State.Mine || n.State.Typing != "bob" {
+		t.Errorf("ann is told %+v", n.State)
+	}
+	a.Break(context.Background())
+	b.Break(context.Background())
+	if tm.brk != 1 {
+		t.Errorf("%d breaks, for the one of who has the keyboard", tm.brk)
+	}
+	if in, _ := a.Type([]byte("y")); in {
+		t.Error("ann typed after bob took the keyboard")
+	}
+	tm.say.Write([]byte("bye\r\n"))
+	read(t, a, "bye")
+	tm.say.Close()
+	// The last words, then the end.
+	for _, v := range []*View{a, b} {
+		n := next(t, v)
+		for n.Why == "" {
+			n = next(t, v)
+		}
+		if n.Why != ByDevice {
+			t.Errorf("it ended by %q", n.Why)
+		}
+	}
+	if _, err := w.Get(s.Info().ID); !errors.Is(err, ErrGone) {
+		t.Error("an ended console is still there:", err)
+	}
+	if _, err := s.Look(ann); !errors.Is(err, ErrGone) {
+		t.Error("an ended console can be looked at:", err)
+	}
+}
+
+func TestComesBack(t *testing.T) {
+	w := newWorld(t)
+	s, tm, _ := w.open(ann, "ssh", 1, true)
+	a, _ := s.Look(ann)
+	tm.say.Write([]byte("before\r\n"))
+	read(t, a, "before")
+	a.Leave()
+	if n := next(t, a); n.State == nil && n.Why != Left {
+		// The state changed for it too, before it is told that it is out.
+		t.Errorf("one that left is told %+v", n)
+	}
+	if i := s.Info(); i.Watching != 0 || i.Typing != "" {
+		t.Errorf("nobody looks, and it says %+v", i)
+	}
+	// It goes on meanwhile.
+	tm.say.Write([]byte("meanwhile\r\n"))
+	w.pass(9 * time.Minute)
+	if len(w.ended()) != 0 {
+		t.Fatal("ended before its time:", w.ended())
+	}
+	again, err := s.Look(ann)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, again, "meanwhile"); !strings.Contains(got, "before") {
+		t.Errorf("after coming back it shows %q", got)
+	}
+	w.pass(30 * time.Minute)
+	if len(w.ended()) != 0 {
+		t.Fatal("ended while ann looks:", w.ended())
+	}
+	again.Leave()
+	w.pass(10 * time.Minute)
+	if e := w.ended(); len(e) != 1 || e[0] != Left {
+		t.Errorf("left for ten minutes it ended by %v", e)
+	}
+	if tm.shut != 1 {
+		t.Errorf("the device's side was closed %d times", tm.shut)
+	}
+}
+
+func TestIdle(t *testing.T) {
+	w := newWorld(t)
+	s, _, _ := w.open(ann, "ssh", 1, true)
+	a, _ := s.Look(ann)
+	w.pass(59 * time.Minute)
+	a.Type([]byte("x"))
+	w.pass(59 * time.Minute)
+	if len(w.ended()) != 0 {
+		t.Fatal("ended although something was typed")
+	}
+	w.pass(time.Minute)
+	if e := w.ended(); len(e) != 1 || e[0] != Idle {
+		t.Errorf("an hour without a key it ended by %v", e)
+	}
+	// Zero is for ever.
+	w.mu.Lock()
+	w.limits.Idle = 0
+	w.mu.Unlock()
+	s, _, _ = w.open(ann, "ssh", 1, true)
+	s.Look(ann)
+	w.pass(1000 * time.Hour)
+	if len(w.ended()) != 1 {
+		t.Error("ended although idle is off")
+	}
+}
+
+func TestSerialPortIsOne(t *testing.T) {
+	w := newWorld(t)
+	first, _, _ := w.open(ann, "serial", 1, true)
+	if s, _, found := w.open(bob, "serial", 1, true); !found || s != first {
+		t.Error("a second console was opened on the serial port")
+	}
+	if _, _, found := w.open(bob, "serial", 2, true); found {
+		t.Error("another device's port is another")
+	}
+	if _, _, found := w.open(bob, "ssh", 1, true); found {
+		t.Error("a shell is another")
+	}
+	// An account of one's own gives a console of one's own.
+	if _, _, found := w.open(bob, "serial", 1, false); found {
+		t.Error("a private console was given for a shared one")
+	}
+	if n := len(w.List(1)); n != 3 || w.Count() != 4 {
+		t.Errorf("%d consoles of device 1, %d in all", n, w.Count())
+	}
+}
+
+func TestLimits(t *testing.T) {
+	w := newWorld(t)
+	for i := range maxEach {
+		w.open(ann, "ssh", int64(i+1), true)
+	}
+	dialed := false
+	_, _, err := w.Open(context.Background(), Open{By: ann, Dial: func(context.Context) (collect.Terminal, string, error) { dialed = true; return newTerm(), "", nil }})
+	if !errors.Is(err, ErrTooMany) || dialed {
+		t.Errorf("one more than the most for one person: %v, dialed %v", err, dialed)
+	}
+	for p := int64(2); w.Count() < maxAll; p++ {
+		for range maxEach {
+			w.open(Person{p, "p"}, "ssh", p, true)
+		}
+	}
+	if _, _, err := w.Open(context.Background(), Open{By: Person{99, "z"}}); !errors.Is(err, ErrFull) {
+		t.Errorf("one more than the most in all: %v", err)
+	}
+	// One that does not open takes no place.
+	w.List(0)
+	s, _ := w.Get(w.List(1)[0].ID)
+	s.End(ByPerson, "ann")
+	for range 3 {
+		_, _, err = w.Open(context.Background(), Open{By: ann, Dial: func(context.Context) (collect.Terminal, string, error) { return nil, "", errors.New("no") }})
+		if err == nil || err.Error() != "no" {
+			t.Fatalf("a console that does not open: %v", err)
+		}
+	}
+	w.open(ann, "ssh", 1, true)
+}
+
+func TestLongOutput(t *testing.T) {
+	w := newWorld(t)
+	s, tm, _ := w.open(ann, "ssh", 1, true)
+	b, _ := s.Look(bob)
+	b.Take()
+	a, _ := s.Look(ann)
+	b.Take()
+	line := strings.Repeat("0123456789abcde\n", 64) // 1 KiB
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 4 * kept / len(line) {
+			tm.say.Write([]byte(line))
+		}
+		tm.say.Write([]byte("END"))
+	}()
+	// The one who types reads all of it: the device waits for them.
+	n := 0
+	for !strings.HasSuffix(func() string {
+		m := next(t, b)
+		if m.Missed {
+			t.Error("the one who types missed a part")
+		}
+		n += len(m.Said)
+		return string(m.Said)
+	}(), "END") {
+	}
+	<-done
+	if want := 4*kept + 3; n != want {
+		t.Errorf("read %d bytes of %d", n, want)
+	}
+	// The one who only looks, and did not read, is told that something is missing.
+	missed := false
+	for at := ""; !strings.HasSuffix(at, "END"); {
+		m := next(t, a)
+		missed = missed || m.Missed
+		at = string(m.Said)
+	}
+	if !missed {
+		t.Error("the one who read nothing was not told of a gap")
+	}
+	if len(s.said) > 2*kept+1<<16 {
+		t.Errorf("%d bytes are kept", len(s.said))
+	}
+	// One who joins begins at the start of a line.
+	c, _ := s.Look(Person{3, "cho"})
+	if got := next(t, c); got.State == nil {
+		t.Error("the state comes first")
+	}
+	if got := string(next(t, c).Said); !strings.HasPrefix(got, "0123456789abcde\n") || len(got) > kept {
+		t.Errorf("the replay is %d bytes and begins with %q", len(got), got[:20])
+	}
+}
+
+func TestDismissed(t *testing.T) {
+	w := newWorld(t)
+	s, _, _ := w.open(ann, "ssh", 1, true)
+	a, _ := s.Look(ann)
+	b, _ := s.Look(bob)
+	b.Dismiss(SignedOut)
+	n := next(t, b)
+	for n.Why == "" {
+		n = next(t, b)
+	}
+	if n.Why != SignedOut {
+		t.Errorf("told %+v", n)
+	}
+	if in, err := a.Type([]byte("x")); !in || err != nil {
+		t.Error("the console did not go on for the other:", in, err)
+	}
+	if in, err := b.Type([]byte("x")); in || err == nil {
+		t.Error("one who was dismissed typed")
+	}
+}
+
+func TestClose(t *testing.T) {
+	w := newWorld(t)
+	_, tm, _ := w.open(ann, "ssh", 1, true)
+	s2, _, _ := w.open(bob, "ssh", 2, true)
+	v, _ := s2.Look(bob)
+	w.Close()
+	n := next(t, v)
+	for n.Why == "" {
+		n = next(t, v)
+	}
+	if n.Why != Stopping || tm.shut != 1 || w.Count() != 0 {
+		t.Errorf("stopped: told %q, closed %d times, %d left", n.Why, tm.shut, w.Count())
+	}
+	// One that opens while the server stops is closed again.
+	late := newTerm()
+	_, _, err := w.Open(context.Background(), Open{By: ann, Dial: func(context.Context) (collect.Terminal, string, error) { return late, "", nil }})
+	if !errors.Is(err, ErrGone) {
+		t.Error("a console opened after the stop:", err)
+	}
+}

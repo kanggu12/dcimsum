@@ -19,6 +19,7 @@ import (
 	"github.com/bougou/go-ipmi/pkg/types"
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/hw/bmc"
+	"golang.org/x/net/proxy"
 )
 
 const (
@@ -59,6 +60,8 @@ type Reader struct {
 	// Record, when set, gets what each read got from the BMC before it is turned into facts.
 	// The tool that records test fixtures uses it.
 	Record func(*Snapshot)
+	// ask is how often the BMC of an open serial port is asked whether it is there; tests shorten it.
+	ask time.Duration
 }
 
 // New makes a reader that logs to log.
@@ -66,7 +69,7 @@ func New(log *slog.Logger) *Reader {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Reader{log: log}
+	return &Reader{log: log, ask: aliveEvery}
 }
 
 // ErrNoJumpHost is the failure for an IPMI read through an access path.
@@ -130,6 +133,11 @@ func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Sc
 // failed login. levels are the privileges asked for, the next one when the account has not the
 // one before.
 func (r *Reader) connect(ctx context.Context, t collect.BMCTarget, host string, port int, levels ...types.PrivilegeLevel) (*client.Client, types.CipherSuiteID, error) {
+	return r.connectOver(ctx, t, host, port, nil, levels...)
+}
+
+// connectOver is connect over connections that dialer makes, the library's own when it is nil.
+func (r *Reader) connectOver(ctx context.Context, t collect.BMCTarget, host string, port int, dialer proxy.Dialer, levels ...types.PrivilegeLevel) (*client.Client, types.CipherSuiteID, error) {
 	var refused []string
 	for _, suite := range suitesFor(t) {
 		for i, priv := range levels {
@@ -139,6 +147,9 @@ func (r *Reader) connect(ctx context.Context, t collect.BMCTarget, host string, 
 				return nil, 0, &collect.Error{Class: collect.NotConfigured, Detail: "BMC credential", Err: err}
 			}
 			c.WithCipherSuiteID(suite).WithMaxPrivilegeLevel(priv).WithTimeout(exchangeTimeout).WithRetry(retries)
+			if dialer != nil {
+				c.WithUDPProxy(dialer)
+			}
 			err = c.Connect(ctx)
 			if err == nil {
 				return c, suite, nil

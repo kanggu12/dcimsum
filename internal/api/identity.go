@@ -465,7 +465,7 @@ func (s *Server) welcome(ctx context.Context, asked *model.IdentityProvider, who
 		if err != nil {
 			return err
 		}
-		cookie, me = c, &Me{User: *u, Role: u.Role, Via: "session", CSRF: csrf, CanPower: s.roleCanPower(u.Role)}
+		cookie, me = c, &Me{User: *u, Role: u.Role, Via: "session", CSRF: csrf, CanPower: s.roleCanPower(u.Role), CanConsole: s.roleCanConsole(u.Role)}
 		return s.audit(by(u), tx, &edit{Action: "login", Entity: "user", ID: u.ID, Summary: u.Username + " (" + p.Name + ")"})
 	})
 	if err != nil {

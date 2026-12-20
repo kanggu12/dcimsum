@@ -1,0 +1,274 @@
+package ipmi
+
+import (
+	"context"
+	"io"
+	"net"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/bougou/go-ipmi/pkg/hal/mock"
+	"github.com/bougou/go-ipmi/pkg/types"
+
+	"github.com/kanggu12/dcimsum/internal/collect"
+)
+
+// machine is what is behind a serial port. It counts the breaks, which the library's own does
+// without letting a test look while the port is in use.
+type machine struct {
+	*mock.FakeConsoleConn
+	breaks atomic.Int32
+}
+
+func (m *machine) SendBreak(context.Context) error { m.breaks.Add(1); return nil }
+
+// port is a BMC with a serial port, which the test plays the machine behind.
+func port(t *testing.T) (*sim, *machine) {
+	m := &machine{FakeConsoleConn: &mock.FakeConsoleConn{}}
+	chassis := mock.New()
+	chassis.SetConsole(&mock.Console{Conn: m})
+	return newSimOn(t, 4, chassis), m
+}
+
+// listen gathers what a terminal prints, and then why it ended.
+func listen(term collect.Terminal) (printed func() string, ended <-chan error) {
+	said, end := make(chan string, 1), make(chan error, 1)
+	said <- ""
+	go func() {
+		b := make([]byte, 1024)
+		for {
+			n, err := term.Read(b)
+			said <- <-said + string(b[:n])
+			if err != nil {
+				end <- err
+				return
+			}
+		}
+	}()
+	return func() string { s := <-said; said <- s; return s }, end
+}
+
+func until(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for i := 0; !ok(); i++ {
+		if i > 1500 {
+			t.Fatal("it did not come to: " + what)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestSerial(t *testing.T) {
+	s, machine := port(t)
+	r := New(nil)
+	term, err := r.Serial(t.Context(), s.target(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	printed, ended := listen(term)
+	machine.FeedRX([]byte("node1 login: "))
+	until(t, "the login is shown", func() bool { return printed() == "node1 login: " })
+	// Longer than one packet, and in the right order.
+	long := strings.Repeat("0123456789", 100) + "\r"
+	if _, err := io.WriteString(term, long); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "all that was typed arrived", func() bool { return machine.TXString() == long })
+	if err := term.Break(t.Context()); err != nil {
+		t.Error("a break:", err)
+	}
+	if n := machine.breaks.Load(); n != 1 {
+		t.Errorf("the machine got %d breaks", n)
+	}
+	// What is typed next is not taken for a repetition of something before.
+	io.WriteString(term, "b")
+	until(t, "the key after the break arrived", func() bool { return machine.TXString() == long+"b" })
+	// After it, the port goes on as before.
+	machine.FeedRX([]byte("sysrq\r\n"))
+	until(t, "what is printed after the break is shown", func() bool { return strings.HasSuffix(printed(), "sysrq\r\n") })
+	if err := term.Resize(200, 50); err != nil {
+		t.Error("a size, which a serial port ignores:", err)
+	}
+
+	// The port is one: a second sign-in is told, and force takes it.
+	_, err = r.Serial(t.Context(), s.target(), false)
+	if collect.ClassOf(err) != collect.InUse {
+		t.Errorf("a second console on the port: %v", err)
+	}
+	second, err := r.Serial(t.Context(), s.target(), true)
+	if err != nil {
+		t.Fatal("taking the port:", err)
+	}
+	p2, _ := listen(second)
+	// The one who had it is told that it was taken, and does not take it back.
+	select {
+	case err := <-ended:
+		if collect.ClassOf(err) != collect.InUse {
+			t.Errorf("the one the port was taken from is told %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("the one the port was taken from is not told")
+	}
+	machine.FeedRX([]byte("hello"))
+	until(t, "the one who took the port sees what is printed", func() bool { return p2() == "hello" })
+	term.Close()
+	machine.FeedRX([]byte(" again"))
+	until(t, "and goes on when the other closes", func() bool { return p2() == "hello again" })
+	second.Close()
+	// Given back: the next one opens without force.
+	third, err := r.Serial(t.Context(), s.target(), false)
+	if err != nil {
+		t.Fatal("after the port was given back:", err)
+	}
+	third.Close()
+}
+
+func TestSerialOutlivesItsRequest(t *testing.T) {
+	s, machine := port(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	term, err := New(nil).Serial(ctx, s.target(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	cancel()
+	printed, _ := listen(term)
+	machine.FeedRX([]byte("still here"))
+	until(t, "it goes on after the request that opened it", func() bool { return printed() == "still here" })
+}
+
+func TestSerialLost(t *testing.T) {
+	s, _ := port(t)
+	r := New(nil)
+	r.ask = 50 * time.Millisecond
+	term, err := r.Serial(t.Context(), s.target(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	_, ended := listen(term)
+	s.stop()
+	select {
+	case err := <-ended:
+		if collect.ClassOf(err) != collect.Unreachable {
+			t.Errorf("a BMC that went away: %v", err)
+		}
+	case <-time.After(time.Minute):
+		t.Error("a BMC that went away is not noticed")
+	}
+}
+
+func TestSerialRefused(t *testing.T) {
+	r := New(nil)
+	for _, c := range []struct {
+		say   types.CompletionCode
+		class string
+	}{
+		{types.CodeActivatePayloadTypeDisabled, collect.Unsupported},
+		{types.CodeInvalidCommand, collect.Unsupported},
+		{types.CodeInsufficientPrivilege, collect.Permission},
+		{types.CodeActivatePayloadActivationLimitReached, collect.InUse},
+		{types.CodeNodeBusy, collect.Protocol},
+	} {
+		s, _ := port(t)
+		s.mu.Lock()
+		s.say["Activate Payload"] = c.say
+		s.mu.Unlock()
+		if _, err := r.Serial(t.Context(), s.target(), false); collect.ClassOf(err) != c.class {
+			t.Errorf("refused with %#x: %v (%s), not %s", c.say, err, collect.ClassOf(err), c.class)
+		}
+	}
+	s, _ := port(t)
+	tg := s.target()
+	tg.Password = "wrong"
+	if _, err := r.Serial(t.Context(), tg, false); collect.ClassOf(err) != collect.AuthFailed {
+		t.Errorf("a wrong password: %v", err)
+	}
+	tg = s.target()
+	tg.Dial = func(context.Context, string, string) (net.Conn, error) { return nil, nil }
+	if _, err := r.Serial(t.Context(), tg, false); err == nil {
+		t.Error("IPMI through a jump host")
+	}
+}
+
+// TestSerialGoesOn is a BMC whose output did not all arrive, as happens while a machine starts:
+// the console says so and goes on.
+func TestSerialGoesOn(t *testing.T) {
+	s, machine := port(t)
+	// Between the two a relay that loses what the BMC sends for a while.
+	var deaf atomic.Bool
+	ours, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ours.Close()
+	bmc, err := net.Dial("udp", s.addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bmc.Close()
+	var back atomic.Pointer[net.Addr]
+	go func() {
+		b := make([]byte, 4096)
+		for {
+			n, from, err := ours.ReadFrom(b)
+			if err != nil {
+				return
+			}
+			back.Store(&from)
+			bmc.Write(b[:n])
+		}
+	}()
+	go func() {
+		b := make([]byte, 4096)
+		for {
+			n, err := bmc.Read(b)
+			if err != nil {
+				return
+			}
+			if to := back.Load(); to != nil && !deaf.Load() {
+				ours.WriteTo(b[:n], *to)
+			}
+		}
+	}()
+	tg := s.target()
+	tg.Address = ours.LocalAddr().String()
+	term, err := New(nil).Serial(t.Context(), tg, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	printed, _ := listen(term)
+	// Round after round, and the machine does not stop printing.
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(20 * time.Millisecond):
+				machine.FeedRX([]byte("."))
+			}
+		}
+	}()
+	for i := range 3 {
+		until(t, "it prints", func() bool { return strings.HasSuffix(printed(), ".....") })
+		deaf.Store(true)
+		time.Sleep(2 * time.Second)
+		deaf.Store(false)
+		until(t, "it goes on and says that some is missing", func() bool {
+			return strings.Count(printed(), "lost some") == i+1 && strings.HasSuffix(printed(), ".....")
+		})
+		io.WriteString(term, "k")
+		until(t, "what is typed arrives", func() bool { return machine.TXString() == strings.Repeat("k", i+1) })
+	}
+	// It closes at once all the same.
+	start := time.Now()
+	term.Close()
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("closing a console that prints took %s", took)
+	}
+}

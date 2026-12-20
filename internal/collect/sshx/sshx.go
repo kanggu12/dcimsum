@@ -58,11 +58,13 @@ const maxStderr = 64 << 10
 // connections to jump hosts.
 type Collector struct {
 	pool *pool
+	// ask is how often an open shell is asked whether it is there; tests shorten it.
+	ask time.Duration
 }
 
 // New makes a Collector.
 func New() *Collector {
-	return &Collector{pool: newPool()}
+	return &Collector{pool: newPool(), ask: aliveEvery}
 }
 
 // NewFor is New with jump hosts of its own, which carry slots connections at once and give each
@@ -106,23 +108,7 @@ func (c *Collector) Dialer(hops []collect.Hop, keys collect.HostKeys) collect.Di
 
 // Collect runs the probe on a device and parses its output.
 func (c *Collector) Collect(ctx context.Context, t collect.SSHTarget, keys collect.HostKeys) (*collect.Result, error) {
-	if t.Address == "" {
-		return nil, collect.Errorf(collect.NotConfigured, "%s has no address to connect to", t.Name)
-	}
-	if t.Auth.Username == "" {
-		return nil, collect.Errorf(collect.NotConfigured, "the credential for %s has no username", t.Name)
-	}
-	target := hostPort(t.Address, t.Port)
-	dial := func(ctx context.Context) (net.Conn, error) {
-		if len(t.Hops) == 0 {
-			return dialWithin(ctx, func(ctx context.Context) (net.Conn, error) { return c.pool.dial(ctx, "tcp", target) })
-		}
-		// Through jump hosts, the sign-ins to the hosts and the wait for a free slot of the
-		// chain have the run's time; the chain bounds each of its own steps.
-		return c.pool.dialThrough(ctx, t.Hops, keys, target)
-	}
-	// The device's key is checked as reached through its jump hosts.
-	client, err := connectHost(ctx, dial, t.Address, t.Port, t.Auth, collect.KeysVia(keys, t.Hops))
+	client, err := c.signIn(ctx, t, keys, false)
 	if err != nil {
 		return nil, err
 	}
@@ -141,15 +127,24 @@ const (
 // offers, it connects once more asking for any type: the server's key is then checked, found
 // changed and kept aside for an admin, instead of the run failing with a message about
 // algorithms.
-func connectHost(ctx context.Context, dial func(context.Context) (net.Conn, error), address string, port int, a collect.Auth, keys collect.HostKeys) (*ssh.Client, error) {
+//
+// old also takes what only old servers speak (withOld).
+func connectHost(ctx context.Context, dial func(context.Context) (net.Conn, error), address string, port int, a collect.Auth, keys collect.HostKeys, old bool) (*ssh.Client, error) {
 	auth, err := authMethods(a)
 	if err != nil {
 		return nil, err
 	}
+	connect := func(algos []string) (*ssh.Client, error) {
+		cfg := config(ctx, a.Username, auth, keys, address, port, algos)
+		if old {
+			withOld(cfg)
+		}
+		return handshake(ctx, dial, address, port, cfg)
+	}
 	algos := hostKeyAlgos(ctx, keys, address, port)
-	c, err := handshake(ctx, dial, address, port, config(ctx, a.Username, auth, keys, address, port, algos))
+	c, err := connect(algos)
 	if noCommonHostKey(err) && len(algos) < len(plainKeyAlgos) {
-		c, err = handshake(ctx, dial, address, port, config(ctx, a.Username, auth, keys, address, port, plainKeyAlgos))
+		c, err = connect(plainKeyAlgos)
 	}
 	return c, err
 }

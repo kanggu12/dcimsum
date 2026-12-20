@@ -113,27 +113,40 @@ func (s *Server) tokenPrincipal(ctx context.Context, text string) (*auth.Princip
 // stillSignedIn is whether what let a request in still would: the session not ended, the token
 // not revoked or expired, the user not disabled. For requests that last, the event stream.
 func (s *Server) stillSignedIn(ctx context.Context, p *auth.Principal) bool {
+	role, err := s.roleNow(ctx, p)
+	return err == nil && role != ""
+}
+
+// roleNow is the role that a request which lasts would be let in with now, empty when it would not
+// be. An error is a database that did not say.
+func (s *Server) roleNow(ctx context.Context, p *auth.Principal) (string, error) {
 	q := s.store.Read()
+	// What is not there any more is an answer: it was ended.
+	gone := func(err error) (string, error) {
+		if errors.Is(err, store.ErrNotFound) {
+			err = nil
+		}
+		return "", err
+	}
+	u, err := s.store.GetUser(ctx, q, p.UserID)
+	if err != nil || u.Disabled {
+		return gone(err)
+	}
 	switch p.Via {
 	case "session":
 		sess, err := s.store.GetSession(ctx, q, p.SessionHash)
-		if err != nil {
-			return false
-		}
-		u, err := s.store.GetUser(ctx, q, p.UserID)
 		if err != nil || !time.Now().Before(sess.CreatedAt.Time().Add(s.maxSessionAge(u))) {
-			return false
+			return gone(err)
 		}
+		return u.Role, nil
 	case "token":
 		t, err := s.store.GetToken(ctx, q, p.TokenID)
 		if err != nil || t.RevokedAt != nil || (t.ExpiresAt != nil && *t.ExpiresAt <= model.Now()) {
-			return false
+			return gone(err)
 		}
-	default:
-		return false
+		return auth.Lower(t.Scope, u.Role), nil
 	}
-	u, err := s.store.GetUser(ctx, q, p.UserID)
-	return err == nil && !u.Disabled
+	return "", nil
 }
 
 // touchToken notes that a token was used, at most once a minute per token.
@@ -251,6 +264,8 @@ type Me struct {
 	// CanPower says whether the request may give orders to devices' BMCs: the power.role setting
 	// says from which role on.
 	CanPower bool `json:"can_power"`
+	// CanConsole says the same of consoles and the console.role setting.
+	CanConsole bool `json:"can_console"`
 }
 
 // LoginInput is a username and password.
@@ -346,7 +361,7 @@ func (s *Server) registerAuth(api huma.API) {
 				if err != nil {
 					return err
 				}
-				out.SetCookie, out.Body = c, Me{User: *u, Role: u.Role, Via: "session", CSRF: csrf, CanPower: s.roleCanPower(u.Role)}
+				out.SetCookie, out.Body = c, Me{User: *u, Role: u.Role, Via: "session", CSRF: csrf, CanPower: s.roleCanPower(u.Role), CanConsole: s.roleCanConsole(u.Role)}
 				// A sign-in is in the audit log, by whom and from where, in the same write as the
 				// session. Failed ones go to the server log only: anyone can send them, and the
 				// database is not where a flood of them should go.
@@ -390,7 +405,7 @@ func (s *Server) registerAuth(api huma.API) {
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
-			return &One[Me]{ETag: etag(u.Version), Body: &Me{User: *u, Role: p.Role, Via: p.Via, CSRF: p.CSRF, TokenName: p.TokenName, CanPower: s.roleCanPower(p.Role)}}, nil
+			return &One[Me]{ETag: etag(u.Version), Body: &Me{User: *u, Role: p.Role, Via: p.Via, CSRF: p.CSRF, TokenName: p.TokenName, CanPower: s.roleCanPower(p.Role), CanConsole: s.roleCanConsole(p.Role)}}, nil
 		})
 
 	type PasswordInput struct {

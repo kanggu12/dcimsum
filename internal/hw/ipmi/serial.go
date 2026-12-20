@@ -1,0 +1,386 @@
+package ipmi
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"os"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/bougou/go-ipmi/pkg/client"
+	"github.com/bougou/go-ipmi/pkg/command/transport"
+	"github.com/bougou/go-ipmi/pkg/types"
+
+	"github.com/kanggu12/dcimsum/internal/collect"
+)
+
+// portInstance is the serial port's number among a BMC's payloads of that type. They have one.
+const portInstance = 1
+
+// aliveEvery is how often the BMC of an open port is asked whether it is there. A port on which
+// nothing is printed says nothing, and neither does a BMC that has lost its power.
+const aliveEvery = 30 * time.Second
+
+// maxAgain is how often in a minute the port is opened again after its stream failed.
+const maxAgain = 10
+
+// breakBit asks the BMC for a serial break, in the operation byte of a packet (IPMI 2.0,
+// table 15-2).
+const breakBit = 1 << 4
+
+// Serial opens the machine's serial port over the LAN (Serial over LAN). A BMC has one session of
+// it; force ends the one that is open. The BMC session lasts as long as the console does: the
+// library asks it something every few seconds, without which a BMC ends a session that is quiet.
+func (r *Reader) Serial(ctx context.Context, t collect.BMCTarget, force bool) (collect.Terminal, error) {
+	host, port, err := where(t)
+	if err != nil {
+		return nil, err
+	}
+	// Most BMCs give the port to an administrator alone, as they come; some to an operator.
+	c, suite, err := r.connectOver(ctx, t, host, port, pacedDialer{}, types.PrivilegeLevelAdministrator, types.PrivilegeLevelOperator)
+	if err != nil {
+		return nil, err
+	}
+	closeBMC := func() {
+		cctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
+		defer cancel()
+		if err := c.Close(cctx); err != nil {
+			r.log.Warn("closing the IPMI session failed", "device", t.Name, "err", err)
+		}
+	}
+	if err := activate(ctx, c, suite, force); err != nil {
+		closeBMC()
+		return nil, err
+	}
+	// The console has a context of its own, as ctx is only for the opening.
+	life, end := context.WithCancel(context.Background())
+	s := &serial{c: c, end: end, done: make(chan struct{}), fresh: make(chan *io.PipeWriter, 1)}
+	s.typed, s.typing = io.Pipe()
+	s.shown, s.showing = io.Pipe()
+	go s.feed()
+	go func() {
+		defer close(s.done)
+		err := s.run(life, func(ctx context.Context) error { return activate(ctx, c, suite, false) })
+		s.showing.CloseWithError(err)
+		s.typed.CloseWithError(err)
+		// Given back to the BMC, or the next one is told that the port is in use.
+		dctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
+		if collect.ClassOf(err) != collect.InUse {
+			_ = deactivate(dctx, c)
+		}
+		cancel()
+		closeBMC()
+		end()
+	}()
+	go s.watch(life, r.ask)
+	return s, nil
+}
+
+// lostLine is shown where the BMC could not keep up and some of what the machine printed is missing.
+const lostLine = "\r\n\x1b[0m[the BMC lost some of the output here]\r\n"
+
+// run carries what is typed and printed until the console ends, and says why it did: io.EOF for a
+// console that was closed. The library's stream ends when the BMC says that it lost some output,
+// as many do while a machine starts and prints faster than they send, so the port is opened again
+// and the console goes on. A break goes the same way: the library has no way to put one between
+// the packets that its stream counts, and one with a wrong number would be taken for a repetition.
+func (s *serial) run(life context.Context, open func(context.Context) error) error {
+	var again []time.Time
+	for {
+		in, typing := io.Pipe()
+		s.fresh <- typing
+		ctx, stop := context.WithCancel(life)
+		s.mu.Lock()
+		s.stop = stop
+		s.mu.Unlock()
+		err := s.c.SOLStream(ctx, in, s.showing)
+		stop()
+		in.CloseWithError(errAgain)
+		// One that nobody took is of no use any more.
+		select {
+		case <-s.fresh:
+		default:
+		}
+		s.mu.Lock()
+		broke := s.broke
+		s.broke = nil
+		s.mu.Unlock()
+		switch {
+		case s.lost.Load():
+			err = collect.Errorf(collect.Unreachable, "the BMC stopped answering")
+		case life.Err() != nil || err == nil && broke == nil:
+			err = io.EOF
+		default:
+			err = s.reopen(life, err, broke, &again, open)
+		}
+		if broke != nil {
+			broke <- err
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+// errAgain is what the stream before hears when it is replaced.
+var errAgain = errors.New("the serial port is opened again")
+
+// reopen opens the port again after the stream ended with err, or to send a break.
+func (s *serial) reopen(life context.Context, err error, broke chan error, again *[]time.Time, open func(context.Context) error) error {
+	ended := &collect.Error{Class: collect.Unreachable, Detail: "the serial console ended", Err: errors.New(oneLine(err))}
+	ctx, cancel := context.WithTimeout(life, 2*closeTimeout)
+	defer cancel()
+	// The library has no kind for it, only the words.
+	taken := strings.Contains(err.Error(), "SOL deactivation")
+	if broke == nil {
+		// Not for ever: a BMC that fails each time is left alone.
+		now := time.Now()
+		*again = append(*again, now)
+		if n := len(*again); n > maxAgain && now.Sub((*again)[n-1-maxAgain]) < time.Minute {
+			return ended
+		}
+	}
+	if !taken {
+		_ = deactivate(ctx, s.c)
+	}
+	if oerr := open(ctx); oerr != nil {
+		if collect.ClassOf(oerr) == collect.InUse {
+			return collect.Errorf(collect.InUse, "another program took the serial port")
+		}
+		return ended
+	}
+	if broke != nil {
+		// The last number of the circle: the stream begins at the first, which follows it.
+		_, err := s.c.SOLPayload(ctx, &types.SOLPayloadRequest{SOLPayloadPacket: types.SOLPayloadPacket{SequenceNumber: 15, ControlByte: breakBit}})
+		if err != nil {
+			return ended
+		}
+		return nil
+	}
+	if _, err := io.WriteString(s.showing, lostLine); err != nil {
+		return io.EOF
+	}
+	return nil
+}
+
+// feed hands what is typed to the stream there is.
+func (s *serial) feed() {
+	b := make([]byte, 4096)
+	var to *io.PipeWriter
+	for {
+		n, err := s.typed.Read(b)
+		if err != nil {
+			return
+		}
+		for rest := b[:n]; len(rest) > 0; {
+			if to == nil {
+				select {
+				case to = <-s.fresh:
+				case <-s.done:
+					return
+				}
+			}
+			k, err := to.Write(rest)
+			if rest = rest[k:]; err != nil {
+				to = nil
+			}
+		}
+	}
+}
+
+// deactivate gives the port back to the BMC, or takes it from the program that has it.
+func deactivate(ctx context.Context, c *client.Client) error {
+	_, err := c.DeactivatePayload(ctx, &transport.DeactivatePayloadRequest{PayloadType: types.PayloadTypeSOL, PayloadInstance: portInstance})
+	return err
+}
+
+// activate asks for the serial port, and once more after ending the session that holds it when
+// force is set.
+func activate(ctx context.Context, c *client.Client, suite types.CipherSuiteID, force bool) error {
+	// Suite 1 has neither encryption nor a check of what is changed on the way, and a BMC refuses
+	// to be asked for what the session has not got.
+	guarded := suite != 1
+	ask := func() error {
+		_, err := c.ActivatePayload(ctx, &transport.ActivatePayloadRequest{
+			PayloadType: types.PayloadTypeSOL, PayloadInstance: portInstance, EnableEncryption: guarded, EnableAuthentication: guarded,
+		})
+		return err
+	}
+	err := ask()
+	if code(err) == types.CodeActivatePayloadAlreadyActive && force {
+		if err := deactivate(ctx, c); err != nil {
+			return &collect.Error{Class: collect.InUse, Detail: "the BMC did not end the session that has the serial port", Err: errors.New(oneLine(err))}
+		}
+		err = ask()
+	}
+	if err == nil {
+		return nil
+	}
+	switch code(err) {
+	case types.CodeActivatePayloadAlreadyActive:
+		return collect.Errorf(collect.InUse, "another program has the serial port open")
+	case types.CodeActivatePayloadTypeDisabled:
+		return collect.Errorf(collect.Unsupported, "Serial over LAN is turned off in this BMC")
+	case types.CodeActivatePayloadActivationLimitReached:
+		return collect.Errorf(collect.InUse, "the BMC has as many serial sessions open as it takes")
+	case types.CodeInsufficientPrivilege:
+		return collect.Errorf(collect.Permission, "the BMC does not let this account open the serial port")
+	case types.CodeInvalidCommand, types.CodeInvalidCommandForLUN:
+		return collect.Errorf(collect.Unsupported, "this BMC has no Serial over LAN")
+	}
+	if ctx.Err() != nil {
+		return &collect.Error{Class: collect.Timeout, Detail: "the BMC did not open the serial port in time", Err: ctx.Err()}
+	}
+	return &collect.Error{Class: collect.Protocol, Detail: "the BMC did not open the serial port", Err: errors.New(oneLine(err))}
+}
+
+// code is the completion code a BMC refused with, or 0 when it was something else.
+func code(err error) types.CompletionCode {
+	var re *types.ResponseError
+	if errors.As(err, &re) {
+		return re.CompletionCode()
+	}
+	return 0
+}
+
+// oneLine is an error's text on one line, as the pages show it.
+func oneLine(err error) string { return strings.Join(strings.Fields(err.Error()), " ") }
+
+// serial is an open serial port.
+type serial struct {
+	c   *client.Client
+	end context.CancelFunc
+	// typed and typing are the two ends of what is typed, shown and showing of what the port says.
+	typed   *io.PipeReader
+	typing  *io.PipeWriter
+	shown   *io.PipeReader
+	showing *io.PipeWriter
+	// fresh has the way in of the stream that began last.
+	fresh chan *io.PipeWriter
+	once  sync.Once
+	done  chan struct{}
+	mu    sync.Mutex
+	// stop ends the stream there is, and broke is told when the break is sent that it was ended for.
+	stop  context.CancelFunc
+	broke chan error
+	// lost says that the BMC stopped answering.
+	lost atomic.Bool
+}
+
+func (s *serial) Read(p []byte) (int, error)  { return s.shown.Read(p) }
+func (s *serial) Write(p []byte) (int, error) { return s.typing.Write(p) }
+
+// Resize does nothing: a serial port does not know how large the window is.
+func (s *serial) Resize(int, int) error { return nil }
+
+func (s *serial) Break(ctx context.Context) error {
+	sent := make(chan error, 1)
+	s.mu.Lock()
+	if s.broke != nil || s.stop == nil {
+		s.mu.Unlock()
+		return collect.Errorf(collect.Busy, "a break is being sent")
+	}
+	s.broke = sent
+	s.stop()
+	s.mu.Unlock()
+	select {
+	case err := <-sent:
+		return err
+	case <-s.done:
+		return io.ErrClosedPipe
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (s *serial) Close() error {
+	s.once.Do(func() {
+		s.end()
+		s.typing.Close()
+		s.shown.CloseWithError(io.ErrClosedPipe)
+	})
+	// Waited for, so that the port is free again when the next one is opened.
+	select {
+	case <-s.done:
+	case <-time.After(2 * closeTimeout):
+	}
+	return nil
+}
+
+// watch ends the console when the BMC has not answered twice.
+func (s *serial) watch(ctx context.Context, every time.Duration) {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for silent := 0; ; {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.done:
+			return
+		case <-tick.C:
+			if _, err := s.c.GetDeviceID(ctx); err == nil || code(err) != 0 {
+				silent = 0
+			} else if silent++; silent == 2 && ctx.Err() == nil {
+				s.lost.Store(true)
+				s.end()
+				return
+			}
+		}
+	}
+}
+
+// pacedDialer makes the connections that a console runs over.
+type pacedDialer struct{}
+
+func (d pacedDialer) Dial(network, address string) (net.Conn, error) {
+	return d.DialContext(context.Background(), network, address)
+}
+
+func (pacedDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	c, err := (&net.Dialer{}).DialContext(ctx, network, address)
+	if err != nil {
+		return nil, err
+	}
+	return &pacedConn{Conn: c}, nil
+}
+
+// pacedConn lets the library's stream end while the BMC goes on sending. The loop that receives
+// for a stream looks whether it is to end only when nothing came for a fifth of a second, so a
+// console on which a machine printed without a pause could not be closed, and one that had lost
+// some output stood still until the machine was done. A read of that loop is told now and then
+// that nothing came; what did come is there for the next one.
+type pacedConn struct {
+	net.Conn
+	mu sync.Mutex
+	// short says that the deadline set last is one of the loop's, and quiet when it was last told
+	// that nothing came.
+	short bool
+	quiet time.Time
+}
+
+// loopTick is how long the library's loop waits for a packet; an exchange waits longer.
+const loopTick = 200 * time.Millisecond
+
+func (c *pacedConn) SetReadDeadline(t time.Time) error {
+	c.mu.Lock()
+	c.short = !t.IsZero() && time.Until(t) <= loopTick
+	c.mu.Unlock()
+	return c.Conn.SetReadDeadline(t)
+}
+
+func (c *pacedConn) Read(b []byte) (int, error) {
+	c.mu.Lock()
+	due := c.short && time.Since(c.quiet) > loopTick
+	if due {
+		c.quiet = time.Now()
+	}
+	c.mu.Unlock()
+	if due {
+		return 0, os.ErrDeadlineExceeded
+	}
+	return c.Conn.Read(b)
+}

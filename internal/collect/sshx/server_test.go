@@ -38,6 +38,10 @@ type server struct {
 	reply func(stdin []byte, out, errOut io.Writer) uint32
 	// silent accepts connections and never says a word.
 	silent bool
+	// shell, when set, serves the sessions in the place of "sh -s".
+	shell func(ch ssh.Channel, reqs <-chan *ssh.Request)
+	// old changes what the server speaks.
+	old func(*ssh.ServerConfig)
 
 	conns      atomic.Int32 // TCP connections accepted
 	open       atomic.Int32 // SSH connections open now
@@ -135,6 +139,11 @@ func (s *server) config() *ssh.ServerConfig {
 		return nil, fmt.Errorf("no")
 	}
 	cfg.AddHostKey(key)
+	s.with(func() {
+		if s.old != nil {
+			s.old(cfg)
+		}
+	})
 	return cfg
 }
 
@@ -186,6 +195,13 @@ func (s *server) session(nc ssh.NewChannel) {
 		return
 	}
 	defer ch.Close()
+	s.mu.Lock()
+	shell := s.shell
+	s.mu.Unlock()
+	if shell != nil {
+		shell(ch, reqs)
+		return
+	}
 	for r := range reqs {
 		if r.Type != "exec" {
 			r.Reply(false, nil)
