@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { areas } from "../i18n/areas";
-import { codes, faultDetail, faultLine, faultName, tabOf, type Fault } from "./health";
+import { codes, faultDetail, faultLine, faultName, issuePath, portAt, rowAt, tabOf, type Fault } from "./health";
 
 // Words as the pages have them, filled in the same way.
 const words = Object.assign({}, ...areas.map((a) => a.en)) as Record<string, string>;
@@ -17,6 +17,22 @@ describe("faults in words", () => {
   it("writes a kind it does not know as its code", () => {
     expect(faultName(t, "tape_drive")).toBe("tape drive");
     expect(tabOf("tape_drive")).toBe("overview");
+  });
+  it("leads to the row of its part", () => {
+    const at = (p: string) => p.slice(p.indexOf("#"));
+    const fan = issuePath(7, fault({ code: "sensor", subject: "Fan 3/B" }));
+    expect(fan).toBe("/devices/7/bmc#sensor/Fan%203%2FB");
+    expect(rowAt(at(fan), "bmc.sensors", "name")?.({ name: "Fan 3/B" })).toBe(true);
+    expect(rowAt(at(fan), "bmc.sensors", "name")?.({ name: "Fan 3" })).toBe(false);
+    expect(rowAt(at(fan), "bmc.psus", "name")).toBeNull();
+    expect(issuePath(7, fault({ code: "sensor", subject: "Fan 3" }), { snmp_enabled: true, bmc_address: "" })).toBe("/devices/7/hardware#sensor/Fan%203");
+    expect(rowAt(at(issuePath(7, fault({ code: "gpu_link", subject: "GPU 2" }))), "gpu.state", "uuid")?.({ index: 2, uuid: "x" })).toBe(true);
+    const gone = rowAt(at(issuePath(7, fault({ code: "gpu_lost", detail: "0000:43:00.0, 0000:91:00.0" }))), "pci.devices", "slot");
+    expect(["0000:1b:00.0", "0000:43:00.0", "0000:91:00.0"].map((slot) => gone?.({ slot }))).toEqual([false, true, true]);
+    expect(portAt(at(issuePath(7, fault({ code: "link", subject: "eth0" }))))).toBe("eth0");
+    expect(issuePath(7, fault({ code: "filesystem", subject: "/scratch" }))).toBe("/devices/7/trends#memory");
+    expect(issuePath(7, fault({ code: "gpu_lost", value: 2 }))).toBe("/devices/7/hardware");
+    expect(rowAt("#drive/%E0%A4%A", "storage.smart", "name")).toBeNull();
   });
   it("tells which part and how bad", () => {
     expect(faultDetail(t, "en", fault({ code: "gpu_link", subject: "GPU 2", value: 8, detail: "x16" }))).toEqual({ subject: "GPU 2", text: expect.stringContaining("x8") });

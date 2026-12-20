@@ -7,7 +7,7 @@ import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { can } from "../../components/Header";
 import { ago, formatTime, useT } from "../../i18n";
-import { hasWay, lastTry, systemWay, wayOf, type Way } from "../../lib/ways";
+import { hasWay, lastTry, systemWay, wayOf, ways, type Way } from "../../lib/ways";
 import { kindsFor } from "../access/Credentials";
 
 // What every tab of the page may need: the device, who is looking, and the page's actions.
@@ -243,11 +243,16 @@ export function lastRun(runs: S["Run"][] | undefined, source: Way) {
 // held is a device whose connection waits for an admin: nothing is sent to it until one confirms.
 export type CollectStateKind = "off" | "no_address" | "no_bmc" | "no_snmp" | "held" | "never" | "failed" | "ok";
 
+// noWay is a device with nothing to reach it by, of which nothing was read before either.
+export const noWay = (d: S["Device"]) => !ways.some((w) => hasWay(d, w) || lastTry(d.observed, w).at);
+
 export function collectState(d: S["Device"], source: Way | "any"): CollectStateKind {
+  // With nothing to reach it by, that comes first: off the schedule too, it was told that
+  // collecting by hand would work, under a button that was off for want of an address.
+  if (source !== "any" ? !hasWay(d, source) : noWay(d)) return source === "bmc" ? "no_bmc" : source === "snmp" ? "no_snmp" : "no_address";
   if (!d.collect_enabled) return "off";
   if (d.reach_unconfirmed) return "held";
   if (source !== "any") {
-    if (!hasWay(d, source)) return source === "ssh" ? "no_address" : source === "bmc" ? "no_bmc" : "no_snmp";
     const last = lastTry(d.observed, source);
     if (!last.at) return "never";
     return last.outcome === "failed" ? "failed" : "ok";
@@ -256,7 +261,7 @@ export function collectState(d: S["Device"], source: Way | "any"): CollectStateK
   // shows: its failure is the reason the tab is empty even when the BMC answered.
   const main = lastTry(d.observed, systemWay(d));
   const bmc = lastTry(d.observed, "bmc");
-  if (!main.at && !bmc.at) return hasWay(d, "ssh") || hasWay(d, "bmc") || hasWay(d, "snmp") ? "never" : "no_address";
+  if (!main.at && !bmc.at) return "never";
   return (main.at ? main : bmc).outcome === "failed" ? "failed" : "ok";
 }
 

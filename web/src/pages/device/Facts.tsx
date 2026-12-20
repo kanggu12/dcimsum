@@ -2,7 +2,8 @@
 // facts as tables with the catalog's columns. A fact that could not be read stays in its place
 // with why, so a gap is never mistaken for "nothing there".
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLocation } from "react-router";
 import type { S } from "../../api/client";
 import { formatTime, useT } from "../../i18n";
 import {
@@ -21,6 +22,7 @@ import {
   type CatalogFact,
   type Row,
 } from "../../lib/facts";
+import { rowAt } from "../../lib/health";
 import { inOrder } from "../../lib/text";
 import { looks, type Extra } from "./looks";
 import { Pairs, Section } from "./parts";
@@ -245,6 +247,9 @@ export function FactTable({ fact, value, missing, first, bare }: { fact: Catalog
     if (!look.hide?.includes(c.key)) shown.push({ key: c.key, label: columnLabel(t, c.key), numeric: number(c.type, c.key), col: c });
     for (const x of look.extra ?? []) if (x.after === c.key) shown.push({ key: x.key, label: x.label(t), numeric: !!x.numeric, extra: x });
   }
+  // How a part is stands beside its name: on a phone the columns after that are past the edge.
+  const state = shown.findIndex((c) => /^(health|status|state|severity)$/.test(c.key));
+  if (state > 1) shown.splice(1, 0, ...shown.splice(state, 1));
   const rows = useMemo(() => {
     const at = given.map((r, i) => ({ r, i }));
     // In the machine's own order, but what is not well on top: a table folded at its twelfth row
@@ -263,7 +268,14 @@ export function FactTable({ fact, value, missing, first, bare }: { fact: Catalog
     return at.sort((a, b) => (sort.down ? -1 : 1) * by(a.r, b.r) || a.i - b.i);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, sort, locale]);
-  const visible = all ? rows : rows.slice(0, ROWS);
+  // An issue leads to the row of its part, which is marked, and shown also where the table is folded.
+  const { hash } = useLocation();
+  const marks = rowAt(hash, fact.key, fact.identity);
+  const deep = !!marks && rows.findIndex(({ r }) => marks(r)) >= ROWS;
+  const marked = useRef<HTMLTableRowElement>(null);
+  useEffect(() => marked.current?.scrollIntoView({ block: "center" }), [hash]);
+  const visible = all || deep ? rows : rows.slice(0, ROWS);
+  const firstMarked = marks ? visible.find(({ r }) => marks(r))?.i : undefined;
   // The first press orders numbers from the highest and words from A; the next turns it round,
   // and the third goes back to the order the machine gave.
   const press = (c: Shown) =>
@@ -314,7 +326,7 @@ export function FactTable({ fact, value, missing, first, bare }: { fact: Catalog
             <tbody>
               {visible.map(({ r, i }) => (
                 <Fragment key={fact.identity && r[fact.identity] !== undefined ? String(r[fact.identity]) : i}>
-                  <tr className={look.none?.(r) ? "text-ink-3" : ""}>
+                  <tr ref={i === firstMarked ? marked : undefined} className={`${look.none?.(r) ? "text-ink-3" : ""} ${marks?.(r) ? "row-marked" : ""}`}>
                     {shown.map((c) =>
                       look.none?.(r) && c.key === "size_bytes" ? (
                         <td key={c.key} className="num">
@@ -349,7 +361,7 @@ export function FactTable({ fact, value, missing, first, bare }: { fact: Catalog
           </table>
         </div>
       )}
-      {given.length > ROWS && (
+      {given.length > ROWS && !deep && (
         <button className="btn btn-quiet btn-sm mt-1.5 -mb-1 -ml-2" onClick={() => setAll((a) => !a)}>
           {all ? t("detail.rows.fewer") : t("detail.rows.all", { n: given.length })}
         </button>

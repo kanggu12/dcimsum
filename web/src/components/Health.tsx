@@ -1,6 +1,7 @@
 // How a device is doing, as a light and in words. Colour is not all that tells the states apart:
 // healthy is round, a warning a triangle, critical a diamond, and not known an empty ring.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Check, Undo2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { api, call, type S } from "../api/client";
 import { formatTime, useT } from "../i18n";
@@ -17,12 +18,17 @@ export function HealthDot({ state, title }: { state: Health | string; title?: st
 
 // RackDot is the light by a rack's name: what is wrong in it first, as on the plan, where a green
 // light stood beside two critical faults; unlit when it is in use with nothing in it, as nothing
-// there is known to be well; and else the state people gave it.
-export function RackDot({ trouble, status, devices }: { trouble: Health | null; status: string; devices: number }) {
+// there is known to be well, and when nothing was read of what is in it; and else the state people
+// gave it.
+export function RackDot({ trouble, rack }: { trouble: Health | null; rack: Pick<S["Rack"], "status" | "devices" | "worst_health" | "worst_status"> }) {
   const { t } = useT();
   if (trouble) return <HealthDot state={trouble} />;
-  if (status === "active" && devices === 0) return <HealthDot state="unknown" title={t("plan.paint.empty")} />;
-  return <StatusDot status={status} />;
+  if (rack.status === "active") {
+    if (rack.devices === 0) return <HealthDot state="unknown" title={t("plan.paint.empty")} />;
+    // Planned devices, or those out of service, are not waited for: the rack has their state.
+    if (rack.worst_health === "unknown") return ["", "active"].includes(rack.worst_status) ? <HealthDot state="unknown" /> : <StatusDot status={rack.worst_status} />;
+  }
+  return <StatusDot status={rack.status} />;
 }
 
 export function HealthWord({ state }: { state: Health | string }) {
@@ -101,21 +107,24 @@ export function AckDialog({ ids, what, onClose, onDone }: { ids: number[]; what:
   );
 }
 
-// AckButton is that for one fault, at the end of its line.
-export function AckButton({ id, acked, what }: { id: number; acked: boolean; what: string }) {
+// AckButton is that for one fault, at the end of its line. In a table (small) it is a mark on a
+// phone: with its word the row was wider than the window, and the button past the edge.
+export function AckButton({ id, acked, what, small }: { id: number; acked: boolean; what: string; small?: boolean }) {
   const { t } = useT();
   const [asking, setAsking] = useState(false);
   const back = useAck([id], () => {});
   if (acked)
     return (
-      <button className="btn btn-quiet btn-sm" disabled={back.isPending} onClick={() => back.mutate({ acked: false, note: "" })}>
-        {t("issues.unack")}
+      <button className={`btn btn-quiet btn-sm ${small ? "btn-icon-phone" : ""}`} disabled={back.isPending} aria-label={small ? t("issues.unack") : undefined} onClick={() => back.mutate({ acked: false, note: "" })}>
+        {small && <Undo2 size={14} className="sm:hidden" />}
+        <span className={small ? "max-sm:hidden" : ""}>{t("issues.unack")}</span>
       </button>
     );
   return (
     <>
-      <button className="btn btn-sm" onClick={() => setAsking(true)}>
-        {t("issues.ack")}
+      <button className={`btn btn-sm ${small ? "btn-icon-phone" : ""}`} aria-label={small ? t("issues.ack") : undefined} onClick={() => setAsking(true)}>
+        {small && <Check size={14} className="sm:hidden" />}
+        <span className={small ? "max-sm:hidden" : ""}>{t("issues.ack")}</span>
       </button>
       {asking && <AckDialog ids={[id]} what={what} onClose={() => setAsking(false)} />}
     </>

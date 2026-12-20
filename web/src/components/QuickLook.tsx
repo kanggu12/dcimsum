@@ -7,7 +7,7 @@ import { api, call, type S } from "../api/client";
 import { formatTime, useT } from "../i18n";
 import { withUnit } from "../lib/facts";
 import { bytes } from "../lib/format";
-import { tabOf } from "../lib/health";
+import { issuePath } from "../lib/health";
 import { useHeat } from "../lib/heat";
 import { heatOf } from "../lib/hues";
 import { hasWay } from "../lib/ways";
@@ -105,7 +105,7 @@ export function QuickLook({ device, me, onClose, onOpen, more }: { device: S["De
         <ul className="mb-5 rounded-[var(--r-md)] border border-line">
           {d.issues.map((i) => (
             <li key={i.id} className="border-t border-line-soft first:border-t-0">
-              <Link to={`/devices/${d.id}/${tabOf(i.code, d)}`} className={`flex items-center gap-2.5 px-3 py-2 hover:bg-[var(--hover)] ${i.acked ? "text-ink-2" : ""}`}>
+              <Link to={issuePath(d.id, i, d)} className={`flex items-center gap-2.5 px-3 py-2 hover:bg-[var(--hover)] ${i.acked ? "text-ink-2" : ""}`}>
                 <HealthDot state={i.level} />
                 <FaultText fault={i} />
               </Link>

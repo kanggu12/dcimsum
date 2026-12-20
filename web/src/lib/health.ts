@@ -30,6 +30,59 @@ export const tabOf = (code: string, d?: Pick<S["Device"], "snmp_enabled" | "bmc_
   return tab === "bmc" && d?.snmp_enabled && !d.bmc_address ? "hardware" : tab;
 };
 
+// The tables of facts whose rows faults are about, with the codes of those faults.
+const rowsOfFaults: Record<string, string[]> = {
+  "storage.smart": ["drive"],
+  "bmc.drives": ["drive"],
+  "storage.arrays": ["array"],
+  "bmc.psus": ["psu"],
+  "bmc.sensors": ["sensor"],
+  "snmp.sensors": ["sensor"],
+  "pci.devices": ["gpu_lost"],
+  "gpu.state": ["gpu_ecc", "gpu_link"],
+  "ib.ports": ["ib_port"],
+  "services.failed": ["service"],
+  "tls.certificates": ["certificate"],
+};
+// The graphs that show the readings faults are about.
+const graphs: Record<string, string> = { memory: "memory", filesystem: "memory", gpu_temp: "gpu", inlet: "heat" };
+
+// issuePath is where a fault is seen: the tab of its device, and on it the row of the very part.
+export function issuePath(device: number, i: Pick<Fault, "code" | "subject" | "detail">, d?: Pick<S["Device"], "snmp_enabled" | "bmc_address">): string {
+  const path = `/devices/${device}/${tabOf(i.code, d)}`;
+  if (graphs[i.code]) return `${path}#${graphs[i.code]}`;
+  const part = i.code === "gpu_lost" ? i.detail : i.subject;
+  return part ? `${path}#${i.code}/${encodeURIComponent(part)}` : path;
+}
+
+// faultAt is the fault an address points to, and its part.
+function faultAt(hash: string): { code: string; part: string } | null {
+  const m = /^#(\w+)\/(.+)$/.exec(hash);
+  if (!m) return null;
+  try {
+    return { code: m[1]!, part: decodeURIComponent(m[2]!) };
+  } catch {
+    // Typed by hand, or cut short on its way through a chat.
+    return null;
+  }
+}
+
+// rowAt tells the rows of a table of facts that an address points to, given what names its rows.
+export function rowAt(hash: string, fact: string, identity?: string): ((row: Record<string, unknown>) => boolean) | null {
+  const f = faultAt(hash);
+  if (!f || !rowsOfFaults[fact]?.includes(f.code)) return null;
+  if (fact === "gpu.state") return (r) => `GPU ${String(r.index)}` === f.part;
+  // More than one GPU may be gone.
+  const parts = f.code === "gpu_lost" ? f.part.split(", ") : [f.part];
+  return identity ? (r) => parts.includes(String(r[identity])) : null;
+}
+
+// portAt is the network port an address points to.
+export function portAt(hash: string): string | null {
+  const f = faultAt(hash);
+  return f?.code === "link" ? f.part : null;
+}
+
 // faultName is what kind of fault it is, in a few words.
 export function faultName(t: Translate, code: string): string {
   const k = `issue.${code}`;
@@ -60,7 +113,8 @@ export function faultDetail(t: Translate, locale: Locale, i: Fault): { subject: 
       text = i.detail === "rebuilding" ? say("array.rebuilding", { value }) : say(`array.${i.detail}`);
       break;
     case "gpu_lost":
-      text = say("gpu_lost.n", { n: i.value ?? 0 });
+      // With the slots of those that are gone, when they are known.
+      text = [say("gpu_lost.n", { n: i.value ?? 0 }), i.detail && `PCI ${i.detail}`].filter(Boolean).join(", ");
       break;
     case "gpu_ecc":
       text = say("gpu_ecc.n", { n: i.value ?? 0 });

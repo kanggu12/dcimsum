@@ -19,7 +19,7 @@ import { Knock } from "./Knock";
 import { Now } from "./Now";
 import { Outlets } from "./Outlets";
 import { Seat } from "./Seat";
-import { CollectState, collectState, Dash, Outcome, Since, useDevice, useErrorText, useFacts, useRuns, lastRun, Why } from "./parts";
+import { CollectState, collectState, Dash, Outcome, Since, useDevice, useErrorText, useFacts, useRuns, lastRun, noWay, Why } from "./parts";
 
 // Addresses a machine always has, which say nothing about where it is reached.
 const local = (a: string) => a.startsWith("127.") || a === "::1" || a.toLowerCase().startsWith("fe80:");
@@ -122,8 +122,10 @@ export function OverviewTab() {
     ...(gpus.length ? [[t("factgroup.gpu"), gpus.join(", ")] as [string, ReactNode]] : []),
     [t("fact.uptime.seconds"), typeof up === "number" ? <span title={formatTime(ctx, new Date(Date.now() - up * 1000).toISOString(), "long")}>{duration(ctx.locale, up)}</span> : ""],
   ];
-  // A PDU has no processor or operating system to miss: dashes there would only ask why.
-  const seenOnly = d.kind === "pdu" ? all.filter(([, v]) => v) : all;
+  // A PDU or a patch panel has no processor or operating system to miss, and of what nothing
+  // reaches nothing is seen: dashes there would only ask why.
+  const bare = d.kind === "patch_panel" || noWay(d);
+  const seenOnly = d.kind === "pdu" || bare ? all.filter(([, v]) => v) : all;
 
   return (
     <>
@@ -159,7 +161,7 @@ export function OverviewTab() {
             </thead>
             <tbody>
               {[
-                ...rows,
+                ...(bare ? rows.filter((r) => r.rec || r.seen || ["manufacturer", "model", "serial"].includes(r.key)) : rows),
                 ...seenOnly.map(([label, v]) => ({ key: label, label, rec: null, seen: v || null, drift: undefined, mono: false })),
               ].map((r) => {
                 const bg = r.drift ? "bg-[color-mix(in_oklab,var(--warn-dot),transparent_91%)]" : "";
@@ -304,7 +306,9 @@ function Collection() {
     // The last of its column where the notes are in the other one: it ends with that.
     <section className={`panel ${d.rack_id != null && d.kind !== "pdu" ? "flex-1" : ""}`}>
       <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("detail.collection")}</h2>
-      {!d.collect_enabled ? (
+      {noWay(d) ? (
+        <p className="border-t border-line px-4 pt-3 pb-3 text-ink-2 sm:px-5">{t("detail.state.no_address_any")}</p>
+      ) : !d.collect_enabled ? (
         // The button under the words, so that it is always what ends the pane: 16 px under it
         // match the heading's capitals over the words. Without it the words end the pane, 12 px
         // under them as over the heading.

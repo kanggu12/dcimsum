@@ -16,7 +16,7 @@ import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
 import { ago, formatTime, useT } from "../i18n";
 import { duration } from "../lib/facts";
-import { codes, faultLine, faultName, tabOf } from "../lib/health";
+import { codes, faultLine, faultName, issuePath } from "../lib/health";
 import { pastEnd } from "../lib/route";
 import { spanOf, ticksOf, windowOf } from "../lib/spans";
 
@@ -189,7 +189,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                         </Link>
                       </td>
                       <td className="!whitespace-normal">
-                        <Link to={`/devices/${i.device_id}/${tabOf(i.code)}`} className={`flex min-w-[180px] items-center gap-2.5 py-1 hover:underline ${i.closed_at || i.acked_at ? "text-ink-2" : ""}`}>
+                        <Link to={issuePath(i.device_id, i)} className={`flex min-w-[150px] items-center gap-2.5 py-1 hover:underline ${i.closed_at || i.acked_at ? "text-ink-2" : ""}`}>
                           <HealthDot state={i.closed_at ? "unknown" : i.level} title={i.closed_at ? t("issues.ended") : undefined} />
                           <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                             <FaultText fault={i} />
@@ -230,7 +230,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                       <td className="hidden max-w-[320px] truncate lg:table-cell">
                         <AckedBy issue={i} />
                       </td>
-                      {operator && <td className="text-right">{!i.closed_at && <AckButton id={i.id} acked={!!i.acked_at} what={`${i.device_name}, ${faultLine(t, locale, i)}`} />}</td>}
+                      {operator && <td className="text-right">{!i.closed_at && <AckButton small id={i.id} acked={!!i.acked_at} what={`${i.device_name}, ${faultLine(t, locale, i)}`} />}</td>}
                     </tr>
                   );
                 })}
