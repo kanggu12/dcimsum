@@ -100,7 +100,7 @@ func viewFilters(v savedView, now time.Time) (url.Values, error) {
 		switch {
 		case v.Page == "devices" && slices.Contains([]string{"drift", "failing", "never", "unconfirmed", "unplaced", "mounted", "collect_off"}, k):
 			q.Set(k, strconv.FormatBool(x == "1"))
-		case v.Page == "devices" && slices.Contains([]string{"q", "status", "kind", "room", "power", "health", "issue", "sort"}, k),
+		case v.Page == "devices" && slices.Contains([]string{"q", "status", "kind", "room", "power", "health", "issue", "cluster", "node", "sort"}, k),
 			v.Page == "issues" && slices.Contains([]string{"q", "state", "level", "code", "room", "acked"}, k),
 			v.Page == "audit" && slices.Contains([]string{"q", "entity", "action"}, k),
 			v.Page == "racks" && k == "q":
@@ -165,6 +165,8 @@ func rackView(v *savedView, list []rackRow, raw []json.RawMessage) ([]rackRow, [
 			ok = s != nil && s.Critical+s.Warning > 0
 		case "over":
 			ok = s != nil && s.PowerW != nil && r.Budget != nil && *s.PowerW > float64(*r.Budget)
+		case "heavy":
+			ok = r.WeightKG != nil && r.MaxWeightKG != nil && *r.MaxWeightKG > 0 && *r.WeightKG > *r.MaxWeightKG
 		case "free":
 			ok = r.UsedU < r.HeightU
 		}
@@ -190,6 +192,14 @@ func rackView(v *savedView, list []rackRow, raw []json.RawMessage) ([]rackRow, [
 			}
 			if r.Stats.PowerW != nil {
 				n = *r.Stats.PowerW
+			}
+		case "weight":
+			// As with power: what an empty rack holds weighs nothing, and otherwise it has to be entered.
+			if r.WeightKG == nil && r.Devices > 0 {
+				return nil
+			}
+			if r.WeightKG != nil {
+				n = *r.WeightKG
 			}
 		case "inlet":
 			if r.Stats == nil {

@@ -1,6 +1,10 @@
 package main
 
 import (
+	"encoding/json"
+	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -70,5 +74,62 @@ func TestViewFilters(t *testing.T) {
 	q, err = viewFilters(savedView{Page: "devices", Query: "failing=1&room=4&kind=server"}, now)
 	if err != nil || q.Encode() != "failing=true&kind=server&room=4" {
 		t.Errorf("%v, %v", q.Encode(), err)
+	}
+}
+
+// What the pages can be cut down to and ordered by is told here by the pages themselves: a filter
+// that came later was let pass without a word, and the list was longer than the view.
+func TestViewsKnowTheFiltersOfThePages(t *testing.T) {
+	page := func(name string) string {
+		b, err := os.ReadFile("../../web/src/pages/" + name + ".tsx")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	names := func(text, re string) (out []string) {
+		for _, m := range regexp.MustCompile(re).FindAllStringSubmatch(text, -1) {
+			out = append(out, m[1])
+		}
+		if len(out) < 4 {
+			t.Fatalf("%s finds %v in the page", re, out)
+		}
+		return out
+	}
+
+	asked := page("Devices")
+	asked = asked[strings.Index(asked, "const query = {"):]
+	asked = asked[:strings.Index(asked, "};")]
+	for _, k := range names(asked, `(?m)^    (\w+)[:,]`) {
+		if slices.Contains([]string{"limit", "offset"}, k) {
+			continue
+		}
+		q, err := viewFilters(savedView{Page: "devices", Query: k + "=1"}, time.Now())
+		if err != nil || !q.Has(k) {
+			t.Errorf("a view of devices by %s loses it: %v, %v", k, q, err)
+		}
+	}
+
+	racks := page("Racks")
+	// Two racks that every filter and every order tells apart: the second is full, hot and broken.
+	var list []rackRow
+	var raw []json.RawMessage
+	if err := json.Unmarshal([]byte(`[
+		{"id":1,"name":"A1","room_name":"Hall A","height_u":42,"used_u":40,"devices":1,"weight_kg":10,"max_weight_kg":900,"power_budget_w":900,"stats":{"power_w":10,"inlet_max_c":20}},
+		{"id":2,"name":"A2","room_name":"Hall B","height_u":42,"used_u":42,"devices":9,"weight_kg":990,"max_weight_kg":900,"power_budget_w":900,"stats":{"power_w":990,"inlet_max_c":40,"critical":1,"drift":1}}]`), &list); err != nil {
+		t.Fatal(err)
+	}
+	raw = make([]json.RawMessage, len(list))
+	line := racks[strings.Index(racks, "const shows = ["):]
+	for _, show := range names(line[:strings.Index(line, "]")], `"(\w+)"`) {
+		if got, _ := rackView(&savedView{Query: "show=" + show}, list, raw); len(got) != 1 {
+			t.Errorf("racks cut down to %s are %d of 2", show, len(got))
+		}
+	}
+	line = racks[strings.Index(racks, "const by = {"):]
+	for _, col := range names(line[:strings.Index(line, "} as const")], `(?m)^  (\w+):`) {
+		if got, _ := rackView(&savedView{Query: "sort=-" + col}, list, raw); len(got) != 2 || got[0].ID != 2 {
+			t.Errorf("racks by %s, the most first, begin with %v", col, got)
+		}
 	}
 }

@@ -1,6 +1,7 @@
 package clusters
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -249,9 +250,14 @@ func (n *k8sNode) fields(now time.Time) model.NodeFields {
 			continue
 		}
 		// A kubelet that tells nothing has Unknown here as well, which says nothing of its own.
-		if v.Status == "True" {
+		switch {
+		case v.Status == "True" && trouble(v.Type):
 			about.Pressure = append(about.Pressure, v.Type)
 			pressure = append(pressure, reason(v.Type, v.Message))
+		case v.Status == "False" && strings.HasSuffix(v.Type, "Ready"):
+			// A part that is not ready: its reason is the word for what is wrong.
+			about.Pressure = append(about.Pressure, v.Type)
+			pressure = append(pressure, reason(cmp.Or(v.Reason, v.Type), v.Message))
 		}
 	}
 	slices.Sort(about.Pressure)
@@ -286,6 +292,17 @@ func (n *k8sNode) fields(now time.Time) model.NodeFields {
 		out.Since = 0
 	}
 	return out
+}
+
+// trouble is whether a condition by this name is bad news when it is true. The kubelet's own all are,
+// and so are those of the node problem detector; but anyone may add to them, and some add good news,
+// as etcd does on each member that has a vote. So the name has to say it.
+func trouble(condition string) bool {
+	c := strings.ToLower(condition)
+	return slices.ContainsFunc([]string{
+		"pressure", "unavailable", "unhealthy", "notready", "deadlock", "readonly", "corrupt", "frequent", "shutdown",
+		"error", "fail", "problem", "broken", "degraded", "hung", "down",
+	}, func(w string) bool { return strings.Contains(c, w) })
 }
 
 // reason is a word and what it means as one line.

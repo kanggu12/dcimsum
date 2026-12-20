@@ -107,6 +107,7 @@ func TestSlurmStates(t *testing.T) {
 		"IDLE": "ready", "ALLOCATED": "ready", "MIXED+PLANNED": "ready", "COMPLETING": "ready", "IDLE+RESERVED": "ready",
 		"IDLE+CLOUD+POWERED_DOWN": "ready", "IDLE~": "ready", "ALLOCATED+DRAIN": "drained", "MIXED+DRAIN": "drained", "IDLE+MAINTENANCE": "drained", "IDLE+FAIL": "drained",
 		"DOWN": "down", "DOWN*": "down", "IDLE*": "down", "DOWN*+DRAIN": "down", "DOWN+DRAIN+NOT_RESPONDING": "down", "IDLE+NOT_RESPONDING": "down", "ERROR": "down",
+		"DOWN+CLOUD+POWERED_DOWN": "down", "DOWN+CLOUD+POWERING_UP": "down", "IDLE*+CLOUD+POWERING_UP": "ready",
 		"UNKNOWN": "unknown", "FUTURE": "unknown", "": "unknown",
 	} {
 		if got, _ := slurmState(says); got != want {
@@ -223,6 +224,25 @@ func TestKubernetesPressure(t *testing.T) {
 		t.Fatal(err)
 	}
 	same(t, "disk pressure", line(n.fields(at)), "a ready Ready (DiskPressure: kubelet has disk pressure)")
+}
+
+// What others than the kubelet say of a node can be good news as well: the etcd of k3s and RKE2 says
+// on each of its members that it has a vote, and the agent of EKS says what is ready.
+func TestKubernetesConditionsOfOthers(t *testing.T) {
+	for conditions, want := range map[string]string{
+		`{"type":"EtcdIsVoter","status":"True","reason":"MemberNotLearner","message":"Node is a voting member of the etcd cluster"}`:                          "a ready Ready",
+		`{"type":"AcceleratedHardwareReady","status":"True","reason":"Ready","message":"all GPUs are healthy"}`:                                               "a ready Ready",
+		`{"type":"AcceleratedHardwareReady","status":"False","reason":"NvidiaXID79Error","message":"a GPU has fallen off the bus"}`:                           "a ready Ready (NvidiaXID79Error: a GPU has fallen off the bus)",
+		`{"type":"KernelDeadlock","status":"True","reason":"DockerHung","message":"task docker:7 blocked for more than 300 seconds."}`:                        "a ready Ready (KernelDeadlock: task docker:7 blocked for more than 300 seconds)",
+		`{"type":"NetworkUnavailable","status":"True","reason":"NoRouteCreated","message":"the route is not there"}`:                                          "a ready Ready (NetworkUnavailable: the route is not there)",
+		`{"type":"NetworkUnavailable","status":"False","reason":"RouteCreated","message":"the route is there"},{"type":"Custom","status":"True","reason":""}`: "a ready Ready",
+	} {
+		var n k8sNode
+		if err := json.Unmarshal([]byte(`{"metadata":{"name":"a"},"status":{"conditions":[`+conditions+`,{"type":"Ready","status":"True"}]}}`), &n); err != nil {
+			t.Fatal(err)
+		}
+		same(t, conditions, line(n.fields(at)), want)
+	}
 }
 
 func TestRefusals(t *testing.T) {

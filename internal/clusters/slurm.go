@@ -166,10 +166,13 @@ func slurmState(says string) (state string, drained bool) {
 	// MAINTENANCE is a reservation for it, FAIL what an admin sets on one that is about to.
 	drained = has("DRAIN", "DRAINING", "DRAINED", "MAINTENANCE", "MAINT", "FAIL", "FAILING") || strings.HasPrefix(base, "DRAIN") || base == "MAINT" || strings.HasPrefix(base, "FAIL")
 	switch {
+	// Slurm gave it up, also where it turned it off after that or tried to turn it on and waited in vain.
+	case base == "DOWN", base == "ERROR":
+		return model.NodeDown, drained
 	// One that power saving turned off or is turning on does not answer, and is as it should be.
 	case has("POWERED_DOWN", "POWERING_DOWN", "POWERING_UP", "POWER_DOWN", "POWER_UP", "POWERED DOWN"):
 		state = model.NodeReady
-	case base == "DOWN", base == "ERROR", base == "NO_RESPOND", silent, has("NOT_RESPONDING", "NO_RESPOND", "INVALID_REG"):
+	case base == "NO_RESPOND", silent, has("NOT_RESPONDING", "NO_RESPOND", "INVALID_REG"):
 		return model.NodeDown, drained
 	case base == "UNKNOWN", base == "FUTURE", base == "INVAL", base == "":
 		state = model.NodeUnknown
