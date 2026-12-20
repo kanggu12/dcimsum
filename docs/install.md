@@ -12,6 +12,7 @@ is `ghcr.io/kanggu12/dcimsum`.
 - [Kubernetes](#kubernetes)
 - [As a systemd service](#as-a-systemd-service)
 - [The first start](#the-first-start)
+- [Setting it up](#setting-it-up)
 - [Settings](#settings)
 - [Alerts](#alerts)
 - [Prometheus](#prometheus)
@@ -31,14 +32,14 @@ In the commands below, `X.Y.Z` is the release, such as `0.1.0`.
 curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-linux-installer.sh | sh
 ```
 
-The script downloads the archive for the processor, checks it against the release's checksums, and puts
-the binary in `~/.local/bin`, or in `/usr/local/bin` when run as root. It replaces a dcimsum that is there only once
-the new one is downloaded and checked, and leaves it as it was when the disk is full. It starts nothing. When the
-folder is not on the PATH, the script adds it for terminals opened from now on, in the start-up files of the user's
-shell: `~/.profile` (and `~/.bash_profile` when there is one), with `~/.bashrc` for bash, `~/.zshenv` and
-`~/.zprofile` for zsh, `~/.config/fish/conf.d/dcimsum.fish` for fish, `~/.cshrc` or `~/.tcshrc` for csh. Each line
-starts with a `# dcimsum` line above it. In the terminal it ran in, `export PATH="$HOME/.local/bin:$PATH"` does it
-(for csh the script prints it with setenv).
+The script downloads the archive for the processor, checks it against the release's checksums, and puts the binary in
+`~/.local/bin`, or in `/usr/local/bin` when run as root. It replaces a dcimsum that is there only once the new one is
+downloaded and checked, and leaves it as it was when the disk is full. It starts nothing: its last lines name the
+commands that do. When the folder is not on the PATH, the script adds it for terminals opened from now on, in the
+start-up files of the user's shell: `~/.profile` (and `~/.bash_profile` when there is one), with `~/.bashrc` for bash,
+`~/.zshenv` and `~/.zprofile` for zsh, `~/.config/fish/conf.d/dcimsum.fish` for fish, `~/.cshrc` or `~/.tcshrc` for csh.
+Each line starts with a `# dcimsum` line above it. In the terminal it ran in, `export PATH="$HOME/.local/bin:$PATH"`
+does it (for csh the script prints it with setenv).
 
 | Variable | What it sets |
 |:---|:---|
@@ -51,7 +52,8 @@ starts with a `# dcimsum` line above it. In the terminal it ran in, `export PATH
 curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-linux-installer.sh | DCIMSUM_BIN_DIR=/opt/dcimsum/bin sh
 ```
 
-Then start it with `dcimsum serve`, and open the link it prints ([the first start](#the-first-start)).
+Then start it with `dcimsum serve` to try it, and open the link it prints ([the first start](#the-first-start)). To keep
+it running, make it [a systemd service](#as-a-systemd-service).
 
 ## From an archive
 
@@ -332,32 +334,84 @@ named dcimsum, Kubernetes sets variables such as `DCIMSUM_PORT` in every pod, an
 
 ## As a systemd service
 
-The archives hold `dcimsum.service`, which runs `/usr/local/bin/dcimsum serve --data /var/lib/dcimsum` as a
-system user of its own. systemd makes `/var/lib/dcimsum` for that user, closed to others.
+```sh
+sudo ~/.local/bin/dcimsum service install
+```
+
+This makes dcimsum a service that starts with the machine, from the binary the install script or the archive gave you,
+wherever it is. It copies the binary to `/usr/local/bin/dcimsum`, makes the system user `dcimsum`, writes
+`/etc/systemd/system/dcimsum.service`, starts the service, waits until it answers and prints the link that sets it up.
+The data is in `/var/lib/dcimsum`, closed to everyone but that user and root.
+
+Its flags are the [settings](#settings), the same as those of `dcimsum serve`:
 
 ```sh
-sudo useradd --system --home-dir /var/lib/dcimsum --shell /usr/sbin/nologin dcimsum
-sudo install -m 0644 dcimsum-X.Y.Z-linux-x64/dcimsum.service /etc/systemd/system/dcimsum.service
-sudo systemctl daemon-reload
-sudo systemctl enable --now dcimsum
-sudo journalctl -u dcimsum
+sudo /usr/local/bin/dcimsum service install --listen 127.0.0.1:8740 --public-url https://dcim.example.com --trusted-proxies 127.0.0.1
 ```
 
-Settings go on the `ExecStart` line as flags, or in a drop-in that `sudo systemctl edit dcimsum` opens:
+They are kept in a drop-in, `/etc/systemd/system/dcimsum.service.d/settings.conf`. Run again, the command brings the
+service up to date: with a new binary after an [upgrade](#upgrade), and with the flags given this time. A setting not
+named stays as it is, and one given empty, as in `--public-url ""`, goes back to its default. What a setting needs of
+systemd is written with it:
 
-```ini
-[Service]
-Environment=DCIMSUM_PUBLIC_URL=https://dcim.example.com
-Environment=DCIMSUM_TRUSTED_PROXIES=127.0.0.1
-```
+- A port below 1024, such as `--listen :443`, gets the service the right to it, `CAP_NET_BIND_SERVICE`, and no other
+  right of root's.
+- A folder in `--data` is made for the user `dcimsum` when it is missing or empty, and the service may write there. One
+  that has something in it keeps its owner.
+- The files of `--tls-cert` and `--tls-key` are read by the user `dcimsum`, which the first install makes:
+  `sudo install -D -m 0640 -g dcimsum key.pem /etc/dcimsum/key.pem` puts a key where that user can.
 
-The commands that work on the data folder run as that user, so that the files they make stay its own. The binary
-goes by its whole path, since sudo on Red Hat systems does not look in `/usr/local/bin`:
+A unit of that name that someone else wrote, or changed, is kept beside the new one as `dcimsum.service.old`. Anything
+else for systemd, such as `MemoryMax=1G` or `Environment=HTTPS_PROXY=http://proxy.example.com:3128`, goes in a drop-in
+of your own, which `sudo systemctl edit dcimsum` opens and an install leaves alone.
+
+The commands that work on the data folder run as the user `dcimsum`, so that the files they make stay its own. The
+binary goes by its whole path, since sudo on Red Hat systems does not look in `/usr/local/bin`:
 
 ```sh
 sudo -u dcimsum /usr/local/bin/dcimsum backup --data /var/lib/dcimsum
 sudo -u dcimsum /usr/local/bin/dcimsum admin reset-password admin --data /var/lib/dcimsum
 ```
+
+### The service by hand
+
+With the binary and the unit of an [archive](#from-an-archive):
+
+```sh
+cd dcimsum-X.Y.Z-linux-x64
+sudo install -m 0755 dcimsum /usr/local/bin/dcimsum
+sudo useradd --system --user-group --home-dir /var/lib/dcimsum --shell /usr/sbin/nologin dcimsum
+sudo install -m 0644 dcimsum.service /etc/systemd/system/dcimsum.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now dcimsum
+sudo journalctl -u dcimsum
+```
+
+The settings then go in the drop-in of `sudo systemctl edit dcimsum` as variables, such as
+`Environment=DCIMSUM_PUBLIC_URL=https://dcim.example.com`.
+
+### The key apart from the data
+
+The key that the stored credentials are encrypted with is `secret.key` in the data folder. To keep it apart from the
+data, give it to the service from a file that only root reads. The second line writes the key there is to it:
+
+```sh
+sudo install -d /etc/dcimsum
+sudo sh -c 'umask 077; printf "DCIMSUM_SECRET_KEY=%s\n" "$(cat /var/lib/dcimsum/secret.key)" >/etc/dcimsum/key.env'
+sudo systemctl edit dcimsum
+sudo systemctl restart dcimsum
+```
+
+The drop-in that `systemctl edit` opens gets these two lines. The key is in a file and not in the drop-in itself, since
+`systemctl show` gives the variables of a unit to every user of the machine:
+
+```ini
+[Service]
+EnvironmentFile=/etc/dcimsum/key.env
+```
+
+Once the server runs with it, `secret.key` can leave the data folder. A new key for a new installation is
+`openssl rand -base64 32`.
 
 ## The first start
 
@@ -382,12 +436,6 @@ The links for another machine have the addresses of the server's own, up to thre
 a container there are none: from outside, open the link with the host's address in place of `localhost`. With
 `--public-url` set, the one link has that address.
 
-The link opens the setup with the code filled in: only someone with the code can make the first admin. The code
-can also be typed by hand, from a console with no clipboard: it has no letters that look alike, and case, dashes and
-spaces do not count. The setup then asks for the admin's name and password, a name and time zone for the installation,
-and whether to start empty or with the example installation, which `dcimsum remove-example` takes away again. Once the
-admin is made, the code file is gone and a restart prints no link.
-
 Where the data is kept when `--data` is not given:
 
 | Run | Folder |
@@ -404,10 +452,38 @@ server running or not.
 One server uses a data folder at a time. A second one started on the same folder waits half a minute for the first to
 stop, so that a restart works, and then ends with a message.
 
+## Setting it up
+
+Setup makes the first admin, gives the installation a name and a time zone, and starts it empty or with the example
+installation, which `dcimsum remove-example` takes away again. Only someone with the setup code can do it.
+
+**In a browser**, the link opens the setup with the code filled in. The code can also be typed by hand, from a console
+with no clipboard: it has no letters that look alike, and case, dashes and spaces do not count.
+
+**In a terminal** on the server's machine, `dcimsum setup` asks the same questions, and shows no password. It finds the
+code in the data folder; that of the service takes root:
+
+```sh
+sudo /usr/local/bin/dcimsum setup
+```
+
+For a container it is `docker exec -it dcimsum /usr/local/bin/dcimsum setup`. `--server` names a server elsewhere or on
+another port, and `--code` the code it printed.
+
+**In a script**, the password comes from standard input and the rest from flags, and nothing is asked:
+
+```sh
+printf '%s\n' "$PASSWORD" | sudo /usr/local/bin/dcimsum setup --password-stdin --name "Server room" --timezone Asia/Seoul --admin admin
+```
+
+Once the admin is made, the code file is gone and a restart prints no link. A setup that stopped after that goes on
+from there, in the browser or with `dcimsum setup` again, signed in as that admin. One that is done says so and changes
+nothing.
+
 ## Settings
 
-Each setting is a flag of `dcimsum serve`, or the environment variable of the same name. A flag wins over the
-variable. A variable or flag that dcimsum does not know stops the start with a message.
+Each setting is a flag of `dcimsum serve` and of `dcimsum service install`, or the environment variable of the same
+name. A flag wins over the variable. A variable or flag that dcimsum does not know stops the start with a message.
 
 | Flag | Variable | Default | What it sets |
 |:---|:---|:---|:---|
@@ -610,22 +686,30 @@ on `dcimsum.lock` there as long as it runs.
 ## Upgrade
 
 Run the install script of the new release the way the old one was installed, and start the server again. Installed for
-yourself, as in the quick start:
+yourself, as in the quick start, and started with `dcimsum serve`:
 
 ```sh
 curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-linux-installer.sh | sh
 ```
 
-Installed for everyone, with the service:
+With the service, the new binary puts itself in the old one's place, brings the unit up to date and starts the server
+again:
 
 ```sh
 curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-linux-installer.sh | sudo sh
-sudo systemctl restart dcimsum
+sudo /usr/local/bin/dcimsum service install
 ```
 
 The two are separate copies, in `~/.local/bin` and in `/usr/local/bin`, and a terminal takes the first one its PATH
-has. To go from the one to the other, remove the old binary, and take the data along: stop the server, then
-`sudo cp -a ~/.local/share/dcimsum/. /var/lib/dcimsum/` and `sudo chown -R dcimsum: /var/lib/dcimsum`.
+has. The data is apart as well. A service takes over what you tried in a terminal like this, once that server is
+stopped:
+
+```sh
+sudo systemctl stop dcimsum
+sudo cp -a ~/.local/share/dcimsum/. /var/lib/dcimsum/
+sudo chown -R dcimsum: /var/lib/dcimsum
+sudo systemctl start dcimsum
+```
 
 A running server goes on with the old binary until it is started again. The new version brings the database up to
 date when it starts. An older version does not open a database that a newer one brought up to date; going back takes a
@@ -657,11 +741,19 @@ again.
 With the service:
 
 ```sh
-sudo systemctl disable --now dcimsum
-sudo rm /etc/systemd/system/dcimsum.service /usr/local/bin/dcimsum
+sudo /usr/local/bin/dcimsum service remove
+```
+
+It stops the service and takes it out of systemd. The data, the user and the binary stay, until the commands it prints
+remove them:
+
+```sh
 sudo rm -rf /var/lib/dcimsum
 sudo userdel dcimsum
+sudo rm /usr/local/bin/dcimsum
 ```
+
+Files you put in `/etc/dcimsum` yourself are yours to remove.
 
 Without it, remove the binary (`~/.local/bin/dcimsum` or `/usr/local/bin/dcimsum`), the lines under `# dcimsum` in
 the shells' start-up files named in [With the install script](#with-the-install-script), and the data folder. The

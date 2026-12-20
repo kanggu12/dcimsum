@@ -12,14 +12,16 @@
 [Architecture](../docs/architecture.md) says what the parts do and why they are so. This is where they are.
 
 dcimsum is one Go binary, `cmd/dcimsum`: the server (`dcimsum serve`), the commands that work on its data folder
-(`backup`, `admin reset-password`, `admin forget-secrets`), and a command line client of its API (`login`, `devices`,
-`import`, `remove-example` and the rest). The server keeps everything in one SQLite file and serves the web pages from
-inside the binary.
+(`backup`, `admin reset-password`, `admin forget-secrets`), the ones that put it on a machine (`service install`,
+`setup`), and a command line client of its API (`login`, `devices`, `import`, `remove-example` and the rest). The server
+keeps everything in one SQLite file and serves the web pages from inside the binary.
 
 | Folder | What it is |
 |:---|:---|
 | `internal/app` | Puts the server together and runs it: the database, the key, the settings, the jobs, HTTP. |
 | `internal/config` | How the server is started: flags, `DCIMSUM_` variables, the default data folder. |
+| `internal/service` | The systemd service: the unit, and the steps of `dcimsum service install` and `service remove`. `servicetest` is a machine to try them on that is a folder. |
+| `internal/shell` | Commands written so that they can be pasted into a shell. |
 | `internal/store` | The SQLite database. `migrations/` brings a database up to date, one numbered file at a time. |
 | `internal/model` | The things dcimsum keeps: sites, rooms, racks, devices, cables, credentials and the rest. |
 | `internal/api` | The HTTP API. The web pages use it and nothing else, so everything they do is in it. `api/openapi.json` describes it. |
@@ -46,7 +48,7 @@ inside the binary.
 | `examples` | The example installation a first run can start with. |
 | `deploy` | The Helm chart and the Grafana dashboard, one file that the chart has in it too. |
 | `lab` | Pretend equipment in Docker (SSH hosts, Redfish and IPMI BMCs) for tests and for trying dcimsum out. |
-| `test` | Tests of the whole: the first run through the API, the installer, screenshots of the pages. |
+| `test` | Tests of the whole: the first run through the API, the installer, the systemd service, screenshots of the pages. |
 
 ## Build and test
 
@@ -73,6 +75,9 @@ scripts/load.sh                             # bursts, a full disk and a crash, o
 
 The tests that need the lab, real SSH servers or a NetBox are built with the tags `lab`, `ssh` and `netbox`; the first
 lines of each such test file say how to run it, and [lab/README.md](../lab/README.md) how to start the lab.
+
+`test/service.sh` installs and removes the service on a real systemd. It changes the machine it runs on, so it is for
+CI's runners and refuses to run anywhere else.
 
 `make check` is the first job of CI: gofmt, `go mod tidy`, `go vet`, staticcheck, shellcheck, the Go tests and the web
 app's. With Go, Node.js and shellcheck in a container of your own, `scripts/throwaway.sh` runs it there:

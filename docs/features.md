@@ -161,6 +161,12 @@ Everything the pages do is an operation of an HTTP API described in OpenAPI 3.1,
 example for each. Scripts use a token with a role of its own, and the command line talks to the same API from any
 machine.
 
+### Running it
+
+One binary that needs nothing beside it, or a container image. `dcimsum service install` makes it a systemd service with
+a user of its own and as few rights as it can do with. The first run is set up on a page, or in a terminal with
+`dcimsum setup`. [Installing dcimsum](install.md) has all of it, with backups and upgrades.
+
 ### Tools for agents
 
 An MCP client, such as an agent or an editor, gets what dcimsum can do as tools: it finds devices, reads their health,
