@@ -111,7 +111,7 @@ export default {
     "now.network": "Network",
     "now.power": "Power",
     "now.inlet": "Inlet temperature",
-    "now.load": "Load {load}, {cores} cores",
+    "now.load": "Load {load}, {cores}\u00a0cores",
     "now.load_only": "Load {load}",
     "now.of": "{used} of {total}",
     "now.gpus": "{n} GPUs, up to {temp}",
