@@ -10,6 +10,9 @@
 #   DCIMSUM_PUBLIC_URL=https://dcim.example.com       the address people open
 #   DCIMSUM_TRUSTED_PROXIES=192.0.2.10                the reverse proxy in front of it
 #   DCIMSUM_SECRET_KEY=...                            from `openssl rand -base64 32`
+#   DCIMSUM_DATABASE_URL=postgres://...               the data in PostgreSQL, MySQL or MariaDB
+#
+# deploy/compose/postgres.yaml is one with a PostgreSQL of its own.
 #
 # With the source beside it, `docker compose up -d --build` runs what the source says instead of
 # a release. docs/install.md has the rest: every setting, updates, backups and restoring one.
@@ -33,6 +36,8 @@ services:
       # keeps it in the volume, beside the database. Set it before the first start: later it has
       # to be the key in /data/secret.key, or the server refuses to start.
       DCIMSUM_SECRET_KEY:
+      # Without one the data is in an SQLite file in the volume.
+      DCIMSUM_DATABASE_URL:
     volumes:
       - data:/data
     restart: unless-stopped

@@ -1,0 +1,62 @@
+# dcimsum with its data in PostgreSQL, with Docker Compose. This file is all it needs, and a file
+# named .env beside it with the two passwords, each made by `openssl`:
+#
+#   echo "DATABASE_PASSWORD=$(openssl rand -hex 24)" >> .env
+#   echo "DCIMSUM_SECRET_KEY=$(openssl rand -base64 32)" >> .env
+#   docker compose -f postgres.yaml up -d
+#   docker compose -f postgres.yaml logs dcimsum        the link that sets it up
+#
+# Keep a copy of DCIMSUM_SECRET_KEY: the stored passwords of the devices open with nothing else, and
+# no backup has it. The other variables are those of compose.yaml at the top of the repository.
+#
+# With a PostgreSQL, MySQL or MariaDB that you have already, this file is not needed: compose.yaml
+# takes its address in DCIMSUM_DATABASE_URL.
+
+name: dcimsum
+
+services:
+  dcimsum:
+    image: ghcr.io/kanggu12/dcimsum:${DCIMSUM_VERSION:-latest}
+    depends_on:
+      database:
+        condition: service_healthy
+    ports:
+      # 127.0.0.1:8740:8740 behind a reverse proxy on this machine: Docker opens a port to every
+      # network otherwise, past the rules of most host firewalls.
+      - "8740:8740"
+    environment:
+      # The password is a part of an address, so it has letters and digits only.
+      DCIMSUM_DATABASE_URL: postgres://dcimsum:${DATABASE_PASSWORD:?set it in .env}@database/dcimsum
+      DCIMSUM_SECRET_KEY: ${DCIMSUM_SECRET_KEY:?set it in .env}
+      DCIMSUM_PUBLIC_URL:
+      DCIMSUM_TRUSTED_PROXIES:
+    volumes:
+      # The daily backups.
+      - data:/data
+    restart: unless-stopped
+    stop_grace_period: 30s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp
+
+  database:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: dcimsum
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?set it in .env}
+    volumes:
+      - database:/var/lib/postgresql
+    restart: unless-stopped
+    # Time to write what it has in memory.
+    stop_grace_period: 1m
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, dcimsum]
+      interval: 5s
+      start_period: 1m
+
+volumes:
+  data:
+  database:
