@@ -865,6 +865,36 @@ func TestOverview(t *testing.T) {
 			t.Errorf("%+v: %d, want %d (%v)", f.f, len(l), f.want, err)
 		}
 	}
+	if o.InletMaxC != nil {
+		t.Errorf("warmest air of nothing read: %v", *o.InletMaxC)
+	}
+	// The warmest air is of every device: one in no rack too, which the racks' figures leave out.
+	inlet := func(name string, temp float64) {
+		t.Helper()
+		write(t, s, func(tx *sql.Tx) error {
+			dev, err := s.DeviceIDByName(ctx, tx, name)
+			if err != nil {
+				return err
+			}
+			id, err := s.StartRun(ctx, tx, dev, "redfish", "full", nil)
+			if err != nil {
+				return err
+			}
+			obs := &Observation{Facts: map[string]any{
+				"bmc.inlet_temp_c": temp,
+				"bmc.sensors":      []any{map[string]any{"name": "Inlet", "kind": "temperature", "value": temp, "status": "ok"}},
+			}, Owned: func(k string) bool { return strings.HasPrefix(k, "bmc.") }}
+			return s.FinishRun(ctx, tx, id, dev, "redfish", obs, "ok", "", "", 10)
+		})
+	}
+	inlet("n0", 22.5)
+	inlet("loose", 30.5)
+	if o, err = s.GetOverview(ctx, s.Read()); err != nil {
+		t.Fatal(err)
+	}
+	if o.InletMaxC == nil || *o.InletMaxC != 30.5 || o.InletMaxDevice != "loose" {
+		t.Fatalf("warmest air %v of %q, want 30.5 of loose", o.InletMaxC, o.InletMaxDevice)
+	}
 }
 
 // Readings that move on every run keep their value up to date and add nothing to the history,

@@ -8432,6 +8432,13 @@
             },
             "type": "object"
           },
+          "inlet_max_c": {
+            "format": "double",
+            "type": "number"
+          },
+          "inlet_max_device": {
+            "type": "string"
+          },
           "issues": {
             "additionalProperties": {
               "format": "int64",

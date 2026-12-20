@@ -234,8 +234,9 @@ export function Overview({ me }: { me: S["Me"] }) {
 
         {/* Side by side they share their rows; one under the other each is as high as it is. */}
         <div className="grid min-w-0 gap-4 max-lg:order-1 lg:col-span-2 lg:grid-cols-2 lg:gap-y-0">
+          {/* With no device, a line says so: bars of nothing stood over zeros, under "By type". */}
           <Tile title={t("overview.devices")} to="/devices" figure={number(d.devices)} whole={
-            <>
+            d.devices === 0 ? <p className="text-ink-3">{t("overview.devices.none")}</p> : <>
             <Parts parts={statuses.map((s) => ({ key: s, value: d.by_status[s] ?? 0, label: t(`status.${s}`), colour: statusPaint[s]!, hollow: s === "planned" }))} height={30} />
             <ul className={`mt-3 ${legend}`}>
               {statuses.map((s) => (
@@ -250,6 +251,7 @@ export function Overview({ me }: { me: S["Me"] }) {
             </ul>
             </>
           }>
+            {d.devices > 0 && (<>
             <Part title={t("overview.by_kind")}>
               <Parts parts={kinds.map((k) => ({ key: k, value: d.by_kind[k] ?? 0, label: t(`kind.${k}`), colour: kindPaint[k] }))} />
               <ul className={`mt-3 ${legend}`}>
@@ -309,6 +311,7 @@ export function Overview({ me }: { me: S["Me"] }) {
                 </Part>
               )}
             </div>
+            </>)}
           </Tile>
           <RackTile racks={rackList} many={roomList.length > 1} unplaced={d.unplaced} />
         </div>
@@ -324,8 +327,12 @@ function Vitals({ o, racks }: { o: S["Overview"]; racks: Rack[] }) {
   const { t, locale } = useT();
   const limits = useHeat();
   const day = usePlaceGraph({}, 24).data;
+  // The warmest air of the racks, with the rack it is in; a device in no rack that is warmer still
+  // is named itself. The racks alone said nothing was read while a loose server read 24.8 °C.
   const at = racks.reduce<Rack | null>((a, r) => (r.stats?.inlet_max_c != null && (a === null || r.stats.inlet_max_c > a.stats!.inlet_max_c!) ? r : a), null);
-  const hottest = at?.stats?.inlet_max_c;
+  const loose = o.inlet_max_c != null && (at?.stats?.inlet_max_c == null || o.inlet_max_c > at.stats.inlet_max_c);
+  const hottest = loose ? o.inlet_max_c : at?.stats?.inlet_max_c;
+  const hotName = loose ? o.inlet_max_device : at?.name;
   const top = day ? Math.max(0, ...day.watts.map((w) => w ?? 0)) : 0;
   const share = o.units_total ? (100 * o.units_used) / o.units_total : 0;
   const ill = (o.health.critical ?? 0) + (o.health.warning ?? 0);
@@ -347,7 +354,7 @@ function Vitals({ o, racks }: { o: S["Overview"]; racks: Rack[] }) {
           {o.power_read === 0 && !top && <span className="text-ink-3">{t("overview.unread")}</span>}
           {day && (o.power_read > 0 || top > 0) && <Day values={day.watts} form="columns" hue="watt" height={28} />}
         </Vital>
-        <Vital to="/racks?sort=-inlet" label={t("place.inlet")} more={at ? at.name : undefined} figure={hottest != null ? <Figure value={hottest} unit="°C" digits={1} className={HERO} /> : <None />}>
+        <Vital to={loose ? "/devices?sort=-inlet" : "/racks?sort=-inlet"} label={t("place.inlet")} more={hotName || undefined} figure={hottest != null ? <Figure value={hottest} unit="°C" digits={1} className={HERO} /> : <None />}>
           {hottest == null && <span className="text-ink-3">{t("overview.unread")}</span>}
           {hottest != null && (
             <div className="-mt-3 -mb-4">
@@ -523,7 +530,9 @@ function DayOfPower({ many, racks }: { many: boolean; racks: Rack[] }) {
         {top > 0 && <span className="text-ink-3">{t("place.top", { kw: kwText(locale, top) })}</span>}
       </div>
       <div className="px-5 pb-5">
-        <PlaceTrend place={{}} hours={24} height={heat.height} beside={(p) => <RackHeat heat={heat} {...p} />} />
+        {/* With no rack's air read (devices in no rack only), the warmest air of all of them stands
+            there instead: the strips of racks left half the pane empty. */}
+        <PlaceTrend place={{}} hours={24} height={heat.height} beside={heat.g && heat.rows.length === 0 ? undefined : (p) => <RackHeat heat={heat} {...p} />} />
       </div>
     </section>
   );
@@ -652,7 +661,7 @@ function RackTile({ racks, many, unplaced }: { racks: Rack[]; many: boolean; unp
                         <Link to={`/racks/${r.id}`} className={bar}>
                           {name(r)}
                           <Bar share={100 * load(r)} hue="steel" over={over} />
-                          <span className={`text-right tabular-nums ${over ? "text-bad" : ""}`}>{weightText(locale, { kg: r.weight_kg ?? null, unweighed: r.unweighed }, r.max_weight_kg)}</span>
+                          <span className={`text-right tabular-nums ${over ? "text-bad" : ""}`} title={r.unweighed > 0 ? t("rack.unweighed", { n: r.unweighed }) : undefined}>{weightText(locale, { kg: r.weight_kg ?? null, unweighed: r.unweighed }, r.max_weight_kg)}</span>
                         </Link>
                       </li>
                     );

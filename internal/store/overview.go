@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 )
@@ -23,6 +25,10 @@ type Overview struct {
 	// says.
 	Watts     float64 `json:"watts"`
 	PowerRead int64   `json:"power_read"`
+	// InletMaxC is the warmest air a device takes in, of those whose BMC says, and InletMaxDevice
+	// that device: one in no rack counts as well, which the racks' figures leave out.
+	InletMaxC      *float64 `json:"inlet_max_c,omitempty"`
+	InletMaxDevice string   `json:"inlet_max_device,omitempty"`
 	// Power counts devices by what their BMC said last: on, off, or unknown. A BMC that no longer
 	// answers says nothing.
 	Power map[string]int64 `json:"power"`
@@ -103,6 +109,11 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 		return nil, err
 	}
 	if err := q.QueryRowContext(ctx, "SELECT count(power_watts), ifnull(sum(power_watts), 0.0) FROM device_now WHERE bmc_ok = 1 AND bmc_seen_at >= ?", seenSince()).Scan(&o.PowerRead, &o.Watts); err != nil {
+		return nil, err
+	}
+	if err := q.QueryRowContext(ctx, `SELECT d.name, n.inlet_temp FROM device_now n JOIN devices d ON d.id = n.device_id
+		WHERE n.bmc_ok = 1 AND n.bmc_seen_at >= ? AND n.inlet_temp IS NOT NULL ORDER BY n.inlet_temp DESC, d.name LIMIT 1`, seenSince()).
+		Scan(&o.InletMaxDevice, &o.InletMaxC); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
 	var critical, warning, seenUnwell int64

@@ -331,7 +331,8 @@ function RackView({ me }: { me: S["Me"] }) {
                     : t("plan.rack.budget_only", { kw: kwText(locale, rack.power_budget_w!) })}
               </span>
             )}
-            {(sum.kg != null || rack.max_weight_kg) && <span className={tooHeavy(sum.kg, rack.max_weight_kg) ? "text-bad" : ""}>{sum.kg != null ? weightText(locale, sum, rack.max_weight_kg) : t("rack.weight_limit", { kg: kgText(locale, rack.max_weight_kg!) })}</span>}
+            {/* The + of a weight that leaves out devices of no weight says so where it is pointed at. */}
+            {(sum.kg != null || rack.max_weight_kg) && <span className={tooHeavy(sum.kg, rack.max_weight_kg) ? "text-bad" : ""} title={sum.unweighed > 0 ? t("rack.unweighed", { n: sum.unweighed }) : undefined}>{sum.kg != null ? weightText(locale, sum, rack.max_weight_kg) : t("rack.weight_limit", { kg: kgText(locale, rack.max_weight_kg!) })}</span>}
             {sum.inlet != null && <span className={inkOf(toneOf(sum.inlet, heat))}>{t("rack.inlet", { c: numberText(locale, sum.inlet, 1) })}</span>}
             {/* What needs a look, and only when something does. */}
             {sum.critical > 0 && (
