@@ -33,6 +33,11 @@ func turnNote(turn uint16) []byte {
 	return append(t, 0, 0, 0, 0, 0, 0)
 }
 
+// maxScans is the most passes over the picture a JPEG may be made of. A decoder goes over all of it
+// for each, however little is in the pass: some thousands of empty ones, which take no room in a
+// file, kept it busy for minutes. A photo that comes sharper step by step has about ten.
+const maxScans = 100
+
 // cleanJPEG walks the segments of a JPEG up to its end mark, through the coded picture between
 // them, and keeps those a decoder needs.
 func cleanJPEG(b []byte) ([]byte, error) {
@@ -44,7 +49,7 @@ func cleanJPEG(b []byte) ([]byte, error) {
 		out = binary.BigEndian.AppendUint16(out, uint16(len(note)+2))
 		out = append(out, note...)
 	}
-	for at, coded := 2, false; ; {
+	for at, scans := 2, 0; ; {
 		// A mark, after as many filling bytes as the coder liked.
 		for at+1 < len(b) && b[at] == 0xff && b[at+1] == 0xff {
 			at++
@@ -56,7 +61,7 @@ func cleanJPEG(b []byte) ([]byte, error) {
 		at += 2
 		if mark == 0xd9 {
 			// What comes after the end is another file: a film, or the picture for another screen.
-			if !coded {
+			if scans == 0 {
 				return nil, ErrUnknown
 			}
 			return append(out, 0xff, 0xd9), nil
@@ -89,6 +94,9 @@ func cleanJPEG(b []byte) ([]byte, error) {
 		if mark != 0xda {
 			continue
 		}
+		if scans++; scans > maxScans {
+			return nil, ErrUnknown
+		}
 		// The coded picture goes on to the next mark that is not its own: FF00 is an FF in it, and
 		// FFD0 to FFD7 are where a decoder may start afresh.
 		from := at
@@ -98,7 +106,7 @@ func cleanJPEG(b []byte) ([]byte, error) {
 		if at+1 >= len(b) {
 			return nil, ErrUnknown
 		}
-		out, coded = append(out, b[from:at]...), true
+		out = append(out, b[from:at]...)
 	}
 }
 

@@ -133,6 +133,31 @@ func TestCleanBroken(t *testing.T) {
 
 // The small picture is turned as the picture is seen: turned a quarter to the right, the blue of
 // the lower left is at the upper left.
+// A JPEG of more passes than any photo has is not taken: each empty one costs a decoder the whole
+// picture again.
+func TestCleanScans(t *testing.T) {
+	whole, err := Clean(photo(t, "photo.jpg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The photo is of ten passes itself.
+	const own = 10
+	scan := bytes.Index(whole, []byte{0xff, 0xda})
+	with := func(n int) []byte {
+		b := bytes.Clone(whole[:scan])
+		for range n {
+			b = append(b, whole[scan:len(whole)-2]...)
+		}
+		return append(b, 0xff, 0xd9)
+	}
+	if _, err := Clean(with(maxScans / own)); err != nil {
+		t.Errorf("%d scans: %v", maxScans, err)
+	}
+	if _, err := Clean(with(maxScans/own + 1)); !errors.Is(err, ErrUnknown) {
+		t.Errorf("%d scans: %v, want %v", maxScans+own, err, ErrUnknown)
+	}
+}
+
 func TestSmall(t *testing.T) {
 	for _, name := range []string{"photo.jpg", "photo.png"} {
 		small, err := Small(photo(t, name), 24)
