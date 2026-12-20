@@ -90,22 +90,22 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<void> {
 // here is one a page asks with (a test reads the pages for them): a key no query has makes the
 // event refresh nothing.
 export const affects: Record<string, string[]> = {
-  device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos"],
-  rack: ["racks", "rack", "rooms", "devices", "cables", "overview", "photos"],
-  room: ["rooms", "room", "racks", "overview", "photos"],
+  device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare"],
+  rack: ["racks", "rack", "rooms", "devices", "cables", "overview", "photos", "compare"],
+  room: ["rooms", "room", "racks", "overview", "photos", "compare"],
   photo: ["photos", "photo"],
   room_object: ["room-objects"],
   room_picture: ["rooms", "room"],
   // Who has a plan open: nothing is stored of it.
   presence: ["presence"],
   site: ["sites", "rooms", "prefixes"],
-  role: ["roles", "devices", "fleet"],
+  role: ["roles", "devices", "fleet", "compare"],
   cable: ["cables", "device", "drift", "links", "uplinks", "pdu"],
   prefix: ["prefixes", "addresses"],
   reservation: ["reservations", "addresses", "prefixes"],
   credential: ["credentials", "device-credentials", "access-paths", "paused"],
   credential_rule: ["credential-rules", "device-credentials"],
-  access_path: ["access-paths", "devices"],
+  access_path: ["access-paths", "devices", "compare"],
   host_key: ["host-keys"],
   tls_pin: ["tls-pins"],
   // The views somebody shared go with their account.

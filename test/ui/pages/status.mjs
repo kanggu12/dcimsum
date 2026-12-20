@@ -77,6 +77,23 @@ export async function run({ page: other, width, theme, locale, shot }) {
   await page.locator("main header button, main button").filter({ hasText: /Save as new view|새 보기로 저장/ }).click();
   await page.locator("[role=alertdialog]").waitFor();
   await take("status-views-save");
+  // Devices beside each other: three of a kind, where one lost a GPU, two that are nothing alike in
+  // all their lines, as many as fit, and the page before it knows what to compare.
+  await go(`/devices/compare?ids=${at.gpu02},${at.gpu03},${at.gpu08}`, "main table.compare tbody");
+  await take("status-compare", true);
+  await go(`/devices/compare?ids=${at.cn001},${at.gpu01}&lines=all`, "main table.compare tbody");
+  await take("status-compare-all");
+  // Down to a row that begins right under the names.
+  await page.locator("main table.compare").evaluate((e) => {
+    const foot = e.tHead.getBoundingClientRect().bottom;
+    const row = [...e.rows].find((r) => r.getBoundingClientRect().top > foot + 900);
+    e.parentElement.parentElement.scrollTop += row.getBoundingClientRect().top - foot;
+  });
+  await take("status-compare-down");
+  await go(`/devices/compare?ids=${["cn001", "cn002", "cn027", "gpu01", "st01", "cn007", "cn012", "st03"].map((n) => at[n]).join(",")}`, "main table.compare tbody");
+  await take("status-compare-eight");
+  await go(`/devices/compare?ids=${at.gpu02}`, "main .panel");
+  await take("status-compare-one");
   // A GPU server with one GPU too hot: all seven tiles, and every kind of graph.
   const g = `/devices/${at.gpu05}`;
   await go(g, "main svg[data-drawing]");

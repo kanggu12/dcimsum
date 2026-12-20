@@ -266,13 +266,14 @@ function RackView({ me }: { me: S["Me"] }) {
   const shown = (list: S["Device"][]) => (hits ? list.filter((d) => hits.has(d.id)) : list);
   // With nodes of a chassis in the list the units are written "U3 1/4", and all stand in one column.
   const split = Math.max(3, ...devices.map((d) => unitOf(d).length));
-  const chosen = shownAll.filter((d) => picked.has(d.id));
+  // In the order of the list, or of the row, which is how they come beside each other.
+  const chosen = (row ? shownAll : [...listed, ...unitless]).filter((d) => picked.has(d.id));
   const line = (d: S["Device"]) => (
     <DeviceRow
       key={d.id}
       d={d}
       warn={overlapping.has(d.id)}
-      picked={operator ? picked.has(d.id) : undefined}
+      picked={picked.has(d.id)}
       split={split}
       onToggle={() => toggle(d)}
       onHot={(on) => setHot(on ? d.id : null)}
@@ -521,7 +522,7 @@ function RackView({ me }: { me: S["Me"] }) {
           <aside className="panel flex min-w-0 flex-col self-stretch lg:mt-[30px] lg:min-h-[260px] lg:[contain:size]" aria-label={t("rack.list")}>
             {!devicesWaiting && devices.length > 0 && <RackVitals rack={rack} sum={sum} onWeigh={operator ? () => setOpen("weigh") : undefined} />}
             <div className="flex items-center gap-2.5 px-4 pt-3 pb-2 sm:px-5">
-              {operator && devices.length > 0 && (
+              {devices.length > 0 && (
                 <input
                   type="checkbox"
                   className="check"
@@ -581,11 +582,12 @@ function RackView({ me }: { me: S["Me"] }) {
       {!row && <PhotoPane album={album} className="mt-8" />}
       {!row && <TrendPanel place={{ rack: id }} className="mt-8" />}
       {!row && <Uplinks rack={id} />}
-      {/* The bar over the foot of the window must not hide the page's last rows. */}
-      {(chosen.length > 0 || refused) && <div className="h-28 sm:h-12" aria-hidden="true" />}
+      {/* The note over the foot of the window must not hide the page's last rows; the bar of what is
+          picked has room of its own. */}
+      {refused && chosen.length === 0 && <div className="h-28 sm:h-12" aria-hidden="true" />}
 
       {chosen.length > 0 && (
-        <SelectBar devices={chosen} power={me.can_power} onMove={() => setSending(chosen)} onCollect={() => collect.mutate(chosen.map((d) => d.id))} collecting={collect.isPending} onClear={() => setPicked(new Set())} />
+        <SelectBar devices={chosen} operator={operator} power={me.can_power} onMove={() => setSending(chosen)} onCollect={() => collect.mutate(chosen.map((d) => d.id))} collecting={collect.isPending} onClear={() => setPicked(new Set())} />
       )}
       {refused && (
         // What was asked and why it was not done; where only devices are in the way, the same
@@ -676,8 +678,7 @@ function DeviceRow({
 }: {
   d: S["Device"];
   warn: boolean;
-  // picked is undefined for someone who may not change anything: there is no box then.
-  picked?: boolean;
+  picked: boolean;
   split: number;
   onToggle: () => void;
   onHot: (on: boolean) => void;
@@ -686,7 +687,7 @@ function DeviceRow({
   const { t } = useT();
   return (
     <li className="flex h-8 cursor-default items-center gap-2.5 px-4 sm:px-5 hover:bg-[var(--hover)]" onPointerEnter={() => onHot(true)} onPointerLeave={() => onHot(false)} onClick={onPeek}>
-      {picked !== undefined && <input type="checkbox" className="check" checked={picked} onChange={onToggle} onClick={(e) => e.stopPropagation()} aria-label={t("rack.select", { name: d.name })} />}
+      <input type="checkbox" className="check" checked={picked} onChange={onToggle} onClick={(e) => e.stopPropagation()} aria-label={t("rack.select", { name: d.name })} />
       <Light d={d} />
       <span className="min-w-0 flex-1 truncate">
         <Link to={`/devices/${d.id}`} className={`hover:underline ${warn ? "text-bad" : ""}`} onClick={(e) => e.stopPropagation()}>

@@ -22,6 +22,9 @@ func deviceTools() []*tool {
 		define("get_device", "Get a device",
 			"Shows one device whole: its record, health and open issues, the drift (where the record and what collection saw disagree), the last collection each way, and the facts asked for. Without facts, says which there are.",
 			reads, viewer, getDevice),
+		define("compare_devices", "Compare devices",
+			"Two to eight devices beside each other: the lines of their records and of what collection saw in which they are not alike, with what is not like the others marked. Parts are held against each other by their place, such as the slot of a memory module. Serials, addresses and readings that move all the time never count as a difference.",
+			reads, viewer, compareDevices),
 		define("get_metrics", "Readings over time",
 			"Readings over time of a device (CPU, memory, disks, network, GPUs, power, temperatures, fans), or the power and the hottest inlet of a rack, a room or everything. Without metrics, a device's answer has the last, average, lowest and highest of each; with them, the points too.",
 			reads, viewer, getMetrics),
@@ -197,6 +200,89 @@ func getDevice(ctx context.Context, c *call, in *getDeviceInput) (any, error) {
 		out.Note = "Only the first rows are shown of " + and(short) + ". Named by its key in facts, a fact is shown whole."
 	}
 	return out, nil
+}
+
+type compareInput struct {
+	Devices []string `json:"devices" minItems:"2" maxItems:"8" doc:"The devices, by name or id. With no value that most have, the others are held against the first."`
+	Facts   []string `json:"facts,omitempty" doc:"Only these kinds (record, system, cpu, memory, storage, network, gpu, infiniband, software, bmc, power) or keys such as memory.dimms."`
+	All     bool     `json:"all,omitempty" doc:"The lines in which they are alike too, and what every machine has of its own."`
+}
+
+// comparedRow is a line of a comparison in an answer.
+type comparedRow struct {
+	Key  string `json:"key"`
+	Part string `json:"part"`
+	// Differs is told with all lines; without them every one does.
+	Differs *bool                      `json:"differs"`
+	Values  map[string]json.RawMessage `json:"values"`
+	// Odd are the devices that are not like the others, and in which columns where the part is
+	// there on most.
+	Odd map[string]any `json:"odd"`
+	// Unknown are those of which it could not be read, with why.
+	Unknown map[string]string `json:"unknown"`
+}
+
+func compareDevices(ctx context.Context, c *call, in *compareInput) (any, error) {
+	devs, err := c.devices(ctx, "devices", in.Devices)
+	if err != nil {
+		return nil, err
+	}
+	if len(devs) < 2 {
+		return nil, wrong("devices", "That is one device. Name two to eight.")
+	}
+	ids := make([]string, len(devs))
+	for i, d := range devs {
+		ids[i] = num(d.ID)
+	}
+	var got struct {
+		Devices   []device `json:"devices"`
+		Same      int      `json:"same"`
+		Different int      `json:"different"`
+		Rows      []struct {
+			Group   string `json:"group"`
+			Key     string `json:"key"`
+			Part    string `json:"part"`
+			Differs bool   `json:"differs"`
+			Cells   []struct {
+				Value json.RawMessage `json:"value"`
+				Odd   bool            `json:"odd"`
+				OddIn []string        `json:"odd_in"`
+				Why   string          `json:"why"`
+			} `json:"cells"`
+		} `json:"rows"`
+	}
+	if err := c.get(ctx, "/devices/compare", query("ids", strings.Join(ids, ","), "differing", yes(!in.All)), &got); err != nil {
+		return nil, err
+	}
+	lines := []comparedRow{}
+	for _, r := range got.Rows {
+		if len(in.Facts) > 0 && !slices.Contains(in.Facts, r.Group) && !slices.Contains(in.Facts, r.Key) {
+			continue
+		}
+		line := comparedRow{Key: r.Key, Part: r.Part, Values: map[string]json.RawMessage{}, Odd: map[string]any{}, Unknown: map[string]string{}}
+		if in.All {
+			line.Differs = &r.Differs
+		}
+		for i, cell := range r.Cells {
+			name := got.Devices[i].Name
+			switch cell.Why {
+			case "":
+				line.Values[name] = cell.Value
+			case "none":
+				line.Values[name] = json.RawMessage(`"none"`)
+			default:
+				line.Unknown[name] = cell.Why
+			}
+			if cell.Odd {
+				line.Odd[name] = true
+				if len(cell.OddIn) > 0 {
+					line.Odd[name] = cell.OddIn
+				}
+			}
+		}
+		lines = append(lines, line)
+	}
+	return &list{head: []any{"different", got.Different, "same", got.Same}, total: int64(len(lines)), rows: rows(lines), narrow: "facts"}, nil
 }
 
 // countKinds counts facts by their kind.

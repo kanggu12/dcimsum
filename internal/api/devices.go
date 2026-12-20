@@ -11,6 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kanggu12/dcimsum/internal/collect"
+	"github.com/kanggu12/dcimsum/internal/drift"
 	"github.com/kanggu12/dcimsum/internal/facts"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -405,6 +406,23 @@ func (s *Server) registerDevices(api huma.API) {
 	huma.Register(api, ol, func(ctx context.Context, in *FleetInput) (*List[store.Outlier], error) {
 		v, err := s.store.Outliers(ctx, s.store.Read())
 		return pageOf(s, ctx, v, err, in.Limit, in.Offset)
+	})
+
+	type CompareInput struct {
+		IDs       []int64 `query:"ids" required:"true" minItems:"2" maxItems:"8" uniqueItems:"true" doc:"The devices, by their ids with commas between, in the order to show them."`
+		Differing bool    `query:"differing" doc:"Only the lines in which they are not alike."`
+	}
+	sd := op("compareDevices", http.MethodGet, "/devices/compare", viewer, "Two to eight devices beside each other", "Devices")
+	sd.Description += " Line by line what is recorded of them and what was collected, with what is not like the others marked. Parts are beside each other by their place, such as the slot of a memory module. What every machine has of its own, such as a serial, is never said to differ, sizes within 2% are the same, and readings that move all the time are left out. Columns that can hold a secret are compared for operators and admins only."
+	huma.Register(api, sd, func(ctx context.Context, in *CompareInput) (*struct{ Body *store.Comparison }, error) {
+		v, err := s.store.Compare(ctx, s.store.Read(), in.IDs, seesPrivate(ctx))
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		if in.Differing {
+			v.Rows = slices.DeleteFunc(v.Rows, func(r drift.CompareRow) bool { return !r.Differs })
+		}
+		return &struct{ Body *store.Comparison }{Body: v}, nil
 	})
 
 	type CollectInput struct {

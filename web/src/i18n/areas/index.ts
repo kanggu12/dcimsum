@@ -19,6 +19,7 @@ import find from "./find";
 import power from "./power";
 import users from "./users";
 import consoles from "./console";
+import compare from "./compare";
 import views from "./views";
 import clusters from "./clusters";
 import photos from "./photos";
@@ -44,6 +45,7 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   power,
   users,
   consoles,
+  compare,
   views,
   clusters,
   photos,

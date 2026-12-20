@@ -540,6 +540,10 @@ export function measure() {
       const lay = layers.find((L) => L.root.contains(hit));
       if (lay && !lay.root.contains(l.host) && (inBar(lay) || inside(l.host.getBoundingClientRect(), lay.rect))) continue;
       if (lay && lay.kind === "sticky" && !lay.root.contains(l.host)) continue;
+      // The same goes for the rows of a table that scrolls under its own head or first column.
+      const head = hit.closest("th");
+      const table = head && cs(head.closest("thead") && cs(head.closest("thead")).position === "sticky" ? head.closest("thead") : head).position === "sticky" && head.closest("table");
+      if (table && table.contains(l.host)) continue;
       add("covered", path(l.host), `"${said(l.host)}" is under ${path(hit)}`, x, y);
       break;
     }

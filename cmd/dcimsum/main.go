@@ -79,6 +79,9 @@ Devices and how they are doing:
   dcimsum device NAME [--fact FACT] [--json]
                                         one device: its record, what differs from it, and the facts
                                         collection saw; --fact memory for those of one kind
+  dcimsum compare NAME NAME... [--all] [--fact FACT] [--json]
+                                        two to eight devices beside each other: what is not alike in
+                                        their records and facts, or with --all every line
   dcimsum issues [TEXT] [--level critical|warning] [--json]
                                         what is wrong with devices; --ack ID says one is known
   dcimsum metrics NAME [--hours N] [--metric KEYS] [--csv]
@@ -271,6 +274,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = networksCmd(args[1:], stdout, stderr)
 	case "addresses":
 		err = addressesCmd(args[1:], stdout, stderr)
+	case "compare":
+		err = compareCmd(args[1:], stdout, stderr)
 	case "device":
 		err = deviceCmd(args[1:], stdout, stderr)
 	case "drift":

@@ -1234,6 +1234,109 @@
     text-align: right;
   }
 
+  /* Devices beside each other: their names stay at the top, what a line is about at the left, and
+     the devices share the rest of the width. The frame is of one tone with the heads of tables, as
+     the rows pass under it both ways. */
+  .compare {
+    width: 100%;
+    min-width: calc(220px + var(--n) * 190px);
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  .compare th {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--table-head);
+    color: var(--ink-2);
+    font-weight: 400;
+    text-align: left;
+    vertical-align: top;
+  }
+  .compare thead th {
+    top: 0;
+    z-index: 2;
+    padding: 8px 10px 7px;
+    border-bottom: 1px solid var(--line);
+    font-size: 12px;
+    line-height: 18px;
+  }
+  .compare thead th:first-child {
+    z-index: 3;
+    width: 220px;
+  }
+  .compare :is(tbody th, td) {
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--line-soft);
+    line-height: 20px;
+    overflow-wrap: anywhere;
+  }
+  .compare td {
+    vertical-align: top;
+  }
+  .compare td[data-odd] {
+    background: var(--accent-soft);
+  }
+  /* The name of a group, and under it that of a table of parts. */
+  .compare :is(.compare-group, .compare-table) span {
+    position: sticky;
+    left: 10px;
+  }
+  .compare .compare-group th {
+    padding-top: 15px;
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .compare .compare-table th {
+    color: var(--ink);
+    font-weight: 500;
+  }
+  /* On a phone the name of a line stands over its values: beside them it left room for one device,
+     and two are what is compared there. */
+  @media (max-width: 639px) {
+    .compare,
+    .compare :is(thead, tbody) {
+      display: block;
+    }
+    .compare {
+      min-width: calc(var(--n) * 150px);
+    }
+    .compare tr {
+      display: grid;
+      grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+    }
+    .compare thead {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+    }
+    .compare thead th:first-child {
+      display: none;
+    }
+    .compare tbody th {
+      grid-column: 1 / -1;
+      position: static;
+      padding-bottom: 2px;
+      border-bottom: 0;
+      background: none;
+      color: var(--ink-3);
+      font-size: 12px;
+    }
+    .compare tbody th > span {
+      position: sticky;
+      left: 10px;
+    }
+    .compare td {
+      padding-top: 0;
+    }
+    .compare :is(.compare-group, .compare-table) th {
+      padding-bottom: 5px;
+      border-bottom: 1px solid var(--line-soft);
+      font-size: 13px;
+    }
+  }
+
   /* A tag: quiet text on a soft grey; colour only when it means something. */
   .tag {
     display: inline-flex;

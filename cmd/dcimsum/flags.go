@@ -72,6 +72,7 @@ var synopsis = map[string]string{
 	"dcimsum racks":                "[TEXT]",
 	"dcimsum rack":                 "NAME",
 	"dcimsum device":               "NAME",
+	"dcimsum compare":              "NAME NAME...",
 	"dcimsum add":                  "NAME",
 	"dcimsum add-racks":            "NAME --room R",
 	"dcimsum move":                 "NAME... --rack R | --out",

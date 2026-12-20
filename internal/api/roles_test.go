@@ -102,6 +102,7 @@ var rolesNeeded = map[string]string{
 	"POST /drift/accept":                      operator,
 	"GET /drift/duplicates":                   viewer,
 	"GET /drift/outliers":                     viewer,
+	"GET /devices/compare":                    viewer,
 	"GET /events":                             viewer,
 	"GET /example":                            admin,
 	"POST /example/remove":                    admin,

@@ -127,6 +127,12 @@ func TestTools(t *testing.T) {
 	// What was seen and what is on record.
 	do("list_drift", obj{"kind": "identity"}, `"cn041"`, `"recorded":"EX001392"`)
 	do("get_device", obj{"device": "cn041"}, `"drift":[`)
+	// Beside each other: one is planned, and what the machines have of their own is not told.
+	if text := do("compare_devices", obj{"devices": []string{"gpu01", "gpu08"}}, `"key":"record.status"`, `"odd":{"gpu08":true}`); strings.Contains(text, "system.serial") || strings.Contains(text, `"differs"`) {
+		t.Errorf("a comparison has more than what is not alike: %s", text)
+	}
+	do("compare_devices", obj{"devices": []string{"gpu01", "gpu08"}, "facts": []string{"memory"}, "all": true}, `"key":"memory.dimms"`, `"part":"`)
+	l.fails(viewer, "compare_devices", obj{"devices": []string{"gpu01", "GPU01"}}, `"field":"devices"`)
 	do("accept_drift", obj{"devices": []string{"cn041", "cn001"}, "fields": []string{"serial"}}, `"accepted_on":1`, `"without_drift":["cn001"]`)
 	if text := do("get_device", obj{"device": "cn041"}, `"recorded_serial":"EX009417"`); strings.Contains(text, `"drift":[`) {
 		t.Errorf("the value was not taken: %s", text)

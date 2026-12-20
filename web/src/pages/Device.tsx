@@ -23,6 +23,7 @@ import { QuietMark, QuietSheet } from "../components/Quiet";
 import { ReachNote } from "../components/Reach";
 import { useWatchJob } from "../components/Watch";
 import { ago, formatTime, useT } from "../i18n";
+import { comparePath } from "../lib/compare";
 import { tabOf } from "../lib/health";
 import { idOf, notThere } from "../lib/route";
 import { hasWay, lastTry, ways } from "../lib/ways";
@@ -245,6 +246,9 @@ function DeviceView({ me }: { me: S["Me"] }) {
               <PowerWord glance={d.observed} />
               <span>{[...new Set([t(`kind.${d.kind}`), d.role_name])].filter(Boolean).join(", ")}</span>
               <PhotoFact album={album} />
+              <Link to={comparePath([d.id])} className="text-ink-2 underline decoration-line-2 underline-offset-2 hover:text-ink hover:decoration-[var(--ink)]">
+                {t("compare.action")}
+              </Link>
               <QuietMark place={place} onOpen={() => setQuiet(true)} />
             </>
           }

@@ -11,6 +11,7 @@ import { Empty, ErrorNote, PageHead, Pager, PowerMark, Status, useProblemText } 
 import { DeleteDevices } from "../components/DeleteDevices";
 import { DeviceForm } from "../components/DeviceForm";
 import { DevicesFile } from "../components/DevicesFile";
+import { CompareButton } from "../components/CompareButton";
 import { Combo, Field, useDebounced, withGone } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { QuickLook } from "../components/QuickLook";
@@ -655,35 +656,36 @@ export function Devices({ me }: { me: S["Me"] }) {
         <FootBar>
           <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2 px-4 py-3 sm:h-14 sm:flex-nowrap sm:py-0 lg:px-6">
             <span className="mr-2 font-medium">{t("devices.selected", { n: selected.size })}</span>
-            {(operator || (admin && waiting.length > 0)) && (
-              <div className="order-2 grid w-full grid-cols-2 gap-2 sm:order-1 sm:flex sm:w-auto sm:items-center [&>:last-child:nth-child(odd)]:col-span-2">
-                {operator && (
-                  <>
-                    <button className="btn" disabled={collect.isPending} onClick={() => collect.mutate([...selected])}>
-                      <RefreshCw size={14} /> {t("devices.collect_now")}
-                    </button>
-                    {me.can_power && <PowerMenu devices={items.filter((d) => selected.has(d.id))} onDone={() => setSelected(new Set())} />}
-                    <div className="sm:w-[170px]">
-                      <Combo<Status | "">
-                        value=""
-                        placeholder={t("devices.set_status")}
-                        onChange={(v) => v && bulk.mutate({ status: v })}
-                        options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))}
-                      />
-                    </div>
-                    <button className="btn btn-danger" onClick={() => setDeleting(true)}>
-                      <Trash2 size={14} /> {t("action.delete")}
-                    </button>
-                  </>
-                )}
-                {/* Only the selected devices that wait are confirmed; the dialog names them. */}
-                {admin && waiting.length > 0 && (
-                  <button className="btn" onClick={() => setConfirming(true)}>
-                    <ShieldCheck size={14} /> {t("reach.confirm")}
+            <div className="order-2 grid w-full grid-cols-2 gap-2 sm:order-1 sm:flex sm:w-auto sm:items-center [&>:last-child:nth-child(odd)]:col-span-2">
+              {operator && (
+                <>
+                  <button className="btn" disabled={collect.isPending} onClick={() => collect.mutate([...selected])}>
+                    <RefreshCw size={14} /> {t("devices.collect_now")}
                   </button>
-                )}
-              </div>
-            )}
+                  {me.can_power && <PowerMenu devices={items.filter((d) => selected.has(d.id))} onDone={() => setSelected(new Set())} />}
+                  <div className="sm:w-[170px]">
+                    <Combo<Status | "">
+                      value=""
+                      placeholder={t("devices.set_status")}
+                      onChange={(v) => v && bulk.mutate({ status: v })}
+                      options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))}
+                    />
+                  </div>
+                </>
+              )}
+              <CompareButton ids={items.filter((d) => selected.has(d.id)).map((d) => d.id)} />
+              {operator && (
+                <button className="btn btn-danger" onClick={() => setDeleting(true)}>
+                  <Trash2 size={14} /> {t("action.delete")}
+                </button>
+              )}
+              {/* Only the selected devices that wait are confirmed; the dialog names them. */}
+              {admin && waiting.length > 0 && (
+                <button className="btn" onClick={() => setConfirming(true)}>
+                  <ShieldCheck size={14} /> {t("reach.confirm")}
+                </button>
+              )}
+            </div>
             <button className="btn btn-quiet btn-icon order-1 ml-auto sm:order-2" onClick={() => setSelected(new Set())} aria-label={t("action.clear")} title={t("action.clear")}>
               <X size={15} />
             </button>

@@ -6,6 +6,7 @@ import { ArrowRightLeft, RefreshCw, Tags, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { api, call, type S } from "../../api/client";
 import { Status, useProblemText } from "../../components/Bits";
+import { CompareButton } from "../../components/CompareButton";
 import { DeleteDevices } from "../../components/DeleteDevices";
 import { Combo, Field, TagInput } from "../../components/Fields";
 import { FootBar } from "../../components/FootBar";
@@ -16,7 +17,8 @@ import { rackKeys } from "./move";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 
-export function SelectBar({ devices, power, onMove, onCollect, collecting, onClear }: { devices: S["Device"][]; power: boolean; onMove: () => void; onCollect: () => void; collecting: boolean; onClear: () => void }) {
+// Someone who may only look compares them, which changes nothing.
+export function SelectBar({ devices, operator, power, onMove, onCollect, collecting, onClear }: { devices: S["Device"][]; operator: boolean; power: boolean; onMove: () => void; onCollect: () => void; collecting: boolean; onClear: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
@@ -35,46 +37,55 @@ export function SelectBar({ devices, power, onMove, onCollect, collecting, onCle
       toast(problem(e), "bad");
     },
   });
+  // A phone, and the narrowest window that holds all of it in one row, have no room for the signs.
+  const sign = "max-sm:hidden lg:max-xl:hidden";
   return (
     <>
       <FootBar>
         <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2 px-4 py-3 lg:h-14 lg:flex-nowrap lg:px-6 lg:py-0">
-          <span className="mr-2 font-medium">{t("rack.selected", { n: devices.length })}</span>
+          <span className="mr-2 font-medium whitespace-nowrap">{t("rack.selected", { n: devices.length })}</span>
           {/* On a phone the buttons share a row, without their signs, and the two lists the one
               under it; up to the width that holds all of it in one row they stand under the count. */}
           <div className="order-2 flex w-full flex-wrap gap-2 sm:items-center lg:order-1 lg:w-auto lg:flex-nowrap">
-            <button className="btn flex-auto sm:flex-none" onClick={onMove}>
-              <ArrowRightLeft size={14} className="max-sm:hidden" /> {t("rack.act.move")}
-            </button>
-            <button className="btn flex-auto sm:flex-none" onClick={onCollect} disabled={collecting}>
-              <RefreshCw size={14} className="max-sm:hidden" /> {t("devices.collect_now")}
-            </button>
-            {power && <PowerMenu devices={devices} onDone={onClear} className="flex-auto sm:flex-none" iconClass="max-sm:hidden" />}
-            <button className="btn flex-auto sm:flex-none" onClick={() => setTagging(true)}>
-              <Tags size={14} className="max-sm:hidden" /> {t("rack.act.tags")}
-            </button>
-            <div className="w-[calc(50%-4px)] sm:w-[150px]">
-              <Combo<(typeof statuses)[number] | "">
-                value=""
-                placeholder={t("devices.set_status")}
-                label={t("devices.set_status")}
-                onChange={(v) => v && bulk.mutate({ status: v })}
-                options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))}
-              />
-            </div>
-            <div className="w-[calc(50%-4px)] sm:w-[150px]">
-              {/* A role of 0 is no role, as the server takes it. */}
-              <Combo<number>
-                value={-1}
-                placeholder={t("rack.act.role")}
-                label={t("rack.act.role")}
-                onChange={(v) => bulk.mutate({ role_id: v })}
-                options={[{ value: 0, label: t("device.no_role") }, ...(roles.data?.items ?? []).map((r) => ({ value: r.id, label: r.name }))]}
-              />
-            </div>
-            <button className="btn btn-danger flex-auto sm:flex-none" onClick={() => setDeleting(true)}>
-              <Trash2 size={14} className="max-sm:hidden" /> {t("action.delete")}
-            </button>
+            {operator && (
+              <>
+                <button className="btn flex-auto sm:flex-none" onClick={onMove}>
+                  <ArrowRightLeft size={14} className={sign} /> {t("rack.act.move")}
+                </button>
+                <button className="btn flex-auto sm:flex-none" onClick={onCollect} disabled={collecting}>
+                  <RefreshCw size={14} className={sign} /> {t("devices.collect_now")}
+                </button>
+                {power && <PowerMenu devices={devices} onDone={onClear} className="flex-auto sm:flex-none" iconClass={sign} />}
+                <button className="btn flex-auto sm:flex-none" onClick={() => setTagging(true)}>
+                  <Tags size={14} className={sign} /> {t("rack.act.tags")}
+                </button>
+                <div className="w-[calc(50%-4px)] sm:w-[150px]">
+                  <Combo<(typeof statuses)[number] | "">
+                    value=""
+                    placeholder={t("devices.set_status")}
+                    label={t("devices.set_status")}
+                    onChange={(v) => v && bulk.mutate({ status: v })}
+                    options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))}
+                  />
+                </div>
+                <div className="w-[calc(50%-4px)] sm:w-[150px]">
+                  {/* A role of 0 is no role, as the server takes it. */}
+                  <Combo<number>
+                    value={-1}
+                    placeholder={t("rack.act.role")}
+                    label={t("rack.act.role")}
+                    onChange={(v) => bulk.mutate({ role_id: v })}
+                    options={[{ value: 0, label: t("device.no_role") }, ...(roles.data?.items ?? []).map((r) => ({ value: r.id, label: r.name }))]}
+                  />
+                </div>
+              </>
+            )}
+            <CompareButton ids={devices.map((d) => d.id)} className="flex-auto sm:flex-none" iconClass={sign} />
+            {operator && (
+              <button className="btn btn-danger flex-auto sm:flex-none" onClick={() => setDeleting(true)}>
+                <Trash2 size={14} className={sign} /> {t("action.delete")}
+              </button>
+            )}
           </div>
           <button className="btn btn-quiet btn-icon order-1 ml-auto lg:order-2" onClick={onClear} aria-label={t("action.clear")} title={t("action.clear")}>
             <X size={15} />

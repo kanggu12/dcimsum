@@ -37,6 +37,7 @@ const RackPage = later<Mine>(() => import("./pages/Rack"));
 const Photos = later<Mine>(() => import("./pages/Photos"));
 const DevicePage = later<Mine>(() => import("./pages/Device"));
 const Find = later<Mine>(() => import("./pages/Find"));
+const Compare = later<Mine>(() => import("./pages/Compare"));
 const Cables = later<Mine>(() => import("./pages/Cables"));
 const Addresses = later<Mine>(() => import("./pages/Addresses"));
 const Drift = later<Mine>(() => import("./pages/Drift"));
@@ -77,7 +78,7 @@ const pages: Record<string, LaterPage<Mine>> = {
 // (who is signed in), not after their answers.
 export function loadPage(path: string) {
   // A rack and the list of racks are two pages under one name.
-  const page = path === "/racks" ? Racks : path === "/devices/find" ? Find : pages[path.split("/")[1] ?? ""];
+  const page = path === "/racks" ? Racks : path === "/devices/find" ? Find : path === "/devices/compare" ? Compare : pages[path.split("/")[1] ?? ""];
   void page?.load().catch(() => {});
 }
 
@@ -186,7 +187,7 @@ function Shell({ me }: { me: S["Me"] }) {
   }, [qc, toast, t]);
 
   useEffect(() => {
-    const id = window.setTimeout(() => [...Object.values(pages), Find].forEach((p) => void p.load().catch(() => {})), 1500);
+    const id = window.setTimeout(() => [...Object.values(pages), Find, Compare].forEach((p) => void p.load().catch(() => {})), 1500);
     return () => window.clearTimeout(id);
   }, []);
 
@@ -233,7 +234,8 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/racks" element={<Racks me={me} />} />
               <Route path="/racks/:id" element={<RackPage me={me} />} />
               <Route path="/devices" element={<Devices me={me} />} />
-              {/* Before a device's page, which would take "find" for a device. */}
+              {/* Before a device's page, which would take "find" and "compare" for a device. */}
+              <Route path="/devices/compare" element={<Compare me={me} />} />
               <Route path="/devices/find" element={can(me, "operator") ? <Find me={me} /> : <Navigate to="/devices" replace />} />
               <Route path="/devices/:id" element={<DevicePage me={me} />} />
               <Route path="/devices/:id/:tab" element={<DevicePage me={me} />} />
