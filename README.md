@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img alt="The overview of a sample data center: 104 devices, 72 kilowatts, the warmest inlet at 34.3 degrees and 22 percent of the rack space, over every rack of two halls with each device in its units, colored by health. In front of it stands one of the halls in 3D, with its two rows of racks, cooling units, batteries and door." src="docs/assets/hero-dark.png" width="100%">
+  <img alt="The overview of a sample data center: 104 devices, 68 kilowatts, the warmest inlet at 34.2 degrees and 22 percent of the rack space, over every rack of two halls with each device in its units, colored by health. In front of it stands one of the halls in 3D, with its two rows of racks, cooling units, batteries and door." src="docs/assets/hero-dark.png" width="100%">
 </p>
 
 dcimsum keeps the floor plan, racks, devices, cables and addresses of a server room, and checks them against the
@@ -83,7 +83,7 @@ Drag devices to other units, with the power and the space beside it.<br><br>
 <td width="50%" valign="top">
 <b>See where the record is wrong</b><br>
 The recorded value beside the collected one, taken over with a press.<br><br>
-<img alt="Three devices that are not as recorded: a cable in another switch port, another serial, and a host name left from a template." src="docs/assets/screen-drift-dark.png" width="100%">
+<img alt="Three devices that are not as recorded: a cable in another switch port, another serial, and two InfiniBand links with no cable recorded." src="docs/assets/screen-drift-dark.png" width="100%">
 </td>
 <td width="50%" valign="top">
 <b>Watch the machines</b><br>

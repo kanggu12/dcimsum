@@ -51,6 +51,10 @@ its page.
 The racks of a row stand side by side as they do on the plan, from the front or from the rear, and a device is dragged
 from one to a free unit of another.
 
+<p>
+  <img alt="Five racks of one row side by side from the front: in each its devices with name, model, power light and unit, and above it the units and the weight taken." src="assets/screen-row-dark.png" width="100%">
+</p>
+
 ### Weight
 
 A device has a weight and a rack the weight it can carry. The rack's page, the racks list, the plan and the overview say
@@ -77,6 +81,10 @@ unlike the others of its model.
 
 Two to eight devices stand beside each other, line by line, in what is recorded and in what was collected, down to each
 memory module, disk, GPU and port. What differs is marked, and what is the same can be left out.
+
+<p>
+  <img alt="Three GPU servers beside each other, only their differences shown: one has 7 of its 8 GPUs, and one lacks a container that runs on the others." src="assets/screen-compare-dark.png" width="100%">
+</p>
 
 ### Cables
 
@@ -116,6 +124,10 @@ with the reason. Each node is put on its device by name, hostname or address, or
 device, in the list, on the plan and in the overview. A node that is down and an alert that fires are issues like any
 other, and the nodes that no device was found for are listed.
 
+<p>
+  <img alt="A Kubernetes and a Slurm cluster, each a strip of its nodes by state, and under them the list of nodes: three down and three drained, with the reason and the device of each." src="assets/screen-clusters-dark.png" width="100%">
+</p>
+
 ## Monitoring and power
 
 ### Metrics
@@ -154,6 +166,10 @@ was. Others can watch one and take over the keyboard, its text can be searched a
 They sign in with the credential and over the jump hosts that collection uses, or with an account typed in for that one
 time, which is not kept. Admins have them; a setting gives them to operators too or turns them off. The audit log has
 who opened which, who watched and who took over, and not what was typed.
+
+<p>
+  <img alt="A shell on a GPU server at the foot of its page: the uptime, the file systems and a line for each of its 8 GPUs." src="assets/screen-console-dark.png" width="100%">
+</p>
 
 ## Data and access
 
