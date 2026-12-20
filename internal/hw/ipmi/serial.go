@@ -96,12 +96,18 @@ func (s *serial) run(life context.Context, open func(context.Context, uint8) err
 		in, typing := io.Pipe()
 		s.fresh <- typing
 		ctx, stop := context.WithCancel(life)
+		// A stream that is ended goes on reading what is typed until it is gone, and does not
+		// send it: its way in is closed at once, so that what comes after waits for the next.
+		halt := func() {
+			stop()
+			in.CloseWithError(errAgain)
+		}
 		s.mu.Lock()
-		s.stop = stop
+		s.stop = halt
 		if s.broke != nil {
 			// Asked for while the port was being opened, when there was no stream to end for it.
 			s.cut = true
-			stop()
+			halt()
 		}
 		s.mu.Unlock()
 		err := s.c.SOLStream(ctx, in, screen{s})
