@@ -418,7 +418,8 @@ func (m *Manager) launch(ctx context.Context, id int64, source string, scope Sco
 // address, from its BMC when it has a BMC address, over SNMP when that is turned on for it; a way
 // named is tried on every device, and one that is not set up fails with the reason. Asking again is
 // how a person says a credential was fixed: the device's paused credentials and the SSH side's
-// remembered failures are forgotten first.
+// remembered failures are forgotten first. A device that does not exist is store.ErrNotFound, and
+// then nothing is collected.
 func (m *Manager) CollectNow(ctx context.Context, deviceIDs []int64, sources []string, userID *int64, actor string) (int64, error) {
 	named := len(sources) > 0
 	if !named {
@@ -445,6 +446,12 @@ func (m *Manager) CollectNow(ctx context.Context, deviceIDs []int64, sources []s
 	}
 	if len(ids) == 0 {
 		return 0, errors.New("collect: no devices")
+	}
+	// One that does not exist refuses them all, as it does for the other orders to many devices.
+	// Asked of a reader before anything is written, so that a list of made-up numbers is no job of
+	// as many failures and keeps no writer waiting.
+	if _, err := m.store.DeviceNames(ctx, m.store.Read(), ids); err != nil {
+		return 0, err
 	}
 	// Asking now forgets the devices' sign-in failures, kept in the store across restarts.
 	if err := m.store.Write(ctx, func(tx *sql.Tx) error {

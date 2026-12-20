@@ -12547,7 +12547,7 @@
     },
     "/collect": {
       "post": {
-        "description": "Needs the operator role.",
+        "description": "Needs the operator role. When one of the devices does not exist, the answer is 404 and none is collected from.",
         "operationId": "collect",
         "requestBody": {
           "content": {

@@ -37,3 +37,21 @@ func TestCollectNowTakesTheWaysADeviceHas(t *testing.T) {
 		t.Errorf("collecting over SSH by name: %v, want one run that failed as not_configured", failed)
 	}
 }
+
+// TestCollectUnknownDevices: devices that do not exist are refused before there is a job, as they
+// are for the other orders to many devices. Ten thousand made-up numbers were a job of ten thousand
+// failed steps.
+func TestCollectUnknownDevices(t *testing.T) {
+	r := newReachEnv(t)
+	d := r.a.do("POST", "/devices", map[string]any{"name": "here", "kind": "server"}).want(t, 201)
+	ids := []any{d.body["id"]}
+	for i := range 9999 {
+		ids = append(ids, 100000+i)
+	}
+	r.a.do("POST", "/collect", map[string]any{"device_ids": ids}).want(t, 404, "not_found")
+	if jobs := r.a.do("GET", "/jobs", nil).want(t, 200).body["items"].([]any); len(jobs) != 0 {
+		t.Fatalf("jobs after a refused one: %v", jobs)
+	}
+	// The one that is there is collected from once the others are left out.
+	r.a.do("POST", "/collect", map[string]any{"device_ids": ids[:1]}).want(t, 202)
+}

@@ -418,6 +418,7 @@ func (s *Server) registerDevices(api huma.API) {
 	}
 	co := op("collect", http.MethodPost, "/collect", operator, "Collect from devices now", "Devices")
 	co.DefaultStatus = http.StatusAccepted
+	co.Description += " When one of the devices does not exist, the answer is 404 and none is collected from."
 	huma.Register(api, co, func(ctx context.Context, in *CollectInput) (*JobStarted, error) {
 		if s.collect == nil {
 			return nil, problem(http.StatusServiceUnavailable, "stopping", "Collection is not running in this server.")

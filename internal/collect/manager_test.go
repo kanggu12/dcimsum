@@ -723,10 +723,17 @@ func TestCollectNowArgs(t *testing.T) {
 	if _, err := e.m.CollectNow(e.ctx, nil, nil, nil, "t"); err == nil {
 		t.Fatal("no devices was taken")
 	}
-	// A device that does not exist fails its step without a run.
-	j := e.collect([]int64{999}, "ssh")
-	if j.Failed != 1 {
-		t.Fatalf("job %+v", j)
+	// A device that does not exist refuses the others too, and no job is made.
+	dev := e.device("node", nil)
+	if _, err := e.m.CollectNow(e.ctx, []int64{dev, 999}, nil, nil, "t"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("a device that does not exist: %v", err)
+	}
+	if js, err := e.s.ListJobs(e.ctx, e.s.Read(), 0, 10); err != nil || len(js) != 0 {
+		t.Fatalf("jobs %+v, %v", js, err)
+	}
+	// One deleted while its job waits fails its step without a run.
+	if out := e.m.collectOne(e.ctx, 999, SourceSSH, Full, nil, true, true); out != OutcomeFailed {
+		t.Fatalf("a deleted device: %s", out)
 	}
 }
 
