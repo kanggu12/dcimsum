@@ -369,11 +369,20 @@ Set up dcimsum by opening:
 
     http://localhost:8740/setup?code=k7m2-x9qd-4hrt-0bvn-c3ws
 
-The code is also in /var/lib/dcimsum/setup-code.
+or, in a browser on another machine:
+
+    http://192.0.2.10:8740/setup?code=k7m2-x9qd-4hrt-0bvn-c3ws
+
+The code is also in /var/lib/dcimsum/setup-code. Without a browser, this sets it up in a terminal:
+
+    dcimsum setup
 ```
 
-The link opens the setup with the code filled in: only someone with the code can make the first admin. On another
-machine, open it with the server's address in place of `localhost`, or set `--public-url` and the link has it. The code
+The links for another machine have the addresses of the server's own, up to three, when it listens on all of them. In
+a container there are none: from outside, open the link with the host's address in place of `localhost`. With
+`--public-url` set, the one link has that address.
+
+The link opens the setup with the code filled in: only someone with the code can make the first admin. The code
 can also be typed by hand, from a console with no clipboard: it has no letters that look alike, and case, dashes and
 spaces do not count. The setup then asks for the admin's name and password, a name and time zone for the installation,
 and whether to start empty or with the example installation, which `dcimsum remove-example` takes away again. Once the

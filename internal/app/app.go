@@ -9,13 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -179,12 +177,10 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	mux.Handle("/.well-known/", http.NotFoundHandler())
 	mux.Handle("/", webui.Handler())
 	srv := newServer(log, mux)
-	addr := publicAddress(c, ln.Addr())
 	log.Info("dcimsum started", "version", version.String(), "listen", ln.Addr().String(), "data", c.Data)
 	if code != "" {
-		// The link to set up is printed plainly, outside the log's format, so it can be clicked.
-		fmt.Fprintf(out, "\nSet up dcimsum by opening:\n\n    %s/setup?code=%s\n\nThe code is also in %s.\n\n",
-			addr, code, filepath.Join(c.Data, setupCodeFile))
+		_, port, _ := net.SplitHostPort(ln.Addr().String())
+		WriteSetupLinks(out, c, port, code, "dcimsum")
 	}
 	go maintain(ctx, st, sc, last, log)
 	// Waited for at the end: a copy that is being written ends with ctx, and its half file goes.
@@ -247,8 +243,9 @@ func newServer(log *slog.Logger, h http.Handler) *http.Server {
 }
 
 // publicAddress is the address to print for people: the public URL when set, else the address
-// listened on, with localhost for "all addresses".
-func publicAddress(c *config.Config, a net.Addr) string {
+// listened on, with localhost for "all addresses". port is the one it got, which --listen :0 leaves
+// to the system.
+func publicAddress(c *config.Config, port string) string {
 	if c.PublicURL != "" {
 		return c.PublicURL
 	}
@@ -256,9 +253,8 @@ func publicAddress(c *config.Config, a net.Addr) string {
 	if c.TLSCert != "" {
 		scheme = "https"
 	}
-	_, port, _ := net.SplitHostPort(a.String())
 	host, _, _ := net.SplitHostPort(c.Listen)
-	if host == "" || host == "0.0.0.0" || host == "::" {
+	if everywhere(c.Listen) {
 		host = "localhost"
 	}
 	return scheme + "://" + net.JoinHostPort(host, port)
@@ -276,12 +272,10 @@ func setupCode(ctx context.Context, st *store.Store, data string) (string, error
 		os.Remove(path)
 		return "", nil
 	}
-	if b, err := os.ReadFile(path); err == nil {
-		if c := strings.TrimSpace(string(b)); len(auth.NormalizeCode(c)) >= 16 {
-			return c, nil
-		}
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	if c, err := SetupCode(data); err != nil {
 		return "", err
+	} else if isSetupCode(c) {
+		return c, nil
 	}
 	code := auth.SetupCode()
 	if err := os.WriteFile(path, []byte(code+"\n"), 0o600); err != nil {
