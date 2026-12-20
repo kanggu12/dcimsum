@@ -316,10 +316,36 @@ func logins(*client) {
 	}
 }
 
-// eventStreams: many pages open at once, each listening to the event stream, while changes are
-// made; every page should hear every change.
+// tabs is how many pages each person has open in eventStreams: far more than people have, and fewer
+// than the server lets one person have.
+const tabs = 50
+
+// people adds and signs in as many viewers as it takes to open k pages.
+func people(admin *client, k int) []*client {
+	var out []*client
+	for i := range (k + tabs - 1) / tabs {
+		who := map[string]any{"username": fmt.Sprintf("viewer-%d-%d", time.Now().UnixNano(), i), "password": "load test password", "role": "viewer"}
+		if st, b, err := admin.do("POST", "/users", who); err != nil || st != 201 {
+			fail(fmt.Errorf("adding a viewer: %d %s %v", st, b, err))
+		}
+		c := newClient()
+		delete(who, "role")
+		if st, b, err := c.do("POST", "/auth/login", who); err != nil || st != 200 {
+			fail(fmt.Errorf("signing a viewer in: %d %s %v", st, b, err))
+		}
+		// A stream lasts as long as the scenario; the time out of the other requests would end it.
+		c.http.Timeout = 0
+		out = append(out, c)
+	}
+	return out
+}
+
+// eventStreams: many pages open at once, those of a site with many people, each listening to the
+// event stream while changes are made; every page should hear every change. With -n over what the
+// server takes, the rest are refused and the others still hear everything.
 func eventStreams(admin *client) {
 	k := many(1000)
+	viewers := people(admin, k)
 	const changes = 20
 	stop := make(chan struct{})
 	report := watch(stop)
@@ -328,12 +354,12 @@ func eventStreams(admin *client) {
 	var refused tally
 	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
-	for range k {
+	for i := range k {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			req, _ := http.NewRequestWithContext(ctx, "GET", *base+"/api/v1/events", nil)
-			res, err := admin.http.Do(req)
+			res, err := viewers[i/tabs].http.Do(req)
 			if err != nil {
 				refused.add(0, err, 0)
 				return
@@ -369,6 +395,10 @@ func eventStreams(admin *client) {
 		k, opened.Load(), &refused, changes, &writes, heard.Load(), opened.Load()*changes, report())
 	if heard.Load() != opened.Load()*changes {
 		fmt.Println("FAILED: a page missed a change")
+		failed = true
+	}
+	if *n == 0 && opened.Load() != int64(k) {
+		fmt.Println("FAILED: a page of a site this size was not let listen")
 		failed = true
 	}
 }

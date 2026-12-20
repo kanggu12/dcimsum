@@ -113,7 +113,9 @@ type Server struct {
 	streamCheck time.Duration
 	// importing is held by the import at work (oneImport).
 	importing chan struct{}
-	api       huma.API
+	// streams counts the open event streams, which have a most for each person and in all.
+	streams streams
+	api     huma.API
 	// mu guards setupCode, which is cleared when the first admin is made.
 	mu        sync.Mutex
 	setupCode string
@@ -146,6 +148,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector, alerts: d.Alerts, scans: d.Scans, started: time.Now(),
 		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: auth.NewLimiter(), guesses: auth.NewLimiter(), setupCode: cfg.SetupCode,
 		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second, importing: make(chan struct{}, 1),
+		streams: streams{each: maxStreamsEach, all: maxStreams, open: map[int64]int{}},
 		present: presence{tabs: map[tab]seen{}, now: time.Now},
 	}
 	mux := http.NewServeMux()
@@ -400,6 +403,10 @@ func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
 // writeProblem writes a Problem as the response, through huma so that it is encoded the way the
 // client asked; NewError hands a Problem among its errors back as it is.
 func writeProblem(api huma.API, ctx huma.Context, p *Problem) {
+	// huma sends the headers of an error an operation returns, and not of one written here.
+	for name, v := range p.GetHeaders() {
+		ctx.SetHeader(name, v[0])
+	}
 	huma.WriteErr(api, ctx, p.Status, p.Detail, p)
 }
 

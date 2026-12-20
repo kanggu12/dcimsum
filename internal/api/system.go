@@ -210,6 +210,8 @@ func (s *Server) registerSystem(api huma.API) {
 	// Events: open pages listen here and fetch again only what changed.
 	ev := op("events", http.MethodGet, "/events", viewer, "Changes as they happen, as server-sent events", "System")
 	ev.Description += " The stream ends when the sign-in or token it was opened with ends: signed out, revoked, expired or its user disabled."
+	ev.Description += " One person can have " + itoa(maxStreamsEach) + " open (429 over it) and the server " + itoa(maxStreams) + " in all (503)."
+	ev.Middlewares = huma.Middlewares{s.countStream}
 	sse.Register(api, ev, map[string]any{"message": events.Event{}}, func(ctx context.Context, _ *struct{}, send sse.Sender) {
 		p := principal(ctx)
 		ch, stop := s.events.Subscribe()

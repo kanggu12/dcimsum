@@ -7782,6 +7782,7 @@
               "offer_changed",
               "not_changed",
               "too_many_attempts",
+              "too_many_streams",
               "too_large",
               "busy",
               "locked",
@@ -15684,7 +15685,7 @@
     },
     "/events": {
       "get": {
-        "description": "Needs the viewer role. The stream ends when the sign-in or token it was opened with ends: signed out, revoked, expired or its user disabled.",
+        "description": "Needs the viewer role. The stream ends when the sign-in or token it was opened with ends: signed out, revoked, expired or its user disabled. One person can have 100 open (429 over it) and the server 2000 in all (503).",
         "operationId": "events",
         "responses": {
           "200": {

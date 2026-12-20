@@ -2,6 +2,7 @@ package api
 
 import (
 	"bufio"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -123,4 +124,63 @@ func TestEventStreamChecksBeforeTelling(t *testing.T) {
 	if data := ends(t, lines, 5*time.Second); len(data) > 0 {
 		t.Fatalf("a revoked token was told %q", data)
 	}
+}
+
+// listen opens an event stream and returns the answer; the caller closes a stream that is open.
+func (c *client) listen(t *testing.T) *http.Response {
+	t.Helper()
+	req, _ := http.NewRequest("GET", c.e.ts.URL+"/events", nil)
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { res.Body.Close() })
+	return res
+}
+
+// One person has only so many event streams open, with their tokens counted in, and so has the
+// server; a stream that ends gives its place back.
+func TestEventStreamsHaveAMost(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	v, o := e.user(a, "vera", "viewer"), e.user(a, "otto", "operator")
+	e.srv.streams.each, e.srv.streams.all = 2, 3
+	refused := func(c *client, status int) {
+		t.Helper()
+		res := c.listen(t)
+		var p struct{ Code string }
+		json.NewDecoder(res.Body).Decode(&p)
+		if res.StatusCode != status || p.Code != "too_many_streams" || res.Header.Get("Retry-After") == "" {
+			t.Fatalf("status %d %s, Retry-After %q; want %d too_many_streams", res.StatusCode, p.Code, res.Header.Get("Retry-After"), status)
+		}
+	}
+	opens := func(c *client) *http.Response {
+		t.Helper()
+		// The server sees a closed stream a moment after it was closed.
+		for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			res := c.listen(t)
+			if res.StatusCode == 200 {
+				return res
+			}
+			if time.Now().After(end) {
+				t.Fatalf("an event stream: status %d", res.StatusCode)
+			}
+		}
+	}
+	first := opens(v)
+	opens(e.tokenOf(v, "viewer"))
+	// A third of the same person, by page or by token.
+	refused(v, http.StatusTooManyRequests)
+	refused(e.tokenOf(v, "viewer"), http.StatusTooManyRequests)
+	// Somebody else is let in, until the server has as many as it takes.
+	opens(o)
+	refused(a, http.StatusServiceUnavailable)
+	// Only streams are refused; the pages go on.
+	v.do("GET", "/sites", nil).want(t, 200)
+	first.Body.Close()
+	opens(a)
+	refused(v, http.StatusServiceUnavailable)
 }

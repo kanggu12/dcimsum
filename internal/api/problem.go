@@ -22,7 +22,7 @@ type Problem struct {
 	// Code is an enum in the API description, so that a client can know every code it may meet
 	// and have words for each; a test reads the code that makes problems and fails when this
 	// list leaves one out or names one nothing sends.
-	Code string `json:"code" enum:"bad_request,invalid,unauthorized,forbidden,csrf,not_found,conflict,version_conflict,precondition_required,unsupported_media_type,taken,in_use,overlap,out_of_rack,too_short,limits_crossed,not_a_picture,picture_too_large,no_place,last_admin,self,setup_done,setup_code,bad_login,wrong,weak,required,too_high,offer_changed,not_changed,too_many_attempts,too_large,busy,locked,power_busy,disk_full,not_running,no_address,reach_unconfirmed,waiting,channel_off,stopping,gone,internal,outside,bad_target,too_many_addresses,unusable,scan_running,not_moved,other_key" doc:"What went wrong, for programs. A problem about one field has the same code as that field's entry in fields."`
+	Code string `json:"code" enum:"bad_request,invalid,unauthorized,forbidden,csrf,not_found,conflict,version_conflict,precondition_required,unsupported_media_type,taken,in_use,overlap,out_of_rack,too_short,limits_crossed,not_a_picture,picture_too_large,no_place,last_admin,self,setup_done,setup_code,bad_login,wrong,weak,required,too_high,offer_changed,not_changed,too_many_attempts,too_many_streams,too_large,busy,locked,power_busy,disk_full,not_running,no_address,reach_unconfirmed,waiting,channel_off,stopping,gone,internal,outside,bad_target,too_many_addresses,unusable,scan_running,not_moved,other_key" doc:"What went wrong, for programs. A problem about one field has the same code as that field's entry in fields."`
 	// Fields says which fields of the request were wrong and how.
 	Fields []FieldProblem `json:"fields,omitempty"`
 	// Current is the thing as it is stored now, sent with a version_conflict so that a page can
@@ -31,7 +31,7 @@ type Problem struct {
 	// Blockers are the things in the way: what uses a thing that cannot be deleted, or what
 	// already sits where a device was to be placed.
 	Blockers []store.Ref `json:"blockers,omitempty"`
-	// retryAfter is sent as the Retry-After header of a 429.
+	// retryAfter is sent as the Retry-After header of a 429 or a 503.
 	retryAfter int
 }
 
@@ -58,7 +58,7 @@ func (p *Problem) ContentType(ct string) string {
 	return ct
 }
 
-// GetHeaders sends Retry-After with a 429.
+// GetHeaders sends Retry-After with a 429 or a 503.
 func (p *Problem) GetHeaders() http.Header {
 	if p.retryAfter <= 0 {
 		return nil
