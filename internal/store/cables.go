@@ -634,7 +634,12 @@ func (s *Store) ListReservations(ctx context.Context, q querier) ([]model.IPRese
 
 // GetReservation is one reservation.
 func (s *Store) GetReservation(ctx context.Context, q querier, id int64) (*model.IPReservation, error) {
-	return queryOne[model.IPReservation](ctx, q, selectFrom[model.IPReservation]("ip_reservations")+" WHERE id = ?", id)
+	v, err := queryOne[model.IPReservation](ctx, q, selectFrom[model.IPReservation]("ip_reservations")+" WHERE id = ?", id)
+	if err != nil || v.DeviceID == nil {
+		return v, err
+	}
+	err = q.QueryRowContext(ctx, "SELECT name FROM devices WHERE id = ?", *v.DeviceID).Scan(&v.DeviceName)
+	return v, err
 }
 
 // normAddress makes a reservation's address canonical or says why it cannot.

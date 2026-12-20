@@ -18127,12 +18127,12 @@
             }
           },
           {
-            "description": "What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port or clock.",
+            "description": "What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, clock or certificate.",
             "explode": false,
             "in": "query",
             "name": "code",
             "schema": {
-              "description": "What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port or clock.",
+              "description": "What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, clock or certificate.",
               "maxLength": 40,
               "type": "string"
             }

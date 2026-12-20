@@ -91,7 +91,7 @@ func (s *session) Close(context.Context) {}
 func (s *session) State(context.Context, bool) (*collect.BMCState, error) {
 	m := s.w.machineAt(s.d, time.Now())
 	if m.bmcAway {
-		return nil, collect.Errorf(collect.Unreachable, "no answer from %s", text(s.d.BMCAddress))
+		return nil, collect.Errorf(collect.Unreachable, "%s", noAnswer(s.d.BMCAddress))
 	}
 	st := &collect.BMCState{Power: collect.PowerOn, LastReset: m.booted(time.Now()).UTC().Format(time.RFC3339Nano), Actions: collect.Orders,
 		BootDevice: collect.BootNone, BootDevices: collect.BootDevices, Identify: "off"}

@@ -156,14 +156,22 @@ func forExamples(ip netip.Addr) bool {
 	return false
 }
 
+// noAnswer says that nothing answered, at the address when there is one.
+func noAnswer(address *string) string {
+	if a := text(address); a != "" {
+		return "no answer from " + a
+	}
+	return "no answer"
+}
+
 // Read is what a machine says over SSH, through its BMC or over SNMP at a time.
 func (w *World) Read(d *model.Device, source string, scope collect.Scope, at time.Time) (*collect.Result, error) {
 	m := w.machineAt(d, at)
 	if source != collect.SourceBMC && m.silent() || source != collect.SourceSNMP && m.kind == "pdu" {
-		return nil, collect.Errorf(collect.Unreachable, "%s: no answer from %s", source, text(d.HostIP))
+		return nil, collect.Errorf(collect.Unreachable, "%s: %s", source, noAnswer(d.HostIP))
 	}
 	if source == collect.SourceBMC && m.bmcAway {
-		return nil, collect.Errorf(collect.Unreachable, "no answer from %s", text(d.BMCAddress))
+		return nil, collect.Errorf(collect.Unreachable, "%s", noAnswer(d.BMCAddress))
 	}
 	res := &collect.Result{Missing: map[string]string{}, SudoUsed: source == collect.SourceSSH && m.kind != "switch"}
 	switch source {
