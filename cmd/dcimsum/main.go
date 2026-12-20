@@ -174,6 +174,11 @@ Files in and out:
                                         --skip-problems takes the rest when some cannot come over)
   dcimsum remove-example [--dry-run]    delete the example installation a first run started with
 
+For other programs:
+  dcimsum mcp [--read-only] [--server URL]
+                                        offer what dcimsum can do as tools to an MCP client, which
+                                        starts this itself; --read-only only the tools that read
+
 DCIMSUM_SERVER and DCIMSUM_TOKEN stand in for a saved sign-in. The token of a saved one is sent
 only to the server it was made on.
 `
@@ -288,6 +293,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = importNetBoxCmd(args[1:], stdout, stderr)
 	case "remove-example":
 		err = removeExampleCmd(args[1:], stdout, stderr)
+	case "mcp":
+		err = mcpCmd(args[1:], stdin, stdout, stderr)
 	case "openapi":
 		// A word after it is a mistake, not a part to print: say so rather than print it all.
 		if err = noWords(args, stderr); err == nil {

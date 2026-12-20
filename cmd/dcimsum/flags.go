@@ -95,6 +95,7 @@ var synopsis = map[string]string{
 	"dcimsum import":               "FILE",
 	"dcimsum import-netbox":        "URL",
 	"dcimsum remove-example":       "",
+	"dcimsum mcp":                  "",
 	"dcimsum backup":               "",
 	"dcimsum restore":              "FILE",
 	"dcimsum admin reset-password": "USER",

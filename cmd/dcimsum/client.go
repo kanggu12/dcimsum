@@ -46,7 +46,11 @@ func clientConfigPath() (string, error) {
 
 // loadClient reads the saved server and token; DCIMSUM_SERVER and DCIMSUM_TOKEN take their
 // place, so that a script can work without signing in.
-func loadClient() (*apiClient, error) {
+func loadClient() (*apiClient, error) { return clientFor("") }
+
+// clientFor is loadClient for a server named on the command line, which comes before
+// DCIMSUM_SERVER; none named is "".
+func clientFor(server string) (*apiClient, error) {
 	var c clientConfig
 	if p, err := clientConfigPath(); err == nil {
 		if b, err := os.ReadFile(p); err == nil {
@@ -56,12 +60,17 @@ func loadClient() (*apiClient, error) {
 		}
 	}
 	token := os.Getenv("DCIMSUM_TOKEN")
-	if s := os.Getenv("DCIMSUM_SERVER"); s != "" {
+	said := "--server " + server
+	if server == "" {
+		server = os.Getenv("DCIMSUM_SERVER")
+		said = "DCIMSUM_SERVER=" + server
+	}
+	if server != "" {
 		// The saved token is for the server it was made on, and goes to no other.
-		if token == "" && c.Token != "" && strings.TrimRight(s, "/") != strings.TrimRight(c.Server, "/") {
-			return nil, fmt.Errorf("the saved sign-in is for %s, not for DCIMSUM_SERVER=%s: set DCIMSUM_TOKEN too, or run dcimsum login %s", c.Server, s, s)
+		if token == "" && c.Token != "" && strings.TrimRight(server, "/") != strings.TrimRight(c.Server, "/") {
+			return nil, fmt.Errorf("the saved sign-in is for %s, not for %s: set DCIMSUM_TOKEN too, or run dcimsum login %s", c.Server, said, server)
 		}
-		c.Server = s
+		c.Server = server
 	}
 	if token != "" {
 		c.Token = token
