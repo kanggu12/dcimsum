@@ -42,6 +42,7 @@ export default async function (t) {
   });
 
   await t.step("cables: one after another, from the ports a device has", async () => {
+    const half40 = await api.post("/cables", { kind: "copper", status: "connected", a: { device_id: sw.id, port: "Ethernet40" } });
     const { page } = await t.open("admin", "/cables?add=1");
     const port = (n) => sheet(page).getByRole("combobox", { name: "Port" }).nth(n);
     await pick(page, "A end device", "leaf-01");
@@ -49,6 +50,10 @@ export default async function (t) {
     // Ethernet7 has the cable from before: the list says what is at it.
     const taken = page.getByRole("option", { name: /Ethernet7/ });
     await t.check("cables: the port list says which are taken, and by what", await waitFor(async () => (await taken.innerText()).includes("cn01 eth0")), await taken.innerText());
+    // A cable with its other end open says that, and nothing after a comma.
+    const half = page.getByRole("option", { name: /Ethernet40/ });
+    await t.check("cables: a port whose cable has one end says so", await waitFor(async () => (await half.innerText()).trim().endsWith("in use, other end not recorded")), await half.innerText());
+    await api.del(`/cables/${half40.id}`, half40.version);
     await port(0).fill("Ethernet8");
     await pick(page, "B end device", "cn01");
     await port(1).fill("eth1");

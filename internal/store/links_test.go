@@ -241,13 +241,22 @@ func TestFreePorts(t *testing.T) {
 	sees(t, s, ids["cn01"], "ok", model.ObservedNeighbor{LocalPort: "eth0", SystemName: "leaf-01", PortID: "Eth2"})
 	var pdu int64
 	write(t, s, func(tx *sql.Tx) error {
+		fact := func(id int64, key, value string) error {
+			_, err := tx.ExecContext(ctx, "INSERT INTO facts (device_id, key, value, source, run_id, observed_at, changed_at) VALUES (?, ?, ?, 'ssh', 1, 1, 1)", id, key, value)
+			return err
+		}
 		for id, f := range map[int64][2]string{
-			ids["leaf-01"]: {"switch.ports", `[{"port":"Ethernet1"},{"port":"Ethernet2"}]`},
-			ids["cn01"]:    {"net.interfaces", `[{"name":"eth0","kind":""},{"name":"eth1","kind":""},{"name":"bond0","kind":"bond"}]`},
+			// A switch lists what has no socket among its ports too, and says what each is elsewhere.
+			ids["leaf-01"]: {"switch.ports", `[{"port":"Ethernet1"},{"port":"Ethernet2"},{"port":"Port-Channel1"},{"port":"Vlan10"}]`},
+			// Linux gives an InfiniBand port a kind, as it does the ones made on it.
+			ids["cn01"]: {"net.interfaces", `[{"name":"eth0","kind":""},{"name":"eth1","kind":""},{"name":"bond0","kind":"bond"},{"name":"ib0","kind":"ipoib"},{"name":"ib0.8001","kind":"ipoib"}]`},
 		} {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO facts (device_id, key, value, source, run_id, observed_at, changed_at) VALUES (?, ?, ?, 'ssh', 1, 1, 1)", id, f[0], f[1]); err != nil {
+			if err := fact(id, f[0], f[1]); err != nil {
 				return err
 			}
+		}
+		if err := fact(ids["leaf-01"], "net.interfaces", `[{"name":"Ethernet1","kind":""},{"name":"Port-Channel1","kind":"bond"},{"name":"Vlan10","kind":"vlan"}]`); err != nil {
+			return err
 		}
 		in := device("pdu-a")
 		in.Kind, in.PDUOutlets = "pdu", ptr(int64(3))
@@ -255,13 +264,14 @@ func TestFreePorts(t *testing.T) {
 		if pdu, err = s.CreateDevice(ctx, tx, &in, false); err != nil {
 			return err
 		}
-		_, err = s.CreateCable(ctx, tx, &model.CableInput{Kind: "power", Status: "connected", A: model.CableEnd{DeviceID: pdu, Port: "2"}, B: &model.CableEnd{DeviceID: ids["cn01"], Port: "PSU 1"}})
+		_, err = s.CreateCable(ctx, tx, &model.CableInput{Kind: "power", Status: "connected", A: model.CableEnd{DeviceID: pdu, Port: "Outlet 2"}, B: &model.CableEnd{DeviceID: ids["cn01"], Port: "PSU 1"}})
 		return err
 	})
 	for id, want := range map[int64]string{
 		ids["leaf-01"]: "Eth2 unrecorded, Ethernet1 free",
-		ids["cn01"]:    "eth0 unrecorded, eth1 free, PSU 1 unseen",
-		pdu:            "1 free, 2 unseen, 3 free",
+		ids["cn01"]:    "eth0 unrecorded, eth1 free, ib0 free, PSU 1 unseen",
+		// Outlet 2 is the PDU's 2, which is not free as well.
+		pdu: "1 free, 3 free, Outlet 2 unseen",
 	} {
 		d, err := s.GetDevice(ctx, s.Read(), id)
 		if err != nil {

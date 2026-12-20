@@ -169,3 +169,59 @@ func TestPortNamesIgnoreCase(t *testing.T) {
 		t.Fatalf("a second cable on eth0 as ETH0: %v", err)
 	}
 }
+
+// Nor can they take one written the short way and the long way, or an outlet of a PDU as 2 and as
+// Outlet 2. Elsewhere 2 and outlet 2 are two names.
+func TestPortNamesInEverySpelling(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	ids := map[string]int64{}
+	write(t, s, func(tx *sql.Tx) (err error) {
+		for name, kind := range map[string]string{"leaf": "switch", "pdu": "pdu", "a": "server", "b": "server"} {
+			in := device(name)
+			in.Kind = kind
+			if ids[name], err = s.CreateDevice(ctx, tx, &in, false); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	cable := func(a, aPort, b, bPort string) error {
+		return s.Write(ctx, func(tx *sql.Tx) error {
+			_, err := s.CreateCable(ctx, tx, &model.CableInput{Kind: "copper", Status: "connected", A: model.CableEnd{DeviceID: ids[a], Port: aPort}, B: &model.CableEnd{DeviceID: ids[b], Port: bPort}})
+			return err
+		})
+	}
+	for _, c := range []struct{ a, aPort, b, bPort, code, field string }{
+		{"leaf", "Ethernet1", "a", "eth0", "", ""},
+		{"b", "eth0", "leaf", "Eth1", "taken", "b.port"},
+		{"b", "eth0", "leaf", "Eth 2", "", ""},
+		{"pdu", "Outlet 2", "a", "PSU 1", "", ""},
+		{"pdu", "2", "a", "PSU 2", "taken", "a.port"},
+		{"pdu", "outlet-02", "a", "PSU 2", "taken", "a.port"},
+		{"pdu", "12", "a", "PSU 2", "", ""},
+		{"a", "2", "b", "PSU 2", "", ""},
+		{"a", "outlet 2", "b", "PSU 1", "", ""},
+		{"b", "eth7", "b", "ETH 7", "invalid", "b.port"},
+	} {
+		err := cable(c.a, c.aPort, c.b, c.bPort)
+		var field *FieldError
+		if c.code == "" && err != nil || c.code != "" && (!errors.As(err, &field) || field.Code != c.code || field.Field != c.field) {
+			t.Errorf("%s %s to %s %s: %v, want %q at %q", c.a, c.aPort, c.b, c.bPort, err, c.code, c.field)
+		}
+	}
+	// A cable saved again keeps its ports, and may have the spelling of one changed.
+	cables, _, err := s.ListCables(ctx, s.Read(), CableFilter{DeviceID: ids["leaf"]})
+	if err != nil || len(cables) != 2 {
+		t.Fatalf("%d cables, %v", len(cables), err)
+	}
+	for _, c := range cables {
+		in := c.CableInput
+		if in.A.Port == "Ethernet1" {
+			in.A.Port = "Eth1/1"
+		}
+		if err := s.Write(ctx, func(tx *sql.Tx) error { return s.UpdateCable(ctx, tx, c.ID, c.Version, &in) }); err != nil {
+			t.Errorf("saved again: %v", err)
+		}
+	}
+}

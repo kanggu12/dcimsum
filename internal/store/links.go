@@ -337,7 +337,7 @@ func (s *Store) DevicePorts(ctx context.Context, q querier, d *model.Device, por
 
 	named := map[string]*DevicePort{}
 	at := func(name string) *DevicePort {
-		k := drift.PortKey(name)
+		k := portKey(d.Kind, name)
 		p := named[k]
 		if p == nil {
 			p = &DevicePort{Port: name, Seen: []SeenPeer{}}
@@ -426,7 +426,7 @@ func (s *Store) DevicePorts(ctx context.Context, q querier, d *model.Device, por
 	}
 
 	list := make([]DevicePort, 0, len(named))
-	want := drift.PortKey(port)
+	want := portKey(d.Kind, port)
 	for k, p := range named {
 		if port != "" && k != want {
 			continue
@@ -472,12 +472,21 @@ func portsOf(ctx context.Context, q querier, d *model.Device) ([]string, error) 
 			}
 		}
 	}
-	if add("switch.ports", "port"); len(out) == 0 {
-		said["net.interfaces"] = slices.DeleteFunc(said["net.interfaces"], func(r map[string]any) bool {
-			// A bond, a VLAN or a bridge has no socket.
-			kind, _ := r["kind"].(string)
-			return kind != ""
+	// A bond, a VLAN or a bridge has no socket. A switch lists its own among its ports, and says
+	// what each is in the list of its interfaces.
+	made := map[string]bool{}
+	for _, r := range said["net.interfaces"] {
+		name, _ := r["name"].(string)
+		kind, _ := r["kind"].(string)
+		made[name] = kind != "" && !socket(name, kind)
+	}
+	for key, column := range map[string]string{"switch.ports": "port", "net.interfaces": "name"} {
+		said[key] = slices.DeleteFunc(said[key], func(r map[string]any) bool {
+			name, _ := r[column].(string)
+			return made[name]
 		})
+	}
+	if add("switch.ports", "port"); len(out) == 0 {
 		add("net.interfaces", "name")
 	}
 	n := len(out)
@@ -488,6 +497,23 @@ func portsOf(ctx context.Context, q querier, d *model.Device) ([]string, error) 
 	}
 	add("bmc.psus", "name")
 	return out, nil
+}
+
+// socket tells whether an interface that says it is of a kind is a port on the machine all the
+// same: Linux gives an InfiniBand port the kind ipoib, as it does the ones made on it, which have
+// the key of their partition after a dot (ib0.8001).
+func socket(name, kind string) bool { return kind == "ipoib" && !strings.Contains(name, ".") }
+
+// portKey is drift.PortKey for a port of a device of this kind. On a PDU it is the outlet: 7,
+// Outlet 7 and outlet-07 are one.
+func portKey(kind, name string) string {
+	k := drift.PortKey(name)
+	if kind == "pdu" {
+		if o := outletKey(k); o != "" {
+			return o
+		}
+	}
+	return k
 }
 
 // compare holds the cable on record against what LLDP says from either side, by the rules the

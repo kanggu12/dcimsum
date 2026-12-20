@@ -133,7 +133,7 @@ export function PortField({ id, device, cable, value, onChange, onPick, placehol
                   <span className={`mono flex-1 whitespace-nowrap ${far !== undefined ? "text-ink-3" : ""}`}>{p.port}</span>
                   {/* Taken, and by what; or else what is seen at it. */}
                   <span className="max-w-[240px] truncate text-xs text-ink-3">
-                    {far !== undefined ? t("cables.port.taken", { far }) : seen ? t("cables.port.seen", { far: [seen.device_name || seen.system_name || seen.chassis_id, seen.port].filter(Boolean).join(" ") }) : ""}
+                    {far !== undefined ? (far ? t("cables.port.taken", { far }) : t("cables.port.taken.open")) : seen ? t("cables.port.seen", { far: [seen.device_name || seen.system_name || seen.chassis_id, seen.port].filter(Boolean).join(" ") }) : ""}
                   </span>
                 </div>
               );

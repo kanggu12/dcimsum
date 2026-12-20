@@ -162,14 +162,38 @@ type cableSide struct {
 	end  model.CableEnd
 }
 
+// plugged is the cable in a port of a device, 0 when there is none. A port is the same however its
+// name is written: Eth1 is Ethernet1, and Outlet 7 of a PDU is 7. Of two cables on record in one
+// socket, one is wrong.
+func plugged(ctx context.Context, tx *sql.Tx, device int64, port string) (int64, error) {
+	var kind string
+	if err := tx.QueryRowContext(ctx, "SELECT kind FROM devices WHERE id = ?", device).Scan(&kind); err != nil {
+		return 0, err
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT cable_id, port FROM cable_ends WHERE device_id = ?", device)
+	if err != nil {
+		return 0, err
+	}
+	want, cable := portKey(kind, port), int64(0)
+	for rows.Next() {
+		var id int64
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		if cable == 0 && portKey(kind, name) == want {
+			cable = id
+		}
+	}
+	return cable, closeRows(rows)
+}
+
 // writeEnds replaces the ends of a cable, the other one only when it is on record. A port that
-// already has a cable is refused by the unique index; the error names the port.
+// already has a cable is refused; the error names the port.
 func writeEnds(ctx context.Context, tx *sql.Tx, id int64, a model.CableEnd, b *model.CableEnd) error {
 	ends := []cableSide{{"a", a}}
 	if b != nil {
-		if a.DeviceID == b.DeviceID && strings.EqualFold(strings.TrimSpace(a.Port), strings.TrimSpace(b.Port)) {
-			return &FieldError{Code: "invalid", Field: "b.port", Detail: "both ends are the same port"}
-		}
 		ends = append(ends, cableSide{"b", *b})
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM cable_ends WHERE cable_id = ?", id); err != nil {
@@ -180,9 +204,14 @@ func writeEnds(ctx context.Context, tx *sql.Tx, id int64, a model.CableEnd, b *m
 			return err
 		}
 		port := strings.TrimSpace(e.end.Port)
-		var other int64
-		err := tx.QueryRowContext(ctx, "SELECT cable_id FROM cable_ends WHERE device_id = ? AND port = ?", e.end.DeviceID, port).Scan(&other)
-		if err == nil {
+		other, err := plugged(ctx, tx, e.end.DeviceID, port)
+		if err != nil {
+			return err
+		}
+		if other == id {
+			return &FieldError{Code: "invalid", Field: "b.port", Detail: "both ends are the same port"}
+		}
+		if other != 0 {
 			// The cable by its two ends: the port alone was the one just typed.
 			var ends string
 			if err := tx.QueryRowContext(ctx, "SELECT group_concat(x, ' - ') FROM (SELECT d.name || ' ' || e.port AS x FROM cable_ends e JOIN devices d ON d.id = e.device_id WHERE e.cable_id = ? ORDER BY e.side)", other).Scan(&ends); err != nil {
@@ -190,9 +219,6 @@ func writeEnds(ctx context.Context, tx *sql.Tx, id int64, a model.CableEnd, b *m
 			}
 			return &FieldError{Code: "taken", Field: e.side + ".port", Detail: "another cable is plugged into this port",
 				Blockers: []Ref{{Entity: "cable", ID: other, Name: ends}}}
-		}
-		if err != sql.ErrNoRows {
-			return err
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO cable_ends (cable_id, side, device_id, port) VALUES (?, ?, ?, ?)", id, e.side, e.end.DeviceID, port); err != nil {
 			return mapError(err)
