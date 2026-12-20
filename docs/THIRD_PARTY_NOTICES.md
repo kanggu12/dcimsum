@@ -19,7 +19,7 @@ The recorded answers some tests read are under licenses of their own, kept besid
 | `github.com/danielgtaylor/huma/v2` | v2.41.0 | MIT | https://pkg.go.dev/github.com/danielgtaylor/huma/v2 |
 | `github.com/dustin/go-humanize` | v1.1.0 | MIT | https://pkg.go.dev/github.com/dustin/go-humanize |
 | `github.com/go-asn1-ber/asn1-ber` | v1.5.8 | MIT | https://pkg.go.dev/github.com/go-asn1-ber/asn1-ber |
-| `github.com/go-jose/go-jose/v4` | v4.1.8 | Apache-2.0 | https://pkg.go.dev/github.com/go-jose/go-jose/v4 |
+| `github.com/go-jose/go-jose/v4` | v4.1.9 | Apache-2.0 | https://pkg.go.dev/github.com/go-jose/go-jose/v4 |
 | `github.com/go-ldap/ldap/v3` | v3.4.15 | MIT | https://pkg.go.dev/github.com/go-ldap/ldap/v3 |
 | `github.com/go-sql-driver/mysql` | v1.11.0 | MPL-2.0 | https://pkg.go.dev/github.com/go-sql-driver/mysql |
 | `github.com/google/uuid` | v1.6.0 | BSD-3-Clause | https://pkg.go.dev/github.com/google/uuid |
@@ -620,7 +620,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### github.com/go-jose/go-jose/v4 v4.1.8
+### github.com/go-jose/go-jose/v4 v4.1.9
 
 ```text
 
