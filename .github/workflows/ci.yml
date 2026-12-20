@@ -53,7 +53,7 @@ jobs:
       fail-fast: false
       matrix:
         # The oldest and the newest release of each that docs/install.md names.
-        image: ["postgres:14-alpine", "postgres:19-alpine", "mysql:8.0", "mysql:26.10", "mariadb:10.11", "mariadb:13.1"]
+        image: ["postgres:14-alpine", "postgres:19-alpine", "mysql:8.0.21", "mysql:26.10", "mariadb:10.11", "mariadb:13.1"]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
