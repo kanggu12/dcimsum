@@ -122,7 +122,7 @@ export function Rules({
               action={
                 admin && (
                   <button className="btn btn-primary" onClick={onAdd} disabled={creds.length === 0}>
-                    <Plus size={15} /> {t("access.add.rules")}
+                    <Plus size={14} /> {t("access.add.rules")}
                   </button>
                 )
               }

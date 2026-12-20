@@ -2,7 +2,7 @@
 // sent as a link), sorting by column, paging, and actions on a selection. A row opens a quick
 // look on the right; the name opens the device's page.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Download, Plus, Radar, RefreshCw, Search, ShieldCheck, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleQuestionMark, Download, Plus, Radar, RefreshCw, Search, ShieldCheck, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
@@ -245,7 +245,7 @@ export function Devices({ me }: { me: S["Me"] }) {
           options={[
             { value: "", label: t("health.any") },
             ...healths.map((h) => ({ value: h as string, label: <HealthWord state={h} />, text: t(`health.${h}`) })),
-            ...codes.map((c) => ({ value: `issue:${c}`, label: faultName(t, c), text: faultName(t, c) })),
+            ...codes.map((c, i) => ({ value: `issue:${c}`, label: faultName(t, c), text: faultName(t, c), rule: i === 0 })),
           ]}
         />
       ),
@@ -267,7 +267,7 @@ export function Devices({ me }: { me: S["Me"] }) {
       key: "kind",
       label: t("device.kind"),
       width: "xl:flex-[1_1_118px]",
-      combo: (id) => <Combo id={id} value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as Kind | "", label: t("devices.any_kind") }, ...kinds.map((k) => ({ value: k as Kind | "", label: t(`kind.${k}`) }))]} />,
+      combo: (id) => <Combo id={id} value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as Kind | "", label: t("devices.any_kind") }, ...kinds.map((k) => ({ value: k as Kind | "", label: t(`kind.${k}`), icon: <KindIcon kind={k} plain className="text-ink-3" /> }))]} />,
     },
     ...(roomOptions.length > 2
       ? [{ key: "room", label: t("devices.filter.room"), width: "xl:flex-[1_1_118px]", combo: (id?: string) => <Combo id={id} value={room} onChange={(v) => update({ room: v })} options={roomOptions} /> }]
@@ -283,9 +283,9 @@ export function Devices({ me }: { me: S["Me"] }) {
           onChange={(v) => update({ power: v })}
           options={[
             { value: "" as const, label: t("devices.any_power") },
-            { value: "on" as const, label: t("power.on") },
-            { value: "off" as const, label: t("power.off") },
-            { value: "unknown" as const, label: t("power.unknown") },
+            { value: "on" as const, label: t("power.on"), icon: <PowerMark state="on" sign size={14} /> },
+            { value: "off" as const, label: t("power.off"), icon: <PowerMark state="off" sign size={14} /> },
+            { value: "unknown" as const, label: t("power.unknown"), icon: <CircleQuestionMark size={14} className="flex-none text-ink-3" /> },
           ]}
         />
       ),
@@ -305,7 +305,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                   { value: "", label: t("devices.any_node") },
                   ...nodeStates.map((s) => ({ value: s as string, label: <NodeWord state={s} />, text: t(`node.state.${s}`) })),
                   { value: "none", label: t("node.none"), text: t("node.none") },
-                  ...(clusters.length > 1 || (get("cluster") && !get("node")) ? clusters.map((c) => ({ value: joinFilter(String(c.id), ""), label: c.name, text: c.name, hint: t(`clusters.kind.${c.kind}`) })) : []),
+                  ...(clusters.length > 1 || (get("cluster") && !get("node")) ? clusters.map((c, i) => ({ value: joinFilter(String(c.id), ""), label: c.name, text: c.name, hint: t(`clusters.kind.${c.kind}`), rule: i === 0 })) : []),
                   // Both at once come only with a link.
                   ...(get("cluster") && get("node")
                     ? [{ value: cluster, label: `${clusters.find((c) => String(c.id) === get("cluster"))?.name ?? ""} ${t(get("node") === "none" ? "node.none" : `node.state.${get("node")}`)}` }]
@@ -361,19 +361,19 @@ export function Devices({ me }: { me: S["Me"] }) {
             {/* The list as it is filtered now; with nothing in it there is nothing to take. */}
             {total > 0 && (
               <button className="btn" onClick={() => setTaking(true)}>
-                <Download size={15} /> {t("devices.file.open")}
+                <Download size={14} /> {t("devices.file.open")}
               </button>
             )}
             {operator && !(list.data && total === 0 && !filtered) && (
               // On a phone it keeps only its icon, so that the three stand in one line.
               <Link to="/devices/find" className="btn btn-icon-phone" aria-label={t("find.title")} title={t("find.title")}>
-                <Radar size={15} /> <span className="max-sm:hidden">{t("find.title")}</span>
+                <Radar size={14} /> <span className="max-sm:hidden">{t("find.title")}</span>
               </Link>
             )}
             {/* One primary button on a screen: with no device yet, the empty list's own is the one. */}
             {operator && !(list.data && total === 0 && !filtered) && (
               <button className="btn btn-primary" onClick={() => setAdding(true)}>
-                <Plus size={15} /> {t("devices.add")}
+                <Plus size={14} /> {t("devices.add")}
               </button>
             )}
           </>
@@ -623,11 +623,11 @@ export function Devices({ me }: { me: S["Me"] }) {
                       {/* The quickest way to a full list is to have it found; only an admin starts that. */}
                       {admin && (
                         <Link to="/devices/find" className="btn btn-primary">
-                          <Radar size={15} /> {t("find.title")}
+                          <Radar size={14} /> {t("find.title")}
                         </Link>
                       )}
                       <button className={`btn ${admin ? "" : "btn-primary"}`} onClick={() => setAdding(true)}>
-                        <Plus size={15} /> {t("devices.add")}
+                        <Plus size={14} /> {t("devices.add")}
                       </button>
                       {/* A list kept in a spreadsheet so far is the usual way in. */}
                       <Link to="/import" className="btn">
@@ -687,7 +687,7 @@ export function Devices({ me }: { me: S["Me"] }) {
               )}
             </div>
             <button className="btn btn-quiet btn-icon order-1 ml-auto sm:order-2" onClick={() => setSelected(new Set())} aria-label={t("action.clear")} title={t("action.clear")}>
-              <X size={15} />
+              <X size={16} />
             </button>
           </div>
         </FootBar>

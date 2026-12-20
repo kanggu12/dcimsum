@@ -36,7 +36,7 @@ export function Copyable({ text, children, extra, className = "" }: { text: stri
         aria-label={t("action.copy_what", { what: text })}
         title={t(done ? "action.copied" : "action.copy")}
       >
-        {done ? <Check size={13} /> : <Copy size={13} />}
+        {done ? <Check size={14} /> : <Copy size={14} />}
       </button>
       <span className="sr-only" aria-live="polite">
         {done ? t("action.copied") : ""}

@@ -94,7 +94,7 @@ export default function Users({ me }: { me: S["Me"] }) {
         actions={
           !onProviders ? (
             <button className="btn btn-primary" onClick={() => setEditing("new")}>
-              <Plus size={15} /> {t("users.add")}
+              <Plus size={14} /> {t("users.add")}
             </button>
           ) : // The empty list has the button itself, and while the list is on its way a block holds its place.
           !providers.data ? (
@@ -102,7 +102,7 @@ export default function Users({ me }: { me: S["Me"] }) {
           ) : (
             providers.data.items.length > 0 && (
               <button className="btn btn-primary" onClick={() => setAdding(true)}>
-                <Plus size={15} /> {t("idp.add")}
+                <Plus size={14} /> {t("idp.add")}
               </button>
             )
           )

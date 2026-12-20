@@ -28,7 +28,7 @@ export function ShellCopy({ device: d, operator }: { device: S["Device"]; operat
       aria-label={t("detail.ssh.copy")}
       title={`${t("detail.ssh.copy")}\n${text}`}
     >
-      <SquareTerminal size={13} />
+      <SquareTerminal size={14} />
     </button>
   );
 }

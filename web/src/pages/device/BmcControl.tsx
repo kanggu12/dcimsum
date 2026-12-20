@@ -150,7 +150,7 @@ function Control({ live }: { live: boolean }) {
           ))}
         <Row label={t("bmcctl.bmc")}>
           <a href={webPage(d)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
-            {t("bmcctl.web")} <ExternalLink size={13} className="text-ink-3" />
+            {t("bmcctl.web")} <ExternalLink size={14} className="text-ink-3" />
           </a>
           {can("bmc_restart") && (
             <button className="btn btn-sm" disabled={!!open} onClick={() => setRestarting(true)}>

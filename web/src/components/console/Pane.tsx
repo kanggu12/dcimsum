@@ -230,13 +230,13 @@ function Find({ tab, patch }: { tab: Tab; patch: (p: Partial<Tab>) => void }) {
       />
       <span className="w-[76px] flex-none text-ink-3 tabular-nums">{text && found ? (found.of ? `${found.at} / ${found.of}` : t("console.find.none")) : ""}</span>
       <button className="btn btn-quiet btn-sm btn-icon" onClick={() => term?.find(text, true)} aria-label={t("console.find.prev")} title={t("console.find.prev")}>
-        <ChevronUp size={15} />
+        <ChevronUp size={14} />
       </button>
       <button className="btn btn-quiet btn-sm btn-icon" onClick={() => term?.find(text)} aria-label={t("console.find.next")} title={t("console.find.next")}>
-        <ChevronDown size={15} />
+        <ChevronDown size={14} />
       </button>
       <button className="btn btn-quiet btn-sm btn-icon" onClick={close} aria-label={t("console.close")} title={t("console.close")}>
-        <X size={15} />
+        <X size={14} />
       </button>
     </div>
   );
@@ -298,7 +298,7 @@ export function Tools({ tab, me, font, setFont, onFind, onEnd, onLeave, onWindow
       {live && d && me.can_power && can(me, "operator") && hasBMC(d) && !d.reach_unconfirmed && <PowerMenu devices={[d]} className="btn-quiet btn-sm max-md:hidden" />}
       {tab.id && (
         <button className="btn btn-quiet btn-sm btn-icon" onClick={() => onFind()} aria-label={t("console.find")} title={`${t("console.find")} (Ctrl+Shift+F)`}>
-          <Search size={15} />
+          <Search size={14} />
         </button>
       )}
       <MoreMenu label={t("console.more")} bare icon={Ellipsis} className="btn-quiet btn-sm btn-icon" actions={actions} />

@@ -63,7 +63,7 @@ export function ReadyStep({ begun, open, back }: { begun: Begun; open: (to: stri
           {t("setup.back")}
         </button>
         <button type="button" className="btn btn-primary ml-auto" onClick={() => open("/")}>
-          <LayoutDashboard size={15} /> {t("setup.finish")}
+          <LayoutDashboard size={14} /> {t("setup.finish")}
         </button>
       </div>
     </div>

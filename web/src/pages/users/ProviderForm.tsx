@@ -193,7 +193,7 @@ export function ProviderForm({ provider, onClose }: { provider?: S["IdentityProv
       <FormSection
         title={
           <button type="button" className="flex items-center gap-1.5 hover:text-ink-2" aria-expanded={more} onClick={() => setMore(!more)}>
-            <ChevronRight size={15} className={`-ml-1 transition-transform duration-150 ${more ? "rotate-90" : ""}`} /> {t("idp.section.more")}
+            <ChevronRight size={14} className={`-ml-1 transition-transform duration-150 ${more ? "rotate-90" : ""}`} /> {t("idp.section.more")}
           </button>
         }
       >
@@ -278,7 +278,7 @@ function BackAddress() {
             title={t(copied ? "action.copied" : "action.copy")}
             onClick={async () => setCopied(await copyText(address))}
           >
-            {copied ? <Check size={14} /> : <Copy size={14} />}
+            {copied ? <Check size={16} /> : <Copy size={16} />}
           </button>
         </span>
       )}

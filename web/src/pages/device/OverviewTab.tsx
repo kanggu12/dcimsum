@@ -99,7 +99,7 @@ export function OverviewTab() {
       rec: d.bmc_protocol === "none" ? <span className="text-ink-3">{t("device.bmc_protocol.none")}</span> : d.bmc_address && (
         // The machine's own page is beside its address: the next thing one does with it.
         <Copyable className="mono" text={d.bmc_address} extra={<a href={webPage(d)} target="_blank" rel="noreferrer" className="-my-0.5 flex size-5 flex-none items-center justify-center rounded-xs text-ink-3 hover:bg-[var(--hover)] hover:text-ink" aria-label={t("bmcctl.web")} title={t("bmcctl.web")}>
-            <ExternalLink size={13} />
+            <ExternalLink size={14} />
           </a>} />
       ),
       seen: typeof bmcIP === "string" && bmcIP ? <Copyable className="mono" text={bmcIP} /> : null,

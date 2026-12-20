@@ -14,6 +14,7 @@ import { SkeletonRows } from "../../components/Skeleton";
 import { useWatchJob } from "../../components/Watch";
 import { useT } from "../../i18n";
 import { idOfMachine, itemOf, type Machine } from "../../lib/found";
+import { KindIcon } from "../../components/KindIcon";
 
 const kinds = ["server", "switch", "storage", "pdu", "patch_panel", "other"] as const;
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
@@ -131,7 +132,7 @@ export function AddFound({ machines, scan, admin, onClose }: { machines: Machine
           </>
         )}
         <Field label={t("device.kind")} className="sm:col-span-2" error={fe("kind")}>
-          {(id) => <Combo id={id} value={kind} onChange={setKind} options={kinds.map((k) => ({ value: k, label: t(`kind.${k}`) }))} />}
+          {(id) => <Combo id={id} value={kind} onChange={setKind} options={kinds.map((k) => ({ value: k, label: t(`kind.${k}`), icon: <KindIcon kind={k} plain className="text-ink-3" /> }))} />}
         </Field>
         <Field label={t("device.status")} className="sm:col-span-2" error={fe("status")}>
           {(id) => <Combo id={id} value={status} onChange={setStatus} options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))} />}

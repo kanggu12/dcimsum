@@ -67,11 +67,11 @@ function Along({ rack, look }: { rack: S["Rack"]; look: string }) {
     const words = to ? t(`rack.${way}`, { name: to.name }) : t(`rack.${way}.none`);
     return to ? (
       <Link to={`/racks/${to.id}${look}`} className="btn btn-sm btn-icon" aria-label={words} title={words}>
-        <Icon size={15} />
+        <Icon size={14} />
       </Link>
     ) : (
       <button className="btn btn-sm btn-icon" disabled aria-label={words} title={words}>
-        <Icon size={15} />
+        <Icon size={14} />
       </button>
     );
   };
@@ -306,7 +306,7 @@ function RackView({ me }: { me: S["Me"] }) {
               {roomQ.data && (
                 <>
                   <span>{roomQ.data.site_name}</span>
-                  <ChevronRight size={13} className="text-ink-3" />
+                  <ChevronRight size={14} className="text-ink-3" />
                 </>
               )}
               <Link to={`/plan/${rack.room_id}?rack=${rack.id}`} className="hover:text-ink hover:underline">
@@ -363,7 +363,7 @@ function RackView({ me }: { me: S["Me"] }) {
                 ...(operator ? [{ label: t("rack.copy"), icon: Copy, run: () => setOpen("copy") }] : []),
                 ...(operator && sum.unweighed > 0 ? [{ label: t("rack.weigh.title"), icon: Weight, run: () => setOpen("weigh") }] : []),
                 ...(operator ? [{ label: t("quiet.title"), icon: BellOff, run: () => setOpen("quiet") }] : []),
-                { label: t("rack.image.svg"), icon: FileImage, run: () => void image("svg") },
+                { label: t("rack.image.svg"), icon: FileImage, rule: true, run: () => void image("svg") },
                 { label: t("rack.image.png"), icon: ImageIcon, run: () => void image("png") },
                 { label: t("rack.print"), icon: Printer, run: () => setOpen("print") },
                 { label: t("rack.qr"), icon: QrCode, run: () => setOpen("qr") },
@@ -381,7 +381,7 @@ function RackView({ me }: { me: S["Me"] }) {
             )}
             {operator && (
               <button className="btn btn-primary" onClick={() => addAt(id, null)}>
-                <Plus size={15} /> {t("devices.add")}
+                <Plus size={14} /> {t("devices.add")}
               </button>
             )}
           </>
@@ -421,10 +421,10 @@ function RackView({ me }: { me: S["Me"] }) {
           {operator && (
             <>
               <button className="btn btn-quiet btn-icon" disabled={!moves.undo || moves.busy} onClick={moves.undo} title={t("rack.undo")} aria-label={t("rack.undo")}>
-                <Undo2 size={15} />
+                <Undo2 size={16} />
               </button>
               <button className="btn btn-quiet btn-icon" disabled={!moves.redo || moves.busy} onClick={moves.redo} title={t("rack.redo")} aria-label={t("rack.redo")}>
-                <Redo2 size={15} />
+                <Redo2 size={16} />
               </button>
             </>
           )}

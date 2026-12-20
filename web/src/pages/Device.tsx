@@ -208,7 +208,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
                     {room?.site_name && (
                       <>
                         <span>{room.site_name}</span>
-                        <ChevronRight size={13} className="text-ink-3" />
+                        <ChevronRight size={14} className="text-ink-3" />
                       </>
                     )}
                     {d.room_id && (
@@ -216,7 +216,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
                         <Link to={`/plan/${d.room_id}?rack=${d.rack_id}`} className="hover:text-ink hover:underline">
                           {d.room_name}
                         </Link>
-                        <ChevronRight size={13} className="text-ink-3" />
+                        <ChevronRight size={14} className="text-ink-3" />
                       </>
                     )}
                     <Link to={`/racks/${d.rack_id}`} className="mono text-ink hover:underline">
@@ -284,7 +284,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
                   className="btn-icon-phone sm:!hidden"
                   actions={[
                     { label: t("quiet.title"), icon: BellOff, run: () => setQuiet(true) },
-                    { label: t("action.delete"), icon: Trash2, rule: true, run: () => setDeleting(true) },
+                    { label: t("action.delete"), icon: Trash2, rule: true, danger: true, run: () => setDeleting(true) },
                   ]}
                 />
               </>
@@ -385,11 +385,11 @@ function Beside({ device: d, tab }: { device: S["Device"]; tab: Tab }) {
     const words = to ? t(`detail.${way}`, { name: to.name }) : t(`detail.${way}.none`);
     return to ? (
       <Link to={`/devices/${to.id}${tab === "overview" ? "" : `/${tab}`}`} className="btn btn-sm btn-icon" aria-label={words} title={words}>
-        <Icon size={15} />
+        <Icon size={14} />
       </Link>
     ) : (
       <button className="btn btn-sm btn-icon" disabled aria-label={words} title={words}>
-        <Icon size={15} />
+        <Icon size={14} />
       </button>
     );
   };

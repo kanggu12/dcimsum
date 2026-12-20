@@ -46,7 +46,7 @@ export function Guide({ o }: { o: S["Overview"] }) {
             setOff(true);
           }}
         >
-          <X size={15} />
+          <X size={14} />
         </button>
       </div>
       <ol className="grid border-t border-line-soft sm:grid-cols-5">

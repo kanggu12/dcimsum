@@ -221,7 +221,7 @@ export function RawLine({ text }: { text: string }) {
   return (
     <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`${look} cursor-pointer hover:text-ink-2`}>
       {words}
-      <ChevronDown size={13} className={`mb-[3px] flex-none ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+      <ChevronDown size={14} className={`mb-[3px] flex-none ${open ? "rotate-180" : ""}`} aria-hidden="true" />
     </button>
   );
 }

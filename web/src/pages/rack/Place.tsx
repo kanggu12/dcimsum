@@ -513,7 +513,7 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
                 {(id) => <input id={id} className="field mono" autoFocus spellCheck={false} placeholder="cn001" value={name} onChange={(e) => setName(e.target.value)} />}
               </Field>
               <Field label={t("rack.many.count")}>{number(count, setCount, 1, MOST)}</Field>
-              <Field label={t("device.kind")}>{(id) => <Combo id={id} value={kind} onChange={setKind} options={kinds.map((k) => ({ value: k, label: t(`kind.${k}`) }))} />}</Field>
+              <Field label={t("device.kind")}>{(id) => <Combo id={id} value={kind} onChange={setKind} options={kinds.map((k) => ({ value: k, label: t(`kind.${k}`), icon: <KindIcon kind={k} plain className="text-ink-3" /> }))} />}</Field>
               <Field label={t("device.status")}>
                 {(id) => <Combo id={id} value={status} onChange={setStatus} options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))} />}
               </Field>

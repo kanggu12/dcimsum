@@ -165,10 +165,10 @@ export function RawTab() {
                 void copyText(raw.data!.text).then((ok) => (ok ? toast(t("action.copied")) : toast(t("detail.raw.copy_failed"), "bad")))
               }
             >
-              <Copy size={13} /> {t("action.copy")}
+              <Copy size={14} /> {t("action.copy")}
             </button>
             <button className="btn btn-sm" onClick={download}>
-              <Download size={13} /> {t("detail.raw.download")}
+              <Download size={14} /> {t("detail.raw.download")}
             </button>
           </>
         )}

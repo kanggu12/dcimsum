@@ -2,13 +2,13 @@
 // asks the server as one types (a name, an address, a serial), rather than holding every device
 // in the page.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Check, ChevronDown, Search, X } from "lucide-react";
+import { Check, ChevronDown, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { api, call } from "../api/client";
 import { useT } from "../i18n";
 import { StatusDot } from "./Bits";
-import { useDebounced } from "./Fields";
+import { DropPane } from "./DropPane";
+import { DropFilter, useDebounced } from "./Fields";
 import { composing, usePointed } from "./listKeys";
 import { useListPlace } from "./listPlace";
 
@@ -61,7 +61,7 @@ export function DevicePicker({
   const settled = text.trim() === q && found.data !== undefined && !found.isPlaceholderData;
   const [waiting, setWaiting] = useState(false);
 
-  const pos = useListPlace(open, setOpen, button, list, 300);
+  const pos = useListPlace(open, setOpen, button, list);
   useLayoutEffect(() => {
     if (!open) return;
     setText("");
@@ -119,7 +119,7 @@ export function DevicePicker({
       >
         <span className={`min-w-0 flex-1 truncate ${value ? "" : "text-ink-3"}`}>{value ? shownName : placeholder}</span>
         {/* Room for the clear button, which sits over the field. */}
-        {clearable && value ? <span className="w-4 flex-none" /> : <ChevronDown size={14} className="flex-none text-ink-3" />}
+        {clearable && value ? <span className="w-4 flex-none" /> : <ChevronDown size={14} className="drop-sign" />}
       </button>
       {clearable && value ? (
         <button
@@ -129,58 +129,35 @@ export function DevicePicker({
           aria-label={t("action.clear")}
           title={t("action.clear")}
         >
-          <X size={13} />
+          <X size={14} />
         </button>
       ) : null}
-      {open &&
-        createPortal(
-          <div
-            ref={list}
-            role="listbox"
-            className="panel fixed z-[80] flex max-h-[320px] flex-col rounded-[var(--r-md)] [animation:menu-in_220ms_var(--spring)]"
-            style={{
-              left: pos.left,
-              top: pos.up ? undefined : pos.top,
-              bottom: pos.up ? window.innerHeight - pos.top : undefined,
-              width: Math.max(pos.width, 260),
-              maxWidth: "calc(100vw - 16px)",
-              boxShadow: "var(--shadow)",
-            }}
-          >
-            <div className="relative border-b border-line p-1.5">
-              <Search size={13} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-3" />
-              <input
-                autoFocus
-                className="field h-7 pl-7"
-                value={text}
-                placeholder={t("admin.device.find")}
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={onKey}
-                aria-label={t("admin.device.find")}
-              />
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto py-1">
-              {items.map((d, i) => (
-                <div
-                  key={d.id}
-                  role="option"
-                  aria-selected={d.id === value}
-                  className={`flex h-8 cursor-default items-center gap-2 px-3 ${i === active ? "bg-[var(--hover)]" : ""}`}
-                  onMouseMove={pointed(i)}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => pick(i)}
-                >
-                  <Check size={14} className={d.id === value ? "flex-none text-accent" : "invisible flex-none"} />
-                  <StatusDot status={d.status} />
-                  <span className="min-w-0 flex-1 truncate">{d.name}</span>
-                  <span className="mono truncate text-xs text-ink-3">{d.rack_name ? `${d.rack_name}${d.position_u ? ` U${d.position_u}` : ""}` : d.host_ip}</span>
-                </div>
-              ))}
-              {found.data && items.length === 0 && <div className="px-3 py-3 text-ink-3">{t("devices.none_match")}</div>}
-            </div>
-          </div>,
-          document.body,
-        )}
+      {open && (
+        // As wide as it will be from the start: its rows come from the server.
+        <DropPane ref={list} at={pos} role="listbox" min={280} fixed>
+          <DropFilter label={t("admin.device.find")} value={text} onChange={setText} onKeyDown={onKey} />
+          <div className="drop-rows">
+            {items.map((d, i) => (
+              <div
+                key={d.id}
+                role="option"
+                aria-selected={d.id === value}
+                data-active={i === active || undefined}
+                className="drop-row"
+                onMouseMove={pointed(i)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick(i)}
+              >
+                <StatusDot status={d.status} />
+                <span className="min-w-0 flex-1 truncate">{d.name}</span>
+                <span className="drop-hint mono">{d.rack_name ? `${d.rack_name}${d.position_u ? ` U${d.position_u}` : ""}` : d.host_ip}</span>
+                <Check size={14} className="drop-check" />
+              </div>
+            ))}
+            {found.data && items.length === 0 && <div className="drop-none">{t("devices.none_match")}</div>}
+          </div>
+        </DropPane>
+      )}
     </div>
   );
 }

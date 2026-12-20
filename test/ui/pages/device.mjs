@@ -283,7 +283,12 @@ export async function run({ page, base, width, ko, shot }) {
   await shot("device-history", true);
   await go(`${g}/raw`, "main pre");
   await shot("device-raw");
-  await page.getByRole("button", { name: ko ? "삭제" : "Delete" }).first().click();
+  // On a phone it is in the menu of what else can be done.
+  if (width < 640) {
+    await page.getByRole("button", { name: ko ? "더 보기" : "More", exact: true }).click();
+    await shot("device-more");
+    await page.getByRole("menuitem", { name: ko ? "삭제" : "Delete" }).click();
+  } else await page.getByRole("button", { name: ko ? "삭제" : "Delete" }).first().click();
   await page.getByRole("alertdialog").waitFor();
   await shot("device-delete");
   // With its cables left on, the server refuses and says which cables are in the way.

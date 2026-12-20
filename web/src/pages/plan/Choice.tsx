@@ -189,7 +189,7 @@ export function Facing({ value, onSet, label }: { value: number | null; onSet: (
             title={t(`plan.face.${name}`)}
             onClick={() => onSet(r)}
           >
-            <Icon size={15} />
+            <Icon size={16} />
           </button>
         ))}
       </div>

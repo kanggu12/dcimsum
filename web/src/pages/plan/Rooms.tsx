@@ -101,7 +101,7 @@ export function Rooms({ me }: { me: S["Me"] }) {
                 {t("plan.site.add")}
               </button>
               <button className="btn btn-primary" onClick={() => setRoomForm({})}>
-                <Plus size={15} /> {t("plan.room.add")}
+                <Plus size={14} /> {t("plan.room.add")}
               </button>
             </>
           )

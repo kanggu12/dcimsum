@@ -127,7 +127,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           <input className="field pl-8" placeholder={t("issues.search")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("issues.search")} />
         </div>
-        <div className="min-w-0 flex-1 sm:flex-[1_1_150px]">
+        <div className="min-w-0 flex-[1_1_140px] sm:flex-[1_1_150px]">
           <Combo<Level>
             value={level}
             onChange={(v) => update({ level: v })}
@@ -137,11 +137,11 @@ export default function Issues({ me }: { me: S["Me"] }) {
             ]}
           />
         </div>
-        <div className="min-w-0 flex-1 sm:flex-[1_1_190px]">
+        <div className="min-w-0 flex-[1_1_140px] sm:flex-[1_1_190px]">
           <Combo<string> value={code} onChange={(v) => update({ code: v })} options={[{ value: "", label: t("issues.any_code") }, ...codes.map((c) => ({ value: c as string, label: faultName(t, c), text: faultName(t, c) }))]} />
         </div>
         {((rooms.data?.items.length ?? 0) > 1 || (room > 0 && rooms.data)) && (
-          <div className="min-w-0 flex-1 sm:flex-[1_1_160px]">
+          <div className="min-w-0 flex-[1_1_140px] sm:flex-[1_1_160px]">
             <Combo value={room} onChange={(v) => update({ room: v })} options={withGone([{ value: 0, label: t("devices.any_room") }, ...rooms.data!.items.map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))], room, true, t("views.gone"))} />
           </div>
         )}
@@ -273,7 +273,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
               <Check size={14} /> {t("issues.ack")}
             </button>
             <button className="btn btn-quiet btn-icon ml-auto" onClick={() => setPicked(new Set())} aria-label={t("action.clear")} title={t("action.clear")}>
-              <X size={15} />
+              <X size={16} />
             </button>
           </div>
         </FootBar>

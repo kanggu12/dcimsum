@@ -102,10 +102,10 @@ export function Backups() {
                 </span>
               </span>
               <a className="btn btn-quiet btn-icon flex-none" href={`${base}/api/v1/backups/${f.name}`} download aria-label={t("backup.get", { name: f.name })} title={t("backup.get", { name: f.name })}>
-                <Download size={15} />
+                <Download size={16} />
               </a>
               <button className="btn btn-quiet btn-icon flex-none" onClick={() => setAsked(f)} aria-label={t("backup.delete", { name: f.name })} title={t("backup.delete", { name: f.name })}>
-                <Trash2 size={15} />
+                <Trash2 size={16} />
               </button>
             </li>
           ))}

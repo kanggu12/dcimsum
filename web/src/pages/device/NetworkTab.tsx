@@ -74,7 +74,7 @@ export function NetworkTab() {
               {operator && (
                 <div className="mt-3 flex flex-wrap gap-2.5 text-ink lg:flex-col lg:items-start">
                   <button className="btn btn-sm" onClick={() => setForm({ from: { a: { device_id: d.id, device_name: d.name, port: "" } } })}>
-                    <Plus size={13} /> {t("cables.add")}
+                    <Plus size={14} /> {t("cables.add")}
                   </button>
                   <LinksButton device={d.id} small />
                 </div>

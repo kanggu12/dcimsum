@@ -34,6 +34,8 @@
 //   label     the words of a button, tag or key more than 0.5 px off the middle of its frame,
 //             up or down (the capitals, or the Korean ink, against the frame inside its
 //             border), or the content of a centred button off its middle sideways
+//   sign      a sign (an icon) of an odd size: in a box of an even height it stands half a pixel off
+//             and looks blurred
 //   pad       a pane whose padding is not the same on its four sides (the words' capitals at
 //             the top and baseline at the foot; sides with content flush on the edge, a box or a
 //             table run to it, left out;
@@ -47,7 +49,7 @@
 //             two lines meant as one that missed
 //   hole      a grid of panes with empty cells on one side of its last row
 // It also returns facts compared across pictures afterwards: the height and side padding of
-// each kind of button (sizes), and the boxes that scroll sideways (scrolls).
+// each kind of button and the size of the sign in it (sizes), and the boxes that scroll sideways (scrolls).
 //
 // Drawings (svg, what carries data-drawing such as the rack elevation, pictures and progress
 // bars) are left out: their parts stand where the thing they show puts them.
@@ -806,7 +808,16 @@ export function measure() {
       const bare = !e.classList.contains("btn-icon") && !lines.some((l) => e.contains(l.host)) && e.querySelector("svg");
       const kind = ["btn", ...[...e.classList].filter((c) => /^btn-/.test(c)), ...(bare ? ["btn-icon"] : [])].sort().join(".");
       sizes.push({ kind, height: Math.round(r.height * 10) / 10, side: s.paddingLeft + " " + s.paddingRight, what: said(e) || short(e) });
+      // A sign with a size class of its own is meant to be another.
+      const sign = [...e.querySelectorAll("svg.lucide")].find((g) => shown(g) && !/(^| )size-/.test(g.getAttribute("class")));
+      if (sign) sizes.push({ kind: kind + " sign", sign: Math.round(sign.getBoundingClientRect().width), what: said(e) || short(e) });
     }
+  }
+
+  // ---- sign: icons of an odd size
+  for (const g of live.filter((e) => e.matches("svg.lucide"))) {
+    const r = g.getBoundingClientRect();
+    if (!dimmed(g) && Math.round(r.width) % 2) add("sign", path(g), `"${said(g.parentElement)}" has a sign of ${Math.round(r.width)} px`, r.left, r.top);
   }
 
   // ---- tight: a row of a table whose words reach the line over or under it

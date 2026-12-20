@@ -75,7 +75,7 @@ export function Paths({
               action={
                 admin && (
                   <button className="btn btn-primary" onClick={onAdd}>
-                    <Plus size={15} /> {t("access.add.paths")}
+                    <Plus size={14} /> {t("access.add.paths")}
                   </button>
                 )
               }
@@ -108,7 +108,7 @@ function Chain({ hops }: { hops: S["Hop"][] }) {
             {h.host}
             {h.port && h.port !== 22 ? <span className="text-ink-3">:{h.port}</span> : null}
           </span>
-          <ChevronRight size={13} className="text-ink-3" />
+          <ChevronRight size={14} className="text-ink-3" />
         </span>
       ))}
       <span className="text-ink-3">{t("access.the_device")}</span>

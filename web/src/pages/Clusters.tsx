@@ -35,7 +35,7 @@ export default function Clusters({ me }: { me: S["Me"] }) {
   const total = items.reduce((a, c) => a + c.nodes.total, 0);
   const add = (
     <button className="btn btn-primary" onClick={() => setAdding(true)}>
-      <Plus size={15} /> {t("clusters.add")}
+      <Plus size={14} /> {t("clusters.add")}
     </button>
   );
   // Another filter starts from the first page again.
@@ -173,12 +173,12 @@ function Row({ cluster: c, me, onEdit, onShow }: { cluster: S["Cluster"]; me: S[
       <div className="flex items-start gap-2 lg:items-center">
         {can(me, "operator") && (
           <button className="btn btn-sm btn-icon" disabled={read.isPending} onClick={() => read.mutate()} aria-label={`${t("clusters.read")}: ${c.name}`} title={t("clusters.read")}>
-            <RefreshCw size={13} />
+            <RefreshCw size={14} />
           </button>
         )}
         {can(me, "admin") && (
           <button className="btn btn-sm btn-icon" onClick={onEdit} aria-label={t("clusters.edit", { name: c.name })} title={t("action.edit")}>
-            <Pencil size={13} />
+            <Pencil size={14} />
           </button>
         )}
       </div>

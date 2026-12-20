@@ -88,7 +88,7 @@ export function SelectBar({ devices, operator, power, onMove, onCollect, collect
             )}
           </div>
           <button className="btn btn-quiet btn-icon order-1 ml-auto lg:order-2" onClick={onClear} aria-label={t("action.clear")} title={t("action.clear")}>
-            <X size={15} />
+            <X size={16} />
           </button>
         </div>
       </FootBar>

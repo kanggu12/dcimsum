@@ -119,7 +119,7 @@ function CableList({ me }: { me: S["Me"] }) {
             <>
               <LinksButton />
               <button className="btn btn-primary" onClick={() => setEditing("new")}>
-                <Plus size={15} /> {t("cables.add")}
+                <Plus size={14} /> {t("cables.add")}
               </button>
             </>
           )
@@ -206,7 +206,7 @@ function CableList({ me }: { me: S["Me"] }) {
                     <div className="flex flex-wrap justify-center gap-3">
                       <LinksButton />
                       <button className="btn btn-primary" onClick={() => setEditing("new")}>
-                        <Plus size={15} /> {t("cables.add")}
+                        <Plus size={14} /> {t("cables.add")}
                       </button>
                     </div>
                   ) : undefined

@@ -194,17 +194,17 @@ export default function Find({ me }: { me: S["Me"] }) {
             <div className="order-2 grid w-full grid-cols-2 gap-2 sm:order-1 sm:flex sm:w-auto [&>:last-child:nth-child(odd)]:col-span-2">
               {fresh.length > 0 && (
                 <button className="btn btn-primary" onClick={() => setAdding(fresh)}>
-                  <Plus size={15} /> {t("find.add", { n: fresh.length })}
+                  <Plus size={14} /> {t("find.add", { n: fresh.length })}
                 </button>
               )}
               {moved.length > 0 && (
                 <button className={`btn ${fresh.length > 0 ? "" : "btn-primary"}`} onClick={() => (setOtherKeys(false), setFixing(moved))}>
-                  <MapPinned size={15} /> {t("find.fix", { n: moved.length })}
+                  <MapPinned size={14} /> {t("find.fix", { n: moved.length })}
                 </button>
               )}
             </div>
             <button className="btn btn-quiet btn-icon order-1 ml-auto sm:order-2" onClick={() => setPicked(new Set())} aria-label={t("action.clear")} title={t("action.clear")}>
-              <X size={15} />
+              <X size={16} />
             </button>
           </div>
         </FootBar>

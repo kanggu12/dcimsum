@@ -200,7 +200,7 @@ export function Overview({ me }: { me: S["Me"] }) {
                       <Figure value={n} className="text-[17px] leading-6" />
                     </span>
                     <span className={key === "overview.collect_off" ? "text-ink-3" : "text-ink-2"}>{t(`${key}.tile`)}</span>
-                    <ChevronRight size={15} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
+                    <ChevronRight size={14} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
                   </Link>
                 </li>
               ))}
@@ -449,7 +449,7 @@ function OpenIssues({ wide, failed }: { wide: boolean; failed: number }) {
       <div className="pane-head">
         <Link to="/issues?acked=no" className="group flex items-center gap-1 hover:text-ink">
           <h2>{t("overview.issues")}</h2>
-          <ChevronRight size={15} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
+          <ChevronRight size={14} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
         </Link>
         {rest > 0 && <span className="ml-auto text-ink-3">{t("overview.issues.more", { n: rest })}</span>}
       </div>
@@ -816,7 +816,7 @@ function Part({ title, to, children }: { title: string; to?: string; children: R
       {to ? (
         <Link to={to} className="group mb-1.5 flex w-fit items-center gap-1 text-ink-3 hover:text-ink">
           {title}
-          <ChevronRight size={13} className="transition-transform duration-150 group-hover:translate-x-0.5" />
+          <ChevronRight size={14} className="transition-transform duration-150 group-hover:translate-x-0.5" />
         </Link>
       ) : (
         <div className="mb-1.5 text-ink-3">{title}</div>
@@ -841,7 +841,7 @@ function Tile({ title, figure, to, whole, children }: { title: string; figure: R
         <div className="pane-head -mx-5">
           <Link to={to} className="group flex items-center gap-1 hover:text-ink">
             <h2>{title}</h2>
-            <ChevronRight size={15} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
+            <ChevronRight size={14} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
           </Link>
           <span className="readout ml-auto text-[20px] leading-7">{figure}</span>
         </div>

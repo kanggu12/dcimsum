@@ -317,7 +317,7 @@ function Records({ me }: { me: S["Me"] }) {
                                 {d?.rack_name && (
                                   <span className="inline-flex items-center gap-1.5 text-ink-2">
                                     {d.room_name}
-                                    <ChevronRight size={13} className="text-ink-3" />
+                                    <ChevronRight size={14} className="text-ink-3" />
                                     <span className="mono">
                                       {d.rack_name}
                                       {d.position_u ? ` U${d.position_u}` : ""}
@@ -350,7 +350,7 @@ function Records({ me }: { me: S["Me"] }) {
                           // device's "Take all" above them keeps its edge.
                           const button = operator && field && (
                             <button className="btn btn-sm btn-quiet text-[var(--accent)]" disabled={take.isPending} onClick={() => take.mutate([key])}>
-                              <Check size={13} /> {t("drift.take")}
+                              <Check size={14} /> {t("drift.take")}
                             </button>
                           );
                           // As high as the button of the other lines, so that its words stand on
@@ -367,7 +367,7 @@ function Records({ me }: { me: S["Me"] }) {
                               </Link>
                             ) : (
                               <button className="btn btn-sm btn-quiet text-[var(--accent)]" onClick={() => setCabling({ device: { id, name: x.device_name }, port: x.field })}>
-                                <Cable size={13} /> {t(x.kind === "cable" ? "drift.fix.cable" : "drift.fix.neighbor")}
+                                <Cable size={14} /> {t(x.kind === "cable" ? "drift.fix.cable" : "drift.fix.neighbor")}
                               </button>
                             ));
                           return (
@@ -429,7 +429,7 @@ function Records({ me }: { me: S["Me"] }) {
               <Check size={14} /> {t("drift.take")}
             </button>
             <button className="btn btn-quiet btn-icon ml-auto" onClick={() => setSelected(new Set())} aria-label={t("action.clear")} title={t("action.clear")}>
-              <X size={15} />
+              <X size={16} />
             </button>
           </div>
         </FootBar>

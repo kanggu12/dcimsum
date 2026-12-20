@@ -80,7 +80,7 @@ async function selftest() {
     // ms): measured at once, they still had the other theme's.
     await page.waitForTimeout(400);
     const planted = await page.evaluate(() => [...document.querySelectorAll("[id^=d-]")].map((e) => e.id).filter((id) => id !== "d-scrim"));
-    const expect = { "d-pagex": "page-x", "d-scrollx": "scroll-x", "d-side": "side", "d-spill": "spill", "d-clip": "clip", "d-fold": "fold", "d-clip-field": "clip", "d-covered": "covered", "d-layer": "layer", "d-glass": "glass", "d-near-a": "near", "d-near-b": "near", "d-near-in": "near", "d-double": "near", "d-label": "label", "d-label-x": "label", "d-pad": "pad", "d-row": "row", "d-hole": "hole", "d-align": "align", "d-tight": "tight", "d-read": "read", "d-word": "word" };
+    const expect = { "d-pagex": "page-x", "d-scrollx": "scroll-x", "d-side": "side", "d-spill": "spill", "d-clip": "clip", "d-fold": "fold", "d-clip-field": "clip", "d-covered": "covered", "d-layer": "layer", "d-glass": "glass", "d-near-a": "near", "d-near-b": "near", "d-near-in": "near", "d-double": "near", "d-label": "label", "d-label-x": "label", "d-pad": "pad", "d-row": "row", "d-hole": "hole", "d-align": "align", "d-tight": "tight", "d-sign": "sign", "d-read": "read", "d-word": "word" };
     const named = (f, id) => (f.what + " " + f.detail).includes("#" + id);
     const one = await page.evaluate(measure);
     const problems = [];
@@ -388,7 +388,7 @@ report();
 
 // report writes measure.json (every finding, with the pictures it was in) and fails the run on
 // any finding ALLOW does not name. Buttons of one kind are also compared across all pictures:
-// one height and one side padding for each.
+// one height, one side padding and one size of sign for each.
 function report() {
   const allowed = (f, shot) => ALLOW.find((a) => a.check === f.check && a.what.test(f.what + " " + f.detail) && (!a.shot || a.shot.test(shot)));
   const totals = {};
@@ -408,7 +408,7 @@ function report() {
     }
     for (const z of m.sizes) {
       if (!kinds.has(z.kind)) kinds.set(z.kind, new Map());
-      const k = `${z.height} px tall, padding ${z.side}`;
+      const k = z.sign ? `${z.sign} px` : `${z.height} px tall, padding ${z.side}`;
       const at = kinds.get(z.kind);
       if (!at.has(k)) at.set(k, []);
       if (at.get(k).length < 3) at.get(k).push(`${m.shot}: ${z.what}`);

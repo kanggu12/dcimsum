@@ -87,8 +87,6 @@ export function usePlanPicture(roomId: number, paint: Paint, hidden: ReadonlySet
   };
 }
 
-const LINE = "flex h-8 w-full items-center gap-2.5 px-3 text-left outline-none hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)] pointer-coarse:h-11";
-
 // file is whether the file of the room is offered: its devices' addresses are in it, so it is for
 // who may edit.
 export function ExportMenu({ roomId, picture, file, small }: { roomId: number; picture: ReturnType<typeof usePlanPicture>; file: boolean; small: boolean }) {
@@ -96,15 +94,15 @@ export function ExportMenu({ roomId, picture, file, small }: { roomId: number; p
   const line = (icon: ReactNode, words: string, run: () => void, close: () => void, keys?: string) => (
     <button
       type="button"
-      className={LINE}
+      className="drop-row"
       onClick={() => {
         close();
         run();
       }}
     >
-      <span className="flex w-4 flex-none justify-center">{icon}</span>
+      {icon}
       <span className="flex-1">{words}</span>
-      {keys && <span className="mono flex-none text-xs text-ink-2 pointer-coarse:hidden">{keys}</span>}
+      {keys && <span className="drop-hint mono pointer-coarse:hidden">{keys}</span>}
     </button>
   );
   return (
@@ -112,7 +110,6 @@ export function ExportMenu({ roomId, picture, file, small }: { roomId: number; p
       name={t("plan.export")}
       title={t("plan.export")}
       className={small ? "btn-icon" : ""}
-      need={180}
       button={
         <>
           <Download size={14} /> {!small && t("plan.export")}
@@ -120,18 +117,19 @@ export function ExportMenu({ roomId, picture, file, small }: { roomId: number; p
       }
     >
       {(close) => (
-        <div className="-mx-3 -my-1.5">
+        <div className="drop-rows">
           {line(<FileImage size={14} />, t("plan.export.png"), picture.png, close)}
           {line(<FileImage size={14} />, t("plan.export.svg"), picture.svg, close)}
           {line(<Printer size={14} />, t("plan.export.print"), picture.print, close, "Ctrl+P")}
           {file && (
             // A plain link: the browser saves the answer under the name the server gives it.
-            <a className={`${LINE} mt-1.5 border-t border-line`} href={`${base}/api/v1/export?room_id=${roomId}`} download onClick={close}>
-              <span className="flex w-4 flex-none justify-center">
+            <>
+              <div role="presentation" className="drop-line" />
+              <a className="drop-row" href={`${base}/api/v1/export?room_id=${roomId}`} download onClick={close}>
                 <FileBraces size={14} />
-              </span>
-              {t("plan.export.file")}
-            </a>
+                <span className="flex-1">{t("plan.export.file")}</span>
+              </a>
+            </>
           )}
         </div>
       )}

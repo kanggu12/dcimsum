@@ -219,7 +219,7 @@ export function TrendsTab() {
             {t(asTable ? "trends.chart" : "trends.table")}
           </button>
           <button className="btn btn-sm" disabled={!any} onClick={() => download(`${d.name}-${range}h.csv`, csvOf(g))}>
-            <Download size={13} /> {t("trends.csv")}
+            <Download size={14} /> {t("trends.csv")}
           </button>
         </div>
       </div>

@@ -56,6 +56,7 @@ export default {
     "field.show_password": "Show the password",
     "field.hide_password": "Hide the password",
     "combo.filter": "Type to filter",
+    "combo.none": "Nothing matches",
 
     "action.save": "Save",
     "action.saving": "Saving",
@@ -246,6 +247,7 @@ export default {
     "field.show_password": "비밀번호 보이기",
     "field.hide_password": "비밀번호 가리기",
     "combo.filter": "목록에서 검색",
+    "combo.none": "맞는 항목이 없습니다",
 
     "action.save": "저장",
     "action.saving": "저장 중",

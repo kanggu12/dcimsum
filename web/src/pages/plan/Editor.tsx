@@ -1760,30 +1760,30 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const history = (
     <>
       <button className="btn btn-quiet btn-icon" disabled={!steps.past.length || saving} onClick={back} title={t("plan.undo")} aria-label={t("plan.undo")}>
-        <Undo2 size={15} />
+        <Undo2 size={16} />
       </button>
       <button className="btn btn-quiet btn-icon" disabled={!steps.future.length || saving} onClick={forth} title={t("plan.redo")} aria-label={t("plan.redo")}>
-        <Redo2 size={15} />
+        <Redo2 size={16} />
       </button>
     </>
   );
   const picks = (
     <>
       <button className="btn btn-quiet btn-icon" disabled={!selected.size} onClick={turnSelection} title={t("plan.turn")} aria-label={t("plan.turn")}>
-        <RotateCw size={15} />
+        <RotateCw size={16} />
       </button>
       <button className="btn btn-quiet btn-icon" disabled={!selected.size} onClick={copySelection} title={t("plan.copy")} aria-label={t("plan.copy")}>
-        <Copy size={15} />
+        <Copy size={16} />
       </button>
       <button className="btn btn-quiet btn-icon" disabled={!selected.size} onClick={removeSelection} title={t("action.delete")} aria-label={t("action.delete")}>
-        <Trash2 size={15} />
+        <Trash2 size={16} />
       </button>
     </>
   );
   // The room's settings are a sign alone where the tools would not keep their line.
   const roomButton = (
     <button className={`btn btn-quiet ${tight ? "btn-icon" : ""}`} onClick={() => setForm({ kind: "room" })} title={t("plan.room.settings")} aria-label={t("plan.room.settings")}>
-      {tight ? <Settings2 size={15} /> : t("plan.room.settings")}
+      {tight ? <Settings2 size={16} /> : t("plan.room.settings")}
     </button>
   );
   // Done is framed, not filled: while editing, Save in the side panel is the one filled button.
@@ -2110,7 +2110,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                 title={t("plan.zoom_out")}
                 aria-label={t("plan.zoom_out")}
               >
-                <Minus size={15} />
+                <Minus size={16} />
               </button>
               <span className="w-11 text-center text-ink-2" title={t("plan.zoom")}>
                 {in3d ? `${Math.round(100 * cam.zoom)}%` : view && fitted ? `${Math.round((100 * view.s) / fitted.s)}%` : ""}
@@ -2121,12 +2121,12 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                 title={t("plan.zoom_in")}
                 aria-label={t("plan.zoom_in")}
               >
-                <Plus size={15} />
+                <Plus size={16} />
               </button>
             </>
           )}
           {!(editing && slim) && <button className={`btn btn-quiet ${slim || tight ? "btn-icon" : ""}`} onClick={() => (in3d ? setCam(() => camHome) : fitView())} title={t("plan.fit")} aria-label={t("plan.fit")}>
-            <Maximize size={14} /> {!slim && !tight && t("plan.fit")}
+            <Maximize size={16} /> {!slim && !tight && t("plan.fit")}
           </button>}
           {!editing && room && <ExportMenu roomId={roomId} picture={picture} file={operator} small={slim || tight} />}
           {operator && !editing && (

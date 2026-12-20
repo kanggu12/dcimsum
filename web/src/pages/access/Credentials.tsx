@@ -85,7 +85,7 @@ export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"];
               action={
                 admin && (
                   <button className="btn btn-primary" onClick={onAdd}>
-                    <Plus size={15} /> {t("access.add.credentials")}
+                    <Plus size={14} /> {t("access.add.credentials")}
                   </button>
                 )
               }

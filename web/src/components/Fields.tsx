@@ -1,8 +1,8 @@
 // Form parts. One look for every field; the browser's own select is not used anywhere.
 import { Check, ChevronDown, Eye, EyeOff, Search, X } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { useT } from "../i18n";
+import { DropPane } from "./DropPane";
 import { composing, usePointed } from "./listKeys";
 import { useListPlace } from "./listPlace";
 
@@ -37,7 +37,13 @@ export function Field({
 }
 
 // Option is one choice of a Combo.
-export type Option<V> = { value: V; label: ReactNode; text?: string; hint?: ReactNode };
+// icon is a sign before the label, in the list and on the button; hint stands at the line's end.
+// rule draws a line over it, where a list goes on to things of another sort.
+export type Option<V> = { value: V; label: ReactNode; text?: string; hint?: ReactNode; icon?: ReactNode; rule?: boolean };
+
+// isAny: the choice that chooses nothing ("Any room", "No role"), which a list begins with. It has
+// a line under it, as it is not one of the things it is a list of.
+const isAny = (v: string | number | null) => v === "" || v === 0 || v === null;
 
 // withGone adds what is chosen to the choices when it is none of them any more: a filter of a saved
 // view or an old link, whose room was deleted since. The field stood empty, and nothing said why the
@@ -76,11 +82,7 @@ export function Combo<V extends string | number | null>({
   const [filter, setFilter] = useState("");
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const pos = useListPlace(open, setOpen, button, list, 260);
-  // The list's width: the button's, so that their sides run in one line. A list whose words need
-  // more is wider by at least 12 px: 1 to 11 px past the button's side reads as two edges that
-  // almost meet.
-  const [width, setWidth] = useState<number | undefined>(undefined);
+  const pos = useListPlace(open, setOpen, button, list);
   const chosen = options.find((o) => o.value === value);
   // A long list (time zones, racks) gets a filter field at its top.
   const searchable = options.length > 12;
@@ -97,16 +99,8 @@ export function Combo<V extends string | number | null>({
     if (!open) return;
     setActive(Math.max(0, options.findIndex((o) => o.value === value)));
     setFilter("");
-    setWidth(undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
-
-  // Measured once the list is drawn at its own width (no less than the button's).
-  useLayoutEffect(() => {
-    if (!open || width !== undefined || !list.current || !pos.width) return;
-    const natural = list.current.offsetWidth;
-    setWidth(natural <= pos.width ? pos.width : Math.max(natural, pos.width + 12));
-  }, [open, width, pos.width]);
 
   useEffect(() => {
     list.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: "nearest" });
@@ -170,65 +164,60 @@ export function Combo<V extends string | number | null>({
         onClick={() => setOpen((o) => !o)}
         onKeyDown={onKey}
       >
+        {chosen?.icon}
         <span className={`min-w-0 flex-1 truncate ${chosen ? "" : "text-ink-3"}`}>{chosen ? chosen.label : placeholder}</span>
-        <ChevronDown size={14} className="flex-none text-ink-3" />
+        <ChevronDown size={14} className="drop-sign" />
       </button>
-      {open &&
-        createPortal(
-          <div
-            ref={list}
-            role="listbox"
-            className="panel fixed z-[80] flex max-h-[300px] flex-col rounded-[var(--r-md)] [animation:menu-in_220ms_var(--spring)]"
-            style={{
-              left: pos.left,
-              top: pos.up ? undefined : pos.top,
-              bottom: pos.up ? window.innerHeight - pos.top : undefined,
-              minWidth: pos.width,
-              width,
-              boxShadow: "var(--shadow)",
-            }}
-          >
-            {/* The filter is a row of the list, with the line under it: a field of its own 6 px
-                inside the list's frame read as a second frame. */}
-            {searchable && (
-              <label className="flex h-9 flex-none items-center gap-2 border-b border-line px-2.5 text-ink-3 focus-within:text-ink-2">
-                <Search size={14} className="flex-none" />
-                <input
-                  autoFocus
-                  className="h-full min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-ink-3"
-                  placeholder={t("combo.filter")}
-                  aria-label={t("combo.filter")}
-                  value={filter}
-                  onChange={(e) => {
-                    setFilter(e.target.value);
-                    setActive(0);
-                  }}
-                  onKeyDown={onKey}
-                />
-              </label>
-            )}
-            <div className="min-h-0 flex-1 overflow-y-auto py-1">
+      {open && (
+        <DropPane ref={list} at={pos} role="listbox" aria-label={label}>
+          {searchable && (
+            <DropFilter
+              label={t("combo.filter")}
+              value={filter}
+              onChange={(v) => {
+                setFilter(v);
+                setActive(0);
+              }}
+              onKeyDown={onKey}
+            />
+          )}
+          <div className="drop-rows">
             {shown.map((o, i) => (
-              <div
-                key={String(o.value)}
-                data-i={i}
-                role="option"
-                aria-selected={o.value === value}
-                className={`flex h-8 cursor-default items-center gap-2 px-3 ${i === active ? "bg-[var(--hover)]" : ""}`}
-                onMouseMove={pointed(i)}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(i)}
-              >
-                <Check size={14} className={o.value === value ? "text-accent" : "invisible"} />
-                <span className="flex-1 truncate">{o.label}</span>
-                {o.hint && <span className="text-xs text-ink-3">{o.hint}</span>}
-              </div>
+              <Fragment key={String(o.value)}>
+                {i > 0 && (o.rule || (i === 1 && shown.length > 2 && isAny(shown[0]!.value))) && !filter && <div role="presentation" className="drop-line" />}
+                <div
+                  data-i={i}
+                  role="option"
+                  aria-selected={o.value === value}
+                  data-active={i === active || undefined}
+                  className="drop-row"
+                  onMouseMove={pointed(i)}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => pick(i)}
+                >
+                  {o.icon}
+                  <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                  {o.hint !== undefined && <span className="drop-hint">{o.hint}</span>}
+                  <Check size={14} className="drop-check" />
+                </div>
+              </Fragment>
             ))}
-            </div>
-          </div>,
-          document.body,
-        )}
+            {shown.length === 0 && <div className="drop-none">{t("combo.none")}</div>}
+          </div>
+        </DropPane>
+      )}
     </>
+  );
+}
+
+// DropFilter is the field at the top of a long list. It is a row of the list with the line under
+// it: a field of its own 6 px inside the list's frame read as a second frame.
+export function DropFilter({ label, value, onChange, onKeyDown }: { label: string; value: string; onChange: (v: string) => void; onKeyDown: (e: React.KeyboardEvent) => void }) {
+  return (
+    <label className="drop-filter">
+      <Search size={14} className="flex-none" />
+      <input autoFocus placeholder={label} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} />
+    </label>
   );
 }
 
@@ -337,7 +326,7 @@ export function PasswordField(props: Omit<InputHTMLAttributes<HTMLInputElement>,
         aria-label={say}
         title={say}
       >
-        {shown ? <EyeOff size={15} /> : <Eye size={15} />}
+        {shown ? <EyeOff size={16} /> : <Eye size={16} />}
       </button>
     </span>
   );

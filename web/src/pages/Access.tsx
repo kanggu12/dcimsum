@@ -96,7 +96,7 @@ export default function Access({ me }: { me: S["Me"] }) {
           ) : (
             partList.data.items.length > 0 && (
               <button className="btn btn-primary" onClick={() => setAdding(part)}>
-                <Plus size={15} /> {t(`access.add.${part}`)}
+                <Plus size={14} /> {t(`access.add.${part}`)}
               </button>
             )
           ))

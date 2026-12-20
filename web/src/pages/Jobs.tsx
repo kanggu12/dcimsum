@@ -171,7 +171,7 @@ function JobList({ me }: { me: S["Me"] }) {
                                 setStopping(j);
                               }}
                             >
-                              <Square size={10} fill="currentColor" /> {t("job.stop")}
+                              <Square className="size-3!" fill="currentColor" /> {t("job.stop")}
                             </button>
                           )}
                         </td>
@@ -316,7 +316,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
             )}
             {mayStop(me, j) && !jobEnded(j.state) && (
               <button className="btn" onClick={() => setStopping(true)}>
-                <Square size={11} fill="currentColor" /> {t("job.stop")}
+                <Square className="size-3!" fill="currentColor" /> {t("job.stop")}
               </button>
             )}
           </>

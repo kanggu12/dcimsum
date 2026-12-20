@@ -182,7 +182,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
             {/* Without a room there is nowhere to add them to: the way to the plan stands in the list. */}
             {operator && (!all || !roomList || roomList.length > 0) && (
               <button className="btn btn-primary" onClick={() => setAdding(true)} disabled={!all || !roomList}>
-                <Plus size={15} /> {t("racks.add")}
+                <Plus size={14} /> {t("racks.add")}
               </button>
             )}
           </>

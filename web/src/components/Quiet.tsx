@@ -31,7 +31,7 @@ export function QuietMark({ place, onOpen }: { place: Place; onOpen: () => void 
   if (!q) return null;
   return (
     <button type="button" className="inline-flex items-center gap-1.5 text-ink hover:underline" onClick={onOpen} title={q.reason || undefined}>
-      <BellOff size={13} /> {t("quiet.until", { at: shortTime(q.ends_at, tz) })}
+      <BellOff size={14} /> {t("quiet.until", { at: shortTime(q.ends_at, tz) })}
     </button>
   );
 }

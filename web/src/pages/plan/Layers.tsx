@@ -23,12 +23,14 @@ export function LayerSwitch({ there, hidden, onHide }: { there: ReadonlySet<Laye
         </>
       }
     >
-      {rows.map((l) => (
-        <div key={l} className="flex items-center justify-between gap-6">
-          <label htmlFor={`layer-${l}`}>{t(`plan.layers.${l}`)}</label>
-          <Toggle id={`layer-${l}`} checked={!hidden.has(l)} onChange={(on) => onHide(l, !on)} />
-        </div>
-      ))}
+      <div className="drop-rows">
+        {rows.map((l) => (
+          <label key={l} htmlFor={`layer-${l}`} className="drop-row">
+            <span className="flex-1 pr-6">{t(`plan.layers.${l}`)}</span>
+            <Toggle id={`layer-${l}`} checked={!hidden.has(l)} onChange={(on) => onHide(l, !on)} />
+          </label>
+        ))}
+      </div>
     </Drop>
   );
 }

@@ -103,7 +103,7 @@ function PrefixList({ me }: { me: S["Me"] }) {
           operator &&
           !(list.data && items.length === 0) && (
             <button className="btn btn-primary" onClick={() => setAdding(true)}>
-              <Plus size={15} /> {t("ip.add")}
+              <Plus size={14} /> {t("ip.add")}
             </button>
           )
         }
@@ -167,7 +167,7 @@ function PrefixList({ me }: { me: S["Me"] }) {
                 action={
                   operator && (
                     <button className="btn btn-primary" onClick={() => setAdding(true)}>
-                      <Plus size={15} /> {t("ip.add")}
+                      <Plus size={14} /> {t("ip.add")}
                     </button>
                   )
                 }
@@ -400,13 +400,13 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
               {/* What answers in this network, for one small enough to be looked at whole. */}
               {can(me, "admin") && p.size <= 4096 && (
                 <Link to={`/devices/find?targets=${encodeURIComponent(p.cidr)}`} className="btn btn-icon-phone" aria-label={t("find.title")} title={t("find.title")}>
-                  <Radar size={15} /> <span className="max-sm:hidden">{t("find.title")}</span>
+                  <Radar size={14} /> <span className="max-sm:hidden">{t("find.title")}</span>
                 </Link>
               )}
               {/* With no address in use yet, the empty list's own button is the one. */}
               {!empty && (
                 <button className="btn btn-primary btn-icon-phone" onClick={() => setReserving("")} aria-label={t("ip.reserve")} title={t("ip.reserve")}>
-                  <Plus size={15} /> <span className="max-sm:hidden">{t("ip.reserve")}</span>
+                  <Plus size={14} /> <span className="max-sm:hidden">{t("ip.reserve")}</span>
                 </button>
               )}
             </>
@@ -477,7 +477,7 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
               action={
                 operator && (
                   <button className="btn btn-primary" onClick={() => setReserving("")}>
-                    <Plus size={15} /> {t("ip.reserve")}
+                    <Plus size={14} /> {t("ip.reserve")}
                   </button>
                 )
               }

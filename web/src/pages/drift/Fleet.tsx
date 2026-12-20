@@ -61,7 +61,7 @@ function Place({ d }: { d: S["FleetDevice"] }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-ink-2">
       {d.room_name}
-      <ChevronRight size={13} className="text-ink-3" />
+      <ChevronRight size={14} className="text-ink-3" />
       <span className="mono">
         {d.rack_name}
         {d.position_u ? ` U${d.position_u}` : ""}

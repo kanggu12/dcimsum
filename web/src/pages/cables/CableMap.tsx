@@ -119,7 +119,7 @@ export function CableMap({ me }: { me: S["Me"] }) {
             <>
               <LinksButton />
               <button className="btn btn-primary" onClick={() => setAdding(true)}>
-                <Plus size={15} /> {t("cables.add")}
+                <Plus size={14} /> {t("cables.add")}
               </button>
             </>
           )
@@ -414,7 +414,7 @@ function Cabling({ drawing, cables, devices, picked, operator, alone, onOnly, on
             </>
           )}
           <button className="btn btn-quiet btn-icon ml-auto" onClick={onClose} aria-label={t("action.close")} title={t("action.close")}>
-            <X size={15} />
+            <X size={16} />
           </button>
         </div>
         <div className="-mx-4 max-h-[216px] overflow-auto border-t border-line lg:-mx-6">

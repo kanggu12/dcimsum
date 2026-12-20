@@ -15,6 +15,7 @@ import { Dialog, Sheet, useToast } from "./Layer";
 import { RackLoad } from "./RackLoad";
 import { useUnsaved } from "./Unsaved";
 import { ModelField } from "./ModelField";
+import { KindIcon } from "./KindIcon";
 
 type In = S["DeviceInput"];
 
@@ -328,7 +329,7 @@ export function DeviceForm({
           {(id) => <input id={id} ref={nameField} className="field" autoFocus={!device} value={f.name} onChange={text("name")} aria-invalid={!!fe("name")} />}
         </Field>
         <Field label={t("device.kind")}>
-          {(id) => <Combo id={id} value={f.kind} onChange={(v) => set("kind", v)} options={kinds.map((k) => ({ value: k, label: t(`kind.${k}`) }))} />}
+          {(id) => <Combo id={id} value={f.kind} onChange={(v) => set("kind", v)} options={kinds.map((k) => ({ value: k, label: t(`kind.${k}`), icon: <KindIcon kind={k} plain className="text-ink-3" /> }))} />}
         </Field>
         <Field label={t("device.status")}>
           {(id) => <Combo id={id} value={f.status} onChange={(v) => set("status", v)} options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))} />}

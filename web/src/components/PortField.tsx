@@ -2,11 +2,12 @@
 // have. A collection has read them and LLDP has seen what is at them, and a name typed blind that
 // was taken was told of only once the cable had been filled in and sent.
 import { useQuery } from "@tanstack/react-query";
+import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { api, call, type S } from "../api/client";
 import { useT } from "../i18n";
 import { farSeen } from "../lib/ports";
+import { DropPane } from "./DropPane";
 import { composing, usePointed } from "./listKeys";
 import { useListPlace } from "./listPlace";
 
@@ -53,7 +54,7 @@ export function PortField({ id, device, cable, value, onChange, onPick, placehol
   // A whole name in the field is the one picked, not a search: the others are there to change to.
   const shown = all.some((p) => p.port.toLowerCase() === typed) || !typed ? all : all.filter((p) => p.port.toLowerCase().includes(typed));
   const up = open && shown.length > 0;
-  const pos = useListPlace(up, () => setOpen(false), field, list, 260);
+  const pos = useListPlace(up, () => setOpen(false), field, list);
   useEffect(() => setActive(-1), [value, open]);
   useEffect(() => {
     list.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: "nearest" });
@@ -100,22 +101,10 @@ export function PortField({ id, device, cable, value, onChange, onPick, placehol
         onClick={() => setOpen(true)}
         onKeyDown={onKey}
       />
-      {up &&
-        createPortal(
-          <div
-            ref={list}
-            role="listbox"
-            className="panel fixed z-[80] max-h-[260px] overflow-y-auto rounded-[var(--r-md)] py-1 [animation:menu-in_220ms_var(--spring)]"
-            style={{
-              // Along the field's right side: a longer list grows over the form, not out of it.
-              right: document.documentElement.clientWidth - pos.left - pos.width,
-              top: pos.up ? undefined : pos.top,
-              bottom: pos.up ? window.innerHeight - pos.top : undefined,
-              minWidth: Math.max(pos.width, 200),
-              maxWidth: pos.left + pos.width - 8,
-              boxShadow: "var(--shadow)",
-            }}
-          >
+      {up && (
+        // From the field's right side: a longer list grows over the form, not out of it.
+        <DropPane ref={list} at={pos} role="listbox" min={200} side="right">
+          <div className="drop-rows">
             {shown.slice(0, 400).map((p, i) => {
               const far = taken(p) ? farOf(p, device) : undefined;
               const seen = far === undefined ? farSeen(p) : undefined;
@@ -125,22 +114,24 @@ export function PortField({ id, device, cable, value, onChange, onPick, placehol
                   data-i={i}
                   role="option"
                   aria-selected={p.port.toLowerCase() === typed}
-                  className={`flex h-8 cursor-default items-center gap-4 px-3 ${i === active ? "bg-[var(--hover)]" : ""}`}
+                  data-active={i === active || undefined}
+                  className="drop-row"
                   onMouseMove={pointed(i)}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => pick(p)}
                 >
-                  <span className={`mono flex-1 whitespace-nowrap ${far !== undefined ? "text-ink-3" : ""}`}>{p.port}</span>
+                  <span className={`mono flex-1 ${far !== undefined ? "text-ink-3" : ""}`}>{p.port}</span>
                   {/* Taken, and by what; or else what is seen at it. */}
-                  <span className="max-w-[240px] truncate text-xs text-ink-3">
+                  <span className="drop-hint max-w-[240px]">
                     {far !== undefined ? (far ? t("cables.port.taken", { far }) : t("cables.port.taken.open")) : seen ? t("cables.port.seen", { far: [seen.device_name || seen.system_name || seen.chassis_id, seen.port].filter(Boolean).join(" ") }) : ""}
                   </span>
+                  <Check size={14} className="drop-check" />
                 </div>
               );
             })}
-          </div>,
-          document.body,
-        )}
+          </div>
+        </DropPane>
+      )}
     </>
   );
 }

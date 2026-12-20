@@ -68,7 +68,7 @@ export function Providers({ list, adding, onAdd, onAdded }: { list: ListQ<S["Ide
                         test.mutate(p);
                       }}
                     >
-                      <PlugZap size={13} /> <span className="max-sm:hidden">{t("idp.test")}</span>
+                      <PlugZap size={14} /> <span className="max-sm:hidden">{t("idp.test")}</span>
                     </button>
                   </td>
                 </tr>
@@ -80,7 +80,7 @@ export function Providers({ list, adding, onAdd, onAdded }: { list: ListQ<S["Ide
               title={t("idp.none")}
               action={
                 <button className="btn btn-primary" onClick={onAdd}>
-                  <Plus size={15} /> {t("idp.add")}
+                  <Plus size={14} /> {t("idp.add")}
                 </button>
               }
             />

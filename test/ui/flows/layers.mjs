@@ -175,6 +175,31 @@ export default async function (t) {
     await t.check("a list opened while its sheet comes in stands under its field", Math.abs(f.x - l.x) < 1.5, `field ${Math.round(f.x)}, list ${Math.round(l.x)}, opened when the field was at ${Math.round(early)}`);
   });
 
+  // A list hangs on its field, its words under the field's; on a phone a list wider than its field
+  // ran out of the window to the right, where nobody could scroll to.
+  await t.step("where a list stands", async () => {
+    for (const ctx of [{ viewport: { width: 1280, height: 800 } }, { viewport: { width: 360, height: 700 } }]) {
+      const w = ctx.viewport.width;
+      const { page } = await t.open("admin", "/audit", { ctx });
+      for (const label of ["Any target", "Any time"]) {
+        const field = page.locator("button[aria-haspopup=listbox]").filter({ hasText: label });
+        await field.click();
+        await page.getByRole("listbox").waitFor();
+        await sleep(400);
+        const [f, l, n] = [await field.boundingBox(), await page.getByRole("listbox").boundingBox(), await page.locator("[role=option] > span").first().evaluate((e) => e.getBoundingClientRect().left)];
+        const say = `field ${Math.round(f.x)}+${Math.round(f.width)}, list ${Math.round(l.x)}+${Math.round(l.width)}, words at ${Math.round(n)}`;
+        await t.check(`${w} px: the list of "${label}" is in the window`, l.x >= 8 && l.x + l.width <= w - 8 && l.y + l.height <= ctx.viewport.height, say);
+        await t.check(`${w} px: the list of "${label}" hangs on its field`, Math.abs(l.y - (f.y + f.height - 1)) < 1, `field ends at ${f.y + f.height}, list begins at ${l.y}`);
+        // Its sides run with the field's, or well clear of them.
+        const off = [l.x - f.x, l.x + l.width - f.x - f.width].map(Math.abs);
+        await t.check(`${w} px: no side of the list of "${label}" almost meets the field's`, off.every((o) => o < 1.5 || o >= 10), say);
+        if (off[0] < 1.5) await t.check(`${w} px: the words of "${label}" stand under the field's`, Math.abs(n - f.x - 10) < 1.5, say);
+        await page.keyboard.press("Escape");
+        await page.getByRole("listbox").waitFor({ state: "hidden" });
+      }
+    }
+  });
+
   await t.step("combo lists and Tab", async () => {
     await page.goto(t.base + "/devices");
     await page.getByRole("button", { name: "Add device" }).first().click();

@@ -208,11 +208,11 @@ export function ScanForm({ scan, ready, running, primary, prefill }: { scan: S["
           {/* One button in one place: it starts the look, and stops it while it is at work. */}
           {running && scan ? (
             <button key="stop" type="button" className="btn max-sm:w-full" disabled={stop.isPending} onClick={() => stop.mutate(scan.job_id)}>
-              <Square size={11} fill="currentColor" /> {t("job.stop")}
+              <Square className="size-3!" fill="currentColor" /> {t("job.stop")}
             </button>
           ) : (
             <button key="start" className={`btn ${primary ? "btn-primary" : ""} max-sm:w-full`} disabled={start.isPending || !f.targets.trim() || nothing}>
-              <Radar size={15} /> {t("find.start")}
+              <Radar size={14} /> {t("find.start")}
             </button>
           )}
         </div>

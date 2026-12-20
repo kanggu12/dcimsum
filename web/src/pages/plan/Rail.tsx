@@ -70,7 +70,7 @@ export function Rail({ tool, onTool, strip, high = Infinity }: { tool: ToolId; o
               on ? "bg-[var(--ink)] font-semibold text-[var(--desk)]" : "text-ink hover:bg-[var(--hover)]"
             }`}
           >
-            <Icon size={15} className="flex-none" />
+            <Icon size={16} className="flex-none" />
             {pairs ? <span className="flex-1" /> : <span className="flex-1">{t(toolWord(id))}</span>}
             {!strip && <span className={`mono text-xs ${on ? "" : "text-ink-2"}`}>{key || (id === "select" ? "Esc" : "")}</span>}
           </button>

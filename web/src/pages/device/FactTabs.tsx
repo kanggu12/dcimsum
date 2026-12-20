@@ -115,7 +115,7 @@ export function BmcTab() {
       t("fact.bmc.power_state"),
       power === "on" || power === "off" ? (
         <span className="inline-flex items-center gap-2">
-          <PowerMark state={power} sign size={17} />
+          <PowerMark state={power} sign size={16} />
           {t(`power.${power}`)}
         </span>
       ) : (

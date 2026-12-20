@@ -172,7 +172,7 @@ function Box({ i, n }: { i: number; n: number }) {
         i < n ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]" : i === n ? "border-[var(--accent)] text-ink" : "border-line-2 text-ink-3"
       }`}
     >
-      {i < n ? <Check size={13} /> : i + 1}
+      {i < n ? <Check size={14} /> : i + 1}
     </span>
   );
 }

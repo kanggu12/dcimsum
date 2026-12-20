@@ -54,7 +54,6 @@ export function Here({ me, roomId, editing, small }: { me: S["Me"]; roomId: numb
     <Drop
       name={t("plan.here")}
       title={words}
-      need={140}
       button={
         <span className="flex items-center gap-1.5" data-here="">
           <Icon size={14} className={first.editing ? "text-[var(--page-accent)]" : ""} />
@@ -62,15 +61,17 @@ export function Here({ me, roomId, editing, small }: { me: S["Me"]; roomId: numb
         </span>
       }
     >
-      {there.map((p) => (
-        <div key={p.user_id} className="flex items-center justify-between gap-6">
-          <span className="max-w-[200px] truncate font-medium">{nameOf(p)}</span>
-          <span className="flex items-center gap-1.5 text-ink-2">
-            {p.editing ? <Pencil size={13} className="text-[var(--page-accent)]" /> : <Eye size={13} />}
-            {t(p.editing ? "plan.here.editing" : "plan.here.looking")}
-          </span>
-        </div>
-      ))}
+      <div className="drop-rows">
+        {there.map((p) => (
+          <div key={p.user_id} className="drop-row">
+            <span className="max-w-[200px] flex-1 truncate pr-4 font-medium">{nameOf(p)}</span>
+            <span className="flex items-center gap-1.5 text-ink-2">
+              {p.editing ? <Pencil size={14} className="text-[var(--page-accent)]" /> : <Eye size={14} />}
+              {t(p.editing ? "plan.here.editing" : "plan.here.looking")}
+            </span>
+          </div>
+        ))}
+      </div>
     </Drop>
   );
 }

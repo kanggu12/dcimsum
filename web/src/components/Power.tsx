@@ -134,7 +134,7 @@ export function PowerMenu({ devices, onDone, className, iconClass, bare }: { dev
         bare={bare}
         disabled={!!open || able.length === 0}
         title={open ? what(open) : able.length === 0 ? t("power.no_bmc") : undefined}
-        actions={menu.map((m) => ({ label: t(`power.order.${m.action}`), icon: m.icon, rule: m.rule, run: () => setAsking(m.action) }))}
+        actions={menu.map((m) => ({ label: t(`power.order.${m.action}`), icon: m.icon, rule: m.rule, danger: forced(m.action), run: () => setAsking(m.action) }))}
       />
       {asking && <PowerConfirm devices={able} skipped={devices.length - able.length} action={asking} onClose={() => setAsking(null)} onDone={onDone} />}
     </>

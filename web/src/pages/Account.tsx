@@ -226,7 +226,7 @@ function Tokens({ me }: { me: S["Me"] }) {
         {/* One primary button on a screen: with no token yet, the empty list's own is the one. */}
         {session && !(list.data && items.length === 0) && (
           <button className="btn btn-primary" onClick={() => setMaking(true)}>
-            <Plus size={15} /> {t("account.tokens.make")}
+            <Plus size={14} /> {t("account.tokens.make")}
           </button>
         )}
       </div>
@@ -284,7 +284,7 @@ function Tokens({ me }: { me: S["Me"] }) {
                 action={
                   session && (
                     <button className="btn btn-primary" onClick={() => setMaking(true)}>
-                      <Plus size={15} /> {t("account.tokens.make")}
+                      <Plus size={14} /> {t("account.tokens.make")}
                     </button>
                   )
                 }

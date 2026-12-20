@@ -95,7 +95,7 @@ export function Channels({ list, adding, onAdd, onAdded }: { list: ListQ<S["Aler
                       }}
                     >
                       {/* On a phone the mark alone: with the words the button was past the edge. */}
-                      <Send size={13} /> <span className="max-sm:hidden">{t("alerts.test")}</span>
+                      <Send size={14} /> <span className="max-sm:hidden">{t("alerts.test")}</span>
                     </button>
                   </td>
                 </tr>
@@ -107,7 +107,7 @@ export function Channels({ list, adding, onAdd, onAdded }: { list: ListQ<S["Aler
               title={t("alerts.none")}
               action={
                 <button className="btn btn-primary" onClick={onAdd}>
-                  <Plus size={15} /> {t("alerts.add")}
+                  <Plus size={14} /> {t("alerts.add")}
                 </button>
               }
             />

@@ -36,14 +36,14 @@ export default function Transfer({ me }: { me: S["Me"] }) {
         <Group title={t("transfer.group.in")}>
           <Tile title={t("transfer.sheet.title")} body={t("transfer.sheet.body")}>
             <button className="btn btn-primary" onClick={() => setOpen("sheet")}>
-              <FileUp size={15} />
+              <FileUp size={14} />
               {t("transfer.sheet.open")}
             </button>
           </Tile>
           {admin && (
             <Tile title={t("transfer.file.title")} body={t("transfer.file.body")}>
               <button className="btn" onClick={() => setOpen("file")}>
-                <FileUp size={15} />
+                <FileUp size={14} />
                 {t("transfer.file.open")}
               </button>
             </Tile>
@@ -51,7 +51,7 @@ export default function Transfer({ me }: { me: S["Me"] }) {
           {admin && (
             <Tile title={t("transfer.netbox.title")} body={t("transfer.netbox.body")}>
               <button className="btn" onClick={() => setOpen("netbox")}>
-                <Network size={15} />
+                <Network size={14} />
                 {t("transfer.netbox.open")}
               </button>
             </Tile>
@@ -62,7 +62,7 @@ export default function Transfer({ me }: { me: S["Me"] }) {
           <ExportTile />
           <Tile title={t("transfer.devices.title")} body={t("transfer.devices.body")}>
             <button className="btn" onClick={() => setOpen("devices")}>
-              <Download size={15} />
+              <Download size={14} />
               {t("devices.file.open")}
             </button>
           </Tile>
@@ -125,7 +125,7 @@ function ExportTile() {
       )}
       {/* A plain link: the browser saves the answer under the name the server gives it. */}
       <a className="btn" href={`${base}/api/v1/export${query && `?${query}`}`} download>
-        <Download size={15} />
+        <Download size={14} />
         {t("transfer.export.open")}
       </a>
       {some && (

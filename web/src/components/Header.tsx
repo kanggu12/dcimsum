@@ -80,7 +80,7 @@ function MenuSheet({
     const r = el?.getBoundingClientRect();
     const top = el?.closest("header")?.getBoundingClientRect().bottom ?? 48;
     const vw = window.innerWidth;
-    if (r && vw >= 640) setAt({ left: r.left + width <= vw - 16 ? r.left : Math.max(16, Math.min(r.right, vw - 16) - width), top });
+    if (r && vw >= 640) setAt({ left: r.left + width <= vw - 12 ? r.left : Math.max(16, Math.min(r.right, vw - 12) - width), top });
     else setAt(null);
     setOpen(true);
   };
@@ -97,10 +97,10 @@ function MenuSheet({
             <MenuCard
               label={label}
               leaving={leaving}
-              className="glass-strong fixed z-50 flex max-h-[calc(100dvh-64px)] origin-top flex-col overflow-y-auto rounded-b-[var(--r-xl)] border-t-0 p-2.5"
+              className="drop-card fixed z-50 flex max-h-[calc(100dvh-64px)] origin-top flex-col overflow-y-auto rounded-b-[var(--r-xl)] border-t-0 p-2.5"
               style={{
                 ...(at ? { left: at.left, top: at.top, width } : { left: 0, right: 0, top: 48 }),
-                animation: leaving ? "menu-out 140ms ease-in forwards" : "menu-in 220ms var(--glide)",
+                animation: leaving ? "menu-out 140ms ease-in forwards" : "drop-in 240ms var(--glide)",
               }}
             >
               {children(close)}

@@ -69,7 +69,7 @@ export function ViewRow({ page, me }: { page: ViewPage; me: S["Me"] }) {
                 <span className="min-w-0 truncate">{v.name}</span>
                 {v.shared && (
                   <span title={mine ? t("views.shared") : t("views.shared_by", { name: v.owner })} className="inline-flex items-center gap-1 text-ink-3">
-                    <Users size={13} aria-hidden="true" />
+                    <Users size={14} aria-hidden="true" />
                     <span className={!mine && twice(v) ? "" : "sr-only"}>{mine ? t("views.shared") : twice(v) ? v.owner : t("views.shared_by", { name: v.owner })}</span>
                   </span>
                 )}
@@ -83,7 +83,7 @@ export function ViewRow({ page, me }: { page: ViewPage; me: S["Me"] }) {
                   className="btn-quiet btn-icon btn-sm"
                   actions={[
                     { label: t("views.edit"), icon: PencilLine, run: () => setEditing(v) },
-                    { label: t("action.delete"), icon: Trash2, run: () => setDeleting(v), rule: true },
+                    { label: t("action.delete"), icon: Trash2, run: () => setDeleting(v), rule: true, danger: true },
                   ]}
                 />
               )}

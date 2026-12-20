@@ -41,7 +41,7 @@ export default function Alerts(_: { me: S["Me"] }) {
             ? !list.error && <SkButton w={110} />
             : items.length > 0 && (
                 <button className="btn btn-primary" onClick={() => setAdding(true)}>
-                  <Plus size={15} /> {t("alerts.add")}
+                  <Plus size={14} /> {t("alerts.add")}
                 </button>
               ))
         }

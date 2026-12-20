@@ -501,7 +501,7 @@ function ManyFields({ picked, acts }: { picked: Item[]; acts: Acts }) {
             const Icon = aligns[how];
             return (
               <button key={how} className="btn btn-icon" onClick={() => acts.align(how)} aria-label={t(`plan.align.${how}`)} title={t(`plan.align.${how}`)}>
-                <Icon size={15} />
+                <Icon size={16} />
               </button>
             );
           })}
@@ -731,7 +731,7 @@ function Placed({ items, posOf, onPickAll }: { items: Item[]; posOf: (i: Item) =
             {rows.slice(0, 80).map((r) => (
               <li key={r.keys[0]}>
                 <button className={line} onClick={() => onPickAll(r.keys)}>
-                  <Rack size={15} className="flex-none text-ink-3" />
+                  <Rack size={14} className="flex-none text-ink-3" />
                   <span className="mono min-w-0 flex-1 truncate">{r.name}</span>
                   <span className="text-ink-2">{t("plan.placed.n", { n: r.keys.length })}</span>
                 </button>
@@ -750,7 +750,7 @@ function Placed({ items, posOf, onPickAll }: { items: Item[]; posOf: (i: Item) =
               return [...list.filter((i) => i.obj!.label).map((i) => ({ key: i.key, name: i.obj!.label, kind, keys: [i.key] })), ...(list.some((i) => !i.obj!.label) ? [{ key: kind, name: "", kind, keys: list.filter((i) => !i.obj!.label).map((i) => i.key) }] : [])].map((l) => (
                 <li key={l.key}>
                   <button className={line} onClick={() => onPickAll(l.keys)}>
-                    <Icon size={15} className="flex-none text-ink-3" />
+                    <Icon size={14} className="flex-none text-ink-3" />
                     <span className="min-w-0 flex-1 truncate">{l.name || t(`plan.obj.${kind}`)}</span>
                     <span className="flex-none text-ink-2">{l.name ? t(`plan.obj.${kind}`) : t("plan.placed.n", { n: l.keys.length })}</span>
                   </button>

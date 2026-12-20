@@ -352,7 +352,7 @@ function DockTab({ tab, on, title, onPick, onClose }: { tab: Tab; on: boolean; t
         {light && <span className={`dot ${light}`} />}
       </button>
       <button type="button" className="absolute right-1.5 grid size-5 place-items-center rounded-[var(--r-sm)] text-ink-3 hover:bg-[var(--hover)] hover:text-ink" aria-label={`${title}: ${tab.name}`} title={title} onClick={onClose}>
-        <X size={13} />
+        <X size={14} />
       </button>
     </div>
   );
