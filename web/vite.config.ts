@@ -12,7 +12,8 @@ export default defineConfig({
     target: "es2022",
     // Source maps stay out of the binary: they would double its size for nobody.
     sourcemap: false,
-    chunkSizeWarningLimit: 900,
+    // The first one has the words of both languages; it is read once and kept by the browser.
+    chunkSizeWarningLimit: 1100,
     // Fonts stay files: the server's Content-Security-Policy says font-src 'self', which refuses
     // the data: URLs Vite would make of the smallest subsets.
     assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined),
